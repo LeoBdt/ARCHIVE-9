@@ -7,6 +7,8 @@ const schema = z.object({
   BOT_TIMEZONE: z.string().default("Europe/Paris"),
   /** The screen's own read-only Postgres user, created by the bot. */
   SCREEN_DATABASE_URL: z.url(),
+  /** Health endpoints shown on the machine screen, as name=url pairs. */
+  SCREEN_SERVICES: z.string().default("bot=http://bot:3001/health,web=http://web:3000/health"),
 });
 
 export type ScreenEnv = z.infer<typeof schema>;

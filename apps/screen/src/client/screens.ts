@@ -1,4 +1,4 @@
-import { C, clean, eo, frame1, g, H, line, panel, q, rect, rnd, seg, spawn, T, text, textW, typed, W, wrap } from "./gfx.ts";
+import { C, clamp, clean, eo, frame1, g, H, line, panel, q, rect, rnd, seg, spawn, T, text, textW, typed, W, wrap } from "./gfx.ts";
 import { drawHead } from "./heads.ts";
 import { hm, ROTATION, state, versionLabel, type ScreenName } from "./state.ts";
 
@@ -145,6 +145,63 @@ function stats(t: number): void {
   text(MOODS[state.mood] ?? "NEUTRE", 218, 128, C.soft);
 }
 
+const GB = 1024 ** 3;
+const gb = (bytes: number) => (bytes / GB).toFixed(bytes < 10 * GB ? 1 : 0).replace(".", ",");
+function duration(seconds: number): string {
+  const d = Math.floor(seconds / 86400), h = Math.floor((seconds % 86400) / 3600), m = Math.floor((seconds % 3600) / 60);
+  return d ? `${d} J ${h} H` : h ? `${h} H ${m} MIN` : `${m} MIN`;
+}
+function gauge(x: number, y: number, ratio: number | null): void {
+  const on = ratio === null ? 0 : Math.round(clamp(ratio) * 20);
+  for (let i = 0; i < 20; i++) {
+    const r = i / 20;
+    rect(x + i * 4, y, 3, 5, i < on ? (r < 0.6 ? C.green : r < 0.8 ? C.yellow : C.red) : C.line);
+  }
+}
+
+function machines(t: number): void {
+  const m = state.machine;
+  text("MON SERVEUR", 8, 19, C.text, 2);
+  if (m?.uptime) text(`EN MARCHE ${duration(m.uptime)}`, 248, 22, C.faint, 1, "r");
+  if (!m) {
+    text("JE REGARDE...", 128, 70, C.faint, 2, "c");
+    return;
+  }
+  const slide = Math.round((1 - eo(seg(t, 0, 0.4))) * 8);
+  panel(8, 32 + slide, 136, 102);
+  const rows: [string, number | null, string][] = [
+    ["CPU", m.cpu === null ? null : m.cpu / 100, m.cpu === null ? "?" : `${m.cpu}%`],
+    ["RAM", m.memory ? m.memory.used / m.memory.total : null, m.memory ? `${gb(m.memory.used)}/${gb(m.memory.total)} GO` : "?"],
+    ["DISQUE", m.disk ? m.disk.used / m.disk.total : null, m.disk ? `${gb(m.disk.used)}/${gb(m.disk.total)} GO` : "?"],
+    ["TEMP", m.temperature === null ? null : (m.temperature - 20) / 70, m.temperature === null ? "?" : `${Math.round(m.temperature)}°C`],
+  ];
+  rows.forEach(([label, ratio, value], i) => {
+    const y = 38 + slide + i * 24;
+    text(label, 14, y, C.faint);
+    text(value, 138, y, C.text, 1, "r");
+    gauge(14, y + 8, ratio);
+  });
+
+  const gx = 152, gy = 32 + slide;
+  panel(gx, gy, 96, 52);
+  text("CPU 2 MIN", gx + 5, gy + 5, C.faint);
+  for (let r = 0; r < 32; r += 8) for (let i = 0; i < 86; i += 4) rect(gx + 5 + i, gy + 14 + r, 1, 1, C.line);
+  m.history.slice(-43).forEach((v, i) => {
+    const h = Math.max(1, Math.round((v / 100) * 32));
+    rect(gx + 5 + i * 2, gy + 46 - h, 2, h, C.blueDim);
+    rect(gx + 5 + i * 2, gy + 46 - h, 2, 1, C.blue);
+  });
+
+  panel(gx, gy + 58, 96, 44);
+  text("SERVICES", gx + 5, gy + 63, C.faint);
+  m.services.slice(0, 4).forEach((s, i) => {
+    const y = gy + 72 + i * 7;
+    rect(gx + 5, y + 1, 3, 3, s.ok ? (Math.floor(T * 2 + i) % 7 ? C.green : C.greenDim) : Math.floor(T * 4) % 2 ? C.red : C.redDim);
+    text(clean(s.name, 10), gx + 12, y, s.ok ? C.soft : C.red);
+    text(s.ok ? "OK" : "EN PANNE", gx + 90, y, s.ok ? C.faint : C.red, 1, "r");
+  });
+}
+
 function journal(): void {
   text("CE QUE JE FAIS", 8, 19, C.text, 2);
   text("EN DIRECT", 248, 22, C.red, 1, "r");
@@ -196,6 +253,7 @@ const g0 = (a: number) => {
 const SCREENS: Record<ScreenName, { draw: (t: number) => void; top: boolean; clock: boolean; bottom: boolean }> = {
   veille: { draw: veille, top: true, clock: false, bottom: false },
   stats: { draw: stats, top: true, clock: true, bottom: true },
+  machines: { draw: machines, top: true, clock: true, bottom: true },
   journal: { draw: journal, top: true, clock: true, bottom: true },
   nuit: { draw: nuit, top: false, clock: false, bottom: false },
 };

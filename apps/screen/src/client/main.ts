@@ -1,5 +1,5 @@
-import { EVENT_KINDS, type ScreenEvent, type Snapshot } from "../shared/events.ts";
-import { sampleEvent, sampleSnapshot } from "../shared/samples.ts";
+import { EVENT_KINDS, type MachineStats, type ScreenEvent, type Snapshot } from "../shared/events.ts";
+import { sampleEvent, sampleMachine, sampleSnapshot } from "../shared/samples.ts";
 import { drawToasts, sceneFor, toastFor, type Scene, type Toast } from "./animations.ts";
 import { advance, burst, C, ctx2d, drawParticles, H, mk, pick, rect, rnd, setCtx, stepParticles, T, W } from "./gfx.ts";
 import { drawScreen, offline } from "./screens.ts";
@@ -97,6 +97,21 @@ async function loadSnapshot(): Promise<void> {
     // The stream says when the server is back.
   }
 }
+async function loadMachine(): Promise<void> {
+  if (demo) {
+    state.machine = sampleMachine();
+    return;
+  }
+  try {
+    const res = await fetch("/api/machine");
+    if (res.ok) state.machine = (await res.json()) as MachineStats;
+  } catch {
+    // Shown as unknown until it answers again.
+  }
+}
+void loadMachine();
+window.setInterval(() => void loadMachine(), 3000);
+
 function refreshSoon(): void {
   window.clearTimeout(refreshTimer);
   refreshTimer = window.setTimeout(() => void loadSnapshot(), 8000);
@@ -132,6 +147,13 @@ window.setInterval(() => {
   if (d.getHours() === 4 && d.getMinutes() === 0) location.reload();
 }, 60_000);
 
+// ?screen=machines stays on one screen, to check it.
+const pinned = ROTATION.find((s) => s === params.get("screen"));
+if (pinned) {
+  setScreen(pinned);
+  state.trans = -9;
+}
+
 // ?play=fragment plays one event a second after loading, to check an animation.
 const playParam = params.get("play");
 const playKind = EVENT_KINDS.find((k) => k === playParam);
@@ -155,7 +177,7 @@ function update(dt: number): void {
   toasts = toasts.filter((o) => T - o.t0 < 4.2);
   if (isNight()) setScreen("nuit");
   else if (state.screen === "nuit") setScreen("veille");
-  else if (!scene && T > nextRotate) setScreen(ROTATION[(ROTATION.indexOf(state.screen) + 1) % ROTATION.length] ?? "veille");
+  else if (!scene && !pinned && T > nextRotate) setScreen(ROTATION[(ROTATION.indexOf(state.screen) + 1) % ROTATION.length] ?? "veille");
   if (demo && T > nextDemo) {
     nextDemo = T + rnd(8, 13);
     if (!scene) play(sampleEvent(pick(EVENT_KINDS)));

@@ -264,13 +264,14 @@ It holds the analysis lock for the whole run. When `--max-cost` is reached, the 
 
 `apps/screen`: a page for a small 1024×600 screen next to the server, and the Hono server behind it. It is not part of the site and shares no code with it beyond `packages/db`.
 
-- **Drawing**: one canvas of 256×150 pixels, shown four times bigger, with its own 3×5 font. Screens take turns every 15 s (Veille with the clock and its mood, Mes chiffres, Ce que je fais); from 1 h to 8 h only the sleeping head and the time stay.
+- **Drawing**: one canvas of 256×150 pixels, shown four times bigger, with its own 3×5 font. Screens take turns every 15 s (Veille with the clock and its mood, Mes chiffres, Mon serveur, Ce que je fais); from 1 h to 8 h only the sleeping head and the time stay.
 - **Events**: the server keeps one `LISTEN archive9`. A notification only names a table, so it reads that table's new rows again, remembers their IDs to tell each one once, folds a tidy's operations into one event, and pushes events to the page over Server-Sent Events (`/api/events`). A pass every 60 s catches a missed notification.
 - **Animations**: a new fragment, skill, relationship change, reflection, tidy, release or reply in fallback plays full screen in three steps: a head made for it drops in and reacts, the information is built around it, then it is filed away. Replies, confirmed actions and notebook entries slide in as a strip. Big events wait in turn, three at most; the rest, and everything at night, become strips.
+- **Server stats**: CPU, memory, disk, temperature and uptime of the host, read from `/proc`, `/sys/class/thermal` and the container's root disk every 2 s, with no extra mount or right; `postgres` checked through its own connection and the services in `SCREEN_SERVICES` (default `bot` and `web`) through their `/health` every 10 s (`/api/machine`).
 - **Privacy**: the screen shows the kind of event, the member and the drawer, never what was said. Nothing comes from a DM or an opted-out member.
 - **Database**: the server connects as `archive9_screen`, created by the bot from `SCREEN_DB_PASSWORD`. It can read only the columns listed in `packages/db/src/screen-role.ts` (no message, fragment, skill or notebook text) and write nothing.
 - **Network**: port 8090, published on `SCREEN_BIND` (the server's LAN address). The `db` network is internal, so the service also joins `lan` for that port. It is never behind the tunnel.
-- **Development**: `pnpm dev:screen` and `pnpm --filter @archive-9/screen dev:client`; `?demo=1` plays made-up events without a server, and `POST /api/dev/<kind>` sends one through the real stream (never in production).
+- **Development**: `pnpm dev:screen` and `pnpm --filter @archive-9/screen dev:client`; `?demo=1` plays made-up events without a server, `?screen=<name>` stays on one screen, `?play=<kind>` plays one event, and `POST /api/dev/<kind>` sends one through the real stream (never in production).
 
 ## Commands
 

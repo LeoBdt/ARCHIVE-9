@@ -1,10 +1,10 @@
-import type { ScreenEvent, Snapshot } from "../shared/events.ts";
+import type { MachineStats, ScreenEvent, Snapshot } from "../shared/events.ts";
 import { C, clean } from "./gfx.ts";
 import { isFace, type Face } from "./heads.ts";
 
-export type ScreenName = "veille" | "stats" | "journal" | "nuit";
+export type ScreenName = "veille" | "stats" | "machines" | "journal" | "nuit";
 /** The screens that take turns during the day. */
-export const ROTATION: readonly ScreenName[] = ["veille", "stats", "journal"];
+export const ROTATION: readonly ScreenName[] = ["veille", "stats", "machines", "journal"];
 
 export interface JournalLine {
   /** Page time it arrived, to light it up; -99 for lines loaded at start. */
@@ -22,6 +22,7 @@ export const state = {
   mood: "neutral" as Face,
   moodUntil: 0,
   snap: null as Snapshot | null,
+  machine: null as MachineStats | null,
   journal: [] as JournalLine[],
   lastAt: 0,
   lastText: "",
