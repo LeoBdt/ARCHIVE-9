@@ -12,7 +12,7 @@
   "dependencies": {
     "@archive-9/db": "workspace:*",
     "@hono/node-server": "2.1.11",
-    "hono": "4.13.19",
+    "hono": "4.13.22",
     "pino": "^10.4.0",
     "postgres": "^3.4.9",
     "zod": "^4.6.7"
