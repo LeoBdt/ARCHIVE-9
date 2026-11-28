@@ -16,6 +16,7 @@ flowchart LR
 | `postgres` | `archive-9-postgres:18`, built on the host from `docker/postgres.Dockerfile` (`postgres:18-alpine` with pgvector) | 1 GB | database, on an internal network with no internet access |
 | `bot` | `ghcr.io/<owner>/archive-9-bot` | 384 MB | Discord process |
 | `backup` | `postgres:18-alpine` | 64 MB | `pg_dump` at startup then every 24 h, keeps `BACKUP_KEEP_DAYS` days |
+| `screen` | `ghcr.io/<owner>/archive-9-screen` | 128 MB | the desk screen's page, on the local network; off unless started with `--profile screen` |
 
 Deployment is pull-based: the host checks `main` every minute, pulls the `bot` image only and runs `docker compose up -d --remove-orphans`, which recreates only what changed. Nothing on the host is reachable from the internet. `postgres` and `backup` are updated by hand.
 
@@ -258,6 +259,18 @@ It holds the analysis lock for the whole run. When `--max-cost` is reached, the 
 - **Voice**: ARCHIVE-9 speaks in the first person on public pages; buttons talk to the reader; the settings page talks about it in the third person.
 - **Decisions**: the bot stores what it decided about every message it sees (`decisions`, 14 days): ignored with the reason, silent with the triage interest, or answered with its context, reasoning, tool steps and what it sent. A DM reply shows only to its member and admins; Triage decisions keep what the model read and its reasoning, so the journal can show them.
 - **Writes from the site**: same-origin only; settings saved there reach the bot within 30 s. The site's database user can also insert and update facts, corrections, settings, self state versions, site requests and skills (to close one).
+
+## Desk screen
+
+`apps/screen`: a page for a small 1024×600 screen next to the server, and the Hono server behind it. It is not part of the site and shares no code with it beyond `packages/db`.
+
+- **Drawing**: one canvas of 256×150 pixels, shown four times bigger, with its own 3×5 font. Screens take turns every 15 s (Veille with the clock and its mood, Mes chiffres, Ce que je fais); from 1 h to 8 h only the sleeping head and the time stay.
+- **Events**: the server keeps one `LISTEN archive9`. A notification only names a table, so it reads that table's new rows again, remembers their IDs to tell each one once, folds a tidy's operations into one event, and pushes events to the page over Server-Sent Events (`/api/events`). A pass every 60 s catches a missed notification.
+- **Animations**: a new fragment, skill, relationship change, reflection, tidy, release or reply in fallback plays full screen in three steps: a head made for it drops in and reacts, the information is built around it, then it is filed away. Replies, confirmed actions and notebook entries slide in as a strip. Big events wait in turn, three at most; the rest, and everything at night, become strips.
+- **Privacy**: the screen shows the kind of event, the member and the drawer, never what was said. Nothing comes from a DM or an opted-out member.
+- **Database**: the server connects as `archive9_screen`, created by the bot from `SCREEN_DB_PASSWORD`. It can read only the columns listed in `packages/db/src/screen-role.ts` (no message, fragment, skill or notebook text) and write nothing.
+- **Network**: port 8090, published on `SCREEN_BIND` (the server's LAN address). The `db` network is internal, so the service also joins `lan` for that port. It is never behind the tunnel.
+- **Development**: `pnpm dev:screen` and `pnpm --filter @archive-9/screen dev:client`; `?demo=1` plays made-up events without a server, and `POST /api/dev/<kind>` sends one through the real stream (never in production).
 
 ## Commands
 

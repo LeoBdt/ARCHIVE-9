@@ -68,6 +68,8 @@ const schema = z.object({
   REPLY_DAILY_BUDGET_USD: z.coerce.number().nonnegative().default(1),
   /** Password of the site's read-mostly Postgres user, created by the bot. Unset: no site. */
   WEB_DB_PASSWORD: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
+  /** Password of the desk screen's read-only Postgres user, created by the bot. Unset: no screen. */
+  SCREEN_DB_PASSWORD: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
   /** The site's public address: in the bio, and given to the model to link it in full. */
   SITE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
   /** Public repository the changelog is read from. */

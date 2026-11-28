@@ -1,0 +1,121 @@
+import { createDb, ensureScreenRole, SCREEN_DB_ROLE } from "@archive-9/db";
+import { createTestDatabase } from "@archive-9/db/test-utils";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApp } from "./app.ts";
+import { fold, readSnapshot, readSource, type Item } from "./feed.ts";
+
+const url = process.env.TEST_DATABASE_URL;
+const MIRA = "100000000000000001";
+const GONE = "100000000000000002";
+const SECRET = "100000000000000003";
+const PASSWORD = "screenpassword123456";
+
+describe("fold", () => {
+  const at = (min: number) => new Date(Date.UTC(2026, 10, 28, 20, min));
+  const tidy = (min: number, op: "merge" | "delete" | "move"): Item => ({
+    id: `t${min}${op}`,
+    at: at(min),
+    event: { kind: "tidy", at: at(min).toISOString(), merged: op === "merge" ? 1 : 0, deleted: op === "delete" ? 1 : 0, moved: op === "move" ? 1 : 0, other: 0 },
+  });
+
+  it("makes one tidy out of an evening's operations, and keeps a later one apart", () => {
+    const out = fold([tidy(2, "delete"), tidy(0, "merge"), tidy(1, "move"), tidy(40, "delete")]);
+    expect(out.map((i) => i.event)).toMatchObject([
+      { kind: "tidy", merged: 1, deleted: 1, moved: 1 },
+      { kind: "tidy", merged: 0, deleted: 1, moved: 0 },
+    ]);
+  });
+
+  it("tells a run of fallbacks once", () => {
+    const fb = (min: number): Item => ({ id: `f${min}`, at: at(min), event: { kind: "fallback", at: at(min).toISOString() } });
+    expect(fold([fb(0), fb(1), fb(3), fb(20)])).toHaveLength(2);
+  });
+});
+
+describe.skipIf(!url)("screen feed", () => {
+  let owner: ReturnType<typeof createDb>;
+  let screen: ReturnType<typeof createDb>;
+  let drop: () => Promise<void>;
+  const since = new Date(Date.now() - 3600_000);
+
+  beforeAll(async () => {
+    const test = await createTestDatabase(url ?? "");
+    drop = test.drop;
+    owner = createDb(test.url, { max: 2 });
+    const sql = owner.client;
+    await sql`insert into members (id, username, display_name, opted_out_at) values
+      (${MIRA}, 'mira', 'Mira', null), (${GONE}, 'gone', null, now()), (${SECRET}, 'secret', null, null)`;
+    await sql`insert into messages (id, guild_id, channel_id, author_id, content, created_at) values
+      ('m-guild', 'g', 'c', ${MIRA}, 'je joue de la basse', now()),
+      ('m-dm', null, 'dm', ${SECRET}, 'un secret', now()),
+      ('m-gone', 'g', 'c', ${GONE}, 'au revoir', now())`;
+    const fact = (member: string, source: string, content: string) =>
+      sql`insert into profile_facts (member_id, category, content, confidence, nature, source_message_ids)
+        values (${member}, 'tastes', ${content}, 0.9, 'fact', ${[source]}) returning id`;
+    await fact(MIRA, "m-guild", "joue de la basse");
+    await fact(SECRET, "m-dm", "un secret");
+    await fact(GONE, "m-gone", "part");
+    // A rewrite: the old version points at the new one, which is not news.
+    const [oldRow] = await fact(MIRA, "m-guild", "aime la musique");
+    const [newRow] = await fact(MIRA, "m-guild", "aime beaucoup la musique");
+    await sql`update profile_facts set superseded_by = ${String(newRow?.id)} where id = ${String(oldRow?.id)}`;
+    await sql`insert into relationships (member_id, affinity) values (${MIRA}, 21)`;
+    await sql`insert into relationship_events (member_id, affinity_delta, trust_delta, reason) values (${MIRA}, 3, 0, 'gentille')`;
+    await sql`insert into decisions (message_id, channel_id, channel_name, guild_id, author_id, outcome) values
+      ('m-guild', 'c', 'général', 'g', ${MIRA}, 'replied'),
+      ('m-dm', 'dm', null, null, ${SECRET}, 'replied')`;
+    await sql`insert into ai_usage (run_id, task, provider, model, fallback_reason, duration_ms, status, cost_usd)
+      values (gen_random_uuid(), 'reply', 'groq', 'gpt-oss', 'rate limited', 900, 'ok', 0.002)`;
+
+    await ensureScreenRole(sql, PASSWORD);
+    const screenUrl = new URL(test.url);
+    screenUrl.username = SCREEN_DB_ROLE;
+    screenUrl.password = PASSWORD;
+    screen = createDb(screenUrl.toString(), { max: 2 });
+  });
+
+  afterAll(async () => {
+    await screen.close();
+    await owner.close();
+    await drop();
+  });
+
+  it("can't read what was said, nor write anything", async () => {
+    await expect(screen.client`select content from messages`).rejects.toThrow(/permission denied/);
+    await expect(screen.client`select content from profile_facts`).rejects.toThrow(/permission denied/);
+    await expect(screen.client`select * from settings`).rejects.toThrow(/permission denied/);
+    await expect(screen.client`insert into members (id, username) values ('1', 'x')`).rejects.toThrow(/permission denied/);
+  });
+
+  it("tells new fragments, but not one from a DM, an opted-out member or a new version", async () => {
+    const items = await readSource(screen.client, "fragments", since);
+    expect(items.map((i) => i.event)).toEqual([expect.objectContaining({ kind: "fragment", member: "Mira", category: "Goûts" })]);
+  });
+
+  it("tells replies on the server only, and the fallback", async () => {
+    const replies = await readSource(screen.client, "replies", since);
+    expect(replies.map((i) => i.event)).toEqual([expect.objectContaining({ kind: "reply", member: "Mira", channel: "général" })]);
+    expect(await readSource(screen.client, "fallbacks", since)).toHaveLength(1);
+    const relations = await readSource(screen.client, "relations", since);
+    expect(relations[0]?.event).toMatchObject({ kind: "relation", delta: 3, affinity: 21 });
+  });
+
+  it("counts what anyone can see", async () => {
+    const snap = await readSnapshot(screen.client, "Europe/Paris");
+    expect(snap.counts).toMatchObject({ fragments: 3, relations: 1, messages: 2, repliesToday: 2 });
+    expect(snap.counts.costToday).toBeCloseTo(0.002);
+    expect(snap.hours).toHaveLength(24);
+    expect(snap.recent.length).toBeGreaterThan(0);
+  });
+
+  it("serves the snapshot, and plays made-up events only in development", async () => {
+    const watcher = { subscribe: () => () => undefined, publish: () => undefined };
+    const snapshot = () => readSnapshot(screen.client, "Europe/Paris");
+    const prod = createApp({ snapshot, watcher, clientDir: null, dev: false });
+    expect((await prod.request("/api/snapshot")).status).toBe(200);
+    expect((await prod.request("/api/dev/skill", { method: "POST" })).status).toBe(404);
+    const dev = createApp({ snapshot, watcher, clientDir: null, dev: true });
+    expect((await dev.request("/api/dev/skill", { method: "POST" })).status).toBe(200);
+    expect((await dev.request("/api/dev/nope", { method: "POST" })).status).toBe(400);
+  });
+});
