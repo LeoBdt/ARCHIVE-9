@@ -1,0 +1,209 @@
+import { EVENT_KINDS, type ScreenEvent, type Snapshot } from "../shared/events.ts";
+import { sampleEvent, sampleSnapshot } from "../shared/samples.ts";
+import { drawToasts, sceneFor, toastFor, type Scene, type Toast } from "./animations.ts";
+import { advance, burst, C, ctx2d, drawParticles, H, mk, pick, rect, rnd, setCtx, stepParticles, T, W } from "./gfx.ts";
+import { drawScreen, offline } from "./screens.ts";
+import { applySnapshot, record, restingMood, ROTATION, state, type ScreenName } from "./state.ts";
+
+const view = document.querySelector<HTMLCanvasElement>("#screen");
+if (!view) throw new Error("no #screen canvas");
+const out = ctx2d(view);
+const lo = mk(W, H);
+const main = ctx2d(lo);
+setCtx(main);
+const bloom = mk(64, 38);
+const bloomCtx = bloom.getContext("2d");
+
+// LCD grid and vignette, drawn once over every frame.
+const overlay = mk(1024, 600);
+{
+  const o = ctx2d(overlay);
+  o.fillStyle = "rgba(0,0,0,.24)";
+  for (let y = 3; y < 600; y += 4) o.fillRect(0, y, 1024, 1);
+  o.fillStyle = "rgba(0,0,0,.1)";
+  for (let x = 3; x < 1024; x += 4) o.fillRect(x, 0, 1, 600);
+  const r = o.createRadialGradient(512, 300, 200, 512, 300, 640);
+  r.addColorStop(0, "rgba(0,0,0,0)");
+  r.addColorStop(1, "rgba(0,0,0,.55)");
+  o.fillStyle = r;
+  o.fillRect(0, 0, 1024, 600);
+}
+
+const params = new URLSearchParams(location.search);
+const demo = params.has("demo");
+const ROTATE_S = 15;
+const NIGHT = { from: 1, to: 8 };
+/** Waiting big events; past this, the rest only goes in the journal and a strip. */
+const QUEUE_MAX = 3;
+
+let scene: { s: Scene; t0: number } | null = null;
+const queue: ScreenEvent[] = [];
+let toasts: Toast[] = [];
+let nextRotate = ROTATE_S;
+const order = Array.from({ length: 32 * 19 }, () => Math.random());
+
+const isNight = () => {
+  const h = new Date().getHours();
+  return h >= NIGHT.from && h < NIGHT.to;
+};
+
+function setScreen(s: ScreenName): void {
+  if (s === state.screen) return;
+  state.screen = s;
+  state.screenT0 = T;
+  state.trans = T;
+  nextRotate = T + ROTATE_S;
+}
+
+function toast(ev: ScreenEvent): void {
+  toasts.push(toastFor(ev, T));
+  if (toasts.length > 2) toasts.shift();
+  burst(W - 8, 128, 10, [C.text, C.red], [20, 60]);
+}
+
+function play(ev: ScreenEvent): void {
+  record(ev, T);
+  const s = isNight() ? null : sceneFor(ev);
+  if (!s) {
+    toast(ev);
+    return;
+  }
+  if (scene) {
+    if (queue.length < QUEUE_MAX) queue.push(ev);
+    else toast(ev);
+    return;
+  }
+  scene = { s, t0: T };
+}
+
+function startNext(): void {
+  const ev = queue.shift();
+  if (!ev) return;
+  const s = sceneFor(ev);
+  if (s) scene = { s, t0: T };
+}
+
+/* ---------- data ---------- */
+let refreshTimer = 0;
+async function loadSnapshot(): Promise<void> {
+  if (demo) {
+    applySnapshot(sampleSnapshot());
+    return;
+  }
+  try {
+    const res = await fetch("/api/snapshot");
+    if (res.ok) applySnapshot((await res.json()) as Snapshot);
+  } catch {
+    // The stream says when the server is back.
+  }
+}
+function refreshSoon(): void {
+  window.clearTimeout(refreshTimer);
+  refreshTimer = window.setTimeout(() => void loadSnapshot(), 8000);
+}
+
+function connect(): void {
+  const source = new EventSource("/api/events");
+  source.addEventListener("ready", () => {
+    state.online = true;
+    void loadSnapshot();
+  });
+  source.addEventListener("event", (m: MessageEvent<string>) => {
+    play(JSON.parse(m.data) as ScreenEvent);
+  });
+  source.addEventListener("refresh", refreshSoon);
+  // EventSource reconnects by itself; only the state changes here.
+  source.onerror = () => {
+    if (state.online) state.offlineSince = Date.now();
+    state.online = false;
+  };
+}
+
+if (demo) {
+  state.online = true;
+  void loadSnapshot();
+} else {
+  connect();
+  window.setInterval(() => void loadSnapshot(), 60_000);
+}
+// A clean page every night, while it sleeps.
+window.setInterval(() => {
+  const d = new Date();
+  if (d.getHours() === 4 && d.getMinutes() === 0) location.reload();
+}, 60_000);
+
+// ?play=fragment plays one event a second after loading, to check an animation.
+const playParam = params.get("play");
+const playKind = EVENT_KINDS.find((k) => k === playParam);
+if (playKind) window.setTimeout(() => {
+  play(sampleEvent(playKind));
+}, 1000);
+
+/* ---------- loop ---------- */
+let nextDemo = 4;
+function update(dt: number): void {
+  advance(dt);
+  stepParticles(dt);
+  if (scene && T - scene.t0 > scene.s.dur) {
+    scene = null;
+    startNext();
+  }
+  if (state.moodUntil && T > state.moodUntil) {
+    state.moodUntil = 0;
+    state.mood = restingMood();
+  }
+  toasts = toasts.filter((o) => T - o.t0 < 4.2);
+  if (isNight()) setScreen("nuit");
+  else if (state.screen === "nuit") setScreen("veille");
+  else if (!scene && T > nextRotate) setScreen(ROTATION[(ROTATION.indexOf(state.screen) + 1) % ROTATION.length] ?? "veille");
+  if (demo && T > nextDemo) {
+    nextDemo = T + rnd(8, 13);
+    if (!scene) play(sampleEvent(pick(EVENT_KINDS)));
+  }
+}
+
+/** Offline for a few seconds is a hiccup; longer, it says so. */
+const showOffline = () => !state.online && Date.now() - state.offlineSince > 20_000;
+
+function render(): void {
+  main.globalAlpha = 1;
+  rect(0, 0, W, H, C.bg);
+  if (showOffline()) offline();
+  else {
+    drawScreen();
+    const p = (T - state.trans) / 0.45;
+    if (p < 1) {
+      order.forEach((o, i) => {
+        if (o > p) rect((i % 32) * 8, Math.floor(i / 32) * 8, 8, 8, o < p + 0.07 ? C.redDim : C.bg);
+      });
+      rect(0, Math.round(p * H), W, 1, C.red);
+    }
+    if (scene) scene.s.draw(T - scene.t0);
+    drawParticles();
+    drawToasts(toasts);
+  }
+  out.imageSmoothingEnabled = false;
+  out.drawImage(lo, 0, 0, 1024, 600);
+  if (bloomCtx) {
+    bloomCtx.imageSmoothingEnabled = true;
+    bloomCtx.clearRect(0, 0, 64, 38);
+    bloomCtx.drawImage(lo, 0, 0, 64, 38);
+    out.save();
+    out.globalCompositeOperation = "lighter";
+    out.globalAlpha = 0.26;
+    out.imageSmoothingEnabled = true;
+    out.drawImage(bloom, 0, 0, 1024, 600);
+    out.restore();
+  }
+  out.drawImage(overlay, 0, 0);
+}
+
+let last = performance.now();
+function frame(now: number): void {
+  update(Math.min(0.05, (now - last) / 1000));
+  last = now;
+  render();
+  requestAnimationFrame(frame);
+}
+state.offlineSince = Date.now();
+requestAnimationFrame(frame);

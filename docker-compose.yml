@@ -65,6 +65,7 @@ services:
       REPLY_DAILY_BUDGET_USD:
       AGENTS_CATEGORY_ID:
       WEB_DB_PASSWORD: ${WEB_DB_PASSWORD:-}
+      SCREEN_DB_PASSWORD: ${SCREEN_DB_PASSWORD:-}
       MESSAGE_RETENTION_DAYS:
       SITE_URL: ${SITE_URL:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -92,6 +93,26 @@ services:
     # No published port: only the tunnel reaches it.
     mem_limit: 256m
     networks: [db, egress]
+
+  # The desk screen's page, on the local network only. Off unless asked:
+  # docker compose --profile screen up -d screen
+  screen:
+    image: ${SCREEN_IMAGE:-ghcr.io/leobdt/archive-9-screen:latest}
+    profiles: [screen]
+    restart: unless-stopped
+    depends_on:
+      # The bot creates the screen's database user at start-up.
+      bot:
+        condition: service_healthy
+    environment:
+      SCREEN_DATABASE_URL: postgres://archive9_screen:${SCREEN_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      BOT_TIMEZONE: ${BOT_TIMEZONE:-Europe/Paris}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    # Set SCREEN_BIND to the server's LAN address to keep it off other interfaces.
+    ports:
+      - "${SCREEN_BIND:-0.0.0.0}:8090:8090"
+    mem_limit: 128m
+    networks: [db, lan]
 
   tunnel:
     image: cloudflare/cloudflared:2026.11.1
@@ -136,3 +157,5 @@ networks:
   db:
     internal: true
   egress:
+  # Only for the screen's published port: the db network is internal.
+  lan:

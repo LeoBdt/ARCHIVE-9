@@ -1,0 +1,101 @@
+import type { ScreenEvent, Snapshot } from "../shared/events.ts";
+import { C, clean } from "./gfx.ts";
+import { isFace, type Face } from "./heads.ts";
+
+export type ScreenName = "veille" | "stats" | "journal" | "nuit";
+/** The screens that take turns during the day. */
+export const ROTATION: readonly ScreenName[] = ["veille", "stats", "journal"];
+
+export interface JournalLine {
+  /** Page time it arrived, to light it up; -99 for lines loaded at start. */
+  shownAt: number;
+  time: string;
+  type: string;
+  color: string;
+  text: string;
+}
+
+export const state = {
+  screen: "veille" as ScreenName,
+  screenT0: 0,
+  trans: -9,
+  mood: "neutral" as Face,
+  moodUntil: 0,
+  snap: null as Snapshot | null,
+  journal: [] as JournalLine[],
+  lastAt: 0,
+  lastText: "",
+  online: false,
+  offlineSince: 0,
+};
+
+const TOOLS: Record<string, string> = {
+  createChannel: "créer un salon",
+  renameChannel: "renommer un salon",
+  renameMember: "renommer un membre",
+  setRole: "donner un rôle",
+  pinMessage: "épingler un message",
+  createThread: "ouvrir un fil",
+  createPoll: "lancer un sondage",
+};
+export const toolLabel = (tool: string) => TOOLS[tool] ?? "une action";
+export const channelLabel = (name: string | null) => (name ? `#${clean(name, 12)}` : "un salon");
+export const versionLabel = (n: number) => `V${String(n).replace(".", ",")}`;
+
+/** How an event reads in the journal and the ticker. */
+export function describe(ev: ScreenEvent): { type: string; color: string; text: string; ticker: string } {
+  switch (ev.kind) {
+    case "fragment": return { type: "INFO", color: C.blue, text: `DOSSIER DE ${clean(ev.member)}`, ticker: `NOUVELLE INFO · DOSSIER DE ${clean(ev.member)}` };
+    case "skill": return { type: "SKILL", color: C.yellow, text: `/${clean(ev.name, 12)}${ev.author ? `, PAR ${clean(ev.author, 10)}` : ""}`, ticker: `NOUVEAU SKILL · /${clean(ev.name, 12)}` };
+    case "relation": {
+      const d = `${ev.delta > 0 ? "+" : ""}${String(ev.delta).replace(".", ",")}`;
+      return { type: "RELATION", color: ev.delta > 0 ? C.green : C.red, text: `${clean(ev.member)} ${d}`, ticker: `LIEN AVEC ${clean(ev.member)} ${d}` };
+    }
+    case "reflection": return { type: "RÉFLEXION", color: C.purple, text: `MOI ${versionLabel(ev.label)}`, ticker: `RÉFLEXION · MOI ${versionLabel(ev.label)}` };
+    case "tidy": {
+      const n = ev.merged + ev.deleted;
+      return { type: "MÉNAGE", color: C.purple, text: n ? `${n} EN MOINS, ${ev.moved} RANGÉS` : `${ev.moved + ev.other} RANGÉS`, ticker: "MÉNAGE DANS LES DOSSIERS" };
+    }
+    case "release": {
+      const what = ev.target === "core" ? "NOYAU" : "SITE";
+      return { type: "VERSION", color: C.red, text: `${what} ${clean(ev.label, 12)}`, ticker: `NOUVELLE VERSION · ${what} ${clean(ev.label, 12)}` };
+    }
+    case "fallback": return { type: "SECOURS", color: C.yellow, text: "GROQ PREND LE RELAIS", ticker: "NOYAU DE SECOURS" };
+    case "reply": return { type: "RÉPONSE", color: C.soft, text: `À ${clean(ev.member, 10)} DANS ${channelLabel(ev.channel)}`, ticker: `RÉPONSE · ${clean(ev.member)}` };
+    case "action": return { type: "ACTION", color: C.green, text: clean(toolLabel(ev.tool), 26), ticker: `ACTION · ${clean(toolLabel(ev.tool), 26)}` };
+    case "gap": return ev.wish
+      ? { type: "ENVIE", color: C.redSoft, text: "NOTÉE DANS MON CARNET", ticker: "UNE ENVIE DANS MON CARNET" }
+      : { type: "MANQUE", color: C.redSoft, text: "NOTÉ DANS MON CARNET", ticker: "IL ME MANQUE UN OUTIL" };
+  }
+}
+
+const hm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+
+export function record(ev: ScreenEvent, shownAt: number): void {
+  const d = describe(ev);
+  state.journal.unshift({ shownAt, time: hm(new Date(ev.at)), type: d.type, color: d.color, text: d.text });
+  state.journal.length = Math.min(state.journal.length, 12);
+  state.lastAt = new Date(ev.at).getTime();
+  state.lastText = d.ticker;
+}
+
+export function applySnapshot(snap: Snapshot): void {
+  state.snap = snap;
+  if (state.journal.every((j) => j.shownAt === -99)) {
+    state.journal = [];
+    for (const ev of [...snap.recent].reverse()) record(ev, -99);
+  }
+  if (snap.self && isFace(snap.self.icon) && state.moodUntil === 0) state.mood = snap.self.icon;
+}
+
+export function setMood(face: Face, seconds: number, now: number): void {
+  state.mood = face;
+  state.moodUntil = now + seconds;
+}
+/** The mood its last reflection picked, once an event's face has worn off. */
+export function restingMood(): Face {
+  const icon = state.snap?.self?.icon;
+  return isFace(icon) ? icon : "neutral";
+}
+
+export { hm };

@@ -1,0 +1,204 @@
+import type { SqlClient } from "@archive-9/db";
+import type { ScreenEvent, Snapshot } from "../shared/events.ts";
+
+/** One kind of row the screen turns into events. */
+export type Source = "fragments" | "skills" | "relations" | "reflections" | "tidy" | "releases" | "replies" | "fallbacks" | "actions" | "gaps";
+
+export const SOURCES: readonly Source[] = ["fragments", "skills", "relations", "reflections", "tidy", "releases", "replies", "fallbacks", "actions", "gaps"];
+
+/** Which sources to read again when a table announces a change. */
+export const SOURCES_BY_TABLE: Record<string, Source[]> = {
+  profile_facts: ["fragments"],
+  skills: ["skills"],
+  relationship_events: ["relations"],
+  self_state_versions: ["reflections"],
+  fact_operations: ["tidy"],
+  releases: ["releases"],
+  // ai_usage has no trigger: a reply in fallback is written next to its decision.
+  decisions: ["replies", "fallbacks"],
+  actions_log: ["actions"],
+  capability_gaps: ["gaps"],
+};
+
+export interface Item {
+  id: string;
+  at: Date;
+  event: ScreenEvent;
+}
+
+const SERVER_NAME = "le serveur";
+
+/**
+ * Rows of one source created after `since`, newest first. Only what anyone can see on the
+ * site: no opted-out member, nothing learned from a DM, no reply sent in DM.
+ */
+export async function readSource(sql: SqlClient, source: Source, since: Date, limit = 20): Promise<Item[]> {
+  switch (source) {
+    case "fragments": {
+      const rows = await sql<{ id: string; ref: string; created_at: string; member: string; is_server: boolean; category: string }[]>`
+        select f.id, f.ref, f.created_at, coalesce(m.display_name, m.username) as member, m.is_server,
+          coalesce(c.label, f.category) as category
+        from profile_facts f
+        join members m on m.id = f.member_id
+        left join fact_categories c on c.key = f.category
+        where f.created_at > ${since.toISOString()}::timestamptz and f.superseded_by is null and f.deleted_at is null and m.opted_out_at is null
+          -- a new version of an older fragment is not news
+          and not exists (select 1 from profile_facts o where o.superseded_by = f.id)
+          and (cardinality(f.source_message_ids) = 0
+            or exists (select 1 from messages s where s.id = any(f.source_message_ids) and s.guild_id is not null))
+        order by f.created_at desc limit ${limit}`;
+      return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "fragment", at: new Date(r.created_at).toISOString(), member: r.is_server ? SERVER_NAME : r.member, category: r.category, ref: r.ref } }));
+    }
+    case "skills": {
+      const rows = await sql<{ id: string; name: string; created_at: string; author: string | null }[]>`
+        select s.id, s.name, s.created_at, case when m.opted_out_at is null then coalesce(m.display_name, m.username) end as author
+        from skills s left join members m on m.id = s.author_id
+        where s.created_at > ${since.toISOString()}::timestamptz and s.deleted_at is null
+        order by s.created_at desc limit ${limit}`;
+      return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "skill", at: new Date(r.created_at).toISOString(), name: r.name, author: r.author } }));
+    }
+    case "relations": {
+      const rows = await sql<{ id: string; created_at: string; delta: string; affinity: string; member: string }[]>`
+        select e.id, e.created_at, e.affinity_delta as delta, r.affinity, coalesce(m.display_name, m.username) as member
+        from relationship_events e
+        join relationships r on r.member_id = e.member_id
+        join members m on m.id = e.member_id
+        where e.created_at > ${since.toISOString()}::timestamptz and e.affinity_delta <> 0 and m.opted_out_at is null
+        order by e.created_at desc limit ${limit}`;
+      return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "relation", at: new Date(r.created_at).toISOString(), member: r.member, delta: Number(r.delta), affinity: Number(r.affinity) } }));
+    }
+    case "reflections": {
+      const rows = await sql<{ version: number; label: string; created_at: string; icon: string | null; mood: string | null }[]>`
+        select version, label, created_at, state->>'icon' as icon, state->>'mood' as mood
+        from self_state_versions
+        where created_at > ${since.toISOString()}::timestamptz and source in ('reflection', 'midday')
+        order by created_at desc limit ${limit}`;
+      return rows.map((r) => ({ id: `v${r.version}`, at: new Date(r.created_at), event: { kind: "reflection", at: new Date(r.created_at).toISOString(), label: Number(r.label), icon: r.icon, mood: r.mood } }));
+    }
+    case "tidy": {
+      const rows = await sql<{ id: string; op: string; created_at: string }[]>`
+        select id, op, created_at from fact_operations
+        where created_at > ${since.toISOString()}::timestamptz and status = 'done'
+        order by created_at desc limit ${limit * 10}`;
+      return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "tidy", at: new Date(r.created_at).toISOString(), merged: r.op === "merge" ? 1 : 0, deleted: r.op === "delete" ? 1 : 0, moved: r.op === "move" ? 1 : 0, other: ["merge", "delete", "move"].includes(r.op) ? 0 : 1 } }));
+    }
+    case "releases": {
+      const rows = await sql<{ id: string; kind: string; label: string; created_at: string; previous: string | null }[]>`
+        select r.id, r.kind, r.label, r.created_at,
+          (select p.label from releases p where p.kind = r.kind and p.created_at < r.created_at order by p.created_at desc limit 1) as previous
+        from releases r
+        where r.created_at > ${since.toISOString()}::timestamptz and r.kind in ('core', 'site')
+        order by r.created_at desc limit ${limit}`;
+      return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "release", at: new Date(r.created_at).toISOString(), target: r.kind === "site" ? "site" : "core", label: r.label, previous: r.previous } }));
+    }
+    case "replies": {
+      const rows = await sql<{ id: string; created_at: string; channel: string | null; member: string }[]>`
+        select d.id, d.created_at, d.channel_name as channel, coalesce(m.display_name, m.username) as member
+        from decisions d join members m on m.id = d.author_id
+        where d.created_at > ${since.toISOString()}::timestamptz and d.outcome = 'replied' and d.guild_id is not null and m.opted_out_at is null
+        order by d.created_at desc limit ${limit}`;
+      return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "reply", at: new Date(r.created_at).toISOString(), member: r.member, channel: r.channel } }));
+    }
+    case "fallbacks": {
+      const rows = await sql<{ id: string; created_at: string }[]>`
+        select id, created_at from ai_usage
+        where created_at > ${since.toISOString()}::timestamptz and task = 'reply' and fallback_reason is not null
+        order by created_at desc limit ${limit}`;
+      return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "fallback", at: new Date(r.created_at).toISOString() } }));
+    }
+    case "actions": {
+      const rows = await sql<{ id: string; tool: string; created_at: string }[]>`
+        select id, tool, created_at from actions_log
+        where created_at > ${since.toISOString()}::timestamptz and status = 'done'
+        order by created_at desc limit ${limit}`;
+      return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "action", at: new Date(r.created_at).toISOString(), tool: r.tool } }));
+    }
+    case "gaps": {
+      const rows = await sql<{ id: string; kind: string; created_at: string }[]>`
+        select id, kind, created_at from capability_gaps
+        where created_at > ${since.toISOString()}::timestamptz
+        order by created_at desc limit ${limit}`;
+      return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "gap", at: new Date(r.created_at).toISOString(), wish: r.kind === "wish" } }));
+    }
+  }
+}
+
+/** How long a source looks back: an action waits for its confirmation up to 10 minutes. */
+export const LOOKBACK_MS: Record<Source, number> = {
+  fragments: 120_000,
+  skills: 120_000,
+  relations: 120_000,
+  reflections: 120_000,
+  tidy: 120_000,
+  releases: 120_000,
+  replies: 120_000,
+  fallbacks: 120_000,
+  actions: 15 * 60_000,
+  gaps: 120_000,
+};
+
+const TIDY_GAP_MS = 10 * 60_000;
+const FALLBACK_GAP_MS = 5 * 60_000;
+
+/**
+ * Folds a tidy's many operations into one event, and fallbacks close together into one.
+ * Takes items in any order, returns them oldest first.
+ */
+export function fold(items: Item[]): Item[] {
+  const out: Item[] = [];
+  for (const item of [...items].sort((a, b) => a.at.getTime() - b.at.getTime())) {
+    const last = out.findLast((o) => o.event.kind === item.event.kind);
+    const close = last !== undefined && item.at.getTime() - last.at.getTime() < (item.event.kind === "tidy" ? TIDY_GAP_MS : FALLBACK_GAP_MS);
+    if (close && last.event.kind === "tidy" && item.event.kind === "tidy") {
+      last.event = { ...last.event, merged: last.event.merged + item.event.merged, deleted: last.event.deleted + item.event.deleted, moved: last.event.moved + item.event.moved, other: last.event.other + item.event.other };
+      continue;
+    }
+    if (close && item.event.kind === "fallback") continue;
+    out.push({ ...item });
+  }
+  return out;
+}
+
+/** The numbers and the last few events, for a screen that just started. */
+export async function readSnapshot(sql: SqlClient, timezone: string): Promise<Snapshot> {
+  const today = sql`date_trunc('day', now() at time zone ${timezone}) at time zone ${timezone}`;
+  const [counts] = await sql<{ fragments: number; relations: number; skills: number; messages: number; replies: number; cost: string | null }[]>`
+    select
+      (select count(*)::int from profile_facts f join members m on m.id = f.member_id
+        where f.superseded_by is null and f.deleted_at is null and m.opted_out_at is null) as fragments,
+      (select count(*)::int from relationships r join members m on m.id = r.member_id where m.opted_out_at is null) as relations,
+      (select count(*)::int from skills where deleted_at is null) as skills,
+      (select count(*)::int from messages where guild_id is not null) as messages,
+      (select count(*)::int from decisions where outcome = 'replied' and created_at >= ${today}) as replies,
+      (select sum(cost_usd)::text from ai_usage where created_at >= ${today}) as cost`;
+  const hourRows = await sql<{ hour: number; n: number }[]>`
+    select extract(hour from created_at at time zone ${timezone})::int as hour, count(*)::int as n
+    from messages where guild_id is not null and created_at > now() - interval '24 hours'
+    group by 1`;
+  const hours = Array.from({ length: 24 }, (_, h) => hourRows.find((r) => r.hour === h)?.n ?? 0);
+  const [self] = await sql<{ label: string; icon: string | null; mood: string | null }[]>`
+    select label, state->>'icon' as icon, state->>'mood' as mood from self_state_versions order by version desc limit 1`;
+  const versions = await sql<{ kind: string; label: string }[]>`
+    select distinct on (kind) kind, label from releases where kind in ('core', 'site') order by kind, created_at desc`;
+
+  const week = new Date(Date.now() - 7 * 86_400_000);
+  const recent = fold((await Promise.all(SOURCES.map((s) => readSource(sql, s, week, 8)))).flat())
+    .reverse()
+    .slice(0, 12)
+    .map((i) => i.event);
+
+  return {
+    counts: {
+      fragments: counts?.fragments ?? 0,
+      relations: counts?.relations ?? 0,
+      skills: counts?.skills ?? 0,
+      messages: counts?.messages ?? 0,
+      repliesToday: counts?.replies ?? 0,
+      costToday: Number(counts?.cost ?? 0),
+    },
+    hours,
+    self: self ? { label: Number(self.label), icon: self.icon, mood: self.mood } : null,
+    versions: { core: versions.find((v) => v.kind === "core")?.label ?? null, site: versions.find((v) => v.kind === "site")?.label ?? null },
+    recent,
+  };
+}

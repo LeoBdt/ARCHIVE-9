@@ -1,6 +1,6 @@
 import { AiRuntime, buildBio, createModelResolver, INITIAL_SELF_STATE } from "@archive-9/ai";
 import { versionLabel } from "@archive-9/core";
-import { createDb, currentSelfState, ensureServerProfile, ensureVectorStore, ensureWebRole, pendingImages, ping, runMigrations, setInGuild, syncGuildMembers, type MemberInput } from "@archive-9/db";
+import { createDb, currentSelfState, ensureServerProfile, ensureScreenRole, ensureVectorStore, ensureWebRole, pendingImages, ping, runMigrations, setInGuild, syncGuildMembers, type MemberInput } from "@archive-9/db";
 import type { MoodIcon } from "@archive-9/core";
 import { Client, Events, GatewayIntentBits, Partials, PermissionFlagsBits, type Guild, type GuildMember, type PartialGuildMember } from "discord.js";
 import { COMMANDS, handleInteraction } from "./commands.ts";
@@ -37,6 +37,10 @@ const embedding = vectors ? { apiKey: env.OPENROUTER_API_KEY, model: env.EMBEDDI
 if (env.WEB_DB_PASSWORD) {
   await ensureWebRole(sqlClient, env.WEB_DB_PASSWORD);
   log.info("site database user ready");
+}
+if (env.SCREEN_DB_PASSWORD) {
+  await ensureScreenRole(sqlClient, env.SCREEN_DB_PASSWORD);
+  log.info("screen database user ready");
 }
 const settings = await SettingsStore.load(db, { listenedChannelIds: env.LISTENED_CHANNEL_IDS });
 await settings.set("botVersion", { label: version, startedAt: startedAt.toISOString() }, null);

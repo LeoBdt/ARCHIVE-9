@@ -1,0 +1,37 @@
+/** What the screen is told about, already stripped of anything private. */
+export type ScreenEvent =
+  | { kind: "fragment"; at: string; member: string; category: string; ref: string }
+  | { kind: "skill"; at: string; name: string; author: string | null }
+  | { kind: "relation"; at: string; member: string; delta: number; affinity: number }
+  | { kind: "reflection"; at: string; label: number; icon: string | null; mood: string | null }
+  | { kind: "tidy"; at: string; merged: number; deleted: number; moved: number; other: number }
+  | { kind: "release"; at: string; target: "core" | "site"; label: string; previous: string | null }
+  | { kind: "fallback"; at: string }
+  | { kind: "reply"; at: string; member: string; channel: string | null }
+  | { kind: "action"; at: string; tool: string }
+  | { kind: "gap"; at: string; wish: boolean };
+
+export type EventKind = ScreenEvent["kind"];
+
+export const EVENT_KINDS: readonly EventKind[] = ["fragment", "skill", "relation", "reflection", "tidy", "release", "fallback", "reply", "action", "gap"];
+
+/** Pushed on the stream: an event to play, or a hint that the numbers moved. */
+export type StreamMessage = { type: "event"; event: ScreenEvent } | { type: "refresh" };
+
+export interface Snapshot {
+  counts: {
+    fragments: number;
+    relations: number;
+    skills: number;
+    /** Messages archived from the server's channels, over the retention period. */
+    messages: number;
+    repliesToday: number;
+    costToday: number;
+  };
+  /** Messages per hour of the day over the last 24 h, index 0 is midnight. */
+  hours: number[];
+  self: { label: number; icon: string | null; mood: string | null } | null;
+  versions: { core: string | null; site: string | null };
+  /** Newest first. */
+  recent: ScreenEvent[];
+}

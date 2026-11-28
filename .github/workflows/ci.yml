@@ -58,7 +58,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        app: [bot, web]
+        app: [bot, web, screen]
     permissions:
       contents: read
       packages: write

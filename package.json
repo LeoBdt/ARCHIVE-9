@@ -14,6 +14,7 @@
     "db:generate": "pnpm --filter @archive-9/db generate",
     "dev:bot": "pnpm --filter @archive-9/bot dev",
     "dev:web": "pnpm --filter @archive-9/web dev",
+    "dev:screen": "pnpm --filter @archive-9/screen dev",
     "backfill": "pnpm --filter @archive-9/bot backfill"
   },
   "devDependencies": {
