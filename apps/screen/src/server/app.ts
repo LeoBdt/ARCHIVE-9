@@ -14,6 +14,8 @@ export interface ScreenDeps {
   watcher: Pick<Watcher, "subscribe" | "publish">;
   /** The built page, served in production; Vite serves it in development. */
   clientDir: string | null;
+  /** Changes with each build of the page, so an open page knows to reload. */
+  build: string;
   /** Lets `POST /api/dev/<kind>` play a made-up event. Never in production. */
   dev: boolean;
 }
@@ -35,7 +37,7 @@ export function createApp(deps: ScreenDeps) {
       stream.onAbort(() => {
         unsubscribe();
       });
-      await stream.writeSSE({ event: "ready", data: "" });
+      await stream.writeSSE({ event: "ready", data: deps.build });
       for (;;) {
         await stream.sleep(HEARTBEAT_MS);
         if (stream.aborted) break;

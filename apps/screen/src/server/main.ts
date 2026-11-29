@@ -1,5 +1,7 @@
 import { createDb } from "@archive-9/db";
 import { serve } from "@hono/node-server";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import pino from "pino";
 import { createApp } from "./app.ts";
 import { parseScreenEnv } from "./env.ts";
@@ -20,11 +22,18 @@ const machine = startMachine(parseServices(env.SCREEN_SERVICES), async () => {
   return true;
 });
 
+const clientDir = env.NODE_ENV === "production" ? "dist/client" : null;
+// The built index names its hashed assets: its hash changes with every new page.
+const build = clientDir
+  ? createHash("sha256").update(await readFile(`${clientDir}/index.html`, "utf8").catch(() => "")).digest("hex").slice(0, 12)
+  : "dev";
+
 const app = createApp({
   snapshot: () => readSnapshot(client, env.BOT_TIMEZONE),
   machine: machine.read,
   watcher,
-  clientDir: env.NODE_ENV === "production" ? "dist/client" : null,
+  clientDir,
+  build,
   dev: env.NODE_ENV !== "production",
 });
 

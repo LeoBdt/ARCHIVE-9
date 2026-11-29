@@ -112,9 +112,13 @@ function refreshSoon(): void {
   refreshTimer = window.setTimeout(() => void loadSnapshot(), 8000);
 }
 
+let build: string | null = null;
 function connect(): void {
   const source = new EventSource("/api/events");
-  source.addEventListener("ready", () => {
+  source.addEventListener("ready", (m: MessageEvent<string>) => {
+    // A new version of the page after the container restarted: take it.
+    build ??= m.data;
+    if (m.data && m.data !== build) location.reload();
     state.online = true;
     void loadSnapshot();
   });
