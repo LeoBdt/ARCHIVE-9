@@ -40,17 +40,17 @@ const TOOLS: Record<string, string> = {
   createPoll: "lancer un sondage",
 };
 export const toolLabel = (tool: string) => TOOLS[tool] ?? "une action";
-export const channelLabel = (name: string | null) => (name ? `#${clean(name, 12)}` : "un salon");
+export const channelLabel = (name: string | null) => (name ? `#${clean(name, 20)}` : "un salon");
 export const versionLabel = (n: number) => `V${String(n).replace(".", ",")}`;
 
 /** How an event reads in the journal and the ticker. */
 export function describe(ev: ScreenEvent): { type: string; color: string; text: string; ticker: string } {
   switch (ev.kind) {
-    case "fragment": return { type: "INFO", color: C.blue, text: `DOSSIER DE ${clean(ev.member)}`, ticker: `NOUVELLE INFO · DOSSIER DE ${clean(ev.member)}` };
-    case "skill": return { type: "SKILL", color: C.yellow, text: `/${clean(ev.name, 12)}${ev.author ? `, PAR ${clean(ev.author, 10)}` : ""}`, ticker: `NOUVEAU SKILL · /${clean(ev.name, 12)}` };
+    case "fragment": return { type: "INFO", color: C.blue, text: `DOSSIER DE ${clean(ev.member, 24)}`, ticker: `NOUVELLE INFO · DOSSIER DE ${clean(ev.member, 24)}` };
+    case "skill": return { type: "SKILL", color: C.yellow, text: `/${clean(ev.name, 24)}${ev.author ? `, PAR ${clean(ev.author, 24)}` : ""}`, ticker: `NOUVEAU SKILL · /${clean(ev.name, 24)}` };
     case "relation": {
       const d = `${ev.delta > 0 ? "+" : ""}${String(ev.delta).replace(".", ",")}`;
-      return { type: "RELATION", color: ev.delta > 0 ? C.green : C.red, text: `${clean(ev.member)} ${d}`, ticker: `LIEN AVEC ${clean(ev.member)} ${d}` };
+      return { type: "RELATION", color: ev.delta > 0 ? C.green : C.red, text: `${clean(ev.member, 24)} ${d}`, ticker: `LIEN AVEC ${clean(ev.member, 24)} ${d}` };
     }
     case "reflection": return { type: "RÉFLEXION", color: C.purple, text: `MOI ${versionLabel(ev.label)}`, ticker: `RÉFLEXION · MOI ${versionLabel(ev.label)}` };
     case "tidy": {
@@ -59,10 +59,10 @@ export function describe(ev: ScreenEvent): { type: string; color: string; text: 
     }
     case "release": {
       const what = ev.target === "core" ? "NOYAU" : "SITE";
-      return { type: "VERSION", color: C.red, text: `${what} ${clean(ev.label, 12)}`, ticker: `NOUVELLE VERSION · ${what} ${clean(ev.label, 12)}` };
+      return { type: "VERSION", color: C.red, text: `${what} ${clean(ev.label, 20)}`, ticker: `NOUVELLE VERSION · ${what} ${clean(ev.label, 20)}` };
     }
     case "fallback": return { type: "SECOURS", color: C.yellow, text: "GROQ PREND LE RELAIS", ticker: "NOYAU DE SECOURS" };
-    case "reply": return { type: "RÉPONSE", color: C.soft, text: `À ${clean(ev.member, 10)} DANS ${channelLabel(ev.channel)}`, ticker: `RÉPONSE · ${clean(ev.member)}` };
+    case "reply": return { type: "RÉPONSE", color: C.soft, text: `À ${clean(ev.member, 24)} DANS ${channelLabel(ev.channel)}`, ticker: `RÉPONSE · ${clean(ev.member, 24)}` };
     case "action": return { type: "ACTION", color: C.green, text: clean(toolLabel(ev.tool), 26), ticker: `ACTION · ${clean(toolLabel(ev.tool), 26)}` };
     case "gap": return ev.wish
       ? { type: "ENVIE", color: C.redSoft, text: "NOTÉE DANS MON CARNET", ticker: "UNE ENVIE DANS MON CARNET" }

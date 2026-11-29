@@ -1,4 +1,4 @@
-import { C, clamp, clean, eo, frame1, g, H, line, panel, q, rect, rnd, seg, spawn, T, text, textW, typed, W, wrap } from "./gfx.ts";
+import { C, clamp, clean, eo, frame1, g, H, marquee, marqueeTail, line, panel, q, rect, rnd, seg, spawn, T, text, textW, typed, W, wrap } from "./gfx.ts";
 import { drawHead } from "./heads.ts";
 import { hm, ROTATION, state, versionLabel, type ScreenName } from "./state.ts";
 
@@ -39,9 +39,11 @@ function bottomBar(): void {
   ROTATION.forEach((s, i) => {
     rect(6 + i * 6, 143, 4, 3, s === state.screen ? C.red : C.edge);
   });
-  text(typed(lastLine(), 44), 26, 142, C.faint);
+  // Clear of the page dots, and of the version on the right.
+  const from = 6 + ROTATION.length * 6 + 6;
   const core = state.snap?.versions.core;
-  if (core) text(clean(core, 10), 250, 142, C.dim, 1, "r");
+  const vw = core ? text(clean(core, 10), 250, 142, C.dim, 1, "r") + 8 : 0;
+  marqueeTail(lastLine(), from, 142, 250 - vw - from, C.faint);
 }
 
 function veille(): void {
@@ -66,9 +68,13 @@ function veille(): void {
 
   // Its mood sentence, or a resting thought, typed in a bubble.
   const mood = state.snap?.self?.mood;
-  const lines = mood ? wrap(clean(mood, 60), 104).slice(0, 2) : [IDLE[Math.floor(T / 9) % IDLE.length] ?? ""];
-  const width = Math.max(...lines.map((l) => textW(l))) + 8;
-  const shown = (T % 12) * 22;
+  // A long mood goes two lines at a time, each pair typed in turn.
+  const all = mood ? wrap(clean(mood, 240), 104) : [IDLE[Math.floor(T / 9) % IDLE.length] ?? ""];
+  const pages = Math.ceil(all.length / 2);
+  const page = Math.floor(T / 9) % pages;
+  const lines = all.slice(page * 2, page * 2 + 2);
+  const width = Math.max(...all.map((l) => textW(l))) + 8;
+  const shown = (T % 9) * 22;
   const by = 17, bh = 4 + lines.length * 7;
   panel(12, by, width, bh, C.redDeep, C.redDim);
   let used = 0;
@@ -90,10 +96,10 @@ function veille(): void {
   const w = text("HUMEUR", 128, 101, C.faint);
   text(MOODS[state.mood] ?? "NEUTRE", 132 + w, 101, C.purple);
 
-  const plate = typed(lastLine(), 58);
-  const pw = textW(plate) + 10;
+  const plate = lastLine();
+  const pw = Math.min(236, textW(plate) + 10);
   panel(128 - pw / 2, 125, pw, 11, C.bg, C.redDim);
-  text(plate, 128, 128, C.soft, 1, "c");
+  marqueeTail(plate, 128 - pw / 2 + 5, 128, pw - 10, C.soft);
 }
 
 function stats(t: number): void {
@@ -220,7 +226,7 @@ function journal(): void {
     text(j.type[0] ?? "", 11.5, y + 2, C.bg, 1, "c");
     text(j.time, 20, y + 2, C.faint);
     text(j.type, 44, y + 2, j.color);
-    text(j.text, 20, y + 9, C.text, 2);
+    marquee(j.text, 20, y + 9, 228, C.text, 2);
     rect(8, y + 19, 240, 1, C.line);
     g0(1);
   });
