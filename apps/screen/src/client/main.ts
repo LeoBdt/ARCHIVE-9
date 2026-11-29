@@ -14,7 +14,7 @@ setCtx(main);
 const bloom = mk(64, 38);
 const bloomCtx = bloom.getContext("2d");
 
-// LCD grid and vignette, drawn once over every frame.
+// LCD grid, drawn once over every frame. No vignette: small screens show its gradient as rings.
 const overlay = mk(1024, 600);
 {
   const o = ctx2d(overlay);
@@ -22,11 +22,6 @@ const overlay = mk(1024, 600);
   for (let y = 3; y < 600; y += 4) o.fillRect(0, y, 1024, 1);
   o.fillStyle = "rgba(0,0,0,.1)";
   for (let x = 3; x < 1024; x += 4) o.fillRect(x, 0, 1, 600);
-  const r = o.createRadialGradient(512, 300, 200, 512, 300, 640);
-  r.addColorStop(0, "rgba(0,0,0,0)");
-  r.addColorStop(1, "rgba(0,0,0,.55)");
-  o.fillStyle = r;
-  o.fillRect(0, 0, 1024, 600);
 }
 
 const params = new URLSearchParams(location.search);
@@ -117,9 +112,13 @@ function refreshSoon(): void {
   refreshTimer = window.setTimeout(() => void loadSnapshot(), 8000);
 }
 
+let build: string | null = null;
 function connect(): void {
   const source = new EventSource("/api/events");
-  source.addEventListener("ready", () => {
+  source.addEventListener("ready", (m: MessageEvent<string>) => {
+    // A new version of the page after the container restarted: take it.
+    build ??= m.data;
+    if (m.data && m.data !== build) location.reload();
     state.online = true;
     void loadSnapshot();
   });
