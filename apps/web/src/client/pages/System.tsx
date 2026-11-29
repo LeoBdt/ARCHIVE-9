@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
-import { getJson, type MoodIcon, type Release, type SystemView } from "../api.ts";
+import { getJson, type MoodIcon, type Release, type SystemView, type Viewer } from "../api.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { LineChart, StackedBars } from "../components/Charts.tsx";
 import { MOOD_LABELS, SiteIcon, Sprite } from "../components/Sprite.tsx";
-import { Tabs } from "../components/Tabs.tsx";
+import { PageTabs, useTab } from "../components/Tabs.tsx";
 import { ms, tokens, usd, when } from "../format.ts";
+import { Health } from "./Journal.tsx";
+import { Memory } from "./Technique.tsx";
 
 const REPO = "https://github.com/LeoBdt/ARCHIVE-9/commit/";
 const TASKS: [string, string, string][] = [
@@ -82,7 +84,7 @@ function Costs({ data }: { data: SystemView }) {
           <span className="label small">Erreurs 24 h</span>
           <b>{data.last24.calls ? `${((data.last24.errors / data.last24.calls) * 100).toFixed(1).replace(".", ",")} %` : "0 %"}</b>
           <span>
-            {data.last24.errors} sur {data.last24.calls} · <Link to="/journal">le détail</Link>
+            {data.last24.errors} sur {data.last24.calls} · <Link to="/systeme?tab=sante">le détail</Link>
           </span>
         </div>
         <div className="stat px-dim">
@@ -258,27 +260,33 @@ function ReleaseCard({ title, current, previous, icon, label }: { title: string;
 
 const MOODS: MoodIcon[] = ["neutral", "amused", "curious", "tired", "annoyed", "glitch"];
 
-export function System() {
-  const [tab, setTab] = useState<"costs" | "versions">("costs");
+type Page = "costs" | "sante" | "memoire" | "versions";
+
+/** How it runs: costs, health (errors and triage), its memory (admins) and its versions. */
+export function System({ viewer }: { viewer: Viewer }) {
+  const [tab, setTab] = useTab<Page>(viewer.isAdmin ? ["costs", "sante", "memoire", "versions"] : ["costs", "sante", "versions"]);
   const { data } = useQuery({ queryKey: ["systeme"], queryFn: () => getJson<SystemView>("/api/systeme"), refetchInterval: 120_000 });
   if (!data) return <main className="page" aria-busy="true" />;
   const [core, corePrevious] = data.releases.core;
   const [site, sitePrevious] = data.releases.site;
   return (
-    <main className="page cascade">
-      <h1 className="page-title">Système</h1>
-      <Tabs
+    <main className="page cascade" key={tab}>
+      <PageTabs
         label="Système"
         value={tab}
         onChange={setTab}
         tabs={[
           ["costs", "Coûts et tokens"],
+          ["sante", "Santé"],
+          ...(viewer.isAdmin ? ([["memoire", "Mémoire"]] as [Page, string][]) : []),
           ["versions", "Versions"],
         ]}
       />
-      {tab === "costs" ? (
-        <Costs data={data} />
-      ) : (
+      <h1 className="page-title">Système</h1>
+      {tab === "costs" && <Costs data={data} />}
+      {tab === "sante" && <Health />}
+      {tab === "memoire" && <Memory />}
+      {tab === "versions" && (
         <div className="stack-24">
           <div className="grid two-cols">
             <ReleaseCard title="Le noyau" label={core?.label ?? data.version?.label.split(" ")[0] ?? "?"} current={core} previous={corePrevious} icon={<Sprite cell={5} still={false} />} />

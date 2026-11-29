@@ -6,7 +6,7 @@ import { signed, stamp } from "../archive.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { SourceSheet } from "../components/Source.tsx";
-import { Tabs } from "../components/Tabs.tsx";
+import { PageTabs, useTab } from "../components/Tabs.tsx";
 import { clock, ms, TIME_ZONE, tokens, usd, when } from "../format.ts";
 import { code } from "./Dossier.tsx";
 
@@ -158,7 +158,7 @@ function Reply({ r }: { r: ReplyEntry }) {
               <div className="row-wrap">
                 <span className="meta">skills</span>
                 {d?.skills?.map((s) => (
-                  <Link key={s} to="/skills" className="chip skill-chip">
+                  <Link key={s} to="/esprit?tab=skills" className="chip skill-chip">
                     {s} ↗
                   </Link>
                 ))}
@@ -427,26 +427,19 @@ function ErrorSheet({ group, onClose }: { group: ErrorGroup; onClose: () => void
   );
 }
 
-type Tab = "replies" | "learned" | "actions" | "triage" | "errors";
+type Tab = "replies" | "learned" | "actions";
 
 export function Journal() {
-  const [tab, setTab] = useState<Tab>("replies");
+  const [tab, setTab] = useTab<Tab>(["replies", "learned", "actions"]);
   const [source, setSource] = useState<string | null>(null);
-  const [triage, setTriage] = useState<TriageView["rows"][number] | null>(null);
-  const [error, setError] = useState<ErrorGroup | null>(null);
-  const [errorTask, setErrorTask] = useState<string>("all");
   const query = <T,>(name: Tab) => ({ queryKey: ["journal", name], queryFn: () => getJson<T>(`/api/journal/${name}`), enabled: tab === name, refetchInterval: 60_000 });
   const replies = useQuery(query<ReplyEntry[]>("replies"));
   const learned = useQuery(query<LearnedEntry[]>("learned"));
   const actions = useQuery(query<ActionEntry[]>("actions"));
-  const triageData = useQuery(query<TriageView>("triage"));
-  const errors = useQuery({ ...query<ErrorGroup[]>("errors"), enabled: true });
-  const errorList = (errors.data ?? []).filter((g) => errorTask === "all" || g.task === errorTask);
 
   return (
     <main className="page">
-      <h1 className="page-title">Tout ce que j'ai fait</h1>
-      <Tabs
+      <PageTabs
         label="Journal"
         value={tab}
         onChange={setTab}
@@ -454,10 +447,9 @@ export function Journal() {
           ["replies", "Mes réponses"],
           ["learned", "Ce que j'ai appris"],
           ["actions", "Mes actions"],
-          ["triage", "Tri"],
-          ["errors", "Erreurs", errors.data?.length ?? 0],
         ]}
       />
+      <h1 className="page-title">Tout ce que j'ai fait</h1>
 
       {tab === "replies" &&
         (replies.data?.length === 0 ? (
@@ -506,115 +498,6 @@ export function Journal() {
           </ul>
         ))}
 
-      {tab === "triage" && triageData.data && (
-        <>
-          <div className="kpis">
-            {(
-              [
-                ["Décisions 24 h", triageData.data.counts.total],
-                ["Répondu", triageData.data.counts.replied],
-                ["Resté silencieux", triageData.data.counts.silent],
-                ["Ignoré sans tri", triageData.data.counts.ignored],
-              ] as const
-            ).map(([l, v]) => (
-              <div key={l} className="stat px-dim">
-                <span className="label small">{l}</span>
-                <b>{v}</b>
-              </div>
-            ))}
-          </div>
-          {triageData.data.ignored.length > 0 && (
-            <p className="meta strong">Ignoré sans tri : {triageData.data.ignored.map((g) => `${IGNORED[g.reason ?? ""] ?? g.reason ?? "?"} ${String(g.n)}`).join(" · ")}</p>
-          )}
-          <section className="panel px-dim">
-            <div className="table-wrap scroll-box tall">
-              <table className="data clickable">
-                <thead>
-                  <tr>
-                    <th>Heure</th>
-                    <th>Salon</th>
-                    <th>De</th>
-                    <th>Décision</th>
-                    <th>Intérêt</th>
-                    <th>Modèle</th>
-                    <th>Raison</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {triageData.data.rows.map((r) => {
-                    const t = r.details?.triage;
-                    return (
-                      <tr
-                        key={r.id}
-                        tabIndex={0}
-                        onClick={() => {
-                          setTriage(r);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") setTriage(r);
-                        }}
-                      >
-                        <td>{when(r.createdAt)}</td>
-                        <td>{r.isDm ? "MP" : `#${r.channelName ?? "?"}`}</td>
-                        <td>{r.authorName}</td>
-                        <td>{r.outcome === "ignored" ? "ignoré" : r.outcome === "silent" ? "se tait" : "répond"}</td>
-                        <td>{t ? `${String(t.interest)}/10` : "-"}</td>
-                        <td style={t?.fallbackReason ? { color: "var(--yellow)" } : undefined}>{t ? `${t.fallbackReason ? "secours · " : ""}${t.model ?? "?"}` : "aucun"}</td>
-                        <td className="wrap">{t?.reason ?? IGNORED[r.reason ?? ""] ?? r.reason}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
-          <p className="meta">Quand Groq est limité, le tri passe par le routeur gratuit d'OpenRouter, qui choisit lui-même un modèle : c'est le modèle réellement servi qui s'affiche, en jaune. Les mentions @ ne passent jamais par le tri.</p>
-        </>
-      )}
-
-      {tab === "errors" && (
-        <section className="panel px-dim">
-          <div className="row-wrap">
-            {["all", "analysis", "reply", "triage", "reflection"].map((k) => (
-              <button key={k} type="button" className={`chip${errorTask === k ? " on" : ""}`} aria-pressed={errorTask === k} onClick={() => { setErrorTask(k); }}>
-                {k === "all" ? "tout" : TASKS[k]}
-              </button>
-            ))}
-            <span className="meta push-right">48 h · {errorList.length} groupes</span>
-          </div>
-          {errorList.length === 0 ? (
-            <p className="empty">Aucune erreur. Pour une fois.</p>
-          ) : (
-            <ul className="plain scroll-box tall stack-10">
-              {errorList.map((g, i) => (
-                <li key={i} className="error-group">
-                  <div className="row-wrap">
-                    <time>{g.from === g.to ? when(g.from) : `${when(g.from)} → ${clock(g.to, TIME_ZONE)}`}</time>
-                    <span className="chip">×{g.attempts.length}</span>
-                    <span className="chip">{TASKS[g.task] ?? g.task}</span>
-                    <span className="meta">{g.model}</span>
-                    <span className="verdict push-right" style={{ background: g.next ? "var(--green)" : "var(--red-soft)" }}>
-                      {g.next ? "RÉSOLUE" : "EN COURS"}
-                    </span>
-                  </div>
-                  <Block label="Cause">
-                    <p>{g.attempts[0]?.status === "rate_limited" ? "Limite de requêtes du fournisseur atteinte." : (g.attempts[0]?.error ?? "Sans message")}</p>
-                  </Block>
-                  <Block label="Ce qui a suivi">
-                    <p>{g.next ? `Réussie ${when(g.next.createdAt)} avec ${g.next.servedModel ?? g.next.model}.` : "Pas encore de réussite depuis."}</p>
-                  </Block>
-                  <div>
-                    <button type="button" className="button-ghost small" onClick={() => { setError(g); }}>
-                      Voir le détail
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-
       {source && (
         <SourceSheet
           messageId={source}
@@ -624,11 +507,134 @@ export function Journal() {
           }}
         />
       )}
-      {triage && (
+    </main>
+  );
+}
+
+/** Système › Santé: the errors of the last two days, then the triage of the last day. */
+export function Health() {
+  const [open, setOpen] = useState<TriageView["rows"][number] | null>(null);
+  const [error, setError] = useState<ErrorGroup | null>(null);
+  const [errorTask, setErrorTask] = useState<string>("all");
+  const triage = useQuery({ queryKey: ["journal", "triage"], queryFn: () => getJson<TriageView>("/api/journal/triage"), refetchInterval: 60_000 });
+  const errors = useQuery({ queryKey: ["journal", "errors"], queryFn: () => getJson<ErrorGroup[]>("/api/journal/errors"), refetchInterval: 60_000 });
+  const errorList = (errors.data ?? []).filter((g) => errorTask === "all" || g.task === errorTask);
+  return (
+    <>
+      <section className="panel px-dim" aria-label="Mes erreurs">
+        <h2>Mes erreurs</h2>
+        <div className="row-wrap">
+          {["all", "analysis", "reply", "triage", "reflection"].map((k) => (
+            <button key={k} type="button" className={`chip${errorTask === k ? " on" : ""}`} aria-pressed={errorTask === k} onClick={() => { setErrorTask(k); }}>
+              {k === "all" ? "tout" : TASKS[k]}
+            </button>
+          ))}
+          <span className="meta push-right">48 h · {errorList.length} groupes</span>
+        </div>
+        {errorList.length === 0 ? (
+          <p className="empty">Aucune erreur. Pour une fois.</p>
+        ) : (
+          <ul className="plain scroll-box tall stack-10">
+            {errorList.map((g, i) => (
+              <li key={i} className="error-group">
+                <div className="row-wrap">
+                  <time>{g.from === g.to ? when(g.from) : `${when(g.from)} → ${clock(g.to, TIME_ZONE)}`}</time>
+                  <span className="chip">×{g.attempts.length}</span>
+                  <span className="chip">{TASKS[g.task] ?? g.task}</span>
+                  <span className="meta">{g.model}</span>
+                  <span className="verdict push-right" style={{ background: g.next ? "var(--green)" : "var(--red-soft)" }}>
+                    {g.next ? "RÉSOLUE" : "EN COURS"}
+                  </span>
+                </div>
+                <Block label="Cause">
+                  <p>{g.attempts[0]?.status === "rate_limited" ? "Limite de requêtes du fournisseur atteinte." : (g.attempts[0]?.error ?? "Sans message")}</p>
+                </Block>
+                <Block label="Ce qui a suivi">
+                  <p>{g.next ? `Réussie ${when(g.next.createdAt)} avec ${g.next.servedModel ?? g.next.model}.` : "Pas encore de réussite depuis."}</p>
+                </Block>
+                <div>
+                  <button type="button" className="button-ghost small" onClick={() => { setError(g); }}>
+                    Voir le détail
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className="stack-16" aria-label="Mon tri">
+        <h2>Mon tri</h2>
+        {triage.data && (
+          <>
+            <div className="kpis">
+              {(
+                [
+                  ["Décisions 24 h", triage.data.counts.total],
+                  ["Répondu", triage.data.counts.replied],
+                  ["Resté silencieux", triage.data.counts.silent],
+                  ["Ignoré sans tri", triage.data.counts.ignored],
+                ] as const
+              ).map(([l, v]) => (
+                <div key={l} className="stat px-dim">
+                  <span className="label small">{l}</span>
+                  <b>{v}</b>
+                </div>
+              ))}
+            </div>
+            {triage.data.ignored.length > 0 && (
+              <p className="meta strong">Ignoré sans tri : {triage.data.ignored.map((g) => `${IGNORED[g.reason ?? ""] ?? g.reason ?? "?"} ${String(g.n)}`).join(" · ")}</p>
+            )}
+            <section className="panel px-dim">
+              <div className="table-wrap scroll-box tall">
+                <table className="data clickable">
+                  <thead>
+                    <tr>
+                      <th>Heure</th>
+                      <th>Salon</th>
+                      <th>De</th>
+                      <th>Décision</th>
+                      <th>Intérêt</th>
+                      <th>Modèle</th>
+                      <th>Raison</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {triage.data.rows.map((r) => {
+                      const t = r.details?.triage;
+                      return (
+                        <tr
+                          key={r.id}
+                          tabIndex={0}
+                          onClick={() => {
+                            setOpen(r);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") setOpen(r);
+                          }}
+                        >
+                          <td>{when(r.createdAt)}</td>
+                          <td>{r.isDm ? "MP" : `#${r.channelName ?? "?"}`}</td>
+                          <td>{r.authorName}</td>
+                          <td>{r.outcome === "ignored" ? "ignoré" : r.outcome === "silent" ? "se tait" : "répond"}</td>
+                          <td>{t ? `${String(t.interest)}/10` : "-"}</td>
+                          <td style={t?.fallbackReason ? { color: "var(--yellow)" } : undefined}>{t ? `${t.fallbackReason ? "secours · " : ""}${t.model ?? "?"}` : "aucun"}</td>
+                          <td className="wrap">{t?.reason ?? IGNORED[r.reason ?? ""] ?? r.reason}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+            <p className="meta">Quand Groq est limité, le tri passe par le routeur gratuit d'OpenRouter, qui choisit lui-même un modèle : c'est le modèle réellement servi qui s'affiche, en jaune. Les mentions @ ne passent jamais par le tri.</p>
+          </>
+        )}
+      </section>
+      {open && (
         <TriageSheet
-          row={triage}
+          row={open}
           onClose={() => {
-            setTriage(null);
+            setOpen(null);
           }}
         />
       )}
@@ -640,6 +646,6 @@ export function Journal() {
           }}
         />
       )}
-    </main>
+    </>
   );
 }

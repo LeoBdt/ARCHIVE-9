@@ -1,12 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useSearchParams } from "react-router";
 import { getJson, postJson, type AccessRow, type SettingsView, type Viewer } from "../api.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { Select } from "../components/Select.tsx";
 import { Sheet } from "../components/Sheet.tsx";
-import { Tabs } from "../components/Tabs.tsx";
-import { TechniqueTab } from "./Technique.tsx";
 
 const LEVELS = [
   ["observateur", "Il ne parle que quand on lui parle."],
@@ -40,7 +37,7 @@ function Confirm({ text, onYes, onClose }: { text: string; onYes: () => void; on
   );
 }
 
-function SettingsTab() {
+function SettingsSections() {
   const client = useQueryClient();
   const { data } = useQuery({ queryKey: ["settings"], queryFn: () => getJson<SettingsView>("/api/settings") });
   const [ask, setAsk] = useState<{ text: string; change: Change } | null>(null);
@@ -234,7 +231,7 @@ function SettingsTab() {
   );
 }
 
-function AccessTab() {
+function Admins() {
   const client = useQueryClient();
   const [q, setQ] = useState("");
   const [ask, setAsk] = useState<AccessRow | null>(null);
@@ -295,16 +292,8 @@ function AccessTab() {
   );
 }
 
-type AdminTab = "settings" | "technique" | "access";
-
-/** The admin space: settings, what goes on under the hood, and who is admin (owner only). */
+/** The only admin page: what changes ARCHIVE-9, then who is admin (owner only). */
 export function Settings({ viewer }: { viewer: Viewer }) {
-  const [params, setParams] = useSearchParams();
-  const asked = params.get("tab");
-  const tab: AdminTab = asked === "technique" || (asked === "access" && viewer.isOwner) ? asked : "settings";
-  const setTab = (next: AdminTab) => {
-    setParams(next === "settings" ? {} : { tab: next }, { replace: true });
-  };
   if (!viewer.isAdmin)
     return (
       <main className="soon">
@@ -313,18 +302,9 @@ export function Settings({ viewer }: { viewer: Viewer }) {
     );
   return (
     <main className="page cascade">
-      <h1 className="page-title">Admin</h1>
-      <Tabs
-        label="Admin"
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          ["settings", "Réglages"],
-          ["technique", "Technique"],
-          ...(viewer.isOwner ? ([["access", "Accès"]] as [AdminTab, string][]) : []),
-        ]}
-      />
-      {tab === "settings" ? <SettingsTab /> : tab === "technique" ? <TechniqueTab /> : <AccessTab />}
+      <h1 className="page-title">Réglages</h1>
+      <SettingsSections />
+      {viewer.isOwner && <Admins />}
     </main>
   );
 }

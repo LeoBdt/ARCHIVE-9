@@ -87,7 +87,7 @@ export function Skills({ viewer }: { viewer: Viewer }) {
     mutationFn: (id: string) => postJson(`/api/skills/${id}/delete`, {}),
     onSuccess: () => client.invalidateQueries({ queryKey: ["skills"] }),
   });
-  if (!data) return <main className="page" aria-busy="true" />;
+  if (!data) return <div aria-busy="true" />;
   const kindOf = (k: SkillView): Filter => (k.expiresAt ? "temporary" : k.kind);
   const list = data.filter((k) => filter === "all" || (filter === "mine" ? k.authorId === viewer.id : kindOf(k) === filter));
   const filters: [Filter, string][] = [
@@ -99,7 +99,7 @@ export function Skills({ viewer }: { viewer: Viewer }) {
   ];
 
   return (
-    <main className="page">
+    <>
       <div className="section-head">
         <h1 className="page-title">Ce qu'on m'a appris</h1>
         <button type="button" className="button" onClick={() => { setTeach({}); }}>
@@ -189,6 +189,6 @@ export function Skills({ viewer }: { viewer: Viewer }) {
           </div>
         </Sheet>
       )}
-    </main>
+    </>
   );
 }
