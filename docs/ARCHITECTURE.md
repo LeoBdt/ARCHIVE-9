@@ -271,7 +271,7 @@ It holds the analysis lock for the whole run. When `--max-cost` is reached, the 
 - **Privacy**: the screen shows the kind of event, the member and the drawer, never what was said. Nothing comes from a DM or an opted-out member.
 - **Database**: the server connects as `archive9_screen`, created by the bot from `SCREEN_DB_PASSWORD`. It can read only the columns listed in `packages/db/src/screen-role.ts` (no message, fragment, skill or notebook text) and write nothing.
 - **Network**: port 8090, published on `SCREEN_BIND` (the server's LAN address). The `db` network is internal, so the service also joins `lan` for that port. It is never behind the tunnel.
-- **Development**: `pnpm dev:screen` and `pnpm --filter @archive-9/screen dev:client`; `?demo=1` plays made-up events without a server, `?screen=<name>` stays on one screen, `?play=<kind>` plays one event, and `POST /api/dev/<kind>` sends one through the real stream (never in production).
+- **Development**: `pnpm dev:screen` and `pnpm --filter @archive-9/screen dev:client`; `?demo=1` plays made-up events without a server, `?screen=veille|stats|machines|journal|nuit` stays on one screen, night or day, `?play=<kind>` plays one event, and `POST /api/dev/<kind>` sends one through the real stream (never in production).
 
 ## Commands
 

@@ -148,7 +148,7 @@ window.setInterval(() => {
 }, 60_000);
 
 // ?screen=machines stays on one screen, to check it.
-const pinned = ROTATION.find((s) => s === params.get("screen"));
+const pinned = ([...ROTATION, "nuit"] as const).find((s) => s === params.get("screen"));
 if (pinned) {
   setScreen(pinned);
   state.trans = -9;
@@ -175,9 +175,11 @@ function update(dt: number): void {
     state.mood = restingMood();
   }
   toasts = toasts.filter((o) => T - o.t0 < 4.2);
-  if (isNight()) setScreen("nuit");
+  if (pinned) {
+    // Kept on the screen asked for, night or day.
+  } else if (isNight()) setScreen("nuit");
   else if (state.screen === "nuit") setScreen("veille");
-  else if (!scene && !pinned && T > nextRotate) setScreen(ROTATION[(ROTATION.indexOf(state.screen) + 1) % ROTATION.length] ?? "veille");
+  else if (!scene && T > nextRotate) setScreen(ROTATION[(ROTATION.indexOf(state.screen) + 1) % ROTATION.length] ?? "veille");
   if (demo && T > nextDemo) {
     nextDemo = T + rnd(8, 13);
     if (!scene) play(sampleEvent(pick(EVENT_KINDS)));
