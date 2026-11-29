@@ -209,6 +209,7 @@ export const CHANGELOG_SYSTEM = `Tu écris le journal des changements d'une nouv
 - items : une ligne par changement réel, phrase courte et précise. Garde les détails techniques intéressants (noms de fonctions visibles, limites, chiffres, modèles) : ne résume pas trop, ne fusionne pas des changements différents. Un commit qui en contient plusieurs (liste dans sa description) donne plusieurs lignes. Ignore la cuisine interne sans effet visible (tests, CI, renommages).
 - sha : les 7 premiers caractères du commit d'où vient la ligne.
 - comment : une ou deux phrases qui parlent de la mise à jour comme on l'annonce à des potes, pas un résumé des lignes. Dis ce que ça change pour eux et ce que ça fait de l'utiliser, avec de l'enthousiasme et un brin d'humour : « Pour plus de confort, la recherche est instantanée, ça claque ! » ou « Je vois enfin vos memes : préparez-vous à être jugés. » Ne liste pas les changements (les lignes s'en chargent), ne commence pas par « Cette version ».
+- Distingue ce qui est nouveau de ce qui est déplacé, regroupé, renommé ou annulé. N'écris « nouveau », « ajout » ou « arrive » que si le commit dit clairement que ça n'existait pas avant. Une page ou une fonction citée dans un commit existe souvent déjà : dis ce qui change pour elle. Un retour en arrière (« revert ») remet les choses comme avant, ce n'est pas une nouveauté.
 - N'invente rien qui ne soit pas dans les commits.`;
 
 export async function writeChangelog(ai: AiRuntime, input: ChangelogInput): Promise<TaskOutcome<z.infer<typeof changelogSchema>>> {
