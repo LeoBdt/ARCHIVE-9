@@ -1,5 +1,4 @@
 import { useRef, useState } from "react";
-import { Tip } from "./Tip.tsx";
 
 export interface Series<T> {
   key: keyof T & string;
@@ -71,14 +70,15 @@ export function LineChart<T extends { day: string }>({ points, series, min, max,
         {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={P.t} y2={H - P.b} stroke="var(--text)" strokeDasharray="2 2" />}
       </svg>
       {shown && hover !== null && (
-        <Tip x={x(hover) / W}>
+        <div className="tip" style={{ left: `clamp(0px, calc(${String((x(hover) / W) * 100)}% - 80px), calc(100% - 200px))` }}>
           <b>{day(shown.day)}</b>
           {series.map((s) => (
-            <span key={s.key} className="tip-line" style={{ color: s.color }}>
+            <span key={s.key} style={{ color: s.color }}>
+              {" · "}
               {s.label} {s.format ? s.format(value(shown, s.key)) : value(shown, s.key)}
             </span>
           ))}
-        </Tip>
+        </div>
       )}
     </div>
   );
@@ -152,16 +152,18 @@ export function StackedBars({ days, parts, format, label }: { days: { day: strin
         )}
       </svg>
       {shown && hover !== null && (
-        <Tip x={(P.l + (hover + 0.5) * bw) / W}>
+        <div className="tip" style={{ left: `clamp(0px, calc(${String(((P.l + hover * bw) / W) * 100)}% - 90px), calc(100% - 260px))` }}>
           <b>
             {day(shown.day)} · {format(shown.values.reduce((a, b) => a + b, 0))}
           </b>
+          <br />
           {parts.map((p, k) => (
-            <span key={p.label} className="tip-line" style={{ color: p.color }}>
+            <span key={p.label} style={{ color: p.color }}>
+              {k > 0 ? " · " : ""}
               {p.label} {format(shown.values[k] ?? 0)}
             </span>
           ))}
-        </Tip>
+        </div>
       )}
     </div>
   );

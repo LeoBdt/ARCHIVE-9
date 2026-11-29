@@ -149,7 +149,7 @@ export function Home({ viewer }: { viewer: Viewer }) {
       <section aria-labelledby="skills" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div className="section-head">
           <h2 id="skills">Ce qu'on m'a appris</h2>
-          <Link to="/esprit?tab=skills" style={{ fontSize: 14 }}>
+          <Link to="/skills" style={{ fontSize: 14 }}>
             Toutes les skills →
           </Link>
         </div>

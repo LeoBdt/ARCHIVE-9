@@ -4,8 +4,6 @@ import { Link, useSearchParams } from "react-router";
 import { getJson, type DossierSummary } from "../api.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { Select } from "../components/Select.tsx";
-import { PageTabs, useTab } from "../components/Tabs.tsx";
-import { Relations } from "./Relations.tsx";
 import { ago, formatCount } from "../format.ts";
 import { signed } from "../archive.ts";
 
@@ -34,7 +32,7 @@ const BY: Record<Sort, (a: DossierSummary, b: DossierSummary) => number> = {
 
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-function DossierList() {
+export function Dossiers() {
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
   const [sort, setSort] = useState<Sort>("changed");
@@ -50,7 +48,7 @@ function DossierList() {
   }, [data, q, sort, kind]);
 
   return (
-    <>
+    <main className="page" style={{ gap: 24 }}>
       <div className="section-head">
         <h1 className="page-title">Les dossiers</h1>
         <span className="meta strong">{data ? `${formatCount(list.length)} dossier${list.length > 1 ? "s" : ""}` : "…"}</span>
@@ -137,25 +135,6 @@ function DossierList() {
           ))}
         </div>
       )}
-    </>
-  );
-}
-
-/** Everyone it knows: the list, or the map of what it thinks of them. */
-export function Dossiers() {
-  const [tab, setTab] = useTab(["liste", "carte"] as const);
-  return (
-    <main className="page" style={tab === "liste" ? { gap: 24 } : undefined}>
-      <PageTabs
-        label="Dossiers"
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          ["liste", "Liste"],
-          ["carte", "Carte"],
-        ]}
-      />
-      {tab === "liste" ? <DossierList /> : <Relations />}
     </main>
   );
 }

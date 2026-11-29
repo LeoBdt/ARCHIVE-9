@@ -7,7 +7,7 @@ import "./styles.css";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes, useParams, useSearchParams } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router";
 import { getJson, HttpError, type Viewer } from "./api.ts";
 import { Boot } from "./components/Boot.tsx";
 import { startLive } from "./live.ts";
@@ -21,6 +21,8 @@ import { Dossier } from "./pages/Dossier.tsx";
 import { Home } from "./pages/Home.tsx";
 import { Journal } from "./pages/Journal.tsx";
 import { Mind } from "./pages/Mind.tsx";
+import { Relations } from "./pages/Relations.tsx";
+import { Skills } from "./pages/Skills.tsx";
 import { Soon } from "./pages/Soon.tsx";
 
 const queries = new QueryClient({ defaultOptions: { queries: { retry: (count, error) => !(error instanceof HttpError) && count < 2 } } });
@@ -29,12 +31,6 @@ const queries = new QueryClient({ defaultOptions: { queries: { retry: (count, er
 function OldDossierLink() {
   const { id = "" } = useParams();
   return <Navigate to={`/dossiers/${id}`} replace />;
-}
-
-/** The old Admin tabs: Technique went to Système › Mémoire, the rest is Réglages. */
-function OldAdminLink() {
-  const [params] = useSearchParams();
-  return <Navigate to={params.get("tab") === "technique" ? "/systeme?tab=memoire" : "/reglages"} replace />;
 }
 
 function Site() {
@@ -58,16 +54,16 @@ function SignedIn({ viewer }: { viewer: Viewer }) {
         <Route path="/dossiers/:id" element={<Dossier />} />
         <Route path="/archives" element={<Search />} />
         <Route path="/archives/:id" element={<OldDossierLink />} />
+        <Route path="/admin" element={<Settings viewer={viewer} />} />
+        <Route path="/technique" element={<Navigate to="/admin?tab=technique" replace />} />
+        <Route path="/relations" element={<Relations />} />
         <Route path="/esprit" element={<Mind viewer={viewer} />} />
-        <Route path="/journal" element={<Journal />} />
-        <Route path="/systeme" element={<System viewer={viewer} />} />
-        <Route path="/reglages" element={<Settings viewer={viewer} />} />
-        <Route path="/relations" element={<Navigate to="/dossiers?tab=carte" replace />} />
-        <Route path="/skills" element={<Navigate to="/esprit?tab=skills" replace />} />
         <Route path="/memoire" element={<Navigate to="/esprit" replace />} />
+        <Route path="/skills" element={<Skills viewer={viewer} />} />
+        <Route path="/journal" element={<Journal />} />
+        <Route path="/systeme" element={<System />} />
         <Route path="/coulisses" element={<Navigate to="/systeme" replace />} />
-        <Route path="/technique" element={<Navigate to="/systeme?tab=memoire" replace />} />
-        <Route path="/admin" element={<OldAdminLink />} />
+        <Route path="/reglages" element={<Navigate to="/admin" replace />} />
         <Route path="*" element={<Soon />} />
       </Routes>
     </>

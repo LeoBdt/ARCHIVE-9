@@ -5,9 +5,7 @@ import { diffStates } from "../archive.ts";
 import { isWorking, Process, useRequest } from "../components/Process.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { Sprite } from "../components/Sprite.tsx";
-import { PageTabs, Tabs, useTab } from "../components/Tabs.tsx";
-import { Carnet } from "./Technique.tsx";
-import { Skills } from "./Skills.tsx";
+import { Tabs } from "../components/Tabs.tsx";
 import { dayMonth, versionText, when } from "../format.ts";
 
 const SOURCES = { initial: "première prise de conscience", reflection: "réflexion du soir", midday: "réflexion de midi", rollback: "retour en arrière" };
@@ -113,15 +111,10 @@ function Item({ text, since, at, from, canComment, onComment }: { text: string; 
   );
 }
 
-type Page = "moi" | "skills" | "retours" | "carnet" | "histoire";
-
-/** Who it is: its state, its skills, the feedback it got, its notebook (admins) and its history. */
 export function Mind({ viewer }: { viewer: Viewer }) {
   const client = useQueryClient();
   const { data } = useQuery({ queryKey: ["esprit"], queryFn: () => getJson<Esprit>("/api/esprit"), refetchInterval: 60_000 });
-  const [page, setPage] = useTab<Page>(viewer.isAdmin ? ["moi", "skills", "retours", "carnet", "histoire"] : ["moi", "skills", "retours", "histoire"]);
   const [tab, setTab] = useState<"pending" | "history">("history");
-  const [who, setWho] = useState("");
   const [comment, setComment] = useState<string | null>(null);
   const rollback = useMutation({
     mutationFn: (version: number) => postJson("/api/esprit/rollback", { version }),
@@ -136,232 +129,193 @@ export function Mind({ viewer }: { viewer: Viewer }) {
   const journal = journalPages(data.history);
   const resolutions = state?.resolutions ?? [];
   const admin = viewer.isAdmin;
-  const authors = [...new Set([...data.pending, ...data.reviewed].map((f) => f.author))].sort((a, b) => a.localeCompare(b, "fr"));
-  const byWho = <T extends { author: string }>(list: T[]) => list.filter((f) => !who || f.author === who);
 
   return (
-    <main className="page cascade" key={page}>
-      <PageTabs
-        label="Esprit"
-        value={page}
-        onChange={setPage}
-        tabs={[
-          ["moi", "Ce que je suis"],
-          ["skills", "Skills"],
-          ["retours", "Retours", data.pending.length],
-          ...(admin ? ([["carnet", "Mon carnet"]] as [Page, string][]) : []),
-          ["histoire", "Mon histoire"],
-        ]}
-      />
-
-      {page === "moi" && (
-        <>
-          <h1 className="page-title">Ce que je suis devenu.</h1>
-          <section aria-label="Mon état" className="px mind-hero">
-            <Sprite cell={8} asleep={data.paused} mood={state?.icon} />
-            <div className="stack-12 grow">
-              <div className="row-wrap">
-                {current && <span className="badge big" style={{ background: "var(--red)" }}>VERSION {versionText(current.label)}</span>}
-                {current && (
-                  <span className="chip">
-                    {SOURCES[current.source]} · {when(current.createdAt)}
-                  </span>
-                )}
-                <span className="chip">prochaine : {nextReflection(data.reflectionHours)}</span>
-              </div>
-              {state && (
-                <div className="mood type-in">
-                  Humeur du moment : <span>{state.mood}</span>
-                </div>
-              )}
-              {data.status && <div className="bubble px-red">« {data.status} »</div>}
-            </div>
-          </section>
-
-          <section aria-labelledby="resolutions" className="panel px-dim">
-            <div className="section-head">
-              <h2 id="resolutions" style={{ color: "var(--red)" }}>
-                Mes résolutions
-              </h2>
-              <span className="chip">le soir</span>
-            </div>
-            {resolutions.length === 0 ? (
-              <p className="empty">Aucune pour l'instant.</p>
-            ) : (
-              <ul className="plain mind-list">
-                {resolutions.map((r) => (
-                  <Item key={r} text={r} canComment={admin} onComment={() => { setComment(`résolution : ${r}`); }} />
-                ))}
-              </ul>
+    <main className="page cascade">
+      <div className="section-head">
+        <h1 className="page-title">Ce que je suis devenu.</h1>
+      </div>
+      <section aria-label="Mon état" className="px mind-hero">
+        <Sprite cell={8} asleep={data.paused} mood={state?.icon} />
+        <div className="stack-12 grow">
+          <div className="row-wrap">
+            {current && <span className="badge big" style={{ background: "var(--red)" }}>VERSION {versionText(current.label)}</span>}
+            {current && (
+              <span className="chip">
+                {SOURCES[current.source]} · {when(current.createdAt)}
+              </span>
             )}
-          </section>
-
-          <div className="grid mind-grid">
-            <section className="panel px-dim">
-              <div className="section-head">
-                <h2>Mes opinions</h2>
-                <span className="chip">le soir</span>
-              </div>
-              <ul className="plain mind-list scroll-box">
-                {newestFirst(state?.opinions ?? [], opinionsSince).map((o) => (
-                  <Item key={o} text={o} since={opinionsSince.get(o)} canComment={admin} onComment={() => { setComment(`opinion : ${o}`); }} />
-                ))}
-              </ul>
-            </section>
-            <section className="panel px-dim">
-              <div className="section-head">
-                <h2>Mes blagues récurrentes</h2>
-                <span className="chip">midi et soir</span>
-              </div>
-              <ul className="plain mind-list scroll-box">
-                {newestFirst(state?.runningJokes ?? [], jokesSince).map((o) => (
-                  <Item key={o} text={o} since={jokesSince.get(o)} canComment={admin} onComment={() => { setComment(`blague : ${o}`); }} />
-                ))}
-              </ul>
-            </section>
-            <section className="panel px-dim">
-              <div className="section-head">
-                <h2>Mon journal</h2>
-                <span className="chip">midi et soir</span>
-              </div>
-              <ul className="plain mind-list scroll-box">
-                {journal.length === 0 && <li className="empty">Rien d'écrit pour l'instant.</li>}
-                {journal.map((entry, i) => (
-                  <Item
-                    key={entry.at}
-                    text={entry.notes}
-                    at={entry.at}
-                    from={entry.from}
-                    canComment={admin && i === 0}
-                    onComment={() => {
-                      setComment("mon journal");
-                    }}
-                  />
-                ))}
-              </ul>
-            </section>
+            <span className="chip">prochaine : {nextReflection(data.reflectionHours)}</span>
           </div>
-        </>
-      )}
-
-      {page === "skills" && <Skills viewer={viewer} />}
-
-      {page === "retours" && (
-        <>
-          <h1 className="page-title">Les retours qu'on m'a faits</h1>
-          {authors.length > 1 && (
-            <div className="chips" role="group" aria-label="Filtrer par auteur">
-              <button type="button" className={`chip${who ? "" : " on"}`} aria-pressed={!who} onClick={() => { setWho(""); }}>
-                tout le monde
-              </button>
-              {authors.map((a) => (
-                <button key={a} type="button" className={`chip${who === a ? " on" : ""}`} aria-pressed={who === a} onClick={() => { setWho(a); }}>
-                  {a}
-                </button>
-              ))}
+          {state && (
+            <div className="mood type-in">
+              Humeur du moment : <span>{state.mood}</span>
             </div>
           )}
-          <section aria-label="Les retours" className="panel px-dim">
-            <Tabs
-              label="Retours"
-              value={tab}
-              onChange={setTab}
-              tabs={[
-                ["pending", "En attente", byWho(data.pending).length],
-                ["history", "Historique", byWho(data.reviewed).length],
-              ]}
-            />
-            {tab === "pending" ? (
-              byWho(data.pending).length === 0 ? (
-                <p className="empty">Rien en attente.</p>
-              ) : (
-                <ul className="plain scroll-box">
-                  {byWho(data.pending).map((f) => (
-                    <li key={f.id} className="row-line">
-                      <time dateTime={f.createdAt}>{when(f.createdAt)}</time>
-                      <span className="stack-4">
-                        <span>
-                          <b>{f.author}</b>
-                          {f.about ? ` sur « ${f.about} »` : ""} · {f.content}
-                        </span>
-                        <span className="meta">relecture à {hour(data.reflectionHours.evening)}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )
-            ) : byWho(data.reviewed).length === 0 ? (
-              <p className="empty">Aucun retour relu pour l'instant.</p>
-            ) : (
-              <ul className="plain scroll-box">
-                {byWho(data.reviewed).map((f) => {
-                  const v = f.verdict ? VERDICTS[f.verdict] : null;
-                  return (
-                    <li key={f.id} className="row-line">
-                      <time dateTime={f.createdAt}>{dayMonth(f.createdAt)}</time>
-                      <span className="stack-4">
-                        <span>
-                          <b>{f.author}</b>
-                          {f.about ? ` sur « ${f.about} »` : ""} · {f.content}
-                        </span>
-                        <span>
-                          {v ? (
-                            <span className="verdict" style={{ background: v.color }}>
-                              {v.label}
-                            </span>
-                          ) : (
-                            <span className="verdict" style={{ background: "var(--edge)", color: "var(--text)" }}>
-                              LU
-                            </span>
-                          )}{" "}
-                          <span className="soft">{f.verdictReason ?? "Lu avant que je note mes décisions."}</span>
-                        </span>
-                        <span className="meta">
-                          relu {when(f.reviewedAt)}
-                          {f.reviewedLabel !== null ? ` · version ${versionText(f.reviewedLabel)}` : ""}
-                        </span>
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        </>
-      )}
+          {data.status && <div className="bubble px-red">« {data.status} »</div>}
+        </div>
+      </section>
 
-      {page === "carnet" && <Carnet />}
-
-      {page === "histoire" && (
-        <>
-          <h1 className="page-title">Mon histoire</h1>
-          <ol className="timeline">
-            {data.history.map((v, i) => (
-              <li key={v.version}>
-                <div className="row-wrap">
-                  <span className="pixel-date">{when(v.createdAt)}</span>
-                  <span className="soft small">
-                    version {versionText(v.label)} · {SOURCES[v.source]}
-                  </span>
-                  {admin && i > 0 && (
-                    <button type="button" className="button-ghost small push-right" onClick={() => { setConfirmRollback({ version: v.version, label: v.label }); }}>
-                      Revenir à cette version
-                    </button>
-                  )}
-                </div>
-                <div className="soft">Humeur : {v.state.mood}</div>
-                <div className="row-wrap small">
-                  {diffStates(data.history[i + 1]?.state, v.state).map((c, k) => (
-                    <span key={k} style={{ color: c.color }}>
-                      {c.text}
-                    </span>
-                  ))}
-                </div>
-              </li>
+      <section aria-labelledby="resolutions" className="panel px-dim">
+        <div className="section-head">
+          <h2 id="resolutions" style={{ color: "var(--red)" }}>
+            Mes résolutions
+          </h2>
+          <span className="chip">le soir</span>
+        </div>
+        {resolutions.length === 0 ? (
+          <p className="empty">Aucune pour l'instant.</p>
+        ) : (
+          <ul className="plain mind-list">
+            {resolutions.map((r) => (
+              <Item key={r} text={r} canComment={admin} onComment={() => { setComment(`résolution : ${r}`); }} />
             ))}
-          </ol>
-        </>
-      )}
+          </ul>
+        )}
+      </section>
+
+      <div className="grid mind-grid">
+        <section className="panel px-dim">
+          <div className="section-head">
+            <h2>Mes opinions</h2>
+            <span className="chip">le soir</span>
+          </div>
+          <ul className="plain mind-list scroll-box">
+            {newestFirst(state?.opinions ?? [], opinionsSince).map((o) => (
+              <Item key={o} text={o} since={opinionsSince.get(o)} canComment={admin} onComment={() => { setComment(`opinion : ${o}`); }} />
+            ))}
+          </ul>
+        </section>
+        <section className="panel px-dim">
+          <div className="section-head">
+            <h2>Mes blagues récurrentes</h2>
+            <span className="chip">midi et soir</span>
+          </div>
+          <ul className="plain mind-list scroll-box">
+            {newestFirst(state?.runningJokes ?? [], jokesSince).map((o) => (
+              <Item key={o} text={o} since={jokesSince.get(o)} canComment={admin} onComment={() => { setComment(`blague : ${o}`); }} />
+            ))}
+          </ul>
+        </section>
+        <section className="panel px-dim">
+          <div className="section-head">
+            <h2>Mon journal</h2>
+            <span className="chip">midi et soir</span>
+          </div>
+          <ul className="plain mind-list scroll-box">
+            {journal.length === 0 && <li className="empty">Rien d'écrit pour l'instant.</li>}
+            {journal.map((entry, i) => (
+              <Item
+                key={entry.at}
+                text={entry.notes}
+                at={entry.at}
+                from={entry.from}
+                canComment={admin && i === 0}
+                onComment={() => {
+                  setComment("mon journal");
+                }}
+              />
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      <section aria-labelledby="retours" className="panel px-dim">
+        <h2 id="retours">Les retours qu'on m'a faits</h2>
+        <Tabs
+          label="Retours"
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            ["pending", "En attente", data.pending.length],
+            ["history", "Historique", data.reviewed.length],
+          ]}
+        />
+        {tab === "pending" ? (
+          data.pending.length === 0 ? (
+            <p className="empty">Rien en attente.</p>
+          ) : (
+            <ul className="plain scroll-box">
+              {data.pending.map((f) => (
+                <li key={f.id} className="row-line">
+                  <time dateTime={f.createdAt}>{when(f.createdAt)}</time>
+                  <span className="stack-4">
+                    <span>
+                      <b>{f.author}</b>
+                      {f.about ? ` sur « ${f.about} »` : ""} · {f.content}
+                    </span>
+                    <span className="meta">relecture à {hour(data.reflectionHours.evening)}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : data.reviewed.length === 0 ? (
+          <p className="empty">Aucun retour relu pour l'instant.</p>
+        ) : (
+          <ul className="plain scroll-box">
+            {data.reviewed.map((f) => {
+              const v = f.verdict ? VERDICTS[f.verdict] : null;
+              return (
+                <li key={f.id} className="row-line">
+                  <time dateTime={f.createdAt}>{dayMonth(f.createdAt)}</time>
+                  <span className="stack-4">
+                    <span>
+                      <b>{f.author}</b>
+                      {f.about ? ` sur « ${f.about} »` : ""} · {f.content}
+                    </span>
+                    <span>
+                      {v ? (
+                        <span className="verdict" style={{ background: v.color }}>
+                          {v.label}
+                        </span>
+                      ) : (
+                        <span className="verdict" style={{ background: "var(--edge)", color: "var(--text)" }}>
+                          LU
+                        </span>
+                      )}{" "}
+                      <span className="soft">{f.verdictReason ?? "Lu avant que je note mes décisions."}</span>
+                    </span>
+                    <span className="meta">
+                      relu {when(f.reviewedAt)}
+                      {f.reviewedLabel !== null ? ` · version ${versionText(f.reviewedLabel)}` : ""}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="histoire" className="stack-16">
+        <h2 id="histoire">Mon histoire</h2>
+        <ol className="timeline">
+          {data.history.map((v, i) => (
+            <li key={v.version}>
+              <div className="row-wrap">
+                <span className="pixel-date">{when(v.createdAt)}</span>
+                <span className="soft small">
+                  version {versionText(v.label)} · {SOURCES[v.source]}
+                </span>
+                {admin && i > 0 && (
+                  <button type="button" className="button-ghost small push-right" onClick={() => { setConfirmRollback({ version: v.version, label: v.label }); }}>
+                    Revenir à cette version
+                  </button>
+                )}
+              </div>
+              <div className="soft">Humeur : {v.state.mood}</div>
+              <div className="row-wrap small">
+                {diffStates(data.history[i + 1]?.state, v.state).map((c, k) => (
+                  <span key={k} style={{ color: c.color }}>
+                    {c.text}
+                  </span>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
 
       {comment && (
         <CommentSheet
