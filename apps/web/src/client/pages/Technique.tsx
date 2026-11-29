@@ -4,7 +4,10 @@ import { Link } from "react-router";
 import { getJson, postJson, type FactOperationView, type NoteView, type TechniqueView } from "../api.ts";
 import { isWorking, Process, useRequest } from "../components/Process.tsx";
 import { Sheet } from "../components/Sheet.tsx";
+import { Tabs } from "../components/Tabs.tsx";
 import { formatCount, versionText, when } from "../format.ts";
+
+type Section = "notes" | "feedback" | "tidy" | "drawers" | "storage";
 
 const OPS: Record<FactOperationView["op"], string> = { move: "DÉPLACÉ", rewrite: "REFORMULÉ", merge: "FUSIONNÉ", delete: "SUPPRIMÉ", drawer: "TIROIR PERSO" };
 const STATUS: Record<FactOperationView["status"], [string, string]> = {
@@ -14,6 +17,7 @@ const STATUS: Record<FactOperationView["status"], [string, string]> = {
   dismissed: ["écarté", "var(--faint)"],
   failed: ["plus possible", "var(--red-soft)"],
 };
+const VERDICTS = { adopted: ["ADOPTÉ", "var(--green)"], partial: ["EN PARTIE", "var(--yellow)"], ignored: ["IGNORÉ", "var(--faint)"] } as const;
 const NOTE_STATUS: Record<NoteView["status"], [string, string]> = {
   open: ["ouverte", "var(--yellow)"],
   done: ["fait", "var(--green)"],
@@ -92,6 +96,58 @@ function Notebook({ notes, isOwner }: { notes: NoteView[]; isOwner: boolean }) {
         );
       })}
     </div>
+  );
+}
+
+function Feedback({ list }: { list: TechniqueView["feedback"] }) {
+  const [who, setWho] = useState("");
+  const shown = list.filter((f) => !who || f.authorName === who);
+  const authors = [...new Set(list.map((f) => f.authorName))].sort((a, b) => a.localeCompare(b, "fr"));
+  return (
+    <section className="panel px-dim" aria-label="Tous les retours">
+      <div className="section-head">
+        <h2>Tous les retours</h2>
+        <span className="meta strong">
+          {list.filter((f) => f.verdict === "adopted").length} adoptés · {list.filter((f) => f.verdict === "ignored").length} ignorés · {list.filter((f) => !f.reviewedAt).length} en attente
+        </span>
+      </div>
+      <div className="row-wrap">
+        <button type="button" className={`chip${who ? "" : " on"}`} onClick={() => { setWho(""); }}>
+          tout le monde
+        </button>
+        {authors.map((a) => (
+          <button key={a} type="button" className={`chip${who === a ? " on" : ""}`} onClick={() => { setWho(a); }}>
+            {a}
+          </button>
+        ))}
+      </div>
+      <ul className="plain scroll-box tall">
+        {shown.map((f) => (
+          <li key={f.id} className="op-row">
+            <div className="row-wrap">
+              {f.verdict ? (
+                <span className="label" style={{ color: VERDICTS[f.verdict][1] }}>
+                  {VERDICTS[f.verdict][0]}
+                </span>
+              ) : (
+                <span className="label" style={{ color: "var(--yellow)" }}>
+                  {f.reviewedAt ? "LU" : "EN ATTENTE"}
+                </span>
+              )}
+              <span className="meta">
+                {f.authorName} · {when(f.createdAt)} · {f.source === "site" ? "site" : "Discord"}
+                {f.reviewedLabel !== null ? ` · pesé en ${versionText(f.reviewedLabel)}` : ""}
+              </span>
+            </div>
+            <p>
+              {f.about ? <span className="meta">à propos de « {f.about} » : </span> : null}
+              {f.content}
+            </p>
+            {f.verdictReason && <p className="soft">↪ {f.verdictReason}</p>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -276,29 +332,31 @@ function Storage({ storage }: { storage: TechniqueView["storage"] }) {
   );
 }
 
-const useTechnique = () => useQuery({ queryKey: ["technique"], queryFn: () => getJson<TechniqueView>("/api/technique"), refetchInterval: 30_000 });
-
-/** Esprit › Mon carnet (admins): what it lacks and would change, answered by the owner. */
-export function Carnet() {
-  const { data } = useTechnique();
+/** Admin › Technique: its notebook, every feedback, what the tidy did, its drawers, its storage. */
+export function TechniqueTab() {
+  const [section, setSection] = useState<Section>("notes");
+  const { data } = useQuery({ queryKey: ["technique"], queryFn: () => getJson<TechniqueView>("/api/technique"), refetchInterval: 30_000 });
   if (!data) return <div aria-busy="true" />;
+  const planned = data.operations.filter((o) => o.status === "planned").length;
   return (
-    <>
-      <h1 className="page-title">Mon carnet</h1>
-      <Notebook notes={data.notes} isOwner={data.isOwner} />
-    </>
-  );
-}
-
-/** Système › Mémoire (admins): its storage, the drawers it opened, what the tidy did. */
-export function Memory() {
-  const { data } = useTechnique();
-  if (!data) return <div aria-busy="true" />;
-  return (
-    <>
-      <Storage storage={data.storage} />
-      <Drawers drawers={data.drawers} />
-      <Tidy operations={data.operations} dryRun={data.tidyDryRun} />
-    </>
+    <div className="stack-16">
+      <Tabs
+        label="Technique"
+        value={section}
+        onChange={setSection}
+        tabs={[
+          ["notes", "Mon carnet", data.notes.filter((n) => n.status === "open").length],
+          ["feedback", "Retours", data.feedback.length],
+          ["tidy", "Rangement", planned],
+          ["drawers", "Tiroirs", data.drawers.length],
+          ["storage", "Stockage"],
+        ]}
+      />
+      {section === "notes" && <Notebook notes={data.notes} isOwner={data.isOwner} />}
+      {section === "feedback" && <Feedback list={data.feedback} />}
+      {section === "tidy" && <Tidy operations={data.operations} dryRun={data.tidyDryRun} />}
+      {section === "drawers" && <Drawers drawers={data.drawers} />}
+      {section === "storage" && <Storage storage={data.storage} />}
+    </div>
   );
 }

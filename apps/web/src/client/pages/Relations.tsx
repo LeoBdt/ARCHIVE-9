@@ -5,7 +5,6 @@ import { getJson, type Relations as RelationsData } from "../api.ts";
 import { signed } from "../archive.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { SourceSheet } from "../components/Source.tsx";
-import { Tip } from "../components/Tip.tsx";
 import { when } from "../format.ts";
 
 type Person = RelationsData["people"][number];
@@ -70,11 +69,9 @@ function RelationMap({ people, ranked }: { people: Person[]; ranked: Person[] })
           );
         })}
         {hover && (
-          <Tip x={(hover.affinity + 50) / 100} y={1 - hover.trust / 50} gap={22}>
-            <b>{hover.name}</b>
-            <span className="tip-line" style={{ color: "var(--red-soft)" }}>affinité {signed(hover.affinity)}</span>
-            <span className="tip-line" style={{ color: "var(--blue)" }}>confiance {hover.trust}</span>
-          </Tip>
+          <div className="tip" style={{ left: `clamp(0px, calc(${String(hover.affinity + 50)}% + 20px), calc(100% - 220px))`, top: `calc(${String(100 - hover.trust * 2)}% - 14px)` }}>
+            <b>{hover.name}</b> · <span style={{ color: "var(--red-soft)" }}>aff. {signed(hover.affinity)}</span> · <span style={{ color: "var(--blue)" }}>conf. {hover.trust}</span>
+          </div>
         )}
       </div>
       <span />
@@ -88,16 +85,15 @@ function RelationMap({ people, ranked }: { people: Person[]; ranked: Person[] })
   );
 }
 
-/** The map of affinity against trust, its podium and this week's changes (a tab of Dossiers). */
 export function Relations() {
   const { data } = useQuery({ queryKey: ["relations"], queryFn: () => getJson<RelationsData>("/api/relations"), refetchInterval: 60_000 });
   const [source, setSource] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
-  if (!data) return <div aria-busy="true" />;
+  if (!data) return <main className="page" aria-busy="true" />;
   const ranked = [...data.people].filter((p) => !p.isBot).sort((a, b) => closeness(b) - closeness(a));
 
   return (
-    <>
+    <main className="page">
       <div className="stack-12">
         <h1 className="page-title">Ce que je pense de vous</h1>
         <div className="defs">
@@ -225,6 +221,6 @@ export function Relations() {
           }}
         />
       )}
-    </>
+    </main>
   );
 }
