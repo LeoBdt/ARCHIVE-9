@@ -111,10 +111,12 @@ describe.skipIf(!url)("screen feed", () => {
   it("serves the snapshot, and plays made-up events only in development", async () => {
     const watcher = { subscribe: () => () => undefined, publish: () => undefined };
     const snapshot = () => readSnapshot(screen.client, "Europe/Paris");
-    const prod = createApp({ snapshot, watcher, clientDir: null, dev: false });
+    const machine = () => ({ cpu: 12, memory: null, disk: null, temperature: null, uptime: 60, load: 0.2, history: [12], services: [] });
+    const prod = createApp({ snapshot, machine, watcher, clientDir: null, dev: false });
     expect((await prod.request("/api/snapshot")).status).toBe(200);
+    expect(await (await prod.request("/api/machine")).json()).toMatchObject({ cpu: 12, uptime: 60 });
     expect((await prod.request("/api/dev/skill", { method: "POST" })).status).toBe(404);
-    const dev = createApp({ snapshot, watcher, clientDir: null, dev: true });
+    const dev = createApp({ snapshot, machine, watcher, clientDir: null, dev: true });
     expect((await dev.request("/api/dev/skill", { method: "POST" })).status).toBe(200);
     expect((await dev.request("/api/dev/nope", { method: "POST" })).status).toBe(400);
   });

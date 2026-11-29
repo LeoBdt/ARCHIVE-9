@@ -35,3 +35,19 @@ export interface Snapshot {
   /** Newest first. */
   recent: ScreenEvent[];
 }
+
+/** The server everything runs on, sampled every 2 s. */
+export interface MachineStats {
+  /** Percent over the last 2 s. */
+  cpu: number | null;
+  memory: { used: number; total: number } | null;
+  disk: { used: number; total: number } | null;
+  /** Hottest sensor, °C. */
+  temperature: number | null;
+  /** Seconds since the server started. */
+  uptime: number | null;
+  load: number | null;
+  /** CPU percent, oldest first, up to 2 minutes. */
+  history: number[];
+  services: { name: string; ok: boolean }[];
+}

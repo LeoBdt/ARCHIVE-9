@@ -1,4 +1,4 @@
-import type { EventKind, ScreenEvent, Snapshot } from "./events.ts";
+import type { EventKind, MachineStats, ScreenEvent, Snapshot } from "./events.ts";
 
 // Made-up members and numbers, for the demo mode and the dev route.
 const MEMBERS = ["Mira", "Kael", "Nox", "Sacha", "June", "Ilyes"];
@@ -47,5 +47,26 @@ export function sampleSnapshot(): Snapshot {
     self: { label: 14, icon: "neutral", mood: "Calme. Je range mes dossiers." },
     versions: { core: "Novahe", site: "1.4.0" },
     recent,
+  };
+}
+
+const GB = 1024 ** 3;
+let cpu = 18;
+const history: number[] = Array.from({ length: 60 }, () => Math.round(10 + Math.random() * 20));
+
+/** A server that wanders a little each time it is read. */
+export function sampleMachine(): MachineStats {
+  cpu = Math.max(3, Math.min(85, cpu + (Math.random() - 0.5) * 14));
+  history.push(Math.round(cpu));
+  history.shift();
+  return {
+    cpu: Math.round(cpu),
+    memory: { used: 3.4 * GB, total: 8 * GB },
+    disk: { used: 61 * GB, total: 234 * GB },
+    temperature: Math.round(42 + cpu * 0.3),
+    uptime: 3 * 86400 + 4 * 3600,
+    load: Math.round(cpu) / 40,
+    history: [...history],
+    services: [{ name: "postgres", ok: true }, { name: "bot", ok: true }, { name: "web", ok: true }],
   };
 }

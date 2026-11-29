@@ -2,7 +2,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { streamSSE } from "hono/streaming";
-import { EVENT_KINDS, type EventKind, type Snapshot, type StreamMessage } from "../shared/events.ts";
+import { EVENT_KINDS, type EventKind, type MachineStats, type Snapshot, type StreamMessage } from "../shared/events.ts";
 import { sampleEvent } from "../shared/samples.ts";
 import type { Watcher } from "./live.ts";
 
@@ -10,6 +10,7 @@ const HEARTBEAT_MS = 25_000;
 
 export interface ScreenDeps {
   snapshot: () => Promise<Snapshot>;
+  machine: () => MachineStats;
   watcher: Pick<Watcher, "subscribe" | "publish">;
   /** The built page, served in production; Vite serves it in development. */
   clientDir: string | null;
@@ -23,6 +24,7 @@ export function createApp(deps: ScreenDeps) {
 
   app.get("/health", (c) => c.text("ok"));
   app.get("/api/snapshot", async (c) => c.json(await deps.snapshot()));
+  app.get("/api/machine", (c) => c.json(deps.machine()));
 
   app.get("/api/events", (c) =>
     streamSSE(c, async (stream) => {
