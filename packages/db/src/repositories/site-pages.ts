@@ -264,7 +264,9 @@ export async function relationsOverview(db: Database) {
 }
 
 /** Its self state over time, the feedback it hasn't weighed yet, and what it decided about the rest. */
-export async function memoryOverview(db: Database, versions = 30) {
+/** `forAdmin` adds the feedback of members who opted out and a longer history, as the admins always had. */
+export async function memoryOverview(db: Database, versions = 30, forAdmin = false) {
+  const shown = forAdmin ? undefined : isNull(members.optedOutAt);
   const [history, pending, reviewed] = await Promise.all([
     db
       .select({ version: selfStateVersions.version, label: selfStateVersions.label, state: selfStateVersions.state, source: selfStateVersions.source, createdAt: selfStateVersions.createdAt })
@@ -275,7 +277,7 @@ export async function memoryOverview(db: Database, versions = 30) {
       .select({ id: feedback.id, author: memberName, content: feedback.content, about: feedback.about, source: feedback.source, createdAt: feedback.createdAt })
       .from(feedback)
       .innerJoin(members, eq(members.id, feedback.authorId))
-      .where(and(isNull(feedback.reviewedAt), isNull(members.optedOutAt)))
+      .where(and(isNull(feedback.reviewedAt), shown))
       .orderBy(asc(feedback.createdAt)),
     db
       .select({
@@ -292,9 +294,9 @@ export async function memoryOverview(db: Database, versions = 30) {
       })
       .from(feedback)
       .innerJoin(members, eq(members.id, feedback.authorId))
-      .where(and(sql`${feedback.reviewedAt} is not null`, isNull(members.optedOutAt)))
+      .where(and(sql`${feedback.reviewedAt} is not null`, shown))
       .orderBy(desc(feedback.reviewedAt))
-      .limit(60),
+      .limit(forAdmin ? 300 : 60),
   ]);
   return { history, pending, reviewed };
 }

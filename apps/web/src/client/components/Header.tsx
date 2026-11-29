@@ -4,18 +4,12 @@ import { signOut, type Viewer } from "../api.ts";
 import { Avatar } from "./Avatar.tsx";
 
 const LINKS = [
-  { to: "/", label: "Noyau" },
+  { to: "/", label: "Accueil" },
   { to: "/dossiers", label: "Dossiers" },
-  { to: "/archives", label: "Archives" },
-  { to: "/relations", label: "Relations" },
   { to: "/esprit", label: "Esprit" },
-  { to: "/skills", label: "Skills" },
   { to: "/journal", label: "Journal" },
   { to: "/systeme", label: "Système" },
 ];
-
-const ADMIN_LINKS = [{ to: "/admin", label: "Admin" }];
-const isAdminLink = (to: string) => ADMIN_LINKS.some((l) => l.to === to);
 
 function SearchBox({ className, id }: { className: string; id: string }) {
   const navigate = useNavigate();
@@ -53,7 +47,6 @@ function SearchBox({ className, id }: { className: string; id: string }) {
 
 export function Header({ viewer }: { viewer: Viewer }) {
   const [open, setOpen] = useState(false);
-  const links = viewer.isAdmin ? [...LINKS, ...ADMIN_LINKS] : LINKS;
   return (
     <>
       <header className="top">
@@ -61,8 +54,8 @@ export function Header({ viewer }: { viewer: Viewer }) {
           ARCHIVE-9
         </NavLink>
         <nav aria-label="Navigation principale" className="nav">
-          {links.map((link) => (
-            <NavLink key={link.to} to={link.to} end={link.to === "/"} className={isAdminLink(link.to) ? "admin" : undefined}>
+          {LINKS.map((link) => (
+            <NavLink key={link.to} to={link.to} end={link.to === "/"}>
               {link.label}
             </NavLink>
           ))}
@@ -72,6 +65,11 @@ export function Header({ viewer }: { viewer: Viewer }) {
           <Avatar id={viewer.id} name={viewer.name} hash={viewer.avatar} size={28} />
           {viewer.name}
         </NavLink>
+        {viewer.isAdmin && (
+          <NavLink to="/reglages" className="settings-link" title="Réglages">
+            Réglages
+          </NavLink>
+        )}
         <button
           type="button"
           className="signout"
@@ -96,20 +94,11 @@ export function Header({ viewer }: { viewer: Viewer }) {
         </button>
       </header>
       <nav aria-label="Navigation" className="bottom-nav">
-        <NavLink to="/" end>
-          Noyau
-        </NavLink>
-        <NavLink to="/dossiers">Dossiers</NavLink>
-        <NavLink to="/archives">Archives</NavLink>
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => {
-            setOpen(!open);
-          }}
-        >
-          Plus
-        </button>
+        {LINKS.map((link) => (
+          <NavLink key={link.to} to={link.to} end={link.to === "/"}>
+            {link.label}
+          </NavLink>
+        ))}
       </nav>
       {open && (
         <nav
@@ -119,12 +108,9 @@ export function Header({ viewer }: { viewer: Viewer }) {
             setOpen(false);
           }}
         >
-          {links.map((link) => (
-            <NavLink key={link.to} to={link.to} end={link.to === "/"}>
-              {link.label}
-            </NavLink>
-          ))}
           <NavLink to={`/dossiers/${viewer.id}`}>Mon dossier</NavLink>
+          <NavLink to="/archives">Fouiller les archives</NavLink>
+          {viewer.isAdmin && <NavLink to="/reglages">Réglages</NavLink>}
           <a
             href="/acces"
             onClick={(event) => {

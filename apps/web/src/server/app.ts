@@ -287,7 +287,7 @@ export function createApp(deps: AppDeps) {
   });
 
   app.get("/api/esprit", async (c) => {
-    const [memory, settings] = await Promise.all([memoryOverview(deps.db), readSettings(deps.db)]);
+    const [memory, settings] = await Promise.all([memoryOverview(deps.db, 30, c.var.viewer.isAdmin), readSettings(deps.db)]);
     return c.json({
       ...(await readable(memory)),
       status: settings.paused ? null : (settings.statusLines[0] ?? null),
