@@ -326,7 +326,7 @@ function reflection(ev: Extract<ScreenEvent, { kind: "reflection" }>): Scene {
   const once = onceFlag();
   const words = recentWords().map((w) => ({ w, a: rnd(0, TAU), r: rnd(80, 112), sp: rnd(0.3, 0.6) * (Math.random() < 0.5 ? -1 : 1), ab: rnd(3.2, 4.6) }));
   const label = `MOI ${versionLabel(ev.label)}`;
-  const sentence = wrap(clean(ev.mood ?? "J'AI UN PEU CHANGÉ.", 90), 230).slice(0, 2);
+  const sentence = wrap(clean(ev.mood ?? "J'AI UN PEU CHANGÉ.", 160), 236).slice(0, 3);
   const dur = 7.8;
   return {
     dur,

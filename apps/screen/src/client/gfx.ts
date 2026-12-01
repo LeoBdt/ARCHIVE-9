@@ -278,3 +278,45 @@ export function drawParticles(): void {
   }
   g.globalAlpha = 1;
 }
+
+/* ---------- text that doesn't fit ---------- */
+const SCROLL_SPEED = 18;
+const SCROLL_PAUSE = 1.8;
+
+/**
+ * Text in a box `width` wide: drawn still when it fits, otherwise it slides to its end,
+ * waits, and slides back.
+ */
+export function marquee(str: string, x: number, y: number, width: number, color: string, s = 1): void {
+  const travel = textW(str, s) - width;
+  if (travel <= 0) {
+    text(str, x, y, color, s);
+    return;
+  }
+  const move = travel / SCROLL_SPEED;
+  const p = T % (2 * (SCROLL_PAUSE + move));
+  const off = p < SCROLL_PAUSE ? 0 : p < SCROLL_PAUSE + move ? (p - SCROLL_PAUSE) * SCROLL_SPEED : p < 2 * SCROLL_PAUSE + move ? travel : travel - (p - 2 * SCROLL_PAUSE - move) * SCROLL_SPEED;
+  g.save();
+  g.beginPath();
+  g.rect(Math.round(x), Math.round(y) - s, width, 7 * s);
+  g.clip();
+  text(str, x - Math.round(off), y, color, s);
+  g.restore();
+}
+
+/** Like `marquee`, but what comes before the last " · " stays put and only the end slides. */
+export function marqueeTail(str: string, x: number, y: number, width: number, color: string, s = 1): void {
+  const cut = str.lastIndexOf(" · ");
+  if (cut < 0 || textW(str, s) <= width) {
+    marquee(str, x, y, width, color, s);
+    return;
+  }
+  const head = str.slice(0, cut + 3);
+  const hw = textW(head, s) + s;
+  if (hw > width * 0.6) {
+    marquee(str, x, y, width, color, s);
+    return;
+  }
+  text(head, x, y, color, s);
+  marquee(str.slice(cut + 3), x + hw, y, width - hw, color, s);
+}
