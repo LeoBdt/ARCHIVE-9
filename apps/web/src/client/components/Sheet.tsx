@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 /**
  * A window over a light veil. While `locked` (ARCHIVE-9 is working), neither the button,
@@ -20,7 +21,8 @@ export function Sheet({ title, onClose, locked = false, wide = false, children }
       window.removeEventListener("keydown", onKey);
     };
   }, [locked, onClose]);
-  return (
+  // Drawn on the body: an animated page around it would otherwise trap it inside its own box.
+  return createPortal(
     <div
       className="veil"
       onMouseDown={(event) => {
@@ -36,6 +38,7 @@ export function Sheet({ title, onClose, locked = false, wide = false, children }
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

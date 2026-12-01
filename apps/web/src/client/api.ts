@@ -472,9 +472,25 @@ export interface NoteView {
 export interface TechniqueView {
   isOwner: boolean;
   tidyDryRun: boolean;
-  feedback: { id: string; authorId: string; authorName: string; content: string; about: string | null; source: string; createdAt: string; reviewedAt: string | null; verdict: "adopted" | "partial" | "ignored" | null; verdictReason: string | null; reviewedLabel: number | null }[];
   operations: FactOperationView[];
   notes: NoteView[];
   drawers: { key: string; label: string; reason: string | null; owner: string | null; member_id: string | null; count: number; created_at: string }[];
   storage: { counts: Record<string, number | string | null>; tables: { name: string; bytes: number; rows: number }[] };
+}
+
+/** How the live screen ("le direct") behaves: values only, the labels are the site's. */
+export interface LiveScreenSettings {
+  rotation: { key: string; seconds: number; on: boolean }[];
+  music: { on: boolean; music: number; effects: number; parts: Record<string, boolean> };
+  night: { start: number; end: number; mute: boolean; dim: boolean; sunrise: boolean };
+  milestones: Record<string, number>;
+  ages: Record<string, boolean>;
+  audience: { machine: boolean; names: boolean };
+  animations: Record<string, { image: boolean; sound: boolean }>;
+}
+
+export interface DirectView {
+  settings: LiveScreenSettings;
+  screens: { id: string; name: string; kind: string; since: string; sound: boolean; music: string | null }[];
+  lastMilestone: { label: string; at: string } | null;
 }

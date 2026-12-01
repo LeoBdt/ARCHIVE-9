@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { Category, FactNature, SelfStateView } from "./api.ts";
 
 /** Fact categories as drawers: label and the colour of their edge. */
@@ -61,3 +62,11 @@ export function diffStates(before: SelfStateView | undefined, after: SelfStateVi
   return [...list(before.resolutions, after.resolutions, "◆"), ...list(before.opinions, after.opinions, "+"), ...list(before.runningJokes, after.runningJokes, "+")];
 }
 
+
+/** A small tilt read from the text, for paper objects: pinned by hand, but the same on every visit. */
+export function tilt(text: string, max: number): CSSProperties {
+  let h = 0;
+  for (const c of text) h = (h * 31 + c.charCodeAt(0)) | 0;
+  const deg = ((Math.abs(h) % 21) / 10 - 1) * max;
+  return { ["--tilt" as string]: `${deg.toFixed(2)}deg` };
+}

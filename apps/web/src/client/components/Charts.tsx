@@ -7,7 +7,7 @@ export interface Series<T> {
   format?: (value: number) => string;
 }
 
-/** Lines over days, values shown on hover (or a tap on a phone). */
+/** Lines over days. The values of the hovered (or tapped) day show under the chart, today by default. */
 export function LineChart<T extends { day: string }>({ points, series, min, max, ticks, height = 120, label }: { points: T[]; series: Series<T>[]; min: number; max: number; ticks: number[]; height?: number; label: string }) {
   const W = 340;
   const H = height;
@@ -23,7 +23,8 @@ export function LineChart<T extends { day: string }>({ points, series, min, max,
     const at = ((clientX - box.left) / box.width) * W;
     setHover(Math.max(0, Math.min(points.length - 1, Math.round(((at - P.l) / (W - P.l - P.r)) * (points.length - 1)))));
   };
-  const shown = hover === null ? undefined : points[hover];
+  const at = hover ?? points.length - 1;
+  const shown = points[at];
   const last = points.at(-1);
   const day = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
   return (
@@ -67,14 +68,20 @@ export function LineChart<T extends { day: string }>({ points, series, min, max,
             </text>
           </>
         )}
-        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={P.t} y2={H - P.b} stroke="var(--text)" strokeDasharray="2 2" />}
+        {hover !== null && shown && (
+          <g>
+            <line x1={x(hover)} x2={x(hover)} y1={P.t} y2={H - P.b} stroke="var(--text)" strokeDasharray="2 2" />
+            {series.map((s) => (
+              <rect key={s.key} x={x(hover) - 3} y={y(value(shown, s.key)) - 3} width="6" height="6" fill={s.color} stroke="var(--bg)" />
+            ))}
+          </g>
+        )}
       </svg>
-      {shown && hover !== null && (
-        <div className="tip" style={{ left: `clamp(0px, calc(${String((x(hover) / W) * 100)}% - 80px), calc(100% - 200px))` }}>
-          <b>{day(shown.day)}</b>
+      {shown && (
+        <div className="readout">
+          <b>{at === points.length - 1 ? "aujourd'hui" : day(shown.day)}</b>
           {series.map((s) => (
             <span key={s.key} style={{ color: s.color }}>
-              {" · "}
               {s.label} {s.format ? s.format(value(shown, s.key)) : value(shown, s.key)}
             </span>
           ))}
@@ -84,17 +91,18 @@ export function LineChart<T extends { day: string }>({ points, series, min, max,
   );
 }
 
-/** Stacked bars per day, one colour per part, the detail on hover. */
+/** Stacked bars per day, one colour per part. The detail of the hovered (or tapped) day shows under the chart, today by default. */
 export function StackedBars({ days, parts, format, label }: { days: { day: string; values: number[] }[]; parts: { label: string; color: string }[]; format: (n: number) => string; label: string }) {
   const W = 720;
   const H = 200;
-  const P = { l: 46, r: 8, t: 10, b: 22 };
+  const P = { l: 60, r: 8, t: 10, b: 22 };
   const [hover, setHover] = useState<number | null>(null);
   const top = Math.max(0.01, ...days.map((d) => d.values.reduce((a, b) => a + b, 0)));
   const max = niceMax(top);
   const bw = (W - P.l - P.r) / Math.max(1, days.length);
   const y = (v: number) => P.t + (1 - v / max) * (H - P.t - P.b);
-  const shown = hover === null ? undefined : days[hover];
+  const at = hover ?? days.length - 1;
+  const shown = days[at];
   const day = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
   return (
     <div className="chart">
@@ -151,15 +159,13 @@ export function StackedBars({ days, parts, format, label }: { days: { day: strin
           </>
         )}
       </svg>
-      {shown && hover !== null && (
-        <div className="tip" style={{ left: `clamp(0px, calc(${String(((P.l + hover * bw) / W) * 100)}% - 90px), calc(100% - 260px))` }}>
+      {shown && (
+        <div className="readout">
           <b>
-            {day(shown.day)} · {format(shown.values.reduce((a, b) => a + b, 0))}
+            {at === days.length - 1 ? "aujourd'hui" : day(shown.day)} · {format(shown.values.reduce((a, b) => a + b, 0))}
           </b>
-          <br />
           {parts.map((p, k) => (
             <span key={p.label} style={{ color: p.color }}>
-              {k > 0 ? " · " : ""}
               {p.label} {format(shown.values[k] ?? 0)}
             </span>
           ))}

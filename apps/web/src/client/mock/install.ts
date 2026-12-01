@@ -1,0 +1,54 @@
+// Swaps the network for the fake server in data.ts. Only the mock build loads this file.
+import * as data from "./data.ts";
+
+const routes: [RegExp, (m: RegExpMatchArray, url: URL) => unknown][] = [
+  [/^\/api\/me$/, () => data.VIEWER],
+  [/^\/api\/home$/, () => data.home()],
+  [/^\/api\/dossiers$/, () => data.dossiers()],
+  [/^\/api\/dossiers\/([^/]+)$/, (m) => data.dossier(m[1] ?? "")],
+  [/^\/api\/relations$/, () => data.relations()],
+  [/^\/api\/esprit$/, () => data.esprit()],
+  [/^\/api\/skills$/, () => data.skills()],
+  [/^\/api\/skills\/[^/]+\/history$/, () => data.skillHistory()],
+  [/^\/api\/journal\/replies$/, () => data.replies()],
+  [/^\/api\/journal\/learned$/, () => data.learned()],
+  [/^\/api\/journal\/actions$/, () => data.actions()],
+  [/^\/api\/journal\/triage$/, () => data.triage()],
+  [/^\/api\/journal\/errors$/, () => data.errors()],
+  [/^\/api\/systeme$/, () => data.system()],
+  [/^\/api\/settings$/, () => data.settings()],
+  [/^\/api\/access$/, () => data.access()],
+  [/^\/api\/technique$/, () => data.technique()],
+  [/^\/api\/direct$/, () => data.direct()],
+  [/^\/api\/search$/, (_m, url) => data.search(url.searchParams.get("q") ?? "")],
+  [/^\/api\/messages\/[^/]+$/, () => data.message()],
+  [/^\/api\/requests\/([^/]+)$/, (m) => data.request(m[1] ?? "r")],
+];
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+window.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, window.location.href);
+  const method = (init?.method ?? "GET").toUpperCase();
+  // Writes do nothing: hand back a request id so the "working…" sheets finish.
+  if (method !== "GET") return Promise.resolve(json({ requestId: `mock-${String(Date.now())}`, ok: true }));
+  for (const [pattern, handler] of routes) {
+    const m = url.pathname.match(pattern);
+    if (m) {
+      const body = handler(m, url);
+      return new Promise((resolve) => setTimeout(() => { resolve(body === null ? json({ error: "not_found" }, 404) : json(body)); }, 120));
+    }
+  }
+  return Promise.resolve(json({ error: "not_found" }, 404));
+};
+
+// No live stream in the mock.
+class Silent {
+  addEventListener(): void {
+    // nothing ever arrives
+  }
+  close(): void {
+    // nothing to close
+  }
+}
+Object.defineProperty(window, "EventSource", { value: Silent, configurable: true });

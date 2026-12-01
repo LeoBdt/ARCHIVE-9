@@ -2,12 +2,15 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { getJson, type ActionEntry, type ErrorGroup, type LearnedEntry, type ReplyEntry, type TriageDetails, type TriageView } from "../api.ts";
-import { signed, stamp } from "../archive.ts";
+import { reliability, signed, stamp } from "../archive.ts";
 import { Avatar } from "../components/Avatar.tsx";
+import { Marks } from "../components/Cabinet.tsx";
+import { Tape } from "../components/Console.tsx";
+import { Meter } from "../components/Meter.tsx";
+import { Face } from "../components/Sprite.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { SourceSheet } from "../components/Source.tsx";
-import { Tabs } from "../components/Tabs.tsx";
-import { clock, ms, TIME_ZONE, tokens, usd, when } from "../format.ts";
+import { clock, dayMonth, ms, TIME_ZONE, tokens, usd, when } from "../format.ts";
 import { code } from "./Dossier.tsx";
 
 const OUTCOMES = {
@@ -96,92 +99,90 @@ function Reply({ r }: { r: ReplyEntry }) {
   const u = r.usage;
   const d = r.details;
   const triggered = r.reason ?? d?.triage?.reason ?? null;
+  const reaction = d?.steps?.find((s) => s.tool === "addReaction")?.summary;
+  // The context repeats the message and the people already shown: keep only what adds something.
+  const context = (d?.context ?? []).filter((c) => !c.startsWith("Skills appliquées") && !/: (affinité|aucune relation)/.test(c) && !(r.content && c.includes(r.content)));
+  const people = d?.people ?? [];
   return (
-    <li className="panel px-dim reply appear">
-      <div className="row-wrap">
+    <li className="panel px-dim exchange appear">
+      <header className="exchange-head">
         <span className="stamp" style={{ color: o.color, transform: `rotate(${String(o.tilt)}deg)` }}>
           {o.label}
         </span>
-        <span className="chip">{when(r.createdAt)}</span>
-        <span className="chip">{r.isDm ? "message privé" : `#${r.channelName ?? "?"}`}</span>
-        <span className="chip">à {r.authorName}</span>
+        <span className="meta strong">
+          {r.isDm ? "message privé" : `#${r.channelName ?? "?"}`} · {when(r.createdAt)}
+        </span>
         {r.link && (
           <a className="push-right small" href={r.link} target="_blank" rel="noreferrer noopener">
             Voir sur Discord ↗
           </a>
         )}
-      </div>
-      {r.content && (
-        <Block label="Le message">
-          <div className="quote">
-            <span className="quote-head">
-              {r.authorName} · {clock(r.createdAt, TIME_ZONE)}
-            </span>
-            <span>{r.content}</span>
-          </div>
-        </Block>
-      )}
-      {d?.sent && (
-        <Block label="Ma réponse">
-          <div className="discord-msg">
-            <span className="discord-name">ARCHIVE-9</span>
-            <span>{d.sent}</span>
-          </div>
-        </Block>
-      )}
-      {triggered && (
-        <Block label="Ce qui m'a fait réagir">
-          <p>{triggered}</p>
-        </Block>
-      )}
-      {(d?.people?.length ?? 0) > 0 || (d?.skills?.length ?? 0) > 0 || (d?.context?.length ?? 0) > 0 ? (
-        <Block label="Ce que j'avais en tête">
-          <div className="stack-8">
-            {d?.people?.map((p) => (
-              <Link key={p.id} to={`/dossiers/${p.id}`} className="person-line px-dim">
-                <span className="who-link">
-                  <Avatar id={p.id} name={p.name} hash={p.avatar} size={32} />
-                  <strong>{p.name}</strong>
-                </span>
-                {p.affinity !== null ? (
-                  <>
-                    <span className="chip aff">affinité {signed(p.affinity)}</span>
-                    <span className="chip trust">confiance {p.trust ?? 50}</span>
-                  </>
-                ) : (
-                  <span className="meta">pas encore de relation</span>
-                )}
-                {p.feeling && <span className="soft small grow">« {p.feeling} »</span>}
-              </Link>
-            ))}
-            {(d?.skills?.length ?? 0) > 0 && (
-              <div className="row-wrap">
-                <span className="meta">skills</span>
-                {d?.skills?.map((s) => (
-                  <Link key={s} to="/skills" className="chip skill-chip">
-                    {s} ↗
-                  </Link>
-                ))}
-              </div>
-            )}
-            {d?.memory && (
-              <span className="meta strong">
-                mémoire courte : {d.memory.messages === 0 ? "rien d'autre ces 6 dernières heures" : `${String(d.memory.messages)} message${d.memory.messages > 1 ? "s" : ""} ailleurs ces 6 dernières heures (${d.memory.places.join(", ")})`} · humeur : {d.memory.mood}
+      </header>
+      <div className="exchange-talk">
+        {r.content && (
+          <div className="said them">
+            <Avatar id={r.authorId} name={r.authorName} hash={r.authorAvatar} size={32} />
+            <div className="said-box">
+              <span className="said-who">
+                {r.authorName} <time>{clock(r.createdAt, TIME_ZONE)}</time>
               </span>
-            )}
-            {d?.context
-              ?.filter((c) => !c.startsWith("Skills appliquées") && !/: (affinité|aucune relation)/.test(c))
-              .map((c, i) => (
-                <span key={i} className="meta strong">
-                  {c}
-                </span>
-              ))}
+              <p>{r.content}</p>
+            </div>
           </div>
-        </Block>
-      ) : null}
+        )}
+        {d?.sent ? (
+          <div className="said self">
+            <div className="said-box">
+              <span className="said-who">ARCHIVE-9</span>
+              <p>{d.sent}</p>
+            </div>
+            <Face cell={3} />
+          </div>
+        ) : reaction ? (
+          <div className="said self">
+            <div className="said-box small-box">
+              <span className="said-who">ARCHIVE-9 a réagi</span>
+              <p className="emoji">{reaction}</p>
+            </div>
+            <Face cell={3} mood="amused" />
+          </div>
+        ) : (
+          <p className="said-silence">Je n'ai rien dit.</p>
+        )}
+      </div>
+      {triggered && (
+        <p className="exchange-why">
+          <span className="label small">Pourquoi</span> {triggered}
+        </p>
+      )}
+      {(people.length > 0 || (d?.skills?.length ?? 0) > 0 || d?.memory) && (
+        <div className="exchange-mind">
+          <span className="label small">En tête</span>
+          {people.map((p) => (
+            <Link key={p.id} to={`/dossiers/${p.id}`} className="mind-chip">
+              <Avatar id={p.id} name={p.name} hash={p.avatar} size={20} />
+              {p.name}
+              {p.affinity !== null ? (
+                <>
+                  <span className="aff">aff. {signed(p.affinity)}</span>
+                  <span className="trust">conf. {p.trust ?? 50}</span>
+                </>
+              ) : (
+                <span className="meta">inconnu</span>
+              )}
+            </Link>
+          ))}
+          {d?.skills?.map((s) => (
+            <Link key={s} to={`/skills?q=${encodeURIComponent(s)}`} className="mind-chip skill">
+              {s}
+            </Link>
+          ))}
+          {d?.memory && <span className="mind-chip plain-chip">{d.memory.messages === 0 ? "rien d'autre ces 6 h" : `${String(d.memory.messages)} messages ailleurs · ${d.memory.places.join(", ")}`}</span>}
+        </div>
+      )}
       <details className="fold">
         <summary>Détails</summary>
-        <div className="stack-16">
+        <div className="exchange-details">
           <Block label="Mon raisonnement">
             <p className="reasoning">{d?.reasoning ?? "Mon modèle ne m'a pas donné son raisonnement cette fois."}</p>
           </Block>
@@ -190,10 +191,23 @@ function Reply({ r }: { r: ReplyEntry }) {
               <ol className="steps">
                 {d.steps.map((s, i) => (
                   <li key={i}>
-                    <b>{STEP_NAMES[s.tool] ?? s.tool}</b> {s.tool === "addReaction" ? <span className="emoji">{s.summary}</span> : s.tool.startsWith("send") ? "" : <span className="meta">· {s.summary}</span>}
+                    <span className="step-n">{i + 1}</span>
+                    <span>
+                      <b>{STEP_NAMES[s.tool] ?? s.tool}</b> {s.tool === "addReaction" ? <span className="emoji">{s.summary}</span> : s.tool.startsWith("send") ? "" : <span className="meta">· {s.summary}</span>}
+                    </span>
                   </li>
                 ))}
               </ol>
+            </Block>
+          )}
+          {context.length > 0 && (
+            <Block label="Le contexte">
+              <pre className="transcript">{context.join("\n")}</pre>
+            </Block>
+          )}
+          {d?.memory && (
+            <Block label="Mon humeur à ce moment">
+              <p>{d.memory.mood}</p>
             </Block>
           )}
           {u && (
@@ -219,122 +233,110 @@ function Reply({ r }: { r: ReplyEntry }) {
   );
 }
 
-function why(e: Extract<LearnedEntry, { kind: "fact" | "correction" }>): string {
-  if (e.correction) return e.correction.reason || "Corrigé sans raison donnée.";
+/** Where a fragment came from, in one line: the words, who, where, when. */
+function sourceLine(e: Extract<LearnedEntry, { kind: "fact" | "correction" }>): string {
   const s = e.source;
-  const said = s?.content ? ` : « ${s.content} »` : "";
-  switch (e.nature) {
-    case "fact":
-      return `Dit par la personne elle-même${said}`;
-    case "reported":
-      return `${e.reporter ?? s?.author ?? "Quelqu'un"} le dit${said}`;
-    case "probable_joke":
-      return `Dit pour rire, d'après le ton${said}`;
-    case "inference":
-      return `Je le déduis de plusieurs messages${said}`;
-  }
-}
-
-function how(e: Extract<LearnedEntry, { kind: "fact" | "correction" }>): string {
-  if (e.correction) return `Corrigé par ${e.correction.by ?? e.name} sur ${e.correction.source === "site" ? "le site" : "Discord"}. Avant : « ${e.correction.before} ». Appliqué tout de suite.`;
-  const s = e.source;
-  if (!s) return `Analyse ${when(e.at)}.`;
-  const where = s.channelName ? `#${s.channelName}` : "un message privé";
-  return `Analyse ${when(e.at)}, d'après un message ${s.author ? `de ${s.author} ` : ""}dans ${where}${s.at ? ` (${when(s.at)})` : ""}.`;
+  if (!s) return `Déduit à l'analyse ${when(e.at)}.`;
+  const where = s.channelName ? `#${s.channelName}` : "message privé";
+  const words = s.content ? `« ${s.content} » ` : "";
+  return `${words}— ${s.author ?? "quelqu'un"}, ${where}${s.at ? `, ${when(s.at)}` : ""}`;
 }
 
 function Learned({ e, onSource }: { e: LearnedEntry; onSource: (id: string) => void }) {
   if (e.kind === "drawer") {
     return (
-      <li className="panel px-dim learned appear">
-        <div className="learned-top">
-          <span className="kind-badge" style={{ background: "var(--purple)" }}>
-            NOUVEAU TIROIR
-          </span>
-          <time dateTime={e.at}>{when(e.at)}</time>
-        </div>
-        <div className="row-wrap">
-          <span className="cat" style={{ background: e.category.color }}>
-            {e.category.label}
-          </span>
-          <span className="meta">{e.count} fragments rangés</span>
-        </div>
-        <Block label="Pourquoi">
+      <li>
+        <Link to={`/archives?q=${encodeURIComponent(`tiroir:${e.category.key}`)}`} className="drawer-front" style={{ ["--cc" as string]: e.category.color }}>
+          <span className="drawer-plate">{e.category.label}</span>
+          <span className="ink-meta">nouveau tiroir · {e.count} fragments rangés</span>
           <p>{e.reason ?? "Plusieurs fragments partageaient ce thème."}</p>
-        </Block>
-        <Block label="Comment">
-          <p>Rangement de ma réflexion du soir. Le code a vérifié qu'il y avait assez de fragments et pas de doublon.</p>
-        </Block>
+          <span className="drawer-handle" aria-hidden="true" />
+        </Link>
       </li>
     );
   }
   if (e.kind === "removal") {
     return (
-      <li className="panel px-dim learned appear">
-        <div className="learned-top">
-          <span className="kind-badge" style={{ background: "var(--red-soft)" }}>
-            FRAGMENT RETIRÉ
+      <li className="index-card learned-card" style={{ ["--cc" as string]: "#8a2a33" }}>
+        <span className="tab">RETIRÉ</span>
+        <div className="card-top">
+          <Link to={`/dossiers/${e.memberId}`} className="card-who">
+            <Avatar id={e.memberId} name={e.name} hash={e.avatar} size={22} />
+            {e.name}
+          </Link>
+          <span className="stamp" style={{ color: "#b3202f", transform: "rotate(-6deg)" }}>
+            RETIRÉ
           </span>
-          <time dateTime={e.at}>{when(e.at)}</time>
         </div>
-        <Link to={`/dossiers/${e.memberId}`} className="who-link">
-          <Avatar id={e.memberId} name={e.name} hash={e.avatar} size={32} />
-          <strong>{e.name}</strong>
-        </Link>
-        <p className="learned-text struck">{e.content}</p>
-        <Block label="Pourquoi">
-          <p>{e.reason}</p>
-        </Block>
-        <Block label="Comment">
-          <p>
-            Retiré par {e.by ?? e.name} sur {e.via === "site" ? "le site" : "Discord"}. Je ne l'apprendrai plus.
-          </p>
-        </Block>
+        <p className="struck">{e.content}</p>
+        <span className="ink-meta">
+          {e.reason} Par {e.by ?? e.name} sur {e.via === "site" ? "le site" : "Discord"}.
+        </span>
       </li>
     );
   }
   const s = stamp(e.nature, e.reporter);
+  const lit = reliability(e.confidence);
   return (
-    <li className="panel px-dim learned appear">
-      <div className="learned-top">
-        <span className="kind-badge" style={{ background: e.kind === "correction" ? "var(--yellow)" : "var(--green)" }}>
-          {e.kind === "correction" ? "FRAGMENT CORRIGÉ" : "NOUVEAU FRAGMENT"}
-        </span>
-        <time dateTime={e.at}>{when(e.at)}</time>
-      </div>
-      <div className="row-wrap">
-        <Link to={`/dossiers/${e.memberId}`} className="who-link">
-          <Avatar id={e.memberId} name={e.name} hash={e.avatar} size={32} />
-          <strong>{e.name}</strong>
+    <li className="index-card learned-card" style={{ ["--cc" as string]: e.category.color }}>
+      <Link to={`/dossiers/${e.memberId}?fragment=${e.factId}`} className="card-stretch" aria-label={`Ouvrir ${code(e.number)} dans le dossier de ${e.name}`} />
+      <span className="tab">
+        {e.category.label} · {code(e.number)}
+      </span>
+      <div className="card-top">
+        <Link to={`/dossiers/${e.memberId}`} className="card-who">
+          <Avatar id={e.memberId} name={e.name} hash={e.avatar} size={22} />
+          {e.name}
         </Link>
-        <span className="cat" style={{ background: e.category.color }}>
-          {e.category.label} · {code(e.number)}
-        </span>
-        <span className="mini-stamp" style={{ color: s.text === "FAIT" ? "var(--green)" : "var(--muted)" }}>
-          {s.text}
-        </span>
-        {!e.current && <span className="meta">remplacé depuis</span>}
+        {e.kind === "correction" ? (
+          <span className="stamp" style={{ color: "#8a6100", transform: "rotate(-4deg)" }}>
+            CORRIGÉ
+          </span>
+        ) : (
+          <span className={s.dashed ? "stamp dashed" : "stamp"} style={{ color: s.ink, transform: `rotate(${String(s.tilt)}deg)` }}>
+            {s.text}
+          </span>
+        )}
       </div>
-      <p className="learned-text">{e.content}</p>
-      <Block label="Pourquoi">
-        <p>{why(e)}</p>
-      </Block>
-      <Block label="Comment">
-        <p>{how(e)}</p>
-      </Block>
-      <div className="row-wrap">
-        <Link className="button-ghost small" to={`/dossiers/${e.memberId}`}>
-          Voir le dossier
-        </Link>
+      <p>{e.content}</p>
+      {e.correction && (
+        <span className="ink-meta">
+          <span className="struck">{e.correction.before}</span> · {e.correction.reason} ({e.correction.by ?? e.name}, {e.correction.source === "site" ? "site" : "Discord"})
+        </span>
+      )}
+      {!e.correction && <span className="ink-meta source-line">{sourceLine(e)}</span>}
+      <div className="card-actions">
+        <Marks lit={lit} label={`fiabilité ${String(lit)} sur 5`} />
+        {!e.current && <span className="ink-label">remplacé depuis</span>}
         {e.source?.messageId && (
-          <button type="button" className="button-ghost small" onClick={() => { onSource(e.source?.messageId ?? ""); }}>
-            Voir la source
+          <button type="button" className="card-action" onClick={() => { onSource(e.source?.messageId ?? ""); }}>
+            source
           </button>
         )}
       </div>
     </li>
   );
 }
+
+/** Aujourd'hui, Hier, or the date: a heading per day. */
+function dayOf(iso: string): string {
+  const key = (t: number) => new Date(t).toLocaleDateString("fr-CA", { timeZone: TIME_ZONE });
+  const k = key(new Date(iso).getTime());
+  if (k === key(Date.now())) return "Aujourd'hui";
+  if (k === key(Date.now() - 86_400_000)) return "Hier";
+  return `Le ${dayMonth(iso)}`;
+}
+
+function byDay<T extends { at: string }>(items: T[]): [string, T[]][] {
+  const days = new Map<string, T[]>();
+  for (const item of items) {
+    const label = dayOf(item.at);
+    days.set(label, [...(days.get(label) ?? []), item]);
+  }
+  return [...days];
+}
+
+const ACTION_INKS = { done: "#1f7a4d", refused: "#8a6100", failed: "#b3202f", undone: "#4f5662" };
 
 function TriageSheet({ row, onClose }: { row: TriageView["rows"][number]; onClose: () => void }) {
   const t: TriageDetails | undefined = row.details?.triage;
@@ -427,37 +429,24 @@ function ErrorSheet({ group, onClose }: { group: ErrorGroup; onClose: () => void
   );
 }
 
-type Tab = "replies" | "learned" | "actions" | "triage" | "errors";
+export type JournalTab = "replies" | "learned" | "actions" | "triage" | "errors";
 
-export function Journal() {
-  const [tab, setTab] = useState<Tab>("replies");
+/** One part of the journal. Système shows the triage and the errors with the same code. */
+export function JournalView({ tab }: { tab: JournalTab }) {
   const [source, setSource] = useState<string | null>(null);
   const [triage, setTriage] = useState<TriageView["rows"][number] | null>(null);
   const [error, setError] = useState<ErrorGroup | null>(null);
   const [errorTask, setErrorTask] = useState<string>("all");
-  const query = <T,>(name: Tab) => ({ queryKey: ["journal", name], queryFn: () => getJson<T>(`/api/journal/${name}`), enabled: tab === name, refetchInterval: 60_000 });
+  const query = <T,>(name: JournalTab) => ({ queryKey: ["journal", name], queryFn: () => getJson<T>(`/api/journal/${name}`), enabled: tab === name, refetchInterval: 60_000 });
   const replies = useQuery(query<ReplyEntry[]>("replies"));
   const learned = useQuery(query<LearnedEntry[]>("learned"));
   const actions = useQuery(query<ActionEntry[]>("actions"));
   const triageData = useQuery(query<TriageView>("triage"));
-  const errors = useQuery({ ...query<ErrorGroup[]>("errors"), enabled: true });
+  const errors = useQuery(query<ErrorGroup[]>("errors"));
   const errorList = (errors.data ?? []).filter((g) => errorTask === "all" || g.task === errorTask);
 
   return (
-    <main className="page">
-      <h1 className="page-title">Tout ce que j'ai fait</h1>
-      <Tabs
-        label="Journal"
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          ["replies", "Mes réponses"],
-          ["learned", "Ce que j'ai appris"],
-          ["actions", "Mes actions"],
-          ["triage", "Tri"],
-          ["errors", "Erreurs", errors.data?.length ?? 0],
-        ]}
-      />
+    <>
 
       {tab === "replies" &&
         (replies.data?.length === 0 ? (
@@ -470,63 +459,94 @@ export function Journal() {
         (learned.data?.length === 0 ? (
           <p className="empty">Rien appris ces derniers temps.</p>
         ) : (
-          <ol className="plain stack-14">
-            {learned.data?.map((e, i) => (
-              <Learned key={i} e={e} onSource={setSource} />
+          <div className="stack-32">
+            {byDay(learned.data ?? []).map(([day, items]) => (
+              <section key={day} className="warm-block" aria-label={day}>
+                <h2 className="day-head">{day}</h2>
+                <ul className="plain learned-grid">
+                  {items.map((e, i) => (
+                    <Learned key={i} e={e} onSource={setSource} />
+                  ))}
+                </ul>
+              </section>
             ))}
-          </ol>
+          </div>
         ))}
 
       {tab === "actions" &&
         (actions.data?.length === 0 ? (
           <p className="empty">Je n'ai encore touché à rien.</p>
         ) : (
-          <ul className="plain panel px-dim scroll-box tall">
-            {actions.data?.map((a) => {
-              const status = STATUS[a.status];
-              return (
-                <li key={a.id} className="row-line">
-                  <time dateTime={a.createdAt}>{when(a.createdAt)}</time>
-                  <span className="mini-stamp" style={{ color: status.color }}>
-                    {status.label}
-                  </span>
-                  <span className="stack-4 grow">
-                    <span>
-                      {TOOLS[a.tool] ?? a.tool}
-                      {detail(a.params) ? ` · ${detail(a.params)}` : ""}
-                    </span>
-                    <span className="meta">
-                      {a.requestedBy ? `demandé par ${a.requestedBy}` : "de moi-même"}
-                      {a.refusalReason ? ` · ${a.refusalReason}` : ""}
-                    </span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+          <div className="ledger">
+            <table className="data">
+              <thead>
+                <tr>
+                  <th>Quand</th>
+                  <th>Résultat</th>
+                  <th>Action</th>
+                  <th>Demandé par</th>
+                  <th>Note</th>
+                </tr>
+              </thead>
+              <tbody>
+                {actions.data?.map((a) => {
+                  const status = STATUS[a.status];
+                  return (
+                    <tr key={a.id}>
+                      <td>{when(a.createdAt)}</td>
+                      <td>
+                        <span className="ink-stamp" style={{ color: ACTION_INKS[a.status] }}>
+                          {status.label}
+                        </span>
+                      </td>
+                      <td className="wrap">
+                        <b>{TOOLS[a.tool] ?? a.tool}</b>
+                        {detail(a.params) ? ` · ${detail(a.params)}` : ""}
+                      </td>
+                      <td>{a.requestedBy ?? "moi-même"}</td>
+                      <td className="wrap">{a.refusalReason ?? ""}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         ))}
 
       {tab === "triage" && triageData.data && (
-        <>
-          <div className="kpis">
-            {(
-              [
-                ["Décisions 24 h", triageData.data.counts.total],
-                ["Répondu", triageData.data.counts.replied],
-                ["Resté silencieux", triageData.data.counts.silent],
-                ["Ignoré sans tri", triageData.data.counts.ignored],
-              ] as const
-            ).map(([l, v]) => (
-              <div key={l} className="stat px-dim">
-                <span className="label small">{l}</span>
-                <b>{v}</b>
-              </div>
-            ))}
-          </div>
-          {triageData.data.ignored.length > 0 && (
-            <p className="meta strong">Ignoré sans tri : {triageData.data.ignored.map((g) => `${IGNORED[g.reason ?? ""] ?? g.reason ?? "?"} ${String(g.n)}`).join(" · ")}</p>
-          )}
-          <section className="panel px-dim">
+        <div className="console">
+          <section className="console-unit" aria-labelledby="t-day">
+            <Tape id="t-day" red>
+              Mes décisions · 24 h
+            </Tape>
+            <div className="instruments four">
+              {(
+                [
+                  ["Décisions", triageData.data.counts.total, ""],
+                  ["Répondu", triageData.data.counts.replied, "green"],
+                  ["Resté silencieux", triageData.data.counts.silent, "blue"],
+                  ["Ignoré sans tri", triageData.data.counts.ignored, "dim"],
+                ] as const
+              ).map(([l, v, tone]) => (
+                <div key={l} className="instrument">
+                  <span className="label small">{l}</span>
+                  <b className={`lcd ${tone}`}>{v}</b>
+                </div>
+              ))}
+            </div>
+            {triageData.data.ignored.length > 0 && (
+              <Meter
+                total={triageData.data.counts.ignored}
+                unit={String}
+                parts={triageData.data.ignored.map((g, i) => ({ label: `ignoré : ${IGNORED[g.reason ?? ""] ?? g.reason ?? "?"}`, value: g.n, color: ["var(--edge)", "var(--purple)", "var(--yellow)", "var(--blue)"][i % 4] ?? "var(--edge)" }))}
+              />
+            )}
+          </section>
+          <section className="console-unit" aria-labelledby="t-rows">
+            <div className="section-head unit-head">
+              <Tape id="t-rows">Le détail</Tape>
+              <span className="meta push-right">clique une ligne pour voir ce que le tri a lu</span>
+            </div>
             <div className="table-wrap scroll-box tall">
               <table className="data clickable">
                 <thead>
@@ -557,8 +577,20 @@ export function Journal() {
                         <td>{when(r.createdAt)}</td>
                         <td>{r.isDm ? "MP" : `#${r.channelName ?? "?"}`}</td>
                         <td>{r.authorName}</td>
-                        <td>{r.outcome === "ignored" ? "ignoré" : r.outcome === "silent" ? "se tait" : "répond"}</td>
-                        <td>{t ? `${String(t.interest)}/10` : "-"}</td>
+                        <td>
+                          <span className={`decision ${r.outcome}`}>{r.outcome === "ignored" ? "ignoré" : r.outcome === "silent" ? "se tait" : "répond"}</span>
+                        </td>
+                        <td>
+                          {t ? (
+                            <span className="interest" aria-label={`${String(t.interest)} sur 10`}>
+                              {Array.from({ length: 10 }, (_, i) => (
+                                <i key={i} className={i < t.interest ? "on" : undefined} />
+                              ))}
+                            </span>
+                          ) : (
+                            "-"
+                          )}
+                        </td>
                         <td style={t?.fallbackReason ? { color: "var(--yellow)" } : undefined}>{t ? `${t.fallbackReason ? "secours · " : ""}${t.model ?? "?"}` : "aucun"}</td>
                         <td className="wrap">{t?.reason ?? IGNORED[r.reason ?? ""] ?? r.reason}</td>
                       </tr>
@@ -567,52 +599,56 @@ export function Journal() {
                 </tbody>
               </table>
             </div>
+            <p className="meta">Quand Groq est limité, le tri passe par le routeur gratuit d'OpenRouter, qui choisit lui-même un modèle : c'est le modèle réellement servi qui s'affiche, en jaune. Les mentions @ ne passent jamais par le tri.</p>
           </section>
-          <p className="meta">Quand Groq est limité, le tri passe par le routeur gratuit d'OpenRouter, qui choisit lui-même un modèle : c'est le modèle réellement servi qui s'affiche, en jaune. Les mentions @ ne passent jamais par le tri.</p>
-        </>
+        </div>
       )}
 
       {tab === "errors" && (
-        <section className="panel px-dim">
-          <div className="row-wrap">
-            {["all", "analysis", "reply", "triage", "reflection"].map((k) => (
-              <button key={k} type="button" className={`chip${errorTask === k ? " on" : ""}`} aria-pressed={errorTask === k} onClick={() => { setErrorTask(k); }}>
-                {k === "all" ? "tout" : TASKS[k]}
-              </button>
-            ))}
-            <span className="meta push-right">48 h · {errorList.length} groupes</span>
-          </div>
-          {errorList.length === 0 ? (
-            <p className="empty">Aucune erreur. Pour une fois.</p>
-          ) : (
-            <ul className="plain scroll-box tall stack-10">
-              {errorList.map((g, i) => (
-                <li key={i} className="error-group">
-                  <div className="row-wrap">
-                    <time>{g.from === g.to ? when(g.from) : `${when(g.from)} → ${clock(g.to, TIME_ZONE)}`}</time>
-                    <span className="chip">×{g.attempts.length}</span>
-                    <span className="chip">{TASKS[g.task] ?? g.task}</span>
-                    <span className="meta">{g.model}</span>
-                    <span className="verdict push-right" style={{ background: g.next ? "var(--green)" : "var(--red-soft)" }}>
-                      {g.next ? "RÉSOLUE" : "EN COURS"}
-                    </span>
-                  </div>
-                  <Block label="Cause">
-                    <p>{g.attempts[0]?.status === "rate_limited" ? "Limite de requêtes du fournisseur atteinte." : (g.attempts[0]?.error ?? "Sans message")}</p>
-                  </Block>
-                  <Block label="Ce qui a suivi">
-                    <p>{g.next ? `Réussie ${when(g.next.createdAt)} avec ${g.next.servedModel ?? g.next.model}.` : "Pas encore de réussite depuis."}</p>
-                  </Block>
-                  <div>
-                    <button type="button" className="button-ghost small" onClick={() => { setError(g); }}>
-                      Voir le détail
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <div className="console">
+          <section className="console-unit" aria-labelledby="x-head">
+            <div className="section-head unit-head">
+              <Tape id="x-head" red>
+                Ce qui a planté · 48 h
+              </Tape>
+              <span className="incident-tally">
+                <span className="lamp small off" aria-hidden="true" /> {errorList.filter((g) => !g.next).length} en cours
+                <span className="lamp small" aria-hidden="true" /> {errorList.filter((g) => g.next).length} résolues
+              </span>
+              <div className="chips push-right" role="group" aria-label="Quelle tâche">
+                {["all", "analysis", "reply", "triage", "reflection"].map((k) => (
+                  <button key={k} type="button" className={`chip${errorTask === k ? " on" : ""}`} aria-pressed={errorTask === k} onClick={() => { setErrorTask(k); }}>
+                    {k === "all" ? "tout" : TASKS[k]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {errorList.length === 0 && <p className="empty">Aucune erreur. Pour une fois.</p>}
+          </section>
+          {errorList.map((g, i) => (
+            <section key={i} className={`console-unit w3 incident${g.next ? "" : " open"}`} aria-label={`Incident ${TASKS[g.task] ?? g.task}`}>
+              <div className="incident-head">
+                <span className={`lamp small${g.next ? "" : " off"}`} aria-hidden="true" />
+                <b>{g.next ? "RÉSOLUE" : "EN COURS"}</b>
+                <span className="chip">{TASKS[g.task] ?? g.task}</span>
+                <span className="chip">×{g.attempts.length}</span>
+                <span className="meta push-right">{g.from === g.to ? when(g.from) : `${when(g.from)} → ${clock(g.to, TIME_ZONE)}`}</span>
+              </div>
+              <span className="meta">{g.model}</span>
+              <Block label="Cause">
+                <p>{g.attempts[0]?.status === "rate_limited" ? "Limite de requêtes du fournisseur atteinte." : (g.attempts[0]?.error ?? "Sans message")}</p>
+              </Block>
+              <Block label="Ce qui a suivi">
+                <p>{g.next ? `Réussie ${when(g.next.createdAt)} avec ${g.next.servedModel ?? g.next.model}.` : "Pas encore de réussite depuis."}</p>
+              </Block>
+              <div className="push-bottom">
+                <button type="button" className="button-ghost small" onClick={() => { setError(g); }}>
+                  Voir le détail
+                </button>
+              </div>
+            </section>
+          ))}
+        </div>
       )}
 
       {source && (
@@ -640,6 +676,15 @@ export function Journal() {
           }}
         />
       )}
+    </>
+  );
+}
+
+export function Journal({ tab }: { tab: "replies" | "learned" | "actions" }) {
+  return (
+    <main className="page">
+      <h1 className="page-title">Tout ce que j'ai fait</h1>
+      <JournalView tab={tab} />
     </main>
   );
 }

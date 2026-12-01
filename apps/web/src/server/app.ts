@@ -6,7 +6,6 @@ import {
   applyPlannedOperation,
   dismissPlannedOperation,
   factOperationLog,
-  feedbackHistory,
   notebook,
   searchArchives,
   storageStats,
@@ -252,18 +251,17 @@ export function createApp(deps: AppDeps) {
     );
   });
 
-  // Technique: admins only. Feedback history, what the tidy did, its notebook, storage.
+  // Technique: admins only. What the tidy did, its notebook, drawers, storage.
   app.get("/api/technique", async (c) => {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
-    const [feedback, operations, notes, storage, drawers, settings] = await Promise.all([
-      feedbackHistory(deps.db),
+    const [operations, notes, storage, drawers, settings] = await Promise.all([
       factOperationLog(deps.db, { limit: 300 }),
       notebook(deps.db),
       storageStats(deps.db),
       technicalDrawers(deps.db),
       readSettings(deps.db),
     ]);
-    return c.json(await readable({ feedback, operations, notes, storage, drawers, tidyDryRun: settings.tidyDryRun, isOwner: c.var.viewer.isOwner }));
+    return c.json(await readable({ operations, notes, storage, drawers, tidyDryRun: settings.tidyDryRun, isOwner: c.var.viewer.isOwner }));
   });
   app.post("/api/technique/operations/:id", async (c) => {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
@@ -441,6 +439,33 @@ export function createApp(deps: AppDeps) {
     const by = c.var.viewer.id;
     // Absent fields stay as they are: zod leaves them out of the parsed object.
     for (const [key, value] of Object.entries(body.data)) await saveSetting(deps.db, key as keyof typeof body.data, value as never, by);
+    return c.json({ ok: true });
+  });
+
+  // Le direct: how the live screen behaves. Admins only; screens don't report themselves yet.
+  app.get("/api/direct", async (c) => {
+    if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
+    const s = await readSettings(deps.db);
+    return c.json({ settings: s.liveScreen, screens: [], lastMilestone: null });
+  });
+  const key = z.string().min(1).max(40);
+  const flag = z.boolean();
+  const hour = z.number().int().min(0).max(23);
+  const percent = z.number().int().min(0).max(100);
+  const liveScreen = z.object({
+    rotation: z.array(z.object({ key, seconds: z.number().int().min(5).max(300), on: flag })).max(30),
+    music: z.object({ on: flag, music: percent, effects: percent, parts: z.record(key, flag) }),
+    night: z.object({ start: hour, end: hour, mute: flag, dim: flag, sunrise: flag }),
+    milestones: z.record(key, z.number().int().min(1).max(100_000)),
+    ages: z.record(key, flag),
+    audience: z.object({ machine: flag, names: flag }),
+    animations: z.record(key, z.object({ image: flag, sound: flag })),
+  });
+  app.post("/api/direct", async (c) => {
+    if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
+    const body = liveScreen.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "invalid" }, 400);
+    await saveSetting(deps.db, "liveScreen", body.data, c.var.viewer.id);
     return c.json({ ok: true });
   });
 

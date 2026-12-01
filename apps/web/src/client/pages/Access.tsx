@@ -7,6 +7,7 @@ export function Access({ refused = false }: { refused?: boolean }) {
   const failed = params.has("erreur");
   return (
     <main className="access">
+      <span className="hub-brand">ARCHIVE-9</span>
       <div className="access-box px">
         <Sprite />
         <div className="label">Accès au noyau</div>

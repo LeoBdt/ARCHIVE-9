@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
 import { getJson, HttpError, postJson, type Category, type Dossier as DossierData, type Fact } from "../api.ts";
-import { categoryOf, reliability, signed, stamp } from "../archive.ts";
+import { categoryOf, reliability, signed, stamp, tilt } from "../archive.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { Cabinet, CardList, Marks } from "../components/Cabinet.tsx";
 import { LineChart } from "../components/Charts.tsx";
 import { isWorking, Process, useRequest } from "../components/Process.tsx";
+import { Scroller } from "../components/Scroller.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { SourceSheet } from "../components/Source.tsx";
 import { ago, dayMonth, formatCount, when } from "../format.ts";
@@ -77,11 +78,15 @@ function EditSheet({ fact, label, memberId, onClose }: { fact: Fact; label: stri
   );
 }
 
-function FactCard({ fact, label, onEdit, onSource }: { fact: Fact; label: string; onEdit?: () => void; onSource?: () => void }) {
+function FactCard({ fact, label, onEdit, onSource, asked = false }: { fact: Fact; label: string; onEdit?: () => void; onSource?: () => void; asked?: boolean }) {
   const s = stamp(fact.nature, fact.reportedByName);
   const lit = reliability(fact.confidence);
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (asked) ref.current?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [asked]);
   return (
-    <article className="index-card">
+    <article ref={ref} id={`fragment-${fact.id}`} className={`index-card${asked ? " asked" : ""}`}>
       <span className="tab">{label}</span>
       <div className="card-top">
         <span className={s.dashed ? "stamp dashed" : "stamp"} style={{ color: s.ink, transform: `rotate(${String(s.tilt)}deg)` }}>
@@ -124,76 +129,81 @@ function FactCard({ fact, label, onEdit, onSource }: { fact: Fact; label: string
   );
 }
 
+/** Where we stand, on a card in the folder. */
+function RelationCard({ data }: { data: DossierData }) {
+  const r = data.relationship;
+  if (!r) return null;
+  return (
+    <div className="graph-paper relation-sheet">
+      <span className="receipt-head">NOTRE RELATION</span>
+      <div className="ink-duo">
+        <div>
+          <span className="ink-label">Affinité</span>
+          <b className="ink-aff">{signed(r.affinity)}</b>
+          <small>comment {data.isBot ? "il" : "on"} me traite</small>
+        </div>
+        <div>
+          <span className="ink-label">Confiance</span>
+          <b className="ink-trust">{r.trust}</b>
+          <small>ce que je crois de ce qui est dit</small>
+        </div>
+      </div>
+      {r.feeling && (
+        <span className="stamp feeling-stamp" style={tilt(r.feeling, 4)}>
+          {r.feeling.toUpperCase()}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** How it moved: thirty days of curves, and the slips of what made it move. */
 function Relation({ data, onSource }: { data: DossierData; onSource: (id: string) => void }) {
   const r = data.relationship;
   if (!r) return <p className="empty">Je ne lui ai jamais vraiment parlé.</p>;
   return (
     <>
-      <div className="duo">
-        <div className="duo-aff">
-          <span className="label">Affinité</span>
-          <b>{signed(r.affinity)}</b>
-          <small>comment {data.isBot ? "il" : "on"} me traite</small>
-        </div>
-        <div className="duo-trust">
-          <span className="label">Confiance</span>
-          <b>{r.trust}</b>
-          <small>ce que je crois de ce qui est dit</small>
+      <div className="graph-paper relation-sheet">
+        <div className="ink-chart">
+          <span className="ink-label">30 derniers jours</span>
+          <LineChart
+            points={data.history}
+            series={[
+              { key: "affinity", label: "affinité", color: "#b3202f", format: signed },
+              { key: "trust", label: "confiance", color: "#1d4f7a" },
+            ]}
+            min={Math.floor(Math.min(-5, ...data.history.map((h) => h.affinity))) - 1}
+            max={Math.ceil(Math.max(30, ...data.history.flatMap((h) => [h.affinity, h.trust]))) + 2}
+            ticks={[0, 25]}
+            label={`Affinité et confiance sur 30 jours : affinité ${signed(r.affinity)}, confiance ${String(r.trust)} aujourd'hui`}
+          />
         </div>
       </div>
-      {r.feeling && (
-        <div className="block">
-          <span className="label">Mon ressenti</span>
-          <p>« {r.feeling} »</p>
-        </div>
-      )}
-      <div className="section-head">
-        <span className="label">30 derniers jours</span>
-        <span className="legend">
-          <span>
-            <i style={{ background: "var(--red)" }} />
-            affinité
-          </span>
-          <span>
-            <i style={{ background: "var(--blue)" }} />
-            confiance
-          </span>
-        </span>
-      </div>
-      <LineChart
-        points={data.history}
-        series={[
-          { key: "affinity", label: "affinité", color: "var(--red)", format: signed },
-          { key: "trust", label: "confiance", color: "var(--blue)" },
-        ]}
-        min={Math.floor(Math.min(-5, ...data.history.map((h) => h.affinity))) - 1}
-        max={Math.ceil(Math.max(30, ...data.history.flatMap((h) => [h.affinity, h.trust]))) + 2}
-        ticks={[0, 25]}
-        label={`Affinité et confiance sur 30 jours : affinité ${signed(r.affinity)}, confiance ${String(r.trust)} aujourd'hui`}
-      />
-      <h3 className="label">Derniers événements</h3>
+      <h3 className="label">Les derniers événements</h3>
       {data.events.length === 0 ? (
         <p className="empty">Rien de notable ces 30 derniers jours.</p>
       ) : (
-        <ul className="plain events">
+        <Scroller axis="y" className="slips" label="Faire défiler ce qui a bougé">
           {data.events.map((e, i) => (
-            <li key={i}>
-              <div className="row-wrap">
+            <li key={i} className="slip" style={tilt(e.reason, 0.8)}>
+              <div className="slip-stub">
                 <time dateTime={e.createdAt}>{when(e.createdAt)}</time>
-                {e.affinityDelta !== 0 && <span className="chip aff">affinité {signed(e.affinityDelta)}</span>}
-                {e.trustDelta !== 0 && <span className="chip trust">confiance {signed(e.trustDelta)}</span>}
               </div>
-              <span className="event-why">
-                {e.reason}
+              <div className="slip-body">
+                <div className="row-wrap">
+                  {e.affinityDelta !== 0 && <span className="ink-stamp aff">affinité {signed(e.affinityDelta)}</span>}
+                  {e.trustDelta !== 0 && <span className="ink-stamp trust">confiance {signed(e.trustDelta)}</span>}
+                </div>
+                <p>{e.reason}</p>
                 {e.sourceMessageId && (
-                  <button type="button" className="link-button" onClick={() => { onSource(e.sourceMessageId ?? ""); }}>
-                    source
+                  <button type="button" className="ink-link" onClick={() => { onSource(e.sourceMessageId ?? ""); }}>
+                    Voir le message
                   </button>
                 )}
-              </span>
+              </div>
             </li>
           ))}
-        </ul>
+        </Scroller>
       )}
     </>
   );
@@ -201,6 +211,8 @@ function Relation({ data, onSource }: { data: DossierData; onSource: (id: string
 
 export function Dossier() {
   const { id = "" } = useParams();
+  const [params] = useSearchParams();
+  const asked = params.get("fragment");
   const { data, error } = useQuery({ queryKey: ["dossier", id], queryFn: () => getJson<DossierData>(`/api/dossiers/${id}`) });
   const [editing, setEditing] = useState<{ fact: Fact; label: string } | null>(null);
   const [source, setSource] = useState<{ id: string; title: string } | null>(null);
@@ -216,6 +228,7 @@ export function Dossier() {
   if (!data) return <main className="page" aria-busy="true" />;
 
   const codes = new Map(data.facts.map((f) => [f.id, code(f.number)]));
+  const askedFact = data.facts.find((f) => f.id === asked);
   const known = new Map<string, Category>(data.categories.map((c) => [c.key, c]));
   const drawers = data.categories
     .map((c) => ({ c, facts: data.facts.filter((f) => f.category === c.key) }))
@@ -234,10 +247,12 @@ export function Dossier() {
         <CardList
           label={c.label}
           items={facts}
+          upTo={askedFact ? facts.indexOf(askedFact) : 0}
           render={(f) => (
             <div style={{ ["--cc" as string]: categoryOf(f.category, known).color }}>
               <FactCard
                 fact={f}
+                asked={f.id === asked}
                 label={codes.get(f.id) ?? ""}
                 onSource={f.sourceMessageId ? () => { setSource({ id: f.sourceMessageId ?? "", title: `Source de ${codes.get(f.id) ?? ""}` }); } : undefined}
                 onEdit={data.canEdit ? () => { setEditing({ fact: f, label: codes.get(f.id) ?? "" }); } : undefined}
@@ -249,60 +264,84 @@ export function Dossier() {
     }));
 
   return (
-    <main className="page">
-      <div className="dossier-layout">
-        <div className="stack-24">
-          <section className="panel px dossier-head">
-            <div className="id-row">
-              <Avatar id={data.id} name={data.name} hash={data.avatar} size={88} />
-              <div className="id-text">
-                <h1>{data.name}</h1>
-                {data.aliases.length > 0 && <div className="aliases">aussi : {data.aliases.join(", ")}</div>}
-                <div className="chips">
-                  <span className="chip">dossier n°{data.id.slice(-4)}</span>
-                  <span className="chip">ouvert le {dayMonth(data.firstSeenAt)}</span>
-                  {data.changedAt && <span className="chip">modifié {ago(data.changedAt)}</span>}
-                  <span className="chip">{formatCount(data.facts.length)} fragments</span>
-                  <span className="chip">{formatCount(data.messages)} messages</span>
-                </div>
-              </div>
+    <main className="page cascade warm">
+      <Link to="/dossiers" className="back-link">
+        ← Les dossiers
+      </Link>
+      <section className="folder-open" aria-label={`Le dossier de ${data.name}`}>
+        <span className="folder-open-tab">DOSSIER N°{data.id}</span>
+        <div className="folder-flap">
+          <div className="id-card">
+            <i className="paperclip" aria-hidden="true" />
+            <span className="id-photo">
+              <Avatar id={data.id} name={data.name} hash={data.avatar} size={104} />
+            </span>
+            <div className="id-lines">
+              <h1>{data.name}</h1>
+              {data.aliases.length > 0 && <span className="ink-meta">alias : {data.aliases.join(", ")}</span>}
+              <dl className="id-facts">
+                <dt>ouvert le</dt>
+                <dd>{dayMonth(data.firstSeenAt)}</dd>
+                {data.changedAt && (
+                  <>
+                    <dt>modifié</dt>
+                    <dd>{ago(data.changedAt)}</dd>
+                  </>
+                )}
+                <dt>fragments</dt>
+                <dd>{formatCount(data.facts.length)}</dd>
+                <dt>messages</dt>
+                <dd>{formatCount(data.messages)}</dd>
+              </dl>
             </div>
-            {(data.tagline ?? data.summary) && (
-              <div className="split">
-                <div className="block">
-                  <span className="label">En une phrase</span>
-                  <p className="pull">{data.tagline ?? "…"}</p>
-                  {data.summaryAt && <span className="meta">écrite {when(data.summaryAt)}</span>}
-                </div>
-                <div className="block">
-                  <span className="label">Résumé</span>
-                  <p>{data.summary ?? "Pas encore assez de fragments."}</p>
-                  {data.summaryAt && <span className="meta">réécrit {when(data.summaryAt)}</span>}
-                </div>
-              </div>
+            {(data.isBot || data.isMine) && (
+              <span className="stamp id-stamp" style={{ color: data.isMine ? "#b3202f" : "#4f5662" }}>
+                {data.isMine ? "C'EST TOI" : "BOT"}
+              </span>
             )}
-          </section>
-
-          <section aria-labelledby="fragments" className="stack-12">
-            <div className="section-head">
-              <h2 id="fragments">Ses fragments</h2>
-              <span className="meta">{drawers.length} tiroirs</span>
+          </div>
+          {data.tagline && (
+            <div className="sticky id-tagline" style={tilt(data.tagline, 2.5)}>
+              <i className="tape" aria-hidden="true" />
+              <p>« {data.tagline} »</p>
+              {data.summaryAt && <span className="ink-meta">écrite {when(data.summaryAt)}</span>}
             </div>
-            {drawers.length === 0 ? <p className="empty">Rien d'archivé pour l'instant.</p> : <Cabinet drawers={drawers} />}
-          </section>
-        </div>
-
-        <aside className="stack-18">
-          <section className="panel px-dim">
-            <h2>Notre relation</h2>
-            <Relation data={data} onSource={(messageId) => { setSource({ id: messageId, title: "Ce qui l'a fait bouger" }); }} />
-          </section>
-          {data.isMine && (
-            <section className="panel px-dim">
-              <h2>Si c'est ton dossier</h2>
-              <p className="meta strong">Tu peux corriger ou retirer chaque fragment ici. Pour tout effacer, tape <code>/oublie-moi</code> sur Discord.</p>
-            </section>
           )}
+        </div>
+        <div className="folder-flap">
+          <div className="report">
+            <span className="receipt-head">RAPPORT · {data.name.toUpperCase()}</span>
+            <p>{data.summary ?? "Pas encore assez de fragments pour en écrire un."}</p>
+            {data.summaryAt && <span className="ink-meta">réécrit {when(data.summaryAt)}</span>}
+          </div>
+          <RelationCard data={data} />
+          {data.isMine && (
+            <div className="report notice">
+              <span className="receipt-head">SI C'EST TON DOSSIER</span>
+              <p>Tu peux corriger ou retirer chaque fragment : ouvre un tiroir, puis « modifier » sur la fiche. Pour tout effacer, tape /oublie-moi sur Discord.</p>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <div className="dossier-body">
+        <section id="fragments" aria-labelledby="h-fragments" className="warm-block">
+          <div className="section-head">
+            <h2 id="h-fragments">Ses fragments</h2>
+            <span className="meta">
+              {formatCount(data.facts.length)} fiches · {drawers.length} tiroirs
+            </span>
+          </div>
+          {drawers.length === 0 ? <p className="empty">Rien d'archivé pour l'instant.</p> : <Cabinet drawers={drawers} initial={askedFact?.category ?? null} />}
+        </section>
+        <aside aria-labelledby="h-relation" className="warm-block">
+          <h2 id="h-relation">Ce qui a bougé entre nous</h2>
+          <Relation
+            data={data}
+            onSource={(messageId) => {
+              setSource({ id: messageId, title: "Ce qui l'a fait bouger" });
+            }}
+          />
         </aside>
       </div>
 

@@ -114,6 +114,17 @@ describe.skipIf(!url)("site server", () => {
     expect((await post("/api/access", OWNER, { memberId: OWNER, admin: false })).status).toBe(400);
   });
 
+  it("keeps the live screen settings to admins and checks them", async () => {
+    expect((await get("/api/direct", "100000000000000004")).status).toBe(403);
+    const view = (await (await get("/api/direct", OWNER)).json()) as { settings: { night: { start: number } }; screens: unknown[] };
+    expect(view.screens).toEqual([]);
+    const next = { ...view.settings, night: { ...view.settings.night, start: 23 } };
+    expect((await post("/api/direct", OWNER, next)).status).toBe(200);
+    expect((await readSettings(conn.db)).liveScreen.night.start).toBe(23);
+    expect((await post("/api/direct", OWNER, { ...next, night: { ...next.night, start: 30 } })).status).toBe(400);
+    expect((await post("/api/direct", "100000000000000004", next)).status).toBe(403);
+  });
+
   it("lets a member edit only their own facts, and admins anyone's", async () => {
     await applyAnalysis(conn.db, {
       facts: [{ memberId: MEMBER, category: "identity", nature: "fact", confidence: 0.9, content: "En licence.", sourceMessageIds: [], reportedBy: null, replacesId: null }],
