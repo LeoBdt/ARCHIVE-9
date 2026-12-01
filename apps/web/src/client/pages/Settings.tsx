@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { useSearchParams } from "react-router";
+import { useEffect, useState, type ReactNode } from "react";
 import { getJson, postJson, type AccessRow, type SettingsView, type Viewer } from "../api.ts";
+import { tilt } from "../archive.ts";
 import { Avatar } from "../components/Avatar.tsx";
-import { Select } from "../components/Select.tsx";
+import { Clock, Switch, Tape } from "../components/Console.tsx";
+import { Sprite } from "../components/Sprite.tsx";
 import { Sheet } from "../components/Sheet.tsx";
-import { Tabs } from "../components/Tabs.tsx";
-import { TechniqueTab } from "./Technique.tsx";
+import { AdminDirect } from "./AdminDirect.tsx";
+import { TechniqueSection, type TechniqueSectionKey } from "./Technique.tsx";
 
 const LEVELS = [
   ["observateur", "Il ne parle que quand on lui parle."],
@@ -16,11 +17,35 @@ const LEVELS = [
 ];
 
 type Change = Partial<Omit<SettingsView, "channels">>;
-const HOURS: [string, string][] = Array.from({ length: 24 }, (_, h) => [String(h), `${String(h).padStart(2, "0")}:00`]);
 
-function Confirm({ text, onYes, onClose }: { text: string; onYes: () => void; onClose: () => void }) {
+/** ARCHIVE-9 dozing off (or waking up), over and over, while you decide. */
+function PauseScene({ toSleep }: { toSleep: boolean }) {
+  const [asleep, setAsleep] = useState(!toSleep);
+  useEffect(() => {
+    const first = setTimeout(() => { setAsleep(toSleep); }, 700);
+    const loop = setInterval(() => {
+      setAsleep(!toSleep);
+      setTimeout(() => { setAsleep(toSleep); }, 700);
+    }, 3200);
+    return () => {
+      clearTimeout(first);
+      clearInterval(loop);
+    };
+  }, [toSleep]);
+  return (
+    <div className={`pause-scene${asleep ? " asleep" : ""}`} aria-hidden="true">
+      <Sprite cell={7} asleep={asleep} />
+      <span className="pause-z">z</span>
+      <span className="pause-z">z</span>
+      <span className="pause-z">Z</span>
+    </div>
+  );
+}
+
+function Confirm({ text, art, onYes, onClose }: { text: string; art?: ReactNode; onYes: () => void; onClose: () => void }) {
   return (
     <Sheet title={text} onClose={onClose}>
+      {art}
       <div className="row-wrap">
         <button
           type="button"
@@ -43,15 +68,15 @@ function Confirm({ text, onYes, onClose }: { text: string; onYes: () => void; on
 function SettingsTab() {
   const client = useQueryClient();
   const { data } = useQuery({ queryKey: ["settings"], queryFn: () => getJson<SettingsView>("/api/settings") });
-  const [ask, setAsk] = useState<{ text: string; change: Change } | null>(null);
+  const [ask, setAsk] = useState<{ text: string; change: Change; art?: ReactNode } | null>(null);
   const [q, setQ] = useState("");
   const save = useMutation({
     mutationFn: (change: Change) => postJson("/api/settings", change),
     onSuccess: () => client.invalidateQueries({ queryKey: ["settings"] }),
   });
   if (!data) return <div aria-busy="true" />;
-  const change = (text: string, value: Change) => {
-    setAsk({ text, change: value });
+  const change = (text: string, value: Change, art?: ReactNode) => {
+    setAsk({ text, change: value, art });
   };
   const listened = new Set(data.listenedChannelIds);
   const needle = q.trim().toLowerCase();
@@ -64,25 +89,29 @@ function SettingsTab() {
   const setGroup = (ids: string[], on: boolean) => ({ listenedChannelIds: on ? [...new Set([...data.listenedChannelIds, ...ids])] : data.listenedChannelIds.filter((id) => !ids.includes(id)) });
 
   return (
-    <div className="grid settings-grid">
-      <section className="panel px-dim">
-        <h2>Pause</h2>
-        <p className="soft">En pause, ARCHIVE-9 n'écrit plus rien, mais il écoute et archive toujours.</p>
-        <button
-          type="button"
-          className="button"
-          style={{ alignSelf: "flex-start" }}
-          onClick={() => {
-            change(data.paused ? "Relancer ARCHIVE-9 ?" : "Mettre ARCHIVE-9 en pause ?", { paused: !data.paused });
-          }}
-        >
-          {data.paused ? "Relancer ARCHIVE-9" : "Mettre ARCHIVE-9 en pause"}
-        </button>
+    <div className="console">
+      <section className="console-unit w2" aria-labelledby="u-pause">
+        <Tape id="u-pause" red>
+          Marche / arrêt
+        </Tape>
+        <div className="unit-row">
+          <span className={`lamp${data.paused ? " off" : ""}`} aria-hidden="true" />
+          <b className="unit-state">{data.paused ? "EN PAUSE" : "EN MARCHE"}</b>
+          <Switch
+            on={!data.paused}
+            label="ARCHIVE-9 en marche"
+            onClick={() => {
+              change(data.paused ? "Relancer ARCHIVE-9 ?" : "Mettre ARCHIVE-9 en pause ?", { paused: !data.paused }, <PauseScene toSleep={!data.paused} />);
+            }}
+          />
+        </div>
+        <p className="soft small">En pause, ARCHIVE-9 n'écrit plus rien, mais il écoute et archive toujours.</p>
       </section>
 
-      <section className="panel px-dim">
-        <h2>Sa spontanéité dans AGENTS</h2>
-        <div role="radiogroup" aria-label="Niveau" className="levels">
+      <section className="console-unit w2" aria-labelledby="u-spont">
+        <Tape id="u-spont">Spontanéité dans AGENTS</Tape>
+        <div role="radiogroup" aria-labelledby="u-spont" className="notches">
+          <span className="notch-rail" aria-hidden="true" />
           {LEVELS.map(([name], n) => (
             <button
               key={name}
@@ -94,125 +123,136 @@ function SettingsTab() {
                 change(`Passer la spontanéité à « ${name ?? ""} » ?`, { spontaneity: n });
               }}
             >
-              <b>{n}</b>
-              {name}
+              <i aria-hidden="true" />
+              <span>{name}</span>
             </button>
           ))}
         </div>
         <p className="soft small">{LEVELS[data.spontaneity]?.[1]}</p>
       </section>
 
-      <section className="panel px-dim">
-        <h2>Ses réflexions</h2>
-        <div className="row-wrap">
-          <Select
+      <section className="console-unit w2" aria-labelledby="u-reflect">
+        <Tape id="u-reflect">Réflexions</Tape>
+        <div className="clocks">
+          <Clock
             label="Midi"
-            value={String(data.reflectionHours.midday)}
-            options={HOURS.filter(([h]) => Number(h) < data.reflectionHours.evening)}
-            onChange={(h) => {
-              change(`Réflexion de midi à ${h.padStart(2, "0")}:00 ?`, { reflectionHours: { ...data.reflectionHours, midday: Number(h) } });
+            hour={data.reflectionHours.midday}
+            min={0}
+            max={data.reflectionHours.evening - 1}
+            onSet={(h) => {
+              change(`Réflexion de midi à ${String(h).padStart(2, "0")}:00 ?`, { reflectionHours: { ...data.reflectionHours, midday: h } });
             }}
           />
-          <Select
+          <Clock
             label="Soir"
-            value={String(data.reflectionHours.evening)}
-            options={HOURS.filter(([h]) => Number(h) > data.reflectionHours.midday)}
-            onChange={(h) => {
-              change(`Réflexion du soir à ${h.padStart(2, "0")}:00 ?`, { reflectionHours: { ...data.reflectionHours, evening: Number(h) } });
+            hour={data.reflectionHours.evening}
+            min={data.reflectionHours.midday + 1}
+            max={23}
+            onSet={(h) => {
+              change(`Réflexion du soir à ${String(h).padStart(2, "0")}:00 ?`, { reflectionHours: { ...data.reflectionHours, evening: h } });
             }}
           />
         </div>
         <p className="soft small">À midi, une pause courte (humeur, journal, une blague au plus). Le soir, la grande : opinions, résolutions, retours et rangement des tiroirs.</p>
       </section>
 
-      <section className="panel px-dim">
-        <h2>Signaler le mode secours</h2>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={data.showFallbackTag}
-            onChange={() => {
+      <section className="console-unit w3" aria-labelledby="u-fallback">
+        <Tape id="u-fallback">Mode secours</Tape>
+        <div className="unit-row">
+          <Switch
+            on={data.showFallbackTag}
+            label="Signaler le mode secours"
+            onClick={() => {
               change("Changer l'affichage du mode secours ?", { showFallbackTag: !data.showFallbackTag });
             }}
           />
-          Ajouter « -# noyau-&lt;modèle&gt; » à ses messages quand un modèle de secours répond
-        </label>
+          <span className="soft small">Ajoute « -# noyau-&lt;modèle&gt; » à ses messages quand un modèle de secours répond.</span>
+        </div>
       </section>
 
-      <section className="panel px-dim">
-        <h2>Le rangement des dossiers</h2>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={data.tidyDryRun}
-            onChange={() => {
+      <section className="console-unit w3" aria-labelledby="u-tidy">
+        <Tape id="u-tidy">Rangement des dossiers</Tape>
+        <div className="unit-row">
+          <Switch
+            on={data.tidyDryRun}
+            label="Mode d'essai du rangement"
+            onClick={() => {
               change(data.tidyDryRun ? "Laisser ARCHIVE-9 fusionner et supprimer seul ?" : "Repasser en mode d'essai ?", { tidyDryRun: !data.tidyDryRun });
             }}
           />
-          Mode d'essai : ses fusions et suppressions attendent l'accord d'un admin dans Technique
-        </label>
+          <span className="soft small">{data.tidyDryRun ? "Mode d'essai : ses fusions et suppressions attendent l'accord d'un admin dans Rangement." : "Il fusionne et supprime seul."}</span>
+        </div>
       </section>
 
-      <section className="panel px-dim span-all">
-        <div className="section-head">
-          <h2>Salons qu'il écoute</h2>
+      <section className="console-unit" aria-labelledby="u-channels">
+        <div className="section-head unit-head">
+          <Tape id="u-channels">Salons qu'il écoute</Tape>
           <span className="meta strong">
             {listened.size} sur {data.channels.length}
           </span>
+          {data.channels.length > 0 && (
+            <>
+              <label htmlFor="channel-q" className="sr-only">
+                Chercher un salon
+              </label>
+              <input
+                id="channel-q"
+                type="search"
+                className="search px-dim push-right"
+                placeholder="Chercher un salon…"
+                value={q}
+                onChange={(e) => {
+                  setQ(e.target.value);
+                }}
+              />
+            </>
+          )}
         </div>
         {data.channels.length === 0 ? (
           <p className="empty">La liste des salons arrive au prochain démarrage du bot.</p>
         ) : (
           <>
-            <label htmlFor="channel-q" className="sr-only">
-              Chercher un salon
-            </label>
-            <input
-              id="channel-q"
-              type="search"
-              className="search px-dim"
-              placeholder="Chercher un salon…"
-              value={q}
-              onChange={(e) => {
-                setQ(e.target.value);
-              }}
-            />
-            <div className="scroll-box channel-box">
+            <div className="patchboard scroll-box">
+              {groups.size === 0 && <p className="empty">Aucun salon ne s'appelle comme ça.</p>}
               {[...groups].map(([category, list]) => {
                 const all = list.every((c) => listened.has(c.id));
                 return (
-                  <details key={category} open className="channel-group">
-                    <summary>
+                  <div key={category} className="patch-row">
+                    <div className="patch-head">
                       <span className="label">{category}</span>
-                      <span className="meta"> · {list.filter((c) => listened.has(c.id)).length}/{list.length}</span>
+                      <span className="meta">
+                        {list.filter((c) => listened.has(c.id)).length}/{list.length}
+                      </span>
                       <button
                         type="button"
                         className="link-button push-right"
-                        onClick={(e) => {
-                          e.preventDefault();
+                        onClick={() => {
                           change(all ? `Ne plus écouter les ${String(list.length)} salons de ${category} ?` : `Écouter tous les salons de ${category} ?`, setGroup(list.map((c) => c.id), !all));
                         }}
                       >
-                        {all ? "tout retirer" : "tout écouter"}
+                        {all ? "tout couper" : "tout écouter"}
                       </button>
-                    </summary>
-                    {list.map((c) => {
-                      const on = listened.has(c.id);
-                      return (
-                        <label key={c.id} className="check">
-                          <input
-                            type="checkbox"
-                            checked={on}
-                            onChange={() => {
+                    </div>
+                    <div className="keys">
+                      {list.map((c) => {
+                        const on = listened.has(c.id);
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            className={`key${on ? " on" : ""}`}
+                            aria-pressed={on}
+                            onClick={() => {
                               change(on ? `Ne plus écouter #${c.name} ?` : `Écouter et archiver #${c.name} ?`, setGroup([c.id], !on));
                             }}
-                          />
-                          #{c.name}
-                          {c.isPublic === false && <span className="meta"> · privé</span>}
-                        </label>
-                      );
-                    })}
-                  </details>
+                          >
+                            <i className="led" aria-hidden="true" />#{c.name}
+                            {c.isPublic === false && <span className="meta"> · privé</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 );
               })}
             </div>
@@ -222,6 +262,7 @@ function SettingsTab() {
       {ask && (
         <Confirm
           text={ask.text}
+          art={ask.art}
           onYes={() => {
             save.mutate(ask.change);
           }}
@@ -245,41 +286,64 @@ function AccessTab() {
   });
   const needle = q.trim().toLowerCase();
   const rows = (data ?? []).filter((r) => !needle || [r.name, r.username, r.id].some((v) => v.toLowerCase().includes(needle))).sort((a, b) => Number(b.isOwner) - Number(a.isOwner) || Number(b.isAdmin) - Number(a.isAdmin));
+  const admins = rows.filter((r) => r.isAdmin || r.isOwner);
+  const others = rows.filter((r) => !r.isAdmin && !r.isOwner);
   return (
-    <section aria-labelledby="acces" className="panel px-dim">
-      <h2 id="acces">Qui peut régler ARCHIVE-9</h2>
-      <label htmlFor="acces-q" className="sr-only">
-        Chercher un membre
-      </label>
-      <input
-        id="acces-q"
-        type="search"
-        className="search px-dim"
-        placeholder="Chercher un membre…"
-        value={q}
-        onChange={(e) => {
-          setQ(e.target.value);
-        }}
-      />
-      <ul className="plain scroll-box">
-        {rows.map((r) => (
-          <li key={r.id} className="access-row">
-            <Avatar id={r.id} name={r.name} hash={r.avatar} size={32} />
-            <span className="grow" style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-              <span>{r.name}</span>
-              <span className="meta">
-                @{r.username} · {r.id}
+    <div className="stack-32">
+      <section aria-labelledby="acces" className="warm-block">
+        <h2 id="acces">Qui peut régler ARCHIVE-9</h2>
+        <ul className="plain badges">
+          {admins.map((r) => (
+            <li key={r.id} className={`access-badge${r.isOwner ? " owner" : ""}`} style={tilt(r.name, 2)}>
+              <i className="badge-clip" aria-hidden="true" />
+              <span className="badge-stripe">{r.isOwner ? "PROPRIÉTAIRE" : "ADMIN"}</span>
+              <Avatar id={r.id} name={r.name} hash={r.avatar} size={72} />
+              <b className="badge-name">{r.name}</b>
+              <span className="ink-meta">@{r.username}</span>
+              <span className="card-ref">{r.id}</span>
+              {!r.isOwner && (
+                <button type="button" className="ink-link" onClick={() => { setAsk(r); }}>
+                  Retirer le badge
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section aria-labelledby="membres" className="panel px-dim">
+        <div className="section-head unit-head">
+          <h2 id="membres">Les autres membres</h2>
+          <label htmlFor="acces-q" className="sr-only">
+            Chercher un membre
+          </label>
+          <input
+            id="acces-q"
+            type="search"
+            className="search px-dim push-right"
+            placeholder="Chercher un membre…"
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+            }}
+          />
+        </div>
+        <ul className="plain scroll-box access-list">
+          {others.map((r) => (
+            <li key={r.id} className="access-row">
+              <Avatar id={r.id} name={r.name} hash={r.avatar} size={32} />
+              <span className="grow" style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                <span>{r.name}</span>
+                <span className="meta">
+                  @{r.username} · {r.id}
+                </span>
               </span>
-            </span>
-            {(r.isOwner || r.isAdmin) && <span className="label small" style={{ color: r.isOwner ? "var(--red)" : "var(--text)" }}>{r.isOwner ? "PROPRIÉTAIRE" : "ADMIN"}</span>}
-            {!r.isOwner && (
               <button type="button" className="button-ghost small" onClick={() => { setAsk(r); }}>
-                {r.isAdmin ? "Retirer" : "Nommer admin"}
+                Lui donner un badge
               </button>
-            )}
-          </li>
-        ))}
-      </ul>
+            </li>
+          ))}
+        </ul>
+      </section>
       {ask && (
         <Confirm
           text={ask.isAdmin ? `Retirer les droits d'admin à ${ask.name} ?` : `Nommer ${ask.name} admin ?`}
@@ -291,40 +355,37 @@ function AccessTab() {
           }}
         />
       )}
-    </section>
+    </div>
   );
 }
 
-type AdminTab = "settings" | "technique" | "access";
+export type AdminSection = "reglages" | "acces" | "carnet" | "rangement" | "tiroirs" | "stockage" | "direct";
 
-/** The admin space: settings, what goes on under the hood, and who is admin (owner only). */
-export function Settings({ viewer }: { viewer: Viewer }) {
-  const [params, setParams] = useSearchParams();
-  const asked = params.get("tab");
-  const tab: AdminTab = asked === "technique" || (asked === "access" && viewer.isOwner) ? asked : "settings";
-  const setTab = (next: AdminTab) => {
-    setParams(next === "settings" ? {} : { tab: next }, { replace: true });
-  };
-  if (!viewer.isAdmin)
+const ADMIN_TITLES: Record<AdminSection, string> = {
+  reglages: "Réglages",
+  acces: "Accès",
+  carnet: "Mon carnet",
+  rangement: "Rangement",
+  tiroirs: "Tiroirs",
+  stockage: "Stockage",
+  direct: "Le direct",
+};
+
+const TECHNIQUE: Partial<Record<AdminSection, TechniqueSectionKey>> = { carnet: "notes", rangement: "tidy", tiroirs: "drawers", stockage: "storage" };
+
+/** The admin pages, one per section. Accès is the owner's. */
+export function Admin({ viewer, section }: { viewer: Viewer; section: AdminSection }) {
+  if (!viewer.isAdmin || (section === "acces" && !viewer.isOwner))
     return (
       <main className="soon">
-        <h1 style={{ fontSize: 28 }}>Réservé aux admins.</h1>
+        <h1 style={{ fontSize: 28 }}>{viewer.isAdmin ? "Réservé au propriétaire." : "Réservé aux admins."}</h1>
       </main>
     );
+  const technique = TECHNIQUE[section];
   return (
     <main className="page cascade">
-      <h1 className="page-title">Admin</h1>
-      <Tabs
-        label="Admin"
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          ["settings", "Réglages"],
-          ["technique", "Technique"],
-          ...(viewer.isOwner ? ([["access", "Accès"]] as [AdminTab, string][]) : []),
-        ]}
-      />
-      {tab === "settings" ? <SettingsTab /> : tab === "technique" ? <TechniqueTab /> : <AccessTab />}
+      <h1 className="page-title">{ADMIN_TITLES[section]}</h1>
+      {section === "reglages" ? <SettingsTab /> : section === "acces" ? <AccessTab /> : section === "direct" ? <AdminDirect /> : technique && <TechniqueSection section={technique} />}
     </main>
   );
 }

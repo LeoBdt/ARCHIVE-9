@@ -2,16 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { getJson, type Home as HomeData, type Viewer } from "../api.ts";
 import { Avatar } from "../components/Avatar.tsx";
-import { Feed } from "../components/Feed.tsx";
-import { SearchBox } from "../components/Header.tsx";
+import { Counter } from "../components/Counter.tsx";
+import { SearchBox } from "../components/Shell.tsx";
+import { navFor } from "../nav.ts";
 import { Sprite } from "../components/Sprite.tsx";
-import { affinitySegments, clock, formatCount, greeting, TIME_ZONE, when } from "../format.ts";
-
-export const SKILL_BADGES = {
-  temporary: { label: "TEMPORAIRE", color: "var(--yellow)" },
-  triggered: { label: "MOTS", color: "var(--purple)" },
-  permanent: { label: "TOUJOURS", color: "var(--blue)" },
-};
+import { tilt } from "../archive.ts";
+import { affinitySegments, clock, FEED_KINDS, formatCount, greeting, TIME_ZONE, when } from "../format.ts";
 
 export function Segments({ lit, kind = "aff" }: { lit: number; kind?: "aff" | "trust" }) {
   return (
@@ -25,9 +21,10 @@ export function Segments({ lit, kind = "aff" }: { lit: number; kind?: "aff" | "t
 
 const SOURCE_NAMES = { midday: "réflexion de midi", reflection: "réflexion du soir", rollback: "retour en arrière", initial: "première prise de conscience" };
 
+const KINDS = { triggered: "MOTS", permanent: "TOUJOURS", temporary: "TEMPORAIRE" };
+
 export function Home({ viewer }: { viewer: Viewer }) {
   const { data, error } = useQuery({ queryKey: ["home"], queryFn: () => getJson<HomeData>("/api/home"), refetchInterval: 60_000 });
-
   if (error) return <main className="page"><p className="error">Le noyau ne répond pas. Réessaie dans un instant.</p></main>;
   if (!data) return <main className="page" aria-busy="true" />;
 
@@ -37,82 +34,60 @@ export function Home({ viewer }: { viewer: Viewer }) {
     : data.feed.slice(0, 7);
 
   return (
-    <main className="page">
-      <SearchBox className="mobile-search" id="search-mobile" />
+    <main className="page cascade warm">
+      <SearchBox className="mobile-search" id="search-mobile" groups={navFor(viewer)} />
 
-      <section aria-label="État d'ARCHIVE-9" className="home-state">
-        <div className="hero px">
-          <div className="hero-sprite">
-            <Sprite asleep={data.paused} mood={data.icon} />
-            <div className="state" style={{ color: data.paused ? "var(--faint)" : "var(--green)" }}>
-              <i style={{ background: data.paused ? "var(--faint)" : "var(--green)" }} />
-              {data.paused ? "EN VEILLE" : "EN LIGNE"}
-            </div>
-          </div>
-          <div className="hero-text">
-            <div className="label strong">
-              {data.version ? (
-                <>
-                  Version {name} <span className="mono-faint">{sha}</span> · en ligne depuis {when(data.version.startedAt)}
-                </>
-              ) : (
-                "Version inconnue"
-              )}
-            </div>
-            <h1 className="type-in">
-              Je vous archive.
-              <br />
-              <span>
-                {greeting(new Date(), TIME_ZONE)}, {viewer.name}.
-              </span>
-            </h1>
-            {data.paused && <div className="bubble px-red">En veille. J'écoute quand même.</div>}
-            {data.status && (
-              <div className="stack-6">
-                <div className="label small">
-                  Mon statut Discord{data.statusAt && <span className="label-data"> · écrit {when(data.statusAt)}</span>}
-                </div>
-                <div className="bubble px-red">
-                  « {data.status} »<span className="cursor" style={{ color: "var(--red)" }}> ▌</span>
-                </div>
-              </div>
-            )}
-            {data.mood && (
-              <div className="mood">
-                Humeur du moment : <span>{data.mood}</span>
-                {data.moodAt && data.moodSource && (
-                  <span className="meta">
-                    {" "}
-                    · {SOURCE_NAMES[data.moodSource]}, {when(data.moodAt)}
-                  </span>
-                )}
-              </div>
-            )}
+      <section aria-label="État d'ARCHIVE-9" className="px desk-hero">
+        <div className="esprit-me">
+          <Sprite asleep={data.paused} mood={data.icon} cell={10} />
+          <div className="state" style={{ color: data.paused ? "var(--faint)" : "var(--green)" }}>
+            <i style={{ background: data.paused ? "var(--faint)" : "var(--green)" }} />
+            {data.paused ? "EN VEILLE" : "EN LIGNE"}
           </div>
         </div>
-
-        <div className="stats">
-          <div className="stat px-dim">
-            <b>{formatCount(data.counts.messages)}</b>
-            <span>messages lus</span>
-          </div>
-          <div className="stat px-dim">
-            <b>{formatCount(data.counts.facts)}</b>
-            <span>fragments retenus</span>
-          </div>
-          <div className="stat px-dim">
-            <b>{formatCount(data.counts.dossiers)}</b>
-            <span>dossiers ouverts</span>
-          </div>
-          <div className="stat optional px-dim">
-            <b>{formatCount(data.counts.skills)}</b>
-            <span>skills apprises</span>
-          </div>
+        <div className="esprit-now">
+          <h1 className="type-in desk-hello">
+            Je vous archive.
+            <br />
+            <span>
+              {greeting(new Date(), TIME_ZONE)}, {viewer.name}.
+            </span>
+          </h1>
+          {data.paused && <div className="bubble px-red">En veille. J'écoute quand même.</div>}
+          {data.status && (
+            <div className="thought">
+              <span className="label small">Mon statut Discord</span>
+              <p>« {data.status} »</p>
+              {data.statusAt && <span className="thought-meta">écrit {when(data.statusAt)}</span>}
+            </div>
+          )}
+          {data.mood && (
+            <p className="esprit-status">
+              <span className="label small">Mon humeur</span> {data.mood}
+              {data.moodAt && data.moodSource && (
+                <span className="meta">
+                  {" "}
+                  · {SOURCE_NAMES[data.moodSource]}, {when(data.moodAt)}
+                </span>
+              )}
+            </p>
+          )}
+          {data.version && (
+            <span className="meta">
+              version {name} <span className="mono-faint">{sha}</span> · en ligne depuis {when(data.version.startedAt)}
+            </span>
+          )}
+        </div>
+        <div className="counters">
+          <Counter value={data.counts.messages} label="messages lus" />
+          <Counter value={data.counts.facts} label="fragments retenus" />
+          <Counter value={data.counts.dossiers} label="dossiers ouverts" />
+          <Counter value={data.counts.skills} label="skills apprises" />
         </div>
       </section>
 
-      <div className="home-row">
-        <section aria-labelledby="dossiers" className="home-dossiers">
+      <div className="desk-row">
+        <section aria-labelledby="dossiers" className="warm-block">
           <div className="section-head">
             <h2 id="dossiers">Les dossiers que je consulte le plus</h2>
             <Link to="/dossiers" style={{ fontSize: 14 }}>
@@ -122,31 +97,66 @@ export function Home({ viewer }: { viewer: Viewer }) {
           {data.closest.length === 0 ? (
             <p className="empty">Aucun dossier pour l'instant. Parlez-moi.</p>
           ) : (
-            <div className="grid three">
+            <ul className="plain folders">
               {data.closest.map((m) => (
-                <Link key={m.id} to={`/dossiers/${m.id}`} className="card px-dim">
-                  <div className="who">
-                    <Avatar id={m.id} name={m.name} hash={m.avatar} />
-                    <div>
-                      <strong>{m.name}</strong>
-                      <small>{m.isBot ? `bot · ${formatCount(m.messages)} messages` : `${formatCount(m.messages)} messages · ${formatCount(m.facts)} fragments`}</small>
-                    </div>
-                  </div>
-                  <div className="tagline">{m.tagline ? `« ${m.tagline} »` : "Dossier en cours de rédaction."}</div>
-                  <div className="bar">
-                    <span>affinité</span>
-                    <Segments lit={affinitySegments(m.affinity)} />
-                    <span className="sr-only">{`affinité ${String(m.affinity)}, de −50 à 50`}</span>
-                  </div>
-                </Link>
+                <li key={m.id}>
+                  <Link to={`/dossiers/${m.id}`} className="folder" style={tilt(m.name, 1.2)}>
+                    <span className="folder-tab">DOSSIER N°{m.id}</span>
+                    <span className="folder-label">
+                      <Avatar id={m.id} name={m.name} hash={m.avatar} size={36} />
+                      <span className="stack-4">
+                        <b>{m.name}</b>
+                        <span className="ink-meta">{m.isBot ? `bot · ${formatCount(m.messages)} messages` : `${formatCount(m.messages)} messages · ${formatCount(m.facts)} fragments`}</span>
+                      </span>
+                    </span>
+                    <span className="folder-note">{m.tagline ? `« ${m.tagline} »` : "Dossier en cours de rédaction."}</span>
+                    <span className="folder-bar">
+                      <span className="ink-meta">affinité</span>
+                      <Segments lit={affinitySegments(m.affinity)} />
+                      <span className="sr-only">{`affinité ${String(m.affinity)}, de −50 à 50`}</span>
+                    </span>
+                  </Link>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </section>
-        <Feed items={feed} timeZone={TIME_ZONE} />
+
+        <section aria-labelledby="live" className="warm-block">
+          <div className="section-head">
+            <h2 id="live">En direct</h2>
+            <span className="live-dot">
+              <i className="cursor" /> flux ouvert
+            </span>
+          </div>
+          <div className="receipt">
+            <span className="receipt-head">ARCHIVE-9 · {clock(new Date().toISOString(), TIME_ZONE)}</span>
+            {feed.length === 0 ? (
+              <p className="ink-meta">Rien pour l'instant. J'écoute.</p>
+            ) : (
+              <ol className="plain">
+                {feed.map((item, i) => {
+                  const kind = FEED_KINDS[item.kind];
+                  return (
+                    <li key={`${item.at}-${String(i)}`}>
+                      <time dateTime={item.at}>{clock(item.at, TIME_ZONE)}</time>
+                      <span className="receipt-kind" data-kind={item.kind}>
+                        {kind.label}
+                      </span>
+                      <span>{item.text}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+            <Link to="/journal" className="ink-link">
+              Tout le journal →
+            </Link>
+          </div>
+        </section>
       </div>
 
-      <section aria-labelledby="skills" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <section aria-labelledby="skills" className="warm-block">
         <div className="section-head">
           <h2 id="skills">Ce qu'on m'a appris</h2>
           <Link to="/skills" style={{ fontSize: 14 }}>
@@ -156,26 +166,24 @@ export function Home({ viewer }: { viewer: Viewer }) {
         {data.skills.length === 0 ? (
           <p className="empty">Personne ne m'a encore rien appris. Demande-moi, en me mentionnant, ou sur la page Skills.</p>
         ) : (
-          <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 300px), 1fr))" }}>
+          <ul className="plain library compact">
             {data.skills.map((k) => {
-              const badge = SKILL_BADGES[k.expiresAt ? "temporary" : k.kind];
+              const kind = k.expiresAt ? "temporary" : k.kind;
               return (
-                <div key={k.name} className="card px-dim" style={{ gap: 10 }}>
-                  <div className="skill-head">
-                    <span className="skill-name">{k.name}</span>
-                    <span className="badge" style={{ background: badge.color }}>
-                      {badge.label}
+                <li key={k.name}>
+                  <Link to={`/skills?q=${encodeURIComponent(k.name)}`} className={`library-card link ${kind}`} style={tilt(k.name, 1)}>
+                    <span className="card-kind">{KINDS[kind]}</span>
+                    <h3 className="library-title">{k.name}</h3>
+                    <p>{k.rule}</p>
+                    <span className="ink-meta">
+                      par <b>{k.author ?? "un ancien membre"}</b> · servie {formatCount(k.uses)} fois
+                      {k.expiresAt ? ` · jusqu'à ${clock(k.expiresAt, TIME_ZONE)}` : ""}
                     </span>
-                  </div>
-                  <div className="skill-rule">{k.rule}</div>
-                  <div className="meta">
-                    par {k.author ?? "un ancien membre"} · servie {formatCount(k.uses)} fois
-                    {k.expiresAt ? ` · jusqu'à ${clock(k.expiresAt, TIME_ZONE)}` : ""}
-                  </div>
-                </div>
+                  </Link>
+                </li>
               );
             })}
-          </div>
+          </ul>
         )}
       </section>
     </main>

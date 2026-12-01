@@ -1,12 +1,61 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { getJson, postJson, type SkillRevision, type SkillView, type Viewer } from "../api.ts";
 import { isWorking, Process, useRequest } from "../components/Process.tsx";
+import { Select } from "../components/Select.tsx";
 import { Sheet } from "../components/Sheet.tsx";
+import { fold } from "../nav.ts";
 import { dayMonth, formatCount, when } from "../format.ts";
-import { SKILL_BADGES } from "./Home.tsx";
+import { tilt } from "../archive.ts";
 
 type Filter = "all" | "mine" | "triggered" | "permanent" | "temporary";
+
+const KINDS = { triggered: "MOTS", permanent: "TOUJOURS", temporary: "TEMPORAIRE" };
+
+type Sort = "used" | "recent" | "changed" | "newest" | "name";
+const SORTS: [Sort, string][] = [
+  ["used", "plus servies"],
+  ["recent", "servies récemment"],
+  ["changed", "modifiées récemment"],
+  ["newest", "nouvelles skills"],
+  ["name", "A → Z"],
+];
+const time = (iso: string | null) => (iso ? new Date(iso).getTime() : 0);
+const BY: Record<Sort, (a: SkillView, b: SkillView) => number> = {
+  used: (a, b) => b.uses - a.uses,
+  recent: (a, b) => time(b.lastUsedAt) - time(a.lastUsedAt),
+  changed: (a, b) => time(b.updatedAt) - time(a.updatedAt),
+  newest: (a, b) => time(b.createdAt) - time(a.createdAt),
+  name: (a, b) => a.name.localeCompare(b.name, "fr"),
+};
+
+/** Uses as tally marks, five to a bundle, up to fifty; the exact count is written next to it. */
+function Tally({ n }: { n: number }) {
+  const shown = Math.min(n, 50);
+  const bundles = Math.floor(shown / 5);
+  const rest = shown % 5;
+  return (
+    <span className="tally-marks" aria-hidden="true">
+      {Array.from({ length: bundles }, (_, i) => (
+        <svg key={i} viewBox="0 0 24 16" width="24" height="16">
+          {[3, 8, 13, 18].map((x) => (
+            <rect key={x} x={x} y="1" width="2" height="14" fill="currentColor" />
+          ))}
+          <path d="M1 12 L23 4" stroke="#b3202f" strokeWidth="2" />
+        </svg>
+      ))}
+      {rest > 0 && (
+        <svg viewBox="0 0 24 16" width={rest * 5 + 2} height="16">
+          {Array.from({ length: rest }, (_, i) => (
+            <rect key={i} x={3 + i * 5} y="1" width="2" height="14" fill="currentColor" />
+          ))}
+        </svg>
+      )}
+      {n > 50 && <span>…</span>}
+    </span>
+  );
+}
 
 /** One field: ARCHIVE-9 picks the type, the scope and the name, and shows how it checks. */
 function TeachSheet({ skill, onClose }: { skill?: SkillView; onClose: () => void }) {
@@ -80,6 +129,9 @@ export function Skills({ viewer }: { viewer: Viewer }) {
   const client = useQueryClient();
   const { data } = useQuery({ queryKey: ["skills"], queryFn: () => getJson<SkillView[]>("/api/skills"), refetchInterval: 60_000 });
   const [filter, setFilter] = useState<Filter>("all");
+  const [params, setParams] = useSearchParams();
+  const [q, setQ] = useState(params.get("q") ?? "");
+  const [sort, setSort] = useState<Sort>("used");
   const [teach, setTeach] = useState<{ skill?: SkillView } | null>(null);
   const [history, setHistory] = useState<SkillView | null>(null);
   const [removing, setRemoving] = useState<SkillView | null>(null);
@@ -88,8 +140,12 @@ export function Skills({ viewer }: { viewer: Viewer }) {
     onSuccess: () => client.invalidateQueries({ queryKey: ["skills"] }),
   });
   if (!data) return <main className="page" aria-busy="true" />;
-  const kindOf = (k: SkillView): Filter => (k.expiresAt ? "temporary" : k.kind);
-  const list = data.filter((k) => filter === "all" || (filter === "mine" ? k.authorId === viewer.id : kindOf(k) === filter));
+  const kindOf = (k: SkillView): keyof typeof KINDS => (k.expiresAt ? "temporary" : k.kind);
+  const needle = fold(q.trim());
+  const list = data
+    .filter((k) => filter === "all" || (filter === "mine" ? k.authorId === viewer.id : kindOf(k) === filter))
+    .filter((k) => !needle || [k.name, k.rule, k.author ?? "", ...k.triggers].some((t) => fold(t).includes(needle)))
+    .sort(BY[sort]);
   const filters: [Filter, string][] = [
     ["all", `toutes · ${String(data.length)}`],
     ["mine", `les miennes · ${String(data.filter((k) => k.authorId === viewer.id).length)}`],
@@ -106,55 +162,87 @@ export function Skills({ viewer }: { viewer: Viewer }) {
           M'apprendre quelque chose
         </button>
       </div>
-      <div className="chips" role="group" aria-label="Filtrer">
-        {filters.map(([k, label]) => (
-          <button key={k} type="button" className={`chip${filter === k ? " on" : ""}`} aria-pressed={filter === k} onClick={() => { setFilter(k); }}>
-            {label}
-          </button>
-        ))}
+      <div className="toolbar">
+        <label htmlFor="skills-q" className="sr-only">
+          Chercher dans les skills
+        </label>
+        <input
+          id="skills-q"
+          type="search"
+          className="search px-dim"
+          placeholder="Nom, règle, mot, auteur…"
+          value={q}
+          autoComplete="off"
+          onChange={(e) => {
+            setQ(e.target.value);
+            setParams(e.target.value ? { q: e.target.value } : {}, { replace: true });
+          }}
+        />
+        <Select label="Trier" value={sort} options={SORTS} onChange={setSort} />
+        <div className="chips" role="group" aria-label="Filtrer">
+          {filters.map(([k, label]) => (
+            <button key={k} type="button" className={`chip${filter === k ? " on" : ""}`} aria-pressed={filter === k} onClick={() => { setFilter(k); }}>
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
       {list.length === 0 ? (
-        <p className="empty">Rien ici pour l'instant.</p>
+        <p className="empty">{q.trim() ? `Aucune skill ne correspond à « ${q.trim()} ».` : "Rien ici pour l'instant."}</p>
       ) : (
-        <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 300px), 1fr))" }}>
-          {list.map((k, i) => {
-            const badge = SKILL_BADGES[kindOf(k) === "temporary" ? "temporary" : k.kind];
+        <ul className="plain library">
+          {list.map((k) => {
+            const kind = kindOf(k);
             const scope = k.channelName ? `#${k.channelName}` : k.memberName ? `avec ${k.memberName}` : null;
             return (
-              <article key={k.id} className="card px-dim appear" style={{ animationDelay: `${String(Math.min(i, 12) * 0.03)}s` }}>
-                <div className="skill-head">
-                  <span className="skill-name">{k.name}</span>
-                  <span className="badge" style={{ background: badge.color }}>
-                    {badge.label}
-                    {scope ? ` · ${scope}` : ""}
+              <li key={k.id} className={`library-card ${kind}`} style={tilt(k.name, 1)}>
+                <span className="card-kind">{KINDS[kind]}</span>
+                <h2 className="library-title">{k.name}</h2>
+                <p>{k.rule}</p>
+                {k.triggers.length > 0 && (
+                  <div className="triggers" aria-label="Mots qui la déclenchent">
+                    {k.triggers.map((t) => (
+                      <span key={t}>{t}</span>
+                    ))}
+                  </div>
+                )}
+                {(scope ?? k.expiresAt) && (
+                  <div className="row-wrap">
+                    {scope && <span className="stamp library-scope">{scope}</span>}
+                    {k.expiresAt && <span className="stamp dashed library-until">jusqu'à {when(k.expiresAt)}</span>}
+                  </div>
+                )}
+                <div className="library-uses">
+                  <Tally n={k.uses} />
+                  <span className="ink-meta">
+                    servie {formatCount(k.uses)} fois{k.lastUsedAt ? `, la dernière ${when(k.lastUsedAt)}` : ""}
                   </span>
                 </div>
-                <div className="skill-rule">{k.rule}</div>
-                {k.triggers.length > 0 && <div className="meta">mots : {k.triggers.join(", ")}</div>}
-                <div className="meta">
-                  par {k.author ?? "un ancien membre"} · le {dayMonth(k.createdAt)} · servie {formatCount(k.uses)} fois
-                  {k.revisions > 0 ? ` · modifiée ${when(k.updatedAt)}` : ""}
-                  {k.expiresAt ? ` · jusqu'à ${when(k.expiresAt)}` : ""}
+                <div className="library-foot">
+                  <span className="ink-meta">
+                    par <b>{k.author ?? "un ancien membre"}</b> le {dayMonth(k.createdAt)}
+                    {k.revisions > 0 ? `, modifiée ${when(k.updatedAt)}` : ""}
+                  </span>
+                  <span className="row-wrap">
+                    {k.canEdit && (
+                      <>
+                        <button type="button" className="ink-link" onClick={() => { setTeach({ skill: k }); }}>
+                          Modifier
+                        </button>
+                        <button type="button" className="ink-link" onClick={() => { setRemoving(k); }}>
+                          Supprimer
+                        </button>
+                      </>
+                    )}
+                    <button type="button" className="ink-link" onClick={() => { setHistory(k); }}>
+                      Historique
+                    </button>
+                  </span>
                 </div>
-                <div className="row-wrap push-bottom">
-                  {k.canEdit && (
-                    <>
-                      <button type="button" className="button-ghost small" onClick={() => { setTeach({ skill: k }); }}>
-                        Modifier
-                      </button>
-                      <button type="button" className="button-ghost small" onClick={() => { setRemoving(k); }}>
-                        Supprimer
-                      </button>
-                    </>
-                  )}
-                  <button type="button" className="button-ghost small" onClick={() => { setHistory(k); }}>
-                    Historique
-                  </button>
-                </div>
-              </article>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
       {teach && (
         <TeachSheet

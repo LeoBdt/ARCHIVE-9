@@ -10,8 +10,8 @@ export interface DrawerSpec {
 }
 
 /** A filing cabinet: drawers that slide open one at a time, all shut at first. */
-export function Cabinet({ drawers, unit = ["fragment", "fragments"] }: { drawers: DrawerSpec[]; unit?: [string, string] }) {
-  const [open, setOpen] = useState<string | null>(null);
+export function Cabinet({ drawers, unit = ["fragment", "fragments"], initial = null }: { drawers: DrawerSpec[]; unit?: [string, string]; initial?: string | null }) {
+  const [open, setOpen] = useState<string | null>(initial);
   return (
     <div className="cabinet">
       {drawers.map((d) => {
@@ -20,7 +20,7 @@ export function Cabinet({ drawers, unit = ["fragment", "fragments"] }: { drawers
           <div key={d.key} className="drawer-wrap">
             <button
               type="button"
-              className={`drawer-face px-dim${isOpen ? " open" : ""}`}
+              className={`drawer-face${isOpen ? " open" : ""}`}
               aria-expanded={isOpen}
               aria-controls={`drawer-${d.key}`}
               onClick={() => {
@@ -29,7 +29,7 @@ export function Cabinet({ drawers, unit = ["fragment", "fragments"] }: { drawers
             >
               <span className="drawer-edge" style={{ background: d.color }} />
               <span className="drawer-label">
-                <span>{d.label}</span>
+                <span className="drawer-plate">{d.label}</span>
                 {d.sublabel && <small>{d.sublabel}</small>}
               </span>
               <span className="drawer-count">
@@ -66,8 +66,8 @@ export function Marks({ lit, total = 5, on = "#8a2a33", label }: { lit: number; 
 const PAGE = 9;
 
 /** Cards of an open drawer, 9 at a time. */
-export function CardList<T>({ items, render, label }: { items: T[]; render: (item: T, index: number) => ReactNode; label: string }) {
-  const [shown, setShown] = useState(PAGE);
+export function CardList<T>({ items, render, label, upTo = 0 }: { items: T[]; render: (item: T, index: number) => ReactNode; label: string; upTo?: number }) {
+  const [shown, setShown] = useState(Math.max(PAGE, Math.ceil((upTo + 1) / PAGE) * PAGE));
   const rest = items.length - shown;
   return (
     <>

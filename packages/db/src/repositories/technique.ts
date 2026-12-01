@@ -1,6 +1,6 @@
 import { desc, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
-import { capabilityGaps, feedback, members } from "../schema.ts";
+import { capabilityGaps } from "../schema.ts";
 
 /** Replies where a tool refused or failed: what it couldn't do, for the evening reflection. */
 export async function difficultiesSince(db: Database, since: Date, limit = 12): Promise<{ name: string; asked: string; what: string }[]> {
@@ -55,28 +55,6 @@ export async function answerNote(db: Database, id: string, status: NoteStatus, a
     .where(sql`${capabilityGaps.id} = ${id}`)
     .returning({ id: capabilityGaps.id });
   return rows.length > 0;
-}
-
-/** Every piece of feedback with its verdict, newest first: the full history for the admins. */
-export async function feedbackHistory(db: Database, limit = 300) {
-  return db
-    .select({
-      id: feedback.id,
-      authorId: feedback.authorId,
-      authorName: sql<string>`coalesce(${members.displayName}, ${members.username})`,
-      content: feedback.content,
-      about: feedback.about,
-      source: feedback.source,
-      createdAt: feedback.createdAt,
-      reviewedAt: feedback.reviewedAt,
-      verdict: feedback.verdict,
-      verdictReason: feedback.verdictReason,
-      reviewedLabel: feedback.reviewedLabel,
-    })
-    .from(feedback)
-    .innerJoin(members, sql`${members.id} = ${feedback.authorId}`)
-    .orderBy(desc(feedback.createdAt))
-    .limit(limit);
 }
 
 /** Skills ARCHIVE-9 gave itself. */

@@ -1,0 +1,85 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { getJson, type Home, type Viewer } from "../api.ts";
+import { Avatar } from "../components/Avatar.tsx";
+import { LiveScreen } from "../components/LiveScreen.tsx";
+import { Sprite } from "../components/Sprite.tsx";
+
+const DRAWER_TABS = ["#7cc4ff", "#6ee7a8", "#f5c04a", "#c4a0ff", "#ff8a95", "#7cc4ff", "#f5c04a", "#6ee7a8", "#ff8a95", "#c4a0ff", "#6ee7a8", "#7cc4ff"];
+
+/** The door: two ways in, the live screen or the back office. */
+export function Hub({ viewer }: { viewer: Viewer }) {
+  const navigate = useNavigate();
+  const { data } = useQuery({ queryKey: ["home"], queryFn: () => getJson<Home>("/api/home"), refetchInterval: 60_000 });
+  const [leaving, setLeaving] = useState<"direct" | "bureau" | null>(null);
+  const go = (door: "direct" | "bureau") => {
+    setLeaving(door);
+    const wait = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 520;
+    setTimeout(() => {
+      void navigate(door === "direct" ? "/direct" : "/accueil");
+    }, wait);
+  };
+  return (
+    <main className={`hub${leaving ? ` leaving ${leaving}` : ""}`}>
+      <header className="hub-top">
+        <span className="state" style={{ color: data?.paused ? "var(--faint)" : "var(--green)" }}>
+          <i style={{ background: data?.paused ? "var(--faint)" : "var(--green)" }} />
+          {data?.paused ? "EN VEILLE" : "EN LIGNE"}
+        </span>
+        <span className="hub-brand">ARCHIVE-9</span>
+        <span className="hub-me">
+          <Avatar id={viewer.id} name={viewer.name} hash={viewer.avatar} size={24} />
+          {viewer.name}
+        </span>
+      </header>
+      <h1 className="sr-only">Le direct ou le bureau</h1>
+      <div className="doors">
+        <button
+          type="button"
+          className="door door-direct"
+          onClick={() => {
+            go("direct");
+          }}
+        >
+          <span className="mini-live">
+            <LiveScreen icon={data?.icon} last={data?.feed[0]?.text ?? "Rien de nouveau pour l'instant"} />
+          </span>
+          <b>Le direct</b>
+          <span>en ce moment</span>
+          <span className="door-url">/direct</span>
+        </button>
+        <button
+          type="button"
+          className="door door-bureau"
+          onClick={() => {
+            go("bureau");
+          }}
+        >
+          <span className="door-drawers" aria-hidden="true">
+            {DRAWER_TABS.map((c, i) => (
+              <i key={i} style={{ ["--tab" as string]: c, animationDelay: `${String(i * 0.07)}s` }} />
+            ))}
+          </span>
+          <b>Le bureau</b>
+          <span>dossiers, archives</span>
+          <span className="door-url">/accueil</span>
+        </button>
+      </div>
+    </main>
+  );
+}
+
+/** In the mock, the live screen stops here: it is served by its own service. */
+export function DirectStub() {
+  return (
+    <main className="hub direct-stub">
+      <Sprite cell={10} mood="amused" />
+      <h1 className="hub-brand">Le direct</h1>
+      <p className="soft">Le direct tourne sur son propre service. Dans cette maquette, il s'arrête ici.</p>
+      <Link to="/" className="button-ghost small">
+        Revenir au hub
+      </Link>
+    </main>
+  );
+}

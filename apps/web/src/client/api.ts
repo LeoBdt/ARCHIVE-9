@@ -472,9 +472,21 @@ export interface NoteView {
 export interface TechniqueView {
   isOwner: boolean;
   tidyDryRun: boolean;
-  feedback: { id: string; authorId: string; authorName: string; content: string; about: string | null; source: string; createdAt: string; reviewedAt: string | null; verdict: "adopted" | "partial" | "ignored" | null; verdictReason: string | null; reviewedLabel: number | null }[];
   operations: FactOperationView[];
   notes: NoteView[];
   drawers: { key: string; label: string; reason: string | null; owner: string | null; member_id: string | null; count: number; created_at: string }[];
   storage: { counts: Record<string, number | string | null>; tables: { name: string; bytes: number; rows: number }[] };
+}
+
+/** Settings of the live screen ("le direct"). Planned: the site does not serve it yet. */
+export interface DirectView {
+  screens: { id: string; name: string; kind: string; since: string; sound: boolean; music: string | null }[];
+  rotation: { key: string; label: string; seconds: number; on: boolean }[];
+  music: { on: boolean; music: number; effects: number; parts: { key: string; label: string; color: string; on: boolean }[] };
+  night: { start: number; end: number; mute: boolean; dim: boolean; sunrise: boolean };
+  milestones: { key: string; label: string; every: number; step: number }[];
+  ages: { key: string; label: string; on: boolean }[];
+  lastMilestone: { label: string; at: string } | null;
+  audience: { machine: boolean; names: boolean };
+  animations: { key: string; event: string; animation: string; image: boolean; sound: boolean }[];
 }

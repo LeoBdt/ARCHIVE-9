@@ -2,9 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { getJson, type Relations as RelationsData } from "../api.ts";
-import { signed } from "../archive.ts";
+import { signed, tilt } from "../archive.ts";
 import { Avatar } from "../components/Avatar.tsx";
+import { usePageSections } from "../components/Shell.tsx";
+import { Scroller } from "../components/Scroller.tsx";
 import { SourceSheet } from "../components/Source.tsx";
+import { Tip } from "../components/Tip.tsx";
 import { when } from "../format.ts";
 
 type Person = RelationsData["people"][number];
@@ -69,9 +72,11 @@ function RelationMap({ people, ranked }: { people: Person[]; ranked: Person[] })
           );
         })}
         {hover && (
-          <div className="tip" style={{ left: `clamp(0px, calc(${String(hover.affinity + 50)}% + 20px), calc(100% - 220px))`, top: `calc(${String(100 - hover.trust * 2)}% - 14px)` }}>
-            <b>{hover.name}</b> · <span style={{ color: "var(--red-soft)" }}>aff. {signed(hover.affinity)}</span> · <span style={{ color: "var(--blue)" }}>conf. {hover.trust}</span>
-          </div>
+          <Tip x={(hover.affinity + 50) / 100} y={1 - hover.trust / 50} gap={22}>
+            <b>{hover.name}</b>
+            <span style={{ color: "var(--red-soft)" }}>affinité {signed(hover.affinity)}</span>
+            <span style={{ color: "var(--blue)" }}>confiance {hover.trust}</span>
+          </Tip>
         )}
       </div>
       <span />
@@ -85,15 +90,36 @@ function RelationMap({ people, ranked }: { people: Person[]; ranked: Person[] })
   );
 }
 
+const SECTIONS: [string, string][] = [
+  ["proches", "Mes trois plus proches"],
+  ["semaine", "Cette semaine"],
+  ["carte", "La carte"],
+  ["tous", "Tout le monde"],
+];
+const PLACES = ["1ER", "2E", "3E"];
+const PLACE_INKS = ["#8a6100", "#4f5662", "#8a4f22"];
+
+/** Ten pixels of closeness, in ink. */
+function Closeness({ value }: { value: number }) {
+  const lit = Math.round(value / 10);
+  return (
+    <span className="ink-segments" aria-label={`proximité ${String(value)} sur 100`}>
+      {Array.from({ length: 10 }, (_, i) => (
+        <i key={i} className={i < lit ? "on" : undefined} />
+      ))}
+    </span>
+  );
+}
+
 export function Relations() {
   const { data } = useQuery({ queryKey: ["relations"], queryFn: () => getJson<RelationsData>("/api/relations"), refetchInterval: 60_000 });
   const [source, setSource] = useState<string | null>(null);
-  const [open, setOpen] = useState<number | null>(null);
+  usePageSections(data ? SECTIONS : []);
   if (!data) return <main className="page" aria-busy="true" />;
   const ranked = [...data.people].filter((p) => !p.isBot).sort((a, b) => closeness(b) - closeness(a));
 
   return (
-    <main className="page">
+    <main className="page cascade warm">
       <div className="stack-12">
         <h1 className="page-title">Ce que je pense de vous</h1>
         <div className="defs">
@@ -106,111 +132,112 @@ export function Relations() {
         </div>
       </div>
 
-      {ranked.length > 0 && (
-        <section aria-label="Mes trois plus proches" className="podium">
-          {ranked.slice(0, 3).map((p, i) => (
-            <Link key={p.id} to={`/dossiers/${p.id}`} className="card px-dim podium-card appear" style={{ animationDelay: `${String(i * 0.08)}s` }}>
-              <span className="podium-pic">
-                <Avatar id={p.id} name={p.name} hash={p.avatar} size={52} />
-                <Medal rank={i} size={22} />
-              </span>
-              <span className="stack-4">
-                <strong>{p.name}</strong>
-                <span className="small">
-                  <span style={{ color: "var(--red-soft)" }}>aff. {signed(p.affinity)}</span> · <span style={{ color: "var(--blue)" }}>conf. {p.trust}</span>
-                </span>
-                <span className="meta">proximité {closeness(p)}/100</span>
-              </span>
-            </Link>
-          ))}
-        </section>
-      )}
-
-      <div className="rel-layout">
-        <section className="panel px-dim">
-          {data.people.length === 0 ? <p className="empty">Personne encore.</p> : <RelationMap people={data.people} ranked={ranked} />}
-        </section>
-        <div className="rel-side">
-          <section className="panel px-dim">
-            <div className="section-head">
-              <h2>Cette semaine</h2>
-              <span className="meta">clic = la source</span>
-            </div>
-            {data.moves.length === 0 ? (
-              <p className="empty">Rien n'a bougé.</p>
-            ) : (
-              <ul className="plain moves">
-                {data.moves.map((m, i) => (
-                  <li key={i}>
-                    <button
-                      type="button"
-                      className="move"
-                      aria-expanded={open === i}
-                      onClick={() => {
-                        setOpen(open === i ? null : i);
-                      }}
-                    >
-                      <span className="row-wrap">
-                        <time dateTime={m.createdAt}>{when(m.createdAt)}</time>
-                        <strong>{m.name}</strong>
-                        {m.affinityDelta !== 0 && <span className="chip aff">aff. {signed(m.affinityDelta)}</span>}
-                        {m.trustDelta !== 0 && <span className="chip trust">conf. {signed(m.trustDelta)}</span>}
-                      </span>
-                      <span className="event-why">{m.reason}</span>
-                    </button>
-                    {open === i && (
-                      <div className="row-wrap" style={{ paddingTop: 6 }}>
-                        {m.sourceMessageId ? (
-                          <button type="button" className="button-ghost small" onClick={() => { setSource(m.sourceMessageId); }}>
-                            Voir le message
-                          </button>
-                        ) : (
-                          <span className="meta">sans message précis</span>
-                        )}
-                        <Link className="button-ghost small" to={`/dossiers/${m.memberId}`}>
-                          Son dossier
-                        </Link>
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
+      <div className="rel-top">
+        {ranked.length > 0 && (
+          <section id="proches" aria-labelledby="h-proches" className="warm-block">
+            <h2 id="h-proches">Mes trois plus proches</h2>
+            <ul className="plain polaroids">
+              {ranked.slice(0, 3).map((p, i) => (
+                <li key={p.id}>
+                  <Link to={`/dossiers/${p.id}`} className="polaroid" style={tilt(p.name, 2.5)}>
+                    <i className="pin" aria-hidden="true" />
+                    <span className="polaroid-photo">
+                      <Avatar id={p.id} name={p.name} hash={p.avatar} size={96} />
+                    </span>
+                    <span className="polaroid-name">{p.name}</span>
+                    <span className="polaroid-stats">
+                      <span className="ink-aff">affinité {signed(p.affinity)}</span>
+                      <span className="ink-trust">confiance {p.trust}</span>
+                    </span>
+                    {p.feeling && <span className="ink-meta">« {p.feeling} »</span>}
+                    <span className="stamp polaroid-place" style={{ color: PLACE_INKS[i] }}>
+                      {PLACES[i]}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </section>
-        </div>
+        )}
+        <section id="semaine" aria-labelledby="h-semaine" className="warm-block">
+          <h2 id="h-semaine">Cette semaine</h2>
+          {data.moves.length === 0 ? (
+            <p className="empty">Rien n'a bougé.</p>
+          ) : (
+            <Scroller axis="y" className="slips" label="Faire défiler la semaine">
+              {data.moves.map((m, i) => (
+                <li key={i} className="slip" style={tilt(m.reason, 0.8)}>
+                  <div className="slip-stub">
+                    <time dateTime={m.createdAt}>{when(m.createdAt)}</time>
+                  </div>
+                  <div className="slip-body">
+                    <div className="row-wrap">
+                      <Link to={`/dossiers/${m.memberId}`} className="slip-name">
+                        {m.name}
+                      </Link>
+                      {m.affinityDelta !== 0 && <span className="ink-stamp aff">affinité {signed(m.affinityDelta)}</span>}
+                      {m.trustDelta !== 0 && <span className="ink-stamp trust">confiance {signed(m.trustDelta)}</span>}
+                    </div>
+                    <p>{m.reason}</p>
+                    {m.sourceMessageId ? (
+                      <button type="button" className="ink-link" onClick={() => { setSource(m.sourceMessageId); }}>
+                        Voir le message
+                      </button>
+                    ) : (
+                      <span className="ink-meta">sans message précis</span>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </Scroller>
+          )}
+        </section>
       </div>
 
-      <section className="table-wrap" aria-label="Tout le monde">
-        <table className="data">
-          <thead>
-            <tr>
-              <th>Rang</th>
-              <th>Dossier</th>
-              <th>Affinité</th>
-              <th>Confiance</th>
-              <th>Proximité</th>
-              <th>7 jours</th>
-              <th>Ressenti</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[...ranked, ...data.people.filter((p) => p.isBot)].map((p, i) => (
-              <tr key={p.id}>
-                <td>{p.isBot ? "bot" : i < 3 ? <Medal rank={i} /> : i + 1}</td>
-                <td>
-                  <Link to={`/dossiers/${p.id}`}>{p.name}</Link>
-                </td>
-                <td style={{ color: "var(--red-soft)" }}>{signed(p.affinity)}</td>
-                <td style={{ color: "var(--blue)" }}>{p.trust}</td>
-                <td>{closeness(p)}</td>
-                <td className="meta">
-                  {signed(p.week)} / {signed(p.weekTrust)}
-                </td>
-                <td className="wrap">{p.feeling ?? ""}</td>
+      <section id="carte" aria-labelledby="h-carte" className="warm-block">
+        <h2 id="h-carte">La carte</h2>
+        <div className="graph-paper">{data.people.length === 0 ? <p className="empty">Personne encore.</p> : <RelationMap people={data.people} ranked={ranked} />}</div>
+      </section>
+
+      <section id="tous" aria-labelledby="h-tous" className="warm-block">
+        <h2 id="h-tous">Tout le monde</h2>
+        <div className="ledger">
+          <table className="data">
+            <thead>
+              <tr>
+                <th>Rang</th>
+                <th>Dossier</th>
+                <th>Affinité</th>
+                <th>Confiance</th>
+                <th>Proximité</th>
+                <th>7 jours</th>
+                <th>Ressenti</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {[...ranked, ...data.people.filter((p) => p.isBot)].map((p, i) => (
+                <tr key={p.id}>
+                  <td>{p.isBot ? "bot" : i < 3 ? <Medal rank={i} /> : i + 1}</td>
+                  <td>
+                    <Link to={`/dossiers/${p.id}`} className="ledger-who">
+                      <Avatar id={p.id} name={p.name} hash={p.avatar} size={24} />
+                      {p.name}
+                    </Link>
+                  </td>
+                  <td className="ink-aff">{signed(p.affinity)}</td>
+                  <td className="ink-trust">{p.trust}</td>
+                  <td>
+                    <Closeness value={closeness(p)} />
+                  </td>
+                  <td>
+                    {signed(p.week)} / {signed(p.weekTrust)}
+                  </td>
+                  <td className="wrap">{p.feeling ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
       {source && (
         <SourceSheet

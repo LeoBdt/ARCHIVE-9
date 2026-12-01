@@ -83,7 +83,21 @@ export function Sprite({ cell = 12, asleep = false, mood = "neutral", still = fa
   );
 }
 
-export const MOOD_LABELS = LABELS;
+
+/** Just the head, for small places: a row of moods, a timeline. */
+export function Face({ cell = 3, mood = "neutral" }: { cell?: number; mood?: MoodIcon | null }) {
+  const face = mood ?? "neutral";
+  const all = pixels(face);
+  const cells: string[] = [];
+  for (let y = 3; y <= 11; y++) for (let x = 2; x <= 13; x++) cells.push(all[y * 16 + x] ?? ".");
+  return (
+    <div className="sprite mini" role="img" aria-label={`ARCHIVE-9, ${LABELS[face]}`} style={{ ["--cell" as string]: `${String(cell)}px` }}>
+      {cells.map((ch, i) => (
+        <div key={i} style={{ background: COLORS[ch] ?? "transparent" }} />
+      ))}
+    </div>
+  );
+}
 
 const SITE = [
   "................",

@@ -5,7 +5,6 @@ import { getJson, type SearchView } from "../api.ts";
 import { stamp, signed } from "../archive.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { SourceSheet } from "../components/Source.tsx";
-import { Tabs } from "../components/Tabs.tsx";
 import { when } from "../format.ts";
 
 type Kind = "all" | "fragments" | "messages" | "dossiers" | "skills" | "journal" | "relations";
@@ -144,20 +143,23 @@ export function Search() {
       </div>
 
       {results && total > 0 && (
-        <Tabs
-          label="Types de résultats"
-          value={kind}
-          onChange={setKind}
-          tabs={[
-            ["all", "Tout", total],
-            ["fragments", "Fragments", counts.fragments],
-            ["messages", "Messages", counts.messages],
-            ["dossiers", "Dossiers", counts.dossiers],
-            ["skills", "Skills", counts.skills],
-            ["journal", "Réponses", counts.journal],
-            ["relations", "Relations", counts.relations],
-          ]}
-        />
+        <div className="chips" role="group" aria-label="Types de résultats">
+          {(
+            [
+              ["all", "tout", total],
+              ["fragments", "fragments", counts.fragments],
+              ["messages", "messages", counts.messages],
+              ["dossiers", "dossiers", counts.dossiers],
+              ["skills", "skills", counts.skills],
+              ["journal", "réponses", counts.journal],
+              ["relations", "relations", counts.relations],
+            ] as [Kind, string, number][]
+          ).map(([k, label, n]) => (
+            <button key={k} type="button" className={`chip${kind === k ? " on" : ""}`} aria-pressed={kind === k} disabled={n === 0 && k !== "all"} onClick={() => { setKind(k); }}>
+              {label} · {n}
+            </button>
+          ))}
+        </div>
       )}
 
       {!q && <p className="empty">Tape quelque chose : je cherche partout à la fois.</p>}

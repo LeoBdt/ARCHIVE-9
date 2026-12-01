@@ -6,7 +6,6 @@ import {
   applyPlannedOperation,
   dismissPlannedOperation,
   factOperationLog,
-  feedbackHistory,
   notebook,
   searchArchives,
   storageStats,
@@ -252,18 +251,17 @@ export function createApp(deps: AppDeps) {
     );
   });
 
-  // Technique: admins only. Feedback history, what the tidy did, its notebook, storage.
+  // Technique: admins only. What the tidy did, its notebook, drawers, storage.
   app.get("/api/technique", async (c) => {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
-    const [feedback, operations, notes, storage, drawers, settings] = await Promise.all([
-      feedbackHistory(deps.db),
+    const [operations, notes, storage, drawers, settings] = await Promise.all([
       factOperationLog(deps.db, { limit: 300 }),
       notebook(deps.db),
       storageStats(deps.db),
       technicalDrawers(deps.db),
       readSettings(deps.db),
     ]);
-    return c.json(await readable({ feedback, operations, notes, storage, drawers, tidyDryRun: settings.tidyDryRun, isOwner: c.var.viewer.isOwner }));
+    return c.json(await readable({ operations, notes, storage, drawers, tidyDryRun: settings.tidyDryRun, isOwner: c.var.viewer.isOwner }));
   });
   app.post("/api/technique/operations/:id", async (c) => {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);

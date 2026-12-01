@@ -5,25 +5,29 @@ import "@fontsource/jetbrains-mono/500.css";
 import "@fontsource/jetbrains-mono/700.css";
 import "./styles.css";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { StrictMode, useEffect } from "react";
+import { StrictMode, useEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router";
+import { BrowserRouter, MemoryRouter, Navigate, Route, Routes, useParams } from "react-router";
 import { getJson, HttpError, type Viewer } from "./api.ts";
 import { Boot } from "./components/Boot.tsx";
+import { Shell } from "./components/Shell.tsx";
 import { startLive } from "./live.ts";
-import { Header } from "./components/Header.tsx";
 import { Access } from "./pages/Access.tsx";
-import { Dossiers } from "./pages/Dossiers.tsx";
-import { Search } from "./pages/Search.tsx";
-import { System } from "./pages/System.tsx";
-import { Settings } from "./pages/Settings.tsx";
 import { Dossier } from "./pages/Dossier.tsx";
+import { Dossiers } from "./pages/Dossiers.tsx";
 import { Home } from "./pages/Home.tsx";
+import { DirectStub, Hub } from "./pages/Hub.tsx";
 import { Journal } from "./pages/Journal.tsx";
 import { Mind } from "./pages/Mind.tsx";
 import { Relations } from "./pages/Relations.tsx";
+import { Search } from "./pages/Search.tsx";
+import { Admin } from "./pages/Settings.tsx";
 import { Skills } from "./pages/Skills.tsx";
 import { Soon } from "./pages/Soon.tsx";
+import { System } from "./pages/System.tsx";
+
+/** The mock build runs on fake data, with the routes kept in memory. */
+const MOCK = import.meta.env.MODE === "mock";
 
 const queries = new QueryClient({ defaultOptions: { queries: { retry: (count, error) => !(error instanceof HttpError) && count < 2 } } });
 
@@ -38,8 +42,7 @@ function Site() {
   if (me.isPending) return null;
   if (me.error instanceof HttpError && me.error.status === 403) return <Access refused />;
   if (!me.data) return <Navigate to="/acces" replace />;
-  const viewer = me.data;
-  return <SignedIn viewer={viewer} />;
+  return <SignedIn viewer={me.data} />;
 }
 
 function SignedIn({ viewer }: { viewer: Viewer }) {
@@ -47,40 +50,69 @@ function SignedIn({ viewer }: { viewer: Viewer }) {
   return (
     <>
       <Boot />
-      <Header viewer={viewer} />
       <Routes>
-        <Route path="/" element={<Home viewer={viewer} />} />
-        <Route path="/dossiers" element={<Dossiers />} />
-        <Route path="/dossiers/:id" element={<Dossier />} />
-        <Route path="/archives" element={<Search />} />
-        <Route path="/archives/:id" element={<OldDossierLink />} />
-        <Route path="/admin" element={<Settings viewer={viewer} />} />
-        <Route path="/technique" element={<Navigate to="/admin?tab=technique" replace />} />
-        <Route path="/relations" element={<Relations />} />
-        <Route path="/esprit" element={<Mind viewer={viewer} />} />
-        <Route path="/memoire" element={<Navigate to="/esprit" replace />} />
-        <Route path="/skills" element={<Skills viewer={viewer} />} />
-        <Route path="/journal" element={<Journal />} />
-        <Route path="/systeme" element={<System />} />
-        <Route path="/coulisses" element={<Navigate to="/systeme" replace />} />
-        <Route path="/reglages" element={<Navigate to="/admin" replace />} />
-        <Route path="*" element={<Soon />} />
+        <Route path="/" element={<Hub viewer={viewer} />} />
+        <Route path="/direct" element={<DirectStub />} />
+        <Route
+          path="*"
+          element={
+          <Shell viewer={viewer}>
+            <Routes>
+              <Route path="/accueil" element={<Home viewer={viewer} />} />
+              <Route path="/dossiers" element={<Dossiers />} />
+              <Route path="/dossiers/:id" element={<Dossier />} />
+              <Route path="/relations" element={<Relations />} />
+              <Route path="/archives" element={<Search />} />
+              <Route path="/archives/:id" element={<OldDossierLink />} />
+              <Route path="/esprit" element={<Mind viewer={viewer} />} />
+              <Route path="/skills" element={<Skills viewer={viewer} />} />
+              <Route path="/journal" element={<Journal tab="replies" />} />
+              <Route path="/journal/appris" element={<Journal tab="learned" />} />
+              <Route path="/journal/actions" element={<Journal tab="actions" />} />
+              <Route path="/systeme" element={<System tab="costs" />} />
+              <Route path="/systeme/tri" element={<System tab="triage" />} />
+              <Route path="/systeme/erreurs" element={<System tab="errors" />} />
+              <Route path="/systeme/versions" element={<System tab="versions" />} />
+              <Route path="/admin" element={<Admin viewer={viewer} section="reglages" />} />
+              <Route path="/admin/acces" element={<Admin viewer={viewer} section="acces" />} />
+              <Route path="/admin/carnet" element={<Admin viewer={viewer} section="carnet" />} />
+              <Route path="/admin/rangement" element={<Admin viewer={viewer} section="rangement" />} />
+              <Route path="/admin/tiroirs" element={<Admin viewer={viewer} section="tiroirs" />} />
+              <Route path="/admin/stockage" element={<Admin viewer={viewer} section="stockage" />} />
+              <Route path="/admin/direct" element={<Admin viewer={viewer} section="direct" />} />
+              <Route path="/memoire" element={<Navigate to="/esprit" replace />} />
+              <Route path="/coulisses" element={<Navigate to="/systeme" replace />} />
+              <Route path="/reglages" element={<Navigate to="/admin" replace />} />
+              <Route path="/technique" element={<Navigate to="/admin/carnet" replace />} />
+              <Route path="*" element={<Soon />} />
+            </Routes>
+          </Shell>
+          }
+        />
       </Routes>
     </>
   );
 }
+
+/** In the mock, ?page=/journal opens straight on a page. */
+function MockRouter({ children }: { children: ReactNode }) {
+  const start = new URLSearchParams(window.location.search).get("page") ?? "/";
+  return <MemoryRouter initialEntries={[start]}>{children}</MemoryRouter>;
+}
+
+const Router = MOCK ? MockRouter : BrowserRouter;
 
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
     <StrictMode>
       <QueryClientProvider client={queries}>
-        <BrowserRouter>
+        <Router>
           <Routes>
             <Route path="/acces" element={<Access />} />
             <Route path="*" element={<Site />} />
           </Routes>
-        </BrowserRouter>
+        </Router>
       </QueryClientProvider>
     </StrictMode>,
   );
