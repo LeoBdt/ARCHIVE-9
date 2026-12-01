@@ -478,15 +478,19 @@ export interface TechniqueView {
   storage: { counts: Record<string, number | string | null>; tables: { name: string; bytes: number; rows: number }[] };
 }
 
-/** Settings of the live screen ("le direct"). Planned: the site does not serve it yet. */
-export interface DirectView {
-  screens: { id: string; name: string; kind: string; since: string; sound: boolean; music: string | null }[];
-  rotation: { key: string; label: string; seconds: number; on: boolean }[];
-  music: { on: boolean; music: number; effects: number; parts: { key: string; label: string; color: string; on: boolean }[] };
+/** How the live screen ("le direct") behaves: values only, the labels are the site's. */
+export interface LiveScreenSettings {
+  rotation: { key: string; seconds: number; on: boolean }[];
+  music: { on: boolean; music: number; effects: number; parts: Record<string, boolean> };
   night: { start: number; end: number; mute: boolean; dim: boolean; sunrise: boolean };
-  milestones: { key: string; label: string; every: number; step: number }[];
-  ages: { key: string; label: string; on: boolean }[];
-  lastMilestone: { label: string; at: string } | null;
+  milestones: Record<string, number>;
+  ages: Record<string, boolean>;
   audience: { machine: boolean; names: boolean };
-  animations: { key: string; event: string; animation: string; image: boolean; sound: boolean }[];
+  animations: Record<string, { image: boolean; sound: boolean }>;
+}
+
+export interface DirectView {
+  settings: LiveScreenSettings;
+  screens: { id: string; name: string; kind: string; since: string; sound: boolean; music: string | null }[];
+  lastMilestone: { label: string; at: string } | null;
 }

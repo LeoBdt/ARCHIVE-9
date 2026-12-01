@@ -157,31 +157,35 @@ function SettingsTab() {
       </section>
 
       <section className="console-unit w3" aria-labelledby="u-fallback">
-        <Tape id="u-fallback">Mode secours</Tape>
-        <div className="unit-row">
-          <Switch
-            on={data.showFallbackTag}
-            label="Signaler le mode secours"
-            onClick={() => {
-              change("Changer l'affichage du mode secours ?", { showFallbackTag: !data.showFallbackTag });
-            }}
-          />
-          <span className="soft small">Ajoute « -# noyau-&lt;modèle&gt; » à ses messages quand un modèle de secours répond.</span>
+        <div className="section-head unit-head">
+          <Tape id="u-fallback">Mode secours</Tape>
+          <span className="push-right">
+            <Switch
+              on={data.showFallbackTag}
+              label="Signaler le mode secours"
+              onClick={() => {
+                change("Changer l'affichage du mode secours ?", { showFallbackTag: !data.showFallbackTag });
+              }}
+            />
+          </span>
         </div>
+        <p className="soft small">Ajoute « -# noyau-&lt;modèle&gt; » à ses messages quand un modèle de secours répond.</p>
       </section>
 
       <section className="console-unit w3" aria-labelledby="u-tidy">
-        <Tape id="u-tidy">Rangement des dossiers</Tape>
-        <div className="unit-row">
-          <Switch
-            on={data.tidyDryRun}
-            label="Mode d'essai du rangement"
-            onClick={() => {
-              change(data.tidyDryRun ? "Laisser ARCHIVE-9 fusionner et supprimer seul ?" : "Repasser en mode d'essai ?", { tidyDryRun: !data.tidyDryRun });
-            }}
-          />
-          <span className="soft small">{data.tidyDryRun ? "Mode d'essai : ses fusions et suppressions attendent l'accord d'un admin dans Rangement." : "Il fusionne et supprime seul."}</span>
+        <div className="section-head unit-head">
+          <Tape id="u-tidy">Rangement des dossiers</Tape>
+          <span className="push-right">
+            <Switch
+              on={data.tidyDryRun}
+              label="Mode d'essai du rangement"
+              onClick={() => {
+                change(data.tidyDryRun ? "Laisser ARCHIVE-9 fusionner et supprimer seul ?" : "Repasser en mode d'essai ?", { tidyDryRun: !data.tidyDryRun });
+              }}
+            />
+          </span>
         </div>
+        <p className="soft small">{data.tidyDryRun ? "Mode d'essai : ses fusions et suppressions attendent l'accord d'un admin dans Rangement." : "Il fusionne et supprime seul."}</p>
       </section>
 
       <section className="console-unit" aria-labelledby="u-channels">

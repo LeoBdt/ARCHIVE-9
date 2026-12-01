@@ -3,6 +3,36 @@ import { sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { settings } from "../schema.ts";
 
+/** How the live screen ("le direct") behaves. Labels live in the site; only values are stored. */
+export interface LiveScreenSettings {
+  rotation: { key: string; seconds: number; on: boolean }[];
+  music: { on: boolean; music: number; effects: number; parts: Record<string, boolean> };
+  night: { start: number; end: number; mute: boolean; dim: boolean; sunrise: boolean };
+  milestones: Record<string, number>;
+  ages: Record<string, boolean>;
+  audience: { machine: boolean; names: boolean };
+  animations: Record<string, { image: boolean; sound: boolean }>;
+}
+
+export const DEFAULT_LIVE_SCREEN: LiveScreenSettings = {
+  rotation: [
+    { key: "archives", seconds: 20, on: true },
+    { key: "stats", seconds: 15, on: true },
+    { key: "journal", seconds: 15, on: true },
+    { key: "machine", seconds: 10, on: true },
+    { key: "links", seconds: 15, on: true },
+    { key: "top", seconds: 15, on: false },
+    { key: "countdown", seconds: 10, on: true },
+    { key: "weather", seconds: 15, on: false },
+  ],
+  music: { on: true, music: 70, effects: 90, parts: { idle: true, circuits: true, orbit: true, cloud: true, back: true } },
+  night: { start: 1, end: 8, mute: true, dim: true, sunrise: true },
+  milestones: { facts: 100, bigFacts: 1000, relations: 10, skills: 5, replies: 100, versions: 10 },
+  ages: { month: true, hundredDays: true, year: true },
+  audience: { machine: false, names: true },
+  animations: {},
+};
+
 export interface BotSettings {
   paused: boolean;
   /** 0 observer, 1 discreet, 2 normal, 3 chatty. */
@@ -24,6 +54,7 @@ export interface BotSettings {
   tidyDryRun: boolean;
   /** The face its Discord avatar shows now. */
   avatarFace: string | null;
+  liveScreen: LiveScreenSettings;
 }
 
 const KEYS = {
@@ -39,6 +70,7 @@ const KEYS = {
   channelDirectory: "channel_directory",
   tidyDryRun: "tidy_dry_run",
   avatarFace: "avatar_face",
+  liveScreen: "live_screen",
 } as const satisfies Record<keyof BotSettings, string>;
 
 export const DEFAULT_SETTINGS: BotSettings = {
@@ -54,6 +86,7 @@ export const DEFAULT_SETTINGS: BotSettings = {
   channelDirectory: [],
   tidyDryRun: true,
   avatarFace: null,
+  liveScreen: DEFAULT_LIVE_SCREEN,
 };
 
 /** Reads all settings, writing `seed` values for any key that was never set. */

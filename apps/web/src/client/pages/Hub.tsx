@@ -70,13 +70,13 @@ export function Hub({ viewer }: { viewer: Viewer }) {
   );
 }
 
-/** In the mock, the live screen stops here: it is served by its own service. */
+/** Until the site serves the live screen itself. */
 export function DirectStub() {
   return (
     <main className="hub direct-stub">
       <Sprite cell={10} mood="amused" />
       <h1 className="hub-brand">Le direct</h1>
-      <p className="soft">Le direct tourne sur son propre service. Dans cette maquette, il s'arrête ici.</p>
+      <p className="soft">Le direct arrive bientôt ici. Pour l'instant, il tourne sur l'écran du bureau.</p>
       <Link to="/" className="button-ghost small">
         Revenir au hub
       </Link>

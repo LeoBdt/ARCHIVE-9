@@ -1187,3 +1187,6 @@ a.drawer-front:hover .drawer-handle { background: var(--text); }
 .warm-two { grid-template-rows: auto 1fr; row-gap: 18px; }
 .warm-two > .warm-block { display: grid; grid-row: span 2; grid-template-rows: subgrid; gap: inherit; }
 @media (max-width: 900px) { .warm-two > .warm-block { grid-row: auto; grid-template-rows: none; } }
+
+/* The way in: same room as the hub */
+.access { flex-direction: column; gap: 28px; background-color: var(--bg); background-image: radial-gradient(#26262e 1px, transparent 1px); background-size: 28px 28px; }
