@@ -80,6 +80,18 @@ function rows(face: Face): string[] {
   return grid.map((r) => r.join(""));
 }
 
+/** Every pixel of a face, with its colour: the intro gathers them one by one. */
+export function headPixels(face: Face = "neutral"): { x: number; y: number; c: string }[] {
+  const out: { x: number; y: number; c: string }[] = [];
+  rows(face).forEach((row, y) => {
+    row.split("").forEach((ch, x) => {
+      const c = PAL[ch];
+      if (c) out.push({ x, y, c });
+    });
+  });
+  return out;
+}
+
 const cache = new Map<string, HTMLCanvasElement>();
 /** A 16×18 picture: two rows on top leave room for hats. */
 export function headCanvas(face: Face, eye: string, acc: keyof typeof ACCS | null, blink: boolean): HTMLCanvasElement {

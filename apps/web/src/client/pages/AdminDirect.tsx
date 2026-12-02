@@ -71,7 +71,7 @@ export function AdminDirect() {
   const [revoking, setRevoking] = useState<{ id: string; label: string } | null>(null);
   const save = useMutation({ mutationFn: (next: LiveScreenSettings) => postJson("/api/direct", next) });
   const command = useMutation({
-    mutationFn: ({ target, what }: { target: string; what: "reload" | "test"; done: string }) => postJson<{ sent: number }>(`/api/direct/screens/${target}/${what}`, {}),
+    mutationFn: ({ target, what }: { target: string; what: "reload" | "test" | `test:${string}`; done: string }) => postJson<{ sent: number }>(`/api/direct/screens/${target}/${what}`, {}),
     onSuccess: (r, v) => {
       setFlash(r.sent ? v.done : "Aucun écran ne l'a reçu.");
       void queries.invalidateQueries({ queryKey: ["direct-screens"] });
@@ -154,6 +154,7 @@ export function AdminDirect() {
                 <b>{e.name}</b>
                 <span className="meta">
                   {e.kind} · depuis {when(e.since)} · {e.sound ? "avec le son" : "sans son"}
+                  {e.music ? ` · musique : ${PARTS.find(([k]) => k === e.music)?.[1] ?? e.music}` : ""}
                 </span>
                 <span className="row-wrap push-right">
                   <button type="button" className="button-ghost small" onClick={() => { command.mutate({ target: e.id, what: "reload", done: `${e.name} se recharge.` }); }}>
@@ -367,7 +368,7 @@ export function AdminDirect() {
                       </td>
                     ))}
                     <td>
-                      <button type="button" className="button-ghost small" onClick={() => { setFlash(`« ${animation} » envoyée aux écrans.`); }}>
+                      <button type="button" className="button-ghost small" disabled={!screens.length} onClick={() => { command.mutate({ target: "all", what: `test:${k}`, done: `« ${animation} » envoyée aux écrans.` }); }}>
                         Tester
                       </button>
                     </td>

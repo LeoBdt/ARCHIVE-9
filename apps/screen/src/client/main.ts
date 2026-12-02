@@ -1,8 +1,12 @@
 import { EVENT_KINDS, type MachineStats, type ScreenEvent, type Snapshot } from "../shared/events.ts";
 import { sampleEvent, sampleMachine, sampleSnapshot } from "../shared/samples.ts";
 import { drawToasts, sceneFor, toastFor, type Scene, type Toast } from "./animations.ts";
-import { advance, burst, C, ctx2d, drawParticles, H, mk, pick, rect, rnd, setCtx, stepParticles, T, W } from "./gfx.ts";
+import { isEffect, type EffectName } from "./effects.ts";
+import { advance, burst, C, ctx2d, drawParticles, H, mk, pick, rect, rnd, setCtx, shake, stepParticles, stepShake, T, W } from "./gfx.ts";
+import { drawIntro, INTRO_END, introSounds, LT, newIntro } from "./intro.ts";
+import { applySoundSettings, effect, introVoices, playing, setIntro, setNight, unlock } from "./player.ts";
 import { drawScreen, offline } from "./screens.ts";
+import { soundButton } from "./soundButton.ts";
 import { applySnapshot, isNightHour, record, restingMood, ROTATION, state, turnsFrom, type PageSettings, type ScreenName } from "./state.ts";
 
 const view = document.querySelector<HTMLCanvasElement>("#screen");
@@ -41,6 +45,44 @@ const order = Array.from({ length: 32 * 19 }, () => Math.random());
 
 const isNight = () => isNightHour(new Date().getHours(), state.night);
 
+/** The intro plays once when the page opens, from the power-on; ?intro=0 skips it. */
+let intro: { t0: number; s: ReturnType<typeof newIntro> } | null = params.get("intro") === "0" || params.has("screen") || params.has("play") ? null : { t0: 0, s: newIntro() };
+
+/** Admin's name for what an event shows, for its image and sound switches. */
+function animationKey(ev: ScreenEvent): EffectName {
+  switch (ev.kind) {
+    case "fragment": return "info";
+    case "skill": return "skill";
+    case "relation": return ev.delta > 0 ? "relationUp" : "relationDown";
+    case "reflection": return new Date(ev.at).getHours() < 15 ? "midday" : "evening";
+    case "tidy": return "tidy";
+    case "release": return "version";
+    case "fallback": return "fallback";
+    default: return "replies";
+  }
+}
+const imageOn = (key: string) => state.animations[key]?.image !== false;
+
+/** Admin's « Tester » on one animation: its event when there is one, else its sound alone. */
+function testAnimation(key: string): void {
+  const now = new Date();
+  const ev: Partial<Record<string, ScreenEvent>> = {
+    info: sampleEvent("fragment"),
+    skill: sampleEvent("skill"),
+    relationUp: { kind: "relation", at: now.toISOString(), member: "Mira", delta: 2, affinity: 18 },
+    relationDown: { kind: "relation", at: now.toISOString(), member: "Mira", delta: -2, affinity: 14 },
+    midday: { ...sampleEvent("reflection", new Date(now.setHours(12))) },
+    evening: { ...sampleEvent("reflection", new Date(now.setHours(21))) },
+    tidy: sampleEvent("tidy"),
+    version: sampleEvent("release"),
+    fallback: sampleEvent("fallback"),
+    replies: sampleEvent("reply"),
+  };
+  const found = ev[key];
+  if (found) play(found);
+  else if (isEffect(key)) effect(key);
+}
+
 /** How long a screen stays, from the settings; 15 s for one outside the rotation. */
 const turnLength = (s: ScreenName) => state.rotation.find((t) => t.screen === s)?.seconds ?? 15;
 
@@ -62,7 +104,12 @@ function nextScreen(): ScreenName {
 /** Admin › Le direct changed something: it applies right away. */
 function applySettings(s: PageSettings): void {
   state.rotation = turnsFrom(s.rotation);
-  state.night = { start: s.night.start, end: s.night.end, dim: s.night.dim };
+  state.night = { start: s.night.start, end: s.night.end, dim: s.night.dim, sunrise: s.night.sunrise !== false };
+  state.animations = s.animations ?? {};
+  // The strip for replies and actions is silent unless Admin says otherwise.
+  const effects: Record<string, boolean> = { replies: false, ...Object.fromEntries(Object.entries(state.animations).map(([k, v]) => [k, v.sound])) };
+  const snd = s.sound ?? { music: true, musicVolume: 70, effectsVolume: 90, parts: {} };
+  applySoundSettings({ ...snd, nightMute: s.night.mute !== false, effects });
   if (!pinned && state.screen !== "nuit" && !state.rotation.some((t) => t.screen === state.screen)) setScreen(nextScreen());
   else nextRotate = Math.min(nextRotate, T + turnLength(state.screen));
 }
@@ -75,24 +122,32 @@ function toast(ev: ScreenEvent): void {
 
 function play(ev: ScreenEvent): void {
   record(ev, T);
-  const s = isNight() ? null : sceneFor(ev);
+  const key = animationKey(ev);
+  const s = isNight() || !imageOn(key) ? null : sceneFor(ev);
   if (!s) {
     toast(ev);
+    effect(isNight() ? "replies" : key, key);
     return;
   }
-  if (scene) {
+  // During the intro or another scene, it waits its turn.
+  if (scene || intro) {
     if (queue.length < QUEUE_MAX) queue.push(ev);
     else toast(ev);
     return;
   }
+  startScene(ev, s);
+}
+
+function startScene(ev: ScreenEvent, s: Scene): void {
   scene = { s, t0: T };
+  effect(animationKey(ev));
 }
 
 function startNext(): void {
   const ev = queue.shift();
   if (!ev) return;
   const s = sceneFor(ev);
-  if (s) scene = { s, t0: T };
+  if (s) startScene(ev, s);
 }
 
 /* ---------- data ---------- */
@@ -132,6 +187,18 @@ function refreshSoon(): void {
   refreshTimer = window.setTimeout(() => void loadSnapshot(), 8000);
 }
 
+/** The site's name for this page, to tell Admin what it plays. */
+let screenId = "";
+let reported = "";
+function report(): void {
+  const now = JSON.stringify({ id: screenId, ...playing() });
+  if (!screenId || now === reported) return;
+  reported = now;
+  void fetch(`${API}/now`, { method: "POST", headers: { "content-type": "application/json" }, body: now }).catch(() => {
+    reported = "";
+  });
+}
+
 let build: string | null = null;
 const RETRY_MS = 3000;
 function connect(): void {
@@ -148,6 +215,10 @@ function connect(): void {
     play(JSON.parse(m.data) as ScreenEvent);
   });
   source.addEventListener("refresh", refreshSoon);
+  source.addEventListener("screen", (m: MessageEvent<string>) => {
+    screenId = m.data;
+    reported = "";
+  });
   source.addEventListener("settings", (m: MessageEvent<string>) => {
     applySettings(JSON.parse(m.data) as PageSettings);
   });
@@ -155,6 +226,8 @@ function connect(): void {
   source.addEventListener("command", (m: MessageEvent<string>) => {
     if (m.data === "reload") location.reload();
     if (m.data === "test") play(sampleEvent("fragment"));
+    // test:skill comes from Admin's animation table.
+    if (m.data.startsWith("test:")) testAnimation(m.data.slice(5));
   });
   source.onerror = () => {
     if (state.online) state.offlineSince = Date.now();
@@ -175,6 +248,7 @@ if (demo) {
 } else {
   connect();
   window.setInterval(() => void loadSnapshot(), 60_000);
+  window.setInterval(report, 5000);
 }
 // A clean page every night, while it sleeps.
 window.setInterval(() => {
@@ -198,9 +272,45 @@ if (playKind) window.setTimeout(() => {
 
 /* ---------- loop ---------- */
 let nextDemo = 4;
+let wasNight: boolean | null = null;
+let quietUntil: number | null = null;
+/** Night falls or ends: the sunset or the sunrise, then the night's quiet. */
+function nightChange(night: boolean): void {
+  if (wasNight === night) return;
+  const first = wasNight === null;
+  wasNight = night;
+  if (first) {
+    setNight(night);
+    return;
+  }
+  if (night) {
+    if (state.night.sunrise) effect("sunset");
+    // The sunset is heard before the quiet.
+    quietUntil = T + 6;
+  } else {
+    quietUntil = null;
+    setNight(false);
+    if (state.night.sunrise) effect("sunrise");
+  }
+}
+
 function update(dt: number): void {
   advance(dt);
   stepParticles(dt);
+  stepShake(dt);
+  nightChange(isNight());
+  if (quietUntil !== null && T > quietUntil) {
+    quietUntil = null;
+    setNight(true);
+  }
+  if (intro) {
+    if (T - intro.t0 + LT.power < INTRO_END) return;
+    intro = null;
+    setIntro(false);
+    state.screenT0 = T;
+    nextRotate = T + turnLength(state.screen);
+    startNext();
+  }
   if (scene && T - scene.t0 > scene.s.dur) {
     scene = null;
     startNext();
@@ -212,7 +322,10 @@ function update(dt: number): void {
   toasts = toasts.filter((o) => T - o.t0 < 4.2);
   if (isNight()) setScreen("nuit");
   else if (state.screen === "nuit") setScreen("veille");
-  else if (!scene && !pinned && T > nextRotate) setScreen(nextScreen());
+  else if (!scene && !pinned && T > nextRotate) {
+    setScreen(nextScreen());
+    effect("screen");
+  }
   if (demo && T > nextDemo) {
     nextDemo = T + rnd(8, 13);
     if (!scene) play(sampleEvent(pick(EVENT_KINDS)));
@@ -225,7 +338,19 @@ const showOffline = () => !state.online && Date.now() - state.offlineSince > 20_
 function render(): void {
   main.globalAlpha = 1;
   rect(0, 0, W, H, C.bg);
-  if (showOffline()) offline();
+  main.save();
+  if (shake > 0) main.translate(Math.round(rnd(-2, 2) * Math.min(1, shake * 4)), Math.round(rnd(-1, 1) * Math.min(1, shake * 4)));
+  if (intro) {
+    const tt = T - intro.t0 + LT.power;
+    drawIntro(tt, intro.s);
+    const s = intro.s;
+    // Unheard, the timeline still moves on: a sound let through mid-intro doesn't play what it missed.
+    if (playing().sound) introVoices(() => {
+      introSounds(tt, s);
+    });
+    else s.prevT = tt;
+    drawParticles();
+  } else if (showOffline()) offline();
   else {
     drawScreen();
     const p = (T - state.trans) / 0.45;
@@ -239,6 +364,7 @@ function render(): void {
     drawParticles();
     drawToasts(toasts);
   }
+  main.restore();
   out.imageSmoothingEnabled = false;
   out.drawImage(lo, 0, 0, 1024, 600);
   if (bloomCtx) {
@@ -267,4 +393,8 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 state.offlineSince = Date.now();
+soundButton();
+setIntro(intro !== null);
+// The kiosk lets it play straight away; elsewhere the button waits for a click.
+void unlock();
 requestAnimationFrame(frame);

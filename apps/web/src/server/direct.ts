@@ -18,6 +18,8 @@ export interface OpenScreen {
   kind: "kiosque" | "navigateur";
   since: Date;
   sound: boolean;
+  /** The music part it plays, by its Admin key; null when quiet. */
+  music: string | null;
 }
 
 /** The pages showing le direct right now, and a way to talk to them. */
@@ -33,16 +35,25 @@ export class ScreenRegistry {
     return n;
   }
 
-  add(screen: { memberId: string; member: string; kind: OpenScreen["kind"]; sound: boolean }, push: Push): () => void {
+  add(screen: { memberId: string; member: string; kind: OpenScreen["kind"]; sound: boolean }, push: Push): { id: string; close: () => void } {
     const id = `s${String(++this.#count)}`;
     const number = this.nextNumber(screen.memberId);
     const { member, ...rest } = screen;
-    this.#open.set(id, { ...rest, id, number, name: `${member} ${String(number)}`, since: new Date(), push });
-    return () => this.#open.delete(id);
+    this.#open.set(id, { ...rest, id, number, name: `${member} ${String(number)}`, since: new Date(), music: null, push });
+    return { id, close: () => this.#open.delete(id) };
+  }
+
+  /** What a page says it plays; only its own member can say it. */
+  report(id: string, memberId: string, now: { sound: boolean; music: string | null }): boolean {
+    const screen = this.#open.get(id);
+    if (screen?.memberId !== memberId) return false;
+    screen.sound = now.sound;
+    screen.music = now.music;
+    return true;
   }
 
   list(): OpenScreen[] {
-    return [...this.#open.values()].map(({ id, name, kind, since, sound }) => ({ id, name, kind, since, sound })).sort((a, b) => a.since.getTime() - b.since.getTime());
+    return [...this.#open.values()].map(({ id, name, kind, since, sound, music }) => ({ id, name, kind, since, sound, music })).sort((a, b) => a.since.getTime() - b.since.getTime());
   }
 
   /** To one screen, or to all of them with "all". Returns how many got it. */
@@ -61,7 +72,9 @@ export class ScreenRegistry {
 export function pageSettings(s: LiveScreenSettings) {
   return {
     rotation: s.rotation.filter((r) => r.on && (r.key !== "machine" || s.audience.machine)).map((r) => ({ key: r.key, seconds: r.seconds })),
-    night: { start: s.night.start, end: s.night.end, dim: s.night.dim },
+    night: { start: s.night.start, end: s.night.end, dim: s.night.dim, mute: s.night.mute, sunrise: s.night.sunrise },
+    sound: { music: s.music.on, musicVolume: s.music.music, effectsVolume: s.music.effects, parts: s.music.parts },
+    animations: s.animations,
   };
 }
 
