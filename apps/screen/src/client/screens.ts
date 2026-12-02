@@ -158,17 +158,17 @@ function journal(): void {
   }
   const first = state.journal[0];
   const k = first ? eo(seg(T - first.shownAt, 0, 0.45)) : 1;
-  const off = Math.round((1 - k) * -21);
-  state.journal.slice(0, 5).forEach((j, i) => {
-    const y = 31 + i * 21 + off;
-    if (T - j.shownAt < 1.6 && Math.floor(T * 8) % 2) rect(4, y - 2, 248, 20, C.redDeep);
+  const off = Math.round((1 - k) * -17);
+  state.journal.slice(0, 6).forEach((j, i) => {
+    const y = 31 + i * 17 + off;
+    if (T - j.shownAt < 1.6 && Math.floor(T * 8) % 2) rect(4, y - 2, 248, 16, C.redDeep);
     g0(i === 0 ? q(k) : 1);
     rect(8, y + 1, 7, 7, j.color);
     text(j.type[0] ?? "", 11.5, y + 2, C.bg, 1, "c");
     text(j.time, 20, y + 2, C.faint);
     text(j.type, 44, y + 2, j.color);
-    marquee(j.text, 20, y + 9, 228, C.text, 2);
-    rect(8, y + 19, 240, 1, C.line);
+    marquee(j.text, 20, y + 9, 228, C.text);
+    rect(8, y + 15, 240, 1, C.line);
     g0(1);
   });
 }
