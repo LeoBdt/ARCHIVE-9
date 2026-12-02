@@ -25,6 +25,11 @@ describe("parseEnv", () => {
     expect(env.SITE_URL).toBeUndefined();
   });
 
+  it("keeps a budget's default when its line is left empty", () => {
+    expect(parseEnv({ ...base, TRIAGE_DAILY_BUDGET_USD: "", REPLY_DAILY_BUDGET_USD: "" })).toMatchObject({ TRIAGE_DAILY_BUDGET_USD: 0.2, REPLY_DAILY_BUDGET_USD: 1 });
+    expect(parseEnv({ ...base, TRIAGE_DAILY_BUDGET_USD: "0" }).TRIAGE_DAILY_BUDGET_USD).toBe(0);
+  });
+
   it("validates the learning settings", () => {
     expect(parseEnv({ ...base, SITE_URL: "https://archives.example.org", ANALYSIS_DAILY_BUDGET_USD: "0.5" })).toMatchObject({ SITE_URL: "https://archives.example.org", ANALYSIS_DAILY_BUDGET_USD: 0.5 });
     expect(() => parseEnv({ ...base, SITE_URL: "pas une adresse" })).toThrow(/SITE_URL/);
