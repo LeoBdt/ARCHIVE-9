@@ -110,7 +110,7 @@ describe.skipIf(!url)("site server", () => {
     expect(wrong.headers.get("set-cookie")).toBeNull();
 
     // The stream starts with the settings the page needs.
-    const stream = await (await asKiosk("/api/screen/events?ecran=page-kiosk-1&son=0")).text();
+    const stream = await (await asKiosk("/api/screen/events?son=0")).text();
     expect(stream).toContain("event: settings");
     expect(stream).toContain('"night":{"start":1,"end":8,"dim":true}');
   });

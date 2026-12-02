@@ -1,7 +1,7 @@
 import { desc, eq, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import type { Database } from "../client.ts";
-import { liveScreens, members, screenKeys } from "../schema.ts";
+import { members, screenKeys } from "../schema.ts";
 
 const hashKey = (key: string) => createHash("sha256").update(key).digest("hex");
 
@@ -52,37 +52,4 @@ export async function listScreenKeys(db: Database): Promise<ScreenKeyRow[]> {
 export async function revokeScreenKey(db: Database, id: string): Promise<boolean> {
   const rows = await db.delete(screenKeys).where(eq(screenKeys.id, id)).returning({ id: screenKeys.id });
   return rows.length > 0;
-}
-
-/**
- * The number of a page showing le direct: the one it already has, or the next free one for
- * its member (Léo 1, Léo 2…). A page another member signs in on starts again as theirs.
- */
-export async function numberScreen(db: Database, screenId: string, memberId: string): Promise<number> {
-  for (let attempt = 0; ; attempt++) {
-    const [known] = await db.select().from(liveScreens).where(eq(liveScreens.id, screenId));
-    if (known?.memberId === memberId) {
-      await db.update(liveScreens).set({ lastSeenAt: sql`now()` }).where(eq(liveScreens.id, screenId));
-      return known.number;
-    }
-    const next = await nextScreenNumber(db, memberId);
-    try {
-      await db
-        .insert(liveScreens)
-        .values({ id: screenId, memberId, number: next })
-        .onConflictDoUpdate({ target: liveScreens.id, set: { memberId, number: next, firstSeenAt: sql`now()`, lastSeenAt: sql`now()` } });
-      return next;
-    } catch (error) {
-      // Two pages of the same member took the same number at once: count again.
-      if (attempt >= 2) throw error;
-    }
-  }
-}
-
-export async function nextScreenNumber(db: Database, memberId: string): Promise<number> {
-  const [row] = await db
-    .select({ top: sql<number>`coalesce(max(${liveScreens.number}), 0)::int` })
-    .from(liveScreens)
-    .where(eq(liveScreens.memberId, memberId));
-  return (row?.top ?? 0) + 1;
 }

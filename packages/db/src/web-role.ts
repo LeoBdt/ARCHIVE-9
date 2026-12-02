@@ -3,7 +3,7 @@ import type { SqlClient } from "./client.ts";
 /** The site's own Postgres user: reads everything, writes only its own tables. */
 export const WEB_DB_ROLE = "archive9_web";
 
-const WRITABLE = ["web_user", "web_session", "web_account", "web_verification", "site_admins", "screen_keys", "live_screens"];
+const WRITABLE = ["web_user", "web_session", "web_account", "web_verification", "site_admins", "screen_keys"];
 /**
  * What the site changes for members and admins: their own facts, the settings, a rollback of
  * the self state, the requests ARCHIVE-9 handles, closing a skill, applying a planned tidy

@@ -11,8 +11,9 @@ export function kioskKey(header: string | undefined): string | null {
 }
 
 export interface OpenScreen {
-  /** One per open stream: two tabs of one browser are two screens with the same name. */
+  /** One per open stream. */
   id: string;
+  /** The member's name and the smallest number free among their screens open right now. */
   name: string;
   kind: "kiosque" | "navigateur";
   since: Date;
@@ -21,12 +22,22 @@ export interface OpenScreen {
 
 /** The pages showing le direct right now, and a way to talk to them. */
 export class ScreenRegistry {
-  #open = new Map<string, OpenScreen & { push: Push }>();
+  #open = new Map<string, OpenScreen & { memberId: string; number: number; push: Push }>();
   #count = 0;
 
-  add(screen: Omit<OpenScreen, "id" | "since">, push: Push): () => void {
+  /** Léo 1, Léo 2… counted on the screens open at the same time: a closed one frees its number. */
+  nextNumber(memberId: string): number {
+    const taken = new Set([...this.#open.values()].filter((s) => s.memberId === memberId).map((s) => s.number));
+    let n = 1;
+    while (taken.has(n)) n++;
+    return n;
+  }
+
+  add(screen: { memberId: string; member: string; kind: OpenScreen["kind"]; sound: boolean }, push: Push): () => void {
     const id = `s${String(++this.#count)}`;
-    this.#open.set(id, { ...screen, id, since: new Date(), push });
+    const number = this.nextNumber(screen.memberId);
+    const { member, ...rest } = screen;
+    this.#open.set(id, { ...rest, id, number, name: `${member} ${String(number)}`, since: new Date(), push });
     return () => this.#open.delete(id);
   }
 

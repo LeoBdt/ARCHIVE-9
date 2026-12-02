@@ -445,22 +445,6 @@ export const screenKeys = pgTable("screen_keys", {
   lastUsedAt: timestamptz(),
 });
 
-/** Every page that showed le direct, named after its member in the order they plugged it in. */
-export const liveScreens = pgTable(
-  "live_screens",
-  {
-    /** Made by the page and kept in its browser. */
-    id: text().primaryKey(),
-    memberId: text()
-      .notNull()
-      .references(() => members.id, { onDelete: "cascade" }),
-    number: integer().notNull(),
-    firstSeenAt: createdAt(),
-    lastSeenAt: createdAt(),
-  },
-  (t) => [uniqueIndex("live_screens_member_number_idx").on(t.memberId, t.number)],
-);
-
 export interface DecisionDetails {
   /** What it had in mind: relation with the author, skills, preferences, resolutions… */
   context?: string[];

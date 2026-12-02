@@ -67,20 +67,6 @@ function applySettings(s: PageSettings): void {
   else nextRotate = Math.min(nextRotate, T + turnLength(state.screen));
 }
 
-/** This page's own name for the site, kept in the browser: it stays « Léo 1 » after a reload. */
-function pageId(): string {
-  try {
-    let id = localStorage.getItem("a9-ecran");
-    if (!id) {
-      id = crypto.randomUUID();
-      localStorage.setItem("a9-ecran", id);
-    }
-    return id;
-  } catch {
-    return "";
-  }
-}
-
 function toast(ev: ScreenEvent): void {
   toasts.push(toastFor(ev, T));
   if (toasts.length > 2) toasts.shift();
@@ -149,7 +135,7 @@ function refreshSoon(): void {
 let build: string | null = null;
 const RETRY_MS = 3000;
 function connect(): void {
-  const query = new URLSearchParams({ ecran: pageId(), son: params.get("son") ?? "1" });
+  const query = new URLSearchParams({ son: params.get("son") ?? "1" });
   const source = new EventSource(`${API}/events?${query.toString()}`);
   source.addEventListener("ready", (m: MessageEvent<string>) => {
     // A new version of the page after the container restarted: take it.

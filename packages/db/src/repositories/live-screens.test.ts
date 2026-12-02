@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "../client.ts";
 import { createTestDatabase } from "../test-utils.ts";
-import { createScreenKey, listScreenKeys, nextScreenNumber, numberScreen, revokeScreenKey, screenKeyOwner } from "./live-screens.ts";
+import { createScreenKey, listScreenKeys, revokeScreenKey, screenKeyOwner } from "./live-screens.ts";
 import { upsertMember } from "./members.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 
-describe.skipIf(!url)("le direct: keys and screens", () => {
+describe.skipIf(!url)("le direct: kiosk keys", () => {
   let conn: ReturnType<typeof createDb>;
   let db: ReturnType<typeof createDb>["db"];
   let drop: () => Promise<void>;
@@ -41,16 +41,5 @@ describe.skipIf(!url)("le direct: keys and screens", () => {
     expect(await revokeScreenKey(db, id)).toBe(true);
     expect(await screenKeyOwner(db, key)).toBeNull();
     expect(await revokeScreenKey(db, id)).toBe(false);
-  });
-
-  it("numbers screens per member, in the order they come, and keeps the number", async () => {
-    expect(await nextScreenNumber(db, "1")).toBe(1);
-    expect(await numberScreen(db, "page-aaaaaaaa", "1")).toBe(1);
-    expect(await numberScreen(db, "page-bbbbbbbb", "1")).toBe(2);
-    expect(await numberScreen(db, "page-cccccccc", "2")).toBe(1);
-    expect(await numberScreen(db, "page-aaaaaaaa", "1")).toBe(1);
-    expect(await nextScreenNumber(db, "1")).toBe(3);
-    // Mira signs in on Léo's first browser: it becomes hers.
-    expect(await numberScreen(db, "page-aaaaaaaa", "2")).toBe(2);
   });
 });
