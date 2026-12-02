@@ -114,7 +114,9 @@ docker compose up -d --remove-orphans
 
 Compose recreates only what changed. `postgres` and `backup` are updated by hand. The reference install runs this from a job on the host that checks `main` every minute: updates are pulled, never pushed to the host.
 
-For le direct to play [the update](direct.md#the-update) as it happens, the job writes each step in `deploy_steps` when an image changed: `pulled` after the pull, `restarting` just before `up -d`, then `up` or `failed`. The commit is the one in the bot image's `org.opencontainers.image.revision` label. It goes through the `postgres` container, so no password sits in the script, and a step that fails to write never stops the deployment:
+The CI pushes the three images one by one, as each build ends: the job deploys only once `bot`, `web` and `screen` all carry the same commit in their `org.opencontainers.image.revision` label, so it never starts on half a version.
+
+For le direct to play [the update](direct.md#the-update) as it happens, the job writes each step in `deploy_steps` when it deploys: `pulled` after the pull, `restarting` just before `up -d`, then `up` or `failed`. The commit is the one in the bot image's `org.opencontainers.image.revision` label. It goes through the `postgres` container, so no password sits in the script, and a step that fails to write never stops the deployment:
 
 ```sh
 deploy_step() {

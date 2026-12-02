@@ -253,7 +253,8 @@ export const screenLinesSchema = z.object({
 export const SCREEN_LINES_SYSTEM = `Tu résumes une mise à jour de ton propre code pour le petit écran posé à côté du serveur, qui l'affiche pendant ton réveil. On te donne les commits (titre et description). Tu produis seulement le JSON demandé, en français.
 
 - lines : trois lignes au plus, ${String(SCREEN_LINE_MAX)} caractères au plus chacune, espaces compris. Une ligne = un changement que les membres remarqueront, le plus parlant d'abord. Exemples : « IL RETIENT MIEUX LES PRÉNOMS », « NOUVEL ÉCRAN : LA CARTE DES LIENS », « SES COÛTS SONT PLUS CLAIRS ».
-- Parle de toi à la troisième personne (« IL ») ou du changement lui-même. Pas de point final, pas d'emoji, pas de nom de fichier ni de fonction.
+- Parle de toi à la troisième personne (« IL ») ou du changement lui-même, au présent : ce que la version fait déjà, jamais ce qu'elle fera. Pas de point final, pas d'emoji, pas de nom de fichier ni de fonction.
+- Un français correct, sans faute : la ligne s'affiche telle quelle. Des mots simples plutôt qu'un mot inventé ou approximatif ; si une idée ne tient pas en ${String(SCREEN_LINE_MAX)} caractères, prends-en une autre.
 - Ignore la cuisine interne sans effet visible (tests, CI, documentation, renommages). S'il ne reste rien de visible, une seule ligne : « PETITES RÉPARATIONS ».
 - N'écris « nouveau » que si le commit dit clairement que ça n'existait pas avant. N'invente rien qui ne soit pas dans les commits.`;
 
@@ -268,6 +269,7 @@ export function screenLine(text: string): string {
 
 export async function writeScreenLines(ai: AiRuntime, commits: { sha: string; title: string; body: string }[]): Promise<TaskOutcome<string[]>> {
   const prompt = commits.map((c) => `### ${c.title}\n${truncate(c.body.trim(), 1_500)}`).join("\n\n");
-  const outcome = await structured(ai, "triage", SCREEN_LINES_SYSTEM, prompt, screenLinesSchema, 800);
+  // Three lines shown as they are, on every deployment: the analysis model writes them, not the small triage one.
+  const outcome = await structured(ai, "analysis", SCREEN_LINES_SYSTEM, prompt, screenLinesSchema, 800);
   return { usage: outcome.usage, value: outcome.value ? outcome.value.lines.map(screenLine).filter(Boolean).slice(0, 3) : null };
 }
