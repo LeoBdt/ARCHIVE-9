@@ -49,6 +49,7 @@ import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import type { Live } from "./live.ts";
 import { join } from "node:path";
+import { screenRelay, type ScreenRelayDeps } from "./screen.ts";
 
 /** What the app needs from Better Auth, so tests can stand in for it. */
 export interface AuthPort {
@@ -69,6 +70,8 @@ export interface AppDeps {
   live?: Live;
   /** The bot's daily reply budget, shown on the system page. */
   replyBudgetUsd?: number;
+  /** Where le direct comes from; without it, /api/screen answers 404. */
+  screen?: ScreenRelayDeps;
 }
 
 const HEARTBEAT_MS = 25_000;
@@ -179,6 +182,9 @@ export function createApp(deps: AppDeps) {
       unsubscribe();
     });
   });
+
+  // Le direct, from the screen's server, for anyone signed in.
+  if (deps.screen) app.route("/api/screen", screenRelay(deps.screen));
 
   /** Public channels and channel names, as the bot published them. */
   const channels = async () => {
@@ -495,6 +501,13 @@ export function createApp(deps: AppDeps) {
     };
     app.get("/", page);
     app.get("/index.html", page);
+    // Le direct is its own light page, without React.
+    let direct: string | null = null;
+    app.get("/direct", async (c) => {
+      direct ??= await readFile(join(dir, "direct.html"), "utf8");
+      c.header("Cache-Control", "no-store");
+      return c.html(direct);
+    });
     // Built files carry a hash in their name: they never change.
     app.use("/assets/*", async (c, next) => {
       await next();

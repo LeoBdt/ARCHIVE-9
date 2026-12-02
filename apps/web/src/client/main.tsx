@@ -52,7 +52,8 @@ function SignedIn({ viewer }: { viewer: Viewer }) {
       <Boot />
       <Routes>
         <Route path="/" element={<Hub viewer={viewer} />} />
-        <Route path="/direct" element={<DirectStub />} />
+        {/* The site serves le direct itself, as its own page; only the mock stops here. */}
+        {MOCK && <Route path="/direct" element={<DirectStub />} />}
         <Route
           path="*"
           element={

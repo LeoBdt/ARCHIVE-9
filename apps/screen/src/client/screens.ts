@@ -247,9 +247,11 @@ function nuit(): void {
 export function offline(): void {
   rect(0, 0, W, H, C.bg);
   drawHead(96, 30, 4, "dodo", undefined, false);
-  text("JE REVIENS", 128, 104, C.faint, 2, "c");
+  const title = "JE ME RECONNECTE";
+  const w = textW(title, 2) + 16;
+  text(title, 128, 104, C.faint, 2, "c");
   text("LE SERVEUR NE RÉPOND PAS", 128, 120, C.edge, 1, "c");
-  if (Math.floor(T * 2) % 2) frame1(80, 100, 96, 16, C.redDim);
+  if (Math.floor(T * 2) % 2) frame1(Math.round(128 - w / 2), 100, w, 16, C.redDim);
 }
 
 const g0 = (a: number) => {

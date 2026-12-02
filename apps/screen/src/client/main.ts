@@ -25,6 +25,10 @@ const overlay = mk(1024, 600);
 }
 
 const params = new URLSearchParams(location.search);
+// The site serves this page at /direct and relays the API under its own path.
+const API = document.documentElement.dataset.api ?? "/api";
+/** Where to sign in when the site says no session; unset on the screen's own server. */
+const LOGIN = document.documentElement.dataset.login;
 const demo = params.has("demo");
 const ROTATE_S = 15;
 const NIGHT = { from: 1, to: 8 };
@@ -86,7 +90,8 @@ async function loadSnapshot(): Promise<void> {
     return;
   }
   try {
-    const res = await fetch("/api/snapshot");
+    const res = await fetch(`${API}/snapshot`);
+    if (res.status === 401 && LOGIN) location.assign(LOGIN);
     if (res.ok) applySnapshot((await res.json()) as Snapshot);
   } catch {
     // The stream says when the server is back.
@@ -98,7 +103,7 @@ async function loadMachine(): Promise<void> {
     return;
   }
   try {
-    const res = await fetch("/api/machine");
+    const res = await fetch(`${API}/machine`);
     if (res.ok) state.machine = (await res.json()) as MachineStats;
   } catch {
     // Shown as unknown until it answers again.
@@ -113,8 +118,9 @@ function refreshSoon(): void {
 }
 
 let build: string | null = null;
+const RETRY_MS = 3000;
 function connect(): void {
-  const source = new EventSource("/api/events");
+  const source = new EventSource(`${API}/events`);
   source.addEventListener("ready", (m: MessageEvent<string>) => {
     // A new version of the page after the container restarted: take it.
     build ??= m.data;
@@ -126,10 +132,16 @@ function connect(): void {
     play(JSON.parse(m.data) as ScreenEvent);
   });
   source.addEventListener("refresh", refreshSoon);
-  // EventSource reconnects by itself; only the state changes here.
   source.onerror = () => {
     if (state.online) state.offlineSince = Date.now();
     state.online = false;
+    // A dropped stream reconnects by itself; a refused one (the site said 401 or 502) is closed for good.
+    if (source.readyState !== EventSource.CLOSED) return;
+    source.close();
+    window.setTimeout(() => {
+      void loadSnapshot();
+      connect();
+    }, RETRY_MS);
   };
 }
 

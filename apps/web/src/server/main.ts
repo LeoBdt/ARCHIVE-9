@@ -1,5 +1,7 @@
 import { createDb } from "@archive-9/db";
 import { serve } from "@hono/node-server";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import pino from "pino";
 import { createApp } from "./app.ts";
@@ -19,13 +21,20 @@ const live = await startLive(client, (err: unknown) => {
   return undefined;
 });
 
+const clientDir = env.NODE_ENV === "production" ? fileURLToPath(new URL("../../dist/client", import.meta.url)) : null;
+// The built /direct page names its hashed assets: its hash changes with every new version.
+const directBuild = clientDir
+  ? createHash("sha256").update(await readFile(`${clientDir}/direct.html`, "utf8").catch(() => "")).digest("hex").slice(0, 12)
+  : "dev";
+
 const app = createApp({
   live,
   db,
   ownerId: env.SITE_OWNER_ID,
   siteUrl: env.SITE_URL,
   replyBudgetUsd: env.REPLY_DAILY_BUDGET_USD,
-  clientDir: env.NODE_ENV === "production" ? fileURLToPath(new URL("../../dist/client", import.meta.url)) : null,
+  clientDir,
+  screen: { url: env.SCREEN_URL, build: directBuild },
   auth: {
     handler: (request) => auth.handler(request),
     discordId: async (headers) => {
