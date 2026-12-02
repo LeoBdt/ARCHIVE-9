@@ -16,6 +16,10 @@ const YEL = "#f5c04a", YDK = "#5a4518", INK = "#14110a";
 const BEAM = 1.2, LAND = 2.6, ARRIVE = 4.2;
 /** The workshop lasts at least this long; its lights then go out for this long. */
 const WORK_MIN = 4.4, DARK = 0.6;
+/** Once the new version is known, the last OK and the full bar stay this long before the lights go out. */
+const HOLD = 1.8;
+/** Back up but no new version after this: the bot didn't change, nothing will wake up. */
+const NO_VERSION_MS = 3 * 60_000;
 /** Act 3, the wake-up; the screen comes back tile by tile from `BACK`. */
 const WAKE = 7.2, BACK = 6.4;
 /** A deployment silent for this long went wrong somewhere: the screen stops waiting. */
@@ -43,6 +47,9 @@ interface Run {
   shown: number[];
   darkAt: number | null;
   failedAt: number | null;
+  /** When the new version became known (T), and when the containers were back up (Date.now()). */
+  releasedAt: number | null;
+  upAt: number | null;
   /** Date.now() of the last step heard. */
   news: number;
   over: boolean;
@@ -112,7 +119,7 @@ export const updating = () => run !== null && !run.over;
 function newRun(act: 1 | 2 | 3, sha: string | null, name: string | null): Scene {
   run = {
     sha, name, from: state.snap?.versions.core ?? null, steps: new Set(), release: null,
-    act, t0: T, shown: [], darkAt: null, failedAt: null, news: Date.now(), over: false, bar: 0, lastT: T, beat: -1, done: new Set(),
+    act, t0: T, shown: [], darkAt: null, failedAt: null, releasedAt: null, upAt: null, news: Date.now(), over: false, bar: 0, lastT: T, beat: -1, done: new Set(),
   };
   return updateScene(run);
 }
@@ -145,6 +152,8 @@ function end(r: Run): void {
 export function deployStep(ev: Extract<ScreenEvent, { kind: "deploy" }>): Scene | null {
   let scene: Scene | null = null;
   if (!run || run.over || (run.sha && run.sha !== ev.sha)) {
+    // The version it already runs, its containers swapped again: nothing new will wake up.
+    if ((ev.name && ev.name === state.snap?.versions.core) || store.get(SEEN) === ev.sha) return null;
     // Images downloaded: the delivery. Anything later, and it goes straight to the workshop.
     scene = newRun(ev.step === "pulled" ? 1 : 2, ev.sha, ev.name);
     if (run?.act === 1) cue(UPDATE_SOUNDS.arrive, "version");
@@ -156,6 +165,7 @@ export function deployStep(ev: Extract<ScreenEvent, { kind: "deploy" }>): Scene 
   r.name ??= ev.name;
   r.steps.add(ev.step);
   r.news = Date.now();
+  if (ev.step === "up") r.upAt ??= Date.now();
   if (ev.step === "failed" && r.failedAt === null) {
     r.failedAt = T;
     if (r.act === 1) startAct(r, 2);
@@ -170,6 +180,7 @@ export function newVersion(ev: Release): Scene | null {
   const release = { sha: ev.sha ?? null, label: ev.label, previous: ev.previous, lines: ev.lines ?? [] };
   if (run && !run.over && (!run.sha || !release.sha || run.sha === release.sha)) {
     run.release = release;
+    run.releasedAt ??= T;
     run.from = release.previous ?? run.from;
     run.news = Date.now();
     save();
@@ -224,9 +235,8 @@ export function catchUp(u: UpdateState | null | undefined): Scene | null {
   const ours = release !== null && going !== null && (!going.sha || !release.sha || going.sha === release.sha);
   if (release && !seen && going?.release === null && (ours || Date.now() - new Date(release.at).getTime() < FRESH_MS)) {
     const ev: Release = { kind: "release", at: release.at, target: "core", label: release.label, previous: release.previous, sha: release.sha, lines: release.lines };
+    // The workshop finishes its bar and its last OK, then wakes up.
     newVersion(ev);
-    // The workshop was seen before the reload: straight to the wake-up.
-    if (afterReload && going.act === 2 && going.failedAt === null) startAct(going, 3);
     return null;
   }
   if (release && !seen && !going && afterReload && Date.now() - new Date(release.at).getTime() < FRESH_MS) {
@@ -476,12 +486,12 @@ function advance(r: Run): boolean {
   else if (r.act === 2) {
     if (r.failedAt !== null) {
       if (T - r.failedAt > 4) end(r);
-    } else if (r.release && u >= WORK_MIN) {
+    } else if (r.release && u >= WORK_MIN && T - (r.releasedAt ?? 0) >= HOLD) {
       if (r.darkAt === null) {
         r.darkAt = T;
         cue(UPDATE_SOUNDS.dark, "version");
       } else if (T - r.darkAt >= DARK) startAct(r, 3);
-    } else if (Date.now() - r.news > STALE_MS) end(r);
+    } else if (!r.release && (Date.now() - r.news > STALE_MS || (r.upAt !== null && Date.now() - r.upAt > NO_VERSION_MS))) end(r);
   } else if (r.act === 3 && u >= WAKE) end(r);
   return !r.over;
 }
