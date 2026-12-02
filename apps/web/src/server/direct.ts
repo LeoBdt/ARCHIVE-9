@@ -85,11 +85,17 @@ export function initials(name: string): string {
 }
 
 const NAMED = ["member", "author"] as const;
+/** Lists of fragments on an analysis, each with its member. */
+const LISTS = ["items", "firsts"] as const;
 
 /** An event as the audience settings allow it. */
 export function hideNames<T>(event: T): T {
   if (typeof event !== "object" || event === null) return event;
   const copy: Record<string, unknown> = { ...(event as Record<string, unknown>) };
   for (const field of NAMED) if (typeof copy[field] === "string") copy[field] = initials(copy[field]);
+  for (const field of LISTS) {
+    const list = copy[field];
+    if (Array.isArray(list)) copy[field] = list.map((item: unknown) => hideNames(item));
+  }
   return copy as T;
 }

@@ -1,10 +1,10 @@
 import type { SqlClient } from "@archive-9/db";
-import type { ScreenEvent, Snapshot } from "../shared/events.ts";
+import type { FactCard, ScreenEvent, Snapshot } from "../shared/events.ts";
 
 /** One kind of row the screen turns into events. */
-export type Source = "fragments" | "skills" | "relations" | "reflections" | "tidy" | "releases" | "replies" | "fallbacks" | "actions" | "gaps";
+export type Source = "fragments" | "skills" | "relations" | "reflections" | "tidy" | "releases" | "replies" | "fallbacks" | "actions" | "gaps" | "members" | "budget";
 
-export const SOURCES: readonly Source[] = ["fragments", "skills", "relations", "reflections", "tidy", "releases", "replies", "fallbacks", "actions", "gaps"];
+export const SOURCES: readonly Source[] = ["fragments", "skills", "relations", "reflections", "tidy", "releases", "replies", "fallbacks", "actions", "gaps", "members", "budget"];
 
 /** Which sources to read again when a table announces a change. */
 export const SOURCES_BY_TABLE: Record<string, Source[]> = {
@@ -15,10 +15,18 @@ export const SOURCES_BY_TABLE: Record<string, Source[]> = {
   fact_operations: ["tidy"],
   releases: ["releases"],
   // ai_usage has no trigger: a reply in fallback is written next to its decision.
-  decisions: ["replies", "fallbacks"],
+  decisions: ["replies", "fallbacks", "budget"],
   actions_log: ["actions"],
   capability_gaps: ["gaps"],
+  members: ["members"],
 };
+
+/** What some sources need besides the database. */
+export interface FeedOptions {
+  /** The replies' budget over 24 h, in dollars, as the bot's REPLY_DAILY_BUDGET_USD. */
+  budget?: number;
+  timezone?: string;
+}
 
 export interface Item {
   id: string;
@@ -32,12 +40,14 @@ const SERVER_NAME = "le serveur";
  * Rows of one source created after `since`, newest first. Only what anyone can see on the
  * site: no opted-out member, nothing learned from a DM, no reply sent in DM.
  */
-export async function readSource(sql: SqlClient, source: Source, since: Date, limit = 20): Promise<Item[]> {
+export async function readSource(sql: SqlClient, source: Source, since: Date, limit = 20, options: FeedOptions = {}): Promise<Item[]> {
   switch (source) {
     case "fragments": {
-      const rows = await sql<{ id: string; ref: string; created_at: string; member: string; is_server: boolean; category: string }[]>`
+      const rows = await sql<{ id: string; ref: string; created_at: string; member: string; is_server: boolean; category: string; first: boolean }[]>`
         select f.id, f.ref, f.created_at, coalesce(m.display_name, m.username) as member, m.is_server,
-          coalesce(c.label, f.category) as category
+          coalesce(c.label, f.category) as category,
+          -- the first fragment ever on them, kept or not since: their dossier opens
+          not exists (select 1 from profile_facts o where o.member_id = f.member_id and o.created_at < f.created_at) as first
         from profile_facts f
         join members m on m.id = f.member_id
         left join fact_categories c on c.key = f.category
@@ -47,7 +57,10 @@ export async function readSource(sql: SqlClient, source: Source, since: Date, li
           and (cardinality(f.source_message_ids) = 0
             or exists (select 1 from messages s where s.id = any(f.source_message_ids) and s.guild_id is not null))
         order by f.created_at desc limit ${limit}`;
-      return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "fragment", at: new Date(r.created_at).toISOString(), member: r.is_server ? SERVER_NAME : r.member, category: r.category, ref: r.ref } }));
+      return rows.map((r) => {
+        const card = { member: r.is_server ? SERVER_NAME : r.member, category: r.category, ref: r.ref };
+        return { id: r.id, at: new Date(r.created_at), event: { kind: "fragment", at: new Date(r.created_at).toISOString(), ...card, count: 1, items: [card], firsts: r.first && !r.is_server ? [card] : [] } };
+      });
     }
     case "skills": {
       const rows = await sql<{ id: string; name: string; created_at: string; author: string | null }[]>`
@@ -68,12 +81,12 @@ export async function readSource(sql: SqlClient, source: Source, since: Date, li
       return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "relation", at: new Date(r.created_at).toISOString(), member: r.member, delta: Number(r.delta), affinity: Number(r.affinity) } }));
     }
     case "reflections": {
-      const rows = await sql<{ version: number; label: string; created_at: string; icon: string | null; mood: string | null }[]>`
-        select version, label, created_at, state->>'icon' as icon, state->>'mood' as mood
+      const rows = await sql<{ version: number; label: string; created_at: string; icon: string | null; mood: string | null; source: string }[]>`
+        select version, label, created_at, state->>'icon' as icon, state->>'mood' as mood, source
         from self_state_versions
         where created_at > ${since.toISOString()}::timestamptz and source in ('reflection', 'midday')
         order by created_at desc limit ${limit}`;
-      return rows.map((r) => ({ id: `v${r.version}`, at: new Date(r.created_at), event: { kind: "reflection", at: new Date(r.created_at).toISOString(), label: Number(r.label), icon: r.icon, mood: r.mood } }));
+      return rows.map((r) => ({ id: `v${r.version}`, at: new Date(r.created_at), event: { kind: "reflection", at: new Date(r.created_at).toISOString(), label: Number(r.label), icon: r.icon, mood: r.mood, midday: r.source === "midday" } }));
     }
     case "tidy": {
       const rows = await sql<{ id: string; op: string; created_at: string }[]>`
@@ -103,6 +116,8 @@ export async function readSource(sql: SqlClient, source: Source, since: Date, li
       const rows = await sql<{ id: string; created_at: string }[]>`
         select id, created_at from ai_usage
         where created_at > ${since.toISOString()}::timestamptz and task = 'reply' and fallback_reason is not null
+          -- the budget has its own alert: no glitch for it
+          and fallback_reason not like '%budget_spent%'
         order by created_at desc limit ${limit}`;
       return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "fallback", at: new Date(r.created_at).toISOString() } }));
     }
@@ -120,6 +135,26 @@ export async function readSource(sql: SqlClient, source: Source, since: Date, li
         order by created_at desc limit ${limit}`;
       return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "gap", at: new Date(r.created_at).toISOString(), wish: r.kind === "wish" } }));
     }
+    case "members": {
+      const rows = await sql<{ id: string; joined_at: string; member: string }[]>`
+        select id, joined_at, coalesce(display_name, username) as member from members
+        where joined_at > ${since.toISOString()}::timestamptz and not is_bot and not is_server and opted_out_at is null
+        order by joined_at desc limit ${limit}`;
+      return rows.map((r) => ({ id: `join-${r.id}-${r.joined_at}`, at: new Date(r.joined_at), event: { kind: "member", at: new Date(r.joined_at).toISOString(), member: r.member } }));
+    }
+    case "budget": {
+      // Not rows but a level: at most one item per level and per day.
+      const limitUsd = options.budget ?? 0;
+      if (limitUsd <= 0) return [];
+      const [row] = await sql<{ spent: string | null; day: string }[]>`
+        select sum(cost_usd)::text as spent, to_char(now() at time zone ${options.timezone ?? "UTC"}, 'YYYY-MM-DD') as day
+        from ai_usage where task = 'reply' and created_at > now() - interval '24 hours'`;
+      const spent = Number(row?.spent ?? 0);
+      const level = spent >= limitUsd ? 100 : spent >= limitUsd * 0.8 ? 80 : null;
+      if (!level) return [];
+      const now = new Date();
+      return [{ id: `budget-${String(level)}-${row?.day ?? ""}`, at: now, event: { kind: "budget", at: now.toISOString(), level, spent, limit: limitUsd } }];
+    }
   }
 }
 
@@ -135,20 +170,36 @@ export const LOOKBACK_MS: Record<Source, number> = {
   fallbacks: 120_000,
   actions: 15 * 60_000,
   gaps: 120_000,
+  members: 120_000,
+  budget: 120_000,
 };
 
 const TIDY_GAP_MS = 10 * 60_000;
 const FALLBACK_GAP_MS = 5 * 60_000;
+/** An analysis writes its fragments together: closer than this, they are one. */
+const ANALYSIS_GAP_MS = 60_000;
+/** Fragments kept on an analysis event, to draw them. */
+const CARDS_MAX = 10;
+
+const gapFor = (kind: ScreenEvent["kind"]) => (kind === "tidy" ? TIDY_GAP_MS : kind === "fragment" ? ANALYSIS_GAP_MS : FALLBACK_GAP_MS);
+const firstsOf = (cards: FactCard[]) => cards.filter((c, i) => cards.findIndex((o) => o.member === c.member) === i);
 
 /**
- * Folds a tidy's many operations into one event, and fallbacks close together into one.
- * Takes items in any order, returns them oldest first.
+ * Folds a tidy's many operations into one event, an analysis's fragments into one, and fallbacks
+ * close together into one. Takes items in any order, returns them oldest first.
  */
 export function fold(items: Item[]): Item[] {
   const out: Item[] = [];
   for (const item of [...items].sort((a, b) => a.at.getTime() - b.at.getTime())) {
     const last = out.findLast((o) => o.event.kind === item.event.kind);
-    const close = last !== undefined && item.at.getTime() - last.at.getTime() < (item.event.kind === "tidy" ? TIDY_GAP_MS : FALLBACK_GAP_MS);
+    const close = last !== undefined && item.at.getTime() - last.at.getTime() < gapFor(item.event.kind);
+    if (close && last.event.kind === "fragment" && item.event.kind === "fragment") {
+      const a = last.event, b = item.event;
+      // The newest fragment leads, as for a single one.
+      last.event = { ...b, count: a.count + b.count, items: [...a.items, ...b.items].slice(-CARDS_MAX), firsts: firstsOf([...a.firsts, ...b.firsts]) };
+      last.at = item.at;
+      continue;
+    }
     if (close && last.event.kind === "tidy" && item.event.kind === "tidy") {
       last.event = { ...last.event, merged: last.event.merged + item.event.merged, deleted: last.event.deleted + item.event.deleted, moved: last.event.moved + item.event.moved, other: last.event.other + item.event.other };
       continue;
@@ -182,7 +233,8 @@ export async function readSnapshot(sql: SqlClient, timezone: string): Promise<Sn
     select distinct on (kind) kind, label from releases where kind in ('core', 'site') order by kind, created_at desc`;
 
   const week = new Date(Date.now() - 7 * 86_400_000);
-  const recent = fold((await Promise.all(SOURCES.map((s) => readSource(sql, s, week, 8)))).flat())
+  // The budget is a level, not something that happened at one time.
+  const recent = fold((await Promise.all(SOURCES.filter((s) => s !== "budget").map((s) => readSource(sql, s, week, 8)))).flat())
     .reverse()
     .slice(0, 12)
     .map((i) => i.event);

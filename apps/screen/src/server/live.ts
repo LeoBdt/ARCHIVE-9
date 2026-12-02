@@ -1,8 +1,10 @@
 import type { SqlClient } from "@archive-9/db";
 import type { StreamMessage } from "../shared/events.ts";
-import { fold, LOOKBACK_MS, readSource, SOURCES, SOURCES_BY_TABLE, type Source } from "./feed.ts";
+import { fold, LOOKBACK_MS, readSource, SOURCES, SOURCES_BY_TABLE, type FeedOptions, type Source } from "./feed.ts";
 
 const DEBOUNCE_MS = 400;
+/** An analysis writes its fragments one statement at a time: wait for the last one. */
+const FRAGMENTS_DEBOUNCE_MS = 3000;
 /** A missed notification (a reconnect, a long transaction) is caught by this pass. */
 const SWEEP_MS = 60_000;
 const SEEN_MAX = 5000;
@@ -17,10 +19,12 @@ export interface Watcher {
  * Listens to the bot's `archive9` channel. A notification only names a table, so each one
  * reads that table's new rows again, and remembers their IDs to tell each event once.
  */
-export async function startWatcher(sql: SqlClient, onError: (err: unknown) => void, startedAt = new Date()): Promise<Watcher> {
+export async function startWatcher(sql: SqlClient, onError: (err: unknown) => void, startedAt = new Date(), options: FeedOptions = {}): Promise<Watcher> {
   const listeners = new Set<(message: StreamMessage) => void>();
   const seen = new Set<string>();
   const timers = new Map<Source, NodeJS.Timeout>();
+  // A budget already spent when the screen starts is old news.
+  for (const item of await readSource(sql, "budget", startedAt, 1, options)) seen.add(item.id);
 
   const publish = (message: StreamMessage) => {
     for (const listener of listeners) listener(message);
@@ -28,7 +32,7 @@ export async function startWatcher(sql: SqlClient, onError: (err: unknown) => vo
 
   const poll = async (source: Source) => {
     const since = new Date(Math.max(startedAt.getTime(), Date.now() - LOOKBACK_MS[source]));
-    const fresh = (await readSource(sql, source, since)).filter((item) => !seen.has(item.id));
+    const fresh = (await readSource(sql, source, since, 20, options)).filter((item) => !seen.has(item.id));
     for (const item of fresh) seen.add(item.id);
     for (const id of seen) {
       if (seen.size <= SEEN_MAX) break;
@@ -46,7 +50,7 @@ export async function startWatcher(sql: SqlClient, onError: (err: unknown) => vo
       setTimeout(() => {
         timers.delete(source);
         poll(source).catch(onError);
-      }, DEBOUNCE_MS),
+      }, source === "fragments" ? FRAGMENTS_DEBOUNCE_MS : DEBOUNCE_MS),
     );
   };
 

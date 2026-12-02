@@ -60,6 +60,8 @@ export const members = pgTable("members", {
   dmNoticeAt: timestamptz(),
   /** When the evening tidy last went through their dossier. */
   tidiedAt: timestamptz(),
+  /** Last time they joined the server, seen live by the bot; le direct greets them. */
+  joinedAt: timestamptz(),
   firstSeenAt: createdAt(),
   lastSeenAt: createdAt(),
 });

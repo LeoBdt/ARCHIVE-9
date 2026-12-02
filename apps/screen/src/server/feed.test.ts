@@ -26,6 +26,20 @@ describe("fold", () => {
     ]);
   });
 
+  it("makes one event of an analysis, with who got their first fragment", () => {
+    const card = (member: string, ref: string) => ({ member, category: "Jeux", ref });
+    const frag = (sec: number, member: string, first: boolean): Item => {
+      const at = new Date(Date.UTC(2026, 10, 28, 20, 0, sec));
+      const c = card(member, `R${String(sec)}`);
+      return { id: `f${String(sec)}`, at, event: { kind: "fragment", at: at.toISOString(), ...c, count: 1, items: [c], firsts: first ? [c] : [] } };
+    };
+    const out = fold([frag(2, "Kael", true), frag(0, "Mira", false), frag(1, "Kael", true), frag(90, "Nox", false)]);
+    expect(out).toHaveLength(2);
+    expect(out[0]?.event).toMatchObject({ kind: "fragment", member: "Kael", ref: "R2", count: 3, firsts: [{ member: "Kael" }] });
+    expect(out[0]?.event.kind === "fragment" && out[0].event.items.map((i) => i.ref)).toEqual(["R0", "R1", "R2"]);
+    expect(out[1]?.event).toMatchObject({ member: "Nox", count: 1 });
+  });
+
   it("tells a run of fallbacks once", () => {
     const fb = (min: number): Item => ({ id: `f${min}`, at: at(min), event: { kind: "fallback", at: at(min).toISOString() } });
     expect(fold([fb(0), fb(1), fb(3), fb(20)])).toHaveLength(2);
@@ -65,7 +79,10 @@ describe.skipIf(!url)("screen feed", () => {
       ('m-guild', 'c', 'général', 'g', ${MIRA}, 'replied'),
       ('m-dm', 'dm', null, null, ${SECRET}, 'replied')`;
     await sql`insert into ai_usage (run_id, task, provider, model, fallback_reason, duration_ms, status, cost_usd)
-      values (gen_random_uuid(), 'reply', 'groq', 'gpt-oss', 'rate limited', 900, 'ok', 0.002)`;
+      values (gen_random_uuid(), 'reply', 'groq', 'gpt-oss', 'rate limited', 900, 'ok', 0.002),
+        (gen_random_uuid(), 'reply', 'groq', 'gpt-oss', 'claude budget_spent', 900, 'ok', 0)`;
+    await sql`insert into members (id, username, display_name, is_bot, joined_at) values
+      ('100000000000000004', 'june', 'June', false, now()), ('100000000000000005', 'robot', null, true, now())`;
 
     await ensureScreenRole(sql, PASSWORD);
     const screenUrl = new URL(test.url);
@@ -89,7 +106,21 @@ describe.skipIf(!url)("screen feed", () => {
 
   it("tells new fragments, but not one from a DM, an opted-out member or a new version", async () => {
     const items = await readSource(screen.client, "fragments", since);
-    expect(items.map((i) => i.event)).toEqual([expect.objectContaining({ kind: "fragment", member: "Mira", category: "Goûts" })]);
+    expect(items.map((i) => i.event)).toEqual([expect.objectContaining({ kind: "fragment", member: "Mira", category: "Goûts", count: 1 })]);
+    // Her very first fragment: her dossier opens.
+    expect(items[0]?.event).toMatchObject({ firsts: [{ member: "Mira" }] });
+  });
+
+  it("tells who just joined, not a bot", async () => {
+    const joined = await readSource(screen.client, "members", since);
+    expect(joined.map((i) => i.event)).toEqual([expect.objectContaining({ kind: "member", member: "June" })]);
+  });
+
+  it("tells the budget at 80 % and when it is spent, not below", async () => {
+    const level = async (budget: number) => (await readSource(screen.client, "budget", since, 1, { budget }))[0]?.event;
+    expect(await level(1)).toBeUndefined();
+    expect(await level(0.0024)).toMatchObject({ kind: "budget", level: 80 });
+    expect(await level(0.002)).toMatchObject({ kind: "budget", level: 100, spent: 0.002 });
   });
 
   it("tells replies on the server only, and the fallback", async () => {

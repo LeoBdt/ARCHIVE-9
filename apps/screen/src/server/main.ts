@@ -13,9 +13,14 @@ const env = parseScreenEnv();
 const log = pino({ level: env.LOG_LEVEL, base: { service: "screen" } });
 const { client, close } = createDb(env.SCREEN_DATABASE_URL, { max: 3 });
 
-const watcher = await startWatcher(client, (err: unknown) => {
-  log.warn({ err }, "could not read new events");
-});
+const watcher = await startWatcher(
+  client,
+  (err: unknown) => {
+    log.warn({ err }, "could not read new events");
+  },
+  new Date(),
+  { budget: env.REPLY_DAILY_BUDGET_USD, timezone: env.BOT_TIMEZONE },
+);
 
 const machine = startMachine(parseServices(env.SCREEN_SERVICES), async () => {
   await client`select 1`;

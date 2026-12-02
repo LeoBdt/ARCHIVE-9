@@ -10,6 +10,12 @@ describe("le direct on the site", () => {
     expect(initials("  ")).toBe("?");
     expect(hideNames({ kind: "fragment", member: "Mira", category: "Travail" })).toEqual({ kind: "fragment", member: "M.", category: "Travail" });
     expect(hideNames({ kind: "skill", name: "pizza", author: "Tom Pouce" })).toEqual({ kind: "skill", name: "pizza", author: "T. P." });
+    const card = (member: string) => ({ member, category: "Jeux", ref: "K7QX3M" });
+    expect(hideNames({ kind: "fragment", member: "Mira", items: [card("Mira"), card("Tom Pouce")], firsts: [card("Tom Pouce")] })).toMatchObject({
+      member: "M.",
+      items: [{ member: "M." }, { member: "T. P." }],
+      firsts: [{ member: "T. P." }],
+    });
   });
 
   it("finds the kiosk key among the cookies", () => {

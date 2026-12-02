@@ -134,6 +134,13 @@
       "when": 1796202243511,
       "tag": "0018_drop_live_screens",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796206264538,
+      "tag": "0019_members_joined",
+      "breakpoints": true
     }
   ]
 }

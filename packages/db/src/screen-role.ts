@@ -8,7 +8,7 @@ export const SCREEN_DB_ROLE = "archive9_screen";
  * shows who, what kind and how many, never what was said.
  */
 export const SCREEN_COLUMNS: Record<string, string[]> = {
-  members: ["id", "username", "display_name", "is_server", "opted_out_at"],
+  members: ["id", "username", "display_name", "is_server", "is_bot", "opted_out_at", "joined_at"],
   messages: ["id", "guild_id", "created_at"],
   profile_facts: ["id", "ref", "member_id", "category", "source_message_ids", "superseded_by", "deleted_at", "created_at"],
   fact_categories: ["key", "label"],

@@ -49,7 +49,7 @@ const ANIMATIONS: [string, string, string, boolean][] = [
   ["tidy", "Ménage du soir", "Scan et doublons", true],
   ["milestone", "Palier atteint", "Animation de palier", true],
   ["newMember", "Nouveau membre", "Sa scène", true],
-  ["budget", "Budget à 80 %", "Alerte budget", true],
+  ["budget", "Budget à 80 %, puis épuisé", "Alerte budget", true],
   ["version", "Nouvelle version", "La télé qui s'allume", true],
   ["fallback", "Noyau de secours", "Glitch", true],
   ["replies", "Réponses et actions", "Bandeau", false],

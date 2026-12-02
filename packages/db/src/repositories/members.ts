@@ -116,7 +116,8 @@ export async function syncGuildMembers(db: Database, current: MemberInput[]): Pr
   });
 }
 
-export async function setInGuild(db: Database, input: MemberInput, inGuild: boolean): Promise<void> {
+/** `joined`: they just arrived, seen live (not a sync at start-up), so le direct greets them. */
+export async function setInGuild(db: Database, input: MemberInput, inGuild: boolean, joined = false): Promise<void> {
   if (inGuild) await upsertMember(db, input);
-  await db.update(members).set({ inGuild }).where(eq(members.id, input.id));
+  await db.update(members).set(joined ? { inGuild, joinedAt: new Date() } : { inGuild }).where(eq(members.id, input.id));
 }

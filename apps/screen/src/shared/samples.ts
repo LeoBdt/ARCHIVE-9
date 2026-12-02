@@ -1,4 +1,4 @@
-import type { EventKind, MachineStats, ScreenEvent, Snapshot } from "./events.ts";
+import type { EventKind, FactCard, MachineStats, ScreenEvent, Snapshot } from "./events.ts";
 
 // Made-up members and numbers, for the demo mode and the dev route.
 const MEMBERS = ["Mira", "Kael", "Nox", "Sacha", "June", "Ilyes"];
@@ -9,11 +9,23 @@ function pick<T>(list: readonly T[]): T {
   return value;
 }
 
+const CATEGORIES = ["Musique", "Jeux", "Travail", "Humour", "Goûts", "Projets"];
+const REFS = ["K7QX3M", "A1B2C3", "Q8W9E0", "Z5X6C7", "M4N5B6", "P0O9I8", "L2K3J4", "R7T8Y9", "H3G4F5"];
+
+/** An analysis that kept `count` fragments; `first` opens someone's dossier. */
+export function sampleAnalysis(count: number, first = false, at = new Date()): Extract<ScreenEvent, { kind: "fragment" }> {
+  const items: FactCard[] = Array.from({ length: Math.min(10, count) }, (_, i) => ({ member: pick(MEMBERS), category: pick(CATEGORIES), ref: REFS[i % REFS.length] ?? "K7QX3M" }));
+  const last = items.at(-1) ?? { member: "Mira", category: "Musique", ref: "K7QX3M" };
+  return { kind: "fragment", at: at.toISOString(), ...last, count, items, firsts: first ? [last] : [] };
+}
+
 export function sampleEvent(kind: EventKind, at = new Date()): ScreenEvent {
   const iso = at.toISOString();
   switch (kind) {
-    case "fragment":
-      return { kind, at: iso, member: pick(MEMBERS), category: pick(["Musique", "Jeux", "Travail", "Humour", "Goûts"]), ref: "K7QX3M" };
+    case "fragment": {
+      const r = Math.random();
+      return sampleAnalysis(r < 0.6 ? 1 + Math.floor(Math.random() * 4) : 5 + Math.floor(Math.random() * 5), r > 0.85, at);
+    }
     case "skill":
       return { kind, at: iso, name: pick(["météo", "dé", "quiz", "sondage", "citation"]), author: pick(MEMBERS) };
     case "relation": {
@@ -21,7 +33,7 @@ export function sampleEvent(kind: EventKind, at = new Date()): ScreenEvent {
       return { kind, at: iso, member: pick(MEMBERS), delta, affinity: Math.round(Math.random() * 30) + delta };
     }
     case "reflection":
-      return { kind, at: iso, label: 14.5, icon: "curious", mood: "Curieux, un peu fier de mes dossiers bien rangés." };
+      return { kind, at: iso, label: 14.5, icon: "curious", mood: "Curieux, un peu fier de mes dossiers bien rangés.", midday: Math.random() < 0.5 };
     case "tidy":
       return { kind, at: iso, merged: 3, deleted: 6, moved: 4, other: 0 };
     case "release":
@@ -34,6 +46,10 @@ export function sampleEvent(kind: EventKind, at = new Date()): ScreenEvent {
       return { kind, at: iso, tool: pick(["pinMessage", "createChannel", "createPoll"]) };
     case "gap":
       return { kind, at: iso, wish: Math.random() < 0.5 };
+    case "member":
+      return { kind, at: iso, member: pick(MEMBERS) };
+    case "budget":
+      return Math.random() < 0.5 ? { kind, at: iso, level: 80, spent: 0.81, limit: 1 } : { kind, at: iso, level: 100, spent: 1.02, limit: 1 };
   }
 }
 

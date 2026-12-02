@@ -1,10 +1,11 @@
 import { EVENT_KINDS, type MachineStats, type ScreenEvent, type Snapshot } from "../shared/events.ts";
-import { sampleEvent, sampleMachine, sampleSnapshot } from "../shared/samples.ts";
-import { drawToasts, sceneFor, toastFor, type Scene, type Toast } from "./animations.ts";
+import { sampleAnalysis, sampleEvent, sampleMachine, sampleSnapshot } from "../shared/samples.ts";
+import { drawToasts, toastFor, type Scene, type Toast } from "./animations.ts";
 import { isEffect, type EffectName } from "./effects.ts";
 import { advance, burst, C, ctx2d, drawParticles, H, mk, pick, rect, rnd, setCtx, shake, stepParticles, stepShake, T, W } from "./gfx.ts";
 import { drawIntro, INTRO_END, introSounds, LT, newIntro } from "./intro.ts";
 import { applySoundSettings, effect, introVoices, playing, setIntro, setNight, unlock } from "./player.ts";
+import { animationKey, plan, rarity, sky, type Planned } from "./scenes.ts";
 import { drawScreen, offline } from "./screens.ts";
 import { soundButton } from "./soundButton.ts";
 import { applySnapshot, isNightHour, record, restingMood, ROTATION, state, turnsFrom, type PageSettings, type ScreenName } from "./state.ts";
@@ -37,8 +38,11 @@ const demo = params.has("demo");
 /** Waiting big events; past this, the rest only goes in the journal and a strip. */
 const QUEUE_MAX = 3;
 
-let scene: { s: Scene; t0: number } | null = null;
-const queue: ScreenEvent[] = [];
+/** The scene on screen, the event it tells, and what it still has to play after it. */
+let scene: { s: Scene; t0: number; key: EffectName; ev: ScreenEvent | null; rest: Planned[] } | null = null;
+const queue: { ev: ScreenEvent; planned: Planned[] }[] = [];
+/** Closer than this, two events fall together and only the rarest plays. */
+const TOGETHER_S = 1.5;
 let toasts: Toast[] = [];
 let nextRotate = 15;
 const order = Array.from({ length: 32 * 19 }, () => Math.random());
@@ -46,40 +50,43 @@ const order = Array.from({ length: 32 * 19 }, () => Math.random());
 const isNight = () => isNightHour(new Date().getHours(), state.night);
 
 /** The intro plays once when the page opens, from the power-on; ?intro=0 skips it. */
-let intro: { t0: number; s: ReturnType<typeof newIntro> } | null = params.get("intro") === "0" || params.has("screen") || params.has("play") ? null : { t0: 0, s: newIntro() };
+let intro: { t0: number; s: ReturnType<typeof newIntro> } | null = params.get("intro") === "0" || params.has("screen") || params.has("play") || params.has("test") ? null : { t0: 0, s: newIntro() };
 
-/** Admin's name for what an event shows, for its image and sound switches. */
-function animationKey(ev: ScreenEvent): EffectName {
-  switch (ev.kind) {
-    case "fragment": return "info";
-    case "skill": return "skill";
-    case "relation": return ev.delta > 0 ? "relationUp" : "relationDown";
-    case "reflection": return new Date(ev.at).getHours() < 15 ? "midday" : "evening";
-    case "tidy": return "tidy";
-    case "release": return "version";
-    case "fallback": return "fallback";
-    default: return "replies";
-  }
-}
-const imageOn = (key: string) => state.animations[key]?.image !== false;
+/** Admin has one row for the budget, at 80 % and spent. */
+const setting = (key: string) => (key === "budgetFull" ? "budget" : key);
+const imageOn = (key: string) => state.animations[setting(key)]?.image !== false;
+const sound = (key: EffectName) => {
+  effect(key, setting(key));
+};
+const playedOn = (ev: ScreenEvent) => plan(ev, imageOn);
 
 /** Admin's « Tester » on one animation: its event when there is one, else its sound alone. */
 function testAnimation(key: string): void {
-  const now = new Date();
-  const ev: Partial<Record<string, ScreenEvent>> = {
-    info: sampleEvent("fragment"),
-    skill: sampleEvent("skill"),
-    relationUp: { kind: "relation", at: now.toISOString(), member: "Mira", delta: 2, affinity: 18 },
-    relationDown: { kind: "relation", at: now.toISOString(), member: "Mira", delta: -2, affinity: 14 },
-    midday: { ...sampleEvent("reflection", new Date(now.setHours(12))) },
-    evening: { ...sampleEvent("reflection", new Date(now.setHours(21))) },
-    tidy: sampleEvent("tidy"),
-    version: sampleEvent("release"),
-    fallback: sampleEvent("fallback"),
-    replies: sampleEvent("reply"),
+  const at = new Date().toISOString();
+  const tests: Partial<Record<string, () => ScreenEvent>> = {
+    info: () => sampleAnalysis(3),
+    burst: () => sampleAnalysis(7),
+    firstFact: () => sampleAnalysis(1, true),
+    skill: () => sampleEvent("skill"),
+    relationUp: () => ({ kind: "relation", at, member: "Mira", delta: 2, affinity: 18 }),
+    relationDown: () => ({ kind: "relation", at, member: "Mira", delta: -2, affinity: 14 }),
+    midday: () => ({ kind: "reflection", at, label: 14.5, icon: "curious", mood: "Curieux, un peu fier de mes dossiers bien rangés.", midday: true }),
+    evening: () => ({ kind: "reflection", at, label: 15, icon: "curious", mood: "Curieux, un peu fier de mes dossiers bien rangés.", midday: false }),
+    tidy: () => sampleEvent("tidy"),
+    version: () => sampleEvent("release"),
+    fallback: () => sampleEvent("fallback"),
+    newMember: () => sampleEvent("member"),
+    budget: () => ({ kind: "budget", at, level: 80, spent: 0.81, limit: 1 }),
+    budgetFull: () => ({ kind: "budget", at, level: 100, spent: 1.02, limit: 1 }),
+    replies: () => sampleEvent("reply"),
   };
-  const found = ev[key];
-  if (found) play(found);
+  // A test plays now, whatever was on screen.
+  if (scene?.ev) toast(scene.ev);
+  scene = null;
+  queue.length = 0;
+  const ev = tests[key]?.();
+  if (ev) play(ev);
+  else if (key === "sunrise" || key === "sunset") skyScene(key === "sunrise");
   else if (isEffect(key)) effect(key);
 }
 
@@ -123,31 +130,49 @@ function toast(ev: ScreenEvent): void {
 function play(ev: ScreenEvent): void {
   record(ev, T);
   const key = animationKey(ev);
-  const s = isNight() || !imageOn(key) ? null : sceneFor(ev);
-  if (!s) {
+  const planned = isNight() ? [] : playedOn(ev);
+  if (!planned.length) {
     toast(ev);
-    effect(isNight() ? "replies" : key, key);
+    effect(isNight() ? "replies" : key, setting(key));
     return;
   }
-  // During the intro or another scene, it waits its turn.
+  const lead = rarity(planned[0]?.key ?? key);
+  // Two at once: the rarest plays, the other one becomes a strip.
+  if (scene?.ev && !intro && T - scene.t0 < TOGETHER_S) {
+    if (lead > rarity(scene.key)) {
+      toast(scene.ev);
+      startPlanned(ev, planned);
+    } else toast(ev);
+    return;
+  }
+  // During the intro or another scene, it waits its turn, the rarest first.
   if (scene || intro) {
-    if (queue.length < QUEUE_MAX) queue.push(ev);
-    else toast(ev);
+    if (queue.length < QUEUE_MAX) {
+      queue.push({ ev, planned });
+      queue.sort((a, b) => rarity(b.planned[0]?.key ?? "info") - rarity(a.planned[0]?.key ?? "info"));
+    } else toast(ev);
     return;
   }
-  startScene(ev, s);
+  startPlanned(ev, planned);
 }
 
-function startScene(ev: ScreenEvent, s: Scene): void {
-  scene = { s, t0: T };
-  effect(animationKey(ev));
+function startPlanned(ev: ScreenEvent | null, planned: Planned[]): void {
+  const [first, ...rest] = planned;
+  if (!first) return;
+  scene = { s: first.scene, t0: T, key: first.key, ev, rest };
+  sound(first.key);
 }
 
+/** The scene ended: what it still had to play, or the next event waiting. */
 function startNext(): void {
-  const ev = queue.shift();
-  if (!ev) return;
-  const s = sceneFor(ev);
-  if (s) startScene(ev, s);
+  const rest = scene?.rest ?? [];
+  scene = null;
+  if (rest.length) {
+    startPlanned(null, rest);
+    return;
+  }
+  const next = queue.shift();
+  if (next) startPlanned(next.ev, next.planned);
 }
 
 /* ---------- data ---------- */
@@ -269,6 +294,22 @@ const playKind = EVENT_KINDS.find((k) => k === playParam);
 if (playKind) window.setTimeout(() => {
   play(sampleEvent(playKind));
 }, 1000);
+// ?test=burst plays one animation of Admin's table, as its « Tester » does.
+const testParam = params.get("test");
+if (testParam) window.setTimeout(() => {
+  testAnimation(testParam);
+}, 1000);
+
+/** The sunrise or the sunset, over whatever plays. */
+function skyScene(rising: boolean): void {
+  const key = rising ? "sunrise" : "sunset";
+  if (!imageOn(key)) {
+    effect(key);
+    return;
+  }
+  if (scene?.ev) toast(scene.ev);
+  startPlanned(null, [{ scene: sky(rising, rising ? state.night.end : state.night.start), key }]);
+}
 
 /* ---------- loop ---------- */
 let nextDemo = 4;
@@ -284,13 +325,13 @@ function nightChange(night: boolean): void {
     return;
   }
   if (night) {
-    if (state.night.sunrise) effect("sunset");
+    if (state.night.sunrise) skyScene(false);
     // The sunset is heard before the quiet.
     quietUntil = T + 6;
   } else {
     quietUntil = null;
     setNight(false);
-    if (state.night.sunrise) effect("sunrise");
+    if (state.night.sunrise) skyScene(true);
   }
 }
 
@@ -312,7 +353,6 @@ function update(dt: number): void {
     startNext();
   }
   if (scene && T - scene.t0 > scene.s.dur) {
-    scene = null;
     startNext();
   }
   if (state.moodUntil && T > state.moodUntil) {
