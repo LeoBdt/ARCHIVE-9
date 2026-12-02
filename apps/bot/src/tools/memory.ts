@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { embedTexts } from "@archive-9/ai";
 import { AI_TASKS, fragmentCode, isEmptySearch, normaliseName, parseFragmentRef, parseSearchQuery, truncate } from "@archive-9/core";
 import {
@@ -19,7 +19,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { refused, type ToolContext } from "./context.ts";
 
-const DOCS = new URL("../../../../docs/ARCHITECTURE.md", import.meta.url);
+const DOCS = new URL("../../../../docs/", import.meta.url);
 const DAY_MS = 24 * 60 * 60_000;
 
 /** Its own technical documentation, cut into sections by heading. */
@@ -54,9 +54,13 @@ export function findSections(sections: { title: string; body: string }[], topic:
 }
 
 let docsCache: { title: string; body: string }[] | null = null;
+/** Every page of docs/, each cut into its sections. */
 function docs(): { title: string; body: string }[] {
   try {
-    docsCache ??= docSections(readFileSync(DOCS, "utf8"));
+    docsCache ??= readdirSync(DOCS)
+      .filter((name) => name.endsWith(".md"))
+      .sort()
+      .flatMap((name) => docSections(readFileSync(new URL(name, DOCS), "utf8")));
   } catch {
     docsCache = [];
   }
