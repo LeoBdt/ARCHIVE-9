@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { screenLine, writeChangelog, writeScreenLines, type AiRuntime } from "@archive-9/ai";
+import { screenLine, writeChangelog, writeScreenLines, type AiRuntime, type UsageRecord } from "@archive-9/ai";
 import { commitTouches, nextSiteVersion, versionName, type ReleaseCommit, type ReleaseKind } from "@archive-9/core";
 import { latestReleases, recordAiUsage, saveRelease, type Database, type ReleaseItem } from "@archive-9/db";
 import type { Logger } from "./logger.ts";
@@ -48,22 +48,39 @@ export async function recordRelease(deps: { db: Database; ai: AiRuntime; log: Lo
   const [site] = await latestReleases(db, "site", 1);
   const commits = await commitsBetween(repo, core?.sha ?? null, sha);
 
-  // Le direct shows the whole version in three short lines, both sides together.
-  const screen = commits.length ? await writeScreenLines(ai, commits) : { value: null, usage: [] };
-  await recordAiUsage(db, screen.usage.map((u) => ({ ...u, runId: randomUUID(), detail: `screen lines ${sha.slice(0, 7)}` })));
-
-  const write = async (kind: ReleaseKind, label: string, own: ReleaseCommit[], screenLines?: (items: ReleaseItem[]) => string[]) => {
+  const coreCommits = commits.filter((c) => commitTouches(c.files).has("core"));
+  const siteCommits = commits.filter((c) => commitTouches(c.files).has("site"));
+  const withSite = siteCommits.length > 0 || !site;
+  const siteLabel = nextSiteVersion(site?.label ?? null, siteCommits.map((c) => c.title));
+  const coreLabel = versionName(sha) ?? sha.slice(0, 7);
+  const none = { value: null, usage: [] as UsageRecord[] };
+  const changelog = (kind: ReleaseKind, label: string, own: ReleaseCommit[]) => {
+    if (!own.length) return Promise.resolve(none);
     // A commit that touched both sides comes with only this side's files, so each changelog keeps its own part.
     const commitsForSide = own.map((c) => ({ ...c, files: c.files.filter((f) => commitTouches([f]).has(kind)), elsewhere: commitTouches(c.files).size > 1 }));
-    const outcome = own.length ? await writeChangelog(ai, { kind, label, commits: commitsForSide }) : { value: null, usage: [] };
-    await recordAiUsage(db, outcome.usage.map((u) => ({ ...u, runId: randomUUID(), detail: `changelog ${kind} ${label}` })));
-    const items = outcome.value?.items.length ? outcome.value.items : own.map((c) => ({ text: c.title, sha: c.sha.slice(0, 7) }));
+    return writeChangelog(ai, { kind, label, commits: commitsForSide });
+  };
+
+  // Written side by side: le direct waits for this version to wake up.
+  const [screen, siteLog, coreLog] = await Promise.all([
+    commits.length ? writeScreenLines(ai, commits) : Promise.resolve(none),
+    withSite ? changelog("site", siteLabel, siteCommits) : Promise.resolve(none),
+    changelog("core", coreLabel, coreCommits),
+  ]);
+  const usage = (outcome: { usage: UsageRecord[] }, detail: string) =>
+    recordAiUsage(db, outcome.usage.map((u) => ({ ...u, runId: randomUUID(), detail })));
+  await usage(screen, `screen lines ${sha.slice(0, 7)}`);
+  await usage(siteLog, `changelog site ${siteLabel}`);
+  await usage(coreLog, `changelog core ${coreLabel}`);
+
+  const save = async (kind: ReleaseKind, label: string, own: ReleaseCommit[], log: typeof coreLog, screenLines?: (items: ReleaseItem[]) => string[]) => {
+    const items = log.value?.items.length ? log.value.items : own.map((c) => ({ text: c.title, sha: c.sha.slice(0, 7) }));
     await saveRelease(db, {
       kind,
       label,
       sha,
       previousSha: kind === "core" ? (core?.sha ?? null) : (site?.sha ?? null),
-      comment: outcome.value?.comment ?? (own.length ? null : "Rien de neuf de ce côté."),
+      comment: log.value?.comment ?? (own.length ? null : "Rien de neuf de ce côté."),
       items,
       commits: own.map((c) => ({ sha: c.sha, title: c.title })),
       screenLines: screenLines?.(items),
@@ -71,11 +88,9 @@ export async function recordRelease(deps: { db: Database; ai: AiRuntime; log: Lo
     return items;
   };
 
-  const coreCommits = commits.filter((c) => commitTouches(c.files).has("core"));
-  const siteCommits = commits.filter((c) => commitTouches(c.files).has("site"));
   // The site goes first: when the model gives no lines, the core's fall back on both changelogs.
-  const siteItems = siteCommits.length > 0 || !site ? await write("site", nextSiteVersion(site?.label ?? null, siteCommits.map((c) => c.title)), siteCommits) : [];
-  await write("core", versionName(sha) ?? sha.slice(0, 7), coreCommits, (items) =>
+  const siteItems = withSite ? await save("site", siteLabel, siteCommits, siteLog) : [];
+  await save("core", coreLabel, coreCommits, coreLog, (items) =>
     screen.value?.length ? screen.value : [...(coreCommits.length ? items : []), ...(siteCommits.length ? siteItems : [])].slice(0, 3).map((i) => screenLine(i.text)),
   );
   log.info({ core: coreCommits.length, site: siteCommits.length }, "release recorded");
