@@ -5,6 +5,8 @@ const schema = z.object({
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
   PORT: z.coerce.number().int().positive().default(8090),
   BOT_TIMEZONE: z.string().default("Europe/Paris"),
+  /** The bot's budget for replies over 24 h: le direct warns at 80 % and when it is spent. */
+  REPLY_DAILY_BUDGET_USD: z.coerce.number().nonnegative().default(1),
   /** The screen's own read-only Postgres user, created by the bot. */
   SCREEN_DATABASE_URL: z.url(),
   /** Health endpoints shown on the machine screen, as name=url pairs. */

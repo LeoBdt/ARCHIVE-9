@@ -193,7 +193,7 @@ function memberInput(m: GuildMember | PartialGuildMember): MemberInput {
 
 // Who is on the server decides who may open the site.
 discord.on(Events.GuildMemberAdd, (m) => {
-  if (m.guild.id === env.DISCORD_GUILD_ID) safely("member add", () => setInGuild(db, memberInput(m), true));
+  if (m.guild.id === env.DISCORD_GUILD_ID) safely("member add", () => setInGuild(db, memberInput(m), true, true));
 });
 discord.on(Events.GuildMemberRemove, (m) => {
   if (m.guild.id === env.DISCORD_GUILD_ID) safely("member remove", () => setInGuild(db, memberInput(m), false));

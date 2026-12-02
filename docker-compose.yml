@@ -107,6 +107,7 @@ services:
     environment:
       SCREEN_DATABASE_URL: postgres://archive9_screen:${SCREEN_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}
       BOT_TIMEZONE: ${BOT_TIMEZONE:-Europe/Paris}
+      REPLY_DAILY_BUDGET_USD:
       LOG_LEVEL: ${LOG_LEVEL:-info}
     mem_limit: 128m
     networks: [db]

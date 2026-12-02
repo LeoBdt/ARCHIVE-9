@@ -11,6 +11,7 @@ import { BrowserRouter, MemoryRouter, Navigate, Route, Routes, useParams } from 
 import { getJson, HttpError, type Viewer } from "./api.ts";
 import { Shell } from "./components/Shell.tsx";
 import { startLive } from "./live.ts";
+import { onOpenDirect } from "./openDirect.ts";
 import { Access } from "./pages/Access.tsx";
 import { Dossier } from "./pages/Dossier.tsx";
 import { Dossiers } from "./pages/Dossiers.tsx";
@@ -103,7 +104,11 @@ const Router = MOCK ? MockRouter : BrowserRouter;
 
 const root = document.getElementById("root");
 if (root) {
-  createRoot(root).render(
+  const app = createRoot(root);
+  onOpenDirect(() => {
+    app.unmount();
+  });
+  app.render(
     <StrictMode>
       <QueryClientProvider client={queries}>
         <Router>

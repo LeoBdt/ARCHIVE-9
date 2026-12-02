@@ -1,6 +1,6 @@
 import type { ScreenEvent } from "../shared/events.ts";
 import {
-  backOut, bounce, burst, C, clean, ctx2d, eio, eo, frame1, g, H, lerp, line, mapCanvas, mk, panel, pick, q, rect, ring, rnd, seg, spawn, srand, T, TAU, text, textW, typed, veil, W, withCtx, wrap,
+  backOut, bounce, burst, C, clean, ctx2d, eio, eo, frame1, g, H, lerp, line, mapCanvas, mk, panel, pick, q, rect, ring, rnd, seg, spawn, srand, T, TAU, text, textW, typed, veil, W,
 } from "./gfx.ts";
 import { drawHead, type Face, type HeadName } from "./heads.ts";
 import { channelLabel, setMood, state, toolLabel, versionLabel } from "./state.ts";
@@ -81,35 +81,13 @@ function headIntro(t: number, o: Intro, once: ReturnType<typeof onceFlag>): void
 }
 
 /* ---------- pictures ---------- */
-function drawCabinet(x: number, y: number, open: number): void {
-  const o = Math.round(open * 6);
-  panel(x, y, 24, 30, C.k, C.edge);
-  for (let i = 2; i >= 0; i--) {
-    const dy = y + 2 + i * 9 + (i === 0 ? o : 0);
-    if (i === 0 && o > 0) {
-      rect(x + 2, y + 2, 20, o, "#050507");
-      [C.blue, C.green, C.purple, C.yellow, C.blue].forEach((c, j) => {
-        rect(x + 3 + j * 4, y + 2 + Math.max(0, o - 3), 2, Math.min(3, o), c);
-      });
-      rect(x + 2, dy + 8, 20, 1, "#050507");
-    }
-    rect(x + 2, dy, 20, 8, C.edge);
-    rect(x + 3, dy + 1, 18, 6, C.k);
-    rect(x + 9, dy + 3, 6, 1, C.faint);
-    rect(x + 10, dy + 1, 4, 1, C.text);
-  }
-}
-const CART = mapCanvas(
-  ["................", "...yyyyyyyyyy...", "...yYYYYYYYYy...", "...yYkkkkkkYy...", "...yYkwwwwkYy...", "...yYkwrrwkYy...", "...yYkwwwwkYy...", "...yYkkkkkkYy...", "...yYYYYYYYYy...", "...yYYYYYYYYy...", "...yYgYgYgYYy...", "...yyyyyyyyyy...", "....d.d.d.d.....", "....d.d.d.d.....", "................", "................"],
-  { ".": null, y: C.yellow, Y: "#b8862a", k: C.k, w: C.text, r: C.red, g: C.dim, d: C.faint },
-);
 const STRIPE = mapCanvas(
   Array.from({ length: 8 }, (_, y) => Array.from({ length: 16 }, (_, x) => ((x + y) % 8 < 4 ? "y" : "k")).join("")),
   { y: C.yellow, k: "#111114" },
 );
 const avatars = new Map<string, HTMLCanvasElement>();
 /** A symmetric pixel face drawn from the name, like the site's avatars. */
-function avatar(name: string): HTMLCanvasElement {
+export function avatar(name: string): HTMLCanvasElement {
   const hit = avatars.get(name);
   if (hit) return hit;
   let h = 7;
@@ -135,245 +113,6 @@ function avatar(name: string): HTMLCanvasElement {
 }
 
 /* ---------- the scenes ---------- */
-function fragment(ev: Extract<ScreenEvent, { kind: "fragment" }>): Scene {
-  const once = onceFlag();
-  const who = clean(ev.member, 12), cat = clean(ev.category, 14);
-  const before = counts()?.fragments ?? 0;
-  const card = mk(130, 44);
-  withCtx(ctx2d(card), () => {
-    panel(1, 1, 128, 42, C.panel, C.blue);
-    text("JE RETIENS QUELQUE CHOSE", 6, 6, C.blue);
-    text(`#${clean(ev.ref.replace("#", ""), 7)}`, 6, 15, C.text, 2);
-    text("DOSSIER", 124, 15, C.faint, 1, "r");
-    text(who, 124, 22, C.text, 2, "r");
-    rect(6, 33, 118, 1, C.line);
-    text("TIROIR", 6, 36, C.faint);
-    text(cat, 124, 36, C.blue, 1, "r");
-  });
-  const data = ctx2d(card).getImageData(0, 0, 130, 44).data;
-  const pts: [number, number, string][] = [];
-  for (let y = 0; y < 44; y++) {
-    for (let x = 0; x < 130; x++) {
-      const i = (y * 130 + x) * 4;
-      const [r = 0, gg = 0, b = 0, a = 0] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
-      if (a > 128 && r + gg + b > 150) pts.push([x, y, `rgb(${r},${gg},${b})`]);
-    }
-  }
-  pts.sort(() => Math.random() - 0.5);
-  const parts = pts.slice(0, 320).map(([x, y, c]) => {
-    const a = rnd(0, TAU), r = rnd(110, 170);
-    return { sx: 40 + Math.cos(a) * 10, sy: 52 + Math.sin(a) * 10, ex: 128 + Math.cos(a) * r, ey: 60 + Math.sin(a) * r * 0.7, tx: 108 + x, ty: 30 + y, c, d: rnd(0, 0.5) };
-  });
-  setMood("curious", 20, T);
-  const dur = 6.6;
-  return {
-    dur,
-    draw(t) {
-      const A = q(envelope(t, dur, 0.25, 0.6));
-      veil(0.86 * A);
-      g.globalAlpha = A;
-      headIntro(t, { head: "archiviste", color: C.blue, dim: C.blueDim, shout: "!", face: (tt) => (tt < 1 ? "wide" : undefined) }, once);
-      if (t > 1.9) {
-        const tt = t - 1.9;
-        if (tt < 1.7) {
-          for (const p of parts) {
-            const k = seg(tt, p.d, p.d + 1);
-            if (k <= 0) continue;
-            const k1 = eo(Math.min(1, k * 2)), k2 = eio(seg(k, 0.35, 1));
-            rect(lerp(lerp(p.sx, p.ex, k1), p.tx, k2), lerp(lerp(p.sy, p.ey, k1), p.ty, k2), 1, 1, k < 1 ? C.text : p.c);
-          }
-        }
-        if (tt > 1.2 && t < 5.2) {
-          const fly = eio(seg(t, 4.1, 5.1)), s = lerp(1, 0.08, fly);
-          g.globalAlpha = A * q(seg(tt, 1.2, 1.5));
-          const cx = lerp(173, 196, fly), cy = lerp(52, 108, fly);
-          g.drawImage(card, Math.round(cx - 65 * s), Math.round(cy - 22 * s), Math.max(1, Math.round(130 * s)), Math.max(1, Math.round(44 * s)));
-          g.globalAlpha = A;
-          if (tt > 1.45 && tt < 1.7 && Math.floor(t * 20) % 2) frame1(107, 29, 132, 46, C.text);
-        }
-        if (tt > 1.45) once("flash", () => { burst(173, 52, 30, [C.blue, C.text], [30, 80]); });
-      }
-      if (t > 3.6) {
-        const cy = Math.round(lerp(160, 98, eo(seg(t, 3.6, 4)))), open = eo(seg(t, 4, 4.3)) * (1 - eo(seg(t, 5.1, 5.4)));
-        drawCabinet(184, cy, open);
-        text(`DOSSIER DE ${who}`, 178, cy + 4, C.faint, 1, "r");
-        if (t > 5.2) {
-          once("puff", () => {
-            const n = counts();
-            if (n) n.fragments = before + 1;
-            burst(196, cy + 3, 18, [C.faint, C.edge], [10, 40]);
-          });
-          if (before) text(`${before} → ${before + 1}`, 178, cy + 13, C.blue, 2, "r");
-        }
-      }
-      g.globalAlpha = 1;
-    },
-  };
-}
-
-function skill(ev: Extract<ScreenEvent, { kind: "skill" }>): Scene {
-  const once = onceFlag();
-  const name = `/${clean(ev.name, 14)}`;
-  const size = textW(name, 3) <= 120 ? 3 : 2;
-  setMood("amused", 20, T);
-  const dur = 6.4;
-  return {
-    dur,
-    draw(t) {
-      const A = q(envelope(t, dur, 0.25, 0.6));
-      veil(0.88 * A);
-      g.globalAlpha = A;
-      headIntro(t, { head: "inventeur", color: C.yellow, dim: C.yellowDim, shout: "OH !", tx: 36, ty: 98, small: 2, shake: true }, once);
-      if (t > 1.9) {
-        const tt = t - 1.9, cx = 150, cy = 50;
-        for (let i = 0; i < 14; i++) {
-          const a = (i / 14) * TAU + T * 0.35;
-          for (let r = 30; r < 150; r += 4) rect(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 1, 1, C.yellowDim);
-        }
-        for (const t0 of [0.4, 0.58, 0.82]) {
-          const r = (tt - t0) * 150;
-          if (r > 0 && r < 170) ring(cx, cy, r, r < 50 ? C.yellow : C.yellowDim);
-        }
-        if (tt > 0.4) {
-          once("boom", () => {
-            burst(cx, cy, 110, [C.yellow, C.yellow, C.text, C.red], [30, 140], { ay: 70, drag: 1.2 });
-            const n = counts();
-            if (n) n.skills += 1;
-          });
-        }
-        if (tt > 1 && Math.random() < 0.4) spawn({ x: cx + rnd(-40, 40), y: cy + rnd(-28, 28), life: 0.5, c: C.yellow, glyph: "+" });
-        const y = tt < 0.55 ? lerp(-50, cy - 24, bounce(seg(tt, 0, 0.55))) : cy - 24 + (Math.floor(T * 2.5) % 2 ? 0 : -1);
-        g.drawImage(CART, cx - 24, Math.round(y), 48, 48);
-        if (tt > 0.7) text(typed("NOUVEAU SKILL", (tt - 0.7) * 30), cx, 84, C.yellow, 2, "c");
-        if (tt > 1.1) text(name, cx, 98, C.text, tt < 1.2 ? size + 1 : size, "c");
-        if (tt > 1.6 && ev.author) text(`CRÉÉ PAR ${clean(ev.author, 12)}`, cx, 118, C.faint, 1, "c");
-      }
-      g.globalAlpha = 1;
-    },
-  };
-}
-
-function relation(ev: Extract<ScreenEvent, { kind: "relation" }>): Scene {
-  const once = onceFlag();
-  const who = clean(ev.member, 12);
-  const pos = ev.delta > 0;
-  const now = Math.max(-50, Math.min(50, ev.affinity)), old = Math.max(-50, Math.min(50, ev.affinity - ev.delta));
-  const delta = `${pos ? "+" : ""}${String(ev.delta).replace(".", ",")}`;
-  const col = pos ? C.green : C.red;
-  setMood(pos ? "amused" : "annoyed", 15, T);
-  let nextHeart = 0;
-  const dur = 6.4;
-  return {
-    dur,
-    draw(t) {
-      const A = q(envelope(t, dur, 0.25, 0.6));
-      veil(0.88 * A);
-      g.globalAlpha = A;
-      headIntro(t, { head: pos ? "coeur" : "fache", color: pos ? C.redSoft : C.red, shout: pos ? "♥" : "!", tx: 58, ty: 50, shake: !pos }, once);
-      if (t > 1.9) {
-        const tt = t - 1.9;
-        const ay = Math.round(lerp(150, 26, eo(seg(tt, 0, 0.4))));
-        g.drawImage(avatar(ev.member), 174, ay, 48, 48);
-        frame1(174, ay, 48, 48, C.edge);
-        text(who, 198, 80, C.text, 1, "c");
-        text("A9", 58, 80, C.text, 1, "c");
-        const p = seg(tt, 0.3, 0.8);
-        for (let x = 86; x < 86 + 84 * p; x += 2) rect(x, 50, 1, 1, C.edge);
-        if (tt > 0.8) {
-          for (let j = 0; j < 4; j++) {
-            const ph = (tt * 55 + j * 21) % 84;
-            const x = j % 2 ? 170 - ph : 86 + ph;
-            rect(x, 50, 2, 1, col);
-            rect(x + (j % 2 ? 2 : -2), 50, 2, 1, pos ? C.greenDim : C.redDim);
-          }
-        }
-        if (tt > 1) {
-          const s = tt < 1.08 ? 6 : tt < 1.16 ? 5 : 4;
-          text(delta, 128, 28 - (s - 4) * 2, col, s, "c");
-        }
-        if (tt > 1 && tt < 3.4 && T > nextHeart) {
-          nextHeart = T + 0.13;
-          spawn({ x: 128 + rnd(-24, 24), y: 46, vx: rnd(-6, 6), vy: -rnd(12, 26), life: 1.6, c: pos ? C.redSoft : C.red, glyph: pos ? "♥" : "×", s: Math.random() < 0.3 ? 2 : 1 });
-        }
-        text(`LIEN AVEC ${who}`, 128, 94, C.text, 2, "c");
-        rect(48, 110, 160, 5, C.line);
-        for (let k = -50; k <= 50; k += 10) rect(128 + k * 1.6, 116, 1, 2, C.edge);
-        const v = lerp(old, now, eo(seg(tt, 1.4, 2.4))), vx = Math.round(v * 1.6);
-        rect(vx >= 0 ? 128 : 128 + vx, 110, Math.abs(vx), 5, v >= 0 ? C.green : C.red);
-        rect(128, 107, 1, 11, C.faint);
-        rect(128 + vx - 1, 107, 3, 11, C.text);
-        text("-50", 48, 120, C.faint);
-        text("+50", 208, 120, C.faint, 1, "r");
-        text(`${Math.round(old)} → ${Math.round(now)}`, 128, 121, col, 1, "c");
-      }
-      g.globalAlpha = 1;
-    },
-  };
-}
-
-/** Names and drawers it met lately, to swirl around its head while it thinks. */
-function recentWords(): string[] {
-  const words = new Set<string>();
-  for (const j of state.journal) {
-    const name = j.text.replace(/^(DOSSIER DE|À) /, "").split(/ DANS | [+-]|,/)[0];
-    if (name && name.length <= 12) words.add(name);
-  }
-  for (const w of ["#GÉNÉRAL", "LES SKILLS", "LA NUIT", "MES DOSSIERS", "LES BLAGUES"]) words.add(w);
-  return [...words].slice(0, 7);
-}
-
-function reflection(ev: Extract<ScreenEvent, { kind: "reflection" }>): Scene {
-  const once = onceFlag();
-  const words = recentWords().map((w) => ({ w, a: rnd(0, TAU), r: rnd(80, 112), sp: rnd(0.3, 0.6) * (Math.random() < 0.5 ? -1 : 1), ab: rnd(3.2, 4.6) }));
-  const label = `MOI ${versionLabel(ev.label)}`;
-  const sentence = wrap(clean(ev.mood ?? "J'AI UN PEU CHANGÉ.", 160), 236).slice(0, 3);
-  const dur = 7.8;
-  return {
-    dur,
-    draw(t) {
-      const A = q(envelope(t, dur, 0.4, 0.7));
-      veil(0.93 * A, "12,9,20");
-      g.globalAlpha = A;
-      if (Math.random() < 0.5) spawn({ x: rnd(0, W), y: H, vy: -rnd(8, 20), life: 3, c: C.purpleDim });
-      headIntro(t, { head: "penseur", color: C.purple, dim: C.purpleDim, shout: "...", end: 1.3, small: 4, tx: 128, ty: 60 }, once);
-      if (t > 1.8) {
-        const tt = t - 1.8;
-        for (let k = 0; k < 6; k++) {
-          const r = (tt - k * 0.55) * 55;
-          if (r > 0 && r < 140 && tt < 3.4) ring(128, 60, r, r < 50 ? C.purple : C.purpleDim, 0.8);
-        }
-        if (Math.floor(T * 3) % 2) ring(128, 60, 38, C.purpleDim, 0.9);
-        for (const w of words) {
-          if (t > w.ab) {
-            once(`ab${w.w}`, () => { burst(128, 60, 8, [C.purple, C.text], [10, 40]); });
-            continue;
-          }
-          const r = lerp(w.r, 20, eio(seg(t, 1.8, w.ab))), a = w.a + t * w.sp;
-          text(w.w, 128 + Math.cos(a) * r * 1.2, 58 + Math.sin(a) * r * 0.6, r < 40 ? C.text : C.purple, 1, "c");
-        }
-        if (t > 4.9) {
-          once("stamp", () => {
-            const snap = state.snap;
-            if (snap) snap.self = { label: ev.label, icon: ev.icon, mood: ev.mood };
-            state.moodUntil = 0;
-          });
-          veil(1 - seg(t, 4.9, 5.3), "233,233,238");
-          const big = t < 5;
-          const w = textW(label, 3) + 12;
-          panel(128 - w / 2, 98, w, 19, C.bg, C.purple);
-          text(label, 128, big ? 96 : 100, C.purple, big ? 5 : 3, "c");
-          let used = 0;
-          sentence.forEach((l, i) => {
-            text(typed(l, (t - 5.4) * 24 - used), 128, 124 + i * 7, C.soft, 1, "c");
-            used += l.length;
-          });
-        }
-      }
-      g.globalAlpha = 1;
-    },
-  };
-}
-
 function tidy(ev: Extract<ScreenEvent, { kind: "tidy" }>): Scene {
   const once = onceFlag();
   const gone = Math.min(24, ev.merged + ev.deleted);
@@ -542,12 +281,9 @@ function fallback(): Scene {
   };
 }
 
+/** The scenes kept from before the mockup's: the tidy, the release (until its own), the fallback. */
 export function sceneFor(ev: ScreenEvent): Scene | null {
   switch (ev.kind) {
-    case "fragment": return fragment(ev);
-    case "skill": return skill(ev);
-    case "relation": return relation(ev);
-    case "reflection": return reflection(ev);
     case "tidy": return tidy(ev);
     case "release": return release(ev);
     case "fallback": return fallback();
@@ -569,6 +305,8 @@ export function toastFor(ev: ScreenEvent, t0: number): Toast {
     case "tidy": return { ...base, title: "MÉNAGE", text: `${ev.merged + ev.deleted} EN MOINS`, color: C.green, head: "menage" };
     case "release": return { ...base, title: "NOUVELLE VERSION", text: clean(ev.label, 14), color: C.red, head: "chargement" };
     case "fallback": return { ...base, title: "NOYAU DE SECOURS", text: "GROQ PREND LE RELAIS", color: C.yellow, head: "glitch" };
+    case "member": return { ...base, title: "BIENVENUE", text: clean(ev.member, 14), color: C.red, head: "base" };
+    case "budget": return { ...base, title: ev.level === 100 ? "BUDGET ATTEINT" : "BUDGET À 80 %", text: ev.level === 100 ? "MODÈLES GRATUITS" : "JE FAIS ATTENTION", color: ev.level === 100 ? C.red : C.yellow, head: "base" };
   }
 }
 

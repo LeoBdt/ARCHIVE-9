@@ -82,7 +82,9 @@ export const versionLabel = (n: number) => `V${String(n).replace(".", ",")}`;
 /** How an event reads in the journal and the ticker. */
 export function describe(ev: ScreenEvent): { type: string; color: string; text: string; ticker: string } {
   switch (ev.kind) {
-    case "fragment": return { type: "INFO", color: C.blue, text: `DOSSIER DE ${clean(ev.member, 24)}`, ticker: `NOUVELLE INFO · DOSSIER DE ${clean(ev.member, 24)}` };
+    case "fragment": return ev.count > 1
+      ? { type: "INFOS", color: C.blue, text: `${String(ev.count)} D'UN COUP, DONT ${clean(ev.member, 16)}`, ticker: `${String(ev.count)} NOUVELLES INFOS · DOSSIER DE ${clean(ev.member, 24)}` }
+      : { type: "INFO", color: C.blue, text: `DOSSIER DE ${clean(ev.member, 24)}`, ticker: `NOUVELLE INFO · DOSSIER DE ${clean(ev.member, 24)}` };
     case "skill": return { type: "SKILL", color: C.yellow, text: `/${clean(ev.name, 24)}${ev.author ? `, PAR ${clean(ev.author, 24)}` : ""}`, ticker: `NOUVEAU SKILL · /${clean(ev.name, 24)}` };
     case "relation": {
       const d = `${ev.delta > 0 ? "+" : ""}${String(ev.delta).replace(".", ",")}`;
@@ -103,6 +105,10 @@ export function describe(ev: ScreenEvent): { type: string; color: string; text: 
     case "gap": return ev.wish
       ? { type: "ENVIE", color: C.redSoft, text: "NOTÉE DANS MON CARNET", ticker: "UNE ENVIE DANS MON CARNET" }
       : { type: "MANQUE", color: C.redSoft, text: "NOTÉ DANS MON CARNET", ticker: "IL ME MANQUE UN OUTIL" };
+    case "member": return { type: "BIENVENUE", color: C.red, text: clean(ev.member, 24), ticker: `BIENVENUE À ${clean(ev.member, 24)}` };
+    case "budget": return ev.level === 100
+      ? { type: "BUDGET", color: C.red, text: "ATTEINT, MODÈLES GRATUITS", ticker: "BUDGET ATTEINT · JE PASSE AUX MODÈLES GRATUITS" }
+      : { type: "BUDGET", color: C.yellow, text: "À 80 %", ticker: "BUDGET DU JOUR À 80 %" };
   }
 }
 

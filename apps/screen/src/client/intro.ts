@@ -198,6 +198,8 @@ function arrive(w: number, s: IntroState & { cleared?: boolean }): void {
   }
   g.save();
   tileClip(seg(w, 0, 0.55) * 1.001, -1);
+  // The screens don't fill all their background: the logo would show through.
+  rect(0, 0, W, H, C.bg);
   drawScreen();
   g.restore();
   if (w > 0.9 && w < 2.9) {

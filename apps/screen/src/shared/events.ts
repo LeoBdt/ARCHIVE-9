@@ -1,19 +1,30 @@
+/** One fragment, as the screen may show it: who, which drawer, its reference. */
+export interface FactCard {
+  member: string;
+  category: string;
+  ref: string;
+}
+
 /** What the screen is told about, already stripped of anything private. */
 export type ScreenEvent =
-  | { kind: "fragment"; at: string; member: string; category: string; ref: string }
+  /** One analysis: its newest fragment, how many it kept, a few of them, and who got their first one. */
+  | { kind: "fragment"; at: string; member: string; category: string; ref: string; count: number; items: FactCard[]; firsts: FactCard[] }
   | { kind: "skill"; at: string; name: string; author: string | null }
   | { kind: "relation"; at: string; member: string; delta: number; affinity: number }
-  | { kind: "reflection"; at: string; label: number; icon: string | null; mood: string | null }
+  | { kind: "reflection"; at: string; label: number; icon: string | null; mood: string | null; midday: boolean }
   | { kind: "tidy"; at: string; merged: number; deleted: number; moved: number; other: number }
   | { kind: "release"; at: string; target: "core" | "site"; label: string; previous: string | null }
   | { kind: "fallback"; at: string }
   | { kind: "reply"; at: string; member: string; channel: string | null }
   | { kind: "action"; at: string; tool: string }
-  | { kind: "gap"; at: string; wish: boolean };
+  | { kind: "gap"; at: string; wish: boolean }
+  | { kind: "member"; at: string; member: string }
+  /** The replies' spending over 24 h crossed 80 % or all of its limit. */
+  | { kind: "budget"; at: string; level: 80 | 100; spent: number; limit: number };
 
 export type EventKind = ScreenEvent["kind"];
 
-export const EVENT_KINDS: readonly EventKind[] = ["fragment", "skill", "relation", "reflection", "tidy", "release", "fallback", "reply", "action", "gap"];
+export const EVENT_KINDS: readonly EventKind[] = ["fragment", "skill", "relation", "reflection", "tidy", "release", "fallback", "reply", "action", "gap", "member", "budget"];
 
 /** Pushed on the stream: an event to play, or a hint that the numbers moved. */
 export type StreamMessage = { type: "event"; event: ScreenEvent } | { type: "refresh" };

@@ -21,6 +21,7 @@ const VISORS = {
   hearts: ["EVEVVEVE", "EEEVVEEE", "VEVVVVEV"],
   closed: ["VVVVVVVV", "VEEVVEEV", "VVVVVVVV"],
   focus: ["VVVVVVVV", "EEEVVEEE", "VVVVVVVV"],
+  sweat: ["VEEVVEEV", "VVVVVVVV", "VVEEEEVV"],
   talk1: ["VEEVVEEV", "VVVVVVVV", "VVVEEVVV"],
   talk2: ["VEEVVEEV", "VVVVVVVV", "VVEEEEVV"],
   puzzled: ["VVVVVEEV", "VEEVVVVV", "VVVVEEVV"],
@@ -109,6 +110,28 @@ export function headCanvas(face: Face, eye: string, acc: keyof typeof ACCS | nul
   }
   cache.set(key, c);
   return c;
+}
+
+const plainCache = new Map<string, HTMLCanvasElement>();
+/**
+ * The bare head of the event scenes: 16×16 at (x, y), any eye colour, no hat, no blink.
+ * With `mono`, a one-colour silhouette with only the eyes lit.
+ */
+export function plainHead(x: number, y: number, s: number, face: Face = "neutral", eye: string = C.red, mono?: string): void {
+  const key = `${face}${eye}${mono ?? ""}`;
+  let c = plainCache.get(key);
+  if (!c) {
+    const grid = MAP.map((r) => r.split(""));
+    const visor = VISORS[face];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 8; j++) {
+      const row = grid[5 + i];
+      if (row) row[4 + j] = visor[i]?.[j] ?? "V";
+    }
+    const pal: Record<string, string | null> = mono ? { ".": null, r: mono, w: mono, k: mono, V: "#000", E: eye, g: mono, d: null, z: mono } : { ...PAL, E: eye };
+    c = mapCanvas(grid.map((r) => r.join("")), pal);
+    plainCache.set(key, c);
+  }
+  g.drawImage(c, Math.round(x), Math.round(y), 16 * s, 16 * s);
 }
 
 /** Draws a head at scale `s`, its 16×16 body starting at (x, y). Blinks every 4.2 s. */
