@@ -40,6 +40,7 @@ function tooLarge(error: { statusCode?: number | undefined; message: string; res
 export const DEFAULT_COOLDOWNS = {
   rateLimitedMs: 60_000,
   paymentRequiredMs: 60 * 60_000,
+  unavailableMs: 60 * 60_000,
   serverErrorMs: 30_000,
   networkErrorMs: 15_000,
 };
@@ -115,6 +116,11 @@ export class CooldownTracker {
           DEFAULT_COOLDOWNS.rateLimitedMs;
         this.coolDown(id, ms, "rate_limited");
         return "rate_limited";
+      }
+      // A model the provider no longer serves (a `:free` variant withdrawn…): no use asking again soon.
+      if (status === 404 || /unavailable|no endpoints/i.test(`${error.message} ${error.responseBody ?? ""}`)) {
+        this.coolDown(id, DEFAULT_COOLDOWNS.unavailableMs, "unavailable");
+        return "unavailable";
       }
       if (status === 402) {
         this.coolDown(id, DEFAULT_COOLDOWNS.paymentRequiredMs, "no_credits");

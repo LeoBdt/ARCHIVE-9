@@ -94,6 +94,17 @@ describe("CooldownTracker", () => {
     expect(tracker.blockedReason("m")).toBeNull();
   });
 
+  it("rests a model the provider no longer serves for an hour", () => {
+    const { tracker, advance } = setup();
+    const gone = new APICallError({ message: "This model is unavailable for free. The paid version is available now", url: "https://example.test", requestBodyValues: {}, statusCode: 400 });
+    expect(tracker.recordError("m", gone)).toBe("unavailable");
+    expect(tracker.recordError("n", httpError(404))).toBe("unavailable");
+    advance(59 * 60_000);
+    expect(tracker.blockedReason("m")).toBe("unavailable");
+    advance(2 * 60_000);
+    expect(tracker.blockedReason("m")).toBeNull();
+  });
+
   it("reads a model's minute ceiling from its headers", () => {
     const { tracker } = setup();
     tracker.recordHeaders("m", { "x-ratelimit-limit-tokens": "8000" });

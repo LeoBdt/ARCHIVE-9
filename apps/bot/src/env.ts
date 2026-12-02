@@ -28,7 +28,7 @@ const budget = (fallback: number) => z.preprocess((v) => (v === "" ? undefined :
 
 export const DEFAULT_ROUTES = {
   triage: "openrouter:openai/gpt-oss-120b,groq:openai/gpt-oss-20b",
-  reply: "openrouter:deepseek/deepseek-v4.1-flash,openrouter:openai/gpt-oss-120b:free,groq:openai/gpt-oss-120b",
+  reply: "openrouter:deepseek/deepseek-v4.1-flash,openrouter:openai/gpt-oss-120b,openrouter:openrouter/free",
   analysis: "openrouter:deepseek/deepseek-v4.1-flash",
   reflection: "openrouter:deepseek/deepseek-v4.1-flash",
   vision: "openrouter:deepseek/deepseek-v4.1-flash,groq:meta-llama/llama-4-scout-17b-16e-instruct",
