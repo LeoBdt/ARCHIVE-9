@@ -1,0 +1,200 @@
+# The bot
+
+`apps/bot` is the Discord process. It also runs the learning jobs described in [Memory](memory.md) and works on the requests the site queues.
+
+## Start-up
+
+1. Environment variables are read and validated with zod. The process exits if one is missing or invalid.
+2. Pending Drizzle migrations are applied.
+3. When Postgres has pgvector, the search index is set up (see [Search index](memory.md#search-index)).
+4. The site's and le direct's database users are created or updated, when `WEB_DB_PASSWORD` and `SCREEN_DB_PASSWORD` are set (see [Database users](data-and-privacy.md#database-users)).
+5. Settings are loaded. On first start, `LISTENED_CHANNEL_IDS` seeds the listened channels.
+6. A health server listens on `HEALTH_PORT` (3001): `GET /health` returns 200 when Discord is connected and the database responds, 503 otherwise. Docker uses it as the healthcheck.
+7. The bot logs in to Discord. Once connected, it starts the learning jobs and the site request worker, writes the changelog of a new version, updates its bio and avatar when they differ, registers the guild commands, publishes the channel list for the site and syncs who is on the server.
+
+Settings changed on the site are read again every 30 s.
+
+## Message flow
+
+```mermaid
+flowchart TD
+  M[messageCreate] --> S[(messages)]
+  M --> F{ingress decision}
+  F -->|self, paused, opted out, unlistened, foreign bot, emoji only| X[ignored]
+  F -->|known AI bot| L{loop guard}
+  L -->|blocked| X
+  L -->|allowed, addressed| R
+  L -->|allowed| O
+  F -->|mention, name, reply, DM| R
+  F -->|other| O{spontaneity > 0, active conversation<br/>or weak name?}
+  O -->|no| X
+  O -->|yes| DB[debounce per channel]
+  DB --> T[triage]
+  T -->|addressed| R[reply]
+  T -->|not addressed| B{interest ≥ threshold<br/>and hourly budget left?}
+  B -->|no| X
+  B -->|yes| R
+  R --> OUT[send tools]
+```
+
+### What is stored
+
+Messages from listened channels (and their threads) and DMs are stored. Edits and reaction counts are kept up to date, and a message deleted on Discord is deleted here too. DMs are learned from like any channel. Opted-out members are never stored, and neither are command answers. A member can keep their DMs out of the archive with `/mp-prives` (see [Private DMs](data-and-privacy.md#private-dms)).
+
+### Where it speaks
+
+- In the **AGENTS category** (`AGENTS_CATEGORY_ID`, its channels and their threads), bots may speak freely.
+- Everywhere else, ARCHIVE-9 still archives everything but only answers a human who mentions it with @ (a reply that pings it counts, a reply without the ping doesn't), without triage. Names, follow-ups, other bots and unprompted interventions are ignored there.
+- DMs are always answered.
+- Without `AGENTS_CATEGORY_ID`, no channel is free.
+- In AGENTS, every bot counts as an AI agent, listed in `KNOWN_AI_BOT_IDS` or not, and stays one afterwards. Elsewhere, bots outside that list are ignored.
+
+### Addressed or not
+
+- In AGENTS, a message is **addressed** to ARCHIVE-9 without AI when it mentions it, contains a strong name (`BOT_ALIASES`, ignored after an apostrophe), replies to one of its messages, is a DM, or comes from the person it just answered within 2 minutes with nobody else speaking in between.
+- A weak name (`BOT_SOFT_ALIASES`, e.g. « archive », also a common verb) sends the message to triage instead.
+- Messages that are empty or only emojis are ignored.
+- In observer mode (spontaneity 0), messages still go to triage for 3 minutes after ARCHIVE-9 spoke in the channel.
+- Messages bound for triage are debounced per channel: triage runs once the channel has been quiet for 8 s, on the last message of the burst. Within a burst, the last human message stays the target even if a bot answers right after.
+
+### Triage
+
+Triage gets the last 10 messages and a note computed by the code (whether ARCHIVE-9 is in the conversation, who it answered, who wrote since, who the message replies to, weak name match). It returns `{ addressed, interest, reason }`, validated with zod. `addressed` means the message is for ARCHIVE-9; `interest` (0–10) is the value of an unprompted intervention, checked against the [spontaneity](#spontaneity) level.
+
+### Reply
+
+The reply gets, all built by the code:
+
+- the last 20 messages, with their images;
+- the participants' profile summaries, relationships and preferences;
+- up to 6 of their facts closest in meaning to the message, from the [search index](memory.md#search-index);
+- the profiles of people the message tags or names (by name, former name, first name of 3+ letters or initials such as "jp"), up to 5;
+- a short memory: what the target author said in the last 6 hours outside those 20 messages (other channels, DMs) with ARCHIVE-9's replies, up to 10 messages;
+- the current self state, the feedback no reflection has weighed yet, and the [skills](#skills) that apply;
+- on the home server and in DMs, the server's description and profile;
+- the running version and the site's address.
+
+Transcripts show who each reply is for (`↪ à Sam`) and tags as `@Name`; ARCHIVE-9's own tag reads `@ARCHIVE-9 (toi)`. When a message tags someone else first and only names ARCHIVE-9, the reply prompt says the request is for that person.
+
+The model speaks only by calling `sendReply` or `sendMessage`; no call means silence. Tools are bound to the current channel and target message. While a reply to someone who addressed it is being generated, the typing indicator is shown; unprompted interventions don't show it, since they may end in silence.
+
+### Bots
+
+Bots are only answered in AGENTS and in DMs. The bot loop guard allows at most 10 consecutive replies to bots in a channel without a human, and one reply to a bot per 10 s.
+
+## Images
+
+Attachments and link previews (Tenor, Giphy…) are stored in `message_images`, at most 4 per message. ARCHIVE-9 looks at each one once, as it needs it: before a reply, the images of the last 30 minutes in the channel; before an analysis, those of the batch. A GIF is read as three moments (start, middle, end). What it understood is kept and shown in transcripts as `[image : …]`, for replies, analysis and search.
+
+Spending is capped by `VISION_DAILY_BUDGET_USD` (0.1 by default) over 24 hours. An image that couldn't be read is not retried. The images of a private DM are looked at on the spot and never stored.
+
+## Tools
+
+Every reply gets the same tool set, so the definitions stay identical and cacheable. A reply runs up to 6 steps and stops at the first `sendReply`, `sendMessage` or `staySilent`.
+
+| Tool | Tier | Notes |
+|---|---|---|
+| `sendReply`, `sendMessage`, `addReaction`, `staySilent` | speaking | bound to the current channel and target message |
+| `readChannel` | free | last messages (up to 30) of a listened channel the requester can read; a private channel is only read back in DM |
+| `findMember` | free | ID, name and summary from the member directory |
+| `searchArchives`, `readFragment`, `readDossier`, `myStats`, `howIWork` | memory | read access to the whole memory: the search engine (words and meaning), one fragment with its versions and tidy history, a whole dossier by drawer, its real numbers (counts, database size, AI costs, version and changelog, settings), and the sections of these docs (copied into the image) |
+| `noteForCreator` | notebook | writes in its notebook for the owner (what it lacks, what it would change in itself), 3 a day |
+| `myFacts`, `forgetMyFacts`, `correctMyFact` | own profile | the requester's own facts only, named by identifier or rank; removal needs a reason; a correction supersedes the fact with the member's version (nature `fact`), and both go to `fact_corrections` |
+| `noteFeedback` | feedback | about ARCHIVE-9's own behaviour, 5 a day per member; see [below](#feedback-skills-and-preferences) |
+| `myPreferences`, `setMyPreference`, `forgetMyPreference` | own preferences | how the requester wants to be treated, 10 per member |
+| `createSkill`, `deleteSkill`, `listSkills` | skills | see [Skills](#skills) |
+| `createChannel`, `renameChannel`, `renameMember`, `setRole`, `pinMessage`, `createThread`, `createPoll` | controlled | see [Controlled actions](#controlled-actions); a poll has 2 to 10 answers, 1 hour to 7 days |
+
+### Controlled actions
+
+Controlled actions are checked by the code before anything reaches Discord:
+
+- only when ARCHIVE-9 was addressed by a human, on the home server (never in an unprompted intervention, never for a bot);
+- at most 5 per action type over a sliding hour;
+- the requester needs the matching Discord permission (Manage Channels, Manage Nicknames or Change Nickname for themselves, Manage Roles, Pin Messages, Create Public Threads, Create Polls), inside AGENTS too;
+- Discord's hierarchy: the requester's top role must be above the target member's, and above the role given or removed; never on the owner, bots or opted-out members;
+- roles: never `@everyone`, integration roles, or roles with a moderation or management permission.
+
+Nothing runs right away, AGENTS included. The plan is posted first, with the exact Discord API requests it will send (`PATCH /channels/… {"name":…}`), under **Confirmer** / **Annuler** buttons that only the requester can use, for 10 minutes. All checks run again on confirmation. Sending messages and reactions is how it speaks and needs no confirmation.
+
+Every attempt is stored in `actions_log` (pending, done, refused, failed, cancelled, undone) with the value needed to undo it. Bans, kicks, timeouts, deletions and permission changes have no tool.
+
+## Feedback, skills and preferences
+
+ARCHIVE-9 files each request where it belongs:
+
+- **Feedback**: about how it behaves in general, or a logic it should follow ("tu es trop agressif avec les gens"). Stored in `feedback` and shown in every reply until the evening reflection weighs it (several people count more than one, trust in the author counts, anything against its identity or limits is ignored). The reflection turns it into **resolutions** in the self state, 8 at most, 2 added or removed per day, and records a verdict for each piece (adopted, partial, ignored) with its reason; the site shows that history. Admins can also comment on its mind from the site: it answers right away and the comment joins the feedback.
+- **Skills**: a behaviour for the whole server, fun or about a topic (below).
+- **Preferences**: how one member wants to be treated ("vouvoie-moi"), set and removed by that member only, shown in replies when they take part, listed in `/mondossier`.
+
+### Skills
+
+Members teach ARCHIVE-9 skills by asking it in conversation or on the site; the model picks the name, the kind, the triggers and the scope.
+
+- **Permanent**: given to every reply, 10 at most.
+- **Triggered**: given when the target message contains one of its triggers (whole words, case and accents ignored), 10 per reply at most, most used first.
+- Either kind can be **temporary**: the model gives a local end time (`21:00`, or a date and time), at most a week ahead, and the skill stops applying then. An expired skill frees its name.
+- A skill can be scoped to one channel (and its threads) or to the member who asked for it.
+- 10 active skills per member, 200 in total, names unique. Edited by its author or an admin from the site; every edit goes through the same checks and the old version is kept in `skill_revisions`.
+- Checked first by the code (length, triggers, no `@everyone`, no rule changes, no global silence, no identity change, no spam), then by the triage model. When no model can check it, the skill is refused.
+- A skill is counted as used each time it was given to a reply that spoke. Deleted by its author or an admin, and when its author opts out.
+
+## AI providers
+
+Each task has an ordered chain of `provider:model`, overridable with `AI_ROUTE_*`:
+
+| Task | Default chain |
+|---|---|
+| `triage` | `groq:openai/gpt-oss-20b` → `openrouter:openrouter/free` |
+| `reply` | `openrouter:deepseek/deepseek-v4.1-flash` → `groq:openai/gpt-oss-120b` |
+| `analysis` | `openrouter:deepseek/deepseek-v4.1-flash` |
+| `reflection` | `openrouter:deepseek/deepseek-v4.1-flash` |
+| `vision` | `openrouter:deepseek/deepseek-v4.1-flash` → `groq:meta-llama/llama-4-scout-17b-16e-instruct` |
+
+Embeddings for the search index go straight to OpenRouter's embeddings endpoint (`EMBEDDING_MODEL`, `baai/bge-m3` by default, 1024 dimensions) and are recorded as the `embedding` task.
+
+- OpenRouter requests use `data_collection: "deny"`, fp8 or better quantisation, and the upstream order from `OPENROUTER_PROVIDER_ORDER`.
+- A model is skipped while it cools down after a 429 (`retry-after` or Groq reset headers), a 402, a 5xx or a network error, or when its remaining minute token budget is below the request estimate.
+- When a fallback model answers, `-# noyau-<model>` is appended to the message (`/config mention-secours`).
+- `REPLY_DAILY_BUDGET_USD` (1 by default) caps reply costs over 24 h. Past it, only humans who addressed ARCHIVE-9 get an answer, from free models only (Groq, OpenRouter `:free`).
+- When every model fails and the bot was addressed, it answers with a pre-written line, without AI.
+- Every call is stored in `ai_usage` with tokens, cost, upstream provider and the Discord messages it produced.
+
+## Spontaneity
+
+Unprompted interventions (only in AGENTS) depend on the spontaneity level, set with `/config spontaneite` or in « Réglages » on the site:
+
+| Level | Interest threshold | Max per channel per hour |
+|---|---|---|
+| 0 · observateur | — | 0 |
+| 1 · discret (default) | 8 | 2 |
+| 2 · normal | 6 | 5 |
+| 3 · bavard | 4 | 12 |
+
+The hourly budget is enforced by the code.
+
+## Commands
+
+| Command | Who | Effect |
+|---|---|---|
+| `/archive-9` | everyone | introduction |
+| `/mondossier` | everyone | own profile, ephemeral: tagline, summary, relationship, latest facts with their nature; offers to opt back in when opted out |
+| `/serveur` | everyone | what ARCHIVE-9 knows about the server: its fixed description and learned summary |
+| `/mp-prives` | everyone | keeps their DMs out of the archive, optionally erasing the earlier ones and the facts learned only from them; run again to let DMs be archived again |
+| `/oublie-moi` | everyone | erases the member's data and opts them out; run again to come back, starting from zero (see [Opting out](data-and-privacy.md#opting-out)) |
+| `/skills [supprimer]` | everyone | list the skills (author, triggers, use count); delete one (own, or any for an admin) |
+| Diagnostic (message menu) | everyone | version, model, provider, triage reason, tokens, cost and latency behind one of ARCHIVE-9's messages |
+| `/pause`, `/reprendre` | Manage Server | stop or resume all replies |
+| `/config etat \| ecoute \| spontaneite \| mention-secours` | Manage Server | show the version, settings and current status; toggle the current channel, spontaneity level, fallback tag |
+| `/actions` | Manage Server | last 10 controlled actions, with an undo button for each |
+
+Guild commands are registered at start-up and again whenever the bot joins the server.
+
+## Version and status
+
+- The image is built with the commit (`GIT_SHA`), turned into an invented version name such as *Novahe*: three syllable lists picked by the commit's first bytes, so a commit always gets the same name. Shown as `Novahe (a1b2c3d)`, or `dev` locally. Each AI call stores the version that made it, so Diagnostic shows the version that wrote a message. The reply prompt says which version is running and since when.
+- The bio (the application's description) is a fixed text with the version and the site's address (`SITE_URL`), updated at start-up when it differs.
+- The Discord avatar and profile banner follow the face its last reflection picked (see [Reflection](memory.md#reflection)).
+- **Changelog**: when a new version starts, the bot reads the commits since the previous one from GitHub's public API (`GITHUB_REPO`, this repository by default), sorts them by the files they touch (the bot, the site, both), and has the triage model write them as a list with a short comment (raw commit titles when it fails). The site's number (x.y.z) goes up with each version that touches it: a minor for a `feat` commit, a patch otherwise. Stored in `releases`; the site reads them from there, never from GitHub.
+- Outgoing messages pass through a last cleanup: HTML written by habit becomes Discord markdown and a bare domain gets its `https://`.
+- The profile status is a line written by the triage model from the current self state, with an angle drawn by the code (mood, absurd thought, fake procedure…) and the last 5 lines to avoid repeats. It changes every 4 to 6 hours, and shows a fixed line while paused.

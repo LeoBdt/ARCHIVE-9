@@ -1,0 +1,141 @@
+# Self-hosting
+
+## Requirements
+
+- A Linux host with Docker and Docker Compose. The images are built for `linux/amd64`.
+- A clone of this repository on the host: `docker-compose.yml` builds the `postgres` image from `docker/postgres.Dockerfile`.
+- A Discord application with a bot user.
+- OpenRouter and Groq API keys.
+- A Cloudflare account and a domain for the tunnel.
+- The images the CI publishes on GHCR: `ghcr.io/<owner>/archive-9-bot`, `archive-9-web` and `archive-9-screen`.
+
+## Discord application
+
+1. Create an application in the Discord developer portal.
+2. In **Bot**, copy the token (`DISCORD_TOKEN`) and turn on the **Server Members** and **Message Content** privileged intents: the bot asks for both.
+3. In **OAuth2**, copy the client ID and secret (`DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`) and add the redirect `<SITE_URL>/api/auth/callback/discord`.
+4. Invite the bot with the `bot` and `applications.commands` scopes. It needs to see the listened channels, read their history, send messages (in threads too) and add reactions. The [controlled actions](bot.md#controlled-actions) also need the matching permission on its role; leave out the ones you don't want it to use.
+
+## Configuration
+
+Copy `.env.example` to `.env` next to `docker-compose.yml` and fill it in.
+
+Optional variables that the compose file passes without a value are only sent to the containers when they are set in `.env`. Leave them out or commented rather than empty: an empty value replaces the default, and an empty route stops the bot.
+
+### Image variables
+
+| Variable | Required | Default | What it is |
+|---|---|---|---|
+| `BOT_IMAGE` | yes | | the bot's image, e.g. `ghcr.io/<owner>/archive-9-bot:latest` |
+| `WEB_IMAGE` | no | the site's image published by this repository | the site's image |
+| `SCREEN_IMAGE` | no | le direct's image published by this repository | le direct's image |
+
+### Discord variables
+
+| Variable | Required | Default | What it is |
+|---|---|---|---|
+| `DISCORD_TOKEN` | yes | | the bot's token |
+| `DISCORD_GUILD_ID` | yes | | the home server's ID, for the bot and the site |
+| `KNOWN_AI_BOT_IDS` | no | none | other AI bots on the server, comma separated |
+| `LISTENED_CHANNEL_IDS` | no | none | channels archived on first start; change them later with `/config ecoute` or in « Réglages » |
+| `AGENTS_CATEGORY_ID` | no | unset: no channel is free | the category where bots may speak freely (see [Where it speaks](bot.md#where-it-speaks)) |
+| `BOT_ALIASES` | no | `ARCHIVE-9,ARCHIVE9,archive 9,A9` | names that count as a mention in that category |
+| `BOT_SOFT_ALIASES` | no | `archive` | names that may also be a common word: the message goes to triage instead |
+| `BOT_TIMEZONE` | no | `Europe/Paris` | local time for reflections, le direct and dates, in the bot, the site and le direct |
+
+### AI variables
+
+| Variable | Required | Default | What it is |
+|---|---|---|---|
+| `OPENROUTER_API_KEY` | yes | | OpenRouter key |
+| `GROQ_API_KEY` | yes | | Groq key |
+| `OPENROUTER_PROVIDER_ORDER` | no | `baidu,deepinfra,alibaba` | upstream providers OpenRouter tries first |
+| `AI_ROUTE_TRIAGE`, `AI_ROUTE_REPLY`, `AI_ROUTE_ANALYSIS`, `AI_ROUTE_REFLECTION`, `AI_ROUTE_VISION` | no | see [AI providers](bot.md#ai-providers) | fallback chains, `provider:model` separated by commas |
+| `EMBEDDING_MODEL` | no | `baai/bge-m3` | OpenRouter embeddings model for the search index (needs the pgvector image) |
+| `REPLY_DAILY_BUDGET_USD` | no | `1` | max spent on replies over 24 h, in USD; past it, only humans who address it get an answer, from free models. Also read by the site and le direct |
+| `ANALYSIS_DAILY_BUDGET_USD` | no | `0.1` | max spent on analysis over 24 h, in USD |
+| `VISION_DAILY_BUDGET_USD` | no | `0.1` | max spent on looking at images over 24 h, in USD |
+| `MESSAGE_RETENTION_DAYS` | no | `30` | raw messages are deleted after this many days (see [Purge](memory.md#purge)) |
+
+### Site variables
+
+| Variable | Required | Default | What it is |
+|---|---|---|---|
+| `SITE_URL` | yes | | the site's address, e.g. `https://archive.example.org`; the bot also puts it in its bio |
+| `SITE_OWNER_ID` | yes | | Discord ID of the site's owner: always admin, names the other admins |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | yes | | from the application's OAuth2 tab |
+| `BETTER_AUTH_SECRET` | yes | | 32 characters or more (`openssl rand -base64 32`) |
+| `WEB_DB_PASSWORD` | yes | | password of the site's database user, created by the bot: 16 or more letters and digits (`openssl rand -hex 24`) |
+| `CLOUDFLARE_TUNNEL_TOKEN` | yes | | the tunnel's token |
+
+### Le direct variables
+
+| Variable | Required | Default | What it is |
+|---|---|---|---|
+| `SCREEN_DB_PASSWORD` | yes | | password of le direct's read-only database user, created by the bot: 16 or more letters and digits (`openssl rand -hex 24`) |
+
+### Database, backup and log variables
+
+| Variable | Required | Default | What it is |
+|---|---|---|---|
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | yes | | the database and its owner; the password takes letters and digits only, since it goes into a URL |
+| `BACKUP_KEEP_DAYS` | no | `7` | how many days of dumps the `backup` service keeps |
+| `LOG_LEVEL` | no | `info` | `fatal`, `error`, `warn`, `info`, `debug` or `trace` |
+
+The last block of `.env.example` (`DATABASE_URL`, `SCREEN_DATABASE_URL`, `SCREEN_URL`) is for local development only: in compose, the URLs are built from the variables above and the site finds le direct's server at `http://screen:8090`. The apps also read `HEALTH_PORT`, `PORT`, `GITHUB_REPO` and `SCREEN_SERVICES`, which the compose file doesn't pass; their defaults fit it.
+
+## Starting
+
+```sh
+docker compose up -d
+```
+
+- `postgres` is built on the host the first time, then reused.
+- On first start, the bot applies the migrations, creates the site's and le direct's database users, then logs in to Discord. `web` and `screen` start once the bot is healthy.
+- To fill the memory from the history the channels already have, run the [history backfill](memory.md#history-backfill).
+
+## Cloudflare tunnel
+
+1. In Cloudflare, create a tunnel and copy its token into `CLOUDFLARE_TUNNEL_TOKEN`.
+2. Give the tunnel a public hostname for the site (e.g. `archive.example.org`) that points to `http://web:3000`.
+3. Set `SITE_URL` to that address.
+
+The `tunnel` service runs `cloudflared` and only reaches `web`. No service publishes a port, so nothing on the host is reachable from the internet.
+
+## Updates
+
+The CI publishes each image on every push to `main`, tagged `latest` and `sha-<short commit>`. To update:
+
+```sh
+git pull
+docker compose pull bot web screen
+docker compose up -d --remove-orphans
+```
+
+Compose recreates only what changed. `postgres` and `backup` are updated by hand. The reference install runs this from a job on the host that checks `main` every minute: updates are pulled, never pushed to the host.
+
+## Backups
+
+The `backup` service runs `pg_dump -Fc` at start-up and then every 24 h into the `backups` volume, as `archive9-YYYY-MM-DD.dump`, and deletes dumps older than `BACKUP_KEEP_DAYS`. Copy that volume off the host regularly.
+
+To restore a dump, from the `backup` container, which has the volume and the connection settings:
+
+```sh
+docker compose stop bot web screen
+docker compose exec backup sh -c 'pg_restore --clean --if-exists -d "$PGDATABASE" /backups/archive9-YYYY-MM-DD.dump'
+docker compose start bot web screen
+```
+
+## A kiosk for le direct
+
+Le direct is drawn for a 1024×600 screen. To show it on a screen that stays on:
+
+1. In Admin › « Le direct », under « Ton adresse d'écran », pick whether that screen plays sound, the intro and the music; the choices go in the address as `son=0`, `intro=0` and `musique=0`.
+2. Give the screen a name (« Bureau ») and click « Créer une clé ». The key is shown once. The screen shows under that name in Admin, where it can have its own settings.
+3. Copy the address or the whole command, and run it on the kiosk:
+
+```sh
+chromium --kiosk --noerrdialogs --autoplay-policy=no-user-gesture-required "https://archive.example.org/direct?cle=<key>&intro=0"
+```
+
+The first visit swaps the key for a cookie that lasts 400 days and takes it out of the address. The autoplay flag lets the sound start without a click. A key is revoked from the same page, and its kiosks lose access within a minute. See [Kiosks](direct.md#kiosks).

@@ -1,0 +1,102 @@
+# Data and privacy
+
+## What is archived
+
+- Messages from listened channels (and their threads) and DMs, with reaction counts. Edits update the stored text; a message deleted on Discord is deleted here too.
+- Command answers are not stored, and neither is anything from an opted-out member.
+- Images and GIFs of those messages, at most 4 per message, with what ARCHIVE-9 understood of each (see [Images](bot.md#images)).
+- What it learns: facts, summaries, relationships, its own state (see [Memory](memory.md)).
+- What it decided about each message, every AI call with its cost, and every controlled action.
+
+Discord IDs are stored as `text`. Dates are `timestamptz`.
+
+## How long things are kept
+
+| What | Kept |
+|---|---|
+| Raw messages | `MESSAGE_RETENTION_DAYS` (30 by default), except those a fact or a relationship change cites as its source |
+| Images of a message | as long as the message |
+| Facts, summaries, relationships | until removed: by the member, an admin, the tidy, or `/oublie-moi` |
+| Decisions (`decisions`) | 14 days |
+| Planned tidy operations nobody looked at | dismissed after 30 days |
+| Site sessions | 7 days |
+| Backups | `BACKUP_KEEP_DAYS` (7 by default) |
+
+The purge runs every 6 hours (see [Purge](memory.md#purge)).
+
+## Opting out
+
+`/oublie-moi` spells out what will be erased, with the member's own numbers. On confirmation it deletes:
+
+- their messages, and their DM conversations entirely (ARCHIVE-9's answers included);
+- their facts, and the facts they reported about others;
+- their summary, relationship, corrections, feedback and preferences;
+- their skills and their name history.
+
+They are then opted out: no more archiving, no more replies. Run again when opted out, `/oublie-moi` offers to come back, starting from zero. `/mondossier` also offers to opt back in.
+
+Deleting a member row cascades to their messages, facts, summary and relationship.
+
+## Private DMs
+
+- `/mp-prives` keeps a member's DMs out of the archive (theirs and ARCHIVE-9's answers), and can erase the earlier ones with the facts learned only from them. Run again, it lets DMs be archived again.
+- ARCHIVE-9 still answers, from the conversation read on Discord. Those replies show in the journal to that member only, admins included.
+- The images of a private DM are looked at on the spot and never stored.
+- Everyone else gets a fixed line, added by the code to ARCHIVE-9's first reply in their DMs, saying DMs are archived and how to keep them out.
+
+## Who sees what
+
+- The site is for members only: someone the bot sees on the server, checked again on every API call.
+- Messages show on the site when their channel is public. A member also finds their own DMs in search; admins find all DMs.
+- A DM reply shows in the journal only to its member and admins; a reply in a private DM only to its member.
+- Live updates carry only the kind of change, never content.
+- `/mondossier` is ephemeral: only the member sees it.
+
+## On le direct
+
+The screen shows the kind of event, the member (with their Discord profile picture, drawn with hard pixels) and the drawer, never what was said; for messages, only who wrote and in which channel. Nothing comes from a DM or an opted-out member. With « Montrer les pseudos » off, names become initials and profile pictures are left out before anything leaves the site.
+
+## Database users
+
+| User | Used by | Rights |
+|---|---|---|
+| `POSTGRES_USER` | `bot`, `backup` | owns the schema; the bot runs the migrations and creates the two users below |
+| `archive9_web` | `web` | reads every table; writes its login tables (`web_user`, `web_session`, `web_account`, `web_verification`), `site_admins` and `screen_keys`; inserts and updates `profile_facts`, `fact_corrections`, `settings`, `self_state_versions`, `site_requests`, `skills`, `fact_operations` and `capability_gaps` |
+| `archive9_screen` | `screen` | reads only the columns listed in [`packages/db/src/screen-role.ts`](../packages/db/src/screen-role.ts) (no message, fragment, skill or notebook text), writes nothing |
+
+- `archive9_web` is created by the bot after its migrations from `WEB_DB_PASSWORD`, and `archive9_screen` from `SCREEN_DB_PASSWORD`. Both passwords need 16 or more letters and digits. Without one, that user is not created.
+- The bot sets the rights again at every start, so a new table is readable by the site on its next start, and a column dropped from the screen's list is really taken back.
+- The site never migrates.
+
+## Tables
+
+| Table | Content |
+|---|---|
+| `members` | members and bots seen on the server, nickname history, opt-out, private DMs, whether they are on the server, when they joined, last tidy; one row for the server's own profile |
+| `messages` | raw messages from listened channels and DMs, with reactions and analysis status |
+| `message_images` | images and GIFs seen in messages, with what ARCHIVE-9 understood of each |
+| `profile_facts` | one learned fact per row: reference, arrival number, category, nature, confidence, sources, reporter; a new version replaces a row through `superseded_by` and keeps its reference and number |
+| `fact_categories` | the drawers facts are filed in, with who opened them and why; a personal one belongs to one member |
+| `fact_corrections` | facts a member took off their own profile, with their reason; shown to the analysis so they aren't learned again |
+| `fact_operations` | what the tidy did or plans to do to facts: move, rewrite, merge, delete, personal drawer, with the reason and the text before |
+| `fact_embeddings` | vectors of current facts for search by meaning (only with pgvector, created by the bot) |
+| `profile_summaries` | short summary of each profile, used in replies, and a tagline |
+| `relationships` | ARCHIVE-9's affinity (−50 to 50), trust (0 to 50) and feeling toward each member |
+| `relationship_events` | history of relationship changes |
+| `self_state_versions` | ARCHIVE-9's evolving state, one version per row, numbered in half steps |
+| `feedback` | members' feedback on ARCHIVE-9's behaviour (and admins' comments from the site), with the evening reflection's verdict |
+| `member_preferences` | how each member asked to be treated |
+| `skills` | rules taught by members: name, kind (`permanent` or `triggered`), triggers, scope, author, use count |
+| `skill_revisions` | earlier versions of edited skills |
+| `capability_gaps` | its notebook for the owner: what it lacks and would change in itself, with the owner's answer |
+| `actions_log` | Discord actions: tool, tier, status (pending, done, refused, failed, cancelled, undone), refusal reason, value before the change, undo |
+| `ai_usage` | AI calls: task, model (and the one a router really served), provider, tokens, cost, duration, error cause, triage reason or tools used, produced messages, version |
+| `decisions` | what ARCHIVE-9 decided about each message it saw, with the why of each reply; kept 14 days |
+| `site_requests` | what the site asked ARCHIVE-9, with each step it took |
+| `releases` | versions of the core and the site, with their changelog |
+| `settings` | settings editable at runtime, plus the running version, the channel list and the status lines |
+| `web_user`, `web_session`, `web_account`, `web_verification` | site logins (Better Auth), with a placeholder email and no OAuth tokens |
+| `site_admins` | site admins named by the owner |
+| `screen_keys` | kiosk keys for le direct: their member, name, the SHA-256 of the key, its first characters, last use, and the screen's own settings |
+
+The schema is in [`packages/db/src/schema.ts`](../packages/db/src/schema.ts) and migrations in [`packages/db/migrations`](../packages/db/migrations).
