@@ -16,7 +16,7 @@ flowchart LR
 | `postgres` | `archive-9-postgres:18`, built on the host from `docker/postgres.Dockerfile` (`postgres:18-alpine` with pgvector) | 1 GB | database, on an internal network with no internet access |
 | `bot` | `ghcr.io/<owner>/archive-9-bot` | 384 MB | Discord process |
 | `backup` | `postgres:18-alpine` | 64 MB | `pg_dump` at startup then every 24 h, keeps `BACKUP_KEEP_DAYS` days |
-| `screen` | `ghcr.io/<owner>/archive-9-screen` | 128 MB | le direct's server, relayed by the site at `/direct`; its own page also on the local network |
+| `screen` | `ghcr.io/<owner>/archive-9-screen` | 128 MB | le direct's server, relayed by the site at `/direct`; no published port |
 
 Deployment is pull-based: the host checks `main` every minute, pulls the `bot` image only and runs `docker compose up -d --remove-orphans`, which recreates only what changed. Nothing on the host is reachable from the internet. `postgres` and `backup` are updated by hand.
 
@@ -276,7 +276,7 @@ It holds the analysis lock for the whole run. When `--max-cost` is reached, the 
 - **Server stats**: CPU, memory, disk, temperature and uptime of the host, read from `/proc`, `/sys/class/thermal` and the container's root disk every 2 s, with no extra mount or right; `postgres` checked through its own connection and the services in `SCREEN_SERVICES` (default `bot` and `web`) through their `/health` every 10 s (`/api/machine`).
 - **Privacy**: the screen shows the kind of event, the member and the drawer, never what was said. Nothing comes from a DM or an opted-out member.
 - **Database**: the server connects as `archive9_screen`, created by the bot from `SCREEN_DB_PASSWORD`. It can read only the columns listed in `packages/db/src/screen-role.ts` (no message, fragment, skill or notebook text) and write nothing.
-- **Network**: the site reaches it on the `db` network. Port 8090 is also published on `SCREEN_BIND` (the server's LAN address) for the desk screen; the `db` network is internal, so the service also joins `lan` for that port. It is never behind the tunnel.
+- **Network**: no published port. Only the site reaches it, on the internal `db` network; a desk screen opens `/direct?cle=<key>` on the site like any kiosk.
 - **Development**: `pnpm dev:screen` and `pnpm --filter @archive-9/screen dev:client`, or through the site: `pnpm dev:web` and `pnpm --filter @archive-9/web dev:client`, then `/direct` (with `SCREEN_URL=http://localhost:8090`); `?demo=1` plays made-up events without a server, `?screen=<name>` stays on one screen, `?play=<kind>` plays one event, and `POST /api/dev/<kind>` sends one through the real stream (never in production).
 
 ## Commands
