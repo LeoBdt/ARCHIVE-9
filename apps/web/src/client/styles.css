@@ -115,12 +115,6 @@ h1, h2, h3 { font-family: var(--pixel); margin: 0; }
 .button-ghost { font-family: var(--pixel); font-size: 12px; background: transparent; color: var(--red); border: 2px solid var(--red); padding: 10px 14px; min-height: 44px; cursor: pointer; }
 .error { color: var(--red-ink); background: var(--red-deep); padding: 12px 16px; }
 
-/* Boot sequence */
-.boot { position: fixed; inset: 0; background: var(--bg); z-index: 50; display: flex; align-items: center; justify-content: center; padding: 24px; cursor: pointer; }
-.boot pre { font-family: var(--mono); font-size: 14px; color: var(--text-soft); margin: 0; white-space: pre-wrap; }
-.boot .ok { color: var(--green); }
-.boot small { position: absolute; bottom: 24px; color: var(--faint); font-size: 12px; }
-
 .soon { max-width: 640px; margin: 80px auto; padding: 0 16px; display: flex; flex-direction: column; gap: 16px; }
 .empty { color: var(--faint); font-size: 13px; }
 
