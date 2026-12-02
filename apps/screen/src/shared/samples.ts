@@ -63,6 +63,21 @@ export function sampleSnapshot(): Snapshot {
     self: { label: 14, icon: "neutral", mood: "Calme, un peu fier de mes dossiers bien rangés, et curieux de voir ce que Mira va encore inventer ce soir dans #jeux." },
     versions: { core: "Novahe", site: "1.4.0" },
     recent,
+    links: {
+      close: 14,
+      neutral: 22,
+      tense: 7,
+      people: [["Mira", 38], ["Kael", 25], ["Nox", 12], ["Sacha", 30], ["June", -8], ["Ilyes", 20], ["Tom", 5], ["Léa", 44], ["Zoé", -15], ["Adam", 16], ["Inès", 33], ["Max", 2]].map(([member, affinity]) => ({ member: String(member), affinity: Number(affinity) })),
+      others: Array.from({ length: 31 }, (_, i) => ((i * 37) % 70) - 20),
+      last: { member: "Mira", delta: 0.3 },
+    },
+    top: {
+      talkers: [{ member: "Kael", count: 142 }, { member: "Mira", count: 118 }, { member: "Nox", count: 77 }],
+      channels: [{ name: "jeux", count: 210 }, { name: "général", count: 160 }, { name: "musique", count: 90 }],
+      repliedTo: { member: "Mira", count: 23 },
+    },
+    // Went live on the 22nd, two months back.
+    born: new Date(new Date().getFullYear(), new Date().getMonth() - 2, 22).toISOString(),
   };
 }
 

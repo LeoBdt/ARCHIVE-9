@@ -617,13 +617,14 @@ export function direct(): DirectView {
     settings: {
       rotation: [
         { key: "archives", seconds: 20, on: true },
+        { key: "weather", seconds: 20, on: true },
         { key: "stats", seconds: 15, on: true },
         { key: "journal", seconds: 15, on: true },
         { key: "machine", seconds: 10, on: true },
         { key: "links", seconds: 15, on: true },
         { key: "top", seconds: 15, on: false },
         { key: "countdown", seconds: 10, on: true },
-        { key: "weather", seconds: 15, on: false },
+        { key: "birthday", seconds: 10, on: true },
       ],
       music: { on: true, music: 70, effects: 90, parts: { idle: true, circuits: true, orbit: true, cloud: true, back: true } },
       night: { start: 1, end: 8, mute: true, dim: true, sunrise: true },

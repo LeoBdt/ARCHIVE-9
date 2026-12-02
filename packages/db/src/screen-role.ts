@@ -9,7 +9,7 @@ export const SCREEN_DB_ROLE = "archive9_screen";
  */
 export const SCREEN_COLUMNS: Record<string, string[]> = {
   members: ["id", "username", "display_name", "is_server", "is_bot", "opted_out_at", "joined_at"],
-  messages: ["id", "guild_id", "created_at"],
+  messages: ["id", "guild_id", "channel_id", "author_id", "created_at"],
   profile_facts: ["id", "ref", "member_id", "category", "source_message_ids", "superseded_by", "deleted_at", "created_at"],
   fact_categories: ["key", "label"],
   relationships: ["member_id", "affinity"],
@@ -18,7 +18,7 @@ export const SCREEN_COLUMNS: Record<string, string[]> = {
   skills: ["id", "name", "author_id", "deleted_at", "created_at"],
   fact_operations: ["id", "op", "status", "created_at"],
   releases: ["id", "kind", "label", "created_at"],
-  decisions: ["id", "outcome", "guild_id", "channel_name", "author_id", "created_at"],
+  decisions: ["id", "outcome", "guild_id", "channel_id", "channel_name", "author_id", "created_at"],
   ai_usage: ["id", "task", "fallback_reason", "cost_usd", "created_at"],
   actions_log: ["id", "tool", "status", "created_at"],
   capability_gaps: ["id", "kind", "created_at"],

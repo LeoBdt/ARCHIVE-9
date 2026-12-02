@@ -210,6 +210,11 @@ export function fold(items: Item[]): Item[] {
   return out;
 }
 
+/** From this affinity (−50 to 50) a relation counts as close; below 0 it is tense. */
+const CLOSE = 20;
+/** Past a dozen names on the map, they overlap: the others are dots. */
+const NAMED_LINKS = 12;
+
 /** The numbers and the last few events, for a screen that just started. */
 export async function readSnapshot(sql: SqlClient, timezone: string): Promise<Snapshot> {
   const today = sql`date_trunc('day', now() at time zone ${timezone}) at time zone ${timezone}`;
@@ -232,6 +237,38 @@ export async function readSnapshot(sql: SqlClient, timezone: string): Promise<Sn
   const versions = await sql<{ kind: string; label: string }[]>`
     select distinct on (kind) kind, label from releases where kind in ('core', 'site') order by kind, created_at desc`;
 
+  // The map: those it answered last first, then the strongest feelings.
+  const relations = await sql<{ member: string; affinity: string }[]>`
+    select coalesce(m.display_name, m.username) as member, r.affinity
+    from relationships r join members m on m.id = r.member_id
+    where m.opted_out_at is null and not m.is_bot and not m.is_server
+    order by (select max(d.created_at) from decisions d
+        where d.author_id = r.member_id and d.outcome = 'replied' and d.guild_id is not null) desc nulls last,
+      abs(r.affinity) desc
+    limit 92`;
+  const affinities = relations.map((r) => Number(r.affinity));
+  const [lastLink] = await readSource(sql, "relations", new Date(0), 1);
+  // Messages carry no text here: only who wrote, and where.
+  const talkers = await sql<{ member: string; count: number }[]>`
+    select coalesce(m.display_name, m.username) as member, count(*)::int as count
+    from messages s join members m on m.id = s.author_id
+    where s.created_at >= ${today} and s.guild_id is not null and not m.is_bot and m.opted_out_at is null
+    group by 1 order by 2 desc limit 3`;
+  const channels = await sql<{ name: string; count: number }[]>`
+    select n.name, c.count
+    from (select channel_id, count(*)::int as count from messages
+      where created_at >= ${today} and guild_id is not null group by 1) c
+    -- named as it last saw them, so only channels it listens to
+    join lateral (select d.channel_name as name from decisions d
+      where d.channel_id = c.channel_id and d.channel_name is not null order by d.created_at desc limit 1) n on true
+    order by c.count desc limit 3`;
+  const [repliedTo] = await sql<{ member: string; count: number }[]>`
+    select coalesce(m.display_name, m.username) as member, count(*)::int as count
+    from decisions d join members m on m.id = d.author_id
+    where d.created_at >= ${today} and d.outcome = 'replied' and d.guild_id is not null and m.opted_out_at is null
+    group by 1 order by 2 desc limit 1`;
+  const [born] = await sql<{ at: string }[]>`select min(created_at) as at from self_state_versions`;
+
   const week = new Date(Date.now() - 7 * 86_400_000);
   // The budget is a level, not something that happened at one time.
   const recent = fold((await Promise.all(SOURCES.filter((s) => s !== "budget").map((s) => readSource(sql, s, week, 8)))).flat())
@@ -252,5 +289,15 @@ export async function readSnapshot(sql: SqlClient, timezone: string): Promise<Sn
     self: self ? { label: Number(self.label), icon: self.icon, mood: self.mood } : null,
     versions: { core: versions.find((v) => v.kind === "core")?.label ?? null, site: versions.find((v) => v.kind === "site")?.label ?? null },
     recent,
+    links: {
+      close: affinities.filter((a) => a >= CLOSE).length,
+      neutral: affinities.filter((a) => a >= 0 && a < CLOSE).length,
+      tense: affinities.filter((a) => a < 0).length,
+      people: relations.slice(0, NAMED_LINKS).map((r) => ({ member: r.member, affinity: Number(r.affinity) })),
+      others: affinities.slice(NAMED_LINKS),
+      last: lastLink?.event.kind === "relation" ? { member: lastLink.event.member, delta: lastLink.event.delta } : null,
+    },
+    top: { talkers, channels, repliedTo: repliedTo ?? null },
+    born: born?.at ? new Date(born.at).toISOString() : null,
   };
 }

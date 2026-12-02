@@ -1,3 +1,4 @@
+import { DEFAULT_REFLECTION_HOURS, type ReflectionHours } from "@archive-9/core";
 import type { LiveScreenSettings } from "@archive-9/db";
 import type { Push } from "./screen.ts";
 
@@ -69,8 +70,9 @@ export class ScreenRegistry {
 }
 
 /** What a page needs from the settings, read again whenever they change. */
-export function pageSettings(s: LiveScreenSettings) {
+export function pageSettings(s: LiveScreenSettings, reflections: ReflectionHours = DEFAULT_REFLECTION_HOURS) {
   return {
+    reflections,
     rotation: s.rotation.filter((r) => r.on && (r.key !== "machine" || s.audience.machine)).map((r) => ({ key: r.key, seconds: r.seconds })),
     night: { start: s.night.start, end: s.night.end, dim: s.night.dim, mute: s.night.mute, sunrise: s.night.sunrise },
     sound: { music: s.music.on, musicVolume: s.music.music, effectsVolume: s.music.effects, parts: s.music.parts },
@@ -84,18 +86,13 @@ export function initials(name: string): string {
   return parts.length ? parts.map((p) => `${p.charAt(0).toUpperCase()}.`).join(" ") : "?";
 }
 
-const NAMED = ["member", "author"] as const;
-/** Lists of fragments on an analysis, each with its member. */
-const LISTS = ["items", "firsts"] as const;
+const NAMED = new Set(["member", "author"]);
 
-/** An event as the audience settings allow it. */
-export function hideNames<T>(event: T): T {
-  if (typeof event !== "object" || event === null) return event;
-  const copy: Record<string, unknown> = { ...(event as Record<string, unknown>) };
-  for (const field of NAMED) if (typeof copy[field] === "string") copy[field] = initials(copy[field]);
-  for (const field of LISTS) {
-    const list = copy[field];
-    if (Array.isArray(list)) copy[field] = list.map((item: unknown) => hideNames(item));
-  }
+/** An event or a snapshot as the audience settings allow it: every name, at any depth, as initials. */
+export function hideNames<T>(value: T): T {
+  if (Array.isArray(value)) return value.map((item: unknown) => hideNames(item)) as T;
+  if (typeof value !== "object" || value === null) return value;
+  const copy: Record<string, unknown> = {};
+  for (const [field, v] of Object.entries(value)) copy[field] = NAMED.has(field) && typeof v === "string" ? initials(v) : hideNames(v);
   return copy as T;
 }

@@ -45,6 +45,24 @@ export interface Snapshot {
   versions: { core: string | null; site: string | null };
   /** Newest first. */
   recent: ScreenEvent[];
+  /** Its relations for the map: the 12 it talked with last by name, the others as dots. */
+  links: {
+    close: number;
+    neutral: number;
+    tense: number;
+    people: { member: string; affinity: number }[];
+    /** The affinity of everyone else, up to 80. */
+    others: number[];
+    last: { member: string; delta: number } | null;
+  };
+  /** Since midnight: who wrote the most, the busiest channels, whom it answered the most. */
+  top: {
+    talkers: { member: string; count: number }[];
+    channels: { name: string; count: number }[];
+    repliedTo: { member: string; count: number } | null;
+  };
+  /** Its first self: the day it went live, for its monthly birthday. */
+  born: string | null;
 }
 
 /** The server everything runs on, sampled every 2 s. */

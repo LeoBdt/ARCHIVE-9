@@ -4,7 +4,7 @@
 import type { FactCard, ScreenEvent } from "../shared/events.ts";
 import { avatar, sceneFor, type Scene } from "./animations.ts";
 import type { EffectName } from "./effects.ts";
-import { dashRing, hud, otext, stars, tileClip } from "./fx.ts";
+import { cone, dashRing, disc, hud, otext, stars, tileClip } from "./fx.ts";
 import { addShake, backOut, bounce, burst, C, clean, eio, eo, frame1, g, H, lerp, line, mk, ctx2d, panel, pick, q, rect, ring, rnd, seg, spawn, T, TAU, text, textW, typed, W } from "./gfx.ts";
 import { isFace, plainHead, type Face } from "./heads.ts";
 import { MOODS } from "./screens.ts";
@@ -13,22 +13,6 @@ import { setMood, state, versionLabel } from "./state.ts";
 type Of<K extends ScreenEvent["kind"]> = Extract<ScreenEvent, { kind: K }>;
 
 /* ---------- helpers from the mockup ---------- */
-function disc(cx: number, cy: number, r: number, c: string): void {
-  for (let y = -r; y <= r; y++) {
-    const w = Math.floor(Math.sqrt(r * r - y * y));
-    rect(cx - w, cy + y, w * 2 + 1, 1, c);
-  }
-}
-function cone(x0a: number, x0b: number, y0: number, x1a: number, x1b: number, y1: number, c: string): void {
-  g.fillStyle = c;
-  g.beginPath();
-  g.moveTo(x0a, y0);
-  g.lineTo(x0b, y0);
-  g.lineTo(x1b, y1);
-  g.lineTo(x1a, y1);
-  g.closePath();
-  g.fill();
-}
 const stripeCache = new Map<string, HTMLCanvasElement>();
 function stripeCanvas(a: string, b: string, gap: number): HTMLCanvasElement {
   const key = `${a}${b}${String(gap)}`;

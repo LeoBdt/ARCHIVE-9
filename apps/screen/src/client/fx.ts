@@ -1,4 +1,4 @@
-// Scenery used by the intro (and later by the big animations), ported from the validated mockup.
+// Scenery shared by the intro, the event scenes and the screens, ported from the validated mockup.
 import { C, ctx2d, g, H, mk, q, rect, rnd, T, TAU, text, W, withCtx } from "./gfx.ts";
 
 /** Draws `fn` into a canvas of its own, to paste or reveal later. */
@@ -40,6 +40,25 @@ export function hud(x: number, y: number, w: number, h: number, c: string, l = 6
   rect(x, y + h - l, 1, l, c);
   rect(x + w - l, y + h - 1, l, 1, c);
   rect(x + w - 1, y + h - l, 1, l, c);
+}
+
+export function disc(cx: number, cy: number, r: number, c: string): void {
+  for (let y = -r; y <= r; y++) {
+    const w = Math.floor(Math.sqrt(r * r - y * y));
+    rect(cx - w, cy + y, w * 2 + 1, 1, c);
+  }
+}
+
+/** A beam of light, narrow at the top. */
+export function cone(x0a: number, x0b: number, y0: number, x1a: number, x1b: number, y1: number, c: string): void {
+  g.fillStyle = c;
+  g.beginPath();
+  g.moveTo(x0a, y0);
+  g.lineTo(x0b, y0);
+  g.lineTo(x1b, y1);
+  g.lineTo(x1a, y1);
+  g.closePath();
+  g.fill();
 }
 
 export function dashRing(cx: number, cy: number, r: number, c: string, phase = 0, dash = 6, sy = 1): void {

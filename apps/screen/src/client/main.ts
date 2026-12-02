@@ -8,7 +8,7 @@ import { applySoundSettings, effect, introVoices, playing, setIntro, setNight, u
 import { animationKey, plan, rarity, sky, type Planned } from "./scenes.ts";
 import { drawScreen, offline } from "./screens.ts";
 import { soundButton } from "./soundButton.ts";
-import { applySnapshot, isNightHour, record, restingMood, ROTATION, state, turnsFrom, type PageSettings, type ScreenName } from "./state.ts";
+import { applySnapshot, isNightHour, record, restingMood, ROTATION, state, thinking, turnsFrom, type PageSettings, type ScreenName } from "./state.ts";
 
 const view = document.querySelector<HTMLCanvasElement>("#screen");
 if (!view) throw new Error("no #screen canvas");
@@ -94,8 +94,15 @@ function testAnimation(key: string): void {
   else if (isEffect(key)) effect(key);
 }
 
+/** The rotation's turn a screen plays in, the idle slot's other half included. */
+const turnOf = (s: ScreenName) => state.rotation.find((t) => t.screen === s || t.alt?.screen === s);
 /** How long a screen stays, from the settings; 15 s for one outside the rotation. */
-const turnLength = (s: ScreenName) => state.rotation.find((t) => t.screen === s)?.seconds ?? 15;
+const turnLength = (s: ScreenName) => {
+  const turn = turnOf(s);
+  return (turn?.alt?.screen === s ? turn.alt.seconds : turn?.seconds) ?? 15;
+};
+/** The idle slot plays the weather every other time it comes round. */
+let weatherTurn = false;
 
 function setScreen(s: ScreenName): void {
   if (s === state.screen) return;
@@ -108,20 +115,25 @@ function setScreen(s: ScreenName): void {
 /** The next screen in turn, or the first one when the current one left the rotation. */
 function nextScreen(): ScreenName {
   const turns = state.rotation;
-  const i = turns.findIndex((t) => t.screen === state.screen);
-  return turns[(i + 1) % turns.length]?.screen ?? "veille";
+  const at = turnOf(state.screen);
+  const next = turns[at ? (turns.indexOf(at) + 1) % turns.length : 0];
+  if (!next) return "archives";
+  if (!next.alt) return next.screen;
+  weatherTurn = !weatherTurn;
+  return weatherTurn ? next.alt.screen : next.screen;
 }
 
 /** Admin › Le direct changed something: it applies right away. */
 function applySettings(s: PageSettings): void {
   state.rotation = turnsFrom(s.rotation);
+  if (s.reflections) state.reflections = s.reflections;
   state.night = { start: s.night.start, end: s.night.end, dim: s.night.dim, sunrise: s.night.sunrise !== false };
   state.animations = s.animations ?? {};
   // The strip for replies and actions is silent unless Admin says otherwise.
   const effects: Record<string, boolean> = { replies: false, ...Object.fromEntries(Object.entries(state.animations).map(([k, v]) => [k, v.sound])) };
   const snd = s.sound ?? { music: true, musicVolume: 70, effectsVolume: 90, parts: {} };
   applySoundSettings({ ...snd, nightMute: s.night.mute !== false, effects });
-  if (!pinned && state.screen !== "nuit" && !state.rotation.some((t) => t.screen === state.screen)) setScreen(nextScreen());
+  if (!pinned && state.screen !== "nuit" && !turnOf(state.screen)) setScreen(nextScreen());
   else nextRotate = Math.min(nextRotate, T + turnLength(state.screen));
 }
 
@@ -196,7 +208,7 @@ async function loadSnapshot(): Promise<void> {
 }
 async function loadMachine(): Promise<void> {
   // Off the rotation (Admin can hide it): nothing to ask for.
-  if (!state.rotation.some((t) => t.screen === "machines") && params.get("screen") !== "machines") return;
+  if (!turnOf("machines") && params.get("screen") !== "machines") return;
   if (demo) {
     state.machine = sampleMachine();
     return;
@@ -365,8 +377,12 @@ function update(dt: number): void {
   }
   toasts = toasts.filter((o) => T - o.t0 < 4.2);
   if (isNight()) setScreen("nuit");
-  else if (state.screen === "nuit") setScreen("veille");
-  else if (!scene && !pinned && T > nextRotate) {
+  else if (state.screen === "nuit") setScreen("archives");
+  else if (!pinned && turnOf("countdown") && thinking(new Date())) {
+    // The hour of its reflection: the countdown waits with « je réfléchis… » until it comes.
+    if (!scene) setScreen("countdown");
+    nextRotate = T + turnLength("countdown");
+  } else if (!scene && !pinned && T > nextRotate) {
     setScreen(nextScreen());
     effect("screen");
   }
