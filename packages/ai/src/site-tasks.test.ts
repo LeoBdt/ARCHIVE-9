@@ -3,7 +3,7 @@ import { INITIAL_SELF_STATE } from "./canned.ts";
 import { reflect } from "./reflection.ts";
 import { parseRoute } from "./routes.ts";
 import { AiRuntime, type Routes } from "./runtime.ts";
-import { answerMindComment, buildChangelogPrompt, buildCorrectionPrompt, buildSkillRequestPrompt, planCorrection, planSkill, writeChangelog } from "./site-tasks.ts";
+import { answerMindComment, buildChangelogPrompt, buildCorrectionPrompt, buildSkillRequestPrompt, planCorrection, planSkill, screenLine, writeChangelog, writeScreenLines } from "./site-tasks.ts";
 import { buildDossierTidyPrompt, checkDossierTidy, planDossierTidy } from "./tidy.ts";
 import { mockModel, mockResolver, mockResult, text } from "./test-utils.ts";
 
@@ -87,6 +87,21 @@ describe("the changelog", () => {
     expect(prompt).toContain("Fichiers du bot : packages/ai/src/prompts/persona.ts");
     expect(prompt).toContain("Ce commit touche aussi le site : ne garde que ce qui concerne le côté du bot.");
     expect(buildChangelogPrompt({ kind: "site", label: "1.2.0", commits: [{ ...both, files: ["apps/web/src/client/nav.ts"], elsewhere: false }] })).not.toContain("touche aussi");
+  });
+});
+
+describe("the version in three lines for le direct", () => {
+  it("keeps three short lines, cut on a word, without a full stop", async () => {
+    const commits = [{ sha: "abcdef1234567", title: "feat(direct): la mise à jour en trois actes", body: "" }];
+    const outcome = await writeScreenLines(runtime({ lines: ["Il retient mieux les prénoms.", "La mise à jour suit les vraies étapes du déploiement", "", "Une de trop", "Et encore une"] }), commits);
+    expect(outcome.value).toEqual(["Il retient mieux les prénoms", "La mise à jour suit les vraies…", "Une de trop"]);
+    expect(outcome.value?.every((l) => l.length <= 32)).toBe(true);
+    expect((await writeScreenLines(broken(), commits)).value).toBeNull();
+  });
+
+  it("cuts a line with no space where it must", () => {
+    expect(screenLine("Anticonstitutionnellementissimement!")).toHaveLength(32);
+    expect(screenLine("  SES COÛTS   SONT PLUS CLAIRS ")).toBe("SES COÛTS SONT PLUS CLAIRS");
   });
 });
 

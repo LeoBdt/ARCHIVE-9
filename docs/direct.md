@@ -54,15 +54,27 @@ The server keeps one `LISTEN archive9`. A notification only names a table, so it
 - Someone who joins the server gets a welcome on a red carpet.
 - The replies' spending over 24 h warns at 80 % and when it is spent (then no fallback glitch for it).
 - The night starts with a sunset and ends with a sunrise.
-- The tidy, the release and a real fallback keep their scenes. Replies, confirmed actions and notebook entries slide in as a strip.
+- The tidy and a real fallback keep their scenes; a new core version is [the update](#the-update), a new site version a strip. Replies, confirmed actions and notebook entries slide in as a strip.
 
 Two events at once: the rarest plays and the other becomes a strip; otherwise they wait in turn, the rarest first, three at most. Everything at night becomes a strip. Admin can turn off the image (a strip instead) or the sound of each one, and test each one on the screens.
 
 ## Milestones
 
-The server puts the count right after on the newest event of each counted kind (fragments, relations, skills, replies today, core versions), and the page compares it with the thresholds set in Admin. Passing one plays its milestone instead of the usual scene: the puzzle for fragments, the tower of drawers for the bigger fragment threshold, the constellation for relations, the tool wall for skills, the bubbles the first time the day's replies pass theirs, the medal after a new core version's scene.
+The server puts the count right after on the newest event of each counted kind (fragments, relations, skills, replies today, core versions), and the page compares it with the thresholds set in Admin. Passing one plays its milestone instead of the usual scene: the puzzle for fragments, the tower of drawers for the bigger fragment threshold, the constellation for relations, the tool wall for skills, the bubbles the first time the day's replies pass theirs, the medal after the update.
 
 Its birthday (each month, every 100 days, each year, as Admin keeps them, counted from its first self) turns the birthday screen of the rotation into the cake all that day, instead of the count.
+
+## The update
+
+A deployment plays in three acts, yellow and black, as it really happens:
+
+1. **The delivery**, when the host has downloaded the new images: a crate with the new version's name and commit comes down a beam, and the download fills up.
+2. **The workshop**, while the containers restart: the old name breaks off syllable by syllable, two arms weld, and each step gets its line and its OK as it comes. It also stands in for the offline notice while the site restarts.
+3. **The wake-up**, once the bot is back and has written its new version: its syllables slam in, the old name is crossed out, and « Ce qui change » types its three lines.
+
+The steps come from `deploy_steps`, which the host's deploy script writes (`pulled`, `restarting`, `up` or `failed`, see [Updates](self-hosting.md#updates)); the new version from `releases`. A failed deployment ends the workshop with « Échec, je reste comme avant ». Without any step, only the wake-up plays, when the version arrives.
+
+The new version reloads the page in the middle of it. The page keeps in `sessionStorage` that it was in an update, skips the intro and carries on from the snapshot, which holds the last 15 minutes' steps and version. A reload for a new version never plays the intro. At night, or with its image off in Admin, the version is a strip.
 
 ## Arrivals and budget
 

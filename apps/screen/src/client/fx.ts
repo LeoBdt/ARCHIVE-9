@@ -142,3 +142,22 @@ export function once() {
   };
 }
 
+/** Diagonal stripes, like hazard tape, sliding along. */
+const stripeCache = new Map<string, HTMLCanvasElement>();
+function stripeCanvas(a: string, b: string, gap: number): HTMLCanvasElement {
+  const key = `${a}${b}${String(gap)}`;
+  const hit = stripeCache.get(key);
+  if (hit) return hit;
+  const c = mk(W + gap * 2, H);
+  const x = ctx2d(c);
+  x.fillStyle = a;
+  x.fillRect(0, 0, c.width, H);
+  x.fillStyle = b;
+  for (let y = 0; y < H; y++) for (let i = -H; i < c.width; i += gap) x.fillRect(i + y, y, gap / 2, 1);
+  stripeCache.set(key, c);
+  return c;
+}
+export function stripes(a: string, b: string, speed = 10, gap = 8, y = 0, h = H): void {
+  const off = Math.floor(T * speed) % gap;
+  g.drawImage(stripeCanvas(a, b, gap), 0, y, W + gap * 2, h, -off, y, W + gap * 2, h);
+}

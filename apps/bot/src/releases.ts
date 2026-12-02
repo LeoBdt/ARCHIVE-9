@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { writeChangelog, type AiRuntime } from "@archive-9/ai";
+import { screenLine, writeChangelog, writeScreenLines, type AiRuntime } from "@archive-9/ai";
 import { commitTouches, nextSiteVersion, versionName, type ReleaseCommit, type ReleaseKind } from "@archive-9/core";
-import { latestReleases, recordAiUsage, saveRelease, type Database } from "@archive-9/db";
+import { latestReleases, recordAiUsage, saveRelease, type Database, type ReleaseItem } from "@archive-9/db";
 import type { Logger } from "./logger.ts";
 
 const MAX_COMMITS = 20;
@@ -48,7 +48,11 @@ export async function recordRelease(deps: { db: Database; ai: AiRuntime; log: Lo
   const [site] = await latestReleases(db, "site", 1);
   const commits = await commitsBetween(repo, core?.sha ?? null, sha);
 
-  const write = async (kind: ReleaseKind, label: string, own: ReleaseCommit[]) => {
+  // Le direct shows the whole version in three short lines, both sides together.
+  const screen = commits.length ? await writeScreenLines(ai, commits) : { value: null, usage: [] };
+  await recordAiUsage(db, screen.usage.map((u) => ({ ...u, runId: randomUUID(), detail: `screen lines ${sha.slice(0, 7)}` })));
+
+  const write = async (kind: ReleaseKind, label: string, own: ReleaseCommit[], screenLines?: (items: ReleaseItem[]) => string[]) => {
     // A commit that touched both sides comes with only this side's files, so each changelog keeps its own part.
     const commitsForSide = own.map((c) => ({ ...c, files: c.files.filter((f) => commitTouches([f]).has(kind)), elsewhere: commitTouches(c.files).size > 1 }));
     const outcome = own.length ? await writeChangelog(ai, { kind, label, commits: commitsForSide }) : { value: null, usage: [] };
@@ -62,12 +66,17 @@ export async function recordRelease(deps: { db: Database; ai: AiRuntime; log: Lo
       comment: outcome.value?.comment ?? (own.length ? null : "Rien de neuf de ce côté."),
       items,
       commits: own.map((c) => ({ sha: c.sha, title: c.title })),
+      screenLines: screenLines?.(items),
     });
+    return items;
   };
 
   const coreCommits = commits.filter((c) => commitTouches(c.files).has("core"));
   const siteCommits = commits.filter((c) => commitTouches(c.files).has("site"));
-  await write("core", versionName(sha) ?? sha.slice(0, 7), coreCommits);
-  if (siteCommits.length > 0 || !site) await write("site", nextSiteVersion(site?.label ?? null, siteCommits.map((c) => c.title)), siteCommits);
+  // The site goes first: when the model gives no lines, the core's fall back on both changelogs.
+  const siteItems = siteCommits.length > 0 || !site ? await write("site", nextSiteVersion(site?.label ?? null, siteCommits.map((c) => c.title)), siteCommits) : [];
+  await write("core", versionName(sha) ?? sha.slice(0, 7), coreCommits, (items) =>
+    screen.value?.length ? screen.value : [...(coreCommits.length ? items : []), ...(siteCommits.length ? siteItems : [])].slice(0, 3).map((i) => screenLine(i.text)),
+  );
   log.info({ core: coreCommits.length, site: siteCommits.length }, "release recorded");
 }

@@ -9,6 +9,7 @@ import {
   lastReflections,
   pendingStats,
   purgeDecisions,
+  purgeDeploySteps,
   purgeMessages,
   recordAiUsage,
   saveEmbeddings,
@@ -82,6 +83,7 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
         // What it decided about each message is only kept two weeks.
         await purgeDecisions(db, new Date(now.getTime() - 14 * DAY));
         await expirePlannedOperations(db, new Date(now.getTime() - 30 * DAY));
+        await purgeDeploySteps(db, new Date(now.getTime() - 30 * DAY));
       }
 
       if (config.embedding && (await vectorStoreReady(db))) await embedNew(config.embedding);

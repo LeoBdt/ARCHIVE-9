@@ -1,7 +1,7 @@
 // One sound per event, all in D major like the music, ported from the validated mockup.
 // The keys are the ones of Admin › Le direct's animation table.
 import { srand } from "./gfx.ts";
-import { bass, bell, buses, hiss, jingle, NOTE, PENTA, pluck, routed, soundInit, sus, swell, synth, thump, tick, tone, voice, wash } from "./sound.ts";
+import { bass, bell, buses, hiss, jingle, NOTE, PENTA, pluck, routed, seqBass, soundInit, sus, swell, synth, thump, tick, tone, voice, wash } from "./sound.ts";
 
 /** Metal on metal. */
 function clank(delay = 0): void {
@@ -261,6 +261,81 @@ export const EFFECTS = {
     voice([62, 66], 4, { vol: 0.1, att: 0.8, rel: 2, open: 0.2, span: 0.3 });
   },
 } as const;
+
+/**
+ * The update's sounds, cue by cue, in E major: a step above the music, so it lands like a level up.
+ * Its acts last as long as the real deployment, so le direct plays them as it gets there.
+ */
+export const UPDATE_SOUNDS = {
+  /** The yellow band comes down, the beam, the crate lands, the download ticks up. */
+  arrive: () => {
+    [[71, 0], [76, 0.14], [71, 0.28], [76, 0.42]].forEach(([m = 71, d = 0]) => {
+      tone(NOTE(m), 0.12, { type: "triangle", vol: 0.1, delay: d + 0.05, rev: 0.3 });
+    });
+    sus(NOTE(52), 1.6, { type: "triangle", vol: 0.05, att: 0.4, rel: 0.6, delay: 1.2 });
+    tone(NOTE(64), 1.5, { type: "sine", to: NOTE(76), vol: 0.04, att: 0.6, rev: 0.8, delay: 1.2 });
+    wash(1.5, { from: 800, to: 3000, vol: 0.04, att: 0.5, rel: 0.6, delay: 1.2 });
+    thump({ vol: 0.45, delay: 2.6 });
+    bass(40, 0.7, { vol: 0.22, att: 0.01, rel: 0.5, delay: 2.6 });
+    bell(88, { vol: 0.05, dur: 1, delay: 2.6 });
+    [64, 66, 68, 71, 73, 76, 78, 80, 83, 85, 88, 90, 92, 95].forEach((m, i) => {
+      tone(NOTE(m), 0.06, { type: "triangle", vol: 0.05, rev: 0.2, delay: 2.7 + i * 0.1 });
+    });
+  },
+  /** The workshop opens: the drop, a drone, and the old name breaking off. */
+  work: () => {
+    tone(NOTE(64), 0.8, { type: "sine", to: NOTE(28), vol: 0.2 });
+    synth([40, 47], 4.8, { from: 200, to: 900, open: 0.9, vol: 0.04, att: 1, rel: 0.3, q: 9, lfo: 4, rev: 0.5 });
+    for (let i = 0; i < 3; i++) {
+      tone(NOTE(52 - i * 3), 0.3, { type: "triangle", to: NOTE(40 - i * 3), vol: 0.1, delay: 0.8 + i * 0.4 });
+      hiss(0.2, { f: 1500, to: 300, vol: 0.12, delay: 0.8 + i * 0.4 });
+    }
+  },
+  /** The drone again, while it waits for the real deployment. */
+  drone: () => {
+    synth([40, 47], 4.8, { from: 200, to: 900, open: 0.9, vol: 0.04, att: 1, rel: 0.3, q: 9, lfo: 4, rev: 0.5 });
+  },
+  /** One step of the workshop's sequencer, every quarter of a second. */
+  step: (k: number) => {
+    seqBass(40 + ([0, 12, 7, 12, 0, 12, 7, 14][k % 8] ?? 0), { peak: 500 + (k % 32) * 45, vol: 0.06 });
+    if (k % 4 === 2) clank();
+    if (k % 2 === 1) tick({ vol: 0.02 });
+    if (k % 3 === 0) hiss(0.1, { type: "highpass", f: 6000, vol: 0.018 });
+  },
+  /** The lights go out before it wakes. */
+  dark: () => {
+    hiss(0.9, { type: "bandpass", f: 400, to: 8000, q: 2, vol: 0.1, swell: true });
+    swell(76, 0.9, { vol: 0.06 });
+    swell(83, 0.9, { vol: 0.04 });
+  },
+  /** It wakes: the boom, three syllables slam in, the chord, the lines, the goodbye. */
+  wake: () => {
+    tone(NOTE(28), 1.2, { type: "sine", to: 24, vol: 0.7 });
+    bass(40, 6.5, { vol: 0.3, att: 0.02, rel: 3, cut: 320 });
+    for (let i = 0; i < 3; i++) {
+      const d = 0.72 + i * 0.4;
+      thump({ vol: 0.5, delay: d });
+      bass([40, 44, 47][i] ?? 40, 0.6, { vol: 0.25, att: 0.01, rel: 0.4, delay: d });
+      pluck([76, 80, 83][i] ?? 76, { vol: 0.12, wet: 0.3, rev: 0.4, delay: d });
+      bell([88, 92, 95][i] ?? 88, { vol: 0.06, dur: 1.6, delay: d });
+    }
+    synth([52, 59, 64, 68, 71, 75, 78], 5.5, { from: 400, to: 4000, close: 900, open: 0.3, vol: 0.065, att: 0.05, rel: 2.6, sub: 40, rev: 1, delay: 1.7 });
+    voice([64, 68, 71], 5, { vol: 0.22, att: 0.4, rel: 2.2, open: 0.35, delay: 1.7 });
+    [[95, 0], [100, 0.12], [99, 0.24], [104, 0.4]].forEach(([m = 95, d = 0]) => {
+      bell(m, { vol: 0.05, dur: 1.8, delay: 1.7 + d });
+    });
+    for (let i = 0; i < 3; i++) tone(NOTE([88, 90, 92][i] ?? 88), 0.05, { type: "sine", vol: 0.06, delay: 3.4 + i * 0.9 });
+    [95, 92, 88, 83].forEach((m, i) => {
+      bell(m, { vol: 0.025, dur: 0.7, delay: 6.3 + i * 0.06 });
+    });
+  },
+  /** It stays on the old version. */
+  failed: () => {
+    [64, 59, 55].forEach((m, i) => {
+      tone(NOTE(m), 0.35, { type: "triangle", to: NOTE(m) * 0.94, vol: 0.1, delay: i * 0.2, rev: 0.3 });
+    });
+  },
+};
 
 export type EffectName = keyof typeof EFFECTS;
 export const isEffect = (s: string): s is EffectName => s in EFFECTS;
