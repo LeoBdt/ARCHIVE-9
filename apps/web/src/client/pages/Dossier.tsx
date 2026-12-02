@@ -148,11 +148,16 @@ function RelationCard({ data }: { data: DossierData }) {
           <small>ce que je crois de ce qui est dit</small>
         </div>
       </div>
-      {r.feeling && (
-        <span className="stamp feeling-stamp" style={tilt(r.feeling, 4)}>
-          {r.feeling.toUpperCase()}
-        </span>
-      )}
+      {r.feeling &&
+        (r.feeling.length <= 22 ? (
+          <span className="stamp feeling-stamp" style={tilt(r.feeling, 4)}>
+            {r.feeling.toUpperCase()}
+          </span>
+        ) : (
+          <p className="feeling-note">
+            <span className="ink-label">Mon ressenti</span> « {r.feeling} »
+          </p>
+        ))}
     </div>
   );
 }

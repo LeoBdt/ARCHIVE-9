@@ -680,7 +680,6 @@ mark { background: var(--red-dim); color: var(--red-ink); padding: 0 2px; }
 
 /* Relations: the three closest pinned as photos, the map on graph paper, the week on slips, everyone in a ledger */
 .rel-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 40px; align-items: start; }
-.rel-top .slips { max-height: 420px; }
 .graph-paper .map { aspect-ratio: 2.3; }
 .polaroids { display: grid; grid-template-columns: repeat(3, minmax(0, 230px)); gap: 32px; padding-top: 10px; }
 .polaroid { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; background: #f3f0e7; color: var(--ink); padding: 18px 16px 18px; text-decoration: none; transform: rotate(var(--tilt, 0deg)); box-shadow: 5px 5px 0 rgba(0, 0, 0, .45); }
@@ -1091,7 +1090,6 @@ a.drawer-front:hover .drawer-handle { background: var(--text); }
 .live-screen { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
 .mini-live { padding: 0; }
 
-.rel-top .scroller.y > .slips { max-height: 420px; }
 .learned-card { position: relative; }
 .card-stretch { position: absolute; inset: 0; z-index: 0; }
 .learned-card a:not(.card-stretch), .learned-card button { position: relative; z-index: 1; }
@@ -1167,7 +1165,6 @@ a.drawer-front:hover .drawer-handle { background: var(--text); }
 .feeling-stamp { align-self: flex-end; color: #5a3a8a; font-size: 12px; transform: rotate(var(--tilt, -4deg)); margin-top: -6px; }
 .ink-chart { --line: #cfc6b1; --faint: #33333b; --text: #1a1a20; --text-soft: #33333b; --line-soft: #cfc6b1; --bg: var(--paper); display: flex; flex-direction: column; gap: 6px; }
 .ink-chart .readout b { color: var(--ink); }
-.dossier-body aside .scroller.y > .slips { max-height: 360px; }
 .drawer-face { background: #2b2b35; min-height: 62px; box-shadow: inset 0 3px 0 #3a3a44, 4px 4px 0 rgba(0, 0, 0, .4); }
 .drawer-face.open, .drawer-face:hover { background: #33333d; }
 .drawer-face .drawer-plate { font-size: 13px; }
@@ -1190,3 +1187,14 @@ a.drawer-front:hover .drawer-handle { background: var(--text); }
 
 /* The way in: same room as the hub */
 .access { flex-direction: column; gap: 28px; background-color: var(--bg); background-image: radial-gradient(#26262e 1px, transparent 1px); background-size: 28px 28px; }
+
+.feeling-note { margin: 0; font-size: 14px; line-height: 1.5; color: #3a2a5c; border-left: 3px solid #5a3a8a; padding-left: 10px; overflow-wrap: anywhere; }
+.feeling-note .ink-label { display: block; margin-bottom: 2px; }
+.feeling-stamp { max-width: 100%; white-space: normal; }
+/* Lists beside a taller column take the height that is there, and scroll inside it */
+.dossier-body, .rel-top { align-items: stretch; }
+.rel-top > #semaine { display: flex; flex-direction: column; }
+.dossier-body > aside .scroller.y, .rel-top > #semaine .scroller.y { flex: 1 1 0; min-height: 260px; contain: size; grid-template-rows: minmax(0, 1fr); }
+.dossier-body > aside .scroller.y > ul, .rel-top > #semaine .scroller.y > ul { max-height: none; height: 100%; }
+@media (max-width: 960px) { .dossier-body > aside .scroller.y, .rel-top > #semaine .scroller.y { flex: none; height: 420px; } }
+.desk-hero .thought p { font-size: 16px; }
