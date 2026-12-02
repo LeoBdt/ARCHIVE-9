@@ -30,8 +30,8 @@ describe("le direct on the site", () => {
   it("knows the open screens and reaches one or all", () => {
     const registry = new ScreenRegistry();
     const got: string[] = [];
-    const closeA = registry.add({ name: "Léo 1", kind: "kiosque", sound: true }, (e, d) => got.push(`A ${e} ${d}`));
-    registry.add({ name: "Mira 1", kind: "navigateur", sound: false }, (e, d) => got.push(`B ${e} ${d}`));
+    const closeA = registry.add({ memberId: "1", member: "Léo", kind: "kiosque", sound: true }, (e, d) => got.push(`A ${e} ${d}`));
+    registry.add({ memberId: "2", member: "Mira", kind: "navigateur", sound: false }, (e, d) => got.push(`B ${e} ${d}`));
     const [a, b] = registry.list();
     expect([a?.name, b?.name]).toEqual(["Léo 1", "Mira 1"]);
     expect(registry.send(b?.id ?? "", "command", "test")).toBe(1);
@@ -40,5 +40,20 @@ describe("le direct on the site", () => {
     closeA();
     expect(registry.list().map((s) => s.name)).toEqual(["Mira 1"]);
     expect(registry.send("nobody", "command", "test")).toBe(0);
+  });
+
+  it("numbers a member's screens by those open at the same time", () => {
+    const registry = new ScreenRegistry();
+    const push = () => undefined;
+    const one = registry.add({ memberId: "1", member: "Léo", kind: "kiosque", sound: true }, push);
+    registry.add({ memberId: "1", member: "Léo", kind: "navigateur", sound: true }, push);
+    registry.add({ memberId: "2", member: "Mira", kind: "navigateur", sound: true }, push);
+    expect(registry.list().map((s) => s.name)).toEqual(["Léo 1", "Léo 2", "Mira 1"]);
+    expect(registry.nextNumber("1")).toBe(3);
+    one();
+    // Léo 1 closed: its number is free again, and the next one takes it.
+    expect(registry.nextNumber("1")).toBe(1);
+    registry.add({ memberId: "1", member: "Léo", kind: "kiosque", sound: true }, push);
+    expect(registry.list().map((s) => s.name).sort()).toEqual(["Léo 1", "Léo 2", "Mira 1"]);
   });
 });

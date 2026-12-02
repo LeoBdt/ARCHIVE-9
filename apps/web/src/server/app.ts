@@ -42,8 +42,6 @@ import {
   type SiteViewer,
   createScreenKey,
   listScreenKeys,
-  nextScreenNumber,
-  numberScreen,
   revokeScreenKey,
   screenKeyOwner,
   type LiveScreenSettings,
@@ -259,13 +257,8 @@ export function createApp(deps: AppDeps) {
     const relay = screenRelay<Env>(deps.screen, {
       open: async (c, push) => {
         const viewer = c.var.viewer;
-        const pageId = c.req.query("ecran") ?? "";
-        const number = /^[\w-]{8,64}$/.test(pageId) ? await numberScreen(deps.db, pageId, viewer.id) : null;
         push("settings", JSON.stringify(pageSettings(await liveSettings())));
-        return screens.add(
-          { name: number === null ? viewer.name : `${viewer.name} ${String(number)}`, kind: viewer.kiosk ? "kiosque" : "navigateur", sound: c.req.query("son") !== "0" },
-          push,
-        );
+        return screens.add({ memberId: viewer.id, member: viewer.name, kind: viewer.kiosk ? "kiosque" : "navigateur", sound: c.req.query("son") !== "0" }, push);
       },
       adapt: async (what, body) => {
         const s = await liveSettings();
@@ -544,7 +537,8 @@ export function createApp(deps: AppDeps) {
   // Le direct: how the live screen behaves. Admins only; screens don't report themselves yet.
   app.get("/api/direct", async (c) => {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
-    const [s, keys, next] = await Promise.all([readSettings(deps.db), listScreenKeys(deps.db), nextScreenNumber(deps.db, c.var.viewer.id)]);
+    const [s, keys] = await Promise.all([readSettings(deps.db), listScreenKeys(deps.db)]);
+    const next = screens.nextNumber(c.var.viewer.id);
     return c.json({
       settings: s.liveScreen,
       screens: screens.list(),
