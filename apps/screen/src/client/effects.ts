@@ -207,22 +207,6 @@ export const EFFECTS = {
     bell(86, { vol: 0.05, dur: 1.2, delay: 3.2 });
     pluck(74, { vol: 0.07, delay: 3.2 });
   },
-  cake() {
-    // A small music-box waltz, a long breath, the candles go out, the party.
-    [74, 0, 78, 81, 0, 83, 81, 78, 79, 78, 76, 74, 76, 78, 81, 83, 86, 85, 0, 0, 83, 81, 78, 74].forEach((m, i) => {
-      if (!m) return;
-      bell(m, { vol: 0.05, dur: 0.7, delay: 0.1 + i * 0.135 });
-      if (i % 3 === 0) pluck(m - 24, { vol: 0.04, delay: 0.1 + i * 0.135 });
-    });
-    hiss(0.6, { f: 800, to: 300, vol: 0.1, delay: 3.4 });
-    for (let i = 0; i < 3; i++) tone(500 - i * 60, 0.08, { type: "sine", to: 200, vol: 0.03, delay: 4 + i * 0.07 });
-    thump({ vol: 0.4, delay: 4.25 });
-    [62, 66, 69, 74, 78].forEach((m, i) => {
-      pluck(m, { vol: 0.08, delay: 4.25 + i * 0.07, wet: 0.3 });
-    });
-    synth([50, 57, 62, 66, 69], 2.4, { delay: 4.25, from: 700, to: 3500, close: 900, open: 0.3, vol: 0.05, att: 0.03, rel: 1.5 });
-    for (let i = 0; i < 5; i++) bell((PENTA[(i * 2) % 11] ?? 62) + 24, { vol: 0.03, dur: 0.6, delay: 4.55 + i * 0.12 });
-  },
   newMember() {
     bell(81, { vol: 0.08, dur: 1.4 });
     bell(74, { vol: 0.08, dur: 1.8, delay: 0.35 });

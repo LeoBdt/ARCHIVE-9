@@ -5,8 +5,7 @@ import { isEffect, type EffectName } from "./effects.ts";
 import { advance, burst, C, clearParticles, ctx2d, drawParticles, H, mk, pick, rect, rnd, setCtx, shake, stepParticles, stepShake, T, W } from "./gfx.ts";
 import { drawIntro, INTRO_END, introSounds, LT, newIntro } from "./intro.ts";
 import { applySoundSettings, effect, introVoices, playing, setIntro, setNight, unlock } from "./player.ts";
-import { ageTitle } from "../shared/milestones.ts";
-import { cake, isMilestone, knowCounts, MILESTONE_KEYS, milestoneOf, sampleMilestone, type Reached } from "./milestones.ts";
+import { isMilestone, knowCounts, MILESTONE_KEYS, milestoneOf, sampleMilestone, type Reached } from "./milestones.ts";
 import { animationKey, plan, rarity, sky, type Planned } from "./scenes.ts";
 import { drawScreen, offline } from "./screens.ts";
 import { soundButton } from "./soundButton.ts";
@@ -342,33 +341,6 @@ function skyScene(rising: boolean): void {
   startPlanned(null, [{ scene: sky(rising, rising ? state.night.end : state.night.start), key }]);
 }
 
-/** Its birthday, the day it comes: the cake once, when the screen is free. */
-const CAKE_KEY = "a9-gateau";
-let nextCakeCheck = 0;
-function cakeDay(): void {
-  if (T < nextCakeCheck || intro || scene || queue.length || isNight()) return;
-  nextCakeCheck = T + 30;
-  const born = state.snap?.born;
-  if (!born) return;
-  const now = new Date();
-  const title = ageTitle(new Date(born), now, state.ages);
-  const day = now.toDateString();
-  let fetedOn: string | null = null;
-  try {
-    fetedOn = localStorage.getItem(CAKE_KEY);
-  } catch {
-    // Without storage, a reload the same day fetes it again.
-  }
-  if (!title || fetedOn === day) return;
-  try {
-    localStorage.setItem(CAKE_KEY, day);
-  } catch {
-    nextCakeCheck = T + 86_400;
-  }
-  if (imageOn("cake")) startPlanned(null, [{ scene: cake(title), key: "cake" }]);
-  else effect("cake", setting("cake"));
-}
-
 /* ---------- loop ---------- */
 let nextDemo = START + 4;
 let wasNight: boolean | null = null;
@@ -428,7 +400,6 @@ function update(dt: number): void {
     setScreen(nextScreen());
     effect("screen");
   }
-  cakeDay();
   if (demo && T > nextDemo) {
     nextDemo = T + rnd(8, 13);
     if (!scene) play(sampleEvent(pick(EVENT_KINDS)));

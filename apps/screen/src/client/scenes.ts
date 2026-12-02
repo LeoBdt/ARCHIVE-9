@@ -660,7 +660,7 @@ const BURST_FROM = 5;
 
 /** When two events fall together, the rarest plays. */
 const RARITY: Partial<Record<EffectName, number>> = {
-  version: 10, puzzle: 9, tower: 9, constellation: 9, workbench: 9, bubbles: 9, medal: 9, cake: 9, newMember: 9, budgetFull: 8, budget: 7, fallback: 6, evening: 5, midday: 4, tidy: 4, skill: 3, firstFact: 3, burst: 2, relationUp: 1, relationDown: 1, info: 0,
+  version: 10, puzzle: 9, tower: 9, constellation: 9, workbench: 9, bubbles: 9, medal: 9, newMember: 9, budgetFull: 8, budget: 7, fallback: 6, evening: 5, midday: 4, tidy: 4, skill: 3, firstFact: 3, burst: 2, relationUp: 1, relationDown: 1, info: 0,
 };
 export const rarity = (key: EffectName) => RARITY[key] ?? 0;
 

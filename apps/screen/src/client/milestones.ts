@@ -1,6 +1,6 @@
 // The milestones of the validated mockup, one per kind of thing: the puzzle and the tower for
 // fragments, the constellation for relations, the tool wall for skills, the bubbles for a day's
-// replies, the medal for core versions, the cake for its age. Admin sets every threshold.
+// replies, the medal for core versions; and the cake its birthday screen shows. Admin sets every threshold.
 import type { ScreenEvent } from "../shared/events.ts";
 import { crossed, grouped } from "../shared/milestones.ts";
 import type { Scene } from "./animations.ts";
@@ -406,8 +406,8 @@ function medalScene(value: number, label: string, at: string): Scene {
 
 /* ---------- the cake: its age, under bunting ---------- */
 const PARTY = [C.red, C.yellow, C.blue, C.green, C.purple];
-/** `fade` off when it loops, as the birthday screen does all day. */
-export function cake(title: string, fade = true): Scene {
+/** It loops on the birthday screen all day, so it never fades out. */
+export function cake(title: string): Scene {
   const D = 7, cx = 160, at = once();
   return {
     dur: D,
@@ -453,14 +453,13 @@ export function cake(title: string, fade = true): Scene {
         if (Math.random() < 0.4) spawn({ x: rnd(0, W), y: -2, vx: rnd(-8, 8), vy: rnd(20, 40), life: 4, c: pick(PARTY), s: 2 });
         text("JOYEUX ANNIVERSAIRE", cx, 136, C.redInk, 1, "c");
       }
-      if (fade) fadeOut(tt, D);
     },
   };
 }
 
 /* ---------- when a milestone is reached ---------- */
-export type MilestoneKey = Extract<EffectName, "puzzle" | "tower" | "constellation" | "workbench" | "bubbles" | "medal" | "cake">;
-export const MILESTONE_KEYS: readonly MilestoneKey[] = ["puzzle", "tower", "constellation", "workbench", "bubbles", "medal", "cake"];
+export type MilestoneKey = Extract<EffectName, "puzzle" | "tower" | "constellation" | "workbench" | "bubbles" | "medal">;
+export const MILESTONE_KEYS: readonly MilestoneKey[] = ["puzzle", "tower", "constellation", "workbench", "bubbles", "medal"];
 export const isMilestone = (key: string): key is MilestoneKey => (MILESTONE_KEYS as readonly string[]).includes(key);
 
 export interface Reached {
@@ -533,6 +532,5 @@ export function sampleMilestone(key: MilestoneKey): Scene {
     case "workbench": return workbench(15, "météo", "Kael");
     case "bubbles": return bubbles(100);
     case "medal": return medalScene(10, "Novahe", new Date().toISOString());
-    case "cake": return cake("100 JOURS");
   }
 }

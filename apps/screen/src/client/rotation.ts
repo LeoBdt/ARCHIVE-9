@@ -430,7 +430,7 @@ function birthdayScreen(t: number): void {
   const title = fetedToday(new Date(bornAt), new Date(), state.ages);
   if (title) {
     const round = Math.floor(t / 7);
-    if (party?.title !== title || party.round !== round) party = { title, round, scene: cake(title, false) };
+    if (party?.title !== title || party.round !== round) party = { title, round, scene: cake(title) };
     party.scene.draw(t % 7);
     return;
   }
