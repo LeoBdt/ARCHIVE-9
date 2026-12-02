@@ -2,7 +2,7 @@ import { EVENT_KINDS, type MachineStats, type ScreenEvent, type Snapshot } from 
 import { sampleAnalysis, sampleEvent, sampleMachine, sampleSnapshot } from "../shared/samples.ts";
 import { drawToasts, toastFor, type Scene, type Toast } from "./animations.ts";
 import { isEffect, type EffectName } from "./effects.ts";
-import { advance, burst, C, ctx2d, drawParticles, H, mk, pick, rect, rnd, setCtx, shake, stepParticles, stepShake, T, W } from "./gfx.ts";
+import { advance, burst, C, clearParticles, ctx2d, drawParticles, H, mk, pick, rect, rnd, setCtx, shake, stepParticles, stepShake, T, W } from "./gfx.ts";
 import { drawIntro, INTRO_END, introSounds, LT, newIntro } from "./intro.ts";
 import { applySoundSettings, effect, introVoices, playing, setIntro, setNight, unlock } from "./player.ts";
 import { animationKey, plan, rarity, sky, type Planned } from "./scenes.ts";
@@ -44,13 +44,17 @@ const queue: { ev: ScreenEvent; planned: Planned[] }[] = [];
 /** Closer than this, two events fall together and only the rarest plays. */
 const TOGETHER_S = 1.5;
 let toasts: Toast[] = [];
-let nextRotate = 15;
+/** The engine's clock already ran on the hub's door: this page counts from now. */
+const START = T;
+clearParticles();
+state.screenT0 = START;
+let nextRotate = START + 15;
 const order = Array.from({ length: 32 * 19 }, () => Math.random());
 
 const isNight = () => isNightHour(new Date().getHours(), state.night);
 
 /** The intro plays once when the page opens, from the power-on; ?intro=0 skips it. */
-let intro: { t0: number; s: ReturnType<typeof newIntro> } | null = params.get("intro") === "0" || params.has("screen") || params.has("play") || params.has("test") ? null : { t0: 0, s: newIntro() };
+let intro: { t0: number; s: ReturnType<typeof newIntro> } | null = params.get("intro") === "0" || params.has("screen") || params.has("play") || params.has("test") ? null : { t0: START, s: newIntro() };
 
 /** Admin has one row for the budget, at 80 % and spent. */
 const setting = (key: string) => (key === "budgetFull" ? "budget" : key);
@@ -312,7 +316,7 @@ function skyScene(rising: boolean): void {
 }
 
 /* ---------- loop ---------- */
-let nextDemo = 4;
+let nextDemo = START + 4;
 let wasNight: boolean | null = null;
 let quietUntil: number | null = null;
 /** Night falls or ends: the sunset or the sunrise, then the night's quiet. */
