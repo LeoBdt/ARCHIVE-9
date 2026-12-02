@@ -21,6 +21,22 @@ interface TokenBudget {
   resetsAt: number;
 }
 
+/** The most a model takes in one minute, and how our estimates compare with what it counts. */
+interface TokenCeiling {
+  limit: number;
+  /** Its count divided by our estimate, learned from a refusal; 1 until then. */
+  scale: number;
+}
+
+/** « Limit 8000, Requested 12510 », as Groq words a request bigger than a minute's budget. */
+function tooLarge(error: { statusCode?: number | undefined; message: string; responseBody?: string | undefined }): { limit: number; requested: number } | null {
+  const text = `${error.message} ${error.responseBody ?? ""}`;
+  const match = /Limit (\d+), Requested (\d+)/.exec(text);
+  if (!match) return null;
+  if (error.statusCode !== 413 && !/too large/i.test(text)) return null;
+  return { limit: Number(match[1]), requested: Number(match[2]) };
+}
+
 export const DEFAULT_COOLDOWNS = {
   rateLimitedMs: 60_000,
   paymentRequiredMs: 60 * 60_000,
@@ -33,6 +49,7 @@ export class CooldownTracker {
   private readonly now: () => number;
   private readonly until = new Map<string, { at: number; reason: string }>();
   private readonly tokens = new Map<string, TokenBudget>();
+  private readonly ceilings = new Map<string, TokenCeiling>();
 
   constructor(now: () => number = Date.now) {
     this.now = now;
@@ -42,6 +59,8 @@ export class CooldownTracker {
   blockedReason(id: string, estimatedTokens = 0): string | null {
     const cooldown = this.until.get(id);
     if (cooldown && cooldown.at > this.now()) return cooldown.reason;
+    const ceiling = this.ceilings.get(id);
+    if (ceiling && estimatedTokens * ceiling.scale > ceiling.limit) return "too_large";
     const budget = this.tokens.get(id);
     if (budget && budget.resetsAt > this.now() && budget.remaining < estimatedTokens) {
       return "token_budget";
@@ -63,6 +82,8 @@ export class CooldownTracker {
       const ms = parseResetDuration(headers["x-ratelimit-reset-requests"]) ?? DEFAULT_COOLDOWNS.rateLimitedMs;
       this.coolDown(id, ms, "daily_quota");
     }
+    const limitTokens = Number(headers["x-ratelimit-limit-tokens"]);
+    if (limitTokens > 0) this.ceilings.set(id, { limit: limitTokens, scale: this.ceilings.get(id)?.scale ?? 1 });
     const remainingTokens = headers["x-ratelimit-remaining-tokens"];
     if (remainingTokens !== undefined) {
       const resetMs = parseResetDuration(headers["x-ratelimit-reset-tokens"]) ?? 60_000;
@@ -70,11 +91,21 @@ export class CooldownTracker {
     }
   }
 
-  /** Cools a model down after a failed call. Returns the reason that was recorded. */
-  recordError(id: string, error: unknown): string {
+  /**
+   * Cools a model down after a failed call. Returns the reason that was recorded.
+   * `estimatedTokens` is what the caller expected the request to weigh.
+   */
+  recordError(id: string, error: unknown, estimatedTokens?: number): string {
     if (NoObjectGeneratedError.isInstance(error)) return "invalid_output";
     if (APICallError.isInstance(error)) {
       const status = error.statusCode;
+      // Too big for the model's minute, whatever the wait: no cooldown, the next request this big skips it.
+      const large = tooLarge(error);
+      if (large) {
+        const scale = estimatedTokens ? Math.max(1, large.requested / estimatedTokens) : this.ceilings.get(id)?.scale ?? 1;
+        this.ceilings.set(id, { limit: large.limit, scale });
+        return "too_large";
+      }
       if (status === 429) {
         const headers = error.responseHeaders ?? {};
         const retryAfter = headers["retry-after"];

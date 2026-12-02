@@ -97,6 +97,7 @@ discord.once(Events.ClientReady, (client) => {
     server,
     agentsCategoryId: env.AGENTS_CATEGORY_ID ?? null,
     replyDailyBudgetUsd: env.REPLY_DAILY_BUDGET_USD,
+    triageDailyBudgetUsd: env.TRIAGE_DAILY_BUDGET_USD,
     version,
     startedAt,
     siteUrl: env.SITE_URL ?? null,

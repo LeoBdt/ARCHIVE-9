@@ -13,9 +13,18 @@ export interface SendState {
 
 /**
  * Tools bound to one channel and one target message, so the model never picks where it
- * speaks. `suffix` is appended to the first message sent (the fallback tag).
+ * speaks. `suffix` is appended to the first message sent (the fallback tag). `waiting` are
+ * other messages addressed to it in the meantime: `sendReply` may answer them too, and only them.
  */
-export function createSendTools(channel: SendableChannels, target: Message, state: SendState, suffix?: string) {
+export function createSendTools(channel: SendableChannels, target: Message, state: SendState, suffix?: string, waiting: Message[] = []) {
+  const replyable = new Map([...waiting, target].map((m) => [m.id, m]));
+  const replyInput = z.object({
+    content: z.string().min(1).describe("texte du message, formatage Discord autorisé"),
+    messageId: z
+      .string()
+      .optional()
+      .describe(waiting.length ? "#id d'un message marqué « t'attend aussi », pour lui répondre à lui ; par défaut le message cible" : "inutile ici : laisse vide"),
+  });
   const finalise = (content: string) => {
     const tail = state.sentMessageIds.length === 0 && suffix ? `\n${suffix}` : "";
     return `${cleanOutgoing(content).slice(0, MAX_LENGTH - tail.length)}${tail}`;
@@ -23,10 +32,13 @@ export function createSendTools(channel: SendableChannels, target: Message, stat
 
   return {
     sendReply: tool({
-      description: "Répond au message cible (réponse Discord). Moyen par défaut de parler.",
-      inputSchema: z.object({ content: z.string().min(1).describe("texte du message, formatage Discord autorisé") }),
-      execute: async ({ content }) => {
-        const sent = await target.reply({ content: finalise(content) });
+      description: waiting.length
+        ? "Répond au message cible, ou à un autre message qui t'attend (réponse Discord). Moyen par défaut de parler."
+        : "Répond au message cible (réponse Discord). Moyen par défaut de parler.",
+      inputSchema: replyInput,
+      execute: async ({ content, messageId }) => {
+        const to = replyable.get(messageId?.replace(/^#/, "") ?? "") ?? target;
+        const sent = await to.reply({ content: finalise(content) });
         state.sentMessageIds.push(sent.id);
         return { sent: true };
       },

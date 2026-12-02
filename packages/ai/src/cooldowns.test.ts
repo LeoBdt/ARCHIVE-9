@@ -1,7 +1,10 @@
-import { NoObjectGeneratedError } from "ai";
+import { APICallError, NoObjectGeneratedError } from "ai";
 import { describe, expect, it } from "vitest";
 import { CooldownTracker, DEFAULT_COOLDOWNS, parseResetDuration } from "./cooldowns.ts";
 import { httpError } from "./test-utils.ts";
+
+const GROQ_TOO_LARGE =
+  "Request too large for model `openai/gpt-oss-120b` in organization `org_x` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Requested 12510, please reduce your message size and try again.";
 
 describe("parseResetDuration", () => {
   it.each([
@@ -78,6 +81,24 @@ describe("CooldownTracker", () => {
     expect(tracker.blockedReason("m", 3_000)).toBe("token_budget");
     advance(5_001);
     expect(tracker.blockedReason("m", 3_000)).toBeNull();
+  });
+
+  it("skips a model for requests bigger than its minute, after one refusal, without cooling it down", () => {
+    const { tracker } = setup();
+    const refusal = new APICallError({ message: GROQ_TOO_LARGE, url: "https://example.test", requestBodyValues: {}, statusCode: 413 });
+    // We guessed 10 000 tokens, it counted 12 510: our guesses run 25 % short for this model.
+    expect(tracker.recordError("m", refusal, 10_000)).toBe("too_large");
+    expect(tracker.blockedReason("m", 10_000)).toBe("too_large");
+    expect(tracker.blockedReason("m", 6_600)).toBe("too_large");
+    expect(tracker.blockedReason("m", 6_000)).toBeNull();
+    expect(tracker.blockedReason("m")).toBeNull();
+  });
+
+  it("reads a model's minute ceiling from its headers", () => {
+    const { tracker } = setup();
+    tracker.recordHeaders("m", { "x-ratelimit-limit-tokens": "8000" });
+    expect(tracker.blockedReason("m", 7_000)).toBeNull();
+    expect(tracker.blockedReason("m", 9_000)).toBe("too_large");
   });
 
   it("ignores missing headers and keeps the longest cooldown", () => {

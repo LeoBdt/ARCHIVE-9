@@ -18,10 +18,16 @@ describe("parseEnv", () => {
     expect(env.BOT_ALIASES).toContain("ARCHIVE-9");
     expect(env.AI_ROUTE_REPLY.map((ref) => ref.id)).toEqual([
       "openrouter:deepseek/deepseek-v4.1-flash",
+      "openrouter:openai/gpt-oss-120b:free",
       "groq:openai/gpt-oss-120b",
     ]);
     expect(env).toMatchObject({ ANALYSIS_DAILY_BUDGET_USD: 0.1, MESSAGE_RETENTION_DAYS: 30, GITHUB_REPO: "LeoBdt/ARCHIVE-9" });
     expect(env.SITE_URL).toBeUndefined();
+  });
+
+  it("keeps a budget's default when its line is left empty", () => {
+    expect(parseEnv({ ...base, TRIAGE_DAILY_BUDGET_USD: "", REPLY_DAILY_BUDGET_USD: "" })).toMatchObject({ TRIAGE_DAILY_BUDGET_USD: 0.2, REPLY_DAILY_BUDGET_USD: 1 });
+    expect(parseEnv({ ...base, TRIAGE_DAILY_BUDGET_USD: "0" }).TRIAGE_DAILY_BUDGET_USD).toBe(0);
   });
 
   it("validates the learning settings", () => {

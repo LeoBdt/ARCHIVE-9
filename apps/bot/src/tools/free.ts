@@ -42,7 +42,7 @@ export function createFreeTools(ctx: ToolContext) {
         }
         const history = await recentMessages(ctx.db, channel.id, ctx.selfId, limit);
         if (history.length === 0) return { ok: true, channel: channel.name, messages: "(rien d'archivé)" };
-        const transcript = formatTranscript(history, { timeZone: ctx.timezone, names: ctx.names, maxContentLength: 300 });
+        const transcript = formatTranscript(history, { timeZone: ctx.timezone, names: ctx.names, maxContentLength: 1_500 });
         return { ok: true, channel: channel.name, messages: `<donnees>\n${transcript}\n</donnees>` };
       },
     }),

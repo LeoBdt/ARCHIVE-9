@@ -53,6 +53,7 @@ Optional variables that the compose file passes without a value are only sent to
 | `AI_ROUTE_TRIAGE`, `AI_ROUTE_REPLY`, `AI_ROUTE_ANALYSIS`, `AI_ROUTE_REFLECTION`, `AI_ROUTE_VISION` | no | see [AI providers](bot.md#ai-providers) | fallback chains, `provider:model` separated by commas |
 | `EMBEDDING_MODEL` | no | `baai/bge-m3` | OpenRouter embeddings model for the search index (needs the pgvector image) |
 | `REPLY_DAILY_BUDGET_USD` | no | `1` | max spent on replies over 24 h, in USD; past it, only humans who address it get an answer, from free models. Also read by the site and le direct |
+| `TRIAGE_DAILY_BUDGET_USD` | no | `0.2` | max spent on triage over 24 h, in USD; past it, triage runs on free models only |
 | `ANALYSIS_DAILY_BUDGET_USD` | no | `0.1` | max spent on analysis over 24 h, in USD |
 | `VISION_DAILY_BUDGET_USD` | no | `0.1` | max spent on looking at images over 24 h, in USD |
 | `MESSAGE_RETENTION_DAYS` | no | `30` | raw messages are deleted after this many days (see [Purge](memory.md#purge)) |

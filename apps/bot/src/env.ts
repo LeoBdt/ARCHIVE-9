@@ -23,9 +23,12 @@ const route = (fallback: string) =>
       }
     });
 
+/** A daily budget in USD; left empty in .env, it keeps its default instead of becoming 0. */
+const budget = (fallback: number) => z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().nonnegative().default(fallback));
+
 export const DEFAULT_ROUTES = {
-  triage: "groq:openai/gpt-oss-20b,openrouter:openrouter/free",
-  reply: "openrouter:deepseek/deepseek-v4.1-flash,groq:openai/gpt-oss-120b",
+  triage: "openrouter:openai/gpt-oss-120b,groq:openai/gpt-oss-20b",
+  reply: "openrouter:deepseek/deepseek-v4.1-flash,openrouter:openai/gpt-oss-120b:free,groq:openai/gpt-oss-120b",
   analysis: "openrouter:deepseek/deepseek-v4.1-flash",
   reflection: "openrouter:deepseek/deepseek-v4.1-flash",
   vision: "openrouter:deepseek/deepseek-v4.1-flash,groq:meta-llama/llama-4-scout-17b-16e-instruct",
@@ -61,11 +64,12 @@ const schema = z.object({
   /** OpenRouter embeddings model for the search index (1024 dimensions). */
   EMBEDDING_MODEL: z.string().default("baai/bge-m3"),
 
-  ANALYSIS_DAILY_BUDGET_USD: z.coerce.number().nonnegative().default(0.1),
+  ANALYSIS_DAILY_BUDGET_USD: budget(0.1),
   /** Looking at images, over 24 h. */
-  VISION_DAILY_BUDGET_USD: z.coerce.number().nonnegative().default(0.1),
+  VISION_DAILY_BUDGET_USD: budget(0.1),
   /** Past this over 24 h, only humans who mention or reply get an answer, from free models. */
-  REPLY_DAILY_BUDGET_USD: z.coerce.number().nonnegative().default(1),
+  REPLY_DAILY_BUDGET_USD: budget(1),
+  TRIAGE_DAILY_BUDGET_USD: budget(0.2),
   /** Password of the site's read-mostly Postgres user, created by the bot. Unset: no site. */
   WEB_DB_PASSWORD: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
   /** Password of the desk screen's read-only Postgres user, created by the bot. Unset: no screen. */

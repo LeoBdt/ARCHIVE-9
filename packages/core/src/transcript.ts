@@ -20,8 +20,15 @@ export interface TranscriptMessage {
 }
 
 export interface TranscriptOptions {
+  /** Other messages are cut past this length; the ones being judged or answered are not. */
   maxContentLength?: number;
+  /** Cut for the messages being judged or answered, 4000 by default: they are read whole. */
+  targetMaxContentLength?: number;
   targetId?: string;
+  /** Several messages judged at once, marked « ◀ cible 1 », « ◀ cible 2 »… */
+  targetIds?: readonly string[];
+  /** Other messages addressed to ARCHIVE-9 that still wait for their answer. */
+  waitingIds?: readonly string[];
   /** Times are shown in this zone. Defaults to UTC. */
   timeZone?: string;
   /** How ARCHIVE-9's own lines are labelled. */
@@ -31,6 +38,12 @@ export interface TranscriptOptions {
 }
 
 const clocks = new Map<string, Intl.DateTimeFormat>();
+
+/** Cuts a long message and says so, so the model knows the hole is ours, not the author's. */
+function cut(text: string, max: number): string {
+  if (text.length <= max) return text;
+  return `${text.slice(0, max)}… [+${String(text.length - max)} caractères non montrés ici]`;
+}
 
 function time(date: Date, timeZone: string): string {
   let clock = clocks.get(timeZone);
@@ -52,6 +65,7 @@ function formatReactions(reactions: MessageReactions | undefined): string {
  */
 export function formatTranscript(messages: readonly TranscriptMessage[], options: TranscriptOptions = {}): string {
   const max = options.maxContentLength ?? 400;
+  const targetMax = Math.max(max, options.targetMaxContentLength ?? 4000);
   const timeZone = options.timeZone ?? "UTC";
   const selfLabel = options.selfLabel ?? "ARCHIVE-9 (toi)";
   return [...messages]
@@ -63,9 +77,11 @@ export function formatTranscript(messages: readonly TranscriptMessage[], options
         : m.replyToIsSelf
           ? " ↪ à toi"
           : ` ↪ à ${m.replyToAuthorName ?? "un message plus ancien"}`;
-      const target = m.id === options.targetId ? "  ◀ message cible" : "";
+      const n = options.targetIds?.indexOf(m.id) ?? -1;
+      const target =
+        m.id === options.targetId ? "  ◀ message cible" : n >= 0 ? `  ◀ cible ${String(n + 1)}` : options.waitingIds?.includes(m.id) ? "  ◀ t'attend aussi" : "";
       const text = options.names ? resolveMentions(m.content, options.names) : m.content;
-      const body = truncate(neutraliseForgedPrefixes(text.replace(/\s*\n\s*/g, " ⏎ ")), max);
+      const body = cut(neutraliseForgedPrefixes(text.replace(/\s*\n\s*/g, " ⏎ ")), target ? targetMax : max);
       const images = (m.images ?? []).map((d) => ` [image : ${truncate(neutraliseForgedPrefixes(d.replace(/\s*\n\s*/g, " ")), 400)}]`).join("");
       return `${time(m.createdAt, timeZone)} #${m.id}${reply} [${who} (ID ${m.authorId})] : ${body}${images}${formatReactions(m.reactions)}${target}`;
     })
