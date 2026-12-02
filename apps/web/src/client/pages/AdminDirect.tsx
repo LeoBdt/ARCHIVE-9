@@ -285,7 +285,7 @@ export function AdminDirect() {
       </section>
 
       <section className="console-unit w3" aria-labelledby="d-public">
-        <Tape id="d-public">Ce que le public voit</Tape>
+        <Tape id="d-public">Ce que le direct montre</Tape>
         <div className="unit-row">
           <Switch on={s.audience.machine} label="Montrer la machine" onClick={() => { set({ ...s, audience: { ...s.audience, machine: !s.audience.machine } }); }} />
           <span className="soft small">Montrer la machine (processeur, mémoire, température, services) sur le direct</span>
