@@ -1,0 +1,91 @@
+# Memory
+
+## Background jobs
+
+The learning jobs run in the bot process every 5 minutes, the first a minute after start-up. Each run, in order: the [purge](#purge) (every 6 hours), new fragments for the [search index](#search-index), new summaries for members who corrected their dossier, the [analysis](#analysis), then a [reflection](#reflection) when one is due, followed by the [tidy](#tidy) after the evening one.
+
+```mermaid
+flowchart LR
+  M[(messages)] -->|pending| G[finished conversations]
+  G --> B[batches of ≤ 120 messages]
+  B --> A[analysis · DeepSeek]
+  A --> S{sanitise}
+  S --> F[(profile_facts)]
+  S --> R[(relationships)]
+  F --> P[summary · DeepSeek]
+  P --> PS[(profile_summaries)]
+  M --> RF[midday and evening reflections]
+  F --> RF
+  R --> RF
+  RF --> SS[(self_state_versions)]
+```
+
+## Analysis
+
+- Pending messages are grouped into conversations (same channel, no silence longer than 15 minutes). A conversation is analysed once it is finished, after 15 minutes of silence. One that keeps going is analysed anyway when its first message is an hour old, and so are all ongoing ones when a member has 25 pending messages or before a reflection; the last 10 minutes are then left for later.
+- Small conversations share a batch; long ones are split. Each conversation comes with up to 6 earlier, already analysed messages as context.
+- The model gets the participants (summary, relationship, up to 40 current facts with short references `F1`, `F2`…), the drawers (shared ones and the participants' own) and the transcripts with reactions and images, and returns facts, retractions and relationship changes as JSON validated with zod.
+- The output is sanitised by the code before anything is written: facts must be about a listed participant, other than ARCHIVE-9 and not opted out, and cite messages of the batch; a self-declared `fact` cited from someone else's message becomes `reported`, with its reporter; a correction can only replace a fact of the same member; a personal drawer only takes its member's facts; at most 20 facts per batch.
+- A new fact that reads almost like a current one of the same member (trigram similarity ≥ 0.6) isn't added: the existing one gets its sources and the higher confidence.
+- Affinity goes from −50 to 50 (starting at 0) and trust from 0 to 50 (starting at 25), with one decimal. Each change is a step of 0.1 to 0.5, and each axis moves by 1 at most per member over 24 hours, counted from when the conversation happened. Relationship rows created by the analysis don't count as an introduction.
+- A batch is written in one transaction, which also marks its messages as analysed. Then each member whose facts changed gets a new summary (≤ 700 characters, read by the reply prompt) and a tagline (one line in ARCHIVE-9's voice, shown in `/mondossier`). A member with no fact left loses their summary.
+- Utility bots get no profile. Known AI bots do.
+- The server has its own profile: a `members` row keyed by the guild ID with `is_server`, listed among the participants of every batch. Group-level facts go there (history, events, traditions, collective jokes, vocabulary), never as `reported`, and it has no relationship. Its summary (≤ 1000 characters) leaves out the fixed description of the server (`packages/ai/src/prompts/server.ts`), which is part of the persona and of the analysis and summary instructions.
+- Analysis spending is capped by `ANALYSIS_DAILY_BUDGET_USD` (0.1 by default) over the last 24 hours. A failed batch stays pending and is retried an hour later. A Postgres advisory lock keeps two processes from analysing at once.
+- After each run, `pg_notify('archive9', …)` announces the change.
+
+## Reflection
+
+Twice a day, at local hours set on the site (« Réglages », 12:00 and 22:00 by default), after a last analysis.
+
+- **Midday**, a short one: what happened since the last reflection (14 hours at most, up to 100 messages). It rewrites the mood and the notes and may add or remove one running joke. Opinions and resolutions don't move.
+- **Evening**, the big one: the last 24 hours, up to 150 messages, conversations it took part in first, plus the facts learned, the relationship changes and the pending feedback. It returns a new mood, notes, additions and removals for its opinions, running jokes and resolutions (2 of each at most, 10 entries per list), and a verdict per piece of feedback. Then the [tidy](#tidy) rereads dossiers.
+- Both pick a face for the site among a fixed list (neutral, amused, curious, tired, annoyed, glitch).
+- The evening one also reads what it couldn't do that day (replies where a tool refused or failed), its active skills and its notebook with the owner's answers. It may give itself one skill (same checks as a member's, itself as author) and write up to 3 notes in its notebook: what it lacks (`gap`) or would change in itself (`wish`). The owner answers each note on the site (done, later, declined); open and recently answered notes are read back every evening, so it doesn't ask twice.
+- Each reflection is a new row in `self_state_versions`, numbered in half steps: day N at midday is N, the evening is N,5; a rollback takes the next half step. Nothing happened: no reflection. A failure is retried an hour later.
+- When the face changes, the Discord avatar (the sprite with that face, 512 px) and the profile banner (the visor blown up) follow, drawn by the code.
+
+## Fragments and drawers
+
+- Each fact has a reference drawn by the database, shown as `#K7QX3M` (6 characters, Crockford's alphabet, unique among current facts), and an arrival number in its dossier. Every later version (a correction, a rewrite, a merge) keeps both. The site shows `F001`, `F002`… as the rank among current facts, so the last one is the count; a deletion closes the gap, the reference never changes.
+- Facts are filed in drawers (`fact_categories`): 13 shared ones to start with, and drawers ARCHIVE-9 opens for one person only (`member_id`), at most 6 per dossier.
+
+## Tidy
+
+- After the evening reflection, ARCHIVE-9 rereads whole dossiers: those whose facts changed since their last tidy, plus the 5 left unread the longest, so every dossier is reread within a couple of weeks (0.05 $ a night at most). It gets every current fact with its rank, drawer, nature, confidence, sources and date, and the pairs the code finds close (trigram similarity ≥ 0.4, or vectors ≥ 0.86).
+- It may merge duplicates (same nature only; the kept fact becomes a new version with every source and the best confidence), delete noise, rewrite a badly worded fact, move facts to the right drawer, and open a personal drawer when at least 3 facts share a theme. The code checks every reference and keeps one operation per fact.
+- Every operation is logged in `fact_operations` with its reason and what the fact said before. With the dry run setting (« Réglages », on by default), merges and deletions are only `planned`: an admin applies or dismisses them on the site, and they are checked again then. Planned operations nobody looked at are dismissed after 30 days.
+- A one-shot big tidy over every dossier can be started from the site (0.50 $ at most), with its progress shown live.
+
+## Search index
+
+When Postgres has pgvector, the bot creates `fact_embeddings` (one 1024-dimension vector per current fact, HNSW index) at start-up and embeds new facts every 5 minutes, 64 at a time. It only serves finding: the drawer, nature and confidence stay on the fact. It is used for search by meaning, for the facts recalled in replies and for the tidy's lookalike pairs. Without pgvector, everything works and search is by words only.
+
+## Site requests
+
+Corrections of facts, comments on its mind, skills taught or edited on the site and the big tidy go through `site_requests`. The site saves what it can at once (a correction is applied immediately), then queues the request; the bot hears it through the same `pg_notify` channel (and polls every 30 s), works on it, and appends each step to the row, which the page shows live.
+
+A fact correction costs one analysis call: it retracts the facts the correction contradicts, may add up to two, rewrites the summary and says what it understood. At most 30 requests per person a day and 200 using the AI for everyone; past that, corrections still apply without the follow-up. While a request runs, its window on the site can't be closed.
+
+## Purge
+
+Every 6 hours, raw messages older than `MESSAGE_RETENTION_DAYS` (30 by default) are deleted, except those a fact or a relationship change cites as its source; their images go with them. Facts, summaries and relationships are kept. The same pass deletes decisions older than 14 days and dismisses planned tidy operations older than 30 days. See [Data and privacy](data-and-privacy.md#how-long-things-are-kept).
+
+## History backfill
+
+`src/backfill.ts` reads the history of the listened channels (and their active threads, not DMs) through the Discord REST API, stores the messages that are missing and analyses them. It skips opted-out members and command answers, and never goes further back than the retention period.
+
+```sh
+docker compose exec bot node src/backfill.ts --days 30 --dry-run    # counts and estimates the cost
+docker compose exec bot node src/backfill.ts --days 30 --max-cost 0.5
+docker compose exec bot node src/backfill.ts --days 30 --max-cost 0.1 --channel <id>
+docker compose exec bot node src/backfill.ts --days 30 --max-cost 0.5 --reflect
+docker compose exec bot node src/backfill.ts --days 30 --max-cost 0.1 --server
+```
+
+Batches run one after the other, about 30 seconds each, so a month of history takes most of an hour. Summaries are refreshed every 15 batches, so an interrupted run keeps what it did and a rerun finishes the rest.
+
+- `--reflect` then reads the whole period (up to 400 messages, the conversations with the most reactions first, plus up to 60 facts) to build a first self state, with up to 5 additions per list, and returns up to 15 facts for the server's profile. It is saved as an `initial` version, so the evening reflection still runs that day.
+- `--server` does the same reading for the server's profile only and leaves the self state as it is.
+
+It holds the analysis lock for the whole run. When `--max-cost` is reached, the remaining backfilled messages are kept but marked as analysed, so the bot doesn't analyse them on its own budget. Useful at first start, after adding a channel, or after the bot was offline.
