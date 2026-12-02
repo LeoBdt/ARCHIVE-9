@@ -206,35 +206,35 @@ export function beforeReload(): void {
   else store.set(KEY, JSON.stringify({ sha: null, name: null, from: state.snap?.versions.core ?? null, steps: [], at: Date.now() } satisfies Saved));
 }
 
-/** The snapshot after a reload: catch up on the steps missed and the new version, if it came. */
+/**
+ * A snapshot, after a reload or while the workshop waits. A step or the new version can come
+ * while the page is away (the site restarting, the page reloading), and the snapshot has them.
+ */
 export function catchUp(u: UpdateState | null | undefined): Scene | null {
-  if (!resumed) return null;
+  const going = run && !run.over ? run : null;
+  const afterReload = resumed;
+  if (!afterReload && !going) return null;
   resumed = false;
+  if (going && u?.sha && (!going.sha || going.sha === u.sha)) {
+    for (const s of u.steps) if (!going.steps.has(s.step)) deployStep({ kind: "deploy", at: s.at, sha: u.sha, step: s.step, name: u.name });
+  }
   const release = u?.release ?? null;
-  const fresh = release !== null && Date.now() - new Date(release.at).getTime() < FRESH_MS && store.get(SEEN) !== release.sha;
-  if (u?.sha) {
-    for (const s of u.steps) {
-      if (s.step === "failed") {
-        if (run) end(run);
-        return null;
-      }
-      run?.steps.add(s.step);
-    }
-  }
-  if (fresh) {
+  const seen = release !== null && store.get(SEEN) === release.sha;
+  // The version of the deployment on screen counts however long it took; any other only if it is recent.
+  const ours = release !== null && going !== null && (!going.sha || !release.sha || going.sha === release.sha);
+  if (release && !seen && going?.release === null && (ours || Date.now() - new Date(release.at).getTime() < FRESH_MS)) {
     const ev: Release = { kind: "release", at: release.at, target: "core", label: release.label, previous: release.previous, sha: release.sha, lines: release.lines };
-    const going = run && !run.over ? run : null;
-    if (going) {
-      // Already in the workshop: straight to the wake-up, the workshop was seen before the reload.
-      newVersion(ev);
-      startAct(going, 3);
-      return null;
-    }
-    return newVersion(ev);
+    newVersion(ev);
+    // The workshop was seen before the reload: straight to the wake-up.
+    if (afterReload && going.act === 2 && going.failedAt === null) startAct(going, 3);
+    return null;
   }
-  if (run && !run.over && !u?.sha) end(run);
-  else save();
-  if (!run || run.over) store.del(KEY);
+  if (release && !seen && !going && afterReload && Date.now() - new Date(release.at).getTime() < FRESH_MS) {
+    return newVersion({ kind: "release", at: release.at, target: "core", label: release.label, previous: release.previous, sha: release.sha, lines: release.lines });
+  }
+  // Reloaded, but the server knows of no deployment: nothing to carry on.
+  if (going && afterReload && !u?.sha && !release) end(going);
+  save();
   return null;
 }
 

@@ -352,6 +352,10 @@ if (demo) {
 } else {
   connect();
   window.setInterval(() => void loadSnapshot(), 60_000);
+  // The workshop asks more often: the new version may come while the stream is down.
+  window.setInterval(() => {
+    if (updating()) void loadSnapshot();
+  }, 10_000);
   window.setInterval(report, 5000);
 }
 // A clean page every night, while it sleeps.
