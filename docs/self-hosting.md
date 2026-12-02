@@ -131,7 +131,7 @@ docker compose start bot web screen
 Le direct is drawn for a 1024×600 screen. To show it on a screen that stays on:
 
 1. In Admin › « Le direct », under « Ton adresse d'écran », pick whether that screen plays sound, the intro and the music; the choices go in the address as `son=0`, `intro=0` and `musique=0`.
-2. Click « Créer une clé ». The key is shown once.
+2. Give the screen a name (« Bureau ») and click « Créer une clé ». The key is shown once. The screen shows under that name in Admin, where it can have its own settings.
 3. Copy the address or the whole command, and run it on the kiosk:
 
 ```sh

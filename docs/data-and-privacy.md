@@ -97,6 +97,6 @@ The screen shows the kind of event, the member (with their Discord profile pictu
 | `settings` | settings editable at runtime, plus the running version, the channel list and the status lines |
 | `web_user`, `web_session`, `web_account`, `web_verification` | site logins (Better Auth), with a placeholder email and no OAuth tokens |
 | `site_admins` | site admins named by the owner |
-| `screen_keys` | kiosk keys for le direct: their member, the SHA-256 of the key, its first characters, last use |
+| `screen_keys` | kiosk keys for le direct: their member, name, the SHA-256 of the key, its first characters, last use, and the screen's own settings |
 
 The schema is in [`packages/db/src/schema.ts`](../packages/db/src/schema.ts) and migrations in [`packages/db/migrations`](../packages/db/migrations).

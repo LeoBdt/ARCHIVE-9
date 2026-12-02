@@ -14,18 +14,21 @@ If the screen's server does not answer, the site says 502 and the page shows « 
 - `/direct?cle=<key>` swaps it for an HttpOnly cookie (400 days) and redirects to the same address without it.
 - The cookie opens `/api/screen/*` only, in the name of the key's member, who must still be on the server.
 - Revoking a key cuts its kiosks within a minute (keys are cached 60 s).
+- Each key has a name (« Bureau »), required and different from every other key's, and editable later.
 
 Setting one up is in [A kiosk for le direct](self-hosting.md#a-kiosk-for-le-direct).
 
 ## Screens plugged in
 
-The site keeps the open streams in memory. Each one is named after its member with the smallest number free among that member's screens open at the same time (« Sam 1 », « Sam 2 »; a closed screen frees its number). Admin lists them, with whether they play sound and which part of the music, and sends `command` events (`reload`, `test`, `test:<animation>`) down the same stream. The stream gives the page its id in a `screen` event; the page posts what it plays to `/api/screen/now`, accepted only from that screen's own member.
+The site keeps the open streams in memory. A kiosk takes its key's name. A browser is named after its member with the smallest number free among that member's browsers open at the same time (« Sam 1 », « Sam 2 »; a closed screen frees its number). Admin lists them, with whether they play sound and which part of the music, and sends `command` events (`reload`, `test`, `test:<animation>`) down the same stream. The stream gives the page its id in a `screen` event; the page posts what it plays to `/api/screen/now`, accepted only from that screen's own member.
 
 ## Settings, live
 
-The stream starts with a `settings` event (the screens shown and their length, the reflection hours, the night hours, dimming and quiet, the music and its parts, volumes, each animation's image and sound) and sends it again whenever `live_screen` changes.
+The stream starts with a `settings` event (the screens shown and their length, the reflection hours, the night hours, dimming and quiet, the music and its parts, volumes, each animation's image and sound), as that screen follows them, and sends it again whenever `live_screen` or a key's settings change.
 
-The machine stays off the rotation and `/api/screen/machine` answers 404 unless « Montrer la machine » is on. With « Montrer les pseudos » off, names in events and the snapshot become initials before they leave the site, and the profile pictures are left out.
+A key can have its own settings, section by section: what passes on screen, the music, the night, what le direct shows and the animations. A section it doesn't set follows the general settings; the milestones and ages are the same everywhere. A browser always follows the general settings. In Admin, « Réglages de » picks « Tous les écrans » or one key, and each section has a « Propre à … » switch.
+
+The machine and the names below follow each screen's settings. The machine stays off the rotation and `/api/screen/machine` answers 404 unless « Montrer la machine » is on. With « Montrer les pseudos » off, names in events and the snapshot become initials before they leave the site, and the profile pictures are left out.
 
 ## Drawing
 

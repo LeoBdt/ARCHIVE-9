@@ -15,7 +15,7 @@ The site reads the database. It never calls Discord except to log people in: cha
 
 The login page is `/acces`. The hub at `/` has two doors: « Le direct » (`/direct`, see [Le direct](direct.md)) and « Le bureau ».
 
-Le bureau has two bars that stay on screen: the pages, grouped (Accueil; « Vous »: Dossiers, Relations; « Moi »: Esprit, Skills, Journal; « Sous le capot »: Système; Admin for admins), and under them the sub-pages of the open page, or the sections of a long one. Every sub-page has its own address. Pop-up windows are drawn over the whole page.
+Le bureau has two bars that stay on screen: the pages, grouped (Accueil; « Vous »: Dossiers, Relations; « Moi »: Esprit, Skills, Journal; « Sous le capot »: Système; Admin for admins), and under them the sub-pages of the open page, or the sections of a long one. Admin's sub-pages have small pixel icons, with « Mon carnet » and « Le direct » each starting a group of their own. Every sub-page has its own address. Pop-up windows are drawn over the whole page.
 
 | Page | Address | What it shows |
 |---|---|---|
@@ -41,7 +41,7 @@ Admin pages sit side by side. « Erreurs », « Mon carnet » and « Rangement �
 | Rangement | `/admin/rangement` | what the tidy did or waits to do, with apply and dismiss |
 | Tiroirs | `/admin/tiroirs` | the drawers it opened |
 | Stockage | `/admin/stockage` | counts and sizes of the database |
-| Le direct | `/admin/direct` | the screens showing it, with « Recharger » and « Tester »; what it shows and for how long, its music, its night hours, milestones, what it shows of the machine and the members (for everyone watching, admins included), animations; kiosk keys and the address of a screen; saved in the `live_screen` setting |
+| Le direct | `/admin/direct` | the screens showing it, with « Recharger » and « Tester »; what it shows and for how long, its music, its night hours, milestones, what it shows of the machine and the members (for everyone watching, admins included), animations; kiosk keys with their name and owner, and each key's own settings over the general ones; the address of a screen; the general settings are saved in the `live_screen` setting, a key's in `screen_keys` |
 
 ### Voice
 
