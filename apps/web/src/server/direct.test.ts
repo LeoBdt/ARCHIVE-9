@@ -21,6 +21,8 @@ describe("le direct on the site", () => {
       links: { people: [{ member: "M.", affinity: 3 }], last: { member: "T. P.", delta: 1 } },
       top: { channels: [{ name: "jeux", count: 4 }], repliedTo: { member: "M.", count: 2 } },
     });
+    // No picture either: they are keyed by name and show who it is.
+    expect(hideNames({ born: null, faces: { Mira: "https://cdn.discordapp.com/avatars/1/abc.png?size=32" } })).toEqual({ born: null });
   });
 
   it("finds the kiosk key among the cookies", () => {

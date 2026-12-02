@@ -86,8 +86,29 @@ const STRIPE = mapCanvas(
   { y: C.yellow, k: "#111114" },
 );
 const avatars = new Map<string, HTMLCanvasElement>();
-/** A symmetric pixel face drawn from the name, like the site's avatars. */
+/** Discord pictures by URL, shrunk to 16 px: null while loading or when it failed. */
+const photos = new Map<string, HTMLCanvasElement | null>();
+function photo(url: string): HTMLCanvasElement | null {
+  if (photos.has(url)) return photos.get(url) ?? null;
+  photos.set(url, null);
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    const c = mk(16, 16);
+    const x = ctx2d(c);
+    x.imageSmoothingEnabled = true;
+    x.drawImage(img, 0, 0, 16, 16);
+    photos.set(url, c);
+  };
+  img.src = url;
+  return null;
+}
+
+/** Their Discord picture in big pixels, or a symmetric pixel face drawn from the name until it loads or without one. */
 export function avatar(name: string): HTMLCanvasElement {
+  const url = state.snap?.faces?.[name];
+  const real = url ? photo(url) : null;
+  if (real) return real;
   const hit = avatars.get(name);
   if (hit) return hit;
   let h = 7;

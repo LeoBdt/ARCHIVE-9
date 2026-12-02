@@ -150,7 +150,7 @@ function machines(t: number): void {
 }
 
 function journal(): void {
-  text("CE QUE JE FAIS", 8, 19, C.text, 2);
+  text("HISTORIQUE", 8, 19, C.text, 2);
   text("EN DIRECT", 248, 22, C.red, 1, "r");
   if (!state.journal.length) {
     text("RIEN POUR L'INSTANT", 128, 70, C.faint, 2, "c");

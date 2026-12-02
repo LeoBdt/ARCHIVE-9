@@ -68,6 +68,8 @@ export interface Snapshot {
   };
   /** Its first self: the day it went live, for its monthly birthday. */
   born: string | null;
+  /** Each member's Discord profile picture by the name the screen shows, for those who have one. */
+  faces?: Record<string, string>;
 }
 
 /** The server everything runs on, sampled every 2 s. */

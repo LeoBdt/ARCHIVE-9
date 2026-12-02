@@ -48,11 +48,16 @@ export function drawArchiveRoom(icon: string | null | undefined, last: string): 
   ring(128, 122, 18, "#2a0c12", 0.25);
   ring(128, 122, 12, "#3a1220", 0.25);
   drawHead(104, 62 + Math.round(Math.sin(T * 1.6) * 3), 3, "base", face);
+  // Every 6 s an archive goes off to a drawer: another colour, another drawer, either wall.
   const fly = (T % 6) / 6;
   if (fly < 0.5) {
+    const h = Math.imul(Math.floor(T / 6) + 1, 2654435761) >>> 0;
+    const side = h & 1, row = (h >>> 3) % 8, col = (h >>> 7) % 5;
+    const tx = side ? 192 + col * 12 : 4 + col * 12, ty = 6 + row * 12;
+    const c = colors[(h >>> 11) % 5] ?? C.blue;
     const k = eio(seg(fly, 0.1, 0.5));
-    rect(lerp(150, 216, k), lerp(78, 30, k), 8, 6, C.blue);
-    if (seg(fly, 0.4, 0.5) > 0) rect(216, 30, 11, 10, C.blue);
+    rect(lerp(side ? 150 : 98, tx + 1, k), lerp(78, ty + 2, k), 8, 6, c);
+    if (seg(fly, 0.4, 0.5) > 0) rect(tx, ty, 11, 10, c);
   }
   for (let i = 0; i < 26; i++) {
     const x = (((i * 41 + T * (4 + (i % 5))) % W) + W) % W;

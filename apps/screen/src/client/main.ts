@@ -436,7 +436,8 @@ function render(): void {
     }
     if (scene) scene.s.draw(T - scene.t0);
     drawParticles();
-    drawToasts(toasts);
+    // The room has its plate at the bottom for the last thing it did.
+    if (state.screen !== "archives") drawToasts(toasts);
   }
   main.restore();
   out.imageSmoothingEnabled = false;

@@ -9,7 +9,7 @@ const DURATIONS = [10, 15, 20, 30, 60];
 const SCREENS: Record<string, string> = {
   archives: "La salle des archives",
   stats: "Mes chiffres",
-  journal: "Ce que je fais",
+  journal: "Historique",
   machine: "La machine",
   links: "Carte des liens",
   top: "Top du jour",

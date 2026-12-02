@@ -5,7 +5,7 @@ import type { ScreenEvent } from "../shared/events.ts";
 import { crossed, grouped } from "../shared/milestones.ts";
 import type { Scene } from "./animations.ts";
 import type { EffectName } from "./effects.ts";
-import { cone, disc, fadeOut, once, otext, rays, stars } from "./fx.ts";
+import { bunting, cone, disc, fadeOut, once, otext, rays, stars } from "./fx.ts";
 import { addShake, backOut, burst, C, clean, ctx2d, eio, eo, frame1, g, glyphRows, H, lerp, line, mapCanvas, mk, panel, pick, q, rect, ring, rnd, seg, spawn, srand, T, TAU, text, textW, typed, W, withCtx } from "./gfx.ts";
 import { plainHead } from "./heads.ts";
 import { state } from "./state.ts";
@@ -413,11 +413,7 @@ export function cake(title: string): Scene {
     dur: D,
     draw(tt) {
       rect(0, 0, W, H, "#120a14");
-      for (let x = 0; x < W; x++) rect(x, 3 + Math.round(Math.sin((x / W) * Math.PI) * 6), 1, 1, C.faint);
-      for (let i = 0; i < 16; i++) {
-        const x = i * 16 + 2, sag = Math.round(Math.sin(((x + 6) / W) * Math.PI) * 6), c = PARTY[i % 5] ?? C.red;
-        for (let k = 0; k < 6; k++) rect(x + k, 4 + sag + k, 12 - k * 2, 1, c);
-      }
+      bunting(PARTY);
       rect(0, 120, W, 30, "#2a1a22");
       rect(0, 120, W, 2, "#3d2430");
       rect(cx - 40, 96, 80, 24, "#ff8a95");

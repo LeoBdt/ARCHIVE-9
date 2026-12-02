@@ -90,11 +90,15 @@ export function initials(name: string): string {
 
 const NAMED = new Set(["member", "author"]);
 
-/** An event or a snapshot as the audience settings allow it: every name, at any depth, as initials. */
+/** An event or a snapshot as the audience settings allow it: every name, at any depth, as initials, and no profile picture. */
 export function hideNames<T>(value: T): T {
   if (Array.isArray(value)) return value.map((item: unknown) => hideNames(item)) as T;
   if (typeof value !== "object" || value === null) return value;
   const copy: Record<string, unknown> = {};
-  for (const [field, v] of Object.entries(value)) copy[field] = NAMED.has(field) && typeof v === "string" ? initials(v) : hideNames(v);
+  for (const [field, v] of Object.entries(value)) {
+    // The pictures are keyed by name, and show who it is as much as a name does.
+    if (field === "faces") continue;
+    copy[field] = NAMED.has(field) && typeof v === "string" ? initials(v) : hideNames(v);
+  }
   return copy as T;
 }

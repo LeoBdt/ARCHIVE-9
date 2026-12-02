@@ -306,6 +306,9 @@ export async function readSnapshot(sql: SqlClient, timezone: string): Promise<Sn
     where d.created_at >= ${today} and d.outcome = 'replied' and d.guild_id is not null and m.opted_out_at is null
     group by 1 order by 2 desc limit 1`;
   const [born] = await sql<{ at: string }[]>`select min(created_at) as at from self_state_versions`;
+  const faces = await sql<{ member: string; id: string; avatar: string }[]>`
+    select coalesce(display_name, username) as member, id, avatar from members
+    where avatar is not null and opted_out_at is null`;
 
   const week = new Date(Date.now() - 7 * 86_400_000);
   // The budget is a level, not something that happened at one time.
@@ -330,5 +333,6 @@ export async function readSnapshot(sql: SqlClient, timezone: string): Promise<Sn
     },
     top: { talkers, channels, repliedTo: repliedTo ?? null },
     born: born?.at ? new Date(born.at).toISOString() : null,
+    faces: Object.fromEntries(faces.map((f) => [f.member, `https://cdn.discordapp.com/avatars/${f.id}/${f.avatar}.png?size=32`])),
   };
 }

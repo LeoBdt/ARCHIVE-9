@@ -67,8 +67,8 @@ describe.skipIf(!url)("screen feed", () => {
     drop = test.drop;
     owner = createDb(test.url, { max: 2 });
     const sql = owner.client;
-    await sql`insert into members (id, username, display_name, opted_out_at) values
-      (${MIRA}, 'mira', 'Mira', null), (${GONE}, 'gone', null, now()), (${SECRET}, 'secret', null, null)`;
+    await sql`insert into members (id, username, display_name, avatar, opted_out_at) values
+      (${MIRA}, 'mira', 'Mira', 'abc', null), (${GONE}, 'gone', null, 'def', now()), (${SECRET}, 'secret', null, null, null)`;
     await sql`insert into messages (id, guild_id, channel_id, author_id, content, created_at) values
       ('m-guild', 'g', 'c', ${MIRA}, 'je joue de la basse', now()),
       ('m-dm', null, 'dm', ${SECRET}, 'un secret', now()),
@@ -153,6 +153,8 @@ describe.skipIf(!url)("screen feed", () => {
     const snap = await readSnapshot(screen.client, "Europe/Paris");
     expect(snap.links).toMatchObject({ close: 1, neutral: 0, tense: 0, people: [{ member: "Mira", affinity: 21 }], others: [], last: { member: "Mira", delta: 3 } });
     expect(snap.top).toEqual({ talkers: [{ member: "Mira", count: 1 }], channels: [{ name: "général", count: 2 }], repliedTo: { member: "Mira", count: 1 } });
+    // Her picture; not the one of a member who left.
+    expect(snap.faces).toEqual({ Mira: `https://cdn.discordapp.com/avatars/${MIRA}/abc.png?size=32` });
   });
 
   it("serves the snapshot, and plays made-up events only in development", async () => {

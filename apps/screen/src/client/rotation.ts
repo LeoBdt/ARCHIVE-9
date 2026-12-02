@@ -2,8 +2,8 @@
 // the map of its links, today's top, the countdown to its next reflection and its birthday.
 import { avatar } from "./animations.ts";
 import { MONTHS, MOODS } from "./archiveRoom.ts";
-import { cone, dashRing, disc, glitchRows, stars } from "./fx.ts";
-import { backOut, C, clean, eo, g, H, lerp, line, mapCanvas, marquee, panel, pick, rect, ring, rnd, seg, spawn, T, TAU, text, textW, W } from "./gfx.ts";
+import { bunting, cone, dashRing, disc, glitchRows, stars } from "./fx.ts";
+import { C, clean, eo, g, H, lerp, line, mapCanvas, marquee, panel, pick, rect, ring, rnd, seg, spawn, T, TAU, text, textW, W, wrap } from "./gfx.ts";
 import { plainHead, type Face } from "./heads.ts";
 import { monthlyBirthday, nextReflection } from "../shared/calendar.ts";
 import { ageTitle as fetedToday } from "../shared/milestones.ts";
@@ -191,8 +191,14 @@ function weather(t: number): void {
   text(word, 128, 119, C.purple, 2, "c");
   const mood = state.snap?.self?.mood;
   if (mood) {
-    rect(0, 136, W, 14, "rgba(10,10,13,.7)");
-    marquee(clean(mood, 240), 8, 140, 240, C.soft);
+    // Centred, on two lines when it needs them; longer still, the second one slides.
+    const said = wrap(clean(mood, 240), 240);
+    const y0 = said.length > 1 ? 135 : 140;
+    rect(0, y0 - 4, W, H - y0 + 4, "rgba(10,10,13,.7)");
+    text(said[0] ?? "", 128, y0, C.soft, 1, "c");
+    const rest = said.slice(1).join(" ");
+    if (rest && textW(rest) <= 240) text(rest, 128, y0 + 8, C.soft, 1, "c");
+    else if (rest) marquee(rest, 8, y0 + 8, 240, C.soft);
   }
 }
 
@@ -326,7 +332,8 @@ function countdown(t: number): void {
   const next = nextReflection(now, state.reflections);
   text("PROCHAINE RÉFLEXION", 8, 6, C.faint);
   const left = busy ? 0 : Math.max(0, Math.floor((next.getTime() - now.getTime()) / 1000));
-  const str = `${String(Math.floor(left / 3600))}:${two(Math.floor(left / 60) % 60)}:${two(left % 60)}`;
+  const clock = (s: number) => `${String(Math.floor(s / 3600))}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
+  const str = clock(left), was = clock(left + 1);
   const fr = now.getMilliseconds() / 1000;
   // Two digits of hours: narrower cards, to stay clear of the clock.
   const step = left >= 36_000 ? 20 : 23;
@@ -338,14 +345,29 @@ function countdown(t: number): void {
       x += 10;
       continue;
     }
-    panel(x, 18, step - 3, 32, "#16141f", "#2a2640");
-    text(ch, x + (step - 3) / 2, 24, C.text, 4, "c");
-    rect(x, 34, step - 3, 1, "#09080f");
-    if (!busy && i === str.length - 1 && fr < 0.2) {
-      const h = Math.round(16 * (1 - fr / 0.2));
-      rect(x, 34 - h, step - 3, h, "#24212f");
-      rect(x, 34 - h, step - 3, 1, C.purple);
+    const cw = step - 3, old = was.length === str.length ? (was[i] ?? ch) : ch;
+    panel(x, 18, cw, 32, "#16141f", "#2a2640");
+    text(ch, x + cw / 2, 24, C.text, 4, "c");
+    // A flip card: the top flap folds down to the hinge, then the bottom one comes over the old digit.
+    if (!busy && old !== ch && fr < 0.3) {
+      if (fr < 0.15) {
+        g.save();
+        g.beginPath();
+        g.rect(x + 1, 35, cw - 2, 14);
+        g.clip();
+        rect(x + 1, 35, cw - 2, 14, "#16141f");
+        text(old, x + cw / 2, 24, C.text, 4, "c");
+        g.restore();
+        const h = Math.round(16 * (1 - fr / 0.15));
+        rect(x, 34 - h, cw, h, "#24212f");
+        rect(x, 34 - h, cw, 1, C.purple);
+      } else {
+        const h = Math.round(15 * (1 - (fr - 0.15) / 0.15));
+        rect(x, 35, cw, h, "#24212f");
+        rect(x, 35 + h - 1, cw, 1, C.purple);
+      }
     }
+    rect(x, 34, cw, 1, "#09080f");
     x += step;
   }
   const hx = 20, hy = 84, k = (t % 6) / 6;
@@ -417,10 +439,12 @@ function ageTitle(months: number): string {
 
 /** The cake on the birthday screen, a new one every 7 s so its party starts again. */
 let party: { title: string; round: number; scene: Scene } | null = null;
+/** When the screen came that last tore its page, so the bits of paper fly once. */
+let torn = -1;
 
 function birthdayScreen(t: number): void {
   rect(0, 0, W, H, "#0b0a10");
-  for (let x = 0; x < W; x += 12) rect(x, 4 + ((x / 12) % 2) * 2, 8, 6, CONFETTI[(x / 12) % 5] ?? C.red);
+  bunting(CONFETTI, 4);
   const bornAt = state.snap?.born;
   if (!bornAt) {
     text("JE CHERCHE MA DATE", 128, 70, C.faint, 2, "c");
@@ -439,9 +463,24 @@ function birthdayScreen(t: number): void {
   rect(18, 22, 96, 18, C.red);
   text(MONTHS[next.getMonth()] ?? "", 66, 28, "#ffffff", 1, "c");
   for (const x of [34, 98]) rect(x, 18, 4, 8, "#2b2b35");
-  const k = backOut(seg(t % 6, 0.2, 0.6));
-  text(days ? `J-${String(days)}` : "JOUR J", 66, 62 - Math.round((1 - k) * 6), "#2a1f14", days ? 4 : 3, "c");
-  text(`LE ${two(next.getDate())}/${two(next.getMonth() + 1)}`, 66, 102, "#7b6a45", 1, "c");
+  const page = (n: number, dx: number, dy: number) => {
+    text(n ? `J-${String(n)}` : "JOUR J", 66 + dx, 62 + dy, "#2a1f14", n ? 4 : 3, "c");
+    text(`LE ${two(next.getDate())}/${two(next.getMonth() + 1)}`, 66 + dx, 102 + dy, "#7b6a45", 1, "c");
+  };
+  page(days, 0, 0);
+  // Yesterday's page comes off as the screen arrives, and falls away.
+  const tear = seg(t, 0.6, 1.5);
+  if (tear < 1) {
+    const dx = Math.round(tear * tear * 40), dy = Math.round(tear * tear * 110);
+    const arrived = Math.round((T - t) * 10);
+    if (tear > 0 && torn !== arrived) {
+      torn = arrived;
+      for (let i = 0; i < 6; i++) spawn({ x: rnd(22, 110), y: 41, vx: rnd(-10, 10), vy: rnd(-12, 4), ay: 60, life: 1, c: "#d9ccaa" });
+    }
+    rect(18 + dx, 40 + dy, 96, 82, "#f1e6c8");
+    rect(18 + dx, 40 + dy, 96, 1, "#d9ccaa");
+    page(days + 1, dx, dy);
+  }
   text(ageTitle(months), 186, 34, C.text, 2, "c");
   text(days ? "JE FÊTE CHAQUE MOIS." : "C'EST AUJOURD'HUI !", 186, 54, days ? C.soft : C.yellow, 1, "c");
   const span = Math.max(1, Math.round((next.getTime() - prev.getTime()) / 86_400_000));
