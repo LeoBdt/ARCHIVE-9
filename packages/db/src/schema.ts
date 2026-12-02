@@ -453,7 +453,7 @@ export const screenKeys = pgTable("screen_keys", {
   /** The first characters, to tell keys apart in the list. */
   hint: text().notNull(),
   /** The screen it opens, as Admin names it (« Bureau »). */
-  name: text().notNull().default(""),
+  name: text().notNull(),
   settings: jsonb().$type<ScreenOverrides>().notNull().default({}),
   createdAt: createdAt(),
   lastUsedAt: timestamptz(),

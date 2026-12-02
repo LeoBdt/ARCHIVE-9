@@ -14,7 +14,7 @@ export function kioskKey(header: string | undefined): string | null {
 export interface OpenScreen {
   /** One per open stream. */
   id: string;
-  /** Its key's screen name; otherwise the member's name and the smallest number free among their screens open right now. */
+  /** A kiosk's is its key's name; a browser's, the member's name and the smallest number free among their browsers open right now. */
   name: string;
   /** The kiosk key it came with, whose own settings it follows; null in a member's browser. */
   keyId: string | null;
@@ -32,7 +32,7 @@ export class ScreenRegistry {
 
   /** Léo 1, Léo 2… counted on the screens open at the same time: a closed one frees its number. */
   nextNumber(memberId: string): number {
-    // A kiosk named after its key takes no number.
+    // A kiosk is named after its key and takes no number.
     const taken = new Set([...this.#open.values()].filter((s) => s.memberId === memberId && s.number > 0).map((s) => s.number));
     let n = 1;
     while (taken.has(n)) n++;

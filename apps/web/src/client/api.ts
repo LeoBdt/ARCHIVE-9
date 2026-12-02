@@ -506,7 +506,7 @@ export interface OpenScreen {
 
 export interface ScreenKey {
   id: string;
-  /** The screen's name; empty when it was never named. */
+  /** The screen's name. */
   name: string;
   /** The member it belongs to. */
   owner: string;

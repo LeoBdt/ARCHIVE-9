@@ -6,7 +6,7 @@ import { members, screenKeys, type ScreenOverrides } from "../schema.ts";
 const hashKey = (key: string) => createHash("sha256").update(key).digest("hex");
 
 /** A new kiosk key for a member, for the screen called `name`. The key itself is returned once and never stored. */
-export async function createScreenKey(db: Database, memberId: string, name = ""): Promise<{ id: string; key: string }> {
+export async function createScreenKey(db: Database, memberId: string, name: string): Promise<{ id: string; key: string }> {
   const key = randomBytes(24).toString("base64url");
   const [row] = await db.insert(screenKeys).values({ memberId, keyHash: hashKey(key), hint: key.slice(0, 4), name }).returning({ id: screenKeys.id });
   if (!row) throw new Error("screen key not saved");
@@ -29,7 +29,7 @@ export interface ScreenKeyRow {
   memberId: string;
   /** The member it belongs to. */
   owner: string;
-  /** The screen's name in Admin; empty when it was never named. */
+  /** The screen's name in Admin. */
   name: string;
   settings: ScreenOverrides;
   hint: string;

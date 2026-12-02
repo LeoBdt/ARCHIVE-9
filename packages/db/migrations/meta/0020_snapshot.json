@@ -1,5 +1,5 @@
 {
-  "id": "a2670b40-d24a-4b71-8d31-000aea8f6172",
+  "id": "3b596511-24ea-4340-ac18-681d5c77d991",
   "prevId": "790b7ef7-0b53-4ac9-ad6e-23b947cf9f3f",
   "version": "7",
   "dialect": "postgresql",
@@ -2179,8 +2179,7 @@
           "name": "name",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
-          "default": "''"
+          "notNull": true
         },
         "settings": {
           "name": "settings",

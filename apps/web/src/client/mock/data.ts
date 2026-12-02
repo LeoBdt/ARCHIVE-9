@@ -640,9 +640,9 @@ export function direct(): DirectView {
     ],
     keys: [
       { id: "k1", name: "Bureau", owner: "Léo", settings: { night: { start: 23, end: 7, mute: true, dim: true, sunrise: false } }, hint: "K7QX", createdAt: days(4), lastUsedAt: min(1), isMine: true },
-      { id: "k2", name: "", owner: "Mira", settings: {}, hint: "Q8W9", createdAt: days(1), lastUsedAt: null, isMine: false },
+      { id: "k2", name: "Salon", owner: "Mira", settings: {}, hint: "Q8W9", createdAt: days(1), lastUsedAt: null, isMine: false },
     ],
-    nextName: "Léo 3",
+    nextName: "Léo 2",
     lastMilestone: { label: "1 200 fragments", at: days(4) },
   };
 }

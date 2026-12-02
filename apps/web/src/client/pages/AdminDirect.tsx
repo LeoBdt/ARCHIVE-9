@@ -68,8 +68,6 @@ function withOwn(general: LiveScreenSettings, own: ScreenOverrides): LiveScreenS
   return { ...general, ...own, rotation: own.rotation ? [...own.rotation, ...missing] : general.rotation };
 }
 
-const keyTitle = (k: ScreenKey) => k.name || `Clé ${k.hint}…`;
-
 /** Admin › Le direct: the screens plugged in, what they show, their sound, their nights and their milestones. */
 export function AdminDirect() {
   const queries = useQueryClient();
@@ -88,7 +86,13 @@ export function AdminDirect() {
   /** Whose settings the page shows: a key's, or every screen's with null. */
   const [scope, setScope] = useState<string | null>(null);
   const save = useMutation({ mutationFn: (next: LiveScreenSettings) => postJson("/api/direct", next) });
-  const saveKey = useMutation({ mutationFn: ({ id, change }: { id: string; change: { name?: string; settings?: ScreenOverrides } }) => postJson(`/api/direct/keys/${id}`, change) });
+  const saveKey = useMutation({
+    mutationFn: ({ id, change }: { id: string; change: { name?: string; settings?: ScreenOverrides } }) => postJson(`/api/direct/keys/${id}`, change),
+    onError: (e) => {
+      setFlash(e.message === "name_taken" ? "Un écran porte déjà ce nom." : "Enregistrement impossible.");
+      void queries.invalidateQueries({ queryKey: ["direct"] });
+    },
+  });
   const command = useMutation({
     mutationFn: ({ target, what }: { target: string; what: "reload" | "test" | `test:${string}`; done: string }) => postJson<{ sent: number }>(`/api/direct/screens/${target}/${what}`, {}),
     onSuccess: (r, v) => {
@@ -101,6 +105,9 @@ export function AdminDirect() {
   });
   const makeKey = useMutation({
     mutationFn: (name: string) => postJson<{ key: string }>("/api/direct/keys", { name }),
+    onError: (e) => {
+      setFlash(e.message === "name_taken" ? "Un écran porte déjà ce nom." : "Création impossible.");
+    },
     onSuccess: (r) => {
       setNewKey(r.key);
       setNewName("");
@@ -160,8 +167,8 @@ export function AdminDirect() {
   const ownSwitch = (sec: Own) =>
     current && (
       <span className="own-switch push-right">
-        <span className="soft small">Propre à {keyTitle(current)}</span>
-        <Switch on={owns(sec)} label={`Réglage propre à ${keyTitle(current)}`} onClick={() => { toggleOwn(sec); }} />
+        <span className="soft small">Propre à {current.name}</span>
+        <Switch on={owns(sec)} label={`Réglage propre à ${current.name}`} onClick={() => { toggleOwn(sec); }} />
       </span>
     );
   const shown = v.rotation.filter((r) => r.on);
@@ -251,7 +258,7 @@ export function AdminDirect() {
           {keys.map((k) => (
             <button key={k.id} type="button" className={`key${current?.id === k.id ? " on" : ""}`} aria-pressed={current?.id === k.id} onClick={() => { setScope(k.id); }}>
               <i className="led" aria-hidden="true" />
-              {keyTitle(k)}
+              {k.name}
             </button>
           ))}
         </div>
@@ -273,7 +280,9 @@ export function AdminDirect() {
                 }}
                 onBlur={(e) => {
                   const name = e.target.value.trim();
-                  if (name !== current.name) changeKey(current.id, { name });
+                  // A kiosk always has a name: emptied, it keeps the one it had.
+                  if (!name) e.target.value = current.name;
+                  else if (name !== current.name) changeKey(current.id, { name });
                 }}
               />
             </div>
@@ -507,7 +516,7 @@ export function AdminDirect() {
       <section className="console-unit" aria-labelledby="d-address">
         <Tape id="d-address">Ton adresse d'écran</Tape>
         <p className="soft">
-          Chaque écran prend ton pseudo et un numéro, dans l'ordre où tu les branches. Le prochain s'appellera <b>{data.nextName}</b>.
+          Un kiosque prend le nom de sa clé. Dans un navigateur, le direct prend ton pseudo et un numéro : le prochain s'appellera <b>{data.nextName}</b>.
         </p>
         <div className="keys">
           {(
@@ -531,7 +540,7 @@ export function AdminDirect() {
               Nom de l'écran
             </label>
             <input id="d-new-name" className="search px-dim" maxLength={40} placeholder="Nom de l'écran (bureau, salon…)" value={newName} onChange={(e) => { setNewName(e.target.value); }} />
-            <button type="button" className="button" disabled={makeKey.isPending} onClick={() => { makeKey.mutate(newName.trim()); }}>
+            <button type="button" className="button" disabled={makeKey.isPending || !newName.trim()} onClick={() => { makeKey.mutate(newName.trim()); }}>
               Créer une clé
             </button>
             <span className="meta">La clé dans l'adresse connecte le kiosque à ta place, pour le direct seulement.</span>
@@ -566,7 +575,7 @@ export function AdminDirect() {
             {keys.map((k) => (
               <li key={k.id}>
                 <i className={`led${k.lastUsedAt ? " on" : ""}`} aria-hidden="true" />
-                <b>{keyTitle(k)}</b>
+                <b>{k.name}</b>
                 <span className="meta">
                   {k.isMine ? "à toi" : `à ${k.owner}`} · {k.hint}… · créée {when(k.createdAt)} · {k.lastUsedAt ? `servie ${when(k.lastUsedAt)}` : "jamais servie"}
                 </span>
@@ -579,7 +588,7 @@ export function AdminDirect() {
                     className="button-ghost small"
                     disabled={revoke.isPending}
                     onClick={() => {
-                      setRevoking({ id: k.id, label: k.name ? `de ${k.name}` : `${k.hint}…` });
+                      setRevoking({ id: k.id, label: k.name });
                     }}
                   >
                     Révoquer
@@ -591,7 +600,7 @@ export function AdminDirect() {
         )}
       </section>
       {revoking && (
-        <Sheet title={`Révoquer la clé ${revoking.label} ?`} onClose={() => { setRevoking(null); }}>
+        <Sheet title={`Révoquer la clé de ${revoking.label} ?`} onClose={() => { setRevoking(null); }}>
           <p className="soft">Les kiosques qui s'en servent se déconnectent dans la minute.</p>
           <div className="row-wrap">
             <button

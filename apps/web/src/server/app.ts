@@ -596,13 +596,17 @@ export function createApp(deps: AppDeps) {
     return c.json({ sent: screens.send(c.req.param("id"), "command", command) });
   });
   // A key is shown once, when it is made; afterwards only its first characters.
-  const screenName = z.string().trim().max(40);
+  // Every kiosk has a name, and no two the same: it is how a screen is told apart.
+  const screenName = z.string().trim().min(1).max(40);
+  const nameTaken = async (name: string, except?: string) =>
+    (await listScreenKeys(deps.db)).some((k) => k.id !== except && k.name.toLocaleLowerCase("fr") === name.toLocaleLowerCase("fr"));
   app.post("/api/direct/keys", async (c) => {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
-    const body = z.object({ name: screenName.optional() }).safeParse(await c.req.json().catch(() => ({})));
+    const body = z.object({ name: screenName }).safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "invalid" }, 400);
+    if (await nameTaken(body.data.name)) return c.json({ error: "name_taken" }, 409);
     screenKeysCache = null;
-    return c.json(await createScreenKey(deps.db, c.var.viewer.id, body.data.name ?? ""));
+    return c.json(await createScreenKey(deps.db, c.var.viewer.id, body.data.name));
   });
   app.post("/api/direct/keys/:id/revoke", async (c) => {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
@@ -640,6 +644,7 @@ export function createApp(deps: AppDeps) {
     const id = c.req.param("id");
     const body = z.object({ name: screenName.optional(), settings: ownSettings.optional() }).safeParse(await c.req.json().catch(() => null));
     if (!/^[0-9a-f-]{36}$/.test(id) || !body.success) return c.json({ error: "invalid" }, 400);
+    if (body.data.name !== undefined && (await nameTaken(body.data.name, id))) return c.json({ error: "name_taken" }, 409);
     if (!(await updateScreenKey(deps.db, id, body.data))) return c.json({ error: "not_found" }, 404);
     settingsChanged();
     return c.json({ ok: true });
