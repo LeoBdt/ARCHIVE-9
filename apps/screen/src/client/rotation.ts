@@ -349,24 +349,17 @@ function countdown(t: number): void {
     const cw = step - 3, old = was.length === str.length ? (was[i] ?? ch) : ch;
     panel(x, 18, cw, 32, "#16141f", "#2a2640");
     text(ch, x + cw / 2, 24, C.text, 4, "c");
-    // A flip card: the top flap folds down to the hinge, then the bottom one comes over the old digit.
+    // The new digit comes down over the old one, from the top of the card to its bottom, faster as it falls.
     if (!busy && old !== ch && fr < 0.3) {
-      if (fr < 0.15) {
-        g.save();
-        g.beginPath();
-        g.rect(x + 1, 35, cw - 2, 14);
-        g.clip();
-        rect(x + 1, 35, cw - 2, 14, "#16141f");
-        text(old, x + cw / 2, 24, C.text, 4, "c");
-        g.restore();
-        const h = Math.round(16 * (1 - fr / 0.15));
-        rect(x, 34 - h, cw, h, "#24212f");
-        rect(x, 34 - h, cw, 1, C.purple);
-      } else {
-        const h = Math.round(15 * (1 - (fr - 0.15) / 0.15));
-        rect(x, 35, cw, h, "#24212f");
-        rect(x, 35 + h - 1, cw, 1, C.purple);
-      }
+      const k = fr / 0.3, e = 19 + Math.round(30 * k * k);
+      g.save();
+      g.beginPath();
+      g.rect(x + 1, e, cw - 2, 49 - e);
+      g.clip();
+      rect(x + 1, e, cw - 2, 49 - e, "#16141f");
+      text(old, x + cw / 2, 24, C.text, 4, "c");
+      g.restore();
+      rect(x, e, cw, 1, C.purple);
     }
     rect(x, 34, cw, 1, "#09080f");
     x += step;
