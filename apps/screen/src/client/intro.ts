@@ -178,7 +178,7 @@ function logo(v: number): void {
     text("ARCHIVE-9", 128, 68, "#ffffff", 4, "c");
     g.restore();
   }
-  if (v > 0.8) text(typed("L'ÉCRAN DE MON SERVEUR, EN DIRECT", (v - 0.8) * 45), 128, 104, C.soft, 1, "c");
+  if (v > 0.8) text(typed("L'ÉCRAN DE MON SERVEUR", (v - 0.8) * 45), 128, 104, C.soft, 1, "c");
   if (v > 1.5) {
     const blink = Math.sin(T * 6) > 0;
     const w = textW("EN DIRECT") + 18;

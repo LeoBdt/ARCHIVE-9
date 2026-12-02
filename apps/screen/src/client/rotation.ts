@@ -188,7 +188,8 @@ function weather(t: number): void {
   const word = MOODS[face] ?? "NEUTRE";
   const pw = Math.max(88, textW(word, 2) + 16);
   panel(128 - pw / 2, 116, pw, 14, C.bg, C.purpleDim);
-  text(word, 128, 119, C.purple, 2, "c");
+  // Its plate is 14 high and the letters 10: one pixel above and below.
+  text(word, 128, 118, C.purple, 2, "c");
   const mood = state.snap?.self?.mood;
   if (mood) {
     // Centred, on two lines when it needs them; longer still, the second one slides.
