@@ -20,6 +20,7 @@ const routes: [RegExp, (m: RegExpMatchArray, url: URL) => unknown][] = [
   [/^\/api\/access$/, () => data.access()],
   [/^\/api\/technique$/, () => data.technique()],
   [/^\/api\/direct$/, () => data.direct()],
+  [/^\/api\/direct\/screens$/, () => data.direct().screens],
   [/^\/api\/search$/, (_m, url) => data.search(url.searchParams.get("q") ?? "")],
   [/^\/api\/messages\/[^/]+$/, () => data.message()],
   [/^\/api\/requests\/([^/]+)$/, (m) => data.request(m[1] ?? "r")],

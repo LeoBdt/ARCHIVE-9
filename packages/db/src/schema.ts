@@ -432,6 +432,35 @@ export const siteAdmins = pgTable("site_admins", {
   createdAt: createdAt(),
 });
 
+/** Kiosk keys for le direct: one in a screen's address signs it in. Only the hash is kept. */
+export const screenKeys = pgTable("screen_keys", {
+  id: uuid().primaryKey().defaultRandom(),
+  memberId: text()
+    .notNull()
+    .references(() => members.id, { onDelete: "cascade" }),
+  keyHash: text().notNull().unique(),
+  /** The first characters, to tell keys apart in the list. */
+  hint: text().notNull(),
+  createdAt: createdAt(),
+  lastUsedAt: timestamptz(),
+});
+
+/** Every page that showed le direct, named after its member in the order they plugged it in. */
+export const liveScreens = pgTable(
+  "live_screens",
+  {
+    /** Made by the page and kept in its browser. */
+    id: text().primaryKey(),
+    memberId: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    number: integer().notNull(),
+    firstSeenAt: createdAt(),
+    lastSeenAt: createdAt(),
+  },
+  (t) => [uniqueIndex("live_screens_member_number_idx").on(t.memberId, t.number)],
+);
+
 export interface DecisionDetails {
   /** What it had in mind: relation with the author, skills, preferences, resolutions… */
   context?: string[];

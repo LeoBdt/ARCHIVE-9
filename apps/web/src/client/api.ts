@@ -489,8 +489,29 @@ export interface LiveScreenSettings {
   animations: Record<string, { image: boolean; sound: boolean }>;
 }
 
+/** A page showing le direct right now. */
+export interface OpenScreen {
+  id: string;
+  name: string;
+  kind: "kiosque" | "navigateur";
+  since: string;
+  sound: boolean;
+}
+
+export interface ScreenKey {
+  id: string;
+  name: string;
+  hint: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  isMine: boolean;
+}
+
 export interface DirectView {
   settings: LiveScreenSettings;
-  screens: { id: string; name: string; kind: string; since: string; sound: boolean; music: string | null }[];
+  screens: OpenScreen[];
+  keys: ScreenKey[];
+  /** What the viewer's next screen will be called. */
+  nextName: string;
   lastMilestone: { label: string; at: string } | null;
 }

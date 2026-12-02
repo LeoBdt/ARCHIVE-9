@@ -1,4 +1,4 @@
-import { applyAnalysis, createDb, currentFacts, ensureWebRole, grantSiteAdmin, readSettings, recordDecision, saveMessage, saveSetting, syncGuildMembers, WEB_DB_ROLE } from "@archive-9/db";
+import { applyAnalysis, createDb, createScreenKey, currentFacts, ensureWebRole, grantSiteAdmin, readSettings, recordDecision, saveMessage, saveSetting, syncGuildMembers, WEB_DB_ROLE } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -85,6 +85,53 @@ describe.skipIf(!url)("site server", () => {
     const snapshot = await get("/api/screen/snapshot", MEMBER);
     expect(await snapshot.json()).toEqual({ facts: 1 });
     expect(snapshot.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("lets a kiosk in with the key in its address, for le direct only", async () => {
+    const { key } = await createScreenKey(conn.db, MEMBER);
+    const exchange = await get(`/direct?cle=${key}&son=0`);
+    expect(exchange.status).toBe(302);
+    expect(exchange.headers.get("location")).toBe("/direct?son=0");
+    const cookie = exchange.headers.get("set-cookie") ?? "";
+    expect(cookie).toContain(`a9_ecran=${key}`);
+    expect(cookie).toContain("HttpOnly");
+    expect(cookie).toContain("Secure");
+
+    const asKiosk = (path: string) => app.request(path, { headers: { cookie: `a9_ecran=${key}` } });
+    expect(await (await asKiosk("/api/screen/snapshot")).json()).toEqual({ facts: 1 });
+    expect((await asKiosk("/api/home")).status).toBe(401);
+    expect((await asKiosk("/api/direct")).status).toBe(401);
+    // The machine stays hidden until Admin shows it.
+    expect((await asKiosk("/api/screen/machine")).status).toBe(404);
+
+    // A wrong key: no cookie, and the address is cleaned all the same.
+    const wrong = await get("/direct?cle=not-a-real-key-at-all");
+    expect(wrong.headers.get("location")).toBe("/direct");
+    expect(wrong.headers.get("set-cookie")).toBeNull();
+
+    // The stream starts with the settings the page needs.
+    const stream = await (await asKiosk("/api/screen/events?ecran=page-kiosk-1&son=0")).text();
+    expect(stream).toContain("event: settings");
+    expect(stream).toContain('"night":{"start":1,"end":8,"dim":true}');
+  });
+
+  it("lets admins make, list and revoke keys and talk to the screens", async () => {
+    expect((await post("/api/direct/keys", MEMBER, {})).status).toBe(403);
+    const made = (await (await post("/api/direct/keys", OWNER, {})).json()) as { id: string; key: string };
+    const view = (await (await get("/api/direct", OWNER)).json()) as { keys: { id: string; hint: string; isMine: boolean }[]; nextName: string; screens: unknown[] };
+    expect(view.keys.find((k) => k.id === made.id)).toMatchObject({ hint: made.key.slice(0, 4), isMine: true });
+    expect(JSON.stringify(view)).not.toContain(made.key);
+    expect(view.nextName).toBe("leo 1");
+    expect(view.screens).toEqual([]);
+
+    expect((await (await post("/api/direct/screens/all/test", OWNER, {})).json())).toEqual({ sent: 0 });
+    expect((await post("/api/direct/screens/all/explode", OWNER, {})).status).toBe(400);
+
+    const asKiosk = (path: string) => app.request(path, { headers: { cookie: `a9_ecran=${made.key}` } });
+    expect((await asKiosk("/api/screen/snapshot")).status).toBe(200);
+    expect((await post(`/api/direct/keys/${made.id}/revoke`, OWNER, {})).status).toBe(200);
+    expect((await asKiosk("/api/screen/snapshot")).status).toBe(401);
+    expect((await post(`/api/direct/keys/${made.id}/revoke`, OWNER, {})).status).toBe(404);
   });
 
   it("refuses someone who left the server, or the bot never saw", async () => {

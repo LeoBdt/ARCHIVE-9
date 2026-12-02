@@ -1,8 +1,18 @@
-import { Hono, type Context } from "hono";
+import { Hono, type Context, type Env } from "hono";
 import { streamSSE } from "hono/streaming";
 
 /** Past this, the screen's server counts as down for a plain request. */
 const TIMEOUT_MS = 5_000;
+
+export type Push = (event: string, data: string) => void;
+
+/** What the site adds around the relay: who is watching, and what they may see. */
+export interface RelayHooks<E extends Env> {
+  /** A page opened the stream: register it. Returns what to do when it closes. */
+  open?: (c: Context<E>, push: Push) => Promise<() => void>;
+  /** Shapes what goes to the page; null refuses it (404). */
+  adapt?: (what: "snapshot" | "machine" | "event", body: unknown) => Promise<unknown>;
+}
 
 export interface ScreenRelayDeps {
   /** The screen's server on the internal network, e.g. http://screen:8090. */
@@ -29,22 +39,26 @@ export function parseSSEBlock(block: string): { event: string; data: string } | 
  * Le direct, relayed from the screen's server: the browser only talks to the site,
  * which already checked the session, and the screen's server stays on the internal network.
  */
-export function screenRelay(deps: ScreenRelayDeps) {
-  const app = new Hono();
+export function screenRelay<E extends Env>(deps: ScreenRelayDeps, hooks: RelayHooks<E> = {}) {
+  const app = new Hono<E>();
   const base = deps.url.replace(/\/$/, "");
   const get = deps.fetch ?? fetch;
+  const adapt = hooks.adapt ?? ((_what, body) => Promise.resolve(body));
 
-  const passJson = (path: string) => async (c: Context) => {
+  const passJson = (what: "snapshot" | "machine") => async (c: Context<E>) => {
     try {
-      const res = await get(`${base}${path}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-      if (res.ok) return c.json(await res.json());
+      const res = await get(`${base}/api/${what}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (res.ok) {
+        const body = await adapt(what, await res.json());
+        return body === null ? c.json({ error: "not_found" }, 404) : c.json(body as object);
+      }
     } catch {
       // Same answer as an error from the screen's server.
     }
     return c.json({ error: "screen_unavailable" }, 502);
   };
-  app.get("/snapshot", passJson("/api/snapshot"));
-  app.get("/machine", passJson("/api/machine"));
+  app.get("/snapshot", passJson("snapshot"));
+  app.get("/machine", passJson("machine"));
 
   app.get("/events", async (c) => {
     const upstream = new AbortController();
@@ -63,6 +77,10 @@ export function screenRelay(deps: ScreenRelayDeps) {
       stream.onAbort(() => {
         upstream.abort();
       });
+      const push: Push = (event, data) => {
+        if (!stream.aborted) void stream.writeSSE({ event, data }).catch(() => undefined);
+      };
+      const close = hooks.open ? await hooks.open(c, push) : () => undefined;
       const reader = body.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = "";
       try {
@@ -76,14 +94,22 @@ export function screenRelay(deps: ScreenRelayDeps) {
             buffer = buffer.slice(end + 2);
             end = buffer.indexOf("\n\n");
             if (!message) continue;
+            let data = message.data;
             // The page is the site's, not the screen's: its version is the site's build.
-            await stream.writeSSE({ event: message.event, data: message.event === "ready" ? deps.build : message.data });
+            if (message.event === "ready") data = deps.build;
+            if (message.event === "event") {
+              const event = await adapt("event", JSON.parse(data));
+              if (event === null) continue;
+              data = JSON.stringify(event);
+            }
+            await stream.writeSSE({ event: message.event, data });
           }
         }
       } catch {
         // The screen's server went away: closing lets the page reconnect.
       } finally {
         upstream.abort();
+        close();
       }
     });
   });

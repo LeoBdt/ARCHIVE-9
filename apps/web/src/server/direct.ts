@@ -1,0 +1,71 @@
+import type { LiveScreenSettings } from "@archive-9/db";
+import type { Push } from "./screen.ts";
+
+/** The cookie a kiosk gets for the key in its address. */
+export const KIOSK_COOKIE = "a9_ecran";
+
+/** The kiosk key in a Cookie header, if any. */
+export function kioskKey(header: string | undefined): string | null {
+  const match = new RegExp(`(?:^|;\\s*)${KIOSK_COOKIE}=([^;]+)`).exec(header ?? "");
+  return match?.[1] ?? null;
+}
+
+export interface OpenScreen {
+  /** One per open stream: two tabs of one browser are two screens with the same name. */
+  id: string;
+  name: string;
+  kind: "kiosque" | "navigateur";
+  since: Date;
+  sound: boolean;
+}
+
+/** The pages showing le direct right now, and a way to talk to them. */
+export class ScreenRegistry {
+  #open = new Map<string, OpenScreen & { push: Push }>();
+  #count = 0;
+
+  add(screen: Omit<OpenScreen, "id" | "since">, push: Push): () => void {
+    const id = `s${String(++this.#count)}`;
+    this.#open.set(id, { ...screen, id, since: new Date(), push });
+    return () => this.#open.delete(id);
+  }
+
+  list(): OpenScreen[] {
+    return [...this.#open.values()].map(({ id, name, kind, since, sound }) => ({ id, name, kind, since, sound })).sort((a, b) => a.since.getTime() - b.since.getTime());
+  }
+
+  /** To one screen, or to all of them with "all". Returns how many got it. */
+  send(target: string, event: string, data: string): number {
+    let sent = 0;
+    for (const screen of this.#open.values()) {
+      if (target !== "all" && screen.id !== target) continue;
+      screen.push(event, data);
+      sent++;
+    }
+    return sent;
+  }
+}
+
+/** What a page needs from the settings, read again whenever they change. */
+export function pageSettings(s: LiveScreenSettings) {
+  return {
+    rotation: s.rotation.filter((r) => r.on && (r.key !== "machine" || s.audience.machine)).map((r) => ({ key: r.key, seconds: r.seconds })),
+    night: { start: s.night.start, end: s.night.end, dim: s.night.dim },
+  };
+}
+
+/** « Léo Bidot » becomes « L. B. », for a screen that doesn't show names. */
+export function initials(name: string): string {
+  const parts = name.split(/[\s._-]+/).filter(Boolean);
+  return parts.length ? parts.map((p) => `${p.charAt(0).toUpperCase()}.`).join(" ") : "?";
+}
+
+const NAMED = ["member", "author"] as const;
+
+/** An event as the audience settings allow it. */
+export function hideNames<T>(event: T): T {
+  if (typeof event !== "object" || event === null) return event;
+  const copy: Record<string, unknown> = { ...(event as Record<string, unknown>) };
+  for (const field of NAMED) if (typeof copy[field] === "string") copy[field] = initials(copy[field]);
+  return copy as T;
+}

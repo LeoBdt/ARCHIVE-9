@@ -26,3 +26,4 @@ export * from "./repositories/vectors.ts";
 export * from "./repositories/search.ts";
 export * from "./repositories/technique.ts";
 export * from "./screen-role.ts";
+export * from "./repositories/live-screens.ts";

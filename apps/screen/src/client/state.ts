@@ -6,6 +6,30 @@ export type ScreenName = "veille" | "stats" | "machines" | "journal" | "nuit";
 /** The screens that take turns during the day. */
 export const ROTATION: readonly ScreenName[] = ["veille", "stats", "machines", "journal"];
 
+export interface Turn {
+  screen: ScreenName;
+  seconds: number;
+}
+
+/** Admin › Le direct names the screens its own way; the ones not drawn yet are left out. */
+const SETTING_SCREENS: Record<string, ScreenName> = { archives: "veille", stats: "stats", journal: "journal", machine: "machines" };
+
+/** What the site sends: the screens in turn with their length, and the night. */
+export interface PageSettings {
+  rotation: { key: string; seconds: number }[];
+  night: { start: number; end: number; dim: boolean };
+}
+
+export function turnsFrom(rotation: PageSettings["rotation"]): Turn[] {
+  const turns: Turn[] = [];
+  for (const r of rotation) {
+    const screen = SETTING_SCREENS[r.key];
+    if (screen && !turns.some((t) => t.screen === screen)) turns.push({ screen, seconds: Math.max(5, r.seconds) });
+  }
+  // Nothing left to show: the idle screen stays.
+  return turns.length ? turns : [{ screen: "veille", seconds: 15 }];
+}
+
 export interface JournalLine {
   /** Page time it arrived, to light it up; -99 for lines loaded at start. */
   shownAt: number;
@@ -28,7 +52,15 @@ export const state = {
   lastText: "",
   online: false,
   offlineSince: 0,
+  rotation: ROTATION.map((screen) => ({ screen, seconds: 15 })) as Turn[],
+  night: { start: 1, end: 8, dim: false },
 };
+
+/** From start to end, across midnight if need be; the same hour twice means no night. */
+export function isNightHour(h: number, night: { start: number; end: number }): boolean {
+  if (night.start === night.end) return false;
+  return night.start < night.end ? h >= night.start && h < night.end : h >= night.start || h < night.end;
+}
 
 const TOOLS: Record<string, string> = {
   createChannel: "créer un salon",
