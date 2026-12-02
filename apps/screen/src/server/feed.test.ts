@@ -2,7 +2,7 @@ import { createDb, ensureScreenRole, SCREEN_DB_ROLE } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
-import { fold, readSnapshot, readSource, withTotals, type Item } from "./feed.ts";
+import { fold, readSnapshot, readSource, readUpdate, withTotals, type Item } from "./feed.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 const MIRA = "100000000000000001";
@@ -168,5 +168,30 @@ describe.skipIf(!url)("screen feed", () => {
     const dev = createApp({ snapshot, machine, watcher, clientDir: null, build: "test", dev: true });
     expect((await dev.request("/api/dev/skill", { method: "POST" })).status).toBe(200);
     expect((await dev.request("/api/dev/nope", { method: "POST" })).status).toBe(400);
+  });
+
+  it("follows a deployment step by step, then its new version with three lines for the screen", async () => {
+    const sha = "0101010101010101010101010101010101010101";
+    expect(await readUpdate(screen.client)).toBeNull();
+    await owner.client`insert into deploy_steps (sha, step, created_at) values
+      (${sha}, 'pulled', now() - interval '20 seconds'), (${sha}, 'restarting', now() - interval '10 seconds')`;
+    const steps = await readSource(screen.client, "deploys", since);
+    expect(steps.map((i) => i.event)).toEqual([
+      expect.objectContaining({ kind: "deploy", sha, step: "restarting", name: "Kaliro" }),
+      expect.objectContaining({ kind: "deploy", sha, step: "pulled", name: "Kaliro" }),
+    ]);
+    expect(await readUpdate(screen.client)).toMatchObject({ sha, name: "Kaliro", steps: [{ step: "pulled" }, { step: "restarting" }], release: null });
+
+    const lines = ["IL RETIENT MIEUX LES PRÉNOMS", "SES COÛTS SONT PLUS CLAIRS"];
+    await owner.client`insert into releases (kind, label, sha, screen_lines) values ('core', 'Kaliro', ${sha}, ${JSON.stringify(lines)}::jsonb)`;
+    const [release] = await readSource(screen.client, "releases", since);
+    expect(release?.event).toMatchObject({ kind: "release", target: "core", label: "Kaliro", sha, lines });
+    expect(await readUpdate(screen.client)).toMatchObject({ sha, release: { sha, label: "Kaliro", previous: null, lines } });
+    // The snapshot carries it, for a page the new version reloads.
+    expect((await readSnapshot(screen.client, "Europe/Paris")).update).toMatchObject({ sha, release: { label: "Kaliro" } });
+
+    // Only the host writes steps, and only the four it knows.
+    await expect(screen.client`insert into deploy_steps (sha, step) values ('x', 'up')`).rejects.toThrow(/permission denied/);
+    await expect(owner.client`insert into deploy_steps (sha, step) values ('x', 'maybe')`).rejects.toThrow(/deploy_steps_step_check/);
   });
 });

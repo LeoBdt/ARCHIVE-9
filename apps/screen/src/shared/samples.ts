@@ -37,7 +37,7 @@ export function sampleEvent(kind: EventKind, at = new Date()): ScreenEvent {
     case "tidy":
       return { kind, at: iso, merged: 3, deleted: 6, moved: 4, other: 0 };
     case "release":
-      return { kind, at: iso, target: "core", label: "Mirys", previous: "Novahe" };
+      return { kind, at: iso, target: "core", label: "Novahe", previous: "Kaliro", sha: "a1b2c3d4e5f6", lines: ["IL RETIENT MIEUX LES PRÉNOMS", "NOUVEL ÉCRAN : LA CARTE DES LIENS", "SES COÛTS SONT PLUS CLAIRS"] };
     case "fallback":
       return { kind, at: iso };
     case "reply":
@@ -50,6 +50,8 @@ export function sampleEvent(kind: EventKind, at = new Date()): ScreenEvent {
       return { kind, at: iso, member: pick(MEMBERS) };
     case "budget":
       return Math.random() < 0.5 ? { kind, at: iso, level: 80, spent: 0.81, limit: 1 } : { kind, at: iso, level: 100, spent: 1.02, limit: 1 };
+    case "deploy":
+      return { kind, at: iso, sha: "a1b2c3d4e5f6", step: "pulled", name: "Novahe" };
   }
 }
 

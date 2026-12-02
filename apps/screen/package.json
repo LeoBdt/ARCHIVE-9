@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/client"
   },
   "dependencies": {
+    "@archive-9/core": "workspace:*",
     "@archive-9/db": "workspace:*",
     "@hono/node-server": "2.1.11",
     "hono": "4.13.22",

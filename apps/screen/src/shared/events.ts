@@ -5,6 +5,9 @@ export interface FactCard {
   ref: string;
 }
 
+/** A deployment, step by step: images downloaded, containers restarting, back up, or failed. */
+export type DeployStep = "pulled" | "restarting" | "up" | "failed";
+
 /** What the screen is told about, already stripped of anything private. */
 export type ScreenEvent =
   /** One analysis: its newest fragment, how many it kept, a few of them, and who got their first one. */
@@ -13,7 +16,10 @@ export type ScreenEvent =
   | { kind: "relation"; at: string; member: string; delta: number; affinity: number; total?: number }
   | { kind: "reflection"; at: string; label: number; icon: string | null; mood: string | null; midday: boolean }
   | { kind: "tidy"; at: string; merged: number; deleted: number; moved: number; other: number }
-  | { kind: "release"; at: string; target: "core" | "site"; label: string; previous: string | null; total?: number }
+  /** `lines`: what changed, three short lines for le direct, on the core's. */
+  | { kind: "release"; at: string; target: "core" | "site"; label: string; previous: string | null; sha?: string; lines?: string[]; total?: number }
+  /** Where a deployment stands, as the host's deploy script writes it. */
+  | { kind: "deploy"; at: string; sha: string; step: DeployStep; name: string | null }
   | { kind: "fallback"; at: string }
   | { kind: "reply"; at: string; member: string; channel: string | null; total?: number }
   | { kind: "action"; at: string; tool: string }
@@ -70,6 +76,17 @@ export interface Snapshot {
   born: string | null;
   /** Each member's Discord profile picture by the name the screen shows, for those who have one. */
   faces?: Record<string, string>;
+  /** The last few minutes' deployment, so a page that reloads mid-update picks it up again. */
+  update?: UpdateState | null;
+}
+
+/** The newest deployment's steps (oldest first) and its core version once the bot wrote it. */
+export interface UpdateState {
+  sha: string | null;
+  /** The version name the deployed commit will have. */
+  name: string | null;
+  steps: { step: DeployStep; at: string }[];
+  release: { sha: string; label: string; previous: string | null; lines: string[]; at: string } | null;
 }
 
 /** The server everything runs on, sampled every 2 s. */

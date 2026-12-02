@@ -1,10 +1,11 @@
+import { versionName } from "@archive-9/core";
 import type { SqlClient } from "@archive-9/db";
-import type { FactCard, ScreenEvent, Snapshot } from "../shared/events.ts";
+import type { DeployStep, FactCard, ScreenEvent, Snapshot, UpdateState } from "../shared/events.ts";
 
 /** One kind of row the screen turns into events. */
-export type Source = "fragments" | "skills" | "relations" | "reflections" | "tidy" | "releases" | "replies" | "fallbacks" | "actions" | "gaps" | "members" | "budget";
+export type Source = "fragments" | "skills" | "relations" | "reflections" | "tidy" | "releases" | "deploys" | "replies" | "fallbacks" | "actions" | "gaps" | "members" | "budget";
 
-export const SOURCES: readonly Source[] = ["fragments", "skills", "relations", "reflections", "tidy", "releases", "replies", "fallbacks", "actions", "gaps", "members", "budget"];
+export const SOURCES: readonly Source[] = ["fragments", "skills", "relations", "reflections", "tidy", "releases", "deploys", "replies", "fallbacks", "actions", "gaps", "members", "budget"];
 
 /** Which sources to read again when a table announces a change. */
 export const SOURCES_BY_TABLE: Record<string, Source[]> = {
@@ -14,6 +15,7 @@ export const SOURCES_BY_TABLE: Record<string, Source[]> = {
   self_state_versions: ["reflections"],
   fact_operations: ["tidy"],
   releases: ["releases"],
+  deploy_steps: ["deploys"],
   // ai_usage has no trigger: a reply in fallback is written next to its decision.
   decisions: ["replies", "fallbacks", "budget"],
   actions_log: ["actions"],
@@ -96,13 +98,20 @@ export async function readSource(sql: SqlClient, source: Source, since: Date, li
       return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "tidy", at: new Date(r.created_at).toISOString(), merged: r.op === "merge" ? 1 : 0, deleted: r.op === "delete" ? 1 : 0, moved: r.op === "move" ? 1 : 0, other: ["merge", "delete", "move"].includes(r.op) ? 0 : 1 } }));
     }
     case "releases": {
-      const rows = await sql<{ id: string; kind: string; label: string; created_at: string; previous: string | null }[]>`
-        select r.id, r.kind, r.label, r.created_at,
+      const rows = await sql<{ id: string; kind: string; label: string; sha: string; screen_lines: string[]; created_at: string; previous: string | null }[]>`
+        select r.id, r.kind, r.label, r.sha, r.screen_lines, r.created_at,
           (select p.label from releases p where p.kind = r.kind and p.created_at < r.created_at order by p.created_at desc limit 1) as previous
         from releases r
         where r.created_at > ${since.toISOString()}::timestamptz and r.kind in ('core', 'site')
         order by r.created_at desc limit ${limit}`;
-      return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "release", at: new Date(r.created_at).toISOString(), target: r.kind === "site" ? "site" : "core", label: r.label, previous: r.previous } }));
+      return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "release", at: new Date(r.created_at).toISOString(), target: r.kind === "site" ? "site" : "core", label: r.label, previous: r.previous, sha: r.sha, lines: r.screen_lines } }));
+    }
+    case "deploys": {
+      const rows = await sql<{ id: string; sha: string; step: DeployStep; created_at: string }[]>`
+        select id, sha, step, created_at from deploy_steps
+        where created_at > ${since.toISOString()}::timestamptz
+        order by created_at desc limit ${limit}`;
+      return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "deploy", at: new Date(r.created_at).toISOString(), sha: r.sha, step: r.step, name: versionName(r.sha) } }));
     }
     case "replies": {
       const rows = await sql<{ id: string; created_at: string; channel: string | null; member: string }[]>`
@@ -166,6 +175,7 @@ export const LOOKBACK_MS: Record<Source, number> = {
   reflections: 120_000,
   tidy: 120_000,
   releases: 120_000,
+  deploys: 120_000,
   replies: 120_000,
   fallbacks: 120_000,
   actions: 15 * 60_000,
@@ -261,6 +271,34 @@ const CLOSE = 20;
 /** Past a dozen names on the map, they overlap: the others are dots. */
 const NAMED_LINKS = 12;
 
+/** Past this, a deployment's steps or its new version are history, not an update to pick up again. */
+const UPDATE_WINDOW = "15 minutes";
+
+/**
+ * The deployment going on, or just done: its steps and, once the bot wrote it, its core version.
+ * A page reloaded by the new version reads it to carry on where it was.
+ */
+export async function readUpdate(sql: SqlClient): Promise<UpdateState | null> {
+  const steps = await sql<{ sha: string; step: DeployStep; created_at: string }[]>`
+    select sha, step, created_at from deploy_steps
+    where created_at > now() - ${UPDATE_WINDOW}::interval
+    order by created_at`;
+  const [release] = await sql<{ sha: string; label: string; screen_lines: string[]; created_at: string; previous: string | null }[]>`
+    select r.sha, r.label, r.screen_lines, r.created_at,
+      (select p.label from releases p where p.kind = 'core' and p.created_at < r.created_at order by p.created_at desc limit 1) as previous
+    from releases r
+    where r.kind = 'core' and r.created_at > now() - ${UPDATE_WINDOW}::interval
+    order by r.created_at desc limit 1`;
+  const sha = steps.at(-1)?.sha ?? null;
+  if (!sha && !release) return null;
+  return {
+    sha,
+    name: sha ? versionName(sha) : null,
+    steps: steps.filter((s) => s.sha === sha).map((s) => ({ step: s.step, at: new Date(s.created_at).toISOString() })),
+    release: release ? { sha: release.sha, label: release.label, previous: release.previous, lines: release.screen_lines, at: new Date(release.created_at).toISOString() } : null,
+  };
+}
+
 /** The numbers and the last few events, for a screen that just started. */
 export async function readSnapshot(sql: SqlClient, timezone: string): Promise<Snapshot> {
   const today = todayIn(sql, timezone);
@@ -311,8 +349,8 @@ export async function readSnapshot(sql: SqlClient, timezone: string): Promise<Sn
     where avatar is not null and opted_out_at is null`;
 
   const week = new Date(Date.now() - 7 * 86_400_000);
-  // The budget is a level, not something that happened at one time.
-  const recent = fold((await Promise.all(SOURCES.filter((s) => s !== "budget").map((s) => readSource(sql, s, week, 8)))).flat())
+  // The budget is a level, not something that happened at one time; a deployment's steps are its update.
+  const recent = fold((await Promise.all(SOURCES.filter((s) => s !== "budget" && s !== "deploys").map((s) => readSource(sql, s, week, 8)))).flat())
     .reverse()
     .slice(0, 12)
     .map((i) => i.event);
@@ -322,6 +360,7 @@ export async function readSnapshot(sql: SqlClient, timezone: string): Promise<Sn
     hours,
     self: self ? { label: Number(self.label), icon: self.icon, mood: self.mood } : null,
     versions: { core: versions.find((v) => v.kind === "core")?.label ?? null, site: versions.find((v) => v.kind === "site")?.label ?? null },
+    update: await readUpdate(sql),
     recent,
     links: {
       close: affinities.filter((a) => a >= CLOSE).length,

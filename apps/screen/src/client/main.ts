@@ -8,6 +8,7 @@ import { applySoundSettings, effect, introVoices, playing, setIntro, setNight, u
 import { isMilestone, knowCounts, MILESTONE_KEYS, milestoneOf, sampleMilestone, type Reached } from "./milestones.ts";
 import { animationKey, plan, rarity, sky, type Planned } from "./scenes.ts";
 import { drawScreen, offline } from "./screens.ts";
+import { beforeReload, catchUp, deployStep, newVersion, resumeOnLoad, stopUpdate, testUpdate, updating } from "./update.ts";
 import { soundButton } from "./soundButton.ts";
 import { applySnapshot, isNightHour, record, restingMood, ROTATION, state, thinking, turnsFrom, type PageSettings, type ScreenName } from "./state.ts";
 
@@ -54,8 +55,11 @@ const order = Array.from({ length: 32 * 19 }, () => Math.random());
 
 const isNight = () => isNightHour(new Date().getHours(), state.night);
 
+/** Reloaded by a new version in the middle of an update: no intro, the update goes on. */
+const resumed = resumeOnLoad();
 /** The intro plays once when the page opens, from the power-on; ?intro=0 skips it. */
-let intro: { t0: number; s: ReturnType<typeof newIntro> } | null = params.get("intro") === "0" || params.has("screen") || params.has("play") || params.has("test") ? null : { t0: START, s: newIntro() };
+let intro: { t0: number; s: ReturnType<typeof newIntro> } | null =
+  resumed.skipIntro || params.get("intro") === "0" || params.has("screen") || params.has("play") || params.has("test") ? null : { t0: START, s: newIntro() };
 
 /** Admin has one row for the budget, at 80 % and spent, and one for all the milestones. */
 const setting = (key: string) => (key === "budgetFull" ? "budget" : isMilestone(key) ? "milestone" : key);
@@ -78,7 +82,6 @@ function testAnimation(key: string): void {
     midday: () => ({ kind: "reflection", at, label: 14.5, icon: "curious", mood: "Curieux, un peu fier de mes dossiers bien rangés.", midday: true }),
     evening: () => ({ kind: "reflection", at, label: 15, icon: "curious", mood: "Curieux, un peu fier de mes dossiers bien rangés.", midday: false }),
     tidy: () => sampleEvent("tidy"),
-    version: () => sampleEvent("release"),
     fallback: () => sampleEvent("fallback"),
     newMember: () => sampleEvent("member"),
     budget: () => ({ kind: "budget", at, level: 80, spent: 0.81, limit: 1 }),
@@ -90,7 +93,12 @@ function testAnimation(key: string): void {
   // A test plays now, whatever was on screen.
   if (scene?.ev) toast(scene.ev);
   scene = null;
+  stopUpdate();
   queue.length = 0;
+  if (key === "version") {
+    takeOver(testUpdate(), null, []);
+    return;
+  }
   const ev = tests[key]?.();
   if (milestone) startPlanned(null, [{ scene: sampleMilestone(milestone), key: milestone }]);
   else if (ev) play(ev);
@@ -149,7 +157,43 @@ function toast(ev: ScreenEvent): void {
   burst(W - 8, 128, 10, [C.text, C.red], [20, 60]);
 }
 
+/** The update takes the screen, whatever played; what it reaches (the medal) plays after it. */
+function takeOver(s: Scene, ev: ScreenEvent | null, rest: Planned[]): void {
+  if (scene?.ev && scene.s !== s) toast(scene.ev);
+  scene = { s, t0: T, key: "version", ev, rest };
+}
+
+/** A deployment's step, or a new version: the update starts, or goes on. */
+function updateEvent(ev: Extract<ScreenEvent, { kind: "deploy" | "release" }>): void {
+  const reached = milestoneOf(ev);
+  if (ev.kind === "release") {
+    record(ev, T);
+    const snap = state.snap;
+    // The site moves with every version: a strip is enough.
+    if (ev.target === "site") {
+      if (snap) snap.versions.site = ev.label;
+      toast(ev);
+      return;
+    }
+  }
+  if (isNight() || !imageOn("version")) {
+    if (ev.kind === "release") {
+      toast(ev);
+      effect(isNight() ? "replies" : "version", "version");
+    }
+    return;
+  }
+  const after: Planned[] = reached && imageOn(reached.key) ? [{ scene: reached.scene, key: reached.key }] : [];
+  const started = ev.kind === "deploy" ? deployStep(ev) : newVersion(ev);
+  if (started) takeOver(started, ev, after);
+  else if (scene?.key === "version") scene.rest.push(...after);
+}
+
 function play(ev: ScreenEvent): void {
+  if (ev.kind === "deploy" || ev.kind === "release") {
+    updateEvent(ev);
+    return;
+  }
   // Seen even at night, so the counts stay right.
   const reached = milestoneOf(ev);
   record(ev, T);
@@ -215,6 +259,8 @@ async function loadSnapshot(): Promise<void> {
       const snap = (await res.json()) as Snapshot;
       applySnapshot(snap);
       knowCounts(snap.counts);
+      const going = catchUp(snap.update);
+      if (going) takeOver(going, null, []);
     }
   } catch {
     // The stream says when the server is back.
@@ -262,7 +308,10 @@ function connect(): void {
   source.addEventListener("ready", (m: MessageEvent<string>) => {
     // A new version of the page after the container restarted: take it.
     build ??= m.data;
-    if (m.data && m.data !== build) location.reload();
+    if (m.data && m.data !== build) {
+      beforeReload();
+      location.reload();
+    }
     state.online = true;
     void loadSnapshot();
   });
@@ -407,7 +456,8 @@ function update(dt: number): void {
 }
 
 /** Offline for a few seconds is a hiccup; longer, it says so. */
-const showOffline = () => !state.online && Date.now() - state.offlineSince > 20_000;
+/** During an update the site restarts: the workshop says so better than the offline notice. */
+const showOffline = () => !state.online && Date.now() - state.offlineSince > 20_000 && !updating();
 
 function render(): void {
   main.globalAlpha = 1;
@@ -468,6 +518,7 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 state.offlineSince = Date.now();
+if (resumed.scene) takeOver(resumed.scene, null, []);
 soundButton();
 setIntro(intro !== null);
 // The kiosk lets it play straight away; elsewhere the button waits for a click.

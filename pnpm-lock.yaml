@@ -227,6 +227,9 @@ importers:
 
   apps/screen:
     dependencies:
+      '@archive-9/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@archive-9/db':
         specifier: workspace:*
         version: link:../../packages/db

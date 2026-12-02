@@ -135,6 +135,7 @@ export function describe(ev: ScreenEvent): { type: string; color: string; text: 
       const what = ev.target === "core" ? "NOYAU" : "SITE";
       return { type: "VERSION", color: C.red, text: `${what} ${clean(ev.label, 20)}`, ticker: `NOUVELLE VERSION · ${what} ${clean(ev.label, 20)}` };
     }
+    case "deploy": return { type: "MISE À JOUR", color: C.yellow, text: clean(ev.name ?? ev.sha.slice(0, 7), 20), ticker: "UNE MISE À JOUR ARRIVE" };
     case "fallback": return { type: "SECOURS", color: C.yellow, text: "GROQ PREND LE RELAIS", ticker: "NOYAU DE SECOURS" };
     case "reply": return { type: "RÉPONSE", color: C.soft, text: `À ${clean(ev.member, 24)} DANS ${channelLabel(ev.channel)}`, ticker: `RÉPONSE · ${clean(ev.member, 24)}` };
     case "action": return { type: "ACTION", color: C.green, text: clean(toolLabel(ev.tool), 26), ticker: `ACTION · ${clean(toolLabel(ev.tool), 26)}` };

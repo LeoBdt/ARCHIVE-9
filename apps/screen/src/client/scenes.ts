@@ -4,8 +4,8 @@
 import type { FactCard, ScreenEvent } from "../shared/events.ts";
 import { avatar, sceneFor, type Scene } from "./animations.ts";
 import type { EffectName } from "./effects.ts";
-import { cone, dashRing, disc, fadeOut, hud, once, otext, stars, tileClip } from "./fx.ts";
-import { addShake, backOut, bounce, burst, C, clean, eio, eo, frame1, g, H, lerp, line, mk, ctx2d, panel, pick, q, rect, ring, rnd, seg, spawn, T, TAU, text, textW, typed, W } from "./gfx.ts";
+import { cone, dashRing, disc, fadeOut, hud, once, otext, stars, stripes, tileClip } from "./fx.ts";
+import { addShake, backOut, bounce, burst, C, clean, eio, eo, frame1, g, H, lerp, line, panel, pick, q, rect, ring, rnd, seg, spawn, T, TAU, text, textW, typed, W } from "./gfx.ts";
 import { isFace, plainHead, type Face } from "./heads.ts";
 import type { Reached } from "./milestones.ts";
 import { MOODS } from "./screens.ts";
@@ -14,24 +14,6 @@ import { setMood, state, versionLabel } from "./state.ts";
 type Of<K extends ScreenEvent["kind"]> = Extract<ScreenEvent, { kind: K }>;
 
 /* ---------- helpers from the mockup ---------- */
-const stripeCache = new Map<string, HTMLCanvasElement>();
-function stripeCanvas(a: string, b: string, gap: number): HTMLCanvasElement {
-  const key = `${a}${b}${String(gap)}`;
-  const hit = stripeCache.get(key);
-  if (hit) return hit;
-  const c = mk(W + gap * 2, H);
-  const x = ctx2d(c);
-  x.fillStyle = a;
-  x.fillRect(0, 0, c.width, H);
-  x.fillStyle = b;
-  for (let y = 0; y < H; y++) for (let i = -H; i < c.width; i += gap) x.fillRect(i + y, y, gap / 2, 1);
-  stripeCache.set(key, c);
-  return c;
-}
-function stripes(a: string, b: string, speed = 10, gap = 8, y = 0, h = H): void {
-  const off = Math.floor(T * speed) % gap;
-  g.drawImage(stripeCanvas(a, b, gap), 0, y, W + gap * 2, h, -off, y, W + gap * 2, h);
-}
 function ticker(y: number, h: number, str: string, fg: string, bg: string, speed = 30, s = 1): void {
   rect(0, y, W, h, bg);
   const unit = `${str}   ·   `;
@@ -666,16 +648,12 @@ export const rarity = (key: EffectName) => RARITY[key] ?? 0;
 
 /**
  * The scenes an event plays, in order; `imageOn` is Admin's switch for each. A milestone it
- * reaches plays in place of its usual scene, after the release's for a new core version.
+ * reaches plays in place of its usual scene. A release is the update's (update.ts), the medal after it.
  */
 export function plan(ev: ScreenEvent, imageOn: (key: EffectName) => boolean, reached: Reached | null = null): Planned[] {
   const key = animationKey(ev);
   if (reached && imageOn(reached.key)) {
     const out: Planned[] = [{ scene: reached.scene, key: reached.key }];
-    if (ev.kind === "release" && imageOn(key)) {
-      const release = sceneFor(ev);
-      if (release) out.unshift({ scene: release, key });
-    }
     const first = ev.kind === "fragment" ? ev.firsts[0] : undefined;
     if (first && imageOn("firstFact")) out.push({ scene: dossier(first, ev.at), key: "firstFact" });
     return out;

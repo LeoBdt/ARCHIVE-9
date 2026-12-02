@@ -1,6 +1,6 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, lt } from "drizzle-orm";
 import type { Database } from "../client.ts";
-import { releases, type ReleaseItem } from "../schema.ts";
+import { deploySteps, releases, type ReleaseItem } from "../schema.ts";
 
 export type Release = typeof releases.$inferSelect;
 
@@ -10,7 +10,13 @@ export async function latestReleases(db: Database, kind: "core" | "site", limit 
 
 export async function saveRelease(
   db: Database,
-  input: { kind: "core" | "site"; label: string; sha: string; previousSha: string | null; comment: string | null; items: ReleaseItem[]; commits: { sha: string; title: string }[] },
+  input: { kind: "core" | "site"; label: string; sha: string; previousSha: string | null; comment: string | null; items: ReleaseItem[]; commits: { sha: string; title: string }[]; screenLines?: string[] },
 ): Promise<void> {
   await db.insert(releases).values(input).onConflictDoNothing();
+}
+
+/** Deployment steps are only for le direct, the minutes they happen: a month is plenty. */
+export async function purgeDeploySteps(db: Database, before: Date): Promise<number> {
+  const rows = await db.delete(deploySteps).where(lt(deploySteps.createdAt, before)).returning({ id: deploySteps.id });
+  return rows.length;
 }

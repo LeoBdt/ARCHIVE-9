@@ -1,6 +1,6 @@
 import type { ScreenEvent } from "../shared/events.ts";
 import {
-  backOut, bounce, burst, C, clean, ctx2d, eio, eo, frame1, g, H, lerp, line, mapCanvas, mk, panel, pick, q, rect, ring, rnd, seg, spawn, srand, T, TAU, text, textW, typed, veil, W,
+  backOut, bounce, burst, C, clean, ctx2d, eio, eo, frame1, g, H, lerp, line, mapCanvas, mk, panel, pick, q, rect, ring, seg, srand, T, TAU, text, textW, veil, W,
 } from "./gfx.ts";
 import { drawHead, type Face, type HeadName } from "./heads.ts";
 import { channelLabel, setMood, state, toolLabel, versionLabel } from "./state.ts";
@@ -198,70 +198,6 @@ function tidy(ev: Extract<ScreenEvent, { kind: "tidy" }>): Scene {
   };
 }
 
-function release(ev: Extract<ScreenEvent, { kind: "release" }>): Scene {
-  const once = onceFlag();
-  const core = ev.target === "core";
-  const to = clean(ev.label, 12), from = ev.previous ? clean(ev.previous, 12) : null;
-  const dur = 7.8;
-  return {
-    dur,
-    draw(t) {
-      const out = 1 - seg(t, dur - 0.6, dur);
-      snapshotScreen();
-      veil(out, "0,0,0");
-      g.globalAlpha = q(out);
-      if (t < 0.38) {
-        const k = eio(seg(t, 0, 0.38)), h = Math.max(1, Math.round(H * (1 - k)));
-        g.drawImage(aux, 0, 0, W, H, 0, Math.round((H - h) / 2), W, h);
-        g.fillStyle = `rgba(233,233,238,${k * 0.7})`;
-        g.fillRect(0, Math.round((H - h) / 2), W, h);
-      } else if (t < 0.75) {
-        const k = eio(seg(t, 0.38, 0.62)), w = Math.max(1, Math.round(W * (1 - k)));
-        rect((W - w) / 2, 75, w, 1, C.text);
-        if (k >= 1) rect(127, 74, 2, 2, C.text);
-      }
-      if (t > 1 && t < 4.4) {
-        const n = counts();
-        const lines = core
-          ? [`ARCHIVE-9 ${to}`, "> NOYAU      OK", `> MÉMOIRE    ${n?.fragments ?? "OK"}`, "> YEUX       OK", `> SKILLS     ${n?.skills ?? "OK"}`, "PRÊT."]
-          : [`SITE ${to}`, "> PAGES      OK", "> RECHERCHE  OK", "> DIRECT     OK", "> ACCÈS     OK", "PRÊT."];
-        lines.forEach((l, i) => {
-          const shown = (t - 1 - i * 0.45) * 40;
-          if (shown <= 0) return;
-          const part = typed(l, shown);
-          text(part, 14, 16 + i * 16, i === 0 ? C.red : i === 5 ? C.green : C.soft, 2);
-          if (shown < l.length + 4 && Math.floor(T * 6) % 2) rect(14 + textW(part, 2) + 3, 16 + i * 16, 6, 10, C.green);
-        });
-        for (let i = 0; i < 12; i++) rect(rnd(0, W), rnd(0, H), 1, 1, C.line);
-        const f = Math.min(3, Math.floor(seg(t, 1, 4.2) * 4));
-        drawHead(196, 30, 3, "chargement", (["load0", "load1", "load2", "load3"] as const)[f]);
-      }
-      if (t > 4.4) {
-        once("v", () => {
-          const snap = state.snap;
-          if (snap) snap.versions[ev.target] = ev.label;
-          setMood("amused", 20, T);
-        });
-        const rows = Math.floor(seg(t, 4.6, 5.3) * 18);
-        g.save();
-        g.beginPath();
-        g.rect(88, 8, 80, rows * 5);
-        g.clip();
-        drawHead(88, 18, 5, "base", "amused");
-        g.restore();
-        if (rows < 18) rect(88, 8 + rows * 5, 80, 1, C.text);
-        if (t > 5.3) {
-          text(core ? "JE SUIS À JOUR" : "LE SITE EST À JOUR", 128, 104, C.text, 2, "c");
-          text(from ? `${from} → ${to}` : to, 128, 120, C.faint, 1, "c");
-        }
-        if (t > 5 && t < 6.6 && Math.random() < 0.7) spawn({ x: rnd(0, W), y: 0, vx: rnd(-10, 10), vy: rnd(20, 40), ay: 20, life: 3, c: pick([C.red, C.text, C.yellow]), s: Math.random() < 0.3 ? 2 : 1 });
-        veil(1 - seg(t, 4.4, 4.75), "233,233,238");
-      }
-      g.globalAlpha = 1;
-    },
-  };
-}
-
 function fallback(): Scene {
   setMood("glitch", 12, T);
   const dur = 5.4;
@@ -302,11 +238,10 @@ function fallback(): Scene {
   };
 }
 
-/** The scenes kept from before the mockup's: the tidy, the release (until its own), the fallback. */
+/** The scenes kept from before the mockup's: the tidy and the fallback. A release is the update's (update.ts). */
 export function sceneFor(ev: ScreenEvent): Scene | null {
   switch (ev.kind) {
     case "tidy": return tidy(ev);
-    case "release": return release(ev);
     case "fallback": return fallback();
     default: return null;
   }
@@ -324,7 +259,8 @@ export function toastFor(ev: ScreenEvent, t0: number): Toast {
     case "relation": return { ...base, title: `LIEN AVEC ${clean(ev.member, 10)}`, text: `${ev.delta > 0 ? "+" : ""}${String(ev.delta).replace(".", ",")}`, color: ev.delta > 0 ? C.green : C.red, head: ev.delta > 0 ? "coeur" : "fache" };
     case "reflection": return { ...base, title: "JE RÉFLÉCHIS", text: `MOI ${versionLabel(ev.label)}`, color: C.purple, head: "penseur" };
     case "tidy": return { ...base, title: "MÉNAGE", text: `${ev.merged + ev.deleted} EN MOINS`, color: C.green, head: "menage" };
-    case "release": return { ...base, title: "NOUVELLE VERSION", text: clean(ev.label, 14), color: C.red, head: "chargement" };
+    case "release": return { ...base, title: ev.target === "core" ? "NOUVELLE VERSION" : "LE SITE EST À JOUR", text: clean(ev.label, 14), color: C.red, head: "chargement" };
+    case "deploy": return { ...base, title: "MISE À JOUR", text: clean(ev.name ?? ev.sha.slice(0, 7), 14), color: C.yellow, head: "chargement" };
     case "fallback": return { ...base, title: "NOYAU DE SECOURS", text: "GROQ PREND LE RELAIS", color: C.yellow, head: "glitch" };
     case "member": return { ...base, title: "BIENVENUE", text: clean(ev.member, 14), color: C.red, head: "base" };
     case "budget": return { ...base, title: ev.level === 100 ? "BUDGET ATTEINT" : "BUDGET À 80 %", text: ev.level === 100 ? "MODÈLES GRATUITS" : "JE FAIS ATTENTION", color: ev.level === 100 ? C.red : C.yellow, head: "base" };

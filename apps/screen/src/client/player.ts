@@ -105,6 +105,13 @@ export function effect(name: EffectName, settingKey: string = name): void {
   playEffect(name, duck);
 }
 
+/** One sound of a long scene, played as it goes, under the same switch as its Admin row. */
+export function cue(fn: () => void, settingKey: string): void {
+  if (!audible() || !running() || P.settings.effects[settingKey] === false) return;
+  duck();
+  routed(buses()?.sfx ?? null, fn);
+}
+
 /** The intro's voices, on their own bus. */
 export function introVoices(fn: () => void): void {
   if (!audible() || !running()) return;

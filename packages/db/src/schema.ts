@@ -561,9 +561,27 @@ export const releases = pgTable(
     comment: text(),
     items: jsonb().$type<ReleaseItem[]>().notNull().default([]),
     commits: jsonb().$type<{ sha: string; title: string }[]>().notNull().default([]),
+    /** What changed, in three short lines for le direct (32 characters at most). */
+    screenLines: jsonb().$type<string[]>().notNull().default([]),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("releases_kind_sha_idx").on(t.kind, t.sha), index().on(t.kind, t.createdAt)],
+);
+
+/** Where a deployment stands. The host's deploy script writes them; le direct plays them. */
+export const DEPLOY_STEPS = ["pulled", "restarting", "up", "failed"] as const;
+export type DeployStep = (typeof DEPLOY_STEPS)[number];
+
+/** Each step of each deployment, written by the host as it goes. */
+export const deploySteps = pgTable(
+  "deploy_steps",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    sha: text().notNull(),
+    step: text().$type<DeployStep>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.createdAt), check("deploy_steps_step_check", sql`${t.step} in ('pulled', 'restarting', 'up', 'failed')`)],
 );
 
 export interface FactOperationDetails {
