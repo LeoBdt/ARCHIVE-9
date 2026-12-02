@@ -489,10 +489,15 @@ export interface LiveScreenSettings {
   animations: Record<string, { image: boolean; sound: boolean }>;
 }
 
+/** What one kiosk changes from the general settings, by section; a missing section follows them. */
+export type ScreenOverrides = Partial<Pick<LiveScreenSettings, "rotation" | "music" | "night" | "audience" | "animations">>;
+
 /** A page showing le direct right now. */
 export interface OpenScreen {
   id: string;
   name: string;
+  /** The kiosk key it came with; null in a browser. */
+  keyId: string | null;
   kind: "kiosque" | "navigateur";
   since: string;
   sound: boolean;
@@ -501,7 +506,11 @@ export interface OpenScreen {
 
 export interface ScreenKey {
   id: string;
+  /** The screen's name; empty when it was never named. */
   name: string;
+  /** The member it belongs to. */
+  owner: string;
+  settings: ScreenOverrides;
   hint: string;
   createdAt: string;
   lastUsedAt: string | null;

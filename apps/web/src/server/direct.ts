@@ -1,5 +1,5 @@
 import { DEFAULT_REFLECTION_HOURS, type ReflectionHours } from "@archive-9/core";
-import type { LiveScreenSettings } from "@archive-9/db";
+import type { LiveScreenSettings, ScreenOverrides } from "@archive-9/db";
 import type { Push } from "./screen.ts";
 
 /** The cookie a kiosk gets for the key in its address. */
@@ -14,8 +14,10 @@ export function kioskKey(header: string | undefined): string | null {
 export interface OpenScreen {
   /** One per open stream. */
   id: string;
-  /** The member's name and the smallest number free among their screens open right now. */
+  /** Its key's screen name; otherwise the member's name and the smallest number free among their screens open right now. */
   name: string;
+  /** The kiosk key it came with, whose own settings it follows; null in a member's browser. */
+  keyId: string | null;
   kind: "kiosque" | "navigateur";
   since: Date;
   sound: boolean;
@@ -30,17 +32,18 @@ export class ScreenRegistry {
 
   /** Léo 1, Léo 2… counted on the screens open at the same time: a closed one frees its number. */
   nextNumber(memberId: string): number {
-    const taken = new Set([...this.#open.values()].filter((s) => s.memberId === memberId).map((s) => s.number));
+    // A kiosk named after its key takes no number.
+    const taken = new Set([...this.#open.values()].filter((s) => s.memberId === memberId && s.number > 0).map((s) => s.number));
     let n = 1;
     while (taken.has(n)) n++;
     return n;
   }
 
-  add(screen: { memberId: string; member: string; kind: OpenScreen["kind"]; sound: boolean }, push: Push): { id: string; close: () => void } {
+  add(screen: { memberId: string; member: string; kind: OpenScreen["kind"]; sound: boolean; keyId?: string | null; keyName?: string }, push: Push): { id: string; close: () => void } {
     const id = `s${String(++this.#count)}`;
-    const number = this.nextNumber(screen.memberId);
-    const { member, ...rest } = screen;
-    this.#open.set(id, { ...rest, id, number, name: `${member} ${String(number)}`, since: new Date(), music: null, push });
+    const { member, keyId = null, keyName = "", ...rest } = screen;
+    const number = keyName ? 0 : this.nextNumber(screen.memberId);
+    this.#open.set(id, { ...rest, id, keyId, number, name: keyName || `${member} ${String(number)}`, since: new Date(), music: null, push });
     return { id, close: () => this.#open.delete(id) };
   }
 
@@ -54,7 +57,20 @@ export class ScreenRegistry {
   }
 
   list(): OpenScreen[] {
-    return [...this.#open.values()].map(({ id, name, kind, since, sound, music }) => ({ id, name, kind, since, sound, music })).sort((a, b) => a.since.getTime() - b.since.getTime());
+    return [...this.#open.values()].map(({ id, name, keyId, kind, since, sound, music }) => ({ id, name, keyId, kind, since, sound, music })).sort((a, b) => a.since.getTime() - b.since.getTime());
+  }
+
+  /** The keys of the screens open right now; null for those in a browser. */
+  keyIds(): Set<string | null> {
+    return new Set([...this.#open.values()].map((s) => s.keyId));
+  }
+
+  /** Each screen gets its own data, by the key it came with. */
+  sendByKey(event: string, data: Map<string | null, string>): void {
+    for (const screen of this.#open.values()) {
+      const d = data.get(screen.keyId);
+      if (d !== undefined) screen.push(event, d);
+    }
   }
 
   /** To one screen, or to all of them with "all". Returns how many got it. */
@@ -67,6 +83,25 @@ export class ScreenRegistry {
     }
     return sent;
   }
+}
+
+/** The sections a screen can change for itself; the milestones and its ages stay the same everywhere. */
+export const OWN_SECTIONS = ["rotation", "music", "night", "audience", "animations"] as const;
+
+/** The general settings with what one kiosk changes, section by section. */
+export function screenSettings(general: LiveScreenSettings, own: ScreenOverrides | undefined): LiveScreenSettings {
+  if (!own) return general;
+  const s: LiveScreenSettings = { ...general };
+  if (own.rotation) {
+    // A screen added to le direct since it was set joins the end of its rotation, as it is in general.
+    const missing = general.rotation.filter((g) => !own.rotation?.some((r) => r.key === g.key));
+    s.rotation = [...own.rotation, ...missing];
+  }
+  if (own.music) s.music = own.music;
+  if (own.night) s.night = own.night;
+  if (own.audience) s.audience = own.audience;
+  if (own.animations) s.animations = own.animations;
+  return s;
 }
 
 /** What a page needs from the settings, read again whenever they change. */

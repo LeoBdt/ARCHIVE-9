@@ -18,7 +18,7 @@ export * from "./repositories/site-pages.ts";
 export * from "./repositories/site.ts";
 export * from "./repositories/skills.ts";
 export * as schema from "./schema.ts";
-export type { DecisionDetails, ReleaseItem, RequestStep } from "./schema.ts";
+export type { DecisionDetails, ReleaseItem, RequestStep, ScreenOverrides } from "./schema.ts";
 export * from "./web-role.ts";
 export * from "./repositories/fragments.ts";
 export * from "./repositories/images.ts";

@@ -242,9 +242,9 @@ export const EFFECTS = {
     tone(NOTE(93), 0.08, { type: "sine", vol: 0.05, delay: 0.06, rev: 0.3 });
   },
   screen() {
+    // Just the sweep up: a bell after it sounds like a notification.
     tone(NOTE(74), 0.55, { type: "sine", to: NOTE(86), vol: 0.05, att: 0.09, rev: 0.6 });
     tone(NOTE(81), 0.55, { type: "sine", to: NOTE(93), vol: 0.028, att: 0.12, delay: 0.05, rev: 0.6 });
-    bell(90, { vol: 0.025, dur: 1, delay: 0.32 });
   },
   sunrise() {
     synth([50, 57, 62, 66, 69], 4.5, { from: 150, to: 3000, open: 0.8, vol: 0.06, att: 1.5, rel: 1.6, sub: 38, rev: 1 });

@@ -137,6 +137,17 @@ describe.skipIf(!url)("site server", () => {
 
     const asKiosk = (path: string) => app.request(path, { headers: { cookie: `a9_ecran=${made.key}` } });
     expect((await asKiosk("/api/screen/snapshot")).status).toBe(200);
+
+    // Its screen gets a name and its own night; the others keep every screen's settings.
+    const night = { start: 23, end: 7, mute: true, dim: true, sunrise: false };
+    expect((await post(`/api/direct/keys/${made.id}`, MEMBER, { name: "Bureau" })).status).toBe(403);
+    expect((await post(`/api/direct/keys/${made.id}`, OWNER, { settings: { milestones: { facts: 1 } } })).status).toBe(400);
+    expect((await post(`/api/direct/keys/${made.id}`, OWNER, { name: "Bureau", settings: { night } })).status).toBe(200);
+    const named = (await (await get("/api/direct", OWNER)).json()) as { keys: { id: string }[] };
+    expect(named.keys.find((k) => k.id === made.id)).toMatchObject({ name: "Bureau", settings: { night } });
+    expect(await (await asKiosk("/api/screen/events")).text()).toContain('"night":{"start":23,"end":7,"dim":true,"mute":true,"sunrise":false}');
+    expect(await (await get("/api/screen/events", OWNER)).text()).toContain('"night":{"start":1,"end":8,"dim":true,"mute":true,"sunrise":true}');
+
     expect((await post(`/api/direct/keys/${made.id}/revoke`, OWNER, {})).status).toBe(200);
     expect((await asKiosk("/api/screen/snapshot")).status).toBe(401);
     expect((await post(`/api/direct/keys/${made.id}/revoke`, OWNER, {})).status).toBe(404);

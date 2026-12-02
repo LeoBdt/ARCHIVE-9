@@ -1,6 +1,6 @@
 import { DEFAULT_LIVE_SCREEN } from "@archive-9/db";
 import { describe, expect, it } from "vitest";
-import { hideNames, initials, kioskKey, pageSettings, ScreenRegistry } from "./direct.ts";
+import { hideNames, initials, kioskKey, pageSettings, ScreenRegistry, screenSettings } from "./direct.ts";
 
 describe("le direct on the site", () => {
   it("turns names into initials", () => {
@@ -40,6 +40,29 @@ describe("le direct on the site", () => {
     expect(s.sound).toEqual({ music: true, musicVolume: 70, effectsVolume: 90, parts: { idle: true, circuits: true, orbit: true, cloud: true, back: true } });
     const withMachine = pageSettings({ ...DEFAULT_LIVE_SCREEN, audience: { machine: true, names: true } });
     expect(withMachine.rotation.map((r) => r.key)).toContain("machine");
+  });
+
+  it("gives a kiosk the sections it sets for itself, and every screen's settings for the rest", () => {
+    expect(screenSettings(DEFAULT_LIVE_SCREEN, undefined)).toBe(DEFAULT_LIVE_SCREEN);
+    const night = { start: 23, end: 7, mute: false, dim: true, sunrise: false };
+    const own = screenSettings(DEFAULT_LIVE_SCREEN, { night, rotation: [{ key: "stats", seconds: 30, on: true }] });
+    expect(own.night).toEqual(night);
+    expect(own.music).toBe(DEFAULT_LIVE_SCREEN.music);
+    expect(own.milestones).toBe(DEFAULT_LIVE_SCREEN.milestones);
+    // Its order first; a screen it never set comes after, as everywhere else.
+    expect(own.rotation[0]).toEqual({ key: "stats", seconds: 30, on: true });
+    expect(own.rotation.map((r) => r.key).sort()).toEqual(DEFAULT_LIVE_SCREEN.rotation.map((r) => r.key).sort());
+  });
+
+  it("names a kiosk's screen after its key, and sends each screen its own settings", () => {
+    const reg = new ScreenRegistry();
+    const got: string[] = [];
+    reg.add({ memberId: "1", member: "Léo", kind: "kiosque", sound: true, keyId: "k1", keyName: "Bureau" }, (_e, d) => got.push(`bureau:${d}`));
+    reg.add({ memberId: "1", member: "Léo", kind: "navigateur", sound: false }, (_e, d) => got.push(`browser:${d}`));
+    expect(reg.list().map((s) => [s.name, s.keyId])).toEqual([["Bureau", "k1"], ["Léo 1", null]]);
+    expect(reg.keyIds()).toEqual(new Set(["k1", null]));
+    reg.sendByKey("settings", new Map([["k1", "own"], [null, "general"]]));
+    expect(got).toEqual(["bureau:own", "browser:general"]);
   });
 
   it("knows the open screens and reaches one or all", () => {

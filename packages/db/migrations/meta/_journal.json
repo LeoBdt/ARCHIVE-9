@@ -141,6 +141,13 @@
       "when": 1796206264538,
       "tag": "0019_members_joined",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796235077314,
+      "tag": "0020_screen_key_settings",
+      "breakpoints": true
     }
   ]
 }
