@@ -90,15 +90,15 @@ services:
       REPLY_DAILY_BUDGET_USD:
       BOT_TIMEZONE: ${BOT_TIMEZONE:-Europe/Paris}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-    # No published port: only the tunnel reaches it.
+    # No published port: only the tunnel reaches it. It reaches the screen's server
+    # (http://screen:8090) over the internal db network to relay le direct.
     mem_limit: 256m
     networks: [db, egress]
 
-  # The desk screen's page, on the local network only. Off unless asked:
-  # docker compose --profile screen up -d screen
+  # Le direct's server: the site relays it at /direct, behind the login.
+  # Its own page stays on the local network, for the desk screen.
   screen:
     image: ${SCREEN_IMAGE:-ghcr.io/leobdt/archive-9-screen:latest}
-    profiles: [screen]
     restart: unless-stopped
     depends_on:
       # The bot creates the screen's database user at start-up.

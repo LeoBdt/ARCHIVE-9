@@ -17,7 +17,9 @@ export function Hub({ viewer }: { viewer: Viewer }) {
     setLeaving(door);
     const wait = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 520;
     setTimeout(() => {
-      void navigate(door === "direct" ? "/direct" : "/accueil");
+      // Le direct is its own page, served by the site: a full load, except in the mock.
+      if (door === "direct" && import.meta.env.MODE !== "mock") window.location.assign("/direct");
+      else void navigate(door === "direct" ? "/direct" : "/accueil");
     }, wait);
   };
   return (
@@ -70,13 +72,13 @@ export function Hub({ viewer }: { viewer: Viewer }) {
   );
 }
 
-/** Until the site serves the live screen itself. */
+/** In the mock, which has no live screen behind it. */
 export function DirectStub() {
   return (
     <main className="hub direct-stub">
       <Sprite cell={10} mood="amused" />
       <h1 className="hub-brand">Le direct</h1>
-      <p className="soft">Le direct arrive bientôt ici. Pour l'instant, il tourne sur l'écran du bureau.</p>
+      <p className="soft">Le direct ne tourne pas dans la maquette.</p>
       <Link to="/" className="button-ghost small">
         Revenir au hub
       </Link>

@@ -36,7 +36,9 @@ describe.skipIf(!url)("site server", () => {
     const dir = await mkdtemp(join(tmpdir(), "a9-web-"));
     await writeFile(join(dir, "index.html"), "<!doctype html><head><!--link-preview--><title>ARCHIVE-9</title></head>");
     await writeFile(join(dir, "og.png"), "png");
-    app = createApp({ db: conn.db, auth: fakeAuth, ownerId: OWNER, clientDir: dir, siteUrl: "https://archive.example.org" });
+    await writeFile(join(dir, "direct.html"), '<!doctype html><html data-api="/api/screen"><canvas id="screen"></canvas></html>');
+    const screen = { url: "http://screen:8090", build: "b", fetch: () => Promise.resolve(Response.json({ facts: 1 })) };
+    app = createApp({ db: conn.db, auth: fakeAuth, ownerId: OWNER, clientDir: dir, siteUrl: "https://archive.example.org", screen });
   });
 
   afterAll(async () => {
@@ -73,6 +75,16 @@ describe.skipIf(!url)("site server", () => {
 
   it("needs a session for the API", async () => {
     expect((await get("/api/home")).status).toBe(401);
+  });
+
+  it("serves le direct as its own page, its data behind the login", async () => {
+    expect(await (await get("/direct")).text()).toContain('data-api="/api/screen"');
+    expect((await get("/api/screen/snapshot")).status).toBe(401);
+    expect((await get("/api/screen/events")).status).toBe(401);
+    expect((await get("/api/screen/snapshot", LEFT)).status).toBe(403);
+    const snapshot = await get("/api/screen/snapshot", MEMBER);
+    expect(await snapshot.json()).toEqual({ facts: 1 });
+    expect(snapshot.headers.get("cache-control")).toBe("no-store");
   });
 
   it("refuses someone who left the server, or the bot never saw", async () => {
