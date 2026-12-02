@@ -406,7 +406,8 @@ function medalScene(value: number, label: string, at: string): Scene {
 
 /* ---------- the cake: its age, under bunting ---------- */
 const PARTY = [C.red, C.yellow, C.blue, C.green, C.purple];
-export function cake(title: string): Scene {
+/** `fade` off when it loops, as the birthday screen does all day. */
+export function cake(title: string, fade = true): Scene {
   const D = 7, cx = 160, at = once();
   return {
     dur: D,
@@ -452,7 +453,7 @@ export function cake(title: string): Scene {
         if (Math.random() < 0.4) spawn({ x: rnd(0, W), y: -2, vx: rnd(-8, 8), vy: rnd(20, 40), life: 4, c: pick(PARTY), s: 2 });
         text("JOYEUX ANNIVERSAIRE", cx, 136, C.redInk, 1, "c");
       }
-      fadeOut(tt, D);
+      if (fade) fadeOut(tt, D);
     },
   };
 }

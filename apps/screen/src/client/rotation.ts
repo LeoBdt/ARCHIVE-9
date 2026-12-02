@@ -6,6 +6,9 @@ import { cone, dashRing, disc, glitchRows, stars } from "./fx.ts";
 import { backOut, C, clean, eo, g, H, lerp, line, mapCanvas, marquee, panel, pick, rect, ring, rnd, seg, spawn, T, TAU, text, textW, W } from "./gfx.ts";
 import { plainHead, type Face } from "./heads.ts";
 import { monthlyBirthday, nextReflection } from "../shared/calendar.ts";
+import { ageTitle as fetedToday } from "../shared/milestones.ts";
+import type { Scene } from "./animations.ts";
+import { cake } from "./milestones.ts";
 import { state, thinking } from "./state.ts";
 
 const two = (n: number) => String(n).padStart(2, "0");
@@ -412,12 +415,23 @@ function ageTitle(months: number): string {
   return months === 1 ? "MON PREMIER MOIS" : `MES ${String(months)} MOIS`;
 }
 
+/** The cake on the birthday screen, a new one every 7 s so its party starts again. */
+let party: { title: string; round: number; scene: Scene } | null = null;
+
 function birthdayScreen(t: number): void {
   rect(0, 0, W, H, "#0b0a10");
   for (let x = 0; x < W; x += 12) rect(x, 4 + ((x / 12) % 2) * 2, 8, 6, CONFETTI[(x / 12) % 5] ?? C.red);
   const bornAt = state.snap?.born;
   if (!bornAt) {
     text("JE CHERCHE MA DATE", 128, 70, C.faint, 2, "c");
+    return;
+  }
+  // On the day itself, the party all day long instead of the count.
+  const title = fetedToday(new Date(bornAt), new Date(), state.ages);
+  if (title) {
+    const round = Math.floor(t / 7);
+    if (party?.title !== title || party.round !== round) party = { title, round, scene: cake(title, false) };
+    party.scene.draw(t % 7);
     return;
   }
   const { next, prev, months, days } = monthlyBirthday(new Date(bornAt), new Date());
