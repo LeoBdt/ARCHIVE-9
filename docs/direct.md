@@ -74,7 +74,7 @@ A deployment plays in three acts, yellow and black, as it really happens:
 
 The steps come from `deploy_steps`, which the host's deploy script writes (`pulled`, `restarting`, `up` or `failed`, see [Updates](self-hosting.md#updates)); the new version from `releases`. A failed deployment ends the workshop with « Échec, je reste comme avant ». Without any step, only the wake-up plays, when the version arrives. Steps for the version already running (its containers swapped again) are left out, and a workshop with no new version 3 minutes after `up` closes quietly.
 
-The new version reloads the page in the middle of it. The page keeps in `sessionStorage` that it was in an update, skips the intro and carries on from the snapshot, which holds the last 15 minutes' steps and version. A reload for a new version never plays the intro. At night, or with its image off in Admin, the version is a strip.
+The new version reloads the page in the middle of it. The page keeps in `sessionStorage` that it was in an update and how far the workshop was, skips the intro and carries on where it was: the lines already written stay and the bar keeps its place. The snapshot, which holds the last 15 minutes' steps and version, brings what it missed. A reload for a new version never plays the intro. At night, or with its image off in Admin, the version is a strip.
 
 ## Arrivals and budget
 

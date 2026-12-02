@@ -50,6 +50,8 @@ interface Run {
   /** When the new version became known (T), and when the containers were back up (Date.now()). */
   releasedAt: number | null;
   upAt: number | null;
+  /** When the workshop started (Date.now()), to carry on after a reload. */
+  workSince: number | null;
   /** Date.now() of the last step heard. */
   news: number;
   over: boolean;
@@ -86,7 +88,8 @@ const store = {
   },
 };
 
-interface Saved { sha: string | null; name: string | null; from: string | null; steps: DeployStep[]; at: number }
+/** `workSince` and `bar`: where the workshop was, so the reload it causes doesn't start it again. */
+interface Saved { sha: string | null; name: string | null; from: string | null; steps: DeployStep[]; at: number; workSince?: number | null; bar?: number }
 /** Admin's test plays the update without leaving anything for a reload to pick up. */
 const TEST_SHA = "a1b2c3d4e5f6";
 function save(): void {
@@ -95,7 +98,7 @@ function save(): void {
     store.del(KEY);
     return;
   }
-  const saved: Saved = { sha: run.sha, name: run.name, from: run.from, steps: [...run.steps], at: run.news };
+  const saved: Saved = { sha: run.sha, name: run.name, from: run.from, steps: [...run.steps], at: run.news, workSince: run.workSince, bar: run.bar };
   store.set(KEY, JSON.stringify(saved));
 }
 function saved(): Saved | null {
@@ -119,7 +122,7 @@ export const updating = () => run !== null && !run.over;
 function newRun(act: 1 | 2 | 3, sha: string | null, name: string | null): Scene {
   run = {
     sha, name, from: state.snap?.versions.core ?? null, steps: new Set(), release: null,
-    act, t0: T, shown: [], darkAt: null, failedAt: null, releasedAt: null, upAt: null, news: Date.now(), over: false, bar: 0, lastT: T, beat: -1, done: new Set(),
+    act, t0: T, shown: [], darkAt: null, failedAt: null, releasedAt: null, upAt: null, workSince: null, news: Date.now(), over: false, bar: 0, lastT: T, beat: -1, done: new Set(),
   };
   return updateScene(run);
 }
@@ -130,6 +133,8 @@ function startAct(r: Run, act: 2 | 3): void {
   r.beat = -1;
   if (act === 2) {
     r.shown = [];
+    r.workSince = Date.now();
+    save();
     cue(UPDATE_SOUNDS.work, "version");
     return;
   }
@@ -202,12 +207,24 @@ export function resumeOnLoad(): { skipIntro: boolean; scene: Scene | null } {
   resumed = true;
   if (!s.steps.length) return { skipIntro: true, scene: null };
   const scene = newRun(2, s.sha, s.name);
-  if (run) {
-    run.from = s.from;
-    s.steps.forEach((step) => run?.steps.add(step));
-    run.news = s.at;
-    startAct(run, 2);
+  const r = run;
+  if (!r) return { skipIntro: true, scene };
+  r.from = s.from;
+  s.steps.forEach((step) => r.steps.add(step));
+  r.news = s.at;
+  if (!s.workSince) {
+    startAct(r, 2);
+    return { skipIntro: true, scene };
   }
+  // The workshop goes on where it was: the old name already gone, its lines written, its bar as far.
+  r.workSince = s.workSince;
+  r.t0 = T - (Date.now() - s.workSince) / 1000;
+  r.bar = s.bar ?? 0;
+  if (r.steps.has("up")) r.upAt = s.at;
+  [true, restarting(r), backUp(r), backUp(r)].forEach((on, i) => {
+    if (on) r.shown[i] = T - 10;
+  });
+  cue(UPDATE_SOUNDS.drone, "version");
   return { skipIntro: true, scene };
 }
 
