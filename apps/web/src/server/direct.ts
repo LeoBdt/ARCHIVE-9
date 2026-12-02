@@ -77,6 +77,8 @@ export function pageSettings(s: LiveScreenSettings, reflections: ReflectionHours
     night: { start: s.night.start, end: s.night.end, dim: s.night.dim, mute: s.night.mute, sunrise: s.night.sunrise },
     sound: { music: s.music.on, musicVolume: s.music.music, effectsVolume: s.music.effects, parts: s.music.parts },
     animations: s.animations,
+    milestones: s.milestones,
+    ages: s.ages,
   };
 }
 

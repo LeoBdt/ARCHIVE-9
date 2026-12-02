@@ -34,6 +34,9 @@ export interface PageSettings {
   rotation: { key: string; seconds: number }[];
   night: { start: number; end: number; dim: boolean; mute?: boolean; sunrise?: boolean };
   sound?: { music: boolean; musicVolume: number; effectsVolume: number; parts: Record<string, boolean> };
+  /** Thresholds per kind (facts, bigFacts, relations, skills, replies, versions) and which ages to fete. */
+  milestones?: Record<string, number>;
+  ages?: Record<string, boolean>;
   /** Per Admin animation key; missing means image and sound on (replies: no sound). */
   animations?: Record<string, { image: boolean; sound: boolean }>;
 }
@@ -83,6 +86,8 @@ export const state = {
   /** When its last reflection came in, ms: the countdown waits for it at the hour. */
   reflectedAt: 0,
   animations: {} as Record<string, { image: boolean; sound: boolean }>,
+  milestones: { facts: 50, bigFacts: 100, relations: 10, skills: 5, replies: 100, versions: 10 } as Record<string, number>,
+  ages: { month: true, hundredDays: true, year: true } as Record<string, boolean>,
 };
 
 /** From start to end, across midnight if need be; the same hour twice means no night. */

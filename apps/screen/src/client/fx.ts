@@ -1,5 +1,5 @@
 // Scenery shared by the intro, the event scenes and the screens, ported from the validated mockup.
-import { C, ctx2d, g, H, mk, q, rect, rnd, T, TAU, text, W, withCtx } from "./gfx.ts";
+import { C, ctx2d, g, H, mk, q, rect, rnd, seg, T, TAU, text, W, withCtx } from "./gfx.ts";
 
 /** Draws `fn` into a canvas of its own, to paste or reveal later. */
 export function shot(fn: () => void): HTMLCanvasElement {
@@ -112,3 +112,23 @@ export function tileClip(pin: number, pout: number): void {
   }
   g.clip();
 }
+
+/** The last part of a scene goes back to the screen under it. */
+export function fadeOut(t: number, dur: number, len = 0.35): void {
+  if (t > dur - len) {
+    g.globalAlpha = q(seg(t, dur - len, dur));
+    rect(0, 0, W, H, C.bg);
+    g.globalAlpha = 1;
+  }
+}
+/** Runs once per scene, the first frame past `at`. */
+export function once() {
+  const done = new Set<string>();
+  return (key: string, ready: boolean, fn: () => void) => {
+    if (ready && !done.has(key)) {
+      done.add(key);
+      fn();
+    }
+  };
+}
+

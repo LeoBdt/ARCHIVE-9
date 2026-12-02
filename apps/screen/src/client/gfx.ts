@@ -100,6 +100,8 @@ function glyph(ch: string): { rows: string[]; acc: [string, number, number] | nu
   if (acc) return { rows: FONT[acc[0]] ?? QMARK, acc };
   return { rows: QMARK, acc: null };
 }
+/** The pixel rows of a character, `#` lit. */
+export const glyphRows = (ch: string): string[] => glyph(norm(ch)[0] ?? "?").rows;
 const supported = (ch: string) => ch in FONT || ch in ACC;
 const norm = (s: string) => s.toUpperCase().replace(/[’‘]/g, "'").replace(/…/g, "...");
 

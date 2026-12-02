@@ -2,7 +2,7 @@ import { createDb, ensureScreenRole, SCREEN_DB_ROLE } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
-import { fold, readSnapshot, readSource, type Item } from "./feed.ts";
+import { fold, readSnapshot, readSource, withTotals, type Item } from "./feed.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 const MIRA = "100000000000000001";
@@ -38,6 +38,16 @@ describe("fold", () => {
     expect(out[0]?.event).toMatchObject({ kind: "fragment", member: "Kael", ref: "R2", count: 3, firsts: [{ member: "Kael" }] });
     expect(out[0]?.event.kind === "fragment" && out[0].event.items.map((i) => i.ref)).toEqual(["R0", "R1", "R2"]);
     expect(out[1]?.event).toMatchObject({ member: "Nox", count: 1 });
+  });
+
+  it("puts the count right after on the newest event of each counted kind", () => {
+    const counts = { fragments: 50, relations: 10, skills: 5, messages: 0, repliesToday: 100, costToday: 0, coreVersions: 10 };
+    const frag = (id: string, min: number): Item => {
+      const c = { member: "Mira", category: "Jeux", ref: id };
+      return { id, at: at(min), event: { kind: "fragment", at: at(min).toISOString(), ...c, count: 1, items: [c], firsts: [] } };
+    };
+    const items = withTotals([frag("a", 0), frag("b", 5), { id: "r", at: at(6), event: { kind: "release", at: at(6).toISOString(), target: "site", label: "1.4", previous: null } }], counts);
+    expect(items.map((i) => (i.event as { total?: number }).total)).toEqual([undefined, 50, undefined]);
   });
 
   it("tells a run of fallbacks once", () => {
@@ -133,7 +143,7 @@ describe.skipIf(!url)("screen feed", () => {
 
   it("counts what anyone can see", async () => {
     const snap = await readSnapshot(screen.client, "Europe/Paris");
-    expect(snap.counts).toMatchObject({ fragments: 3, relations: 1, messages: 2, repliesToday: 2 });
+    expect(snap.counts).toMatchObject({ fragments: 3, relations: 1, messages: 2, repliesToday: 2, coreVersions: 0 });
     expect(snap.counts.costToday).toBeCloseTo(0.002);
     expect(snap.hours).toHaveLength(24);
     expect(snap.recent.length).toBeGreaterThan(0);

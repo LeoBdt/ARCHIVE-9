@@ -1,6 +1,6 @@
 import type { SqlClient } from "@archive-9/db";
 import type { StreamMessage } from "../shared/events.ts";
-import { fold, LOOKBACK_MS, readSource, SOURCES, SOURCES_BY_TABLE, type FeedOptions, type Source } from "./feed.ts";
+import { fold, LOOKBACK_MS, readCounts, readSource, SOURCES, SOURCES_BY_TABLE, withTotals, type FeedOptions, type Source } from "./feed.ts";
 
 const DEBOUNCE_MS = 400;
 /** An analysis writes its fragments one statement at a time: wait for the last one. */
@@ -8,6 +8,7 @@ const FRAGMENTS_DEBOUNCE_MS = 3000;
 /** A missed notification (a reconnect, a long transaction) is caught by this pass. */
 const SWEEP_MS = 60_000;
 const SEEN_MAX = 5000;
+const COUNTED = new Set(["fragment", "relation", "skill", "reply", "release"]);
 
 export interface Watcher {
   subscribe: (listener: (message: StreamMessage) => void) => () => void;
@@ -38,7 +39,9 @@ export async function startWatcher(sql: SqlClient, onError: (err: unknown) => vo
       if (seen.size <= SEEN_MAX) break;
       seen.delete(id);
     }
-    const events = fold(fresh);
+    let events = fold(fresh);
+    // The counts right after, for the screen to see a milestone.
+    if (events.some((item) => COUNTED.has(item.event.kind))) events = withTotals(events, await readCounts(sql, options.timezone ?? "UTC"));
     for (const item of events) publish({ type: "event", event: item.event });
     if (events.length > 0) publish({ type: "refresh" });
   };

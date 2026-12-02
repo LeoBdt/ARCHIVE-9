@@ -5,6 +5,8 @@ import { isEffect, type EffectName } from "./effects.ts";
 import { advance, burst, C, clearParticles, ctx2d, drawParticles, H, mk, pick, rect, rnd, setCtx, shake, stepParticles, stepShake, T, W } from "./gfx.ts";
 import { drawIntro, INTRO_END, introSounds, LT, newIntro } from "./intro.ts";
 import { applySoundSettings, effect, introVoices, playing, setIntro, setNight, unlock } from "./player.ts";
+import { ageTitle } from "../shared/milestones.ts";
+import { cake, isMilestone, knowCounts, MILESTONE_KEYS, milestoneOf, sampleMilestone, type Reached } from "./milestones.ts";
 import { animationKey, plan, rarity, sky, type Planned } from "./scenes.ts";
 import { drawScreen, offline } from "./screens.ts";
 import { soundButton } from "./soundButton.ts";
@@ -56,13 +58,13 @@ const isNight = () => isNightHour(new Date().getHours(), state.night);
 /** The intro plays once when the page opens, from the power-on; ?intro=0 skips it. */
 let intro: { t0: number; s: ReturnType<typeof newIntro> } | null = params.get("intro") === "0" || params.has("screen") || params.has("play") || params.has("test") ? null : { t0: START, s: newIntro() };
 
-/** Admin has one row for the budget, at 80 % and spent. */
-const setting = (key: string) => (key === "budgetFull" ? "budget" : key);
+/** Admin has one row for the budget, at 80 % and spent, and one for all the milestones. */
+const setting = (key: string) => (key === "budgetFull" ? "budget" : isMilestone(key) ? "milestone" : key);
 const imageOn = (key: string) => state.animations[setting(key)]?.image !== false;
 const sound = (key: EffectName) => {
   effect(key, setting(key));
 };
-const playedOn = (ev: ScreenEvent) => plan(ev, imageOn);
+const playedOn = (ev: ScreenEvent, reached: Reached | null = null) => plan(ev, imageOn, reached);
 
 /** Admin's « Tester » on one animation: its event when there is one, else its sound alone. */
 function testAnimation(key: string): void {
@@ -84,12 +86,15 @@ function testAnimation(key: string): void {
     budgetFull: () => ({ kind: "budget", at, level: 100, spent: 1.02, limit: 1 }),
     replies: () => sampleEvent("reply"),
   };
+  // Admin's milestone row plays one of them; ?test=tower plays that one.
+  const milestone = key === "milestone" ? MILESTONE_KEYS[Math.floor(Math.random() * MILESTONE_KEYS.length)] : isMilestone(key) ? key : null;
   // A test plays now, whatever was on screen.
   if (scene?.ev) toast(scene.ev);
   scene = null;
   queue.length = 0;
   const ev = tests[key]?.();
-  if (ev) play(ev);
+  if (milestone) startPlanned(null, [{ scene: sampleMilestone(milestone), key: milestone }]);
+  else if (ev) play(ev);
   else if (key === "sunrise" || key === "sunset") skyScene(key === "sunrise");
   else if (isEffect(key)) effect(key);
 }
@@ -129,6 +134,8 @@ function applySettings(s: PageSettings): void {
   if (s.reflections) state.reflections = s.reflections;
   state.night = { start: s.night.start, end: s.night.end, dim: s.night.dim, sunrise: s.night.sunrise !== false };
   state.animations = s.animations ?? {};
+  if (s.milestones) state.milestones = s.milestones;
+  if (s.ages) state.ages = s.ages;
   // The strip for replies and actions is silent unless Admin says otherwise.
   const effects: Record<string, boolean> = { replies: false, ...Object.fromEntries(Object.entries(state.animations).map(([k, v]) => [k, v.sound])) };
   const snd = s.sound ?? { music: true, musicVolume: 70, effectsVolume: 90, parts: {} };
@@ -144,9 +151,11 @@ function toast(ev: ScreenEvent): void {
 }
 
 function play(ev: ScreenEvent): void {
+  // Seen even at night, so the counts stay right.
+  const reached = milestoneOf(ev);
   record(ev, T);
   const key = animationKey(ev);
-  const planned = isNight() ? [] : playedOn(ev);
+  const planned = isNight() ? [] : playedOn(ev, reached);
   if (!planned.length) {
     toast(ev);
     effect(isNight() ? "replies" : key, setting(key));
@@ -195,13 +204,19 @@ function startNext(): void {
 let refreshTimer = 0;
 async function loadSnapshot(): Promise<void> {
   if (demo) {
-    applySnapshot(sampleSnapshot());
+    const snap = sampleSnapshot();
+    applySnapshot(snap);
+    knowCounts(snap.counts);
     return;
   }
   try {
     const res = await fetch(`${API}/snapshot`);
     if (res.status === 401 && LOGIN) location.assign(LOGIN);
-    if (res.ok) applySnapshot((await res.json()) as Snapshot);
+    if (res.ok) {
+      const snap = (await res.json()) as Snapshot;
+      applySnapshot(snap);
+      knowCounts(snap.counts);
+    }
   } catch {
     // The stream says when the server is back.
   }
@@ -327,6 +342,33 @@ function skyScene(rising: boolean): void {
   startPlanned(null, [{ scene: sky(rising, rising ? state.night.end : state.night.start), key }]);
 }
 
+/** Its birthday, the day it comes: the cake once, when the screen is free. */
+const CAKE_KEY = "a9-gateau";
+let nextCakeCheck = 0;
+function cakeDay(): void {
+  if (T < nextCakeCheck || intro || scene || queue.length || isNight()) return;
+  nextCakeCheck = T + 30;
+  const born = state.snap?.born;
+  if (!born) return;
+  const now = new Date();
+  const title = ageTitle(new Date(born), now, state.ages);
+  const day = now.toDateString();
+  let fetedOn: string | null = null;
+  try {
+    fetedOn = localStorage.getItem(CAKE_KEY);
+  } catch {
+    // Without storage, a reload the same day fetes it again.
+  }
+  if (!title || fetedOn === day) return;
+  try {
+    localStorage.setItem(CAKE_KEY, day);
+  } catch {
+    nextCakeCheck = T + 86_400;
+  }
+  if (imageOn("cake")) startPlanned(null, [{ scene: cake(title), key: "cake" }]);
+  else effect("cake", setting("cake"));
+}
+
 /* ---------- loop ---------- */
 let nextDemo = START + 4;
 let wasNight: boolean | null = null;
@@ -386,6 +428,7 @@ function update(dt: number): void {
     setScreen(nextScreen());
     effect("screen");
   }
+  cakeDay();
   if (demo && T > nextDemo) {
     nextDemo = T + rnd(8, 13);
     if (!scene) play(sampleEvent(pick(EVENT_KINDS)));
