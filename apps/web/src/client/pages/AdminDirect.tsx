@@ -1,7 +1,8 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { getJson, postJson, type DirectView, type LiveScreenSettings } from "../api.ts";
+import { getJson, postJson, type DirectView, type LiveScreenSettings, type OpenScreen } from "../api.ts";
 import { Clock, Switch, Tape } from "../components/Console.tsx";
+import { Sheet } from "../components/Sheet.tsx";
 import { when } from "../format.ts";
 
 const DURATIONS = [10, 15, 20, 30, 60];
@@ -58,11 +59,40 @@ const ANIMATIONS: [string, string, string, boolean][] = [
 
 /** Admin › Le direct: the screens plugged in, what they show, their sound, their nights and their milestones. */
 export function AdminDirect() {
+  const queries = useQueryClient();
   const { data } = useQuery({ queryKey: ["direct"], queryFn: () => getJson<DirectView>("/api/direct") });
+  // The screens come and go: asked again every few seconds, apart from the settings.
+  const open = useQuery({ queryKey: ["direct-screens"], queryFn: () => getJson<OpenScreen[]>("/api/direct/screens"), refetchInterval: 5000 });
   const [s, setS] = useState<LiveScreenSettings | null>(null);
   const [flash, setFlash] = useState("");
-  const [screen, setScreen] = useState({ name: "bureau", sound: true, intro: false, music: true });
+  const [screen, setScreen] = useState({ sound: true, intro: false, music: true });
+  /** Shown once, right after it is made. */
+  const [newKey, setNewKey] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState<{ id: string; label: string } | null>(null);
   const save = useMutation({ mutationFn: (next: LiveScreenSettings) => postJson("/api/direct", next) });
+  const command = useMutation({
+    mutationFn: ({ target, what }: { target: string; what: "reload" | "test"; done: string }) => postJson<{ sent: number }>(`/api/direct/screens/${target}/${what}`, {}),
+    onSuccess: (r, v) => {
+      setFlash(r.sent ? v.done : "Aucun écran ne l'a reçu.");
+      void queries.invalidateQueries({ queryKey: ["direct-screens"] });
+    },
+    onError: () => {
+      setFlash("Envoi impossible.");
+    },
+  });
+  const makeKey = useMutation({
+    mutationFn: () => postJson<{ key: string }>("/api/direct/keys", {}),
+    onSuccess: (r) => {
+      setNewKey(r.key);
+      void queries.invalidateQueries({ queryKey: ["direct"] });
+    },
+  });
+  const revoke = useMutation({
+    mutationFn: (id: string) => postJson(`/api/direct/keys/${id}/revoke`, {}),
+    onSuccess: () => {
+      void queries.invalidateQueries({ queryKey: ["direct"] });
+    },
+  });
   useEffect(() => {
     if (data) setS(data.settings);
   }, [data]);
@@ -91,9 +121,13 @@ export function AdminDirect() {
     set({ ...s, rotation: list });
   };
   const anim = (k: string, sound: boolean) => s.animations[k] ?? { image: true, sound };
-  const query = new URLSearchParams({ ecran: screen.name || "ecran", son: screen.sound ? "1" : "0", intro: screen.intro ? "1" : "0", musique: screen.music ? "1" : "0" });
+  const query = new URLSearchParams({ cle: newKey ?? "TA-CLE" });
+  if (!screen.sound) query.set("son", "0");
+  if (!screen.intro) query.set("intro", "0");
+  if (!screen.music) query.set("musique", "0");
   const url = `${window.location.origin}/direct?${query.toString()}`;
-  const command = `chromium --kiosk --noerrdialogs --autoplay-policy=no-user-gesture-required "${url}"`;
+  const kiosk = `chromium --kiosk --noerrdialogs --autoplay-policy=no-user-gesture-required "${url}"`;
+  const screens = open.data ?? data.screens;
   const copy = (text: string) => {
     void navigator.clipboard.writeText(text).then(
       () => { setFlash("Copié."); },
@@ -108,25 +142,24 @@ export function AdminDirect() {
           <Tape id="d-screens" red>
             Les écrans branchés
           </Tape>
-          <span className="meta strong push-right">{data.screens.length} en ce moment</span>
+          <span className="meta strong push-right">{screens.length} en ce moment</span>
         </div>
-        {data.screens.length === 0 ? (
-          <p className="empty">Aucun écran ne s'est encore signalé.</p>
+        {screens.length === 0 ? (
+          <p className="empty">Aucun écran ne montre le direct en ce moment.</p>
         ) : (
           <ul className="plain screen-list">
-            {data.screens.map((e) => (
+            {screens.map((e) => (
               <li key={e.id}>
                 <i className="led on" aria-hidden="true" />
                 <b>{e.name}</b>
                 <span className="meta">
-                  {e.kind} · depuis {when(e.since)} · {e.sound ? "son" : "sans son"}
-                  {e.music ? ` · musique : ${e.music}` : ""}
+                  {e.kind} · depuis {when(e.since)} · {e.sound ? "avec le son" : "sans son"}
                 </span>
                 <span className="row-wrap push-right">
-                  <button type="button" className="button-ghost small" onClick={() => { setFlash(`Rechargement envoyé à ${e.name}.`); }}>
+                  <button type="button" className="button-ghost small" onClick={() => { command.mutate({ target: e.id, what: "reload", done: `${e.name} se recharge.` }); }}>
                     Recharger
                   </button>
-                  <button type="button" className="button-ghost small" onClick={() => { setFlash(`Bruitage de test envoyé à ${e.name}.`); }}>
+                  <button type="button" className="button-ghost small" onClick={() => { command.mutate({ target: e.id, what: "test", done: `Test envoyé à ${e.name}.` }); }}>
                     Tester
                   </button>
                 </span>
@@ -135,11 +168,11 @@ export function AdminDirect() {
           </ul>
         )}
         <div className="row-wrap">
-          <button type="button" className="button" onClick={() => { setFlash("Rechargement envoyé à tous les écrans."); }}>
+          <button type="button" className="button" disabled={!screens.length} onClick={() => { command.mutate({ target: "all", what: "reload", done: "Tous les écrans se rechargent." }); }}>
             Recharger tous les écrans
           </button>
-          <button type="button" className="button-ghost" onClick={() => { setFlash("Bruitage de test envoyé partout."); }}>
-            Envoyer un bruitage de test
+          <button type="button" className="button-ghost" disabled={!screens.length} onClick={() => { command.mutate({ target: "all", what: "test", done: "Test envoyé à tous les écrans." }); }}>
+            Envoyer un test
           </button>
           <span className="meta" aria-live="polite">
             {flash}
@@ -347,18 +380,11 @@ export function AdminDirect() {
       </section>
 
       <section className="console-unit" aria-labelledby="d-address">
-        <Tape id="d-address">L'adresse d'un écran</Tape>
-        <div className="unit-row">
-          <label className="address-name">
-            <span className="label small">Nom</span>
-            <input
-              className="search px-dim"
-              value={screen.name}
-              onChange={(e) => {
-                setScreen({ ...screen, name: e.target.value.replace(/\s+/g, "-").toLowerCase() });
-              }}
-            />
-          </label>
+        <Tape id="d-address">Ton adresse d'écran</Tape>
+        <p className="soft">
+          Chaque écran prend ton pseudo et un numéro, dans l'ordre où tu les branches. Le prochain s'appellera <b>{data.nextName}</b>.
+        </p>
+        <div className="keys">
           {(
             [
               ["sound", "Son"],
@@ -372,15 +398,25 @@ export function AdminDirect() {
             </button>
           ))}
         </div>
+        {newKey ? (
+          <p className="meta strong">Ta clé ne s'affichera plus : copie l'adresse maintenant.</p>
+        ) : (
+          <div className="row-wrap">
+            <button type="button" className="button" disabled={makeKey.isPending} onClick={() => { makeKey.mutate(); }}>
+              Créer une clé
+            </button>
+            <span className="meta">La clé dans l'adresse connecte le kiosque à ta place, pour le direct seulement.</span>
+          </div>
+        )}
         <code className="address-code">{url}</code>
         <div className="row-wrap">
-          <button type="button" className="button-ghost small" onClick={() => { copy(url); }}>
+          <button type="button" className="button-ghost small" disabled={!newKey} onClick={() => { copy(url); }}>
             Copier l'adresse
           </button>
         </div>
-        <code className="address-code">{command}</code>
+        <code className="address-code">{kiosk}</code>
         <div className="row-wrap">
-          <button type="button" className="button-ghost small" onClick={() => { copy(command); }}>
+          <button type="button" className="button-ghost small" disabled={!newKey} onClick={() => { copy(kiosk); }}>
             Copier la commande
           </button>
           <span className="meta" aria-live="polite">
@@ -388,6 +424,57 @@ export function AdminDirect() {
           </span>
         </div>
       </section>
+
+      <section className="console-unit" aria-labelledby="d-keys">
+        <div className="section-head unit-head">
+          <Tape id="d-keys">Les clés</Tape>
+          <span className="meta strong push-right">{data.keys.length}</span>
+        </div>
+        {data.keys.length === 0 ? (
+          <p className="empty">Aucune clé pour l'instant.</p>
+        ) : (
+          <ul className="plain screen-list">
+            {data.keys.map((k) => (
+              <li key={k.id}>
+                <i className={`led${k.lastUsedAt ? " on" : ""}`} aria-hidden="true" />
+                <b>{k.isMine ? "Toi" : k.name}</b>
+                <span className="meta">
+                  {k.hint}… · créée {when(k.createdAt)} · {k.lastUsedAt ? `servie ${when(k.lastUsedAt)}` : "jamais servie"}
+                </span>
+                <span className="row-wrap push-right">
+                  <button
+                    type="button"
+                    className="button-ghost small"
+                    disabled={revoke.isPending}
+                    onClick={() => {
+                      setRevoking({ id: k.id, label: `${k.hint}…` });
+                    }}
+                  >
+                    Révoquer
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      {revoking && (
+        <Sheet title={`Révoquer la clé ${revoking.label} ?`} onClose={() => { setRevoking(null); }}>
+          <p className="soft">Les kiosques qui s'en servent se déconnectent dans la minute.</p>
+          <div className="row-wrap">
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                revoke.mutate(revoking.id);
+                setRevoking(null);
+              }}
+            >
+              Révoquer
+            </button>
+          </div>
+        </Sheet>
+      )}
     </div>
   );
 }

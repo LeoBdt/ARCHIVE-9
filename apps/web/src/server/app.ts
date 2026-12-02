@@ -40,15 +40,24 @@ import {
   type Database,
   type RequestKind,
   type SiteViewer,
+  createScreenKey,
+  listScreenKeys,
+  nextScreenNumber,
+  numberScreen,
+  revokeScreenKey,
+  screenKeyOwner,
+  type LiveScreenSettings,
 } from "@archive-9/db";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context } from "hono";
+import { setCookie } from "hono/cookie";
 import { secureHeaders } from "hono/secure-headers";
 import { streamSSE } from "hono/streaming";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import type { Live } from "./live.ts";
 import { join } from "node:path";
+import { hideNames, KIOSK_COOKIE, kioskKey, pageSettings, ScreenRegistry } from "./direct.ts";
 import { screenRelay, type ScreenRelayDeps } from "./screen.ts";
 
 /** What the app needs from Better Auth, so tests can stand in for it. */
@@ -76,7 +85,8 @@ export interface AppDeps {
 
 const HEARTBEAT_MS = 25_000;
 
-export type Viewer = SiteViewer & { isOwner: boolean };
+/** `kiosk`: signed in with a screen key, which only opens le direct. */
+export type Viewer = SiteViewer & { isOwner: boolean; kiosk: boolean };
 
 interface Env {
   Variables: { viewer: Viewer };
@@ -105,8 +115,39 @@ export function linkPreview(siteUrl: string): string {
   ].join("\n    ");
 }
 
+/** A kiosk key stays known this long after a check, so a screen polling every few seconds doesn't hit the database. */
+const KEY_CACHE_MS = 60_000;
+const KIOSK_COOKIE_DAYS = 400;
+
 export function createApp(deps: AppDeps) {
   const app = new Hono<Env>();
+  const screens = new ScreenRegistry();
+  const keyCache = new Map<string, { owner: string | null; until: number }>();
+  const keyOwner = async (key: string) => {
+    const hit = keyCache.get(key);
+    if (hit && hit.until > Date.now()) return hit.owner;
+    const owner = await screenKeyOwner(deps.db, key);
+    if (keyCache.size > 200) keyCache.clear();
+    keyCache.set(key, { owner, until: Date.now() + KEY_CACHE_MS });
+    return owner;
+  };
+  // Le direct's settings, kept until they change; open screens get them right away.
+  let liveCache: Promise<LiveScreenSettings> | null = null;
+  const liveSettings = () =>
+    (liveCache ??= readSettings(deps.db).then(
+      (s) => s.liveScreen,
+      (error: unknown) => {
+        liveCache = null;
+        throw error;
+      },
+    ));
+  const settingsChanged = () => {
+    liveCache = null;
+    void liveSettings().then((s) => screens.send("all", "settings", JSON.stringify(pageSettings(s))));
+  };
+  deps.live?.subscribe((type) => {
+    if (type === "settings") settingsChanged();
+  });
 
   app.use(
     secureHeaders({
@@ -146,15 +187,44 @@ export function createApp(deps: AppDeps) {
     await next();
   });
 
+  // A kiosk comes with a key in its address: it becomes a cookie, and the address is cleaned.
+  app.get("/direct", async (c, next) => {
+    const key = c.req.query("cle");
+    if (key === undefined) {
+      await next();
+      return;
+    }
+    const params = new URL(c.req.url).searchParams;
+    params.delete("cle");
+    if (await keyOwner(key)) {
+      setCookie(c, KIOSK_COOKIE, key, {
+        httpOnly: true,
+        secure: deps.siteUrl.startsWith("https:"),
+        sameSite: "Lax",
+        path: "/",
+        maxAge: KIOSK_COOKIE_DAYS * 86_400,
+      });
+    }
+    c.header("Cache-Control", "no-store");
+    return c.redirect(`/direct${params.size ? `?${params.toString()}` : ""}`, 302);
+  });
+
   // Every other API call needs a session of someone who is on the server right now.
+  // A kiosk's key only opens le direct, in the name of the member it belongs to.
   app.use("/api/*", async (c, next) => {
     c.header("Cache-Control", "no-store");
-    const discordId = await deps.auth.discordId(c.req.raw.headers);
+    let discordId = await deps.auth.discordId(c.req.raw.headers);
+    let kiosk = false;
+    const key = kioskKey(c.req.header("cookie"));
+    if (!discordId && key && c.req.path.startsWith("/api/screen/")) {
+      discordId = await keyOwner(key);
+      kiosk = discordId !== null;
+    }
     if (!discordId) return c.json({ error: "unauthenticated" }, 401);
     const viewer = await siteViewer(deps.db, discordId);
     if (!viewer?.inGuild) return c.json({ error: "not_in_guild" }, 403);
-    const isOwner = viewer.id === deps.ownerId;
-    c.set("viewer", { ...viewer, isOwner, isAdmin: isOwner || viewer.isAdmin });
+    const isOwner = viewer.id === deps.ownerId && !kiosk;
+    c.set("viewer", { ...viewer, isOwner, isAdmin: !kiosk && (isOwner || viewer.isAdmin), kiosk });
     await next();
   });
 
@@ -183,8 +253,31 @@ export function createApp(deps: AppDeps) {
     });
   });
 
-  // Le direct, from the screen's server, for anyone signed in.
-  if (deps.screen) app.route("/api/screen", screenRelay(deps.screen));
+  // Le direct, from the screen's server, for anyone signed in. Each open page is a screen,
+  // named after its member in the order they plugged it in, that the admins can reach.
+  if (deps.screen) {
+    const relay = screenRelay<Env>(deps.screen, {
+      open: async (c, push) => {
+        const viewer = c.var.viewer;
+        const pageId = c.req.query("ecran") ?? "";
+        const number = /^[\w-]{8,64}$/.test(pageId) ? await numberScreen(deps.db, pageId, viewer.id) : null;
+        push("settings", JSON.stringify(pageSettings(await liveSettings())));
+        return screens.add(
+          { name: number === null ? viewer.name : `${viewer.name} ${String(number)}`, kind: viewer.kiosk ? "kiosque" : "navigateur", sound: c.req.query("son") !== "0" },
+          push,
+        );
+      },
+      adapt: async (what, body) => {
+        const s = await liveSettings();
+        if (what === "machine") return s.audience.machine ? body : null;
+        if (s.audience.names) return body;
+        if (what === "event") return hideNames(body);
+        const snapshot = body as { recent?: unknown[] };
+        return { ...snapshot, recent: (snapshot.recent ?? []).map(hideNames) };
+      },
+    });
+    app.route("/api/screen", relay);
+  }
 
   /** Public channels and channel names, as the bot published them. */
   const channels = async () => {
@@ -451,8 +544,37 @@ export function createApp(deps: AppDeps) {
   // Le direct: how the live screen behaves. Admins only; screens don't report themselves yet.
   app.get("/api/direct", async (c) => {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
-    const s = await readSettings(deps.db);
-    return c.json({ settings: s.liveScreen, screens: [], lastMilestone: null });
+    const [s, keys, next] = await Promise.all([readSettings(deps.db), listScreenKeys(deps.db), nextScreenNumber(deps.db, c.var.viewer.id)]);
+    return c.json({
+      settings: s.liveScreen,
+      screens: screens.list(),
+      keys: keys.map((k) => ({ id: k.id, name: k.name, hint: k.hint, createdAt: k.createdAt, lastUsedAt: k.lastUsedAt, isMine: k.memberId === c.var.viewer.id })),
+      nextName: `${c.var.viewer.name} ${String(next)}`,
+      lastMilestone: null,
+    });
+  });
+  app.get("/api/direct/screens", (c) => {
+    if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
+    return c.json(screens.list());
+  });
+  // Recharger, Tester: sent to the pages over their stream.
+  app.post("/api/direct/screens/:id/:command", (c) => {
+    if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
+    const command = c.req.param("command");
+    if (command !== "reload" && command !== "test") return c.json({ error: "invalid" }, 400);
+    return c.json({ sent: screens.send(c.req.param("id"), "command", command) });
+  });
+  // A key is shown once, when it is made; afterwards only its first characters.
+  app.post("/api/direct/keys", async (c) => {
+    if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
+    return c.json(await createScreenKey(deps.db, c.var.viewer.id));
+  });
+  app.post("/api/direct/keys/:id/revoke", async (c) => {
+    if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
+    const id = c.req.param("id");
+    if (!/^[0-9a-f-]{36}$/.test(id) || !(await revokeScreenKey(deps.db, id))) return c.json({ error: "not_found" }, 404);
+    keyCache.clear();
+    return c.json({ ok: true });
   });
   const key = z.string().min(1).max(40);
   const flag = z.boolean();
@@ -472,6 +594,7 @@ export function createApp(deps: AppDeps) {
     const body = liveScreen.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "invalid" }, 400);
     await saveSetting(deps.db, "liveScreen", body.data, c.var.viewer.id);
+    settingsChanged();
     return c.json({ ok: true });
   });
 

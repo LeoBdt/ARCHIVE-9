@@ -633,10 +633,12 @@ export function direct(): DirectView {
       animations: {},
     },
     screens: [
-      { id: "e1", name: "Bureau", kind: "kiosque Debian", since: days(3), sound: true, music: "Orbite" },
-      { id: "e2", name: "Télé du salon", kind: "navigateur", since: hours(2), sound: false, music: null },
-      { id: "e3", name: "Sans nom", kind: "navigateur", since: min(12), sound: false, music: null },
+      { id: "s1", name: "Léo 1", kind: "kiosque", since: days(3), sound: true },
+      { id: "s2", name: "Léo 2", kind: "navigateur", since: hours(2), sound: false },
+      { id: "s3", name: "Mira 1", kind: "navigateur", since: min(12), sound: false },
     ],
+    keys: [{ id: "k1", name: "Léo", hint: "K7QX", createdAt: days(4), lastUsedAt: min(1), isMine: true }],
+    nextName: "Léo 3",
     lastMilestone: { label: "1 200 fragments", at: days(4) },
   };
 }

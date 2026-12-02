@@ -1,6 +1,6 @@
 import { C, clamp, clean, eo, frame1, g, H, marquee, marqueeTail, line, panel, q, rect, rnd, seg, spawn, T, text, textW, typed, W, wrap } from "./gfx.ts";
 import { drawHead } from "./heads.ts";
-import { hm, ROTATION, state, versionLabel, type ScreenName } from "./state.ts";
+import { hm, state, versionLabel, type ScreenName } from "./state.ts";
 
 const DAYS = ["DIMANCHE", "LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI", "SAMEDI"];
 const MONTHS = ["JANVIER", "FÉVRIER", "MARS", "AVRIL", "MAI", "JUIN", "JUILLET", "AOÛT", "SEPTEMBRE", "OCTOBRE", "NOVEMBRE", "DÉCEMBRE"];
@@ -36,11 +36,11 @@ function topBar(clock: boolean): void {
 function bottomBar(): void {
   rect(0, 138, W, 1, C.line);
   rect(0, 139, W, 11, C.deep);
-  ROTATION.forEach((s, i) => {
-    rect(6 + i * 6, 143, 4, 3, s === state.screen ? C.red : C.edge);
+  state.rotation.forEach((turn, i) => {
+    rect(6 + i * 6, 143, 4, 3, turn.screen === state.screen ? C.red : C.edge);
   });
   // Clear of the page dots, and of the version on the right.
-  const from = 6 + ROTATION.length * 6 + 6;
+  const from = 6 + state.rotation.length * 6 + 6;
   const core = state.snap?.versions.core;
   const vw = core ? text(clean(core, 10), 250, 142, C.dim, 1, "r") + 8 : 0;
   marqueeTail(lastLine(), from, 142, 250 - vw - from, C.faint);
@@ -240,7 +240,7 @@ function nuit(): void {
   drawHead(34, 46, 4, "dodo", undefined, false);
   if (Math.random() < 0.02) spawn({ x: 96, y: 40, vx: rnd(3, 8), vy: -rnd(6, 10), life: 3, c: C.dim, glyph: "Z", s: Math.random() < 0.5 ? 1 : 2 });
   text(hm(new Date()), 140, 56, "#4a4a56", 6);
-  text("JE DORS JUSQU'À 8 H", 140, 96, C.edge);
+  text(`JE DORS JUSQU'À ${String(state.night.end)} H`, 140, 96, C.edge);
 }
 
 /** Shown over everything while the server can't be reached. */

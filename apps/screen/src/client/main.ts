@@ -3,7 +3,7 @@ import { sampleEvent, sampleMachine, sampleSnapshot } from "../shared/samples.ts
 import { drawToasts, sceneFor, toastFor, type Scene, type Toast } from "./animations.ts";
 import { advance, burst, C, ctx2d, drawParticles, H, mk, pick, rect, rnd, setCtx, stepParticles, T, W } from "./gfx.ts";
 import { drawScreen, offline } from "./screens.ts";
-import { applySnapshot, record, restingMood, ROTATION, state, type ScreenName } from "./state.ts";
+import { applySnapshot, isNightHour, record, restingMood, ROTATION, state, turnsFrom, type PageSettings, type ScreenName } from "./state.ts";
 
 const view = document.querySelector<HTMLCanvasElement>("#screen");
 if (!view) throw new Error("no #screen canvas");
@@ -30,28 +30,55 @@ const API = document.documentElement.dataset.api ?? "/api";
 /** Where to sign in when the site says no session; unset on the screen's own server. */
 const LOGIN = document.documentElement.dataset.login;
 const demo = params.has("demo");
-const ROTATE_S = 15;
-const NIGHT = { from: 1, to: 8 };
 /** Waiting big events; past this, the rest only goes in the journal and a strip. */
 const QUEUE_MAX = 3;
 
 let scene: { s: Scene; t0: number } | null = null;
 const queue: ScreenEvent[] = [];
 let toasts: Toast[] = [];
-let nextRotate = ROTATE_S;
+let nextRotate = 15;
 const order = Array.from({ length: 32 * 19 }, () => Math.random());
 
-const isNight = () => {
-  const h = new Date().getHours();
-  return h >= NIGHT.from && h < NIGHT.to;
-};
+const isNight = () => isNightHour(new Date().getHours(), state.night);
+
+/** How long a screen stays, from the settings; 15 s for one outside the rotation. */
+const turnLength = (s: ScreenName) => state.rotation.find((t) => t.screen === s)?.seconds ?? 15;
 
 function setScreen(s: ScreenName): void {
   if (s === state.screen) return;
   state.screen = s;
   state.screenT0 = T;
   state.trans = T;
-  nextRotate = T + ROTATE_S;
+  nextRotate = T + turnLength(s);
+}
+
+/** The next screen in turn, or the first one when the current one left the rotation. */
+function nextScreen(): ScreenName {
+  const turns = state.rotation;
+  const i = turns.findIndex((t) => t.screen === state.screen);
+  return turns[(i + 1) % turns.length]?.screen ?? "veille";
+}
+
+/** Admin › Le direct changed something: it applies right away. */
+function applySettings(s: PageSettings): void {
+  state.rotation = turnsFrom(s.rotation);
+  state.night = { start: s.night.start, end: s.night.end, dim: s.night.dim };
+  if (!pinned && state.screen !== "nuit" && !state.rotation.some((t) => t.screen === state.screen)) setScreen(nextScreen());
+  else nextRotate = Math.min(nextRotate, T + turnLength(state.screen));
+}
+
+/** This page's own name for the site, kept in the browser: it stays « Léo 1 » after a reload. */
+function pageId(): string {
+  try {
+    let id = localStorage.getItem("a9-ecran");
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem("a9-ecran", id);
+    }
+    return id;
+  } catch {
+    return "";
+  }
 }
 
 function toast(ev: ScreenEvent): void {
@@ -98,6 +125,8 @@ async function loadSnapshot(): Promise<void> {
   }
 }
 async function loadMachine(): Promise<void> {
+  // Off the rotation (Admin can hide it): nothing to ask for.
+  if (!state.rotation.some((t) => t.screen === "machines") && params.get("screen") !== "machines") return;
   if (demo) {
     state.machine = sampleMachine();
     return;
@@ -120,7 +149,8 @@ function refreshSoon(): void {
 let build: string | null = null;
 const RETRY_MS = 3000;
 function connect(): void {
-  const source = new EventSource(`${API}/events`);
+  const query = new URLSearchParams({ ecran: pageId(), son: params.get("son") ?? "1" });
+  const source = new EventSource(`${API}/events?${query.toString()}`);
   source.addEventListener("ready", (m: MessageEvent<string>) => {
     // A new version of the page after the container restarted: take it.
     build ??= m.data;
@@ -132,6 +162,14 @@ function connect(): void {
     play(JSON.parse(m.data) as ScreenEvent);
   });
   source.addEventListener("refresh", refreshSoon);
+  source.addEventListener("settings", (m: MessageEvent<string>) => {
+    applySettings(JSON.parse(m.data) as PageSettings);
+  });
+  // Sent from Admin › Le direct.
+  source.addEventListener("command", (m: MessageEvent<string>) => {
+    if (m.data === "reload") location.reload();
+    if (m.data === "test") play(sampleEvent("fragment"));
+  });
   source.onerror = () => {
     if (state.online) state.offlineSince = Date.now();
     state.online = false;
@@ -188,7 +226,7 @@ function update(dt: number): void {
   toasts = toasts.filter((o) => T - o.t0 < 4.2);
   if (isNight()) setScreen("nuit");
   else if (state.screen === "nuit") setScreen("veille");
-  else if (!scene && !pinned && T > nextRotate) setScreen(ROTATION[(ROTATION.indexOf(state.screen) + 1) % ROTATION.length] ?? "veille");
+  else if (!scene && !pinned && T > nextRotate) setScreen(nextScreen());
   if (demo && T > nextDemo) {
     nextDemo = T + rnd(8, 13);
     if (!scene) play(sampleEvent(pick(EVENT_KINDS)));
@@ -229,6 +267,10 @@ function render(): void {
     out.restore();
   }
   out.drawImage(overlay, 0, 0);
+  if (state.night.dim && isNight()) {
+    out.fillStyle = "rgba(0,0,0,.45)";
+    out.fillRect(0, 0, 1024, 600);
+  }
 }
 
 let last = performance.now();
