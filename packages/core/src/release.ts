@@ -14,7 +14,8 @@ export type ReleaseKind = "core" | "site";
 export function commitTouches(files: readonly string[]): Set<ReleaseKind> {
   const kinds = new Set<ReleaseKind>();
   for (const file of files) {
-    if (file.startsWith("apps/web/")) kinds.add("site");
+    // Le direct is a page of the site.
+    if (file.startsWith("apps/web/") || file.startsWith("apps/screen/")) kinds.add("site");
     else if (file.startsWith("apps/bot/") || file.startsWith("packages/ai/") || file.startsWith("packages/core/")) kinds.add("core");
     else if (file.startsWith("packages/db/")) {
       // The database serves both: a site page query only touches the site.
