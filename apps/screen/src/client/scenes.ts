@@ -4,9 +4,10 @@
 import type { FactCard, ScreenEvent } from "../shared/events.ts";
 import { avatar, sceneFor, type Scene } from "./animations.ts";
 import type { EffectName } from "./effects.ts";
-import { cone, dashRing, disc, hud, otext, stars, tileClip } from "./fx.ts";
+import { cone, dashRing, disc, fadeOut, hud, once, otext, stars, tileClip } from "./fx.ts";
 import { addShake, backOut, bounce, burst, C, clean, eio, eo, frame1, g, H, lerp, line, mk, ctx2d, panel, pick, q, rect, ring, rnd, seg, spawn, T, TAU, text, textW, typed, W } from "./gfx.ts";
 import { isFace, plainHead, type Face } from "./heads.ts";
+import type { Reached } from "./milestones.ts";
 import { MOODS } from "./screens.ts";
 import { setMood, state, versionLabel } from "./state.ts";
 
@@ -38,29 +39,10 @@ function ticker(y: number, h: number, str: string, fg: string, bg: string, speed
   const off = (T * speed) % w;
   for (let x = -off; x < W; x += w) text(unit, x, y + Math.round((h - 5 * s) / 2), fg, s);
 }
-/** The last part of a scene goes back to the screen under it. */
-function fadeOut(t: number, dur: number, len = 0.35): void {
-  if (t > dur - len) {
-    g.globalAlpha = q(seg(t, dur - len, dur));
-    rect(0, 0, W, H, C.bg);
-    g.globalAlpha = 1;
-  }
-}
 const money = (v: number) => v.toFixed(2).replace(".", ",");
 /** A limit reads as it was set: « 1 $ », « 2,50 $ ». */
 const limitText = (v: number) => (Number.isInteger(v) ? String(v) : money(v));
 const upper = (s: string, max = 14) => clean(s, max);
-/** Runs once per scene, the first frame past `at`. */
-function once() {
-  const done = new Set<string>();
-  return (key: string, ready: boolean, fn: () => void) => {
-    if (ready && !done.has(key)) {
-      done.add(key);
-      fn();
-    }
-  };
-}
-
 const FOLDER_COLS = [C.blue, C.green, C.purple, C.yellow, C.blue, C.green, C.redSoft];
 /** A small folder, as in the archive: coloured tab, avatar, reference, barcode. */
 function miniFolder(x: number, y: number, card: FactCard, i: number): void {
@@ -678,13 +660,26 @@ const BURST_FROM = 5;
 
 /** When two events fall together, the rarest plays. */
 const RARITY: Partial<Record<EffectName, number>> = {
-  version: 10, newMember: 9, budgetFull: 8, budget: 7, fallback: 6, evening: 5, midday: 4, tidy: 4, skill: 3, firstFact: 3, burst: 2, relationUp: 1, relationDown: 1, info: 0,
+  version: 10, puzzle: 9, tower: 9, constellation: 9, workbench: 9, bubbles: 9, medal: 9, newMember: 9, budgetFull: 8, budget: 7, fallback: 6, evening: 5, midday: 4, tidy: 4, skill: 3, firstFact: 3, burst: 2, relationUp: 1, relationDown: 1, info: 0,
 };
 export const rarity = (key: EffectName) => RARITY[key] ?? 0;
 
-/** The scenes an event plays, in order; `imageOn` is Admin's switch for each. */
-export function plan(ev: ScreenEvent, imageOn: (key: EffectName) => boolean): Planned[] {
+/**
+ * The scenes an event plays, in order; `imageOn` is Admin's switch for each. A milestone it
+ * reaches plays in place of its usual scene, after the release's for a new core version.
+ */
+export function plan(ev: ScreenEvent, imageOn: (key: EffectName) => boolean, reached: Reached | null = null): Planned[] {
   const key = animationKey(ev);
+  if (reached && imageOn(reached.key)) {
+    const out: Planned[] = [{ scene: reached.scene, key: reached.key }];
+    if (ev.kind === "release" && imageOn(key)) {
+      const release = sceneFor(ev);
+      if (release) out.unshift({ scene: release, key });
+    }
+    const first = ev.kind === "fragment" ? ev.firsts[0] : undefined;
+    if (first && imageOn("firstFact")) out.push({ scene: dossier(first, ev.at), key: "firstFact" });
+    return out;
+  }
   if (!imageOn(key)) return [];
   const one = (scene: Scene | null): Planned[] => (scene ? [{ scene, key }] : []);
   switch (ev.kind) {

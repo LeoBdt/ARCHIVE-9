@@ -2,7 +2,7 @@ import { createDb, ensureScreenRole, SCREEN_DB_ROLE } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
-import { fold, readSnapshot, readSource, type Item } from "./feed.ts";
+import { fold, readSnapshot, readSource, withTotals, type Item } from "./feed.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 const MIRA = "100000000000000001";
@@ -40,6 +40,16 @@ describe("fold", () => {
     expect(out[1]?.event).toMatchObject({ member: "Nox", count: 1 });
   });
 
+  it("puts the count right after on the newest event of each counted kind", () => {
+    const counts = { fragments: 50, relations: 10, skills: 5, messages: 0, repliesToday: 100, costToday: 0, coreVersions: 10 };
+    const frag = (id: string, min: number): Item => {
+      const c = { member: "Mira", category: "Jeux", ref: id };
+      return { id, at: at(min), event: { kind: "fragment", at: at(min).toISOString(), ...c, count: 1, items: [c], firsts: [] } };
+    };
+    const items = withTotals([frag("a", 0), frag("b", 5), { id: "r", at: at(6), event: { kind: "release", at: at(6).toISOString(), target: "site", label: "1.4", previous: null } }], counts);
+    expect(items.map((i) => (i.event as { total?: number }).total)).toEqual([undefined, 50, undefined]);
+  });
+
   it("tells a run of fallbacks once", () => {
     const fb = (min: number): Item => ({ id: `f${min}`, at: at(min), event: { kind: "fallback", at: at(min).toISOString() } });
     expect(fold([fb(0), fb(1), fb(3), fb(20)])).toHaveLength(2);
@@ -57,8 +67,8 @@ describe.skipIf(!url)("screen feed", () => {
     drop = test.drop;
     owner = createDb(test.url, { max: 2 });
     const sql = owner.client;
-    await sql`insert into members (id, username, display_name, opted_out_at) values
-      (${MIRA}, 'mira', 'Mira', null), (${GONE}, 'gone', null, now()), (${SECRET}, 'secret', null, null)`;
+    await sql`insert into members (id, username, display_name, avatar, opted_out_at) values
+      (${MIRA}, 'mira', 'Mira', 'abc', null), (${GONE}, 'gone', null, 'def', now()), (${SECRET}, 'secret', null, null, null)`;
     await sql`insert into messages (id, guild_id, channel_id, author_id, content, created_at) values
       ('m-guild', 'g', 'c', ${MIRA}, 'je joue de la basse', now()),
       ('m-dm', null, 'dm', ${SECRET}, 'un secret', now()),
@@ -133,7 +143,7 @@ describe.skipIf(!url)("screen feed", () => {
 
   it("counts what anyone can see", async () => {
     const snap = await readSnapshot(screen.client, "Europe/Paris");
-    expect(snap.counts).toMatchObject({ fragments: 3, relations: 1, messages: 2, repliesToday: 2 });
+    expect(snap.counts).toMatchObject({ fragments: 3, relations: 1, messages: 2, repliesToday: 2, coreVersions: 0 });
     expect(snap.counts.costToday).toBeCloseTo(0.002);
     expect(snap.hours).toHaveLength(24);
     expect(snap.recent.length).toBeGreaterThan(0);
@@ -143,6 +153,8 @@ describe.skipIf(!url)("screen feed", () => {
     const snap = await readSnapshot(screen.client, "Europe/Paris");
     expect(snap.links).toMatchObject({ close: 1, neutral: 0, tense: 0, people: [{ member: "Mira", affinity: 21 }], others: [], last: { member: "Mira", delta: 3 } });
     expect(snap.top).toEqual({ talkers: [{ member: "Mira", count: 1 }], channels: [{ name: "général", count: 2 }], repliedTo: { member: "Mira", count: 1 } });
+    // Her picture; not the one of a member who left.
+    expect(snap.faces).toEqual({ Mira: `https://cdn.discordapp.com/avatars/${MIRA}/abc.png?size=32` });
   });
 
   it("serves the snapshot, and plays made-up events only in development", async () => {

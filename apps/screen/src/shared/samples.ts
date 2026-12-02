@@ -58,7 +58,7 @@ export function sampleSnapshot(): Snapshot {
   const now = Date.now();
   const recent: ScreenEvent[] = (["fragment", "reply", "skill", "relation", "action"] as const).map((kind, i) => sampleEvent(kind, new Date(now - (i * 17 + 3) * 60_000)));
   return {
-    counts: { fragments: 1284, relations: 37, skills: 14, messages: 48210, repliesToday: 63, costToday: 0.042 },
+    counts: { fragments: 1284, relations: 37, skills: 14, messages: 48210, repliesToday: 63, costToday: 0.042, coreVersions: 9 },
     hours,
     self: { label: 14, icon: "neutral", mood: "Calme, un peu fier de mes dossiers bien rangés, et curieux de voir ce que Mira va encore inventer ce soir dans #jeux." },
     versions: { core: "Novahe", site: "1.4.0" },

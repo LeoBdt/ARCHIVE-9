@@ -628,7 +628,7 @@ export function direct(): DirectView {
       ],
       music: { on: true, music: 70, effects: 90, parts: { idle: true, circuits: true, orbit: true, cloud: true, back: true } },
       night: { start: 1, end: 8, mute: true, dim: true, sunrise: true },
-      milestones: { facts: 100, bigFacts: 1000, relations: 10, skills: 5, replies: 100, versions: 10 },
+      milestones: { facts: 50, bigFacts: 100, relations: 10, skills: 5, replies: 100, versions: 10 },
       ages: { month: true, hundredDays: true, year: true },
       audience: { machine: false, names: true },
       animations: {},

@@ -1,7 +1,21 @@
 // One sound per event, all in D major like the music, ported from the validated mockup.
 // The keys are the ones of Admin › Le direct's animation table.
 import { srand } from "./gfx.ts";
-import { bell, buses, hiss, jingle, NOTE, PENTA, pluck, routed, soundInit, sus, synth, thump, tick, tone, voice, wash } from "./sound.ts";
+import { bass, bell, buses, hiss, jingle, NOTE, PENTA, pluck, routed, soundInit, sus, swell, synth, thump, tick, tone, voice, wash } from "./sound.ts";
+
+/** Metal on metal. */
+function clank(delay = 0): void {
+  tone(NOTE(84), 0.25, { type: "square", vol: 0.025, delay });
+  tone(NOTE(84) * 2.76, 0.18, { type: "sine", vol: 0.03, rev: 0.3, delay });
+  hiss(0.04, { type: "bandpass", f: 2500, q: 3, vol: 0.1, delay });
+  thump({ vol: 0.12, delay });
+}
+const penta = (j: number) => (PENTA[j % 11] ?? 62) + 12 * Math.floor(j / 11);
+/** When the bubbles' count, eased in from 0.2 s to 2.4 s, reaches `share` of its end. */
+function bubbleTime(share: number): number {
+  const u = share < 0.5 ? Math.cbrt(share / 4) : 1 - Math.cbrt(2 * (1 - share)) / 2;
+  return 0.2 + 2.2 * u;
+}
 
 export const EFFECTS = {
   info() {
@@ -84,6 +98,114 @@ export const EFFECTS = {
     [86, 93, 98, 102].forEach((m, i) => {
       bell(m, { vol: 0.05, dur: 1.8, delay: 0.5 + i * 0.12 });
     });
+  },
+  // The milestones, each timed on its own animation.
+  puzzle() {
+    for (let i = 0; i < 49; i += 2) {
+      const d = 0.68 + i * 0.062;
+      pluck(penta(i / 2), { vol: 0.04, wet: 0.25, delay: d });
+      tick({ vol: 0.012, delay: d });
+    }
+    swell(81, 0.4, { vol: 0.05, delay: 3.6 });
+    thump({ vol: 0.5, delay: 4 });
+    bass(38, 2.4, { vol: 0.26, att: 0.01, rel: 1.4, delay: 4 });
+    clank(4);
+    synth([50, 57, 62, 66, 69, 74], 2.8, { delay: 4, from: 600, to: 3800, close: 900, open: 0.3, vol: 0.06, att: 0.03, rel: 1.8, rev: 0.9 });
+    voice([62, 66, 69], 2.6, { vol: 0.14, att: 0.3, rel: 1.4, delay: 4 });
+    [93, 98, 102].forEach((m, i) => {
+      bell(m, { vol: 0.04, dur: 1.2, delay: 4.1 + i * 0.08 });
+    });
+    bell(88, { vol: 0.06, dur: 1.4, delay: 4.55 });
+    pluck(74, { vol: 0.08, delay: 4.55 });
+  },
+  tower() {
+    [62, 64, 66, 67, 69, 71, 73, 74, 76, 78].forEach((m, f) => {
+      const d = 0.53 + f * 0.3;
+      thump({ vol: 0.22, delay: d });
+      pluck(m, { vol: 0.07, wet: 0.3, delay: d });
+      tick({ vol: 0.015, delay: d });
+    });
+    tone(200, 0.5, { type: "sawtooth", to: 800, vol: 0.018, delay: 3.4 });
+    swell(86, 0.5, { vol: 0.04, delay: 3.4 });
+    thump({ vol: 0.55, delay: 3.9 });
+    bass(38, 3.4, { vol: 0.28, att: 0.01, rel: 2, delay: 3.9 });
+    synth([50, 57, 62, 66, 69, 73, 76], 3.6, { delay: 3.9, from: 500, to: 4000, close: 1000, open: 0.3, vol: 0.06, att: 0.05, rel: 2.2, sub: 38 });
+    wash(1.2, { from: 600, to: 3000, vol: 0.05, att: 0.1, rel: 0.8, delay: 3.9 });
+    [90, 93, 98].forEach((m, i) => {
+      bell(m, { vol: 0.045, dur: 1.6, delay: 4.05 + i * 0.1 });
+    });
+    tone(120, 0.5, { type: "square", vol: 0.012, delay: 4.3 });
+    bell(88, { vol: 0.05, dur: 1.2, delay: 4.65 });
+  },
+  constellation() {
+    tone(1200, 1.2, { type: "sine", to: 200, vol: 0.05 });
+    hiss(1.2, { type: "bandpass", f: 2200, to: 300, q: 1.5, vol: 0.08 });
+    for (let k = 0; k < 12; k++) bell((PENTA[k % 11] ?? 62) + 12, { vol: 0.028, dur: 0.6, delay: 1.2 + k * 0.1 });
+    swell(86, 0.3, { vol: 0.06, delay: 2.1 });
+    hiss(0.3, { type: "bandpass", f: 400, to: 6000, q: 2, vol: 0.08, swell: true, delay: 2.1 });
+    thump({ vol: 0.6, delay: 2.4 });
+    tone(NOTE(26), 1.5, { type: "sine", to: 24, vol: 0.7, delay: 2.4 });
+    hiss(1.2, { f: 1200, to: 100, vol: 0.25, rev: 0.6, delay: 2.4 });
+    synth([50, 57, 62, 66, 69, 73, 76], 3.6, { delay: 2.4, from: 600, to: 4200, close: 1000, open: 0.25, vol: 0.065, att: 0.03, rel: 2.2, sub: 38 });
+    voice([62, 66, 69], 3.6, { vol: 0.18, att: 0.3, rel: 2, delay: 2.4 });
+    [98, 102, 105].forEach((m, i) => {
+      bell(m, { vol: 0.04, dur: 1.6, delay: 2.5 + i * 0.1 });
+    });
+    for (let k = 0; k < 10; k++) {
+      const d = 3 + k * 0.35;
+      thump({ vol: 0.12, delay: d });
+      hiss(0.2, { type: "highpass", f: 3500, vol: 0.03, delay: d });
+      bell((PENTA[(k * 3) % 11] ?? 62) + 24, { vol: 0.03, dur: 0.7, delay: d + 0.05 });
+    }
+    [98, 95, 93, 90, 86, 83].forEach((m, i) => {
+      bell(m, { vol: 0.03, dur: 0.6, delay: 6.6 + i * 0.06 });
+    });
+  },
+  workbench() {
+    tone(NOTE(62), 1, { type: "triangle", to: NOTE(74), vol: 0.03, delay: 0.8 });
+    hiss(1, { type: "bandpass", f: 800, to: 2400, q: 2, vol: 0.05, swell: true, delay: 0.8 });
+    clank(1.9);
+    thump({ vol: 0.35, delay: 1.9 });
+    bell(86, { vol: 0.05, dur: 1, delay: 1.9 });
+    tone(3000, 0.015, { type: "square", vol: 0.03, delay: 2.2 });
+    sus(110, 4.6, { type: "sawtooth", vol: 0.006, att: 0.1, rel: 0.4, delay: 2.2 });
+    for (let i = 0; i < 9; i++) tone(2300 + (i % 4) * 180, 0.015, { type: "square", vol: 0.01, delay: 2.4 + i * 0.05 });
+    thump({ vol: 0.45, delay: 2.85 });
+    tone(180, 0.2, { type: "triangle", to: 120, vol: 0.08, delay: 2.85 });
+    [62, 66, 69, 74].forEach((m, i) => {
+      pluck(m, { vol: 0.08, delay: 2.9 + i * 0.06, wet: 0.3 });
+    });
+    bell(90, { vol: 0.05, dur: 1.4, delay: 3.15 });
+  },
+  bubbles() {
+    // A bloop every five bubbles, climbing, then one big pop.
+    for (let j = 1; j < 20; j++) {
+      const m = penta(j);
+      tone(NOTE(m), 0.07, { type: "sine", to: NOTE(m) * 1.5, vol: 0.03, rev: 0.2, delay: bubbleTime(j / 20) });
+    }
+    tone(300, 0.7, { type: "sine", to: 1200, vol: 0.05, delay: 2.6 });
+    hiss(0.7, { type: "bandpass", f: 500, to: 3000, q: 2, vol: 0.05, swell: true, delay: 2.6 });
+    thump({ vol: 0.35, delay: 3.3 });
+    tone(NOTE(74), 0.15, { type: "sine", to: NOTE(86), vol: 0.12, delay: 3.3 });
+    synth([50, 57, 62, 66, 69, 74], 2.6, { delay: 3.3, from: 700, to: 3500, close: 900, open: 0.3, vol: 0.05, att: 0.03, rel: 1.6 });
+    voice([62, 66, 69], 2.4, { vol: 0.14, att: 0.2, rel: 1.4, open: 0.4, delay: 3.3 });
+    bell(93, { vol: 0.04, dur: 1.4, delay: 3.5 });
+  },
+  medal() {
+    sus(NOTE(33), 0.7, { type: "sawtooth", vol: 0.02, att: 0.1, rel: 0.1, delay: 0.4 });
+    hiss(0.7, { f: 400, vol: 0.06, swell: true, delay: 0.4 });
+    thump({ vol: 0.7, delay: 1.1 });
+    tone(NOTE(26), 1, { type: "sine", to: 24, vol: 0.6, delay: 1.1 });
+    tone(NOTE(84), 2, { type: "sine", vol: 0.05, rev: 0.6, delay: 1.1 });
+    tone(NOTE(84) * 2.76, 1.4, { type: "sine", vol: 0.03, rev: 0.6, delay: 1.1 });
+    tone(NOTE(84) * 5.4, 0.8, { type: "sine", vol: 0.015, delay: 1.1 });
+    hiss(0.08, { type: "highpass", f: 3000, vol: 0.2, delay: 1.1 });
+    for (let k = 0; k < 6; k++) tone(2000 + k * 150, 0.02, { type: "square", vol: 0.012, delay: 1.3 + k * 0.13 });
+    synth([50, 57, 62, 66, 69], 2.6, { delay: 1.8, from: 500, to: 3000, close: 700, open: 0.3, vol: 0.045, att: 0.2, rel: 1.6 });
+    voice([62, 66], 2.4, { vol: 0.1, att: 0.3, rel: 1.2, delay: 1.8 });
+    for (let k = 0; k < 4; k++) bell(98 + (k % 2) * 4, { vol: 0.04, dur: 0.8, delay: 2.775 + k * 0.75 });
+    bell(86, { vol: 0.05, dur: 1.2, delay: 3.2 });
+    pluck(74, { vol: 0.07, delay: 3.2 });
   },
   newMember() {
     bell(81, { vol: 0.08, dur: 1.4 });

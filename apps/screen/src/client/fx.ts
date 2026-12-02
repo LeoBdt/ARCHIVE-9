@@ -1,5 +1,5 @@
 // Scenery shared by the intro, the event scenes and the screens, ported from the validated mockup.
-import { C, ctx2d, g, H, mk, q, rect, rnd, T, TAU, text, W, withCtx } from "./gfx.ts";
+import { C, ctx2d, g, H, mk, q, rect, rnd, seg, T, TAU, text, W, withCtx } from "./gfx.ts";
 
 /** Draws `fn` into a canvas of its own, to paste or reveal later. */
 export function shot(fn: () => void): HTMLCanvasElement {
@@ -112,3 +112,33 @@ export function tileClip(pin: number, pout: number): void {
   }
   g.clip();
 }
+
+/** The last part of a scene goes back to the screen under it. */
+/** A string of flags across the top, sagging in the middle, each flag swaying on its own. */
+export function bunting(colors: readonly string[], sagBy = 6): void {
+  for (let x = 0; x < W; x++) rect(x, 3 + Math.round(Math.sin((x / W) * Math.PI) * sagBy), 1, 1, C.faint);
+  for (let i = 0; i < 16; i++) {
+    const x = i * 16 + 2, sag = Math.round(Math.sin(((x + 6) / W) * Math.PI) * sagBy), c = colors[i % colors.length] ?? C.red;
+    const sway = Math.sin(T * 2.2 + i * 0.9) * 2;
+    for (let k = 0; k < 6; k++) rect(x + k + Math.round((sway * k) / 5), 4 + sag + k, 12 - k * 2, 1, c);
+  }
+}
+
+export function fadeOut(t: number, dur: number, len = 0.35): void {
+  if (t > dur - len) {
+    g.globalAlpha = q(seg(t, dur - len, dur));
+    rect(0, 0, W, H, C.bg);
+    g.globalAlpha = 1;
+  }
+}
+/** Runs once per scene, the first frame past `at`. */
+export function once() {
+  const done = new Set<string>();
+  return (key: string, ready: boolean, fn: () => void) => {
+    if (ready && !done.has(key)) {
+      done.add(key);
+      fn();
+    }
+  };
+}
+

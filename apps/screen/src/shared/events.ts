@@ -8,20 +8,24 @@ export interface FactCard {
 /** What the screen is told about, already stripped of anything private. */
 export type ScreenEvent =
   /** One analysis: its newest fragment, how many it kept, a few of them, and who got their first one. */
-  | { kind: "fragment"; at: string; member: string; category: string; ref: string; count: number; items: FactCard[]; firsts: FactCard[] }
-  | { kind: "skill"; at: string; name: string; author: string | null }
-  | { kind: "relation"; at: string; member: string; delta: number; affinity: number }
+  | { kind: "fragment"; at: string; member: string; category: string; ref: string; count: number; items: FactCard[]; firsts: FactCard[]; total?: number }
+  | { kind: "skill"; at: string; name: string; author: string | null; total?: number }
+  | { kind: "relation"; at: string; member: string; delta: number; affinity: number; total?: number }
   | { kind: "reflection"; at: string; label: number; icon: string | null; mood: string | null; midday: boolean }
   | { kind: "tidy"; at: string; merged: number; deleted: number; moved: number; other: number }
-  | { kind: "release"; at: string; target: "core" | "site"; label: string; previous: string | null }
+  | { kind: "release"; at: string; target: "core" | "site"; label: string; previous: string | null; total?: number }
   | { kind: "fallback"; at: string }
-  | { kind: "reply"; at: string; member: string; channel: string | null }
+  | { kind: "reply"; at: string; member: string; channel: string | null; total?: number }
   | { kind: "action"; at: string; tool: string }
   | { kind: "gap"; at: string; wish: boolean }
   | { kind: "member"; at: string; member: string }
   /** The replies' spending over 24 h crossed 80 % or all of its limit. */
   | { kind: "budget"; at: string; level: 80 | 100; spent: number; limit: number };
 
+/**
+ * `total` is the count right after the event, on the newest one of its kind the server sends:
+ * fragments, relations, skills, replies today, core versions. The screen sees milestones with it.
+ */
 export type EventKind = ScreenEvent["kind"];
 
 export const EVENT_KINDS: readonly EventKind[] = ["fragment", "skill", "relation", "reflection", "tidy", "release", "fallback", "reply", "action", "gap", "member", "budget"];
@@ -38,6 +42,7 @@ export interface Snapshot {
     messages: number;
     repliesToday: number;
     costToday: number;
+    coreVersions: number;
   };
   /** Messages per hour of the day over the last 24 h, index 0 is midnight. */
   hours: number[];
@@ -63,6 +68,8 @@ export interface Snapshot {
   };
   /** Its first self: the day it went live, for its monthly birthday. */
   born: string | null;
+  /** Each member's Discord profile picture by the name the screen shows, for those who have one. */
+  faces?: Record<string, string>;
 }
 
 /** The server everything runs on, sampled every 2 s. */

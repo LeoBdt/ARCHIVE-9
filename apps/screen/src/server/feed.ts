@@ -210,15 +210,13 @@ export function fold(items: Item[]): Item[] {
   return out;
 }
 
-/** From this affinity (−50 to 50) a relation counts as close; below 0 it is tense. */
-const CLOSE = 20;
-/** Past a dozen names on the map, they overlap: the others are dots. */
-const NAMED_LINKS = 12;
+/** Today starts at midnight in the screen's timezone. */
+const todayIn = (sql: SqlClient, timezone: string) => sql`date_trunc('day', now() at time zone ${timezone}) at time zone ${timezone}`;
 
-/** The numbers and the last few events, for a screen that just started. */
-export async function readSnapshot(sql: SqlClient, timezone: string): Promise<Snapshot> {
-  const today = sql`date_trunc('day', now() at time zone ${timezone}) at time zone ${timezone}`;
-  const [counts] = await sql<{ fragments: number; relations: number; skills: number; messages: number; replies: number; cost: string | null }[]>`
+/** What anyone can see, counted now. */
+export async function readCounts(sql: SqlClient, timezone: string): Promise<Snapshot["counts"]> {
+  const today = todayIn(sql, timezone);
+  const [c] = await sql<{ fragments: number; relations: number; skills: number; messages: number; replies: number; cost: string | null; core: number }[]>`
     select
       (select count(*)::int from profile_facts f join members m on m.id = f.member_id
         where f.superseded_by is null and f.deleted_at is null and m.opted_out_at is null) as fragments,
@@ -226,7 +224,47 @@ export async function readSnapshot(sql: SqlClient, timezone: string): Promise<Sn
       (select count(*)::int from skills where deleted_at is null) as skills,
       (select count(*)::int from messages where guild_id is not null) as messages,
       (select count(*)::int from decisions where outcome = 'replied' and created_at >= ${today}) as replies,
-      (select sum(cost_usd)::text from ai_usage where created_at >= ${today}) as cost`;
+      (select sum(cost_usd)::text from ai_usage where created_at >= ${today}) as cost,
+      (select count(*)::int from releases where kind = 'core') as core`;
+  return {
+    fragments: c?.fragments ?? 0,
+    relations: c?.relations ?? 0,
+    skills: c?.skills ?? 0,
+    messages: c?.messages ?? 0,
+    repliesToday: c?.replies ?? 0,
+    costToday: Number(c?.cost ?? 0),
+    coreVersions: c?.core ?? 0,
+  };
+}
+
+/** The newest event of each counted kind gets the count right after it. */
+export function withTotals(items: Item[], counts: Snapshot["counts"]): Item[] {
+  const latest = new Map<string, number>();
+  items.forEach((item, i) => latest.set(item.event.kind === "release" ? `release-${item.event.target}` : item.event.kind, i));
+  return items.map((item, i) => {
+    const e = item.event;
+    const key = e.kind === "release" ? `release-${e.target}` : e.kind;
+    if (latest.get(key) !== i) return item;
+    switch (e.kind) {
+      case "fragment": return { ...item, event: { ...e, total: counts.fragments } };
+      case "relation": return { ...item, event: { ...e, total: counts.relations } };
+      case "skill": return { ...item, event: { ...e, total: counts.skills } };
+      case "reply": return { ...item, event: { ...e, total: counts.repliesToday } };
+      case "release": return e.target === "core" ? { ...item, event: { ...e, total: counts.coreVersions } } : item;
+      default: return item;
+    }
+  });
+}
+
+/** From this affinity (−50 to 50) a relation counts as close; below 0 it is tense. */
+const CLOSE = 20;
+/** Past a dozen names on the map, they overlap: the others are dots. */
+const NAMED_LINKS = 12;
+
+/** The numbers and the last few events, for a screen that just started. */
+export async function readSnapshot(sql: SqlClient, timezone: string): Promise<Snapshot> {
+  const today = todayIn(sql, timezone);
+  const counts = await readCounts(sql, timezone);
   const hourRows = await sql<{ hour: number; n: number }[]>`
     select extract(hour from created_at at time zone ${timezone})::int as hour, count(*)::int as n
     from messages where guild_id is not null and created_at > now() - interval '24 hours'
@@ -268,6 +306,9 @@ export async function readSnapshot(sql: SqlClient, timezone: string): Promise<Sn
     where d.created_at >= ${today} and d.outcome = 'replied' and d.guild_id is not null and m.opted_out_at is null
     group by 1 order by 2 desc limit 1`;
   const [born] = await sql<{ at: string }[]>`select min(created_at) as at from self_state_versions`;
+  const faces = await sql<{ member: string; id: string; avatar: string }[]>`
+    select coalesce(display_name, username) as member, id, avatar from members
+    where avatar is not null and opted_out_at is null`;
 
   const week = new Date(Date.now() - 7 * 86_400_000);
   // The budget is a level, not something that happened at one time.
@@ -277,14 +318,7 @@ export async function readSnapshot(sql: SqlClient, timezone: string): Promise<Sn
     .map((i) => i.event);
 
   return {
-    counts: {
-      fragments: counts?.fragments ?? 0,
-      relations: counts?.relations ?? 0,
-      skills: counts?.skills ?? 0,
-      messages: counts?.messages ?? 0,
-      repliesToday: counts?.replies ?? 0,
-      costToday: Number(counts?.cost ?? 0),
-    },
+    counts,
     hours,
     self: self ? { label: Number(self.label), icon: self.icon, mood: self.mood } : null,
     versions: { core: versions.find((v) => v.kind === "core")?.label ?? null, site: versions.find((v) => v.kind === "site")?.label ?? null },
@@ -299,5 +333,6 @@ export async function readSnapshot(sql: SqlClient, timezone: string): Promise<Sn
     },
     top: { talkers, channels, repliedTo: repliedTo ?? null },
     born: born?.at ? new Date(born.at).toISOString() : null,
+    faces: Object.fromEntries(faces.map((f) => [f.member, `https://cdn.discordapp.com/avatars/${f.id}/${f.avatar}.png?size=32`])),
   };
 }
