@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 // The live screen's own drawing code, so the preview is the real thing.
 import { advance, ctx2d, H, mk, setCtx, W } from "../../../../screen/src/client/gfx.ts";
-import { drawArchiveRoom } from "./archiveRoom.ts";
+import { drawArchiveRoom } from "../../../../screen/src/client/archiveRoom.ts";
 
 /** The live screen's idle view (the archive room), running in a small canvas. */
 export function LiveScreen({ icon, last }: { icon?: string | null; last: string }) {

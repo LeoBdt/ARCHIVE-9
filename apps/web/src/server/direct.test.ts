@@ -16,6 +16,11 @@ describe("le direct on the site", () => {
       items: [{ member: "M." }, { member: "T. P." }],
       firsts: [{ member: "T. P." }],
     });
+    // The snapshot: every name, at any depth; channel names stay.
+    expect(hideNames({ links: { people: [{ member: "Mira", affinity: 3 }], last: { member: "Tom Pouce", delta: 1 } }, top: { channels: [{ name: "jeux", count: 4 }], repliedTo: { member: "Mira", count: 2 } } })).toEqual({
+      links: { people: [{ member: "M.", affinity: 3 }], last: { member: "T. P.", delta: 1 } },
+      top: { channels: [{ name: "jeux", count: 4 }], repliedTo: { member: "M.", count: 2 } },
+    });
   });
 
   it("finds the kiosk key among the cookies", () => {
@@ -27,7 +32,8 @@ describe("le direct on the site", () => {
 
   it("sends a page only the screens shown, without the machine unless allowed", () => {
     const s = pageSettings(DEFAULT_LIVE_SCREEN);
-    expect(s.rotation.map((r) => r.key)).toEqual(["archives", "stats", "journal", "links", "countdown"]);
+    expect(s.rotation.map((r) => r.key)).toEqual(["archives", "weather", "stats", "journal", "links", "countdown", "birthday"]);
+    expect(s.reflections).toEqual({ midday: 12, evening: 22 });
     expect(s.night).toEqual({ start: 1, end: 8, dim: true, mute: true, sunrise: true });
     expect(s.sound).toEqual({ music: true, musicVolume: 70, effectsVolume: 90, parts: { idle: true, circuits: true, orbit: true, cloud: true, back: true } });
     const withMachine = pageSettings({ ...DEFAULT_LIVE_SCREEN, audience: { machine: true, names: true } });

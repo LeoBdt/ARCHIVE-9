@@ -44,7 +44,7 @@ import {
   listScreenKeys,
   revokeScreenKey,
   screenKeyOwner,
-  type LiveScreenSettings,
+  type BotSettings,
 } from "@archive-9/db";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context } from "hono";
@@ -130,18 +130,23 @@ export function createApp(deps: AppDeps) {
     return owner;
   };
   // Le direct's settings, kept until they change; open screens get them right away.
-  let liveCache: Promise<LiveScreenSettings> | null = null;
-  const liveSettings = () =>
+  let liveCache: Promise<Pick<BotSettings, "liveScreen" | "reflectionHours">> | null = null;
+  const directSettings = () =>
     (liveCache ??= readSettings(deps.db).then(
-      (s) => s.liveScreen,
+      (s) => ({ liveScreen: s.liveScreen, reflectionHours: s.reflectionHours }),
       (error: unknown) => {
         liveCache = null;
         throw error;
       },
     ));
+  const liveSettings = async () => (await directSettings()).liveScreen;
+  const forPage = async () => {
+    const s = await directSettings();
+    return JSON.stringify(pageSettings(s.liveScreen, s.reflectionHours));
+  };
   const settingsChanged = () => {
     liveCache = null;
-    void liveSettings().then((s) => screens.send("all", "settings", JSON.stringify(pageSettings(s))));
+    void forPage().then((page) => screens.send("all", "settings", page));
   };
   deps.live?.subscribe((type) => {
     if (type === "settings") settingsChanged();
@@ -257,7 +262,7 @@ export function createApp(deps: AppDeps) {
     const relay = screenRelay<Env>(deps.screen, {
       open: async (c, push) => {
         const viewer = c.var.viewer;
-        push("settings", JSON.stringify(pageSettings(await liveSettings())));
+        push("settings", await forPage());
         const screen = screens.add({ memberId: viewer.id, member: viewer.name, kind: viewer.kiosk ? "kiosque" : "navigateur", sound: c.req.query("son") !== "0" }, push);
         // Its own id, so it can say what it plays.
         push("screen", screen.id);
@@ -267,9 +272,7 @@ export function createApp(deps: AppDeps) {
         const s = await liveSettings();
         if (what === "machine") return s.audience.machine ? body : null;
         if (s.audience.names) return body;
-        if (what === "event") return hideNames(body);
-        const snapshot = body as { recent?: unknown[] };
-        return { ...snapshot, recent: (snapshot.recent ?? []).map(hideNames) };
+        return hideNames(body);
       },
     });
     const playing = z.object({ id: z.string().max(32), sound: z.boolean(), music: z.enum(["idle", "circuits", "orbit", "cloud", "back"]).nullable() });

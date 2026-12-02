@@ -2,13 +2,13 @@ import { EVENT_KINDS, type MachineStats, type ScreenEvent, type Snapshot } from 
 import { sampleAnalysis, sampleEvent, sampleMachine, sampleSnapshot } from "../shared/samples.ts";
 import { drawToasts, toastFor, type Scene, type Toast } from "./animations.ts";
 import { isEffect, type EffectName } from "./effects.ts";
-import { advance, burst, C, ctx2d, drawParticles, H, mk, pick, rect, rnd, setCtx, shake, stepParticles, stepShake, T, W } from "./gfx.ts";
+import { advance, burst, C, clearParticles, ctx2d, drawParticles, H, mk, pick, rect, rnd, setCtx, shake, stepParticles, stepShake, T, W } from "./gfx.ts";
 import { drawIntro, INTRO_END, introSounds, LT, newIntro } from "./intro.ts";
 import { applySoundSettings, effect, introVoices, playing, setIntro, setNight, unlock } from "./player.ts";
 import { animationKey, plan, rarity, sky, type Planned } from "./scenes.ts";
 import { drawScreen, offline } from "./screens.ts";
 import { soundButton } from "./soundButton.ts";
-import { applySnapshot, isNightHour, record, restingMood, ROTATION, state, turnsFrom, type PageSettings, type ScreenName } from "./state.ts";
+import { applySnapshot, isNightHour, record, restingMood, ROTATION, state, thinking, turnsFrom, type PageSettings, type ScreenName } from "./state.ts";
 
 const view = document.querySelector<HTMLCanvasElement>("#screen");
 if (!view) throw new Error("no #screen canvas");
@@ -44,13 +44,17 @@ const queue: { ev: ScreenEvent; planned: Planned[] }[] = [];
 /** Closer than this, two events fall together and only the rarest plays. */
 const TOGETHER_S = 1.5;
 let toasts: Toast[] = [];
-let nextRotate = 15;
+/** The engine's clock already ran on the hub's door: this page counts from now. */
+const START = T;
+clearParticles();
+state.screenT0 = START;
+let nextRotate = START + 15;
 const order = Array.from({ length: 32 * 19 }, () => Math.random());
 
 const isNight = () => isNightHour(new Date().getHours(), state.night);
 
 /** The intro plays once when the page opens, from the power-on; ?intro=0 skips it. */
-let intro: { t0: number; s: ReturnType<typeof newIntro> } | null = params.get("intro") === "0" || params.has("screen") || params.has("play") || params.has("test") ? null : { t0: 0, s: newIntro() };
+let intro: { t0: number; s: ReturnType<typeof newIntro> } | null = params.get("intro") === "0" || params.has("screen") || params.has("play") || params.has("test") ? null : { t0: START, s: newIntro() };
 
 /** Admin has one row for the budget, at 80 % and spent. */
 const setting = (key: string) => (key === "budgetFull" ? "budget" : key);
@@ -90,8 +94,15 @@ function testAnimation(key: string): void {
   else if (isEffect(key)) effect(key);
 }
 
+/** The rotation's turn a screen plays in, the idle slot's other half included. */
+const turnOf = (s: ScreenName) => state.rotation.find((t) => t.screen === s || t.alt?.screen === s);
 /** How long a screen stays, from the settings; 15 s for one outside the rotation. */
-const turnLength = (s: ScreenName) => state.rotation.find((t) => t.screen === s)?.seconds ?? 15;
+const turnLength = (s: ScreenName) => {
+  const turn = turnOf(s);
+  return (turn?.alt?.screen === s ? turn.alt.seconds : turn?.seconds) ?? 15;
+};
+/** The idle slot plays the weather every other time it comes round. */
+let weatherTurn = false;
 
 function setScreen(s: ScreenName): void {
   if (s === state.screen) return;
@@ -104,20 +115,25 @@ function setScreen(s: ScreenName): void {
 /** The next screen in turn, or the first one when the current one left the rotation. */
 function nextScreen(): ScreenName {
   const turns = state.rotation;
-  const i = turns.findIndex((t) => t.screen === state.screen);
-  return turns[(i + 1) % turns.length]?.screen ?? "veille";
+  const at = turnOf(state.screen);
+  const next = turns[at ? (turns.indexOf(at) + 1) % turns.length : 0];
+  if (!next) return "archives";
+  if (!next.alt) return next.screen;
+  weatherTurn = !weatherTurn;
+  return weatherTurn ? next.alt.screen : next.screen;
 }
 
 /** Admin › Le direct changed something: it applies right away. */
 function applySettings(s: PageSettings): void {
   state.rotation = turnsFrom(s.rotation);
+  if (s.reflections) state.reflections = s.reflections;
   state.night = { start: s.night.start, end: s.night.end, dim: s.night.dim, sunrise: s.night.sunrise !== false };
   state.animations = s.animations ?? {};
   // The strip for replies and actions is silent unless Admin says otherwise.
   const effects: Record<string, boolean> = { replies: false, ...Object.fromEntries(Object.entries(state.animations).map(([k, v]) => [k, v.sound])) };
   const snd = s.sound ?? { music: true, musicVolume: 70, effectsVolume: 90, parts: {} };
   applySoundSettings({ ...snd, nightMute: s.night.mute !== false, effects });
-  if (!pinned && state.screen !== "nuit" && !state.rotation.some((t) => t.screen === state.screen)) setScreen(nextScreen());
+  if (!pinned && state.screen !== "nuit" && !turnOf(state.screen)) setScreen(nextScreen());
   else nextRotate = Math.min(nextRotate, T + turnLength(state.screen));
 }
 
@@ -192,7 +208,7 @@ async function loadSnapshot(): Promise<void> {
 }
 async function loadMachine(): Promise<void> {
   // Off the rotation (Admin can hide it): nothing to ask for.
-  if (!state.rotation.some((t) => t.screen === "machines") && params.get("screen") !== "machines") return;
+  if (!turnOf("machines") && params.get("screen") !== "machines") return;
   if (demo) {
     state.machine = sampleMachine();
     return;
@@ -312,7 +328,7 @@ function skyScene(rising: boolean): void {
 }
 
 /* ---------- loop ---------- */
-let nextDemo = 4;
+let nextDemo = START + 4;
 let wasNight: boolean | null = null;
 let quietUntil: number | null = null;
 /** Night falls or ends: the sunset or the sunrise, then the night's quiet. */
@@ -361,8 +377,12 @@ function update(dt: number): void {
   }
   toasts = toasts.filter((o) => T - o.t0 < 4.2);
   if (isNight()) setScreen("nuit");
-  else if (state.screen === "nuit") setScreen("veille");
-  else if (!scene && !pinned && T > nextRotate) {
+  else if (state.screen === "nuit") setScreen("archives");
+  else if (!pinned && turnOf("countdown") && thinking(new Date())) {
+    // The hour of its reflection: the countdown waits with « je réfléchis… » until it comes.
+    if (!scene) setScreen("countdown");
+    nextRotate = T + turnLength("countdown");
+  } else if (!scene && !pinned && T > nextRotate) {
     setScreen(nextScreen());
     effect("screen");
   }

@@ -1,11 +1,12 @@
-// The live screen's new idle view, "la salle des archives", as decided for the screen:
-// walls of drawers lighting up, the clock on the wall, a red lamp on it, dust in the light.
-import { C, clean, eio, g, H, lerp, line, panel, rect, ring, seg, T, text, textW, W } from "../../../../screen/src/client/gfx.ts";
-import { drawHead, isFace } from "../../../../screen/src/client/heads.ts";
+// The idle screen, "la salle des archives": walls of drawers lighting up, the clock on the
+// wall, a red lamp on it, dust in the light. The hub's door shows it too.
+import { cone } from "./fx.ts";
+import { C, clean, eio, H, lerp, line, marquee, panel, rect, ring, seg, T, text, textW, W } from "./gfx.ts";
+import { drawHead, isFace } from "./heads.ts";
 
-const DAYS = ["DIMANCHE", "LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI", "SAMEDI"];
-const MONTHS = ["JANVIER", "FÉVRIER", "MARS", "AVRIL", "MAI", "JUIN", "JUILLET", "AOÛT", "SEPTEMBRE", "OCTOBRE", "NOVEMBRE", "DÉCEMBRE"];
-const MOODS: Record<string, string> = { neutral: "NEUTRE", amused: "AMUSÉ", curious: "CURIEUX", tired: "FATIGUÉ", annoyed: "AGACÉ", glitch: "EN PLEIN BUG" };
+export const DAYS = ["DIMANCHE", "LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI", "SAMEDI"];
+export const MONTHS = ["JANVIER", "FÉVRIER", "MARS", "AVRIL", "MAI", "JUIN", "JUILLET", "AOÛT", "SEPTEMBRE", "OCTOBRE", "NOVEMBRE", "DÉCEMBRE"];
+export const MOODS: Record<string, string> = { neutral: "NEUTRE", amused: "AMUSÉ", curious: "CURIEUX", tired: "FATIGUÉ", annoyed: "AGACÉ", glitch: "EN PLEIN BUG" };
 
 function floorGrid(hy: number, near: string, far: string, speed: number): void {
   rect(0, hy, W, H - hy, "#0c0407");
@@ -16,17 +17,7 @@ function floorGrid(hy: number, near: string, far: string, speed: number): void {
   }
 }
 
-function cone(x0a: number, x0b: number, y0: number, x1a: number, x1b: number, y1: number, c: string): void {
-  g.fillStyle = c;
-  g.beginPath();
-  g.moveTo(x0a, y0);
-  g.lineTo(x0b, y0);
-  g.lineTo(x1b, y1);
-  g.lineTo(x1a, y1);
-  g.closePath();
-  g.fill();
-}
-
+/** `last` is the plate at the bottom: what it did last. */
 export function drawArchiveRoom(icon: string | null | undefined, last: string): void {
   const face = isFace(icon) ? icon : "neutral";
   rect(0, 0, W, H, "#0d0b12");
@@ -69,5 +60,8 @@ export function drawArchiveRoom(icon: string | null | undefined, last: string): 
     rect(x, y, 1, 1, i % 3 ? "#3a3448" : C.faint);
   }
   panel(40, 133, 176, 12, C.bg, C.redDim);
-  text(clean(last.toUpperCase(), 40), 128, 136, C.soft, 1, "c");
+  // Centred when it fits, sliding when it doesn't.
+  const plate = clean(last, 120);
+  if (textW(plate) <= 164) text(plate, 128, 136, C.soft, 1, "c");
+  else marquee(plate, 46, 136, 164, C.soft);
 }

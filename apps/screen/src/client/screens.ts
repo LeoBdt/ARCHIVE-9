@@ -1,14 +1,11 @@
-import { C, clamp, clean, eo, frame1, g, H, marquee, marqueeTail, line, panel, q, rect, rnd, seg, spawn, T, text, textW, typed, W, wrap } from "./gfx.ts";
+import { C, clamp, clean, eo, frame1, g, H, marquee, marqueeTail, panel, q, rect, rnd, seg, spawn, T, text, textW, W } from "./gfx.ts";
+import { drawArchiveRoom, MOODS } from "./archiveRoom.ts";
 import { drawHead } from "./heads.ts";
+import { ROTATION_SCREENS } from "./rotation.ts";
 import { hm, state, versionLabel, type ScreenName } from "./state.ts";
 
-const DAYS = ["DIMANCHE", "LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI", "SAMEDI"];
-const MONTHS = ["JANVIER", "FÉVRIER", "MARS", "AVRIL", "MAI", "JUIN", "JUILLET", "AOÛT", "SEPTEMBRE", "OCTOBRE", "NOVEMBRE", "DÉCEMBRE"];
-export const MOODS: Record<string, string> = { neutral: "NEUTRE", amused: "AMUSÉ", curious: "CURIEUX", tired: "FATIGUÉ", annoyed: "AGACÉ", glitch: "EN PLEIN BUG" };
-/** When it has no mood sentence yet. */
-const IDLE = ["J'ÉCOUTE LE SERVEUR.", "JE RANGE MES DOSSIERS.", "TOUT EST CALME ICI."];
+export { MOODS } from "./archiveRoom.ts";
 
-const dust = Array.from({ length: 48 }, () => ({ x: rnd(0, W), y: rnd(14, 108), v: rnd(1, 4), ph: rnd(0, 6.3) }));
 const stars = Array.from({ length: 50 }, () => ({ x: Math.floor(rnd(0, W)), y: Math.floor(rnd(0, H)), ph: rnd(0, 6.3), sp: rnd(0.5, 2) }));
 
 export function agoText(): string {
@@ -37,69 +34,13 @@ function bottomBar(): void {
   rect(0, 138, W, 1, C.line);
   rect(0, 139, W, 11, C.deep);
   state.rotation.forEach((turn, i) => {
-    rect(6 + i * 6, 143, 4, 3, turn.screen === state.screen ? C.red : C.edge);
+    rect(6 + i * 6, 143, 4, 3, turn.screen === state.screen || turn.alt?.screen === state.screen ? C.red : C.edge);
   });
   // Clear of the page dots, and of the version on the right.
   const from = 6 + state.rotation.length * 6 + 6;
   const core = state.snap?.versions.core;
   const vw = core ? text(clean(core, 10), 250, 142, C.dim, 1, "r") + 8 : 0;
   marqueeTail(lastLine(), from, 142, 250 - vw - from, C.faint);
-}
-
-function veille(): void {
-  const hy = 108;
-  rect(0, hy, W, H - hy, "#0f0508");
-  for (let k = -12; k <= 12; k++) line(128 + k * 3, hy, 128 + k * 34, H, "#2a0c12");
-  for (let i = 0; i < 8; i++) {
-    const z = (i + ((T * 0.5) % 1)) / 8;
-    rect(0, hy + Math.round(Math.pow(z, 2.2) * (H - hy)), W, 1, z < 0.25 ? "#2a0c12" : C.redDim);
-  }
-  for (const d of dust) {
-    d.y -= d.v * 0.016;
-    if (d.y < 14) {
-      d.y = hy;
-      d.x = rnd(0, W);
-    }
-    rect(d.x + Math.sin(T * 0.7 + d.ph) * 3, d.y, 1, 1, Math.sin(T * 2 + d.ph) > 0.6 ? C.faint : C.edge);
-  }
-  const bob = Math.floor(T / 1.2) % 2 ? -2 : 0;
-  rect(44, 112, bob ? 40 : 44, 2, "#2a0c12");
-  drawHead(26, 30 + bob, 5, "base", state.mood);
-
-  // Its mood sentence, or a resting thought, typed in a bubble.
-  const mood = state.snap?.self?.mood;
-  // A long mood goes two lines at a time, each pair typed in turn.
-  const all = mood ? wrap(clean(mood, 240), 104) : [IDLE[Math.floor(T / 9) % IDLE.length] ?? ""];
-  const pages = Math.ceil(all.length / 2);
-  const page = Math.floor(T / 9) % pages;
-  const lines = all.slice(page * 2, page * 2 + 2);
-  const width = Math.max(...all.map((l) => textW(l))) + 8;
-  const shown = (T % 9) * 22;
-  const by = 17, bh = 4 + lines.length * 7;
-  panel(12, by, width, bh, C.redDeep, C.redDim);
-  let used = 0;
-  lines.forEach((l, i) => {
-    text(typed(l, shown - used), 16, by + 3 + i * 7, C.redInk);
-    used += l.length;
-  });
-  rect(46, by + bh + 1, 3, 1, C.redDim);
-  rect(47, by + bh + 2, 2, 1, C.redDim);
-
-  const d = new Date();
-  text(String(d.getHours()).padStart(2, "0"), 128, 34, C.text, 7);
-  if (d.getMilliseconds() < 600) text(":", 184, 34, C.red, 7);
-  text(String(d.getMinutes()).padStart(2, "0"), 198, 34, C.text, 7);
-  const sec = d.getSeconds();
-  for (let i = 0; i < 60; i++) rect(128 + i * 2, 74, 1, 2, i < sec ? C.red : i === sec ? C.text : C.line);
-  text(DAYS[d.getDay()] ?? "", 128, 80, C.text, 2);
-  text(`${d.getDate()} ${MONTHS[d.getMonth()] ?? ""} ${d.getFullYear()}`, 128, 93, C.faint);
-  const w = text("HUMEUR", 128, 101, C.faint);
-  text(MOODS[state.mood] ?? "NEUTRE", 132 + w, 101, C.purple);
-
-  const plate = lastLine();
-  const pw = Math.min(236, textW(plate) + 10);
-  panel(128 - pw / 2, 125, pw, 11, C.bg, C.redDim);
-  marqueeTail(plate, 128 - pw / 2 + 5, 128, pw - 10, C.soft);
 }
 
 function stats(t: number): void {
@@ -259,10 +200,15 @@ const g0 = (a: number) => {
 };
 
 const SCREENS: Record<ScreenName, { draw: (t: number) => void; top: boolean; clock: boolean; bottom: boolean }> = {
-  veille: { draw: veille, top: true, clock: false, bottom: false },
+  archives: { draw: () => { drawArchiveRoom(state.mood, lastLine()); }, top: false, clock: false, bottom: false },
+  weather: { draw: ROTATION_SCREENS.weather, top: false, clock: false, bottom: false },
   stats: { draw: stats, top: true, clock: true, bottom: true },
   machines: { draw: machines, top: true, clock: true, bottom: true },
   journal: { draw: journal, top: true, clock: true, bottom: true },
+  links: { draw: ROTATION_SCREENS.links, top: false, clock: false, bottom: false },
+  top: { draw: ROTATION_SCREENS.top, top: false, clock: false, bottom: false },
+  countdown: { draw: ROTATION_SCREENS.countdown, top: false, clock: false, bottom: false },
+  birthday: { draw: ROTATION_SCREENS.birthday, top: false, clock: false, bottom: false },
   nuit: { draw: nuit, top: false, clock: false, bottom: false },
 };
 

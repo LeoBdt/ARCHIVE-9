@@ -15,6 +15,7 @@ const SCREENS: Record<string, string> = {
   top: "Top du jour",
   countdown: "Compte à rebours",
   weather: "Météo de l'humeur",
+  birthday: "Son anniversaire",
 };
 const PARTS: [string, string, string][] = [
   ["idle", "Veille", "#7cc4ff"],

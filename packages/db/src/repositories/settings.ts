@@ -17,13 +17,14 @@ export interface LiveScreenSettings {
 export const DEFAULT_LIVE_SCREEN: LiveScreenSettings = {
   rotation: [
     { key: "archives", seconds: 20, on: true },
+    { key: "weather", seconds: 20, on: true },
     { key: "stats", seconds: 15, on: true },
     { key: "journal", seconds: 15, on: true },
     { key: "machine", seconds: 10, on: true },
     { key: "links", seconds: 15, on: true },
     { key: "top", seconds: 15, on: false },
     { key: "countdown", seconds: 10, on: true },
-    { key: "weather", seconds: 15, on: false },
+    { key: "birthday", seconds: 10, on: true },
   ],
   music: { on: true, music: 70, effects: 90, parts: { idle: true, circuits: true, orbit: true, cloud: true, back: true } },
   night: { start: 1, end: 8, mute: true, dim: true, sunrise: true },
@@ -89,6 +90,13 @@ export const DEFAULT_SETTINGS: BotSettings = {
   liveScreen: DEFAULT_LIVE_SCREEN,
 };
 
+/** A screen added since the settings were saved joins the end of the rotation, as it comes by default. */
+function withNewScreens(result: BotSettings): BotSettings {
+  const rotation = result.liveScreen.rotation;
+  const missing = DEFAULT_LIVE_SCREEN.rotation.filter((d) => !rotation.some((r) => r.key === d.key));
+  return missing.length ? { ...result, liveScreen: { ...result.liveScreen, rotation: [...rotation, ...missing] } } : result;
+}
+
 /** Reads all settings, writing `seed` values for any key that was never set. */
 export async function loadSettings(db: Database, seed: Partial<BotSettings> = {}): Promise<BotSettings> {
   const initial = { ...DEFAULT_SETTINGS, ...seed };
@@ -108,7 +116,7 @@ export async function loadSettings(db: Database, seed: Partial<BotSettings> = {}
   for (const [field, key] of Object.entries(KEYS) as [keyof BotSettings, string][]) {
     if (byKey.has(key)) Object.assign(result, { [field]: byKey.get(key) });
   }
-  return result;
+  return withNewScreens(result);
 }
 
 export async function saveSetting<K extends keyof BotSettings>(
@@ -131,5 +139,5 @@ export async function readSettings(db: Database): Promise<BotSettings> {
   for (const [field, key] of Object.entries(KEYS) as [keyof BotSettings, string][]) {
     if (byKey.has(key)) Object.assign(result, { [field]: byKey.get(key) });
   }
-  return result;
+  return withNewScreens(result);
 }

@@ -139,6 +139,12 @@ describe.skipIf(!url)("screen feed", () => {
     expect(snap.recent.length).toBeGreaterThan(0);
   });
 
+  it("draws its links and today's top from who and where, never a DM nor an opted-out member", async () => {
+    const snap = await readSnapshot(screen.client, "Europe/Paris");
+    expect(snap.links).toMatchObject({ close: 1, neutral: 0, tense: 0, people: [{ member: "Mira", affinity: 21 }], others: [], last: { member: "Mira", delta: 3 } });
+    expect(snap.top).toEqual({ talkers: [{ member: "Mira", count: 1 }], channels: [{ name: "général", count: 2 }], repliedTo: { member: "Mira", count: 1 } });
+  });
+
   it("serves the snapshot, and plays made-up events only in development", async () => {
     const watcher = { subscribe: () => () => undefined, publish: () => undefined };
     const snapshot = () => readSnapshot(screen.client, "Europe/Paris");

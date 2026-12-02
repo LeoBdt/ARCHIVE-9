@@ -1,21 +1,36 @@
+import { reflectionDue } from "../shared/calendar.ts";
 import type { MachineStats, ScreenEvent, Snapshot } from "../shared/events.ts";
 import { C, clean } from "./gfx.ts";
 import { isFace, type Face } from "./heads.ts";
 
-export type ScreenName = "veille" | "stats" | "machines" | "journal" | "nuit";
-/** The screens that take turns during the day. */
-export const ROTATION: readonly ScreenName[] = ["veille", "stats", "machines", "journal"];
+export type ScreenName = "archives" | "weather" | "stats" | "machines" | "journal" | "links" | "top" | "countdown" | "birthday" | "nuit";
+/** The screens that can take turns during the day. */
+export const ROTATION: readonly ScreenName[] = ["archives", "weather", "stats", "machines", "journal", "links", "top", "countdown", "birthday"];
 
 export interface Turn {
   screen: ScreenName;
   seconds: number;
+  /** The idle slot: the archive room one turn, the weather of its mood the next. */
+  alt?: Turn;
 }
 
-/** Admin › Le direct names the screens its own way; the ones not drawn yet are left out. */
-const SETTING_SCREENS: Record<string, ScreenName> = { archives: "veille", stats: "stats", journal: "journal", machine: "machines" };
+/** Admin › Le direct names the screens its own way. */
+const SETTING_SCREENS: Record<string, ScreenName> = {
+  archives: "archives",
+  weather: "weather",
+  stats: "stats",
+  journal: "journal",
+  machine: "machines",
+  links: "links",
+  top: "top",
+  countdown: "countdown",
+  birthday: "birthday",
+};
 
 /** What the site sends: the screens in turn with their length, the night, the sound and the animations. */
 export interface PageSettings {
+  /** Local hours of the midday and evening reflections. */
+  reflections?: { midday: number; evening: number };
   rotation: { key: string; seconds: number }[];
   night: { start: number; end: number; dim: boolean; mute?: boolean; sunrise?: boolean };
   sound?: { music: boolean; musicVolume: number; effectsVolume: number; parts: Record<string, boolean> };
@@ -29,8 +44,15 @@ export function turnsFrom(rotation: PageSettings["rotation"]): Turn[] {
     const screen = SETTING_SCREENS[r.key];
     if (screen && !turns.some((t) => t.screen === screen)) turns.push({ screen, seconds: Math.max(5, r.seconds) });
   }
+  // The room and the weather share one slot, where the room is.
+  const room = turns.find((t) => t.screen === "archives");
+  const weather = turns.find((t) => t.screen === "weather");
+  if (room && weather) {
+    room.alt = weather;
+    turns.splice(turns.indexOf(weather), 1);
+  }
   // Nothing left to show: the idle screen stays.
-  return turns.length ? turns : [{ screen: "veille", seconds: 15 }];
+  return turns.length ? turns : [{ screen: "archives", seconds: 15 }];
 }
 
 export interface JournalLine {
@@ -43,7 +65,7 @@ export interface JournalLine {
 }
 
 export const state = {
-  screen: "veille" as ScreenName,
+  screen: "archives" as ScreenName,
   screenT0: 0,
   trans: -9,
   mood: "neutral" as Face,
@@ -55,8 +77,11 @@ export const state = {
   lastText: "",
   online: false,
   offlineSince: 0,
-  rotation: ROTATION.map((screen) => ({ screen, seconds: 15 })) as Turn[],
+  rotation: turnsFrom(["archives", "weather", "stats", "machine", "journal", "links", "top", "countdown", "birthday"].map((key) => ({ key, seconds: 15 }))),
   night: { start: 1, end: 8, dim: false, sunrise: true },
+  reflections: { midday: 12, evening: 22 },
+  /** When its last reflection came in, ms: the countdown waits for it at the hour. */
+  reflectedAt: 0,
   animations: {} as Record<string, { image: boolean; sound: boolean }>,
 };
 
@@ -65,6 +90,12 @@ export function isNightHour(h: number, night: { start: number; end: number }): b
   if (night.start === night.end) return false;
   return night.start < night.end ? h >= night.start && h < night.end : h >= night.start || h < night.end;
 }
+
+/** Its reflection takes a minute or two: past this, the countdown stops waiting for it. */
+const THINK_MS = 5 * 60_000;
+
+/** The hour has come and the reflection isn't written yet: « je réfléchis… ». */
+export const thinking = (now: Date) => reflectionDue(now, state.reflections, state.reflectedAt, THINK_MS);
 
 const TOOLS: Record<string, string> = {
   createChannel: "créer un salon",
@@ -120,10 +151,12 @@ export function record(ev: ScreenEvent, shownAt: number): void {
   state.journal.length = Math.min(state.journal.length, 12);
   state.lastAt = new Date(ev.at).getTime();
   state.lastText = d.ticker;
+  if (ev.kind === "reflection") state.reflectedAt = Math.max(state.reflectedAt, state.lastAt);
 }
 
 export function applySnapshot(snap: Snapshot): void {
   state.snap = snap;
+  for (const ev of snap.recent) if (ev.kind === "reflection") state.reflectedAt = Math.max(state.reflectedAt, new Date(ev.at).getTime());
   if (state.journal.every((j) => j.shownAt === -99)) {
     state.journal = [];
     for (const ev of [...snap.recent].reverse()) record(ev, -99);
