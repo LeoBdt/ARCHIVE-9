@@ -4,6 +4,7 @@ import { commitTouches, nextSiteVersion } from "./release.ts";
 describe("commitTouches", () => {
   it("sorts files between the bot and the site", () => {
     expect([...commitTouches(["apps/web/src/client/pages/Home.tsx"])]).toEqual(["site"]);
+    expect([...commitTouches(["apps/screen/src/client/update.ts", "docs/direct.md"])]).toEqual(["site"]);
     expect([...commitTouches(["packages/ai/src/reply.ts", "apps/web/src/server/app.ts"])].sort()).toEqual(["core", "site"]);
     expect([...commitTouches(["packages/db/src/repositories/site-pages.ts"])]).toEqual(["site"]);
     expect([...commitTouches(["packages/db/src/repositories/learning.ts"])]).toEqual(["core"]);

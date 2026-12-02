@@ -270,6 +270,7 @@ export function screenLine(text: string): string {
 export async function writeScreenLines(ai: AiRuntime, commits: { sha: string; title: string; body: string }[]): Promise<TaskOutcome<string[]>> {
   const prompt = commits.map((c) => `### ${c.title}\n${truncate(c.body.trim(), 1_500)}`).join("\n\n");
   // Three lines shown as they are, on every deployment: the analysis model writes them, not the small triage one.
-  const outcome = await structured(ai, "analysis", SCREEN_LINES_SYSTEM, prompt, screenLinesSchema, 800);
+  // Its reasoning counts in the output, so it gets the same room as the other tasks, short as the answer is.
+  const outcome = await structured(ai, "analysis", SCREEN_LINES_SYSTEM, prompt, screenLinesSchema, 4_000);
   return { usage: outcome.usage, value: outcome.value ? outcome.value.lines.map(screenLine).filter(Boolean).slice(0, 3) : null };
 }
