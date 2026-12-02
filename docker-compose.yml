@@ -96,7 +96,7 @@ services:
     networks: [db, egress]
 
   # Le direct's server: the site relays it at /direct, behind the login.
-  # Its own page stays on the local network, for the desk screen.
+  # No published port: only the site reaches it, over the internal db network.
   screen:
     image: ${SCREEN_IMAGE:-ghcr.io/leobdt/archive-9-screen:latest}
     restart: unless-stopped
@@ -108,11 +108,8 @@ services:
       SCREEN_DATABASE_URL: postgres://archive9_screen:${SCREEN_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}
       BOT_TIMEZONE: ${BOT_TIMEZONE:-Europe/Paris}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-    # Set SCREEN_BIND to the server's LAN address to keep it off other interfaces.
-    ports:
-      - "${SCREEN_BIND:-0.0.0.0}:8090:8090"
     mem_limit: 128m
-    networks: [db, lan]
+    networks: [db]
 
   tunnel:
     image: cloudflare/cloudflared:2026.11.1
@@ -157,5 +154,3 @@ networks:
   db:
     internal: true
   egress:
-  # Only for the screen's published port: the db network is internal.
-  lan:
