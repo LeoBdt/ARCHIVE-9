@@ -93,7 +93,8 @@ The screen shows the kind of event, the member (with their Discord profile pictu
 | `ai_usage` | AI calls: task, model (and the one a router really served), provider, tokens, cost, duration, error cause, triage reason or tools used, produced messages, version |
 | `decisions` | what ARCHIVE-9 decided about each message it saw, with the why of each reply; kept 14 days |
 | `site_requests` | what the site asked ARCHIVE-9, with each step it took |
-| `releases` | versions of the core and the site, with their changelog |
+| `releases` | versions of the core and the site, with their changelog and, for the core, three short lines for le direct |
+| `deploy_steps` | the steps of each deployment, written by the host's deploy script for le direct; kept 30 days |
 | `settings` | settings editable at runtime, plus the running version, the channel list and the status lines |
 | `web_user`, `web_session`, `web_account`, `web_verification` | site logins (Better Auth), with a placeholder email and no OAuth tokens |
 | `site_admins` | site admins named by the owner |

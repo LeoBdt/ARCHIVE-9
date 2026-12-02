@@ -114,6 +114,16 @@ docker compose up -d --remove-orphans
 
 Compose recreates only what changed. `postgres` and `backup` are updated by hand. The reference install runs this from a job on the host that checks `main` every minute: updates are pulled, never pushed to the host.
 
+For le direct to play [the update](direct.md#the-update) as it happens, the job writes each step in `deploy_steps` when an image changed: `pulled` after the pull, `restarting` just before `up -d`, then `up` or `failed`. The commit is the one in the bot image's `org.opencontainers.image.revision` label. It goes through the `postgres` container, so no password sits in the script, and a step that fails to write never stops the deployment:
+
+```sh
+deploy_step() {
+  docker compose exec -T postgres sh -c "psql -q -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -c \"insert into deploy_steps (sha, step) values ('$SHA', '$1')\"" >/dev/null 2>&1 || true
+}
+```
+
+`$SHA` must be checked as 40 hexadecimal characters first. A short pause between `pulled` and `restarting` (5 s) lets the screen show the delivery.
+
 ## Backups
 
 The `backup` service runs `pg_dump -Fc` at start-up and then every 24 h into the `backups` volume, as `archive9-YYYY-MM-DD.dump`, and deletes dumps older than `BACKUP_KEEP_DAYS`. Copy that volume off the host regularly.
