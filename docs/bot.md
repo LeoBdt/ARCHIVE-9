@@ -152,7 +152,7 @@ Each task has an ordered chain of `provider:model`, overridable with `AI_ROUTE_*
 | Task | Default chain |
 |---|---|
 | `triage` | `openrouter:openai/gpt-oss-120b` → `groq:openai/gpt-oss-20b` |
-| `reply` | `openrouter:deepseek/deepseek-v4.1-flash` → `openrouter:openai/gpt-oss-120b:free` → `groq:openai/gpt-oss-120b` |
+| `reply` | `openrouter:deepseek/deepseek-v4.1-flash` → `openrouter:openai/gpt-oss-120b` → `openrouter:openrouter/free` |
 | `analysis` | `openrouter:deepseek/deepseek-v4.1-flash` |
 | `reflection` | `openrouter:deepseek/deepseek-v4.1-flash` |
 | `vision` | `openrouter:deepseek/deepseek-v4.1-flash` → `groq:meta-llama/llama-4-scout-17b-16e-instruct` |
@@ -160,12 +160,12 @@ Each task has an ordered chain of `provider:model`, overridable with `AI_ROUTE_*
 Embeddings for the search index go straight to OpenRouter's embeddings endpoint (`EMBEDDING_MODEL`, `baai/bge-m3` by default, 1024 dimensions) and are recorded as the `embedding` task.
 
 - OpenRouter requests use `data_collection: "deny"`, fp8 or better quantisation (fp4 too for gpt-oss, its native format), and the upstream order from `OPENROUTER_PROVIDER_ORDER`.
-- A model is skipped while it cools down after a 429 (`retry-after` or Groq reset headers), a 402, a 5xx or a network error, or when its remaining minute token budget is below the request estimate. A request bigger than a model's whole minute (Groq's free tier: 8,000 tokens, a reply weighs more) skips it without a call, once its limit is known from its headers or a first refusal.
+- A model is skipped while it cools down after a 429 (`retry-after` or Groq reset headers), a 402, a model the provider no longer serves (1 h), a 5xx or a network error, or when its remaining minute token budget is below the request estimate. A request bigger than a model's whole minute (Groq's free tier: 8,000 tokens, a reply weighs more) skips it without a call, once its limit is known from its headers or a first refusal.
 - When a fallback model answers, `-# noyau-<model>` is appended to the message (`/config mention-secours`).
 - `REPLY_DAILY_BUDGET_USD` (1 by default) caps reply costs over 24 h. Past it, only humans who addressed ARCHIVE-9 get an answer, from free models only (Groq, OpenRouter `:free`).
 - `TRIAGE_DAILY_BUDGET_USD` (0.2 by default) does the same for triage: past it, triage runs on free models only.
 - When no model can triage a burst, the decision is stored as « tri en panne », with each model tried or skipped and why, on the site's Tri page.
-- When every model fails and the bot was addressed, it answers with a pre-written line, without AI.
+- When every model fails and the bot was addressed, it answers with a pre-written line, without AI. The journal then lists each model skipped or tried, and why.
 - Every call is stored in `ai_usage` with tokens, cost, upstream provider and the Discord messages it produced.
 
 ## Spontaneity
@@ -201,8 +201,8 @@ Guild commands are registered at start-up and again whenever the bot joins the s
 ## Version and status
 
 - The image is built with the commit (`GIT_SHA`), turned into an invented version name such as *Novahe*: three syllables of two letters (a consonant and a vowel), each picked from its list by one of the commit's first bytes, so a commit always gets the same name. Shown as `Novahe (a1b2c3d)`, or `dev` locally. Each AI call stores the version that made it, so Diagnostic shows the version that wrote a message. The reply prompt says which version is running and since when.
-- The bio (the application's description) is a fixed text with the version and the site's address (`SITE_URL`), updated at start-up when it differs.
+- The bio (the application's description) is a fixed text that starts with the site's address (`SITE_URL`) and ends with the version, updated at start-up when it differs.
 - The Discord avatar and profile banner follow the face its last reflection picked (see [Reflection](memory.md#reflection)).
-- **Changelog**: when a new version starts, the bot reads the commits since the previous one from GitHub's public API (`GITHUB_REPO`, this repository by default), sorts them by the files they touch (the bot, the site with le direct, both), and has the triage model write them as a list with a short comment (raw commit titles when it fails). The site's number (x.y.z) goes up with each version that touches it: a minor for a `feat` commit, a patch otherwise. Stored in `releases`; the site reads them from there, never from GitHub. The core's row also gets three lines of 32 characters at most for [le direct's update](direct.md#the-update), written by the analysis model from all the commits (cut from the changelogs when it fails).
+- **Changelog**: when a new version starts, the bot reads the commits since the previous one from GitHub's public API (`GITHUB_REPO`, this repository by default), sorts them by the files they touch (the bot, the site with le direct, both), and has the triage model write them as a list with a short comment (raw commit titles when it fails). The site's number (x.y.z) goes up with each version that touches it: a minor for a `feat` commit, a patch otherwise. Stored in `releases`; the site reads them from there, never from GitHub. The core's row also gets three lines of 32 characters at most for [le direct's update](direct.md#the-update), written by the analysis model from all the commits (cut from the changelogs when it fails). The three texts are written at the same time, each model call given 90 s before the next model takes over, since le direct waits for this version.
 - Outgoing messages pass through a last cleanup: HTML written by habit becomes Discord markdown and a bare domain gets its `https://`.
 - The profile status is a line written by the triage model from the current self state, with an angle drawn by the code (mood, absurd thought, fake procedure…) and the last 5 lines to avoid repeats. It changes every 4 to 6 hours, and shows a fixed line while paused.

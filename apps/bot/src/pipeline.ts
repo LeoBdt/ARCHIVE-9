@@ -615,7 +615,12 @@ export class Pipeline {
           send.sentMessageIds.push(sent.id);
         }
         await this.saveUsage(run.runId, outcome.usage, { replyMessageIds: send.sentMessageIds, detail: "offline" });
-        this.decide({ ...base(), outcome: "offline", details: { context: ["tous mes modèles étaient indisponibles : réponse toute faite"] } });
+        const why = [
+          ...(overBudget ? ["budget du jour atteint : modèles gratuits seulement"] : []),
+          ...outcome.skipped.map((s) => `sauté : ${s}`),
+          ...outcome.usage.map((u) => `${u.model} : ${(u.error ?? u.status).slice(0, 160)}`),
+        ];
+        this.decide({ ...base(), outcome: "offline", details: { context: ["tous mes modèles étaient indisponibles : réponse toute faite", ...why] } });
         return send.sentMessageIds.length > 0;
       }
 

@@ -151,10 +151,11 @@ h1, h2, h3 { font-family: var(--pixel); margin: 0; }
 .drawer-count { font-size: 12px; color: var(--faint); white-space: nowrap; }
 .drawer-handle { width: 46px; height: 12px; background: var(--edge); box-shadow: inset 0 -4px 0 var(--line); flex: none; }
 .drawer-arrow { font-family: var(--pixel); font-size: 12px; color: var(--faint); width: 14px; }
-.drawer { background: #0c0c10; border: 2px solid var(--edge); border-top: 0; padding: 18px; display: flex; flex-direction: column; gap: 14px; animation: slide .35s steps(5) both; }
+.drawer { background: #0c0c10; border: 2px solid var(--edge); border-top: 0; padding: 18px; display: flex; flex-direction: column; gap: 14px; animation: slide .35s steps(5, jump-none) both; }
 @keyframes slide { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
 .cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px 14px; }
-.card-slot { animation: pull .4s steps(4) both; }
+/* Entrances use jump-none: their last step is already the end state, so one that stalls there still shows the card whole. */
+.card-slot { animation: pull .4s steps(4, jump-none) both; }
 @keyframes pull { from { translate: 0 14px; opacity: 0; } to { translate: 0 0; opacity: 1; } }
 .more { align-self: center; font-family: var(--pixel); font-size: 12px; background: var(--panel); color: var(--text); border: 0; padding: 12px 16px; min-height: 44px; cursor: pointer; box-shadow: 0 -2px 0 0 var(--edge), 0 2px 0 0 var(--edge), -2px 0 0 0 var(--edge), 2px 0 0 0 var(--edge); }
 
@@ -228,8 +229,8 @@ a.index-card:hover { color: #1a1a20; background: #f1ece0; }
 code { font-family: var(--mono); background: var(--field); padding: 0 4px; }
 
 /* Light, stepped motion: things slide in like cards, text types like a terminal. */
-.appear { animation: pull .35s steps(4) both; }
-.type-in { animation: type .6s steps(8) both; }
+.appear { animation: pull .35s steps(4, jump-none) both; }
+.type-in { animation: type .6s steps(8, jump-none) both; }
 @keyframes type { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 @media (prefers-reduced-motion: reduce) { .appear, .type-in { animation: none; } }
 
@@ -283,8 +284,8 @@ table.data.clickable tr { cursor: pointer; }
 table.data.clickable tbody tr:hover td, table.data.clickable tbody tr:focus td { background: var(--field); }
 
 /* Windows over the veil */
-.veil { position: fixed; inset: 0; z-index: 40; background: rgba(5, 5, 8, .94); display: flex; align-items: flex-start; justify-content: center; overflow-y: auto; padding: 56px 16px; animation: fade .2s steps(3) both; }
-.sheet-box { width: min(720px, 100%); background: var(--panel); padding: 24px; display: flex; flex-direction: column; gap: 16px; animation: lift .3s steps(4) both; }
+.veil { position: fixed; inset: 0; z-index: 40; background: rgba(5, 5, 8, .94); display: flex; align-items: flex-start; justify-content: center; overflow-y: auto; padding: 56px 16px; animation: fade .2s steps(3, jump-none) both; }
+.sheet-box { width: min(720px, 100%); background: var(--panel); padding: 24px; display: flex; flex-direction: column; gap: 16px; animation: lift .3s steps(4, jump-none) both; }
 .sheet-box.wide { width: min(940px, 100%); }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes lift { from { translate: 0 18px; opacity: 0; } to { translate: 0 0; opacity: 1; } }
@@ -302,7 +303,7 @@ table.data.clickable tbody tr:hover td, table.data.clickable tbody tr:focus td {
 
 /* What ARCHIVE-9 is doing, step by step */
 .process { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.process li { display: grid; grid-template-columns: 52px 18px minmax(0, 1fr); gap: 10px; padding: 7px 0; font-size: 13.5px; color: var(--text-soft); align-items: baseline; animation: pull .3s steps(3) both; }
+.process li { display: grid; grid-template-columns: 52px 18px minmax(0, 1fr); gap: 10px; padding: 7px 0; font-size: 13.5px; color: var(--text-soft); align-items: baseline; animation: pull .3s steps(3, jump-none) both; }
 .process time { color: var(--faint); font-size: 12px; }
 .process-dot { font-family: var(--pixel); color: var(--green); }
 .process-error .process-dot { color: var(--red); }
@@ -416,7 +417,7 @@ details.fold > summary { font-family: var(--pixel); font-size: 11px; color: var(
 details.fold > summary::-webkit-details-marker { display: none; }
 details.fold > summary::before { content: "▸"; }
 details.fold[open] > summary::before { content: "▾"; }
-details.fold > div { padding-top: 16px; animation: slide .3s steps(4) both; }
+details.fold > div { padding-top: 16px; animation: slide .3s steps(4, jump-none) both; }
 .learned { gap: 12px; }
 .learned-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .learned-top time { color: var(--text-soft); font-size: 13px; }
@@ -491,23 +492,23 @@ mark { background: var(--red-dim); color: var(--red-ink); padding: 0 2px; }
 .card-ref { font-family: var(--mono); font-weight: 700; letter-spacing: 1px; color: #33333b; user-select: all; }
 
 /* Pages that unfold: each block comes in turn, by steps, like the rest of the site. */
-.cascade > *, .cascade .grid > *, .cascade .settings-grid > *, .cascade .storage-grid > * { animation: pull .35s steps(4) both; }
+.cascade > *, .cascade .grid > *, .cascade .settings-grid > *, .cascade .storage-grid > * { animation: pull .35s steps(4, jump-none) both; }
 .cascade > :nth-child(2), .cascade .grid > :nth-child(1) { animation-delay: 60ms; }
 .cascade > :nth-child(3), .cascade .grid > :nth-child(2) { animation-delay: 120ms; }
 .cascade > :nth-child(4), .cascade .grid > :nth-child(3) { animation-delay: 180ms; }
 .cascade > :nth-child(5), .cascade .grid > :nth-child(4) { animation-delay: 240ms; }
 .cascade > :nth-child(n+6), .cascade .grid > :nth-child(n+5) { animation-delay: 300ms; }
 /* A window opened on an animated page fades in on its own, at once. */
-.cascade > .veil { animation: fade .2s steps(3) both; animation-delay: 0ms; }
-.cascade .chart { animation: rise .6s steps(6) .2s both; }
+.cascade > .veil { animation: fade .2s steps(3, jump-none) both; animation-delay: 0ms; }
+.cascade .chart { animation: rise .6s steps(6, jump-none) .2s both; }
 @keyframes rise { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
-.cascade .op-row { animation: pull .3s steps(3) both; }
+.cascade .op-row { animation: pull .3s steps(3, jump-none) both; }
 .cascade .op-row:nth-child(2) { animation-delay: 50ms; }
 .cascade .op-row:nth-child(3) { animation-delay: 100ms; }
 .cascade .op-row:nth-child(n+4) { animation-delay: 150ms; }
-.levels button.on, .chip.on { animation: press .25s steps(2) both; }
+.levels button.on, .chip.on { animation: press .25s steps(2, jump-none) both; }
 @keyframes press { from { translate: 0 2px; } to { translate: 0 0; } }
-.storage-grid b { animation: type .5s steps(6) .25s both; }
+.storage-grid b { animation: type .5s steps(6, jump-none) .25s both; }
 @media (prefers-reduced-motion: reduce) {
   .cascade > *, .cascade .grid > *, .cascade .settings-grid > *, .cascade .storage-grid > *, .cascade .chart, .cascade .op-row, .chip.on, .storage-grid b { animation: none; }
 }
@@ -619,7 +620,7 @@ mark { background: var(--red-dim); color: var(--red-ink); padding: 0 2px; }
 
 /* Journal: an open ruled notebook, two pages side by side, bound in the middle */
 .notebook { display: flex; flex-direction: column; gap: 14px; }
-.notebook-spread { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); box-shadow: 6px 6px 0 rgba(0, 0, 0, .45); animation: page-in .3s steps(3) both; }
+.notebook-spread { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); box-shadow: 6px 6px 0 rgba(0, 0, 0, .45); animation: page-in .3s steps(3, jump-none) both; }
 .notebook-spread::before { content: ""; position: absolute; z-index: 1; left: calc(50% - 8px); top: 16px; bottom: 16px; width: 16px; background: repeating-linear-gradient(180deg, #3a3a44 0 8px, transparent 8px 24px); }
 .notebook-page { position: relative; background-color: var(--paper); color: var(--ink); padding: 30px 40px 40px 68px; min-height: 300px; display: flex; flex-direction: column; line-height: 28px; font-size: 15px;
   background-image: linear-gradient(90deg, transparent 50px, var(--margin) 50px, var(--margin) 52px, transparent 52px), repeating-linear-gradient(transparent 0 27px, var(--rule) 27px 28px);
@@ -982,7 +983,7 @@ a.drawer-front:hover .drawer-handle { background: var(--text); }
 .drawer-front { transition: transform .15s steps(3), box-shadow .15s steps(3); }
 .drawer-wall > li, .learned-grid > li { display: flex; }
 .drawer-wall > li > a, .learned-grid > li > a { flex: 1; }
-.library-card.link { text-decoration: none; color: var(--ink); height: 100%; transition: transform .15s steps(3); animation: card-in .45s steps(5) both; }
+.library-card.link { text-decoration: none; color: var(--ink); height: 100%; transition: transform .15s steps(3); animation: card-in .45s steps(5, jump-none) both; }
 .library-card.link:hover { color: var(--ink); transform: rotate(0deg) translateY(-4px); }
 .library.compact > li:nth-child(2) .library-card { animation-delay: 80ms; }
 .library.compact > li:nth-child(3) .library-card { animation-delay: 160ms; }

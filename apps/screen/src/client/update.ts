@@ -212,6 +212,7 @@ export function resumeOnLoad(): { skipIntro: boolean; scene: Scene | null } {
   r.from = s.from;
   s.steps.forEach((step) => r.steps.add(step));
   r.news = s.at;
+  if (r.steps.has("up")) r.upAt = s.at;
   if (!s.workSince) {
     startAct(r, 2);
     return { skipIntro: true, scene };
@@ -220,7 +221,6 @@ export function resumeOnLoad(): { skipIntro: boolean; scene: Scene | null } {
   r.workSince = s.workSince;
   r.t0 = T - (Date.now() - s.workSince) / 1000;
   r.bar = s.bar ?? 0;
-  if (r.steps.has("up")) r.upAt = s.at;
   [true, restarting(r), backUp(r), backUp(r)].forEach((on, i) => {
     if (on) r.shown[i] = T - 10;
   });
@@ -395,7 +395,8 @@ function work(r: Run, u: number): void {
   rect(0, 106, W, H - 106, "#0b0a07");
   rect(0, 106, W, 1, "#3a3220");
   const on = [true, restarting(r), backUp(r), backUp(r)];
-  const ok = [restarting(r), backUp(r), r.release !== null, false];
+  // Each line gets its OK when it is true: the containers once they are up, the wake-up once the bot wrote its version.
+  const ok = [restarting(r), backUp(r), backUp(r), r.release !== null];
   on.forEach((isOn, i) => {
     if (!isOn || r.shown[i] !== undefined) return;
     r.shown[i] = Math.max(T, r.t0 + 0.2, (r.shown[i - 1] ?? -1) + 0.3);
@@ -416,7 +417,9 @@ function work(r: Run, u: number): void {
   if (r.failedAt !== null && r.shown[3] === undefined) {
     r.shown[3] = T;
   }
-  const target = r.failedAt !== null ? r.bar : [0.2, 0.45, 0.75, 1][okCount] ?? 1;
+  // Back up, waiting for the bot to write its version: the bar keeps creeping, it isn't stuck.
+  const waited = okCount === 3 && r.upAt !== null ? Math.min(1, (Date.now() - r.upAt) / NO_VERSION_MS) : 0;
+  const target = r.failedAt !== null ? r.bar : ([0.15, 0.35, 0.55, 0.8, 1][okCount] ?? 1) + 0.15 * waited;
   r.bar += (target - r.bar) * Math.min(1, (T - r.lastT) * 2.5);
   rect(6, 136, 214, 3, "#1c190f");
   rect(6, 136, Math.round(214 * r.bar), 3, r.failedAt === null ? YEL : C.red);
