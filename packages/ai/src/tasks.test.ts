@@ -241,7 +241,7 @@ describe("bio", () => {
     expect(bio.length).toBeLessThanOrEqual(400);
     expect(bio.endsWith("Version : Zérum (49b68ca)")).toBe(true);
     const withSite = buildBio("Zérum (49b68ca)", "https://archives.example.fr/");
-    expect(withSite).toContain("Mes archives : https://archives.example.fr\n");
+    expect(withSite.startsWith("Mes archives : https://archives.example.fr\nIA d'archivage")).toBe(true);
     expect(withSite.length).toBeLessThanOrEqual(400);
   });
 });

@@ -18,11 +18,12 @@ Hors de la catégorie AGENTS, je ne parle que si on me mentionne avec @ ou si on
 
 /** Discord shows the application's description as the bot's bio (400 characters at most). */
 export function buildBio(version: string, siteUrl?: string | null): string {
-  const site = siteUrl ? `\nMes archives : ${siteUrl.replace(/\/$/, "")}` : "";
-  return `IA d'archivage du Royaume. J'observe, je retiens, je classe. MP compris.
+  // The site first: it's what people should open.
+  const site = siteUrl ? `Mes archives : ${siteUrl.replace(/\/$/, "")}\n` : "";
+  return `${site}IA d'archivage du Royaume. J'observe, je retiens, je classe. MP compris.
 Hors AGENTS, je ne parle que si on me @mentionne. Dans AGENTS, je fais ce que je veux.
 On peut m'apprendre des skills, il suffit de demander.
-/mondossier · /oublie-moi · /skills · /serveur${site}
+/mondossier · /oublie-moi · /skills · /serveur
 Version : ${version}`;
 }
 
