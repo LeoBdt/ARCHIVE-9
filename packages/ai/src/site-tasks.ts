@@ -16,7 +16,8 @@ async function structured<S extends z.ZodType>(ai: AiRuntime, task: AiTask, inst
   const outcome = await ai.generate(
     task,
     ({ model, providerOptions }) =>
-      generateText({ model, instructions, prompt, output: Output.object({ schema }), providerOptions, maxRetries: 1, maxOutputTokens }),
+      // A model that hangs gives way to the next one: a new version waits on these.
+      generateText({ model, instructions, prompt, output: Output.object({ schema }), providerOptions, maxRetries: 1, maxOutputTokens, abortSignal: AbortSignal.timeout(90_000) }),
     {
       estimatedTokens: Math.ceil((instructions.length + prompt.length) / 3) + 800,
       accept: (result) => readStructured(result, schema) !== null,
