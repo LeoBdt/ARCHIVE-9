@@ -24,6 +24,17 @@ describe("send tools", () => {
     expect(state.sentMessageIds).toEqual(["r1"]);
   });
 
+  it("answers a message that waited, and only one that waited", async () => {
+    const f = fakes();
+    const other = fakes();
+    const state: SendState = { sentMessageIds: [], reacted: false, silenced: false };
+    const tools = createSendTools(f.channel, f.target, state, undefined, [Object.assign(other.target, { id: "42" })]);
+    await tools.sendReply.execute({ content: "toi aussi", messageId: "#42" }, opts);
+    await tools.sendReply.execute({ content: "et toi", messageId: "999" }, opts);
+    expect(other.reply).toHaveBeenCalledWith({ content: "toi aussi" });
+    expect(f.reply).toHaveBeenCalledWith({ content: "et toi" });
+  });
+
   it("adds the fallback tag to the first message only", async () => {
     const f = fakes();
     const state: SendState = { sentMessageIds: [], reacted: false, silenced: false };

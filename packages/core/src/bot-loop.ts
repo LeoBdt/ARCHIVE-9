@@ -13,7 +13,7 @@ export const DEFAULT_BOT_LOOP_LIMITS: BotLoopLimits = {
   dailyCap: 40,
 };
 
-/** In the AGENTS category, bots may talk freely; the daily reply budget is the real limit. */
+/** Looser limits, for the DMs of AI bots. In the AGENTS category bots aren't limited at all: the daily reply budget is. */
 export const AGENTS_BOT_LOOP_LIMITS: BotLoopLimits = {
   maxConsecutive: 10,
   minIntervalMs: 10_000,

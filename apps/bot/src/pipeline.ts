@@ -76,6 +76,8 @@ export interface PipelineDeps {
   server: ServerSource;
   agentsCategoryId: string | null;
   replyDailyBudgetUsd: number;
+  /** Past it over 24 h, triage runs on free models only. */
+  triageDailyBudgetUsd: number;
   /** « Novahe (a1b2c3d) », stored with every AI call. */
   version: string;
   startedAt: Date;
@@ -88,12 +90,16 @@ export interface PipelineDeps {
 type TriageDetails = NonNullable<DecisionDetails["triage"]>;
 
 const TRIAGE_WINDOW = 10;
+/** Messages of one burst judged together by the triage; past that, the oldest are dropped. */
+const MAX_BURST = 6;
 const REPLY_WINDOW = 20;
 const ACTIVE_CONVERSATION_MS = 3 * 60_000;
 const DIRECT_FOLLOW_UP_MS = 2 * 60_000;
 const SHORT_MEMORY_MS = 6 * 60 * 60_000;
 const SHORT_MEMORY_MESSAGES = 10;
 const DIRECTORY_TTL_MS = 10 * 60_000;
+/** Messages kept waiting per channel while it answers; past that, the oldest go unanswered. */
+const MAX_WAITING = 5;
 /** People tagged or named in the conversation whose profile is added to the reply prompt. */
 const MAX_MENTIONED = 5;
 const DAY_MS = 24 * 60 * 60_000;
@@ -212,11 +218,14 @@ export class Pipeline {
   private readonly namesSelf: (content: string) => boolean;
   private readonly softNamesSelf: (content: string) => boolean;
   private readonly ambientBudget = new AmbientBudget();
-  // Bots only reach a reply in AGENTS (or DM), so the AGENTS limits are the only ones needed.
+  // Bots only reach a reply in AGENTS, where they talk freely, or in DMs, where this guard holds.
   private readonly loopGuard = new BotLoopGuard(AGENTS_BOT_LOOP_LIMITS);
   private budgetWarnedAt = 0;
   private readonly busyChannels = new Set<string>();
-  private readonly pending = new Map<string, Message>();
+  /** Messages bound for triage, per channel, until the channel goes quiet. */
+  private readonly pending = new Map<string, Message[]>();
+  /** Messages addressed to it while it was answering in the channel, answered right after. */
+  private readonly waiting = new Map<string, Message[]>();
   private readonly lastExchange = new Map<string, Exchange>();
   private readonly debouncer: KeyedDebouncer;
   private cachedDirectory: Directory | null = null;
@@ -285,7 +294,8 @@ export class Pipeline {
       }
       return;
     }
-    if (decision.fromBot) {
+    // In AGENTS, bots talk as long as they like: the daily reply budget is the only limit.
+    if (decision.fromBot && !inAgents) {
       const check = this.loopGuard.check(message.channelId);
       if (!check.allowed) {
         this.deps.log.debug({ channelId: message.channelId, reason: check.reason }, "bot loop guard");
@@ -307,45 +317,83 @@ export class Pipeline {
       await this.respond(message, { addressed: true, runId: randomUUID(), triageReason: null, usage: [], trigger });
       return;
     }
-    // Within a burst, a bot answering right after a human must not take the human's place.
-    const queued = this.pending.get(message.channelId);
-    if (!(message.author.bot && queued && !queued.author.bot)) this.pending.set(message.channelId, message);
+    // The whole burst is judged at once, so a message isn't lost because another one followed it.
+    const burst = (this.pending.get(message.channelId) ?? []).filter((m) => m.id !== message.id);
+    burst.push(message);
+    this.pending.set(message.channelId, burst.slice(-MAX_BURST));
     this.debouncer.schedule(message.channelId);
   }
 
   private async flushBurst(channelId: string): Promise<void> {
-    const target = this.pending.get(channelId);
+    const burst = this.pending.get(channelId);
+    const last = burst?.at(-1);
+    if (!burst || !last || this.deps.settings.value.paused) return;
+    // Busy answering here: the burst is judged once the answer is out.
+    if (this.busyChannels.has(channelId)) {
+      this.debouncer.schedule(channelId);
+      return;
+    }
     this.pending.delete(channelId);
-    if (!target || this.deps.settings.value.paused) return;
-    if (this.busyChannels.has(channelId)) return;
 
     const { db, ai, selfId, log } = this.deps;
     try {
       const runId = randomUUID();
-      const history = await recentMessages(db, channelId, selfId, TRIAGE_WINDOW);
+      const names = (await this.directory()).names;
+      const history: TranscriptMessage[] = await recentMessages(db, channelId, selfId, TRIAGE_WINDOW);
+      for (const m of burst) if (!history.some((h) => h.id === m.id)) history.push(toTranscript(m, selfId));
+      const targetIds = burst.map((m) => m.id);
+      const freeOnly = (await aiCostSince(db, ["triage"], new Date(Date.now() - DAY_MS))) >= this.deps.triageDailyBudgetUsd;
       const outcome = await triage(ai, {
-        transcript: formatTranscript(history, {
-          targetId: target.id,
-          maxContentLength: 300,
-          timeZone: this.deps.timezone,
-          names: (await this.directory()).names,
-        }),
-        channelName: "name" in target.channel ? target.channel.name : null,
-        conversationNote: await this.conversationNote(target),
-      });
+        transcript: formatTranscript(history, { targetIds, maxContentLength: 300, targetMaxContentLength: 1_500, timeZone: this.deps.timezone, names }),
+        targetIds,
+        channelName: "name" in last.channel ? last.channel.name : null,
+        conversationNote: await this.conversationNote(burst),
+      }, { freeOnly });
 
       const { decision } = outcome;
       const detail = decision
-        ? `adressé : ${decision.addressed ? "oui" : "non"} · intérêt ${String(decision.interest)}/10 · ${decision.reason}`
-        : null;
+        ? `adressé : ${decision.addressed.length ? `${String(decision.addressed.length)}/${String(burst.length)}` : "non"} · intérêt ${String(decision.interest)}/10 · ${decision.reason}`
+        : "tri impossible";
       await this.saveUsage(runId, outcome.usage, { detail });
       log.debug({ channelId, decision }, "triage");
-      if (!decision) return;
       const used = outcome.usage.at(-1);
+      const shown = formatTranscript(history.slice(-8), { targetIds, maxContentLength: 200, targetMaxContentLength: 600, timeZone: this.deps.timezone, names });
+      if (!decision) {
+        // Nobody could judge: the journal says so, instead of a silence that looks like a choice.
+        log.warn({ channelId, failure: outcome.failure }, "triage failed");
+        this.decide({
+          runId,
+          messageId: last.id,
+          channelId,
+          channelName: channelName(last),
+          guildId: last.guildId,
+          authorId: last.author.id,
+          outcome: "silent",
+          reason: "tri en panne",
+          inAgents: isInAgents(last.channel, this.deps.agentsCategoryId),
+          content: last.content,
+          details: {
+            triage: {
+              transcript: shown,
+              reasoning: null,
+              addressed: false,
+              interest: 0,
+              reason: "aucun modèle n'a pu juger",
+              model: used ? (used.servedModel ?? used.model) : null,
+              fallbackReason: null,
+              durationMs: used?.durationMs ?? null,
+              inputTokens: null,
+              outputTokens: null,
+              failed: outcome.failure,
+            },
+          },
+        });
+        return;
+      }
       const triageInfo: TriageDetails = {
-        transcript: formatTranscript(history.slice(-8), { targetId: target.id, maxContentLength: 200, timeZone: this.deps.timezone, names: (await this.directory()).names }),
+        transcript: shown,
         reasoning: outcome.reasoning,
-        addressed: decision.addressed,
+        addressed: decision.addressed.length > 0,
         interest: decision.interest,
         reason: decision.reason,
         model: used ? (used.servedModel ?? used.model) : null,
@@ -355,10 +403,22 @@ export class Pipeline {
         outputTokens: used?.outputTokens ?? null,
       };
 
-      if (decision.addressed) {
-        await this.respond(target, { addressed: true, runId, triageReason: decision.reason, usage: [], trigger: `le tri : ${decision.reason}`, triage: triageInfo });
+      const addressed = burst.filter((m) => decision.addressed.includes(m.id));
+      const answer = addressed.at(-1);
+      if (answer) {
+        await this.respond(answer, {
+          addressed: true,
+          runId,
+          triageReason: decision.reason,
+          usage: [],
+          trigger: `le tri : ${decision.reason}`,
+          triage: triageInfo,
+          waiting: addressed.slice(0, -1),
+        });
         return;
       }
+      // Speaking up unprompted, it picks up on the last human, not on a bot that answered them.
+      const target = burst.findLast((m) => !m.author.bot) ?? last;
       const level = this.deps.settings.value.spontaneity;
       if (!this.ambientBudget.allows(channelId, level, decision.interest)) {
         this.decide({
@@ -393,7 +453,9 @@ export class Pipeline {
   }
 
   /** Facts the code knows for sure, so the triage model doesn't have to guess them. */
-  private async conversationNote(target: Message): Promise<string> {
+  private async conversationNote(burst: Message[]): Promise<string> {
+    const target = burst.at(-1);
+    if (!target) return "";
     const notes: string[] = [];
     const exchange = this.lastExchange.get(target.channelId);
     if (exchange && Date.now() - exchange.at < ACTIVE_CONVERSATION_MS) {
@@ -408,23 +470,29 @@ export class Pipeline {
           : "ARCHIVE-9 n'a encore jamais parlé dans ce salon.",
       );
     }
-    const replied = target.mentions.repliedUser;
-    if (replied && replied.id !== this.deps.selfId) {
-      notes.push(`Le message cible est une réponse Discord à ${replied.globalName ?? replied.username}, pas à ARCHIVE-9.`);
-    }
-    if (this.softNamesSelf(target.content)) {
-      notes.push("Le mot « archive » apparaît dans le message cible : son nom, ou un simple verbe ?");
-    }
+    burst.forEach((m, i) => {
+      const replied = m.mentions.repliedUser;
+      if (replied && replied.id !== this.deps.selfId) {
+        notes.push(`La cible ${String(i + 1)} est une réponse Discord à ${replied.globalName ?? replied.username}, pas à ARCHIVE-9.`);
+      }
+      if (this.softNamesSelf(m.content)) notes.push(`Le mot « archive » apparaît dans la cible ${String(i + 1)} : son nom, ou un simple verbe ?`);
+    });
     return notes.join(" ");
   }
 
   private async respond(
     target: Message,
-    run: { addressed: boolean; runId: string; triageReason: string | null; usage: UsageRecord[]; trigger?: string; interest?: number; triage?: TriageDetails },
+    run: { addressed: boolean; runId: string; triageReason: string | null; usage: UsageRecord[]; trigger?: string; interest?: number; triage?: TriageDetails; waiting?: Message[] },
   ): Promise<boolean> {
     const channel = channelOf(target);
-    if (!channel || this.busyChannels.has(target.channelId)) return false;
+    if (!channel) return false;
+    if (this.busyChannels.has(target.channelId)) {
+      // Spoken to while answering someone else: it answers right after, nobody is skipped.
+      if (run.addressed) this.wait(target);
+      return false;
+    }
     this.busyChannels.add(target.channelId);
+    const waiting = run.waiting ?? [];
     // An unprompted intervention may end in silence, so it doesn't announce itself.
     const stopTyping = run.addressed ? keepTyping(channel) : () => undefined;
 
@@ -464,7 +532,7 @@ export class Pipeline {
       const history = isDm
         ? [...(await target.channel.messages.fetch({ limit: REPLY_WINDOW })).values()].map((m) => toTranscript(m, selfId))
         : await recentMessages(db, target.channelId, selfId, REPLY_WINDOW);
-      if (!history.some((m) => m.id === target.id)) history.push(toTranscript(target, selfId));
+      for (const m of [...waiting, target]) if (!history.some((h) => h.id === m.id)) history.push(toTranscript(m, selfId));
       if (isDm) {
         const images = await imagesByMessage(db, history.map((m) => m.id));
         for (const m of history) m.images = images.get(m.id) ?? (m.id === target.id ? seen : []);
@@ -491,7 +559,9 @@ export class Pipeline {
           targetAuthorId: target.author.id,
           triageReason: run.triageReason,
           mentionNote: this.mentionNote(target, directory),
-          transcript: formatTranscript(history, { targetId: target.id, timeZone: this.deps.timezone, names: directory.names }),
+          waiting: waiting.length,
+          // Earlier messages are read whole up to 1,500 characters: « t'en penses quoi ? » is often about a long one.
+          transcript: formatTranscript(history, { targetId: target.id, waitingIds: waiting.map((m) => m.id), maxContentLength: 1_500, timeZone: this.deps.timezone, names: directory.names }),
           names: directory.names,
           participants,
           elsewhere,
@@ -514,6 +584,7 @@ export class Pipeline {
             target,
             send,
             [isFallback && settings.value.showFallbackTag ? `-# noyau-${shortModelName(ref)}` : "", notice ? DM_NOTICE : ""].filter(Boolean).join("\n") || undefined,
+            waiting,
           ),
           ...createReplyTools({
             db,
@@ -601,7 +672,32 @@ export class Pipeline {
     } finally {
       stopTyping();
       this.busyChannels.delete(target.channelId);
+      this.answerWaiting(target.channelId);
     }
+  }
+
+  private wait(message: Message): void {
+    const list = (this.waiting.get(message.channelId) ?? []).filter((m) => m.id !== message.id);
+    list.push(message);
+    this.waiting.set(message.channelId, list.slice(-MAX_WAITING));
+    this.deps.log.debug({ channelId: message.channelId, messageId: message.id, waiting: list.length }, "waits for its turn");
+  }
+
+  /** One run for everything addressed to it in the meantime: the latest is the target, the others are marked. */
+  private answerWaiting(channelId: string): void {
+    const list = this.waiting.get(channelId);
+    this.waiting.delete(channelId);
+    const target = list?.at(-1);
+    if (!list || !target || this.deps.settings.value.paused) return;
+    const others = list.slice(0, -1);
+    void this.respond(target, {
+      addressed: true,
+      runId: randomUUID(),
+      triageReason: null,
+      usage: [],
+      trigger: others.length ? `${String(list.length)} messages arrivés pendant une réponse` : "message arrivé pendant une réponse",
+      waiting: others,
+    });
   }
 
   /**

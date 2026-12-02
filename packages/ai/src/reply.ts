@@ -36,6 +36,8 @@ export interface ReplyInput {
   triageReason: string | null;
   /** Set when the message tags someone else first and only names ARCHIVE-9. */
   mentionNote?: string | null;
+  /** How many other messages addressed to it arrived while it was busy, marked in the transcript. */
+  waiting?: number;
   transcript: string;
   participants: Participant[];
   selfState: SelfState;
@@ -136,7 +138,7 @@ ${input.recalled.map((f) => `- #${f.id} · ${f.who} · ${f.nature} · ${f.confid
   return `## Contexte
 ${when}, ${where}.${version}${input.siteUrl ? `\nTon site : ${input.siteUrl.replace(/\/$/, "")}` : ""}
 ${situation}
-${input.mentionNote ? `${input.mentionNote}\n` : ""}${input.dmPrivate ? "Cette personne a rendu ses MP privés : rien de cette conversation ne sera archivé ni appris. Tu ne t'en souviendras que tant qu'elle reste sous tes yeux.\n" : ""}${firstContact ? "C'est ton premier échange avec l'auteur du message cible : présente-toi en une phrase, à ta façon, avant de répondre.\n" : ""}${input.server ? `\n## Le serveur\n${describeServer(input.server)}\n` : ""}
+${input.mentionNote ? `${input.mentionNote}\n` : ""}${input.waiting ? `Pendant que tu répondais, ${input.waiting === 1 ? "un autre message t'a été adressé" : `${String(input.waiting)} autres messages t'ont été adressés`} (marqué${input.waiting === 1 ? "" : "s"} « ◀ t'attend aussi »). Personne ne doit rester sans réponse : réponds à chacun (sendReply avec son messageId), ou à tous en un seul message. Celui qui a déjà eu sa réponse plus haut dans le fil n'en attend pas d'autre.\n` : ""}${input.dmPrivate ? "Cette personne a rendu ses MP privés : rien de cette conversation ne sera archivé ni appris. Tu ne t'en souviendras que tant qu'elle reste sous tes yeux.\n" : ""}${firstContact ? "C'est ton premier échange avec l'auteur du message cible : présente-toi en une phrase, à ta façon, avant de répondre.\n" : ""}${input.server ? `\n## Le serveur\n${describeServer(input.server)}\n` : ""}
 ## Ton état actuel
 ${describeSelfState(input.selfState)}
 

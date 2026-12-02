@@ -478,6 +478,8 @@ export interface DecisionDetails {
     durationMs: number | null;
     inputTokens: number | null;
     outputTokens: number | null;
+    /** Set when no model could judge: what each one tried or why it was skipped. */
+    failed?: string | null;
   } | null;
   /** People it had in mind, to link their dossier and show the numbers. */
   people?: { id: string; name: string; affinity: number | null; trust: number | null; feeling: string | null }[];

@@ -33,7 +33,8 @@ export function createModelResolver(config: ProviderConfig): ModelResolver {
           order: config.openrouterProviderOrder,
           allow_fallbacks: true,
           data_collection: "deny",
-          quantizations: ["fp8", "fp16", "bf16"],
+          // gpt-oss ships in 4-bit: for it, fp4 is the real model, not a degraded copy.
+          quantizations: ref.model.startsWith("openai/gpt-oss") ? ["fp4", "fp8", "fp16", "bf16"] : ["fp8", "fp16", "bf16"],
         },
       }),
       providerOptions: {},

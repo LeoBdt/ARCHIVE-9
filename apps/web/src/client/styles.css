@@ -1113,7 +1113,7 @@ a.drawer-front:hover .drawer-handle { background: var(--text); }
 .cost-rank { font-family: var(--pixel); font-size: 12px; color: var(--faint); width: 16px; }
 .task-dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; }
 .decision { font-family: var(--pixel); font-size: 10.5px; padding: 1px 6px; border: 2px solid currentColor; }
-.decision.replied { color: var(--green); } .decision.silent { color: var(--blue); } .decision.ignored { color: var(--faint); }
+.decision.replied { color: var(--green); } .decision.silent { color: var(--blue); } .decision.ignored { color: var(--faint); } .decision.failed { color: var(--red); }
 .interest { display: inline-flex; gap: 2px; }
 .interest i { width: 5px; height: 10px; background: #26262e; }
 .interest i.on { background: var(--yellow); }

@@ -20,7 +20,8 @@ interface CallResult {
 
 export type GenerateOutcome<R> =
   | { ok: true; result: R; ref: ModelRef; isFallback: boolean; usage: UsageRecord[] }
-  | { ok: false; usage: UsageRecord[] };
+  /** `skipped`: the models that weren't even called, and why (cooling down, too big, budget…). */
+  | { ok: false; usage: UsageRecord[]; skipped: string[] };
 
 export interface GenerateOptions {
   /** Rough size of the request, to skip a model whose minute budget is too low. */
@@ -57,16 +58,19 @@ export class AiRuntime {
     options: GenerateOptions = {},
   ): Promise<GenerateOutcome<R>> {
     const usage: UsageRecord[] = [];
+    const skipped: string[] = [];
     let firstProblem: string | null = null;
 
     for (const [index, ref] of this.routes[task].entries()) {
       if (options.freeOnly && isPaidModel(ref)) {
         firstProblem ??= `${ref.id} budget_spent`;
+        skipped.push(`${ref.id} budget_spent`);
         continue;
       }
       const blocked = this.tracker.blockedReason(ref.id, options.estimatedTokens);
       if (blocked) {
         firstProblem ??= `${ref.id} ${blocked}`;
+        skipped.push(`${ref.id} ${blocked}`);
         continue;
       }
 
@@ -84,12 +88,12 @@ export class AiRuntime {
         usage.push(usageFromResult(task, ref, result, this.now() - startedAt, fallbackReason));
         return { ok: true, result, ref, isFallback: index > 0, usage };
       } catch (error) {
-        const reason = this.tracker.recordError(ref.id, error);
+        const reason = this.tracker.recordError(ref.id, error, options.estimatedTokens);
         usage.push(usageFromError(task, ref, reason, error, this.now() - startedAt));
         firstProblem ??= `${ref.id} ${reason}`;
       }
     }
 
-    return { ok: false, usage };
+    return { ok: false, usage, skipped };
   }
 }

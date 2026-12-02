@@ -21,7 +21,7 @@ flowchart TD
   M[messageCreate] --> S[(messages)]
   M --> F{ingress decision}
   F -->|self, paused, opted out, unlistened, foreign bot, emoji only| X[ignored]
-  F -->|known AI bot| L{loop guard}
+  F -->|known AI bot in DM| L{loop guard}
   L -->|blocked| X
   L -->|allowed, addressed| R
   L -->|allowed| O
@@ -55,7 +55,7 @@ Messages from listened channels (and their threads) and DMs are stored. Edits an
 - A weak name (`BOT_SOFT_ALIASES`, e.g. « archive », also a common verb) sends the message to triage instead.
 - Messages that are empty or only emojis are ignored.
 - In observer mode (spontaneity 0), messages still go to triage for 3 minutes after ARCHIVE-9 spoke in the channel.
-- Messages bound for triage are debounced per channel: triage runs once the channel has been quiet for 8 s, on the last message of the burst. Within a burst, the last human message stays the target even if a bot answers right after.
+- Messages bound for triage are debounced per channel: triage runs once the channel has been quiet for 8 s, on the whole burst (6 messages at most). Each one is marked `◀ cible 1`, `◀ cible 2`… and judged on its own: ARCHIVE-9 answers every one addressed to it, in a single run. When none is, an unprompted intervention picks up on the last human message.
 
 ### Triage
 
@@ -76,11 +76,17 @@ The reply gets, all built by the code:
 
 Transcripts show who each reply is for (`↪ à Sam`) and tags as `@Name`; ARCHIVE-9's own tag reads `@ARCHIVE-9 (toi)`. When a message tags someone else first and only names ARCHIVE-9, the reply prompt says the request is for that person.
 
+The messages being judged or answered are read whole (up to 4,000 characters). Others are cut: past 1,500 characters in a reply and in `readChannel`, past 300 around the triaged messages. A cut message ends with `[+N caractères non montrés ici]`, so the model knows the end exists.
+
 The model speaks only by calling `sendReply` or `sendMessage`; no call means silence. Tools are bound to the current channel and target message. While a reply to someone who addressed it is being generated, the typing indicator is shown; unprompted interventions don't show it, since they may end in silence.
 
 ### Bots
 
-Bots are only answered in AGENTS and in DMs. The bot loop guard allows at most 10 consecutive replies to bots in a channel without a human, and one reply to a bot per 10 s.
+Bots are only answered in AGENTS and in DMs. In AGENTS they aren't limited: only `REPLY_DAILY_BUDGET_USD` stops them, since past it bots get no answer. In DMs, the bot loop guard allows at most 10 consecutive replies to bots without a human, and one reply to a bot per 10 s.
+
+### Several messages at once
+
+One reply runs at a time per channel. A message addressed to ARCHIVE-9 while it is answering waits (5 per channel at most, the oldest dropped first), and a single run follows for all of them: the latest is the target, the others are marked `◀ t'attend aussi` in the transcript, and `sendReply` takes a `messageId` to answer each one. A burst bound for triage that ends while it is answering is triaged once the answer is out.
 
 ## Images
 
@@ -145,18 +151,20 @@ Each task has an ordered chain of `provider:model`, overridable with `AI_ROUTE_*
 
 | Task | Default chain |
 |---|---|
-| `triage` | `groq:openai/gpt-oss-20b` → `openrouter:openrouter/free` |
-| `reply` | `openrouter:deepseek/deepseek-v4.1-flash` → `groq:openai/gpt-oss-120b` |
+| `triage` | `openrouter:openai/gpt-oss-120b` → `groq:openai/gpt-oss-20b` |
+| `reply` | `openrouter:deepseek/deepseek-v4.1-flash` → `openrouter:openai/gpt-oss-120b:free` → `groq:openai/gpt-oss-120b` |
 | `analysis` | `openrouter:deepseek/deepseek-v4.1-flash` |
 | `reflection` | `openrouter:deepseek/deepseek-v4.1-flash` |
 | `vision` | `openrouter:deepseek/deepseek-v4.1-flash` → `groq:meta-llama/llama-4-scout-17b-16e-instruct` |
 
 Embeddings for the search index go straight to OpenRouter's embeddings endpoint (`EMBEDDING_MODEL`, `baai/bge-m3` by default, 1024 dimensions) and are recorded as the `embedding` task.
 
-- OpenRouter requests use `data_collection: "deny"`, fp8 or better quantisation, and the upstream order from `OPENROUTER_PROVIDER_ORDER`.
-- A model is skipped while it cools down after a 429 (`retry-after` or Groq reset headers), a 402, a 5xx or a network error, or when its remaining minute token budget is below the request estimate.
+- OpenRouter requests use `data_collection: "deny"`, fp8 or better quantisation (fp4 too for gpt-oss, its native format), and the upstream order from `OPENROUTER_PROVIDER_ORDER`.
+- A model is skipped while it cools down after a 429 (`retry-after` or Groq reset headers), a 402, a 5xx or a network error, or when its remaining minute token budget is below the request estimate. A request bigger than a model's whole minute (Groq's free tier: 8,000 tokens, a reply weighs more) skips it without a call, once its limit is known from its headers or a first refusal.
 - When a fallback model answers, `-# noyau-<model>` is appended to the message (`/config mention-secours`).
 - `REPLY_DAILY_BUDGET_USD` (1 by default) caps reply costs over 24 h. Past it, only humans who addressed ARCHIVE-9 get an answer, from free models only (Groq, OpenRouter `:free`).
+- `TRIAGE_DAILY_BUDGET_USD` (0.2 by default) does the same for triage: past it, triage runs on free models only.
+- When no model can triage a burst, the decision is stored as « tri en panne », with each model tried or skipped and why, on the site's Tri page.
 - When every model fails and the bot was addressed, it answers with a pre-written line, without AI.
 - Every call is stored in `ai_usage` with tokens, cost, upstream provider and the Discord messages it produced.
 

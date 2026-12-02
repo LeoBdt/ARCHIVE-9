@@ -15,18 +15,25 @@ const chain = parseRoute("groq:main");
 const routes: Routes = { triage: chain, reply: chain, analysis: chain, reflection: chain, vision: chain, embedding: chain, voice: chain };
 
 describe("triage", () => {
-  const input = { transcript: "[Tom (ID 1)] : archive t'en penses quoi ?", channelName: "général", conversationNote: "" };
+  const input = { transcript: "[Tom (ID 1)] : archive t'en penses quoi ?", targetIds: ["m1"], channelName: "général", conversationNote: "" };
 
   it("returns the validated decision", async () => {
-    const decision = { addressed: true, interest: 10, reason: "on lui pose une question" };
+    const decision = { addressed: [1], interest: 10, reason: "on lui pose une question" };
     const ai = new AiRuntime(routes, mockResolver({ "groq:main": mockModel(mockResult(text(JSON.stringify(decision)))) }));
     const outcome = await triage(ai, input);
-    expect(outcome.decision).toEqual(decision);
+    expect(outcome.decision).toEqual({ ...decision, addressed: ["m1"] });
     expect(outcome.ref?.id).toBe("groq:main");
   });
 
+  it("turns the numbers of a burst into message IDs, in order, ignoring unknown ones", async () => {
+    const decision = { addressed: [3, 1, 7], interest: 10, reason: "A et C lui parlent" };
+    const ai = new AiRuntime(routes, mockResolver({ "groq:main": mockModel(mockResult(text(JSON.stringify(decision)))) }));
+    const outcome = await triage(ai, { ...input, targetIds: ["a", "b", "c"] });
+    expect(outcome.decision?.addressed).toEqual(["a", "c"]);
+  });
+
   it("trims an overly long reason instead of failing", async () => {
-    const decision = { addressed: false, interest: 3, reason: "x".repeat(500) };
+    const decision = { addressed: [], interest: 3, reason: "x".repeat(500) };
     const ai = new AiRuntime(routes, mockResolver({ "groq:main": mockModel(mockResult(text(JSON.stringify(decision)))) }));
     expect((await triage(ai, input)).decision?.reason).toHaveLength(300);
   });
@@ -41,10 +48,10 @@ describe("triage", () => {
   });
 
   it("puts the computed note first and the transcript in the data zone", () => {
-    const prompt = buildTriagePrompt({ transcript: "LIGNE", channelName: "jeux", conversationNote: "Il a parlé il y a 12 s." });
+    const prompt = buildTriagePrompt({ transcript: "LIGNE", targetIds: [], channelName: "jeux", conversationNote: "Il a parlé il y a 12 s." });
     expect(prompt).toContain("Salon : jeux. Il a parlé il y a 12 s.");
     expect(prompt).toMatch(/<donnees>\nLIGNE\n<\/donnees>/);
-    expect(buildTriagePrompt({ transcript: "", channelName: null, conversationNote: "" })).toContain("inconnu");
+    expect(buildTriagePrompt({ transcript: "", targetIds: [], channelName: null, conversationNote: "" })).toContain("inconnu");
   });
 });
 

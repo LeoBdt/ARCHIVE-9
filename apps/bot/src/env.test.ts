@@ -18,6 +18,7 @@ describe("parseEnv", () => {
     expect(env.BOT_ALIASES).toContain("ARCHIVE-9");
     expect(env.AI_ROUTE_REPLY.map((ref) => ref.id)).toEqual([
       "openrouter:deepseek/deepseek-v4.1-flash",
+      "openrouter:openai/gpt-oss-120b:free",
       "groq:openai/gpt-oss-120b",
     ]);
     expect(env).toMatchObject({ ANALYSIS_DAILY_BUDGET_USD: 0.1, MESSAGE_RETENTION_DAYS: 30, GITHUB_REPO: "LeoBdt/ARCHIVE-9" });

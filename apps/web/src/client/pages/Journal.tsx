@@ -348,6 +348,16 @@ function TriageSheet({ row, onClose }: { row: TriageView["rows"][number]; onClos
             Message de {row.authorName} {row.isDm ? "en privé" : `dans #${row.channelName ?? "?"}`}. Le code l'a écarté avant tout modèle : {IGNORED[row.reason ?? ""] ?? row.reason}.
           </p>
         </Block>
+      ) : t.failed ? (
+        <>
+          <Block label="Ce que le tri devait lire">
+            <pre className="transcript">{t.transcript}</pre>
+          </Block>
+          <Block label="Ce qui a planté">
+            <p>Aucun modèle n'a pu juger ces messages : je n'ai rien dit, faute de tri.</p>
+            <pre className="transcript">{t.failed.split(" · ").join("\n")}</pre>
+          </Block>
+        </>
       ) : (
         <>
           <Block label="Ce que le tri a lu">
@@ -578,10 +588,14 @@ export function JournalView({ tab }: { tab: JournalTab }) {
                         <td>{r.isDm ? "MP" : `#${r.channelName ?? "?"}`}</td>
                         <td>{r.authorName}</td>
                         <td>
-                          <span className={`decision ${r.outcome}`}>{r.outcome === "ignored" ? "ignoré" : r.outcome === "silent" ? "se tait" : "répond"}</span>
+                          {t?.failed ? (
+                            <span className="decision failed">tri en panne</span>
+                          ) : (
+                            <span className={`decision ${r.outcome}`}>{r.outcome === "ignored" ? "ignoré" : r.outcome === "silent" ? "se tait" : "répond"}</span>
+                          )}
                         </td>
                         <td>
-                          {t ? (
+                          {t && !t.failed ? (
                             <span className="interest" aria-label={`${String(t.interest)} sur 10`}>
                               {Array.from({ length: 10 }, (_, i) => (
                                 <i key={i} className={i < t.interest ? "on" : undefined} />
@@ -599,7 +613,7 @@ export function JournalView({ tab }: { tab: JournalTab }) {
                 </tbody>
               </table>
             </div>
-            <p className="meta">Quand Groq est limité, le tri passe par le routeur gratuit d'OpenRouter, qui choisit lui-même un modèle : c'est le modèle réellement servi qui s'affiche, en jaune. Les mentions @ ne passent jamais par le tri.</p>
+            <p className="meta">Quand le modèle principal flanche, ou que le budget du jour du tri est atteint, le tri passe par son modèle de secours, affiché en jaune. Les mentions @ ne passent jamais par le tri.</p>
           </section>
         </div>
       )}

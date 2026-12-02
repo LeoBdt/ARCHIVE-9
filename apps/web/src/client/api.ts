@@ -233,6 +233,8 @@ export interface TriageDetails {
   durationMs: number | null;
   inputTokens: number | null;
   outputTokens: number | null;
+  /** Set when no model could judge: what each one tried or why it was skipped. */
+  failed?: string | null;
 }
 
 export interface ReplyEntry {
