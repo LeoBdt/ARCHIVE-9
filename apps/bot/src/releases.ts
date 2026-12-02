@@ -49,7 +49,9 @@ export async function recordRelease(deps: { db: Database; ai: AiRuntime; log: Lo
   const commits = await commitsBetween(repo, core?.sha ?? null, sha);
 
   const write = async (kind: ReleaseKind, label: string, own: ReleaseCommit[]) => {
-    const outcome = own.length ? await writeChangelog(ai, { kind, label, commits: own }) : { value: null, usage: [] };
+    // A commit that touched both sides comes with only this side's files, so each changelog keeps its own part.
+    const commitsForSide = own.map((c) => ({ ...c, files: c.files.filter((f) => commitTouches([f]).has(kind)), elsewhere: commitTouches(c.files).size > 1 }));
+    const outcome = own.length ? await writeChangelog(ai, { kind, label, commits: commitsForSide }) : { value: null, usage: [] };
     await recordAiUsage(db, outcome.usage.map((u) => ({ ...u, runId: randomUUID(), detail: `changelog ${kind} ${label}` })));
     const items = outcome.value?.items.length ? outcome.value.items : own.map((c) => ({ text: c.title, sha: c.sha.slice(0, 7) }));
     await saveRelease(db, {

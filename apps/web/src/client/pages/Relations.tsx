@@ -24,19 +24,32 @@ function Medal({ rank, size = 16 }: { rank: number; size?: number }) {
   );
 }
 
+/** The range the map shows: the values there are, a little room around, within the real bounds. */
+function span(values: number[], floor: number, ceil: number, keep?: number): [number, number] {
+  const all = keep === undefined ? values : [...values, keep];
+  const lo = Math.min(...all);
+  const hi = Math.max(...all);
+  const pad = Math.max(2, (hi - lo) * 0.12);
+  return [Math.max(floor, Math.floor(lo - pad)), Math.min(ceil, Math.ceil(hi + pad))];
+}
+
 function RelationMap({ people, ranked }: { people: Person[]; ranked: Person[] }) {
   const navigate = useNavigate();
   const [hover, setHover] = useState<Person | null>(null);
+  const [aLo, aHi] = span(people.map((p) => p.affinity), -50, 50, 0);
+  const [tLo, tHi] = span(people.map((p) => p.trust), 0, 50);
+  const x = (a: number) => ((a - aLo) / Math.max(1, aHi - aLo)) * 100;
+  const y = (t: number) => 100 - ((t - tLo) / Math.max(1, tHi - tLo)) * 100;
   return (
     <div className="map-wrap">
       <div className="map-y" aria-hidden="true">
-        <span>0</span>
+        <span>{tLo}</span>
         <b>CONFIANCE ↑</b>
-        <span>50</span>
+        <span>{tHi}</span>
       </div>
-      <div className="map" role="group" aria-label="Carte : affinité à l'horizontale, confiance à la verticale">
-        <div className="map-axis-x" />
-        <div className="map-axis-y" />
+      <div className="map" role="group" aria-label={`Carte : affinité de ${signed(aLo)} à ${signed(aHi)} à l'horizontale, confiance de ${String(tLo)} à ${String(tHi)} à la verticale`}>
+        {tLo < 25 && tHi > 25 && <div className="map-axis-x" style={{ top: `${String(y(25))}%` }} />}
+        <div className="map-axis-y" style={{ left: `${String(x(0))}%` }} />
         <span className="map-corner tl">Respectés à distance</span>
         <span className="map-corner tr">Proches</span>
         <span className="map-corner bl">Sous surveillance</span>
@@ -48,7 +61,7 @@ function RelationMap({ people, ranked }: { people: Person[]; ranked: Person[] })
               key={p.id}
               type="button"
               className="map-dot"
-              style={{ left: `${String(p.affinity + 50)}%`, top: `${String(100 - p.trust * 2)}%` }}
+              style={{ left: `${String(x(p.affinity))}%`, top: `${String(y(p.trust))}%` }}
               aria-label={`${p.name} : affinité ${signed(p.affinity)}, confiance ${String(p.trust)}`}
               onPointerEnter={() => {
                 setHover(p);
@@ -72,7 +85,7 @@ function RelationMap({ people, ranked }: { people: Person[]; ranked: Person[] })
           );
         })}
         {hover && (
-          <Tip x={(hover.affinity + 50) / 100} y={1 - hover.trust / 50} gap={22}>
+          <Tip x={x(hover.affinity) / 100} y={y(hover.trust) / 100} gap={22}>
             <b>{hover.name}</b>
             <span style={{ color: "var(--red-soft)" }}>affinité {signed(hover.affinity)}</span>
             <span style={{ color: "var(--blue)" }}>confiance {hover.trust}</span>
@@ -81,10 +94,9 @@ function RelationMap({ people, ranked }: { people: Person[]; ranked: Person[] })
       </div>
       <span />
       <div className="map-x" aria-hidden="true">
-        <span>−50</span>
-        <span>0</span>
+        <span>{signed(aLo)}</span>
         <b>AFFINITÉ →</b>
-        <span>+50</span>
+        <span>{signed(aHi)}</span>
       </div>
     </div>
   );

@@ -196,7 +196,8 @@ export async function planSkill(ai: AiRuntime, input: SkillRequestInput): Promis
 export interface ChangelogInput {
   kind: "core" | "site";
   label: string;
-  commits: { sha: string; title: string; body: string }[];
+  /** `files`: the ones on this side; `elsewhere`: the commit also changed the other side. */
+  commits: { sha: string; title: string; body: string; files?: string[]; elsewhere?: boolean }[];
 }
 
 export const changelogSchema = z.object({
@@ -209,14 +210,23 @@ export const CHANGELOG_SYSTEM = `Tu écris le journal des changements d'une nouv
 - items : une ligne par changement réel, phrase courte et précise. Garde les détails techniques intéressants (noms de fonctions visibles, limites, chiffres, modèles) : ne résume pas trop, ne fusionne pas des changements différents. Un commit qui en contient plusieurs (liste dans sa description) donne plusieurs lignes. Ignore la cuisine interne sans effet visible (tests, CI, renommages).
 - sha : les 7 premiers caractères du commit d'où vient la ligne.
 - comment : une ou deux phrases qui parlent de la mise à jour comme on l'annonce à des potes, pas un résumé des lignes. Dis ce que ça change pour eux et ce que ça fait de l'utiliser, avec de l'enthousiasme et un brin d'humour : « Pour plus de confort, la recherche est instantanée, ça claque ! » ou « Je vois enfin vos memes : préparez-vous à être jugés. » Ne liste pas les changements (les lignes s'en chargent), ne commence pas par « Cette version ».
+- Tu écris pour un seul côté : le bot (ce qu'il fait sur Discord, sa mémoire, ses réflexions, ses modèles) ou le site (ses pages, ce qu'on y voit et fait). Un commit peut toucher les deux : on te donne alors les fichiers de ton côté et on te prévient qu'il touche aussi l'autre. Ne garde que ce qui concerne ton côté, d'après ces fichiers et la description ; le reste ira dans le journal de l'autre côté, pas ici. Une page du site n'a rien à faire dans le journal du bot, et inversement. Si rien du commit ne concerne ton côté, n'en tire aucune ligne.
 - Distingue ce qui est nouveau de ce qui est déplacé, regroupé, renommé ou annulé. N'écris « nouveau », « ajout » ou « arrive » que si le commit dit clairement que ça n'existait pas avant. Une page ou une fonction citée dans un commit existe souvent déjà : dis ce qui change pour elle. Un retour en arrière (« revert ») remet les choses comme avant, ce n'est pas une nouveauté.
 - N'invente rien qui ne soit pas dans les commits.`;
 
-export async function writeChangelog(ai: AiRuntime, input: ChangelogInput): Promise<TaskOutcome<z.infer<typeof changelogSchema>>> {
-  const prompt = `Version ${input.kind === "core" ? "du bot" : "du site"} : ${input.label}
+/** The commits of one side, each with that side's files, and a word when it also touched the other side. */
+export function buildChangelogPrompt(input: ChangelogInput): string {
+  const side = input.kind === "core" ? "du bot" : "du site";
+  const other = input.kind === "core" ? "le site" : "le bot";
+  const files = (c: ChangelogInput["commits"][number]) =>
+    c.files?.length ? `\nFichiers ${side} : ${c.files.slice(0, 25).join(", ")}${c.files.length > 25 ? "…" : ""}${c.elsewhere ? `\nCe commit touche aussi ${other} : ne garde que ce qui concerne le côté ${side}.` : ""}` : "";
+  return `Version ${side} : ${input.label}
 
-${input.commits.map((c) => `### ${c.sha.slice(0, 7)} · ${c.title}\n${truncate(c.body.trim(), 3_000)}`).join("\n\n")}`;
-  const outcome = await structured(ai, "triage", CHANGELOG_SYSTEM, prompt, changelogSchema, 4_000);
+${input.commits.map((c) => `### ${c.sha.slice(0, 7)} · ${c.title}${files(c)}\n${truncate(c.body.trim(), 3_000)}`).join("\n\n")}`;
+}
+
+export async function writeChangelog(ai: AiRuntime, input: ChangelogInput): Promise<TaskOutcome<z.infer<typeof changelogSchema>>> {
+  const outcome = await structured(ai, "triage", CHANGELOG_SYSTEM, buildChangelogPrompt(input), changelogSchema, 4_000);
   if (!outcome.value) return outcome;
   const shas = new Set(input.commits.map((c) => c.sha.slice(0, 7)));
   return {

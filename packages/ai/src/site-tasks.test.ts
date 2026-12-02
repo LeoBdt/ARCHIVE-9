@@ -3,7 +3,7 @@ import { INITIAL_SELF_STATE } from "./canned.ts";
 import { reflect } from "./reflection.ts";
 import { parseRoute } from "./routes.ts";
 import { AiRuntime, type Routes } from "./runtime.ts";
-import { answerMindComment, buildCorrectionPrompt, buildSkillRequestPrompt, planCorrection, planSkill, writeChangelog } from "./site-tasks.ts";
+import { answerMindComment, buildChangelogPrompt, buildCorrectionPrompt, buildSkillRequestPrompt, planCorrection, planSkill, writeChangelog } from "./site-tasks.ts";
 import { buildDossierTidyPrompt, checkDossierTidy, planDossierTidy } from "./tidy.ts";
 import { mockModel, mockResolver, mockResult, text } from "./test-utils.ts";
 
@@ -78,6 +78,15 @@ describe("the changelog", () => {
     const outcome = await writeChangelog(runtime({ comment: "Plus de tris.", items: [{ text: "Tri par date.", sha: "abcdef1" }, { text: "Inventé.", sha: "0000000" }] }), { kind: "site", label: "1.1.0", commits });
     expect(outcome.value).toEqual({ comment: "Plus de tris.", items: [{ text: "Tri par date.", sha: "abcdef1" }] });
     expect((await writeChangelog(broken(), { kind: "site", label: "1.1.0", commits })).value).toBeNull();
+  });
+
+  it("tells each side which files are its own when a commit touched both", () => {
+    const both = { sha: "abcdef1234567", title: "feat(site): nouvelle navigation", body: "- deux barres\n- le carnet change de page dans le persona", files: ["packages/ai/src/prompts/persona.ts"], elsewhere: true };
+    const prompt = buildChangelogPrompt({ kind: "core", label: "Novahe", commits: [both] });
+    expect(prompt).toContain("Version du bot : Novahe");
+    expect(prompt).toContain("Fichiers du bot : packages/ai/src/prompts/persona.ts");
+    expect(prompt).toContain("Ce commit touche aussi le site : ne garde que ce qui concerne le côté du bot.");
+    expect(buildChangelogPrompt({ kind: "site", label: "1.2.0", commits: [{ ...both, files: ["apps/web/src/client/nav.ts"], elsewhere: false }] })).not.toContain("touche aussi");
   });
 });
 
