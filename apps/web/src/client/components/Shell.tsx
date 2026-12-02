@@ -4,6 +4,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { getJson, signOut, type DossierSummary, type Viewer } from "../api.ts";
 import { allPages, fold, locate, navFor, useBadges, type Badge, type Here, type NavGroup, type NavItem, type NavLinkItem } from "../nav.ts";
 import { Avatar } from "./Avatar.tsx";
+import { PixelIcon } from "./PixelIcon.tsx";
 
 type Counts = Record<Badge, number>;
 
@@ -317,10 +318,11 @@ function SubBar({ here, counts, sections }: { here: Here; counts: Counts; sectio
   const current = here.sub ?? here.item;
   return (
     <nav aria-label="Sous-pages" className="subbar">
-      {links.map((l, i) => (
+      {links.map((l) => (
         <span key={l.to + l.label} className="nav-cluster">
-          {here.group?.admin && i === 2 && <span className="nav-sep" aria-hidden="true" />}
-          <Link to={l.to} aria-current={current === l ? "page" : undefined}>
+          {l.apart && <span className="nav-sep" aria-hidden="true" />}
+          <Link to={l.to} aria-current={current === l ? "page" : undefined} className={l.icon === "live" ? "live-link" : undefined}>
+            {l.icon && <PixelIcon name={l.icon} />}
             {l.label}
             {l.badge && <Count n={counts[l.badge]} />}
           </Link>

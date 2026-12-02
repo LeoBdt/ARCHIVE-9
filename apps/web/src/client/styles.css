@@ -533,6 +533,9 @@ mark { background: var(--red-dim); color: var(--red-ink); padding: 0 2px; }
 .subbar a:hover, .subbar button:hover { color: var(--text); box-shadow: inset 0 -2px 0 var(--edge); }
 .subbar [aria-current], .subbar [aria-current]:hover { color: var(--text); box-shadow: inset 0 -2px 0 var(--red); }
 .subbar .nav-sep { height: 16px; margin: 0 6px; }
+.pixel-icon { flex: none; fill: currentColor; opacity: .75; }
+.subbar [aria-current] .pixel-icon, .subbar a:hover .pixel-icon { opacity: 1; }
+.subbar .live-link .pixel-icon { fill: var(--red); opacity: 1; }
 .page [id] { scroll-margin-top: 140px; }
 
 /* Search with suggestions */
