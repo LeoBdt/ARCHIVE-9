@@ -6,15 +6,16 @@ import { Avatar } from "../components/Avatar.tsx";
 import { LiveScreen } from "../components/LiveScreen.tsx";
 import { Sprite } from "../components/Sprite.tsx";
 import { makeBus, resume, routed, soundInit, tone } from "../../../../screen/src/client/sound.ts";
+import { openDirect } from "../openDirect.ts";
 
 const DRAWER_TABS = ["#7cc4ff", "#6ee7a8", "#f5c04a", "#c4a0ff", "#ff8a95", "#7cc4ff", "#f5c04a", "#6ee7a8", "#ff8a95", "#c4a0ff", "#6ee7a8", "#7cc4ff"];
 
-/** The first moment of le direct's intro: the click, then the address typing itself. */
+/** The first moment of le direct's intro: the click, then the address typing itself. Entering by the door turns the sound on. */
 function clickSound(): void {
   try {
-    if (localStorage.getItem("a9-son") === "0") return;
+    localStorage.setItem("a9-son", "1");
   } catch {
-    // No storage: the sound stays on.
+    // No storage: the sound is on all the same.
   }
   if (!soundInit()) return;
   void resume();
@@ -35,8 +36,8 @@ export function Hub({ viewer }: { viewer: Viewer }) {
     if (door === "direct") clickSound();
     const wait = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 520;
     setTimeout(() => {
-      // Le direct is its own page, served by the site: a full load, except in the mock.
-      if (door === "direct" && import.meta.env.MODE !== "mock") window.location.assign("/direct");
+      // Le direct takes over this page, the sound already let in; the mock only has a stub.
+      if (door === "direct" && import.meta.env.MODE !== "mock") void openDirect();
       else void navigate(door === "direct" ? "/direct" : "/accueil");
     }, wait);
   };
