@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { getJson, type ErrorGroup, type TechniqueView, type Viewer } from "./api.ts";
+import type { PixelIconName } from "./components/PixelIcon.tsx";
 
 /** Things that wait for someone: only these get a number in the menu. */
 export type Badge = "errors" | "notes" | "tidy";
@@ -9,6 +10,9 @@ export interface NavLinkItem {
   label: string;
   badge?: Badge;
   ownerOnly?: boolean;
+  icon?: PixelIconName;
+  /** Starts a new group in the second bar, after a separator. */
+  apart?: boolean;
 }
 
 export interface NavItem extends NavLinkItem {
@@ -65,13 +69,13 @@ export const NAV: NavGroup[] = [
     label: "Admin",
     admin: true,
     items: [
-      { to: "/admin", label: "Réglages" },
-      { to: "/admin/acces", label: "Accès", ownerOnly: true },
-      { to: "/admin/carnet", label: "Mon carnet", badge: "notes" },
-      { to: "/admin/rangement", label: "Rangement", badge: "tidy" },
-      { to: "/admin/tiroirs", label: "Tiroirs" },
-      { to: "/admin/stockage", label: "Stockage" },
-      { to: "/admin/direct", label: "Le direct" },
+      { to: "/admin", label: "Réglages", icon: "settings" },
+      { to: "/admin/acces", label: "Accès", ownerOnly: true, icon: "access" },
+      { to: "/admin/carnet", label: "Mon carnet", badge: "notes", icon: "notebook", apart: true },
+      { to: "/admin/rangement", label: "Rangement", badge: "tidy", icon: "tidy" },
+      { to: "/admin/tiroirs", label: "Tiroirs", icon: "drawers" },
+      { to: "/admin/stockage", label: "Stockage", icon: "storage" },
+      { to: "/admin/direct", label: "Le direct", icon: "live", apart: true },
     ],
   },
 ];

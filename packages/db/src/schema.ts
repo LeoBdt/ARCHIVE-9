@@ -434,6 +434,15 @@ export const siteAdmins = pgTable("site_admins", {
   createdAt: createdAt(),
 });
 
+/** What one kiosk changes from le direct's general settings, by section; a missing section follows them. */
+export interface ScreenOverrides {
+  rotation?: { key: string; seconds: number; on: boolean }[];
+  music?: { on: boolean; music: number; effects: number; parts: Record<string, boolean> };
+  night?: { start: number; end: number; mute: boolean; dim: boolean; sunrise: boolean };
+  audience?: { machine: boolean; names: boolean };
+  animations?: Record<string, { image: boolean; sound: boolean }>;
+}
+
 /** Kiosk keys for le direct: one in a screen's address signs it in. Only the hash is kept. */
 export const screenKeys = pgTable("screen_keys", {
   id: uuid().primaryKey().defaultRandom(),
@@ -443,6 +452,9 @@ export const screenKeys = pgTable("screen_keys", {
   keyHash: text().notNull().unique(),
   /** The first characters, to tell keys apart in the list. */
   hint: text().notNull(),
+  /** The screen it opens, as Admin names it (« Bureau »). */
+  name: text().notNull(),
+  settings: jsonb().$type<ScreenOverrides>().notNull().default({}),
   createdAt: createdAt(),
   lastUsedAt: timestamptz(),
 });

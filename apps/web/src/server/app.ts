@@ -44,7 +44,9 @@ import {
   listScreenKeys,
   revokeScreenKey,
   screenKeyOwner,
+  updateScreenKey,
   type BotSettings,
+  type ScreenOverrides,
 } from "@archive-9/db";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context } from "hono";
@@ -55,7 +57,7 @@ import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import type { Live } from "./live.ts";
 import { join } from "node:path";
-import { hideNames, KIOSK_COOKIE, kioskKey, pageSettings, ScreenRegistry } from "./direct.ts";
+import { hideNames, KIOSK_COOKIE, kioskKey, pageSettings, ScreenRegistry, screenSettings } from "./direct.ts";
 import { screenRelay, type ScreenRelayDeps } from "./screen.ts";
 
 /** What the app needs from Better Auth, so tests can stand in for it. */
@@ -83,8 +85,8 @@ export interface AppDeps {
 
 const HEARTBEAT_MS = 25_000;
 
-/** `kiosk`: signed in with a screen key, which only opens le direct. */
-export type Viewer = SiteViewer & { isOwner: boolean; kiosk: boolean };
+/** `kiosk`: signed in with a screen key, which only opens le direct; `screenKey` is that key's id. */
+export type Viewer = SiteViewer & { isOwner: boolean; kiosk: boolean; screenKey: string | null };
 
 interface Env {
   Variables: { viewer: Viewer };
@@ -120,7 +122,7 @@ const KIOSK_COOKIE_DAYS = 400;
 export function createApp(deps: AppDeps) {
   const app = new Hono<Env>();
   const screens = new ScreenRegistry();
-  const keyCache = new Map<string, { owner: string | null; until: number }>();
+  const keyCache = new Map<string, { owner: { id: string; memberId: string } | null; until: number }>();
   const keyOwner = async (key: string) => {
     const hit = keyCache.get(key);
     if (hit && hit.until > Date.now()) return hit.owner;
@@ -129,6 +131,16 @@ export function createApp(deps: AppDeps) {
     keyCache.set(key, { owner, until: Date.now() + KEY_CACHE_MS });
     return owner;
   };
+  // Each kiosk key's screen: its name and what it changes from the general settings.
+  let screenKeysCache: Promise<Map<string, { name: string; settings: ScreenOverrides }>> | null = null;
+  const ownScreens = () =>
+    (screenKeysCache ??= listScreenKeys(deps.db).then(
+      (keys) => new Map(keys.map((k) => [k.id, { name: k.name, settings: k.settings }])),
+      (error: unknown) => {
+        screenKeysCache = null;
+        throw error;
+      },
+    ));
   // Le direct's settings, kept until they change; open screens get them right away.
   let liveCache: Promise<Pick<BotSettings, "liveScreen" | "reflectionHours">> | null = null;
   const directSettings = () =>
@@ -139,14 +151,22 @@ export function createApp(deps: AppDeps) {
         throw error;
       },
     ));
-  const liveSettings = async () => (await directSettings()).liveScreen;
-  const forPage = async () => {
+  /** Le direct's settings as one screen follows them: the general ones, with its key's own. */
+  const liveSettings = async (screenKey: string | null) => {
+    const general = (await directSettings()).liveScreen;
+    return screenKey ? screenSettings(general, (await ownScreens()).get(screenKey)?.settings) : general;
+  };
+  const forPage = async (screenKey: string | null) => {
     const s = await directSettings();
-    return JSON.stringify(pageSettings(s.liveScreen, s.reflectionHours));
+    return JSON.stringify(pageSettings(await liveSettings(screenKey), s.reflectionHours));
   };
   const settingsChanged = () => {
     liveCache = null;
-    void forPage().then((page) => screens.send("all", "settings", page));
+    screenKeysCache = null;
+    const keys = [...screens.keyIds()];
+    void Promise.all(keys.map(async (k) => [k, await forPage(k)] as const)).then((pages) => {
+      screens.sendByKey("settings", new Map(pages));
+    });
   };
   deps.live?.subscribe((type) => {
     if (type === "settings") settingsChanged();
@@ -217,17 +237,19 @@ export function createApp(deps: AppDeps) {
   app.use("/api/*", async (c, next) => {
     c.header("Cache-Control", "no-store");
     let discordId = await deps.auth.discordId(c.req.raw.headers);
-    let kiosk = false;
+    let screenKey: string | null = null;
     const key = kioskKey(c.req.header("cookie"));
     if (!discordId && key && c.req.path.startsWith("/api/screen/")) {
-      discordId = await keyOwner(key);
-      kiosk = discordId !== null;
+      const owner = await keyOwner(key);
+      discordId = owner?.memberId ?? null;
+      screenKey = owner?.id ?? null;
     }
+    const kiosk = screenKey !== null;
     if (!discordId) return c.json({ error: "unauthenticated" }, 401);
     const viewer = await siteViewer(deps.db, discordId);
     if (!viewer?.inGuild) return c.json({ error: "not_in_guild" }, 403);
     const isOwner = viewer.id === deps.ownerId && !kiosk;
-    c.set("viewer", { ...viewer, isOwner, isAdmin: !kiosk && (isOwner || viewer.isAdmin), kiosk });
+    c.set("viewer", { ...viewer, isOwner, isAdmin: !kiosk && (isOwner || viewer.isAdmin), kiosk, screenKey });
     await next();
   });
 
@@ -262,14 +284,15 @@ export function createApp(deps: AppDeps) {
     const relay = screenRelay<Env>(deps.screen, {
       open: async (c, push) => {
         const viewer = c.var.viewer;
-        push("settings", await forPage());
-        const screen = screens.add({ memberId: viewer.id, member: viewer.name, kind: viewer.kiosk ? "kiosque" : "navigateur", sound: c.req.query("son") !== "0" }, push);
+        push("settings", await forPage(viewer.screenKey));
+        const keyName = viewer.screenKey ? ((await ownScreens()).get(viewer.screenKey)?.name ?? "") : "";
+        const screen = screens.add({ memberId: viewer.id, member: viewer.name, kind: viewer.kiosk ? "kiosque" : "navigateur", sound: c.req.query("son") !== "0", keyId: viewer.screenKey, keyName }, push);
         // Its own id, so it can say what it plays.
         push("screen", screen.id);
         return screen.close;
       },
-      adapt: async (what, body) => {
-        const s = await liveSettings();
+      adapt: async (c, what, body) => {
+        const s = await liveSettings(c.var.viewer.screenKey);
         if (what === "machine") return s.audience.machine ? body : null;
         if (s.audience.names) return body;
         return hideNames(body);
@@ -555,7 +578,7 @@ export function createApp(deps: AppDeps) {
     return c.json({
       settings: s.liveScreen,
       screens: screens.list(),
-      keys: keys.map((k) => ({ id: k.id, name: k.name, hint: k.hint, createdAt: k.createdAt, lastUsedAt: k.lastUsedAt, isMine: k.memberId === c.var.viewer.id })),
+      keys: keys.map((k) => ({ id: k.id, name: k.name, owner: k.owner, settings: k.settings, hint: k.hint, createdAt: k.createdAt, lastUsedAt: k.lastUsedAt, isMine: k.memberId === c.var.viewer.id })),
       nextName: `${c.var.viewer.name} ${String(next)}`,
       lastMilestone: null,
     });
@@ -573,15 +596,24 @@ export function createApp(deps: AppDeps) {
     return c.json({ sent: screens.send(c.req.param("id"), "command", command) });
   });
   // A key is shown once, when it is made; afterwards only its first characters.
+  // Every kiosk has a name, and no two the same: it is how a screen is told apart.
+  const screenName = z.string().trim().min(1).max(40);
+  const nameTaken = async (name: string, except?: string) =>
+    (await listScreenKeys(deps.db)).some((k) => k.id !== except && k.name.toLocaleLowerCase("fr") === name.toLocaleLowerCase("fr"));
   app.post("/api/direct/keys", async (c) => {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
-    return c.json(await createScreenKey(deps.db, c.var.viewer.id));
+    const body = z.object({ name: screenName }).safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "invalid" }, 400);
+    if (await nameTaken(body.data.name)) return c.json({ error: "name_taken" }, 409);
+    screenKeysCache = null;
+    return c.json(await createScreenKey(deps.db, c.var.viewer.id, body.data.name));
   });
   app.post("/api/direct/keys/:id/revoke", async (c) => {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
     const id = c.req.param("id");
     if (!/^[0-9a-f-]{36}$/.test(id) || !(await revokeScreenKey(deps.db, id))) return c.json({ error: "not_found" }, 404);
     keyCache.clear();
+    screenKeysCache = null;
     return c.json({ ok: true });
   });
   const key = z.string().min(1).max(40);
@@ -602,6 +634,18 @@ export function createApp(deps: AppDeps) {
     const body = liveScreen.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "invalid" }, 400);
     await saveSetting(deps.db, "liveScreen", body.data, c.var.viewer.id);
+    settingsChanged();
+    return c.json({ ok: true });
+  });
+  // One kiosk's screen: its name, and the sections it sets for itself (the others follow the general settings).
+  const ownSettings = liveScreen.pick({ rotation: true, music: true, night: true, audience: true, animations: true }).partial().strict();
+  app.post("/api/direct/keys/:id", async (c) => {
+    if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
+    const id = c.req.param("id");
+    const body = z.object({ name: screenName.optional(), settings: ownSettings.optional() }).safeParse(await c.req.json().catch(() => null));
+    if (!/^[0-9a-f-]{36}$/.test(id) || !body.success) return c.json({ error: "invalid" }, 400);
+    if (body.data.name !== undefined && (await nameTaken(body.data.name, id))) return c.json({ error: "name_taken" }, 409);
+    if (!(await updateScreenKey(deps.db, id, body.data))) return c.json({ error: "not_found" }, 404);
     settingsChanged();
     return c.json({ ok: true });
   });

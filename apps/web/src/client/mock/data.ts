@@ -634,12 +634,15 @@ export function direct(): DirectView {
       animations: {},
     },
     screens: [
-      { id: "s1", name: "Léo 1", kind: "kiosque", since: days(3), sound: true, music: "orbit" },
-      { id: "s2", name: "Léo 2", kind: "navigateur", since: hours(2), sound: false, music: null },
-      { id: "s3", name: "Mira 1", kind: "navigateur", since: min(12), sound: false, music: null },
+      { id: "s1", name: "Bureau", keyId: "k1", kind: "kiosque", since: days(3), sound: true, music: "orbit" },
+      { id: "s2", name: "Léo 1", keyId: null, kind: "navigateur", since: hours(2), sound: false, music: null },
+      { id: "s3", name: "Mira 1", keyId: null, kind: "navigateur", since: min(12), sound: false, music: null },
     ],
-    keys: [{ id: "k1", name: "Léo", hint: "K7QX", createdAt: days(4), lastUsedAt: min(1), isMine: true }],
-    nextName: "Léo 3",
+    keys: [
+      { id: "k1", name: "Bureau", owner: "Léo", settings: { night: { start: 23, end: 7, mute: true, dim: true, sunrise: false } }, hint: "K7QX", createdAt: days(4), lastUsedAt: min(1), isMine: true },
+      { id: "k2", name: "Salon", owner: "Mira", settings: {}, hint: "Q8W9", createdAt: days(1), lastUsedAt: null, isMine: false },
+    ],
+    nextName: "Léo 2",
     lastMilestone: { label: "1 200 fragments", at: days(4) },
   };
 }

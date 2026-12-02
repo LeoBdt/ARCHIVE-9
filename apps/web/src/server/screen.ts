@@ -10,8 +10,8 @@ export type Push = (event: string, data: string) => void;
 export interface RelayHooks<E extends Env> {
   /** A page opened the stream: register it. Returns what to do when it closes. */
   open?: (c: Context<E>, push: Push) => Promise<() => void>;
-  /** Shapes what goes to the page; null refuses it (404). */
-  adapt?: (what: "snapshot" | "machine" | "event", body: unknown) => Promise<unknown>;
+  /** Shapes what goes to the page that asked; null refuses it (404). */
+  adapt?: (c: Context<E>, what: "snapshot" | "machine" | "event", body: unknown) => Promise<unknown>;
 }
 
 export interface ScreenRelayDeps {
@@ -43,13 +43,13 @@ export function screenRelay<E extends Env>(deps: ScreenRelayDeps, hooks: RelayHo
   const app = new Hono<E>();
   const base = deps.url.replace(/\/$/, "");
   const get = deps.fetch ?? fetch;
-  const adapt = hooks.adapt ?? ((_what, body) => Promise.resolve(body));
+  const adapt = hooks.adapt ?? ((_c, _what, body) => Promise.resolve(body));
 
   const passJson = (what: "snapshot" | "machine") => async (c: Context<E>) => {
     try {
       const res = await get(`${base}/api/${what}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (res.ok) {
-        const body = await adapt(what, await res.json());
+        const body = await adapt(c, what, await res.json());
         return body === null ? c.json({ error: "not_found" }, 404) : c.json(body as object);
       }
     } catch {
@@ -98,7 +98,7 @@ export function screenRelay<E extends Env>(deps: ScreenRelayDeps, hooks: RelayHo
             // The page is the site's, not the screen's: its version is the site's build.
             if (message.event === "ready") data = deps.build;
             if (message.event === "event") {
-              const event = await adapt("event", JSON.parse(data));
+              const event = await adapt(c, "event", JSON.parse(data));
               if (event === null) continue;
               data = JSON.stringify(event);
             }

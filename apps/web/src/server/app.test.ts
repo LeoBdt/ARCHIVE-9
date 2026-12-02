@@ -88,7 +88,7 @@ describe.skipIf(!url)("site server", () => {
   });
 
   it("lets a kiosk in with the key in its address, for le direct only", async () => {
-    const { key } = await createScreenKey(conn.db, MEMBER);
+    const { key } = await createScreenKey(conn.db, MEMBER, "Cuisine");
     const exchange = await get(`/direct?cle=${key}&son=0`);
     expect(exchange.status).toBe(302);
     expect(exchange.headers.get("location")).toBe("/direct?son=0");
@@ -122,8 +122,12 @@ describe.skipIf(!url)("site server", () => {
   });
 
   it("lets admins make, list and revoke keys and talk to the screens", async () => {
-    expect((await post("/api/direct/keys", MEMBER, {})).status).toBe(403);
-    const made = (await (await post("/api/direct/keys", OWNER, {})).json()) as { id: string; key: string };
+    expect((await post("/api/direct/keys", MEMBER, { name: "Bureau" })).status).toBe(403);
+    // A kiosk needs a name, and one no other screen has.
+    expect((await post("/api/direct/keys", OWNER, {})).status).toBe(400);
+    expect((await post("/api/direct/keys", OWNER, { name: "  " })).status).toBe(400);
+    const made = (await (await post("/api/direct/keys", OWNER, { name: "Bureau" })).json()) as { id: string; key: string };
+    expect((await post("/api/direct/keys", OWNER, { name: "bureau" })).status).toBe(409);
     const view = (await (await get("/api/direct", OWNER)).json()) as { keys: { id: string; hint: string; isMine: boolean }[]; nextName: string; screens: unknown[] };
     expect(view.keys.find((k) => k.id === made.id)).toMatchObject({ hint: made.key.slice(0, 4), isMine: true });
     expect(JSON.stringify(view)).not.toContain(made.key);
@@ -137,6 +141,19 @@ describe.skipIf(!url)("site server", () => {
 
     const asKiosk = (path: string) => app.request(path, { headers: { cookie: `a9_ecran=${made.key}` } });
     expect((await asKiosk("/api/screen/snapshot")).status).toBe(200);
+
+    // Its screen gets a name and its own night; the others keep every screen's settings.
+    const night = { start: 23, end: 7, mute: true, dim: true, sunrise: false };
+    expect((await post(`/api/direct/keys/${made.id}`, MEMBER, { name: "Salon" })).status).toBe(403);
+    expect((await post(`/api/direct/keys/${made.id}`, OWNER, { settings: { milestones: { facts: 1 } } })).status).toBe(400);
+    expect((await post(`/api/direct/keys/${made.id}`, OWNER, { name: "" })).status).toBe(400);
+    expect((await post(`/api/direct/keys/${made.id}`, OWNER, { name: "Cuisine" })).status).toBe(409);
+    expect((await post(`/api/direct/keys/${made.id}`, OWNER, { name: "Salon", settings: { night } })).status).toBe(200);
+    const named = (await (await get("/api/direct", OWNER)).json()) as { keys: { id: string }[] };
+    expect(named.keys.find((k) => k.id === made.id)).toMatchObject({ name: "Salon", settings: { night } });
+    expect(await (await asKiosk("/api/screen/events")).text()).toContain('"night":{"start":23,"end":7,"dim":true,"mute":true,"sunrise":false}');
+    expect(await (await get("/api/screen/events", OWNER)).text()).toContain('"night":{"start":1,"end":8,"dim":true,"mute":true,"sunrise":true}');
+
     expect((await post(`/api/direct/keys/${made.id}/revoke`, OWNER, {})).status).toBe(200);
     expect((await asKiosk("/api/screen/snapshot")).status).toBe(401);
     expect((await post(`/api/direct/keys/${made.id}/revoke`, OWNER, {})).status).toBe(404);
