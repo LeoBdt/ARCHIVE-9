@@ -5,8 +5,25 @@ import { getJson, type Home, type Viewer } from "../api.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { LiveScreen } from "../components/LiveScreen.tsx";
 import { Sprite } from "../components/Sprite.tsx";
+import { makeBus, resume, routed, soundInit, tone } from "../../../../screen/src/client/sound.ts";
 
 const DRAWER_TABS = ["#7cc4ff", "#6ee7a8", "#f5c04a", "#c4a0ff", "#ff8a95", "#7cc4ff", "#f5c04a", "#6ee7a8", "#ff8a95", "#c4a0ff", "#6ee7a8", "#7cc4ff"];
+
+/** The first moment of le direct's intro: the click, then the address typing itself. */
+function clickSound(): void {
+  try {
+    if (localStorage.getItem("a9-son") === "0") return;
+  } catch {
+    // No storage: the sound stays on.
+  }
+  if (!soundInit()) return;
+  void resume();
+  routed(makeBus(1), () => {
+    tone(2200, 0.03, { vol: 0.25 });
+    tone(700, 0.05, { vol: 0.2, delay: 0.01 });
+    for (let i = 0; i < 6; i++) tone(2600 + i * 90, 0.012, { vol: 0.05, delay: 0.1 + i * 0.025 });
+  });
+}
 
 /** The door: two ways in, the live screen or the back office. */
 export function Hub({ viewer }: { viewer: Viewer }) {
@@ -15,6 +32,7 @@ export function Hub({ viewer }: { viewer: Viewer }) {
   const [leaving, setLeaving] = useState<"direct" | "bureau" | null>(null);
   const go = (door: "direct" | "bureau") => {
     setLeaving(door);
+    if (door === "direct") clickSound();
     const wait = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 520;
     setTimeout(() => {
       // Le direct is its own page, served by the site: a full load, except in the mock.

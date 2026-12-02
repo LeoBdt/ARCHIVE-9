@@ -112,7 +112,13 @@ describe.skipIf(!url)("site server", () => {
     // The stream starts with the settings the page needs.
     const stream = await (await asKiosk("/api/screen/events?son=0")).text();
     expect(stream).toContain("event: settings");
-    expect(stream).toContain('"night":{"start":1,"end":8,"dim":true}');
+    expect(stream).toContain('"night":{"start":1,"end":8,"dim":true,"mute":true,"sunrise":true}');
+    // With its own id, to say what it plays; a closed one is gone.
+    const id = /event: screen\ndata: (\S+)/.exec(stream)?.[1] ?? "";
+    expect(id).not.toBe("");
+    const now = (body: unknown) => app.request("/api/screen/now", { method: "POST", headers: { cookie: `a9_ecran=${key}`, "content-type": "application/json", origin: "https://archive.example.org" }, body: JSON.stringify(body) });
+    expect((await now({ id, sound: true, music: "orbit" })).status).toBe(404);
+    expect((await now({ id, sound: true, music: "disco" })).status).toBe(400);
   });
 
   it("lets admins make, list and revoke keys and talk to the screens", async () => {
@@ -126,6 +132,8 @@ describe.skipIf(!url)("site server", () => {
 
     expect((await (await post("/api/direct/screens/all/test", OWNER, {})).json())).toEqual({ sent: 0 });
     expect((await post("/api/direct/screens/all/explode", OWNER, {})).status).toBe(400);
+    expect((await (await post("/api/direct/screens/all/test:skill", OWNER, {})).json())).toEqual({ sent: 0 });
+    expect((await post("/api/direct/screens/all/test:a.b", OWNER, {})).status).toBe(400);
 
     const asKiosk = (path: string) => app.request(path, { headers: { cookie: `a9_ecran=${made.key}` } });
     expect((await asKiosk("/api/screen/snapshot")).status).toBe(200);

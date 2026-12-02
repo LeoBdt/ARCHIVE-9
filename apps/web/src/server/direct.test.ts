@@ -22,7 +22,8 @@ describe("le direct on the site", () => {
   it("sends a page only the screens shown, without the machine unless allowed", () => {
     const s = pageSettings(DEFAULT_LIVE_SCREEN);
     expect(s.rotation.map((r) => r.key)).toEqual(["archives", "stats", "journal", "links", "countdown"]);
-    expect(s.night).toEqual({ start: 1, end: 8, dim: true });
+    expect(s.night).toEqual({ start: 1, end: 8, dim: true, mute: true, sunrise: true });
+    expect(s.sound).toEqual({ music: true, musicVolume: 70, effectsVolume: 90, parts: { idle: true, circuits: true, orbit: true, cloud: true, back: true } });
     const withMachine = pageSettings({ ...DEFAULT_LIVE_SCREEN, audience: { machine: true, names: true } });
     expect(withMachine.rotation.map((r) => r.key)).toContain("machine");
   });
@@ -30,7 +31,7 @@ describe("le direct on the site", () => {
   it("knows the open screens and reaches one or all", () => {
     const registry = new ScreenRegistry();
     const got: string[] = [];
-    const closeA = registry.add({ memberId: "1", member: "Léo", kind: "kiosque", sound: true }, (e, d) => got.push(`A ${e} ${d}`));
+    const { close: closeA } = registry.add({ memberId: "1", member: "Léo", kind: "kiosque", sound: true }, (e, d) => got.push(`A ${e} ${d}`));
     registry.add({ memberId: "2", member: "Mira", kind: "navigateur", sound: false }, (e, d) => got.push(`B ${e} ${d}`));
     const [a, b] = registry.list();
     expect([a?.name, b?.name]).toEqual(["Léo 1", "Mira 1"]);
@@ -45,7 +46,7 @@ describe("le direct on the site", () => {
   it("numbers a member's screens by those open at the same time", () => {
     const registry = new ScreenRegistry();
     const push = () => undefined;
-    const one = registry.add({ memberId: "1", member: "Léo", kind: "kiosque", sound: true }, push);
+    const { close: one } = registry.add({ memberId: "1", member: "Léo", kind: "kiosque", sound: true }, push);
     registry.add({ memberId: "1", member: "Léo", kind: "navigateur", sound: true }, push);
     registry.add({ memberId: "2", member: "Mira", kind: "navigateur", sound: true }, push);
     expect(registry.list().map((s) => s.name)).toEqual(["Léo 1", "Léo 2", "Mira 1"]);
@@ -55,5 +56,15 @@ describe("le direct on the site", () => {
     expect(registry.nextNumber("1")).toBe(1);
     registry.add({ memberId: "1", member: "Léo", kind: "kiosque", sound: true }, push);
     expect(registry.list().map((s) => s.name).sort()).toEqual(["Léo 1", "Léo 2", "Mira 1"]);
+  });
+
+  it("takes what a screen plays from its own member only", () => {
+    const registry = new ScreenRegistry();
+    const { id } = registry.add({ memberId: "1", member: "Léo", kind: "kiosque", sound: true }, () => undefined);
+    expect(registry.list()[0]?.music).toBeNull();
+    expect(registry.report(id, "2", { sound: false, music: null })).toBe(false);
+    expect(registry.report(id, "1", { sound: true, music: "orbit" })).toBe(true);
+    expect(registry.list()[0]).toMatchObject({ sound: true, music: "orbit" });
+    expect(registry.report("s99", "1", { sound: true, music: null })).toBe(false);
   });
 });

@@ -9,7 +9,6 @@ import { StrictMode, useEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, MemoryRouter, Navigate, Route, Routes, useParams } from "react-router";
 import { getJson, HttpError, type Viewer } from "./api.ts";
-import { Boot } from "./components/Boot.tsx";
 import { Shell } from "./components/Shell.tsx";
 import { startLive } from "./live.ts";
 import { Access } from "./pages/Access.tsx";
@@ -49,7 +48,6 @@ function SignedIn({ viewer }: { viewer: Viewer }) {
   useEffect(() => startLive(queries), []);
   return (
     <>
-      <Boot />
       <Routes>
         <Route path="/" element={<Hub viewer={viewer} />} />
         {/* The site serves le direct itself, as its own page; only the mock stops here. */}

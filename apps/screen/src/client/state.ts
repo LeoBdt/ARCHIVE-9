@@ -14,10 +14,13 @@ export interface Turn {
 /** Admin › Le direct names the screens its own way; the ones not drawn yet are left out. */
 const SETTING_SCREENS: Record<string, ScreenName> = { archives: "veille", stats: "stats", journal: "journal", machine: "machines" };
 
-/** What the site sends: the screens in turn with their length, and the night. */
+/** What the site sends: the screens in turn with their length, the night, the sound and the animations. */
 export interface PageSettings {
   rotation: { key: string; seconds: number }[];
-  night: { start: number; end: number; dim: boolean };
+  night: { start: number; end: number; dim: boolean; mute?: boolean; sunrise?: boolean };
+  sound?: { music: boolean; musicVolume: number; effectsVolume: number; parts: Record<string, boolean> };
+  /** Per Admin animation key; missing means image and sound on (replies: no sound). */
+  animations?: Record<string, { image: boolean; sound: boolean }>;
 }
 
 export function turnsFrom(rotation: PageSettings["rotation"]): Turn[] {
@@ -53,7 +56,8 @@ export const state = {
   online: false,
   offlineSince: 0,
   rotation: ROTATION.map((screen) => ({ screen, seconds: 15 })) as Turn[],
-  night: { start: 1, end: 8, dim: false },
+  night: { start: 1, end: 8, dim: false, sunrise: true },
+  animations: {} as Record<string, { image: boolean; sound: boolean }>,
 };
 
 /** From start to end, across midnight if need be; the same hour twice means no night. */

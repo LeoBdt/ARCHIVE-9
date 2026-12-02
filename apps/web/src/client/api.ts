@@ -496,6 +496,7 @@ export interface OpenScreen {
   kind: "kiosque" | "navigateur";
   since: string;
   sound: boolean;
+  music: string | null;
 }
 
 export interface ScreenKey {

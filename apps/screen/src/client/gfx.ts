@@ -251,6 +251,17 @@ export function burst(x: number, y: number, n: number, cols: readonly string[], 
     spawn({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 1.6, life: rnd(0.5, 1.2), c: pick(cols), ...extra });
   }
 }
+export function clearParticles(): void {
+  P.length = 0;
+}
+/** Seconds the whole picture still shakes, after a big hit. */
+export let shake = 0;
+export function addShake(seconds: number): void {
+  shake = Math.max(shake, seconds);
+}
+export function stepShake(dt: number): void {
+  shake = Math.max(0, shake - dt);
+}
 export function stepParticles(dt: number): void {
   for (let i = P.length - 1; i >= 0; i--) {
     const p = P[i];

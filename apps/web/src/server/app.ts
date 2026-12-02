@@ -258,7 +258,10 @@ export function createApp(deps: AppDeps) {
       open: async (c, push) => {
         const viewer = c.var.viewer;
         push("settings", JSON.stringify(pageSettings(await liveSettings())));
-        return screens.add({ memberId: viewer.id, member: viewer.name, kind: viewer.kiosk ? "kiosque" : "navigateur", sound: c.req.query("son") !== "0" }, push);
+        const screen = screens.add({ memberId: viewer.id, member: viewer.name, kind: viewer.kiosk ? "kiosque" : "navigateur", sound: c.req.query("son") !== "0" }, push);
+        // Its own id, so it can say what it plays.
+        push("screen", screen.id);
+        return screen.close;
       },
       adapt: async (what, body) => {
         const s = await liveSettings();
@@ -268,6 +271,13 @@ export function createApp(deps: AppDeps) {
         const snapshot = body as { recent?: unknown[] };
         return { ...snapshot, recent: (snapshot.recent ?? []).map(hideNames) };
       },
+    });
+    const playing = z.object({ id: z.string().max(32), sound: z.boolean(), music: z.enum(["idle", "circuits", "orbit", "cloud", "back"]).nullable() });
+    app.post("/api/screen/now", async (c) => {
+      const body = playing.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: "invalid" }, 400);
+      const { id, ...now } = body.data;
+      return screens.report(id, c.var.viewer.id, now) ? c.json({ ok: true }) : c.json({ error: "not found" }, 404);
     });
     app.route("/api/screen", relay);
   }
@@ -555,7 +565,8 @@ export function createApp(deps: AppDeps) {
   app.post("/api/direct/screens/:id/:command", (c) => {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
     const command = c.req.param("command");
-    if (command !== "reload" && command !== "test") return c.json({ error: "invalid" }, 400);
+    // test:skill tries one animation of Admin's table.
+    if (command !== "reload" && command !== "test" && !/^test:[a-zA-Z]{1,24}$/.test(command)) return c.json({ error: "invalid" }, 400);
     return c.json({ sent: screens.send(c.req.param("id"), "command", command) });
   });
   // A key is shown once, when it is made; afterwards only its first characters.
