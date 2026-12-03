@@ -241,8 +241,12 @@ export function beforeReload(): void {
 export function catchUp(u: UpdateState | null | undefined): Scene | null {
   const going = run && !run.over ? run : null;
   const afterReload = resumed;
-  if (!afterReload && !going) return null;
   resumed = false;
+  if (!going) {
+    const joined = join(u);
+    if (joined) return joined;
+    if (!afterReload) return null;
+  }
   if (going && u?.sha && (!going.sha || going.sha === u.sha)) {
     for (const s of u.steps) if (!going.steps.has(s.step)) deployStep({ kind: "deploy", at: s.at, sha: u.sha, step: s.step, name: u.name });
   }
@@ -263,6 +267,28 @@ export function catchUp(u: UpdateState | null | undefined): Scene | null {
   if (going && afterReload && !u?.sha && !release) end(going);
   save();
   return null;
+}
+
+/**
+ * No update on screen, but the server is in the middle of one: a page that opened or reloaded
+ * without its saved state, or that missed the steps, picks the workshop up from there.
+ */
+function join(u: UpdateState | null | undefined): Scene | null {
+  const last = u?.steps.at(-1);
+  if (!u?.sha || !last || u.steps.some((s) => s.step === "failed")) return null;
+  // The version already running, or one this page already woke up to.
+  if (store.get(SEEN) === u.sha || u.release?.sha === u.sha || (u.name !== null && u.name === state.snap?.versions.core)) return null;
+  const up = u.steps.find((s) => s.step === "up");
+  const now = Date.now();
+  if (up ? now - Date.parse(up.at) > NO_VERSION_MS : now - Date.parse(last.at) > STALE_MS) return null;
+  const scene = newRun(2, u.sha, u.name);
+  const r = run;
+  if (!r) return scene;
+  u.steps.forEach((s) => r.steps.add(s.step));
+  r.news = Date.parse(last.at);
+  if (up) r.upAt = Date.parse(up.at);
+  startAct(r, 2);
+  return scene;
 }
 
 /** Admin's « Tester »: the whole update, its steps played a few seconds apart. */

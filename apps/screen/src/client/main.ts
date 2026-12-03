@@ -139,6 +139,9 @@ function nextScreen(): ScreenName {
 function applySettings(s: PageSettings): void {
   state.rotation = turnsFrom(s.rotation);
   if (s.reflections) state.reflections = s.reflections;
+  // New hours aren't a sunrise or a sunset: the screen just switches, without a scene.
+  if (!nightKnown || s.night.start !== state.night.start || s.night.end !== state.night.end) wasNight = null;
+  nightKnown = true;
   state.night = { start: s.night.start, end: s.night.end, dim: s.night.dim, sunrise: s.night.sunrise !== false };
   state.animations = s.animations ?? {};
   if (s.milestones) state.milestones = s.milestones;
@@ -158,6 +161,13 @@ function toast(ev: ScreenEvent): void {
 }
 
 /** The update takes the screen, whatever played; what it reaches (the medal) plays after it. */
+function stopIntro(): void {
+  if (!intro) return;
+  intro = null;
+  setIntro(false);
+  state.screenT0 = T;
+}
+
 function takeOver(s: Scene, ev: ScreenEvent | null, rest: Planned[]): void {
   if (scene?.ev && scene.s !== s) toast(scene.ev);
   scene = { s, t0: T, key: "version", ev, rest };
@@ -260,7 +270,12 @@ async function loadSnapshot(): Promise<void> {
       applySnapshot(snap);
       knowCounts(snap.counts);
       const going = catchUp(snap.update);
-      if (going) takeOver(going, null, []);
+      if (going && (isNight() || !imageOn("version"))) stopUpdate();
+      else if (going) {
+        // An update going on outranks the intro: the screen is already on.
+        stopIntro();
+        takeOver(going, null, []);
+      }
     }
   } catch {
     // The stream says when the server is back.
@@ -397,6 +412,8 @@ function skyScene(rising: boolean): void {
 /* ---------- loop ---------- */
 let nextDemo = START + 4;
 let wasNight: boolean | null = null;
+/** The night's hours come with the settings: until then, the page can't tell night from day. */
+let nightKnown = demo;
 let quietUntil: number | null = null;
 /** Night falls or ends: the sunset or the sunrise, then the night's quiet. */
 function nightChange(night: boolean): void {
@@ -422,7 +439,7 @@ function update(dt: number): void {
   advance(dt);
   stepParticles(dt);
   stepShake(dt);
-  nightChange(isNight());
+  if (nightKnown) nightChange(isNight());
   if (quietUntil !== null && T > quietUntil) {
     quietUntil = null;
     setNight(true);

@@ -53,7 +53,7 @@ The server keeps one `LISTEN archive9`. A notification only names a table, so it
 - A new skill and the midday reflection fill the screen with their colour; the evening reflection plays as a film with its new mood.
 - Someone who joins the server gets a welcome on a red carpet.
 - The replies' spending over 24 h warns at 80 % and when it is spent (then no fallback glitch for it).
-- The night starts with a sunset and ends with a sunrise.
+- The night starts with a sunset and ends with a sunrise, only when the clock crosses the hour. A page that opens, or hours changed in Admin, switch quietly: the page waits for the site's hours before telling night from day.
 - The tidy and a real fallback keep their scenes; a new core version is [the update](#the-update), a new site version a strip. Replies, confirmed actions and notebook entries slide in as a strip.
 
 Two events at once: the rarest plays and the other becomes a strip; otherwise they wait in turn, the rarest first, three at most. Everything at night becomes a strip. Admin can turn off the image (a strip instead) or the sound of each one, and test each one on the screens.
@@ -74,7 +74,7 @@ A deployment plays in three acts, yellow and black, as it really happens:
 
 The steps come from `deploy_steps`, which the host's deploy script writes (`pulled`, `restarting`, `up` or `failed`, see [Updates](self-hosting.md#updates)); the new version from `releases`. A failed deployment ends the workshop with « Échec, je reste comme avant ». Without any step, only the wake-up plays, when the version arrives. Steps for the version already running (its containers swapped again) are left out, and a workshop with no new version 3 minutes after `up` closes quietly. While it waits for the version, « Il se réveille » has no OK yet and the bar keeps creeping from 80 % to 95 %.
 
-The new version reloads the page in the middle of it. The page keeps in `sessionStorage` that it was in an update and how far the workshop was, skips the intro and carries on where it was: the lines already written stay and the bar keeps its place. The snapshot, which holds the last 15 minutes' steps and version, brings what it missed. A reload for a new version never plays the intro. At night, or with its image off in Admin, the version is a strip.
+The new version reloads the page in the middle of it. The page keeps in `sessionStorage` that it was in an update and how far the workshop was, skips the intro and carries on where it was: the lines already written stay and the bar keeps its place. The snapshot, which holds the last 15 minutes' steps and version, brings what it missed. A reload for a new version never plays the intro. A page that opens with nothing kept (reloaded some other way, or its storage lost) still joins a deployment the snapshot shows going on: the intro stops and the workshop takes over, as long as no step failed and the containers came back less than 3 minutes ago. At night, or with its image off in Admin, the version is a strip.
 
 ## Arrivals and budget
 
