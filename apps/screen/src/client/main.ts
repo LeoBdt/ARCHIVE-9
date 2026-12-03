@@ -158,6 +158,13 @@ function toast(ev: ScreenEvent): void {
 }
 
 /** The update takes the screen, whatever played; what it reaches (the medal) plays after it. */
+function stopIntro(): void {
+  if (!intro) return;
+  intro = null;
+  setIntro(false);
+  state.screenT0 = T;
+}
+
 function takeOver(s: Scene, ev: ScreenEvent | null, rest: Planned[]): void {
   if (scene?.ev && scene.s !== s) toast(scene.ev);
   scene = { s, t0: T, key: "version", ev, rest };
@@ -260,7 +267,12 @@ async function loadSnapshot(): Promise<void> {
       applySnapshot(snap);
       knowCounts(snap.counts);
       const going = catchUp(snap.update);
-      if (going) takeOver(going, null, []);
+      if (going && (isNight() || !imageOn("version"))) stopUpdate();
+      else if (going) {
+        // An update going on outranks the intro: the screen is already on.
+        stopIntro();
+        takeOver(going, null, []);
+      }
     }
   } catch {
     // The stream says when the server is back.
