@@ -259,6 +259,7 @@ export async function reflect(ai: AiRuntime, input: ReflectionInput): Promise<Re
         providerOptions,
         maxRetries: 2,
         maxOutputTokens: 8_000,
+        temperature: 0.7,
       }),
     {
       estimatedTokens: Math.ceil((instructions.length + prompt.length) / 3) + 1_000,

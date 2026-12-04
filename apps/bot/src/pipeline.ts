@@ -626,16 +626,18 @@ export class Pipeline {
 
       // Safety net: when addressed, text written outside the tools is still what it meant to say.
       const strayText = outcome.result.text.trim();
-      if (run.addressed && strayText && send.sentMessageIds.length === 0 && !send.silenced) {
+      const straySent = run.addressed && strayText !== "" && send.sentMessageIds.length === 0 && !send.silenced;
+      if (straySent) {
         const tag = [outcome.isFallback && settings.value.showFallbackTag ? `\n-# noyau-${shortModelName(outcome.ref)}` : "", notice ? `\n${DM_NOTICE}` : ""].join("");
         const sent = await target.reply(`${cleanOutgoing(strayText).slice(0, 2000 - tag.length)}${tag}`);
         send.sentMessageIds.push(sent.id);
       }
 
       const toolsCalled = outcome.result.steps.flatMap((step) => step.toolCalls.map((call) => call.toolName));
+      // Every step must call a tool now: text sent outside them is a slip worth seeing in the journal.
       await this.saveUsage(run.runId, outcome.usage, {
         replyMessageIds: send.sentMessageIds,
-        detail: toolsCalled.length ? toolsCalled.join(", ") : "silence",
+        detail: [toolsCalled.length ? toolsCalled.join(", ") : "silence", straySent ? "texte hors outil" : ""].filter(Boolean).join(" · "),
       });
 
       if (send.sentMessageIds.length > 0 || send.reacted) {

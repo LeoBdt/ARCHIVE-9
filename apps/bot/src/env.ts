@@ -55,7 +55,9 @@ const schema = z.object({
 
   OPENROUTER_API_KEY: z.string().min(1),
   GROQ_API_KEY: z.string().min(1),
-  OPENROUTER_PROVIDER_ORDER: list.default(["baidu", "deepinfra", "alibaba"]),
+  OPENROUTER_PROVIDER_ORDER: list.default(["deepinfra", "inference-net", "coreweave"]),
+  /** Baidu serves DeepSeek but drops `tool_choice: required`, and costs twice as much. */
+  OPENROUTER_PROVIDER_IGNORE: list.default(["baidu"]),
   AI_ROUTE_TRIAGE: route(DEFAULT_ROUTES.triage),
   AI_ROUTE_REPLY: route(DEFAULT_ROUTES.reply),
   AI_ROUTE_ANALYSIS: route(DEFAULT_ROUTES.analysis),

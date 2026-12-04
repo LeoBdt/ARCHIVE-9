@@ -49,7 +49,8 @@ Optional variables that the compose file passes without a value are only sent to
 |---|---|---|---|
 | `OPENROUTER_API_KEY` | yes | | OpenRouter key |
 | `GROQ_API_KEY` | yes | | Groq key |
-| `OPENROUTER_PROVIDER_ORDER` | no | `baidu,deepinfra,alibaba` | upstream providers OpenRouter tries first |
+| `OPENROUTER_PROVIDER_ORDER` | no | `deepinfra,inference-net,coreweave` | upstream providers OpenRouter tries first |
+| `OPENROUTER_PROVIDER_IGNORE` | no | `baidu` | upstream providers OpenRouter never uses |
 | `AI_ROUTE_TRIAGE`, `AI_ROUTE_REPLY`, `AI_ROUTE_ANALYSIS`, `AI_ROUTE_REFLECTION`, `AI_ROUTE_VISION` | no | see [AI providers](bot.md#ai-providers) | fallback chains, `provider:model` separated by commas |
 | `EMBEDDING_MODEL` | no | `baai/bge-m3` | OpenRouter embeddings model for the search index (needs the pgvector image) |
 | `REPLY_DAILY_BUDGET_USD` | no | `1` | max spent on replies over 24 h, in USD; past it, only humans who address it get an answer, from free models. Also read by the site and le direct |
