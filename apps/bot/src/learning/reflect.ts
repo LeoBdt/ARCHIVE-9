@@ -1,9 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { checkSkill, INITIAL_SELF_STATE, reflect, type SelfSkill } from "@archive-9/ai";
+import { checkSkill, INITIAL_SELF_STATE, investigate, reflect, type SelfSkill } from "@archive-9/ai";
 import { applySelfStateChange, checkSkillDraft, groupConversations, SELF_STATE_LIMITS, SKILL_LIMITS } from "@archive-9/core";
 import {
   activeSkills,
   addNotes,
+  closedSkills,
+  describeIntrospection,
+  healthReport,
+  INTROSPECT_LIMITS,
   notebookForReflection,
   applyAnalysis,
   createSkill,
@@ -23,6 +27,7 @@ import {
   saveSelfState,
   type StoredMessage,
 } from "@archive-9/db";
+import { formatHealth } from "../self-health.ts";
 import { refreshSummaries, type LearningDeps } from "./analyse.ts";
 import { loadServerContext } from "./server.ts";
 
@@ -70,7 +75,7 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
     return false;
   }
 
-  const [server, state, learned, changes, feedback, difficulties, skills, notebook] = await Promise.all([
+  const [server, state, learned, changes, feedback, difficulties, skills, notebook, closed, health] = await Promise.all([
     loadServerContext(db, deps.server),
     currentSelfState(db, INITIAL_SELF_STATE),
     factsSince(db, since, config.facts),
@@ -79,7 +84,10 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
     mode === "evening" ? difficultiesSince(db, since) : Promise.resolve([]),
     mode === "evening" ? activeSkills(db) : Promise.resolve([]),
     mode === "evening" ? notebookForReflection(db) : Promise.resolve([]),
+    mode === "evening" ? closedSkills(db, since) : Promise.resolve([]),
+    mode === "evening" ? healthReport(db, since).then((r) => formatHealth(r, ai.cooling(), deps.timezone)) : Promise.resolve(null),
   ]);
+  const findings = health ? await lookInto(deps, health) : null;
   const picked = pickConversations(messages, config.maxMessages, mode);
   const people = new Set(picked.flat().flatMap((m) => [m.authorId, ...m.mentionedIds]));
   const outcome = await reflect(ai, {
@@ -99,6 +107,9 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
     difficulties,
     skills: skills.map((k) => ({ name: k.name, rule: k.rule })),
     notebook,
+    closedSkills: closed.map((k) => ({ name: k.name, rule: k.rule, by: k.deletedBy })),
+    health,
+    findings,
   });
   const runId = randomUUID();
   await recordAiUsage(db, outcome.usage.map((record) => ({ ...record, runId, detail: mode })));
@@ -163,6 +174,25 @@ async function giveItselfSkill(deps: LearningDeps, skill: SelfSkill): Promise<vo
 }
 
 /** The big evening reflection, over the last 24 hours. Returns false when nothing happened. */
+/** Before the evening reflection, it may look into its own database. Never blocks the reflection. */
+async function lookInto(deps: LearningDeps, health: string): Promise<string | null> {
+  const introspector = deps.introspector;
+  if (!introspector) return null;
+  try {
+    const outcome = await investigate(deps.ai, {
+      health,
+      schema: describeIntrospection(),
+      query: (sql) => introspector.run(sql, INTROSPECT_LIMITS.reflection),
+    });
+    await recordAiUsage(deps.db, outcome.usage.map((u) => ({ ...u, runId: randomUUID(), detail: `enquête : ${String(outcome.queries.length)} requête${outcome.queries.length > 1 ? "s" : ""}` })));
+    deps.log.info({ queries: outcome.queries.length }, "looked into its database");
+    return outcome.findings;
+  } catch (err) {
+    deps.log.warn({ err }, "investigation failed");
+    return null;
+  }
+}
+
 export async function runReflection(deps: LearningDeps): Promise<boolean> {
   return reflectOn(deps, "evening", new Date(Date.now() - DAY));
 }

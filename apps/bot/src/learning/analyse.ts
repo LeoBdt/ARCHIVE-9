@@ -15,6 +15,7 @@ import {
   recordAiUsage,
   saveSummary,
   type Database,
+  type Introspector,
   type StoredMessage,
 } from "@archive-9/db";
 import type { Logger } from "../logger.ts";
@@ -34,6 +35,8 @@ export interface LearningDeps {
   seeImages?: (messageIds: string[]) => Promise<void>;
   /** Shows the face of its new mood on Discord. */
   onFace?: (face: MoodIcon) => Promise<void>;
+  /** Read-only SQL on its own views, for the evening investigation. */
+  introspector?: Introspector | null;
 }
 
 export interface AnalysisOptions {

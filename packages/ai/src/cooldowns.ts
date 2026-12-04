@@ -69,6 +69,12 @@ export class CooldownTracker {
     return null;
   }
 
+  /** Models resting right now, and until when. */
+  cooling(): { id: string; reason: string; until: Date }[] {
+    const now = this.now();
+    return [...this.until.entries()].filter(([, c]) => c.at > now).map(([id, c]) => ({ id, reason: c.reason, until: new Date(c.at) }));
+  }
+
   coolDown(id: string, ms: number, reason: string): void {
     const at = this.now() + ms;
     const current = this.until.get(id);

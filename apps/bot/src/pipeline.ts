@@ -53,6 +53,7 @@ import {
   type BotSettings,
   type Database,
   type DirectoryMember,
+  type Introspector,
 } from "@archive-9/db";
 import type { Message, SendableChannels } from "discord.js";
 import { createSendTools, type SendState } from "./discord/send-tools.ts";
@@ -85,6 +86,10 @@ export interface PipelineDeps {
   startedAt: Date;
   /** The site's public address, given to the model so it links it in full. */
   siteUrl: string | null;
+  /** The site's owner, an admin of the site whatever the table says. */
+  siteOwnerId?: string | null;
+  /** Read-only SQL on its own views; null when they couldn't be set up. */
+  introspector?: Introspector | null;
   vision: VisionDeps;
   embedding?: EmbeddingConfig;
 }
@@ -606,6 +611,8 @@ export class Pipeline {
             agentsCategoryId: this.deps.agentsCategoryId,
             addressed: run.addressed,
             waiting,
+            siteOwnerId: this.deps.siteOwnerId ?? null,
+            introspector: this.deps.introspector ?? null,
             timezone: this.deps.timezone,
             names: directory.names,
             directory: directory.byId,

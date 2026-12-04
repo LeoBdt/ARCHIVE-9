@@ -70,6 +70,7 @@ services:
       SCREEN_DB_PASSWORD: ${SCREEN_DB_PASSWORD:-}
       MESSAGE_RETENTION_DAYS:
       SITE_URL: ${SITE_URL:-}
+      SITE_OWNER_ID: ${SITE_OWNER_ID:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     mem_limit: 384m
     networks: [db, egress]

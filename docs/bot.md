@@ -7,7 +7,7 @@
 1. Environment variables are read and validated with zod. The process exits if one is missing or invalid.
 2. Pending Drizzle migrations are applied.
 3. When Postgres has pgvector, the search index is set up (see [Search index](memory.md#search-index)).
-4. The site's and le direct's database users are created or updated, when `WEB_DB_PASSWORD` and `SCREEN_DB_PASSWORD` are set (see [Database users](data-and-privacy.md#database-users)).
+4. The site's and le direct's database users are created or updated, when `WEB_DB_PASSWORD` and `SCREEN_DB_PASSWORD` are set, and its own read-only introspection user and views are rebuilt (see [Database users](data-and-privacy.md#database-users)). If that fails, it starts anyway without `queryMyDatabase`.
 5. Settings are loaded. On first start, `LISTENED_CHANNEL_IDS` seeds the listened channels.
 6. A health server listens on `HEALTH_PORT` (3001): `GET /health` returns 200 when Discord is connected and the database responds, 503 otherwise. Docker uses it as the healthcheck.
 7. The bot logs in to Discord. Once connected, it starts the learning jobs and the site request worker, writes the changelog of a new version, updates its bio and avatar when they differ, registers the guild commands, publishes the channel list for the site and syncs who is on the server.
@@ -104,6 +104,8 @@ Every reply gets the same tool set, so the definitions stay identical and cachea
 | `readChannel` | free | last messages (up to 30) of a listened channel the requester can read; a private channel is only read back in DM |
 | `findMember` | free | ID, name and summary from the member directory |
 | `searchArchives`, `readFragment`, `readDossier`, `myStats`, `howIWork` | memory | read access to the whole memory: the search engine (words and meaning), one fragment with its versions and tidy history, a whole dossier by drawer, its real numbers (counts, database size, AI costs, version and changelog, settings), and the sections of these docs (copied into the image) |
+| `myHealth`, `whyDidI` | health | its own AI calls over 1 to 72 hours (by task: errors, fallbacks, cost, response time), its errors grouped, the models resting, its last analysis, reflection and tidy, the messages not yet analysed; and why it acted as it did on a message (triage, addressed or not, steps, models and their errors), the message replied to by default. Someone else's DM is refused; a private channel the requester didn't write in only gives the outcome |
+| `queryMyDatabase` | introspection | one read-only SQL query on its [introspection views](data-and-privacy.md#introspection), for site admins who asked it; without SQL it lists the views and their columns |
 | `noteForCreator` | notebook | writes in its notebook for the owner (what it lacks, what it would change in itself), 3 a day |
 | `myFacts`, `forgetMyFacts`, `correctMyFact`, `fileMyFact` | own profile | the requester's own facts only, named by identifier or rank; removal needs a reason; a correction supersedes the fact with the member's version (nature `fact`), and both go to `fact_corrections`; `fileMyFact` moves a fact to another drawer the member may use, or changes its nature (a new nature is a new version, kept in `fact_corrections`). The dossier is that of the target's author, or of a waiting message's author named by `messageId`, which is required while other people wait. A refusal says why: not addressed, or written by a bot |
 | `noteFeedback` | feedback | about ARCHIVE-9's own behaviour, 5 a day per member; see [below](#feedback-skills-and-preferences) |
@@ -144,6 +146,7 @@ Members teach ARCHIVE-9 skills by asking it in conversation or on the site; the 
 - 10 active skills per member, 200 in total, names unique. Edited by its author or an admin from the site; every edit goes through the same checks and the old version is kept in `skill_revisions`.
 - Checked first by the code (length, triggers, no `@everyone`, no rule changes, no global silence, no identity change, no spam), then by the triage model. When no model can check it, the skill is refused.
 - A skill is counted as used each time it was given to a reply that spoke. Deleted by its author or an admin, and when its author opts out.
+- `listSkills` also gives the closed skills (deleted or expired) with who closed them, so it can say what happened to one.
 
 ## AI providers
 

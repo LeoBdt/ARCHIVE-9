@@ -1,5 +1,5 @@
 import type { AiRuntime, EmbeddingConfig, UsageRecord } from "@archive-9/ai";
-import type { Database, DirectoryMember } from "@archive-9/db";
+import type { Database, DirectoryMember, Introspector } from "@archive-9/db";
 import { PermissionFlagsBits, type Guild, type GuildMember, type Message, type SendableChannels } from "discord.js";
 import type { SendState } from "../discord/send-tools.ts";
 import type { Logger } from "../logger.ts";
@@ -23,6 +23,9 @@ export interface ToolContext {
   addressed: boolean;
   /** Other messages addressed to it while it was busy, answered in the same reply. */
   waiting?: Message[];
+  /** The site's owner, always one of its admins. */
+  siteOwnerId?: string | null;
+  introspector?: Introspector | null;
   timezone: string;
   names: ReadonlyMap<string, string>;
   directory: ReadonlyMap<string, DirectoryMember>;

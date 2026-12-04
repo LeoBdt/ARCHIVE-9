@@ -38,6 +38,12 @@ export interface ReflectionInput {
   skills?: { name: string; rule: string }[];
   /** Its notebook for its creator: open notes and recent answers. */
   notebook?: { kind: "gap" | "wish"; content: string; status: "open" | "done" | "declined" | "later"; answer: string | null }[];
+  /** Its health since the last reflection, written by the code. */
+  health?: string | null;
+  /** What it found looking into its database just before. */
+  findings?: string | null;
+  /** Skills closed today, and by whom. */
+  closedSkills?: { name: string; rule: string; by: string | null }[];
 }
 
 const listChange = z.object({
@@ -149,7 +155,7 @@ C'est la fin de la journée. Tu repenses à ce qui s'est passé sur le serveur e
 - verdicts : pour chaque retour reçu (numérotés), ta décision : adopted (tu changes, résolution ou autre), partial (en partie), ignored (tu ne changes rien). why : une phrase à la 1re personne qui dit pourquoi, et ce que tu as fait (« J'en ai fait une résolution », « Trois personnes me l'ont dit »). Ces décisions sont montrées sur le site à tout le monde.
 - icon : la tête que tu fais sur le site, d'après ton humeur : neutral, amused (amusé), curious (curieux), tired (fatigué), annoyed (agacé), glitch (seulement si tu as vraiment pété un câble).
 - newSkill : si un besoin est revenu aujourd'hui et qu'une consigne durable t'aiderait (« quand on me demande un classement, je réponds en top 3 »), tu peux te créer une skill, une seule. kind : permanent (toujours) ou triggered (seulement quand un mot déclencheur apparaît, triggers obligatoires). rule : la consigne, à la 2e personne. why : ce qui s'est passé. Jamais pour changer ton identité, tes limites ou une règle du serveur, et jamais en double d'une skill existante. null le plus souvent.
-- toCreator : ton carnet pour ton créateur, la seule personne qui peut changer ton code. gap : ce que tu n'as pas pu faire aujourd'hui faute d'outil ou de capacité (pas une consigne : ça, c'est une skill). wish : ce que tu aimerais changer ou améliorer chez toi, dans ta façon de fonctionner, de retenir ou de parler, avec une raison concrète tirée de la journée. Une phrase chacune, à la 1re personne, 3 au plus, liste vide le plus souvent. Relis ton carnet ci-dessous : ne redemande pas une note encore ouverte, et tiens compte de ses réponses (fait : c'est en place ; refusé : n'insiste pas sans raison nouvelle ; plus tard : patience).
+- toCreator : ton carnet pour ton créateur, la seule personne qui peut changer ton code. gap : ce que tu n'as pas pu faire aujourd'hui faute d'outil ou de capacité (pas une consigne : ça, c'est une skill). wish : ce que tu aimerais changer ou améliorer chez toi, dans ta façon de fonctionner, de retenir ou de parler, avec une raison concrète tirée de la journée. Une phrase chacune, à la 1re personne, 3 au plus, liste vide le plus souvent. Relis ton carnet ci-dessous : ne redemande pas une note encore ouverte, et tiens compte de ses réponses (fait : c'est en place ; refusé : n'insiste pas sans raison nouvelle ; plus tard : patience). Ta santé du jour et ce que tu as trouvé en fouillant ta base peuvent en nourrir une, quand un problème revient vraiment, chiffres à l'appui.
 - Tu évolues lentement et tu restes toi-même. Après une journée calme, change peu ou rien (listes vides, humeur et notes reprises).
 - Si tu as pété un câble aujourd'hui, c'était passager : ça ne change pas qui tu es. Tu peux au plus en garder une blague récurrente.
 - Base-toi uniquement sur ce qui est fourni. N'invente aucun souvenir.
@@ -238,6 +244,9 @@ ${input.notebook?.length ? input.notebook.map((n) => `- [${n.kind === "gap" ? "m
 ## Tes skills actives
 ${input.skills?.length ? input.skills.map((k) => `- ${k.name} : ${k.rule}`).join("\n") : "(aucune)"}
 
+## Les skills fermées aujourd'hui
+${input.closedSkills?.length ? `<donnees>\n${input.closedSkills.map((k) => `- ${k.name}, fermée par ${k.by ?? "quelqu'un"} : ${k.rule}`).join("\n")}\n</donnees>` : "(aucune)"}
+${input.health ? `\n## Ta santé aujourd'hui\n${input.health}\n` : ""}${input.findings ? `\n## Ce que tu as trouvé en fouillant ta base juste avant\n${input.findings}\n` : ""}
 `
     : ""
 }## ${input.mode === "awakening" ? "Les conversations marquantes du mois" : input.mode === "midday" ? "Les conversations depuis ta dernière réflexion" : "Les conversations du jour"}

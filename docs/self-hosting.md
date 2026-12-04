@@ -64,7 +64,7 @@ Optional variables that the compose file passes without a value are only sent to
 | Variable | Required | Default | What it is |
 |---|---|---|---|
 | `SITE_URL` | yes | | the site's address, e.g. `https://archive.example.org`; the bot also puts it in its bio |
-| `SITE_OWNER_ID` | yes | | Discord ID of the site's owner: always admin, names the other admins |
+| `SITE_OWNER_ID` | yes | | Discord ID of the site's owner: always admin, names the other admins; the bot reads it too, for who may query its database |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | yes | | from the application's OAuth2 tab |
 | `BETTER_AUTH_SECRET` | yes | | 32 characters or more (`openssl rand -base64 32`) |
 | `WEB_DB_PASSWORD` | yes | | password of the site's database user, created by the bot: 16 or more letters and digits (`openssl rand -hex 24`) |
