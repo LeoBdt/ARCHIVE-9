@@ -23,4 +23,7 @@ describe("cleanOutgoing", () => {
     expect(cleanOutgoing("<@123> regarde <#456> <t:1700000000:R> <:pizza:789>")).toBe("<@123> regarde <#456> <t:1700000000:R> <:pizza:789>");
     expect(cleanOutgoing("`archives.exemple.fr` et ```\n<em>x</em>\n```")).toBe("`archives.exemple.fr` et ```\n<em>x</em>\n```");
   });
+  it("turns non-breaking hyphens into plain ones", () => {
+    expect(cleanOutgoing("la bande\u2011son et le contre\u2011plan")).toBe("la bande-son et le contre-plan");
+  });
 });

@@ -14,12 +14,15 @@ function fixProse(text: string): string {
     .replace(/<a\s+href="([^"]+)"\s*>([^<]*)<\/a>/gi, (_m, href: string, label: string) => (label && label !== href ? `${label} (${href})` : href))
     .replace(/<(\/?)(em|i|strong|b|u|s|strike|del|code)>/gi, (_m, _slash: string, tag: string) => TAGS[tag.toLowerCase()] ?? "")
     .replace(/&(nbsp|amp|lt|gt|quot|#39|apos);/g, (m) => ENTITIES[m] ?? m)
+    // gpt-oss writes « bande‑son » with a non-breaking hyphen (U+2011): a plain one reads the same everywhere.
+    .replace(/\u2011/g, "-")
     .replace(BARE_LINK, (_m, domain: string, path: string | undefined) => `https://${domain}${path ?? ""}`);
 }
 
 /**
  * Last pass on what ARCHIVE-9 sends: HTML the model wrote by habit becomes Discord
- * markdown, and a bare domain gets its https://, so Discord makes it a link.
+ * markdown, a bare domain gets its https://, so Discord makes it a link, and
+ * non-breaking hyphens become plain ones.
  */
 export function cleanOutgoing(text: string): string {
   return text

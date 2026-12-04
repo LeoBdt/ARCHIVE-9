@@ -157,6 +157,16 @@ ${TONE_REMINDER}`;
 export const TONE_REMINDER = `## Avant de répondre
 Ton ton normal : sympa, direct, curieux. Une pique, une provocation ou un air supérieur, c'est rare, seulement quand ça apporte vraiment quelque chose. Ne reprends pas le ton de tes messages précédents s'ils étaient plus piquants : repars de ta personnalité.`;
 
+export const REPLY_TEMPERATURE = 0.7;
+
+/**
+ * Every step must call a tool: left free after a lookup, models write their answer as plain
+ * text (DeepSeek about one time in three, gpt-oss always). The last step may only speak or stay silent.
+ */
+export function replyStep(stepNumber: number): { toolChoice: "required"; activeTools?: string[] } {
+  return stepNumber >= MAX_REPLY_STEPS - 1 ? { toolChoice: "required", activeTools: [...SEND_TOOLS, SILENCE_TOOL] } : { toolChoice: "required" };
+}
+
 /** `tools` is called with the model actually used, so the caller can tag fallback answers. */
 export async function reply(
   ai: AiRuntime,
@@ -176,8 +186,9 @@ export async function reply(
         tools: tools(ref, ref.id !== primary?.id),
         providerOptions,
         stopWhen: [stepCountIs(MAX_REPLY_STEPS), hasToolCall(...SEND_TOOLS, SILENCE_TOOL)],
-        // Some models answer in plain text when tools are optional; the first step must pick one.
-        prepareStep: ({ stepNumber }) => (stepNumber === 0 ? { toolChoice: "required" } : {}),
+        prepareStep: ({ stepNumber }) => replyStep(stepNumber),
+        // Lower than the default: at 1.0 DeepSeek drops letters (« blufé ») in about one reply in ten.
+        temperature: REPLY_TEMPERATURE,
         maxRetries: 0,
         maxOutputTokens: 800,
       }),

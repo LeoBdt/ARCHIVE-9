@@ -6,8 +6,10 @@ import type { ModelRef } from "./routes.ts";
 export interface ProviderConfig {
   openrouterApiKey: string;
   groqApiKey: string;
-  /** Upstream providers tried first behind OpenRouter, e.g. `["baidu", "deepinfra"]`. */
+  /** Upstream providers tried first behind OpenRouter, e.g. `["deepinfra", "coreweave"]`. */
   openrouterProviderOrder: string[];
+  /** Upstream providers OpenRouter never uses. */
+  openrouterProviderIgnore?: string[];
 }
 
 export interface ResolvedModel {
@@ -31,7 +33,11 @@ export function createModelResolver(config: ProviderConfig): ModelResolver {
         reasoning: { effort: "low" },
         provider: {
           order: config.openrouterProviderOrder,
+          ...(config.openrouterProviderIgnore?.length ? { ignore: config.openrouterProviderIgnore } : {}),
           allow_fallbacks: true,
+          // Hosts that would drop a parameter are skipped: some answer in plain text when a tool call is required.
+          // The free router picks its own model, so it can't promise anything.
+          require_parameters: ref.model !== "openrouter/free",
           data_collection: "deny",
           // gpt-oss ships in 4-bit: for it, fp4 is the real model, not a degraded copy.
           quantizations: ref.model.startsWith("openai/gpt-oss") ? ["fp4", "fp8", "fp16", "bf16"] : ["fp8", "fp16", "bf16"],

@@ -105,6 +105,17 @@ describe("CooldownTracker", () => {
     expect(tracker.blockedReason("m")).toBeNull();
   });
 
+  it("rests a model only briefly after a 5xx, even worded « unavailable »", () => {
+    const { tracker, advance } = setup();
+    const outage = new APICallError({ message: "Service Unavailable", url: "https://example.test", requestBodyValues: {}, statusCode: 503 });
+    const upstream = new APICallError({ message: "Provider returned error", url: "https://example.test", requestBodyValues: {}, statusCode: 502, responseBody: '{"error":{"message":"Upstream temporarily unavailable"}}' });
+    expect(tracker.recordError("a", outage)).toBe("server_error");
+    expect(tracker.recordError("b", upstream)).toBe("server_error");
+    advance(DEFAULT_COOLDOWNS.serverErrorMs);
+    expect(tracker.blockedReason("a")).toBeNull();
+    expect(tracker.blockedReason("b")).toBeNull();
+  });
+
   it("reads a model's minute ceiling from its headers", () => {
     const { tracker } = setup();
     tracker.recordHeaders("m", { "x-ratelimit-limit-tokens": "8000" });

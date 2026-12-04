@@ -117,6 +117,11 @@ export class CooldownTracker {
         this.coolDown(id, ms, "rate_limited");
         return "rate_limited";
       }
+      // A passing outage, even worded « Service Unavailable »: checked before the 1 h case below.
+      if (status !== undefined && status >= 500) {
+        this.coolDown(id, DEFAULT_COOLDOWNS.serverErrorMs, "server_error");
+        return "server_error";
+      }
       // A model the provider no longer serves (a `:free` variant withdrawn…): no use asking again soon.
       if (status === 404 || /unavailable|no endpoints/i.test(`${error.message} ${error.responseBody ?? ""}`)) {
         this.coolDown(id, DEFAULT_COOLDOWNS.unavailableMs, "unavailable");
@@ -125,10 +130,6 @@ export class CooldownTracker {
       if (status === 402) {
         this.coolDown(id, DEFAULT_COOLDOWNS.paymentRequiredMs, "no_credits");
         return "no_credits";
-      }
-      if (status !== undefined && status >= 500) {
-        this.coolDown(id, DEFAULT_COOLDOWNS.serverErrorMs, "server_error");
-        return "server_error";
       }
       return `http_${String(status ?? "unknown")}`;
     }

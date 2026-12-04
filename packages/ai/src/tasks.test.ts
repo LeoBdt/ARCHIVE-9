@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { buildBio, INITIAL_SELF_STATE, OFFLINE_LINES, pickOfflineLine } from "./canned.ts";
 import { SERVER_DESCRIPTION } from "./prompts/server.ts";
-import { buildReplyPrompt, REPLY_SYSTEM, reply, TONE_REMINDER, type ReplyInput } from "./reply.ts";
+import { buildReplyPrompt, MAX_REPLY_STEPS, REPLY_SYSTEM, REPLY_TEMPERATURE, reply, TONE_REMINDER, type ReplyInput } from "./reply.ts";
 import { parseRoute } from "./routes.ts";
 import { AiRuntime, type Routes } from "./runtime.ts";
 import { mockModel, mockResolver, mockResult, text, toolCall } from "./test-utils.ts";
@@ -217,6 +217,27 @@ describe("reply", () => {
     expect(factory).toHaveBeenCalledWith(expect.objectContaining({ id: "groq:main" }), false);
     expect(send).toHaveBeenCalledOnce();
     expect(model.doGenerateCalls).toHaveLength(1);
+  });
+
+  it("requires a tool at every step and leaves only speaking or silence at the last", async () => {
+    const lookup = vi.fn(() => Promise.resolve({ ok: true }));
+    const tools = {
+      searchArchives: tool({ description: "search", inputSchema: z.object({ q: z.string() }), execute: lookup }),
+      sendReply: tool({ description: "send", inputSchema: z.object({ content: z.string() }), execute: () => Promise.resolve({ sent: true }) }),
+      staySilent: tool({ description: "silence", inputSchema: z.object({ reason: z.string() }), execute: () => ({ silent: true }) }),
+    };
+    // A model that keeps looking things up whenever it may.
+    const model = mockModel(() => mockResult(toolCall("searchArchives", { q: "x" })));
+    const ai = new AiRuntime(routes, mockResolver({ "groq:main": model }));
+    await reply(ai, baseInput, () => tools);
+    const calls = model.doGenerateCalls;
+    expect(calls).toHaveLength(MAX_REPLY_STEPS);
+    for (const call of calls) {
+      expect(call.toolChoice).toEqual({ type: "required" });
+      expect(call.temperature).toBe(REPLY_TEMPERATURE);
+    }
+    expect(calls[0]?.tools?.map((t) => t.name)).toContain("searchArchives");
+    expect(calls.at(-1)?.tools?.map((t) => t.name).sort()).toEqual(["sendReply", "staySilent"]);
   });
 });
 

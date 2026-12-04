@@ -4,7 +4,7 @@ import { z } from "zod";
 import { SERVER_SUMMARY_SYSTEM, SUMMARY_SYSTEM } from "./prompts/analysis.ts";
 import type { ModelRef } from "./routes.ts";
 import type { AiRuntime } from "./runtime.ts";
-import { readStructured } from "./structured.ts";
+import { readStructured, structuredProblem } from "./structured.ts";
 import type { UsageRecord } from "./usage.ts";
 
 export interface SummaryFact {
@@ -82,6 +82,7 @@ export async function summarise(ai: AiRuntime, input: SummaryInput): Promise<Sum
     {
       estimatedTokens: Math.ceil((instructions.length + prompt.length) / 3) + 600,
       accept: (result) => readStructured(result, summarySchema) !== null,
+      explain: (result) => structuredProblem(result, summarySchema),
     },
   );
   if (!outcome.ok) return { summary: null, ref: null, usage: outcome.usage };
