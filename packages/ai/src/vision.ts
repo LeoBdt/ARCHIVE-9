@@ -43,7 +43,8 @@ export async function seeImage(ai: AiRuntime, input: SeeInput): Promise<SeeOutco
         messages: [{ role: "user", content: [{ type: "text", text: intro }, ...input.frames.map((f) => ({ type: "file" as const, data: f.data, mediaType: f.mediaType }))] }],
         providerOptions,
         maxRetries: 1,
-        maxOutputTokens: 1_500,
+        // At 1,500 the longest descriptions were cut.
+        maxOutputTokens: 3_000,
       }),
     { estimatedTokens: 1_500 * input.frames.length + 400, accept: (result) => Boolean((result as { text?: string }).text?.trim()) },
   );
