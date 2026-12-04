@@ -543,6 +543,7 @@ export function createApp(deps: AppDeps) {
       paused: s.paused,
       spontaneity: s.spontaneity,
       showFallbackTag: s.showFallbackTag,
+      showModelAlways: s.showModelAlways,
       listenedChannelIds: s.listenedChannelIds,
       reflectionHours: s.reflectionHours,
       tidyDryRun: s.tidyDryRun,
@@ -553,6 +554,7 @@ export function createApp(deps: AppDeps) {
     paused: z.boolean().optional(),
     spontaneity: z.number().int().min(0).max(3).optional(),
     showFallbackTag: z.boolean().optional(),
+    showModelAlways: z.boolean().optional(),
     tidyDryRun: z.boolean().optional(),
     listenedChannelIds: z.array(z.string().regex(/^\d{17,20}$/)).max(300).optional(),
     reflectionHours: z

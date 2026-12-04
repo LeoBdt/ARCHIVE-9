@@ -39,6 +39,8 @@ export interface BotSettings {
   /** 0 observer, 1 discreet, 2 normal, 3 chatty. */
   spontaneity: number;
   showFallbackTag: boolean;
+  /** `-# noyau-<model>` under every reply, not only fallback ones. */
+  showModelAlways: boolean;
   listenedChannelIds: string[];
   debounceMs: number;
   /** Profile status lines, newest first: the current one, then a few to avoid repeats. */
@@ -62,6 +64,7 @@ const KEYS = {
   paused: "paused",
   spontaneity: "spontaneity",
   showFallbackTag: "show_fallback_tag",
+  showModelAlways: "show_model_always",
   listenedChannelIds: "listened_channel_ids",
   debounceMs: "debounce_ms",
   statusLines: "status_lines",
@@ -78,6 +81,7 @@ export const DEFAULT_SETTINGS: BotSettings = {
   paused: false,
   spontaneity: 1,
   showFallbackTag: true,
+  showModelAlways: false,
   listenedChannelIds: [],
   debounceMs: 8_000,
   statusLines: [],

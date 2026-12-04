@@ -140,6 +140,7 @@ describe("server profile", () => {
     const sent = JSON.stringify(model.doGenerateCalls[0]?.prompt);
     expect(sent).toContain("garde sur le serveur Discord");
     expect(sent).toContain("Le Royaume est le nom de ce serveur");
+    expect(model.doGenerateCalls[0]?.providerOptions).toMatchObject({ openrouter: { reasoning: { enabled: false } } });
   });
 });
 

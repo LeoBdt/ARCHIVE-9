@@ -18,6 +18,8 @@ const db = vi.hoisted(() => ({
   ),
   forgetOwnFacts: vi.fn(() => Promise.resolve(["A inventé un faux opt-out."])),
   correctOwnFact: vi.fn(() => Promise.resolve({ before: "Joue à CS2.", after: "Joue à CS2 et Valorant." })),
+  editOwnFact: vi.fn(() => Promise.resolve({ content: "Joue à CS2.", drawer: "games", nature: "probable_joke" })),
+  listCategories: vi.fn(() => Promise.resolve([{ key: "games", label: "Jeux" }, { key: "other", label: "Divers" }])),
   addFeedback: vi.fn(() => Promise.resolve(true)),
   addPreference: vi.fn(() => Promise.resolve(true)),
   listPreferences: vi.fn(() => Promise.resolve([{ id: "p1", content: "Vouvoie-moi." }])),
@@ -92,6 +94,7 @@ function setup(o: { addressed?: boolean; authorBot?: boolean; requester?: Return
     guildId: "g",
     agentsCategoryId: AGENTS,
     addressed: o.addressed ?? true,
+    names: new Map([["req", "Req"], ["tom", "Tom"]]),
     send: { sentMessageIds: [] as string[] },
     target: {
       id: "m1",
@@ -235,12 +238,37 @@ describe("own profile tools", () => {
     expect(await tools.correctMyFact.execute({ ref: "F1", content: "Appelez-moi au 06 12 34 56 78", reason: "" }, opts)).toMatchObject({ ok: false });
   });
 
-  it("only works when the person asked, never for a bot", async () => {
+  it("only works when the person asked, never for a bot, and says why", async () => {
+    const reasons = [];
     for (const options of [{ addressed: false }, { authorBot: true }]) {
       const tools = createProfileTools(setup(options).ctx);
-      expect(await tools.forgetMyFacts.execute({ refs: ["F1"], reason: "parce que" }, opts)).toMatchObject({ ok: false });
+      reasons.push(JSON.stringify(await tools.forgetMyFacts.execute({ refs: ["F1"], reason: "parce que" }, opts)));
     }
+    expect(reasons[0]).toContain("intervenu de toi-même");
+    expect(reasons[1]).toContain("vient d'un bot");
     expect(db.forgetOwnFacts).not.toHaveBeenCalled();
+  });
+
+  it("touches the dossier of the person whose message is named, never the target's by mistake", async () => {
+    const { ctx } = setup();
+    const tom = { id: "m2", author: { id: "tom", bot: false, username: "tom" } };
+    const tools = createProfileTools({ ...ctx, waiting: [tom] } as unknown as ToolContext);
+    // Someone else is waiting: the model has to say whose dossier it means.
+    expect(JSON.stringify(await tools.correctMyFact.execute({ ref: "F1", content: "Joue à Valorant.", reason: "" }, opts))).toContain("messageId");
+    expect(db.correctOwnFact).not.toHaveBeenCalled();
+    expect(await tools.correctMyFact.execute({ ref: "F1", content: "Joue à Valorant.", reason: "", messageId: "#m2" }, opts)).toMatchObject({ ok: true, whose: "Tom" });
+    expect(db.correctOwnFact).toHaveBeenCalledWith(expect.anything(), "tom", "f1", "Joue à Valorant.", "", "discord");
+    expect(await tools.myFacts.execute({ messageId: "m9" }, opts)).toMatchObject({ ok: false });
+  });
+
+  it("files a fact in another drawer or as a joke, at the owner's request", async () => {
+    const tools = createProfileTools(setup().ctx);
+    expect(await tools.fileMyFact.execute({ ref: "F1", nature: "probable_joke" }, opts)).toMatchObject({ ok: true, whose: "Req" });
+    expect(db.editOwnFact).toHaveBeenCalledWith(expect.anything(), "req", "f1", { category: undefined, nature: "probable_joke" });
+    expect(await tools.fileMyFact.execute({ ref: "F1", drawer: "secret" }, opts)).toMatchObject({ ok: false, drawers: [{ key: "games" }, { key: "other" }] });
+    expect(await tools.fileMyFact.execute({ ref: "F1", nature: "reported" }, opts)).toMatchObject({ ok: false });
+    expect(await tools.fileMyFact.execute({ ref: "F1" }, opts)).toMatchObject({ ok: false });
+    expect(db.editOwnFact).toHaveBeenCalledTimes(1);
   });
 });
 

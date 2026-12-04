@@ -172,7 +172,7 @@ export async function reply(
   ai: AiRuntime,
   input: ReplyInput,
   tools: (ref: ModelRef, isFallback: boolean) => ToolSet,
-  options: { freeOnly?: boolean } = {},
+  options: { freeOnly?: boolean; spoke?: () => boolean } = {},
 ) {
   const prompt = buildReplyPrompt(input);
   const primary = ai.primary("reply");
@@ -198,6 +198,7 @@ export async function reply(
       freeOnly: options.freeOnly,
       // DeepSeek sometimes writes plain text despite the required tool; a second try nearly always works.
       retrySame: (error) => ToolChoiceViolationError.isInstance(error),
+      stopAfterFailure: options.spoke,
     },
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isTrivialContent, neutraliseForgedPrefixes, truncate } from "./content.ts";
+import { hasCjk, isTrivialContent, neutraliseForgedPrefixes, truncate } from "./content.ts";
 
 describe("isTrivialContent", () => {
   it.each(["", "   ", "😂", "😂 🔥👍🏽", "<:pepe:123456>", "<a:dance:42> 🎉"])("treats %j as trivial", (value) => {
@@ -30,5 +30,14 @@ describe("truncate", () => {
   it("keeps short text and cuts long text", () => {
     expect(truncate("abc", 5)).toBe("abc");
     expect(truncate("abcdef", 4)).toBe("abc…");
+  });
+});
+
+describe("hasCjk", () => {
+  it("spots Chinese, Japanese and Korean, not accents or emoji", () => {
+    expect(hasCjk("Aime le 火锅 épicé")).toBe(true);
+    expect(hasCjk("ラーメン")).toBe(true);
+    expect(hasCjk("안녕")).toBe(true);
+    expect(hasCjk("Œuvre déjà vue, ça « passe » 🎮")).toBe(false);
   });
 });

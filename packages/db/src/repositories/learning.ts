@@ -338,6 +338,31 @@ export async function correctOwnFact(db: Database, memberId: string, factId: str
   });
 }
 
+const NATURE_WORDS: Record<FactNature, string> = { fact: "fait", reported: "rapporté", probable_joke: "blague probable", inference: "déduction" };
+
+/**
+ * Files one of a member's own facts elsewhere or changes its nature, at their request. A new
+ * nature makes a new version, kept as a correction so the analysis doesn't learn it back.
+ */
+export async function editOwnFact(db: Database, memberId: string, factId: string, change: { category?: string; nature?: FactNature }, source: "discord" | "site" = "discord") {
+  return db.transaction(async (tx) => {
+    const [old] = await tx
+      .select()
+      .from(profileFacts)
+      .where(and(eq(profileFacts.id, factId), eq(profileFacts.memberId, memberId), isCurrent));
+    if (!old) return null;
+    const category = change.category ?? old.category;
+    const nature = change.nature ?? old.nature;
+    if (nature !== old.nature) {
+      if (!(await supersedeFact(tx, old.id, { nature, category }))) return null;
+      await tx.insert(factCorrections).values({ memberId, factId: old.id, content: old.content, newContent: old.content, reason: `rangé en ${NATURE_WORDS[nature]}`, source });
+    } else if (category !== old.category) {
+      await tx.update(profileFacts).set({ category, updatedAt: sql`now()` }).where(eq(profileFacts.id, old.id));
+    }
+    return { content: old.content, drawer: category, nature };
+  });
+}
+
 /** Last corrections of each member, for the analysis not to learn them again. */
 export async function recentCorrections(db: Database, memberIds: string[], perMember = 10): Promise<Map<string, Correction[]>> {
   const result = new Map<string, Correction[]>();

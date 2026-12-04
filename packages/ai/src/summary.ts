@@ -1,4 +1,4 @@
-import { truncate, type FactCategory, type FactNature } from "@archive-9/core";
+import { hasCjk, truncate, type FactCategory, type FactNature } from "@archive-9/core";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { SERVER_SUMMARY_SYSTEM, SUMMARY_SYSTEM } from "./prompts/analysis.ts";
@@ -74,16 +74,21 @@ export async function summarise(ai: AiRuntime, input: SummaryInput): Promise<Sum
         instructions,
         prompt,
         output: Output.object({ schema: summarySchema }),
-        providerOptions,
+        // No reasoning: on real dossiers DeepSeek thought 3,000 to 8,000 tokens and sometimes never wrote the JSON.
+        // Without it the summary is as good, in 2 s instead of 20.
+        providerOptions: { ...providerOptions, openrouter: { reasoning: { enabled: false } } },
         maxRetries: 2,
-        // Reasoning counts in the output: at 4,000 it sometimes ate it all and left no JSON.
-        maxOutputTokens: 8_000,
-        temperature: 0.4,
+        maxOutputTokens: 2_000,
+        temperature: 0.7,
       }),
     {
       estimatedTokens: Math.ceil((instructions.length + prompt.length) / 3) + 600,
-      accept: (result) => readStructured(result, summarySchema) !== null,
-      explain: (result) => structuredProblem(result, summarySchema),
+      // A summary that slipped into Chinese is tried again, unless the facts hold some.
+      accept: (result) => {
+        const raw = readStructured(result, summarySchema);
+        return raw !== null && (!hasCjk(raw.summary + raw.tagline) || hasCjk(prompt));
+      },
+      explain: (result) => (readStructured(result, summarySchema) ? "écrit en partie en chinois" : structuredProblem(result, summarySchema)),
     },
   );
   if (!outcome.ok) return { summary: null, ref: null, usage: outcome.usage };

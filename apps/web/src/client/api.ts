@@ -386,6 +386,7 @@ export interface SettingsView {
   paused: boolean;
   spontaneity: number;
   showFallbackTag: boolean;
+  showModelAlways: boolean;
   listenedChannelIds: string[];
   reflectionHours: { midday: number; evening: number };
   tidyDryRun: boolean;

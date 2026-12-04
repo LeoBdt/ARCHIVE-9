@@ -73,9 +73,15 @@ export const COMMANDS = [
     )
     .addSubcommand((s) =>
       s
-        .setName("mention-secours")
-        .setDescription("Afficher le modèle utilisé quand il répond en mode secours")
-        .addBooleanOption((o) => o.setName("actif").setDescription("activer").setRequired(true)),
+        .setName("noyau")
+        .setDescription("Afficher le modèle qui a écrit ses réponses")
+        .addStringOption((o) =>
+          o
+            .setName("affichage")
+            .setDescription("quand l'afficher")
+            .setRequired(true)
+            .addChoices({ name: "jamais", value: "never" }, { name: "en secours seulement", value: "fallback" }, { name: "toujours", value: "always" }),
+        ),
     ),
   new SlashCommandBuilder()
     .setName("skills")
@@ -97,10 +103,6 @@ export interface CommandDeps {
   agentsCategoryId: string | null;
   version: string;
   presence: { show: () => void };
-}
-
-function onOff(value: boolean): string {
-  return value ? "activé" : "désactivé";
 }
 
 async function myProfile(i: ChatInputCommandInteraction, deps: CommandDeps) {
@@ -252,10 +254,11 @@ async function config(i: ChatInputCommandInteraction, deps: CommandDeps) {
     await i.reply({ content: `Spontanéité : ${String(level.level)} · ${level.name}.${cap}`, flags: ephemeral });
     return;
   }
-  if (sub === "mention-secours") {
-    const value = i.options.getBoolean("actif", true);
-    await settings.set("showFallbackTag", value, i.user.id);
-    await i.reply({ content: `Mention du modèle de secours : ${onOff(value)}.`, flags: ephemeral });
+  if (sub === "noyau") {
+    const value = i.options.getString("affichage", true);
+    await settings.set("showFallbackTag", value !== "never", i.user.id);
+    await settings.set("showModelAlways", value === "always", i.user.id);
+    await i.reply({ content: `Noyau affiché : ${modelTagLabel(settings.value)}.`, flags: ephemeral });
     return;
   }
   const s = settings.value;
@@ -264,7 +267,7 @@ async function config(i: ChatInputCommandInteraction, deps: CommandDeps) {
       `Version : ${deps.version}`,
       `Pause : ${s.paused ? "oui" : "non"}`,
       `Spontanéité : ${String(s.spontaneity)} · ${spontaneity(s.spontaneity).name}`,
-      `Mention de secours : ${onOff(s.showFallbackTag)}`,
+      `Noyau affiché : ${modelTagLabel(s)}`,
       `Salons écoutés : ${s.listenedChannelIds.map((id) => `<#${id}>`).join(", ") || "aucun"}`,
       `Statut : ${s.statusLines[0] ?? "aucun pour l'instant"}`,
     ].join("\n"),
@@ -507,4 +510,8 @@ export async function handleInteraction(interaction: Interaction, deps: CommandD
       await interaction.reply({ content: "Erreur interne. Mes circuits ont toussé.", flags: ephemeral }).catch(() => undefined);
     }
   }
+}
+
+function modelTagLabel(s: { showFallbackTag: boolean; showModelAlways: boolean }): string {
+  return s.showModelAlways ? "toujours" : s.showFallbackTag ? "en secours seulement" : "jamais";
 }

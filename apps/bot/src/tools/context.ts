@@ -21,6 +21,8 @@ export interface ToolContext {
   agentsCategoryId: string | null;
   /** Someone spoke to ARCHIVE-9 (mention, name, reply, DM). */
   addressed: boolean;
+  /** Other messages addressed to it while it was busy, answered in the same reply. */
+  waiting?: Message[];
   timezone: string;
   names: ReadonlyMap<string, string>;
   directory: ReadonlyMap<string, DirectoryMember>;

@@ -2,6 +2,7 @@ import {
   BASE_CATEGORY_INFO,
   FACT_NATURES,
   formatTranscript,
+  hasCjk,
   truncate,
   type CategoryInfo,
   type FactCategory,
@@ -135,6 +136,8 @@ export interface AnalysisResult {
   facts: LearnedFact[];
   retractions: Retraction[];
   relationships: RelationshipUpdate[];
+  /** Facts dropped because the model slipped into Chinese, Japanese or Korean. */
+  foreign?: number;
 }
 
 export interface AnalysisOutcome {
@@ -237,6 +240,8 @@ export function sanitiseAnalysis(raw: RawAnalysis, input: AnalysisInput): Analys
   const serverIds = new Set(input.participants.filter((p) => p.isServer).map((p) => p.id));
   const refs = factRefs(input.participants);
   const authorOf = new Map(input.conversations.flatMap((c) => c.messages.map((m) => [m.id, m.authorId] as const)));
+  const textOf = new Map(input.conversations.flatMap((c) => c.messages.map((m) => [m.id, m.content] as const)));
+  let foreign = 0;
   const drawerOwner = new Map<string, string | null>((input.categories ?? BASE_CATEGORIES).map((c) => [c.key, c.memberId ?? null]));
 
   const facts: LearnedFact[] = [];
@@ -248,6 +253,11 @@ export function sanitiseAnalysis(raw: RawAnalysis, input: AnalysisInput): Analys
     const sources = [...new Set(f.sourceMessageIds.map(cleanId))].filter((id) => authorOf.has(id));
     // ARCHIVE-9's own words (jokes, delirium, mistakes) are never enough to learn something.
     if (!sources.some((id) => authorOf.get(id) !== input.selfId)) continue;
+    // Chinese in French means the model slipped, unless someone really wrote some.
+    if (hasCjk(content) && !sources.some((id) => hasCjk(textOf.get(id) ?? ""))) {
+      foreign++;
+      continue;
+    }
 
     const sourceAuthors = sources.map((id) => authorOf.get(id) ?? "");
     // The server never writes: its facts are never "reported" by someone.
@@ -292,14 +302,19 @@ export function sanitiseAnalysis(raw: RawAnalysis, input: AnalysisInput): Analys
       memberId,
       affinityDelta: clampDelta(r.affinityDelta),
       trustDelta: clampDelta(r.trustDelta),
-      reason: cleanText(r.reason, 200) ?? "sans précision",
+      reason: french(cleanText(r.reason, 200)) ?? "sans précision",
       sourceMessageId: sourceMessageId && authorOf.has(sourceMessageId) ? sourceMessageId : null,
-      feeling: cleanText(r.feeling, 120),
-      howTheyTreatMe: cleanText(r.howTheyTreatMe, 200),
+      feeling: french(cleanText(r.feeling, 120)),
+      howTheyTreatMe: french(cleanText(r.howTheyTreatMe, 200)),
     });
   }
 
-  return { facts, retractions: [...retractions.values()], relationships: [...relationships.values()] };
+  return { facts, retractions: [...retractions.values()], relationships: [...relationships.values()], foreign };
+}
+
+/** A note in Chinese, Japanese or Korean is dropped: nobody here reads it. */
+function french(text: string | null): string | null {
+  return text && hasCjk(text) ? null : text;
 }
 
 /** Reads a batch of finished conversations and extracts what ARCHIVE-9 learns from them. */

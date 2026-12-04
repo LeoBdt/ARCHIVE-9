@@ -12,6 +12,7 @@ import {
   participantProfiles,
   relationshipEventsSince,
   correctOwnFact,
+  editOwnFact,
   forgetOwnFacts,
   recentCorrections,
   saveSummary,
@@ -184,6 +185,19 @@ describe.skipIf(!url)("learning repositories", () => {
     expect(now.find((f) => f.content === "En master d'info.")).toMatchObject({ category: "identity", nature: "fact" });
     expect(now.some((f) => f.id === old?.id)).toBe(false);
     expect((await recentCorrections(db, ["3"])).get("3")?.[0]).toEqual({ content: "En licence d'info.", newContent: "En master d'info.", reason: "je suis en master" });
+  });
+
+  it("lets a member file one of their facts elsewhere or as a joke", async () => {
+    await applyAnalysis(db, write({ facts: [fact({ memberId: "3", category: "identity", content: "Est le meilleur joueur du serveur." })] }));
+    const old = (await currentFacts(db, "3", 50)).find((f) => f.content === "Est le meilleur joueur du serveur.");
+    expect(await editOwnFact(db, "2", old?.id ?? "", { nature: "probable_joke" })).toBeNull();
+    expect(await editOwnFact(db, "3", old?.id ?? "", { category: "games" })).toMatchObject({ drawer: "games", nature: "fact" });
+    expect((await currentFacts(db, "3", 50)).find((f) => f.id === old?.id)).toMatchObject({ category: "games" });
+    expect(await editOwnFact(db, "3", old?.id ?? "", { nature: "probable_joke" })).toMatchObject({ drawer: "games", nature: "probable_joke" });
+    const now = (await currentFacts(db, "3", 50)).find((f) => f.content === "Est le meilleur joueur du serveur.");
+    expect(now).toMatchObject({ category: "games", nature: "probable_joke" });
+    expect(now?.id).not.toBe(old?.id);
+    expect((await recentCorrections(db, ["3"])).get("3")?.[0]).toMatchObject({ reason: "rangé en blague probable" });
   });
 
   it("keeps feedback until a reflection weighs it, five a day per member", async () => {
