@@ -1,5 +1,5 @@
 import type { AiCallStatus, AiTask } from "@archive-9/core";
-import type { LanguageModelUsage } from "ai";
+import { ToolChoiceViolationError, type LanguageModelUsage } from "ai";
 import type { ModelRef } from "./routes.ts";
 
 export interface UsageRecord {
@@ -81,6 +81,11 @@ export function usageFromError(
     costUsd: null,
     durationMs,
     status: reason === "rate_limited" ? "rate_limited" : "error",
-    error: (error instanceof Error ? error.message : String(error)).slice(0, 500),
+    error: `${error instanceof Error ? error.message : String(error)}${finishNote(error)}`.slice(0, 500),
   };
+}
+
+/** A tool call that never came is often an answer cut short: say how the model stopped. */
+function finishNote(error: unknown): string {
+  return ToolChoiceViolationError.isInstance(error) ? ` (fin : ${error.finishReason})` : "";
 }

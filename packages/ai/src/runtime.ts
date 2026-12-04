@@ -32,6 +32,8 @@ export interface GenerateOptions {
   explain?: (result: CallResult) => string;
   /** Only free models: the daily budget for this task is spent. */
   freeOnly?: boolean;
+  /** Errors worth one more try on the same model before moving down the chain. */
+  retrySame?: (error: unknown) => boolean;
 }
 
 /** Runs AI tasks over their fallback chain, skipping models that are cooling down. */
@@ -74,23 +76,27 @@ export class AiRuntime {
         continue;
       }
 
-      const startedAt = this.now();
-      try {
-        const result = await call(this.resolve(ref), ref);
-        this.tracker.recordHeaders(ref.id, result.response.headers);
-        const fallbackReason = index > 0 ? firstProblem : null;
-        if (options.accept && !options.accept(result)) {
-          const why = options.explain?.(result);
-          usage.push({ ...usageFromResult(task, ref, result, this.now() - startedAt, fallbackReason), status: "error", error: why ? `rejected output: ${why}` : "rejected output" });
-          firstProblem ??= `${ref.id} invalid_output`;
-          continue;
+      for (let attempt = 0; ; attempt++) {
+        const startedAt = this.now();
+        try {
+          const result = await call(this.resolve(ref), ref);
+          this.tracker.recordHeaders(ref.id, result.response.headers);
+          const fallbackReason = index > 0 ? firstProblem : null;
+          if (options.accept && !options.accept(result)) {
+            const why = options.explain?.(result);
+            usage.push({ ...usageFromResult(task, ref, result, this.now() - startedAt, fallbackReason), status: "error", error: why ? `rejected output: ${why}` : "rejected output" });
+            firstProblem ??= `${ref.id} invalid_output`;
+            break;
+          }
+          usage.push(usageFromResult(task, ref, result, this.now() - startedAt, fallbackReason));
+          return { ok: true, result, ref, isFallback: index > 0, usage };
+        } catch (error) {
+          const reason = this.tracker.recordError(ref.id, error, options.estimatedTokens);
+          usage.push(usageFromError(task, ref, reason, error, this.now() - startedAt));
+          if (attempt === 0 && options.retrySame?.(error)) continue;
+          firstProblem ??= `${ref.id} ${reason}`;
+          break;
         }
-        usage.push(usageFromResult(task, ref, result, this.now() - startedAt, fallbackReason));
-        return { ok: true, result, ref, isFallback: index > 0, usage };
-      } catch (error) {
-        const reason = this.tracker.recordError(ref.id, error, options.estimatedTokens);
-        usage.push(usageFromError(task, ref, reason, error, this.now() - startedAt));
-        firstProblem ??= `${ref.id} ${reason}`;
       }
     }
 

@@ -1,4 +1,4 @@
-import { APICallError, NoObjectGeneratedError } from "ai";
+import { APICallError, NoObjectGeneratedError, ToolChoiceViolationError } from "ai";
 import { describe, expect, it } from "vitest";
 import { CooldownTracker, DEFAULT_COOLDOWNS, parseResetDuration } from "./cooldowns.ts";
 import { httpError } from "./test-utils.ts";
@@ -62,6 +62,9 @@ describe("CooldownTracker", () => {
     });
     expect(tracker.recordError("d", invalid)).toBe("invalid_output");
     expect(tracker.blockedReason("d")).toBeNull();
+    const noTool = new ToolChoiceViolationError({ toolChoice: { type: "required" }, finishReason: "stop", provider: "openrouter", modelId: "m", content: [] });
+    expect(tracker.recordError("f", noTool)).toBe("invalid_output");
+    expect(tracker.blockedReason("f")).toBeNull();
     expect(tracker.recordError("e", new Error("ECONNRESET"))).toBe("error");
     expect(tracker.blockedReason("e")).toBe("network_error");
   });
