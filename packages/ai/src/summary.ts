@@ -74,11 +74,12 @@ export async function summarise(ai: AiRuntime, input: SummaryInput): Promise<Sum
         instructions,
         prompt,
         output: Output.object({ schema: summarySchema }),
-        providerOptions,
+        // No reasoning: on real dossiers DeepSeek thought 3,000 to 8,000 tokens and sometimes never wrote the JSON.
+        // Without it the summary is as good, in 2 s instead of 20.
+        providerOptions: { ...providerOptions, openrouter: { reasoning: { enabled: false } } },
         maxRetries: 2,
-        // Reasoning counts in the output: at 4,000 it sometimes ate it all and left no JSON.
-        maxOutputTokens: 8_000,
-        temperature: 0.4,
+        maxOutputTokens: 2_000,
+        temperature: 0.7,
       }),
     {
       estimatedTokens: Math.ceil((instructions.length + prompt.length) / 3) + 600,
