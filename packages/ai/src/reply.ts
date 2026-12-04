@@ -1,5 +1,5 @@
 import { formatTranscript, type SelfState, type SkillKind, type TranscriptMessage } from "@archive-9/core";
-import { generateText, hasToolCall, stepCountIs, type ToolSet } from "ai";
+import { generateText, hasToolCall, stepCountIs, ToolChoiceViolationError, type ToolSet } from "ai";
 import { describeServer, type ServerContext } from "./analysis.ts";
 import { PERSONA, RULES } from "./prompts/persona.ts";
 import type { ModelRef } from "./routes.ts";
@@ -190,8 +190,14 @@ export async function reply(
         // Lower than the default: at 1.0 DeepSeek drops letters (« blufé ») in about one reply in ten.
         temperature: REPLY_TEMPERATURE,
         maxRetries: 0,
-        maxOutputTokens: 800,
+        // Its reasoning counts here too: at 800 a long think left no room for the tool call.
+        maxOutputTokens: 2_000,
       }),
-    { estimatedTokens: Math.ceil((REPLY_SYSTEM.length + prompt.length) / 3) + 1_000, freeOnly: options.freeOnly },
+    {
+      estimatedTokens: Math.ceil((REPLY_SYSTEM.length + prompt.length) / 3) + 1_000,
+      freeOnly: options.freeOnly,
+      // DeepSeek sometimes writes plain text despite the required tool; a second try nearly always works.
+      retrySame: (error) => ToolChoiceViolationError.isInstance(error),
+    },
   );
 }
