@@ -151,11 +151,13 @@ Each task has an ordered chain of `provider:model`, overridable with `AI_ROUTE_*
 
 | Task | Default chain |
 |---|---|
-| `triage` | `openrouter:openai/gpt-oss-120b` → `groq:openai/gpt-oss-20b` |
+| `triage` | `openrouter:openai/gpt-oss-120b@cerebras\|google-vertex\|deepinfra` → `groq:openai/gpt-oss-20b` |
 | `reply` | `openrouter:deepseek/deepseek-v4.1-flash` → `openrouter:openai/gpt-oss-120b` → `openrouter:openrouter/free` |
 | `analysis` | `openrouter:deepseek/deepseek-v4.1-flash` |
 | `reflection` | `openrouter:deepseek/deepseek-v4.1-flash` |
 | `vision` | `openrouter:deepseek/deepseek-v4.1-flash` → `groq:meta-llama/llama-4-scout-17b-16e-instruct` |
+
+An OpenRouter model may name its hosts after `@`, separated by `|`: it then uses those hosts, in that order, and no others, whatever their quantisation. Triage names Cerebras first because it answers in under a second.
 
 Embeddings for the search index go straight to OpenRouter's embeddings endpoint (`EMBEDDING_MODEL`, `baai/bge-m3` by default, 1024 dimensions) and are recorded as the `embedding` task.
 

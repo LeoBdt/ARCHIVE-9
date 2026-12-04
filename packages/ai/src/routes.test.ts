@@ -13,7 +13,16 @@ describe("routes", () => {
     expect(parseModelRef("openrouter:vendor/model:free").model).toBe("vendor/model:free");
   });
 
-  it.each(["", "nope", "gemini:flash", "groq:"])("rejects %j", (value) => {
+  it("reads the hosts a route names", () => {
+    expect(parseModelRef("openrouter:openai/gpt-oss-120b@cerebras|google-vertex")).toEqual({
+      provider: "openrouter",
+      model: "openai/gpt-oss-120b",
+      hosts: ["cerebras", "google-vertex"],
+      id: "openrouter:openai/gpt-oss-120b@cerebras|google-vertex",
+    });
+  });
+
+  it.each(["", "nope", "gemini:flash", "groq:", "openrouter:model@", "groq:openai/gpt-oss-20b@groq"])("rejects %j", (value) => {
     expect(() => parseRoute(value)).toThrow();
   });
 

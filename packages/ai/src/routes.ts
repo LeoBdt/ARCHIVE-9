@@ -4,7 +4,9 @@ export type ProviderName = (typeof PROVIDERS)[number];
 export interface ModelRef {
   provider: ProviderName;
   model: string;
-  /** `provider:model`, used as a key for cooldowns and logs. */
+  /** OpenRouter hosts to use, in order, and no others (`model@cerebras|deepinfra`). */
+  hosts?: string[];
+  /** `provider:model` (with its hosts), used as a key for cooldowns and logs. */
   id: string;
 }
 
@@ -12,11 +14,12 @@ export function parseModelRef(value: string): ModelRef {
   const trimmed = value.trim();
   const separator = trimmed.indexOf(":");
   const provider = trimmed.slice(0, separator);
-  const model = trimmed.slice(separator + 1);
-  if (separator <= 0 || !model || !(PROVIDERS as readonly string[]).includes(provider)) {
-    throw new Error(`Invalid model reference "${value}", expected provider:model`);
+  const [model = "", hostList] = trimmed.slice(separator + 1).split("@");
+  const hosts = hostList?.split("|").map((h) => h.trim()).filter(Boolean);
+  if (separator <= 0 || !model || !(PROVIDERS as readonly string[]).includes(provider) || (hostList !== undefined && (provider !== "openrouter" || !hosts?.length))) {
+    throw new Error(`Invalid model reference "${value}", expected provider:model or openrouter:model@host|host`);
   }
-  return { provider: provider as ProviderName, model, id: `${provider}:${model}` };
+  return hosts ? { provider: provider as ProviderName, model, hosts, id: `${provider}:${model}@${hosts.join("|")}` } : { provider: provider as ProviderName, model, id: `${provider}:${model}` };
 }
 
 /** Parses a comma-separated fallback chain such as `openrouter:a,groq:b`. */
