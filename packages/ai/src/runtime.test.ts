@@ -1,4 +1,4 @@
-import { generateText } from "ai";
+import { generateText, ToolChoiceViolationError } from "ai";
 import { describe, expect, it } from "vitest";
 import { CooldownTracker } from "./cooldowns.ts";
 import { parseRoute } from "./routes.ts";
@@ -94,6 +94,29 @@ describe("AiRuntime", () => {
     const outcome = await run(ai, () => ++calls > 1);
     expect(outcome.ok && outcome.ref.id).toBe("groq:backup");
     expect(outcome.usage[0]).toMatchObject({ status: "error", error: "rejected output" });
+  });
+
+  it("tries the same model once more on an error it asks to retry", async () => {
+    let calls = 0;
+    const primary = mockModel(() => {
+      if (++calls === 1) throw new ToolChoiceViolationError({ toolChoice: { type: "required" }, finishReason: "length", provider: "openrouter", modelId: "primary", content: [] });
+      return mockResult(text("ok"));
+    });
+    const ai = new AiRuntime(routes, mockResolver({ "openrouter:primary": primary, "groq:backup": mockModel(new Error("should not be called")) }));
+    const outcome = await ai.generate("reply", ({ model }) => generateText({ model, prompt: "hi", maxRetries: 0 }), { retrySame: (e) => ToolChoiceViolationError.isInstance(e) });
+    expect(outcome.ok && outcome.ref.id).toBe("openrouter:primary");
+    expect(outcome.usage.map((u) => u.status)).toEqual(["error", "ok"]);
+    expect(outcome.usage[0]?.error).toContain("(fin : length)");
+  });
+
+  it("moves on after a second failure on the same model", async () => {
+    const violation = () => new ToolChoiceViolationError({ toolChoice: { type: "required" }, finishReason: "stop", provider: "openrouter", modelId: "primary", content: [] });
+    const primary = mockModel(() => { throw violation(); });
+    const ai = new AiRuntime(routes, mockResolver({ "openrouter:primary": primary, "groq:backup": mockModel(mockResult(text("ok"))) }));
+    const outcome = await ai.generate("reply", ({ model }) => generateText({ model, prompt: "hi", maxRetries: 0 }), { retrySame: () => true });
+    expect(outcome.ok && outcome.ref.id).toBe("groq:backup");
+    expect(primary.doGenerateCalls).toHaveLength(2);
+    expect(outcome.usage[2]?.fallbackReason).toBe("openrouter:primary invalid_output");
   });
 
   it("reports failure when every model fails", async () => {

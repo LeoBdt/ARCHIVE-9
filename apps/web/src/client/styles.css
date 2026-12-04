@@ -1095,6 +1095,8 @@ a.drawer-front:hover .drawer-handle { background: var(--text); }
 .learned-card { position: relative; }
 .card-stretch { position: absolute; inset: 0; z-index: 0; }
 .learned-card a:not(.card-stretch), .learned-card button { position: relative; z-index: 1; }
+/* The text sits above the card link so it can be selected. */
+.learned-card > p, .learned-card > .ink-meta { position: relative; z-index: 1; cursor: text; }
 .learned-card:hover { box-shadow: 0 0 0 2px var(--ink-soft); }
 .access-list { height: 420px; max-height: none; }
 

@@ -1,4 +1,4 @@
-import { APICallError, NoObjectGeneratedError } from "ai";
+import { APICallError, NoObjectGeneratedError, ToolChoiceViolationError } from "ai";
 
 /** Parses Groq-style reset durations: `1m26.4s`, `7.66s`, `2h3m`, `450ms`. */
 export function parseResetDuration(value: string | undefined): number | undefined {
@@ -97,7 +97,8 @@ export class CooldownTracker {
    * `estimatedTokens` is what the caller expected the request to weigh.
    */
   recordError(id: string, error: unknown, estimatedTokens?: number): string {
-    if (NoObjectGeneratedError.isInstance(error)) return "invalid_output";
+    // The model answered, just not in the expected shape: no reason to rest it.
+    if (NoObjectGeneratedError.isInstance(error) || ToolChoiceViolationError.isInstance(error)) return "invalid_output";
     if (APICallError.isInstance(error)) {
       const status = error.statusCode;
       // Too big for the model's minute, whatever the wait: no cooldown, the next request this big skips it.

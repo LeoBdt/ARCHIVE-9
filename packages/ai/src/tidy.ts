@@ -158,7 +158,8 @@ export async function planDossierTidy(ai: AiRuntime, input: DossierTidyInput): P
         output: Output.object({ schema: dossierTidySchema }),
         providerOptions,
         maxRetries: 1,
-        maxOutputTokens: 8_000,
+        // At 8,000 the biggest dossiers ran out of room and came back without JSON.
+        maxOutputTokens: 16_000,
         temperature: 0.2,
       }),
     {

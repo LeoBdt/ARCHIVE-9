@@ -82,7 +82,8 @@ export async function triage(ai: AiRuntime, input: TriageInput, options: { freeO
         output: Output.object({ schema: triageSchema }),
         providerOptions,
         maxRetries: 0,
-        maxOutputTokens: 1_000,
+        // A cap, not a target: twice the longest triage seen (660 tokens for 99 % of them).
+        maxOutputTokens: 2_000,
         temperature: 0,
       }),
     {

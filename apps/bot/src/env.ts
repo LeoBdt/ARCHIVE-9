@@ -27,7 +27,8 @@ const route = (fallback: string) =>
 const budget = (fallback: number) => z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().nonnegative().default(fallback));
 
 export const DEFAULT_ROUTES = {
-  triage: "openrouter:openai/gpt-oss-120b,groq:openai/gpt-oss-20b",
+  // Cerebras answers in ~0.4 s; DeepInfra is right too, but takes 7 to 15 s.
+  triage: "openrouter:openai/gpt-oss-120b@cerebras|google-vertex|deepinfra,groq:openai/gpt-oss-20b",
   reply: "openrouter:deepseek/deepseek-v4.1-flash,openrouter:openai/gpt-oss-120b,openrouter:openrouter/free",
   analysis: "openrouter:deepseek/deepseek-v4.1-flash",
   reflection: "openrouter:deepseek/deepseek-v4.1-flash",

@@ -32,15 +32,15 @@ export function createModelResolver(config: ProviderConfig): ModelResolver {
         usage: { include: true },
         reasoning: { effort: "low" },
         provider: {
-          order: config.openrouterProviderOrder,
+          // A route that names its hosts uses them and nothing else, whatever their quantisation.
+          ...(ref.hosts ? { order: ref.hosts, allow_fallbacks: false } : { order: config.openrouterProviderOrder, allow_fallbacks: true }),
           ...(config.openrouterProviderIgnore?.length ? { ignore: config.openrouterProviderIgnore } : {}),
-          allow_fallbacks: true,
           // Hosts that would drop a parameter are skipped: some answer in plain text when a tool call is required.
           // The free router picks its own model, so it can't promise anything.
           require_parameters: ref.model !== "openrouter/free",
           data_collection: "deny",
           // gpt-oss ships in 4-bit: for it, fp4 is the real model, not a degraded copy.
-          quantizations: ref.model.startsWith("openai/gpt-oss") ? ["fp4", "fp8", "fp16", "bf16"] : ["fp8", "fp16", "bf16"],
+          ...(ref.hosts ? {} : { quantizations: ref.model.startsWith("openai/gpt-oss") ? ["fp4", "fp8", "fp16", "bf16"] : ["fp8", "fp16", "bf16"] }),
         },
       }),
       providerOptions: {},

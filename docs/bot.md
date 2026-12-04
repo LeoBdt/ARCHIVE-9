@@ -151,17 +151,19 @@ Each task has an ordered chain of `provider:model`, overridable with `AI_ROUTE_*
 
 | Task | Default chain |
 |---|---|
-| `triage` | `openrouter:openai/gpt-oss-120b` → `groq:openai/gpt-oss-20b` |
+| `triage` | `openrouter:openai/gpt-oss-120b@cerebras\|google-vertex\|deepinfra` → `groq:openai/gpt-oss-20b` |
 | `reply` | `openrouter:deepseek/deepseek-v4.1-flash` → `openrouter:openai/gpt-oss-120b` → `openrouter:openrouter/free` |
 | `analysis` | `openrouter:deepseek/deepseek-v4.1-flash` |
 | `reflection` | `openrouter:deepseek/deepseek-v4.1-flash` |
 | `vision` | `openrouter:deepseek/deepseek-v4.1-flash` → `groq:meta-llama/llama-4-scout-17b-16e-instruct` |
 
+An OpenRouter model may name its hosts after `@`, separated by `|`: it then uses those hosts, in that order, and no others, whatever their quantisation. Triage names Cerebras first because it answers in under a second.
+
 Embeddings for the search index go straight to OpenRouter's embeddings endpoint (`EMBEDDING_MODEL`, `baai/bge-m3` by default, 1024 dimensions) and are recorded as the `embedding` task.
 
 - OpenRouter requests use `data_collection: "deny"`, fp8 or better quantisation (fp4 too for gpt-oss, its native format), the upstream order from `OPENROUTER_PROVIDER_ORDER`, never the hosts in `OPENROUTER_PROVIDER_IGNORE`, and only hosts that support every parameter sent (`require_parameters`; not for `openrouter/free`). A host that drops `tool_choice: required` is never picked.
-- A reply speaks only through its tools: every step must call one, and the last step (the 6th) can only send a message or stay silent. Replies are written at temperature 0.7. If text still ends up outside the tools, it is sent when the bot was addressed and the journal marks it « texte hors outil ».
-- A model is skipped while it cools down after a 429 (`retry-after` or Groq reset headers), a 402, a model the provider no longer serves (404 or « no endpoints », 1 h), a 5xx (30 s, whatever its message says) or a network error, or when its remaining minute token budget is below the request estimate. A request bigger than a model's whole minute (Groq's free tier: 8,000 tokens, a reply weighs more) skips it without a call, once its limit is known from its headers or a first refusal.
+- A reply speaks only through its tools: every step must call one, and the last step (the 6th) can only send a message or stay silent. Replies are written at temperature 0.7. When a model answers in plain text anyway, the same model gets one more try before the next one takes over; the error in the journal says how the model stopped (`fin : length` when it ran out of room). If text still ends up outside the tools, it is sent when the bot was addressed and the journal marks it « texte hors outil ».
+- A model is skipped while it cools down after a 429 (`retry-after` or Groq reset headers), a 402, a model the provider no longer serves (404 or « no endpoints », 1 h), a 5xx (30 s, whatever its message says) or a network error (an answer in the wrong shape doesn't count), or when its remaining minute token budget is below the request estimate. A request bigger than a model's whole minute (Groq's free tier: 8,000 tokens, a reply weighs more) skips it without a call, once its limit is known from its headers or a first refusal.
 - When a fallback model answers, `-# noyau-<model>` is appended to the message (`/config mention-secours`).
 - `REPLY_DAILY_BUDGET_USD` (1 by default) caps reply costs over 24 h. Past it, only humans who addressed ARCHIVE-9 get an answer, from free models only (Groq, OpenRouter `:free`).
 - `TRIAGE_DAILY_BUDGET_USD` (0.2 by default) does the same for triage: past it, triage runs on free models only.

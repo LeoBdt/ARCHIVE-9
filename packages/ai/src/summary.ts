@@ -76,7 +76,8 @@ export async function summarise(ai: AiRuntime, input: SummaryInput): Promise<Sum
         output: Output.object({ schema: summarySchema }),
         providerOptions,
         maxRetries: 2,
-        maxOutputTokens: 4_000,
+        // Reasoning counts in the output: at 4,000 it sometimes ate it all and left no JSON.
+        maxOutputTokens: 8_000,
         temperature: 0.4,
       }),
     {

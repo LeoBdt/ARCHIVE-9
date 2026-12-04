@@ -10,6 +10,12 @@ describe("createModelResolver", () => {
     expect(routing("openrouter:deepseek/deepseek-v4.1-flash")).toMatchObject({ order: ["deepinfra"], ignore: ["baidu"], require_parameters: true });
   });
 
+  it("uses only the hosts a route names, in its order", () => {
+    const provider = routing("openrouter:openai/gpt-oss-120b@cerebras|google-vertex");
+    expect(provider).toMatchObject({ order: ["cerebras", "google-vertex"], allow_fallbacks: false, ignore: ["baidu"], require_parameters: true });
+    expect(provider).not.toHaveProperty("quantizations");
+  });
+
   it("lets the free router pick any host", () => {
     expect(routing("openrouter:openrouter/free")).toMatchObject({ require_parameters: false });
   });
