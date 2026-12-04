@@ -51,6 +51,7 @@ Deleting a member row cascades to their messages, facts, summary and relationshi
 - A DM reply shows in the journal only to its member and admins; a reply in a private DM only to its member.
 - Live updates carry only the kind of change, never content.
 - `/mondossier` is ephemeral: only the member sees it.
+- `whyDidI` never explains someone else's DM; for a private channel, only the outcome, unless the requester wrote the message.
 
 ## On le direct
 
@@ -60,13 +61,24 @@ The screen shows the kind of event, the member (with their Discord profile pictu
 
 | User | Used by | Rights |
 |---|---|---|
-| `POSTGRES_USER` | `bot`, `backup` | owns the schema; the bot runs the migrations and creates the two users below |
+| `POSTGRES_USER` | `bot`, `backup` | owns the schema; the bot runs the migrations and creates the users below |
 | `archive9_web` | `web` | reads every table; writes its login tables (`web_user`, `web_session`, `web_account`, `web_verification`), `site_admins` and `screen_keys`; inserts and updates `profile_facts`, `fact_corrections`, `settings`, `self_state_versions`, `site_requests`, `skills`, `fact_operations` and `capability_gaps` |
+| `archive9_introspect` | `bot` | reads only the views of the `introspect` schema, see [below](#introspection) |
 | `archive9_screen` | `screen` | reads only the columns listed in [`packages/db/src/screen-role.ts`](../packages/db/src/screen-role.ts) (no message, fragment, skill or notebook text), writes nothing |
 
 - `archive9_web` is created by the bot after its migrations from `WEB_DB_PASSWORD`, and `archive9_screen` from `SCREEN_DB_PASSWORD`. Both passwords need 16 or more letters and digits. Without one, that user is not created.
 - The bot sets the rights again at every start, so a new table is readable by the site on its next start, and a column dropped from the screen's list is really taken back.
 - The site never migrates.
+
+## Introspection
+
+ARCHIVE-9 can read its own database through views, for site admins who ask (`queryMyDatabase`) and before its evening reflection.
+
+- The views are listed in [`packages/db/src/introspect.ts`](../packages/db/src/introspect.ts): AI calls, decisions, messages, members, fragments and their operations and corrections, drawers, summaries, relationships, self states, feedback, skills, actions, notebook, releases, images.
+- Left out: message text, triage reasons for any message (only `ai_calls.detail` of other tasks), the reason and channel of a DM decision, the site's accounts, sessions and screens, and every row about an opted-out member.
+- The bot rebuilds the views and the `archive9_introspect` user at every start, with a new random password, and queries through its own connection as that user. It belongs to no other role, so a query can't take the bot's rights back.
+- One `select` (or `with … select`) per call, in a read-only transaction. In conversation: 100 rows and 10 s; before the reflection: 200 rows and 20 s, 4 queries. Values are cut at 300 characters.
+- Site admins are `SITE_OWNER_ID` and those in `site_admins`; the request must address ARCHIVE-9 and not come from a bot.
 
 ## Tables
 

@@ -56,6 +56,11 @@ export class AiRuntime {
     return this.routes[task][0];
   }
 
+  /** Models resting right now, and until when. */
+  cooling(): { id: string; reason: string; until: Date }[] {
+    return this.tracker.cooling();
+  }
+
   async generate<R extends CallResult>(
     task: AiTask,
     call: (model: ResolvedModel, ref: ModelRef) => Promise<R>,

@@ -1,6 +1,6 @@
 import { checkSkill } from "@archive-9/ai";
 import { checkSkillDraft, parseUntil, SKILL_KINDS, SKILL_LIMITS } from "@archive-9/core";
-import { activeSkills, createSkill, deleteSkill, findActiveSkill, skillCounts } from "@archive-9/db";
+import { activeSkills, closedSkills, createSkill, deleteSkill, findActiveSkill, skillCounts } from "@archive-9/db";
 import { tool } from "ai";
 import { z } from "zod";
 import { isAdmin, refused, requesterMember, type ToolContext } from "./context.ts";
@@ -64,9 +64,24 @@ export function createSkillTools(ctx: ToolContext) {
     }),
 
     listSkills: tool({
-      description: "Liste les skills du serveur (nom, type, auteur, consigne).",
-      inputSchema: z.object({}),
-      execute: async () => {
+      description: "Liste les skills du serveur (nom, type, auteur, consigne). Avec closed : les skills fermées, par qui et quand.",
+      inputSchema: z.object({ closed: z.boolean().default(false).describe("true : les skills fermées plutôt que les actives") }),
+      execute: async ({ closed }) => {
+        if (closed) {
+          const rows = await closedSkills(ctx.db);
+          return {
+            ok: true,
+            count: rows.length,
+            closed: rows.map((s) => ({
+              name: s.name,
+              rule: s.rule,
+              author: s.authorName,
+              uses: s.usageCount,
+              closedBy: s.deletedBy,
+              closedAt: s.deletedAt?.toLocaleString("fr-FR", { timeZone: ctx.timezone, dateStyle: "short", timeStyle: "short" }) ?? null,
+            })),
+          };
+        }
         const skills = await activeSkills(ctx.db);
         return {
           ok: true,

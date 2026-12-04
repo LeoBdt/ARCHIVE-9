@@ -79,6 +79,8 @@ const schema = z.object({
   SCREEN_DB_PASSWORD: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
   /** The site's public address: in the bio, and given to the model to link it in full. */
   SITE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
+  /** The site's owner: one of its admins, who may query the bot's database through it. */
+  SITE_OWNER_ID: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^\d{17,20}$/).optional()),
   /** Public repository the changelog is read from. */
   GITHUB_REPO: z.string().regex(/^[\w.-]+\/[\w.-]+$/).default("LeoBdt/ARCHIVE-9"),
   MESSAGE_RETENTION_DAYS: z.coerce.number().int().positive().default(30),

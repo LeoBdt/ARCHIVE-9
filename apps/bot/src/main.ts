@@ -1,6 +1,21 @@
 import { AiRuntime, buildBio, createModelResolver, INITIAL_SELF_STATE } from "@archive-9/ai";
 import { versionLabel } from "@archive-9/core";
-import { createDb, currentSelfState, ensureServerProfile, ensureScreenRole, ensureVectorStore, ensureWebRole, pendingImages, ping, runMigrations, setInGuild, syncGuildMembers, type MemberInput } from "@archive-9/db";
+import {
+  createDb,
+  currentSelfState,
+  ensureIntrospection,
+  ensureServerProfile,
+  ensureScreenRole,
+  ensureVectorStore,
+  ensureWebRole,
+  pendingImages,
+  ping,
+  runMigrations,
+  setInGuild,
+  setUsageVersion,
+  syncGuildMembers,
+  type MemberInput,
+} from "@archive-9/db";
 import type { MoodIcon } from "@archive-9/core";
 import { Client, Events, GatewayIntentBits, Partials, PermissionFlagsBits, type Guild, type GuildMember, type PartialGuildMember } from "discord.js";
 import { COMMANDS, handleInteraction } from "./commands.ts";
@@ -42,6 +57,18 @@ if (env.SCREEN_DB_PASSWORD) {
   await ensureScreenRole(sqlClient, env.SCREEN_DB_PASSWORD);
   log.info("screen database user ready");
 }
+// Its own read-only window on its database; without it, only the curated health tools work.
+const introspector = await ensureIntrospection(sqlClient, env.DATABASE_URL).then(
+  (ready) => {
+    log.info("introspection views ready");
+    return ready;
+  },
+  (err: unknown) => {
+    log.warn({ err }, "introspection views not created");
+    return null;
+  },
+);
+setUsageVersion(version);
 const settings = await SettingsStore.load(db, { listenedChannelIds: env.LISTENED_CHANNEL_IDS });
 await settings.set("botVersion", { label: version, startedAt: startedAt.toISOString() }, null);
 const knownAiBotIds = new Set(env.KNOWN_AI_BOT_IDS);
@@ -102,6 +129,8 @@ discord.once(Events.ClientReady, (client) => {
     version,
     startedAt,
     siteUrl: env.SITE_URL ?? null,
+    siteOwnerId: env.SITE_OWNER_ID ?? null,
+    introspector,
     vision,
     embedding,
   });
@@ -136,6 +165,7 @@ discord.once(Events.ClientReady, (client) => {
       await describePending(vision, await pendingImages(db, { messageIds }, 40));
     },
     onFace: face,
+    introspector,
   };
   // The face on Discord follows the current mood, from the start.
   safely("avatar", async () => {
@@ -247,6 +277,7 @@ async function shutdown(signal: string) {
   stopRequests?.();
   health.close();
   await discord.destroy();
+  await introspector?.close();
   await closeDb();
   process.exit(0);
 }

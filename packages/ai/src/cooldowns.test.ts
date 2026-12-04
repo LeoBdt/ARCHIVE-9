@@ -126,6 +126,14 @@ describe("CooldownTracker", () => {
     expect(tracker.blockedReason("m", 9_000)).toBe("too_large");
   });
 
+  it("lists the models resting right now", () => {
+    const { tracker, advance } = setup();
+    tracker.coolDown("a", 10_000, "rate_limited");
+    tracker.coolDown("b", 1_000, "server_error");
+    advance(2_000);
+    expect(tracker.cooling()).toEqual([{ id: "a", reason: "rate_limited", until: new Date(10_000) }]);
+  });
+
   it("ignores missing headers and keeps the longest cooldown", () => {
     const { tracker, advance } = setup();
     tracker.recordHeaders("m", undefined);

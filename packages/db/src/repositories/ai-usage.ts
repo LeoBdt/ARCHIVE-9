@@ -25,8 +25,15 @@ export interface AiUsageInput {
   version?: string | null;
 }
 
+let runningVersion: string | null = null;
+
+/** The version running in this process, written on every call that doesn't name one. */
+export function setUsageVersion(version: string): void {
+  runningVersion = version;
+}
+
 export async function recordAiUsage(db: Database, rows: AiUsageInput[]): Promise<void> {
-  if (rows.length > 0) await db.insert(aiUsage).values(rows);
+  if (rows.length > 0) await db.insert(aiUsage).values(rows.map((r) => ({ ...r, version: r.version ?? runningVersion })));
 }
 
 /** Every AI call of the run that produced this Discord message (triage and reply). */

@@ -1,6 +1,7 @@
 import type { SkillDraft } from "@archive-9/core";
-import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
+import { alias } from "drizzle-orm/pg-core";
 import { members, skillRevisions, skills } from "../schema.ts";
 
 export interface SkillRow {
@@ -98,6 +99,28 @@ export async function recordSkillUse(db: Database, ids: string[]): Promise<void>
 }
 
 /** Newest first, for `/skills`. */
+/** Closed skills, newest first, with who closed them (« expirée » for a temporary one that ran out). */
+export async function closedSkills(db: Database, since: Date | null = null, limit = 30) {
+  const closer = alias(members, "closer");
+  return db
+    .select({
+      name: skills.name,
+      kind: skills.kind,
+      rule: skills.rule,
+      authorName: sql<string | null>`coalesce(${members.displayName}, ${members.username})`,
+      usageCount: skills.usageCount,
+      createdAt: skills.createdAt,
+      deletedAt: skills.deletedAt,
+      deletedBy: sql<string | null>`case when ${skills.deletedBy} = 'expired' then 'expirée' when ${skills.deletedBy} = 'archive-9' then 'ARCHIVE-9' else coalesce(${closer.displayName}, ${closer.username}, ${skills.deletedBy}) end`,
+    })
+    .from(skills)
+    .leftJoin(members, eq(members.id, skills.authorId))
+    .leftJoin(closer, eq(closer.id, skills.deletedBy))
+    .where(and(isNotNull(skills.deletedAt), since ? gte(skills.deletedAt, since) : undefined))
+    .orderBy(desc(skills.deletedAt))
+    .limit(limit);
+}
+
 export async function listSkills(db: Database, limit = 50) {
   return (await activeSkills(db)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, limit);
 }
