@@ -20,3 +20,10 @@ export function neutraliseForgedPrefixes(content: string): string {
 export function truncate(content: string, max: number): string {
   return content.length <= max ? content : `${content.slice(0, max - 1)}…`;
 }
+
+const CJK = /[぀-ヿ㐀-鿿豈-﫿가-힯]/u;
+
+/** Chinese, Japanese or Korean writing: models sometimes slip into it mid-sentence. */
+export function hasCjk(text: string): boolean {
+  return CJK.test(text);
+}

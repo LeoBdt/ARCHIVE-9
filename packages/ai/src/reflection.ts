@@ -1,4 +1,5 @@
 import {
+  hasCjk,
   MOOD_ICONS,
   formatTranscript,
   truncate,
@@ -263,8 +264,12 @@ export async function reflect(ai: AiRuntime, input: ReflectionInput): Promise<Re
       }),
     {
       estimatedTokens: Math.ceil((instructions.length + prompt.length) / 3) + 1_000,
-      accept: (result) => readStructured(result, schema) !== null,
-      explain: (result) => structuredProblem(result, schema),
+      // A reflection that slipped into Chinese goes to the next model, unless what it read holds some.
+      accept: (result) => {
+        const raw = readStructured(result, schema);
+        return raw !== null && (!hasCjk(JSON.stringify(raw)) || hasCjk(prompt));
+      },
+      explain: (result) => (readStructured(result, schema) ? "écrit en partie en chinois" : structuredProblem(result, schema)),
     },
   );
   const empty = { change: null, icon: null, verdicts: [], serverFacts: [], newSkill: null, notes: [] };

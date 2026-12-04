@@ -9,6 +9,13 @@ import { Sheet } from "../components/Sheet.tsx";
 import { AdminDirect } from "./AdminDirect.tsx";
 import { TechniqueSection, type TechniqueSectionKey } from "./Technique.tsx";
 
+/** Where `-# noyau-<model>` shows under its messages. */
+const MODEL_TAG = [
+  ["Jamais", "Aucune mention du modèle sous ses messages.", "never"],
+  ["En secours", "Ajoute « -# noyau-<modèle> » quand un modèle de secours répond.", "fallback"],
+  ["Toujours", "Ajoute « -# noyau-<modèle> » sous chaque réponse, modèle principal compris.", "always"],
+] as const;
+
 const LEVELS = [
   ["observateur", "Il ne parle que quand on lui parle."],
   ["discret", "Au plus 2 interventions spontanées par heure et par salon."],
@@ -157,19 +164,29 @@ function SettingsTab() {
       </section>
 
       <section className="console-unit w3" aria-labelledby="u-fallback">
-        <div className="section-head unit-head">
-          <Tape id="u-fallback">Mode secours</Tape>
-          <span className="push-right">
-            <Switch
-              on={data.showFallbackTag}
-              label="Signaler le mode secours"
-              onClick={() => {
-                change("Changer l'affichage du mode secours ?", { showFallbackTag: !data.showFallbackTag });
-              }}
-            />
-          </span>
+        <Tape id="u-fallback">Noyau affiché</Tape>
+        <div role="radiogroup" aria-labelledby="u-fallback" className="notches three">
+          <span className="notch-rail" aria-hidden="true" />
+          {MODEL_TAG.map(([name, , value]) => {
+            const on = (data.showModelAlways ? "always" : data.showFallbackTag ? "fallback" : "never") === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                className={on ? "on" : undefined}
+                onClick={() => {
+                  change(`Afficher le noyau : « ${name} » ?`, { showModelAlways: value === "always", showFallbackTag: value !== "never" });
+                }}
+              >
+                <i aria-hidden="true" />
+                <span>{name}</span>
+              </button>
+            );
+          })}
         </div>
-        <p className="soft small">Ajoute « -# noyau-&lt;modèle&gt; » à ses messages quand un modèle de secours répond.</p>
+        <p className="soft small">{MODEL_TAG.find(([, , v]) => v === (data.showModelAlways ? "always" : data.showFallbackTag ? "fallback" : "never"))?.[1]}</p>
       </section>
 
       <section className="console-unit w3" aria-labelledby="u-tidy">

@@ -143,7 +143,9 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
       const outcome = await analyse(ai, { selfId, timezone: deps.timezone, server, participants, conversations, categories });
       const messageIds = batch.flat().map((m) => m.id);
       report.costUsd += costOf(outcome.usage);
-      await saveUsage(db, outcome.usage, `${String(messageIds.length)} messages`);
+      const foreign = outcome.result?.foreign ?? 0;
+      await saveUsage(db, outcome.usage, `${String(messageIds.length)} messages${foreign ? ` · ${String(foreign)} fragment${foreign > 1 ? "s" : ""} en chinois écarté${foreign > 1 ? "s" : ""}` : ""}`);
+      if (foreign) log.warn({ foreign }, "facts in Chinese dropped");
 
       if (!outcome.result) {
         log.warn({ messages: messageIds.length }, "analysis batch failed");

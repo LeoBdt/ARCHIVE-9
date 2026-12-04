@@ -119,6 +119,15 @@ describe("AiRuntime", () => {
     expect(outcome.usage[2]?.fallbackReason).toBe("openrouter:primary invalid_output");
   });
 
+  it("stops at the first failure once told to, without trying anything else", async () => {
+    const backup = mockModel(mockResult(text("ok")));
+    const ai = new AiRuntime(routes, mockResolver({ "openrouter:primary": mockModel(new Error("down")), "groq:backup": backup }));
+    const outcome = await ai.generate("reply", ({ model }) => generateText({ model, prompt: "hi", maxRetries: 0 }), { retrySame: () => true, stopAfterFailure: () => true });
+    expect(outcome.ok).toBe(false);
+    expect(outcome.usage).toHaveLength(1);
+    expect(backup.doGenerateCalls).toHaveLength(0);
+  });
+
   it("reports failure when every model fails", async () => {
     const ai = new AiRuntime(
       routes,

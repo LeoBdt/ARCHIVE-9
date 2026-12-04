@@ -8,6 +8,7 @@ import {
   triage,
   type AiRuntime,
   type EmbeddingConfig,
+  type ModelRef,
   type Participant,
   type UsageRecord,
 } from "@archive-9/ai";
@@ -49,6 +50,7 @@ import {
   type DecisionInput,
   type DecisionDetails,
   type AiUsageInput,
+  type BotSettings,
   type Database,
   type DirectoryMember,
 } from "@archive-9/db";
@@ -98,6 +100,11 @@ const DIRECT_FOLLOW_UP_MS = 2 * 60_000;
 const SHORT_MEMORY_MS = 6 * 60 * 60_000;
 const SHORT_MEMORY_MESSAGES = 10;
 const DIRECTORY_TTL_MS = 10 * 60_000;
+/** `-# noyau-<model>` under a reply: on every reply, only from a fallback model, or never. */
+export function modelTag(ref: ModelRef, isFallback: boolean, settings: Pick<BotSettings, "showFallbackTag" | "showModelAlways">): string {
+  return settings.showModelAlways || (isFallback && settings.showFallbackTag) ? `-# noyau-${shortModelName(ref)}` : "";
+}
+
 /** Messages kept waiting per channel while it answers; past that, the oldest go unanswered. */
 const MAX_WAITING = 5;
 /** People tagged or named in the conversation whose profile is added to the reply prompt. */
@@ -583,7 +590,7 @@ export class Pipeline {
             channel,
             target,
             send,
-            [isFallback && settings.value.showFallbackTag ? `-# noyau-${shortModelName(ref)}` : "", notice ? DM_NOTICE : ""].filter(Boolean).join("\n") || undefined,
+            [modelTag(ref, isFallback, settings.value), notice ? DM_NOTICE : ""].filter(Boolean).join("\n") || undefined,
             waiting,
           ),
           ...createReplyTools({
@@ -598,6 +605,7 @@ export class Pipeline {
             guildId: this.deps.server.id,
             agentsCategoryId: this.deps.agentsCategoryId,
             addressed: run.addressed,
+            waiting,
             timezone: this.deps.timezone,
             names: directory.names,
             directory: directory.byId,
@@ -606,15 +614,21 @@ export class Pipeline {
             embedding: this.deps.embedding,
           }),
         }),
-        { freeOnly: overBudget },
+        // A model that spoke then failed ends the reply: the next one would answer a second time.
+        { freeOnly: overBudget, spoke: () => send.sentMessageIds.length > 0 },
       );
 
       if (!outcome.ok) {
-        if (run.addressed) {
+        const spoke = send.sentMessageIds.length > 0;
+        if (run.addressed && !spoke) {
           const sent = await target.reply(pickOfflineLine());
           send.sentMessageIds.push(sent.id);
         }
-        await this.saveUsage(run.runId, outcome.usage, { replyMessageIds: send.sentMessageIds, detail: "offline" });
+        await this.saveUsage(run.runId, outcome.usage, { replyMessageIds: send.sentMessageIds, detail: spoke ? "réponse envoyée, puis erreur" : "offline" });
+        if (spoke) {
+          this.decide({ ...base(), outcome: "replied", details: { context: ["réponse envoyée, puis le modèle a planté : pas de second essai", ...outcome.usage.map((u) => `${u.model} : ${(u.error ?? u.status).slice(0, 160)}`)] } });
+          return true;
+        }
         const why = [
           ...(overBudget ? ["budget du jour atteint : modèles gratuits seulement"] : []),
           ...outcome.skipped.map((s) => `sauté : ${s}`),
@@ -628,7 +642,7 @@ export class Pipeline {
       const strayText = outcome.result.text.trim();
       const straySent = run.addressed && strayText !== "" && send.sentMessageIds.length === 0 && !send.silenced;
       if (straySent) {
-        const tag = [outcome.isFallback && settings.value.showFallbackTag ? `\n-# noyau-${shortModelName(outcome.ref)}` : "", notice ? `\n${DM_NOTICE}` : ""].join("");
+        const tag = [modelTag(outcome.ref, outcome.isFallback, settings.value), notice ? DM_NOTICE : ""].filter(Boolean).map((line) => `\n${line}`).join("");
         const sent = await target.reply(`${cleanOutgoing(strayText).slice(0, 2000 - tag.length)}${tag}`);
         send.sentMessageIds.push(sent.id);
       }

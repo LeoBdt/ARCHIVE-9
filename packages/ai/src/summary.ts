@@ -1,4 +1,4 @@
-import { truncate, type FactCategory, type FactNature } from "@archive-9/core";
+import { hasCjk, truncate, type FactCategory, type FactNature } from "@archive-9/core";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { SERVER_SUMMARY_SYSTEM, SUMMARY_SYSTEM } from "./prompts/analysis.ts";
@@ -83,8 +83,12 @@ export async function summarise(ai: AiRuntime, input: SummaryInput): Promise<Sum
       }),
     {
       estimatedTokens: Math.ceil((instructions.length + prompt.length) / 3) + 600,
-      accept: (result) => readStructured(result, summarySchema) !== null,
-      explain: (result) => structuredProblem(result, summarySchema),
+      // A summary that slipped into Chinese is tried again, unless the facts hold some.
+      accept: (result) => {
+        const raw = readStructured(result, summarySchema);
+        return raw !== null && (!hasCjk(raw.summary + raw.tagline) || hasCjk(prompt));
+      },
+      explain: (result) => (readStructured(result, summarySchema) ? "écrit en partie en chinois" : structuredProblem(result, summarySchema)),
     },
   );
   if (!outcome.ok) return { summary: null, ref: null, usage: outcome.usage };

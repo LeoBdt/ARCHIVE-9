@@ -105,7 +105,7 @@ Every reply gets the same tool set, so the definitions stay identical and cachea
 | `findMember` | free | ID, name and summary from the member directory |
 | `searchArchives`, `readFragment`, `readDossier`, `myStats`, `howIWork` | memory | read access to the whole memory: the search engine (words and meaning), one fragment with its versions and tidy history, a whole dossier by drawer, its real numbers (counts, database size, AI costs, version and changelog, settings), and the sections of these docs (copied into the image) |
 | `noteForCreator` | notebook | writes in its notebook for the owner (what it lacks, what it would change in itself), 3 a day |
-| `myFacts`, `forgetMyFacts`, `correctMyFact` | own profile | the requester's own facts only, named by identifier or rank; removal needs a reason; a correction supersedes the fact with the member's version (nature `fact`), and both go to `fact_corrections` |
+| `myFacts`, `forgetMyFacts`, `correctMyFact`, `fileMyFact` | own profile | the requester's own facts only, named by identifier or rank; removal needs a reason; a correction supersedes the fact with the member's version (nature `fact`), and both go to `fact_corrections`; `fileMyFact` moves a fact to another drawer the member may use, or changes its nature (a new nature is a new version, kept in `fact_corrections`). The dossier is that of the target's author, or of a waiting message's author named by `messageId`, which is required while other people wait. A refusal says why: not addressed, or written by a bot |
 | `noteFeedback` | feedback | about ARCHIVE-9's own behaviour, 5 a day per member; see [below](#feedback-skills-and-preferences) |
 | `myPreferences`, `setMyPreference`, `forgetMyPreference` | own preferences | how the requester wants to be treated, 10 per member |
 | `createSkill`, `deleteSkill`, `listSkills` | skills | see [Skills](#skills) |
@@ -165,7 +165,7 @@ Embeddings for the search index go straight to OpenRouter's embeddings endpoint 
 - OpenRouter models reason at low effort, except dossier summaries, which don't reason at all: it made them no better, and DeepSeek sometimes spent its whole output thinking.
 - A reply speaks only through its tools: every step must call one, and the last step (the 6th) can only send a message or stay silent. Replies are written at temperature 0.7. When a model answers in plain text anyway, the same model gets one more try before the next one takes over; the error in the journal says how the model stopped (`fin : length` when it ran out of room). If text still ends up outside the tools, it is sent when the bot was addressed and the journal marks it « texte hors outil ».
 - A model is skipped while it cools down after a 429 (`retry-after` or Groq reset headers), a 402, a model the provider no longer serves (404 or « no endpoints », 1 h), a 5xx (30 s, whatever its message says) or a network error (an answer in the wrong shape doesn't count), or when its remaining minute token budget is below the request estimate. A request bigger than a model's whole minute (Groq's free tier: 8,000 tokens, a reply weighs more) skips it without a call, once its limit is known from its headers or a first refusal.
-- When a fallback model answers, `-# noyau-<model>` is appended to the message (`/config mention-secours`).
+- `-# noyau-<model>` is appended to its replies never, only when a fallback model answers (the default), or always (`/config noyau`, or Réglages on the site). The model named is the one that wrote the message: once a reply has spoken, a failure ends it instead of letting the next model answer a second time.
 - `REPLY_DAILY_BUDGET_USD` (1 by default) caps reply costs over 24 h. Past it, only humans who addressed ARCHIVE-9 get an answer, from free models only (Groq, OpenRouter `:free`).
 - `TRIAGE_DAILY_BUDGET_USD` (0.2 by default) does the same for triage: past it, triage runs on free models only.
 - When no model can triage a burst, the decision is stored as « tri en panne », with each model tried or skipped and why, on the site's Tri page.
@@ -197,7 +197,7 @@ The hourly budget is enforced by the code.
 | `/skills [supprimer]` | everyone | list the skills (author, triggers, use count); delete one (own, or any for an admin) |
 | Diagnostic (message menu) | everyone | version, model, provider, triage reason, tokens, cost and latency behind one of ARCHIVE-9's messages |
 | `/pause`, `/reprendre` | Manage Server | stop or resume all replies |
-| `/config etat \| ecoute \| spontaneite \| mention-secours` | Manage Server | show the version, settings and current status; toggle the current channel, spontaneity level, fallback tag |
+| `/config etat \| ecoute \| spontaneite \| noyau` | Manage Server | show the version, settings and current status; toggle the current channel, spontaneity level, when the model tag shows |
 | `/actions` | Manage Server | last 10 controlled actions, with an undo button for each |
 
 Guild commands are registered at start-up and again whenever the bot joins the server.

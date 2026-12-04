@@ -34,6 +34,8 @@ export interface GenerateOptions {
   freeOnly?: boolean;
   /** Errors worth one more try on the same model before moving down the chain. */
   retrySame?: (error: unknown) => boolean;
+  /** Once true, a failure ends the chain: a reply that already spoke must not speak twice. */
+  stopAfterFailure?: () => boolean;
 }
 
 /** Runs AI tasks over their fallback chain, skipping models that are cooling down. */
@@ -93,6 +95,7 @@ export class AiRuntime {
         } catch (error) {
           const reason = this.tracker.recordError(ref.id, error, options.estimatedTokens);
           usage.push(usageFromError(task, ref, reason, error, this.now() - startedAt));
+          if (options.stopAfterFailure?.()) return { ok: false, usage, skipped };
           if (attempt === 0 && options.retrySame?.(error)) continue;
           firstProblem ??= `${ref.id} ${reason}`;
           break;
