@@ -24,7 +24,7 @@ flowchart LR
 
 - Pending messages are grouped into conversations (same channel, no silence longer than 15 minutes). A conversation is analysed once it is finished, after 15 minutes of silence. One that keeps going is analysed anyway when its first message is an hour old, and so are all ongoing ones when a member has 25 pending messages or before a reflection; the last 10 minutes are then left for later.
 - Small conversations share a batch; long ones are split. Each conversation comes with up to 6 earlier, already analysed messages as context.
-- The model gets the participants (summary, relationship, up to 40 current facts with short references `F1`, `F2`…), the drawers (shared ones and the participants' own) and the transcripts with reactions and images, and returns facts, retractions and relationship changes as JSON validated with zod.
+- The model gets the participants (summary, relationship, up to 40 current facts with short references `F1`, `F2`…), the drawers (shared ones and the participants' own) and the transcripts with reactions, images and file summaries, and returns facts, retractions and relationship changes as JSON validated with zod.
 - The output is sanitised by the code before anything is written: facts must be about a listed participant, other than ARCHIVE-9 and not opted out, and cite messages of the batch; a self-declared `fact` cited from someone else's message becomes `reported`, with its reporter; a correction can only replace a fact of the same member; a personal drawer only takes its member's facts; at most 20 facts per batch. A fact in Chinese, Japanese or Korean is dropped unless one of its sources is written that way, and the usage journal counts them; relationship notes in those scripts are dropped too.
 - A new fact that reads almost like a current one of the same member (trigram similarity ≥ 0.6) isn't added: the existing one gets its sources and the higher confidence.
 - Affinity goes from −50 to 50 (starting at 0) and trust from 0 to 50 (starting at 25), with one decimal. Each change is a step of 0.1 to 0.5, and each axis moves by 1 at most per member over 24 hours, counted from when the conversation happened. Relationship rows created by the analysis don't count as an introduction.
@@ -71,7 +71,7 @@ A fact correction costs one analysis call: it retracts the facts the correction 
 
 ## Purge
 
-Every 6 hours, raw messages older than `MESSAGE_RETENTION_DAYS` (30 by default) are deleted, except those a fact or a relationship change cites as its source; their images go with them. Facts, summaries and relationships are kept. The same pass deletes decisions older than 14 days and dismisses planned tidy operations older than 30 days. See [Data and privacy](data-and-privacy.md#how-long-things-are-kept).
+Every 6 hours, raw messages older than `MESSAGE_RETENTION_DAYS` (30 by default) are deleted, except those a fact or a relationship change cites as its source; their images and file summaries go with them. Facts, summaries and relationships are kept. The same pass deletes decisions older than 14 days and dismisses planned tidy operations older than 30 days. See [Data and privacy](data-and-privacy.md#how-long-things-are-kept).
 
 ## History backfill
 

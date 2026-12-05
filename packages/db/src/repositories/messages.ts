@@ -1,4 +1,4 @@
-import type { MessageReactions, TranscriptMessage } from "@archive-9/core";
+import type { MessageReactions, TranscriptFile, TranscriptMessage } from "@archive-9/core";
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, max, min, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../client.ts";
@@ -93,7 +93,8 @@ async function selectStored(
       replyToDisplayName: repliedAuthor.displayName,
       mentionedIds: messages.mentionedIds,
       reactions: messages.reactions,
-      images: sql<string[] | null>`(select array_agg(i.description order by i.id) from message_images i where i.message_id = ${messages.id} and i.description is not null)`,
+      images: sql<string[] | null>`(select array_agg(i.description order by i.id) from message_images i where i.message_id = ${messages.id} and i.kind <> 'file' and i.description is not null)`,
+      files: sql<TranscriptFile[] | null>`(select json_agg(json_build_object('id', i.id, 'name', coalesce(i.name, 'sans nom'), 'summary', i.description, 'problem', i.error) order by i.id) from message_images i where i.message_id = ${messages.id} and i.kind = 'file')`,
       createdAt: messages.createdAt,
     })
     .from(messages)
@@ -118,6 +119,7 @@ async function selectStored(
     mentionedIds: row.mentionedIds,
     reactions: row.reactions,
     images: row.images ?? [],
+    files: row.files ?? [],
     createdAt: row.createdAt,
   }));
   return order === "desc" ? result.reverse() : result;

@@ -625,7 +625,7 @@ export const factOperations = pgTable(
   (t) => [index().on(t.createdAt), index().on(t.status, t.createdAt), index().on(t.memberId)],
 );
 
-/** What ARCHIVE-9 understood of each image or GIF it saw, described once. */
+/** What ARCHIVE-9 understood of each image, GIF or file it saw, described once. */
 export const messageImages = pgTable(
   "message_images",
   {
@@ -635,7 +635,7 @@ export const messageImages = pgTable(
       .notNull()
       .references(() => messages.id, { onDelete: "cascade" }),
     url: text().notNull(),
-    /** image, gif or embed (Tenor, Giphy…). */
+    /** image, gif, embed (Tenor, Giphy…) or file (text, code, PDF, and the others it can't read yet). */
     kind: text().notNull(),
     name: text(),
     description: text(),

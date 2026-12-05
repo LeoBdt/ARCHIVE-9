@@ -38,6 +38,7 @@ export interface MessageHit {
   avatar: string | null;
   content: string;
   images: string[] | null;
+  files: { name: string; summary: string | null; problem: string | null }[] | null;
   createdAt: string;
   score: number;
 }
@@ -183,13 +184,15 @@ export async function searchArchives(db: Database, q: SearchQuery, viewer: Searc
   const visible = viewer.isAdmin
     ? sql`(${publicOnes} or m.guild_id is null)`
     : sql`(${publicOnes} or (m.guild_id is null and exists (select 1 from messages o where o.channel_id = m.channel_id and o.author_id = ${viewer.id})))`;
-  const messageText = matches(sql`(m.content || ' ' || coalesce((select string_agg(i.description, ' ') from message_images i where i.message_id = m.id), ''))`, q, sql`m.content`);
+  const attached = sql`(select string_agg(case when i.kind = 'file' then coalesce(i.name, '') || ' ' else '' end || coalesce(i.description, ''), ' ') from message_images i where i.message_id = m.id)`;
+  const messageText = matches(sql`(m.content || ' ' || coalesce(${attached}, ''))`, q, sql`m.content`);
   const messages =
     wants(q, "messages") && !onlyFragments && (hasWords || personIds.length)
       ? await db.execute<MessageHit & Record<string, unknown>>(sql`
         select m.id, m.channel_id as "channelId", m.guild_id as "guildId", m.author_id as "authorId",
           coalesce(a.display_name, a.username) as "authorName", a.avatar, m.content,
-          (select array_agg(i.description) from message_images i where i.message_id = m.id and i.description is not null) as images,
+          (select array_agg(i.description order by i.id) from message_images i where i.message_id = m.id and i.kind <> 'file' and i.description is not null) as images,
+          (select json_agg(json_build_object('name', coalesce(i.name, 'sans nom'), 'summary', i.description, 'problem', i.error) order by i.id) from message_images i where i.message_id = m.id and i.kind = 'file') as files,
           m.created_at as "createdAt", ${score(sql`m.content`, q)}::float8 as score
         from messages m
         join members a on a.id = m.author_id and a.opted_out_at is null

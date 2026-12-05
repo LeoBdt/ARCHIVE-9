@@ -97,7 +97,7 @@ export function createMemoryTools(ctx: ToolContext) {
             ...results.fragments.map((f) => ({ id: `#${f.ref}`, rank: fragmentCode(f.rank), who: f.memberName, drawer: f.categoryLabel ?? f.category, nature: f.nature, confidence: f.confidence, content: f.content, since: day(f.createdAt) })),
             ...semantic.filter((f) => !seen.has(f.id)).map((f) => ({ id: `#${f.ref}`, who: f.memberName, drawer: f.category, nature: f.nature, confidence: f.confidence, content: f.content, byMeaning: Number(f.similarity.toFixed(2)) })),
           ],
-          messages: results.messages.map((m) => ({ who: m.authorName, where: m.guildId === null ? "MP" : `#${ctx.settings.value.channelDirectory.find((c) => c.id === m.channelId)?.name ?? "salon"}`, at: day(m.createdAt), content: truncate(m.content, 200), images: m.images ?? undefined })),
+          messages: results.messages.map((m) => ({ who: m.authorName, where: m.guildId === null ? "MP" : `#${ctx.settings.value.channelDirectory.find((c) => c.id === m.channelId)?.name ?? "salon"}`, at: day(m.createdAt), content: truncate(m.content, 200), images: m.images ?? undefined, files: m.files?.map((f) => `${f.name} : ${f.summary ?? (f.problem ? `pas lu, ${f.problem}` : "pas encore lu")}`) })),
           dossiers: results.dossiers.map((d) => ({ name: d.name, fragments: d.facts, tagline: d.tagline })),
           skills: results.skills.map((k) => ({ name: k.name, rule: truncate(k.rule, 160), author: k.authorName })),
           replies: results.journal.map((j) => ({ to: j.authorName, at: day(j.createdAt), asked: truncate(j.content ?? "", 140), said: truncate(j.sent ?? "", 160) })),

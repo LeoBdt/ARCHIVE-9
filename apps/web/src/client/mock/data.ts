@@ -544,7 +544,7 @@ export function technique(): TechniqueView {
       { key: "music", label: "MUSIQUE", reason: null, owner: null, member_id: null, count: 11, created_at: days(15) },
     ],
     storage: {
-      counts: { messages: 48213, source_messages: 2140, dm_messages: 312, facts: 612, fact_rows: 1480, images: 930, images_described: 902, drawers: 15, personal_drawers: 2, members: PEOPLE.length, database_bytes: 412_000_000, oldest_message: days(214) },
+      counts: { messages: 48213, source_messages: 2140, dm_messages: 312, facts: 612, fact_rows: 1480, images: 930, images_described: 902, files: 41, files_read: 36, drawers: 15, personal_drawers: 2, members: PEOPLE.length, database_bytes: 412_000_000, oldest_message: days(214) },
       tables: [
         { name: "messages", bytes: 190_000_000, rows: 48213 },
         { name: "message_vectors", bytes: 120_000_000, rows: 46100 },
@@ -571,7 +571,7 @@ export function search(raw: string): SearchView {
       .map(({ f, p }) => ({ id: f.id, ref: f.ref, rank: f.number, memberId: p.id, memberName: p.name, avatar: null, category: f.category, categoryLabel: CATEGORIES[f.category]?.label ?? null, nature: f.nature, confidence: f.confidence, content: f.content, createdAt: f.createdAt })),
     messages: replies()
       .filter((r) => has(r.content) || has(r.authorName))
-      .map((r) => ({ id: `m${r.id}`, channelId: "c1", channelName: r.channelName, isDm: false, authorId: r.authorId, authorName: r.authorName, avatar: null, content: r.content ?? "", images: null, createdAt: r.createdAt })),
+      .map((r) => ({ id: `m${r.id}`, channelId: "c1", channelName: r.channelName, isDm: false, authorId: r.authorId, authorName: r.authorName, avatar: null, content: r.content ?? "", images: null, files: null, createdAt: r.createdAt })),
     dossiers: PEOPLE.filter((p) => has(p.name) || p.aliases.some(has) || has(p.tagline)).map((p) => ({ id: p.id, name: p.name, username: p.username, avatar: null, tagline: p.tagline, facts: factsFor(p.id).length })),
     skills: SKILLS.filter((s) => has(s.name) || has(s.rule)).map((s) => ({ id: s.id, name: s.name, kind: s.kind, rule: s.rule, authorName: s.author, createdAt: s.createdAt })),
     journal: replies()

@@ -5,6 +5,7 @@ import { reflect } from "./reflection.ts";
 import { parseRoute } from "./routes.ts";
 import { AiRuntime, type Routes } from "./runtime.ts";
 import { mockModel, mockResolver, mockResult, text } from "./test-utils.ts";
+import { readFileText, WHOLE_FILE_CHARS } from "./files.ts";
 import { seeImage } from "./vision.ts";
 
 const route = parseRoute("openrouter:main");
@@ -41,6 +42,33 @@ describe("vision", () => {
 
   it("gives nothing when no model could look", async () => {
     expect((await seeImage(runtime("   "), { frames: [frame, frame, frame], kind: "gif", caption: "" })).description).toBeNull();
+  });
+});
+
+describe("files", () => {
+  const long = "Compte rendu de la réunion du club. ".repeat(40);
+
+  it("keeps a short file whole, without calling a model", async () => {
+    const outcome = await readFileText(runtime("jamais appelé"), { name: "a.txt", format: "text", text: "  rdv 18h  ", caption: "" });
+    expect(outcome).toEqual({ description: "« rdv 18h »", ref: null, usage: [] });
+  });
+
+  it("sums up a long one in one line", async () => {
+    const outcome = await readFileText(runtime("Compte rendu\n d'une réunion."), { name: "cr.md", format: "text", text: long, totalChars: 90_000, caption: "voilà" });
+    expect(outcome.description).toBe("Compte rendu d'une réunion.");
+    expect(outcome.usage).toHaveLength(1);
+  });
+
+  it("sums up a PDF read only in part, even when its text is short", async () => {
+    const outcome = await readFileText(runtime("Un règlement."), { name: "r.pdf", format: "pdf", text: "Article 1", pages: 80, pagesRead: 50, caption: "" });
+    expect(outcome.description).toBe("Un règlement.");
+    expect("Article 1".length).toBeLessThan(WHOLE_FILE_CHARS);
+  });
+
+  it("refuses a summary that slipped into Chinese", async () => {
+    const outcome = await readFileText(runtime("Un compte rendu 会议."), { name: "cr.md", format: "text", text: long, caption: "" });
+    expect(outcome.description).toBeNull();
+    expect(outcome.usage[0]).toMatchObject({ status: "error", error: "rejected output: écrit en partie en chinois" });
   });
 });
 

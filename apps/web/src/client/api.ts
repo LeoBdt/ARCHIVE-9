@@ -427,6 +427,7 @@ export interface SearchMessage {
   avatar: string | null;
   content: string;
   images: string[] | null;
+  files: { name: string; summary: string | null; problem: string | null }[] | null;
   createdAt: string;
 }
 

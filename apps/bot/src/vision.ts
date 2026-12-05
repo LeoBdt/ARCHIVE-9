@@ -3,6 +3,7 @@ import { seeImage, type AiRuntime, type ImageFrame } from "@archive-9/ai";
 import { aiCostSince, recordAiUsage, saveImageDescription, type Database, type PendingImage } from "@archive-9/db";
 import { GifReader } from "omggif";
 import { png } from "./discord/avatar.ts";
+import { describeFile, type LoadedFile } from "./files.ts";
 import type { Logger } from "./logger.ts";
 
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -54,7 +55,7 @@ export async function loadFrames(url: string): Promise<{ frames: ImageFrame[]; g
   return { frames: [{ data: bytes, mediaType: type }], gif: false };
 }
 
-/** Today's vision spending is under the budget. */
+/** Today's vision spending (images and files) is under the budget. */
 export async function visionAllowed(deps: VisionDeps): Promise<boolean> {
   return (await aiCostSince(deps.db, ["vision"], new Date(Date.now() - DAY_MS))) < deps.dailyBudgetUsd;
 }
@@ -75,15 +76,18 @@ export async function describeImage(deps: VisionDeps, image: PendingImage, store
   }
 }
 
-/** Looks at pending images, a few at a time, while the budget allows. Returns how many it saw. */
-export async function describePending(deps: VisionDeps, images: PendingImage[]): Promise<number> {
+/**
+ * Looks at pending images and reads pending files, a few at a time, while the budget allows.
+ * `loaded` holds files already fetched. Returns how many it understood.
+ */
+export async function describePending(deps: VisionDeps, images: PendingImage[], loaded?: ReadonlyMap<string, LoadedFile>): Promise<number> {
   let seen = 0;
   for (let i = 0; i < images.length; i += 3) {
     if (!(await visionAllowed(deps))) {
       deps.log.info({ left: images.length - i }, "vision budget spent for today");
       break;
     }
-    const batch = await Promise.all(images.slice(i, i + 3).map((image) => describeImage(deps, image)));
+    const batch = await Promise.all(images.slice(i, i + 3).map((image) => (image.kind === "file" ? describeFile(deps, image, true, loaded?.get(image.id)) : describeImage(deps, image))));
     seen += batch.filter(Boolean).length;
   }
   return seen;

@@ -4,7 +4,7 @@
 
 - Messages from listened channels (and their threads) and DMs, with reaction counts. Edits update the stored text; a message deleted on Discord is deleted here too.
 - Command answers are not stored, and neither is anything from an opted-out member.
-- Images and GIFs of those messages, at most 4 per message, with what ARCHIVE-9 understood of each (see [Images](bot.md#images)).
+- Images, GIFs and files of those messages, at most 4 images and 4 files per message, with what ARCHIVE-9 understood of each: a description, or a summary of a text or PDF file. The files themselves are not kept (see [Images and files](bot.md#images-and-files)).
 - What it learns: facts, summaries, relationships, its own state (see [Memory](memory.md)).
 - What it decided about each message, every AI call with its cost, and every controlled action.
 
@@ -41,7 +41,7 @@ Deleting a member row cascades to their messages, facts, summary and relationshi
 
 - `/mp-prives` keeps a member's DMs out of the archive (theirs and ARCHIVE-9's answers), and can erase the earlier ones with the facts learned only from them. Run again, it lets DMs be archived again.
 - ARCHIVE-9 still answers, from the conversation read on Discord. Those replies show in the journal to that member only, admins included.
-- The images of a private DM are looked at on the spot and never stored.
+- The images and files of a private DM are looked at on the spot and never stored.
 - Everyone else gets a fixed line, added by the code to ARCHIVE-9's first reply in their DMs, saying DMs are archived and how to keep them out.
 
 ## Who sees what
@@ -86,7 +86,7 @@ ARCHIVE-9 can read its own database through views, for site admins who ask (`que
 |---|---|
 | `members` | members and bots seen on the server, nickname history, opt-out, private DMs, whether they are on the server, when they joined, last tidy; one row for the server's own profile |
 | `messages` | raw messages from listened channels and DMs, with reactions and analysis status |
-| `message_images` | images and GIFs seen in messages, with what ARCHIVE-9 understood of each |
+| `message_images` | images, GIFs and files seen in messages, with what ARCHIVE-9 understood of each, or why it couldn't read a file |
 | `profile_facts` | one learned fact per row: reference, arrival number, category, nature, confidence, sources, reporter; a new version replaces a row through `superseded_by` and keeps its reference and number |
 | `fact_categories` | the drawers facts are filed in, with who opened them and why; a personal one belongs to one member |
 | `fact_corrections` | facts a member took off their own profile, with their reason; shown to the analysis so they aren't learned again |

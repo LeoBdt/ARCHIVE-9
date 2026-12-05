@@ -14,6 +14,7 @@ import {
 } from "@archive-9/db";
 import { MessageFlags, type Message, type MessageReaction, type PartialMessage, type PartialMessageReaction } from "discord.js";
 import { isInAgents } from "./discord/zone.ts";
+import { fileFormat, unreadable } from "./files.ts";
 import type { SettingsStore } from "./settings.ts";
 
 export interface IngestDeps {
@@ -39,19 +40,27 @@ function reactionCounts(message: Message | PartialMessage): MessageReactions {
   return counts;
 }
 
-/** Pictures and GIFs of a message: attachments, and the previews Discord makes for links (Tenor, Giphy…). */
-export function imagesOf(message: Message | PartialMessage): ImageInput[] {
+/**
+ * Pictures, GIFs and files of a message: attachments, and the previews Discord makes for links
+ * (Tenor, Giphy…). Four images and four files at most. A file it can't read is closed on arrival.
+ */
+export function attachmentsOf(message: Message | PartialMessage): ImageInput[] {
   const images: ImageInput[] = [];
+  const files: ImageInput[] = [];
   for (const a of message.attachments.values()) {
-    if (!a.contentType?.startsWith("image/")) continue;
-    images.push({ id: a.id, messageId: message.id, url: a.url, kind: a.contentType === "image/gif" ? "gif" : "image", name: a.name });
+    if (a.contentType?.startsWith("image/")) {
+      images.push({ id: a.id, messageId: message.id, url: a.url, kind: a.contentType === "image/gif" ? "gif" : "image", name: a.name });
+      continue;
+    }
+    const error = unreadable(fileFormat(a.name, a.contentType), a.size);
+    files.push({ id: a.id, messageId: message.id, url: a.url, kind: "file", name: a.name, ...(error ? { error } : {}) });
   }
   message.embeds.forEach((embed, i) => {
     const url = embed.thumbnail?.proxyURL ?? embed.thumbnail?.url ?? embed.image?.proxyURL ?? embed.image?.url;
     if (!url || !["gifv", "image", "rich", "article"].includes(embed.data.type ?? "")) return;
     images.push({ id: `${message.id}:${String(i)}`, messageId: message.id, url, kind: "embed", name: embed.provider?.name ?? embed.title ?? null });
   });
-  return images.slice(0, 4);
+  return [...images.slice(0, 4), ...files.slice(0, 4)];
 }
 
 /** Whose DM conversation this is (the other person when ARCHIVE-9 wrote it), or null outside DMs. */
@@ -99,14 +108,14 @@ export class Ingest {
       mentionedIds: [...message.mentions.users.keys()],
       createdAt: message.createdAt,
     });
-    await saveImages(db, imagesOf(message));
+    await saveImages(db, attachmentsOf(message));
   }
 
   async onUpdate(message: Message | PartialMessage): Promise<void> {
     if (!isArchived(this.deps.settings, message) || message.content === null) return;
     await updateMessageContent(this.deps.db, message.id, message.content, message.editedAt ?? new Date());
     // Link previews arrive with an edit, a moment after the message.
-    if (message.embeds.length > 0) await saveImages(this.deps.db, imagesOf(message)).catch(() => undefined);
+    if (message.embeds.length > 0) await saveImages(this.deps.db, attachmentsOf(message)).catch(() => undefined);
   }
 
   async onDelete(ids: string[]): Promise<void> {
