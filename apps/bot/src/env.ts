@@ -68,7 +68,7 @@ const schema = z.object({
   EMBEDDING_MODEL: z.string().default("baai/bge-m3"),
 
   ANALYSIS_DAILY_BUDGET_USD: budget(0.1),
-  /** Looking at images, over 24 h. */
+  /** Looking at images and reading files, over 24 h. */
   VISION_DAILY_BUDGET_USD: budget(0.1),
   /** Past this over 24 h, only humans who mention or reply get an answer, from free models. */
   REPLY_DAILY_BUDGET_USD: budget(1),

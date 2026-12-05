@@ -260,6 +260,7 @@ function Storage({ storage }: { storage: TechniqueView["storage"] }) {
   const messages = num("messages");
   const images = num("images");
   const seen = num("images_described");
+  const files = num("files");
   const drawers = num("drawers");
   const personal = num("personal_drawers");
   const tables = [...storage.tables].sort((a, b) => b.bytes - a.bytes);
@@ -306,6 +307,11 @@ function Storage({ storage }: { storage: TechniqueView["storage"] }) {
             <i key={i} className={i < Math.round((seen / Math.max(1, images)) * 20) ? "on" : undefined} />
           ))}
         </div>
+        {files > 0 && (
+          <span className="soft small">
+            fichiers lus : {formatCount(num("files_read"))} sur {formatCount(files)}
+          </span>
+        )}
       </section>
 
       <section className="console-unit w2" aria-labelledby="s-drawers">

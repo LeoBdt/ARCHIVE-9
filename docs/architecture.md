@@ -50,7 +50,7 @@ How to run them is in [Self-hosting](self-hosting.md).
 | Package | Content |
 |---|---|
 | `core` | pure domain logic: ingress decision, bot loop guard, debouncer, transcript formatting, name matching, conversation grouping, relationship steps, self state limits, job schedules, fragment references, search query parsing, the sprite |
-| `ai` | provider setup, fallback runtime with cooldowns, the tasks (triage, reply, analysis, summary, reflection, tidy, vision, status line, changelog, skill check), embeddings, prompts |
+| `ai` | provider setup, fallback runtime with cooldowns, the tasks (triage, reply, analysis, summary, reflection, tidy, vision, file summaries, status line, changelog, skill check), embeddings, prompts |
 | `db` | Drizzle schema, migrations and repositories |
 | `config` | shared tsconfig and ESLint |
 

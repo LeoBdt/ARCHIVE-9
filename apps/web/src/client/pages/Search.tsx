@@ -218,6 +218,11 @@ export function Search() {
                       image : {highlight(d, words)}
                     </p>
                   ))}
+                  {m.files?.map((f, i) => (
+                    <p key={`f${String(i)}`} className="meta">
+                      fichier {highlight(f.name, words)} : {f.summary ? highlight(f.summary, words) : f.problem ? `pas lu, ${f.problem}` : "pas encore lu"}
+                    </p>
+                  ))}
                 </li>
               ))}
             </Group>

@@ -65,7 +65,7 @@ Triage gets the last 10 messages and a note computed by the code (whether ARCHIV
 
 The reply gets, all built by the code:
 
-- the last 20 messages, with their images;
+- the last 20 messages, with their images and files, and the text of the target's files;
 - the participants' profile summaries, relationships and preferences;
 - up to 6 of their facts closest in meaning to the message, from the [search index](memory.md#search-index);
 - the profiles of people the message tags or names (by name, former name, first name of 3+ letters or initials such as "jp"), up to 5;
@@ -88,11 +88,16 @@ Bots are only answered in AGENTS and in DMs. In AGENTS they aren't limited: only
 
 One reply runs at a time per channel. A message addressed to ARCHIVE-9 while it is answering waits (5 per channel at most, the oldest dropped first), and a single run follows for all of them: the latest is the target, the others are marked `◀ t'attend aussi` in the transcript, and `sendReply` takes a `messageId` to answer each one. A burst bound for triage that ends while it is answering is triaged once the answer is out.
 
-## Images
+## Images and files
 
-Attachments and link previews (Tenor, Giphy…) are stored in `message_images`, at most 4 per message. ARCHIVE-9 looks at each one once, as it needs it: before a reply, the images of the last 30 minutes in the channel; before an analysis, those of the batch. A GIF is read as three moments (start, middle, end). What it understood is kept and shown in transcripts as `[image : …]`, for replies, analysis and search.
+Attachments and link previews (Tenor, Giphy…) are stored in `message_images`, at most 4 images and 4 files per message. ARCHIVE-9 looks at each one once, as it needs it: before a reply, those of the target first, then those of the last 30 minutes in the channel; before an analysis, those of the batch. What it understood is kept and shown in transcripts, for replies, analysis and search.
 
-Spending is capped by `VISION_DAILY_BUDGET_USD` (0.1 by default) over 24 hours. An image that couldn't be read is not retried. The images of a private DM are looked at on the spot and never stored.
+- Images: a GIF is read as three moments (start, middle, end). Shown as `[image : …]`.
+- Files (`kind = file`): text files (`.txt`, `.md`, `.csv`, code…) up to 200 KB and PDFs up to 5 MB. The format comes from the name first, then the content type. A PDF's text is extracted locally, in a worker thread with its own memory cap and a 20 s limit, up to 50 pages; a scanned PDF has no text and isn't read. The summary model (the `vision` route) gets the first 30,000 characters and writes a summary of 600 characters at most; a file of 500 characters or less is kept whole, without a model call. Shown as `[fichier « nom » : …]`, the whole text in `« »`.
+- The files of the message being answered are also given whole to the reply (cut past 4,000 characters, like the message itself), never stored.
+- Audio, video and other formats are stored with their name only and shown as `[fichier « nom », pas lu : audio]`; so are files over the size limit. Nothing is downloaded for them.
+
+Spending (images and files together) is capped by `VISION_DAILY_BUDGET_USD` (0.1 by default) over 24 hours. An image or a file that couldn't be read is not retried. The images and files of a private DM are looked at on the spot and never stored.
 
 ## Tools
 

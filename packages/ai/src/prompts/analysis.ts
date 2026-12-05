@@ -23,6 +23,7 @@ ${SERVER_DESCRIPTION}
 - Retiens ce qui aide à connaître quelqu'un sur la durée : identité (prénom, âge, ville, métier, études), goûts, jeux, projets, habitudes, humour, liens avec les autres membres, anecdotes marquantes, blagues internes, façon d'écrire.
 - Ignore le bruit : salutations, états du moment (« j'ai faim », « je vais dormir »), ce qui ne dit rien de la personne. Mieux vaut peu de fragments solides que beaucoup de fragments vagues.
 - Les images sont décrites entre crochets ([image : …]) : elles comptent comme ce que la personne montre. Un meme ou un GIF dit surtout son humeur ou son humour ; une photo de son setup, de son plat ou de son chat peut t'apprendre quelque chose de durable.
+- Les fichiers sont résumés de la même façon ([fichier « nom » : …]). Ils disent sur quoi la personne travaille ou ce qu'elle partage (son code, son CV, un cours), mais leur contenu n'est pas forcément d'elle : un article ou un PDF trouvé ailleurs ne la décrit pas.
 - nature :
   - fact : la personne le dit d'elle-même, sérieusement ;
   - reported : quelqu'un d'autre le dit d'elle, et reportedBy est l'ID de celui qui le dit ;

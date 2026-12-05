@@ -14,6 +14,26 @@ const m = (over: Partial<TranscriptMessage>): TranscriptMessage => ({
 });
 
 describe("formatTranscript", () => {
+  it("shows files with what it understood, why it couldn't read them, or the text being answered", () => {
+    const out = formatTranscript(
+      [
+        m({ id: "1", content: "", files: [{ id: "a", name: "cours.pdf", summary: "Cours de\nchimie organique.", problem: null }] }),
+        m({ id: "2", content: "", files: [{ id: "b", name: "clip.mp4", summary: null, problem: "vidéo" }, { id: "c", name: "plan.txt", summary: null, problem: null }] }),
+        m({ id: "3", content: "tu relis ?", files: [{ id: "d", name: "bot.ts", summary: "« const a = 1; »", problem: null, text: "const a = 1;\nconst b = 2;" }] }),
+      ],
+      { targetId: "3", targetMaxContentLength: 4_000 },
+    );
+    const lines = out.split("\n");
+    expect(lines[0]).toBe("10:00 #1 [Tom (ID 100)] :  [fichier « cours.pdf » : Cours de ⏎ chimie organique.]");
+    expect(lines[1]).toContain("[fichier « clip.mp4 », pas lu : vidéo] [fichier « plan.txt », pas encore lu]");
+    expect(lines[2]).toContain("tu relis ? [fichier « bot.ts » : « const a = 1; » ⏎ texte : const a = 1; ⏎ const b = 2;]  ◀ message cible");
+  });
+
+  it("cuts a file's text like a long message", () => {
+    const out = formatTranscript([m({ files: [{ id: "a", name: "long.md", summary: null, problem: null, text: "x".repeat(5_000) }] })], { targetId: "1" });
+    expect(out).toContain("… [+1000 caractères non montrés ici]]");
+  });
+
   it("sorts by date and prefixes each line with the author's ID", () => {
     const out = formatTranscript([
       m({ id: "2", content: "deuxième", createdAt: new Date("2026-01-01T10:05:00Z") }),

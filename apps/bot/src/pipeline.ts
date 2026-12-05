@@ -23,6 +23,7 @@ import {
   decideIngress,
   formatTranscript,
   selectSkills,
+  type TranscriptFile,
   type TranscriptMessage,
 } from "@archive-9/core";
 import {
@@ -30,7 +31,7 @@ import {
   aiCostSince,
   claimDmNotice,
   dmPrivateIds,
-  imagesByMessage,
+  attachmentsByMessage,
   pendingImages,
   similarFacts,
   vectorStoreReady,
@@ -63,7 +64,8 @@ import { loadServerContext, type ServerSource } from "./learning/server.ts";
 import type { Logger } from "./logger.ts";
 import type { SettingsStore } from "./settings.ts";
 import { createReplyTools } from "./tools/index.ts";
-import { imagesOf } from "./ingest.ts";
+import { describeFile, loadFile, type LoadedFile } from "./files.ts";
+import { attachmentsOf } from "./ingest.ts";
 import { describeImage, describePending, visionAllowed, type VisionDeps } from "./vision.ts";
 
 export interface PipelineDeps {
@@ -95,6 +97,13 @@ export interface PipelineDeps {
 }
 
 type TriageDetails = NonNullable<DecisionDetails["triage"]>;
+
+/** What it saw of the target: images and files of a private DM, and the text of its files. */
+interface Seen {
+  images: string[];
+  files: TranscriptFile[];
+  texts: Map<string, string>;
+}
 
 const TRIAGE_WINDOW = 10;
 /** Messages of one burst judged together by the triage; past that, the oldest are dropped. */
@@ -546,8 +555,16 @@ export class Pipeline {
         : await recentMessages(db, target.channelId, selfId, REPLY_WINDOW);
       for (const m of [...waiting, target]) if (!history.some((h) => h.id === m.id)) history.push(toTranscript(m, selfId));
       if (isDm) {
-        const images = await imagesByMessage(db, history.map((m) => m.id));
-        for (const m of history) m.images = images.get(m.id) ?? (m.id === target.id ? seen : []);
+        const attached = await attachmentsByMessage(db, history.map((m) => m.id));
+        for (const m of history) {
+          const found = attached.get(m.id) ?? (m.id === target.id ? seen : undefined);
+          m.images = found?.images ?? [];
+          m.files = found?.files ?? [];
+        }
+      }
+      for (const f of history.find((m) => m.id === target.id)?.files ?? []) {
+        const text = seen.texts.get(f.id);
+        if (text) f.text = text;
       }
 
       const directory = await this.directory();
@@ -748,24 +765,50 @@ export class Pipeline {
   }
 
   /**
-   * Looks at the images posted in the channel in the last half hour that it hasn't seen yet.
-   * A private DM isn't stored: its images are looked at on the spot and returned, never kept.
+   * Looks at the images and reads the files it hasn't seen yet: the target's first, then the
+   * channel's last half hour. The target's files are also read whole, for this reply only.
+   * A private DM isn't stored: its images and files are looked at on the spot and returned, never kept.
    */
-  private async see(target: Message, dmPrivate: boolean): Promise<string[]> {
-    const { vision } = this.deps;
+  private async see(target: Message, dmPrivate: boolean): Promise<Seen> {
+    const { vision, db } = this.deps;
+    const seen: Seen = { images: [], files: [], texts: new Map() };
     try {
+      const attachments = attachmentsOf(target);
+      const files = attachments.filter((a) => a.kind === "file");
+      const loaded = new Map<string, LoadedFile>();
+      const problems = new Map<string, string>();
+      await Promise.all(
+        files.map(async (f) => {
+          try {
+            if (f.error) throw new Error(f.error);
+            loaded.set(f.id, await loadFile(f.url, f.name));
+          } catch (error) {
+            problems.set(f.id, error instanceof Error ? error.message.slice(0, 200) : "erreur inconnue");
+          }
+        }),
+      );
+      for (const [id, file] of loaded) seen.texts.set(id, file.text);
       if (dmPrivate) {
-        const images = imagesOf(target);
-        if (images.length === 0 || !(await visionAllowed(vision))) return [];
-        const seen = await Promise.all(images.map((i) => describeImage(vision, { ...i, content: target.content }, false)));
-        return seen.filter((d): d is string => Boolean(d));
+        const allowed = attachments.length > 0 && (await visionAllowed(vision));
+        const looked = allowed ? await Promise.all(attachments.filter((a) => a.kind !== "file").map((i) => describeImage(vision, { ...i, content: target.content }, false))) : [];
+        seen.images = looked.filter((d): d is string => Boolean(d));
+        seen.files = await Promise.all(
+          files.map(async (f) => {
+            const file = loaded.get(f.id);
+            const summary = file && allowed ? await describeFile(vision, { ...f, content: target.content }, false, file) : null;
+            return { id: f.id, name: f.name ?? "sans nom", summary, problem: problems.get(f.id) ?? null };
+          }),
+        );
+        return seen;
       }
-      const pending = await pendingImages(this.deps.db, { channelId: target.channelId, since: new Date(Date.now() - FRESH_IMAGES_MS) }, FRESH_IMAGES);
-      if (pending.length) await describePending(vision, pending);
+      const own = await pendingImages(db, { messageIds: [target.id] }, 8);
+      const recent = await pendingImages(db, { channelId: target.channelId, since: new Date(Date.now() - FRESH_IMAGES_MS) }, FRESH_IMAGES);
+      const pending = [...own, ...recent.filter((r) => !own.some((o) => o.id === r.id))];
+      if (pending.length) await describePending(vision, pending, loaded);
     } catch (err) {
       this.deps.log.warn({ err }, "images not seen");
     }
-    return [];
+    return seen;
   }
 
   /** Fragments of the people here that are closest in meaning to the message, old ones included. */

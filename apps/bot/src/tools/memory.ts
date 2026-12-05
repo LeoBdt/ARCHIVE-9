@@ -98,7 +98,7 @@ export function createMemoryTools(ctx: ToolContext) {
             since: day(f.createdAt),
             meaning: f.similarity === null ? undefined : Number(f.similarity.toFixed(2)),
           })),
-          messages: results.messages.map((m) => ({ who: m.authorName, where: m.guildId === null ? "MP" : `#${ctx.settings.value.channelDirectory.find((c) => c.id === m.channelId)?.name ?? "salon"}`, at: day(m.createdAt), content: truncate(m.content, 200), images: m.images ?? undefined })),
+          messages: results.messages.map((m) => ({ who: m.authorName, where: m.guildId === null ? "MP" : `#${ctx.settings.value.channelDirectory.find((c) => c.id === m.channelId)?.name ?? "salon"}`, at: day(m.createdAt), content: truncate(m.content, 200), images: m.images ?? undefined, files: m.files?.map((f) => `${f.name} : ${f.summary ?? (f.problem ? `pas lu, ${f.problem}` : "pas encore lu")}`) })),
           dossiers: results.dossiers.map((d) => ({ name: d.name, fragments: d.facts, tagline: d.tagline })),
           skills: results.skills.map((k) => ({ name: k.name, rule: truncate(k.rule, 160), author: k.authorName })),
           replies: results.journal.map((j) => ({ to: j.authorName, at: day(j.createdAt), asked: truncate(j.content ?? "", 140), said: truncate(j.sent ?? "", 160) })),

@@ -84,7 +84,7 @@ export const INTROSPECT_VIEWS: Record<string, { about: string; select: string }>
   },
   releases: { about: "tes versions et leurs changelogs", select: `select id, kind, label, sha, comment, items, created_at from public.releases` },
   images: {
-    about: "les images vues : type, décrite ou pas, modèle, erreur",
+    about: "les images vues et les fichiers lus (kind = file) : type, lu ou pas, modèle, erreur",
     select: `select i.id, i.message_id, i.kind, i.model, i.error, i.created_at, i.described_at from public.message_images i join public.messages m on m.id = i.message_id where ${visible("m.author_id")}`,
   },
   screen_keys: {

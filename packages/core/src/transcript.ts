@@ -16,7 +16,30 @@ export interface TranscriptMessage {
   reactions?: MessageReactions;
   /** What its images show, as ARCHIVE-9 understood them. */
   images?: string[];
+  files?: TranscriptFile[];
   createdAt: Date;
+}
+
+/** A file posted with a message (text, code, PDF…). */
+export interface TranscriptFile {
+  /** The attachment ID. */
+  id: string;
+  name: string;
+  /** What ARCHIVE-9 understood of it, or its whole text in « » when it is short. */
+  summary: string | null;
+  /** Why it wasn't read. Both null: not read yet. */
+  problem: string | null;
+  /** Its text, given for the message being answered. */
+  text?: string;
+}
+
+const FILE_SUMMARY_MAX = 600;
+
+function fileNote(file: TranscriptFile, textMax: number): string {
+  const flat = (s: string) => neutraliseForgedPrefixes(s.replace(/\s*\n\s*/g, " ⏎ "));
+  const name = `fichier « ${truncate(flat(file.name), 120)} »`;
+  const about = file.summary ? `${name} : ${truncate(flat(file.summary), FILE_SUMMARY_MAX)}` : file.problem ? `${name}, pas lu : ${flat(file.problem)}` : `${name}, pas encore lu`;
+  return file.text ? ` [${about} ⏎ texte : ${cut(flat(file.text), textMax)}]` : ` [${about}]`;
 }
 
 export interface TranscriptOptions {
@@ -83,7 +106,8 @@ export function formatTranscript(messages: readonly TranscriptMessage[], options
       const text = options.names ? resolveMentions(m.content, options.names) : m.content;
       const body = cut(neutraliseForgedPrefixes(text.replace(/\s*\n\s*/g, " ⏎ ")), target ? targetMax : max);
       const images = (m.images ?? []).map((d) => ` [image : ${truncate(neutraliseForgedPrefixes(d.replace(/\s*\n\s*/g, " ")), 400)}]`).join("");
-      return `${time(m.createdAt, timeZone)} #${m.id}${reply} [${who} (ID ${m.authorId})] : ${body}${images}${formatReactions(m.reactions)}${target}`;
+      const files = (m.files ?? []).map((f) => fileNote(f, targetMax)).join("");
+      return `${time(m.createdAt, timeZone)} #${m.id}${reply} [${who} (ID ${m.authorId})] : ${body}${images}${files}${formatReactions(m.reactions)}${target}`;
     })
     .join("\n");
 }

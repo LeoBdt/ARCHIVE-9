@@ -3,10 +3,10 @@ import { analyse, summarise, type AiRuntime, type AnalysisConversation, type Usa
 import { CONVERSATION_GAP_MS, groupConversations, packConversations, readyConversations, type MoodIcon } from "@archive-9/core";
 import {
   applyAnalysis,
+  attachmentsByMessage,
   contextBefore,
   currentFacts,
   deleteSummary,
-  imagesByMessage,
   listCategories,
   memberContexts,
   notify,
@@ -31,7 +31,7 @@ export interface LearningDeps {
   server: ServerSource;
   /** Read at each use: the site can change it. */
   tidyDryRun: () => boolean;
-  /** Looks at the images of these messages that it hasn't seen yet. */
+  /** Looks at the images and reads the files of these messages that it hasn't seen yet. */
   seeImages?: (messageIds: string[]) => Promise<void>;
   /** Shows the face of its new mood on Discord. */
   onFace?: (face: MoodIcon) => Promise<void>;
@@ -117,8 +117,11 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
         await deps.seeImages(batchIds).catch((err: unknown) => {
           log.warn({ err }, "images not seen");
         });
-        const images = await imagesByMessage(db, batchIds);
-        for (const m of batch.flat()) m.images = images.get(m.id) ?? [];
+        const attached = await attachmentsByMessage(db, batchIds);
+        for (const m of batch.flat()) {
+          m.images = attached.get(m.id)?.images ?? [];
+          m.files = attached.get(m.id)?.files ?? [];
+        }
       }
       const conversations: AnalysisConversation[] = await Promise.all(
         batch.flatMap((messages) => (messages[0] ? [{ first: messages[0], messages }] : [])).map(async ({ first, messages }) => {

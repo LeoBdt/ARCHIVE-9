@@ -15,5 +15,6 @@ export * from "./usage.ts";
 export * from "./site-tasks.ts";
 export * from "./tidy.ts";
 export * from "./vision.ts";
+export * from "./files.ts";
 export * from "./embeddings.ts";
 export * from "./investigate.ts";
