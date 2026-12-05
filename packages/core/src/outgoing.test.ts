@@ -26,4 +26,27 @@ describe("cleanOutgoing", () => {
   it("turns non-breaking hyphens into plain ones", () => {
     expect(cleanOutgoing("la bande\u2011son et le contre\u2011plan")).toBe("la bande-son et le contre-plan");
   });
+
+  it.each([
+    ["Bonne id\u00e9e \u2014 au deuxi\u00e8me visionnage tu verras tout.", "Bonne id\u00e9e, au deuxi\u00e8me visionnage tu verras tout."],
+    ["Le rewatch \u2014 surtout l'\u00e9pisode 3 \u2014 c'est autre chose", "Le rewatch, surtout l'\u00e9pisode 3, c'est autre chose"],
+    ["coll\u00e9\u2014comme \u00e7a et \u2013 l\u00e0", "coll\u00e9, comme \u00e7a et, l\u00e0"],
+    ["quand tu veux\u00a0\u2014 mais pas avant", "quand tu veux, mais pas avant"],
+    ["oui, \u2014 non", "oui, non"],
+    ["Bon courage ! \u2014 tu me diras", "Bon courage ! tu me diras"],
+    ["et puis \u2014", "et puis"],
+    ["attends \u2014. Bon.", "attends. Bon."],
+    ["(\u2014 enfin bref)", "(enfin bref)"],
+    ["les \u00e9pisodes 3\u20135, de 2019 \u2013 2021", "les \u00e9pisodes 3-5, de 2019-2021"],
+    ["il fait \u20135 dehors", "il fait -5 dehors"],
+    ["\u2014 un\n\u2014 deux", "- un\n- deux"],
+    ["ligne \u2014\nsuite", "ligne\nsuite"],
+    ["un &mdash; deux", "un, deux"],
+  ])("dashes: %s", (input, output) => {
+    expect(cleanOutgoing(input)).toBe(output);
+  });
+
+  it("leaves dashes in code alone", () => {
+    expect(cleanOutgoing("regarde `a \u2014 b` et\n```\nx \u2013 y\n```")).toBe("regarde `a \u2014 b` et\n```\nx \u2013 y\n```");
+  });
 });
