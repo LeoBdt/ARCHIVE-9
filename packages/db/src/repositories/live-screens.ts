@@ -1,4 +1,4 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import type { Database } from "../client.ts";
 import { members, screenKeys, type ScreenOverrides } from "../schema.ts";
@@ -13,14 +13,20 @@ export async function createScreenKey(db: Database, memberId: string, name: stri
   return { id: row.id, key };
 }
 
-/** The key and who it belongs to, or null for an unknown or revoked one. Marks it as used. */
+/**
+ * The key and who it belongs to, or null for an unknown or revoked one. Marks it as used, at most
+ * every 10 minutes: each rewrite leaves a dead row until the vacuum passes.
+ */
 export async function screenKeyOwner(db: Database, key: string): Promise<{ id: string; memberId: string } | null> {
   if (!/^[\w-]{16,64}$/.test(key)) return null;
-  const [row] = await db
+  const owner = { id: screenKeys.id, memberId: screenKeys.memberId };
+  const [touched] = await db
     .update(screenKeys)
     .set({ lastUsedAt: sql`now()` })
-    .where(eq(screenKeys.keyHash, hashKey(key)))
-    .returning({ id: screenKeys.id, memberId: screenKeys.memberId });
+    .where(and(eq(screenKeys.keyHash, hashKey(key)), sql`(${screenKeys.lastUsedAt} is null or ${screenKeys.lastUsedAt} < now() - interval '10 minutes')`))
+    .returning(owner);
+  if (touched) return touched;
+  const [row] = await db.select(owner).from(screenKeys).where(eq(screenKeys.keyHash, hashKey(key)));
   return row ?? null;
 }
 

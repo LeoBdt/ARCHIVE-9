@@ -16,7 +16,7 @@ const visible = (column: string) => `${column} not in (select id from public.mem
 
 /**
  * What it may read, as views. No message text, no DM detail, nothing from people who asked to
- * be forgotten, nothing about the site's accounts, sessions or screens.
+ * be forgotten, nothing about the site's accounts or sessions, no kiosk key or hint.
  */
 export const INTROSPECT_VIEWS: Record<string, { about: string; select: string }> = {
   ai_calls: {
@@ -86,6 +86,15 @@ export const INTROSPECT_VIEWS: Record<string, { about: string; select: string }>
   images: {
     about: "les images vues et les fichiers lus (kind = file) : type, lu ou pas, modèle, erreur",
     select: `select i.id, i.message_id, i.kind, i.model, i.error, i.created_at, i.described_at from public.message_images i join public.messages m on m.id = i.message_id where ${visible("m.author_id")}`,
+  },
+  screen_keys: {
+    about: "les clés des écrans du direct, sans la clé : nom, réglages, création, dernier usage, poids en octets",
+    select: `select id, name, settings, pg_column_size(settings) as settings_bytes, pg_column_size(k.*) as row_bytes, created_at, last_used_at from public.screen_keys k`,
+  },
+  tables: {
+    about: "chaque table : lignes vivantes et mortes (versions pas encore nettoyées), poids avec index, derniers nettoyages",
+    select: `select relname as name, n_live_tup as live_rows, n_dead_tup as dead_rows, pg_total_relation_size(relid) as total_bytes,
+      pg_relation_size(relid) as table_bytes, n_tup_upd as updates, last_vacuum, last_autovacuum from pg_catalog.pg_stat_user_tables where schemaname = 'public'`,
   },
 };
 
@@ -170,7 +179,7 @@ function cell(value: unknown): unknown {
 export function describeIntrospection(): string {
   return Object.entries(INTROSPECT_VIEWS)
     .map(([name, v]) => {
-      const columns = /select\s+([\s\S]+?)\s+from\s+public\./i.exec(v.select)?.[1] ?? "";
+      const columns = /select\s+([\s\S]+?)\s+from\s+(?:public|pg_catalog)\./i.exec(v.select)?.[1] ?? "";
       const names = columns
         .split(/,(?![^(]*\))/)
         .map((c) => /(?:\bas\s+)?(\w+)\s*$/i.exec(c.trim())?.[1] ?? c.trim())
