@@ -7,6 +7,7 @@ import { recordAiUsage } from "./repositories/ai-usage.ts";
 import { recordDecision } from "./repositories/decisions.ts";
 import { decisionTrail, healthReport, isSiteAdmin } from "./repositories/health.ts";
 import { upsertMember } from "./repositories/members.ts";
+import { createScreenKey } from "./repositories/live-screens.ts";
 import { insertMessages } from "./repositories/messages.ts";
 import { closedSkills, createSkill, deleteSkill } from "./repositories/skills.ts";
 import { grantSiteAdmin } from "./repositories/site.ts";
@@ -59,6 +60,7 @@ describe.skipIf(!url)("introspection", () => {
     ]);
     await recordDecision(db, { runId: run, messageId: "m1", channelId: "c1", channelName: "général", guildId: "g", authorId: "1", outcome: "replied", reason: "on lui parle", addressed: true, inAgents: false, interest: 3, content: "un secret", details: { steps: [{ tool: "sendReply", summary: "répondu" }], sent: "ok" } });
     await recordDecision(db, { runId: null, messageId: "m2", channelId: "dm", channelName: null, guildId: null, authorId: "2", outcome: "replied", reason: "MP sur un sujet privé", addressed: true, inAgents: false, interest: 3, content: "en privé", details: null });
+    await createScreenKey(db, "1", "Bureau");
     await (await ensureIntrospection(conn.client, test.url)).close();
     // Twice, as on every start: the password changes.
     introspector = await ensureIntrospection(conn.client, test.url);
@@ -76,6 +78,15 @@ describe.skipIf(!url)("introspection", () => {
     const dm = await introspector.run("select in_dm, reason, channel_name from decisions where in_dm");
     expect(dm).toMatchObject({ ok: true, rows: [{ in_dm: true, reason: null, channel_name: null }] });
     expect(await introspector.run("select * from messages")).toMatchObject({ ok: true, columns: expect.not.arrayContaining(["content"]) as unknown });
+  });
+
+  it("sees the screens' keys without the key, and how much each table weighs", async () => {
+    const keys = await introspector.run("select * from screen_keys");
+    expect(keys).toMatchObject({ ok: true, rows: [{ name: "Bureau", settings_bytes: expect.any(Number) as unknown }] });
+    expect(keys.ok && keys.columns).not.toEqual(expect.arrayContaining(["key_hash"]));
+    expect(keys.ok && keys.columns).not.toEqual(expect.arrayContaining(["hint"]));
+    const tables = await introspector.run("select name, dead_rows, total_bytes from tables where name = 'screen_keys'");
+    expect(tables).toMatchObject({ ok: true, rows: [{ name: "screen_keys", total_bytes: expect.any(String) as unknown }] });
   });
 
   it("leaves out people who asked to be forgotten", async () => {

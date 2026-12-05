@@ -36,6 +36,9 @@ describe.skipIf(!url)("le direct: kiosk keys", () => {
     const [listed] = await listScreenKeys(db);
     expect(listed).toMatchObject({ id, memberId: "1", owner: "leo", name: "Bureau", settings: {}, hint: key.slice(0, 4) });
     expect(listed?.lastUsedAt).not.toBeNull();
+    // Used again soon after: still opens, but the row isn't rewritten.
+    expect(await screenKeyOwner(db, key)).toEqual({ id, memberId: "1" });
+    expect((await listScreenKeys(db))[0]?.lastUsedAt).toEqual(listed?.lastUsedAt);
     expect(JSON.stringify(listed)).not.toContain(key);
 
     // Its screen can be renamed and follow its own night.
