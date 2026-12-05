@@ -52,7 +52,7 @@ TypeScript runs directly on Node, with no build step. Only the two browser clien
 ## Tests
 
 - Vitest runs the `*.test.ts` files next to the code in `apps/*/src` and `packages/*/src`.
-- Database tests only run with `TEST_DATABASE_URL`, e.g. `postgres://postgres:test@localhost:5432/test`, and are skipped without it. Each suite creates a fresh, migrated database next to that one and drops it afterwards, so that user must be allowed to create databases.
+- Database tests only run with `TEST_DATABASE_URL`, e.g. `postgres://postgres:test@localhost:5432/test`, and are skipped without it. Each suite creates a fresh, migrated database next to that one and drops it afterwards, so that user must be allowed to create databases. Search by meaning is only tested when that Postgres has pgvector (CI uses `pgvector/pgvector`).
 - The site's login is tested end to end against a fake Discord.
 - Coverage threshold: 80% on `packages/core` and `packages/ai`.
 

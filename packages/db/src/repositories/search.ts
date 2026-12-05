@@ -1,6 +1,7 @@
-import type { SearchKind, SearchQuery } from "@archive-9/core";
+import { meaningQuery, type SearchKind, type SearchMode, type SearchQuery } from "@archive-9/core";
 import { sql, type SQL } from "drizzle-orm";
 import type { Database } from "../client.ts";
+import { vectorLiteral } from "./vectors.ts";
 
 export interface SearchViewer {
   id: string;
@@ -11,6 +12,12 @@ export interface SearchOptions {
   /** Channels everyone on the server can read: messages elsewhere stay hidden. */
   publicChannelIds: string[];
   limit?: number;
+  /** `both` by default; without a vector it is words only. */
+  mode?: SearchMode;
+  /** The query embedded, for fragments by meaning. */
+  vector?: number[] | null;
+  /** Fragments found by meaning below this similarity are left out. */
+  minSimilarity?: number;
 }
 
 export interface FragmentHit {
@@ -26,7 +33,10 @@ export interface FragmentHit {
   confidence: number;
   content: string;
   createdAt: string;
+  /** Word match score, 0 when found by meaning only. */
   score: number;
+  /** Cosine similarity to the query, when found by meaning. */
+  similarity: number | null;
 }
 
 export interface MessageHit {
@@ -133,9 +143,78 @@ async function resolvePeople(db: Database, names: string[]): Promise<{ id: strin
 
 const wants = (q: SearchQuery, kind: SearchKind) => q.kind === null || q.kind === kind;
 
+/** `après:` and `avant:` on a date column, the `avant:` day included. */
+function period(col: SQL, q: Partial<Pick<SearchQuery, "after" | "before">>): (SQL | null)[] {
+  return [
+    q.after ? sql`${col} >= ${q.after.toISOString()}::timestamptz` : null,
+    q.before ? sql`${col} < ${new Date(q.before.getTime() + 24 * 60 * 60_000).toISOString()}::timestamptz` : null,
+  ];
+}
+
+type FragmentFilters = Partial<Pick<SearchQuery, "drawer" | "nature" | "after" | "before">>;
+
+/** Current fragments (`f`) of these people, in a drawer (`c`), of a nature, in a period. */
+function fragmentFilters(q: FragmentFilters, personIds: string[]): (SQL | null)[] {
+  return [
+    sql`f.superseded_by is null and f.deleted_at is null`,
+    personIds.length ? sql`f.member_id in (${inList(personIds)})` : null,
+    q.drawer ? sql`(${norm(sql`c.label`)} like a9_unaccent(lower(${q.drawer})) || '%' or f.category = ${q.drawer})` : null,
+    q.nature ? sql`f.nature = ${q.nature}` : null,
+    ...period(sql`f.created_at`, q),
+  ];
+}
+
+export interface SimilarOptions extends FragmentFilters {
+  memberIds?: string[];
+  limit?: number;
+  min?: number;
+}
+
+/** Current fragments closest in meaning to a vector, with the search bar's filters. */
+export async function similarFacts(db: Database, vector: number[], options: SimilarOptions = {}): Promise<FragmentHit[]> {
+  const near = sql`${vectorLiteral(vector)}::vector`;
+  // Ranks are counted on the few rows kept, not on every candidate.
+  const rows = await db.execute<FragmentHit & Record<string, unknown>>(sql`
+    select n.id, n.ref,
+      (select count(*)::int from profile_facts o where o.member_id = n."memberId" and o.superseded_by is null and o.deleted_at is null and (o.number, o.created_at) <= (n.number, n."createdAt")) as rank,
+      n."memberId", n."memberName", n.avatar, n.category, n."categoryLabel", n.nature, n.confidence, n.content, n."createdAt", 0::float8 as score, n.similarity
+    from (
+      select f.id, f.ref, f.number, f.member_id as "memberId", coalesce(m.display_name, m.username) as "memberName", m.avatar,
+        f.category, c.label as "categoryLabel", f.nature, f.confidence, f.content, f.created_at as "createdAt",
+        (1 - (e.embedding <=> ${near}))::float8 as similarity
+      from fact_embeddings e
+      join profile_facts f on f.id = e.fact_id
+      join members m on m.id = f.member_id and m.opted_out_at is null
+      left join fact_categories c on c.key = f.category
+      ${where(fragmentFilters(options, options.memberIds ?? []))}
+      order by e.embedding <=> ${near}
+      limit ${options.limit ?? 10}
+    ) n
+    order by n.similarity desc`);
+  return rows.filter((r) => (r.similarity ?? 0) >= (options.min ?? 0.5));
+}
+
+const FUSION_K = 60;
+
+/**
+ * One ranking from the fragments found by words and by meaning (reciprocal rank fusion):
+ * what both find comes first, then the two lists take turns.
+ */
+export function fuseFragments(byWords: FragmentHit[], byMeaning: FragmentHit[]): FragmentHit[] {
+  const fused = new Map<string, { hit: FragmentHit; score: number }>();
+  byWords.forEach((hit, i) => fused.set(hit.id, { hit, score: 1 / (FUSION_K + i + 1) }));
+  byMeaning.forEach((hit, i) => {
+    const score = 1 / (FUSION_K + i + 1);
+    const found = fused.get(hit.id);
+    fused.set(hit.id, found ? { hit: { ...found.hit, similarity: hit.similarity }, score: found.score + score } : { hit, score });
+  });
+  return [...fused.values()].sort((a, b) => b.score - a.score).map((x) => x.hit);
+}
+
 /**
  * The search engine behind the site's Archives page and ARCHIVE-9's own search tool. Every
- * kind is searched at once; filters that don't apply to a kind leave it empty.
+ * kind is searched at once; filters that don't apply to a kind leave it empty. With a vector,
+ * fragments are also found by meaning, with the same filters, in the same ranking.
  */
 export async function searchArchives(db: Database, q: SearchQuery, viewer: SearchViewer, options: SearchOptions): Promise<SearchResults> {
   const limit = Math.min(options.limit ?? 20, 50);
@@ -144,39 +223,37 @@ export async function searchArchives(db: Database, q: SearchQuery, viewer: Searc
   const noPerson = q.people.length > 0 && personIds.length === 0;
   const empty: SearchResults = { fragments: [], messages: [], dossiers: [], skills: [], journal: [], relations: [], people };
   if (noPerson) return empty;
-  const after = q.after ? sql`>= ${q.after.toISOString()}::timestamptz` : null;
-  const before = q.before ? sql`< ${new Date(q.before.getTime() + 24 * 60 * 60_000).toISOString()}::timestamptz` : null;
+  const mode = options.mode ?? "both";
+  const byWords = mode !== "vector";
+  const vector = mode !== "text" && meaningQuery(q) ? (options.vector ?? null) : null;
   const hasWords = Boolean(q.text || q.phrases.length);
   const onlyFragments = q.refs.length > 0 || q.numbers.length > 0 || Boolean(q.drawer) || Boolean(q.nature);
 
   const fragmentText = matches(sql`f.content`, q);
-  const fragments =
-    wants(q, "fragments") && (hasWords || onlyFragments || personIds.length)
+  const fragmentsByWords =
+    byWords && wants(q, "fragments") && (hasWords || onlyFragments || personIds.length)
       ? await db.execute<FragmentHit & Record<string, unknown>>(sql`
         select * from (
           select f.id, f.ref,
             (select count(*)::int from profile_facts o where o.member_id = f.member_id and o.superseded_by is null and o.deleted_at is null and (o.number, o.created_at) <= (f.number, f.created_at)) as rank,
             f.member_id as "memberId", coalesce(m.display_name, m.username) as "memberName", m.avatar,
             f.category, c.label as "categoryLabel", f.nature, f.confidence, f.content, f.created_at as "createdAt",
-            ${score(sql`f.content`, q)}::float8 as score
+            ${score(sql`f.content`, q)}::float8 as score, null::float8 as similarity
           from profile_facts f
           join members m on m.id = f.member_id and m.opted_out_at is null
           left join fact_categories c on c.key = f.category
-          ${where([
-            sql`f.superseded_by is null and f.deleted_at is null`,
-            fragmentText,
-            personIds.length ? sql`f.member_id in (${inList(personIds)})` : null,
-            q.refs.length ? sql`f.ref in (${inList(q.refs)})` : null,
-            q.drawer ? sql`(${norm(sql`c.label`)} like a9_unaccent(lower(${q.drawer})) || '%' or f.category = ${q.drawer})` : null,
-            q.nature ? sql`f.nature = ${q.nature}` : null,
-            after ? sql`f.created_at ${after}` : null,
-            before ? sql`f.created_at ${before}` : null,
-          ])}
+          ${where([...fragmentFilters(q, personIds), fragmentText, q.refs.length ? sql`f.ref in (${inList(q.refs)})` : null])}
         ) hits
         ${q.numbers.length ? sql`where rank in (${sql.join(q.numbers.map((n) => sql`${n}`), sql`, `)})` : sql``}
         order by score desc, "createdAt" desc
         limit ${limit}`)
       : [];
+  const fragmentsByMeaning = vector
+    ? await similarFacts(db, vector, { drawer: q.drawer, nature: q.nature, after: q.after, before: q.before, memberIds: personIds, limit, min: options.minSimilarity })
+    : [];
+  const fragments = fuseFragments([...fragmentsByWords], fragmentsByMeaning).slice(0, limit);
+  // Other kinds are found by words only.
+  const others = byWords && !onlyFragments;
 
   // Public channels for everyone; DMs only for their member, or for admins.
   const publicOnes = options.publicChannelIds.length ? sql`m.channel_id in (${inList(options.publicChannelIds)})` : sql`false`;
@@ -185,7 +262,7 @@ export async function searchArchives(db: Database, q: SearchQuery, viewer: Searc
     : sql`(${publicOnes} or (m.guild_id is null and exists (select 1 from messages o where o.channel_id = m.channel_id and o.author_id = ${viewer.id})))`;
   const messageText = matches(sql`(m.content || ' ' || coalesce((select string_agg(i.description, ' ') from message_images i where i.message_id = m.id), ''))`, q, sql`m.content`);
   const messages =
-    wants(q, "messages") && !onlyFragments && (hasWords || personIds.length)
+    others && wants(q, "messages") && (hasWords || personIds.length)
       ? await db.execute<MessageHit & Record<string, unknown>>(sql`
         select m.id, m.channel_id as "channelId", m.guild_id as "guildId", m.author_id as "authorId",
           coalesce(a.display_name, a.username) as "authorName", a.avatar, m.content,
@@ -197,8 +274,7 @@ export async function searchArchives(db: Database, q: SearchQuery, viewer: Searc
           visible,
           messageText,
           personIds.length ? sql`m.author_id in (${inList(personIds)})` : null,
-          after ? sql`m.created_at ${after}` : null,
-          before ? sql`m.created_at ${before}` : null,
+          ...period(sql`m.created_at`, q),
         ])}
         order by score desc, m.created_at desc
         limit ${limit}`)
@@ -206,7 +282,7 @@ export async function searchArchives(db: Database, q: SearchQuery, viewer: Searc
 
   const dossierText = q.text ? sql`(${norm(sql`coalesce(m.display_name, m.username)`)} like '%' || a9_unaccent(lower(${q.text})) || '%' or ${norm(sql`m.username`)} like '%' || a9_unaccent(lower(${q.text})) || '%' or ${matches(sql`coalesce(s.summary, '')`, q) ?? sql`false`})` : null;
   const dossiers =
-    wants(q, "dossiers") && !onlyFragments && (q.text || personIds.length)
+    others && wants(q, "dossiers") && (q.text || personIds.length)
       ? await db.execute<DossierHit & Record<string, unknown>>(sql`
         select m.id, coalesce(m.display_name, m.username) as name, m.username, m.avatar, s.tagline,
           (select count(*)::int from profile_facts f where f.member_id = m.id and f.superseded_by is null and f.deleted_at is null) as facts
@@ -216,7 +292,7 @@ export async function searchArchives(db: Database, q: SearchQuery, viewer: Searc
       : [];
 
   const skills =
-    wants(q, "skills") && !onlyFragments && hasWords
+    others && wants(q, "skills") && hasWords
       ? await db.execute<SkillHit & Record<string, unknown>>(sql`
         select k.id, k.name, k.kind, k.rule, coalesce(a.display_name, a.username) as "authorName", k.created_at as "createdAt"
         from skills k left join members a on a.id = k.author_id
@@ -228,7 +304,7 @@ export async function searchArchives(db: Database, q: SearchQuery, viewer: Searc
     ? sql`(d.guild_id is not null or d.author_id = ${viewer.id} or coalesce((d.details->>'private')::boolean, false) = false)`
     : sql`(d.guild_id is not null or d.author_id = ${viewer.id})`;
   const journal =
-    wants(q, "journal") && !onlyFragments && hasWords
+    others && wants(q, "journal") && hasWords
       ? await db.execute<JournalHit & Record<string, unknown>>(sql`
         select d.id, d.message_id as "messageId", d.channel_name as "channelName", coalesce(a.display_name, a.username) as "authorName",
           d.content, d.details->>'sent' as sent, d.created_at as "createdAt"
@@ -238,14 +314,14 @@ export async function searchArchives(db: Database, q: SearchQuery, viewer: Searc
       : [];
 
   const relations =
-    wants(q, "relations") && !onlyFragments && (hasWords || personIds.length)
+    others && wants(q, "relations") && (hasWords || personIds.length)
       ? await db.execute<RelationHit & Record<string, unknown>>(sql`
         select e.member_id as "memberId", coalesce(m.display_name, m.username) as "memberName",
           e.affinity_delta::float8 as "affinityDelta", e.trust_delta::float8 as "trustDelta", e.reason, e.created_at as "createdAt"
         from relationship_events e join members m on m.id = e.member_id
-        ${where([matches(sql`e.reason`, q), personIds.length ? sql`e.member_id in (${inList(personIds)})` : null, after ? sql`e.created_at ${after}` : null, before ? sql`e.created_at ${before}` : null])}
+        ${where([matches(sql`e.reason`, q), personIds.length ? sql`e.member_id in (${inList(personIds)})` : null, ...period(sql`e.created_at`, q)])}
         order by e.created_at desc limit ${Math.min(limit, 12)}`)
       : [];
 
-  return { fragments: [...fragments], messages: [...messages], dossiers: [...dossiers], skills: [...skills], journal: [...journal], relations: [...relations], people };
+  return { fragments, messages: [...messages], dossiers: [...dossiers], skills: [...skills], journal: [...journal], relations: [...relations], people };
 }
