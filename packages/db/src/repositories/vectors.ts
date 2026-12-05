@@ -40,6 +40,15 @@ export async function factsToEmbed(db: Database, limit: number): Promise<{ id: s
   return [...rows];
 }
 
+/** Drops the vectors of replaced or deleted fragments, which would only take room among the index's candidates. */
+export async function dropStaleEmbeddings(db: Database): Promise<number> {
+  const rows = await db.execute<{ fact_id: string }>(sql`
+    delete from fact_embeddings e using profile_facts f
+    where f.id = e.fact_id and (f.superseded_by is not null or f.deleted_at is not null)
+    returning e.fact_id`);
+  return rows.length;
+}
+
 export async function saveEmbeddings(db: Database, model: string, rows: { factId: string; vector: number[] }[]): Promise<void> {
   for (const row of rows) {
     if (row.vector.length !== EMBEDDING_DIMENSIONS) continue;

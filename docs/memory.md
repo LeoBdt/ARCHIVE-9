@@ -61,9 +61,9 @@ Twice a day, at local hours set on the site (« Réglages », 12:00 and 22:00 by
 
 ## Search index
 
-When Postgres has pgvector, the bot creates `fact_embeddings` (one 1024-dimension vector per current fact, HNSW index) at start-up and embeds new facts every 5 minutes, 64 at a time. It only serves finding: the drawer, nature and confidence stay on the fact. It is used for search by meaning, for the facts recalled in replies and for the tidy's lookalike pairs. Without pgvector, everything works and search is by words only.
+When Postgres has pgvector, the bot creates `fact_embeddings` (one 1024-dimension vector per current fact, HNSW index) at start-up and embeds new facts every 5 minutes, 64 at a time; the same pass drops the vectors of replaced or deleted facts. It only serves finding: the drawer, nature and confidence stay on the fact. It is used for search by meaning, for the facts recalled in replies and for the tidy's lookalike pairs. Without pgvector, everything works and search is by words only.
 
-The index uses pgvector's defaults: cosine distance, `m = 16`, `ef_construction = 64`, and `hnsw.ef_search = 40` at query time (the 40 nearest candidates, before filters).
+The index uses pgvector's defaults: cosine distance, `m = 16`, `ef_construction = 64`, and `hnsw.ef_search = 40` at query time: the index hands over its 40 nearest candidates, and filters (people, drawer, nature, dates) are applied after. Postgres only walks the index when the filter keeps a large share of the facts; otherwise it reads the matching facts and sorts them all, which is exact. Iterative scans (`hnsw.iterative_scan`) are off.
 
 ARCHIVE-9's `searchArchives` tool has three modes. `both` (the default) finds fragments by words and by meaning and merges them into one ranking (reciprocal rank fusion: what both find comes first, then the two lists take turns); fragments found by meaning need a similarity of 0.55. `text` is words only, with no embedding call. `vector` is meaning only, fragments only, down to 0.4, each with its score. `@name`, `tiroir:`, `nature:`, `après:` and `avant:` apply to meaning too; `#K7QX3M`, `F012` and `type:` other than fragments are words only. The site's search bar is words only.
 
