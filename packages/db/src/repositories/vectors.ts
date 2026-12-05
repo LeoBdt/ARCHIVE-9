@@ -28,7 +28,7 @@ export async function vectorStoreReady(db: Database): Promise<boolean> {
   return row?.ok ?? false;
 }
 
-const literal = (v: number[]) => `[${v.map((x) => (Number.isFinite(x) ? x.toFixed(6) : "0")).join(",")}]`;
+export const vectorLiteral = (v: number[]) => `[${v.map((x) => (Number.isFinite(x) ? x.toFixed(6) : "0")).join(",")}]`;
 
 /** Current fragments that have no vector yet. */
 export async function factsToEmbed(db: Database, limit: number): Promise<{ id: string; content: string }[]> {
@@ -43,36 +43,9 @@ export async function factsToEmbed(db: Database, limit: number): Promise<{ id: s
 export async function saveEmbeddings(db: Database, model: string, rows: { factId: string; vector: number[] }[]): Promise<void> {
   for (const row of rows) {
     if (row.vector.length !== EMBEDDING_DIMENSIONS) continue;
-    await db.execute(sql`insert into fact_embeddings (fact_id, model, embedding) values (${row.factId}, ${model}, ${literal(row.vector)}::vector)
+    await db.execute(sql`insert into fact_embeddings (fact_id, model, embedding) values (${row.factId}, ${model}, ${vectorLiteral(row.vector)}::vector)
       on conflict (fact_id) do update set model = excluded.model, embedding = excluded.embedding, created_at = now()`);
   }
-}
-
-export interface SimilarFact {
-  id: string;
-  ref: string;
-  memberId: string;
-  memberName: string;
-  category: string;
-  nature: string;
-  confidence: number;
-  content: string;
-  similarity: number;
-}
-
-/** Current fragments closest in meaning to a vector, optionally among some people only. */
-export async function similarFacts(db: Database, vector: number[], options: { memberIds?: string[]; limit?: number; min?: number } = {}): Promise<SimilarFact[]> {
-  const people = options.memberIds?.length ? sql`and f.member_id in (${sql.join(options.memberIds.map((id) => sql`${id}`), sql`, `)})` : sql``;
-  const rows = await db.execute<SimilarFact & Record<string, unknown>>(sql`
-    select f.id, f.ref, f.member_id as "memberId", coalesce(m.display_name, m.username) as "memberName", f.category, f.nature, f.confidence, f.content,
-      (1 - (e.embedding <=> ${literal(vector)}::vector))::float8 as similarity
-    from fact_embeddings e
-    join profile_facts f on f.id = e.fact_id and f.superseded_by is null and f.deleted_at is null
-    join members m on m.id = f.member_id
-    where true ${people}
-    order by e.embedding <=> ${literal(vector)}::vector
-    limit ${options.limit ?? 10}`);
-  return rows.filter((r) => r.similarity >= (options.min ?? 0.5));
 }
 
 /** Pairs of fragments in one dossier that mean nearly the same, for the tidy. */

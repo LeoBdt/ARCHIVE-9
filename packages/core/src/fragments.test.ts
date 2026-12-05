@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fragmentCode, newFragmentRef, parseFragmentNumber, parseFragmentRef } from "./fragments.ts";
-import { isEmptySearch, parseSearchQuery } from "./search.ts";
+import { isEmptySearch, meaningQuery, parseSearchQuery } from "./search.ts";
 
 describe("fragment references", () => {
   it("draws six unambiguous characters", () => {
@@ -39,5 +39,14 @@ describe("the search bar", () => {
     expect(isEmptySearch(parseSearchQuery("   "))).toBe(true);
     expect(isEmptySearch(parseSearchQuery("type:skills"))).toBe(true);
     expect(isEmptySearch(parseSearchQuery("@tom"))).toBe(false);
+  });
+
+  it("only searches by meaning with words, among fragments", () => {
+    expect(meaningQuery(parseSearchQuery('@léa pizza "pâtes maison" tiroir:cuisine'))).toBe("pizza pâtes maison");
+    expect(meaningQuery(parseSearchQuery("pizza type:fragments"))).toBe("pizza");
+    expect(meaningQuery(parseSearchQuery("pizza type:messages"))).toBeNull();
+    expect(meaningQuery(parseSearchQuery("@tom F002 pizza"))).toBeNull();
+    expect(meaningQuery(parseSearchQuery("#K7QX3M"))).toBeNull();
+    expect(meaningQuery(parseSearchQuery("@tom nature:blague"))).toBeNull();
   });
 });

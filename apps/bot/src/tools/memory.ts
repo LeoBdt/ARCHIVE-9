@@ -1,26 +1,17 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { embedTexts } from "@archive-9/ai";
-import { AI_TASKS, fragmentCode, isEmptySearch, normaliseName, parseFragmentRef, parseSearchQuery, truncate } from "@archive-9/core";
-import {
-  addNotes,
-  aiCostSince,
-  dossier,
-  dossierFacts,
-  factByRef,
-  latestReleases,
-  listCategories,
-  notesToday,
-  searchArchives,
-  similarFacts,
-  storageStats,
-  vectorStoreReady,
-} from "@archive-9/db";
+import { AI_TASKS, fragmentCode, isEmptySearch, meaningQuery, normaliseName, parseFragmentRef, parseSearchQuery, SEARCH_MODES, truncate } from "@archive-9/core";
+import { addNotes, aiCostSince, dossier, dossierFacts, factByRef, latestReleases, listCategories, notesToday, searchArchives, storageStats, vectorStoreReady } from "@archive-9/db";
 import { tool } from "ai";
 import { z } from "zod";
 import { refused, type ToolContext } from "./context.ts";
 
 const DOCS = new URL("../../../../docs/", import.meta.url);
 const DAY_MS = 24 * 60 * 60_000;
+/** Below this, a fragment found by meaning is noise next to the words. */
+const MIN_SIMILARITY = 0.55;
+/** In vector mode it sees the weaker ones too, with their score. */
+const MIN_SIMILARITY_SHOWN = 0.4;
 
 /** Its own technical documentation, cut into sections by heading. */
 export function docSections(markdown: string): { title: string; body: string }[] {
@@ -72,31 +63,41 @@ export function createMemoryTools(ctx: ToolContext) {
   const viewer = { id: ctx.target.author.id, isAdmin: false };
   const publicChannels = () => ctx.settings.value.channelDirectory.filter((c) => c.isPublic).map((c) => c.id);
   const day = (d: Date | string) => new Date(d).toLocaleDateString("fr-FR", { timeZone: ctx.timezone, day: "numeric", month: "short", year: "numeric" });
+  const embed = async (text: string) => {
+    if (!ctx.embedding) return null;
+    const outcome = await embedTexts(ctx.embedding, [text]);
+    await ctx.saveUsage([outcome.usage], "recherche par le sens");
+    return outcome.vectors?.[0] ?? null;
+  };
 
   return {
     searchArchives: tool({
       description:
-        "Fouille toute ta mémoire : fragments, messages archivés (salons publics et MP de la personne qui te parle), dossiers, skills, ton journal de réponses, tes relations. Mots libres (accents et fautes tolérés), \"phrase exacte\", @nom pour une personne, #K7QX3M pour un fragment, F012 avec @nom, tiroir:jeux, nature:blague, type:messages, après:20/11, avant:25/11. Cherche aussi par le sens dans les fragments.",
-      inputSchema: z.object({ query: z.string().min(1).max(300) }),
-      execute: async ({ query }) => {
+        "Fouille toute ta mémoire : fragments, messages archivés (salons publics et MP de la personne qui te parle), dossiers, skills, ton journal de réponses, tes relations. Mots libres (accents et fautes tolérés), \"phrase exacte\", @nom pour une personne, #K7QX3M pour un fragment, F012 avec @nom, tiroir:jeux, nature:blague, type:messages, après:20/11, avant:25/11. Par défaut (mode both), les fragments sont cherchés par les mots et par le sens, en un seul classement ; meaning donne la proximité de sens (0 à 1). Mode text : les mots seulement. Mode vector : le sens seulement, fragments uniquement, avec le score de chacun, pour vérifier ce que ta mémoire par le sens retrouve.",
+      inputSchema: z.object({ query: z.string().min(1).max(300), mode: z.enum(SEARCH_MODES).optional().describe("both par défaut") }),
+      execute: async ({ query, mode = "both" }) => {
         const q = parseSearchQuery(query);
         if (isEmptySearch(q)) return refused("requête vide");
-        const results = await searchArchives(ctx.db, q, viewer, { publicChannelIds: publicChannels(), limit: 12 });
-        const semantic =
-          q.text && (await vectorStoreReady(ctx.db)) && ctx.embedding
-            ? await embedTexts(ctx.embedding, [q.text]).then(async (o) => {
-                await ctx.saveUsage([o.usage], "recherche par le sens");
-                return o.vectors?.[0] ? similarFacts(ctx.db, o.vectors[0], { memberIds: results.people.map((p) => p.id), limit: 8, min: 0.55 }) : [];
-              })
-            : [];
-        const seen = new Set(results.fragments.map((f) => f.id));
+        const meaning = mode === "text" ? null : meaningQuery(q);
+        if (mode === "vector" && !meaning) return refused("par le sens, je ne cherche que des fragments, avec des mots : pas de #K7QX3M, de F012 ni d'autre type:");
+        const vector = meaning && ctx.embedding && (await vectorStoreReady(ctx.db)) ? await embed(meaning) : null;
+        if (mode === "vector" && !vector) return refused("la recherche par le sens n'est pas disponible en ce moment");
+        const results = await searchArchives(ctx.db, q, viewer, { publicChannelIds: publicChannels(), limit: 12, mode, vector, minSimilarity: mode === "vector" ? MIN_SIMILARITY_SHOWN : MIN_SIMILARITY });
         return {
           ok: true,
+          byMeaning: Boolean(vector),
           people: results.people.map((p) => p.name),
-          fragments: [
-            ...results.fragments.map((f) => ({ id: `#${f.ref}`, rank: fragmentCode(f.rank), who: f.memberName, drawer: f.categoryLabel ?? f.category, nature: f.nature, confidence: f.confidence, content: f.content, since: day(f.createdAt) })),
-            ...semantic.filter((f) => !seen.has(f.id)).map((f) => ({ id: `#${f.ref}`, who: f.memberName, drawer: f.category, nature: f.nature, confidence: f.confidence, content: f.content, byMeaning: Number(f.similarity.toFixed(2)) })),
-          ],
+          fragments: results.fragments.map((f) => ({
+            id: `#${f.ref}`,
+            rank: fragmentCode(f.rank),
+            who: f.memberName,
+            drawer: f.categoryLabel ?? f.category,
+            nature: f.nature,
+            confidence: f.confidence,
+            content: f.content,
+            since: day(f.createdAt),
+            meaning: f.similarity === null ? undefined : Number(f.similarity.toFixed(2)),
+          })),
           messages: results.messages.map((m) => ({ who: m.authorName, where: m.guildId === null ? "MP" : `#${ctx.settings.value.channelDirectory.find((c) => c.id === m.channelId)?.name ?? "salon"}`, at: day(m.createdAt), content: truncate(m.content, 200), images: m.images ?? undefined })),
           dossiers: results.dossiers.map((d) => ({ name: d.name, fragments: d.facts, tagline: d.tagline })),
           skills: results.skills.map((k) => ({ name: k.name, rule: truncate(k.rule, 160), author: k.authorName })),

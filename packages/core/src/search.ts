@@ -90,3 +90,16 @@ export function parseSearchQuery(input: string, now = new Date()): SearchQuery {
 export function isEmptySearch(q: SearchQuery): boolean {
   return !q.text && q.phrases.length === 0 && q.people.length === 0 && q.refs.length === 0 && q.numbers.length === 0 && !q.drawer && !q.nature;
 }
+
+/** By words, by meaning (fragments only) or both in one ranking. */
+export const SEARCH_MODES = ["text", "vector", "both"] as const;
+export type SearchMode = (typeof SEARCH_MODES)[number];
+
+/**
+ * What to embed for a search by meaning, or null when meaning can't help: no words,
+ * an exact ID or rank, or a kind other than fragments.
+ */
+export function meaningQuery(q: SearchQuery): string | null {
+  if (q.refs.length || q.numbers.length || (q.kind !== null && q.kind !== "fragments")) return null;
+  return [q.text, ...q.phrases].join(" ").trim() || null;
+}
