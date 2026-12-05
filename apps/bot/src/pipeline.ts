@@ -5,6 +5,7 @@ import {
   embedTexts,
   reply,
   shortModelName,
+  SILENCE_TOOL,
   triage,
   type AiRuntime,
   type EmbeddingConfig,
@@ -214,13 +215,19 @@ export function describeRun(
     for (const call of step.toolCalls) {
       const input = call.input as Record<string, unknown> | null;
       if (SEND.has(call.toolName) && typeof input?.content === "string") {
-        sent.push(input.content);
+        // What Discord got, not the raw draft.
+        sent.push(cleanOutgoing(input.content));
         steps.push({ tool: call.toolName, summary: "message envoyé" });
         continue;
       }
       const output = step.toolResults?.find((r) => r.toolName === call.toolName)?.output;
       if (call.toolName === "addReaction" && typeof input?.emoji === "string") {
         steps.push({ tool: call.toolName, summary: input.emoji });
+        continue;
+      }
+      // Why it kept quiet says more than « silent: true ».
+      if (call.toolName === SILENCE_TOOL && typeof input?.reason === "string") {
+        steps.push({ tool: call.toolName, summary: input.reason });
         continue;
       }
       steps.push({ tool: call.toolName, summary: output === undefined ? short(input) : short(output) });
@@ -461,7 +468,8 @@ export class Pipeline {
       const spoke = await this.respond(target, {
         addressed: false,
         runId,
-        triageReason: `intérêt ${String(decision.interest)}/10 : ${decision.reason}`,
+        // The score stays out of its prompt: « 8/10 » reads like an order to speak.
+        triageReason: decision.reason,
         usage: [],
         trigger: `intervention spontanée, intérêt ${String(decision.interest)}/10 : ${decision.reason}`,
         interest: decision.interest,

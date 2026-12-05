@@ -78,7 +78,7 @@ Transcripts show who each reply is for (`↪ à Sam`) and tags as `@Name`; ARCHI
 
 The messages being judged or answered are read whole (up to 4,000 characters). Others are cut: past 1,500 characters in a reply and in `readChannel`, past 300 around the triaged messages. A cut message ends with `[+N caractères non montrés ici]`, so the model knows the end exists.
 
-The model speaks only by calling `sendReply` or `sendMessage`; no call means silence. Tools are bound to the current channel and target message. While a reply to someone who addressed it is being generated, the typing indicator is shown; unprompted interventions don't show it, since they may end in silence.
+The prompt ends with a short reminder of tone and length (one or two sentences by default, longer only for an explanation, a list or a story) and asks for no em dashes. The model speaks only by calling `sendReply` or `sendMessage`; no call means silence. Tools are bound to the current channel and target message. While a reply to someone who addressed it is being generated, the typing indicator is shown; unprompted interventions don't show it, since they may end in silence.
 
 ### Bots
 
@@ -191,7 +191,7 @@ Unprompted interventions (only in AGENTS) depend on the spontaneity level, set w
 | 2 · normal | 6 | 5 |
 | 3 · bavard | 4 | 12 |
 
-The hourly budget is enforced by the code.
+The hourly budget is enforced by the code. Past the threshold, the reply still decides: it gets the triage's reason but not its score, and is told that silence is often right, and to speak only when it brings something nobody here has (a memory or fact from its archives, the answer to a question left hanging, a real joke, or when it is talked about). A polite comment or a follow-up question isn't enough: `staySilent`, or a reaction. The journal shows the reason it gave for keeping quiet.
 
 ## Commands
 
@@ -216,5 +216,5 @@ Guild commands are registered at start-up and again whenever the bot joins the s
 - The bio (the application's description) is a fixed text that starts with the site's address (`SITE_URL`) and ends with the version, updated at start-up when it differs.
 - The Discord avatar and profile banner follow the face its last reflection picked (see [Reflection](memory.md#reflection)).
 - **Changelog**: when a new version starts, the bot reads the commits since the previous one from GitHub's public API (`GITHUB_REPO`, this repository by default), sorts them by the files they touch (the bot, the site with le direct, both), and has the triage model write them as a list with a short comment (raw commit titles when it fails). The site's number (x.y.z) goes up with each version that touches it: a minor for a `feat` commit, a patch otherwise. Stored in `releases`; the site reads them from there, never from GitHub. The core's row also gets three lines of 32 characters at most for [le direct's update](direct.md#the-update), written by the analysis model from all the commits (cut from the changelogs when it fails). The three texts are written at the same time, each model call given 90 s before the next model takes over, since le direct waits for this version.
-- Outgoing messages pass through a last cleanup: HTML written by habit becomes Discord markdown and a bare domain gets its `https://`.
+- Outgoing messages pass through a last cleanup: HTML written by habit becomes Discord markdown, a bare domain gets its `https://`, and em and en dashes go (a comma in a sentence, a hyphen in a range like `3-5`, a bullet at the start of a line). Code is left as is. The journal shows the cleaned text, as sent. The status, reflections and summaries are not touched.
 - The profile status is a line written by the triage model from the current self state, with an angle drawn by the code (mood, absurd thought, fake procedure…) and the last 5 lines to avoid repeats. It changes every 4 to 6 hours, and shows a fixed line while paused.
