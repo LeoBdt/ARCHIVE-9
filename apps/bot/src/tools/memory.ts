@@ -170,7 +170,7 @@ export function createMemoryTools(ctx: ToolContext) {
           version: s.botVersion,
           changelog: releases[0] ? { label: releases[0].label, comment: releases[0].comment, items: releases[0].items.map((i) => i.text).slice(0, 12) } : null,
           searchByMeaning: vectors,
-          settings: { paused: s.paused, spontaneity: s.spontaneity, reflectionHours: s.reflectionHours, tidyDryRun: s.tidyDryRun, listenedChannels: s.listenedChannelIds.length },
+          settings: { paused: s.paused, spontaneity: s.spontaneity, reflectionHours: s.reflectionHours, tidyDryRun: s.tidyDryRun, voicePresence: s.voicePresence, listenedChannels: s.listenedChannelIds.length },
         };
       },
     }),

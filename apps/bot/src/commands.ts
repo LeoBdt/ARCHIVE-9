@@ -82,6 +82,12 @@ export const COMMANDS = [
             .setRequired(true)
             .addChoices({ name: "jamais", value: "never" }, { name: "en secours seulement", value: "fallback" }, { name: "toujours", value: "always" }),
         ),
+    )
+    .addSubcommand((s) =>
+      s
+        .setName("vocal")
+        .setDescription("Le laisser rejoindre le vocal et accueillir à voix haute qui arrive")
+        .addBooleanOption((o) => o.setName("actif").setDescription("activer").setRequired(true)),
     ),
   new SlashCommandBuilder()
     .setName("skills")
@@ -103,6 +109,8 @@ export interface CommandDeps {
   agentsCategoryId: string | null;
   version: string;
   presence: { show: () => void };
+  /** Null when its voice (Piper) isn't set up. */
+  voice: { refresh: () => void } | null;
 }
 
 async function myProfile(i: ChatInputCommandInteraction, deps: CommandDeps) {
@@ -261,6 +269,14 @@ async function config(i: ChatInputCommandInteraction, deps: CommandDeps) {
     await i.reply({ content: `Noyau affiché : ${modelTagLabel(settings.value)}.`, flags: ephemeral });
     return;
   }
+  if (sub === "vocal") {
+    const on = i.options.getBoolean("actif", true);
+    await settings.set("voicePresence", on, i.user.id);
+    deps.voice?.refresh();
+    const note = !on ? "" : !deps.voice ? " Mais ma voix n'est pas branchée (PIPER_URL) : je n'irai nulle part." : settings.value.spontaneity === 0 ? " En mode observateur, je reste quand même hors du vocal." : "";
+    await i.reply({ content: `Présence en vocal : ${on ? "activée" : "désactivée"}.${note}`, flags: ephemeral });
+    return;
+  }
   const s = settings.value;
   await i.reply({
     content: [
@@ -268,6 +284,7 @@ async function config(i: ChatInputCommandInteraction, deps: CommandDeps) {
       `Pause : ${s.paused ? "oui" : "non"}`,
       `Spontanéité : ${String(s.spontaneity)} · ${spontaneity(s.spontaneity).name}`,
       `Noyau affiché : ${modelTagLabel(s)}`,
+      `Présence en vocal : ${s.voicePresence ? "activée" : "désactivée"}${deps.voice ? "" : " (voix non branchée)"}`,
       `Salons écoutés : ${s.listenedChannelIds.map((id) => `<#${id}>`).join(", ") || "aucun"}`,
       `Statut : ${s.statusLines[0] ?? "aucun pour l'instant"}`,
     ].join("\n"),

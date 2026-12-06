@@ -81,6 +81,8 @@ const schema = z.object({
   SITE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
   /** The site's owner: one of its admins, who may query the bot's database through it. */
   SITE_OWNER_ID: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^\d{17,20}$/).optional()),
+  /** Its voice, the Piper service (e.g. `http://piper:5000`). Unset: it never joins voice. */
+  PIPER_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
   /** Public repository the changelog is read from. */
   GITHUB_REPO: z.string().regex(/^[\w.-]+\/[\w.-]+$/).default("LeoBdt/ARCHIVE-9"),
   MESSAGE_RETENTION_DAYS: z.coerce.number().int().positive().default(30),

@@ -7,6 +7,7 @@
 - Images, GIFs and files of those messages, at most 4 images and 4 files per message, with what ARCHIVE-9 understood of each: a description, or a summary of a text or PDF file. The files themselves are not kept (see [Images and files](bot.md#images-and-files)).
 - What it learns: facts, summaries, relationships, its own state (see [Memory](memory.md)).
 - What it decided about each message, every AI call with its cost, and every controlled action.
+- Nothing from voice channels: it joins them deafened and hears nothing. Its welcomes there are decisions like its replies, and `voice_welcomes` keeps who it welcomed, when, and which fragment it read.
 
 Discord IDs are stored as `text`. Dates are `timestamptz`.
 
@@ -30,7 +31,7 @@ The purge runs every 6 hours (see [Purge](memory.md#purge)).
 
 - their messages, and their DM conversations entirely (ARCHIVE-9's answers included);
 - their facts, and the facts they reported about others;
-- their summary, relationship, corrections, feedback and preferences;
+- their summary, relationship, corrections, feedback, preferences and voice welcomes;
 - their skills and their name history.
 
 They are then opted out: no more archiving, no more replies. Run again when opted out, `/oublie-moi` offers to come back, starting from zero. `/mondossier` also offers to opt back in.
@@ -100,6 +101,7 @@ ARCHIVE-9 can read its own database through views, for site admins who ask (`que
 | `member_preferences` | how each member asked to be treated |
 | `skills` | rules taught by members: name, kind (`permanent` or `triggered`), triggers, scope, author, use count |
 | `skill_revisions` | earlier versions of edited skills |
+| `voice_welcomes` | who it welcomed in voice, when, and the reference of the fragment it read (none for a plain hello), so it never reads the same one twice to the same person |
 | `capability_gaps` | its notebook for the owner: what it lacks and would change in itself, with the owner's answer |
 | `actions_log` | Discord actions: tool, tier, status (pending, done, refused, failed, cancelled, undone), refusal reason, value before the change, undo |
 | `ai_usage` | AI calls: task, model (and the one a router really served), provider, tokens, cost, duration, error cause, triage reason or tools used, produced messages, version |

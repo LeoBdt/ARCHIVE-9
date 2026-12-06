@@ -63,7 +63,9 @@ export async function listDossiers(db: Database, query = "", limit = 400) {
 
 /** A Discord link to a source message, when it is still archived in a server channel. */
 function sourceLink(guildId: string | null, channelId: string | null, messageId: string | null): string | null {
-  return guildId && channelId && messageId ? `https://discord.com/channels/${guildId}/${channelId}/${messageId}` : null;
+  if (!guildId || !channelId || !messageId) return null;
+  // A welcome in voice has no message: the link opens the channel.
+  return messageId.startsWith("voice:") ? `https://discord.com/channels/${guildId}/${channelId}` : `https://discord.com/channels/${guildId}/${channelId}/${messageId}`;
 }
 
 export async function listFactCategories(db: Database) {

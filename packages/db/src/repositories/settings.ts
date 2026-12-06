@@ -58,6 +58,8 @@ export interface BotSettings {
   /** The face its Discord avatar shows now. */
   avatarFace: string | null;
   liveScreen: LiveScreenSettings;
+  /** It joins voice when people are there and welcomes who arrives. */
+  voicePresence: boolean;
 }
 
 const KEYS = {
@@ -75,6 +77,7 @@ const KEYS = {
   tidyDryRun: "tidy_dry_run",
   avatarFace: "avatar_face",
   liveScreen: "live_screen",
+  voicePresence: "voice_presence",
 } as const satisfies Record<keyof BotSettings, string>;
 
 export const DEFAULT_SETTINGS: BotSettings = {
@@ -92,6 +95,7 @@ export const DEFAULT_SETTINGS: BotSettings = {
   tidyDryRun: true,
   avatarFace: null,
   liveScreen: DEFAULT_LIVE_SCREEN,
+  voicePresence: false,
 };
 
 /** A screen added since the settings were saved joins the end of the rotation, as it comes by default. */
