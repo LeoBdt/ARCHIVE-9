@@ -132,11 +132,11 @@ function describeGuest(g: WelcomeGuest, now: Date): string {
 }
 
 /**
- * Coming back is worth a word only at a few counts (3rd, 5th, then every 10th in 12 h):
+ * Coming back is worth a word only at a few counts (15th, 30th, 60th in 12 h):
  * someone who comes back all day isn't told the count each time.
  */
 export function milestone(nth: number): boolean {
-  return nth === 3 || nth === 5 || (nth >= 10 && nth % 10 === 0);
+  return nth === 15 || nth === 30 || nth === 60;
 }
 
 /** Only what stands out: a first time, a visit count worth a word, a return after a week. */

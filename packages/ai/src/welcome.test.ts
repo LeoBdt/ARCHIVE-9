@@ -23,7 +23,7 @@ const input: WelcomeInput = {
   },
   present: ["Tom"],
   mood: "curieux",
-  visits: { lately: 2, lastAt: new Date("2026-12-06T19:40:00Z") },
+  visits: { lately: 14, lastAt: new Date("2026-12-06T19:40:00Z") },
   previous: ["Salut Tom, toujours en retard."],
   toGuest: ["Léo ! Encore les pigeons ?"],
 };
@@ -33,7 +33,7 @@ describe("buildWelcomePrompt", () => {
     const prompt = buildWelcomePrompt(input, [{ text: "le témoin : tu prends le salon à partie" }]);
     expect(prompt).toContain("salon vocal « Général ». Déjà là : Tom.");
     expect(prompt).toContain("Léo (affinité 12 de -50 à 50, ressenti : il me fait rire), fragments que tu peux lire :\n<donnees>\n#K7QX3M · blague probable · 0.6 : Prétend avoir battu un pigeon aux échecs.\n#B2CD3E · rapporté par Tom · 0.8 · déjà lu il y a 10 jours : Mange");
-    expect(prompt).toContain("3e passage en 12 h, le dernier il y a 20 min.");
+    expect(prompt).toContain("15e passage en 12 h, le dernier il y a 20 min.");
     expect(prompt).toContain("dont tu ne reprends ni le début ni la fin :\n- « Salut Tom, toujours en retard. »");
     expect(prompt).toContain("Ce que tu lui as dit les dernières fois :\n- « Léo ! Encore les pigeons ? »");
     expect(prompt).toContain("## Pistes pour cette fois\n- le témoin : tu prends le salon à partie\nPrends-en une");
@@ -57,12 +57,12 @@ describe("buildWelcomePrompt", () => {
   });
 
   it("tells the count only at a few visits, not each time", () => {
-    expect([...Array(31).keys()].filter((n) => milestone(n))).toEqual([3, 5, 10, 20, 30]);
-    expect(buildWelcomePrompt({ ...input, visits: { lately: 19, lastAt: new Date("2026-12-06T19:40:00Z") } }, [])).toContain("20e passage en 12 h");
+    expect([...Array(100).keys()].filter((n) => milestone(n))).toEqual([15, 30, 60]);
+    expect(buildWelcomePrompt({ ...input, visits: { lately: 14, lastAt: new Date("2026-12-06T19:40:00Z") } }, [])).toContain("15e passage en 12 h");
   });
 
   it("says nothing of an ordinary visit", () => {
-    for (const visits of [1, 3, 5, 20, 21].map((lately) => ({ lately, lastAt: new Date("2026-12-06T19:40:00Z") })).concat({ lately: 0, lastAt: new Date("2026-12-04T20:00:00Z") })) {
+    for (const visits of [1, 2, 4, 9, 19, 21].map((lately) => ({ lately, lastAt: new Date("2026-12-06T19:40:00Z") })).concat({ lately: 0, lastAt: new Date("2026-12-04T20:00:00Z") })) {
       const prompt = buildWelcomePrompt({ ...input, visits }, []);
       expect(prompt).not.toContain("passage");
       expect(prompt).not.toContain("De retour");
