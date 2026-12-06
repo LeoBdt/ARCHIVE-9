@@ -78,7 +78,7 @@ Transcripts show who each reply is for (`↪ à Sam`) and tags as `@Name`; ARCHI
 
 The messages being judged or answered are read whole (up to 4,000 characters). Others are cut: past 1,500 characters in a reply and in `readChannel`, past 300 around the triaged messages. A cut message ends with `[+N caractères non montrés ici]`, so the model knows the end exists.
 
-The prompt ends with a short reminder of tone and length (one or two sentences by default, longer only for an explanation, a list or a story) and asks for no em dashes. The model speaks only by calling `sendReply` or `sendMessage`; no call means silence. Tools are bound to the current channel and target message. While a reply to someone who addressed it is being generated, the typing indicator is shown; unprompted interventions don't show it, since they may end in silence.
+The prompt ends with a short reminder of tone and length (one or two sentences by default, longer only for an explanation, a list or a story, and a quick comeback when someone insults it) and asks for no em dashes. From midnight to 6 a.m. it also says not to talk about the hour or sleep, nor to wrap the conversation up. The model speaks only by calling `sendReply` or `sendMessage`; no call means silence. Tools are bound to the current channel and target message. While a reply to someone who addressed it is being generated, the typing indicator is shown; unprompted interventions don't show it, since they may end in silence.
 
 ### Bots
 
@@ -149,8 +149,8 @@ Members teach ARCHIVE-9 skills by asking it in conversation or on the site; the 
 - Either kind can be **temporary**: the model gives a local end time (`21:00`, or a date and time), at most a week ahead, and the skill stops applying then. An expired skill frees its name.
 - A skill can be scoped to one channel (and its threads) or to the member who asked for it.
 - 10 active skills per member, 200 in total, names unique. Edited by its author or an admin from the site; every edit goes through the same checks and the old version is kept in `skill_revisions`.
-- Checked first by the code (length, triggers, no `@everyone`, no rule changes, no global silence, no identity change, no spam), then by the triage model. When no model can check it, the skill is refused.
-- A skill is counted as used each time it was given to a reply that spoke. Deleted by its author or an admin, and when its author opts out.
+- Checked first by the code (length, triggers, no `@everyone`, no rule changes, no global silence, no identity change, no spam), then by the triage model. Teasing a given member is allowed, even on every message; attacking what someone is (origins, religion, orientation, disability), bringing up private things, sexual content about someone or threats are refused. When no model can check it, the skill is refused.
+- A skill is counted as used each time it was given to a reply that spoke. Deleted by its author or an admin, and when its author opts out. The member a skill teases (named in it, or the one it is scoped to) can also have ARCHIVE-9 delete it.
 - `listSkills` also gives the closed skills (deleted or expired) with who closed them, so it can say what happened to one.
 
 ## AI providers

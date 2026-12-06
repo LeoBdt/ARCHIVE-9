@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { buildBio, INITIAL_SELF_STATE, OFFLINE_LINES, pickOfflineLine } from "./canned.ts";
 import { SERVER_DESCRIPTION } from "./prompts/server.ts";
-import { AMBIENT_REMINDER, buildReplyPrompt, MAX_REPLY_STEPS, REPLY_SYSTEM, REPLY_TEMPERATURE, reply, TONE_REMINDER, type ReplyInput } from "./reply.ts";
+import { AMBIENT_REMINDER, buildReplyPrompt, NIGHT_REMINDER, MAX_REPLY_STEPS, REPLY_SYSTEM, REPLY_TEMPERATURE, reply, TONE_REMINDER, type ReplyInput } from "./reply.ts";
 import { parseRoute } from "./routes.ts";
 import { AiRuntime, type Routes } from "./runtime.ts";
 import { mockModel, mockResolver, mockResult, text, toolCall } from "./test-utils.ts";
@@ -98,6 +98,14 @@ describe("buildReplyPrompt", () => {
     expect(prompt).toContain("message privé");
     expect(prompt).toContain("Blagues récurrentes : Tom et ses retards");
     expect(prompt).not.toContain("récemment ailleurs");
+  });
+
+  it("asks it to leave the hour alone after midnight", () => {
+    expect(buildReplyPrompt(baseInput)).not.toContain(NIGHT_REMINDER);
+    const late = buildReplyPrompt({ ...baseInput, now: new Date("2026-01-01T00:30:00Z") });
+    expect(late.endsWith(`${TONE_REMINDER}${NIGHT_REMINDER}`)).toBe(true);
+    const lateAmbient = buildReplyPrompt({ ...baseInput, addressed: false, now: new Date("2026-01-01T04:59:00Z") });
+    expect(lateAmbient.endsWith(`${NIGHT_REMINDER}${AMBIENT_REMINDER}`)).toBe(true);
   });
 
   it("says where it is, and asks for restraint outside AGENTS", () => {
