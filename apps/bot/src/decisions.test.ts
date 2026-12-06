@@ -31,4 +31,15 @@ describe("describeRun", () => {
       sent: "C'est fait.",
     });
   });
+
+  it("shows what Discord got and why it kept quiet", () => {
+    const ctx = { participants: [], authorId: "1", skills: [], resolutions: [], mentionNote: null, fallback: null, freeOnly: false };
+    const sent = describeRun({ steps: [{ toolCalls: [{ toolName: "sendReply", input: { content: "Bonne idée — tu verras." } }] }] }, ctx);
+    expect(sent.sent).toBe("Bonne idée, tu verras.");
+    const silent = describeRun(
+      { steps: [{ toolCalls: [{ toolName: "staySilent", input: { reason: "rien à ajouter" } }], toolResults: [{ toolName: "staySilent", output: { silent: true } }] }] },
+      ctx,
+    );
+    expect(silent.steps).toEqual([{ tool: "staySilent", summary: "rien à ajouter" }]);
+  });
 });

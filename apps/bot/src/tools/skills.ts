@@ -10,6 +10,9 @@ export const SKILL_CHECK_DETAIL = "vérification de skill";
 
 export function createSkillTools(ctx: ToolContext) {
   const requesterId = ctx.target.author.id;
+  // Skills may tease someone: that person can always have it removed.
+  const targets = (skill: { name: string; rule: string; memberId: string | null }, id: string) =>
+    skill.memberId === id || skill.rule.includes(id) || ctx.findMembers(`${skill.name}\n${skill.rule}`, 10).includes(id);
 
   return {
     createSkill: tool({
@@ -48,15 +51,15 @@ export function createSkillTools(ctx: ToolContext) {
     }),
 
     deleteSkill: tool({
-      description: "Supprime une skill, à la demande de son auteur ou d'un admin.",
+      description: "Supprime une skill, à la demande de son auteur, de la personne qu'elle vise ou d'un admin.",
       inputSchema: z.object({ name: z.string().min(1) }),
       execute: async ({ name }) => {
         if (!ctx.addressed || ctx.target.author.bot) return refused("seulement à la demande d'un membre");
         const skill = await findActiveSkill(ctx.db, name);
         if (!skill) return refused("aucune skill de ce nom");
-        if (skill.authorId !== requesterId) {
+        if (skill.authorId !== requesterId && !targets(skill, requesterId)) {
           const member = await requesterMember(ctx);
-          if (!member || !isAdmin(member)) return refused("seuls son auteur et les admins peuvent la supprimer");
+          if (!member || !isAdmin(member)) return refused("seuls son auteur, la personne qu'elle vise et les admins peuvent la supprimer");
         }
         await deleteSkill(ctx.db, skill.id, requesterId);
         return { ok: true, deleted: skill.name };

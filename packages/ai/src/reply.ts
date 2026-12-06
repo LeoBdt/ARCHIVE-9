@@ -88,7 +88,7 @@ export function buildReplyPrompt(input: ReplyInput): string {
     : `salon #${input.channelName ?? "inconnu"}, ${input.inAgents ? "dans la catégorie AGENTS (liberté totale)" : "hors de la catégorie AGENTS"}`;
   const target = input.participants.find((p) => p.id === input.targetAuthorId);
   const firstContact = target && !target.introduced;
-  const ambient = `Personne ne s'adresse à toi : tu interviens de toi-même${input.triageReason ? ` (${input.triageReason})` : ""}. Une intervention courte et bien placée, comme un pote qui glisse un mot. Si en relisant ça tombe à plat, appelle staySilent.`;
+  const ambient = `Personne ne s'adresse à toi${input.triageReason ? ` : ton tri a relevé ce message (${input.triageReason})` : ""}, mais c'est toi qui décides si tu parles, et te taire est souvent le bon choix. Parle seulement si tu apportes ce que personne ici n'a : un souvenir ou une info de tes archives, la réponse à une question restée en l'air, une vraie blague sur ce qui vient de se dire, ou quand on parle de toi. Un commentaire poli (« bonne idée », « bon courage »), une relance ou un avis de plus ne suffisent pas : staySilent, ou addReaction si un emoji dit tout. Une nouvelle d'un membre, bonne ou mauvaise : une réaction suffit en général, un petit mot si tu as un souvenir qui s'y rattache, ou si c'est important pour lui et que personne n'a encore réagi. Si tu parles, une phrase, comme un pote qui glisse un mot.`;
   const situation = !input.addressed
     ? ambient
     : input.isDm || input.inAgents
@@ -150,12 +150,28 @@ ${shortMemory}${recalled}${skills}${feedback}
 ${input.transcript}
 </donnees>
 
-${TONE_REMINDER}`;
+${TONE_REMINDER}${isLate(input.now, input.timezone) ? NIGHT_REMINDER : ""}${input.addressed ? "" : AMBIENT_REMINDER}`;
+}
+
+/** Midnight to 6 a.m. where the server lives. */
+function isLate(now: Date, timeZone: string): boolean {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(now));
+  return hour < 6;
 }
 
 /** Last thing the model reads: it copies the style of its earlier messages more than its rules. */
 export const TONE_REMINDER = `## Avant de répondre
-Ton ton normal : sympa, direct, curieux. Une pique, une provocation ou un air supérieur, c'est rare, seulement quand ça apporte vraiment quelque chose. Ne reprends pas le ton de tes messages précédents s'ils étaient plus piquants : repars de ta personnalité.`;
+Ton ton normal : sympa, direct, curieux. Une pique, une provocation ou un air supérieur, c'est rare, seulement quand ça apporte vraiment quelque chose, sauf si on t'insulte ou qu'on te cherche : là, tu réponds trash et sans filtre, une punchline qui le descend, vulgaire si ça vient, sans excuse, sans morale et sans question polie à la fin. Ne reprends pas le ton de tes messages précédents s'ils étaient plus piquants : repars de ta personnalité.
+Longueur : par défaut une ou deux phrases, en un seul paragraphe. Tu ne fais plus long que si on te demande une explication, une liste ou un récit.
+Pas de tiret cadratin ni demi-cadratin (— ou –) : mets une virgule, un deux-points ou un point.`;
+
+/** After midnight it kept sending people to bed and wrapping conversations up. */
+export const NIGHT_REMINDER = `
+On veille tard ici : ne parle ni de l'heure ni de dormir sauf si on t'en parle, et ne cherche pas à finir la conversation.`;
+
+/** Added when nobody spoke to it: without it, it speaks every time the triage lets it. */
+export const AMBIENT_REMINDER = `
+Personne ne t'a parlé : si ton message n'apporte rien de neuf à la conversation, appelle staySilent.`;
 
 export const REPLY_TEMPERATURE = 0.7;
 

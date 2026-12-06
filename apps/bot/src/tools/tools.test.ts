@@ -24,6 +24,8 @@ const db = vi.hoisted(() => ({
   addPreference: vi.fn(() => Promise.resolve(true)),
   listPreferences: vi.fn(() => Promise.resolve([{ id: "p1", content: "Vouvoie-moi." }])),
   removePreference: vi.fn(() => Promise.resolve(true)),
+  findActiveSkill: vi.fn(),
+  deleteSkill: vi.fn(() => Promise.resolve(true)),
   FEEDBACK_PER_DAY: 5,
   PREFERENCES_PER_MEMBER: 10,
 }));
@@ -34,6 +36,7 @@ const { handleConfirmation } = await import("./confirm.ts");
 const { findChannel } = await import("./free.ts");
 const { createProfileTools } = await import("./profile.ts");
 const { createFeedbackTools } = await import("./feedback.ts");
+const { createSkillTools } = await import("./skills.ts");
 const { describeAction, forgetWarning, formatSkills } = await import("../commands.ts");
 
 const opts = { toolCallId: "t", messages: [], context: {} };
@@ -294,6 +297,24 @@ describe("feedback and preferences", () => {
       expect(await tools.noteFeedback.execute({ content: "trop agressif" }, opts)).toMatchObject({ ok: false });
       expect(await tools.setMyPreference.execute({ content: "Vouvoie-moi." }, opts)).toMatchObject({ ok: false });
     }
+  });
+});
+
+describe("deleteSkill", () => {
+  const skill = (rule: string, authorId = "tom") => ({ id: "s1", name: "Boomer", rule, authorId, memberId: null });
+  const tools = (findMembers: (text: string) => string[] = () => []) => createSkillTools({ ...setup({ requester: fakeMember("req") }).ctx, findMembers });
+
+  it("lets the person a skill teases remove it", async () => {
+    db.findActiveSkill.mockResolvedValue(skill("Traite Req de boomer à chaque message."));
+    const result = await tools((text) => (text.includes("Req") ? ["req"] : [])).deleteSkill.execute({ name: "Boomer" }, opts);
+    expect(result).toMatchObject({ ok: true, deleted: "Boomer" });
+    expect(db.deleteSkill).toHaveBeenCalledWith(expect.anything(), "s1", "req");
+  });
+
+  it("refuses someone who is neither its author, its target nor an admin", async () => {
+    db.findActiveSkill.mockResolvedValue(skill("Traite Tom de boomer à chaque message."));
+    expect(await tools().deleteSkill.execute({ name: "Boomer" }, opts)).toMatchObject({ ok: false });
+    expect(db.deleteSkill).not.toHaveBeenCalled();
   });
 });
 
