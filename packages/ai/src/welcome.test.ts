@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseRoute } from "./routes.ts";
 import { AiRuntime, type Routes } from "./runtime.ts";
 import { httpError, mockModel, mockResolver, mockResult, text } from "./test-utils.ts";
-import { buildWelcomePrompt, plainWelcome, WELCOME_SYSTEM, welcomeIdeas, writeWelcome, type WelcomeInput } from "./welcome.ts";
+import { buildWelcomePrompt, milestone, plainWelcome, WELCOME_SYSTEM, welcomeIdeas, writeWelcome, type WelcomeInput } from "./welcome.ts";
 
 const chain = parseRoute("groq:main,openrouter:paid/model");
 const routes: Routes = { triage: chain, reply: chain, analysis: chain, reflection: chain, vision: chain, embedding: chain, voice: chain };
@@ -56,8 +56,13 @@ describe("buildWelcomePrompt", () => {
     expect(prompt).toContain("De retour en vocal après 16 jours.");
   });
 
+  it("tells the count only at a few visits, not each time", () => {
+    expect([...Array(31).keys()].filter((n) => milestone(n))).toEqual([3, 5, 10, 20, 30]);
+    expect(buildWelcomePrompt({ ...input, visits: { lately: 19, lastAt: new Date("2026-12-06T19:40:00Z") } }, [])).toContain("20e passage en 12 h");
+  });
+
   it("says nothing of an ordinary visit", () => {
-    for (const visits of [{ lately: 1, lastAt: new Date("2026-12-06T19:40:00Z") }, { lately: 0, lastAt: new Date("2026-12-04T20:00:00Z") }]) {
+    for (const visits of [1, 3, 5, 20, 21].map((lately) => ({ lately, lastAt: new Date("2026-12-06T19:40:00Z") })).concat({ lately: 0, lastAt: new Date("2026-12-04T20:00:00Z") })) {
       const prompt = buildWelcomePrompt({ ...input, visits }, []);
       expect(prompt).not.toContain("passage");
       expect(prompt).not.toContain("De retour");

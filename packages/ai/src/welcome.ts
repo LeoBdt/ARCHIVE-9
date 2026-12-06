@@ -85,8 +85,7 @@ function situation(input: WelcomeInput): Situation {
     fragment: input.guest.fragments.length > 0,
     others: input.present.length > 0,
     first: lastAt === null,
-    // Coming back once is nothing: only a third time in a few hours is worth a word.
-    back: lately >= 2,
+    back: milestone(lately + 1),
     away: lastAt !== null && input.now.getTime() - lastAt.getTime() >= AWAY_MS,
   };
 }
@@ -132,12 +131,20 @@ function describeGuest(g: WelcomeGuest, now: Date): string {
   return `${g.name}${relation}, fragments que tu peux lire :\n<donnees>\n${lines.join("\n")}\n</donnees>`;
 }
 
-/** Only what stands out: a first time, a third visit or more in 12 h, a return after a week. */
+/**
+ * Coming back is worth a word only at a few counts (3rd, 5th, then every 10th in 12 h):
+ * someone who comes back all day isn't told the count each time.
+ */
+export function milestone(nth: number): boolean {
+  return nth === 3 || nth === 5 || (nth >= 10 && nth % 10 === 0);
+}
+
+/** Only what stands out: a first time, a visit count worth a word, a return after a week. */
 function describeVisits(input: WelcomeInput): string {
   const { lately, lastAt } = input.visits;
   if (lastAt === null) return "\nPremier accueil de cette personne en vocal.";
   const since = input.now.getTime() - lastAt.getTime();
-  if (lately >= 2) return `\n${String(lately + 1)}e passage en 12 h, le dernier il y a ${ago(since)}.`;
+  if (milestone(lately + 1)) return `\n${String(lately + 1)}e passage en 12 h, le dernier il y a ${ago(since)}.`;
   if (since >= AWAY_MS) return `\nDe retour en vocal après ${ago(since)}.`;
   return "";
 }
