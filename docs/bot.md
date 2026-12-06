@@ -14,6 +14,8 @@
 
 Settings changed on the site are read again every 30 s.
 
+The bot uses the `Guilds`, `GuildMembers`, `GuildMessages`, `GuildMessageReactions`, `MessageContent`, `DirectMessages` and `GuildVoiceStates` intents.
+
 ## Message flow
 
 ```mermaid
@@ -193,6 +195,19 @@ Unprompted interventions (only in AGENTS) depend on the spontaneity level, set w
 
 The hourly budget is enforced by the code. Past the threshold, the reply still decides: it gets the triage's reason but not its score, and is told that silence is often right, and to speak only when it brings something nobody here has (a memory or fact from its archives, the answer to a question left hanging, a real joke, or when it is talked about). A polite comment or a follow-up question isn't enough: `staySilent`, or a reaction. A member's news, good or bad, gets a reaction, or a short word when it has a memory tied to it, or when the news matters and nobody has reacted yet. The journal shows the reason it gave for keeping quiet.
 
+## Voice
+
+With « Présence en vocal » on (`/config vocal` or Réglages on the site, off by default) and `PIPER_URL` set, ARCHIVE-9 sits in voice whenever someone is there:
+
+- It joins the voice channel with the most humans (bots don't count), stays put on a tie, follows the crowd once moves have settled for 3 s, and leaves when no human is left in voice. Stage channels, the AFK channel and channels it can't join or speak in are left out.
+- It joins deafened: nothing said in voice reaches it, and nothing is stored.
+- Nothing happens while paused or at spontaneity 0. Kicked out of a channel, it stays away 10 minutes; when it can't connect, 5 minutes.
+- Someone who sits down in its channel is welcomed 10 s later, out loud. When it arrives in a channel, only those who connected less than a minute before count as arriving; the others were already talking. No welcome for bots, for opted-out members, for someone back within 30 minutes (a dropped connection, a short break, or already welcomed before a restart), or for someone who left before their turn.
+- Everyone waiting gets one welcome together, never two welcomes within 20 s of each other, at most 12 an hour. Past 4 people at once, a plain hello to the group.
+- The welcome reads one fragment per person and reacts to it: it laughs, interprets, criticises or teases, kind first. The model gets up to 5 fragments per person, drawn at random from different drawers among those it may read aloud: current, confidence 0.5 or more, every source message still there and in a public channel or one of its open threads (never a DM), about a member who keeps their DMs open, and never read to that person before (`voice_welcomes`). The code drops fragments about origins, religion, orientation, disability or health, sex, and private matters (address, money, love life, mourning, justice) by keyword, and the model is told to skip any it wouldn't read in front of others. With nothing to read, a plain hello with their name.
+- The text is written on the reply route and counts in `REPLY_DAILY_BUDGET_USD`: past it, only free models write it, and when none answers a canned hello is said. Piper reads it (`fr_FR-upmc-medium`); the WAV is resampled to 48 kHz stereo and encoded to Opus by `opusscript`. Connections use `@discordjs/voice` with Discord's end-to-end encryption (DAVE, through `@snazzah/davey`) and `aes-256-gcm` from Node.
+- Each welcome is a decision in the journal (« 🔊 channel », the fragments read and what it said) with its AI usage, like a reply.
+
 ## Commands
 
 | Command | Who | Effect |
@@ -205,7 +220,7 @@ The hourly budget is enforced by the code. Past the threshold, the reply still d
 | `/skills [supprimer]` | everyone | list the skills (author, triggers, use count); delete one (own, or any for an admin) |
 | Diagnostic (message menu) | everyone | version, model, provider, triage reason, tokens, cost and latency behind one of ARCHIVE-9's messages |
 | `/pause`, `/reprendre` | Manage Server | stop or resume all replies |
-| `/config etat \| ecoute \| spontaneite \| noyau` | Manage Server | show the version, settings and current status; toggle the current channel, spontaneity level, when the model tag shows |
+| `/config etat \| ecoute \| spontaneite \| noyau \| vocal` | Manage Server | show the version, settings and current status; toggle the current channel, spontaneity level, when the model tag shows, presence in voice |
 | `/actions` | Manage Server | last 10 controlled actions, with an undo button for each |
 
 Guild commands are registered at start-up and again whenever the bot joins the server.

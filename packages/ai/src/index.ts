@@ -18,3 +18,4 @@ export * from "./vision.ts";
 export * from "./files.ts";
 export * from "./embeddings.ts";
 export * from "./investigate.ts";
+export * from "./welcome.ts";

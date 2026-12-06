@@ -672,3 +672,18 @@ export const capabilityGaps = pgTable(
   },
   (t) => [index().on(t.createdAt), index().on(t.status)],
 );
+
+/** Who it welcomed in voice, and with which fragment: the same one is never read twice to the same person. */
+export const voiceWelcomes = pgTable(
+  "voice_welcomes",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    memberId: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    /** The fragment read aloud; null for a plain hello. */
+    factRef: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.memberId, t.createdAt)],
+);

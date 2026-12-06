@@ -163,7 +163,7 @@ function SettingsTab() {
         <p className="soft small">À midi, une pause courte (humeur, journal, une blague au plus). Le soir, la grande : opinions, résolutions, retours et rangement des tiroirs.</p>
       </section>
 
-      <section className="console-unit w3" aria-labelledby="u-fallback">
+      <section className="console-unit w2" aria-labelledby="u-fallback">
         <Tape id="u-fallback">Noyau affiché</Tape>
         <div role="radiogroup" aria-labelledby="u-fallback" className="notches three">
           <span className="notch-rail" aria-hidden="true" />
@@ -189,7 +189,7 @@ function SettingsTab() {
         <p className="soft small">{MODEL_TAG.find(([, , v]) => v === (data.showModelAlways ? "always" : data.showFallbackTag ? "fallback" : "never"))?.[1]}</p>
       </section>
 
-      <section className="console-unit w3" aria-labelledby="u-tidy">
+      <section className="console-unit w2" aria-labelledby="u-tidy">
         <div className="section-head unit-head">
           <Tape id="u-tidy">Rangement des dossiers</Tape>
           <span className="push-right">
@@ -203,6 +203,28 @@ function SettingsTab() {
           </span>
         </div>
         <p className="soft small">{data.tidyDryRun ? "Mode d'essai : ses fusions et suppressions attendent l'accord d'un admin dans Rangement." : "Il fusionne et supprime seul."}</p>
+      </section>
+
+      <section className="console-unit w2" aria-labelledby="u-voice">
+        <div className="section-head unit-head">
+          <Tape id="u-voice">Présence en vocal</Tape>
+          <span className="push-right">
+            <Switch
+              on={data.voicePresence}
+              label="Présence en vocal"
+              onClick={() => {
+                change(data.voicePresence ? "Garder ARCHIVE-9 hors du vocal ?" : "Laisser ARCHIVE-9 rejoindre le vocal ?", { voicePresence: !data.voicePresence });
+              }}
+            />
+          </span>
+        </div>
+        <p className="soft small">
+          {!data.voicePresence
+            ? "Il reste hors des salons vocaux."
+            : data.spontaneity === 0
+              ? "En mode observateur, il reste hors du vocal."
+              : "Il rejoint le salon vocal le plus peuplé, suit le monde et accueille à voix haute qui arrive avec un de ses fragments. Il n'entend rien de ce qui s'y dit."}
+        </p>
       </section>
 
       <section className="console-unit" aria-labelledby="u-channels">

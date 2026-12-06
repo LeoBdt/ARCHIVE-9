@@ -547,6 +547,7 @@ export function createApp(deps: AppDeps) {
       listenedChannelIds: s.listenedChannelIds,
       reflectionHours: s.reflectionHours,
       tidyDryRun: s.tidyDryRun,
+      voicePresence: s.voicePresence,
       channels: s.channelDirectory,
     });
   });
@@ -556,6 +557,7 @@ export function createApp(deps: AppDeps) {
     showFallbackTag: z.boolean().optional(),
     showModelAlways: z.boolean().optional(),
     tidyDryRun: z.boolean().optional(),
+    voicePresence: z.boolean().optional(),
     listenedChannelIds: z.array(z.string().regex(/^\d{17,20}$/)).max(300).optional(),
     reflectionHours: z
       .object({ midday: z.number().int().min(0).max(23), evening: z.number().int().min(0).max(23) })

@@ -31,6 +31,7 @@ import { startRequestWorker } from "./requests.ts";
 import { SettingsStore } from "./settings.ts";
 import { showFace } from "./discord/avatar.ts";
 import { describePending } from "./vision.ts";
+import { VoicePresence } from "./voice/presence.ts";
 
 const env = parseEnv();
 const log = createLogger(env.LOG_LEVEL);
@@ -93,6 +94,7 @@ const discord = new Client({
     GatewayIntentBits.GuildMessageReactions,
     GatewayIntentBits.MessageContent,
     GatewayIntentBits.DirectMessages,
+    GatewayIntentBits.GuildVoiceStates,
   ],
   partials: [Partials.Channel, Partials.Message, Partials.Reaction],
   allowedMentions: { parse: ["users"], repliedUser: true },
@@ -102,6 +104,7 @@ const ingest = new Ingest({ db, settings, knownAiBotIds, agentsCategoryId: env.A
 const presence = new Presence({ db, ai, log, settings, timezone: env.BOT_TIMEZONE, version });
 const server = { id: env.DISCORD_GUILD_ID };
 let pipeline: Pipeline | undefined;
+let voice: VoicePresence | undefined;
 let stopJobs: (() => void) | undefined;
 let stopRequests: (() => void) | undefined;
 
@@ -135,6 +138,21 @@ discord.once(Events.ClientReady, (client) => {
     embedding,
   });
   presence.start(client);
+  if (env.PIPER_URL) {
+    voice ??= new VoicePresence({
+      db,
+      ai,
+      log,
+      settings,
+      guildId: env.DISCORD_GUILD_ID,
+      selfId: client.user.id,
+      timezone: env.BOT_TIMEZONE,
+      version,
+      piperUrl: env.PIPER_URL,
+      replyDailyBudgetUsd: env.REPLY_DAILY_BUDGET_USD,
+    });
+    voice.start(client);
+  }
   safely("bio", async () => {
     const bio = buildBio(version, env.SITE_URL);
     const application = await client.application.fetch();
@@ -216,6 +234,7 @@ async function publishChannels(guild: Guild) {
 setInterval(() => {
   void settings.reload().then(() => {
     presence.show();
+    voice?.refresh();
   });
 }, 30_000);
 
@@ -229,6 +248,10 @@ discord.on(Events.GuildMemberAdd, (m) => {
 });
 discord.on(Events.GuildMemberRemove, (m) => {
   if (m.guild.id === env.DISCORD_GUILD_ID) safely("member remove", () => setInGuild(db, memberInput(m), false));
+});
+
+discord.on(Events.VoiceStateUpdate, (before, after) => {
+  voice?.onVoiceState(before, after);
 });
 
 discord.on(Events.GuildCreate, (guild) => {
@@ -258,7 +281,7 @@ discord.on(Events.MessageReactionRemove, (reaction) => {
 });
 discord.on(Events.InteractionCreate, (interaction) => {
   if (!discord.user) return;
-  safely("interaction", () => handleInteraction(interaction, { db, settings, log, selfId: discord.user?.id ?? "", guildId: env.DISCORD_GUILD_ID, agentsCategoryId: env.AGENTS_CATEGORY_ID ?? null, version, presence }));
+  safely("interaction", () => handleInteraction(interaction, { db, settings, log, selfId: discord.user?.id ?? "", guildId: env.DISCORD_GUILD_ID, agentsCategoryId: env.AGENTS_CATEGORY_ID ?? null, version, presence, voice: voice ?? null }));
 });
 
 const health = startHealthServer(env.HEALTH_PORT, async () => {
@@ -272,6 +295,7 @@ await discord.login(env.DISCORD_TOKEN);
 async function shutdown(signal: string) {
   log.info({ signal }, "shutting down");
   pipeline?.stop();
+  voice?.stop();
   presence.stop();
   stopJobs?.();
   stopRequests?.();

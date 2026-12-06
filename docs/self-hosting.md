@@ -76,6 +76,15 @@ Optional variables that the compose file passes without a value are only sent to
 |---|---|---|---|
 | `SCREEN_DB_PASSWORD` | yes | | password of le direct's read-only database user, created by the bot: 16 or more letters and digits (`openssl rand -hex 24`) |
 
+### Voice variables
+
+| Variable | Required | Default | What it is |
+|---|---|---|---|
+| `COMPOSE_PROFILES` | no | | `voice` starts the `piper` service, built on the host the first time |
+| `PIPER_URL` | no | | the Piper service, `http://piper:5000` in compose; unset, the bot never joins voice |
+
+The switch itself is a setting: `/config vocal`, or « Présence en vocal » in Réglages, off by default (see [Voice](bot.md#voice)).
+
 ### Database, backup and log variables
 
 | Variable | Required | Default | What it is |
@@ -92,7 +101,7 @@ The last block of `.env.example` (`DATABASE_URL`, `SCREEN_DATABASE_URL`, `SCREEN
 docker compose up -d
 ```
 
-- `postgres` is built on the host the first time, then reused.
+- `postgres` is built on the host the first time, then reused. So is `piper` when the `voice` profile is on; its build downloads Piper and its French voice.
 - On first start, the bot applies the migrations, creates the site's and le direct's database users, then logs in to Discord. `web` and `screen` start once the bot is healthy.
 - To fill the memory from the history the channels already have, run the [history backfill](memory.md#history-backfill).
 
@@ -114,7 +123,7 @@ docker compose pull bot web screen
 docker compose up -d --remove-orphans
 ```
 
-Compose recreates only what changed. `postgres` and `backup` are updated by hand. The reference install runs this from a job on the host that checks `main` every minute: updates are pulled, never pushed to the host.
+Compose recreates only what changed. `postgres`, `piper` and `backup` are updated by hand. The reference install runs this from a job on the host that checks `main` every minute: updates are pulled, never pushed to the host.
 
 The CI pushes the three images one by one, as each build ends: the job deploys only once `bot`, `web` and `screen` all carry the same commit in their `org.opencontainers.image.revision` label, so it never starts on half a version.
 

@@ -390,6 +390,7 @@ export interface SettingsView {
   listenedChannelIds: string[];
   reflectionHours: { midday: number; evening: number };
   tidyDryRun: boolean;
+  voicePresence: boolean;
   channels: { id: string; name: string; category: string | null; isPublic?: boolean }[];
 }
 

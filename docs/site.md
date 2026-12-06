@@ -35,7 +35,7 @@ Admin pages sit side by side. « Erreurs », « Mon carnet » and « Rangement �
 
 | Page | Address | What it holds |
 |---|---|---|
-| Réglages | `/admin` | pause, spontaneity, reflection hours, fallback tag, tidy dry run, listened channels |
+| Réglages | `/admin` | pause, spontaneity, reflection hours, model tag, tidy dry run, presence in voice, listened channels |
 | Accès | `/admin/acces` | owner only: who is admin, with Discord username and ID |
 | Mon carnet | `/admin/carnet` | its notebook, which the owner answers |
 | Rangement | `/admin/rangement` | what the tidy did or waits to do, with apply and dismiss |
