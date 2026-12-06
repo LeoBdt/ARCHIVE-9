@@ -42,11 +42,11 @@ describe("pickVoiceChannel", () => {
 });
 
 describe("WelcomeQueue", () => {
-  it("waits 10 seconds before welcoming", () => {
+  it("waits a moment before welcoming", () => {
     const q = new WelcomeQueue();
     expect(q.next(0)).toBeNull();
     q.arrive("léo", 1_000);
-    expect(q.next(5_000)).toEqual({ at: 1_000 + WELCOME_DELAY_MS });
+    expect(q.next(1_500)).toEqual({ at: 1_000 + WELCOME_DELAY_MS });
     expect(q.next(1_000 + WELCOME_DELAY_MS)).toEqual({ guest: "léo" });
     expect(q.next(1_000 + WELCOME_DELAY_MS)).toBeNull();
   });

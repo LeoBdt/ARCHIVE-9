@@ -41,7 +41,7 @@ export function sampleEvent(kind: EventKind, at = new Date()): ScreenEvent {
     case "fallback":
       return { kind, at: iso };
     case "reply":
-      return { kind, at: iso, member: pick(MEMBERS), channel: pick(["général", "jeux", "agents"]) };
+      return Math.random() < 0.25 ? { kind, at: iso, member: pick(MEMBERS), channel: "Salon", voice: true } : { kind, at: iso, member: pick(MEMBERS), channel: pick(["général", "jeux", "agents"]) };
     case "action":
       return { kind, at: iso, tool: pick(["pinMessage", "createChannel", "createPoll"]) };
     case "gap":

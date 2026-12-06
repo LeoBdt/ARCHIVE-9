@@ -72,25 +72,12 @@ services:
       MESSAGE_RETENTION_DAYS:
       SITE_URL: ${SITE_URL:-}
       SITE_OWNER_ID: ${SITE_OWNER_ID:-}
-      # Its voice: OpenRouter, and the piper service below as a free fallback.
+      # Its voice in voice channels, through OpenRouter.
       SPEECH_MODEL:
       SPEECH_VOICE:
-      PIPER_URL:
       LOG_LEVEL: ${LOG_LEVEL:-info}
     mem_limit: 448m
-    networks: [db, egress, voice]
-
-  # Its free fallback voice: Piper with a French voice, built on the host the first time.
-  # Only with COMPOSE_PROFILES=voice in .env.
-  piper:
-    image: archive-9-piper:2
-    build:
-      context: .
-      dockerfile: docker/piper.Dockerfile
-    profiles: [voice]
-    restart: unless-stopped
-    mem_limit: 384m
-    networks: [voice]
+    networks: [db, egress]
 
   web:
     image: ${WEB_IMAGE:-ghcr.io/leobdt/archive-9-web:latest}
@@ -171,7 +158,5 @@ volumes:
 
 networks:
   db:
-    internal: true
-  voice:
     internal: true
   egress:

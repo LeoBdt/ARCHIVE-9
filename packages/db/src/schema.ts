@@ -683,6 +683,8 @@ export const voiceWelcomes = pgTable(
       .references(() => members.id, { onDelete: "cascade" }),
     /** The fragment read aloud; null for a plain hello. */
     factRef: text(),
+    /** What it said, so the next welcomes take another shape. */
+    said: text(),
     createdAt: createdAt(),
   },
   (t) => [index().on(t.memberId, t.createdAt)],

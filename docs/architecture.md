@@ -11,7 +11,6 @@ flowchart LR
   BOT -->|triage, fallbacks| G[Groq]
   BOT -->|changelog| GH[GitHub API]
   BOT --> PG[(postgres)]
-  BOT -->|voice fallback| PI[piper]
   WEB[web] --> PG
   SCR[screen] --> PG
   BK[backup] -->|daily pg_dump| PG
@@ -25,14 +24,13 @@ flowchart LR
 | Service | Image | `mem_limit` | Networks | Role |
 |---|---|---|---|---|
 | `postgres` | `archive-9-postgres:18`, built on the host from `docker/postgres.Dockerfile` (`postgres:18-alpine` with pgvector) | 1 GB | `db` | the database |
-| `bot` | `ghcr.io/<owner>/archive-9-bot` | 448 MB | `db`, `egress`, `voice` | the Discord process, the learning jobs and the site's requests |
-| `piper` | `archive-9-piper:2`, built on the host from `docker/piper.Dockerfile` (Piper 1.3.0, French voice `fr_FR-tom-medium`); only with the `voice` profile | 384 MB | `voice` | ARCHIVE-9's free fallback voice: text in, WAV out |
+| `bot` | `ghcr.io/<owner>/archive-9-bot` | 448 MB | `db`, `egress` | the Discord process, the learning jobs and the site's requests |
 | `web` | `ghcr.io/<owner>/archive-9-web` | 256 MB | `db`, `egress` | the site: API, login and the built client |
 | `screen` | `ghcr.io/<owner>/archive-9-screen` | 128 MB | `db` | le direct's server, relayed by the site at `/direct` |
 | `tunnel` | `cloudflare/cloudflared`, pinned version | 128 MB | `egress` | Cloudflare Tunnel to `web:3000` |
 | `backup` | `postgres:18-alpine` | 64 MB | `db` | `pg_dump` at start-up then every 24 h, keeps `BACKUP_KEEP_DAYS` days |
 
-- `db` is an internal network with no internet access. `postgres`, `screen` and `backup` are only on it. `voice` is internal too, between `bot` and `piper`.
+- `db` is an internal network with no internet access. `postgres`, `screen` and `backup` are only on it.
 - No service publishes a port. The only way in is the tunnel, and it only reaches `web`.
 - `web` and `screen` wait for `bot` to be healthy: the bot creates their database users at start-up.
 - `bot`, `web` and `screen` each answer `GET /health`, which Docker uses as the healthcheck.

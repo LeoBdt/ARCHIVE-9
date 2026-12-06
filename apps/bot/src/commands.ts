@@ -109,7 +109,7 @@ export interface CommandDeps {
   agentsCategoryId: string | null;
   version: string;
   presence: { show: () => void };
-  /** Null when it has no voice set up (no SPEECH_MODEL nor PIPER_URL). */
+  /** Null when it has no voice set up (empty SPEECH_MODEL). */
   voice: { refresh: () => void } | null;
 }
 
@@ -273,7 +273,7 @@ async function config(i: ChatInputCommandInteraction, deps: CommandDeps) {
     const on = i.options.getBoolean("actif", true);
     await settings.set("voicePresence", on, i.user.id);
     deps.voice?.refresh();
-    const note = !on ? "" : !deps.voice ? " Mais je n'ai pas de voix (SPEECH_MODEL ou PIPER_URL) : je n'irai nulle part." : settings.value.spontaneity === 0 ? " En mode observateur, je reste quand même hors du vocal." : "";
+    const note = !on ? "" : !deps.voice ? " Mais je n'ai pas de voix (SPEECH_MODEL vide) : je n'irai nulle part." : settings.value.spontaneity === 0 ? " En mode observateur, je reste quand même hors du vocal." : "";
     await i.reply({ content: `Présence en vocal : ${on ? "activée" : "désactivée"}.${note}`, flags: ephemeral });
     return;
   }

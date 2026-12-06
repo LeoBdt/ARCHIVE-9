@@ -54,7 +54,7 @@ The server keeps one `LISTEN archive9`. A notification only names a table, so it
 - Someone who joins the server gets a welcome on a red carpet.
 - The replies' spending over 24 h warns at 80 % and when it is spent (then no fallback glitch for it).
 - The night starts with a sunset and ends with a sunrise, only when the clock crosses the hour. A page that opens, or hours changed in Admin, switch quietly: the page waits for the site's hours before telling night from day.
-- The tidy and a real fallback keep their scenes; a new core version is [the update](#the-update), a new site version a strip. Replies, confirmed actions and notebook entries slide in as a strip.
+- The tidy and a real fallback keep their scenes; a new core version is [the update](#the-update), a new site version a strip. Replies, confirmed actions and notebook entries slide in as a strip. A welcome in voice counts as a reply but reads « J'ACCUEILLE · name EN VOCAL » (« ACCUEIL » in the journal and ticker); the screen spots it by the « 🔊 » the bot puts before voice channel names, since it can't read message ids.
 
 Two events at once: the rarest plays and the other becomes a strip; otherwise they wait in turn, the rarest first, three at most. Everything at night becomes a strip. Admin can turn off the image (a strip instead) or the sound of each one, and test each one on the screens.
 

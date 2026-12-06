@@ -243,6 +243,8 @@ export interface ReplyEntry {
   reason: string | null;
   channelName: string | null;
   isDm: boolean;
+  /** A welcome said out loud in voice: no message, the channel is a voice one. */
+  voice: boolean;
   authorId: string;
   authorName: string;
   authorAvatar: string | null;

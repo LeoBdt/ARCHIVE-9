@@ -143,6 +143,11 @@ describe.skipIf(!url)("screen feed", () => {
   it("tells replies on the server only, and the fallback", async () => {
     const replies = await readSource(screen.client, "replies", since);
     expect(replies.map((i) => i.event)).toEqual([expect.objectContaining({ kind: "reply", member: "Mira", channel: "général" })]);
+    await owner.client`insert into decisions (message_id, channel_id, channel_name, guild_id, author_id, outcome) values ('voice:1', 'v', '🔊 Salon', 'g', ${MIRA}, 'replied')`;
+    const welcomes = await readSource(screen.client, "replies", since);
+    expect(welcomes[0]?.event).toEqual(expect.objectContaining({ kind: "reply", member: "Mira", channel: "Salon", voice: true }));
+    expect(welcomes[1]?.event).not.toHaveProperty("voice");
+    await owner.client`delete from decisions where message_id = 'voice:1'`;
     expect(await readSource(screen.client, "fallbacks", since)).toHaveLength(1);
     const relations = await readSource(screen.client, "relations", since);
     expect(relations[0]?.event).toMatchObject({ kind: "relation", delta: 3, affinity: 21 });

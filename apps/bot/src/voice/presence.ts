@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { INITIAL_SELF_STATE, plainWelcome, writeWelcome, type AiRuntime, type UsageRecord, type WelcomeGuest } from "@archive-9/ai";
 import { FRESH_CONNECTION_MS, pickVoiceChannel, sampleFragments, speakable, spokenName, toDiscordPcm, WelcomeQueue, type VoiceChannelInfo } from "@archive-9/core";
-import { aiCostSince, currentSelfState, memberContexts, recordAiUsage, recordDecision, recordWelcomes, welcomeFragments, welcomeLimits, type Database } from "@archive-9/db";
+import { aiCostSince, currentSelfState, memberContexts, recordAiUsage, recordDecision, recordWelcomes, welcomeFragments, welcomeMemory, welcomeSkips, type Database } from "@archive-9/db";
 import { AudioPlayerStatus, createAudioPlayer, createAudioResource, entersState, getVoiceConnection, joinVoiceChannel, StreamType, VoiceConnectionStatus, type VoiceConnection } from "@discordjs/voice";
 import { ChannelType, PermissionFlagsBits, type Client, type Guild, type GuildMember, type VoiceChannel, type VoiceState } from "discord.js";
 import type { Logger } from "../logger.ts";
@@ -29,6 +29,8 @@ const REJOIN_MS = 5_000;
 /** Couldn't connect: it tries again after these, a little longer each time. */
 const RETRY_MS = [15_000, 30_000, 60_000, 120_000];
 const FRAGMENTS_PER_GUEST = 5;
+/** Once all of someone's fragments were read, it comes back to those read at least this long ago. */
+const REREAD_AFTER_MS = 7 * DAY_MS;
 
 /**
  * Its presence in voice: it sits where most people are, follows them, leaves when nobody
@@ -49,8 +51,6 @@ export class VoicePresence {
   private retryAt = 0;
   private settleTimer: ReturnType<typeof setTimeout> | undefined;
   private welcomeTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Its last welcomes in this channel, so the next one takes another shape. */
-  private previous: string[] = [];
 
   constructor(deps: VoiceDeps) {
     this.deps = deps;
@@ -117,7 +117,6 @@ export class VoicePresence {
     } else if (channelId !== this.current) {
       this.current = channelId;
       this.queue.clear();
-      this.previous = [];
       this.settle();
     }
   }
@@ -169,7 +168,6 @@ export class VoicePresence {
     this.moving = true;
     this.current = channelId;
     this.queue.clear();
-    this.previous = [];
     try {
       // A connection left over from before would swallow the new one.
       if (!this.connection) getVoiceConnection(guild.id)?.destroy();
@@ -227,7 +225,6 @@ export class VoicePresence {
     const left = this.current;
     this.queue.clear();
     this.current = null;
-    this.previous = [];
     this.player.stop(true);
     const connection = this.connection;
     this.connection = null;
@@ -271,25 +268,46 @@ export class VoicePresence {
     const runId = randomUUID();
     try {
       const now = Date.now();
-      const limits = await welcomeLimits(db, [id]);
       // Gone from the archive: it doesn't talk to them anymore.
-      if (limits.skip.has(id)) return;
-      const closed = limits.plain.has(id);
+      if ((await welcomeSkips(db, [id])).has(id)) return;
+      const budgets = this.deps.settings.budgets();
+      const since = new Date(now - DAY_MS);
+      const name = spokenName(member.displayName, member.user.username);
+      // No voice left today: nothing worth writing either.
+      if ((await aiCostSince(db, ["voice"], since)) >= budgets.voice) {
+        await recordDecision(db, {
+          runId,
+          messageId: `voice:${runId}`,
+          channelId: channel.id,
+          channelName: `🔊 ${channel.name}`,
+          guildId: guild.id,
+          authorId: id,
+          outcome: "silent",
+          reason: `${name} arrive en vocal, mais le budget de la voix est atteint`,
+          addressed: false,
+          content: null,
+          details: { context: [`budget de la voix atteint : ${budgets.voice.toFixed(2)} $ sur 24 h`] },
+        }).catch((err: unknown) => {
+          log.warn({ err }, "could not record voice welcome decision");
+        });
+        return;
+      }
       const people = [...channel.members.values()].filter((m) => !m.user.bot);
-      const fragments = closed ? [] : await welcomeFragments(db, [id], sharedChannelIds(guild, people));
-      const context = closed ? undefined : (await memberContexts(db, [id])).get(id);
+      const readable = await welcomeFragments(db, [id], sharedChannelIds(guild, people));
+      // New ones first; once all were read, those read long enough ago, to ask how it went.
+      const unread = readable.filter((f) => f.readAt === null);
+      const fragments = unread.length ? unread : readable.filter((f) => f.readAt && now - f.readAt.getTime() >= REREAD_AFTER_MS);
+      const context = (await memberContexts(db, [id])).get(id);
+      const memory = await welcomeMemory(db, id, new Date(now));
       const guest: WelcomeGuest = {
         id,
-        name: spokenName(member.displayName, member.user.username),
+        name,
         affinity: context?.affinity ?? null,
         feeling: context?.feeling ?? null,
         fragments: sampleFragments(fragments, FRAGMENTS_PER_GUEST),
       };
-      const budgets = this.deps.settings.budgets();
-      const since = new Date(now - DAY_MS);
-      // The text counts as a reply; the voice has its own cap.
+      // The text counts as a reply.
       const overBudget = (await aiCostSince(db, ["reply"], since)) >= budgets.reply;
-      const voiceSpent = (await aiCostSince(db, ["voice"], since)) >= budgets.voice;
       const outcome = await writeWelcome(
         ai,
         {
@@ -299,36 +317,36 @@ export class VoicePresence {
           guest,
           present: people.filter((m) => m.id !== id).map((m) => spokenName(m.displayName, m.user.username)),
           mood: (await currentSelfState(db, INITIAL_SELF_STATE)).mood,
-          previous: this.previous,
+          visits: { lately: memory.lately, lastAt: memory.lastAt },
+          previous: memory.recent,
+          toGuest: memory.toGuest,
         },
         { freeOnly: overBudget },
       );
       await this.saveUsage(runId, outcome.usage, "vocal : accueil");
-      const said = speakable(outcome.said ?? plainWelcome(guest.name));
+      const said = speakable(outcome.said ?? plainWelcome(guest.name, memory.recent));
       // Still the right place, still wanted, and they're still here, a few seconds later.
       if (this.current !== channel.id || !this.enabled() || !channel.members.has(id)) return;
-      const spoken = await this.deps.speech.say(said, { freeOnly: voiceSpent });
+      const spoken = await this.deps.speech.say(said);
       await this.saveUsage(runId, spoken.usage, "vocal : voix");
-      if (spoken.audio && this.current === channel.id) {
-        await this.play(spoken.audio);
-        this.previous = [said, ...this.previous].slice(0, 3);
-      }
+      if (spoken.audio && this.current === channel.id) await this.play(spoken.audio);
 
       const read = outcome.refs.flatMap((ref) => fragments.filter((f) => f.ref === ref))[0];
       if (spoken.audio) {
-        await recordWelcomes(db, [{ memberId: id, factRef: read?.ref ?? null }]).catch((err: unknown) => {
+        await recordWelcomes(db, [{ memberId: id, factRef: read?.ref ?? null, said }]).catch((err: unknown) => {
           log.warn({ err }, "could not record voice welcome");
         });
       }
       const why = read
-        ? [`fragment lu : #${read.ref} · ${read.content}`]
-        : closed
-          ? ["aucun fragment lu : MP privés, son dossier reste fermé en vocal"]
+        ? [read.readAt ? `fragment repris : #${read.ref} · ${read.content}` : `fragment lu : #${read.ref} · ${read.content}`]
+        : readable.length === 0
+          ? ["aucun fragment lu : rien de lisible devant tout le salon"]
           : fragments.length === 0
-            ? ["aucun fragment lu : rien de lisible devant tout le salon, ou tout déjà lu"]
+            ? ["aucun fragment lu : tous déjà lus il y a moins d'une semaine"]
             : guest.fragments.length === 0
               ? ["aucun fragment lu : ceux qui restent touchent à des sujets sensibles"]
               : [`aucun fragment lu : ${String(guest.fragments.length)} proposés, aucun retenu`];
+      const visit = memory.lastAt === null ? "premier accueil en vocal" : memory.lately > 0 ? `${String(memory.lately + 1)}e passage en 12 h` : null;
       await recordDecision(db, {
         runId,
         messageId: `voice:${runId}`,
@@ -344,9 +362,10 @@ export class VoicePresence {
           sent: spoken.audio ? said : null,
           context: [
             ...why,
-            ...(spoken.audio ? [`voix : ${spoken.engine}`] : [`pas de voix : ${spoken.error}`, `texte prévu : ${said}`]),
+            ...(visit ? [visit] : []),
+            ...(outcome.ideas.length ? [`pistes : ${outcome.ideas.join(", ")}`] : []),
+            ...(spoken.audio ? [`voix : ${this.deps.speech.model}`] : [`pas de voix : ${spoken.error}`, `texte prévu : ${said}`]),
             ...(overBudget ? ["budget des réponses atteint : texte par un modèle gratuit"] : []),
-            ...(voiceSpent ? ["budget de la voix atteint : voix gratuite (Piper) seulement"] : []),
             ...(outcome.said ? [] : ["aucun modèle disponible : accueil tout fait", ...outcome.skipped.map((s) => `sauté : ${s}`)]),
           ],
           people: context ? [{ id, name: guest.name, affinity: context.affinity, trust: context.trust, feeling: context.feeling }] : [],
@@ -354,7 +373,7 @@ export class VoicePresence {
       }).catch((err: unknown) => {
         log.warn({ err }, "could not record voice welcome decision");
       });
-      log.info({ channelId: channel.id, fragments: fragments.length, read: Boolean(read), voice: spoken.audio ? spoken.engine : null, model: outcome.ref?.id ?? null }, "welcomed in voice");
+      log.info({ channelId: channel.id, fragments: fragments.length, read: Boolean(read), voice: spoken.audio ? this.deps.speech.model : null, model: outcome.ref?.id ?? null }, "welcomed in voice");
     } catch (err) {
       log.warn({ err, runId }, "voice welcome failed");
     }
