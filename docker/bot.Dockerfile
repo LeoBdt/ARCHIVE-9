@@ -7,6 +7,8 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm fetch --prod
 COPY . .
 RUN pnpm install --offline --prod --frozen-lockfile --filter @archive-9/bot...
+# The site and le direct stay out of this image: the bot reads them on GitHub, from this list
+RUN find apps/web apps/screen -type f -not -path '*/node_modules/*' -not -path '*/dist/*' | sort > apps/bot/github-files.txt
 
 FROM node:26-alpine
 # Commit of the build, turned into the version name shown by the bot

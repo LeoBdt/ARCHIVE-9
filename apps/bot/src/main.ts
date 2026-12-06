@@ -29,6 +29,7 @@ import { Presence } from "./presence.ts";
 import { recordRelease } from "./releases.ts";
 import { startRequestWorker } from "./requests.ts";
 import { SettingsStore } from "./settings.ts";
+import { SourceCode } from "./source.ts";
 import { showFace } from "./discord/avatar.ts";
 import { describePending } from "./vision.ts";
 import { VoicePresence } from "./voice/presence.ts";
@@ -134,6 +135,7 @@ discord.once(Events.ClientReady, (client) => {
     siteUrl: env.SITE_URL ?? null,
     siteOwnerId: env.SITE_OWNER_ID ?? null,
     introspector,
+    source: new SourceCode({ repo: env.GITHUB_REPO, sha: env.GIT_SHA }),
     vision,
     embedding,
   });
