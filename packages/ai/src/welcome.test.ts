@@ -53,7 +53,16 @@ describe("buildWelcomePrompt", () => {
 
   it("says when it last came by", () => {
     const prompt = buildWelcomePrompt({ ...input, visits: { lately: 0, lastAt: new Date("2026-11-20T20:00:00Z") } }, []);
-    expect(prompt).toContain("Dernier passage en vocal il y a 16 jours.");
+    expect(prompt).toContain("De retour en vocal après 16 jours.");
+  });
+
+  it("says nothing of an ordinary visit", () => {
+    for (const visits of [{ lately: 1, lastAt: new Date("2026-12-06T19:40:00Z") }, { lately: 0, lastAt: new Date("2026-12-04T20:00:00Z") }]) {
+      const prompt = buildWelcomePrompt({ ...input, visits }, []);
+      expect(prompt).not.toContain("passage");
+      expect(prompt).not.toContain("De retour");
+      expect(welcomeIdeas({ ...input, visits }, () => 0.5, 20).map((i) => i.name)).not.toContain("revenant");
+    }
   });
 });
 
