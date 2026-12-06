@@ -191,7 +191,7 @@ Unprompted interventions (only in AGENTS) depend on the spontaneity level, set w
 | 2 · normal | 6 | 5 |
 | 3 · bavard | 4 | 12 |
 
-The hourly budget is enforced by the code. Past the threshold, the reply still decides: it gets the triage's reason but not its score, and is told that silence is often right, and to speak only when it brings something nobody here has (a memory or fact from its archives, the answer to a question left hanging, a real joke, or when it is talked about). A polite comment or a follow-up question isn't enough: `staySilent`, or a reaction. The journal shows the reason it gave for keeping quiet.
+The hourly budget is enforced by the code. Past the threshold, the reply still decides: it gets the triage's reason but not its score, and is told that silence is often right, and to speak only when it brings something nobody here has (a memory or fact from its archives, the answer to a question left hanging, a real joke, or when it is talked about). A polite comment or a follow-up question isn't enough: `staySilent`, or a reaction. A member's news, good or bad, gets a reaction, or a short word when it has a memory tied to it, or when the news matters and nobody has reacted yet. The journal shows the reason it gave for keeping quiet.
 
 ## Commands
 

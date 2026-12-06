@@ -93,6 +93,7 @@ describe("buildReplyPrompt", () => {
     expect(prompt).toContain("Fiche : aime le café");
     expect(prompt).toContain("ton tri a relevé ce message (question au groupe)");
     expect(prompt).toContain("c'est toi qui décides si tu parles");
+    expect(prompt).toContain("un petit mot si tu as un souvenir qui s'y rattache");
     expect(prompt.endsWith(`${TONE_REMINDER}${AMBIENT_REMINDER}`)).toBe(true);
     expect(prompt).toContain("message privé");
     expect(prompt).toContain("Blagues récurrentes : Tom et ses retards");
