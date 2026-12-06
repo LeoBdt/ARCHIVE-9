@@ -14,7 +14,8 @@ export interface VisionDeps {
   db: Database;
   ai: AiRuntime;
   log: Logger;
-  dailyBudgetUsd: number;
+  /** The cap over 24 h for images and files, as it stands now. */
+  budget: () => number;
 }
 
 /** Three moments of a GIF (start, middle, end), drawn over black, as PNGs. */
@@ -57,7 +58,7 @@ export async function loadFrames(url: string): Promise<{ frames: ImageFrame[]; g
 
 /** Today's vision spending (images and files) is under the budget. */
 export async function visionAllowed(deps: VisionDeps): Promise<boolean> {
-  return (await aiCostSince(deps.db, ["vision"], new Date(Date.now() - DAY_MS))) < deps.dailyBudgetUsd;
+  return (await aiCostSince(deps.db, ["vision"], new Date(Date.now() - DAY_MS))) < deps.budget();
 }
 
 /** Looks at one image once, stores what it understood (or why it couldn't), and returns it. */

@@ -19,7 +19,7 @@ const watcher = await startWatcher(
     log.warn({ err }, "could not read new events");
   },
   new Date(),
-  { budget: env.REPLY_DAILY_BUDGET_USD, timezone: env.BOT_TIMEZONE },
+  { timezone: env.BOT_TIMEZONE },
 );
 
 const machine = startMachine(parseServices(env.SCREEN_SERVICES), async () => {

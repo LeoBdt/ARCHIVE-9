@@ -11,49 +11,44 @@ const input: WelcomeInput = {
   now: new Date("2026-12-06T20:00:00Z"),
   timezone: "Europe/Paris",
   channelName: "Général",
-  guests: [
-    {
-      id: "1",
-      name: "Léo",
-      affinity: 12,
-      feeling: "il me fait rire",
-      fragments: [
-        { ref: "K7QX3M", nature: "probable_joke", confidence: 0.6, content: "Prétend avoir battu un pigeon aux échecs.", reportedByName: null },
-        { ref: "B2CD3E", nature: "reported", confidence: 0.8, content: "Mange ses pâtes froides.", reportedByName: "Tom" },
-      ],
-    },
-    { id: "2", name: "Max", affinity: null, feeling: null, fragments: [] },
-  ],
+  guest: {
+    id: "1",
+    name: "Léo",
+    affinity: 12,
+    feeling: "il me fait rire",
+    fragments: [
+      { ref: "K7QX3M", nature: "probable_joke", confidence: 0.6, content: "Prétend avoir battu un pigeon aux échecs.", reportedByName: null },
+      { ref: "B2CD3E", nature: "reported", confidence: 0.8, content: "Mange ses pâtes froides.", reportedByName: "Tom" },
+    ],
+  },
   present: ["Tom"],
   mood: "curieux",
   previous: ["Salut Tom, toujours en retard."],
 };
 
 describe("buildWelcomePrompt", () => {
-  it("lists who arrives with the fragments it may read, in the data zone", () => {
+  it("describes who arrives with the fragments it may read, in the data zone", () => {
     const prompt = buildWelcomePrompt(input);
     expect(prompt).toContain("salon vocal « Général ». Déjà là : Tom.");
-    expect(prompt).toContain("- Léo (affinité 12 de -50 à 50, ressenti : il me fait rire), fragments que tu peux lire :\n<donnees>\n#K7QX3M · blague probable · 0.6 : Prétend avoir battu un pigeon aux échecs.\n#B2CD3E · rapporté par Tom · 0.8");
-    expect(prompt).toContain("- Max : aucun fragment à lire, accueil simple.");
+    expect(prompt).toContain("Léo (affinité 12 de -50 à 50, ressenti : il me fait rire), fragments que tu peux lire :\n<donnees>\n#K7QX3M · blague probable · 0.6 : Prétend avoir battu un pigeon aux échecs.\n#B2CD3E · rapporté par Tom · 0.8");
     expect(prompt).toContain("« Salut Tom, toujours en retard. »");
     expect(WELCOME_SYSTEM).toContain("origines, sa religion, son orientation, un handicap");
   });
 
-  it("greets a big group as one, without fragments", () => {
-    const guests = Array.from({ length: 6 }, (_, i) => ({ ...input.guests[0], id: String(i), name: `P${String(i)}` })) as WelcomeInput["guests"];
-    const prompt = buildWelcomePrompt({ ...input, guests, present: [], previous: [] });
-    expect(prompt).toContain("6 personnes arrivent d'un coup");
-    expect(prompt).not.toContain("K7QX3M");
+  it("asks for a plain hello without a fragment, never an empty dossier", () => {
+    const prompt = buildWelcomePrompt({ ...input, guest: { id: "2", name: "Max", affinity: null, feeling: null, fragments: [] }, present: [], previous: [] });
+    expect(prompt).toContain("Max. Pas de fragment à lire cette fois : un accueil simple, sans parler de son dossier.");
     expect(prompt).toContain("Personne d'autre n'est là.");
+    expect(WELCOME_SYSTEM).toContain("Ne dis jamais que tu n'as rien sur quelqu'un");
   });
 });
 
 describe("writeWelcome", () => {
   it("returns what to say and only the fragments it was offered", async () => {
-    const answer = { said: "Léo ! **Mes archives** disent que tu as battu un pigeon aux échecs #K7QX3M. Max, salut.", refs: ["#K7QX3M", "ZZZZZZ"] };
+    const answer = { said: "Léo ! **Mes archives** disent que tu as battu un pigeon aux échecs #K7QX3M.", refs: ["#K7QX3M", "ZZZZZZ"] };
     const ai = new AiRuntime(routes, mockResolver({ "groq:main": mockModel(mockResult(text(JSON.stringify(answer)))) }));
     const outcome = await writeWelcome(ai, input);
-    expect(outcome.said).toBe("Léo ! Mes archives disent que tu as battu un pigeon aux échecs. Max, salut.");
+    expect(outcome.said).toBe("Léo ! Mes archives disent que tu as battu un pigeon aux échecs.");
     expect(outcome.refs).toEqual(["K7QX3M"]);
     expect(outcome.ref?.id).toBe("groq:main");
     expect(outcome.usage[0]?.task).toBe("reply");
@@ -64,11 +59,11 @@ describe("writeWelcome", () => {
       routes,
       mockResolver({
         "groq:main": mockModel(mockResult(text(JSON.stringify({ said: " 🎉 ", refs: [] })))),
-        "openrouter:paid/model": mockModel(mockResult(text(JSON.stringify({ said: "Salut Max.", refs: [] })))),
+        "openrouter:paid/model": mockModel(mockResult(text(JSON.stringify({ said: "Salut Léo.", refs: [] })))),
       }),
     );
     const outcome = await writeWelcome(ai, input);
-    expect(outcome.said).toBe("Salut Max.");
+    expect(outcome.said).toBe("Salut Léo.");
     expect(outcome.isFallback).toBe(true);
     expect(outcome.usage[0]?.error).toContain("vide ou en chinois");
 
@@ -79,9 +74,8 @@ describe("writeWelcome", () => {
 });
 
 describe("plainWelcome", () => {
-  it("names one or several people", () => {
-    expect(plainWelcome(["Léo"], () => 0)).toBe("Salut Léo.");
-    expect(plainWelcome(["Léo", "Tom", "Max"], () => 0.3)).toBe("Tiens, Léo, Tom et Max. Bienvenue.");
-    expect(plainWelcome(["a", "b", "c", "d", "e"])).toBe("Salut la bande.");
+  it("says hello by name, in a few shapes", () => {
+    expect(plainWelcome("Léo", () => 0)).toBe("Salut Léo.");
+    expect(plainWelcome("Léo", () => 0.3)).toBe("Tiens, Léo. Bienvenue.");
   });
 });

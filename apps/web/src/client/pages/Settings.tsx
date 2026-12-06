@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
-import { getJson, postJson, type AccessRow, type SettingsView, type Viewer } from "../api.ts";
+import { getJson, postJson, type AccessRow, type BudgetChoices, type BudgetKey, type BudgetsView, type SettingsView, type Viewer } from "../api.ts";
 import { tilt } from "../archive.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { Clock, Switch, Tape } from "../components/Console.tsx";
 import { Sprite } from "../components/Sprite.tsx";
 import { Sheet } from "../components/Sheet.tsx";
+import { usd } from "../format.ts";
 import { AdminDirect } from "./AdminDirect.tsx";
 import { TechniqueSection, type TechniqueSectionKey } from "./Technique.tsx";
 
@@ -23,7 +24,18 @@ const LEVELS = [
   ["bavard", "Au plus 12 par heure et par salon."],
 ];
 
-type Change = Partial<Omit<SettingsView, "channels">>;
+const BUDGETS: [BudgetKey, string][] = [
+  ["reply", "Réponses"],
+  ["triage", "Tri des messages"],
+  ["analysis", "Analyse des dossiers"],
+  ["vision", "Images et fichiers"],
+  ["voice", "Voix des accueils"],
+];
+
+type Change = Partial<Omit<SettingsView, "channels" | "budgets">> & { budgets?: BudgetChoices };
+
+/** A cap as the owner types it: « 0,50 $ ». */
+const cap = (n: number) => `${n.toFixed(2).replace(".", ",")} $`;
 
 /** ARCHIVE-9 dozing off (or waking up), over and over, while you decide. */
 function PauseScene({ toSleep }: { toSleep: boolean }) {
@@ -72,7 +84,99 @@ function Confirm({ text, art, onYes, onClose }: { text: string; art?: ReactNode;
   );
 }
 
-function SettingsTab() {
+/** The daily caps: for each, the owner picks the .env's value or the site's. */
+function BudgetsUnit({ budgets, isOwner, change }: { budgets: BudgetsView; isOwner: boolean; change: (text: string, value: Change) => void }) {
+  const [draft, setDraft] = useState<Partial<Record<BudgetKey, string>>>({});
+  const choose = (key: BudgetKey, choice: BudgetChoices[BudgetKey]): Change => ({ budgets: { ...budgets.choices, [key]: choice } });
+  return (
+    <section className="console-unit" aria-labelledby="u-budgets">
+      <div className="section-head unit-head">
+        <Tape id="u-budgets">Plafonds du jour</Tape>
+        {!isOwner && <span className="meta push-right">réglés par le propriétaire</span>}
+      </div>
+      <div className="budget-grid">
+        {BUDGETS.map(([key, label]) => {
+          const choice = budgets.choices[key];
+          const env = budgets.env[key];
+          const spent = budgets.spent[key];
+          const limit = budgets.inForce[key];
+          const share = Math.min(1, spent / Math.max(0.0001, limit));
+          const typed = draft[key] ?? String(choice.usd).replace(".", ",");
+          const value = Number(typed.trim().replace(",", "."));
+          const valid = typed.trim() !== "" && Number.isFinite(value) && value >= 0 && value <= 100;
+          return (
+            <div key={key} className="instrument">
+              <span className="label small">{label} · 24 h</span>
+              <b className="lcd">
+                {usd(spent)} <small>/ {cap(limit)}</small>
+              </b>
+              <span className="gauge-bar small" aria-label={`${String(Math.round(share * 100))} % du plafond`}>
+                {Array.from({ length: 10 }, (_, i) => (
+                  <i key={i} className={i < Math.round(share * 10) ? (share > 0.8 ? "on hot" : "on") : undefined} />
+                ))}
+              </span>
+              <div className="keys" role="radiogroup" aria-label={`D'où vient le plafond : ${label}`}>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={choice.source === "env"}
+                  className={`key${choice.source === "env" ? " on" : ""}`}
+                  disabled={!isOwner}
+                  onClick={() => {
+                    if (choice.source !== "env") change(`${label} : reprendre le plafond du .env ?`, choose(key, { ...choice, source: "env" }));
+                  }}
+                >
+                  <i className="led" aria-hidden="true" />
+                  .env {env === undefined ? `vide, ${cap(budgets.defaults[key])}` : cap(env)}
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={choice.source === "site"}
+                  className={`key${choice.source === "site" ? " on" : ""}`}
+                  disabled={!isOwner}
+                  onClick={() => {
+                    if (choice.source !== "site") change(`${label} : prendre le plafond du site, ${cap(choice.usd)} ?`, choose(key, { ...choice, source: "site" }));
+                  }}
+                >
+                  <i className="led" aria-hidden="true" />
+                  site {cap(choice.usd)}
+                </button>
+              </div>
+              {isOwner && choice.source === "site" && (
+                <form
+                  className="budget-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (valid) change(`${label} : plafond à ${cap(value)} par jour ?`, choose(key, { source: "site", usd: value }));
+                  }}
+                >
+                  <label htmlFor={`budget-${key}`} className="sr-only">
+                    Plafond en dollars : {label}
+                  </label>
+                  <input
+                    id={`budget-${key}`}
+                    className="search"
+                    inputMode="decimal"
+                    value={typed}
+                    onChange={(e) => {
+                      setDraft({ ...draft, [key]: e.target.value });
+                    }}
+                  />
+                  <button type="submit" className="button-ghost small" disabled={!valid}>
+                    Régler
+                  </button>
+                </form>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function SettingsTab({ isOwner }: { isOwner: boolean }) {
   const client = useQueryClient();
   const { data } = useQuery({ queryKey: ["settings"], queryFn: () => getJson<SettingsView>("/api/settings") });
   const [ask, setAsk] = useState<{ text: string; change: Change; art?: ReactNode } | null>(null);
@@ -226,6 +330,8 @@ function SettingsTab() {
               : "Il rejoint le salon vocal le plus peuplé, suit le monde et accueille à voix haute qui arrive avec un de ses fragments. Il n'entend rien de ce qui s'y dit."}
         </p>
       </section>
+
+      <BudgetsUnit budgets={data.budgets} isOwner={isOwner} change={change} />
 
       <section className="console-unit" aria-labelledby="u-channels">
         <div className="section-head unit-head">
@@ -428,7 +534,7 @@ export function Admin({ viewer, section }: { viewer: Viewer; section: AdminSecti
   return (
     <main className="page cascade">
       <h1 className="page-title">{ADMIN_TITLES[section]}</h1>
-      {section === "reglages" ? <SettingsTab /> : section === "acces" ? <AccessTab /> : section === "direct" ? <AdminDirect /> : technique && <TechniqueSection section={technique} />}
+      {section === "reglages" ? <SettingsTab isOwner={viewer.isOwner} /> : section === "acces" ? <AccessTab /> : section === "direct" ? <AdminDirect /> : technique && <TechniqueSection section={technique} />}
     </main>
   );
 }

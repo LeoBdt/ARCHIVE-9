@@ -53,10 +53,13 @@ Optional variables that the compose file passes without a value are only sent to
 | `OPENROUTER_PROVIDER_IGNORE` | no | `baidu` | upstream providers OpenRouter never uses |
 | `AI_ROUTE_TRIAGE`, `AI_ROUTE_REPLY`, `AI_ROUTE_ANALYSIS`, `AI_ROUTE_REFLECTION`, `AI_ROUTE_VISION` | no | see [AI providers](bot.md#ai-providers) | fallback chains, `provider:model` separated by commas; an OpenRouter model may name its hosts: `openrouter:model@host\|host` |
 | `EMBEDDING_MODEL` | no | `baai/bge-m3` | OpenRouter embeddings model for the search index (needs the pgvector image) |
-| `REPLY_DAILY_BUDGET_USD` | no | `1` | max spent on replies over 24 h, in USD; past it, only humans who address it get an answer, from free models. Also read by the site and le direct |
+| `REPLY_DAILY_BUDGET_USD` | no | `1` | max spent on replies over 24 h, in USD; past it, only humans who address it get an answer, from free models |
 | `TRIAGE_DAILY_BUDGET_USD` | no | `0.2` | max spent on triage over 24 h, in USD; past it, triage runs on free models only |
 | `ANALYSIS_DAILY_BUDGET_USD` | no | `0.1` | max spent on analysis over 24 h, in USD |
 | `VISION_DAILY_BUDGET_USD` | no | `0.1` | max spent on looking at images and reading files over 24 h, in USD |
+| `VOICE_DAILY_BUDGET_USD` | no | `0.5` | max spent on its voice over 24 h, in USD; past it, only Piper speaks |
+
+Each cap can also be set in Réglages on the site, by the owner only, who picks for each one the `.env`'s value or the site's (see [AI providers](bot.md#ai-providers)).
 | `MESSAGE_RETENTION_DAYS` | no | `30` | raw messages are deleted after this many days (see [Purge](memory.md#purge)) |
 
 ### Site variables
@@ -80,8 +83,10 @@ Optional variables that the compose file passes without a value are only sent to
 
 | Variable | Required | Default | What it is |
 |---|---|---|---|
+| `SPEECH_MODEL` | no | `microsoft/mai-voice-2.1-flash` | OpenRouter speech model, with the OpenRouter key; empty, only Piper speaks |
+| `SPEECH_VOICE` | no | `fr-FR-Marc:MAI-Voice-2.1-Flash` | the voice of that model |
 | `COMPOSE_PROFILES` | no | | `voice` starts the `piper` service, built on the host the first time |
-| `PIPER_URL` | no | | the Piper service, `http://piper:5000` in compose; unset, the bot never joins voice |
+| `PIPER_URL` | no | | the Piper service, `http://piper:5000` in compose: the free fallback voice; with neither this nor `SPEECH_MODEL`, the bot never joins voice |
 
 The switch itself is a setting: `/config vocal`, or « Présence en vocal » in Réglages, off by default (see [Voice](bot.md#voice)).
 
@@ -101,7 +106,7 @@ The last block of `.env.example` (`DATABASE_URL`, `SCREEN_DATABASE_URL`, `SCREEN
 docker compose up -d
 ```
 
-- `postgres` is built on the host the first time, then reused. So is `piper` when the `voice` profile is on; its build downloads Piper and its French voice.
+- `postgres` is built on the host the first time, then reused. So is `piper` when the `voice` profile is on; its build downloads Piper and its French voice. A new image tag (`archive-9-piper:2`) is built on the next `up`.
 - On first start, the bot applies the migrations, creates the site's and le direct's database users, then logs in to Discord. `web` and `screen` start once the bot is healthy.
 - To fill the memory from the history the channels already have, run the [history backfill](memory.md#history-backfill).
 

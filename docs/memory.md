@@ -31,7 +31,7 @@ flowchart LR
 - A batch is written in one transaction, which also marks its messages as analysed. Then each member whose facts changed gets a new summary (≤ 700 characters, read by the reply prompt) and a tagline (one line in ARCHIVE-9's voice, shown in `/mondossier`). A member with no fact left loses their summary. Summaries are written without reasoning, and one in Chinese, Japanese or Korean is refused unless the facts hold some.
 - Utility bots get no profile. Known AI bots do.
 - The server has its own profile: a `members` row keyed by the guild ID with `is_server`, listed among the participants of every batch. Group-level facts go there (history, events, traditions, collective jokes, vocabulary), never as `reported`, and it has no relationship. Its summary (≤ 1000 characters) leaves out the fixed description of the server (`packages/ai/src/prompts/server.ts`), which is part of the persona and of the analysis and summary instructions.
-- Analysis spending is capped by `ANALYSIS_DAILY_BUDGET_USD` (0.1 by default) over the last 24 hours. A failed batch stays pending and is retried an hour later. A Postgres advisory lock keeps two processes from analysing at once.
+- Analysis spending is capped (0.1 $ by default, from the `.env` or the site, see [AI providers](bot.md#ai-providers)) over the last 24 hours. A failed batch stays pending and is retried an hour later. A Postgres advisory lock keeps two processes from analysing at once.
 - After each run, `pg_notify('archive9', …)` announces the change.
 
 ## Reflection

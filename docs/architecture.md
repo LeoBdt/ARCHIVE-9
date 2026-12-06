@@ -7,11 +7,11 @@ Everything runs from one `docker-compose.yml`.
 ```mermaid
 flowchart LR
   D[Discord] <-->|gateway| BOT[bot]
-  BOT -->|reply, analysis, reflection, vision, embeddings| OR[OpenRouter]
+  BOT -->|reply, analysis, reflection, vision, embeddings, voice| OR[OpenRouter]
   BOT -->|triage, fallbacks| G[Groq]
   BOT -->|changelog| GH[GitHub API]
   BOT --> PG[(postgres)]
-  BOT -->|welcomes to read aloud| PI[piper]
+  BOT -->|voice fallback| PI[piper]
   WEB[web] --> PG
   SCR[screen] --> PG
   BK[backup] -->|daily pg_dump| PG
@@ -26,7 +26,7 @@ flowchart LR
 |---|---|---|---|---|
 | `postgres` | `archive-9-postgres:18`, built on the host from `docker/postgres.Dockerfile` (`postgres:18-alpine` with pgvector) | 1 GB | `db` | the database |
 | `bot` | `ghcr.io/<owner>/archive-9-bot` | 448 MB | `db`, `egress`, `voice` | the Discord process, the learning jobs and the site's requests |
-| `piper` | `archive-9-piper:1`, built on the host from `docker/piper.Dockerfile` (Piper 1.3.0, French voice `fr_FR-upmc-medium`); only with the `voice` profile | 384 MB | `voice` | ARCHIVE-9's voice: text in, WAV out |
+| `piper` | `archive-9-piper:2`, built on the host from `docker/piper.Dockerfile` (Piper 1.3.0, French voice `fr_FR-tom-medium`); only with the `voice` profile | 384 MB | `voice` | ARCHIVE-9's free fallback voice: text in, WAV out |
 | `web` | `ghcr.io/<owner>/archive-9-web` | 256 MB | `db`, `egress` | the site: API, login and the built client |
 | `screen` | `ghcr.io/<owner>/archive-9-screen` | 128 MB | `db` | le direct's server, relayed by the site at `/direct` |
 | `tunnel` | `cloudflare/cloudflared`, pinned version | 128 MB | `egress` | Cloudflare Tunnel to `web:3000` |
@@ -51,7 +51,7 @@ How to run them is in [Self-hosting](self-hosting.md).
 
 | Package | Content |
 |---|---|
-| `core` | pure domain logic: ingress decision, bot loop guard, debouncer, transcript formatting, name matching, conversation grouping, relationship steps, self state limits, job schedules, fragment references, search query parsing, the sprite, voice channel choice, the welcome queue and its sensitive fragment filter, WAV handling |
+| `core` | pure domain logic: ingress decision, bot loop guard, debouncer, transcript formatting, name matching, conversation grouping, relationship steps, self state limits, job schedules, fragment references, search query parsing, the sprite, voice channel choice, the welcome queue and its sensitive fragment filter, WAV and raw PCM handling, the daily caps |
 | `ai` | provider setup, fallback runtime with cooldowns, the tasks (triage, reply, analysis, summary, reflection, tidy, vision, file summaries, status line, changelog, skill check, voice welcome), embeddings, prompts |
 | `db` | Drizzle schema, migrations and repositories |
 | `config` | shared tsconfig and ESLint |

@@ -167,6 +167,7 @@ export function createMemoryTools(ctx: ToolContext) {
           counts: storage.counts,
           biggestTables: storage.tables.slice(0, 6).map((t) => ({ table: t.name, rows: t.rows, megabytes: Number((t.bytes / 1_048_576).toFixed(1)) })),
           costsUsd: Object.fromEntries(AI_TASKS.map((task, i) => [task, { day: Number((costs[i]?.[0] ?? 0).toFixed(4)), week: Number((costs[i]?.[1] ?? 0).toFixed(4)) }])),
+          dailyCapsUsd: ctx.settings.budgets(),
           version: s.botVersion,
           changelog: releases[0] ? { label: releases[0].label, comment: releases[0].comment, items: releases[0].items.map((i) => i.text).slice(0, 12) } : null,
           searchByMeaning: vectors,

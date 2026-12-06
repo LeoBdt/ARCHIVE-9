@@ -1,4 +1,4 @@
-import { DEFAULT_REFLECTION_HOURS, type ReflectionHours } from "@archive-9/core";
+import { BUDGET_KEYS, DEFAULT_BUDGET_CHOICES, DEFAULT_REFLECTION_HOURS, type BudgetChoices, type Budgets, type ReflectionHours } from "@archive-9/core";
 import { sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { settings } from "../schema.ts";
@@ -60,6 +60,12 @@ export interface BotSettings {
   liveScreen: LiveScreenSettings;
   /** It joins voice when people are there and welcomes who arrives. */
   voicePresence: boolean;
+  /** For each daily cap, the .env's value or the site's: set by the owner only. */
+  budgets: BudgetChoices;
+  /** The caps its .env sets, written by the bot at start-up; those it leaves out take the default. */
+  envBudgets: Partial<Budgets> | null;
+  /** The caps the bot applies now, written by it within 30 seconds of a change. */
+  budgetsInForce: Budgets | null;
 }
 
 const KEYS = {
@@ -78,6 +84,9 @@ const KEYS = {
   avatarFace: "avatar_face",
   liveScreen: "live_screen",
   voicePresence: "voice_presence",
+  budgets: "budgets",
+  envBudgets: "env_budgets",
+  budgetsInForce: "budgets_in_force",
 } as const satisfies Record<keyof BotSettings, string>;
 
 export const DEFAULT_SETTINGS: BotSettings = {
@@ -96,13 +105,20 @@ export const DEFAULT_SETTINGS: BotSettings = {
   avatarFace: null,
   liveScreen: DEFAULT_LIVE_SCREEN,
   voicePresence: false,
+  budgets: DEFAULT_BUDGET_CHOICES,
+  envBudgets: null,
+  budgetsInForce: null,
 };
 
-/** A screen added since the settings were saved joins the end of the rotation, as it comes by default. */
-function withNewScreens(result: BotSettings): BotSettings {
+/**
+ * A screen added since the settings were saved joins the end of the rotation, as it comes by
+ * default; a cap added since then comes from the .env.
+ */
+function withNewEntries(result: BotSettings): BotSettings {
   const rotation = result.liveScreen.rotation;
   const missing = DEFAULT_LIVE_SCREEN.rotation.filter((d) => !rotation.some((r) => r.key === d.key));
-  return missing.length ? { ...result, liveScreen: { ...result.liveScreen, rotation: [...rotation, ...missing] } } : result;
+  const budgets = BUDGET_KEYS.every((k) => k in result.budgets) ? result.budgets : { ...DEFAULT_BUDGET_CHOICES, ...result.budgets };
+  return { ...result, budgets, liveScreen: missing.length ? { ...result.liveScreen, rotation: [...rotation, ...missing] } : result.liveScreen };
 }
 
 /** Reads all settings, writing `seed` values for any key that was never set. */
@@ -124,7 +140,7 @@ export async function loadSettings(db: Database, seed: Partial<BotSettings> = {}
   for (const [field, key] of Object.entries(KEYS) as [keyof BotSettings, string][]) {
     if (byKey.has(key)) Object.assign(result, { [field]: byKey.get(key) });
   }
-  return withNewScreens(result);
+  return withNewEntries(result);
 }
 
 export async function saveSetting<K extends keyof BotSettings>(
@@ -147,5 +163,5 @@ export async function readSettings(db: Database): Promise<BotSettings> {
   for (const [field, key] of Object.entries(KEYS) as [keyof BotSettings, string][]) {
     if (byKey.has(key)) Object.assign(result, { [field]: byKey.get(key) });
   }
-  return withNewScreens(result);
+  return withNewEntries(result);
 }

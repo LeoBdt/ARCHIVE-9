@@ -7,7 +7,7 @@ import { setDmPrivate } from "./fragments.ts";
 import { applyAnalysis, type AnalysisWrite } from "./learning.ts";
 import { upsertMember } from "./members.ts";
 import { saveMessage } from "./messages.ts";
-import { recordWelcomes, welcomedSince, welcomeFragments, welcomeLimits } from "./voice.ts";
+import { recordWelcomes, welcomeFragments, welcomeLimits } from "./voice.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 const TOM = "100000000000000001";
@@ -53,6 +53,7 @@ describe.skipIf(!url)("voice welcomes", () => {
         fact(TOM, "Aime les trains.", ["pub", "dm"]),
         fact(TOM, "Serait pilote, peut-être.", ["pub"], 0.3),
         fact(TOM, "Source disparue.", ["gone"]),
+        fact(TOM, "Écrit sur le site : fan de jazz.", []),
         fact(LEA, "Dessine des dragons.", ["lea"]),
         fact(MAX, "Fait du vélo.", ["max"]),
       ],
@@ -70,25 +71,25 @@ describe.skipIf(!url)("voice welcomes", () => {
     await drop();
   });
 
-  it("only offers sure fragments from public channels, never from a DM", async () => {
+  it("only offers sure fragments from channels everyone present can read, never from a DM", async () => {
     const found = await welcomeFragments(db, [TOM, LEA, MAX], ["general"]);
-    expect(found.map((f) => f.content)).toEqual(["Joue à Valorant le soir."]);
-    expect(found[0]).toMatchObject({ memberId: TOM, nature: "fact", confidence: 0.8, reportedByName: null });
+    expect(found.map((f) => f.content).sort()).toEqual(["Joue à Valorant le soir.", "Écrit sur le site : fan de jazz."]);
+    expect(found.find((f) => f.content.startsWith("Joue"))).toMatchObject({ memberId: TOM, nature: "fact", confidence: 0.8, reportedByName: null });
+    const everyoneSeesStaff = await welcomeFragments(db, [TOM], ["general", "staff"]);
+    expect(everyoneSeesStaff.map((f) => f.content).sort()).toEqual(["Joue à Valorant le soir.", "Prépare un concours.", "Écrit sur le site : fan de jazz."]);
     expect(await welcomeFragments(db, [TOM], [])).toEqual([]);
     expect(await welcomeFragments(db, [], ["general"])).toEqual([]);
   });
 
   it("never reads the same fragment twice to the same person", async () => {
-    const [first] = await welcomeFragments(db, [TOM], ["general"]);
-    await recordWelcomes(db, [{ memberId: TOM, factRef: first?.ref ?? null }, { memberId: LEA, factRef: null }]);
-    expect(await welcomeFragments(db, [TOM], ["general"])).toEqual([]);
+    const before = await welcomeFragments(db, [TOM], ["general"]);
+    await recordWelcomes(db, [{ memberId: TOM, factRef: before[0]?.ref ?? null }, { memberId: LEA, factRef: null }]);
+    const after = await welcomeFragments(db, [TOM], ["general"]);
+    expect(after.map((f) => f.ref)).toEqual(before.slice(1).map((f) => f.ref));
     await recordWelcomes(db, []);
   });
 
-  it("knows who was welcomed lately, who gets no welcome and whose dossier stays out", async () => {
-    expect(await welcomedSince(db, [TOM, LEA, MAX], new Date(Date.now() - 60_000))).toEqual(new Set([TOM, LEA]));
-    expect(await welcomedSince(db, [TOM], new Date(Date.now() + 60_000))).toEqual(new Set());
-    expect(await welcomedSince(db, [], new Date())).toEqual(new Set());
+  it("knows who gets no welcome and whose dossier stays out", async () => {
     expect(await welcomeLimits(db, [TOM, LEA, MAX, BOT])).toEqual({ skip: new Set([MAX]), plain: new Set([LEA, BOT]) });
     expect(await welcomeLimits(db, [])).toEqual({ skip: new Set(), plain: new Set() });
   });

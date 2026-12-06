@@ -32,7 +32,6 @@ const app = createApp({
   db,
   ownerId: env.SITE_OWNER_ID,
   siteUrl: env.SITE_URL,
-  replyBudgetUsd: env.REPLY_DAILY_BUDGET_USD,
   clientDir,
   screen: { url: env.SCREEN_URL, build: directBuild },
   auth: {

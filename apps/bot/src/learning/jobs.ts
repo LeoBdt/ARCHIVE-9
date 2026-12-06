@@ -23,7 +23,8 @@ import { runMiddayReflection, runReflection } from "./reflect.ts";
 import { tidyDossiers } from "./tidy.ts";
 
 export interface JobsConfig {
-  analysisDailyBudgetUsd: number;
+  /** The analysis cap over 24 h, as it stands now. */
+  analysisBudgetUsd: () => number;
   /** Read at each tick: the site can change them. */
   reflectionHours: () => ReflectionHours;
   retentionDays: number;
@@ -56,7 +57,7 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
   async function analyseNow(includeOngoing: boolean): Promise<AnalysisReport | null> {
     if (Date.now() < analysisRetryAt) return null;
     const spent = await aiCostSince(db, ["analysis"], new Date(Date.now() - DAY));
-    const budgetUsd = config.analysisDailyBudgetUsd - spent;
+    const budgetUsd = config.analysisBudgetUsd() - spent;
     if (budgetUsd <= 0) {
       log.warn({ spent }, "analysis budget spent for today");
       analysisRetryAt = Date.now() + RETRY_MS;
