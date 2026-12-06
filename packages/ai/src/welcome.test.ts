@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseRoute } from "./routes.ts";
 import { AiRuntime, type Routes } from "./runtime.ts";
 import { httpError, mockModel, mockResolver, mockResult, text } from "./test-utils.ts";
-import { buildWelcomePrompt, milestone, plainWelcome, WELCOME_SYSTEM, welcomeIdeas, writeWelcome, type WelcomeInput } from "./welcome.ts";
+import { buildWelcomePrompt, milestone, plainWelcome, rememberedWelcomes, WELCOME_SYSTEM, welcomeIdeas, writeWelcome, type WelcomeInput } from "./welcome.ts";
 
 const chain = parseRoute("groq:main,openrouter:paid/model");
 const routes: Routes = { triage: chain, reply: chain, analysis: chain, reflection: chain, vision: chain, embedding: chain, voice: chain };
@@ -59,6 +59,13 @@ describe("buildWelcomePrompt", () => {
   it("tells the count only at a few visits, not each time", () => {
     expect([...Array(100).keys()].filter((n) => milestone(n))).toEqual([15, 30, 60]);
     expect(buildWelcomePrompt({ ...input, visits: { lately: 14, lastAt: new Date("2026-12-06T19:40:00Z") } }, [])).toContain("15e passage en 12 h");
+  });
+
+  it("forgets its welcomes that counted visits, so it doesn't keep counting", () => {
+    expect(rememberedWelcomes(["Léo, 27e fois ce soir.", "La vingt-huitième, Léo ?", "Trois fois en une heure, 3 fois !", "Léo ! Encore les pigeons ?"])).toEqual(["Léo ! Encore les pigeons ?"]);
+    const prompt = buildWelcomePrompt({ ...input, visits: { lately: 26, lastAt: new Date("2026-12-06T19:40:00Z") }, previous: ["Léo, 27e fois ce soir."], toGuest: ["Léo, 27e fois ce soir."] }, []);
+    expect(prompt).not.toContain("27e");
+    expect(prompt).not.toContain("passage");
   });
 
   it("says nothing of an ordinary visit", () => {
