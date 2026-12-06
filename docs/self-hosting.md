@@ -57,7 +57,7 @@ Optional variables that the compose file passes without a value are only sent to
 | `TRIAGE_DAILY_BUDGET_USD` | no | `0.2` | max spent on triage over 24 h, in USD; past it, triage runs on free models only |
 | `ANALYSIS_DAILY_BUDGET_USD` | no | `0.1` | max spent on analysis over 24 h, in USD |
 | `VISION_DAILY_BUDGET_USD` | no | `0.1` | max spent on looking at images and reading files over 24 h, in USD |
-| `VOICE_DAILY_BUDGET_USD` | no | `0.5` | max spent on its voice over 24 h, in USD; past it, only Piper speaks |
+| `VOICE_DAILY_BUDGET_USD` | no | `0.5` | max spent on its voice over 24 h, in USD; past it, it stays quiet in voice |
 
 Each cap can also be set in Réglages on the site, by the owner only, who picks for each one the `.env`'s value or the site's (see [AI providers](bot.md#ai-providers)).
 | `MESSAGE_RETENTION_DAYS` | no | `30` | raw messages are deleted after this many days (see [Purge](memory.md#purge)) |
@@ -83,10 +83,8 @@ Each cap can also be set in Réglages on the site, by the owner only, who picks 
 
 | Variable | Required | Default | What it is |
 |---|---|---|---|
-| `SPEECH_MODEL` | no | `microsoft/mai-voice-2.1-flash` | OpenRouter speech model, with the OpenRouter key; empty, only Piper speaks |
+| `SPEECH_MODEL` | no | `microsoft/mai-voice-2.1-flash` | OpenRouter speech model, with the OpenRouter key; empty, the bot never joins voice |
 | `SPEECH_VOICE` | no | `fr-FR-Marc:MAI-Voice-2.1-Flash` | the voice of that model |
-| `COMPOSE_PROFILES` | no | | `voice` starts the `piper` service, built on the host the first time |
-| `PIPER_URL` | no | | the Piper service, `http://piper:5000` in compose: the free fallback voice; with neither this nor `SPEECH_MODEL`, the bot never joins voice |
 
 The switch itself is a setting: `/config vocal`, or « Présence en vocal » in Réglages, off by default (see [Voice](bot.md#voice)).
 
@@ -106,7 +104,7 @@ The last block of `.env.example` (`DATABASE_URL`, `SCREEN_DATABASE_URL`, `SCREEN
 docker compose up -d
 ```
 
-- `postgres` is built on the host the first time, then reused. So is `piper` when the `voice` profile is on; its build downloads Piper and its French voice. A new image tag (`archive-9-piper:2`) is built on the next `up`.
+- `postgres` is built on the host the first time, then reused.
 - On first start, the bot applies the migrations, creates the site's and le direct's database users, then logs in to Discord. `web` and `screen` start once the bot is healthy.
 - To fill the memory from the history the channels already have, run the [history backfill](memory.md#history-backfill).
 
@@ -128,7 +126,7 @@ docker compose pull bot web screen
 docker compose up -d --remove-orphans
 ```
 
-Compose recreates only what changed. `postgres`, `piper` and `backup` are updated by hand. The reference install runs this from a job on the host that checks `main` every minute: updates are pulled, never pushed to the host.
+Compose recreates only what changed. `postgres` and `backup` are updated by hand. The reference install runs this from a job on the host that checks `main` every minute: updates are pulled, never pushed to the host.
 
 The CI pushes the three images one by one, as each build ends: the job deploys only once `bot`, `web` and `screen` all carry the same commit in their `org.opencontainers.image.revision` label, so it never starts on half a version.
 

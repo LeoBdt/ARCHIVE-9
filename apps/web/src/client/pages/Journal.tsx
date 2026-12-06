@@ -103,22 +103,34 @@ function Reply({ r }: { r: ReplyEntry }) {
   // The context repeats the message and the people already shown: keep only what adds something.
   const context = (d?.context ?? []).filter((c) => !c.startsWith("Skills appliquées") && !/: (affinité|aucune relation)/.test(c) && !(r.content && c.includes(r.content)));
   const people = d?.people ?? [];
+  const voice = r.voice;
   return (
     <li className="panel px-dim exchange appear">
       <header className="exchange-head">
         <span className="stamp" style={{ color: o.color, transform: `rotate(${String(o.tilt)}deg)` }}>
-          {o.label}
+          {voice && r.outcome === "replied" ? "ACCUEILLI" : o.label}
         </span>
         <span className="meta strong">
-          {r.isDm ? "message privé" : `#${r.channelName ?? "?"}`} · {when(r.createdAt)}
+          {voice ? `vocal ${r.channelName?.replace(/^🔊 /, "") ?? "?"}` : r.isDm ? "message privé" : `#${r.channelName ?? "?"}`} · {when(r.createdAt)}
         </span>
         {r.link && (
           <a className="push-right small" href={r.link} target="_blank" rel="noreferrer noopener">
-            Voir sur Discord ↗
+            {voice ? "Ouvrir le salon ↗" : "Voir sur Discord ↗"}
           </a>
         )}
       </header>
       <div className="exchange-talk">
+        {voice && (
+          <div className="said them">
+            <Avatar id={r.authorId} name={r.authorName} hash={r.authorAvatar} size={32} />
+            <div className="said-box small-box">
+              <span className="said-who">
+                {r.authorName} <time>{clock(r.createdAt, TIME_ZONE)}</time>
+              </span>
+              <p className="soft">arrive en vocal</p>
+            </div>
+          </div>
+        )}
         {r.content && (
           <div className="said them">
             <Avatar id={r.authorId} name={r.authorName} hash={r.authorAvatar} size={32} />
@@ -133,7 +145,7 @@ function Reply({ r }: { r: ReplyEntry }) {
         {d?.sent ? (
           <div className="said self">
             <div className="said-box">
-              <span className="said-who">ARCHIVE-9</span>
+              <span className="said-who">{voice ? "ARCHIVE-9, à voix haute" : "ARCHIVE-9"}</span>
               <p>{d.sent}</p>
             </div>
             <Face cell={3} />

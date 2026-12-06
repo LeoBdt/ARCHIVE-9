@@ -84,11 +84,9 @@ const schema = z.object({
   SITE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
   /** The site's owner: one of its admins, who may query the bot's database through it. */
   SITE_OWNER_ID: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^\d{17,20}$/).optional()),
-  /** Its voice in voice channels, through OpenRouter, paid per character. Empty: Piper only. */
+  /** Its voice in voice channels, through OpenRouter, paid per character. Empty: it never joins voice. */
   SPEECH_MODEL: z.string().default("microsoft/mai-voice-2.1-flash"),
   SPEECH_VOICE: z.string().min(1).default("fr-FR-Marc:MAI-Voice-2.1-Flash"),
-  /** The Piper service (e.g. `http://piper:5000`): free, local, the fallback voice. */
-  PIPER_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
   /** Public repository the changelog is read from. */
   GITHUB_REPO: z.string().regex(/^[\w.-]+\/[\w.-]+$/).default("LeoBdt/ARCHIVE-9"),
   MESSAGE_RETENTION_DAYS: z.coerce.number().int().positive().default(30),

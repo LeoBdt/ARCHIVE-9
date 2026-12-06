@@ -361,6 +361,7 @@ export function replies(): ReplyEntry[] {
       reason: outcome === "reacted" ? "Une réaction suffit." : null,
       channelName: channel,
       isDm: false,
+      voice: false,
       authorId: p.id,
       authorName: p.name,
       authorAvatar: null,

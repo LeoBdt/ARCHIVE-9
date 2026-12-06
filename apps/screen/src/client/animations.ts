@@ -251,7 +251,9 @@ export function sceneFor(ev: ScreenEvent): Scene | null {
 export function toastFor(ev: ScreenEvent, t0: number): Toast {
   const base = { t0, talking: false };
   switch (ev.kind) {
-    case "reply": return { ...base, title: "JE RÉPONDS", text: `À ${clean(ev.member, 10)} DANS ${channelLabel(ev.channel)}`, color: C.soft, head: "bavard", talking: true };
+    case "reply": return ev.voice
+      ? { ...base, title: "J'ACCUEILLE", text: `${clean(ev.member, 12)} EN VOCAL`, color: C.soft, head: "bavard", talking: true }
+      : { ...base, title: "JE RÉPONDS", text: `À ${clean(ev.member, 10)} DANS ${channelLabel(ev.channel)}`, color: C.soft, head: "bavard", talking: true };
     case "action": return { ...base, title: "ACTION CONFIRMÉE", text: clean(toolLabel(ev.tool), 26), color: C.green, head: "base" };
     case "gap": return { ...base, title: ev.wish ? "J'AI UNE ENVIE" : "IL ME MANQUE UN OUTIL", text: "NOTÉ DANS MON CARNET", color: C.redSoft, head: "perplexe" };
     case "fragment": return { ...base, title: "JE RETIENS", text: `DOSSIER DE ${clean(ev.member, 12)}`, color: C.blue, head: "archiviste" };

@@ -263,7 +263,7 @@ export function Search() {
               {results.journal.map((j) => (
                 <li key={j.id} className="search-hit">
                   <span className="meta">
-                    {j.authorName} · {j.channelName ? `#${j.channelName}` : "message privé"} · {when(j.createdAt)}
+                    {j.authorName} · {j.messageId.startsWith("voice:") ? `en vocal, ${j.channelName?.replace(/^🔊 /, "") ?? "?"}` : j.channelName ? `#${j.channelName}` : "message privé"} · {when(j.createdAt)}
                   </span>
                   {j.content && <p className="soft">{highlight(j.content, words)}</p>}
                   {j.sent && <p>↪ {highlight(j.sent, words)}</p>}

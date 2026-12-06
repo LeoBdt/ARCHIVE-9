@@ -7,7 +7,7 @@
 - Images, GIFs and files of those messages, at most 4 images and 4 files per message, with what ARCHIVE-9 understood of each: a description, or a summary of a text or PDF file. The files themselves are not kept (see [Images and files](bot.md#images-and-files)).
 - What it learns: facts, summaries, relationships, its own state (see [Memory](memory.md)).
 - What it decided about each message, every AI call with its cost, and every controlled action.
-- Nothing from voice channels: it joins them deafened and hears nothing. Its welcomes there are decisions like its replies, and `voice_welcomes` keeps who it welcomed, when, and which fragment it read. A welcome only reads a fragment written on the site or learned in a channel every human in the voice channel can see, never one from a DM. Its text goes to OpenRouter to be spoken, only to hosts that don't keep or train on it, like the rest of what its models read.
+- Nothing from voice channels: it joins them deafened and hears nothing. Its welcomes there are decisions like its replies, and `voice_welcomes` keeps who it welcomed, when, what it said, and which fragment it read. A welcome only reads a fragment written on the site or learned in a channel every human in the voice channel can see, never one from a DM. Its text goes to OpenRouter to be spoken, only to hosts that don't keep or train on it, like the rest of what its models read.
 
 Discord IDs are stored as `text`. Dates are `timestamptz`.
 
@@ -43,6 +43,7 @@ Deleting a member row cascades to their messages, facts, summary and relationshi
 - `/mp-prives` keeps a member's DMs out of the archive (theirs and ARCHIVE-9's answers), and can erase the earlier ones with the facts learned only from them. Run again, it lets DMs be archived again.
 - ARCHIVE-9 still answers, from the conversation read on Discord. Those replies show in the journal to that member only, admins included.
 - The images and files of a private DM are looked at on the spot and never stored.
+- It only concerns DMs: the dossier still opens in voice welcomes, which never read DM fragments anyway.
 - Everyone else gets a fixed line, added by the code to ARCHIVE-9's first reply in their DMs, saying DMs are archived and how to keep them out.
 
 ## Who sees what
@@ -101,7 +102,7 @@ ARCHIVE-9 can read its own database through views, for site admins who ask (`que
 | `member_preferences` | how each member asked to be treated |
 | `skills` | rules taught by members: name, kind (`permanent` or `triggered`), triggers, scope, author, use count |
 | `skill_revisions` | earlier versions of edited skills |
-| `voice_welcomes` | who it welcomed in voice, when, and the reference of the fragment it read (none for a plain hello), so it never reads the same one twice to the same person |
+| `voice_welcomes` | who it welcomed in voice, when, what it said, and the reference of the fragment it read (none for a plain hello), so its welcomes change and it doesn't read the same fragment again as new |
 | `capability_gaps` | its notebook for the owner: what it lacks and would change in itself, with the owner's answer |
 | `actions_log` | Discord actions: tool, tier, status (pending, done, refused, failed, cancelled, undone), refusal reason, value before the change, undo |
 | `ai_usage` | AI calls: task, model (and the one a router really served), provider, tokens, cost, duration, error cause, triage reason or tools used, produced messages, version |

@@ -144,7 +144,7 @@ discord.once(Events.ClientReady, (client) => {
     embedding,
   });
   presence.start(client);
-  if (env.SPEECH_MODEL || env.PIPER_URL) {
+  if (env.SPEECH_MODEL) {
     voice ??= new VoicePresence({
       db,
       ai,
@@ -154,10 +154,7 @@ discord.once(Events.ClientReady, (client) => {
       selfId: client.user.id,
       timezone: env.BOT_TIMEZONE,
       version,
-      speech: new Speech({
-        openrouter: env.SPEECH_MODEL ? { apiKey: env.OPENROUTER_API_KEY, model: env.SPEECH_MODEL, voice: env.SPEECH_VOICE } : null,
-        piperUrl: env.PIPER_URL ?? null,
-      }),
+      speech: new Speech({ apiKey: env.OPENROUTER_API_KEY, model: env.SPEECH_MODEL, voice: env.SPEECH_VOICE }),
     });
     voice.start(client);
   }

@@ -114,12 +114,14 @@ export async function readSource(sql: SqlClient, source: Source, since: Date, li
       return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "deploy", at: new Date(r.created_at).toISOString(), sha: r.sha, step: r.step, name: versionName(r.sha) } }));
     }
     case "replies": {
-      const rows = await sql<{ id: string; created_at: string; channel: string | null; member: string }[]>`
-        select d.id, d.created_at, d.channel_name as channel, coalesce(m.display_name, m.username) as member
+      const rows = await sql<{ id: string; created_at: string; channel: string | null; member: string; voice: boolean }[]>`
+        select d.id, d.created_at, d.channel_name as channel, coalesce(m.display_name, m.username) as member,
+          -- a welcome in voice: the screen role can't read message ids, the bot names those channels « 🔊 name »
+          coalesce(d.channel_name like '🔊 %', false) as voice
         from decisions d join members m on m.id = d.author_id
         where d.created_at > ${since.toISOString()}::timestamptz and d.outcome = 'replied' and d.guild_id is not null and m.opted_out_at is null
         order by d.created_at desc limit ${limit}`;
-      return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "reply", at: new Date(r.created_at).toISOString(), member: r.member, channel: r.channel } }));
+      return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "reply", at: new Date(r.created_at).toISOString(), member: r.member, ...(r.voice ? { channel: r.channel?.replace(/^🔊 /, "") ?? null, voice: true } : { channel: r.channel }) } }));
     }
     case "fallbacks": {
       const rows = await sql<{ id: string; created_at: string }[]>`

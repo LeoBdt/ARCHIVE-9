@@ -1,7 +1,7 @@
 import { normaliseName } from "./directory.ts";
 
 /** It waits this long after someone sits down before welcoming them. */
-export const WELCOME_DELAY_MS = 10_000;
+export const WELCOME_DELAY_MS = 2_000;
 /** A breath between two welcomes, when several people arrive one after the other. */
 export const WELCOME_GAP_MS = 2_000;
 /** Someone who connected this recently counts as arriving when it walks into their channel. */
