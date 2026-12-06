@@ -2,13 +2,8 @@ import { normaliseName } from "./directory.ts";
 
 /** It waits this long after someone sits down before welcoming them. */
 export const WELCOME_DELAY_MS = 10_000;
-/** Back within this time (a dropped connection, a quick break): no second welcome. */
-export const RETURN_GRACE_MS = 30 * 60_000;
-/** Quiet time between two welcomes, so arrivals one after the other don't become a stream. */
-export const WELCOME_GAP_MS = 20_000;
-export const MAX_WELCOMES_PER_HOUR = 12;
-/** Past this many people arriving together, a plain hello to the group. */
-export const MAX_NAMED_GUESTS = 4;
+/** A breath between two welcomes, when several people arrive one after the other. */
+export const WELCOME_GAP_MS = 2_000;
 /** Someone who connected this recently counts as arriving when it walks into their channel. */
 export const FRESH_CONNECTION_MS = 60_000;
 
@@ -39,35 +34,22 @@ interface Pending {
 }
 
 /**
- * Who is waiting for a welcome, and when the next one may be said. Pure: every call is given
- * the time, so tests can drive it.
+ * Who is waiting for a welcome, in arrival order. Everyone gets their own, one after the
+ * other, never two at once. Pure: every call is given the time, so tests can drive it.
  */
 export class WelcomeQueue {
   private pending: Pending[] = [];
-  /** Last time each person was in its channel, or left voice. */
-  private readonly lastSeen = new Map<string, number>();
-  private readonly given: number[] = [];
   private lastEnd = Number.NEGATIVE_INFINITY;
   private busy = false;
 
-  /** Someone sat down in its channel. False when they were around too recently to be welcomed. */
-  arrive(id: string, at: number): boolean {
-    const seen = this.lastSeen.get(id);
-    if (seen !== undefined && at - seen < RETURN_GRACE_MS) return false;
+  /** Someone sat down in its channel. */
+  arrive(id: string, at: number): void {
     if (!this.pending.some((p) => p.id === id)) this.pending.push({ id, at });
-    return true;
   }
 
-  /** Someone left its channel, or voice altogether. Gone before their welcome: as if they never came. */
-  leave(id: string, at: number): void {
-    const waited = this.pending.some((p) => p.id === id);
+  /** Someone left its channel before their welcome: as if they never came. */
+  leave(id: string): void {
     this.pending = this.pending.filter((p) => p.id !== id);
-    if (!waited) this.lastSeen.set(id, at);
-  }
-
-  /** These people are around now: a later return within the grace time stays quiet. */
-  seen(ids: Iterable<string>, at: number): void {
-    for (const id of ids) this.lastSeen.set(id, at);
   }
 
   /** Forgets who was waiting: it left the channel. */
@@ -80,31 +62,24 @@ export class WelcomeQueue {
   }
 
   /**
-   * The people to welcome now, all those waiting at once; or when to look again; or null when
-   * nobody waits.
+   * Whose turn it is now; or when to look again; or null when nobody waits or a welcome is
+   * still being said.
    */
-  next(now: number): { guests: string[] } | { at: number } | null {
-    if (this.pending.length === 0) return null;
-    if (this.busy) return { at: now + 1_000 };
-    const oldest = Math.min(...this.pending.map((p) => p.at));
-    const hourAgo = now - 60 * 60_000;
-    const recent = this.given.filter((t) => t > hourAgo);
-    const capFree = recent.length < MAX_WELCOMES_PER_HOUR ? now : (recent[recent.length - MAX_WELCOMES_PER_HOUR] ?? now) + 60 * 60_000;
-    const at = Math.max(oldest + WELCOME_DELAY_MS, this.lastEnd + WELCOME_GAP_MS, capFree);
+  next(now: number): { guest: string } | { at: number } | null {
+    if (this.busy) return null;
+    const first = this.pending.reduce<Pending | undefined>((a, p) => (a && a.at <= p.at ? a : p), undefined);
+    if (!first) return null;
+    const at = Math.max(first.at + WELCOME_DELAY_MS, this.lastEnd + WELCOME_GAP_MS);
     if (at > now) return { at };
-    const guests = this.pending.map((p) => p.id);
-    this.pending = [];
+    this.pending = this.pending.filter((p) => p !== first);
     this.busy = true;
-    for (const id of guests) this.lastSeen.set(id, now);
-    return { guests };
+    return { guest: first.id };
   }
 
-  /** The welcome is said (or given up): the gap starts now. */
-  done(now: number, spoke: boolean): void {
+  /** The welcome is said, or given up: the next one may come after a breath. */
+  done(now: number): void {
     this.busy = false;
     this.lastEnd = now;
-    if (spoke) this.given.push(now);
-    while (this.given.length > MAX_WELCOMES_PER_HOUR * 2) this.given.shift();
   }
 }
 
@@ -213,6 +188,26 @@ export function readWav(bytes: Uint8Array): { rate: number; channels: number; sa
     at += 8 + size + (size % 2);
   }
   throw new Error("no audio data");
+}
+
+/**
+ * Speech as a synthesis sends it: a WAV file, or raw 16-bit PCM whose rate and channels come
+ * from the content type (`audio/pcm;rate=24000;channels=1`), 24 kHz mono when it doesn't say.
+ */
+export function readSpeech(bytes: Uint8Array, contentType: string | null): { rate: number; channels: number; samples: Int16Array } {
+  const head = String.fromCharCode(...bytes.subarray(0, 4));
+  if (head === "RIFF") return readWav(bytes);
+  const type = (contentType ?? "").toLowerCase();
+  if (type && !type.startsWith("audio/pcm") && !type.startsWith("audio/l16") && !type.startsWith("application/octet-stream")) {
+    throw new Error(`not raw speech: ${type}`);
+  }
+  const param = (name: string) => Number(new RegExp(`${name}=(\\d+)`).exec(type)?.[1] ?? Number.NaN);
+  const rate = param("rate");
+  const channels = param("channels");
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const samples = new Int16Array(Math.floor(bytes.byteLength / 2));
+  for (let i = 0; i < samples.length; i++) samples[i] = view.getInt16(i * 2, true);
+  return { rate: rate > 0 ? rate : 24_000, channels: channels > 0 ? channels : 1, samples };
 }
 
 /** Any 16-bit PCM to 48 kHz stereo interleaved, what Discord plays. */

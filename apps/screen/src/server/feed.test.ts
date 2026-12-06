@@ -111,6 +111,7 @@ describe.skipIf(!url)("screen feed", () => {
     await expect(screen.client`select content from messages`).rejects.toThrow(/permission denied/);
     await expect(screen.client`select content from profile_facts`).rejects.toThrow(/permission denied/);
     await expect(screen.client`select * from settings`).rejects.toThrow(/permission denied/);
+    await expect(screen.client`select value from screen_budgets`).resolves.toEqual([]);
     await expect(screen.client`insert into members (id, username) values ('1', 'x')`).rejects.toThrow(/permission denied/);
   });
 
@@ -131,6 +132,12 @@ describe.skipIf(!url)("screen feed", () => {
     expect(await level(1)).toBeUndefined();
     expect(await level(0.0024)).toMatchObject({ kind: "budget", level: 80 });
     expect(await level(0.002)).toMatchObject({ kind: "budget", level: 100, spent: 0.002 });
+  });
+
+  it("takes the budget the bot applies when none is given", async () => {
+    expect(await readSource(screen.client, "budget", since, 1)).toEqual([]);
+    await owner.client`insert into settings (key, value) values ('budgets_in_force', ${JSON.stringify({ reply: 0.002, triage: 1, analysis: 1, vision: 1, voice: 1 })}::jsonb)`;
+    expect((await readSource(screen.client, "budget", since, 1))[0]?.event).toMatchObject({ kind: "budget", level: 100, limit: 0.002 });
   });
 
   it("tells replies on the server only, and the fallback", async () => {

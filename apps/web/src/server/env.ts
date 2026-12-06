@@ -19,8 +19,6 @@ const schema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32),
   /** The screen's server on the internal network, relayed at /direct. */
   SCREEN_URL: z.url().default("http://screen:8090"),
-  /** Same as the bot's, shown on the system page. */
-  REPLY_DAILY_BUDGET_USD: z.coerce.number().nonnegative().default(1),
 });
 
 export type WebEnv = z.infer<typeof schema>;

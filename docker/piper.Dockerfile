@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 
-# ARCHIVE-9's voice: Piper with a French voice, behind a small HTTP API. Built on the host.
+# ARCHIVE-9's free fallback voice: Piper with a French male voice, behind a small HTTP API. Built on the host.
 FROM python:3.12-slim
 ARG PIPER_VERSION=1.3.0
-ARG VOICE=fr_FR-upmc-medium
+ARG VOICE=fr_FR-tom-medium
 RUN pip install --no-cache-dir "piper-tts[http]==${PIPER_VERSION}"
 WORKDIR /voices
 RUN python3 -m piper.download_voices --data-dir /voices "${VOICE}"

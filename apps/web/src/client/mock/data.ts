@@ -513,7 +513,24 @@ const CHANNELS: SettingsView["channels"] = [
 ].map(([id, name, category]) => ({ id: id ?? "", name: name ?? "", category: category ?? null, isPublic: true }));
 
 export function settings(): SettingsView {
-  return { paused: false, spontaneity: 1, showFallbackTag: true, showModelAlways: false, listenedChannelIds: ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c11", "c12"], reflectionHours: { midday: 12, evening: 22 }, tidyDryRun: true, voicePresence: false, channels: CHANNELS };
+  return {
+    paused: false,
+    spontaneity: 1,
+    showFallbackTag: true,
+    showModelAlways: false,
+    listenedChannelIds: ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c11", "c12"],
+    reflectionHours: { midday: 12, evening: 22 },
+    tidyDryRun: true,
+    voicePresence: false,
+    channels: CHANNELS,
+    budgets: {
+      choices: { reply: { source: "env", usd: 1 }, triage: { source: "env", usd: 0.2 }, analysis: { source: "env", usd: 0.1 }, vision: { source: "env", usd: 0.1 }, voice: { source: "site", usd: 0.5 } },
+      env: { reply: 1.5 },
+      defaults: { reply: 1, triage: 0.2, analysis: 0.1, vision: 0.1, voice: 0.5 },
+      inForce: { reply: 1.5, triage: 0.2, analysis: 0.1, vision: 0.1, voice: 0.5 },
+      spent: { reply: 0.42, triage: 0.03, analysis: 0.09, vision: 0.01, voice: 0.12 },
+    },
+  };
 }
 
 export const access = (): AccessRow[] =>

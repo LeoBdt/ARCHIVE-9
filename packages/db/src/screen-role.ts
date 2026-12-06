@@ -25,6 +25,9 @@ export const SCREEN_COLUMNS: Record<string, string[]> = {
   capability_gaps: ["id", "kind", "created_at"],
 };
 
+/** The daily caps in force, the only setting the screen reads (for its budget alerts). */
+export const SCREEN_BUDGETS_VIEW = "screen_budgets";
+
 /** Creates or updates the screen's user. Run by the bot after its migrations. */
 export async function ensureScreenRole(sql: SqlClient, password: string): Promise<void> {
   if (!/^[A-Za-z0-9]{16,}$/.test(password)) throw new Error("SCREEN_DB_PASSWORD: 16+ letters and digits");
@@ -35,9 +38,11 @@ export async function ensureScreenRole(sql: SqlClient, password: string): Promis
   const [db] = await sql<{ name: string }[]>`select current_database() as name`;
   await sql.unsafe(`grant connect on database "${db?.name ?? ""}" to ${SCREEN_DB_ROLE}`);
   await sql.unsafe(`grant usage on schema public to ${SCREEN_DB_ROLE}`);
+  await sql.unsafe(`create or replace view ${SCREEN_BUDGETS_VIEW} as select value from settings where key = 'budgets_in_force'`);
   // Start from nothing each time, so a column dropped from the list is really taken back.
   await sql.unsafe(`revoke all on all tables in schema public from ${SCREEN_DB_ROLE}`);
   for (const [table, columns] of Object.entries(SCREEN_COLUMNS)) {
     await sql.unsafe(`grant select (${columns.join(", ")}) on ${table} to ${SCREEN_DB_ROLE}`);
   }
+  await sql.unsafe(`grant select on ${SCREEN_BUDGETS_VIEW} to ${SCREEN_DB_ROLE}`);
 }

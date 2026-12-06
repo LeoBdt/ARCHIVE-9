@@ -1,4 +1,4 @@
-import { checkOwnFactText, isEmptySearch, parseSearchQuery } from "@archive-9/core";
+import { BUDGET_KEYS, BUDGET_TASKS, budgetsInForce, checkOwnFactText, DEFAULT_BUDGETS, isEmptySearch, parseSearchQuery, type BudgetKey } from "@archive-9/core";
 import {
   accessList,
   actionJournal,
@@ -27,6 +27,7 @@ import {
   messageContext,
   namesFor,
   readSettings,
+  aiCostSince,
   relationsOverview,
   replyJournal,
   revokeSiteAdmin,
@@ -77,13 +78,15 @@ export interface AppDeps {
   siteUrl: string;
   /** Change notifications from the database; without it, pages just poll. */
   live?: Live;
-  /** The bot's daily reply budget, shown on the system page. */
-  replyBudgetUsd?: number;
   /** Where le direct comes from; without it, /api/screen answers 404. */
   screen?: ScreenRelayDeps;
 }
 
 const HEARTBEAT_MS = 25_000;
+const DAY_MS = 24 * 60 * 60_000;
+
+/** The caps the bot applies; until it has said so, the same rule worked out here. */
+const inForce = (s: BotSettings) => s.budgetsInForce ?? budgetsInForce(s.envBudgets ?? {}, s.budgets);
 
 /** `kiosk`: signed in with a screen key, which only opens le direct; `screenKey` is that key's id. */
 export type Viewer = SiteViewer & { isOwner: boolean; kiosk: boolean; screenKey: string | null };
@@ -503,7 +506,7 @@ export function createApp(deps: AppDeps) {
 
   app.get("/api/systeme", async (c) => {
     const [data, settings] = await Promise.all([systemOverview(deps.db), readSettings(deps.db)]);
-    return c.json({ ...data, replyBudgetUsd: deps.replyBudgetUsd ?? 1, paused: settings.paused, version: settings.botVersion });
+    return c.json({ ...data, replyBudgetUsd: inForce(settings).reply, paused: settings.paused, version: settings.botVersion });
   });
 
   // Facts: a member edits their own; an admin may edit anyone's. The change is saved at
@@ -549,8 +552,16 @@ export function createApp(deps: AppDeps) {
       tidyDryRun: s.tidyDryRun,
       voicePresence: s.voicePresence,
       channels: s.channelDirectory,
+      budgets: {
+        choices: s.budgets,
+        env: s.envBudgets ?? {},
+        defaults: DEFAULT_BUDGETS,
+        inForce: inForce(s),
+        spent: Object.fromEntries(await Promise.all(BUDGET_KEYS.map(async (k) => [k, await aiCostSince(deps.db, BUDGET_TASKS[k], new Date(Date.now() - DAY_MS))] as const))),
+      },
     });
   });
+  const budgetChoice = z.object({ source: z.enum(["env", "site"]), usd: z.number().min(0).max(100) });
   const settingsChange = z.object({
     paused: z.boolean().optional(),
     spontaneity: z.number().int().min(0).max(3).optional(),
@@ -558,6 +569,7 @@ export function createApp(deps: AppDeps) {
     showModelAlways: z.boolean().optional(),
     tidyDryRun: z.boolean().optional(),
     voicePresence: z.boolean().optional(),
+    budgets: z.object(Object.fromEntries(BUDGET_KEYS.map((k) => [k, budgetChoice])) as Record<BudgetKey, typeof budgetChoice>).optional(),
     listenedChannelIds: z.array(z.string().regex(/^\d{17,20}$/)).max(300).optional(),
     reflectionHours: z
       .object({ midday: z.number().int().min(0).max(23), evening: z.number().int().min(0).max(23) })
@@ -568,6 +580,8 @@ export function createApp(deps: AppDeps) {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
     const body = settingsChange.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "invalid" }, 400);
+    // Money: the owner alone decides.
+    if (body.data.budgets && !c.var.viewer.isOwner) return c.json({ error: "forbidden" }, 403);
     const by = c.var.viewer.id;
     // Absent fields stay as they are: zod leaves them out of the parsed object.
     for (const [key, value] of Object.entries(body.data)) await saveSetting(deps.db, key as keyof typeof body.data, value as never, by);

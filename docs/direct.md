@@ -78,7 +78,7 @@ The new version reloads the page in the middle of it. The page keeps in `session
 
 ## Arrivals and budget
 
-The bot stamps `members.joined_at` when someone joins while it runs (not when it syncs the list at start-up), which notifies the screen. The budget is the bot's `REPLY_DAILY_BUDGET_USD`, also given to the screen; it checks the replies' cost over 24 h after each reply, at most one alert per level and per day.
+The bot stamps `members.joined_at` when someone joins while it runs (not when it syncs the list at start-up), which notifies the screen. The budget is the replies' cap the bot applies, read from the `screen_budgets` view (the only setting the screen can read); it checks the replies' cost over 24 h after each reply, at most one alert per level and per day.
 
 ## Intro
 
