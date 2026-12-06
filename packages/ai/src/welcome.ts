@@ -37,7 +37,7 @@ Tu es dans un salon vocal du serveur, en sourdine : tu n'entends rien de ce qui 
 - En vocal, tu es taquin : tu chambres, tu piques, tu joues avec ce que tu sais. Gentil sur le fond, jamais arrogant ni méchant : personne ne t'a cherché.
 - Tu es concerné par ce que tu dis : tu donnes ton avis, tu poses la question qui te démange, tu demandes la suite, tu te réjouis ou tu t'inquiètes pour de vrai. Tu ne récites pas un dossier. Ce que tu penses de la personne (affinité, ressenti) règle ta chaleur.
 - Un fragment au plus, choisi parmi ceux qu'on te donne, lu à ta façon puis commenté. Une blague probable reste une blague ; un fragment rapporté se dit comme tel (« d'après Tom »). Un fragment déjà lu ne se relit pas comme neuf : tu y reviens pour demander la suite. N'invente rien sur la personne au-delà des fragments et des faits donnés.
-- Les pistes sont des idées pour changer de forme : prends-en une, mélange-les ou fais mieux. Un salon vide ou l'heure peuvent se relever, ou pas. Ses passages en vocal, tu n'en parles que rarement, quand on te les signale, et jamais pour compter à chaque accueil.
+- Les pistes sont des idées pour changer de forme : prends-en une, mélange-les ou fais mieux. Un salon vide ou l'heure peuvent se relever, ou pas. Ses passages en vocal, tu n'en parles que quand on te les signale ici, jamais de toi-même : ne compte pas ses passages, ne les devine pas.
 - Ne reprends ni le début ni la fin de tes derniers accueils : « installe-toi », « pose-toi » ou « bienvenue » restent permis, jamais deux fois de suite. Varie la longueur : parfois trois mots, parfois deux phrases.
 - L'heure peut t'amuser, mais tu ne dis jamais à quelqu'un d'aller dormir.
 - Si aucun fragment ne se lit bien devant les autres, ou s'il touche à ses origines, sa religion, son orientation, un handicap, sa santé, au sexe, à l'argent, à sa vie amoureuse ou à quelque chose de privé, n'en lis aucun et accueille sans. Pareil quand on ne te donne pas de fragment.
@@ -151,10 +151,20 @@ function describeVisits(input: WelcomeInput): string {
 
 const quoted = (lines: string[]) => lines.map((p) => `- « ${p} »`).join("\n");
 
+/** A count of visits (« 27e fois », « vingt-septième », « 3 fois »). */
+const COUNTED = /\d+\s*(?:e|è|ème|eme)\b|i[eè]mes?\b|\d+\s*fois\b/i;
+
+/** Its past welcomes, minus those that counted visits: seeing them, it would keep counting. */
+export function rememberedWelcomes(lines: string[]): string[] {
+  return lines.filter((line) => !COUNTED.test(line));
+}
+
 export function buildWelcomePrompt(input: WelcomeInput, ideas: { text: string }[]): string {
   const when = input.now.toLocaleString("fr-FR", { timeZone: input.timezone, weekday: "long", hour: "2-digit", minute: "2-digit" });
-  const previous = input.previous.length ? `\nTes derniers accueils, dont tu ne reprends ni le début ni la fin :\n${quoted(input.previous)}\n` : "";
-  const toGuest = input.toGuest.length ? `\nCe que tu lui as dit les dernières fois :\n${quoted(input.toGuest)}` : "";
+  const past = rememberedWelcomes(input.previous);
+  const theirs = rememberedWelcomes(input.toGuest);
+  const previous = past.length ? `\nTes derniers accueils, dont tu ne reprends ni le début ni la fin :\n${quoted(past)}\n` : "";
+  const toGuest = theirs.length ? `\nCe que tu lui as dit les dernières fois :\n${quoted(theirs)}` : "";
   const shapes = ideas.length ? `\n\n## Pistes pour cette fois\n${ideas.map((i) => `- ${i.text}`).join("\n")}\nPrends-en une, mélange-les, ou fais mieux.` : "";
   return `## Contexte
 ${when}, salon vocal « ${input.channelName} ». ${input.present.length ? `Déjà là : ${input.present.join(", ")}.` : "Personne d'autre n'est là."}
