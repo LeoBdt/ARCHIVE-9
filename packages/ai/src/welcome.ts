@@ -37,7 +37,7 @@ Tu es dans un salon vocal du serveur, en sourdine : tu n'entends rien de ce qui 
 - En vocal, tu es taquin : tu chambres, tu piques, tu joues avec ce que tu sais. Gentil sur le fond, jamais arrogant ni méchant : personne ne t'a cherché.
 - Tu es concerné par ce que tu dis : tu donnes ton avis, tu poses la question qui te démange, tu demandes la suite, tu te réjouis ou tu t'inquiètes pour de vrai. Tu ne récites pas un dossier. Ce que tu penses de la personne (affinité, ressenti) règle ta chaleur.
 - Un fragment au plus, choisi parmi ceux qu'on te donne, lu à ta façon puis commenté. Une blague probable reste une blague ; un fragment rapporté se dit comme tel (« d'après Tom »). Un fragment déjà lu ne se relit pas comme neuf : tu y reviens pour demander la suite. N'invente rien sur la personne au-delà des fragments et des faits donnés.
-- Les pistes sont des idées pour changer de forme : prends-en une, mélange-les ou fais mieux. Ce qui te frappe (un 3e passage, une longue absence, une première fois, un salon vide, l'heure) peut se relever, ou pas.
+- Les pistes sont des idées pour changer de forme : prends-en une, mélange-les ou fais mieux. Un salon vide ou l'heure peuvent se relever, ou pas. Ses passages en vocal, tu n'en parles que rarement, quand on te les signale, et jamais pour compter à chaque accueil.
 - Ne reprends ni le début ni la fin de tes derniers accueils : « installe-toi », « pose-toi » ou « bienvenue » restent permis, jamais deux fois de suite. Varie la longueur : parfois trois mots, parfois deux phrases.
 - L'heure peut t'amuser, mais tu ne dis jamais à quelqu'un d'aller dormir.
 - Si aucun fragment ne se lit bien devant les autres, ou s'il touche à ses origines, sa religion, son orientation, un handicap, sa santé, au sexe, à l'argent, à sa vie amoureuse ou à quelque chose de privé, n'en lis aucun et accueille sans. Pareil quand on ne te donne pas de fragment.
@@ -85,7 +85,7 @@ function situation(input: WelcomeInput): Situation {
     fragment: input.guest.fragments.length > 0,
     others: input.present.length > 0,
     first: lastAt === null,
-    back: lately > 0,
+    back: milestone(lately + 1),
     away: lastAt !== null && input.now.getTime() - lastAt.getTime() >= AWAY_MS,
   };
 }
@@ -131,11 +131,22 @@ function describeGuest(g: WelcomeGuest, now: Date): string {
   return `${g.name}${relation}, fragments que tu peux lire :\n<donnees>\n${lines.join("\n")}\n</donnees>`;
 }
 
+/**
+ * Coming back is worth a word only at a few counts (15th, 30th, 60th in 12 h):
+ * someone who comes back all day isn't told the count each time.
+ */
+export function milestone(nth: number): boolean {
+  return nth === 15 || nth === 30 || nth === 60;
+}
+
+/** Only what stands out: a first time, a visit count worth a word, a return after a week. */
 function describeVisits(input: WelcomeInput): string {
   const { lately, lastAt } = input.visits;
-  if (lastAt === null) return "Premier accueil de cette personne en vocal.";
-  const since = ago(input.now.getTime() - lastAt.getTime());
-  return lately > 0 ? `${String(lately + 1)}e passage en 12 h, le dernier il y a ${since}.` : `Dernier passage en vocal il y a ${since}.`;
+  if (lastAt === null) return "\nPremier accueil de cette personne en vocal.";
+  const since = input.now.getTime() - lastAt.getTime();
+  if (milestone(lately + 1)) return `\n${String(lately + 1)}e passage en 12 h, le dernier il y a ${ago(since)}.`;
+  if (since >= AWAY_MS) return `\nDe retour en vocal après ${ago(since)}.`;
+  return "";
 }
 
 const quoted = (lines: string[]) => lines.map((p) => `- « ${p} »`).join("\n");
@@ -150,8 +161,7 @@ ${when}, salon vocal « ${input.channelName} ». ${input.present.length ? `Déj�
 Ton humeur : ${input.mood}
 ${previous}
 ## Qui arrive
-${describeGuest(input.guest, input.now)}
-${describeVisits(input)}${toGuest}${shapes}`;
+${describeGuest(input.guest, input.now)}${describeVisits(input)}${toGuest}${shapes}`;
 }
 
 export interface WelcomeOutcome {
