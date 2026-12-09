@@ -1,6 +1,7 @@
 import { useSearchParams } from "react-router";
 import { signIn } from "../api.ts";
 import { Sprite } from "../components/Sprite.tsx";
+import { loginError } from "../loginError.ts";
 
 export function Access({ refused = false }: { refused?: boolean }) {
   const [params] = useSearchParams();
@@ -15,7 +16,7 @@ export function Access({ refused = false }: { refused?: boolean }) {
         {refused ? (
           <p className="error">Tu ne fais pas partie du Royaume. Mes archives restent fermées.</p>
         ) : failed ? (
-          <p className="error">Connexion refusée. Seuls les membres du Royaume peuvent entrer.</p>
+          <p className="error">{loginError(params.get("error"))}</p>
         ) : (
           <p>Connecte-toi avec Discord. Je vérifie que tu fais partie du Royaume, rien de plus.</p>
         )}
