@@ -100,11 +100,12 @@ describe("findInLines", () => {
 });
 
 describe("listFolder", () => {
-  it("shows what sits right under a folder", () => {
-    const paths = ["apps/bot/src/main.ts", "apps/bot/src/tools/a.ts", "apps/bot/src/tools/b.ts", "docs/bot.md"];
-    expect(listFolder(paths, "apps/bot/src")).toEqual({ folders: [{ name: "tools", files: 2 }], files: ["main.ts"] });
-    expect(listFolder(paths, "")?.folders.map((f) => f.name)).toEqual(["apps", "docs"]);
+  it("gives every file under a folder at once", () => {
+    const paths = ["apps/bot/src/tools/b.ts", "apps/bot/src/main.ts", "apps/bot/src/tools/a.ts", "docs/bot.md"];
+    expect(listFolder(paths, "apps/bot/src")).toEqual({ files: ["main.ts", "tools/a.ts", "tools/b.ts"], more: undefined });
     expect(listFolder(paths, "apps/web")).toBeNull();
+    const many = Array.from({ length: CODE_LIMITS.listed + 5 }, (_, i) => `docs/${String(i).padStart(3, "0")}.md`);
+    expect(listFolder(many, "docs")).toMatchObject({ more: 5 });
   });
 });
 
@@ -168,7 +169,7 @@ describe("SourceCode from the image", () => {
   });
 
   it("lists a folder", async () => {
-    expect(await source.read("apps/bot/src")).toEqual({ path: "apps/bot/src", folders: [{ name: "tools", files: 1 }], files: ["main.ts"] });
+    expect(await source.read("apps/bot/src")).toEqual({ path: "apps/bot/src", files: ["main.ts", "tools/memory.ts"], more: undefined });
   });
 
   it("refuses anything outside its source", async () => {
@@ -238,14 +239,29 @@ describe("SourceCode on GitHub", () => {
     }
   });
 
-  it("searches the site by file name, or inside one file", async () => {
+  it("searches inside a file or a small folder of the site", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(new Response("const a = 1;\nexport function App() {}\n")));
     const source = new SourceCode({ repo: "owner/repo", sha: SHA, root, fetch });
-    const byName = await source.search("app", "apps/web");
-    expect(byName).toMatchObject({ found: 0, files: ["apps/web/src/client/app.tsx"] });
-    expect(fetch).not.toHaveBeenCalled();
     const inside = await source.search("function app", "apps/web/src/client/app.tsx");
     expect(inside).toMatchObject({ found: 1, results: [{ file: "apps/web/src/client/app.tsx", line: 2 }], source: "GitHub (0123456)" });
+    expect(await source.search("function app", "apps/web")).toMatchObject({ found: 1, results: [{ file: "apps/web/src/client/app.tsx", line: 2 }] });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("won't fetch a big folder of the site to search it", async () => {
+    const many = Array.from({ length: CODE_LIMITS.githubSearch + 1 }, (_, i) => `apps/screen/src/f${String(i)}.ts`).join("\n");
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const source = new SourceCode({ repo: "owner/repo", sha: SHA, root: makeRepo({ githubList: many }), fetch });
+    expect(await source.search("draw", "apps/screen")).toMatchObject({ found: 0, note: expect.stringMatching(/21 fichiers/) as unknown });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("still answers when some files of a folder can't be fetched", async () => {
+    let calls = 0;
+    const fetch = vi.fn<typeof globalThis.fetch>(() => (++calls === 1 ? Promise.reject(new Error("down")) : Promise.resolve(new Response("draw()\n"))));
+    const list = "apps/screen/src/a.ts\napps/screen/src/b.ts\n";
+    const source = new SourceCode({ repo: "owner/repo", sha: SHA, root: makeRepo({ githubList: list }), fetch });
+    expect(await source.search("draw", "apps/screen")).toMatchObject({ found: 1, note: expect.stringMatching(/1 fichiers pas lus/) as unknown });
   });
 });
 

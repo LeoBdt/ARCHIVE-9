@@ -11,9 +11,10 @@ const GITHUB_APPS = ["apps/web", "apps/screen"];
 /** Written by the image build, since those files aren't there. */
 const GITHUB_LIST = "apps/bot/github-files.txt";
 const TEXT = /\.(ts|tsx|js|mjs|cjs|json|md|css|html|sql|txt|ya?ml)$/;
-const GITHUB_CACHE = 8;
+// The site and le direct together are about 100 files.
+const GITHUB_CACHE = 150;
 
-export const CODE_LIMITS = { results: 30, files: 10, lines: 200, chars: 12_000, lineChars: 2_000, githubBytes: 256_000, githubMs: 6_000 } as const;
+export const CODE_LIMITS = { results: 30, files: 10, listed: 150, lines: 200, chars: 12_000, lineChars: 2_000, githubBytes: 256_000, githubMs: 6_000, githubSearch: 20 } as const;
 
 /** A request it can't serve, said in French to the model. */
 export class CodeRefusal extends Error {}
@@ -120,20 +121,15 @@ export function lineWindow(lines: string[], start = 1, to?: number) {
   return { from, to: end, total, next: end < total ? end + 1 : undefined, text: rows.join("\n") };
 }
 
-/** What sits right under a folder, from the list of files it may read. */
+/** Every file under a folder at once: walking it level by level used up its steps. */
 export function listFolder(paths: Iterable<string>, folder: string) {
   const prefix = folder ? `${folder}/` : "";
-  const folders = new Map<string, number>();
-  const files: string[] = [];
-  for (const path of paths) {
-    if (!path.startsWith(prefix)) continue;
-    const rest = path.slice(prefix.length);
-    const slash = rest.indexOf("/");
-    if (slash === -1) files.push(rest);
-    else folders.set(rest.slice(0, slash), (folders.get(rest.slice(0, slash)) ?? 0) + 1);
-  }
-  if (files.length === 0 && folders.size === 0) return null;
-  return { folders: [...folders].sort(([a], [b]) => a.localeCompare(b)).map(([name, count]) => ({ name, files: count })), files: files.sort().slice(0, 100) };
+  const files = [...paths]
+    .filter((p) => p.startsWith(prefix))
+    .map((p) => p.slice(prefix.length))
+    .sort();
+  if (files.length === 0) return null;
+  return { files: files.slice(0, CODE_LIMITS.listed), more: files.length > CODE_LIMITS.listed ? files.length - CODE_LIMITS.listed : undefined };
 }
 
 /** Its own code goes in as data: a stray tag in it can't close the block early. */
@@ -266,11 +262,14 @@ export class SourceCode {
     const named = [...index.local, ...index.github].filter((p) => inScope(p) && p.toLowerCase().includes(needle)).slice(0, CODE_LIMITS.files);
 
     if (ON_GITHUB.test(folder)) {
-      // One file of the site can be fetched and searched, a whole folder can't.
-      if (!index.github.has(folder)) {
-        return { found: 0, results: [], files: named, note: "le site et le direct ne sont pas dans mon image : j'y cherche par nom de fichier, ou dans un seul fichier (path)" };
+      // Each file is a request to GitHub: a small folder at most, not the whole site.
+      const remote = [...index.github].filter(inScope);
+      if (remote.length === 0 || remote.length > CODE_LIMITS.githubSearch) {
+        const why = remote.length === 0 ? `rien sous ${folder}` : `${String(remote.length)} fichiers sous ${folder}`;
+        return { found: 0, results: [], files: named, note: `${why} : sur GitHub, je cherche dans ${String(CODE_LIMITS.githubSearch)} fichiers au plus. Liste le dossier (path seul) et vise plus précis` };
       }
-      return { ...findInLines([{ path: folder, lines: await this.githubLines(folder) }], query), files: named, source: this.onGitHub };
+      const { files, failed } = await this.githubMany(remote);
+      return { ...findInLines(files, query), files: named, source: this.onGitHub, note: failed > 0 ? `${String(failed)} fichiers pas lus, GitHub n'a pas répondu` : undefined };
     }
 
     const files = [...index.local].filter(inScope);
@@ -279,7 +278,7 @@ export class SourceCode {
     return {
       ...findInLines(texts, query),
       files: named,
-      notSearched: folder ? undefined : "apps/web et apps/screen : seulement par nom de fichier (lis-les avec path)",
+      notSearched: folder ? undefined : "apps/web et apps/screen (sur GitHub) : seulement par nom de fichier ici ; cherche dedans avec path (un fichier ou un petit dossier)",
     };
   }
 
@@ -319,6 +318,24 @@ export class SourceCode {
       return real.filter((r): r is string => r !== null);
     });
     return this.realRoots;
+  }
+
+  private async githubMany(paths: string[]) {
+    const files: { path: string; lines: string[] }[] = [];
+    let failed = 0;
+    let next = 0;
+    await Promise.all(
+      Array.from({ length: 5 }, async () => {
+        for (let path = paths[next++]; path !== undefined; path = paths[next++]) {
+          try {
+            files.push({ path, lines: await this.githubLines(path) });
+          } catch {
+            failed += 1;
+          }
+        }
+      }),
+    );
+    return { files: files.sort((a, b) => a.path.localeCompare(b.path)), failed };
   }
 
   private async githubLines(path: string): Promise<string[]> {

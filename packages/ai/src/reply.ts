@@ -1,5 +1,5 @@
 import { formatTranscript, type SelfState, type SkillKind, type TranscriptMessage } from "@archive-9/core";
-import { generateText, hasToolCall, stepCountIs, ToolChoiceViolationError, type ToolSet } from "ai";
+import { generateText, hasToolCall, stepCountIs, ToolChoiceViolationError, type ModelMessage, type ToolSet } from "ai";
 import { describeServer, type ServerContext } from "./analysis.ts";
 import { PERSONA, RULES } from "./prompts/persona.ts";
 import type { ModelRef } from "./routes.ts";
@@ -175,12 +175,18 @@ Personne ne t'a parlé : si ton message n'apporte rien de neuf à la conversatio
 
 export const REPLY_TEMPERATURE = 0.7;
 
+/** Told at the last step, when only speaking or silence is left. */
+export const LAST_STEP_NOTE =
+  "(Dernier tour : tu ne peux plus rien chercher ni lire. Réponds maintenant avec ce que tu as trouvé, et dis franchement ce que tu n'as pas pu vérifier, sans rien inventer. Ou staySilent.)";
+
 /**
  * Every step must call a tool: left free after a lookup, models write their answer as plain
  * text (DeepSeek about one time in three, gpt-oss always). The last step may only speak or stay silent.
  */
-export function replyStep(stepNumber: number): { toolChoice: "required"; activeTools?: string[] } {
-  return stepNumber >= MAX_REPLY_STEPS - 1 ? { toolChoice: "required", activeTools: [...SEND_TOOLS, SILENCE_TOOL] } : { toolChoice: "required" };
+export function replyStep(stepNumber: number, messages: ModelMessage[]): { toolChoice: "required"; activeTools?: string[]; messages?: ModelMessage[] } {
+  if (stepNumber < MAX_REPLY_STEPS - 1) return { toolChoice: "required" };
+  // Not told, a model halfway through reading its code sent « placeholder ».
+  return { toolChoice: "required", activeTools: [...SEND_TOOLS, SILENCE_TOOL], messages: [...messages, { role: "user", content: LAST_STEP_NOTE }] };
 }
 
 /** `tools` is called with the model actually used, so the caller can tag fallback answers. */
@@ -202,7 +208,7 @@ export async function reply(
         tools: tools(ref, ref.id !== primary?.id),
         providerOptions,
         stopWhen: [stepCountIs(MAX_REPLY_STEPS), hasToolCall(...SEND_TOOLS, SILENCE_TOOL)],
-        prepareStep: ({ stepNumber }) => replyStep(stepNumber),
+        prepareStep: ({ stepNumber, messages }) => replyStep(stepNumber, messages),
         // Lower than the default: at 1.0 DeepSeek drops letters (« blufé ») in about one reply in ten.
         temperature: REPLY_TEMPERATURE,
         maxRetries: 0,
