@@ -1,3 +1,4 @@
+import { DEFAULT_BUDGET_CHOICES } from "@archive-9/core";
 import { applyAnalysis, createDb, createScreenKey, currentFacts, ensureWebRole, grantSiteAdmin, readSettings, recordDecision, saveMessage, saveSetting, syncGuildMembers, WEB_DB_ROLE } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { mkdtemp, writeFile } from "node:fs/promises";
@@ -193,6 +194,12 @@ describe.skipIf(!url)("site server", () => {
     expect((await post("/api/settings", OWNER, { spontaneity: 2 })).status).toBe(200);
     expect((await readSettings(conn.db)).spontaneity).toBe(2);
     expect((await post("/api/settings", OWNER, { spontaneity: 9 })).status).toBe(400);
+    const budgets = { ...DEFAULT_BUDGET_CHOICES, reply: { source: "site", usd: 0.3 } };
+    expect((await post("/api/settings", MEMBER, { budgets })).status).toBe(403);
+    expect((await post("/api/settings", OWNER, { budgets: { ...budgets, voice: { source: "site", usd: -1 } } })).status).toBe(400);
+    expect((await post("/api/settings", OWNER, { budgets })).status).toBe(200);
+    const view = (await (await get("/api/settings", OWNER)).json()) as { budgets: unknown };
+    expect(view.budgets).toMatchObject({ choices: { reply: { source: "site", usd: 0.3 } }, inForce: { reply: 0.3, triage: 0.2, voice: 0.5 }, spent: { reply: expect.any(Number) as number } });
     expect((await get("/api/access", MEMBER)).status).toBe(403);
     expect((await get("/api/access", OWNER)).status).toBe(200);
     expect((await post("/api/access", OWNER, { memberId: OWNER, admin: false })).status).toBe(400);

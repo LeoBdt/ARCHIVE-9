@@ -380,6 +380,8 @@ export async function replyJournal(db: Database, viewer: { id: string; isAdmin: 
       channelId: decisions.channelId,
       messageId: decisions.messageId,
       isDm: sql<boolean>`${decisions.guildId} is null`,
+      // A welcome said out loud in voice, not a written reply.
+      voice: sql<boolean>`${decisions.messageId} like 'voice:%'`,
       authorId: decisions.authorId,
       authorName,
       authorAvatar: author.avatar,

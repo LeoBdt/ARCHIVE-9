@@ -26,7 +26,7 @@ Le bureau has two bars that stay on screen: the pages, grouped (Accueil; « Vous
 | Archives | `/archives` | the [search engine](#search), reached from the field in the top bar, which also suggests pages and dossiers as you type |
 | Esprit | `/esprit` | mood and recent moods, resolutions, opinions, running jokes, its journal page by page, feedback pending and decided, history; admins comment and roll back |
 | Skills | `/skills` | search, 5 sorts, teach, edit, history |
-| Journal | `/journal`, `/journal/appris`, `/journal/actions` | replies shown as the exchange, with trigger, people, skills, reasoning, steps and cost; what it learned as cards by day, each opening its fact in the dossier; actions |
+| Journal | `/journal`, `/journal/appris`, `/journal/actions` | replies shown as the exchange, with trigger, people, skills, reasoning, steps and cost (a welcome in voice shows as « ACCUEILLI »: who arrived in which voice channel, and what it said out loud); what it learned as cards by day, each opening its fact in the dossier; actions |
 | Système | `/systeme`, `/systeme/tri`, `/systeme/erreurs`, `/systeme/versions` | costs and tokens by day, task, model and person; triage with its reasoning; errors grouped with their attempts; versions of the core and the site |
 
 ### Admin
@@ -35,7 +35,7 @@ Admin pages sit side by side. « Erreurs », « Mon carnet » and « Rangement �
 
 | Page | Address | What it holds |
 |---|---|---|
-| Réglages | `/admin` | pause, spontaneity, reflection hours, model tag, tidy dry run, presence in voice, listened channels |
+| Réglages | `/admin` | pause, spontaneity, reflection hours, model tag, tidy dry run, presence in voice, daily caps (spent over 24 h, cap in force, and for each the `.env`'s value or the site's: the owner alone chooses), listened channels |
 | Accès | `/admin/acces` | owner only: who is admin, with Discord username and ID |
 | Mon carnet | `/admin/carnet` | its notebook, which the owner answers |
 | Rangement | `/admin/rangement` | what the tidy did or waits to do, with apply and dismiss |

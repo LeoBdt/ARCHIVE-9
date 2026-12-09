@@ -21,7 +21,8 @@ export type ScreenEvent =
   /** Where a deployment stands, as the host's deploy script writes it. */
   | { kind: "deploy"; at: string; sha: string; step: DeployStep; name: string | null }
   | { kind: "fallback"; at: string }
-  | { kind: "reply"; at: string; member: string; channel: string | null; total?: number }
+  /** `voice`: a welcome said out loud in a voice channel, not a written reply. */
+  | { kind: "reply"; at: string; member: string; channel: string | null; voice?: boolean; total?: number }
   | { kind: "action"; at: string; tool: string }
   | { kind: "gap"; at: string; wish: boolean }
   | { kind: "member"; at: string; member: string }

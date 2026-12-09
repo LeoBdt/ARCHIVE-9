@@ -82,9 +82,6 @@ export interface PipelineDeps {
   timezone: string;
   server: ServerSource;
   agentsCategoryId: string | null;
-  replyDailyBudgetUsd: number;
-  /** Past it over 24 h, triage runs on free models only. */
-  triageDailyBudgetUsd: number;
   /** « Novahe (a1b2c3d) », stored with every AI call. */
   version: string;
   startedAt: Date;
@@ -372,7 +369,7 @@ export class Pipeline {
       const history: TranscriptMessage[] = await recentMessages(db, channelId, selfId, TRIAGE_WINDOW);
       for (const m of burst) if (!history.some((h) => h.id === m.id)) history.push(toTranscript(m, selfId));
       const targetIds = burst.map((m) => m.id);
-      const freeOnly = (await aiCostSince(db, ["triage"], new Date(Date.now() - DAY_MS))) >= this.deps.triageDailyBudgetUsd;
+      const freeOnly = (await aiCostSince(db, ["triage"], new Date(Date.now() - DAY_MS))) >= this.deps.settings.budgets().triage;
       const outcome = await triage(ai, {
         transcript: formatTranscript(history, { targetIds, maxContentLength: 300, targetMaxContentLength: 1_500, timeZone: this.deps.timezone, names }),
         targetIds,
@@ -547,11 +544,12 @@ export class Pipeline {
         details: run.triage ? { triage: run.triage } : null,
       });
       const spent = await aiCostSince(db, ["reply"], new Date(Date.now() - DAY_MS));
-      const overBudget = spent >= this.deps.replyDailyBudgetUsd;
+      const budget = this.deps.settings.budgets().reply;
+      const overBudget = spent >= budget;
       if (overBudget) {
         if (Date.now() - this.budgetWarnedAt > 60 * 60_000) {
           this.budgetWarnedAt = Date.now();
-          log.warn({ spent, budget: this.deps.replyDailyBudgetUsd }, "reply budget spent: humans only, free models only");
+          log.warn({ spent, budget }, "reply budget spent: humans only, free models only");
         }
         if (!run.addressed || target.author.bot) {
           this.decide({ ...base(), outcome: "silent", reason: "budget du jour atteint" });

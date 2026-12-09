@@ -24,7 +24,8 @@ const route = (fallback: string) =>
     });
 
 /** A daily budget in USD; left empty in .env, it keeps its default instead of becoming 0. */
-const budget = (fallback: number) => z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().nonnegative().default(fallback));
+/** A daily cap in USD. Unset: the site's value or the default applies (see Réglages). */
+const budget = () => z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().nonnegative().optional());
 
 export const DEFAULT_ROUTES = {
   // Cerebras answers in ~0.4 s; DeepInfra is right too, but takes 7 to 15 s.
@@ -67,12 +68,14 @@ const schema = z.object({
   /** OpenRouter embeddings model for the search index (1024 dimensions). */
   EMBEDDING_MODEL: z.string().default("baai/bge-m3"),
 
-  ANALYSIS_DAILY_BUDGET_USD: budget(0.1),
+  ANALYSIS_DAILY_BUDGET_USD: budget(),
   /** Looking at images and reading files, over 24 h. */
-  VISION_DAILY_BUDGET_USD: budget(0.1),
+  VISION_DAILY_BUDGET_USD: budget(),
   /** Past this over 24 h, only humans who mention or reply get an answer, from free models. */
-  REPLY_DAILY_BUDGET_USD: budget(1),
-  TRIAGE_DAILY_BUDGET_USD: budget(0.2),
+  REPLY_DAILY_BUDGET_USD: budget(),
+  TRIAGE_DAILY_BUDGET_USD: budget(),
+  /** Its voice in voice channels (the text of a welcome counts as a reply). */
+  VOICE_DAILY_BUDGET_USD: budget(),
   /** Password of the site's read-mostly Postgres user, created by the bot. Unset: no site. */
   WEB_DB_PASSWORD: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
   /** Password of the desk screen's read-only Postgres user, created by the bot. Unset: no screen. */
@@ -81,8 +84,9 @@ const schema = z.object({
   SITE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
   /** The site's owner: one of its admins, who may query the bot's database through it. */
   SITE_OWNER_ID: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^\d{17,20}$/).optional()),
-  /** Its voice, the Piper service (e.g. `http://piper:5000`). Unset: it never joins voice. */
-  PIPER_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
+  /** Its voice in voice channels, through OpenRouter, paid per character. Empty: it never joins voice. */
+  SPEECH_MODEL: z.string().default("microsoft/mai-voice-2.1-flash"),
+  SPEECH_VOICE: z.string().min(1).default("fr-FR-Marc:MAI-Voice-2.1-Flash"),
   /** Public repository: the changelog, and the code of the site and le direct (`myCode`). */
   GITHUB_REPO: z.string().regex(/^[\w.-]+\/[\w.-]+$/).default("LeoBdt/ARCHIVE-9"),
   MESSAGE_RETENTION_DAYS: z.coerce.number().int().positive().default(30),

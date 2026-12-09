@@ -111,6 +111,7 @@ describe.skipIf(!url)("screen feed", () => {
     await expect(screen.client`select content from messages`).rejects.toThrow(/permission denied/);
     await expect(screen.client`select content from profile_facts`).rejects.toThrow(/permission denied/);
     await expect(screen.client`select * from settings`).rejects.toThrow(/permission denied/);
+    await expect(screen.client`select value from screen_budgets`).resolves.toEqual([]);
     await expect(screen.client`insert into members (id, username) values ('1', 'x')`).rejects.toThrow(/permission denied/);
   });
 
@@ -133,9 +134,20 @@ describe.skipIf(!url)("screen feed", () => {
     expect(await level(0.002)).toMatchObject({ kind: "budget", level: 100, spent: 0.002 });
   });
 
+  it("takes the budget the bot applies when none is given", async () => {
+    expect(await readSource(screen.client, "budget", since, 1)).toEqual([]);
+    await owner.client`insert into settings (key, value) values ('budgets_in_force', ${JSON.stringify({ reply: 0.002, triage: 1, analysis: 1, vision: 1, voice: 1 })}::jsonb)`;
+    expect((await readSource(screen.client, "budget", since, 1))[0]?.event).toMatchObject({ kind: "budget", level: 100, limit: 0.002 });
+  });
+
   it("tells replies on the server only, and the fallback", async () => {
     const replies = await readSource(screen.client, "replies", since);
     expect(replies.map((i) => i.event)).toEqual([expect.objectContaining({ kind: "reply", member: "Mira", channel: "général" })]);
+    await owner.client`insert into decisions (message_id, channel_id, channel_name, guild_id, author_id, outcome) values ('voice:1', 'v', '🔊 Salon', 'g', ${MIRA}, 'replied')`;
+    const welcomes = await readSource(screen.client, "replies", since);
+    expect(welcomes[0]?.event).toEqual(expect.objectContaining({ kind: "reply", member: "Mira", channel: "Salon", voice: true }));
+    expect(welcomes[1]?.event).not.toHaveProperty("voice");
+    await owner.client`delete from decisions where message_id = 'voice:1'`;
     expect(await readSource(screen.client, "fallbacks", since)).toHaveLength(1);
     const relations = await readSource(screen.client, "relations", since);
     expect(relations[0]?.event).toMatchObject({ kind: "relation", delta: 3, affinity: 21 });

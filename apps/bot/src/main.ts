@@ -33,6 +33,7 @@ import { SourceCode } from "./source.ts";
 import { showFace } from "./discord/avatar.ts";
 import { describePending } from "./vision.ts";
 import { VoicePresence } from "./voice/presence.ts";
+import { Speech } from "./voice/speech.ts";
 
 const env = parseEnv();
 const log = createLogger(env.LOG_LEVEL);
@@ -73,6 +74,13 @@ const introspector = await ensureIntrospection(sqlClient, env.DATABASE_URL).then
 setUsageVersion(version);
 const settings = await SettingsStore.load(db, { listenedChannelIds: env.LISTENED_CHANNEL_IDS });
 await settings.set("botVersion", { label: version, startedAt: startedAt.toISOString() }, null);
+await settings.useEnvBudgets({
+  reply: env.REPLY_DAILY_BUDGET_USD,
+  triage: env.TRIAGE_DAILY_BUDGET_USD,
+  analysis: env.ANALYSIS_DAILY_BUDGET_USD,
+  vision: env.VISION_DAILY_BUDGET_USD,
+  voice: env.VOICE_DAILY_BUDGET_USD,
+});
 const knownAiBotIds = new Set(env.KNOWN_AI_BOT_IDS);
 
 const ai = new AiRuntime(
@@ -85,7 +93,7 @@ const ai = new AiRuntime(
   }),
 );
 
-const vision = { db, ai, log, dailyBudgetUsd: env.VISION_DAILY_BUDGET_USD };
+const vision = { db, ai, log, budget: () => settings.budgets().vision };
 
 const discord = new Client({
   intents: [
@@ -128,8 +136,6 @@ discord.once(Events.ClientReady, (client) => {
     timezone: env.BOT_TIMEZONE,
     server,
     agentsCategoryId: env.AGENTS_CATEGORY_ID ?? null,
-    replyDailyBudgetUsd: env.REPLY_DAILY_BUDGET_USD,
-    triageDailyBudgetUsd: env.TRIAGE_DAILY_BUDGET_USD,
     version,
     startedAt,
     siteUrl: env.SITE_URL ?? null,
@@ -140,7 +146,7 @@ discord.once(Events.ClientReady, (client) => {
     embedding,
   });
   presence.start(client);
-  if (env.PIPER_URL) {
+  if (env.SPEECH_MODEL) {
     voice ??= new VoicePresence({
       db,
       ai,
@@ -150,8 +156,7 @@ discord.once(Events.ClientReady, (client) => {
       selfId: client.user.id,
       timezone: env.BOT_TIMEZONE,
       version,
-      piperUrl: env.PIPER_URL,
-      replyDailyBudgetUsd: env.REPLY_DAILY_BUDGET_USD,
+      speech: new Speech({ apiKey: env.OPENROUTER_API_KEY, model: env.SPEECH_MODEL, voice: env.SPEECH_VOICE }),
     });
     voice.start(client);
   }
@@ -193,7 +198,7 @@ discord.once(Events.ClientReady, (client) => {
     if (icon) await face(icon);
   });
   stopJobs ??= startLearningJobs(learning, {
-    analysisDailyBudgetUsd: env.ANALYSIS_DAILY_BUDGET_USD,
+    analysisBudgetUsd: () => settings.budgets().analysis,
     reflectionHours: () => settings.value.reflectionHours,
     retentionDays: env.MESSAGE_RETENTION_DAYS,
     embedding,

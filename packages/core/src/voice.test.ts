@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   isSensitiveFragment,
-  MAX_WELCOMES_PER_HOUR,
   pickVoiceChannel,
+  readSpeech,
   readWav,
-  RETURN_GRACE_MS,
   sampleFragments,
   speakable,
   spokenName,
@@ -13,8 +12,6 @@ import {
   WELCOME_GAP_MS,
   WelcomeQueue,
 } from "./voice.ts";
-
-const MIN = 60_000;
 
 describe("pickVoiceChannel", () => {
   it("goes where most people are", () => {
@@ -45,88 +42,50 @@ describe("pickVoiceChannel", () => {
 });
 
 describe("WelcomeQueue", () => {
-  it("waits 10 seconds before welcoming", () => {
+  it("waits a moment before welcoming", () => {
     const q = new WelcomeQueue();
     expect(q.next(0)).toBeNull();
-    expect(q.arrive("léo", 1_000)).toBe(true);
-    expect(q.next(5_000)).toEqual({ at: 1_000 + WELCOME_DELAY_MS });
-    expect(q.next(1_000 + WELCOME_DELAY_MS)).toEqual({ guests: ["léo"] });
+    q.arrive("léo", 1_000);
+    expect(q.next(1_500)).toEqual({ at: 1_000 + WELCOME_DELAY_MS });
+    expect(q.next(1_000 + WELCOME_DELAY_MS)).toEqual({ guest: "léo" });
     expect(q.next(1_000 + WELCOME_DELAY_MS)).toBeNull();
   });
 
   it("forgets someone who leaves before their welcome, and welcomes them when they settle", () => {
     const q = new WelcomeQueue();
     q.arrive("léo", 0);
-    q.leave("léo", 3_000);
+    q.leave("léo");
     expect(q.next(20_000)).toBeNull();
-    expect(q.arrive("léo", 30_000)).toBe(true);
-    expect(q.next(40_000)).toEqual({ guests: ["léo"] });
+    q.arrive("léo", 30_000);
+    expect(q.next(40_000)).toEqual({ guest: "léo" });
   });
 
-  it("welcomes people arriving together in one go", () => {
+  it("welcomes everyone arriving together, one after the other in arrival order", () => {
     const q = new WelcomeQueue();
-    q.arrive("a", 0);
     q.arrive("b", 2_000);
-    q.arrive("a", 3_000);
-    expect(q.waiting()).toEqual(["a", "b"]);
-    expect(q.next(WELCOME_DELAY_MS)).toEqual({ guests: ["a", "b"] });
+    q.arrive("a", 0);
+    q.arrive("b", 3_000);
+    q.arrive("c", 2_500);
+    expect(q.waiting()).toEqual(["b", "a", "c"]);
+    expect(q.next(WELCOME_DELAY_MS)).toEqual({ guest: "a" });
+    expect(q.next(WELCOME_DELAY_MS + 1_000)).toBeNull();
+    q.done(20_000);
+    expect(q.next(20_000)).toEqual({ at: 20_000 + WELCOME_GAP_MS });
+    expect(q.next(20_000 + WELCOME_GAP_MS)).toEqual({ guest: "b" });
+    q.done(30_000);
+    expect(q.next(30_000 + WELCOME_GAP_MS)).toEqual({ guest: "c" });
+    q.done(40_000);
+    expect(q.next(50_000)).toBeNull();
   });
 
-  it("never speaks over itself and keeps a gap between welcomes", () => {
+  it("welcomes someone again every time they come back", () => {
     const q = new WelcomeQueue();
     q.arrive("a", 0);
-    expect(q.next(WELCOME_DELAY_MS)).toEqual({ guests: ["a"] });
-    q.arrive("b", 11_000);
-    expect(q.next(25_000)).toEqual({ at: 26_000 });
-    q.done(30_000, true);
-    expect(q.next(31_000)).toEqual({ at: 30_000 + WELCOME_GAP_MS });
-    expect(q.next(30_000 + WELCOME_GAP_MS)).toEqual({ guests: ["b"] });
-  });
-
-  it("stays quiet for someone back from a short break", () => {
-    const q = new WelcomeQueue();
-    q.arrive("a", 0);
-    q.next(WELCOME_DELAY_MS);
-    q.done(15_000, true);
-    q.leave("a", 5 * MIN);
-    expect(q.arrive("a", 20 * MIN)).toBe(false);
-    expect(q.next(25 * MIN)).toBeNull();
-    q.leave("a", 21 * MIN);
-    expect(q.arrive("a", 21 * MIN + RETURN_GRACE_MS)).toBe(true);
-  });
-
-  it("stays quiet for those already there", () => {
-    const q = new WelcomeQueue();
-    q.seen(["a", "b"], 0);
-    expect(q.arrive("a", 10 * MIN)).toBe(false);
-    expect(q.arrive("c", 10 * MIN)).toBe(true);
-  });
-
-  it("caps welcomes per hour", () => {
-    const q = new WelcomeQueue();
-    let now = 0;
-    for (let i = 0; i < MAX_WELCOMES_PER_HOUR; i++) {
-      q.arrive(`m${String(i)}`, now);
-      now += WELCOME_DELAY_MS;
-      expect(q.next(now)).toEqual({ guests: [`m${String(i)}`] });
-      q.done(now, true);
-      now += WELCOME_GAP_MS;
-    }
-    q.arrive("late", now);
-    const next = q.next(now + WELCOME_DELAY_MS);
-    expect(next).toEqual({ at: WELCOME_DELAY_MS + 60 * MIN });
-  });
-
-  it("doesn't count a welcome it gave up on", () => {
-    const q = new WelcomeQueue();
-    let now = 0;
-    for (let i = 0; i < MAX_WELCOMES_PER_HOUR + 2; i++) {
-      q.arrive(`m${String(i)}`, now);
-      now += WELCOME_DELAY_MS;
-      expect(q.next(now)).toEqual({ guests: [`m${String(i)}`] });
-      q.done(now, false);
-      now += WELCOME_GAP_MS;
-    }
+    expect(q.next(WELCOME_DELAY_MS)).toEqual({ guest: "a" });
+    q.done(15_000);
+    q.leave("a");
+    q.arrive("a", 60_000);
+    expect(q.next(60_000 + WELCOME_DELAY_MS)).toEqual({ guest: "a" });
   });
 
   it("drops everyone waiting when cleared", () => {
@@ -235,6 +194,14 @@ describe("audio", () => {
   it("reads a WAV file", () => {
     expect(readWav(wav(22_050, 1, [1, -2, 3]))).toEqual({ rate: 22_050, channels: 1, samples: Int16Array.from([1, -2, 3]) });
     expect(() => readWav(new Uint8Array(44))).toThrow("not a WAV file");
+  });
+
+  it("reads raw speech as the content type describes it, or a WAV file", () => {
+    const pcm = new Uint8Array(new Int16Array([5, -6]).buffer);
+    expect(readSpeech(pcm, "audio/pcm;rate=44100;channels=2")).toEqual({ rate: 44_100, channels: 2, samples: Int16Array.from([5, -6]) });
+    expect(readSpeech(pcm, "audio/pcm")).toEqual({ rate: 24_000, channels: 1, samples: Int16Array.from([5, -6]) });
+    expect(readSpeech(wav(22_050, 1, [7]), "audio/wav").rate).toBe(22_050);
+    expect(() => readSpeech(new TextEncoder().encode('{"error":1}'), "application/json")).toThrow("not raw speech");
   });
 
   it("turns any rate into 48 kHz stereo", () => {

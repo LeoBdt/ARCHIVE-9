@@ -857,6 +857,13 @@ mark { background: var(--red-dim); color: var(--red-ink); padding: 0 2px; }
 .key.on { color: var(--text); background: #20202a; }
 .led { width: 8px; height: 8px; background: #2b2b35; flex: none; }
 .key.on .led { background: var(--green); box-shadow: 0 0 8px rgba(110, 231, 168, .7); }
+.key:disabled { cursor: default; }
+.key:disabled:not(.on):hover { color: var(--faint); }
+.budget-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.budget-grid .keys { gap: 6px; }
+.budget-grid .key { font-size: 12px; padding: 6px 10px; }
+.budget-form { display: flex; gap: 8px; }
+.budget-form .search { width: auto; flex: 1; min-width: 0; }
 
 .badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 220px)); gap: 30px; padding-top: 14px; }
 .access-badge { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; background: #f3f0e7; color: var(--ink); padding: 0 16px 18px; transform: rotate(var(--tilt, 0deg)); box-shadow: 5px 5px 0 rgba(0, 0, 0, .45); }

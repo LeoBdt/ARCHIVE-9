@@ -243,6 +243,8 @@ export interface ReplyEntry {
   reason: string | null;
   channelName: string | null;
   isDm: boolean;
+  /** A welcome said out loud in voice: no message, the channel is a voice one. */
+  voice: boolean;
   authorId: string;
   authorName: string;
   authorAvatar: string | null;
@@ -392,6 +394,19 @@ export interface SettingsView {
   tidyDryRun: boolean;
   voicePresence: boolean;
   channels: { id: string; name: string; category: string | null; isPublic?: boolean }[];
+  budgets: BudgetsView;
+}
+
+export type BudgetKey = "reply" | "triage" | "analysis" | "vision" | "voice";
+export type BudgetChoices = Record<BudgetKey, { source: "env" | "site"; usd: number }>;
+
+/** The daily caps: who decides each one, what the .env says, what applies, what was spent over 24 h. */
+export interface BudgetsView {
+  choices: BudgetChoices;
+  env: Partial<Record<BudgetKey, number>>;
+  defaults: Record<BudgetKey, number>;
+  inForce: Record<BudgetKey, number>;
+  spent: Record<BudgetKey, number>;
 }
 
 export interface AccessRow {
