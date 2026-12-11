@@ -1,7 +1,22 @@
+import type { CodeRequest } from "@archive-9/ai";
 import { tool } from "ai";
 import { z } from "zod";
-import { CODE_LIMITS, CodeRefusal, splitLineRef } from "../source.ts";
+import { CODE_LIMITS, CodeRefusal, splitLineRef, type SourceCode } from "../source.ts";
 import { refused, type ToolContext } from "./context.ts";
+
+/** One look at its code: a search with a query, a read with a path, the overview with neither. */
+export async function lookAtCode(source: SourceCode | null | undefined, { query, path, from, to }: CodeRequest): Promise<Record<string, unknown>> {
+  if (!source) return refused("mon code n'est pas lisible ici");
+  const target = path?.trim() ? splitLineRef(path) : null;
+  try {
+    if (query?.trim()) return { ok: true, ...(await source.search(query, target?.path)) };
+    if (target) return { ok: true, ...(await source.read(target.path, from ?? target.from, to ?? target.to)) };
+    return { ok: true, ...(await source.overview()) };
+  } catch (error) {
+    if (error instanceof CodeRefusal) return refused(error.message);
+    throw error;
+  }
+}
 
 /** Its own source code, the version running: one tool, searching with a query, reading without. */
 export function createCodeTools(ctx: ToolContext) {
@@ -15,18 +30,7 @@ export function createCodeTools(ctx: ToolContext) {
         from: z.number().int().min(1).optional().describe("1re ligne à lire"),
         to: z.number().int().min(1).optional().describe(`dernière ligne, ${String(CODE_LIMITS.lines)} au plus après from`),
       }),
-      execute: async ({ query, path, from, to }) => {
-        if (!ctx.source) return refused("mon code n'est pas lisible ici");
-        const target = path?.trim() ? splitLineRef(path) : null;
-        try {
-          if (query?.trim()) return { ok: true, ...(await ctx.source.search(query, target?.path)) };
-          if (target) return { ok: true, ...(await ctx.source.read(target.path, from ?? target.from, to ?? target.to)) };
-          return { ok: true, ...(await ctx.source.overview()) };
-        } catch (error) {
-          if (error instanceof CodeRefusal) return refused(error.message);
-          throw error;
-        }
-      },
+      execute: (request) => lookAtCode(ctx.source, request),
     }),
   };
 }

@@ -60,6 +60,8 @@ if (env.SCREEN_DB_PASSWORD) {
   await ensureScreenRole(sqlClient, env.SCREEN_DB_PASSWORD);
   log.info("screen database user ready");
 }
+// Its own code, read in conversations and during the evening investigation.
+const source = new SourceCode({ repo: env.GITHUB_REPO, sha: env.GIT_SHA });
 // Its own read-only window on its database; without it, only the curated health tools work.
 const introspector = await ensureIntrospection(sqlClient, env.DATABASE_URL).then(
   (ready) => {
@@ -141,7 +143,7 @@ discord.once(Events.ClientReady, (client) => {
     siteUrl: env.SITE_URL ?? null,
     siteOwnerId: env.SITE_OWNER_ID ?? null,
     introspector,
-    source: new SourceCode({ repo: env.GITHUB_REPO, sha: env.GIT_SHA }),
+    source,
     vision,
     embedding,
   });
@@ -191,6 +193,7 @@ discord.once(Events.ClientReady, (client) => {
     },
     onFace: face,
     introspector,
+    source,
   };
   // The face on Discord follows the current mood, from the start.
   safely("avatar", async () => {

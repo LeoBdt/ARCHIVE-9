@@ -19,6 +19,7 @@ import {
   type StoredMessage,
 } from "@archive-9/db";
 import type { Logger } from "../logger.ts";
+import type { SourceCode } from "../source.ts";
 import { loadServerContext, type ServerSource } from "./server.ts";
 
 export interface LearningDeps {
@@ -37,6 +38,8 @@ export interface LearningDeps {
   onFace?: (face: MoodIcon) => Promise<void>;
   /** Read-only SQL on its own views, for the evening investigation. */
   introspector?: Introspector | null;
+  /** Its own code, also read during the evening investigation. */
+  source?: SourceCode | null;
 }
 
 export interface AnalysisOptions {
