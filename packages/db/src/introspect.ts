@@ -87,6 +87,11 @@ export const INTROSPECT_VIEWS: Record<string, { about: string; select: string }>
     about: "les images vues et les fichiers lus (kind = file) : type, lu ou pas, modèle, erreur",
     select: `select i.id, i.message_id, i.kind, i.model, i.error, i.created_at, i.described_at from public.message_images i join public.messages m on m.id = i.message_id where ${visible("m.author_id")}`,
   },
+  settings: {
+    about: "tes réglages (pause, spontanéité, heures de réflexion, budgets…) : valeur, qui l'a changée en dernier (ID du membre) et quand",
+    // An opted-out member's ID is blanked, not the row: the setting itself stays readable.
+    select: `select key, value, case when updated_by in (select id from public.members where opted_out_at is not null) then null else updated_by end as updated_by, updated_at from public.settings`,
+  },
   screen_keys: {
     about: "les clés des écrans du direct, sans la clé : nom, réglages, création, dernier usage, poids en octets",
     select: `select id, name, settings, pg_column_size(settings) as settings_bytes, pg_column_size(k.*) as row_bytes, created_at, last_used_at from public.screen_keys k`,
