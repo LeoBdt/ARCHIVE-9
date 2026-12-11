@@ -65,6 +65,7 @@ import { loadServerContext, type ServerSource } from "./learning/server.ts";
 import type { Logger } from "./logger.ts";
 import type { SettingsStore } from "./settings.ts";
 import type { SourceCode } from "./source.ts";
+import type { WebAccess } from "./web.ts";
 import { createReplyTools } from "./tools/index.ts";
 import { describeFile, loadFile, type LoadedFile } from "./files.ts";
 import { attachmentsOf } from "./ingest.ts";
@@ -92,6 +93,8 @@ export interface PipelineDeps {
   /** Read-only SQL on its own views; null when they couldn't be set up. */
   introspector?: Introspector | null;
   source?: SourceCode | null;
+  /** Searching the web and reading pages. */
+  web?: WebAccess | null;
   vision: VisionDeps;
   embedding?: EmbeddingConfig;
 }
@@ -580,6 +583,8 @@ export class Pipeline {
       const elsewhere = await this.elsewhere(target, history);
       const selfState = await currentSelfState(db, INITIAL_SELF_STATE);
       const send: SendState = { sentMessageIds: [], reacted: false, silenced: false };
+      // Shared by every model of the chain: a fallback doesn't get two more lookups.
+      const webUses = { count: 0 };
       const skills = selectSkills(await activeSkills(db), target.content, { channelId: target.channelId, parentId: parentIdOf(target), authorId: target.author.id });
       const recalled = await this.recall(target, participants.map((p) => p.id), run.runId);
       const notice = isDm && !dmPrivate && !target.author.bot && run.addressed && (await claimDmNotice(db, target.author.id));
@@ -639,6 +644,8 @@ export class Pipeline {
             siteOwnerId: this.deps.siteOwnerId ?? null,
             introspector: this.deps.introspector ?? null,
             source: this.deps.source ?? null,
+            web: this.deps.web ?? null,
+            webUses,
             timezone: this.deps.timezone,
             names: directory.names,
             directory: directory.byId,

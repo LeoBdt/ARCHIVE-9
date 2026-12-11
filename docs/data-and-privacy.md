@@ -55,6 +55,10 @@ Deleting a member row cascades to their messages, facts, summary and relationshi
 - `/mondossier` is ephemeral: only the member sees it.
 - `whyDidI` never explains someone else's DM; for a private channel, only the outcome, unless the requester wrote the message.
 
+## On the web
+
+Web searches go to a third party (Tavily or Exa): the code refuses a query that contains a member's name, and the bot is told never to put anything from a dossier or a DM in one. Pages are fetched by the bot itself, never from the internal network. Nothing read on the web is stored, and it never becomes a member's fragment. See [Web](bot.md#web).
+
 ## On le direct
 
 The screen shows the kind of event, the member (with their Discord profile picture, drawn with hard pixels) and the drawer, never what was said; for messages, only who wrote and in which channel. Nothing comes from a DM or an opted-out member. With « Montrer les pseudos » off, names become initials and profile pictures are left out before anything leaves the site.
