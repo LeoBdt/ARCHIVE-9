@@ -5,6 +5,7 @@ import { createDb } from "./client.ts";
 import { describeIntrospection, ensureIntrospection, introspectProblem, type Introspector } from "./introspect.ts";
 import { recordAiUsage } from "./repositories/ai-usage.ts";
 import { recordDecision } from "./repositories/decisions.ts";
+import { saveSetting } from "./repositories/settings.ts";
 import { decisionTrail, healthReport, isSiteAdmin } from "./repositories/health.ts";
 import { upsertMember } from "./repositories/members.ts";
 import { createScreenKey } from "./repositories/live-screens.ts";
@@ -61,6 +62,8 @@ describe.skipIf(!url)("introspection", () => {
     await recordDecision(db, { runId: run, messageId: "m1", channelId: "c1", channelName: "général", guildId: "g", authorId: "1", outcome: "replied", reason: "on lui parle", addressed: true, inAgents: false, interest: 3, content: "un secret", details: { steps: [{ tool: "sendReply", summary: "répondu" }], sent: "ok" } });
     await recordDecision(db, { runId: null, messageId: "m2", channelId: "dm", channelName: null, guildId: null, authorId: "2", outcome: "replied", reason: "MP sur un sujet privé", addressed: true, inAgents: false, interest: 3, content: "en privé", details: null });
     await createScreenKey(db, "1", "Bureau");
+    await saveSetting(db, "spontaneity", 2, "1");
+    await saveSetting(db, "paused", false, "3");
     await (await ensureIntrospection(conn.client, test.url)).close();
     // Twice, as on every start: the password changes.
     introspector = await ensureIntrospection(conn.client, test.url);
@@ -87,6 +90,11 @@ describe.skipIf(!url)("introspection", () => {
     expect(keys.ok && keys.columns).not.toEqual(expect.arrayContaining(["hint"]));
     const tables = await introspector.run("select name, dead_rows, total_bytes from tables where name = 'screen_keys'");
     expect(tables).toMatchObject({ ok: true, rows: [{ name: "screen_keys", total_bytes: expect.any(String) as unknown }] });
+  });
+
+  it("sees its settings and who changed them, never an opted-out member's ID", async () => {
+    const rows = await introspector.run("select key, value, updated_by from settings where key in ('spontaneity', 'paused') order by key");
+    expect(rows).toMatchObject({ ok: true, rows: [{ key: "paused", value: false, updated_by: null }, { key: "spontaneity", value: 2, updated_by: "1" }] });
   });
 
   it("leaves out people who asked to be forgotten", async () => {
