@@ -248,6 +248,9 @@ describe("reply", () => {
     }
     expect(calls[0]?.tools?.map((t) => t.name)).toContain("searchArchives");
     expect(calls.at(-1)?.tools?.map((t) => t.name).sort()).toEqual(["sendReply", "staySilent"]);
+    // Only the last step is told it's the last.
+    expect(JSON.stringify(calls.at(-1)?.prompt.at(-1))).toContain("Dernier tour");
+    expect(JSON.stringify(calls.at(-2)?.prompt)).not.toContain("Dernier tour");
   });
 });
 

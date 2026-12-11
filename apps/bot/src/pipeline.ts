@@ -64,6 +64,7 @@ import { isInAgents } from "./discord/zone.ts";
 import { loadServerContext, type ServerSource } from "./learning/server.ts";
 import type { Logger } from "./logger.ts";
 import type { SettingsStore } from "./settings.ts";
+import type { SourceCode } from "./source.ts";
 import { createReplyTools } from "./tools/index.ts";
 import { describeFile, loadFile, type LoadedFile } from "./files.ts";
 import { attachmentsOf } from "./ingest.ts";
@@ -90,6 +91,7 @@ export interface PipelineDeps {
   siteOwnerId?: string | null;
   /** Read-only SQL on its own views; null when they couldn't be set up. */
   introspector?: Introspector | null;
+  source?: SourceCode | null;
   vision: VisionDeps;
   embedding?: EmbeddingConfig;
 }
@@ -636,6 +638,7 @@ export class Pipeline {
             waiting,
             siteOwnerId: this.deps.siteOwnerId ?? null,
             introspector: this.deps.introspector ?? null,
+            source: this.deps.source ?? null,
             timezone: this.deps.timezone,
             names: directory.names,
             directory: directory.byId,

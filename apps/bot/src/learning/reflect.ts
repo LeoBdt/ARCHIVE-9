@@ -27,6 +27,7 @@ import {
   saveSelfState,
   type StoredMessage,
 } from "@archive-9/db";
+import { lookAtCode } from "../tools/code.ts";
 import { formatHealth } from "../self-health.ts";
 import { refreshSummaries, type LearningDeps } from "./analyse.ts";
 import { loadServerContext } from "./server.ts";
@@ -174,18 +175,20 @@ async function giveItselfSkill(deps: LearningDeps, skill: SelfSkill): Promise<vo
 }
 
 /** The big evening reflection, over the last 24 hours. Returns false when nothing happened. */
-/** Before the evening reflection, it may look into its own database. Never blocks the reflection. */
+/** Before the evening reflection, it may look into its own database and code. Never blocks the reflection. */
 async function lookInto(deps: LearningDeps, health: string): Promise<string | null> {
-  const introspector = deps.introspector;
-  if (!introspector) return null;
+  const { introspector, source } = deps;
+  if (!introspector && !source) return null;
   try {
     const outcome = await investigate(deps.ai, {
       health,
-      schema: describeIntrospection(),
-      query: (sql) => introspector.run(sql, INTROSPECT_LIMITS.reflection),
+      schema: introspector ? describeIntrospection() : undefined,
+      query: introspector ? (sql) => introspector.run(sql, INTROSPECT_LIMITS.reflection) : undefined,
+      code: source ? (request) => lookAtCode(source, request) : undefined,
     });
-    await recordAiUsage(deps.db, outcome.usage.map((u) => ({ ...u, runId: randomUUID(), detail: `enquête : ${String(outcome.queries.length)} requête${outcome.queries.length > 1 ? "s" : ""}` })));
-    deps.log.info({ queries: outcome.queries.length }, "looked into its database");
+    const plural = (n: number, word: string) => `${String(n)} ${word}${n > 1 ? "s" : ""}`;
+    await recordAiUsage(deps.db, outcome.usage.map((u) => ({ ...u, runId: randomUUID(), detail: `enquête : ${plural(outcome.queries.length, "requête")}, ${plural(outcome.reads.length, "lecture")} de code` })));
+    deps.log.info({ queries: outcome.queries.length, reads: outcome.reads }, "looked into its database and code");
     return outcome.findings;
   } catch (err) {
     deps.log.warn({ err }, "investigation failed");

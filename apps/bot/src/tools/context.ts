@@ -4,6 +4,7 @@ import { PermissionFlagsBits, type Guild, type GuildMember, type Message, type S
 import type { SendState } from "../discord/send-tools.ts";
 import type { Logger } from "../logger.ts";
 import type { SettingsStore } from "../settings.ts";
+import type { SourceCode } from "../source.ts";
 
 /** Everything a reply's tools may touch, bound to one target message. */
 export interface ToolContext {
@@ -26,6 +27,8 @@ export interface ToolContext {
   /** The site's owner, always one of its admins. */
   siteOwnerId?: string | null;
   introspector?: Introspector | null;
+  /** Its own source code, the version running. */
+  source?: SourceCode | null;
   timezone: string;
   names: ReadonlyMap<string, string>;
   directory: ReadonlyMap<string, DirectoryMember>;
