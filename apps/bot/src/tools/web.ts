@@ -59,12 +59,6 @@ export async function searchWeb(ctx: ToolContext, query: string): Promise<ToolRe
 export async function readPage(ctx: ToolContext, url: string): Promise<ToolResult> {
   const web = ctx.web;
   if (!web) return refused("tu ne peux pas lire de page web ici");
-  // A link someone sent is theirs to share; one the model builds must not carry a member's name.
-  const said = [ctx.target.content, ...(ctx.waiting ?? []).map((m) => m.content)].join("\n");
-  if (!said.includes(url.trim())) {
-    const names = memberNamesIn(url.replace(/[^\p{L}\p{N}]+/gu, " "), memberNames(ctx));
-    if (names.length) return refused(`l'adresse contient le nom d'un membre (${names.join(", ")}) : refusée`);
-  }
   const blocked = await allowed(ctx, false);
   if (blocked) return refused(blocked);
   let page: Page | null = null;

@@ -106,11 +106,9 @@ describe("readPage", () => {
     expect((await readPage(ctx, "http://postgres:5432")).refused).toMatch(/interne/);
   });
 
-  it("refuses an address it built with a member's name, not one a member sent", async () => {
+  it("reads an address even when it holds a member's name (a GitHub link…)", async () => {
     const { ctx } = ctxWith(fakeEngine());
-    expect((await readPage(ctx, "https://www.twitch.tv/jadou")).refused).toMatch(/Jadou/);
-    const sent = ctxWith(fakeEngine(), {}, "regarde https://www.twitch.tv/jadou").ctx;
-    expect((await readPage(sent, "https://www.twitch.tv/jadou")).ok).toBe(true);
+    expect((await readPage(ctx, "https://github.com/leobdt/ARCHIVE-9")).ok).toBe(true);
   });
 
   it("asks the engine for a page made of JavaScript, or says it couldn't read it", async () => {

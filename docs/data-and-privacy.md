@@ -57,7 +57,7 @@ Deleting a member row cascades to their messages, facts, summary and relationshi
 
 ## On the web
 
-Web searches go to a third party (Tavily or Exa): the code refuses a query that contains a member's name, and the bot is told never to put anything from a dossier or a DM in one. Pages are fetched by the bot itself, never from the internal network. Nothing read on the web is stored, and it never becomes a member's fragment. See [Web](bot.md#web).
+Web searches go to a third party (Tavily or Exa): the code refuses a query that contains a member's name, and the bot is told never to put anything from a dossier or a DM in one. Only the query is checked: a page address is read as given, even when it holds a name (a GitHub link, say). Pages are fetched by the bot itself, never from the internal network. What it reads on the web never goes into its memory and never becomes a member's fragment. See [Web](bot.md#web).
 
 ## On le direct
 
