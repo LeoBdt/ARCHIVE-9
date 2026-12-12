@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { getJson, postJson, type AccessRow, type BudgetChoices, type BudgetKey, type BudgetsView, type SettingsView, type Viewer } from "../api.ts";
 import { tilt } from "../archive.ts";
 import { Avatar } from "../components/Avatar.tsx";
+import { BUDGETS, cap, CapGauge } from "../components/Budgets.tsx";
 import { Clock, Switch, Tape } from "../components/Console.tsx";
 import { Sprite } from "../components/Sprite.tsx";
 import { Sheet } from "../components/Sheet.tsx";
@@ -24,19 +25,10 @@ const LEVELS = [
   ["bavard", "Au plus 12 par heure et par salon."],
 ];
 
-const BUDGETS: [BudgetKey, string][] = [
-  ["reply", "Réponses"],
-  ["triage", "Tri des messages"],
-  ["analysis", "Analyse des dossiers"],
-  ["vision", "Images et fichiers"],
-  ["voice", "Voix des accueils"],
-  ["web", "Recherche web"],
-];
 
 type Change = Partial<Omit<SettingsView, "channels" | "budgets">> & { budgets?: BudgetChoices };
 
 /** A cap as the owner types it: « 0,50 $ ». */
-const cap = (n: number) => `${n.toFixed(2).replace(".", ",")} $`;
 
 /** ARCHIVE-9 dozing off (or waking up), over and over, while you decide. */
 function PauseScene({ toSleep }: { toSleep: boolean }) {
@@ -93,82 +85,83 @@ function BudgetsUnit({ budgets, isOwner, change }: { budgets: BudgetsView; isOwn
     <section className="console-unit" aria-labelledby="u-budgets">
       <div className="section-head unit-head">
         <Tape id="u-budgets">Plafonds du jour</Tape>
+        <span className="meta">en dollars, sur 24 h glissantes</span>
         {!isOwner && <span className="meta push-right">réglés par le propriétaire</span>}
       </div>
-      <div className="budget-grid">
+      <div className="cap-table" role="table" aria-label="Plafonds du jour">
+        <div className="cap-th" role="row">
+          <span role="columnheader">Tâche</span>
+          <span role="columnheader">Dépensé sur 24 h</span>
+          <span role="columnheader">D'où vient le plafond</span>
+          <span role="columnheader">Plafond du site</span>
+        </div>
         {BUDGETS.map(([key, label]) => {
           const choice = budgets.choices[key];
           const env = budgets.env[key];
           const spent = budgets.spent[key];
           const limit = budgets.inForce[key];
-          const share = Math.min(1, spent / Math.max(0.0001, limit));
           const typed = draft[key] ?? String(choice.usd).replace(".", ",");
           const value = Number(typed.trim().replace(",", "."));
           const valid = typed.trim() !== "" && Number.isFinite(value) && value >= 0 && value <= 100;
+          const onSite = choice.source === "site";
           return (
-            <div key={key} className="instrument">
-              <span className="label small">{label} · 24 h</span>
-              <b className="lcd">
-                {usd(spent)} <small>/ {cap(limit)}</small>
-              </b>
-              <span className="gauge-bar small" aria-label={`${String(Math.round(share * 100))} % du plafond`}>
-                {Array.from({ length: 10 }, (_, i) => (
-                  <i key={i} className={i < Math.round(share * 10) ? (share > 0.8 ? "on hot" : "on") : undefined} />
-                ))}
+            <div key={key} className={`cap-tr${spent / Math.max(0.0001, limit) > 0.8 ? " hot" : ""}`} role="row">
+              <span className="cap-name" role="cell">
+                {label}
               </span>
-              <div className="keys" role="radiogroup" aria-label={`D'où vient le plafond : ${label}`}>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={choice.source === "env"}
-                  className={`key${choice.source === "env" ? " on" : ""}`}
-                  disabled={!isOwner}
-                  onClick={() => {
-                    if (choice.source !== "env") change(`${label} : reprendre le plafond du .env ?`, choose(key, { ...choice, source: "env" }));
+              <span className="cap-use" role="cell">
+                <b className="cap-amount">
+                  {usd(spent)} <small>/ {cap(limit)}</small>
+                </b>
+                <CapGauge spent={spent} limit={limit} />
+              </span>
+              <span className="cap-source" role="cell">
+                <span className="cap-switch" role="radiogroup" aria-label={`D'où vient le plafond : ${label}`}>
+                  {(["env", "site"] as const).map((source) => (
+                    <button
+                      key={source}
+                      type="button"
+                      role="radio"
+                      aria-checked={choice.source === source}
+                      disabled={!isOwner}
+                      onClick={() => {
+                        if (choice.source === source) return;
+                        if (source === "env") change(`${label} : reprendre le plafond du .env ?`, choose(key, { ...choice, source: "env" }));
+                        else change(`${label} : prendre le plafond du site, ${cap(choice.usd)} ?`, choose(key, { ...choice, source: "site" }));
+                      }}
+                    >
+                      <i className="led" aria-hidden="true" />
+                      {source === "env" ? ".env" : "site"}
+                    </button>
+                  ))}
+                </span>
+                <small>.env : {env === undefined ? `vide, ${cap(budgets.defaults[key])} par défaut` : cap(env)}</small>
+              </span>
+              <form
+                className="cap-set"
+                role="cell"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (valid && onSite) change(`${label} : plafond à ${cap(value)} par jour ?`, choose(key, { source: "site", usd: value }));
+                }}
+              >
+                <label htmlFor={`budget-${key}`} className="sr-only">
+                  Plafond du site : {label}
+                </label>
+                <input
+                  id={`budget-${key}`}
+                  className="search"
+                  inputMode="decimal"
+                  value={typed}
+                  disabled={!isOwner || !onSite}
+                  onChange={(e) => {
+                    setDraft({ ...draft, [key]: e.target.value });
                   }}
-                >
-                  <i className="led" aria-hidden="true" />
-                  .env {env === undefined ? `vide, ${cap(budgets.defaults[key])}` : cap(env)}
+                />
+                <button type="submit" className="button-ghost small" disabled={!isOwner || !onSite || !valid}>
+                  Régler
                 </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={choice.source === "site"}
-                  className={`key${choice.source === "site" ? " on" : ""}`}
-                  disabled={!isOwner}
-                  onClick={() => {
-                    if (choice.source !== "site") change(`${label} : prendre le plafond du site, ${cap(choice.usd)} ?`, choose(key, { ...choice, source: "site" }));
-                  }}
-                >
-                  <i className="led" aria-hidden="true" />
-                  site {cap(choice.usd)}
-                </button>
-              </div>
-              {isOwner && choice.source === "site" && (
-                <form
-                  className="budget-form"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (valid) change(`${label} : plafond à ${cap(value)} par jour ?`, choose(key, { source: "site", usd: value }));
-                  }}
-                >
-                  <label htmlFor={`budget-${key}`} className="sr-only">
-                    Plafond en dollars : {label}
-                  </label>
-                  <input
-                    id={`budget-${key}`}
-                    className="search"
-                    inputMode="decimal"
-                    value={typed}
-                    onChange={(e) => {
-                      setDraft({ ...draft, [key]: e.target.value });
-                    }}
-                  />
-                  <button type="submit" className="button-ghost small" disabled={!valid}>
-                    Régler
-                  </button>
-                </form>
-              )}
+              </form>
             </div>
           );
         })}

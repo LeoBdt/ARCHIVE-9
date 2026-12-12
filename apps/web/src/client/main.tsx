@@ -69,7 +69,7 @@ function SignedIn({ viewer }: { viewer: Viewer }) {
               <Route path="/journal" element={<Journal tab="replies" />} />
               <Route path="/journal/appris" element={<Journal tab="learned" />} />
               <Route path="/journal/actions" element={<Journal tab="actions" />} />
-              <Route path="/systeme" element={<System tab="costs" />} />
+              <Route path="/systeme" element={<System tab="costs" viewer={viewer} />} />
               <Route path="/systeme/tri" element={<System tab="triage" />} />
               <Route path="/systeme/erreurs" element={<System tab="errors" />} />
               <Route path="/systeme/versions" element={<System tab="versions" />} />

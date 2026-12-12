@@ -1,4 +1,5 @@
 // Fake server for the mock build: made-up members, fragments and logs, so every page can be browsed without a database.
+import { limitsView } from "@archive-9/core";
 import type {
   AccessRow,
   ActionEntry,
@@ -492,7 +493,15 @@ export function system(): SystemView {
         { id: "w0", kind: "site", label: "2.7.0", sha: "4eb1914c", previousSha: null, comment: null, items: [{ text: "L'écran du bureau recharge seul à chaque version.", sha: "4eb1914" }], commits: [], createdAt: days(3) },
       ],
     },
-    replyBudgetUsd: 1,
+    budgets: [
+      { key: "reply", inForce: 1.5, spent: 0.42, source: "env" },
+      { key: "triage", inForce: 0.2, spent: 0.03, source: "default" },
+      { key: "analysis", inForce: 0.1, spent: 0.09, source: "default" },
+      { key: "vision", inForce: 0.1, spent: 0.01, source: "default" },
+      { key: "voice", inForce: 0.5, spent: 0.12, source: "site" },
+      { key: "web", inForce: 0.25, spent: 0.024, source: "default" },
+    ],
+    limits: limitsView(),
     paused: false,
     version: VERSION,
   };

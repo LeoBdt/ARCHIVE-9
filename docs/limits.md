@@ -1,0 +1,92 @@
+# Limits
+
+Every limit in the code, by area. This page is made from `packages/core/src/limits.ts`, where each limit names the line that sets it; the site shows the same list in Système, Coûts et tokens.
+
+Where the number comes from: **measured on a bench**, **set after prod** (something went wrong), **picked by eye** (to check against data), **imposed** (Discord's limit) or **worked out** (from a price or a quota).
+
+## Limits: reply
+
+- **Steps per reply**: 6. Guards time, picked by eye. Each tool round adds a few seconds and a paid call. When reached: the last round may only send or stay silent, with what it found. (`packages/ai/src/reply.ts`)
+- **Tokens written per round**: 2,000 tokens. Guards cost, picked by eye. A Discord message holds 2,000 characters at most: writing more would be lost. When reached: the call stops (fin : length) and the next model takes over. (`packages/ai/src/reply.ts`)
+- **Message it replies to**: 1,500 characters. Guards context, set after prod. Long messages were cut too early in prod: the target is read almost whole. When reached: the end is cut with "…". (`apps/bot/src/pipeline.ts`)
+- **Other messages in the thread**: 300 characters. Guards context, picked by eye. The thread stays readable without swelling the prompt. When reached: only the start of a long message is read. (`apps/bot/src/pipeline.ts`)
+- **Short memory of the thread**: 6 h. Guards context, picked by eye. Yesterday's conversation doesn't mix with today's. When reached: it searches its archives. (`apps/bot/src/pipeline.ts`)
+- **searchArchives results**: 12 results. Guards context, picked by eye. Enough to find, not enough to drown the prompt. When reached: it rephrases its search. (`apps/bot/src/tools/memory.ts`)
+- **Doc section read by howIWork**: 2,500 characters. Guards context, picked by eye. The whole doc doesn't fit in a reply. When reached: the end of the section is cut; it reads the code with myCode. (`apps/bot/src/tools/memory.ts`)
+- **Skills added to the prompt**: 10. Guards context, picked by eye. Past that, the rules step on each other. When reached: the others wait for another message. (`packages/core/src/skills.ts`)
+- **Notebook notes a day**: 3. Guards context, picked by eye. The notebook stays readable for its creator. When reached: it keeps the idea for the evening reflection. (`apps/bot/src/tools/memory.ts`)
+
+## Limits: triage
+
+- **Tokens written by triage**: 2,000 tokens. Guards cost, picked by eye. Triage answers in a few lines. When reached: the pass fails and counts as an error. (`packages/ai/src/triage.ts`)
+
+## Limits: memory
+
+- **Tokens written by the analysis**: 16,000 tokens. Guards cost, picked by eye. A long conversation can give many fragments. When reached: the analysis fails and retries later. (`packages/ai/src/analysis.ts`)
+- **Tokens written by tidying**: 16,000 tokens. Guards cost, picked by eye. Copied from the analysis. When reached: tidying resumes at the next pass. (`packages/ai/src/tidy.ts`)
+- **Tokens written by a reflection**: 8,000 tokens. Guards cost, picked by eye. Mood, journal, opinions, resolutions fit with room to spare. When reached: the reflection fails and retries. (`packages/ai/src/reflection.ts`)
+- **Tokens of a dossier summary**: 2,000 tokens. Guards cost, picked by eye. A summary stays a summary. When reached: the summary is redone later. (`packages/ai/src/summary.ts`)
+- **Items per list of its state**: 10. Guards context, picked by eye. Its state is read at every reply: it must stay short. When reached: the oldest goes. (`packages/core/src/self-state.ts`)
+- **Changes per list**: 2. Guards safety, picked by eye. It changes its mind slowly, not all at once. When reached: the rest waits for the next reflection. (`packages/core/src/self-state.ts`)
+- **Affinity gained or lost a day**: 1. Guards safety, picked by eye. One evening doesn't make a best friend. When reached: the rest waits for tomorrow. (`packages/core/src/relationship.ts`)
+- **Personal drawers**: 6. Guards context, picked by eye. Past that, tidying scatters. When reached: it files into a shared drawer. (`packages/db/src/repositories/categories.ts`)
+
+## Limits: investigation
+
+- **Evening SQL queries**: 4. Guards cost, picked by eye. Picked without measuring in lot 4. When reached: it writes with what it found. (`packages/ai/src/investigate.ts`)
+- **Evening code reads**: 4. Guards cost, picked by eye. Copied from the 4 SQL queries. When reached: it says what it couldn't check. (`packages/ai/src/investigate.ts`)
+- **Rows read in SQL**: 100 rows / 200 rows. Guards context, picked by eye. Enough to count, not to copy everything. When reached: it filters or counts instead of listing. (`packages/db/src/introspect.ts`)
+- **SQL query timeout**: 10 s / 20 s. Guards time, picked by eye. A slow query doesn't hold the database. When reached: it is cancelled, and it says so. (`packages/db/src/introspect.ts`)
+- **SQL cell**: 300 characters. Guards context, picked by eye. One long text doesn't fill the whole result. When reached: the value is cut. (`packages/db/src/introspect.ts`)
+- **Code read at once**: 200 lines / 12,000 characters. Guards context, picked by eye. A whole file would drown the reply. When reached: it reads the rest separately. (`apps/bot/src/source.ts`)
+- **Code search results**: 30 results. Guards context, picked by eye. Enough to find, with file and line. When reached: it narrows its search. (`apps/bot/src/source.ts`)
+- **Files listed in a folder**: 150. Guards time, measured on a bench. On the lot 8a bench it walked the site folder by folder and ran out of steps. When reached: the list is cut; it searches instead. (`apps/bot/src/source.ts`)
+- **Site code read on GitHub**: 20 / 256 KB / 6 s. Guards time, measured on a bench. Searching the whole site (~94 requests) went past GitHub's limits without an account (lot 8a bench). When reached: it says what it couldn't read. (`apps/bot/src/source.ts`)
+
+## Limits: web
+
+- **Web searches or reads**: 2. Guards cost, measured on a bench. On the lot 8b bench one search was nearly always enough; two to read a result in full. When reached: it answers with what it has. (`apps/bot/src/web.ts`)
+- **Search results**: 5 results / 400 characters. Guards context, measured on a bench. On the lot 8b bench 5 were enough for a price, a score, a date. When reached: it reads the page in full. (`apps/bot/src/web.ts`)
+- **Search timeout**: 10 s. Guards time, picked by eye. The engine usually answers in 1 to 4 s. When reached: it says the search failed. (`apps/bot/src/web.ts`)
+- **Downloaded page**: 2 MB / 8 s. Guards safety, picked by eye. A huge or slow page doesn't hold the bot. When reached: too big: the rest is cut. Too slow: it says so. (`apps/bot/src/web.ts`)
+- **Text kept from a page**: 6,000 characters. Guards context, picked by eye. Enough for an article, without menus. When reached: the end is cut. (`apps/bot/src/web.ts`)
+- **Redirects followed**: 4. Guards safety, picked by eye. A loop stops quickly, and each hop goes through the internal network check again. When reached: it says there are too many redirects. (`apps/bot/src/web.ts`)
+
+## Limits: files and images
+
+- **Attached text file**: 200 KB. Guards context, picked by eye. A 10 MB log doesn't fit in a prompt. When reached: it says it's too big. (`apps/bot/src/files.ts`)
+- **Attached PDF**: 5 MB / 50 pages / 20 s. Guards time, picked by eye. Reading a PDF keeps the bot busy while it lasts. When reached: it reads the start. (`apps/bot/src/files.ts`)
+- **Text read from a file**: 30,000 characters. Guards cost, picked by eye. The summary costs by what it reads. When reached: it summarises the start. (`apps/bot/src/files.ts`)
+- **Image looked at**: 8 MB. Guards cost, picked by eye. Large images cost a lot to describe. When reached: it doesn't look at it, and says so. (`apps/bot/src/vision.ts`)
+- **Tokens of a description**: 3,000 tokens. Guards cost, picked by eye. A description, not a thesis. When reached: the description is cut. (`packages/ai/src/vision.ts`)
+
+## Limits: pace
+
+- **Spontaneous replies an hour**: 2 / 5 / 12. Guards Discord, picked by eye. It doesn't take over AGENTS. When reached: it listens without a word. (`packages/core/src/spontaneity.ts`)
+- **Confirmed actions an hour**: 5. Guards safety, picked by eye. No wave of channels made by mistake. When reached: it says to wait. (`packages/core/src/actions.ts`)
+- **Time to confirm an action**: 10 min. Guards safety, picked by eye. A "yes" from an hour ago no longer counts. When reached: it has to be asked again. (`packages/core/src/actions.ts`)
+- **Replies to another bot**: 3 / 30 s / 40. Guards cost, picked by eye. Two bots don't answer each other forever. When reached: it lets it go. (`packages/core/src/bot-loop.ts`)
+- **Site AI requests a day**: 200. Guards cost, picked by eye. The site doesn't empty the budgets on its own. When reached: the site says to wait until tomorrow. (`packages/db/src/repositories/requests.ts`)
+- **Site request timeout**: 90 s. Guards time, picked by eye. A stuck request doesn't wait forever. When reached: it fails, and the site says so. (`packages/ai/src/site-tasks.ts`)
+
+## Limits: budgets
+
+- **Reply budget**: 1 $. Guards cost, picked by eye. Set in Admin. When reached: it only answers humans who address it, with free models. (`packages/core/src/budgets.ts`)
+- **Triage budget**: 0.2 $. Guards cost, picked by eye. Set in Admin. When reached: triage runs on free models. (`packages/core/src/budgets.ts`)
+- **Analysis budget**: 0.1 $. Guards cost, picked by eye. Set in Admin. When reached: conversations wait; it tries again every hour. (`packages/core/src/budgets.ts`)
+- **Images and files budget**: 0.1 $. Guards cost, picked by eye. Set in Admin. When reached: it stops looking at images and files. (`packages/core/src/budgets.ts`)
+- **Voice budget**: 0.5 $. Guards cost, picked by eye. Set in Admin. When reached: it stays quiet in voice. (`packages/core/src/budgets.ts`)
+- **Web budget**: 0.25 $. Guards cost, worked out. About 31 searches, close to Tavily's 1,000 free credits a month. When reached: it says it can't search any more today. (`packages/core/src/budgets.ts`)
+
+## Limits: skills
+
+- **Skills per member**: 10. Guards context, picked by eye. No one fills the prompt alone. When reached: one has to go. (`packages/core/src/skills.ts`)
+- **Skills on the server**: 200. Guards context, picked by eye. The list stays readable on the site. When reached: one has to go. (`packages/core/src/skills.ts`)
+- **A skill's rule**: 400 characters. Guards context, picked by eye. A rule, not a novel. When reached: refused, to be shortened. (`packages/core/src/skills.ts`)
+- **Length of a temporary skill**: 7 days. Guards context, picked by eye. A running gag doesn't last a year. When reached: it turns itself off. (`packages/core/src/skills.ts`)
+
+## Limits: discord
+
+- **Message sent**: 2,000 characters. Guards Discord, imposed. Discord's limit. When reached: the end is cut. (`apps/bot/src/discord/send-tools.ts`)
+- **Poll**: 10 / 55 characters / 168 h. Guards Discord, imposed. Discord's poll limits. When reached: refused, and it says so. (`apps/bot/src/tools/actions.ts`)
+- **Nickname / channel name**: 32 characters / 100 characters. Guards Discord, imposed. Discord's limits. When reached: refused, and it says so. (`apps/bot/src/tools/actions.ts`)
