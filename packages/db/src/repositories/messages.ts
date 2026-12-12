@@ -158,6 +158,25 @@ export async function recentMessages(db: Database, channelId: string, selfId: st
 }
 
 /** Oldest messages not analysed yet, written before `before`. */
+/** When the oldest archived message of a channel was written, or null when none is. */
+export async function oldestMessageAt(db: Database, channelId: string): Promise<Date | null> {
+  const [row] = await db.select({ at: min(messages.createdAt) }).from(messages).where(eq(messages.channelId, channelId));
+  return row?.at ?? null;
+}
+
+/** How many of these messages still wait for the analysis. */
+export async function stillPending(db: Database, ids: string[]): Promise<number> {
+  let total = 0;
+  for (let start = 0; start < ids.length; start += 1_000) {
+    const [row] = await db
+      .select({ n: count() })
+      .from(messages)
+      .where(and(inArray(messages.id, ids.slice(start, start + 1_000)), isNull(messages.analysedAt)));
+    total += row?.n ?? 0;
+  }
+  return total;
+}
+
 export async function pendingMessages(db: Database, selfId: string, before: Date, limit: number): Promise<StoredMessage[]> {
   return selectStored(db, selfId, and(isNull(messages.analysedAt), lt(messages.createdAt, before)), "asc", limit);
 }

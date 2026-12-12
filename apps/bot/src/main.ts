@@ -19,6 +19,7 @@ import {
 } from "@archive-9/db";
 import type { MoodIcon } from "@archive-9/core";
 import { Client, Events, GatewayIntentBits, Partials, PermissionFlagsBits, type Guild, type GuildMember, type PartialGuildMember } from "discord.js";
+import { CatchUp } from "./catchup.ts";
 import { COMMANDS, handleInteraction } from "./commands.ts";
 import { parseEnv, routesFrom } from "./env.ts";
 import { startHealthServer } from "./health.ts";
@@ -147,6 +148,7 @@ let pipeline: Pipeline | undefined;
 let voice: VoicePresence | undefined;
 let stopJobs: (() => void) | undefined;
 let stopRequests: (() => void) | undefined;
+let catchUp: CatchUp | null = null;
 
 const safely = (label: string, task: () => Promise<unknown>) => {
   task().catch((err: unknown) => {
@@ -239,7 +241,8 @@ discord.once(Events.ClientReady, (client) => {
     retentionDays: env.MESSAGE_RETENTION_DAYS,
     embedding,
   });
-  stopRequests ??= startRequestWorker({ ...learning, settings });
+  catchUp ??= new CatchUp({ learning, client: sqlClient, discord: client, ingest, settings });
+  stopRequests ??= startRequestWorker({ ...learning, settings, catchUp });
   safely("release", () => recordRelease({ db, ai, log, repo: env.GITHUB_REPO, sha: env.GIT_SHA }));
   safely("command registration", async () => {
     await registerCommands(await client.guilds.fetch(env.DISCORD_GUILD_ID));
@@ -324,7 +327,7 @@ discord.on(Events.MessageReactionRemove, (reaction) => {
 });
 discord.on(Events.InteractionCreate, (interaction) => {
   if (!discord.user) return;
-  safely("interaction", () => handleInteraction(interaction, { db, settings, log, selfId: discord.user?.id ?? "", guildId: env.DISCORD_GUILD_ID, agentsCategoryId: env.AGENTS_CATEGORY_ID ?? null, version, presence, voice: voice ?? null }));
+  safely("interaction", () => handleInteraction(interaction, { db, settings, log, selfId: discord.user?.id ?? "", guildId: env.DISCORD_GUILD_ID, agentsCategoryId: env.AGENTS_CATEGORY_ID ?? null, version, presence, voice: voice ?? null, catchUp }));
 });
 
 const health = startHealthServer(env.HEALTH_PORT, async () => {

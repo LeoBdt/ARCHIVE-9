@@ -27,6 +27,7 @@ import {
   ApplicationCommandType,
   ButtonBuilder,
   ButtonStyle,
+  ChannelType,
   ContextMenuCommandBuilder,
   MessageFlags,
   PermissionFlagsBits,
@@ -38,6 +39,7 @@ import {
 } from "discord.js";
 import { splitMessage } from "@archive-9/core";
 import { SKILL_LIMITS, SPONTANEITY_LEVELS, spontaneity } from "@archive-9/core";
+import { CATCHUP_MAX, REFUSALS, type CatchUp } from "./catchup.ts";
 import type { Logger } from "./logger.ts";
 import type { SettingsStore } from "./settings.ts";
 import { handleConfirmation } from "./tools/confirm.ts";
@@ -116,6 +118,12 @@ export const COMMANDS = [
     .setName("actions")
     .setDescription("Les dernières actions d'ARCHIVE-9 sur le serveur, pour les annuler")
     .setDefaultMemberPermissions(ADMIN),
+  new SlashCommandBuilder()
+    .setName("rattraper")
+    .setDescription("Lire l'historique d'un salon qu'on vient d'ouvrir à ARCHIVE-9")
+    .setDefaultMemberPermissions(ADMIN)
+    .addChannelOption((o) => o.setName("salon").setDescription("le salon tout juste ouvert").setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
+    .addIntegerOption((o) => o.setName("nombre").setDescription(`combien de ses derniers messages lire (${String(CATCHUP_MAX)} au plus)`).setRequired(true).setMinValue(1).setMaxValue(CATCHUP_MAX)),
   new ContextMenuCommandBuilder().setName("Diagnostic").setType(ApplicationCommandType.Message),
 ].map((command) => command.toJSON());
 
@@ -130,6 +138,37 @@ export interface CommandDeps {
   presence: { show: () => void };
   /** Null when it has no voice set up (empty SPEECH_MODEL). */
   voice: { refresh: () => void } | null;
+  /** Null until Discord is ready. */
+  catchUp: CatchUp | null;
+}
+
+const usd = (n: number) => `${n.toFixed(2).replace(".", ",")} $`;
+
+/** /rattraper: reads the channel, prices it, and waits for a yes. */
+async function catchUpCommand(i: ChatInputCommandInteraction, deps: CommandDeps) {
+  if (!deps.catchUp) {
+    await i.reply({ content: "Je démarre encore, réessaie dans une minute.", flags: ephemeral });
+    return;
+  }
+  await i.deferReply({ flags: ephemeral });
+  const channel = i.options.getChannel("salon", true);
+  const outcome = await deps.catchUp.plan(channel.id, i.options.getInteger("nombre", true), i.user.id, "discord");
+  if (!outcome.ok) {
+    await i.editReply(REFUSALS[outcome.reason]);
+    return;
+  }
+  const p = outcome.plan;
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId(`catchup:${p.id}`).setLabel(`Lancer, ${usd(Math.ceil(p.highUsd * 100) / 100)} au plus`).setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`catchupno:${p.id}`).setLabel("Annuler").setStyle(ButtonStyle.Secondary),
+  );
+  await i.editReply({
+    content: [
+      `**#${p.channel}** : ${String(p.found)} messages lus, **${String(p.fresh)} nouveaux** de ${String(p.authors)} personnes.`,
+      `Les analyser coûtera entre ${usd(p.lowUsd)} et ${usd(p.highUsd)}. L'avancée se suit sur le site, page En attente.`,
+    ].join("\n"),
+    components: [row],
+  });
 }
 
 async function myProfile(i: ChatInputCommandInteraction, deps: CommandDeps) {
@@ -457,6 +496,14 @@ async function onButton(i: ButtonInteraction, deps: CommandDeps) {
     await undo(i, deps, i.customId.slice("undo:".length));
     return;
   }
+  if (kind === "catchup" || kind === "catchupno") {
+    const started = kind === "catchup" && deps.catchUp?.start(id, i.user.id);
+    await i.update({
+      content: kind === "catchupno" ? "Rattrapage annulé." : started ? "C'est parti. Je lis le salon : l'avancée est sur le site, page En attente." : "Ce rattrapage a expiré ou un autre tourne déjà : relance `/rattraper`.",
+      components: [],
+    });
+    return;
+  }
   const [action, userId] = i.customId.split(":");
   if (userId !== i.user.id) {
     await i.reply({ content: "Ce bouton ne t'est pas destiné.", flags: ephemeral });
@@ -522,6 +569,9 @@ async function slashCommand(i: ChatInputCommandInteraction, deps: CommandDeps) {
       break;
     case "actions":
       await actionsCommand(i, deps);
+      break;
+    case "rattraper":
+      await catchUpCommand(i, deps);
       break;
   }
 }

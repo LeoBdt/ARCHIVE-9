@@ -5,6 +5,7 @@ export * from "./repositories/ai-usage.ts";
 export * from "./repositories/categories.ts";
 export * from "./repositories/decisions.ts";
 export * from "./repositories/events.ts";
+export * from "./repositories/catch-up.ts";
 export * from "./repositories/feedback.ts";
 export * from "./repositories/learning.ts";
 export * from "./repositories/members.ts";

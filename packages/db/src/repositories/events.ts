@@ -19,6 +19,7 @@ export const BOT_EVENT_KINDS = [
   "command",
   "site_login",
   "note_answer",
+  "catch_up",
 ] as const;
 
 export type BotEventKind = (typeof BOT_EVENT_KINDS)[number];
@@ -60,6 +61,16 @@ export async function writeBotState(db: Database, key: string, value: unknown): 
     .insert(botState)
     .values({ key, value })
     .onConflictDoUpdate({ target: botState.key, set: { value, updatedAt: new Date() } });
+}
+
+/** True when a catch-up already ran in this channel: it happens once, when the channel opens. */
+export async function caughtUp(db: Database, channelId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: botEvents.id })
+    .from(botEvents)
+    .where(and(eq(botEvents.kind, "catch_up"), sql`${botEvents.data}->>'channelId' = ${channelId}`))
+    .limit(1);
+  return row !== undefined;
 }
 
 export async function readBotState(db: Database): Promise<Record<string, { value: unknown; updatedAt: Date }>> {

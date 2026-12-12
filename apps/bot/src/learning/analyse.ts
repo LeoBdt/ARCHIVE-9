@@ -48,7 +48,7 @@ export interface AnalysisOptions {
   /** Also analyse conversations still going on (their settled part). */
   includeOngoing: boolean;
   /** Called after each batch, e.g. to print progress. */
-  onBatch?: (progress: { messages: number; costUsd: number }) => void;
+  onBatch?: (progress: { messages: number; facts: number; costUsd: number }) => void;
 }
 
 export interface AnalysisReport {
@@ -174,7 +174,7 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
       }
       report.messages += messageIds.length;
       report.facts += outcome.result.facts.length;
-      options.onBatch?.({ messages: report.messages, costUsd: report.costUsd });
+      options.onBatch?.({ messages: report.messages, facts: report.facts, costUsd: report.costUsd });
     }
   }
 

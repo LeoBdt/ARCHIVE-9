@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { INITIAL_SELF_STATE, plainWelcome, writeWelcome, type AiRuntime, type UsageRecord, type WelcomeGuest } from "@archive-9/ai";
 import { FRESH_CONNECTION_MS, pickVoiceChannel, sampleFragments, speakable, spokenName, toDiscordPcm, WelcomeQueue, type VoiceChannelInfo } from "@archive-9/core";
-import { budgetSpent, currentSelfState, recordEvent, memberContexts, recordAiUsage, recordDecision, recordWelcomes, welcomeFragments, welcomeMemory, welcomeSkips, type Database } from "@archive-9/db";
+import { budgetSpent, currentSelfState, recordEvent, writeBotState, memberContexts, recordAiUsage, recordDecision, recordWelcomes, welcomeFragments, welcomeMemory, welcomeSkips, type Database } from "@archive-9/db";
 import { AudioPlayerStatus, createAudioPlayer, createAudioResource, entersState, getVoiceConnection, joinVoiceChannel, StreamType, VoiceConnectionStatus, type VoiceConnection } from "@discordjs/voice";
 import { ChannelType, PermissionFlagsBits, type Client, type Guild, type GuildMember, type VoiceChannel, type VoiceState } from "discord.js";
 import type { Logger } from "../logger.ts";
@@ -244,6 +244,7 @@ export class VoicePresence {
     const connection = this.connection;
     this.connection = null;
     if (connection && connection.state.status !== VoiceConnectionStatus.Destroyed) connection.destroy();
+    this.publish();
     if (left) {
       this.deps.log.info({ channelId: left, reason }, "left voice");
       this.journal(`Je quitte le vocal : ${LEAVE_REASONS[reason]}`, { channelId: left, reason });
@@ -256,9 +257,24 @@ export class VoicePresence {
     });
   }
 
+  /** Where it sits and who waits for a welcome, for « En attente ». */
+  private publish(speaking: string | null = null): void {
+    const channel = this.current ? this.guild()?.channels.cache.get(this.current) : undefined;
+    const state = {
+      channelId: this.current,
+      channel: channel && "name" in channel ? channel.name : null,
+      speaking,
+      waiting: this.queue.snapshot().map((p) => ({ memberId: p.id, since: new Date(p.at).toISOString() })),
+    };
+    writeBotState(this.deps.db, "voice", state).catch((err: unknown) => {
+      this.deps.log.warn({ err }, "voice state not published");
+    });
+  }
+
   /** Welcomes whoever's turn it is, or comes back when it will be. */
   private plan(): void {
     clearTimeout(this.welcomeTimer);
+    this.publish();
     if (!this.current) return;
     if (this.moving || this.connection?.state.status !== VoiceConnectionStatus.Ready) {
       this.welcomeTimer = setTimeout(() => {
@@ -275,6 +291,7 @@ export class VoicePresence {
       }, step.at - now);
       return;
     }
+    this.publish(step.guest);
     void this.welcome(step.guest).then(() => {
       this.queue.done(Date.now());
       this.plan();

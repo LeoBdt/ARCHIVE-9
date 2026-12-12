@@ -28,6 +28,8 @@ const db = vi.hoisted(() => ({
   deleteSkill: vi.fn(() => Promise.resolve(true)),
   FEEDBACK_PER_DAY: 5,
   PREFERENCES_PER_MEMBER: 10,
+  CATCHUP_MAX: 1000,
+  CATCHUP_FRESH_DAYS: 7,
 }));
 vi.mock("@archive-9/db", () => db);
 
