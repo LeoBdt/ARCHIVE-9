@@ -16,7 +16,10 @@ export interface SendState {
  * speaks. `suffix` is appended to the first message sent (the fallback tag). `waiting` are
  * other messages addressed to it in the meantime: `sendReply` may answer them too, and only them.
  */
-export function createSendTools(channel: SendableChannels, target: Message, state: SendState, suffix?: string, waiting: Message[] = []) {
+/** The lines under the first message: fixed, or worked out from what it says (its web sources). */
+export type Suffix = string | ((content: string) => string | undefined);
+
+export function createSendTools(channel: SendableChannels, target: Message, state: SendState, suffix?: Suffix, waiting: Message[] = []) {
   const replyable = new Map([...waiting, target].map((m) => [m.id, m]));
   const replyInput = z.object({
     content: z.string().min(1).describe("texte du message, formatage Discord autorisé"),
@@ -26,7 +29,8 @@ export function createSendTools(channel: SendableChannels, target: Message, stat
       .describe(waiting.length ? "#id d'un message marqué « t'attend aussi », pour lui répondre à lui ; par défaut le message cible" : "inutile ici : laisse vide"),
   });
   const finalise = (content: string) => {
-    const tail = state.sentMessageIds.length === 0 && suffix ? `\n${suffix}` : "";
+    const lines = state.sentMessageIds.length === 0 ? (typeof suffix === "function" ? suffix(content) : suffix) : undefined;
+    const tail = lines ? `\n${lines}` : "";
     return `${cleanOutgoing(content).slice(0, MAX_LENGTH - tail.length)}${tail}`;
   };
 

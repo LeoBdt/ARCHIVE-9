@@ -44,3 +44,29 @@ export function Clock({ label, hour, min, max, onSet }: { label: string; hour: n
     </div>
   );
 }
+
+/** A number set with ▲ ▼, applied with its button: the clock's face, for a count. */
+export function Counter({ label, value, min, max, unit, onSet }: { label: string; value: number; min: number; max: number; unit: (n: number) => string; onSet: (n: number) => void }) {
+  const [draft, setDraft] = useState(value);
+  return (
+    <div className="clock">
+      <span className="label small">{label}</span>
+      <div className="clock-face">
+        <b>{String(draft)}</b>
+        <span className="clock-buttons">
+          <button type="button" aria-label={`${label} : plus`} disabled={draft >= max} onClick={() => { setDraft(draft + 1); }}>
+            ▲
+          </button>
+          <button type="button" aria-label={`${label} : moins`} disabled={draft <= min} onClick={() => { setDraft(draft - 1); }}>
+            ▼
+          </button>
+        </span>
+      </div>
+      {draft !== value && (
+        <button type="button" className="button-ghost small" onClick={() => { onSet(draft); setDraft(value); }}>
+          Régler à {unit(draft)}
+        </button>
+      )}
+    </div>
+  );
+}

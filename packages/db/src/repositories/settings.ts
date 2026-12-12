@@ -41,6 +41,10 @@ export interface BotSettings {
   showFallbackTag: boolean;
   /** `-# noyau-<model>` under every reply, not only fallback ones. */
   showModelAlways: boolean;
+  /** `-# source : <page>` under a reply that used the web. */
+  showWebSources: boolean;
+  /** Replies in a row to bots in one channel, without a human in between, before it stops. */
+  botLoopMax: number;
   listenedChannelIds: string[];
   debounceMs: number;
   /** Profile status lines, newest first: the current one, then a few to avoid repeats. */
@@ -73,6 +77,8 @@ const KEYS = {
   spontaneity: "spontaneity",
   showFallbackTag: "show_fallback_tag",
   showModelAlways: "show_model_always",
+  showWebSources: "show_web_sources",
+  botLoopMax: "bot_loop_max",
   listenedChannelIds: "listened_channel_ids",
   debounceMs: "debounce_ms",
   statusLines: "status_lines",
@@ -94,6 +100,8 @@ export const DEFAULT_SETTINGS: BotSettings = {
   spontaneity: 1,
   showFallbackTag: true,
   showModelAlways: false,
+  showWebSources: true,
+  botLoopMax: 10,
   listenedChannelIds: [],
   debounceMs: 8_000,
   statusLines: [],

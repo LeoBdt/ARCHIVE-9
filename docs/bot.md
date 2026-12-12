@@ -84,7 +84,7 @@ The prompt ends with a short reminder of tone and length (one or two sentences b
 
 ### Bots
 
-Bots are only answered in AGENTS and in DMs. In AGENTS they aren't limited: only the replies' cap stops them, since past it bots get no answer. In DMs, the bot loop guard allows at most 10 consecutive replies to bots without a human, and one reply to a bot per 10 s.
+Bots are only answered in AGENTS and in DMs. Everywhere, AGENTS included, the bot loop guard allows a number of replies in a row to bots in one channel without a human (10 by default, set in « Réglages » on the site), and one reply to a bot per 10 s. Past it, it stays quiet until a human writes, and the journal says why.
 
 ### Several messages at once
 
@@ -178,7 +178,7 @@ Each task has an ordered chain of `provider:model`, overridable with `AI_ROUTE_*
 | `reply` | `openrouter:deepseek/deepseek-v4.1-flash` → `openrouter:openai/gpt-oss-120b` → `openrouter:openrouter/free` |
 | `analysis` | `openrouter:deepseek/deepseek-v4.1-flash` |
 | `reflection` | `openrouter:deepseek/deepseek-v4.1-flash` |
-| `vision` | `openrouter:deepseek/deepseek-v4.1-flash` → `groq:meta-llama/llama-4-scout-17b-16e-instruct` |
+| `vision` | `openrouter:deepseek/deepseek-v4.1-flash` → `openrouter:google/gemini-3.1-flash-lite` |
 
 An OpenRouter model may name its hosts after `@`, separated by `|`: it then uses those hosts, in that order, and no others, whatever their quantisation. Triage names Cerebras first because it answers in under a second.
 
@@ -189,6 +189,7 @@ Embeddings for the search index go straight to OpenRouter's embeddings endpoint 
 - A reply speaks only through its tools: every step must call one, and the last step (the 6th) can only send a message or stay silent, and is told so: answer with what it found and say what it couldn't check. Replies are written at temperature 0.7. When a model answers in plain text anyway, the same model gets one more try before the next one takes over; the error in the journal says how the model stopped (`fin : length` when it ran out of room). If text still ends up outside the tools, it is sent when the bot was addressed and the journal marks it « texte hors outil ».
 - A model is skipped while it cools down after a 429 (`retry-after` or Groq reset headers), a 402, a model the provider no longer serves (404 or « no endpoints », 1 h), a 5xx (30 s, whatever its message says) or a network error (an answer in the wrong shape doesn't count), or when its remaining minute token budget is below the request estimate. A request bigger than a model's whole minute (Groq's free tier: 8,000 tokens, a reply weighs more) skips it without a call, once its limit is known from its headers or a first refusal.
 - `-# noyau-<model>` is appended to its replies never, only when a fallback model answers (the default), or always (`/config noyau`, or Réglages on the site). The model named is the one that wrote the message: once a reply has spoken, a failure ends it instead of letting the next model answer a second time.
+- A reply that used the web gets a `-# source :` line above it: the pages it read with `readPage`, and the search results whose site the reply names (3 links at most, without previews). A search it doesn't cite gives the query instead. On by default, switched off in Réglages on the site.
 - The replies' cap (1 $ by default) limits reply costs over 24 h. Past it, only humans who addressed ARCHIVE-9 get an answer, from free models only (Groq, OpenRouter `:free`).
 - The triage's cap (0.2 $ by default) does the same for triage: past it, triage runs on free models only.
 - Every cap (replies, triage, analysis, images and files, voice, web) comes from the `.env` (`REPLY_DAILY_BUDGET_USD`, `TRIAGE_DAILY_BUDGET_USD`, `ANALYSIS_DAILY_BUDGET_USD`, `VISION_DAILY_BUDGET_USD`, `VOICE_DAILY_BUDGET_USD`, `WEB_DAILY_BUDGET_USD`), or from the default when it's not set there. In Réglages, the owner picks for each one the `.env`'s value or a value set on the site. The bot applies a change within 30 s and publishes the caps in force (`budgets_in_force`) for the site and le direct.

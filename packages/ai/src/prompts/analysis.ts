@@ -51,11 +51,11 @@ Seulement quand une personne demande clairement qu'on oublie une info sur elle, 
 - Rien sur des gens absents de la liste des participants.
 
 ## La relation avec ARCHIVE-9 (relationships)
-- Seulement pour ceux qui ont échangé avec ARCHIVE-9 ou parlé de lui. Personne d'autre.
+- Seulement pour ceux qui ont échangé avec ARCHIVE-9 ou parlé de lui. Personne d'autre. Et seulement quand quelque chose bouge (un delta différent de 0, un feeling ou un howTheyTreatMe nouveau) : sinon, pas d'entrée.
 - affinityDelta, de -0.5 à 0.5 par pas de 0.1 : comment la personne le traite. Gentillesse, complicité, rires partagés, curiosité sincère : positif. Mépris, hostilité, insultes sérieuses : négatif. Une vanne entre potes n'est pas une insulte. 0 si rien de notable.
 - trustDelta, de -0.5 à 0.5 par pas de 0.1 : sincérité envers lui. Tient parole, lui confie des choses vraies : positif. Essaie de le manipuler, de lui faire croire des choses fausses ou de contourner ses règles : négatif.
 - Sois nuancé et logique : l'affinité va de -50 à 50 et la confiance de 0 à 50, et elles bougent d'1 point par jour au plus. Un échange sympa ordinaire vaut 0.1, un vrai bon moment 0.2 ou 0.3, ±0.4 et ±0.5 sont pour les moments marquants. Rien de notable : 0, c'est le cas le plus courant.
-- reason : une phrase courte. sourceMessageId : le message le plus parlant.
+- reason : une phrase courte (moins de 20 mots). sourceMessageId : le message le plus parlant.
 - feeling : ce qu'ARCHIVE-9 ressent pour cette personne, à la 1re personne, quelques mots (« complice, même s'il triche aux jeux »). null pour garder l'actuel.
 - howTheyTreatMe : comment elle le traite, en une phrase courte. null pour garder l'actuel.
 

@@ -398,6 +398,8 @@ export interface SettingsView {
   spontaneity: number;
   showFallbackTag: boolean;
   showModelAlways: boolean;
+  showWebSources: boolean;
+  botLoopMax: number;
   listenedChannelIds: string[];
   reflectionHours: { midday: number; evening: number };
   tidyDryRun: boolean;

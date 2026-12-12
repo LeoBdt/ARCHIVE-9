@@ -4,7 +4,7 @@ import { getJson, postJson, type AccessRow, type BudgetChoices, type BudgetKey, 
 import { tilt } from "../archive.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { BUDGETS, cap, CapGauge } from "../components/Budgets.tsx";
-import { Clock, Switch, Tape } from "../components/Console.tsx";
+import { Clock, Counter, Switch, Tape } from "../components/Console.tsx";
 import { Sprite } from "../components/Sprite.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { usd } from "../format.ts";
@@ -285,6 +285,40 @@ function SettingsTab({ isOwner }: { isOwner: boolean }) {
           })}
         </div>
         <p className="soft small">{MODEL_TAG.find(([, , v]) => v === (data.showModelAlways ? "always" : data.showFallbackTag ? "fallback" : "never"))?.[1]}</p>
+      </section>
+
+      <section className="console-unit w2" aria-labelledby="u-sources">
+        <div className="section-head unit-head">
+          <Tape id="u-sources">Sources web</Tape>
+          <span className="push-right">
+            <Switch
+              on={data.showWebSources}
+              label="Sources web sous ses réponses"
+              onClick={() => {
+                change(data.showWebSources ? "Ne plus afficher les sources web sous ses réponses ?" : "Afficher les sources web sous ses réponses ?", { showWebSources: !data.showWebSources });
+              }}
+            />
+          </span>
+        </div>
+        <p className="soft small">{data.showWebSources ? "Sous une réponse qui a utilisé le web : les pages lues, ou la recherche faite." : "Ses réponses ne disent pas d'où vient ce qu'il a trouvé sur le web."}</p>
+      </section>
+
+      <section className="console-unit w2" aria-labelledby="u-loop">
+        <Tape id="u-loop">Boucle entre bots</Tape>
+        <div className="clocks">
+          <Counter
+            key={data.botLoopMax}
+            label="D'affilée"
+            value={data.botLoopMax}
+            min={1}
+            max={100}
+            unit={(n) => `${String(n)} réponse${n > 1 ? "s" : ""}`}
+            onSet={(n) => {
+              change(`Arrêter après ${String(n)} réponse${n > 1 ? "s" : ""} d'affilée à un bot ?`, { botLoopMax: n });
+            }}
+          />
+        </div>
+        <p className="soft small">Après {data.botLoopMax} réponse{data.botLoopMax > 1 ? "s" : ""} d'affilée à des bots dans un salon, il se tait jusqu'au prochain message d'un humain. Partout, AGENTS compris.</p>
       </section>
 
       <section className="console-unit w2" aria-labelledby="u-tidy">

@@ -26,20 +26,25 @@ export type BotLoopDecision =
 
 /** Tracks exchanges with other bots to keep conversations between AIs from looping. */
 export class BotLoopGuard {
-  private readonly limits: BotLoopLimits;
+  private readonly read: () => BotLoopLimits;
   private readonly now: () => number;
   private readonly consecutive = new Map<string, number>();
   private lastBotReplyAt = -Infinity;
   private day = "";
   private dailyCount = 0;
 
-  constructor(limits: BotLoopLimits = DEFAULT_BOT_LOOP_LIMITS, now: () => number = Date.now) {
-    this.limits = limits;
+  /** `limits` may be a function, read at each check: a setting changed on the site applies at once. */
+  constructor(limits: BotLoopLimits | (() => BotLoopLimits) = DEFAULT_BOT_LOOP_LIMITS, now: () => number = Date.now) {
+    this.read = typeof limits === "function" ? limits : () => limits;
     this.now = now;
   }
 
   onHumanMessage(channelId: string): void {
     this.consecutive.delete(channelId);
+  }
+
+  private get limits(): BotLoopLimits {
+    return this.read();
   }
 
   check(channelId: string): BotLoopDecision {

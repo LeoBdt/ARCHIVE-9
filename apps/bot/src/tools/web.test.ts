@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Page, SearchEngine } from "../web.ts";
 import type { ToolContext } from "./context.ts";
+import { newWebUses } from "../web-sources.ts";
 
 const db = vi.hoisted(() => ({ aiCostSince: vi.fn(() => Promise.resolve(0)) }));
 vi.mock("@archive-9/db", () => db);
@@ -32,7 +33,7 @@ function ctxWith(engine: SearchEngine | null, page?: Partial<Page> | Error, cont
       ["2", { id: "2", name: "Claude", isBot: true, names: [] }],
     ]),
     web: { engine, reader },
-    webUses: { count: 0 },
+    webUses: newWebUses(),
     saveUsage,
   } as unknown as ToolContext;
   return { ctx, saveUsage, reader };

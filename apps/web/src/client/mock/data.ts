@@ -528,6 +528,8 @@ export function settings(): SettingsView {
     spontaneity: 1,
     showFallbackTag: true,
     showModelAlways: false,
+    showWebSources: true,
+    botLoopMax: 10,
     listenedChannelIds: ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c11", "c12"],
     reflectionHours: { midday: 12, evening: 22 },
     tidyDryRun: true,

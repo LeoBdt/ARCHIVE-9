@@ -84,7 +84,7 @@ export const analysisSchema = z.object({
       reportedBy: z.string().nullable().describe("ID de celui qui rapporte l'info, si nature = reported"),
       replaces: z.string().nullable().describe("référence de l'info connue que celle-ci remplace (F3), sinon null"),
     }),
-  ),
+  ).describe("12 au plus"),
   retractions: z.array(
     z.object({
       ref: z.string().describe("référence de l'info à oublier (F3)"),

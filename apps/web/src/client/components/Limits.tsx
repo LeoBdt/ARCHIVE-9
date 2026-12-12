@@ -88,7 +88,7 @@ export function LimitsMap({ limits }: { limits: LimitsView }) {
                   <i className="dot" style={{ background: GUARD_COLORS[l.guards] }} />
                   {label(limits.guards, l.guards)}
                 </span>
-                <span className={`limit-tag${l.origin === "eye" ? " eye" : ""}`}>{label(limits.origins, l.origin)}</span>
+                <span className={`limit-tag${l.origin === "eye" ? " by-eye" : ""}`}>{label(limits.origins, l.origin)}</span>
                 <span className="limit-file">{l.file}</span>
               </button>
               {open === l.id && (

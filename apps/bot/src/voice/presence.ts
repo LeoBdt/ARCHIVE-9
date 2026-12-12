@@ -31,6 +31,8 @@ const RETRY_MS = [15_000, 30_000, 60_000, 120_000];
 const FRAGMENTS_PER_GUEST = 5;
 /** Once all of someone's fragments were read, it comes back to those read at least this long ago. */
 const REREAD_AFTER_MS = 7 * DAY_MS;
+/** A voice that fails gets one more try after this; then the welcome is given up. */
+const SPEECH_RETRY_MS = 1_500;
 
 /**
  * Its presence in voice: it sits where most people are, follows them, leaves when nobody
@@ -327,8 +329,16 @@ export class VoicePresence {
       const said = speakable(outcome.said ?? plainWelcome(guest.name, memory.recent));
       // Still the right place, still wanted, and they're still here, a few seconds later.
       if (this.current !== channel.id || !this.enabled() || !channel.members.has(id)) return;
-      const spoken = await this.deps.speech.say(said);
+      let spoken = await this.deps.speech.say(said);
       await this.saveUsage(runId, spoken.usage, "vocal : voix");
+      // One more try right away, same voice. After that it's given up: no welcome later.
+      const retried = !spoken.audio;
+      if (retried) {
+        await new Promise((resolve) => setTimeout(resolve, SPEECH_RETRY_MS));
+        if (this.current !== channel.id || !this.enabled() || !channel.members.has(id)) return;
+        spoken = await this.deps.speech.say(said);
+        await this.saveUsage(runId, spoken.usage, "vocal : voix, 2e essai");
+      }
       if (spoken.audio && this.current === channel.id) await this.play(spoken.audio);
 
       const read = outcome.refs.flatMap((ref) => fragments.filter((f) => f.ref === ref))[0];
@@ -364,7 +374,7 @@ export class VoicePresence {
             ...why,
             ...(visit ? [visit] : []),
             ...(outcome.ideas.length ? [`pistes : ${outcome.ideas.join(", ")}`] : []),
-            ...(spoken.audio ? [`voix : ${this.deps.speech.model}`] : [`pas de voix : ${spoken.error}`, `texte prévu : ${said}`]),
+            ...(spoken.audio ? [`voix : ${this.deps.speech.model}${retried ? ", au 2e essai" : ""}`] : [`pas de voix après 2 essais : ${spoken.error}`, `texte prévu : ${said}`]),
             ...(overBudget ? ["budget des réponses atteint : texte par un modèle gratuit"] : []),
             ...(outcome.said ? [] : ["aucun modèle disponible : accueil tout fait", ...outcome.skipped.map((s) => `sauté : ${s}`)]),
           ],

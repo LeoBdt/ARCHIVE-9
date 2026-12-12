@@ -63,6 +63,7 @@ import { keepTyping } from "./discord/typing.ts";
 import { isInAgents } from "./discord/zone.ts";
 import { loadServerContext, type ServerSource } from "./learning/server.ts";
 import type { Logger } from "./logger.ts";
+import { newWebUses, webSourcesLine } from "./web-sources.ts";
 import type { SettingsStore } from "./settings.ts";
 import type { SourceCode } from "./source.ts";
 import type { WebAccess } from "./web.ts";
@@ -248,8 +249,8 @@ export class Pipeline {
   private readonly namesSelf: (content: string) => boolean;
   private readonly softNamesSelf: (content: string) => boolean;
   private readonly ambientBudget = new AmbientBudget();
-  // Bots only reach a reply in AGENTS, where they talk freely, or in DMs, where this guard holds.
-  private readonly loopGuard = new BotLoopGuard(AGENTS_BOT_LOOP_LIMITS);
+  // Bots reach a reply in AGENTS or in DMs: past the replies in a row set in Admin, it stops until a human writes.
+  private readonly loopGuard = new BotLoopGuard(() => ({ ...AGENTS_BOT_LOOP_LIMITS, maxConsecutive: this.deps.settings.value.botLoopMax }));
   private budgetWarnedAt = 0;
   private readonly busyChannels = new Set<string>();
   /** Messages bound for triage, per channel, until the channel goes quiet. */
@@ -324,11 +325,12 @@ export class Pipeline {
       }
       return;
     }
-    // In AGENTS, bots talk as long as they like: the daily reply budget is the only limit.
-    if (decision.fromBot && !inAgents) {
+    // Bot to bot, in AGENTS too: a few replies in a row, then it waits for a human.
+    if (decision.fromBot) {
       const check = this.loopGuard.check(message.channelId);
       if (!check.allowed) {
-        this.deps.log.debug({ channelId: message.channelId, reason: check.reason }, "bot loop guard");
+        this.deps.log.info({ channelId: message.channelId, reason: check.reason }, "bot loop guard");
+        this.decide({ messageId: message.id, channelId: message.channelId, channelName: channelName(message), guildId: message.guildId, authorId: message.author.id, outcome: "ignored", reason: "bot_loop", inAgents });
         return;
       }
     }
@@ -584,7 +586,7 @@ export class Pipeline {
       const selfState = await currentSelfState(db, INITIAL_SELF_STATE);
       const send: SendState = { sentMessageIds: [], reacted: false, silenced: false };
       // Shared by every model of the chain: a fallback doesn't get two more lookups.
-      const webUses = { count: 0 };
+      const webUses = newWebUses();
       const skills = selectSkills(await activeSkills(db), target.content, { channelId: target.channelId, parentId: parentIdOf(target), authorId: target.author.id });
       const recalled = await this.recall(target, participants.map((p) => p.id), run.runId);
       const notice = isDm && !dmPrivate && !target.author.bot && run.addressed && (await claimDmNotice(db, target.author.id));
@@ -625,7 +627,8 @@ export class Pipeline {
             channel,
             target,
             send,
-            [modelTag(ref, isFallback, settings.value), notice ? DM_NOTICE : ""].filter(Boolean).join("\n") || undefined,
+            (content) =>
+              [settings.value.showWebSources ? webSourcesLine(webUses, content) : null, modelTag(ref, isFallback, settings.value), notice ? DM_NOTICE : ""].filter(Boolean).join("\n") || undefined,
             waiting,
           ),
           ...createReplyTools({
@@ -682,7 +685,7 @@ export class Pipeline {
       const strayText = outcome.result.text.trim();
       const straySent = run.addressed && strayText !== "" && send.sentMessageIds.length === 0 && !send.silenced;
       if (straySent) {
-        const tag = [modelTag(outcome.ref, outcome.isFallback, settings.value), notice ? DM_NOTICE : ""].filter(Boolean).map((line) => `\n${line}`).join("");
+        const tag = [settings.value.showWebSources ? webSourcesLine(webUses, strayText) : null, modelTag(outcome.ref, outcome.isFallback, settings.value), notice ? DM_NOTICE : ""].filter(Boolean).map((line) => `\n${line}`).join("");
         const sent = await target.reply(`${cleanOutgoing(strayText).slice(0, 2000 - tag.length)}${tag}`);
         send.sentMessageIds.push(sent.id);
       }

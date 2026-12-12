@@ -63,6 +63,7 @@ const IGNORED: Record<string, string> = {
   opted_out: "membre hors archives",
   trivial: "rien à répondre (emoji seul…)",
   observer_mode: "spontanéité à 0",
+  bot_loop: "trop de réponses d'affilée à des bots",
 };
 
 const TASKS: Record<string, string> = { triage: "tri", reply: "réponse", analysis: "analyse", reflection: "réflexion" };

@@ -39,7 +39,9 @@ export type IgnoreReason =
   | "foreign_bot"
   | "outside_agents"
   | "trivial"
-  | "observer_mode";
+  | "observer_mode"
+  /** Set by the pipeline, not here: too many replies in a row to bots. */
+  | "bot_loop";
 
 export type IngressDecision =
   | { action: "ignore"; reason: IgnoreReason }
