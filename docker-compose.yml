@@ -66,6 +66,11 @@ services:
       REPLY_DAILY_BUDGET_USD:
       TRIAGE_DAILY_BUDGET_USD:
       VOICE_DAILY_BUDGET_USD:
+      WEB_DAILY_BUDGET_USD:
+      # Web search: the engine and its keys. No key: it reads links, never searches.
+      WEB_SEARCH_ENGINE:
+      TAVILY_API_KEY:
+      EXA_API_KEY:
       AGENTS_CATEGORY_ID:
       WEB_DB_PASSWORD: ${WEB_DB_PASSWORD:-}
       SCREEN_DB_PASSWORD: ${SCREEN_DB_PASSWORD:-}

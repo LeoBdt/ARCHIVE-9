@@ -397,7 +397,7 @@ export interface SettingsView {
   budgets: BudgetsView;
 }
 
-export type BudgetKey = "reply" | "triage" | "analysis" | "vision" | "voice";
+export type BudgetKey = "reply" | "triage" | "analysis" | "vision" | "voice" | "web";
 export type BudgetChoices = Record<BudgetKey, { source: "env" | "site"; usd: number }>;
 
 /** The daily caps: who decides each one, what the .env says, what applies, what was spent over 24 h. */

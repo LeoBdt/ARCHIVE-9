@@ -1,4 +1,4 @@
-import type { AiTask } from "@archive-9/core";
+import type { ModelTask } from "@archive-9/core";
 import type { LanguageModelUsage } from "ai";
 import { CooldownTracker } from "./cooldowns.ts";
 import type { ModelResolver, ResolvedModel } from "./models.ts";
@@ -10,7 +10,7 @@ export function isPaidModel(ref: ModelRef): boolean {
   return ref.provider === "openrouter" && !ref.model.endsWith(":free") && ref.model !== "openrouter/free";
 }
 
-export type Routes = Record<AiTask, ModelRef[]>;
+export type Routes = Record<ModelTask, ModelRef[]>;
 
 interface CallResult {
   totalUsage: LanguageModelUsage;
@@ -52,7 +52,7 @@ export class AiRuntime {
     this.now = now;
   }
 
-  primary(task: AiTask): ModelRef | undefined {
+  primary(task: ModelTask): ModelRef | undefined {
     return this.routes[task][0];
   }
 
@@ -62,7 +62,7 @@ export class AiRuntime {
   }
 
   async generate<R extends CallResult>(
-    task: AiTask,
+    task: ModelTask,
     call: (model: ResolvedModel, ref: ModelRef) => Promise<R>,
     options: GenerateOptions = {},
   ): Promise<GenerateOutcome<R>> {

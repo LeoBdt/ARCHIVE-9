@@ -30,6 +30,7 @@ const BUDGETS: [BudgetKey, string][] = [
   ["analysis", "Analyse des dossiers"],
   ["vision", "Images et fichiers"],
   ["voice", "Voix des accueils"],
+  ["web", "Recherche web"],
 ];
 
 type Change = Partial<Omit<SettingsView, "channels" | "budgets">> & { budgets?: BudgetChoices };

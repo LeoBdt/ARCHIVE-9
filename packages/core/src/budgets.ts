@@ -1,11 +1,11 @@
 import type { AiTask } from "./domain.ts";
 
 /** Daily spending caps, in USD over the last 24 h, one per kind of AI work. */
-export const BUDGET_KEYS = ["reply", "triage", "analysis", "vision", "voice"] as const;
+export const BUDGET_KEYS = ["reply", "triage", "analysis", "vision", "voice", "web"] as const;
 export type BudgetKey = (typeof BUDGET_KEYS)[number];
 export type Budgets = Record<BudgetKey, number>;
 
-export const DEFAULT_BUDGETS: Budgets = { reply: 1, triage: 0.2, analysis: 0.1, vision: 0.1, voice: 0.5 };
+export const DEFAULT_BUDGETS: Budgets = { reply: 1, triage: 0.2, analysis: 0.1, vision: 0.1, voice: 0.5, web: 0.25 };
 
 /** The AI calls each cap counts. */
 export const BUDGET_TASKS: Record<BudgetKey, AiTask[]> = {
@@ -14,6 +14,7 @@ export const BUDGET_TASKS: Record<BudgetKey, AiTask[]> = {
   analysis: ["analysis"],
   vision: ["vision"],
   voice: ["voice"],
+  web: ["web"],
 };
 
 /** Where each cap comes from: the bot's .env (or the default when it's not set there), or the value set on the site. */
