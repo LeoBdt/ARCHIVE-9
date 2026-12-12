@@ -1,6 +1,6 @@
 import { and, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
-import { members, messages, profileFacts, profileSummaries, relationships, skills, factCorrections, feedback, memberPreferences, voiceWelcomes } from "../schema.ts";
+import { members, messages, profileFacts, profileSummaries, relationships, skills, factCorrections, feedback, memberPreferences, voiceWelcomes, decisions, botEvents, settingChanges } from "../schema.ts";
 
 export async function profileOverview(db: Database, memberId: string) {
   const [[member], [facts], [msgs], [summary], [relation]] = await Promise.all([
@@ -43,6 +43,11 @@ export async function forgetMember(db: Database, memberId: string): Promise<void
     await tx.delete(feedback).where(eq(feedback.authorId, memberId));
     await tx.delete(memberPreferences).where(eq(memberPreferences.memberId, memberId));
     await tx.delete(voiceWelcomes).where(eq(voiceWelcomes.memberId, memberId));
+    // The journal keeps no trace of them: their decisions go, the events lose their name.
+    await tx.delete(decisions).where(eq(decisions.authorId, memberId));
+    await tx.update(botEvents).set({ memberId: null, data: {} }).where(eq(botEvents.memberId, memberId));
+    await tx.update(settingChanges).set({ changedBy: null }).where(eq(settingChanges.changedBy, memberId));
+    await tx.insert(botEvents).values({ kind: "access", summary: "Quelqu'un a utilisé /oublie-moi : son dossier est effacé." });
     await tx
       .update(skills)
       .set({ deletedAt: sql`now()`, deletedBy: memberId })

@@ -53,12 +53,19 @@ const listChange = z.object({
 
 const icon = z.enum(MOOD_ICONS).optional().describe("la tête que tu fais : neutral, amused, curious, tired, annoyed, glitch");
 
+/** Why each change, for the journal: « humeur », « opinion + », « blague − 2 »… and the reason. */
+const changesWhy = z
+  .array(z.object({ what: z.string().describe("ce qui change : humeur, tête, journal, opinion ajoutée ou retirée, blague, résolution"), why: z.string().describe("une phrase, à la 1re personne") }))
+  .optional()
+  .describe("pour chaque changement, ce qui l'a provoqué");
+
 export const reflectionSchema = z.object({
   mood: z.string(),
   icon,
   opinions: listChange,
   runningJokes: listChange,
   notes: z.string(),
+  why: changesWhy,
   // Optional: a model that leaves it out still gets its reflection through.
   resolutions: listChange.optional().describe("ce que tu décides de changer dans ta façon d'être, après les retours"),
   verdicts: z
@@ -93,6 +100,7 @@ export const middaySchema = z.object({
   icon,
   runningJokes: listChange,
   notes: z.string(),
+  why: changesWhy,
 });
 
 export const awakeningSchema = reflectionSchema.extend({
@@ -137,6 +145,8 @@ export interface ReflectionOutcome {
   notes: { kind: "gap" | "wish"; content: string; why: string }[];
   change: SelfStateChange | null;
   icon: MoodIcon | null;
+  /** Why each change, in its own words. */
+  why: { what: string; why: string }[];
   verdicts: FeedbackDecision[];
   /** Only in awakening mode: what the history says about the server itself. */
   serverFacts: ServerFact[];
@@ -156,6 +166,7 @@ C'est la fin de la journée. Tu repenses à ce qui s'est passé sur le serveur e
 - icon : la tête que tu fais sur le site, d'après ton humeur : neutral, amused (amusé), curious (curieux), tired (fatigué), annoyed (agacé), glitch (seulement si tu as vraiment pété un câble).
 - newSkill : si un besoin est revenu aujourd'hui et qu'une consigne durable t'aiderait (« quand on me demande un classement, je réponds en top 3 »), tu peux te créer une skill, une seule. kind : permanent (toujours) ou triggered (seulement quand un mot déclencheur apparaît, triggers obligatoires). rule : la consigne, à la 2e personne. why : ce qui s'est passé. Jamais pour changer ton identité, tes limites ou une règle du serveur, et jamais en double d'une skill existante. null le plus souvent.
 - toCreator : ton carnet pour ton créateur, la seule personne qui peut changer ton code. gap : ce que tu n'as pas pu faire aujourd'hui faute d'outil ou de capacité (pas une consigne : ça, c'est une skill). wish : ce que tu aimerais changer ou améliorer chez toi, dans ta façon de fonctionner, de retenir ou de parler, avec une raison concrète tirée de la journée. Une phrase chacune, à la 1re personne, 3 au plus, liste vide le plus souvent. Relis ton carnet ci-dessous : ne redemande pas une note encore ouverte, et tiens compte de ses réponses (fait : c'est en place ; refusé : n'insiste pas sans raison nouvelle ; plus tard : patience). Ta santé du jour et ce que tu as trouvé en fouillant ta base et ton code peuvent en nourrir une, quand un problème revient vraiment, chiffres à l'appui. Ne demande pas un outil ou un réglage que ton enquête a trouvé dans ton code ; quand une note parle d'une règle que tu y as lue, nomme le fichier, et ne dis jamais avoir vérifié ce que tu n'as pas lu.
+- why : pour chaque changement que tu fais (humeur, tête, journal, une opinion, une blague, une résolution ajoutée ou retirée), une phrase à la 1re personne qui dit ce qui l'a provoqué. Rien pour ce qui ne change pas. C'est montré tel quel dans ton journal sur le site.
 - Tu évolues lentement et tu restes toi-même. Après une journée calme, change peu ou rien (listes vides, humeur et notes reprises).
 - Si tu as pété un câble aujourd'hui, c'était passager : ça ne change pas qui tu es. Tu peux au plus en garder une blague récurrente.
 - Base-toi uniquement sur ce qui est fourni. N'invente aucun souvenir.
@@ -169,6 +180,7 @@ On vient de te donner l'historique du dernier mois du serveur : des conversation
 - opinions : jusqu'à 5 avis sur la vie du serveur (ses sujets, ses jeux, ses habitudes, ses débats). Jamais un jugement blessant sur une personne. remove : les numéros de celles de ton état actuel qui ne tiennent plus.
 - runningJokes : jusqu'à 5 vraies blagues récurrentes du groupe, que tu as repérées et que tu pourras relancer (une private joke, un surnom, un gag qui revient, ce qui les fait rire). Mêmes règles.
 - notes : ce que tu retiens du serveur, 600 caractères maximum : l'ambiance, les sujets qui reviennent, ce que tu veux suivre.
+- why : pour chaque changement que tu fais (humeur, tête, journal, une opinion, une blague, une résolution ajoutée ou retirée), une phrase à la 1re personne qui dit ce qui l'a provoqué. Rien pour ce qui ne change pas. C'est montré tel quel dans ton journal sur le site.
 - serverFacts : jusqu'à 15 infos sur le groupe lui-même, pour le dossier du serveur : son histoire, ses événements marquants, ses traditions, ses blagues collectives, son vocabulaire, les sujets qui reviennent. Une phrase courte et neutre chacune. Pas ce qui concerne une seule personne, et rien de ce que disent déjà les admins. nature : fact, probable_joke ou inference ; confidence entre 0 et 1.
 - Base-toi uniquement sur ce qui est fourni. N'invente aucun souvenir.
 
@@ -181,6 +193,7 @@ C'est la mi-journée : une pause rapide, pas ta grande réflexion du soir. Tu re
 - icon : la tête que tu fais sur le site : neutral, amused, curious, tired, annoyed, glitch (seulement si tu as vraiment pété un câble).
 - runningJokes : add 1 au maximum, remove 1 au maximum. Chaque blague s'écrit telle que tu la ressortiras, puis d'où elle vient (qui, où, quand). Jamais de récit sur ce qu'un autre pense, sait ou fera.
 - notes : ton journal, 600 caractères maximum. Il remplace le précédent : garde ce qui compte encore, ajoute ce qui a marqué la matinée.
+- why : pour chaque changement que tu fais (humeur, tête, journal, une opinion, une blague, une résolution ajoutée ou retirée), une phrase à la 1re personne qui dit ce qui l'a provoqué. Rien pour ce qui ne change pas. C'est montré tel quel dans ton journal sur le site.
 - Matinée calme : change peu ou rien (listes vides, humeur et notes reprises).
 - Base-toi uniquement sur ce qui est fourni. N'invente aucun souvenir.
 
@@ -281,13 +294,15 @@ export async function reflect(ai: AiRuntime, input: ReflectionInput): Promise<Re
       explain: (result) => (readStructured(result, schema) ? "écrit en partie en chinois" : structuredProblem(result, schema)),
     },
   );
-  const empty = { change: null, icon: null, verdicts: [], serverFacts: [], newSkill: null, notes: [] };
+  const empty = { change: null, icon: null, why: [], verdicts: [], serverFacts: [], newSkill: null, notes: [] };
+  const whyOf = (raw: { why?: { what: string; why: string }[] | undefined } | null) =>
+    (raw?.why ?? []).map((w) => ({ what: w.what.trim(), why: w.why.trim() })).filter((w) => w.what && w.why);
   if (!outcome.ok) return { ...empty, ref: null, usage: outcome.usage };
   if (mode === "midday") {
     const raw = readStructured(outcome.result, middaySchema);
     // The midday reflection never touches opinions or resolutions.
     const change: SelfStateChange | null = raw ? { mood: raw.mood, notes: raw.notes, runningJokes: raw.runningJokes, opinions: { add: [], remove: [] } } : null;
-    return { ...empty, change, icon: raw?.icon ?? null, ref: outcome.ref, usage: outcome.usage };
+    return { ...empty, change, icon: raw?.icon ?? null, why: whyOf(raw), ref: outcome.ref, usage: outcome.usage };
   }
   const awakened = mode === "awakening" ? readStructured(outcome.result, awakeningSchema) : null;
   const raw = mode === "awakening" ? awakened : readStructured(outcome.result, reflectionSchema);
@@ -305,5 +320,5 @@ export async function reflect(ai: AiRuntime, input: ReflectionInput): Promise<Re
     ? { name: skill.name.trim(), kind: skill.kind, triggers: skill.triggers.map((t) => t.trim()).filter(Boolean).slice(0, 8), rule: skill.rule.trim(), why: skill.why.trim() }
     : null;
   const notes = mode === "evening" ? (raw?.toCreator ?? []).map((n) => ({ kind: n.kind, content: n.content.trim(), why: n.why.trim() })).filter((n) => n.content).slice(0, 3) : [];
-  return { change: raw, icon: raw?.icon ?? null, verdicts, serverFacts, newSkill, notes, ref: outcome.ref, usage: outcome.usage };
+  return { change: raw, icon: raw?.icon ?? null, why: whyOf(raw), verdicts, serverFacts, newSkill, notes, ref: outcome.ref, usage: outcome.usage };
 }

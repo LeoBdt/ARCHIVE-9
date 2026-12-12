@@ -131,7 +131,7 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
 
   if (keepSelfState) return true;
   const next = { ...applySelfStateChange(state, outcome.change, config.limits), icon: outcome.icon ?? state.icon };
-  const { version, label } = await saveSelfState(db, next, config.source, mode === "awakening" ? "backfill" : null);
+  const { version, label } = await saveSelfState(db, next, config.source, mode === "awakening" ? "backfill" : null, { runId, why: outcome.why });
   if (mode === "evening") {
     // Weighed tonight: from now on they live on as resolutions, not as raw feedback.
     const verdictOf = new Map(outcome.verdicts.map((v) => [v.n, v]));
@@ -148,7 +148,7 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
   await notify(db, { type: "self_state", version });
   log.info({ mode, version, label, mood: next.mood }, "reflection saved");
   if (next.icon && deps.onFace) {
-    await deps.onFace(next.icon).catch((err: unknown) => {
+    await deps.onFace(next.icon, outcome.why.find((w) => /t[êe]te|ic[oô]ne|avatar/i.test(w.what))?.why ?? `humeur : ${next.mood}`).catch((err: unknown) => {
       log.warn({ err }, "face not shown on Discord");
     });
   }

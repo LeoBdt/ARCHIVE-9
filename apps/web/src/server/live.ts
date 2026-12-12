@@ -17,6 +17,10 @@ export const LIVE_TYPES = new Set([
   "fact_categories",
   "fact_operations",
   "capability_gaps",
+  "bot_events",
+  "setting_changes",
+  "bot_state",
+  "ai_usage",
 ]);
 
 export interface Live {

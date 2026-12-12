@@ -1,15 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "../client.ts";
-import { profileFacts, relationships } from "../schema.ts";
+import { aiUsage, botEvents, decisions, profileFacts, relationships } from "../schema.ts";
+import { eq } from "drizzle-orm";
 import { createTestDatabase } from "../test-utils.ts";
-import { recordAiUsage, runForMessage } from "./ai-usage.ts";
+import { exchangesFor, recordAiUsage, runForMessage } from "./ai-usage.ts";
+import { budgetSpent, listEvents, noteBudgetReached } from "./events.ts";
 import { getMember, optedOutIds, upsertMember } from "./members.ts";
 import { deleteMessages, lastMessageAt, recentMessages, saveMessage, setMessageReactions, updateMessageContent } from "./messages.ts";
 import { forgetMember, optBackIn, profileOverview } from "./profiles.ts";
 import { memberContexts, recordInteraction } from "./relationships.ts";
 import { currentSelfState } from "./self-state.ts";
-import { loadSettings, saveSetting } from "./settings.ts";
+import { loadSettings, saveSetting, settingHistory } from "./settings.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 const SELF = "900000000000000000";
@@ -40,6 +42,15 @@ describe.skipIf(!url)("repositories", () => {
     await saveSetting(db, "paused", true, "1");
     const second = await loadSettings(db, { listenedChannelIds: ["other"] });
     expect(second).toMatchObject({ paused: true, listenedChannelIds: ["c1"] });
+  });
+
+  it("keeps every real change of a setting, and only those", async () => {
+    await saveSetting(db, "spontaneity", 2, "1");
+    await saveSetting(db, "spontaneity", 2, "1");
+    await saveSetting(db, "statusAt", new Date().toISOString(), null);
+    const history = await settingHistory(db);
+    expect(history.filter((h) => h.key === "spontaneity")).toMatchObject([{ before: 1, after: 2, changedBy: "1" }]);
+    expect(history.some((h) => h.key === "status_at")).toBe(false);
   });
 
   it("tracks nickname changes", async () => {
@@ -102,18 +113,52 @@ describe.skipIf(!url)("repositories", () => {
     expect(await runForMessage(db, "nope")).toEqual([]);
   });
 
+  it("keeps what the model received and gave back beside its call", async () => {
+    const runId = randomUUID();
+    const base = { runId, task: "reply" as const, provider: "openrouter", model: "m", upstreamProvider: null, fallbackReason: null, inputTokens: 1, outputTokens: 1, reasoningTokens: 0, costUsd: 0, durationMs: 5, status: "ok" as const, error: null };
+    const steps = [{ text: null, reasoning: "je réfléchis", toolCalls: [{ tool: "sendReply", input: { content: "salut" } }], toolResults: [{ tool: "sendReply", output: { sent: true } }] }];
+    await recordAiUsage(db, [{ ...base, exchange: { request: { messages: [{ role: "user", content: "yo" }] }, steps, errorBody: null } }, { ...base, exchange: null }]);
+    const calls = await db.select({ id: aiUsage.id }).from(aiUsage).where(eq(aiUsage.runId, runId));
+    const exchanges = await exchangesFor(db, calls.map((c) => c.id));
+    expect(exchanges).toHaveLength(1);
+    expect(exchanges[0]).toMatchObject({ request: { messages: [{ role: "user", content: "yo" }] }, steps });
+  });
+
+  it("notes a spent budget once a day", async () => {
+    await noteBudgetReached(db, "vision", 0.3, 0.25);
+    await noteBudgetReached(db, "vision", 0.4, 0.25);
+    expect(await budgetSpent(db, "web", 1)).toBe(false);
+    expect((await listEvents(db, { kinds: ["budget"] })).map((e) => e.data)).toEqual([{ task: "vision", spent: 0.3, cap: 0.25 }]);
+  });
+
+  it("journals a deleted message a fragment came from", async () => {
+    await saveMessage(db, { id: "src1", guildId: "g", channelId: "c1", authorId: "2", content: "je joue à Valorant", replyToId: null, mentionedIds: [], createdAt: new Date() });
+    await db.insert(profileFacts).values({ memberId: "2", category: "tastes", content: "Joue à Valorant.", confidence: 0.9, nature: "fact", sourceMessageIds: ["src1"] });
+    await deleteMessages(db, ["src1"]);
+    const [event] = await listEvents(db, { kinds: ["fragment_source_deleted"] });
+    expect(event).toMatchObject({ memberId: "2", private: false, data: { messageId: "src1", fragments: [{ content: "Joue à Valorant." }] } });
+    await db.delete(profileFacts);
+  });
+
   it("forgets a member entirely", async () => {
     await db.insert(profileFacts).values([
       { memberId: "1", category: "tastes", content: "aime le café", confidence: 0.9, nature: "fact" },
       { memberId: "2", category: "anecdotes", content: "Tom dit que Léa ronfle", confidence: 0.5, nature: "reported", reportedBy: "1" },
     ]);
     await db.insert(relationships).values({ memberId: "1" }).onConflictDoNothing();
+    await db.insert(decisions).values({ messageId: "d1", channelId: "c1", authorId: "1", outcome: "ignored", content: "un secret" });
+    await db.insert(botEvents).values({ kind: "command", memberId: "1", summary: "Commande /mondossier", data: { name: "/mondossier" } });
     expect((await profileOverview(db, "1")).factCount).toBe(1);
 
     await forgetMember(db, "1");
     const overview = await profileOverview(db, "1");
     expect(overview).toMatchObject({ factCount: 0, messageCount: 0, summary: null, relationship: null });
     expect(overview.member?.optedOutAt).not.toBeNull();
+    // The journal keeps no trace of them, only that someone used /oublie-moi.
+    expect(await db.select().from(decisions)).toEqual([]);
+    const events = await listEvents(db);
+    expect(events.find((e) => e.kind === "command")).toMatchObject({ memberId: null, data: {} });
+    expect(events.find((e) => e.kind === "access")).toMatchObject({ memberId: null, summary: "Quelqu'un a utilisé /oublie-moi : son dossier est effacé." });
     expect((await profileOverview(db, "2")).factCount).toBe(0);
     expect(await optedOutIds(db, ["1", "2"])).toEqual(new Set(["1"]));
     expect(await optedOutIds(db, [])).toEqual(new Set());

@@ -1,7 +1,7 @@
 import { BUDGET_KEYS, DEFAULT_BUDGET_CHOICES, DEFAULT_REFLECTION_HOURS, type BudgetChoices, type Budgets, type ReflectionHours } from "@archive-9/core";
-import { sql } from "drizzle-orm";
+import { desc, eq, lt, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
-import { settings } from "../schema.ts";
+import { settingChanges, settings } from "../schema.ts";
 
 /** How the live screen ("le direct") behaves. Labels live in the site; only values are stored. */
 export interface LiveScreenSettings {
@@ -151,16 +151,37 @@ export async function loadSettings(db: Database, seed: Partial<BotSettings> = {}
   return withNewEntries(result);
 }
 
+/** Refreshed on their own all the time: their changes would bury the others. */
+const UNLOGGED: (keyof BotSettings)[] = ["statusAt", "channelDirectory"];
+
+/** Writes a setting and keeps the change (before, after, who) when it really changed. */
 export async function saveSetting<K extends keyof BotSettings>(
   db: Database,
   field: K,
   value: BotSettings[K],
   updatedBy: string | null,
 ): Promise<void> {
-  await db
-    .insert(settings)
-    .values({ key: KEYS[field], value, updatedBy })
-    .onConflictDoUpdate({ target: settings.key, set: { value, updatedBy, updatedAt: sql`now()` } });
+  const key = KEYS[field];
+  await db.transaction(async (tx) => {
+    const [previous] = await tx.select({ value: settings.value }).from(settings).where(eq(settings.key, key)).for("update");
+    await tx
+      .insert(settings)
+      .values({ key, value, updatedBy })
+      .onConflictDoUpdate({ target: settings.key, set: { value, updatedBy, updatedAt: sql`now()` } });
+    const before = previous?.value ?? null;
+    if (UNLOGGED.includes(field) || JSON.stringify(before) === JSON.stringify(value)) return;
+    await tx.insert(settingChanges).values({ key, before, after: value, changedBy: updatedBy });
+  });
+}
+
+/** The changes of the settings, latest first. */
+export async function settingHistory(db: Database, options: { before?: Date; limit?: number } = {}) {
+  return db
+    .select()
+    .from(settingChanges)
+    .where(options.before ? lt(settingChanges.createdAt, options.before) : undefined)
+    .orderBy(desc(settingChanges.createdAt))
+    .limit(options.limit ?? 50);
 }
 
 /** Settings without writing anything: for the site, whose database user can't. */

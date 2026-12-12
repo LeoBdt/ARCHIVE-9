@@ -27,6 +27,7 @@ import {
   messageContext,
   namesFor,
   readSettings,
+  recordEvent,
   aiCostSince,
   relationsOverview,
   replyJournal,
@@ -411,7 +412,9 @@ export function createApp(deps: AppDeps) {
     if (!c.var.viewer.isOwner) return c.json({ error: "forbidden" }, 403);
     const body = z.object({ status: z.enum(["open", "done", "declined", "later"]), answer: z.string().max(500).default("") }).safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "invalid" }, 400);
-    return (await answerNote(deps.db, c.req.param("id"), body.data.status, body.data.answer, c.var.viewer.id)) ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404);
+    if (!(await answerNote(deps.db, c.req.param("id"), body.data.status, body.data.answer, c.var.viewer.id))) return c.json({ error: "not_found" }, 404);
+    await recordEvent(deps.db, { kind: "note_answer", memberId: c.var.viewer.id, summary: "Réponse à une note du carnet", data: { noteId: c.req.param("id"), status: body.data.status, answer: body.data.answer } });
+    return c.json({ ok: true });
   });
   app.post("/api/technique/cleanup", async (c) => {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
@@ -618,12 +621,14 @@ export function createApp(deps: AppDeps) {
     return c.json(screens.list());
   });
   // Recharger, Tester: sent to the pages over their stream.
-  app.post("/api/direct/screens/:id/:command", (c) => {
+  app.post("/api/direct/screens/:id/:command", async (c) => {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
     const command = c.req.param("command");
     // test:skill tries one animation of Admin's table.
     if (command !== "reload" && command !== "test" && !/^test:[a-zA-Z]{1,24}$/.test(command)) return c.json({ error: "invalid" }, 400);
-    return c.json({ sent: screens.send(c.req.param("id"), "command", command) });
+    const sent = screens.send(c.req.param("id"), "command", command);
+    await recordEvent(deps.db, { kind: "screen_command", memberId: c.var.viewer.id, summary: `Commande envoyée au direct : ${command}`, data: { screen: c.req.param("id"), command, sent } });
+    return c.json({ sent });
   });
   // A key is shown once, when it is made; afterwards only its first characters.
   // Every kiosk has a name, and no two the same: it is how a screen is told apart.
@@ -636,14 +641,18 @@ export function createApp(deps: AppDeps) {
     if (!body.success) return c.json({ error: "invalid" }, 400);
     if (await nameTaken(body.data.name)) return c.json({ error: "name_taken" }, 409);
     screenKeysCache = null;
-    return c.json(await createScreenKey(deps.db, c.var.viewer.id, body.data.name));
+    const created = await createScreenKey(deps.db, c.var.viewer.id, body.data.name);
+    await recordEvent(deps.db, { kind: "access", memberId: c.var.viewer.id, summary: `Clé d'écran créée : ${body.data.name}`, data: { screen: body.data.name } });
+    return c.json(created);
   });
   app.post("/api/direct/keys/:id/revoke", async (c) => {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
     const id = c.req.param("id");
-    if (!/^[0-9a-f-]{36}$/.test(id) || !(await revokeScreenKey(deps.db, id))) return c.json({ error: "not_found" }, 404);
+    const name = /^[0-9a-f-]{36}$/.test(id) ? await revokeScreenKey(deps.db, id) : null;
+    if (name === null) return c.json({ error: "not_found" }, 404);
     keyCache.clear();
     screenKeysCache = null;
+    await recordEvent(deps.db, { kind: "access", memberId: c.var.viewer.id, summary: `Clé d'écran retirée : ${name}`, data: { keyId: id, screen: name } });
     return c.json({ ok: true });
   });
   const key = z.string().min(1).max(40);
@@ -690,6 +699,7 @@ export function createApp(deps: AppDeps) {
     const body = z.object({ memberId: z.string().regex(/^\d{17,20}$/), admin: z.boolean() }).safeParse(await c.req.json().catch(() => null));
     if (!body.success || body.data.memberId === deps.ownerId) return c.json({ error: "invalid" }, 400);
     await (body.data.admin ? grantSiteAdmin(deps.db, body.data.memberId, c.var.viewer.id) : revokeSiteAdmin(deps.db, body.data.memberId));
+    await recordEvent(deps.db, { kind: "access", memberId: body.data.memberId, summary: body.data.admin ? "Devient admin du site" : "N'est plus admin du site", data: { by: c.var.viewer.id, admin: body.data.admin } });
     return c.json({ ok: true });
   });
 

@@ -1,4 +1,4 @@
-import { schema, siteViewer, type Database } from "@archive-9/db";
+import { recordEvent, schema, siteViewer, type Database } from "@archive-9/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { eq } from "drizzle-orm";
@@ -85,6 +85,11 @@ export function createAuth(db: Database, env: WebEnv) {
             const [user] = await db.select({ discordId: schema.webUser.discordId }).from(schema.webUser).where(eq(schema.webUser.id, session.userId));
             if (!user || !(await canEnter(db, user.discordId))) return false;
             return { data: session };
+          },
+          // Logins are journaled for admins only.
+          after: async (session) => {
+            const [user] = await db.select({ discordId: schema.webUser.discordId }).from(schema.webUser).where(eq(schema.webUser.id, session.userId));
+            if (user) await recordEvent(db, { kind: "site_login", memberId: user.discordId, summary: "Connexion au site", adminOnly: true }).catch(() => undefined);
           },
         },
       },

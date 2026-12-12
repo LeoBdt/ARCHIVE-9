@@ -184,7 +184,7 @@ describe("status line", () => {
 
   it("keeps one clean line within Discord's limit", () => {
     expect(cleanStatus(" « J'archive\nles nuages » ")).toBe("J'archive les nuages");
-    expect(cleanStatus("x".repeat(200))).toHaveLength(128);
+    expect(cleanStatus("x".repeat(200))).toBeNull();
     expect(cleanStatus(" \" ")).toBeNull();
   });
 

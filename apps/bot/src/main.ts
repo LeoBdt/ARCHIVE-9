@@ -10,6 +10,7 @@ import {
   ensureWebRole,
   pendingImages,
   ping,
+  recordEvent,
   runMigrations,
   setInGuild,
   setUsageVersion,
@@ -23,7 +24,7 @@ import { parseEnv, routesFrom } from "./env.ts";
 import { startHealthServer } from "./health.ts";
 import { Ingest } from "./ingest.ts";
 import { startLearningJobs } from "./learning/jobs.ts";
-import { createLogger } from "./logger.ts";
+import { createLogger, setProblemSink } from "./logger.ts";
 import { Pipeline } from "./pipeline.ts";
 import { Presence } from "./presence.ts";
 import { recordRelease } from "./releases.ts";
@@ -46,6 +47,23 @@ await runMigrations(env.DATABASE_URL);
 log.info("migrations applied");
 
 const { db, client: sqlClient, close: closeDb } = createDb(env.DATABASE_URL);
+// Warnings and errors reach the journal; the same one repeated within 5 minutes only once.
+const lastProblem = new Map<string, number>();
+setProblemSink((problem) => {
+  const key = `${problem.message}|${problem.error ?? ""}`;
+  const now = Date.now();
+  if ((lastProblem.get(key) ?? 0) > now - 5 * 60_000) return;
+  lastProblem.set(key, now);
+  let context: unknown;
+  try {
+    context = JSON.parse(JSON.stringify(problem.context)) as unknown;
+  } catch {
+    context = {};
+  }
+  recordEvent(db, { kind: "error", summary: problem.message || (problem.error ?? "erreur"), data: { level: problem.level, error: problem.error, context } }).catch((err: unknown) => {
+    console.error("journal: could not record a problem", err);
+  });
+});
 // The search index needs pgvector; without it, search stays by words.
 const vectors = await ensureVectorStore(sqlClient).catch((err: unknown) => {
   log.warn({ err }, "vector index unavailable");
@@ -79,7 +97,13 @@ const introspector = await ensureIntrospection(sqlClient, env.DATABASE_URL).then
 );
 setUsageVersion(version);
 const settings = await SettingsStore.load(db, { listenedChannelIds: env.LISTENED_CHANNEL_IDS });
+const previousVersion = settings.value.botVersion?.label ?? null;
 await settings.set("botVersion", { label: version, startedAt: startedAt.toISOString() }, null);
+await recordEvent(db, {
+  kind: "restart",
+  summary: previousVersion && previousVersion !== version ? `Redémarrage sur la version ${version}` : `Redémarrage (${version})`,
+  data: { version, previous: previousVersion },
+});
 await settings.useEnvBudgets({
   reply: env.REPLY_DAILY_BUDGET_USD,
   triage: env.TRIAGE_DAILY_BUDGET_USD,
@@ -173,12 +197,15 @@ discord.once(Events.ClientReady, (client) => {
     const application = await client.application.fetch();
     if (application.description === bio) return;
     await client.application.edit({ description: bio });
+    await recordEvent(db, { kind: "bio", summary: "Bio mise à jour", data: { before: application.description, after: bio, why: "nouvelle version" } });
     log.info("bio updated");
   });
-  const face = async (icon: MoodIcon) => {
-    if (settings.value.avatarFace === icon) return;
+  const face = async (icon: MoodIcon, why?: string) => {
+    const before = settings.value.avatarFace;
+    if (before === icon) return;
     await showFace(client.user, icon);
     await settings.set("avatarFace", icon, null);
+    await recordEvent(db, { kind: "avatar", summary: "Avatar et bannière changés", data: { before, after: icon, why: why ?? null } });
     log.info({ face: icon }, "avatar and banner updated");
   };
   const learning = {

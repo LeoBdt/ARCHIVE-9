@@ -1,12 +1,10 @@
-import { aiCostSince } from "@archive-9/db";
+import { budgetSpent } from "@archive-9/db";
 import { tool } from "ai";
 import { z } from "zod";
 import { truncate } from "@archive-9/core";
 import { memberNamesIn, WEB_LIMITS, WebRefusal, webUsage, type Page, type Recent, type SearchEngine } from "../web.ts";
 import { errorText, refused, type ToolContext, type ToolResult } from "./context.ts";
 import { newWebUses } from "../web-sources.ts";
-
-const DAY_MS = 24 * 60 * 60_000;
 
 const asData = (text: string) => `<donnees>\n${text.replaceAll("</donnees>", "<\\/donnees>")}\n</donnees>`;
 
@@ -21,7 +19,7 @@ function memberNames(ctx: ToolContext): string[] {
 async function allowed(ctx: ToolContext, paid: boolean): Promise<string | null> {
   const uses = ctx.webUses ?? newWebUses();
   if (uses.count >= WEB_LIMITS.perReply) return `déjà ${String(WEB_LIMITS.perReply)} recherches ou lectures dans cette réponse : réponds avec ce que tu as`;
-  if (paid && (await aiCostSince(ctx.db, ["web"], new Date(Date.now() - DAY_MS))) >= ctx.settings.budgets().web) return "budget web du jour atteint : dis-le simplement";
+  if (paid && (await budgetSpent(ctx.db, "web", ctx.settings.budgets().web))) return "budget web du jour atteint : dis-le simplement";
   uses.count++;
   return null;
 }
@@ -78,7 +76,7 @@ export async function readPage(ctx: ToolContext, url: string): Promise<ToolResul
   // A page built by JavaScript, or closed to robots: the engine reads it, within the budget.
   const engine = web.engine;
   const target = page?.url ?? url.trim();
-  const overBudget = (await aiCostSince(ctx.db, ["web"], new Date(Date.now() - DAY_MS))) >= ctx.settings.budgets().web;
+  const overBudget = await budgetSpent(ctx.db, "web", ctx.settings.budgets().web);
   const extracted = engine && !overBudget ? await paidCall(ctx, engine, "extract", () => engine.extract(target)).catch(() => null) : null;
   if (extracted?.text) {
     const title = extracted.title === "" ? (page?.title ?? "") : extracted.title;

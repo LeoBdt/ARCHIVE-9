@@ -3,12 +3,12 @@ import { embedTexts, type EmbeddingConfig } from "@archive-9/ai";
 import { ANALYSIS_TIMING, dueReflection, type ReflectionHours } from "@archive-9/core";
 import {
   aiCostSince,
+  noteBudgetReached,
   dossiersToTidy,
   expirePlannedOperations,
   factsToEmbed,
   lastReflections,
   pendingStats,
-  purgeDecisions,
   purgeDeploySteps,
   purgeMessages,
   recordAiUsage,
@@ -59,7 +59,8 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
     const spent = await aiCostSince(db, ["analysis"], new Date(Date.now() - DAY));
     const budgetUsd = config.analysisBudgetUsd() - spent;
     if (budgetUsd <= 0) {
-      log.warn({ spent }, "analysis budget spent for today");
+      await noteBudgetReached(db, "analysis", spent, config.analysisBudgetUsd());
+      log.info({ spent }, "analysis budget spent for today");
       analysisRetryAt = Date.now() + RETRY_MS;
       return null;
     }
@@ -81,8 +82,6 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
         const purged = await purgeMessages(db, new Date(now.getTime() - config.retentionDays * DAY));
         lastPurgeAt = now.getTime();
         if (purged > 0) log.info({ purged }, "old messages purged");
-        // What it decided about each message is only kept two weeks.
-        await purgeDecisions(db, new Date(now.getTime() - 14 * DAY));
         await expirePlannedOperations(db, new Date(now.getTime() - 30 * DAY));
         await purgeDeploySteps(db, new Date(now.getTime() - 30 * DAY));
       }

@@ -31,6 +31,8 @@ import {
 import {
   activeSkills,
   aiCostSince,
+  budgetSpent,
+  noteBudgetReached,
   claimDmNotice,
   dmPrivateIds,
   attachmentsByMessage,
@@ -379,7 +381,7 @@ export class Pipeline {
       const history: TranscriptMessage[] = await recentMessages(db, channelId, selfId, TRIAGE_WINDOW);
       for (const m of burst) if (!history.some((h) => h.id === m.id)) history.push(toTranscript(m, selfId));
       const targetIds = burst.map((m) => m.id);
-      const freeOnly = (await aiCostSince(db, ["triage"], new Date(Date.now() - DAY_MS))) >= this.deps.settings.budgets().triage;
+      const freeOnly = await budgetSpent(db, "triage", this.deps.settings.budgets().triage);
       const outcome = await triage(ai, {
         transcript: formatTranscript(history, { targetIds, maxContentLength: 300, targetMaxContentLength: 1_500, timeZone: this.deps.timezone, names }),
         targetIds,
@@ -557,6 +559,7 @@ export class Pipeline {
       const budget = this.deps.settings.budgets().reply;
       const overBudget = spent >= budget;
       if (overBudget) {
+        await noteBudgetReached(db, "reply", spent, budget);
         if (Date.now() - this.budgetWarnedAt > 60 * 60_000) {
           this.budgetWarnedAt = Date.now();
           log.warn({ spent, budget }, "reply budget spent: humans only, free models only");

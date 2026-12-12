@@ -35,7 +35,7 @@ export interface LearningDeps {
   /** Looks at the images and reads the files of these messages that it hasn't seen yet. */
   seeImages?: (messageIds: string[]) => Promise<void>;
   /** Shows the face of its new mood on Discord. */
-  onFace?: (face: MoodIcon) => Promise<void>;
+  onFace?: (face: MoodIcon, why?: string) => Promise<void>;
   /** Read-only SQL on its own views, for the evening investigation. */
   introspector?: Introspector | null;
   /** Its own code, also read during the evening investigation. */

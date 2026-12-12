@@ -221,6 +221,8 @@ export const selfStateVersions = pgTable("self_state_versions", {
   state: jsonb().$type<SelfState>().notNull(),
   source: selfStateSource().notNull(),
   createdBy: text(),
+  /** The reflection behind it: its model calls (`runId`) and why each change. */
+  details: jsonb().$type<{ runId?: string; why?: { what: string; why: string }[] }>(),
   createdAt: createdAt(),
 });
 
@@ -492,7 +494,7 @@ export interface DecisionDetails {
   private?: boolean;
 }
 
-/** Every message ARCHIVE-9 looked at, and what it decided. Kept 14 days. Feeds the journal and the backstage page. */
+/** Every message ARCHIVE-9 looked at, and what it decided. Kept forever. Feeds the journal. */
 export const decisions = pgTable(
   "decisions",
   {
@@ -690,3 +692,67 @@ export const voiceWelcomes = pgTable(
   },
   (t) => [index().on(t.memberId, t.createdAt)],
 );
+
+export interface ExchangeStep {
+  text: string | null;
+  reasoning: string | null;
+  toolCalls: { tool: string; input: unknown }[];
+  toolResults: { tool: string; output: unknown }[];
+}
+
+/** What a model received and gave back for one call, whole: the journal shows it as is. */
+export const aiExchanges = pgTable("ai_exchanges", {
+  usageId: uuid()
+    .primaryKey()
+    .references(() => aiUsage.id, { onDelete: "cascade" }),
+  /** The request as sent to the provider: instructions, messages, tools. */
+  request: jsonb(),
+  /** What came back, step by step. */
+  steps: jsonb().$type<ExchangeStep[]>().notNull().default([]),
+  /** The provider's own answer when the call failed. */
+  errorBody: text(),
+});
+
+/** Every change of a setting, from the site, Discord or ARCHIVE-9 itself. */
+export const settingChanges = pgTable(
+  "setting_changes",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    key: text().notNull(),
+    before: jsonb(),
+    after: jsonb(),
+    /** A member ID, or null for ARCHIVE-9 itself. */
+    changedBy: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.createdAt), index().on(t.key, t.createdAt)],
+);
+
+/**
+ * Everything else the journal shows: restarts, errors, budgets, its status, bio and avatar,
+ * fragments whose message was deleted, access changes, commands, le direct, voice, logins.
+ */
+export const botEvents = pgTable(
+  "bot_events",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    kind: text().notNull(),
+    /** Who it is about, when someone. No foreign key: /oublie-moi leaves the event without a name. */
+    memberId: text(),
+    summary: text().notNull(),
+    data: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    /** Only admins see it (site logins). */
+    adminOnly: boolean().notNull().default(false),
+    /** A DM of someone who made them private: only they see it. */
+    private: boolean().notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.createdAt), index().on(t.kind, t.createdAt), index().on(t.memberId)],
+);
+
+/** What ARCHIVE-9 holds in memory and the site shows live on « En attente »: next runs, queues, pauses. */
+export const botState = pgTable("bot_state", {
+  key: text().primaryKey(),
+  value: jsonb().notNull(),
+  updatedAt: createdAt(),
+});

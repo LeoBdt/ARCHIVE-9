@@ -1,5 +1,5 @@
 import { INITIAL_SELF_STATE, writeStatus } from "@archive-9/ai";
-import { currentSelfState, recordAiUsage, type Database } from "@archive-9/db";
+import { currentSelfState, recordAiUsage, recordEvent, type Database } from "@archive-9/db";
 import { randomUUID } from "node:crypto";
 import { ActivityType, type Client } from "discord.js";
 import type { AiRuntime } from "@archive-9/ai";
@@ -57,7 +57,7 @@ export class Presence {
     const { db, ai, log, settings } = this.deps;
     try {
       const previous = settings.value.statusLines;
-      const { status, usage } = await writeStatus(ai, {
+      const { status, why, angle, usage } = await writeStatus(ai, {
         now: new Date(),
         timezone: this.deps.timezone,
         selfState: await currentSelfState(db, INITIAL_SELF_STATE),
@@ -68,6 +68,7 @@ export class Presence {
       if (!status) return;
       await settings.set("statusLines", [status, ...previous.filter((p) => p !== status)].slice(0, KEPT), null);
       await settings.set("statusAt", new Date().toISOString(), null);
+      await recordEvent(db, { kind: "status", summary: "Statut Discord changé", data: { before: previous[0] ?? null, after: status, why, angle, runId } });
       log.info({ status }, "status renewed");
     } catch (error) {
       log.warn({ err: error }, "status renewal failed");

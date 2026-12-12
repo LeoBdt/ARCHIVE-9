@@ -16,6 +16,7 @@ import {
   recentControlledActions,
   skillCounts,
   reopenAction,
+  recordEvent,
   runForMessage,
   type CurrentFact,
   type Database,
@@ -530,8 +531,11 @@ export async function handleInteraction(interaction: Interaction, deps: CommandD
     if (interaction.isButton()) {
       await onButton(interaction, deps);
     } else if (interaction.isMessageContextMenuCommand() && interaction.commandName === "Diagnostic") {
+      await logCommand(deps, interaction.user.id, "Diagnostic", {}, interaction.guildId === null);
       await diagnostic(interaction, deps);
     } else if (interaction.isChatInputCommand()) {
+      const options = Object.fromEntries(interaction.options.data.map((o) => [o.name, o.value ?? null]));
+      await logCommand(deps, interaction.user.id, `/${interaction.commandName}`, options, interaction.guildId === null);
       await slashCommand(interaction, deps);
     }
   } catch (error) {
@@ -540,6 +544,14 @@ export async function handleInteraction(interaction: Interaction, deps: CommandD
       await interaction.reply({ content: "Erreur interne. Mes circuits ont toussé.", flags: ephemeral }).catch(() => undefined);
     }
   }
+}
+
+/** Every command used, for the journal. /oublie-moi leaves no name: its own trace is written when it erases. */
+async function logCommand(deps: CommandDeps, memberId: string, name: string, options: Record<string, unknown>, inDm: boolean): Promise<void> {
+  if (name === "/oublie-moi") return;
+  await recordEvent(deps.db, { kind: "command", memberId, summary: `Commande ${name}`, data: { name, options }, private: inDm }).catch((err: unknown) => {
+    deps.log.warn({ err }, "command not journaled");
+  });
 }
 
 function modelTagLabel(s: { showFallbackTag: boolean; showModelAlways: boolean }): string {
