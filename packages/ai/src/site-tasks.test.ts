@@ -91,16 +91,16 @@ describe("the changelog", () => {
 });
 
 describe("the version in three lines for le direct", () => {
-  it("keeps three short lines, cut on a word, without a full stop", async () => {
+  it("keeps three short lines without a full stop, dropping the ones too long", async () => {
     const commits = [{ sha: "abcdef1234567", title: "feat(direct): la mise à jour en trois actes", body: "" }];
     const outcome = await writeScreenLines(runtime({ lines: ["Il retient mieux les prénoms.", "La mise à jour suit les vraies étapes du déploiement", "", "Une de trop", "Et encore une"] }), commits);
-    expect(outcome.value).toEqual(["Il retient mieux les prénoms", "La mise à jour suit les vraies…", "Une de trop"]);
+    expect(outcome.value).toEqual(["Il retient mieux les prénoms", "Une de trop", "Et encore une"]);
     expect(outcome.value?.every((l) => l.length <= 32)).toBe(true);
     expect((await writeScreenLines(broken(), commits)).value).toBeNull();
   });
 
-  it("cuts a line with no space where it must", () => {
-    expect(screenLine("Anticonstitutionnellementissimement!")).toHaveLength(32);
+  it("drops a line too long rather than cutting it", () => {
+    expect(screenLine("Anticonstitutionnellementissimement!")).toBe("");
     expect(screenLine("  SES COÛTS   SONT PLUS CLAIRS ")).toBe("SES COÛTS SONT PLUS CLAIRS");
   });
 });

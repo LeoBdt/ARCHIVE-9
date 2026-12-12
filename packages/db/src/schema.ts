@@ -463,7 +463,8 @@ export interface DecisionDetails {
   /** What it had in mind: relation with the author, skills, preferences, resolutions… */
   context?: string[];
   reasoning?: string | null;
-  steps?: { tool: string; summary: string }[];
+  /** `input` and `output`: the tool's arguments and result, whole. */
+  steps?: { tool: string; summary: string; input?: unknown; output?: unknown }[];
   /** What it sent, joined. */
   sent?: string | null;
   /** The triage that led here: what it read and how it reasoned. */

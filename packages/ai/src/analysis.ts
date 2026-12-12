@@ -3,7 +3,6 @@ import {
   FACT_NATURES,
   formatTranscript,
   hasCjk,
-  truncate,
   type CategoryInfo,
   type FactCategory,
   type FactNature,
@@ -221,9 +220,10 @@ function cleanId(value: string): string {
   return value.trim().replace(/^(#|ID\s*)/i, "");
 }
 
-function cleanText(value: string | null, max: number): string | null {
+/** Trimmed, never cut: the lengths are asked in the prompt. */
+function cleanText(value: string | null): string | null {
   const text = value?.trim();
-  return text ? truncate(text, max) : null;
+  return text?.length ? text : null;
 }
 
 /** One of the allowed steps: 0, ±0.1 … ±0.5. The daily cap is applied when it is written. */
@@ -248,7 +248,7 @@ export function sanitiseAnalysis(raw: RawAnalysis, input: AnalysisInput): Analys
   const seen = new Set<string>();
   for (const f of raw.facts) {
     const memberId = cleanId(f.memberId);
-    const content = cleanText(f.content, 200);
+    const content = cleanText(f.content);
     if (!members.has(memberId) || !content || seen.has(`${memberId}:${content.toLowerCase()}`)) continue;
     const sources = [...new Set(f.sourceMessageIds.map(cleanId))].filter((id) => authorOf.has(id));
     // ARCHIVE-9's own words (jokes, delirium, mistakes) are never enough to learn something.
@@ -302,10 +302,10 @@ export function sanitiseAnalysis(raw: RawAnalysis, input: AnalysisInput): Analys
       memberId,
       affinityDelta: clampDelta(r.affinityDelta),
       trustDelta: clampDelta(r.trustDelta),
-      reason: french(cleanText(r.reason, 200)) ?? "sans précision",
+      reason: french(cleanText(r.reason)) ?? "sans précision",
       sourceMessageId: sourceMessageId && authorOf.has(sourceMessageId) ? sourceMessageId : null,
-      feeling: french(cleanText(r.feeling, 120)),
-      howTheyTreatMe: french(cleanText(r.howTheyTreatMe, 200)),
+      feeling: french(cleanText(r.feeling)),
+      howTheyTreatMe: french(cleanText(r.howTheyTreatMe)),
     });
   }
 

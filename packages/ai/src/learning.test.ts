@@ -136,7 +136,7 @@ describe("server profile", () => {
     expect(buildSummaryPrompt(summaryInput)).toContain("Serveur : Le Royaume\n");
     const model = mockModel(mockResult(text(JSON.stringify({ summary: "x".repeat(1200), tagline: "t" }))));
     const outcome = await summarise(new AiRuntime(routes, mockResolver({ "openrouter:main": model })), summaryInput);
-    expect(outcome.summary?.summary).toHaveLength(1000);
+    expect(outcome.summary?.summary).toHaveLength(1200);
     const sent = JSON.stringify(model.doGenerateCalls[0]?.prompt);
     expect(sent).toContain("garde sur le serveur Discord");
     expect(sent).toContain("Le Royaume est le nom de ce serveur");

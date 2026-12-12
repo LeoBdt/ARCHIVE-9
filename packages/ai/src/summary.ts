@@ -1,4 +1,4 @@
-import { hasCjk, truncate, type FactCategory, type FactNature } from "@archive-9/core";
+import { hasCjk, type FactCategory, type FactNature } from "@archive-9/core";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { SERVER_SUMMARY_SYSTEM, SUMMARY_SYSTEM } from "./prompts/analysis.ts";
@@ -93,7 +93,7 @@ export async function summarise(ai: AiRuntime, input: SummaryInput): Promise<Sum
   );
   if (!outcome.ok) return { summary: null, ref: null, usage: outcome.usage };
   const raw = readStructured(outcome.result, summarySchema);
-  const max = input.isServer ? 1_000 : 700;
-  const summary = raw ? { summary: truncate(raw.summary.trim(), max), tagline: truncate(raw.tagline.trim(), 140) } : null;
+  // The lengths are asked in the prompt; the text is kept whole.
+  const summary = raw ? { summary: raw.summary.trim(), tagline: raw.tagline.trim() } : null;
   return { summary: summary?.summary ? summary : null, ref: outcome.ref, usage: outcome.usage };
 }

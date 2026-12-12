@@ -91,7 +91,7 @@ export async function recordRelease(deps: { db: Database; ai: AiRuntime; log: Lo
   // The site goes first: when the model gives no lines, the core's fall back on both changelogs.
   const siteItems = withSite ? await save("site", siteLabel, siteCommits, siteLog) : [];
   await save("core", coreLabel, coreCommits, coreLog, (items) =>
-    screen.value?.length ? screen.value : [...(coreCommits.length ? items : []), ...(siteCommits.length ? siteItems : [])].slice(0, 3).map((i) => screenLine(i.text)),
+    screen.value?.length ? screen.value : [...(coreCommits.length ? items : []), ...(siteCommits.length ? siteItems : [])].map((i) => screenLine(i.text)).filter(Boolean).slice(0, 3),
   );
   log.info({ core: coreCommits.length, site: siteCommits.length }, "release recorded");
 }

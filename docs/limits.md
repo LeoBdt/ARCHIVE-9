@@ -92,6 +92,6 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 
 ## Limits: discord
 
-- **Message sent**: 2,000 characters. Guards Discord, imposed. Discord's limit. When reached: the end is cut. (`apps/bot/src/discord/send-tools.ts`)
+- **Message sent**: 2,000 characters. Guards Discord, imposed. Discord's limit. When reached: the rest goes in another message, split on a sentence. (`packages/core/src/content.ts`)
 - **Poll**: 10 / 55 characters / 168 h. Guards Discord, imposed. Discord's poll limits. When reached: refused, and it says so. (`apps/bot/src/tools/actions.ts`)
 - **Nickname / channel name**: 32 characters / 100 characters. Guards Discord, imposed. Discord's limits. When reached: refused, and it says so. (`apps/bot/src/tools/actions.ts`)

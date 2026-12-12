@@ -89,12 +89,12 @@ export async function planCorrection(ai: AiRuntime, input: CorrectionInput): Pro
   return {
     usage: outcome.usage,
     value: {
-      retract: outcome.value.retract.filter((r) => refs.has(r.ref.trim().toUpperCase())).map((r) => ({ ref: r.ref.trim().toUpperCase(), why: truncate(r.why, 120) })),
+      retract: outcome.value.retract.filter((r) => refs.has(r.ref.trim().toUpperCase())).map((r) => ({ ref: r.ref.trim().toUpperCase(), why: r.why.trim() })),
       add: outcome.value.add
-        .map((f) => ({ category: keys.has(f.category) ? f.category : "other", content: truncate(f.content.trim(), 200) }))
+        .map((f) => ({ category: keys.has(f.category) ? f.category : "other", content: f.content.trim() }))
         .filter((f) => f.content.length >= 3)
         .slice(0, 2),
-      say: truncate(outcome.value.say.trim(), 400),
+      say: outcome.value.say.trim(),
     },
   };
 }
@@ -129,7 +129,7 @@ ${input.authorName} commente « ${input.about} » :
 ${input.comment}
 </donnees>`;
   const outcome = await structured(ai, "reflection", COMMENT_SYSTEM, prompt, commentSchema, 2_000);
-  return { usage: outcome.usage, value: outcome.value ? truncate(outcome.value.say.trim(), 500) : null };
+  return { usage: outcome.usage, value: outcome.value ? outcome.value.say.trim() : null };
 }
 
 // ── A skill taught from the site ─────────────────────────────────────────────
@@ -233,9 +233,9 @@ export async function writeChangelog(ai: AiRuntime, input: ChangelogInput): Prom
   return {
     usage: outcome.usage,
     value: {
-      comment: truncate(outcome.value.comment.trim(), 400),
+      comment: outcome.value.comment.trim(),
       items: outcome.value.items
-        .map((i) => ({ text: truncate(i.text.trim(), 300), sha: i.sha.trim().slice(0, 7) }))
+        .map((i) => ({ text: i.text.trim(), sha: i.sha.trim().slice(0, 7) }))
         .filter((i) => i.text && shas.has(i.sha))
         .slice(0, 40),
     },
@@ -259,13 +259,10 @@ export const SCREEN_LINES_SYSTEM = `Tu résumes une mise à jour de ton propre c
 - Ignore la cuisine interne sans effet visible (tests, CI, documentation, renommages). S'il ne reste rien de visible, une seule ligne : « PETITES RÉPARATIONS ».
 - N'écris « nouveau » que si le commit dit clairement que ça n'existait pas avant. N'invente rien qui ne soit pas dans les commits.`;
 
-/** One line for le direct: no final full stop, cut on a word when it is too long. */
+/** One line for le direct, without a final full stop. Empty when it does not fit: a line is never cut. */
 export function screenLine(text: string): string {
   const one = text.replace(/\s+/g, " ").trim().replace(/[.!]+$/, "").trim();
-  if (one.length <= SCREEN_LINE_MAX) return one;
-  const cut = one.slice(0, SCREEN_LINE_MAX - 1);
-  const space = cut.lastIndexOf(" ");
-  return `${(space > SCREEN_LINE_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s,:;–-]+$/, "")}…`;
+  return one.length <= SCREEN_LINE_MAX ? one : "";
 }
 
 export async function writeScreenLines(ai: AiRuntime, commits: { sha: string; title: string; body: string }[]): Promise<TaskOutcome<string[]>> {

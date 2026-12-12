@@ -46,13 +46,18 @@ describe("send tools", () => {
     expect(state.sentMessageIds).toEqual(["r1", "s2"]);
   });
 
-  it("keeps messages within Discord's limit, tag included", async () => {
+  it("sends a long reply in several messages, the tag under the last", async () => {
     const f = fakes();
-    const tools = createSendTools(f.channel, f.target, { sentMessageIds: [], reacted: false, silenced: false }, "-# tag");
-    await tools.sendMessage.execute({ content: "x".repeat(3000) }, opts);
-    const sent = f.send.mock.calls[0]?.[0].content ?? "";
-    expect(sent.length).toBe(2000);
-    expect(sent.endsWith("\n-# tag")).toBe(true);
+    const state: SendState = { sentMessageIds: [], reacted: false, silenced: false };
+    const tools = createSendTools(f.channel, f.target, state, "-# tag");
+    const text = Array.from({ length: 700 }, (_, i) => `mot${String(i)}`).join(" ");
+    await tools.sendReply.execute({ content: text }, opts);
+    const first = f.reply.mock.calls[0]?.[0].content ?? "";
+    const rest = f.send.mock.calls.map((c) => c[0].content);
+    expect([first, ...rest].every((p) => p.length <= 2000)).toBe(true);
+    expect([first, ...rest].join(" ").replace("\n-# tag", "")).toBe(text);
+    expect(rest.at(-1)?.endsWith("\n-# tag") ?? first.endsWith("\n-# tag")).toBe(true);
+    expect(state.sentMessageIds).toHaveLength(1 + rest.length);
   });
 
   it("reacts without counting as a message", async () => {

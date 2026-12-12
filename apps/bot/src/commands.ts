@@ -22,6 +22,7 @@ import {
 } from "@archive-9/db";
 import {
   ActionRowBuilder,
+  type InteractionReplyOptions,
   ApplicationCommandType,
   ButtonBuilder,
   ButtonStyle,
@@ -34,7 +35,7 @@ import {
   type Interaction,
   type MessageContextMenuCommandInteraction,
 } from "discord.js";
-import { truncate } from "@archive-9/core";
+import { splitMessage } from "@archive-9/core";
 import { SKILL_LIMITS, SPONTANEITY_LEVELS, spontaneity } from "@archive-9/core";
 import type { Logger } from "./logger.ts";
 import type { SettingsStore } from "./settings.ts";
@@ -44,6 +45,23 @@ import { undoAction } from "./tools/undo.ts";
 
 const ADMIN = PermissionFlagsBits.ManageGuild;
 const ephemeral = MessageFlags.Ephemeral;
+
+/** A long answer in several private messages, never cut. Buttons go under the last part. */
+async function replyInParts(
+  i: ChatInputCommandInteraction,
+  text: string,
+  extra: { components?: ActionRowBuilder<ButtonBuilder>[]; quiet?: boolean } = {},
+) {
+  const parts = splitMessage(text);
+  for (const [n, part] of parts.entries()) {
+    const last = n === parts.length - 1;
+    const payload: InteractionReplyOptions = { content: part, flags: ephemeral };
+    if (extra.quiet) payload.allowedMentions = { parse: [] };
+    if (last && extra.components) payload.components = extra.components;
+    if (n === 0) await i.reply(payload);
+    else await i.followUp(payload);
+  }
+}
 
 export const COMMANDS = [
   new SlashCommandBuilder().setName("archive-9").setDescription("ARCHIVE-9 se présente"),
@@ -301,7 +319,7 @@ async function serverProfile(i: ChatInputCommandInteraction, deps: CommandDeps) 
   if (overview.summary) lines.push("", "**Ce que j'en ai appris**", overview.summary);
   else if (facts.length > 0) lines.push("", "**Ce que j'en ai appris**", ...facts.map((f) => `- ${f.content}`));
   lines.push(`-# ${String(overview.factCount)} fragments retenus sur le serveur`);
-  await i.reply({ content: truncate(lines.join("\n"), 2_000), flags: ephemeral });
+  await replyInParts(i, lines.join("\n"));
 }
 
 async function diagnostic(i: MessageContextMenuCommandInteraction, deps: CommandDeps) {
@@ -335,19 +353,14 @@ async function diagnostic(i: MessageContextMenuCommandInteraction, deps: Command
 
 type SkillList = Awaited<ReturnType<typeof listSkills>>;
 
-/** The /skills answer, kept under Discord's 2000 characters. */
+/** The /skills answer, whole: it goes out in several messages when long. */
 export function formatSkills(skills: SkillList): string {
   if (skills.length === 0) return "Aucune skill pour l'instant. Apprends-m'en une : dis-moi ce que je dois faire, et quand.";
   const lines = [`**Skills** · ${String(skills.length)}/${String(SKILL_LIMITS.total)}`];
   for (const s of skills) {
     const kind = s.kind === "permanent" ? "toujours" : `si « ${s.triggers.join(", ")} »`;
     const when = s.expiresAt ? `${kind}, jusqu'à <t:${String(Math.floor(s.expiresAt.getTime() / 1000))}:t>` : kind;
-    const line = `- **${s.name}** · ${when} · par ${s.authorId ? `<@${s.authorId}>` : "un ancien membre"} · ${String(s.usageCount)} fois\n  ${truncate(s.rule, 120)}`;
-    if (lines.join("\n").length + line.length > 1_950) {
-      lines.push("-# …et d'autres.");
-      break;
-    }
-    lines.push(line);
+    lines.push(`- **${s.name}** · ${when} · par ${s.authorId ? `<@${s.authorId}>` : "un ancien membre"} · ${String(s.usageCount)} fois\n  ${s.rule}`);
   }
   return lines.join("\n");
 }
@@ -355,7 +368,7 @@ export function formatSkills(skills: SkillList): string {
 async function skillsCommand(i: ChatInputCommandInteraction, deps: CommandDeps) {
   const name = i.options.getString("supprimer");
   if (!name) {
-    await i.reply({ content: formatSkills(await listSkills(deps.db)), flags: ephemeral, allowedMentions: { parse: [] } });
+    await replyInParts(i, formatSkills(await listSkills(deps.db)), { quiet: true });
     return;
   }
   const skill = await findActiveSkill(deps.db, name);
@@ -409,7 +422,7 @@ async function actionsCommand(i: ChatInputCommandInteraction, deps: CommandDeps)
   );
   const rows = [];
   for (let k = 0; k < buttons.length; k += 5) rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(buttons.slice(k, k + 5)));
-  await i.reply({ content: truncate(lines.join("\n"), 2_000), components: rows, flags: ephemeral, allowedMentions: { parse: [] } });
+  await replyInParts(i, lines.join("\n"), { components: rows, quiet: true });
 }
 
 async function undo(i: ButtonInteraction, deps: CommandDeps, actionId: string) {

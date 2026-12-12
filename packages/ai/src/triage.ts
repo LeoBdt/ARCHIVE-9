@@ -67,7 +67,7 @@ function readDecision(result: unknown, targetIds: string[]): TriageDecision | nu
   if (!decision) return null;
   // Numbers that point at no target are dropped; the IDs keep the order of the conversation.
   const addressed = targetIds.filter((_, i) => decision.addressed.includes(i + 1));
-  return { addressed, interest: decision.interest, reason: decision.reason.slice(0, 300) };
+  return { addressed, interest: decision.interest, reason: decision.reason.trim() };
 }
 
 export async function triage(ai: AiRuntime, input: TriageInput, options: { freeOnly?: boolean } = {}): Promise<TriageOutcome> {
@@ -98,5 +98,5 @@ export async function triage(ai: AiRuntime, input: TriageInput, options: { freeO
     return { decision: null, reasoning: null, ref: null, usage: outcome.usage, failure: failure.slice(0, 1_000) };
   }
   const reasoning = outcome.result.steps.at(-1)?.reasoningText?.trim();
-  return { decision: readDecision(outcome.result, input.targetIds), reasoning: reasoning ? reasoning.slice(0, 3_000) : null, ref: outcome.ref, usage: outcome.usage, failure: null };
+  return { decision: readDecision(outcome.result, input.targetIds), reasoning: reasoning?.length ? reasoning : null, ref: outcome.ref, usage: outcome.usage, failure: null };
 }

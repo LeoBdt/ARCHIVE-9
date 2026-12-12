@@ -49,5 +49,5 @@ export async function seeImage(ai: AiRuntime, input: SeeInput): Promise<SeeOutco
     { estimatedTokens: 1_500 * input.frames.length + 400, accept: (result) => Boolean((result as { text?: string }).text?.trim()) },
   );
   if (!outcome.ok) return { description: null, ref: null, usage: outcome.usage };
-  return { description: truncate(outcome.result.text.trim().replace(/\s+/g, " "), 400), ref: outcome.ref, usage: outcome.usage };
+  return { description: outcome.result.text.trim().replace(/\s+/g, " "), ref: outcome.ref, usage: outcome.usage };
 }

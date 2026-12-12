@@ -53,5 +53,5 @@ export async function checkSkill(ai: AiRuntime, draft: SkillDraft): Promise<{ ve
   if (!outcome.ok) return { verdict: { ok: false, reason: "vérification indisponible pour l'instant, réessaie plus tard" }, usage: outcome.usage };
   const verdict = readStructured(outcome.result, verdictSchema);
   if (!verdict) return { verdict: { ok: false, reason: "vérification impossible" }, usage: outcome.usage };
-  return { verdict: verdict.ok ? { ok: true } : { ok: false, reason: verdict.reason.slice(0, 200) }, usage: outcome.usage };
+  return { verdict: verdict.ok ? { ok: true } : { ok: false, reason: verdict.reason.trim() }, usage: outcome.usage };
 }

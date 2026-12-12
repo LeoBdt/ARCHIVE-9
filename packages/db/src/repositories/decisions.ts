@@ -19,7 +19,7 @@ export interface DecisionInput {
 }
 
 export async function recordDecision(db: Database, input: DecisionInput): Promise<void> {
-  await db.insert(decisions).values({ ...input, content: input.content?.slice(0, 500) ?? null });
+  await db.insert(decisions).values({ ...input, content: input.content ?? null });
 }
 
 export async function purgeDecisions(db: Database, before: Date): Promise<number> {

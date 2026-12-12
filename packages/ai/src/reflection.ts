@@ -2,7 +2,7 @@ import {
   hasCjk,
   MOOD_ICONS,
   formatTranscript,
-  truncate,
+  SKILL_LIMITS,
   type FactNature,
   type MoodIcon,
   type SelfState,
@@ -292,17 +292,18 @@ export async function reflect(ai: AiRuntime, input: ReflectionInput): Promise<Re
   const awakened = mode === "awakening" ? readStructured(outcome.result, awakeningSchema) : null;
   const raw = mode === "awakening" ? awakened : readStructured(outcome.result, reflectionSchema);
   const serverFacts = (awakened?.serverFacts ?? [])
-    .map((f) => ({ ...f, content: truncate(f.content.trim(), 200), confidence: Number.isFinite(f.confidence) ? Math.max(0, Math.min(1, f.confidence)) : 0.5 }))
+    .map((f) => ({ ...f, content: f.content.trim(), confidence: Number.isFinite(f.confidence) ? Math.max(0, Math.min(1, f.confidence)) : 0.5 }))
     .filter((f) => f.content)
     .slice(0, 15);
   const count = input.feedback?.length ?? 0;
   const verdicts = (raw?.verdicts ?? [])
     .filter((v) => Number.isInteger(v.n) && v.n >= 1 && v.n <= count)
-    .map((v) => ({ n: v.n, verdict: v.verdict, why: truncate(v.why.trim(), 300) }));
+    .map((v) => ({ n: v.n, verdict: v.verdict, why: v.why.trim() }));
   const skill = mode === "evening" ? raw?.newSkill : null;
-  const newSkill: SelfSkill | null = skill?.name.trim() && skill.rule.trim()
-    ? { name: truncate(skill.name.trim(), 40), kind: skill.kind, triggers: skill.triggers.map((t) => t.trim()).filter(Boolean).slice(0, 8), rule: truncate(skill.rule.trim(), 500), why: truncate(skill.why.trim(), 200) }
+  // A name too long is refused, never cut: the skill waits for another evening.
+  const newSkill: SelfSkill | null = skill?.name.trim() && skill.name.trim().length <= SKILL_LIMITS.nameLength && skill.rule.trim()
+    ? { name: skill.name.trim(), kind: skill.kind, triggers: skill.triggers.map((t) => t.trim()).filter(Boolean).slice(0, 8), rule: skill.rule.trim(), why: skill.why.trim() }
     : null;
-  const notes = mode === "evening" ? (raw?.toCreator ?? []).map((n) => ({ kind: n.kind, content: truncate(n.content.trim(), 300), why: truncate(n.why.trim(), 200) })).filter((n) => n.content).slice(0, 3) : [];
+  const notes = mode === "evening" ? (raw?.toCreator ?? []).map((n) => ({ kind: n.kind, content: n.content.trim(), why: n.why.trim() })).filter((n) => n.content).slice(0, 3) : [];
   return { change: raw, icon: raw?.icon ?? null, verdicts, serverFacts, newSkill, notes, ref: outcome.ref, usage: outcome.usage };
 }

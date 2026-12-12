@@ -289,9 +289,9 @@ export const LIMITS: Limit[] = [
     en: { name: "Length of a temporary skill", why: "A running gag doesn't last a year.", reached: "It turns itself off." } },
 
   // Discord
-  { id: "discord-message", area: "discord", guards: "discord", origin: "imposed", value: [[2000, "chars"]], where: at("apps/bot/src/discord/send-tools.ts", "MAX_LENGTH = 2000"),
-    fr: { name: "Message envoyé", detail: "longueur", why: "La limite de Discord.", reached: "La fin est coupée." },
-    en: { name: "Message sent", why: "Discord's limit.", reached: "The end is cut." } },
+  { id: "discord-message", area: "discord", guards: "discord", origin: "imposed", value: [[2000, "chars"]], where: at("packages/core/src/content.ts", "DISCORD_MAX = 2_000"),
+    fr: { name: "Message envoyé", detail: "longueur", why: "La limite de Discord.", reached: "La suite part dans un autre message, coupée sur une phrase." },
+    en: { name: "Message sent", why: "Discord's limit.", reached: "The rest goes in another message, split on a sentence." } },
   { id: "discord-poll", area: "discord", guards: "discord", origin: "imposed", value: [[10, ""], [55, "chars"], [168, "h"]], where: at("apps/bot/src/tools/actions.ts", "answers: z.array(z.string().min(1).max(55)).min(2).max(10)"),
     fr: { name: "Sondage", detail: "réponses / longueur / durée", why: "Les limites des sondages Discord.", reached: "Refusé, il le dit." },
     en: { name: "Poll", why: "Discord's poll limits.", reached: "Refused, and it says so." } },

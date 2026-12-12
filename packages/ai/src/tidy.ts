@@ -1,4 +1,4 @@
-import { fragmentCode, parseFragmentNumber, truncate, type FactNature } from "@archive-9/core";
+import { DRAWER_LABEL_MAX, fragmentCode, parseFragmentNumber, type FactNature } from "@archive-9/core";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import type { AiRuntime } from "./runtime.ts";
@@ -47,7 +47,7 @@ export const dossierTidySchema = z.object({
     }),
   ).describe(`${String(TIDY_MAX.merges)} au plus`),
   deletes: z.array(z.object({ ref: z.string(), why: z.string() })).describe(`${String(TIDY_MAX.deletes)} au plus`),
-  drawers: z.array(z.object({ label: z.string().describe("1 à 3 mots"), why: z.string(), refs: z.array(z.string()).describe("3 fragments au moins") })).describe(`${String(TIDY_MAX.drawers)} au plus`),
+  drawers: z.array(z.object({ label: z.string().describe(`1 à 3 mots, ${String(DRAWER_LABEL_MAX)} caractères au plus`), why: z.string(), refs: z.array(z.string()).describe("3 fragments au moins") })).describe(`${String(TIDY_MAX.drawers)} au plus`),
 });
 
 export type DossierTidyPlan = z.infer<typeof dossierTidySchema>;
@@ -137,7 +137,7 @@ export function checkDossierTidy(plan: DossierTidyPlan, input: DossierTidyInput)
   const keys = new Set(input.drawers.map((d) => d.key));
   const used = new Set<string>();
   const claim = (id: string) => (used.has(id) ? false : (used.add(id), true));
-  const why = (w: string) => truncate(w.trim(), 200) || "sans précision";
+  const why = (w: string) => w.trim() || "sans précision";
   const result: CheckedTidyPlan = { moves: [], rewrites: [], merges: [], deletes: [], drawers: [] };
 
   for (const m of plan.merges.slice(0, TIDY_MAX.merges)) {
@@ -145,7 +145,7 @@ export function checkDossierTidy(plan: DossierTidyPlan, input: DossierTidyInput)
     const others = [...new Set(m.remove.map(find).filter((f): f is TidyFact => Boolean(f) && f?.id !== keep?.id))];
     if (!keep || others.length === 0 || others.some((o) => o.nature !== keep.nature) || [keep, ...others].some((f) => used.has(f.id))) continue;
     for (const f of [keep, ...others]) claim(f.id);
-    result.merges.push({ keepId: keep.id, removeIds: others.map((o) => o.id), content: m.content?.trim() ? truncate(m.content.trim(), 200) : null, why: why(m.why) });
+    result.merges.push({ keepId: keep.id, removeIds: others.map((o) => o.id), content: m.content?.trim() ? m.content.trim() : null, why: why(m.why) });
   }
   for (const d of plan.deletes.slice(0, TIDY_MAX.deletes)) {
     const fact = find(d.ref);
@@ -153,13 +153,14 @@ export function checkDossierTidy(plan: DossierTidyPlan, input: DossierTidyInput)
   }
   for (const r of plan.rewrites.slice(0, TIDY_MAX.rewrites)) {
     const fact = find(r.ref);
-    const content = truncate(r.content.trim(), 200);
+    const content = r.content.trim();
     if (fact && content && content !== fact.content && claim(fact.id)) result.rewrites.push({ factId: fact.id, content, why: why(r.why) });
   }
   for (const d of plan.drawers.slice(0, Math.min(TIDY_MAX.drawers, input.room))) {
-    const label = truncate(d.label.trim().replace(/\s+/g, " "), 32);
+    // A label too long is refused, never cut: the drawer waits for the next pass.
+    const label = d.label.trim().replace(/\s+/g, " ");
     const facts = [...new Set(d.refs.map(find).filter((f): f is TidyFact => Boolean(f)))].filter((f) => !used.has(f.id));
-    if (label.length < 3 || facts.length < 3) continue;
+    if (label.length < 3 || label.length > DRAWER_LABEL_MAX || facts.length < 3) continue;
     for (const f of facts) claim(f.id);
     result.drawers.push({ label, why: why(d.why), factIds: facts.map((f) => f.id) });
   }

@@ -97,5 +97,5 @@ export async function investigate(ai: AiRuntime, input: InvestigationInput): Pro
   );
   if (!outcome.ok) return { findings: null, queries, reads, ref: null, usage: outcome.usage };
   const findings = outcome.result.text.trim();
-  return { findings: findings ? findings.slice(0, 2_000) : null, queries, reads, ref: outcome.ref, usage: outcome.usage };
+  return { findings: findings ? findings : null, queries, reads, ref: outcome.ref, usage: outcome.usage };
 }

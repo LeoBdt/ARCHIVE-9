@@ -1,5 +1,5 @@
 import { answerMindComment, checkSkill, INITIAL_SELF_STATE, planCorrection, planSkill, type UsageRecord } from "@archive-9/ai";
-import { checkSkillDraft, parseUntil, SKILL_LIMITS, truncate } from "@archive-9/core";
+import { checkSkillDraft, parseUntil, SKILL_LIMITS } from "@archive-9/core";
 import {
   addFeedback,
   allDossiers,
@@ -193,7 +193,7 @@ async function followCorrection(deps: RequestDeps, request: SiteRequest, refresh
     analysedIds: [],
     at: new Date(),
   });
-  for (const r of retractions) await step(`Retiré : « ${truncate(r.content, 90)} ». ${r.why}`);
+  for (const r of retractions) await step(`Retiré : « ${r.content} ». ${r.why}`);
   for (const f of plan.add) await step(`Nouveau fragment : « ${f.content} »`);
   if (retractions.length === 0 && plan.add.length === 0) await step("Rien d'autre à changer dans le dossier.");
 
@@ -217,7 +217,7 @@ async function currentSummaryLine(deps: RequestDeps, memberId: string): Promise<
 async function answerComment(deps: RequestDeps, request: SiteRequest): Promise<void> {
   const { db, ai } = deps;
   const p = request.payload;
-  await addRequestStep(db, request.id, "step", `Je relis « ${truncate(text(p.about), 80)} » et mon état du moment.`);
+  await addRequestStep(db, request.id, "step", `Je relis « ${text(p.about)} » et mon état du moment.`);
   const state = (await latestSelfState(db)) ?? INITIAL_SELF_STATE;
   const outcome = await answerMindComment(ai, { authorName: text(p.authorName), about: text(p.about), comment: text(p.comment), state });
   const cost = await saveUsage(deps, request, outcome.usage);
@@ -301,7 +301,7 @@ async function learnSkill(deps: RequestDeps, request: SiteRequest): Promise<void
     if (await findActiveSkill(db, check.draft.name)) return fail("Refusée : une skill porte déjà ce nom.", cost);
     await step(`Limites : tu en as ${String(counts.byAuthor)} sur ${String(SKILL_LIMITS.perMember)}, le serveur ${String(counts.total)} sur ${String(SKILL_LIMITS.total)}.`);
   } else if (current) {
-    await step(`Avant : ${truncate(current.rule, 140)}`);
+    await step(`Avant : ${current.rule}`);
   }
 
   const safety = await checkSkill(ai, check.draft);

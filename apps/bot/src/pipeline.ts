@@ -19,6 +19,7 @@ import {
   BotLoopGuard,
   KeyedDebouncer,
   cleanOutgoing,
+  splitWithTail,
   createMemberFinder,
   createNameMatcher,
   decideIngress,
@@ -181,10 +182,14 @@ function toTranscript(message: Message, selfId: string): TranscriptMessage {
 
 /** Decides what to do with each incoming message and produces ARCHIVE-9's replies. */
 const SEND = new Set(["sendReply", "sendMessage"]);
-const short = (value: unknown) => {
+/** A one-line glance at a tool's input or result; the whole value is kept beside it. Never cut. */
+export function glance(value: unknown): string {
   const text = typeof value === "string" ? value : JSON.stringify(value);
-  return text.length > 160 ? `${text.slice(0, 159)}…` : text;
-};
+  if (text.length <= 160) return text;
+  if (value && typeof value === "object" && !Array.isArray(value)) return `{ ${Object.keys(value).join(", ")} }`;
+  if (Array.isArray(value)) return `${String(value.length)} éléments`;
+  return `${String(text.length)} caractères`;
+}
 
 /** The « why » of a reply, as the journal shows it: context, reasoning, steps, what was sent. */
 export function describeRun(
@@ -212,7 +217,7 @@ export function describeRun(
   if (ctx.fallback) context.push(ctx.fallback);
   if (ctx.freeOnly) context.push("Budget du jour atteint : modèles gratuits seulement");
 
-  const steps: { tool: string; summary: string }[] = [];
+  const steps: { tool: string; summary: string; input?: unknown; output?: unknown }[] = [];
   const sent: string[] = [];
   for (const step of result.steps) {
     for (const call of step.toolCalls) {
@@ -220,20 +225,20 @@ export function describeRun(
       if (SEND.has(call.toolName) && typeof input?.content === "string") {
         // What Discord got, not the raw draft.
         sent.push(cleanOutgoing(input.content));
-        steps.push({ tool: call.toolName, summary: "message envoyé" });
+        steps.push({ tool: call.toolName, summary: "message envoyé", input });
         continue;
       }
       const output = step.toolResults?.find((r) => r.toolName === call.toolName)?.output;
       if (call.toolName === "addReaction" && typeof input?.emoji === "string") {
-        steps.push({ tool: call.toolName, summary: input.emoji });
+        steps.push({ tool: call.toolName, summary: input.emoji, input, output });
         continue;
       }
       // Why it kept quiet says more than « silent: true ».
       if (call.toolName === SILENCE_TOOL && typeof input?.reason === "string") {
-        steps.push({ tool: call.toolName, summary: input.reason });
+        steps.push({ tool: call.toolName, summary: input.reason, input, output });
         continue;
       }
-      steps.push({ tool: call.toolName, summary: output === undefined ? short(input) : short(output) });
+      steps.push({ tool: call.toolName, summary: output === undefined ? glance(input) : glance(output), input, output });
     }
   }
   const reasoning = result.reasoningText?.trim();
@@ -241,7 +246,7 @@ export function describeRun(
     .filter((p) => p.id === ctx.authorId || p.affinity !== null)
     .slice(0, 6)
     .map((p) => ({ id: p.id, name: p.name, affinity: p.affinity, trust: p.trust, feeling: p.feeling }));
-  return { context, reasoning: reasoning ? reasoning.slice(0, 4000) : null, steps, sent: sent.length ? sent.join("\n") : null, people, skills: ctx.skills };
+  return { context, reasoning: reasoning?.length ? reasoning : null, steps, sent: sent.length ? sent.join("\n") : null, people, skills: ctx.skills };
 }
 
 export class Pipeline {
@@ -685,9 +690,11 @@ export class Pipeline {
       const strayText = outcome.result.text.trim();
       const straySent = run.addressed && strayText !== "" && send.sentMessageIds.length === 0 && !send.silenced;
       if (straySent) {
-        const tag = [settings.value.showWebSources ? webSourcesLine(webUses, strayText) : null, modelTag(outcome.ref, outcome.isFallback, settings.value), notice ? DM_NOTICE : ""].filter(Boolean).map((line) => `\n${line}`).join("");
-        const sent = await target.reply(`${cleanOutgoing(strayText).slice(0, 2000 - tag.length)}${tag}`);
-        send.sentMessageIds.push(sent.id);
+        const tag = [settings.value.showWebSources ? webSourcesLine(webUses, strayText) : null, modelTag(outcome.ref, outcome.isFallback, settings.value), notice ? DM_NOTICE : ""].filter(Boolean).join("\n");
+        for (const [i, part] of splitWithTail(cleanOutgoing(strayText), tag || undefined).entries()) {
+          const sent = i === 0 ? await target.reply(part) : await channel.send(part);
+          send.sentMessageIds.push(sent.id);
+        }
       }
 
       const toolsCalled = outcome.result.steps.flatMap((step) => step.toolCalls.map((call) => call.toolName));

@@ -142,7 +142,7 @@ export async function recordFactOperation(
   db: Db,
   input: { memberId: string; factId: string | null; op: FactOp; status: FactOpStatus; reason: string; details: FactOperationDetails; run: FactOpRun },
 ): Promise<string> {
-  const [row] = await db.insert(factOperations).values({ ...input, reason: input.reason.slice(0, 300) }).returning({ id: factOperations.id });
+  const [row] = await db.insert(factOperations).values({ ...input, reason: input.reason.trim() }).returning({ id: factOperations.id });
   return row?.id ?? "";
 }
 

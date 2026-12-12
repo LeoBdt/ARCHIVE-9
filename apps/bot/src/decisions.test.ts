@@ -40,6 +40,14 @@ describe("describeRun", () => {
       { steps: [{ toolCalls: [{ toolName: "staySilent", input: { reason: "rien à ajouter" } }], toolResults: [{ toolName: "staySilent", output: { silent: true } }] }] },
       ctx,
     );
-    expect(silent.steps).toEqual([{ tool: "staySilent", summary: "rien à ajouter" }]);
+    expect(silent.steps).toEqual([{ tool: "staySilent", summary: "rien à ajouter", input: { reason: "rien à ajouter" }, output: { silent: true } }]);
+  });
+
+  it("keeps a tool's whole result beside a short glance", () => {
+    const ctx = { participants: [], authorId: "1", skills: [], resolutions: [], mentionNote: null, fallback: null, freeOnly: false };
+    const page = { url: "https://exemple.fr", text: "x".repeat(5000) };
+    const run = describeRun({ steps: [{ toolCalls: [{ toolName: "readPage", input: { url: page.url } }], toolResults: [{ toolName: "readPage", output: page }] }], reasoningText: "r".repeat(6000) }, ctx);
+    expect(run.steps[0]).toEqual({ tool: "readPage", summary: "{ url, text }", input: { url: page.url }, output: page });
+    expect(run.reasoning).toHaveLength(6000);
   });
 });
