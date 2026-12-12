@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { checkUrl, decodeEntities, extractText, isBlockedAddress, memberNamesIn, PageReader, pickEngine, WEB_LIMITS, WebRefusal } from "./web.ts";
+import { checkUrl, decodeEntities, extractText, isBlockedAddress, memberNamesIn, PageReader, pickEngine, plainMarkdown, shortDate, WEB_LIMITS, WebRefusal } from "./web.ts";
 
 describe("isBlockedAddress", () => {
   it("blocks private, local and link-local ranges", () => {
@@ -221,6 +221,17 @@ describe("memberNamesIn", () => {
     expect(memberNamesIn("jadeite pierre", names)).toEqual([]);
     expect(memberNamesIn("al pacino film", names)).toEqual([]);
     expect(memberNamesIn("prix PS5 Pro France", names)).toEqual([]);
+  });
+});
+
+describe("engine text", () => {
+  it("keeps the words of markdown links and drops images", () => {
+    expect(plainMarkdown("[Aller au contenu](#body) ![logo](/a.png)\n\n\n\nGTA VI sort le [19 novembre](https://x.fr/a).  \n")).toBe("Aller au contenu\n\nGTA VI sort le 19 novembre.");
+  });
+
+  it("dates results as day only", () => {
+    expect(shortDate("Fri, 11 Dec 2026 08:12:00 GMT")).toBe("2026-12-11");
+    expect(shortDate("hier")).toBe("hier");
   });
 });
 

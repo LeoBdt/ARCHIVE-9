@@ -311,9 +311,29 @@ export interface Extract {
   costUsd: number;
 }
 
+/** How fresh results must be: news of the day, the week, the month. */
+export type Recent = "day" | "week" | "month";
+const RECENT_DAYS: Record<Recent, number> = { day: 1, week: 7, month: 31 };
+
+/** "Fri, 11 Dec 2026 08:12:00 GMT" or an ISO date, as 2026-12-11. */
+export function shortDate(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toISOString().slice(0, 10);
+}
+
+/** The engine reads pages as markdown: links become their text, images go. */
+export function plainMarkdown(text: string): string {
+  return text
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 export interface SearchEngine {
   readonly name: "tavily" | "exa";
-  search(query: string): Promise<Search>;
+  search(query: string, recent?: Recent): Promise<Search>;
   /** Reads a page through the engine, which runs its JavaScript. */
   extract(url: string): Promise<Extract | null>;
 }
@@ -330,23 +350,27 @@ const snippet = (text: string | undefined) => truncate((text ?? "").replace(/\s+
 export class TavilyEngine implements SearchEngine {
   readonly name = "tavily";
   static readonly CREDIT_USD = 0.008;
+  // A basic extract costs a credit per five pages read, nothing when it fails.
+  static readonly EXTRACT_USD = 0.008 / 5;
   private readonly apiKey: string;
   constructor(apiKey: string) {
     this.apiKey = apiKey;
   }
 
-  async search(query: string): Promise<Search> {
-    const body = (await postJson("https://api.tavily.com/search", { authorization: `Bearer ${this.apiKey}` }, { query, max_results: WEB_LIMITS.results, search_depth: "basic", include_answer: false })) as {
+  async search(query: string, recent?: Recent): Promise<Search> {
+    // Fresh results only come dated from the news index.
+    const freshness = recent ? { topic: "news", time_range: recent } : {};
+    const body = (await postJson("https://api.tavily.com/search", { authorization: `Bearer ${this.apiKey}` }, { query, max_results: WEB_LIMITS.results, search_depth: "basic", include_answer: false, ...freshness })) as {
       results?: { title?: string; url?: string; content?: string; published_date?: string }[];
     };
-    const results = (body.results ?? []).filter((r) => r.url).map((r) => ({ title: r.title ?? "", url: r.url ?? "", snippet: snippet(r.content), ...(r.published_date ? { published: r.published_date } : {}) }));
+    const results = (body.results ?? []).filter((r) => r.url).map((r) => ({ title: r.title ?? "", url: r.url ?? "", snippet: snippet(r.content), ...(r.published_date ? { published: shortDate(r.published_date) } : {}) }));
     return { results, costUsd: TavilyEngine.CREDIT_USD };
   }
 
   async extract(url: string): Promise<Extract | null> {
     const body = (await postJson("https://api.tavily.com/extract", { authorization: `Bearer ${this.apiKey}` }, { urls: [url], extract_depth: "basic" })) as { results?: { raw_content?: string; title?: string }[] };
     const page = body.results?.[0];
-    return page?.raw_content ? { title: page.title ?? "", text: page.raw_content, costUsd: TavilyEngine.CREDIT_USD } : null;
+    return page?.raw_content ? { title: page.title ?? "", text: plainMarkdown(page.raw_content), costUsd: TavilyEngine.EXTRACT_USD } : null;
   }
 }
 
@@ -358,8 +382,9 @@ export class ExaEngine implements SearchEngine {
     this.apiKey = apiKey;
   }
 
-  async search(query: string): Promise<Search> {
-    const body = (await postJson("https://api.exa.ai/search", { "x-api-key": this.apiKey }, { query, numResults: WEB_LIMITS.results, type: "auto", contents: { highlights: { numSentences: 3, highlightsPerUrl: 2 } } })) as {
+  async search(query: string, recent?: Recent): Promise<Search> {
+    const since = recent ? { startPublishedDate: new Date(Date.now() - RECENT_DAYS[recent] * 86_400_000).toISOString() } : {};
+    const body = (await postJson("https://api.exa.ai/search", { "x-api-key": this.apiKey }, { query, numResults: WEB_LIMITS.results, type: "auto", ...since, contents: { highlights: { numSentences: 3, highlightsPerUrl: 2 } } })) as {
       results?: { title?: string; url?: string; publishedDate?: string; highlights?: string[]; text?: string }[];
       costDollars?: { total?: number };
     };

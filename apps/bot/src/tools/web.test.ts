@@ -54,6 +54,13 @@ describe("searchWeb", () => {
     expect(saveUsage).toHaveBeenCalledWith([expect.objectContaining({ task: "web", provider: "tavily", costUsd: 0.008, status: "ok" })], "searchWeb");
   });
 
+  it("asks for fresh news when told to", async () => {
+    const engine = fakeEngine();
+    const { ctx } = ctxWith(engine);
+    await searchWeb(ctx, "résultats Ligue des champions", "day");
+    expect(engine.search).toHaveBeenCalledWith("résultats Ligue des champions", "day");
+  });
+
   it("never sends a member's name, nor the requester's", async () => {
     const engine = fakeEngine();
     const { ctx } = ctxWith(engine);
