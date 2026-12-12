@@ -1,4 +1,4 @@
-import { BUDGET_KEYS, BUDGET_TASKS, budgetsInForce, checkOwnFactText, DEFAULT_BUDGETS, isEmptySearch, parseSearchQuery, type BudgetKey } from "@archive-9/core";
+import { BUDGET_KEYS, BUDGET_TASKS, budgetsInForce, checkOwnFactText, DEFAULT_BUDGETS, isEmptySearch, limitsView, parseSearchQuery, type BudgetKey } from "@archive-9/core";
 import {
   accessList,
   actionJournal,
@@ -87,6 +87,9 @@ const DAY_MS = 24 * 60 * 60_000;
 
 /** The caps the bot applies; until it has said so, the same rule worked out here. */
 const inForce = (s: BotSettings) => s.budgetsInForce ?? budgetsInForce(s.envBudgets ?? {}, s.budgets);
+
+
+const LIMITS_VIEW = limitsView();
 
 /** `kiosk`: signed in with a screen key, which only opens le direct; `screenKey` is that key's id. */
 export type Viewer = SiteViewer & { isOwner: boolean; kiosk: boolean; screenKey: string | null };
@@ -504,9 +507,14 @@ export function createApp(deps: AppDeps) {
     }
   });
 
+  const budgetSpent = async () => Object.fromEntries(await Promise.all(BUDGET_KEYS.map(async (k) => [k, await aiCostSince(deps.db, BUDGET_TASKS[k], new Date(Date.now() - DAY_MS))] as const))) as Record<BudgetKey, number>;
+
   app.get("/api/systeme", async (c) => {
-    const [data, settings] = await Promise.all([systemOverview(deps.db), readSettings(deps.db)]);
-    return c.json({ ...data, replyBudgetUsd: inForce(settings).reply, paused: settings.paused, version: settings.botVersion });
+    const [data, settings, spent] = await Promise.all([systemOverview(deps.db), readSettings(deps.db), budgetSpent()]);
+    const caps = inForce(settings);
+    const env = settings.envBudgets ?? {};
+    const budgets = BUDGET_KEYS.map((key) => ({ key, inForce: caps[key], spent: spent[key], source: settings.budgets[key].source === "site" ? "site" : env[key] === undefined ? "default" : "env" }));
+    return c.json({ ...data, budgets, limits: LIMITS_VIEW, paused: settings.paused, version: settings.botVersion });
   });
 
   // Facts: a member edits their own; an admin may edit anyone's. The change is saved at
@@ -557,7 +565,7 @@ export function createApp(deps: AppDeps) {
         env: s.envBudgets ?? {},
         defaults: DEFAULT_BUDGETS,
         inForce: inForce(s),
-        spent: Object.fromEntries(await Promise.all(BUDGET_KEYS.map(async (k) => [k, await aiCostSince(deps.db, BUDGET_TASKS[k], new Date(Date.now() - DAY_MS))] as const))),
+        spent: await budgetSpent(),
       },
     });
   });

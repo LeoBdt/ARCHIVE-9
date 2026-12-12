@@ -379,9 +379,18 @@ export interface SystemView {
   last24: { costUsd: number; replyCostUsd: number; calls: number; errors: number };
   speed: { median: number | null; p95: number | null };
   releases: { core: Release[]; site: Release[] };
-  replyBudgetUsd: number;
+  budgets: { key: BudgetKey; inForce: number; spent: number; source: "env" | "site" | "default" }[];
+  limits: LimitsView;
   paused: boolean;
   version: { label: string; startedAt: string } | null;
+}
+
+/** Every limit of the code, with the French labels of its areas, guards and origins. */
+export interface LimitsView {
+  items: { id: string; area: string; guards: string; origin: string; value: string; file: string; name: string; detail: string; why: string; reached: string }[];
+  areas: [string, string][];
+  guards: [string, string][];
+  origins: [string, string][];
 }
 
 export interface SettingsView {

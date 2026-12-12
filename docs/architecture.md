@@ -49,7 +49,7 @@ How to run them is in [Self-hosting](self-hosting.md).
 
 | Package | Content |
 |---|---|
-| `core` | pure domain logic: ingress decision, bot loop guard, debouncer, transcript formatting, name matching, conversation grouping, relationship steps, self state limits, job schedules, fragment references, search query parsing, the sprite, voice channel choice, the welcome queue and its sensitive fragment filter, WAV and raw PCM handling, the daily caps |
+| `core` | pure domain logic: ingress decision, bot loop guard, debouncer, transcript formatting, name matching, conversation grouping, relationship steps, self state limits, job schedules, fragment references, search query parsing, the sprite, voice channel choice, the welcome queue and its sensitive fragment filter, WAV and raw PCM handling, the daily caps, the list of every limit (`limits.ts`, checked against the code by a test) |
 | `ai` | provider setup, fallback runtime with cooldowns, the tasks (triage, reply, analysis, summary, reflection, tidy, vision, file summaries, status line, changelog, skill check, voice welcome), embeddings, prompts |
 | `db` | Drizzle schema, migrations and repositories |
 | `config` | shared tsconfig and ESLint |

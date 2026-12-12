@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
-import { getJson, type Release, type SystemView } from "../api.ts";
+import { getJson, type Release, type SystemView, type Viewer } from "../api.ts";
 import { Avatar } from "../components/Avatar.tsx";
+import { BudgetCaps } from "../components/Budgets.tsx";
+import { LimitsMap } from "../components/Limits.tsx";
 import { Tape } from "../components/Console.tsx";
 import { LineChart, StackedBars } from "../components/Charts.tsx";
 import { SiteIcon, Sprite } from "../components/Sprite.tsx";
@@ -15,6 +17,7 @@ const TASKS: [string, string, string][] = [
   ["analysis", "analyse", "var(--green)"],
   ["reflection", "réflexion", "var(--purple)"],
   ["triage", "tri", "var(--blue)"],
+  ["web", "web", "var(--yellow)"],
 ];
 const TASK_NAMES = Object.fromEntries(TASKS.map(([k, l]) => [k, l]));
 type Range = 1 | 7 | 30;
@@ -25,14 +28,13 @@ function lastDays(n: number): string[] {
   return days;
 }
 
-function Costs({ data }: { data: SystemView }) {
+function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
   const [range, setRange] = useState<Range>(30);
   const days = lastDays(range === 1 ? 2 : range);
   const rows = data.daily.filter((d) => days.includes(d.day));
   const sum = (pick: (r: SystemView["daily"][number]) => number) => rows.reduce((a, r) => a + pick(r), 0);
   const month = data.daily.reduce((a, r) => a + r.costUsd, 0);
   const daysWithData = new Set(data.daily.map((d) => d.day)).size || 1;
-  const budgetShare = Math.min(1, data.last24.replyCostUsd / Math.max(0.0001, data.replyBudgetUsd));
   const perDay = days.map((day) => ({ day, values: TASKS.map(([k]) => rows.find((r) => r.day === day && r.task === k)?.costUsd ?? 0) }));
   const tokenDays = days.map((day) => {
     const d = rows.filter((r) => r.day === day);
@@ -60,7 +62,7 @@ function Costs({ data }: { data: SystemView }) {
             ))}
           </div>
         </div>
-        <div className="instruments">
+        <div className="instruments five">
           <div className="instrument">
             <span className="label small">24 h</span>
             <b className="lcd">{usd(data.last24.costUsd)}</b>
@@ -79,17 +81,6 @@ function Costs({ data }: { data: SystemView }) {
             </span>
           </div>
           <div className="instrument">
-            <span className="label small">Budget des réponses · 24 h</span>
-            <b className="lcd">
-              {usd(data.last24.replyCostUsd)} <small>/ {usd(data.replyBudgetUsd)}</small>
-            </b>
-            <span className="gauge-bar small" aria-label={`${String(Math.round(budgetShare * 100))} % du budget`}>
-              {Array.from({ length: 10 }, (_, i) => (
-                <i key={i} className={i < Math.round(budgetShare * 10) ? (budgetShare > 0.8 ? "on hot" : "on") : undefined} />
-              ))}
-            </span>
-          </div>
-          <div className="instrument">
             <span className="label small">Erreurs 24 h</span>
             <b className="lcd">
               <span className={`lamp small${lamp}`} aria-hidden="true" /> {`${(errRate * 100).toFixed(1).replace(".", ",")} %`}
@@ -105,6 +96,8 @@ function Costs({ data }: { data: SystemView }) {
           </div>
         </div>
       </section>
+
+      <BudgetCaps budgets={data.budgets} isAdmin={isAdmin} />
 
       <section className="console-unit" aria-labelledby="c-daily">
         <div className="section-head unit-head">
@@ -220,6 +213,8 @@ function Costs({ data }: { data: SystemView }) {
           </table>
         </div>
       </section>
+
+      <LimitsMap limits={data.limits} />
     </div>
   );
 }
@@ -280,7 +275,7 @@ function ReleaseCard({ title, id, current, previous, icon, label }: { title: str
 
 export type SystemTab = "costs" | "triage" | "errors" | "versions";
 
-export function System({ tab }: { tab: SystemTab }) {
+export function System({ tab, viewer }: { tab: SystemTab; viewer?: Viewer | null }) {
   const { data } = useQuery({ queryKey: ["systeme"], queryFn: () => getJson<SystemView>("/api/systeme"), refetchInterval: 120_000, enabled: tab === "costs" || tab === "versions" });
   return (
     <main className="page cascade">
@@ -290,7 +285,7 @@ export function System({ tab }: { tab: SystemTab }) {
       ) : !data ? (
         <div aria-busy="true" />
       ) : tab === "costs" ? (
-        <Costs data={data} />
+        <Costs data={data} isAdmin={viewer?.isAdmin ?? false} />
       ) : (
         <div className="console">
           <ReleaseCard title="Le noyau" id="v-core" label={data.releases.core[0]?.label ?? data.version?.label.split(" ")[0] ?? "?"} current={data.releases.core[0]} previous={data.releases.core[1]} icon={<Sprite cell={5} still={false} />} />

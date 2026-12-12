@@ -177,7 +177,7 @@ export function createMemoryTools(ctx: ToolContext) {
     }),
 
     howIWork: tool({
-      description: "Ta propre documentation technique, toujours à jour avec ton code. Sans sujet : la liste des sections. Avec un sujet (« analyse », « skills », « relations », « images »…) : les sections qui en parlent.",
+      description: "Ta propre documentation technique, toujours à jour avec ton code. Sans sujet : la liste des sections. Avec un sujet (« analyse », « skills », « relations », « images »…) : les sections qui en parlent. « limits » et un domaine (« limits web », « limits reply »…) pour tes limites : la valeur, pourquoi, et ce qui se passe quand tu l'atteins.",
       inputSchema: z.object({ topic: z.string().max(100).optional() }),
       execute: ({ topic }) => {
         const all = docs();

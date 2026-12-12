@@ -195,6 +195,7 @@ Embeddings for the search index go straight to OpenRouter's embeddings endpoint 
 - When no model can triage a burst, the decision is stored as « tri en panne », with each model tried or skipped and why, on the site's Tri page.
 - When every model fails and the bot was addressed, it answers with a pre-written line, without AI. The journal then lists each model skipped or tried, and why.
 - Every call is stored in `ai_usage` with tokens, cost, upstream provider and the Discord messages it produced.
+- Every other limit (steps, tokens, sizes, timeouts, paces) is listed in [Limits](limits.md), with where its number comes from.
 
 ## Spontaneity
 

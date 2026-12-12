@@ -1,0 +1,316 @@
+// Every limit in the code, in one place: what it is, what it guards and where the number comes from.
+// Each entry names the line that sets it; a test checks that line is still there.
+
+export const LIMIT_AREAS = ["reply", "triage", "memory", "investigation", "web", "files", "pace", "budgets", "skills", "discord"] as const;
+export type LimitArea = (typeof LIMIT_AREAS)[number];
+
+export const LIMIT_GUARDS = ["cost", "time", "context", "safety", "discord"] as const;
+export type LimitGuard = (typeof LIMIT_GUARDS)[number];
+
+/** bench: measured on a bench; prod: set after something went wrong in prod; eye: picked without data; imposed: Discord's or an API's; computed: worked out from a price or a quota. */
+export const LIMIT_ORIGINS = ["bench", "prod", "eye", "imposed", "computed"] as const;
+export type LimitOrigin = (typeof LIMIT_ORIGINS)[number];
+
+export type LimitUnit = "" | "tokens" | "chars" | "lines" | "rows" | "results" | "s" | "min" | "h" | "days" | "KB" | "MB" | "pages" | "usd";
+
+interface Words {
+  name: string;
+  why: string;
+  reached: string;
+}
+
+export interface Limit {
+  id: string;
+  area: LimitArea;
+  guards: LimitGuard;
+  origin: LimitOrigin;
+  /** One or more numbers, shown joined by " / ". */
+  value: [number, LimitUnit][];
+  /** The file, and the text in it that sets the number. */
+  where: { file: string; code: string };
+  fr: Words & { detail: string };
+  en: Words;
+}
+
+export const LIMIT_LABELS = {
+  area: {
+    reply: ["Réponse", "Reply"],
+    triage: ["Tri", "Triage"],
+    memory: ["Mémoire", "Memory"],
+    investigation: ["Enquête", "Investigation"],
+    web: ["Web", "Web"],
+    files: ["Fichiers", "Files and images"],
+    pace: ["Cadence", "Pace"],
+    budgets: ["Budgets", "Budgets"],
+    skills: ["Skills", "Skills"],
+    discord: ["Discord", "Discord"],
+  },
+  guards: {
+    cost: ["Coût", "cost"],
+    time: ["Temps", "time"],
+    context: ["Contexte", "context"],
+    safety: ["Sécurité", "safety"],
+    discord: ["Discord", "Discord"],
+  },
+  origin: {
+    bench: ["mesuré au banc", "measured on a bench"],
+    prod: ["recalé sur la prod", "set after prod"],
+    eye: ["à l'œil", "picked by eye"],
+    imposed: ["imposé", "imposed"],
+    computed: ["calculé", "worked out"],
+  },
+} as const satisfies Record<string, Record<string, readonly [string, string]>>;
+
+const UNITS: Record<LimitUnit, [string, string]> = {
+  "": ["", ""],
+  tokens: ["tokens", "tokens"],
+  chars: ["car.", "characters"],
+  lines: ["lignes", "lines"],
+  rows: ["lignes", "rows"],
+  results: ["résultats", "results"],
+  s: ["s", "s"],
+  min: ["min", "min"],
+  h: ["h", "h"],
+  days: ["j", "days"],
+  KB: ["Ko", "KB"],
+  MB: ["Mo", "MB"],
+  pages: ["pages", "pages"],
+  usd: ["$", "$"],
+};
+
+/** "200 lignes / 12 000 car.", or "200 lines / 12,000 characters". */
+export function limitValue(limit: Limit, lang: "fr" | "en"): string {
+  const format = new Intl.NumberFormat(lang === "fr" ? "fr-FR" : "en-GB", { maximumFractionDigits: 2 });
+  return limit.value
+    .map(([n, unit]) => {
+      const label = UNITS[unit][lang === "fr" ? 0 : 1];
+      const number = format.format(n).replace(/\u202f/g, "\u00a0");
+      return label ? `${number}\u00a0${label}` : number;
+    })
+    .join(" / ");
+}
+
+const at = (file: string, code: string) => ({ file, code });
+
+export const LIMITS: Limit[] = [
+  // Reply
+  { id: "reply-steps", area: "reply", guards: "time", origin: "eye", value: [[6, ""]], where: at("packages/ai/src/reply.ts", "MAX_REPLY_STEPS = 6"),
+    fr: { name: "Étapes par réponse", detail: "tours de modèle avant d'envoyer", why: "Chaque tour d'outil ajoute quelques secondes et un appel payé.", reached: "Le dernier tour ne peut plus qu'envoyer ou se taire, avec ce qu'il a trouvé." },
+    en: { name: "Steps per reply", why: "Each tool round adds a few seconds and a paid call.", reached: "The last round may only send or stay silent, with what it found." } },
+  { id: "reply-tokens", area: "reply", guards: "cost", origin: "eye", value: [[2000, "tokens"]], where: at("packages/ai/src/reply.ts", "maxOutputTokens: 2_000"),
+    fr: { name: "Tokens écrits par tour", detail: "réponse en conversation", why: "Un message Discord fait 2 000 caractères au plus : écrire plus serait perdu.", reached: "L'appel s'arrête (fin : length) et le modèle suivant prend le relais." },
+    en: { name: "Tokens written per round", why: "A Discord message holds 2,000 characters at most: writing more would be lost.", reached: "The call stops (fin : length) and the next model takes over." } },
+  { id: "reply-target-chars", area: "reply", guards: "context", origin: "prod", value: [[1500, "chars"]], where: at("apps/bot/src/pipeline.ts", "targetMaxContentLength: 1_500"),
+    fr: { name: "Message auquel il répond", detail: "lu dans le fil", why: "Les longs messages étaient coupés trop tôt en prod : le message visé est lu presque en entier.", reached: "La fin est coupée par « … »." },
+    en: { name: "Message it replies to", why: "Long messages were cut too early in prod: the target is read almost whole.", reached: "The end is cut with \"…\"." } },
+  { id: "reply-thread-chars", area: "reply", guards: "context", origin: "eye", value: [[300, "chars"]], where: at("apps/bot/src/pipeline.ts", "maxContentLength: 300"),
+    fr: { name: "Autres messages du fil", detail: "chacun", why: "Le fil reste lisible sans gonfler le prompt.", reached: "Seul le début d'un long message est lu." },
+    en: { name: "Other messages in the thread", why: "The thread stays readable without swelling the prompt.", reached: "Only the start of a long message is read." } },
+  { id: "reply-short-memory", area: "reply", guards: "context", origin: "eye", value: [[6, "h"]], where: at("apps/bot/src/pipeline.ts", "SHORT_MEMORY_MS = 6 * 60 * 60_000"),
+    fr: { name: "Mémoire courte du fil", detail: "messages repris d'avant", why: "Une conversation de la veille ne se mêle pas à celle du jour.", reached: "Il cherche dans ses archives." },
+    en: { name: "Short memory of the thread", why: "Yesterday's conversation doesn't mix with today's.", reached: "It searches its archives." } },
+  { id: "reply-archive-results", area: "reply", guards: "context", origin: "eye", value: [[12, "results"]], where: at("apps/bot/src/tools/memory.ts", "limit: 12"),
+    fr: { name: "Résultats de searchArchives", detail: "par recherche", why: "Assez pour trouver, pas assez pour noyer le prompt.", reached: "Il reformule sa recherche." },
+    en: { name: "searchArchives results", why: "Enough to find, not enough to drown the prompt.", reached: "It rephrases its search." } },
+  { id: "reply-doc-chars", area: "reply", guards: "context", origin: "eye", value: [[2500, "chars"]], where: at("apps/bot/src/tools/memory.ts", "truncate(s.body, 2_500)"),
+    fr: { name: "Section de doc lue par howIWork", detail: "3 sections au plus", why: "La doc entière ne tient pas dans une réponse.", reached: "La fin de la section est coupée ; il lit le code avec myCode." },
+    en: { name: "Doc section read by howIWork", why: "The whole doc doesn't fit in a reply.", reached: "The end of the section is cut; it reads the code with myCode." } },
+  { id: "reply-skills", area: "reply", guards: "context", origin: "eye", value: [[10, ""]], where: at("packages/core/src/skills.ts", "injected: 10"),
+    fr: { name: "Skills ajoutées au prompt", detail: "déclenchées par un message", why: "Au-delà, les consignes se marchent dessus.", reached: "Les autres attendent un autre message." },
+    en: { name: "Skills added to the prompt", why: "Past that, the rules step on each other.", reached: "The others wait for another message." } },
+  { id: "reply-notes", area: "reply", guards: "context", origin: "eye", value: [[3, ""]], where: at("apps/bot/src/tools/memory.ts", "(await notesToday(ctx.db)) >= 3"),
+    fr: { name: "Notes de carnet par jour", detail: "noteForCreator", why: "Le carnet reste lisible pour son créateur.", reached: "Il garde l'idée pour la réflexion du soir." },
+    en: { name: "Notebook notes a day", why: "The notebook stays readable for its creator.", reached: "It keeps the idea for the evening reflection." } },
+
+  // Triage
+  { id: "triage-tokens", area: "triage", guards: "cost", origin: "eye", value: [[2000, "tokens"]], where: at("packages/ai/src/triage.ts", "maxOutputTokens: 2_000"),
+    fr: { name: "Tokens écrits par le tri", detail: "par passage", why: "Le tri répond en quelques lignes.", reached: "Le passage échoue et compte comme une erreur." },
+    en: { name: "Tokens written by triage", why: "Triage answers in a few lines.", reached: "The pass fails and counts as an error." } },
+
+  // Memory
+  { id: "analysis-tokens", area: "memory", guards: "cost", origin: "eye", value: [[16000, "tokens"]], where: at("packages/ai/src/analysis.ts", "maxOutputTokens: 16_000"),
+    fr: { name: "Tokens écrits par l'analyse", detail: "par conversation", why: "Une longue conversation peut donner beaucoup de fragments.", reached: "L'analyse échoue et réessaie plus tard." },
+    en: { name: "Tokens written by the analysis", why: "A long conversation can give many fragments.", reached: "The analysis fails and retries later." } },
+  { id: "tidy-tokens", area: "memory", guards: "cost", origin: "eye", value: [[16000, "tokens"]], where: at("packages/ai/src/tidy.ts", "maxOutputTokens: 16_000"),
+    fr: { name: "Tokens écrits par le rangement", detail: "par dossier", why: "Calqué sur l'analyse.", reached: "Le rangement reprend au passage suivant." },
+    en: { name: "Tokens written by tidying", why: "Copied from the analysis.", reached: "Tidying resumes at the next pass." } },
+  { id: "reflection-tokens", area: "memory", guards: "cost", origin: "eye", value: [[8000, "tokens"]], where: at("packages/ai/src/reflection.ts", "maxOutputTokens: 8_000"),
+    fr: { name: "Tokens écrits par une réflexion", detail: "midi ou soir", why: "Humeur, journal, avis, résolutions : ça tient large.", reached: "La réflexion échoue et réessaie." },
+    en: { name: "Tokens written by a reflection", why: "Mood, journal, opinions, resolutions fit with room to spare.", reached: "The reflection fails and retries." } },
+  { id: "summary-tokens", area: "memory", guards: "cost", origin: "eye", value: [[2000, "tokens"]], where: at("packages/ai/src/summary.ts", "maxOutputTokens: 2_000"),
+    fr: { name: "Tokens d'un résumé de dossier", detail: "par membre", why: "Un résumé reste un résumé.", reached: "Le résumé est refait plus tard." },
+    en: { name: "Tokens of a dossier summary", why: "A summary stays a summary.", reached: "The summary is redone later." } },
+  { id: "self-state-items", area: "memory", guards: "context", origin: "eye", value: [[10, ""]], where: at("packages/core/src/self-state.ts", "maxItems: 10"),
+    fr: { name: "Éléments par liste de son état", detail: "avis, blagues, résolutions", why: "Son état est relu à chaque réponse : il doit rester court.", reached: "Le plus ancien s'en va." },
+    en: { name: "Items per list of its state", why: "Its state is read at every reply: it must stay short.", reached: "The oldest goes." } },
+  { id: "self-state-changes", area: "memory", guards: "safety", origin: "eye", value: [[2, ""]], where: at("packages/core/src/self-state.ts", "changesPerList: 2"),
+    fr: { name: "Changements par liste", detail: "par réflexion", why: "Il change d'avis doucement, pas tout d'un coup.", reached: "Le reste attend la réflexion suivante." },
+    en: { name: "Changes per list", why: "It changes its mind slowly, not all at once.", reached: "The rest waits for the next reflection." } },
+  { id: "affinity-day", area: "memory", guards: "safety", origin: "eye", value: [[1, ""]], where: at("packages/core/src/relationship.ts", "perDay: 1"),
+    fr: { name: "Affinité gagnée ou perdue par jour", detail: "avec une personne, sur ±50", why: "Une seule soirée ne fait pas un meilleur ami.", reached: "Le reste attend demain." },
+    en: { name: "Affinity gained or lost a day", why: "One evening doesn't make a best friend.", reached: "The rest waits for tomorrow." } },
+  { id: "personal-drawers", area: "memory", guards: "context", origin: "eye", value: [[6, ""]], where: at("packages/db/src/repositories/categories.ts", "MAX_PERSONAL_CATEGORIES = 6"),
+    fr: { name: "Tiroirs personnels", detail: "au total", why: "Au-delà, le rangement s'éparpille.", reached: "Il range dans un tiroir commun." },
+    en: { name: "Personal drawers", why: "Past that, tidying scatters.", reached: "It files into a shared drawer." } },
+
+  // Investigation
+  { id: "evening-queries", area: "investigation", guards: "cost", origin: "eye", value: [[4, ""]], where: at("packages/ai/src/investigate.ts", "INVESTIGATION_QUERIES = 4"),
+    fr: { name: "Requêtes SQL du soir", detail: "avant la réflexion", why: "Choisi sans mesure au lot 4.", reached: "Il écrit avec ce qu'il a trouvé." },
+    en: { name: "Evening SQL queries", why: "Picked without measuring in lot 4.", reached: "It writes with what it found." } },
+  { id: "evening-reads", area: "investigation", guards: "cost", origin: "eye", value: [[4, ""]], where: at("packages/ai/src/investigate.ts", "INVESTIGATION_READS = 4"),
+    fr: { name: "Lectures de code du soir", detail: "avant la réflexion", why: "Copié sur les 4 requêtes SQL.", reached: "Il dit ce qu'il n'a pas pu vérifier." },
+    en: { name: "Evening code reads", why: "Copied from the 4 SQL queries.", reached: "It says what it couldn't check." } },
+  { id: "sql-rows", area: "investigation", guards: "context", origin: "eye", value: [[100, "rows"], [200, "rows"]], where: at("packages/db/src/introspect.ts", "conversation: { maxRows: 100, timeoutMs: 10_000 }"),
+    fr: { name: "Lignes lues en SQL", detail: "en conversation / le soir", why: "Assez pour compter, pas pour tout recopier.", reached: "Il filtre ou compte au lieu de lister." },
+    en: { name: "Rows read in SQL", why: "Enough to count, not to copy everything.", reached: "It filters or counts instead of listing." } },
+  { id: "sql-timeout", area: "investigation", guards: "time", origin: "eye", value: [[10, "s"], [20, "s"]], where: at("packages/db/src/introspect.ts", "reflection: { maxRows: 200, timeoutMs: 20_000 }"),
+    fr: { name: "Délai d'une requête SQL", detail: "en conversation / le soir", why: "Une requête lente ne bloque pas la base.", reached: "Elle est annulée, il le dit." },
+    en: { name: "SQL query timeout", why: "A slow query doesn't hold the database.", reached: "It is cancelled, and it says so." } },
+  { id: "sql-cell", area: "investigation", guards: "context", origin: "eye", value: [[300, "chars"]], where: at("packages/db/src/introspect.ts", "CELL_MAX = 300"),
+    fr: { name: "Cellule SQL", detail: "par valeur lue", why: "Un long texte ne remplit pas tout le résultat.", reached: "La valeur est coupée." },
+    en: { name: "SQL cell", why: "One long text doesn't fill the whole result.", reached: "The value is cut." } },
+  { id: "code-read", area: "investigation", guards: "context", origin: "eye", value: [[200, "lines"], [12000, "chars"]], where: at("apps/bot/src/source.ts", "lines: 200, chars: 12_000"),
+    fr: { name: "Code lu d'un coup", detail: "myCode, par lecture", why: "Un fichier entier noierait la réponse.", reached: "Il lit la suite à part." },
+    en: { name: "Code read at once", why: "A whole file would drown the reply.", reached: "It reads the rest separately." } },
+  { id: "code-results", area: "investigation", guards: "context", origin: "eye", value: [[30, "results"]], where: at("apps/bot/src/source.ts", "results: 30"),
+    fr: { name: "Résultats d'une recherche de code", detail: "myCode", why: "Assez pour trouver, avec fichier et ligne.", reached: "Il précise sa recherche." },
+    en: { name: "Code search results", why: "Enough to find, with file and line.", reached: "It narrows its search." } },
+  { id: "code-listed", area: "investigation", guards: "time", origin: "bench", value: [[150, ""]], where: at("apps/bot/src/source.ts", "listed: 150"),
+    fr: { name: "Fichiers listés d'un dossier", detail: "d'un coup", why: "Au banc du lot 8a, il descendait le site dossier par dossier et épuisait ses étapes.", reached: "La liste est coupée, il cherche plutôt." },
+    en: { name: "Files listed in a folder", why: "On the lot 8a bench it walked the site folder by folder and ran out of steps.", reached: "The list is cut; it searches instead." } },
+  { id: "code-github", area: "investigation", guards: "time", origin: "bench", value: [[20, ""], [256, "KB"], [6, "s"]], where: at("apps/bot/src/source.ts", "githubBytes: 256_000, githubMs: 6_000, githubSearch: 20"),
+    fr: { name: "Code du site lu sur GitHub", detail: "fichiers fouillés / taille / délai", why: "Fouiller tout le site (~94 requêtes) dépassait les limites de GitHub sans compte (banc du lot 8a).", reached: "Il dit ce qu'il n'a pas pu lire." },
+    en: { name: "Site code read on GitHub", why: "Searching the whole site (~94 requests) went past GitHub's limits without an account (lot 8a bench).", reached: "It says what it couldn't read." } },
+
+  // Web
+  { id: "web-per-reply", area: "web", guards: "cost", origin: "bench", value: [[2, ""]], where: at("apps/bot/src/web.ts", "perReply: 2"),
+    fr: { name: "Recherches ou lectures web", detail: "par réponse, ensemble", why: "Au banc du lot 8b, une recherche suffit presque toujours ; deux pour lire un résultat en entier.", reached: "Il répond avec ce qu'il a." },
+    en: { name: "Web searches or reads", why: "On the lot 8b bench one search was nearly always enough; two to read a result in full.", reached: "It answers with what it has." } },
+  { id: "web-results", area: "web", guards: "context", origin: "bench", value: [[5, "results"], [400, "chars"]], where: at("apps/bot/src/web.ts", "results: 5, snippetChars: 400"),
+    fr: { name: "Résultats d'une recherche", detail: "avec leur extrait", why: "Au banc du lot 8b, 5 suffisent pour un prix, un score, une date.", reached: "Il lit la page en entier." },
+    en: { name: "Search results", why: "On the lot 8b bench 5 were enough for a price, a score, a date.", reached: "It reads the page in full." } },
+  { id: "web-search-timeout", area: "web", guards: "time", origin: "eye", value: [[10, "s"]], where: at("apps/bot/src/web.ts", "searchMs: 10_000"),
+    fr: { name: "Délai d'une recherche", detail: "chez le moteur", why: "Le moteur répond en 1 à 4 s d'habitude.", reached: "Il dit que la recherche a échoué." },
+    en: { name: "Search timeout", why: "The engine usually answers in 1 to 4 s.", reached: "It says the search failed." } },
+  { id: "web-page-size", area: "web", guards: "safety", origin: "eye", value: [[2, "MB"], [8, "s"]], where: at("apps/bot/src/web.ts", "pageBytes: 2_000_000, pageMs: 8_000"),
+    fr: { name: "Page téléchargée", detail: "taille / délai", why: "Une page énorme ou lente ne bloque pas le bot.", reached: "Trop grosse : la suite est coupée. Trop lente : il le dit." },
+    en: { name: "Downloaded page", why: "A huge or slow page doesn't hold the bot.", reached: "Too big: the rest is cut. Too slow: it says so." } },
+  { id: "web-page-chars", area: "web", guards: "context", origin: "eye", value: [[6000, "chars"]], where: at("apps/bot/src/web.ts", "pageChars: 6_000"),
+    fr: { name: "Texte gardé d'une page", detail: "le contenu principal", why: "Assez pour un article, sans menus.", reached: "La fin est coupée." },
+    en: { name: "Text kept from a page", why: "Enough for an article, without menus.", reached: "The end is cut." } },
+  { id: "web-redirects", area: "web", guards: "safety", origin: "eye", value: [[4, ""]], where: at("apps/bot/src/web.ts", "redirects: 4"),
+    fr: { name: "Redirections suivies", detail: "chacune revérifiée", why: "Une boucle s'arrête vite, et chaque étape repasse le contrôle du réseau interne.", reached: "Il dit qu'il y a trop de redirections." },
+    en: { name: "Redirects followed", why: "A loop stops quickly, and each hop goes through the internal network check again.", reached: "It says there are too many redirects." } },
+
+  // Files and images
+  { id: "file-text", area: "files", guards: "context", origin: "eye", value: [[200, "KB"]], where: at("apps/bot/src/files.ts", "TEXT_MAX_BYTES = 200 * 1024"),
+    fr: { name: "Fichier texte joint", detail: "taille", why: "Un journal de 10 Mo ne passe pas dans un prompt.", reached: "Il dit qu'il est trop gros." },
+    en: { name: "Attached text file", why: "A 10 MB log doesn't fit in a prompt.", reached: "It says it's too big." } },
+  { id: "file-pdf", area: "files", guards: "time", origin: "eye", value: [[5, "MB"], [50, "pages"], [20, "s"]], where: at("apps/bot/src/files.ts", "PDF_MAX_PAGES = 50"),
+    fr: { name: "PDF joint", detail: "taille / pages / délai", why: "Lire un PDF occupe le bot le temps que ça dure.", reached: "Il lit le début." },
+    en: { name: "Attached PDF", why: "Reading a PDF keeps the bot busy while it lasts.", reached: "It reads the start." } },
+  { id: "file-read", area: "files", guards: "cost", origin: "eye", value: [[30000, "chars"]], where: at("apps/bot/src/files.ts", "READ_CHARS = 30_000"),
+    fr: { name: "Texte lu d'un fichier", detail: "avant son résumé", why: "Le résumé coûte selon ce qu'il lit.", reached: "Il résume le début." },
+    en: { name: "Text read from a file", why: "The summary costs by what it reads.", reached: "It summarises the start." } },
+  { id: "image-size", area: "files", guards: "cost", origin: "eye", value: [[8, "MB"]], where: at("apps/bot/src/vision.ts", "MAX_BYTES = 8 * 1024 * 1024"),
+    fr: { name: "Image regardée", detail: "taille", why: "Les grosses images coûtent cher à décrire.", reached: "Il ne la regarde pas, et le dit." },
+    en: { name: "Image looked at", why: "Large images cost a lot to describe.", reached: "It doesn't look at it, and says so." } },
+  { id: "media-tokens", area: "files", guards: "cost", origin: "eye", value: [[3000, "tokens"]], where: at("packages/ai/src/vision.ts", "maxOutputTokens: 3_000"),
+    fr: { name: "Tokens d'une description", detail: "image ou fichier", why: "Une description, pas une thèse.", reached: "La description est coupée." },
+    en: { name: "Tokens of a description", why: "A description, not a thesis.", reached: "The description is cut." } },
+
+  // Pace
+  { id: "spontaneity", area: "pace", guards: "discord", origin: "eye", value: [[2, ""], [5, ""], [12, ""]], where: at("packages/core/src/spontaneity.ts", '{ level: 1, name: "discret", threshold: 8, perHour: 2 }'),
+    fr: { name: "Interventions spontanées par heure", detail: "par salon : discret / normal / bavard", why: "Il ne prend pas toute la place dans AGENTS.", reached: "Il écoute sans rien dire." },
+    en: { name: "Spontaneous replies an hour", why: "It doesn't take over AGENTS.", reached: "It listens without a word." } },
+  { id: "actions-hour", area: "pace", guards: "safety", origin: "eye", value: [[5, ""]], where: at("packages/core/src/actions.ts", "CONTROLLED_PER_HOUR = 5"),
+    fr: { name: "Actions confirmées par heure", detail: "par outil", why: "Pas de vague de salons créés par erreur.", reached: "Il dit d'attendre." },
+    en: { name: "Confirmed actions an hour", why: "No wave of channels made by mistake.", reached: "It says to wait." } },
+  { id: "actions-confirm", area: "pace", guards: "safety", origin: "eye", value: [[10, "min"]], where: at("packages/core/src/actions.ts", "CONFIRMATION_MS = 10 * 60_000"),
+    fr: { name: "Délai pour confirmer une action", detail: "avant qu'elle expire", why: "Un « oui » d'il y a une heure ne vaut plus.", reached: "Il faut redemander." },
+    en: { name: "Time to confirm an action", why: "A \"yes\" from an hour ago no longer counts.", reached: "It has to be asked again." } },
+  { id: "bot-loop", area: "pace", guards: "cost", origin: "eye", value: [[3, ""], [30, "s"], [40, ""]], where: at("packages/core/src/bot-loop.ts", "dailyCap: 40"),
+    fr: { name: "Réponses à un autre bot", detail: "d'affilée / écart / par jour, hors AGENTS", why: "Deux bots ne se répondent pas à l'infini.", reached: "Il laisse tomber." },
+    en: { name: "Replies to another bot", why: "Two bots don't answer each other forever.", reached: "It lets it go." } },
+  { id: "site-requests", area: "pace", guards: "cost", origin: "eye", value: [[200, ""]], where: at("packages/db/src/repositories/requests.ts", "AI_REQUESTS_PER_DAY = 200"),
+    fr: { name: "Demandes IA du site par jour", detail: "corrections, changelog…", why: "Le site ne vide pas les budgets à lui seul.", reached: "Le site dit d'attendre demain." },
+    en: { name: "Site AI requests a day", why: "The site doesn't empty the budgets on its own.", reached: "The site says to wait until tomorrow." } },
+  { id: "site-task-timeout", area: "pace", guards: "time", origin: "eye", value: [[90, "s"]], where: at("packages/ai/src/site-tasks.ts", "AbortSignal.timeout(90_000)"),
+    fr: { name: "Délai d'une demande du site", detail: "par appel de modèle", why: "Une demande bloquée ne reste pas en attente pour toujours.", reached: "Elle échoue, le site le dit." },
+    en: { name: "Site request timeout", why: "A stuck request doesn't wait forever.", reached: "It fails, and the site says so." } },
+
+  // Budgets (defaults; the owner sets them in Admin)
+  { id: "budget-reply", area: "budgets", guards: "cost", origin: "eye", value: [[1, "usd"]], where: at("packages/core/src/budgets.ts", "reply: 1, triage: 0.2"),
+    fr: { name: "Budget des réponses", detail: "par défaut, sur 24 h", why: "Réglable dans Admin.", reached: "Il ne répond plus qu'aux humains qui lui parlent, avec des modèles gratuits." },
+    en: { name: "Reply budget", why: "Set in Admin.", reached: "It only answers humans who address it, with free models." } },
+  { id: "budget-triage", area: "budgets", guards: "cost", origin: "eye", value: [[0.2, "usd"]], where: at("packages/core/src/budgets.ts", "triage: 0.2, analysis: 0.1"),
+    fr: { name: "Budget du tri", detail: "par défaut, sur 24 h", why: "Réglable dans Admin.", reached: "Le tri passe sur des modèles gratuits." },
+    en: { name: "Triage budget", why: "Set in Admin.", reached: "Triage runs on free models." } },
+  { id: "budget-analysis", area: "budgets", guards: "cost", origin: "eye", value: [[0.1, "usd"]], where: at("packages/core/src/budgets.ts", "analysis: 0.1, vision: 0.1"),
+    fr: { name: "Budget de l'analyse", detail: "par défaut, sur 24 h", why: "Réglable dans Admin.", reached: "Les conversations attendent ; il réessaie toutes les heures." },
+    en: { name: "Analysis budget", why: "Set in Admin.", reached: "Conversations wait; it tries again every hour." } },
+  { id: "budget-vision", area: "budgets", guards: "cost", origin: "eye", value: [[0.1, "usd"]], where: at("packages/core/src/budgets.ts", "vision: 0.1, voice: 0.5"),
+    fr: { name: "Budget des images et fichiers", detail: "par défaut, sur 24 h", why: "Réglable dans Admin.", reached: "Il ne regarde plus les images ni les fichiers." },
+    en: { name: "Images and files budget", why: "Set in Admin.", reached: "It stops looking at images and files." } },
+  { id: "budget-voice", area: "budgets", guards: "cost", origin: "eye", value: [[0.5, "usd"]], where: at("packages/core/src/budgets.ts", "voice: 0.5, web: 0.25"),
+    fr: { name: "Budget de la voix", detail: "par défaut, sur 24 h", why: "Réglable dans Admin.", reached: "Il se tait en vocal." },
+    en: { name: "Voice budget", why: "Set in Admin.", reached: "It stays quiet in voice." } },
+  { id: "budget-web", area: "budgets", guards: "cost", origin: "computed", value: [[0.25, "usd"]], where: at("packages/core/src/budgets.ts", "web: 0.25"),
+    fr: { name: "Budget du web", detail: "par défaut, sur 24 h", why: "Environ 31 recherches, près des 1 000 crédits gratuits de Tavily par mois.", reached: "Il dit qu'il ne peut plus chercher aujourd'hui." },
+    en: { name: "Web budget", why: "About 31 searches, close to Tavily's 1,000 free credits a month.", reached: "It says it can't search any more today." } },
+
+  // Skills
+  { id: "skills-member", area: "skills", guards: "context", origin: "eye", value: [[10, ""]], where: at("packages/core/src/skills.ts", "perMember: 10"),
+    fr: { name: "Skills par membre", detail: "actives", why: "Personne ne remplit le prompt à lui seul.", reached: "Il faut en retirer une." },
+    en: { name: "Skills per member", why: "No one fills the prompt alone.", reached: "One has to go." } },
+  { id: "skills-total", area: "skills", guards: "context", origin: "eye", value: [[200, ""]], where: at("packages/core/src/skills.ts", "total: 200"),
+    fr: { name: "Skills sur le serveur", detail: "au total", why: "La liste reste lisible sur le site.", reached: "Il faut en retirer une." },
+    en: { name: "Skills on the server", why: "The list stays readable on the site.", reached: "One has to go." } },
+  { id: "skills-rule", area: "skills", guards: "context", origin: "eye", value: [[400, "chars"]], where: at("packages/core/src/skills.ts", "ruleLength: 400"),
+    fr: { name: "Règle d'une skill", detail: "longueur", why: "Une consigne, pas un roman.", reached: "Refusée, à raccourcir." },
+    en: { name: "A skill's rule", why: "A rule, not a novel.", reached: "Refused, to be shortened." } },
+  { id: "skills-temporary", area: "skills", guards: "context", origin: "eye", value: [[7, "days"]], where: at("packages/core/src/skills.ts", "SKILL_MAX_TEMPORARY_MS = 7 * 24 * 60 * 60_000"),
+    fr: { name: "Durée d'une skill temporaire", detail: "au plus", why: "Une blague du moment ne dure pas un an.", reached: "Elle s'éteint seule." },
+    en: { name: "Length of a temporary skill", why: "A running gag doesn't last a year.", reached: "It turns itself off." } },
+
+  // Discord
+  { id: "discord-message", area: "discord", guards: "discord", origin: "imposed", value: [[2000, "chars"]], where: at("apps/bot/src/discord/send-tools.ts", "MAX_LENGTH = 2000"),
+    fr: { name: "Message envoyé", detail: "longueur", why: "La limite de Discord.", reached: "La fin est coupée." },
+    en: { name: "Message sent", why: "Discord's limit.", reached: "The end is cut." } },
+  { id: "discord-poll", area: "discord", guards: "discord", origin: "imposed", value: [[10, ""], [55, "chars"], [168, "h"]], where: at("apps/bot/src/tools/actions.ts", "answers: z.array(z.string().min(1).max(55)).min(2).max(10)"),
+    fr: { name: "Sondage", detail: "réponses / longueur / durée", why: "Les limites des sondages Discord.", reached: "Refusé, il le dit." },
+    en: { name: "Poll", why: "Discord's poll limits.", reached: "Refused, and it says so." } },
+  { id: "discord-names", area: "discord", guards: "discord", origin: "imposed", value: [[32, "chars"], [100, "chars"]], where: at("apps/bot/src/tools/actions.ts", "nickname: z.string().max(32)"),
+    fr: { name: "Pseudo / nom de salon", detail: "longueur", why: "Les limites de Discord.", reached: "Refusé, il le dit." },
+    en: { name: "Nickname / channel name", why: "Discord's limits.", reached: "Refused, and it says so." } },
+];
+
+/** The list in French, with its labels, as the site shows it. */
+export function limitsView() {
+  return {
+    items: LIMITS.map((l) => ({ id: l.id, area: l.area, guards: l.guards, origin: l.origin, value: limitValue(l, "fr"), file: l.where.file, name: l.fr.name, detail: l.fr.detail, why: l.fr.why, reached: l.fr.reached })),
+    areas: LIMIT_AREAS.map((k): [string, string] => [k, LIMIT_LABELS.area[k][0]]),
+    guards: LIMIT_GUARDS.map((k): [string, string] => [k, LIMIT_LABELS.guards[k][0]]),
+    origins: LIMIT_ORIGINS.map((k): [string, string] => [k, LIMIT_LABELS.origin[k][0]]),
+  };
+}
+
+/** The limits page of the docs, made from the list above (docs/limits.md). */
+export function limitsMarkdown(): string {
+  const lines = [
+    "# Limits",
+    "",
+    "Every limit in the code, by area. This page is made from `packages/core/src/limits.ts`, where each limit names the line that sets it; the site shows the same list in Système, Coûts et tokens.",
+    "",
+    "Where the number comes from: **measured on a bench**, **set after prod** (something went wrong), **picked by eye** (to check against data), **imposed** (Discord's limit) or **worked out** (from a price or a quota).",
+  ];
+  for (const area of LIMIT_AREAS) {
+    const limits = LIMITS.filter((l) => l.area === area);
+    if (!limits.length) continue;
+    lines.push("", `## Limits: ${LIMIT_LABELS.area[area][1].toLowerCase()}`, "");
+    for (const l of limits) {
+      lines.push(`- **${l.en.name}**: ${limitValue(l, "en")}. Guards ${LIMIT_LABELS.guards[l.guards][1]}, ${LIMIT_LABELS.origin[l.origin][1]}. ${l.en.why} When reached: ${l.en.reached.charAt(0).toLowerCase()}${l.en.reached.slice(1)} (\`${l.where.file}\`)`);
+    }
+  }
+  return `${lines.join("\n")}\n`;
+}
