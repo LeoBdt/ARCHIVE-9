@@ -1,4 +1,4 @@
-import { SKILL_KINDS, truncate, type AiTask, type SelfState } from "@archive-9/core";
+import { SKILL_KINDS, truncate, type ModelTask, type SelfState } from "@archive-9/core";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { PERSONA } from "./prompts/persona.ts";
@@ -12,7 +12,7 @@ export interface TaskOutcome<T> {
 }
 
 /** One structured call over a task's route; null when every model failed. */
-async function structured<S extends z.ZodType>(ai: AiRuntime, task: AiTask, instructions: string, prompt: string, schema: S, maxOutputTokens = 4_000): Promise<TaskOutcome<z.infer<S>>> {
+async function structured<S extends z.ZodType>(ai: AiRuntime, task: ModelTask, instructions: string, prompt: string, schema: S, maxOutputTokens = 4_000): Promise<TaskOutcome<z.infer<S>>> {
   const outcome = await ai.generate(
     task,
     ({ model, providerOptions }) =>

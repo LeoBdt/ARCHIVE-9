@@ -525,11 +525,11 @@ export function settings(): SettingsView {
     voicePresence: false,
     channels: CHANNELS,
     budgets: {
-      choices: { reply: { source: "env", usd: 1 }, triage: { source: "env", usd: 0.2 }, analysis: { source: "env", usd: 0.1 }, vision: { source: "env", usd: 0.1 }, voice: { source: "site", usd: 0.5 } },
+      choices: { reply: { source: "env", usd: 1 }, triage: { source: "env", usd: 0.2 }, analysis: { source: "env", usd: 0.1 }, vision: { source: "env", usd: 0.1 }, voice: { source: "site", usd: 0.5 }, web: { source: "env", usd: 0.25 } },
       env: { reply: 1.5 },
-      defaults: { reply: 1, triage: 0.2, analysis: 0.1, vision: 0.1, voice: 0.5 },
-      inForce: { reply: 1.5, triage: 0.2, analysis: 0.1, vision: 0.1, voice: 0.5 },
-      spent: { reply: 0.42, triage: 0.03, analysis: 0.09, vision: 0.01, voice: 0.12 },
+      defaults: { reply: 1, triage: 0.2, analysis: 0.1, vision: 0.1, voice: 0.5, web: 0.25 },
+      inForce: { reply: 1.5, triage: 0.2, analysis: 0.1, vision: 0.1, voice: 0.5, web: 0.25 },
+      spent: { reply: 0.42, triage: 0.03, analysis: 0.09, vision: 0.01, voice: 0.12, web: 0.02 },
     },
   };
 }

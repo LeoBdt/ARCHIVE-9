@@ -30,6 +30,7 @@ import { recordRelease } from "./releases.ts";
 import { startRequestWorker } from "./requests.ts";
 import { SettingsStore } from "./settings.ts";
 import { SourceCode } from "./source.ts";
+import { PageReader, pickEngine } from "./web.ts";
 import { showFace } from "./discord/avatar.ts";
 import { describePending } from "./vision.ts";
 import { VoicePresence } from "./voice/presence.ts";
@@ -62,6 +63,9 @@ if (env.SCREEN_DB_PASSWORD) {
 }
 // Its own code, read in conversations and during the evening investigation.
 const source = new SourceCode({ repo: env.GITHUB_REPO, sha: env.GIT_SHA });
+// The web: pages are read by its own code, searches go through the engine whose key is set.
+const web = { engine: pickEngine({ engine: env.WEB_SEARCH_ENGINE, tavilyKey: env.TAVILY_API_KEY, exaKey: env.EXA_API_KEY }), reader: new PageReader() };
+log.info({ engine: web.engine?.name ?? null }, "web access ready");
 // Its own read-only window on its database; without it, only the curated health tools work.
 const introspector = await ensureIntrospection(sqlClient, env.DATABASE_URL).then(
   (ready) => {
@@ -82,6 +86,7 @@ await settings.useEnvBudgets({
   analysis: env.ANALYSIS_DAILY_BUDGET_USD,
   vision: env.VISION_DAILY_BUDGET_USD,
   voice: env.VOICE_DAILY_BUDGET_USD,
+  web: env.WEB_DAILY_BUDGET_USD,
 });
 const knownAiBotIds = new Set(env.KNOWN_AI_BOT_IDS);
 
@@ -144,6 +149,7 @@ discord.once(Events.ClientReady, (client) => {
     siteOwnerId: env.SITE_OWNER_ID ?? null,
     introspector,
     source,
+    web,
     vision,
     embedding,
   });

@@ -8,6 +8,7 @@ const TASKS: Record<string, string> = {
   vision: "images",
   embedding: "index par le sens",
   voice: "voix",
+  web: "recherche web",
 };
 
 /** Its health as plain lines, for the evening reflection and its investigation. */

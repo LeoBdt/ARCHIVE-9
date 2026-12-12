@@ -46,8 +46,10 @@ export interface CategoryInfo {
 export const FACT_NATURES = ["fact", "reported", "probable_joke", "inference"] as const;
 export type FactNature = (typeof FACT_NATURES)[number];
 
-export const AI_TASKS = ["triage", "reply", "analysis", "reflection", "vision", "embedding", "voice"] as const;
+export const AI_TASKS = ["triage", "reply", "analysis", "reflection", "vision", "embedding", "voice", "web"] as const;
 export type AiTask = (typeof AI_TASKS)[number];
+/** The tasks a model answers; web searches are paid calls with no model behind. */
+export type ModelTask = Exclude<AiTask, "web">;
 
 export const AI_CALL_STATUSES = ["ok", "rate_limited", "error"] as const;
 export type AiCallStatus = (typeof AI_CALL_STATUSES)[number];

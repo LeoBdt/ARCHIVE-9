@@ -5,6 +5,7 @@ import type { SendState } from "../discord/send-tools.ts";
 import type { Logger } from "../logger.ts";
 import type { SettingsStore } from "../settings.ts";
 import type { SourceCode } from "../source.ts";
+import type { WebAccess } from "../web.ts";
 
 /** Everything a reply's tools may touch, bound to one target message. */
 export interface ToolContext {
@@ -29,6 +30,9 @@ export interface ToolContext {
   introspector?: Introspector | null;
   /** Its own source code, the version running. */
   source?: SourceCode | null;
+  /** The web, and how many lookups this reply already made. */
+  web?: WebAccess | null;
+  webUses?: { count: number };
   timezone: string;
   names: ReadonlyMap<string, string>;
   directory: ReadonlyMap<string, DirectoryMember>;

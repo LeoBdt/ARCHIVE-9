@@ -76,6 +76,12 @@ const schema = z.object({
   TRIAGE_DAILY_BUDGET_USD: budget(),
   /** Its voice in voice channels (the text of a welcome counts as a reply). */
   VOICE_DAILY_BUDGET_USD: budget(),
+  /** Web searches and pages read through the engine, over 24 h. */
+  WEB_DAILY_BUDGET_USD: budget(),
+  /** Which engine searches the web. Unset: the one whose key is set, Tavily first. No key: it reads links, never searches. */
+  WEB_SEARCH_ENGINE: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["tavily", "exa"]).optional()),
+  TAVILY_API_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
+  EXA_API_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
   /** Password of the site's read-mostly Postgres user, created by the bot. Unset: no site. */
   WEB_DB_PASSWORD: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
   /** Password of the desk screen's read-only Postgres user, created by the bot. Unset: no screen. */
