@@ -551,15 +551,17 @@ export const siteRequests = pgTable(
 export interface ReleaseItem {
   text: string;
   sha: string;
+  /** new, changed, fixed or removed; older notes have none. */
+  type?: "new" | "changed" | "fixed" | "removed";
 }
 
-/** A version of the bot (core) or of the site, with what changed, written for the server. */
+/** A version of the bot (core), the site or le direct (screen), with what changed, written for the server. */
 export const releases = pgTable(
   "releases",
   {
     id: uuid().primaryKey().defaultRandom(),
     kind: text().notNull(),
-    /** « Mirys » for the core, « 1.2.0 » for the site. */
+    /** « Mirys » for the core, « 1.2.0 » for the site and le direct. */
     label: text().notNull(),
     sha: text().notNull(),
     previousSha: text(),
