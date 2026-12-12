@@ -60,6 +60,9 @@ export interface JobsState {
   reflectionRetryAt: string | null;
   /** Models resting, and why. */
   cooling: { id: string; reason: string; until: string }[];
+  /** So the site works out the same queues: whose messages to leave out, how many old dossiers the evening tidy adds. */
+  selfId: string;
+  tidyExtra: number;
 }
 
 /** Runs analysis, reflection and purge in the background. Returns a function that stops them. */
@@ -82,6 +85,8 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
       analysisRetryAt: analysisRetryAt > Date.now() ? new Date(analysisRetryAt).toISOString() : null,
       reflectionRetryAt: reflectionRetryAt > Date.now() ? new Date(reflectionRetryAt).toISOString() : null,
       cooling: deps.ai.cooling().map((c) => ({ id: c.id, reason: c.reason, until: c.until.toISOString() })),
+      selfId,
+      tidyExtra: OLD_DOSSIERS_PER_EVENING,
     };
     await writeBotState(db, "jobs", state).catch((err: unknown) => {
       log.warn({ err }, "jobs state not published");

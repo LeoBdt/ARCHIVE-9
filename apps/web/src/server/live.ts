@@ -21,6 +21,7 @@ export const LIVE_TYPES = new Set([
   "setting_changes",
   "bot_state",
   "ai_usage",
+  "follow_ups",
 ]);
 
 export interface Live {

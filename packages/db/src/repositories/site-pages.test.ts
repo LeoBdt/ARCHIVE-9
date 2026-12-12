@@ -1,13 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "../client.ts";
 import { createTestDatabase } from "../test-utils.ts";
-import { logAction } from "./actions.ts";
 import { addFeedback } from "./feedback.ts";
 import { applyAnalysis, type AnalysisWrite } from "./learning.ts";
 import { upsertMember } from "./members.ts";
 import { saveMessage } from "./messages.ts";
 import { saveSelfState } from "./self-state.ts";
-import { actionJournal, affinityHistory, dossier, listDossiers, memoryOverview, relationsOverview } from "./site-pages.ts";
+import { affinityHistory, dossier, listDossiers, memoryOverview, relationsOverview } from "./site-pages.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 const DAY = 24 * 60 * 60_000;
@@ -77,10 +76,4 @@ describe.skipIf(!url)("site pages", () => {
     expect(m.pending).toMatchObject([{ author: "Tomtom", content: "trop agressif" }]);
   });
 
-  it("keeps pending confirmations out of the journal", async () => {
-    const base = { tool: "renameChannel", tier: "controlled" as const, params: { name: "x" }, requestedBy: "100000000000000001", sourceMessageId: null };
-    await logAction(db, { ...base, status: "pending" });
-    await logAction(db, { ...base, status: "refused", refusalReason: "limite" });
-    expect((await actionJournal(db)).map((a) => [a.status, a.requestedBy])).toEqual([["refused", "Tomtom"]]);
-  });
 });

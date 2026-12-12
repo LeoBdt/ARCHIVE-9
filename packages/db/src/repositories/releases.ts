@@ -8,6 +8,11 @@ export async function latestReleases(db: Database, kind: "core" | "site" | "scre
   return db.select().from(releases).where(eq(releases.kind, kind)).orderBy(desc(releases.createdAt)).limit(limit);
 }
 
+/** Every version of the three sides, newest first: the Versions page lists them all. */
+export async function allReleases(db: Database, limit = 500): Promise<Release[]> {
+  return db.select().from(releases).orderBy(desc(releases.createdAt)).limit(limit);
+}
+
 export async function saveRelease(
   db: Database,
   input: { kind: "core" | "site" | "screen"; label: string; sha: string; previousSha: string | null; comment: string | null; items: ReleaseItem[]; commits: { sha: string; title: string }[]; screenLines?: string[] },

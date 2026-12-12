@@ -31,6 +31,7 @@ const app = createApp({
   live,
   db,
   ownerId: env.SITE_OWNER_ID,
+  timezone: env.BOT_TIMEZONE,
   siteUrl: env.SITE_URL,
   clientDir,
   screen: { url: env.SCREEN_URL, build: directBuild },

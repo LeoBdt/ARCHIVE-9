@@ -4,7 +4,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { getJson, signOut, type DossierSummary, type Viewer } from "../api.ts";
 import { allPages, fold, locate, navFor, useBadges, type Badge, type Here, type NavGroup, type NavItem, type NavLinkItem } from "../nav.ts";
 import { Avatar } from "./Avatar.tsx";
-import { PixelIcon } from "./PixelIcon.tsx";
+import { PixelIcon, type PixelIconName } from "./PixelIcon.tsx";
 
 type Counts = Record<Badge, number>;
 
@@ -215,6 +215,7 @@ function TopBar({ viewer, groups, here, counts }: { viewer: Viewer; groups: NavG
               <span key="admin" className="nav-cluster">
                 {sep}
                 <Link to={first?.to ?? "/admin"} className={`admin${on ? " on" : ""}`} aria-current={on ? "page" : undefined}>
+                  <PixelIcon name="key" />
                   Admin{!on && waits && <i className="dot" aria-label="quelque chose attend" />}
                 </Link>
               </span>
@@ -227,6 +228,7 @@ function TopBar({ viewer, groups, here, counts }: { viewer: Viewer; groups: NavG
                 const on = here.item === item;
                 return (
                   <Link key={item.to} to={item.to} className={on ? "on" : undefined} aria-current={on ? "page" : undefined}>
+                    {item.icon && <PixelIcon name={item.icon} />}
                     {item.label}
                     {!on && waiting(item, counts) && <i className="dot" aria-label="quelque chose attend" />}
                   </Link>
@@ -242,7 +244,7 @@ function TopBar({ viewer, groups, here, counts }: { viewer: Viewer; groups: NavG
   );
 }
 
-type Sections = [string, string][];
+type Sections = [string, string, PixelIconName?][];
 
 /** Long pages hand their sections to the second bar. */
 const SectionsContext = createContext<(sections: Sections) => void>(() => undefined);
@@ -292,7 +294,7 @@ function SectionBar({ sections }: { sections: Sections }) {
   }, [ids]);
   return (
     <nav aria-label="Sur cette page" className="subbar">
-      {sections.map(([id, label]) => (
+      {sections.map(([id, label, icon]) => (
         <button
           key={id}
           type="button"
@@ -303,6 +305,7 @@ function SectionBar({ sections }: { sections: Sections }) {
             setCurrent(id);
           }}
         >
+          {icon && <PixelIcon name={icon} />}
           {label}
         </button>
       ))}

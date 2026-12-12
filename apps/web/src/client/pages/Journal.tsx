@@ -1,717 +1,782 @@
+import "../journal.css";
 import { useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
-import { Link } from "react-router";
-import { getJson, type ActionEntry, type ErrorGroup, type LearnedEntry, type ReplyEntry, type TriageDetails, type TriageView } from "../api.ts";
-import { reliability, signed, stamp } from "../archive.ts";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useSearchParams } from "react-router";
+import { getJson } from "../api.ts";
 import { Avatar } from "../components/Avatar.tsx";
-import { Marks } from "../components/Cabinet.tsx";
-import { Tape } from "../components/Console.tsx";
-import { Meter } from "../components/Meter.tsx";
-import { Face } from "../components/Sprite.tsx";
-import { Sheet } from "../components/Sheet.tsx";
+import { PixelIcon, type PixelIconName } from "../components/PixelIcon.tsx";
 import { SourceSheet } from "../components/Source.tsx";
-import { clock, dayMonth, ms, TIME_ZONE, tokens, usd, when } from "../format.ts";
-import { code } from "./Dossier.tsx";
+import { ms, TIME_ZONE, tokens } from "../format.ts";
+import type { JournalAffair, JournalDay, JournalKind, JournalRow, JournalSection, JournalStep } from "../journal-types.ts";
 
-const OUTCOMES = {
-  replied: { label: "RÉPONDU", color: "var(--green)", tilt: -2 },
-  reacted: { label: "RÉACTION", color: "var(--blue)", tilt: 2 },
-  silent: { label: "SILENCE", color: "var(--muted)", tilt: 2 },
-  offline: { label: "HORS LIGNE", color: "var(--red-soft)", tilt: -3 },
+const K: Record<JournalKind, { l: string; c: string; g: string; err?: boolean }> = {
+  reply: { l: "RÉPONSE", c: "var(--red)", g: "reply" },
+  triage: { l: "TRI", c: "#8d8d98", g: "triage" },
+  voice: { l: "VOCAL", c: "var(--yellow)", g: "voice" },
+  analysis: { l: "ANALYSE", c: "var(--green)", g: "analysis" },
+  summary: { l: "RÉSUMÉ", c: "var(--green)", g: "analysis" },
+  vision: { l: "FICHIER", c: "var(--green)", g: "analysis" },
+  reflection: { l: "RÉFLEXION", c: "var(--purple)", g: "reflection" },
+  inquiry: { l: "ENQUÊTE", c: "var(--purple)", g: "reflection" },
+  status: { l: "STATUT", c: "var(--purple)", g: "reflection" },
+  code: { l: "CODE", c: "var(--bronze)", g: "code" },
+  search: { l: "RECHERCHE", c: "var(--blue)", g: "web" },
+  page: { l: "PAGE LUE", c: "var(--blue)", g: "web" },
+  setting: { l: "RÉGLAGE", c: "var(--text)", g: "setting" },
+  access: { l: "ACCÈS", c: "var(--text)", g: "setting" },
+  system: { l: "SYSTÈME", c: "#b9b9c3", g: "system" },
+  fragment: { l: "FRAGMENT", c: "#5ad1c9", g: "fragment" },
+  error: { l: "ERREUR", c: "var(--red)", g: "error", err: true },
 };
-
-const STATUS = {
-  done: { label: "FAIT", color: "var(--green)" },
-  refused: { label: "REFUSÉ", color: "var(--yellow)" },
-  failed: { label: "ÉCHOUÉ", color: "var(--red-soft)" },
-  undone: { label: "ANNULÉ", color: "var(--muted)" },
+const G: [string, string][] = [
+  ["all", "Tout"],
+  ["reply", "Réponses"],
+  ["triage", "Tri"],
+  ["analysis", "Analyse"],
+  ["fragment", "Fragments"],
+  ["reflection", "Réflexions"],
+  ["code", "Code"],
+  ["web", "Web"],
+  ["voice", "Vocal"],
+  ["setting", "Réglages"],
+  ["system", "Système"],
+  ["error", "Erreurs"],
+];
+const GC: Record<string, string> = {
+  reply: "var(--red)",
+  triage: "#8d8d98",
+  analysis: "var(--green)",
+  fragment: "#5ad1c9",
+  reflection: "var(--purple)",
+  code: "var(--bronze)",
+  web: "var(--blue)",
+  voice: "var(--yellow)",
+  setting: "var(--text)",
+  system: "#b9b9c3",
+  error: "var(--red)",
 };
-
-const TOOLS: Record<string, string> = {
-  createChannel: "créer un salon",
-  renameChannel: "renommer un salon",
-  renameMember: "changer un pseudo",
-  setRole: "donner ou retirer un rôle",
-  pinMessage: "épingler un message",
-  createThread: "ouvrir un fil",
-  createPoll: "lancer un sondage",
+const KIND_ICON: Record<JournalKind, PixelIconName> = {
+  reply: "send",
+  triage: "funnel",
+  voice: "voice",
+  analysis: "card",
+  summary: "page",
+  vision: "image",
+  reflection: "bulb",
+  inquiry: "db",
+  status: "chat",
+  code: "code",
+  search: "globe",
+  page: "page",
+  setting: "gear",
+  access: "key",
+  system: "power",
+  fragment: "frag",
+  error: "warn",
 };
-
-/** How each step of a reply reads in the journal. */
-const STEP_NAMES: Record<string, string> = {
-  sendReply: "Réponse envoyée",
-  sendMessage: "Message envoyé",
-  addReaction: "Réaction",
-  staySilent: "Silence",
-  readChannel: "Relu un salon",
-  findMember: "Cherché un membre",
-  myFacts: "Relu son dossier",
-  forgetMyFacts: "Retiré des fragments",
-  correctMyFact: "Corrigé un fragment",
-  noteFeedback: "Noté un retour",
-  setMyPreference: "Noté une préférence",
-  createSkill: "Créé une skill",
-  deleteSkill: "Supprimé une skill",
-  listSkills: "Listé les skills",
+const HEAD_ICON: [RegExp, PixelIconName][] = [
+  [/APRÈS|AVANT|RESTE|FRAGMENT/, "frag"],
+  [/RELU/, "find"],
+  [/RETOURS/, "chat"],
+  [/RAISON|TIRE|CARNET|POURQUOI|BREF|BLAGUE|RAISONNEMENT|TÊTE|PENSÉ|ANGLE/, "bulb"],
+  [/REQUÊTE|DEMANDE/, "db"],
+  [/CODE|DÉBUT|LU DANS|REÇU|RENVOYÉ|RÉSULTAT|RÉPONDU/, "code"],
+  [/GARDÉ|ÉCARTÉ|TIROIR/, "card"],
+  [/ERREUR|CONTEXTE/, "warn"],
+  [/ADRESSE|REFUS/, "globe"],
+  [/OUTILS/, "gear"],
+  [/SUITE|DÉMARRAGE/, "power"],
+  [/CHANGÉ|FAIT/, "list"],
+];
+const FACT_ICON: Record<string, PixelIconName> = {
+  Tiroir: "drawer",
+  Fiabilité: "bars",
+  Raison: "bulb",
+  Durée: "hourglass",
+  Coût: "coin",
+  Modèle: "chip",
+  Étapes: "list",
+  Par: "person",
+  Pour: "person",
+  Depuis: "screen",
+  Avant: "clock",
+  Version: "tag",
+  Statut: "list",
 };
+const SHORT = 7;
+const PAGE = 10;
 
-const IGNORED: Record<string, string> = {
-  outside_agents: "hors AGENTS, pas de mention",
-  foreign_bot: "un bot qui n'est pas une IA",
-  not_listened: "salon non écouté",
-  paused: "pendant une pause",
-  opted_out: "membre hors archives",
-  trivial: "rien à répondre (emoji seul…)",
-  observer_mode: "spontanéité à 0",
-  bot_loop: "trop de réponses d'affilée à des bots",
+const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
+const usd = (n: number) => (!n ? "" : `${(n < 0.001 ? n.toFixed(5) : n.toFixed(4)).replace(".", ",")} $`);
+const time = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: TIME_ZONE });
+/** Days are strings (YYYY-MM-DD) in the server's timezone; noon keeps them clear of DST. */
+const dateOf = (day: string) => new Date(`${day}T12:00:00`);
+const shift = (day: string, n: number) => {
+  const d = dateOf(day);
+  d.setDate(d.getDate() + n);
+  return `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
+const between = (a: string, b: string) => Math.round((dateOf(b).getTime() - dateOf(a).getTime()) / 864e5);
+const dayShort = (day: string) => dateOf(day).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" });
+const dayLong = (day: string) => dateOf(day).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 
-const TASKS: Record<string, string> = { triage: "tri", reply: "réponse", analysis: "analyse", reflection: "réflexion" };
-
-function detail(params: Record<string, unknown>): string {
-  const text = (v: unknown) => (typeof v === "string" ? v : "");
-  return [text(params.name), text(params.role), text(params.nickname), text(params.question)].filter(Boolean).join(" · ");
-}
-
-function Block({ label, children }: { label: string; children: ReactNode }) {
+function Badge({ kind }: { kind: JournalKind }) {
+  const k = K[kind];
   return (
-    <div className="block">
-      <span className="label">{label}</span>
-      {children}
-    </div>
+    <span className={`badge${k.err ? " err" : ""}`} style={{ "--k": k.c } as CSSProperties}>
+      <PixelIcon name={KIND_ICON[kind]} />
+      {k.l}
+    </span>
   );
 }
 
-function Tech({ items }: { items: [string, string][] }) {
+function Head({ h }: { h?: string }) {
+  if (!h) return null;
+  const up = h.toUpperCase();
   return (
-    <div className="kv">
-      {items.map(([k, v]) => (
-        <div key={k}>
-          <span>{k}</span>
-          <span>{v}</span>
+    <h3>
+      <PixelIcon name={HEAD_ICON.find(([re]) => re.test(up))?.[1] ?? "list"} />
+      {up}
+    </h3>
+  );
+}
+
+function Blocks({ sections }: { sections: JournalSection[] }) {
+  return (
+    <>
+      {sections.map((s, i) => {
+        switch (s.t) {
+          case "p":
+            return (
+              <div key={i} className="blk">
+                <Head h={s.h} />
+                <p>{s.text}</p>
+              </div>
+            );
+          case "code":
+            return (
+              <div key={i} className="blk">
+                <Head h={s.h} />
+                <pre>{s.text}</pre>
+              </div>
+            );
+          case "list":
+            return (
+              <div key={i} className="blk">
+                <Head h={s.h} />
+                <ul>
+                  {s.items.map((item, j) => (
+                    <li key={j} className={s.bad ? "bad" : undefined}>
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          case "lock":
+            return (
+              <div key={i} className="privacy">
+                <PixelIcon name="lock" />
+                <span>{s.text}</span>
+              </div>
+            );
+          case "long":
+            return (
+              <div key={i} className="blk">
+                <Head h={s.h} />
+                <div className="long">
+                  {s.text.split(/\n\s*\n/).map((x, j) => (
+                    <p key={j}>{x}</p>
+                  ))}
+                </div>
+              </div>
+            );
+          case "changes":
+            return (
+              <div key={i} className="blk">
+                <Head h={s.h} />
+                <ol className="chg">
+                  {s.items.map(([what, from, to, why], j) => (
+                    <li key={j}>
+                      <span className="cw">{what.toUpperCase()}</span>
+                      <span className="ft">
+                        {from === "" ? (
+                          <b>{to}</b>
+                        ) : from === "rien" ? (
+                          <>
+                            <i className="new">NOUVEAU</i>
+                            <b>{to}</b>
+                          </>
+                        ) : (
+                          <>
+                            <s>{from}</s>
+                            <PixelIcon name="arrow" />
+                            <b>{to}</b>
+                          </>
+                        )}
+                      </span>
+                      {why && (
+                        <p>
+                          <PixelIcon name="bulb" />
+                          {why}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            );
+          case "feedback":
+            return (
+              <div key={i} className="blk">
+                <Head h={s.h} />
+                <ol className="chg">
+                  {s.items.map(([who, said, verdict, why], j) => (
+                    <li key={j}>
+                      <span className="cw">{who.toUpperCase()}</span>
+                      <span className="ft">
+                        <span>{said}</span>
+                        <i className={`verdict${verdict.startsWith("ADOPT") ? " ok" : ""}`}>{verdict}</i>
+                      </span>
+                      {why && (
+                        <p>
+                          <PixelIcon name="bulb" />
+                          {why}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            );
+          case "raw":
+            return (
+              <details key={i} className="raw">
+                <summary>
+                  <PixelIcon name="chev" className="chev" />
+                  <PixelIcon name="code" />
+                  {s.h.toUpperCase()}
+                </summary>
+                <pre>{s.text}</pre>
+              </details>
+            );
+          default:
+            return null;
+        }
+      })}
+    </>
+  );
+}
+
+function Facts({ items }: { items: [string, string][] }) {
+  return (
+    <div className="facts">
+      {items.map(([a, b]) => (
+        <div key={a} className="fact">
+          <span>
+            <PixelIcon name={FACT_ICON[a] ?? "list"} />
+            {a.toUpperCase()}
+          </span>
+          <b>{b}</b>
         </div>
       ))}
     </div>
   );
 }
 
-function Reply({ r }: { r: ReplyEntry }) {
-  const o = OUTCOMES[r.outcome];
-  const u = r.usage;
-  const d = r.details;
-  const triggered = r.reason ?? d?.triage?.reason ?? null;
-  const reaction = d?.steps?.find((s) => s.tool === "addReaction")?.summary;
-  // The context repeats the message and the people already shown: keep only what adds something.
-  const context = (d?.context ?? []).filter((c) => !c.startsWith("Skills appliquées") && !/: (affinité|aucune relation)/.test(c) && !(r.content && c.includes(r.content)));
-  const people = d?.people ?? [];
-  const voice = r.voice;
-  return (
-    <li className="panel px-dim exchange appear">
-      <header className="exchange-head">
-        <span className="stamp" style={{ color: o.color, transform: `rotate(${String(o.tilt)}deg)` }}>
-          {voice && r.outcome === "replied" ? "ACCUEILLI" : o.label}
-        </span>
-        <span className="meta strong">
-          {voice ? `vocal ${r.channelName?.replace(/^🔊 /, "") ?? "?"}` : r.isDm ? "message privé" : `#${r.channelName ?? "?"}`} · {when(r.createdAt)}
-        </span>
-        {r.link && (
-          <a className="push-right small" href={r.link} target="_blank" rel="noreferrer noopener">
-            {voice ? "Ouvrir le salon ↗" : "Voir sur Discord ↗"}
-          </a>
-        )}
-      </header>
-      <div className="exchange-talk">
-        {voice && (
-          <div className="said them">
-            <Avatar id={r.authorId} name={r.authorName} hash={r.authorAvatar} size={32} />
-            <div className="said-box small-box">
-              <span className="said-who">
-                {r.authorName} <time>{clock(r.createdAt, TIME_ZONE)}</time>
-              </span>
-              <p className="soft">arrive en vocal</p>
+function Hero({ affair }: { affair: JournalAffair }) {
+  const h = affair.hero;
+  if (affair.private)
+    return (
+      <div className="privacy">
+        <PixelIcon name="lock" />
+        <span>{affair.private === "dm" ? "Message privé" : "Salon privé"} : je ne montre que l'issue. La personne et les admins voient le détail depuis leur propre journal.</span>
+      </div>
+    );
+  if (!h) return null;
+  if (h.t === "convo")
+    return (
+      <div className="convo" aria-label="La conversation">
+        <div className="msg">
+          <span className="av-img">
+            <Avatar id={h.whoId} name={h.who} hash={h.avatar} size={40} />
+          </span>
+          <div>
+            <div className="who">
+              <b>{h.who}</b>
+              <span className="where">{h.where}</span>
+              {h.at && <time>{time(h.at)}</time>}
+            </div>
+            <p>{h.ask}</p>
+          </div>
+        </div>
+        {h.sent && (
+          <div className="msg me">
+            <span className="av me" aria-hidden="true">
+              A9
+            </span>
+            <div>
+              <div className="who">
+                <b>Moi</b>
+                <time>{time(affair.at)}</time>
+              </div>
+              <p>{h.sent}</p>
             </div>
           </div>
-        )}
-        {r.content && (
-          <div className="said them">
-            <Avatar id={r.authorId} name={r.authorName} hash={r.authorAvatar} size={32} />
-            <div className="said-box">
-              <span className="said-who">
-                {r.authorName} <time>{clock(r.createdAt, TIME_ZONE)}</time>
-              </span>
-              <p>{r.content}</p>
-            </div>
-          </div>
-        )}
-        {d?.sent ? (
-          <div className="said self">
-            <div className="said-box">
-              <span className="said-who">{voice ? "ARCHIVE-9, à voix haute" : "ARCHIVE-9"}</span>
-              <p>{d.sent}</p>
-            </div>
-            <Face cell={3} />
-          </div>
-        ) : reaction ? (
-          <div className="said self">
-            <div className="said-box small-box">
-              <span className="said-who">ARCHIVE-9 a réagi</span>
-              <p className="emoji">{reaction}</p>
-            </div>
-            <Face cell={3} mood="amused" />
-          </div>
-        ) : (
-          <p className="said-silence">Je n'ai rien dit.</p>
         )}
       </div>
-      {triggered && (
-        <p className="exchange-why">
-          <span className="label small">Pourquoi</span> {triggered}
-        </p>
-      )}
-      {(people.length > 0 || (d?.skills?.length ?? 0) > 0 || d?.memory) && (
-        <div className="exchange-mind">
-          <span className="label small">En tête</span>
-          {people.map((p) => (
-            <Link key={p.id} to={`/dossiers/${p.id}`} className="mind-chip">
-              <Avatar id={p.id} name={p.name} hash={p.avatar} size={20} />
-              {p.name}
-              {p.affinity !== null ? (
-                <>
-                  <span className="aff">aff. {signed(p.affinity)}</span>
-                  <span className="trust">conf. {p.trust ?? 50}</span>
-                </>
-              ) : (
-                <span className="meta">inconnu</span>
-              )}
-            </Link>
-          ))}
-          {d?.skills?.map((s) => (
-            <Link key={s} to={`/skills?q=${encodeURIComponent(s)}`} className="mind-chip skill">
-              {s}
-            </Link>
-          ))}
-          {d?.memory && <span className="mind-chip plain-chip">{d.memory.messages === 0 ? "rien d'autre ces 6 h" : `${String(d.memory.messages)} messages ailleurs · ${d.memory.places.join(", ")}`}</span>}
+    );
+  if (h.t === "diff")
+    return (
+      <div className="hero">
+        <div className="diff">
+          <span className="key">{h.key.toUpperCase()}</span>
+          <s>{h.before}</s>
+          <PixelIcon name="arrow" />
+          <b>{h.after}</b>
         </div>
-      )}
-      <details className="fold">
-        <summary>Détails</summary>
-        <div className="exchange-details">
-          <Block label="Mon raisonnement">
-            <p className="reasoning">{d?.reasoning ?? "Mon modèle ne m'a pas donné son raisonnement cette fois."}</p>
-          </Block>
-          {d?.steps && d.steps.length > 0 && (
-            <Block label="Ce que j'ai fait">
-              <ol className="steps">
-                {d.steps.map((s, i) => (
-                  <li key={i}>
-                    <span className="step-n">{i + 1}</span>
-                    <span>
-                      <b>{STEP_NAMES[s.tool] ?? s.tool}</b> {s.tool === "addReaction" ? <span className="emoji">{s.summary}</span> : s.tool.startsWith("send") ? "" : <span className="meta">· {s.summary}</span>}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </Block>
+      </div>
+    );
+  return (
+    <div className="hero">
+      <h3>
+        <PixelIcon name={h.icon} />
+        {h.h.toUpperCase()}
+      </h3>
+      <p>{h.text}</p>
+    </div>
+  );
+}
+
+function Step({ step, n, title }: { step: JournalStep; n: number; title: string }) {
+  const mini: [PixelIconName, string][] = [];
+  if (step.model) mini.push(["chip", step.model]);
+  if (step.durationMs !== null) mini.push(["hourglass", ms(step.durationMs)]);
+  return (
+    <li>
+      <span className="n" aria-hidden="true">
+        {n}
+      </span>
+      <details className="step">
+        <summary>
+          <Badge kind={step.kind} />
+          <b>{title}</b>
+          <span className="c">
+            <time>{time(step.at)}</time>
+            {step.costUsd > 0 && <span>{usd(step.costUsd)}</span>}
+            <PixelIcon name="chev" className="chev" />
+          </span>
+        </summary>
+        <div className="body">
+          <Blocks sections={step.sections} />
+          {mini.length > 0 && (
+            <div className="mini">
+              {mini.map(([icon, t]) => (
+                <span key={icon}>
+                  <PixelIcon name={icon} />
+                  {t}
+                </span>
+              ))}
+            </div>
           )}
-          {context.length > 0 && (
-            <Block label="Le contexte">
-              <pre className="transcript">{context.join("\n")}</pre>
-            </Block>
-          )}
-          {d?.memory && (
-            <Block label="Mon humeur à ce moment">
-              <p>{d.memory.mood}</p>
-            </Block>
-          )}
-          {u && (
-            <Block label="Technique">
-              <Tech
-                items={[
-                  ["modèle", u.model ?? "?"],
-                  ["fournisseur", u.provider ?? "?"],
-                  ["tokens", `${tokens(u.inputTokens)} → ${tokens(u.outputTokens)}`],
-                  ["raisonnement", `${tokens(u.reasoningTokens)} tokens`],
-                  ["coût", u.costUsd > 0 ? usd(u.costUsd) : "gratuit"],
-                  ["durée", ms(u.durationMs)],
-                  ["appels", String(u.calls)],
-                  ["noyau", u.version ?? "?"],
-                  ["secours", u.fallbackReason ? `oui · ${u.fallbackReason}` : "non"],
-                ]}
-              />
-            </Block>
-          )}
+          {step.sections.length === 0 && mini.length === 0 && <p className="mini">Rien de plus.</p>}
         </div>
       </details>
     </li>
   );
 }
 
-/** Where a fragment came from, in one line: the words, who, where, when. */
-function sourceLine(e: Extract<LearnedEntry, { kind: "fact" | "correction" }>): string {
-  const s = e.source;
-  if (!s) return `Déduit à l'analyse ${when(e.at)}.`;
-  const where = s.channelName ? `#${s.channelName}` : "message privé";
-  const words = s.content ? `« ${s.content} » ` : "";
-  return `${words}— ${s.author ?? "quelqu'un"}, ${where}${s.at ? `, ${when(s.at)}` : ""}`;
-}
-
-function Learned({ e, onSource }: { e: LearnedEntry; onSource: (id: string) => void }) {
-  if (e.kind === "drawer") {
-    return (
-      <li>
-        <Link to={`/archives?q=${encodeURIComponent(`tiroir:${e.category.key}`)}`} className="drawer-front" style={{ ["--cc" as string]: e.category.color }}>
-          <span className="drawer-plate">{e.category.label}</span>
-          <span className="ink-meta">nouveau tiroir · {e.count} fragments rangés</span>
-          <p>{e.reason ?? "Plusieurs fragments partageaient ce thème."}</p>
-          <span className="drawer-handle" aria-hidden="true" />
-        </Link>
-      </li>
-    );
-  }
-  if (e.kind === "removal") {
-    return (
-      <li className="index-card learned-card" style={{ ["--cc" as string]: "#8a2a33" }}>
-        <span className="tab">RETIRÉ</span>
-        <div className="card-top">
-          <Link to={`/dossiers/${e.memberId}`} className="card-who">
-            <Avatar id={e.memberId} name={e.name} hash={e.avatar} size={22} />
-            {e.name}
-          </Link>
-          <span className="stamp" style={{ color: "#b3202f", transform: "rotate(-6deg)" }}>
-            RETIRÉ
-          </span>
-        </div>
-        <p className="struck">{e.content}</p>
-        <span className="ink-meta">
-          {e.reason} Par {e.by ?? e.name} sur {e.via === "site" ? "le site" : "Discord"}.
-        </span>
-      </li>
-    );
-  }
-  const s = stamp(e.nature, e.reporter);
-  const lit = reliability(e.confidence);
-  return (
-    <li className="index-card learned-card" style={{ ["--cc" as string]: e.category.color }}>
-      <Link to={`/dossiers/${e.memberId}?fragment=${e.factId}`} className="card-stretch" aria-label={`Ouvrir ${code(e.number)} dans le dossier de ${e.name}`} />
-      <span className="tab">
-        {e.category.label} · {code(e.number)}
-      </span>
-      <div className="card-top">
-        <Link to={`/dossiers/${e.memberId}`} className="card-who">
-          <Avatar id={e.memberId} name={e.name} hash={e.avatar} size={22} />
-          {e.name}
-        </Link>
-        {e.kind === "correction" ? (
-          <span className="stamp" style={{ color: "#8a6100", transform: "rotate(-4deg)" }}>
-            CORRIGÉ
-          </span>
-        ) : (
-          <span className={s.dashed ? "stamp dashed" : "stamp"} style={{ color: s.ink, transform: `rotate(${String(s.tilt)}deg)` }}>
-            {s.text}
-          </span>
-        )}
-      </div>
-      <p>{e.content}</p>
-      {e.correction && (
-        <span className="ink-meta">
-          <span className="struck">{e.correction.before}</span> · {e.correction.reason} ({e.correction.by ?? e.name}, {e.correction.source === "site" ? "site" : "Discord"})
-        </span>
-      )}
-      {!e.correction && <span className="ink-meta source-line">{sourceLine(e)}</span>}
-      <div className="card-actions">
-        <Marks lit={lit} label={`fiabilité ${String(lit)} sur 5`} />
-        {!e.current && <span className="ink-label">remplacé depuis</span>}
-        {e.source?.messageId && (
-          <button type="button" className="card-action" onClick={() => { onSource(e.source?.messageId ?? ""); }}>
-            source
-          </button>
-        )}
-      </div>
-    </li>
-  );
-}
-
-/** Aujourd'hui, Hier, or the date: a heading per day. */
-function dayOf(iso: string): string {
-  const key = (t: number) => new Date(t).toLocaleDateString("fr-CA", { timeZone: TIME_ZONE });
-  const k = key(new Date(iso).getTime());
-  if (k === key(Date.now())) return "Aujourd'hui";
-  if (k === key(Date.now() - 86_400_000)) return "Hier";
-  return `Le ${dayMonth(iso)}`;
-}
-
-function byDay<T extends { at: string }>(items: T[]): [string, T[]][] {
-  const days = new Map<string, T[]>();
-  for (const item of items) {
-    const label = dayOf(item.at);
-    days.set(label, [...(days.get(label) ?? []), item]);
-  }
-  return [...days];
-}
-
-const ACTION_INKS = { done: "#1f7a4d", refused: "#8a6100", failed: "#b3202f", undone: "#4f5662" };
-
-function TriageSheet({ row, onClose }: { row: TriageView["rows"][number]; onClose: () => void }) {
-  const t: TriageDetails | undefined = row.details?.triage;
-  return (
-    <Sheet title={`Décision du tri · ${when(row.createdAt)}`} onClose={onClose} wide>
-      {!t ? (
-        <Block label="Ce qui s'est passé">
-          <p>
-            Message de {row.authorName} {row.isDm ? "en privé" : `dans #${row.channelName ?? "?"}`}. Le code l'a écarté avant tout modèle : {IGNORED[row.reason ?? ""] ?? row.reason}.
-          </p>
-        </Block>
-      ) : t.failed ? (
-        <>
-          <Block label="Ce que le tri devait lire">
-            <pre className="transcript">{t.transcript}</pre>
-          </Block>
-          <Block label="Ce qui a planté">
-            <p>Aucun modèle n'a pu juger ces messages : je n'ai rien dit, faute de tri.</p>
-            <pre className="transcript">{t.failed.split(" · ").join("\n")}</pre>
-          </Block>
-        </>
-      ) : (
-        <>
-          <Block label="Ce que le tri a lu">
-            <pre className="transcript">{t.transcript}</pre>
-          </Block>
-          <Block label="Sa réponse">
-            <Tech
-              items={[
-                ["adressé à moi", t.addressed ? "oui" : "non"],
-                ["intérêt", `${String(t.interest)}/10`],
-                ["raison", t.reason],
-                ["décision", row.outcome === "silent" ? "je me tais" : row.outcome === "ignored" ? "ignoré" : "je réponds"],
-              ]}
-            />
-          </Block>
-          <Block label="Son raisonnement">
-            <p className="reasoning">{t.reasoning ?? "Ce modèle n'a pas donné son raisonnement."}</p>
-          </Block>
-          <Block label="Technique">
-            <Tech
-              items={[
-                ["modèle", t.model ?? "?"],
-                ["secours", t.fallbackReason ? `oui · ${t.fallbackReason}` : "non"],
-                ["tokens", t.inputTokens !== null ? `${tokens(t.inputTokens)} → ${tokens(t.outputTokens ?? 0)}` : "?"],
-                ["durée", ms(t.durationMs)],
-              ]}
-            />
-          </Block>
-        </>
-      )}
-    </Sheet>
-  );
-}
-
-function ErrorSheet({ group, onClose }: { group: ErrorGroup; onClose: () => void }) {
-  return (
-    <Sheet title={`${TASKS[group.task] ?? group.task} · ${String(group.attempts.length)} échec${group.attempts.length > 1 ? "s" : ""}`} onClose={onClose} wide>
-      <Block label="Tentatives">
-        <div className="table-wrap">
-          <table className="data">
-            <thead>
-              <tr>
-                <th>Heure</th>
-                <th>Modèle</th>
-                <th>Fournisseur</th>
-                <th>Durée</th>
-                <th>Tokens</th>
-                <th>Résultat</th>
-              </tr>
-            </thead>
-            <tbody>
-              {group.attempts.map((a, i) => (
-                <tr key={i}>
-                  <td>{when(a.createdAt)}</td>
-                  <td>{a.servedModel ?? a.model}</td>
-                  <td>{a.provider}</td>
-                  <td>{ms(a.durationMs)}</td>
-                  <td>
-                    {tokens(a.inputTokens)} → {tokens(a.outputTokens)}
-                  </td>
-                  <td style={{ color: "var(--red-soft)" }}>{a.status === "rate_limited" ? "limite atteinte" : "erreur"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Block>
-      <Block label="Message d'erreur">
-        <pre className="transcript">{group.attempts.map((a) => a.error ?? "(sans message)").filter((v, i, all) => all.indexOf(v) === i).join("\n")}</pre>
-      </Block>
-      <Block label="Ce qui a suivi">
-        <p>
-          {group.next
-            ? `${when(group.next.createdAt)} : ${TASKS[group.next.task] ?? group.next.task} réussie avec ${group.next.servedModel ?? group.next.model}${group.next.detail ? ` (${group.next.detail})` : ""}.`
-            : "Pas encore de réussite depuis."}
-        </p>
-      </Block>
-    </Sheet>
-  );
-}
-
-export type JournalTab = "replies" | "learned" | "actions" | "triage" | "errors";
-
-/** One part of the journal. Système shows the triage and the errors with the same code. */
-export function JournalView({ tab }: { tab: JournalTab }) {
-  const [source, setSource] = useState<string | null>(null);
-  const [triage, setTriage] = useState<TriageView["rows"][number] | null>(null);
-  const [error, setError] = useState<ErrorGroup | null>(null);
-  const [errorTask, setErrorTask] = useState<string>("all");
-  const query = <T,>(name: JournalTab) => ({ queryKey: ["journal", name], queryFn: () => getJson<T>(`/api/journal/${name}`), enabled: tab === name, refetchInterval: 60_000 });
-  const replies = useQuery(query<ReplyEntry[]>("replies"));
-  const learned = useQuery(query<LearnedEntry[]>("learned"));
-  const actions = useQuery(query<ActionEntry[]>("actions"));
-  const triageData = useQuery(query<TriageView>("triage"));
-  const errors = useQuery(query<ErrorGroup[]>("errors"));
-  const errorList = (errors.data ?? []).filter((g) => errorTask === "all" || g.task === errorTask);
-
+function Affair({ affair, day, onSource }: { affair: JournalAffair; day: string; onSource: (id: string) => void }) {
+  const main = affair.steps.at(-1);
+  const steps = affair.steps;
+  const tiles: [string, string][] =
+    affair.facts ??
+    ([
+      main?.durationMs ? ["Durée", ms(main.durationMs)] : null,
+      affair.costUsd ? ["Coût", usd(affair.costUsd)] : null,
+      main?.model ? ["Modèle", main.model] : null,
+      steps.length > 1 ? ["Étapes", String(steps.length)] : null,
+    ].filter(Boolean) as [string, string][]);
+  const total = affair.calls.reduce((s, c) => s + (c.costUsd ?? 0), 0);
   return (
     <>
-
-      {tab === "replies" &&
-        (replies.data?.length === 0 ? (
-          <p className="empty">Aucune réponse enregistrée pour l'instant.</p>
-        ) : (
-          <ol className="plain stack-16">{replies.data?.map((r) => <Reply key={r.id} r={r} />)}</ol>
-        ))}
-
-      {tab === "learned" &&
-        (learned.data?.length === 0 ? (
-          <p className="empty">Rien appris ces derniers temps.</p>
-        ) : (
-          <div className="stack-32">
-            {byDay(learned.data ?? []).map(([day, items]) => (
-              <section key={day} className="warm-block" aria-label={day}>
-                <h2 className="day-head">{day}</h2>
-                <ul className="plain learned-grid">
-                  {items.map((e, i) => (
-                    <Learned key={i} e={e} onSource={setSource} />
-                  ))}
-                </ul>
-              </section>
+      <div className="p-head">
+        <Badge kind={affair.kind} />
+        <h2>
+          {affair.private && <span className="lock">PRIVÉ</span>}
+          {affair.what}
+        </h2>
+        <div className="when">
+          <span>
+            <PixelIcon name="clock" />
+            {dayLong(day)}, {time(affair.at)}
+          </span>
+          <span>
+            <PixelIcon name={affair.private ? "lock" : "pin"} />
+            {affair.source}
+          </span>
+        </div>
+      </div>
+      <Hero affair={affair} />
+      {tiles.length > 0 && <Facts items={tiles} />}
+      {steps.length > 1 ? (
+        <div className="blk">
+          <h3 className="sect-t">
+            <PixelIcon name="list" />
+            ÉTAPES
+          </h3>
+          <ol className="tl">
+            {steps.map((s, i) => (
+              <Step key={i} step={s} n={i + 1} title={s.what || affair.what} />
             ))}
-          </div>
-        ))}
-
-      {tab === "actions" &&
-        (actions.data?.length === 0 ? (
-          <p className="empty">Je n'ai encore touché à rien.</p>
-        ) : (
-          <div className="ledger">
-            <table className="data">
+          </ol>
+        </div>
+      ) : (
+        main && <Blocks sections={main.sections} />
+      )}
+      {affair.calls.length > 0 && (
+        <details className="calls-d">
+          <summary>
+            <PixelIcon name="chev" className="chev" />
+            <PixelIcon name="coin" />
+            APPELS ET COÛT
+            <small>
+              {affair.calls.length} appel{affair.calls.length > 1 ? "s" : ""} · {usd(total) || "0 $"}
+            </small>
+          </summary>
+          <div className="calls-w">
+            <table className="calls">
               <thead>
                 <tr>
-                  <th>Quand</th>
-                  <th>Résultat</th>
-                  <th>Action</th>
-                  <th>Demandé par</th>
-                  <th>Note</th>
+                  <th>Tâche</th>
+                  <th>Modèle</th>
+                  <th>Tokens</th>
+                  <th>Coût</th>
                 </tr>
               </thead>
               <tbody>
-                {actions.data?.map((a) => {
-                  const status = STATUS[a.status];
-                  return (
-                    <tr key={a.id}>
-                      <td>{when(a.createdAt)}</td>
-                      <td>
-                        <span className="ink-stamp" style={{ color: ACTION_INKS[a.status] }}>
-                          {status.label}
-                        </span>
-                      </td>
-                      <td className="wrap">
-                        <b>{TOOLS[a.tool] ?? a.tool}</b>
-                        {detail(a.params) ? ` · ${detail(a.params)}` : ""}
-                      </td>
-                      <td>{a.requestedBy ?? "moi-même"}</td>
-                      <td className="wrap">{a.refusalReason ?? ""}</td>
-                    </tr>
-                  );
-                })}
+                {affair.calls.map((c, i) => (
+                  <tr key={i}>
+                    <td>
+                      {c.task}
+                      {!c.ok && " (raté)"}
+                    </td>
+                    <td>
+                      {c.model}
+                      <br />
+                      {ms(c.durationMs)}
+                    </td>
+                    <td>
+                      {tokens(c.inputTokens)} / {tokens(c.outputTokens)}
+                    </td>
+                    <td>{usd(c.costUsd ?? 0) || "0 $"}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
-        ))}
-
-      {tab === "triage" && triageData.data && (
-        <div className="console">
-          <section className="console-unit" aria-labelledby="t-day">
-            <Tape id="t-day" red>
-              Mes décisions · 24 h
-            </Tape>
-            <div className="instruments four">
-              {(
-                [
-                  ["Décisions", triageData.data.counts.total, ""],
-                  ["Répondu", triageData.data.counts.replied, "green"],
-                  ["Resté silencieux", triageData.data.counts.silent, "blue"],
-                  ["Ignoré sans tri", triageData.data.counts.ignored, "dim"],
-                ] as const
-              ).map(([l, v, tone]) => (
-                <div key={l} className="instrument">
-                  <span className="label small">{l}</span>
-                  <b className={`lcd ${tone}`}>{v}</b>
-                </div>
-              ))}
-            </div>
-            {triageData.data.ignored.length > 0 && (
-              <Meter
-                total={triageData.data.counts.ignored}
-                unit={String}
-                parts={triageData.data.ignored.map((g, i) => ({ label: `ignoré : ${IGNORED[g.reason ?? ""] ?? g.reason ?? "?"}`, value: g.n, color: ["var(--edge)", "var(--purple)", "var(--yellow)", "var(--blue)"][i % 4] ?? "var(--edge)" }))}
-              />
-            )}
-          </section>
-          <section className="console-unit" aria-labelledby="t-rows">
-            <div className="section-head unit-head">
-              <Tape id="t-rows">Le détail</Tape>
-              <span className="meta push-right">clique une ligne pour voir ce que le tri a lu</span>
-            </div>
-            <div className="table-wrap scroll-box tall">
-              <table className="data clickable">
-                <thead>
-                  <tr>
-                    <th>Heure</th>
-                    <th>Salon</th>
-                    <th>De</th>
-                    <th>Décision</th>
-                    <th>Intérêt</th>
-                    <th>Modèle</th>
-                    <th>Raison</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {triageData.data.rows.map((r) => {
-                    const t = r.details?.triage;
-                    return (
-                      <tr
-                        key={r.id}
-                        tabIndex={0}
-                        onClick={() => {
-                          setTriage(r);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") setTriage(r);
-                        }}
-                      >
-                        <td>{when(r.createdAt)}</td>
-                        <td>{r.isDm ? "MP" : `#${r.channelName ?? "?"}`}</td>
-                        <td>{r.authorName}</td>
-                        <td>
-                          {t?.failed ? (
-                            <span className="decision failed">tri en panne</span>
-                          ) : (
-                            <span className={`decision ${r.outcome}`}>{r.outcome === "ignored" ? "ignoré" : r.outcome === "silent" ? "se tait" : "répond"}</span>
-                          )}
-                        </td>
-                        <td>
-                          {t && !t.failed ? (
-                            <span className="interest" aria-label={`${String(t.interest)} sur 10`}>
-                              {Array.from({ length: 10 }, (_, i) => (
-                                <i key={i} className={i < t.interest ? "on" : undefined} />
-                              ))}
-                            </span>
-                          ) : (
-                            "-"
-                          )}
-                        </td>
-                        <td style={t?.fallbackReason ? { color: "var(--yellow)" } : undefined}>{t ? `${t.fallbackReason ? "secours · " : ""}${t.model ?? "?"}` : "aucun"}</td>
-                        <td className="wrap">{t?.reason ?? IGNORED[r.reason ?? ""] ?? r.reason}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <p className="meta">Quand le modèle principal flanche, ou que le budget du jour du tri est atteint, le tri passe par son modèle de secours, affiché en jaune. Les mentions @ ne passent jamais par le tri.</p>
-          </section>
+        </details>
+      )}
+      {!affair.private && (affair.messageId ?? affair.discord) && (
+        <div className="btns">
+          {affair.messageId && (
+            <button type="button" className="btn red" onClick={() => { onSource(affair.messageId ?? ""); }}>
+              Voir le message
+            </button>
+          )}
+          {affair.discord && (
+            <a className="btn" href={affair.discord} target="_blank" rel="noreferrer noopener">
+              Voir sur Discord
+            </a>
+          )}
         </div>
-      )}
-
-      {tab === "errors" && (
-        <div className="console">
-          <section className="console-unit" aria-labelledby="x-head">
-            <div className="section-head unit-head">
-              <Tape id="x-head" red>
-                Ce qui a planté · 48 h
-              </Tape>
-              <span className="incident-tally">
-                <span className="lamp small off" aria-hidden="true" /> {errorList.filter((g) => !g.next).length} en cours
-                <span className="lamp small" aria-hidden="true" /> {errorList.filter((g) => g.next).length} résolues
-              </span>
-              <div className="chips push-right" role="group" aria-label="Quelle tâche">
-                {["all", "analysis", "reply", "triage", "reflection"].map((k) => (
-                  <button key={k} type="button" className={`chip${errorTask === k ? " on" : ""}`} aria-pressed={errorTask === k} onClick={() => { setErrorTask(k); }}>
-                    {k === "all" ? "tout" : TASKS[k]}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {errorList.length === 0 && <p className="empty">Aucune erreur. Pour une fois.</p>}
-          </section>
-          {errorList.map((g, i) => (
-            <section key={i} className={`console-unit w3 incident${g.next ? "" : " open"}`} aria-label={`Incident ${TASKS[g.task] ?? g.task}`}>
-              <div className="incident-head">
-                <span className={`lamp small${g.next ? "" : " off"}`} aria-hidden="true" />
-                <b>{g.next ? "RÉSOLUE" : "EN COURS"}</b>
-                <span className="chip">{TASKS[g.task] ?? g.task}</span>
-                <span className="chip">×{g.attempts.length}</span>
-                <span className="meta push-right">{g.from === g.to ? when(g.from) : `${when(g.from)} → ${clock(g.to, TIME_ZONE)}`}</span>
-              </div>
-              <span className="meta">{g.model}</span>
-              <Block label="Cause">
-                <p>{g.attempts[0]?.status === "rate_limited" ? "Limite de requêtes du fournisseur atteinte." : (g.attempts[0]?.error ?? "Sans message")}</p>
-              </Block>
-              <Block label="Ce qui a suivi">
-                <p>{g.next ? `Réussie ${when(g.next.createdAt)} avec ${g.next.servedModel ?? g.next.model}.` : "Pas encore de réussite depuis."}</p>
-              </Block>
-              <div className="push-bottom">
-                <button type="button" className="button-ghost small" onClick={() => { setError(g); }}>
-                  Voir le détail
-                </button>
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
-
-      {source && (
-        <SourceSheet
-          messageId={source}
-          title="La source"
-          onClose={() => {
-            setSource(null);
-          }}
-        />
-      )}
-      {triage && (
-        <TriageSheet
-          row={triage}
-          onClose={() => {
-            setTriage(null);
-          }}
-        />
-      )}
-      {error && (
-        <ErrorSheet
-          group={error}
-          onClose={() => {
-            setError(null);
-          }}
-        />
       )}
     </>
   );
 }
 
-export function Journal({ tab }: { tab: "replies" | "learned" | "actions" }) {
+function Pulled({ day, row, onClose, onSource }: { day: string; row: JournalRow; onClose: () => void; onSource: (id: string) => void }) {
+  const close = useRef<HTMLButtonElement>(null);
+  const { data, error } = useQuery({
+    queryKey: ["journal-affair", day, row.key],
+    queryFn: () => getJson<JournalAffair>(`/api/journal/affair?day=${day}&key=${encodeURIComponent(row.key)}`),
+  });
+  useEffect(() => {
+    document.documentElement.classList.add("locked");
+    close.current?.focus();
+    return () => {
+      document.documentElement.classList.remove("locked");
+    };
+  }, []);
   return (
-    <main className="page">
-      <h1 className="page-title">Tout ce que j'ai fait</h1>
-      <JournalView tab={tab} />
+    <div
+      className="veil"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="pulled" role="dialog" aria-modal="true" aria-label={`Affaire de ${time(row.at)}`}>
+        <button ref={close} type="button" className="btn close" onClick={onClose}>
+          Fermer
+        </button>
+        {data ? (
+          <Affair affair={data} day={day} onSource={onSource} />
+        ) : (
+          <div className="p-head">
+            <Badge kind={row.kind} />
+            <h2>{row.what}</h2>
+            <p className="mini">{error ? "Je n'arrive pas à relire cette affaire." : "Je relis…"}</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Calendar({ day, today, first, month, setMonth, pick }: { day: string; today: string; first: string; month: string; setMonth: (m: string) => void; pick: (d: string) => void }) {
+  const counts = useQuery({ queryKey: ["journal-cal", month], queryFn: () => getJson<Record<string, number>>(`/api/journal/calendar?month=${month}`) });
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  const len = new Date(y, m, 0).getDate();
+  const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+  const name = new Date(y, m - 1, 1).toLocaleDateString("fr-FR", { month: "long", year: "numeric" }).toUpperCase();
+  const move = (n: number) => {
+    const d = new Date(y, m - 1 + n, 1);
+    setMonth(`${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+  };
+  const cells: ReactNode[] = ["L", "M", "M", "J", "V", "S", "D"].map((x, i) => (
+    <span key={`h${String(i)}`} aria-hidden="true">
+      {x}
+    </span>
+  ));
+  for (let i = 0; i < lead; i++) cells.push(<span key={`l${String(i)}`} />);
+  for (let n = 1; n <= len; n++) {
+    const d = `${month}-${String(n).padStart(2, "0")}`;
+    const count = counts.data?.[d] ?? 0;
+    if (d >= first && d <= today) {
+      cells.push(
+        <button key={d} type="button" className={`dd${d === today ? " today" : ""}`} aria-pressed={day === d} aria-label={`${dayLong(d)}, ${String(count)} affaires`} onClick={() => { pick(d); }}>
+          {n}
+          <small>{counts.data ? count : ""}</small>
+        </button>,
+      );
+    } else
+      cells.push(
+        <span key={d} className="dd" title={d > today ? "Pas encore" : "Avant mon arrivée"}>
+          {n}
+        </span>,
+      );
+  }
+  return (
+    <div className="cal" role="dialog" aria-label="Choisir un jour">
+      <div className="cal-h">
+        <button type="button" aria-label="Mois précédent" disabled={`${month}-31` < first} onClick={() => { move(-1); }}>
+          <PixelIcon name="left" />
+        </button>
+        <b>{name}</b>
+        <button type="button" aria-label="Mois suivant" disabled={month >= today.slice(0, 7)} onClick={() => { move(1); }}>
+          <PixelIcon name="right" />
+        </button>
+      </div>
+      <div className="cal-g">{cells}</div>
+    </div>
+  );
+}
+
+/** Everything ARCHIVE-9 did, a day at a time: replies, sorting, fragments, reflections, settings, errors. */
+export function Journal() {
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("jour");
+  const group = G.some(([g]) => g === params.get("g")) ? (params.get("g") ?? "all") : "all";
+  const [q, setQ] = useState("");
+  const [shown, setShown] = useState(PAGE);
+  const [open, setOpen] = useState<JournalRow | null>(null);
+  const [source, setSource] = useState<string | null>(null);
+  const [calOpen, setCalOpen] = useState(false);
+  const [month, setMonth] = useState("");
+  const find = useRef<HTMLInputElement>(null);
+  const calBox = useRef<HTMLSpanElement>(null);
+  const { data } = useQuery({
+    queryKey: ["journal", asked ?? "today"],
+    queryFn: () => getJson<JournalDay>(`/api/journal${asked ? `?day=${asked}` : ""}`),
+    refetchInterval: 60_000,
+  });
+  const day = data?.day ?? asked ?? "";
+  const today = data?.today ?? "";
+
+  const set = (changes: Record<string, string | null>) => {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(changes)) {
+      if (v === null) next.delete(k);
+      else next.set(k, v);
+    }
+    setParams(next, { replace: true });
+    setShown(PAGE);
+  };
+  const pickDay = (d: string) => {
+    set({ jour: d === today ? null : d });
+    setCalOpen(false);
+    setOpen(null);
+  };
+
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        if (open) setOpen(null);
+        else setCalOpen(false);
+      }
+      if (ev.key === "/" && !(ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement)) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        find.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+  useEffect(() => {
+    if (!calOpen) return;
+    const close = (e: MouseEvent) => {
+      if (!calBox.current?.contains(e.target as Node)) setCalOpen(false);
+    };
+    window.addEventListener("mousedown", close);
+    return () => {
+      window.removeEventListener("mousedown", close);
+    };
+  }, [calOpen]);
+
+  const rows = useMemo(() => data?.rows ?? [], [data]);
+  const inGroup = (r: JournalRow, g: string) => g === "all" || r.kind === g || K[r.kind].g === g || r.steps.some((s) => K[s.kind].g === g);
+  const needle = fold(q.trim());
+  const list = rows.filter((r) => inGroup(r, group) && (!needle || fold([r.what, r.source, ...r.steps.map((s) => s.what)].join(" ")).includes(needle)));
+  const page = list.slice(0, shown);
+  const left = list.length - page.length;
+  const older = day !== "" && today !== "" && between(day, today) >= SHORT;
+
+  return (
+    <main className="page jn">
+      <div className="head">
+        <h1>Journal</h1>
+      </div>
+      <div className="bar">
+        <div className="days" role="group" aria-label="Jour">
+          {today &&
+            Array.from({ length: SHORT }, (_, n) => shift(today, -n))
+              .filter((d) => !data || d >= data.first)
+              .map((d, n) => (
+                <button key={d} type="button" aria-pressed={day === d} onClick={() => { pickDay(d); }}>
+                  {n === 0 ? "Aujourd'hui" : n === 1 ? "Hier" : dayShort(d)}
+                </button>
+              ))}
+          {data && between(data.first, today) >= SHORT && (
+            <span className="older-w" ref={calBox}>
+              <button
+                type="button"
+                className="older"
+                aria-expanded={calOpen}
+                aria-pressed={older}
+                onClick={() => {
+                  setMonth(day.slice(0, 7));
+                  setCalOpen(!calOpen);
+                }}
+              >
+                <PixelIcon name="cal" />
+                {older ? `${dayShort(day)} ${dateOf(day).toLocaleDateString("fr-FR", { month: "short" })}` : "Plus tôt"}
+              </button>
+              {calOpen && <Calendar day={day} today={today} first={data.first} month={month} setMonth={setMonth} pick={pickDay} />}
+            </span>
+          )}
+        </div>
+        <label className="find">
+          <PixelIcon name="find" />
+          <input
+            ref={find}
+            type="search"
+            placeholder="Chercher dans le journal"
+            aria-label="Chercher dans le journal"
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setShown(PAGE);
+            }}
+          />
+          <kbd aria-hidden="true">/</kbd>
+        </label>
+      </div>
+      <div className="chips" role="group" aria-label="Filtrer par type">
+        {G.map(([g, l]) => (
+          <button key={g} type="button" className="chip" aria-pressed={group === g} onClick={() => { set({ g: g === "all" ? null : g }); }}>
+            {g !== "all" && <i style={{ background: GC[g] }} />}
+            {l} <small>{rows.filter((r) => inGroup(r, g)).length}</small>
+          </button>
+        ))}
+      </div>
+      <section className="rows" aria-label={day ? `Journal du ${dayLong(day)}` : "Journal"} aria-busy={!data}>
+        <div className="rows-head" aria-hidden="true">
+          <span>HEURE</span>
+          <span>TYPE</span>
+          <span>CE QUI S'EST PASSÉ</span>
+          <span>ÉTAPES</span>
+          <span>COÛT</span>
+        </div>
+        <ol>
+          {page.map((r) => (
+            <li key={r.key}>
+              <button type="button" className={`row${r.private ? " priv" : ""}`} onClick={() => { setOpen(r); }}>
+                <time>{time(r.at)}</time>
+                <span className="k">
+                  <Badge kind={r.kind} />
+                </span>
+                <span className="w">
+                  <b>
+                    {r.private && <span className="lock">PRIVÉ</span>}
+                    {r.what}
+                  </b>
+                  <small>
+                    <PixelIcon name={r.private ? "lock" : "pin"} />
+                    {r.source}
+                  </small>
+                </span>
+                <span className="st">
+                  {r.steps.length > 1 &&
+                    r.steps.map((s, i) => (
+                      <span key={i} style={{ color: K[s.kind].c }}>
+                        <PixelIcon name={KIND_ICON[s.kind]} label={K[s.kind].l} />
+                      </span>
+                    ))}
+                </span>
+                <span className="c">{usd(r.costUsd)}</span>
+              </button>
+            </li>
+          ))}
+          {data && list.length === 0 && <li className="empty">{rows.length ? "Rien avec ce filtre." : "Rien ce jour-là."}</li>}
+        </ol>
+        {list.length > 0 && (
+          <div className="more-rows">
+            <span>
+              {page.length} sur {list.length}
+            </span>
+            {left > 0 && (
+              <button type="button" className="btn" onClick={() => { setShown(shown + PAGE); }}>
+                Afficher {Math.min(left, PAGE)} de plus
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+      {open && day && (
+        <Pulled
+          day={day}
+          row={open}
+          onClose={() => { setOpen(null); }}
+          onSource={(id) => {
+            setOpen(null);
+            setSource(id);
+          }}
+        />
+      )}
+      {source && <SourceSheet messageId={source} title="Le message" onClose={() => { setSource(null); }} />}
     </main>
   );
 }

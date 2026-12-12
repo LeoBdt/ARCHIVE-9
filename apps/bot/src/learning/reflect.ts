@@ -88,7 +88,9 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
     mode === "evening" ? closedSkills(db, since) : Promise.resolve([]),
     mode === "evening" ? healthReport(db, since).then((r) => formatHealth(r, ai.cooling(), deps.timezone, ai.chains())) : Promise.resolve(null),
   ]);
-  const findings = health ? await lookInto(deps, health) : null;
+  // The investigation shares the reflection's run: the journal shows them as one.
+  const runId = randomUUID();
+  const findings = health ? await lookInto(deps, health, runId) : null;
   const picked = pickConversations(messages, config.maxMessages, mode);
   const people = new Set(picked.flat().flatMap((m) => [m.authorId, ...m.mentionedIds]));
   const outcome = await reflect(ai, {
@@ -112,7 +114,6 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
     health,
     findings,
   });
-  const runId = randomUUID();
   await recordAiUsage(db, outcome.usage.map((record) => ({ ...record, runId, detail: mode })));
   if (!outcome.change) throw new Error(`${mode} reflection produced no usable output`);
 
@@ -176,7 +177,7 @@ async function giveItselfSkill(deps: LearningDeps, skill: SelfSkill): Promise<vo
 
 /** The big evening reflection, over the last 24 hours. Returns false when nothing happened. */
 /** Before the evening reflection, it may look into its own database and code. Never blocks the reflection. */
-async function lookInto(deps: LearningDeps, health: string): Promise<string | null> {
+async function lookInto(deps: LearningDeps, health: string, runId: string): Promise<string | null> {
   const { introspector, source } = deps;
   if (!introspector && !source) return null;
   try {
@@ -187,7 +188,7 @@ async function lookInto(deps: LearningDeps, health: string): Promise<string | nu
       code: source ? (request) => lookAtCode(source, request) : undefined,
     });
     const plural = (n: number, word: string) => `${String(n)} ${word}${n > 1 ? "s" : ""}`;
-    await recordAiUsage(deps.db, outcome.usage.map((u) => ({ ...u, runId: randomUUID(), detail: `enquête : ${plural(outcome.queries.length, "requête")}, ${plural(outcome.reads.length, "lecture")} de code` })));
+    await recordAiUsage(deps.db, outcome.usage.map((u) => ({ ...u, runId, detail: `enquête : ${plural(outcome.queries.length, "requête")}, ${plural(outcome.reads.length, "lecture")} de code` })));
     deps.log.info({ queries: outcome.queries.length, reads: outcome.reads }, "looked into its database and code");
     return outcome.findings;
   } catch (err) {

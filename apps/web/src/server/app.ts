@@ -1,7 +1,6 @@
 import { BUDGET_KEYS, BUDGET_TASKS, budgetsInForce, checkOwnFactText, DEFAULT_BUDGETS, isEmptySearch, limitsView, parseSearchQuery, type BudgetKey } from "@archive-9/core";
 import {
   accessList,
-  actionJournal,
   answerNote,
   applyPlannedOperation,
   dismissPlannedOperation,
@@ -14,14 +13,12 @@ import {
   correctOwnFact,
   createSiteRequest,
   dossier,
-  errorJournal,
   factOwner,
   forgetOwnFacts,
   getSiteRequest,
   getSkill,
   grantSiteAdmin,
   homeOverview,
-  learnedJournal,
   listDossiers,
   memoryOverview,
   messageContext,
@@ -30,7 +27,6 @@ import {
   recordEvent,
   aiCostSince,
   relationsOverview,
-  replyJournal,
   revokeSiteAdmin,
   rollbackSelfState,
   saveSetting,
@@ -38,8 +34,12 @@ import {
   skillHistory,
   skillsOverview,
   systemOverview,
-  triageJournal,
   type Database,
+  allReleases,
+  dayBounds,
+  journalCounts,
+  journalRows,
+  journalSpan,
   type RequestKind,
   type SiteViewer,
   createScreenKey,
@@ -61,6 +61,8 @@ import type { Live } from "./live.ts";
 import { join } from "node:path";
 import { hideNames, KIOSK_COOKIE, kioskKey, pageSettings, ScreenRegistry, screenSettings } from "./direct.ts";
 import { screenRelay, type ScreenRelayDeps } from "./screen.ts";
+import { buildJournal, journalAffair, journalList } from "./journal.ts";
+import { waitingView } from "./waiting.ts";
 
 /** What the app needs from Better Auth, so tests can stand in for it. */
 export interface AuthPort {
@@ -81,6 +83,8 @@ export interface AppDeps {
   live?: Live;
   /** Where le direct comes from; without it, /api/screen answers 404. */
   screen?: ScreenRelayDeps;
+  /** The server's timezone, for the journal's days. */
+  timezone?: string;
 }
 
 const HEARTBEAT_MS = 25_000;
@@ -490,24 +494,37 @@ export function createApp(deps: AppDeps) {
     return result === "ok" ? c.json({ ok: true }) : c.json({ error: result }, result === "forbidden" ? 403 : 404);
   });
 
-  app.get("/api/journal/:tab", async (c) => {
-    const viewer = c.var.viewer;
-    switch (c.req.param("tab")) {
-      case "replies":
-        return c.json(await readable(await replyJournal(deps.db, viewer)));
-      case "learned": {
-        const { names, open } = await channels();
-        return c.json(await readable(await learnedJournal(deps.db, open, names)));
-      }
-      case "actions":
-        return c.json(await actionJournal(deps.db));
-      case "triage":
-        return c.json(await readable(await triageJournal(deps.db, viewer)));
-      case "errors":
-        return c.json(await errorJournal(deps.db));
-      default:
-        return c.json({ error: "not_found" }, 404);
-    }
+  // The journal: one day at a time, every affair with its steps; the detail on demand.
+  const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  const timezone = deps.timezone ?? "Europe/Paris";
+  const journalDay = async (c: Context<Env>, day: string) => {
+    const [{ from, to }, { names: channelNames, open }] = await Promise.all([dayBounds(deps.db, day, timezone), channels()]);
+    const rows = await journalRows(deps.db, from, to);
+    const ids = [...new Set(rows.usage.flatMap((u) => (u.detail?.startsWith("dossier ") ? [u.detail.slice(8)] : [])).concat(rows.events.flatMap((e) => (typeof e.data.by === "string" ? [e.data.by] : []))))];
+    const names = await namesFor(deps.db, ids);
+    return buildJournal(rows, { viewer: c.var.viewer, open, channelNames, names });
+  };
+  app.get("/api/journal", async (c) => {
+    const span = await journalSpan(deps.db, timezone);
+    const asked = c.req.query("day") ?? span.today;
+    const day = DAY.test(asked) && asked <= span.today ? asked : span.today;
+    const build = await journalDay(c, day);
+    return c.json(await readable({ day, today: span.today, first: span.first, rows: journalList(build.affairs) }));
+  });
+  app.get("/api/journal/calendar", async (c) => {
+    const month = c.req.query("month") ?? "";
+    if (!/^\d{4}-\d{2}$/.test(month)) return c.json({ error: "invalid" }, 400);
+    const [y, m] = month.split("-").map(Number) as [number, number];
+    const next = m === 12 ? `${String(y + 1)}-01-01` : `${String(y)}-${String(m + 1).padStart(2, "0")}-01`;
+    const [{ from }, { from: to }] = await Promise.all([dayBounds(deps.db, `${month}-01`, timezone), dayBounds(deps.db, next, timezone)]);
+    return c.json(await journalCounts(deps.db, timezone, from, to));
+  });
+  app.get("/api/journal/affair", async (c) => {
+    const day = c.req.query("day") ?? "";
+    const key = c.req.query("key") ?? "";
+    if (!DAY.test(day) || !key) return c.json({ error: "invalid" }, 400);
+    const affair = await journalAffair(deps.db, await journalDay(c, day), key);
+    return affair ? c.json(await readable(affair)) : c.json({ error: "not_found" }, 404);
   });
 
   const budgetSpent = async () => Object.fromEntries(await Promise.all(BUDGET_KEYS.map(async (k) => [k, await aiCostSince(deps.db, BUDGET_TASKS[k], new Date(Date.now() - DAY_MS))] as const))) as Record<BudgetKey, number>;
@@ -519,6 +536,14 @@ export function createApp(deps: AppDeps) {
     const budgets = BUDGET_KEYS.map((key) => ({ key, inForce: caps[key], spent: spent[key], source: settings.budgets[key].source === "site" ? "site" : env[key] === undefined ? "default" : "env" }));
     return c.json({ ...data, budgets, limits: LIMITS_VIEW, paused: settings.paused, version: settings.botVersion });
   });
+
+  app.get("/api/waiting", async (c) => {
+    const [settings, { names: channelNames, open }] = await Promise.all([readSettings(deps.db), channels()]);
+    const view = await waitingView(deps.db, { viewer: c.var.viewer, open, channelNames, reflectionHours: settings.reflectionHours, timezone, analysisCapUsd: inForce(settings).analysis });
+    return c.json(await readable(view));
+  });
+
+  app.get("/api/versions", async (c) => c.json(await allReleases(deps.db)));
 
   // Facts: a member edits their own; an admin may edit anyone's. The change is saved at
   // once, then ARCHIVE-9 reads the rest of the dossier and says what it understood.

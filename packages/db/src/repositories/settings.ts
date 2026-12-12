@@ -151,8 +151,8 @@ export async function loadSettings(db: Database, seed: Partial<BotSettings> = {}
   return withNewEntries(result);
 }
 
-/** Refreshed on their own all the time: their changes would bury the others. */
-const UNLOGGED: (keyof BotSettings)[] = ["statusAt", "channelDirectory"];
+/** Refreshed on their own all the time, or journaled as an event instead (restart, status, avatar). */
+const UNLOGGED: (keyof BotSettings)[] = ["statusAt", "channelDirectory", "botVersion", "statusLines", "avatarFace", "envBudgets", "budgetsInForce"];
 
 /** Writes a setting and keeps the change (before, after, who) when it really changed. */
 export async function saveSetting<K extends keyof BotSettings>(

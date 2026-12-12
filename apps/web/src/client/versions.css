@@ -1,0 +1,95 @@
+/* The Versions page, as in the approved mockup. */
+.vs{--till:#f3f0e7;--ink-soft:#3d3d46;--yellow:#ffd166;--mh:114px;display:flex;flex-direction:column;gap:24px}
+.vs h2{font-family:var(--pixel);font-weight:400;margin:0}
+.vs .console{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:stretch}
+.vs .unit{background:#16161c;padding:20px;display:flex;flex-direction:column;gap:14px;box-shadow:inset 0 0 0 2px #2b2b35,5px 5px 0 rgba(0,0,0,.45)}
+.vs .r-head{display:flex;align-items:center;gap:20px}
+.vs .r-icon{background:#08080b;padding:10px;box-shadow:inset 0 0 0 2px #1c1c22;display:grid;place-items:center}
+.vs .r-icon svg{width:60px;height:60px;shape-rendering:crispEdges}
+.vs .stack{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.vs .tape{font-family:var(--pixel);font-size:12px;letter-spacing:2px;color:#f2f2f2;background:#9e1726;padding:5px 12px 4px;transform:rotate(-1deg);box-shadow:inset 0 -2px 0 #6d0f1a}
+.vs .tape.site{background:#1d4f7a;box-shadow:inset 0 -2px 0 #123452}
+.vs .tape.screen{background:#8a6a12;box-shadow:inset 0 -2px 0 #5e480b}
+.vs .lcd{font-family:var(--pixel);font-weight:400;font-size:26px;color:var(--red);background:#050507;padding:6px 12px;box-shadow:inset 0 0 0 2px #1c1c22;text-shadow:0 0 10px currentColor;white-space:nowrap}
+.vs .lcd.site{color:var(--blue)}
+.vs .lcd.screen{color:var(--yellow)}
+.vs .meta{font-size:13px;color:var(--faint)}
+.vs .meta a{color:var(--text-soft)}
+.vs .unit>.notes{flex:1}
+.vs .notes{background:var(--till);color:var(--ink);padding:16px 18px 18px;display:flex;flex-direction:column;gap:10px;box-shadow:4px 4px 0 rgba(0,0,0,.45)}
+.vs .notes .rh{font-family:var(--pixel);font-size:11px;letter-spacing:1px;color:var(--ink-soft)}
+.vs .notes .cm{margin:0;font-style:italic;color:var(--ink-soft)}
+.vs .notes ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.vs .notes li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px dashed var(--rule);font-size:13.5px}
+.vs .notes li a{color:#8a2a33;font-size:12px;white-space:nowrap;flex:none}
+.vs .notes .sum{display:flex;flex-wrap:wrap;gap:6px}
+.vs .notes .sum .grp{margin:0}
+.vs .notes .see{align-self:flex-start;font-family:var(--pixel);font-size:11px;padding:8px 12px;min-height:40px;border:0;background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px currentColor;cursor:pointer}
+.vs .fill{flex:1 1 0;min-height:0;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;padding-top:12px}
+.vs .fill.tiny>*{display:none}
+.vs .fill .px{shape-rendering:crispEdges;display:block}
+.vs .fill .zz{font-family:var(--pixel);fill:var(--ink-soft)}
+.vs .fill.f-ticket{justify-content:flex-end;align-items:stretch}
+.vs .tear{border-top:2px dashed var(--rule);position:relative;margin:0 -18px 8px}
+.vs .tear::before,.vs .tear::after{content:"";position:absolute;top:-9px;width:16px;height:16px;background:#16161c}
+.vs .tear::before{left:-8px}
+.vs .tear::after{right:-8px}
+.vs .code{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:var(--ink-soft);letter-spacing:3px}
+.vs .stampv{font-family:var(--pixel);text-align:center;color:var(--k);border:3px double var(--k);padding:8px 14px 6px;transform:rotate(-7deg);opacity:.85;line-height:1.3;margin-bottom:10px}
+.vs .stampv b{display:block;font-weight:400;font-size:20px;letter-spacing:2px}
+.vs .stampv small{font-size:10px;letter-spacing:1px}
+.vs .fill.f-lines{position:relative;justify-content:flex-end;align-items:stretch;padding-top:0;margin-top:-10px}
+.vs .fill.f-lines .ruled{position:absolute;inset:0;background:repeating-linear-gradient(90deg,var(--rule) 0 3px,transparent 3px 6px);-webkit-mask:repeating-linear-gradient(transparent 0 35px,#000 35px 36px);mask:repeating-linear-gradient(transparent 0 35px,#000 35px 36px)}
+.vs .fill.f-lines .px{position:relative;margin-bottom:4px}
+.vs .fill.f-lines .px{align-self:flex-end}
+.vs .figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;width:100%;align-self:stretch}
+.vs .figs div{display:flex;flex-direction:column;gap:3px}
+.vs .figs span{font-family:var(--pixel);font-size:10px;letter-spacing:1px;color:var(--ink-soft)}
+.vs .figs b{font-family:var(--pixel);font-weight:400;font-size:18px}
+.vs .figs i{display:block;height:8px;background:var(--k)}
+.vs .notes .grp{font-family:var(--pixel);font-size:10px;letter-spacing:1px;display:flex;align-items:center;gap:6px;margin-top:6px;color:var(--ink)}
+.vs .notes .grp i{font-style:normal;color:#0a0a0d;padding:3px 6px 2px;background:var(--g)}
+.vs .hist-h{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.vs .hist-h h2{font-size:16px;margin-right:auto}
+.vs .chips{display:flex;flex-wrap:wrap;gap:6px}
+.vs .chip{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;padding:4px 10px;min-height:38px;background:var(--field);color:var(--text-soft);border:0;cursor:pointer}
+.vs .chip i{width:8px;height:8px;display:block}
+.vs .chip small{color:var(--faint);font-size:11.5px}
+.vs .chip[aria-pressed=true]{background:var(--text);color:var(--bg)}
+.vs .chip[aria-pressed=true] small{color:#3a3a44}
+.vs .rows{background:var(--panel-deep);box-shadow:inset 0 0 0 2px var(--line)}
+.vs .rows-head,.vs .row{display:grid;grid-template-columns:150px 80px 170px minmax(0,1fr) 80px;gap:4px 16px;align-items:center;padding:0 16px}
+.vs .rows-head{position:sticky;top:var(--mh);z-index:5;font-family:var(--pixel);font-size:11px;letter-spacing:1px;color:var(--faint);padding-block:12px;border-bottom:2px solid var(--line);background:var(--panel)}
+.vs .rows-head span:last-child,.vs .row .sha{text-align:right}
+.vs .rows ol{list-style:none;margin:0;padding:0}
+.vs .row{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line-soft);padding-block:12px;cursor:pointer;color:var(--text)}
+.vs .row:hover{background:#15151b}
+.vs .row time{font-size:13px;color:var(--faint);font-variant-numeric:tabular-nums}
+.vs .kind{justify-self:start;font-family:var(--pixel);font-size:10px;line-height:1;padding:4px 7px 3px;color:#0a0a0d;background:var(--k)}
+.vs .row .lab{font-family:var(--pixel);font-size:13px;color:var(--k);white-space:nowrap}
+.vs .row .w{display:flex;flex-direction:column;gap:2px}
+.vs .row .w b{font-weight:400;font-size:14.5px}
+.vs .row .w small{font-size:12.5px;color:var(--faint)}
+.vs .row .sha{font-size:13px;color:var(--text-soft)}
+.vs .row.now .lab::after{content:"EN LIGNE";margin-left:8px;font-size:9px;color:#0a0a0d;background:var(--k);padding:2px 4px 1px;vertical-align:2px}
+.vs .more-rows{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;font-size:13px;color:var(--faint)}
+.vs .btn{font-family:var(--pixel);font-size:11px;padding:8px 14px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;border:0;background:transparent;color:var(--text);box-shadow:inset 0 0 0 2px currentColor;text-decoration:none}
+.vs .veil{position:fixed;inset:0;background:rgba(5,5,7,.8);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:5vh 16px;overflow-y:auto;overscroll-behavior:contain}
+.vs .veil[hidden]{display:none}
+.vs .pulled{position:relative;width:min(100%,680px);background:var(--paper);color:var(--ink);padding:26px 26px 22px;box-shadow:8px 8px 0 rgba(0,0,0,.6);display:flex;flex-direction:column;gap:16px;animation:pull .35s steps(4,jump-none) both}
+@keyframes pull{from{translate:0 18px;opacity:0}to{translate:0 0;opacity:1}}
+.vs .pulled .close{position:absolute;top:16px;right:16px;color:var(--ink)}
+.vs .p-head{display:flex;flex-direction:column;gap:8px;padding-right:110px}
+.vs .p-head h2{font-size:22px}
+.vs .p-head .meta{color:var(--ink-soft)}
+.vs .p-head .meta a{color:#8a2a33}
+.vs .pulled .notes{box-shadow:inset 0 0 0 2px var(--rule)}
+.vs .commits{font-size:13px}
+.vs .commits summary{cursor:pointer;font-family:var(--pixel);font-size:11px;letter-spacing:1px;min-height:40px;display:flex;align-items:center}
+.vs .commits ul{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:3px}
+.vs .commits a{color:#8a2a33}
+@media (max-width:1100px){.vs .console{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){.vs .rows-head{display:none}.vs .row{grid-template-columns:auto auto minmax(0,1fr);padding-inline:12px}.vs .row .w{grid-column:1/-1}.vs .row .sha{text-align:right}.vs .p-head{padding-right:0;padding-top:44px}}
+@media (prefers-reduced-motion:reduce){.vs *{animation:none!important}}
+.vs .console > *{grid-column:auto}
+.vs .lcd{display:block}

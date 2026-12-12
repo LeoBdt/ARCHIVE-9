@@ -362,12 +362,12 @@ export interface ErrorGroup {
 
 export interface Release {
   id: string;
-  kind: "core" | "site";
+  kind: "core" | "site" | "screen";
   label: string;
   sha: string;
   previousSha: string | null;
   comment: string | null;
-  items: { text: string; sha: string }[];
+  items: { text: string; sha: string; type?: "new" | "changed" | "fixed" | "removed" }[];
   commits: { sha: string; title: string }[];
   createdAt: string;
 }

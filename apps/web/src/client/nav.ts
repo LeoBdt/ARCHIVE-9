@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { getJson, type ErrorGroup, type TechniqueView, type Viewer } from "./api.ts";
+import { getJson, type TechniqueView, type Viewer } from "./api.ts";
 import type { PixelIconName } from "./components/PixelIcon.tsx";
 
 /** Things that wait for someone: only these get a number in the menu. */
-export type Badge = "errors" | "notes" | "tidy";
+export type Badge = "notes" | "tidy";
 
 export interface NavLinkItem {
   to: string;
@@ -26,41 +26,40 @@ export interface NavGroup {
 }
 
 export const NAV: NavGroup[] = [
-  { label: null, items: [{ to: "/accueil", label: "Accueil" }] },
+  { label: null, items: [{ to: "/accueil", label: "Accueil", icon: "house" }] },
   {
     label: "Vous",
     items: [
-      { to: "/dossiers", label: "Dossiers" },
-      { to: "/relations", label: "Relations" },
+      {
+        to: "/dossiers",
+        label: "Dossiers",
+        icon: "folder",
+        subs: [
+          { to: "/dossiers", label: "Les dossiers", icon: "folder" },
+          { to: "/relations", label: "Relations", icon: "people" },
+        ],
+      },
     ],
   },
   {
     label: "Moi",
     items: [
-      { to: "/esprit", label: "Esprit" },
-      { to: "/skills", label: "Skills" },
-      {
-        to: "/journal",
-        label: "Journal",
-        subs: [
-          { to: "/journal", label: "Mes réponses" },
-          { to: "/journal/appris", label: "Ce que j'ai appris" },
-          { to: "/journal/actions", label: "Mes actions" },
-        ],
-      },
+      { to: "/caboche", label: "Caboche", icon: "brain" },
+      { to: "/skills", label: "Skills", icon: "wrench" },
     ],
   },
   {
     label: "Sous le capot",
     items: [
       {
-        to: "/systeme",
+        to: "/journal",
         label: "Système",
+        icon: "chip",
         subs: [
-          { to: "/systeme", label: "Coûts et tokens" },
-          { to: "/systeme/tri", label: "Tri" },
-          { to: "/systeme/erreurs", label: "Erreurs", badge: "errors" },
-          { to: "/systeme/versions", label: "Versions" },
+          { to: "/journal", label: "Journal", icon: "scroll" },
+          { to: "/attente", label: "En attente", icon: "hourglass" },
+          { to: "/systeme", label: "Coûts et tokens", icon: "coin" },
+          { to: "/systeme/versions", label: "Versions", icon: "tag" },
         ],
       },
     ],
@@ -69,12 +68,12 @@ export const NAV: NavGroup[] = [
     label: "Admin",
     admin: true,
     items: [
-      { to: "/admin", label: "Réglages", icon: "settings" },
-      { to: "/admin/acces", label: "Accès", ownerOnly: true, icon: "access" },
+      { to: "/admin", label: "Réglages", icon: "sliders" },
+      { to: "/admin/acces", label: "Accès", ownerOnly: true, icon: "key" },
       { to: "/admin/carnet", label: "Mon carnet", badge: "notes", icon: "notebook", apart: true },
-      { to: "/admin/rangement", label: "Rangement", badge: "tidy", icon: "tidy" },
+      { to: "/admin/rangement", label: "Rangement", badge: "tidy", icon: "broom" },
       { to: "/admin/tiroirs", label: "Tiroirs", icon: "drawers" },
-      { to: "/admin/stockage", label: "Stockage", icon: "storage" },
+      { to: "/admin/stockage", label: "Stockage", icon: "box" },
       { to: "/admin/direct", label: "Le direct", icon: "live", apart: true },
     ],
   },
@@ -135,10 +134,8 @@ export function allPages(groups: NavGroup[]): { to: string; label: string; trail
 export const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 export function useBadges(viewer: Viewer): Record<Badge, number> {
-  const errors = useQuery({ queryKey: ["journal", "errors"], queryFn: () => getJson<ErrorGroup[]>("/api/journal/errors"), refetchInterval: 60_000 });
   const technique = useQuery({ queryKey: ["technique"], queryFn: () => getJson<TechniqueView>("/api/technique"), refetchInterval: 60_000, enabled: viewer.isAdmin });
   return {
-    errors: errors.data?.filter((g) => !g.next).length ?? 0,
     notes: technique.data?.notes.filter((n) => n.status === "open").length ?? 0,
     tidy: technique.data?.operations.filter((o) => o.status === "planned").length ?? 0,
   };
