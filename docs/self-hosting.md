@@ -58,7 +58,7 @@ Optional variables that the compose file passes without a value are only sent to
 | `ANALYSIS_DAILY_BUDGET_USD` | no | `0.1` | max spent on analysis over 24 h, in USD |
 | `VISION_DAILY_BUDGET_USD` | no | `0.1` | max spent on looking at images and reading files over 24 h, in USD |
 | `VOICE_DAILY_BUDGET_USD` | no | `0.5` | max spent on its voice over 24 h, in USD; past it, it stays quiet in voice |
-| `WEB_DAILY_BUDGET_USD` | no | `0.1` | max spent on web searches (and pages read through the engine) over 24 h, in USD; past it, it doesn't search |
+| `WEB_DAILY_BUDGET_USD` | no | `0.25` | max spent on web searches (and pages read through the engine) over 24 h, in USD; past it, it doesn't search |
 | `WEB_SEARCH_ENGINE` | no | the one whose key is set, Tavily first | `tavily` or `exa` |
 | `TAVILY_API_KEY`, `EXA_API_KEY` | no | | the search engine's key; with neither, it reads the links it's sent but never searches (see [Web](bot.md#web)) |
 
