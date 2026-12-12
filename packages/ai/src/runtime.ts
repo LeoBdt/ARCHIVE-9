@@ -56,6 +56,11 @@ export class AiRuntime {
     return this.routes[task][0];
   }
 
+  /** Every task's chain, first model first: what it would call, and its fallbacks. */
+  chains(): { task: ModelTask; models: string[] }[] {
+    return (Object.entries(this.routes) as [ModelTask, ModelRef[]][]).map(([task, refs]) => ({ task, models: refs.map((r) => r.id) }));
+  }
+
   /** Models resting right now, and until when. */
   cooling(): { id: string; reason: string; until: Date }[] {
     return this.tracker.cooling();

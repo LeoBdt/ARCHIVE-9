@@ -86,7 +86,7 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
     mode === "evening" ? activeSkills(db) : Promise.resolve([]),
     mode === "evening" ? notebookForReflection(db) : Promise.resolve([]),
     mode === "evening" ? closedSkills(db, since) : Promise.resolve([]),
-    mode === "evening" ? healthReport(db, since).then((r) => formatHealth(r, ai.cooling(), deps.timezone)) : Promise.resolve(null),
+    mode === "evening" ? healthReport(db, since).then((r) => formatHealth(r, ai.cooling(), deps.timezone, ai.chains())) : Promise.resolve(null),
   ]);
   const findings = health ? await lookInto(deps, health) : null;
   const picked = pickConversations(messages, config.maxMessages, mode);

@@ -19,7 +19,7 @@ export function createHealthTools(ctx: ToolContext) {
   return {
     myHealth: tool({
       description:
-        "Ta santé réelle : tes appels d'IA par tâche (erreurs, secours, coût, temps de réponse), tes erreurs regroupées, les modèles en pause en ce moment, tes derniers passages (analyse, réflexion, rangement), les messages pas encore analysés. Pour « t'étais en secours ? », « t'es lent ? », « t'as des bugs ? ».",
+        "Ta santé réelle : tes appels d'IA par tâche (erreurs, secours, coût, temps de réponse), tes routes de modèles (lequel d'abord pour chaque tâche, puis ses secours), tes erreurs regroupées, les modèles en pause en ce moment, tes derniers passages (analyse, réflexion, rangement), les messages pas encore analysés. Pour « t'étais en secours ? », « t'es lent ? », « t'as des bugs ? ».",
       inputSchema: z.object({ hours: z.number().int().min(1).max(72).default(24).describe("sur combien d'heures, 24 par défaut") }),
       execute: async ({ hours }) => {
         const report = await healthReport(ctx.db, new Date(Date.now() - hours * HOUR_MS));
@@ -29,6 +29,7 @@ export function createHealthTools(ctx: ToolContext) {
           byTask: report.byTask.map((t) => ({ ...t, costUsd: Number(t.costUsd.toFixed(4)) })),
           errors: report.errors.map((e) => ({ ...e, from: at(e.from), to: at(e.to) })),
           resting: ctx.ai.cooling().map((c) => ({ model: c.id, reason: c.reason, until: at(c.until) })),
+          routes: ctx.ai.chains(),
           lastOk: Object.fromEntries(Object.entries(report.lastOk).map(([task, d]) => [task, at(d)])),
           lastReflection: report.lastReflection ? { at: at(report.lastReflection.at), kind: report.lastReflection.source } : null,
           lastTidy: at(report.lastTidy),
