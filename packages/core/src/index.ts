@@ -3,6 +3,7 @@ export * from "./bot-loop.ts";
 export * from "./content.ts";
 export * from "./conversations.ts";
 export * from "./debounce.ts";
+export * from "./follow-ups.ts";
 export * from "./directory.ts";
 export * from "./domain.ts";
 export * from "./ingress.ts";

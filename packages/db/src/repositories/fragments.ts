@@ -339,6 +339,7 @@ export async function eraseDmHistory(db: Database, memberId: string): Promise<{ 
         )
       returning id`);
     const deleted = await tx.execute<{ id: string }>(sql`delete from messages where guild_id is null and channel_id in (${inList}) returning id`);
+    await tx.execute(sql`delete from follow_ups where member_id = ${memberId} and private`);
     return { messages: deleted.length, facts: facts.length };
   });
 }

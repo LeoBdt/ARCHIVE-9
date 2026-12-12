@@ -19,6 +19,7 @@ import {
   BotLoopGuard,
   KeyedDebouncer,
   cleanOutgoing,
+  mentionsFollowUp,
   splitWithTail,
   createMemberFinder,
   createNameMatcher,
@@ -32,6 +33,8 @@ import {
   activeSkills,
   aiCostSince,
   budgetSpent,
+  dueFollowUps,
+  markFollowUpsAsked,
   noteBudgetReached,
   claimDmNotice,
   dmPrivateIds,
@@ -597,6 +600,8 @@ export class Pipeline {
       const webUses = newWebUses();
       const skills = selectSkills(await activeSkills(db), target.content, { channelId: target.channelId, parentId: parentIdOf(target), authorId: target.author.id });
       const recalled = await this.recall(target, participants.map((p) => p.id), run.runId);
+      // A date they told it about has passed: it asks how it went, when replying to them.
+      const followUps = target.author.bot || dmPrivate ? [] : await dueFollowUps(db, target.author.id, isDm);
       const notice = isDm && !dmPrivate && !target.author.bot && run.addressed && (await claimDmNotice(db, target.author.id));
       const outcome = await reply(
         ai,
@@ -629,6 +634,7 @@ export class Pipeline {
           siteUrl: this.deps.siteUrl,
           recalled,
           dmPrivate,
+          followUps,
         },
         (ref, isFallback) => ({
           ...createSendTools(
@@ -717,6 +723,9 @@ export class Pipeline {
         });
         await recordInteraction(db, target.author.id);
         await recordSkillUse(db, skills.map((k) => k.id));
+        const said = describeRun(outcome.result, { participants, authorId: target.author.id, skills: [], resolutions: [], mentionNote: null, fallback: null, freeOnly: false }).sent ?? "";
+        const asked = followUps.filter((f) => mentionsFollowUp(f.about, said));
+        await markFollowUpsAsked(db, asked.map((f) => f.id), send.sentMessageIds[0] ?? null);
         if (target.author.bot) this.loopGuard.recordReplyToBot(target.channelId);
       }
       this.decide({

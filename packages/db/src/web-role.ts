@@ -9,7 +9,7 @@ const WRITABLE = ["web_user", "web_session", "web_account", "web_verification", 
  * the self state, the requests ARCHIVE-9 handles, closing a skill, applying a planned tidy
  * operation and answering its notebook.
  */
-const APPENDABLE = ["profile_facts", "fact_corrections", "settings", "self_state_versions", "site_requests", "skills", "fact_operations", "capability_gaps"];
+const APPENDABLE = ["profile_facts", "fact_corrections", "settings", "self_state_versions", "site_requests", "skills", "fact_operations", "capability_gaps", "follow_ups"];
 /** Logs the site adds to: setting changes, logins, access changes. Never rewritten. */
 const LOGS = ["setting_changes", "bot_events"];
 

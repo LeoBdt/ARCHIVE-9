@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { analyse, summarise, type AiRuntime, type AnalysisConversation, type UsageRecord } from "@archive-9/ai";
 import { CONVERSATION_GAP_MS, groupConversations, packConversations, readyConversations, type MoodIcon } from "@archive-9/core";
 import {
+  addFollowUps,
   applyAnalysis,
   attachmentsByMessage,
   contextBefore,
@@ -55,6 +56,7 @@ export interface AnalysisReport {
   batches: number;
   messages: number;
   facts: number;
+  followUps: number;
   summaries: number;
   costUsd: number;
   /** True when a batch failed; the remaining messages stay pending. */
@@ -100,7 +102,7 @@ function participantIds(batch: StoredMessage[][], selfId: string): string[] {
  */
 export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions): Promise<AnalysisReport> {
   const { db, ai, log, selfId } = deps;
-  const report: AnalysisReport = { batches: 0, messages: 0, facts: 0, summaries: 0, costUsd: 0, failed: false, budgetReached: false };
+  const report: AnalysisReport = { batches: 0, messages: 0, facts: 0, followUps: 0, summaries: 0, costUsd: 0, failed: false, budgetReached: false };
   const touched = new Set<string>();
   const server = await loadServerContext(db, deps.server);
   const drawers = await listCategories(db, "all");
@@ -130,6 +132,7 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
         batch.flatMap((messages) => (messages[0] ? [{ first: messages[0], messages }] : [])).map(async ({ first, messages }) => {
           return {
             channelName: first.guildId === null ? "message privé" : deps.channelName(first.channelId),
+            private: first.guildId === null,
             context: await contextBefore(
               db,
               selfId,
@@ -167,6 +170,9 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
         at: batch.flat().at(-1)?.createdAt ?? new Date(),
       });
       for (const id of changed) touched.add(id);
+      if (outcome.result.followUps?.length) {
+        report.followUps += await addFollowUps(db, outcome.result.followUps);
+      }
       report.batches += 1;
       if (report.batches % SUMMARIES_EVERY === 0) {
         report.summaries += await refreshSummaries(deps, [...touched], report);

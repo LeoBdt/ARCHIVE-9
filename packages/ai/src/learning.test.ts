@@ -1,6 +1,6 @@
 import type { TranscriptMessage } from "@archive-9/core";
 import { describe, expect, it } from "vitest";
-import { analyse, buildAnalysisPrompt, describeServer, sanitiseAnalysis, type AnalysisInput, type RawAnalysis } from "./analysis.ts";
+import { analyse, buildAnalysisPrompt, describeServer, parseDay, sanitiseAnalysis, type AnalysisInput, type RawAnalysis } from "./analysis.ts";
 import { INITIAL_SELF_STATE } from "./canned.ts";
 import { buildReflectionPrompt, reflect, type ReflectionInput } from "./reflection.ts";
 import { parseRoute } from "./routes.ts";
@@ -74,6 +74,29 @@ const fact = (over: Partial<RawAnalysis["facts"][number]>): RawAnalysis["facts"]
 });
 
 const empty: RawAnalysis = { facts: [], retractions: [], relationships: [] };
+
+describe("follow-ups from an analysis", () => {
+  const soon = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+  const note = (over: Partial<NonNullable<RawAnalysis["followUps"]>[number]>) => ({ memberId: "1", about: "son passage sur CS2", from: soon, sourceMessageId: "11", ...over });
+
+  it("keeps a dated note backed by the person's message, never for the server or from its own words", () => {
+    const result = sanitiseAnalysis(
+      { ...empty, followUps: [note({}), note({ memberId: "500" }), note({ sourceMessageId: "13" }), note({ from: "jeudi" }), note({ from: "2099-01-01" })] },
+      input,
+    );
+    expect(result.followUps).toEqual([{ memberId: "1", about: "son passage sur CS2", dueAt: parseDay(soon, "Europe/Paris"), sourceMessageId: "11", private: false }]);
+  });
+
+  it("marks a note born in a DM as private", () => {
+    const dm = { ...input, conversations: input.conversations.map((c) => ({ ...c, private: true })) };
+    expect(sanitiseAnalysis({ ...empty, followUps: [note({})] }, dm).followUps?.[0]?.private).toBe(true);
+  });
+
+  it("reads a day at midnight where the bot lives", () => {
+    expect(parseDay("2026-12-18", "Europe/Paris")?.toISOString()).toBe("2026-12-17T23:00:00.000Z");
+    expect(parseDay("2026-02-30", "Europe/Paris")).toBeNull();
+  });
+});
 
 describe("buildAnalysisPrompt", () => {
   it("lists participants with fact references and marks the context", () => {

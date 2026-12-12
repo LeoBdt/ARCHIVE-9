@@ -5,6 +5,7 @@ import {
   aiCostSince,
   noteBudgetReached,
   dossiersToTidy,
+  expireFollowUps,
   expirePlannedOperations,
   factsToEmbed,
   lastReflections,
@@ -119,6 +120,7 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
         lastPurgeAt = now.getTime();
         if (purged > 0) log.info({ purged }, "old messages purged");
         await expirePlannedOperations(db, new Date(now.getTime() - 30 * DAY));
+        await expireFollowUps(db, now);
         await purgeDeploySteps(db, new Date(now.getTime() - 30 * DAY));
       }
 

@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { createTestDatabase } from "../test-utils.ts";
 import { exchangesFor, recordAiUsage, runForMessage } from "./ai-usage.ts";
 import { budgetSpent, listEvents, noteBudgetReached } from "./events.ts";
+import { addFollowUps, dueFollowUps, expireFollowUps, markFollowUpsAsked, memberFollowUps } from "./follow-ups.ts";
 import { getMember, optedOutIds, upsertMember } from "./members.ts";
 import { deleteMessages, lastMessageAt, recentMessages, saveMessage, setMessageReactions, updateMessageContent } from "./messages.ts";
 import { forgetMember, optBackIn, profileOverview } from "./profiles.ts";
@@ -129,6 +130,25 @@ describe.skipIf(!url)("repositories", () => {
     await noteBudgetReached(db, "vision", 0.4, 0.25);
     expect(await budgetSpent(db, "web", 1)).toBe(false);
     expect((await listEvents(db, { kinds: ["budget"] })).map((e) => e.data)).toEqual([{ task: "vision", spent: 0.3, cap: 0.25 }]);
+  });
+
+  it("keeps three follow-ups per person, brings them up once due, privately only in DMs", async () => {
+    const day = 86_400_000;
+    const past = new Date(Date.now() - day);
+    await addFollowUps(db, [
+      { memberId: "2", about: "son permis", dueAt: past, sourceMessageId: null, private: false },
+      { memberId: "2", about: "son permis", dueAt: past, sourceMessageId: null, private: false },
+      { memberId: "2", about: "son concert", dueAt: new Date(Date.now() + day), sourceMessageId: null, private: false },
+      { memberId: "2", about: "son rendez-vous", dueAt: past, sourceMessageId: null, private: true },
+      { memberId: "2", about: "sa LAN", dueAt: past, sourceMessageId: null, private: false },
+    ]);
+    expect((await memberFollowUps(db, "2", true)).filter((f) => f.status === "open").map((f) => f.about).sort()).toEqual(["sa LAN", "son concert", "son rendez-vous"]);
+    expect((await dueFollowUps(db, "2", false)).map((f) => f.about)).toEqual(["sa LAN"]);
+    const inDm = await dueFollowUps(db, "2", true);
+    expect(inDm.map((f) => f.about).sort()).toEqual(["sa LAN", "son rendez-vous"]);
+    await markFollowUpsAsked(db, [inDm[0]?.id ?? ""], "r1");
+    expect(await dueFollowUps(db, "2", true)).toHaveLength(1);
+    expect(await expireFollowUps(db, new Date(Date.now() + 30 * day))).toBe(2);
   });
 
   it("journals a deleted message a fragment came from", async () => {

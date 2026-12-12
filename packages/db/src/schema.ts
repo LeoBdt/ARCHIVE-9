@@ -756,3 +756,27 @@ export const botState = pgTable("bot_state", {
   value: jsonb().notNull(),
   updatedAt: createdAt(),
 });
+
+/** Something to ask someone about once a date has passed, brought up the next time they write. Not a fragment. */
+export const followUps = pgTable(
+  "follow_ups",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    memberId: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    about: text().notNull(),
+    dueAt: timestamptz().notNull(),
+    expiresAt: timestamptz().notNull(),
+    sourceMessageId: text(),
+    /** Born in a DM: only brought up in DMs. */
+    private: boolean().notNull().default(false),
+    /** open, asked, expired or dismissed. */
+    status: text().notNull().default("open"),
+    /** The reply where it asked. */
+    askedIn: text(),
+    askedAt: timestamptz(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.memberId, t.status), index().on(t.createdAt)],
+);
