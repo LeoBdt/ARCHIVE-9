@@ -1,5 +1,7 @@
 /* The dossier, « classeur » as in the approved mockup. */
 .ds{--panel2:#16161c;--metal:#2b2b35;--soft:#d4d4dc;--paper2:#f3f0e7;--sticky:#f1d98f;--ink-soft:#33333b;--margin:#d98a92;--kraft:#c9a66b;--kraft-hi:#d8b87e;--aff:#b3202f;--trust:#1d4f7a;--px:var(--pixel);--hh:114px;--stick:68px;display:flex;flex-direction:column;font-size:14px}
+/* Undo the site-wide rules that share these class names. */
+.ds .empty{font-size:inherit}.ds .veil{align-items:normal;justify-content:normal;overflow-y:visible}.ds .dot{display:inline}.ds .folder{flex-direction:row;color:inherit;transform:none;min-height:0}.ds .ink-link{align-self:auto}.ds .ledger{background-color:transparent;padding:0;overflow-x:visible}.ds .num{font-variant-numeric:normal}.ds .report{position:static;background-color:transparent;color:inherit;box-shadow:none}.ds .row-wrap{min-width:auto}.ds .slips{max-height:none;overflow-y:visible}.ds .sprite{grid-template-columns:none;grid-auto-rows:auto}
 .ds h1,.ds h2,.ds h3,.ds h4{font-family:var(--px);font-weight:400;margin:0}
 .ds button,.ds input,.ds select,.ds textarea{font:inherit;color:inherit}
 .ds [hidden]{display:none!important}
@@ -34,7 +36,7 @@
 .ds .duo svg{width:100%;height:20px;display:block}
 .ds .duo small{font-size:12px;color:var(--ink-soft)}
 .ds .relm-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:auto}
-.ds .feel{color:#5a3a8a;--r:-4deg}
+.ds .relm-foot .ink-link{flex:none;white-space:nowrap}
 .ds .stamp{display:inline-block;font-family:var(--px);font-size:12px;line-height:1.3;padding:2px 7px;border:3px solid currentColor;white-space:nowrap;transform:rotate(var(--r,0deg))}
 .ds .stamp.sm{font-size:11px;border-width:2px;padding:0 5px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .ds .stamp.xs{font-size:11px;border-width:2px;padding:0 4px;margin-left:8px;line-height:1.35;vertical-align:1px}
@@ -124,8 +126,9 @@
 .ds .num::before{content:"";width:7px;height:7px;flex:none}
 .ds .row.new .num::before{background:var(--red)}
 .ds .txt{grid-area:txt;font-size:14px;line-height:1.5}
+.ds .clip{display:-webkit-inline-box;vertical-align:top;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ds .when{grid-area:when;display:flex;justify-content:flex-end;align-items:center;gap:10px;font-size:12px;color:var(--ink-soft);white-space:nowrap}
-.ds .more{width:100%;background:none;border:0;border-top:2px dashed var(--rule);color:#8a2a33;font-family:var(--px);font-size:11px;padding:10px 12px 10px 31px;text-align:left;cursor:pointer}
+.ds .more{align-self:auto;min-height:0;box-shadow:none;width:100%;background:none;border:0;border-top:2px dashed var(--rule);color:#8a2a33;font-family:var(--px);font-size:11px;padding:10px 12px 10px 31px;text-align:left;cursor:pointer}
 .ds .more:hover{background:#f4efe2}
 .ds .more.cards{margin-top:14px;align-self:flex-start;width:auto;border:2px dashed var(--edge);color:var(--soft);padding:9px 12px}
 .ds .more.cards:hover{background:var(--panel2)}
@@ -138,6 +141,7 @@
 .ds .ctab{position:absolute;top:-15px;left:10px;background:var(--cc);color:#111;font-family:var(--px);font-size:11px;padding:1px 8px}
 .ds .ctop{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:14px}
 .ds .ctext{flex:1;font-size:13.5px;line-height:1.45}
+.ds .ctext .clip{-webkit-line-clamp:4}
 .ds .cfoot{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--ink-soft);border-top:1px dashed var(--rule);padding-top:6px}
 .ds .week{display:flex;flex-direction:column;gap:4px}
 .ds .week-head{display:flex;align-items:center;gap:12px}
@@ -148,7 +152,7 @@
 .ds .wnav button:hover{background:var(--metal);color:var(--text)}
 .ds .week-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(200px,calc((100% - 36px)/4));gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:16px 6px 10px 0;scrollbar-width:thin}
 .ds .mini{scroll-snap-align:start;padding-top:16px}
-.ds .mtext{flex:1;font-size:13.5px;line-height:1.45}
+.ds .mtext{flex:1;font-size:13.5px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .ds .nextd{align-self:flex-end;background:none;border:0;font-family:var(--px);font-size:11.5px;color:var(--soft);padding:8px 0;cursor:pointer}
 .ds .nextd:hover{color:var(--text)}
 .ds .fcard{position:relative;display:flex;flex-direction:column;gap:14px;background:var(--paper);color:var(--ink);border-top:8px solid var(--cc);padding:30px 24px 18px;box-shadow:8px 8px 0 rgba(0,0,0,.5);outline:none}

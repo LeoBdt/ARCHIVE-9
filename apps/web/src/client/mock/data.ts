@@ -49,7 +49,7 @@ interface Person {
 
 const PEOPLE: Person[] = [
   { id: "100", name: "Alex", username: "alex", aliases: ["le chef"], tagline: "Celui qui m'a branché. Je le surveille aussi.", affinity: 38, trust: 44, feeling: "reconnaissant, un peu méfiant", messages: 6120, seen: 210 },
-  { id: "110", name: "Nico", username: "nico.exe", aliases: ["Nicolas", "nicodu13"], tagline: "Défend l'ananas sur la pizza avec une énergie suspecte.", affinity: 31, trust: 36, feeling: "amusé", messages: 8455, seen: 205 },
+  { id: "110", name: "Nico", username: "nico.exe", aliases: ["Nicolas", "nicodu13"], tagline: "Défend l'ananas sur la pizza avec une énergie suspecte.", affinity: 31, trust: 36, feeling: "amusé mais un peu sur mes gardes depuis la dernière dispute", messages: 8455, seen: 205 },
   { id: "111", name: "Maëlle", username: "maelle", aliases: ["Mae"], tagline: "Finit tous les jeux à 100 %, même les mauvais.", affinity: 27, trust: 41, feeling: "admiratif", messages: 5210, seen: 198 },
   { id: "112", name: "Kurt", username: "kurtz", aliases: ["Kurtz", "le K"], tagline: "Parle en citations de films que personne n'a vus.", affinity: 12, trust: 22, feeling: "perplexe", messages: 3988, seen: 190 },
   { id: "113", name: "Sacha", username: "sacha_", aliases: [], tagline: "Code en Rust le jour, joue à Factorio la nuit.", affinity: 22, trust: 39, feeling: "curieux", messages: 4410, seen: 176 },
@@ -95,8 +95,8 @@ const FACT_POOL: [string, FactNature, number, string | null][] = [
 ];
 
 const FACT_TEXT: Record<string, string[]> = {
-  identity: ["Vit à Lyon depuis 2022.", "Étudie l'informatique en alternance."],
-  games: ["Joue à Baldur's Gate 3 en mode honneur.", "A plus de 900 heures sur Factorio.", "Déteste les jeux de survie avec une barre de faim."],
+  identity: ["Vit à Lyon depuis 2022.", "A grandi à Marseille, est parti à Lyon pour ses études en 2022 et dit qu'il y restera tant que le loyer ne double pas, même s'il parle souvent de revenir dans le Sud.", "Étudie l'informatique en alternance."],
+  games: ["Joue à Baldur's Gate 3 en mode honneur.", "Lance des parties de Factorio qui durent tout le week-end, avec un tableur pour suivre les ratios de production, et râle quand quelqu'un construit sans respecter son plan de la base principale.", "A plus de 900 heures sur Factorio.", "Déteste les jeux de survie avec une barre de faim."],
   projects: ["Monte un serveur Minecraft modé pour le groupe.", "Écrit un petit moteur de jeu en Rust."],
   habits: ["Se connecte surtout après 23 h.", "Dit « je reviens » puis disparaît deux heures."],
   tastes: ["Met de l'ananas sur la pizza et l'assume.", "N'écoute que des bandes originales de jeux.", "Préfère le thé au café."],
@@ -110,9 +110,10 @@ const FACT_TEXT: Record<string, string[]> = {
 
 function factsFor(id: string): Fact[] {
   const p = person(id);
-  const count = p.isBot ? 3 : Math.max(4, Math.min(FACT_POOL.length, Math.round(p.messages / 500)));
+  // Big dossiers like the real ones: full drawers, past the 24 that switch to the ledger.
+  const count = p.isBot ? 3 : Math.max(4, Math.min(60, Math.round(p.messages / 150)));
   const used = new Map<string, number>();
-  return FACT_POOL.slice(0, count).map(([category, nature, confidence, reporter], i) => {
+  return Array.from({ length: count }, (_, i): (typeof FACT_POOL)[number] => FACT_POOL[i % FACT_POOL.length] ?? ["other", "fact", 0.7, null]).map(([category, nature, confidence, reporter], i) => {
     const k = used.get(category) ?? 0;
     used.set(category, k + 1);
     const texts = FACT_TEXT[category] ?? ["Un détail."];
