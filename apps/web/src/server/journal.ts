@@ -173,6 +173,23 @@ function reflectionChanges(v: Version): { changes: [string, string, string, stri
   return { changes: items, whys: why.map((w) => `${w.what} : ${w.why}`) };
 }
 
+function outcomeWhat(d: Decision, author: string, voice: boolean, fallback: boolean): string {
+  if (d.outcome === "replied") return `${voice ? "Accueil de" : "Répondu à"} ${author}${fallback ? ", par le secours" : ""}`;
+  if (d.outcome === "reacted") return `Réagi au message de ${author}`;
+  if (d.outcome === "offline") return `Réponse toute faite à ${author} : modèles indisponibles`;
+  return `Resté silencieux avec ${author}`;
+}
+
+/** What shows of a conversation the viewer may not read. */
+function privateStub(d: Decision, priv: "dm" | "channel") {
+  return {
+    kind: d.outcome === "ignored" ? ("triage" as const) : ("reply" as const),
+    what: d.outcome === "ignored" ? "Message trié" : d.outcome === "silent" ? "Resté silencieux" : priv === "dm" ? "Réponse envoyée en MP" : "Réponse envoyée dans un salon privé",
+    source: priv === "dm" ? "Message privé" : "Salon privé",
+    private: priv,
+  };
+}
+
 interface Build {
   affairs: JournalAffair[];
   /** Usage IDs behind each affair, to fetch what the models received. */
@@ -230,14 +247,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       const fallback = list.some((u) => u.task === "reply" && u.status === "ok" && u.fallbackReason);
       if (!readable) {
         const priv = d.guildId === null ? "dm" : "channel";
-        affairs.push({
-          ...base,
-          kind: d.outcome === "ignored" ? "triage" : "reply",
-          what: d.outcome === "ignored" ? "Message trié" : d.outcome === "silent" ? "Resté silencieux" : priv === "dm" ? "Réponse envoyée en MP" : "Réponse envoyée dans un salon privé",
-          source: priv === "dm" ? "Message privé" : "Salon privé",
-          private: priv,
-          steps: [{ kind: "reply", at, what: "", costUsd: base.costUsd, model: modelOf(main), durationMs: duration(list), sections: [] }],
-        });
+        affairs.push({ ...base, ...privateStub(d, priv), steps: [{ kind: "reply", at, what: "", costUsd: base.costUsd, model: modelOf(main), durationMs: duration(list), sections: [] }] });
         continue;
       }
       rawAllowed.add(base.key);
@@ -272,14 +282,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       if (d.details?.reasoning) sections.push({ t: "long", h: "Mon raisonnement", text: d.details.reasoning });
       if (tools.others.length) sections.push({ t: "list", h: "Outils", items: tools.others });
       if (d.reason && d.outcome !== "replied") sections.push({ t: "p", h: "Raison", text: d.reason });
-      const what =
-        d.outcome === "replied"
-          ? `${voice ? "Accueil de" : "Répondu à"} ${author}${fallback ? ", par le secours" : ""}`
-          : d.outcome === "reacted"
-            ? `Réagi au message de ${author}`
-            : d.outcome === "offline"
-              ? `Réponse toute faite à ${author} : modèles indisponibles`
-              : `Resté silencieux avec ${author}`;
+      const what = outcomeWhat(d, author, voice, fallback);
       steps.push({ kind: voice ? "voice" : "reply", at, what: voice ? what : `Envoyé dans ${where(d, ctx)}`, costUsd: cost(replyUse), model: replyUse[0] ? modelOf(replyUse.find((u) => u.status === "ok") ?? replyUse[0]) : null, durationMs: replyUse.length ? duration(replyUse) : null, sections });
       const hero: JournalHero | null = d.content
         ? { t: "convo", who: author, whoId: d.authorId, avatar: d.authorAvatar, where: where(d, ctx), at: d.askedAt ? iso(d.askedAt) : null, ask: d.content, sent: d.details?.sent ?? null }
@@ -400,6 +403,23 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       continue;
     }
     affairs.push({ ...base, kind, what, source, steps: [...extra, ...failedSteps(list), mainStep(kind, what, sections)] });
+  }
+
+  // Decisions no model call came with: paused, offline, a reaction picked by a rule.
+  for (const d of rows.decisions) {
+    if (d.runId && runs.has(d.runId)) continue;
+    const at = iso(d.createdAt);
+    const base = { key: `dec:${d.id}`, at, costUsd: 0, calls: [] as JournalCall[], facts: null, hero: null, messageId: null, discord: null, private: null };
+    const step = (what: string): JournalStep => ({ kind: "reply", at, what, costUsd: 0, model: null, durationMs: null, sections: d.reason ? [{ t: "p", h: "Raison", text: d.reason }] : [] });
+    if (!canRead(d, ctx)) {
+      affairs.push({ ...base, ...privateStub(d, d.guildId === null ? "dm" : "channel"), steps: [step("")] });
+      continue;
+    }
+    const author = d.authorName ?? "quelqu'un";
+    const voice = d.messageId.startsWith("voice:");
+    const link = { messageId: d.guildId && !voice ? d.messageId : null, discord: d.guildId ? `https://discord.com/channels/${d.guildId}/${d.channelId}${voice ? "" : `/${d.messageId}`}` : null };
+    const hero: JournalHero | null = d.content ? { t: "convo", who: author, whoId: d.authorId, avatar: d.authorAvatar, where: where(d, ctx), at: d.askedAt ? iso(d.askedAt) : null, ask: d.content, sent: d.details?.sent ?? null } : null;
+    affairs.push({ ...base, ...link, kind: "reply", what: outcomeWhat(d, author, voice, false), source: `${where(d, ctx)} · ${author}`, steps: [step(`Envoyé dans ${where(d, ctx)}`)], hero });
   }
 
   // Fragments that came from elsewhere: corrections on the site or Discord, a tidy without a model.
