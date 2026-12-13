@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type CSSProperties } from "react";
 import { getJson } from "../api.ts";
 import { Avatar } from "../components/Avatar.tsx";
+import { Failed } from "../components/PageError.tsx";
 import { TIME_ZONE, usd, versionText } from "../format.ts";
 import type { WaitingConversation, WaitingView } from "../waiting-types.ts";
 
@@ -132,9 +133,9 @@ function Box({ title, count, items }: { title: string; count: string | number; i
 
 /** What ARCHIVE-9 has lined up, live: next runs, what runs now, messages waiting, the other queues. */
 export function Waiting() {
-  const { data } = useQuery({ queryKey: ["waiting"], queryFn: () => getJson<WaitingView>("/api/waiting"), refetchInterval: 15_000 });
+  const { data, isError } = useQuery({ queryKey: ["waiting"], queryFn: () => getJson<WaitingView>("/api/waiting"), refetchInterval: 15_000 });
   const now = useNow(data?.now);
-  if (!data) return <main className="page wt" aria-busy="true" />;
+  if (!data) return isError ? <Failed what="En attente" /> : <main className="page wt" aria-busy="true" />;
   const jobs = data.jobs;
   const running = jobs?.step === "analyse";
   const toTick = jobs ? new Date(jobs.nextTickAt).getTime() - now.getTime() : 0;
