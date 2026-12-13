@@ -4,7 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 export const REFRESH: Record<string, string[]> = {
   decisions: ["journal", "home"],
   actions_log: ["journal", "home"],
-  profile_facts: ["home", "dossier", "dossiers", "journal", "search", "technique"],
+  profile_facts: ["home", "dossier", "dossiers", "journal", "search", "technique", "waiting"],
   fact_operations: ["technique", "dossier"],
   capability_gaps: ["technique"],
   learned: ["home", "dossier", "dossiers", "journal", "relations"],
@@ -15,8 +15,13 @@ export const REFRESH: Record<string, string[]> = {
   skills: ["skills", "home", "journal"],
   settings: ["home", "settings", "systeme", "esprit"],
   feedback: ["esprit", "technique"],
-  site_requests: ["request"],
-  releases: ["systeme"],
+  site_requests: ["request", "waiting"],
+  releases: ["systeme", "versions"],
+  bot_events: ["journal"],
+  setting_changes: ["journal"],
+  ai_usage: ["journal", "waiting"],
+  bot_state: ["waiting"],
+  follow_ups: ["dossier"],
 };
 
 /**

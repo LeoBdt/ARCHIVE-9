@@ -7,7 +7,7 @@ import { Tape } from "./Console.tsx";
 export const BUDGETS: [BudgetKey, string, PixelIconName][] = [
   ["reply", "Réponses", "send"],
   ["triage", "Tri des messages", "sort"],
-  ["analysis", "Analyse des dossiers", "brain"],
+  ["analysis", "Analyse des dossiers", "lobes"],
   ["vision", "Images et fichiers", "image"],
   ["voice", "Voix des accueils", "voice"],
   ["web", "Recherche web", "globe"],

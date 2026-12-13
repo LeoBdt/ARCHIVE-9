@@ -19,6 +19,8 @@ import {
   BotLoopGuard,
   KeyedDebouncer,
   cleanOutgoing,
+  mentionsFollowUp,
+  splitWithTail,
   createMemberFinder,
   createNameMatcher,
   decideIngress,
@@ -30,6 +32,10 @@ import {
 import {
   activeSkills,
   aiCostSince,
+  budgetSpent,
+  dueFollowUps,
+  markFollowUpsAsked,
+  noteBudgetReached,
   claimDmNotice,
   dmPrivateIds,
   attachmentsByMessage,
@@ -63,6 +69,7 @@ import { keepTyping } from "./discord/typing.ts";
 import { isInAgents } from "./discord/zone.ts";
 import { loadServerContext, type ServerSource } from "./learning/server.ts";
 import type { Logger } from "./logger.ts";
+import { newWebUses, webSourcesLine } from "./web-sources.ts";
 import type { SettingsStore } from "./settings.ts";
 import type { SourceCode } from "./source.ts";
 import type { WebAccess } from "./web.ts";
@@ -180,10 +187,14 @@ function toTranscript(message: Message, selfId: string): TranscriptMessage {
 
 /** Decides what to do with each incoming message and produces ARCHIVE-9's replies. */
 const SEND = new Set(["sendReply", "sendMessage"]);
-const short = (value: unknown) => {
+/** A one-line glance at a tool's input or result; the whole value is kept beside it. Never cut. */
+export function glance(value: unknown): string {
   const text = typeof value === "string" ? value : JSON.stringify(value);
-  return text.length > 160 ? `${text.slice(0, 159)}…` : text;
-};
+  if (text.length <= 160) return text;
+  if (value && typeof value === "object" && !Array.isArray(value)) return `{ ${Object.keys(value).join(", ")} }`;
+  if (Array.isArray(value)) return `${String(value.length)} éléments`;
+  return `${String(text.length)} caractères`;
+}
 
 /** The « why » of a reply, as the journal shows it: context, reasoning, steps, what was sent. */
 export function describeRun(
@@ -211,7 +222,7 @@ export function describeRun(
   if (ctx.fallback) context.push(ctx.fallback);
   if (ctx.freeOnly) context.push("Budget du jour atteint : modèles gratuits seulement");
 
-  const steps: { tool: string; summary: string }[] = [];
+  const steps: { tool: string; summary: string; input?: unknown; output?: unknown }[] = [];
   const sent: string[] = [];
   for (const step of result.steps) {
     for (const call of step.toolCalls) {
@@ -219,20 +230,20 @@ export function describeRun(
       if (SEND.has(call.toolName) && typeof input?.content === "string") {
         // What Discord got, not the raw draft.
         sent.push(cleanOutgoing(input.content));
-        steps.push({ tool: call.toolName, summary: "message envoyé" });
+        steps.push({ tool: call.toolName, summary: "message envoyé", input });
         continue;
       }
       const output = step.toolResults?.find((r) => r.toolName === call.toolName)?.output;
       if (call.toolName === "addReaction" && typeof input?.emoji === "string") {
-        steps.push({ tool: call.toolName, summary: input.emoji });
+        steps.push({ tool: call.toolName, summary: input.emoji, input, output });
         continue;
       }
       // Why it kept quiet says more than « silent: true ».
       if (call.toolName === SILENCE_TOOL && typeof input?.reason === "string") {
-        steps.push({ tool: call.toolName, summary: input.reason });
+        steps.push({ tool: call.toolName, summary: input.reason, input, output });
         continue;
       }
-      steps.push({ tool: call.toolName, summary: output === undefined ? short(input) : short(output) });
+      steps.push({ tool: call.toolName, summary: output === undefined ? glance(input) : glance(output), input, output });
     }
   }
   const reasoning = result.reasoningText?.trim();
@@ -240,7 +251,7 @@ export function describeRun(
     .filter((p) => p.id === ctx.authorId || p.affinity !== null)
     .slice(0, 6)
     .map((p) => ({ id: p.id, name: p.name, affinity: p.affinity, trust: p.trust, feeling: p.feeling }));
-  return { context, reasoning: reasoning ? reasoning.slice(0, 4000) : null, steps, sent: sent.length ? sent.join("\n") : null, people, skills: ctx.skills };
+  return { context, reasoning: reasoning?.length ? reasoning : null, steps, sent: sent.length ? sent.join("\n") : null, people, skills: ctx.skills };
 }
 
 export class Pipeline {
@@ -248,8 +259,8 @@ export class Pipeline {
   private readonly namesSelf: (content: string) => boolean;
   private readonly softNamesSelf: (content: string) => boolean;
   private readonly ambientBudget = new AmbientBudget();
-  // Bots only reach a reply in AGENTS, where they talk freely, or in DMs, where this guard holds.
-  private readonly loopGuard = new BotLoopGuard(AGENTS_BOT_LOOP_LIMITS);
+  // Bots reach a reply in AGENTS or in DMs: past the replies in a row set in Admin, it stops until a human writes.
+  private readonly loopGuard = new BotLoopGuard(() => ({ ...AGENTS_BOT_LOOP_LIMITS, maxConsecutive: this.deps.settings.value.botLoopMax }));
   private budgetWarnedAt = 0;
   private readonly busyChannels = new Set<string>();
   /** Messages bound for triage, per channel, until the channel goes quiet. */
@@ -324,11 +335,12 @@ export class Pipeline {
       }
       return;
     }
-    // In AGENTS, bots talk as long as they like: the daily reply budget is the only limit.
-    if (decision.fromBot && !inAgents) {
+    // Bot to bot, in AGENTS too: a few replies in a row, then it waits for a human.
+    if (decision.fromBot) {
       const check = this.loopGuard.check(message.channelId);
       if (!check.allowed) {
-        this.deps.log.debug({ channelId: message.channelId, reason: check.reason }, "bot loop guard");
+        this.deps.log.info({ channelId: message.channelId, reason: check.reason }, "bot loop guard");
+        this.decide({ messageId: message.id, channelId: message.channelId, channelName: channelName(message), guildId: message.guildId, authorId: message.author.id, outcome: "ignored", reason: "bot_loop", inAgents });
         return;
       }
     }
@@ -372,7 +384,7 @@ export class Pipeline {
       const history: TranscriptMessage[] = await recentMessages(db, channelId, selfId, TRIAGE_WINDOW);
       for (const m of burst) if (!history.some((h) => h.id === m.id)) history.push(toTranscript(m, selfId));
       const targetIds = burst.map((m) => m.id);
-      const freeOnly = (await aiCostSince(db, ["triage"], new Date(Date.now() - DAY_MS))) >= this.deps.settings.budgets().triage;
+      const freeOnly = await budgetSpent(db, "triage", this.deps.settings.budgets().triage);
       const outcome = await triage(ai, {
         transcript: formatTranscript(history, { targetIds, maxContentLength: 300, targetMaxContentLength: 1_500, timeZone: this.deps.timezone, names }),
         targetIds,
@@ -550,6 +562,7 @@ export class Pipeline {
       const budget = this.deps.settings.budgets().reply;
       const overBudget = spent >= budget;
       if (overBudget) {
+        await noteBudgetReached(db, "reply", spent, budget);
         if (Date.now() - this.budgetWarnedAt > 60 * 60_000) {
           this.budgetWarnedAt = Date.now();
           log.warn({ spent, budget }, "reply budget spent: humans only, free models only");
@@ -584,9 +597,11 @@ export class Pipeline {
       const selfState = await currentSelfState(db, INITIAL_SELF_STATE);
       const send: SendState = { sentMessageIds: [], reacted: false, silenced: false };
       // Shared by every model of the chain: a fallback doesn't get two more lookups.
-      const webUses = { count: 0 };
+      const webUses = newWebUses();
       const skills = selectSkills(await activeSkills(db), target.content, { channelId: target.channelId, parentId: parentIdOf(target), authorId: target.author.id });
       const recalled = await this.recall(target, participants.map((p) => p.id), run.runId);
+      // A date they told it about has passed: it asks how it went, when replying to them.
+      const followUps = target.author.bot || dmPrivate ? [] : await dueFollowUps(db, target.author.id, isDm);
       const notice = isDm && !dmPrivate && !target.author.bot && run.addressed && (await claimDmNotice(db, target.author.id));
       const outcome = await reply(
         ai,
@@ -619,13 +634,15 @@ export class Pipeline {
           siteUrl: this.deps.siteUrl,
           recalled,
           dmPrivate,
+          followUps,
         },
         (ref, isFallback) => ({
           ...createSendTools(
             channel,
             target,
             send,
-            [modelTag(ref, isFallback, settings.value), notice ? DM_NOTICE : ""].filter(Boolean).join("\n") || undefined,
+            (content) =>
+              [settings.value.showWebSources ? webSourcesLine(webUses, content) : null, modelTag(ref, isFallback, settings.value), notice ? DM_NOTICE : ""].filter(Boolean).join("\n") || undefined,
             waiting,
           ),
           ...createReplyTools({
@@ -682,9 +699,11 @@ export class Pipeline {
       const strayText = outcome.result.text.trim();
       const straySent = run.addressed && strayText !== "" && send.sentMessageIds.length === 0 && !send.silenced;
       if (straySent) {
-        const tag = [modelTag(outcome.ref, outcome.isFallback, settings.value), notice ? DM_NOTICE : ""].filter(Boolean).map((line) => `\n${line}`).join("");
-        const sent = await target.reply(`${cleanOutgoing(strayText).slice(0, 2000 - tag.length)}${tag}`);
-        send.sentMessageIds.push(sent.id);
+        const tag = [settings.value.showWebSources ? webSourcesLine(webUses, strayText) : null, modelTag(outcome.ref, outcome.isFallback, settings.value), notice ? DM_NOTICE : ""].filter(Boolean).join("\n");
+        for (const [i, part] of splitWithTail(cleanOutgoing(strayText), tag || undefined).entries()) {
+          const sent = i === 0 ? await target.reply(part) : await channel.send(part);
+          send.sentMessageIds.push(sent.id);
+        }
       }
 
       const toolsCalled = outcome.result.steps.flatMap((step) => step.toolCalls.map((call) => call.toolName));
@@ -704,6 +723,9 @@ export class Pipeline {
         });
         await recordInteraction(db, target.author.id);
         await recordSkillUse(db, skills.map((k) => k.id));
+        const said = describeRun(outcome.result, { participants, authorId: target.author.id, skills: [], resolutions: [], mentionNote: null, fallback: null, freeOnly: false }).sent ?? "";
+        const asked = followUps.filter((f) => mentionsFollowUp(f.about, said));
+        await markFollowUpsAsked(db, asked.map((f) => f.id), send.sentMessageIds[0] ?? null);
         if (target.author.bot) this.loopGuard.recordReplyToBot(target.channelId);
       }
       this.decide({

@@ -4,7 +4,6 @@ import { Link, useNavigate } from "react-router";
 import { getJson, type Relations as RelationsData } from "../api.ts";
 import { signed, tilt } from "../archive.ts";
 import { Avatar } from "../components/Avatar.tsx";
-import { usePageSections } from "../components/Shell.tsx";
 import { Scroller } from "../components/Scroller.tsx";
 import { SourceSheet } from "../components/Source.tsx";
 import { Tip } from "../components/Tip.tsx";
@@ -102,12 +101,6 @@ function RelationMap({ people, ranked }: { people: Person[]; ranked: Person[] })
   );
 }
 
-const SECTIONS: [string, string][] = [
-  ["proches", "Mes trois plus proches"],
-  ["semaine", "Cette semaine"],
-  ["carte", "La carte"],
-  ["tous", "Tout le monde"],
-];
 const PLACES = ["1ER", "2E", "3E"];
 const PLACE_INKS = ["#8a6100", "#4f5662", "#8a4f22"];
 
@@ -126,7 +119,6 @@ function Closeness({ value }: { value: number }) {
 export function Relations() {
   const { data } = useQuery({ queryKey: ["relations"], queryFn: () => getJson<RelationsData>("/api/relations"), refetchInterval: 60_000 });
   const [source, setSource] = useState<string | null>(null);
-  usePageSections(data ? SECTIONS : []);
   if (!data) return <main className="page" aria-busy="true" />;
   const ranked = [...data.people].filter((p) => !p.isBot).sort((a, b) => closeness(b) - closeness(a));
 

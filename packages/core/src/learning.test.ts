@@ -83,7 +83,7 @@ describe("applySelfStateChange", () => {
     const next = applySelfStateChange(
       full,
       { mood: "", opinions: { add: ["new"], remove: [] }, runningJokes: { add: [], remove: [] }, notes: "" },
-      { changesPerList: 2, maxItems: 10, maxItemLength: 160, maxMoodLength: 120, maxNotesLength: 600, maxResolutions: 8 },
+      { changesPerList: 2, maxItems: 10, maxResolutions: 8 },
     );
     expect(next.mood).toBe("calme");
     expect(next.notes).toBe("hier");

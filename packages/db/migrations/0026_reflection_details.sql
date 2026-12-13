@@ -1,0 +1,1 @@
+ALTER TABLE "self_state_versions" ADD COLUMN "details" jsonb;

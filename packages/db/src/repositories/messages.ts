@@ -2,7 +2,7 @@ import type { MessageReactions, TranscriptFile, TranscriptMessage } from "@archi
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, max, min, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../client.ts";
-import { members, messages } from "../schema.ts";
+import { botEvents, members, messages, profileFacts } from "../schema.ts";
 
 export interface MessageInput {
   id: string;
@@ -63,8 +63,35 @@ export async function setMessageReactions(db: Database, id: string, reactions: M
   await db.update(messages).set({ reactions }).where(eq(messages.id, id));
 }
 
+/**
+ * Deletes messages removed on Discord. A message a current fragment came from leaves a trace
+ * in the journal first: the fragment stays, its source is gone.
+ */
 export async function deleteMessages(db: Database, ids: string[]): Promise<void> {
-  if (ids.length > 0) await db.delete(messages).where(inArray(messages.id, ids));
+  if (ids.length === 0) return;
+  const gone = await db
+    .select({ id: messages.id, authorId: messages.authorId, channelId: messages.channelId, guildId: messages.guildId, createdAt: messages.createdAt })
+    .from(messages)
+    .where(inArray(messages.id, ids));
+  const facts = gone.length
+    ? await db
+        .select({ id: profileFacts.id, ref: profileFacts.ref, memberId: profileFacts.memberId, content: profileFacts.content, sources: profileFacts.sourceMessageIds })
+        .from(profileFacts)
+        .where(and(sql`${profileFacts.sourceMessageIds} && ${sql.param(gone.map((m) => m.id))}::text[]`, isNull(profileFacts.supersededBy), isNull(profileFacts.deletedAt)))
+    : [];
+  const events = gone.flatMap((m) => {
+    const cited = facts.filter((f) => f.sources.includes(m.id));
+    if (cited.length === 0) return [];
+    return [{
+      kind: "fragment_source_deleted",
+      memberId: m.authorId,
+      summary: cited.length > 1 ? `Un message à l'origine de ${String(cited.length)} fragments a été supprimé par son auteur` : "Un message à l'origine d'un fragment a été supprimé par son auteur",
+      data: { messageId: m.id, channelId: m.channelId, writtenAt: m.createdAt.toISOString(), fragments: cited.map((f) => ({ id: f.id, ref: f.ref, memberId: f.memberId, content: f.content })) },
+      private: m.guildId === null,
+    }];
+  });
+  if (events.length) await db.insert(botEvents).values(events);
+  await db.delete(messages).where(inArray(messages.id, ids));
 }
 
 const replied = alias(messages, "replied");
@@ -131,6 +158,25 @@ export async function recentMessages(db: Database, channelId: string, selfId: st
 }
 
 /** Oldest messages not analysed yet, written before `before`. */
+/** When the oldest archived message of a channel was written, or null when none is. */
+export async function oldestMessageAt(db: Database, channelId: string): Promise<Date | null> {
+  const [row] = await db.select({ at: min(messages.createdAt) }).from(messages).where(eq(messages.channelId, channelId));
+  return row?.at ?? null;
+}
+
+/** How many of these messages still wait for the analysis. */
+export async function stillPending(db: Database, ids: string[]): Promise<number> {
+  let total = 0;
+  for (let start = 0; start < ids.length; start += 1_000) {
+    const [row] = await db
+      .select({ n: count() })
+      .from(messages)
+      .where(and(inArray(messages.id, ids.slice(start, start + 1_000)), isNull(messages.analysedAt)));
+    total += row?.n ?? 0;
+  }
+  return total;
+}
+
 export async function pendingMessages(db: Database, selfId: string, before: Date, limit: number): Promise<StoredMessage[]> {
   return selectStored(db, selfId, and(isNull(messages.analysedAt), lt(messages.createdAt, before)), "asc", limit);
 }

@@ -101,3 +101,14 @@ export function nextVersionLabel(last: number | null, kind: ReflectionKind | "ot
 export function formatVersionLabel(label: number): string {
   return Number.isInteger(label) ? String(label) : label.toFixed(1).replace(".", ",");
 }
+
+/** When the next evening reflection can start: the next time the clock shows its hour. */
+export function nextReflectionAt(now: Date, hours: ReflectionHours, timeZone: string): Date {
+  const at = new Date(now);
+  at.setUTCMinutes(0, 0, 0);
+  for (let i = 0; i < 48; i++) {
+    at.setUTCHours(at.getUTCHours() + 1);
+    if (localDayAndHour(at, timeZone).hour === hours.evening) return at;
+  }
+  return at;
+}

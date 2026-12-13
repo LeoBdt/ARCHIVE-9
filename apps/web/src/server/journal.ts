@@ -1,0 +1,629 @@
+import { SPONTANEITY_LEVELS, type SelfState } from "@archive-9/core";
+import { exchangesFor, type Database, type JournalRows } from "@archive-9/db";
+import type { JournalAffair, JournalCall, JournalHero, JournalKind, JournalRow, JournalSection, JournalStep } from "../client/journal-types.ts";
+
+/** Who looks: members see public things, admins DMs too unless made private, everyone their own. */
+export interface JournalViewer {
+  id: string;
+  isAdmin: boolean;
+}
+
+export interface JournalContext {
+  viewer: JournalViewer;
+  /** Channels everyone may read. */
+  open: ReadonlySet<string>;
+  channelNames: ReadonlyMap<string, string>;
+  names: ReadonlyMap<string, string>;
+}
+
+type Usage = JournalRows["usage"][number];
+type Decision = JournalRows["decisions"][number];
+type Event = JournalRows["events"][number];
+type Version = JournalRows["versions"][number];
+
+const TOOL_KIND: Record<string, JournalKind> = { searchWeb: "search", readPage: "page", myCode: "code", queryMyDatabase: "inquiry" };
+const TASK_LABEL: Record<string, string> = { triage: "tri", reply: "réponse", analysis: "analyse", reflection: "réflexion", vision: "vision", voice: "voix", web: "web", embedding: "vecteurs" };
+const SETTING_LABEL: Record<string, string> = {
+  paused: "Pause",
+  spontaneity: "Spontanéité",
+  showFallbackTag: "Montrer le secours",
+  showModelAlways: "Montrer le modèle",
+  showWebSources: "Sources web",
+  botLoopMax: "Réponses d'affilée à un bot",
+  listenedChannelIds: "Salons écoutés",
+  debounceMs: "Attente avant de lire",
+  reflectionHours: "Heures des réflexions",
+  tidyDryRun: "Mode d'essai du rangement",
+  liveScreen: "Le direct",
+  voicePresence: "Présence en vocal",
+  budgets: "Plafonds du jour",
+};
+const EVENT_KIND: Record<string, JournalKind> = {
+  restart: "system",
+  error: "error",
+  budget: "system",
+  status: "status",
+  bio: "system",
+  avatar: "system",
+  fragment_source_deleted: "fragment",
+  access: "access",
+  screen_command: "system",
+  voice: "voice",
+  command: "system",
+  site_login: "access",
+  note_answer: "setting",
+  catch_up: "system",
+};
+
+const iso = (d: Date) => d.toISOString();
+const text = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value, null, 2));
+const modelOf = (u: Usage) => `${u.servedModel ?? u.model} @ ${u.upstreamProvider ?? u.provider}`;
+const cost = (rows: Usage[]) => rows.reduce((s, u) => s + (u.costUsd ?? 0), 0);
+const duration = (rows: Usage[]) => rows.reduce((s, u) => s + u.durationMs, 0);
+const callOf = (u: Usage): JournalCall => ({
+  task: u.detail && u.task !== "reply" && u.task !== "triage" ? `${TASK_LABEL[u.task] ?? u.task} : ${u.detail}` : (TASK_LABEL[u.task] ?? u.task),
+  model: modelOf(u),
+  inputTokens: u.inputTokens,
+  outputTokens: u.outputTokens,
+  durationMs: u.durationMs,
+  costUsd: u.costUsd,
+  ok: u.status === "ok",
+});
+
+function value(v: unknown): string {
+  if (v === null || v === undefined) return "rien";
+  if (typeof v === "boolean") return v ? "oui" : "non";
+  if (Array.isArray(v)) return v.length ? v.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(", ") : "rien";
+  if (typeof v === "object") return JSON.stringify(v);
+  return typeof v === "number" ? String(v) : typeof v === "string" ? v : JSON.stringify(v);
+}
+
+function settingValue(key: string, v: unknown): string {
+  if (key === "spontaneity" && typeof v === "number") return SPONTANEITY_LEVELS.find((l) => l.level === v)?.name ?? String(v);
+  if (key === "listenedChannelIds" && Array.isArray(v)) return `${String(v.length)} salons`;
+  return value(v);
+}
+
+/** What changed inside an object setting (budgets, le direct): one line per key. */
+function objectChanges(before: unknown, after: unknown): string[] {
+  if (typeof before !== "object" || typeof after !== "object" || !before || !after) return [];
+  const a = before as Record<string, unknown>;
+  const b = after as Record<string, unknown>;
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])).map((k) => `${k} : ${value(a[k])} → ${value(b[k])}`);
+}
+
+/** May this viewer read this decision's conversation? */
+function canRead(d: Decision, ctx: JournalContext): boolean {
+  if (d.authorId === ctx.viewer.id) return true;
+  if (d.guildId === null) return ctx.viewer.isAdmin && d.details?.private !== true;
+  return ctx.open.has(d.channelId) || ctx.viewer.isAdmin;
+}
+
+const where = (d: Decision, ctx: JournalContext) => (d.guildId === null ? "Message privé" : `#${d.channelName ?? ctx.channelNames.get(d.channelId) ?? "salon"}`);
+
+/** The steps a reply took with its tools: web, code and database each get their own. */
+function toolSteps(d: Decision, at: string): { steps: JournalStep[]; others: string[] } {
+  const steps: JournalStep[] = [];
+  const others: string[] = [];
+  for (const s of d.details?.steps ?? []) {
+    const kind = TOOL_KIND[s.tool];
+    if (!kind) {
+      others.push(`${s.tool} : ${s.summary}`);
+      continue;
+    }
+    const sections: JournalSection[] = [];
+    if (s.input !== undefined) sections.push({ t: "code", h: kind === "inquiry" ? "Requête" : kind === "code" ? "Ce que j'ai demandé" : "Demande", text: text(s.input) });
+    if (s.output !== undefined) sections.push({ t: "code", h: "Résultat", text: text(s.output) });
+    steps.push({ kind, at, what: s.summary, costUsd: 0, model: null, durationMs: null, sections });
+  }
+  return { steps, others };
+}
+
+/** What the model received and gave back, for the « raw » blocks. */
+function rawRequest(request: unknown): string {
+  if (typeof request !== "object" || request === null) return text(request);
+  const r = request as { messages?: { role?: string; content?: unknown }[]; system?: unknown; tools?: { function?: { name?: string }; name?: string }[] };
+  const parts: string[] = [];
+  if (r.system !== undefined) parts.push(`system :\n${text(r.system)}`);
+  for (const m of r.messages ?? []) {
+    const content = Array.isArray(m.content) ? m.content.map((c: { text?: string }) => c.text ?? JSON.stringify(c)).join("\n") : text(m.content);
+    parts.push(`${m.role ?? "?"} :\n${content}`);
+  }
+  if (r.tools?.length) parts.push(`outils : ${r.tools.map((t: { function?: { name?: string }; name?: string }) => t.function?.name ?? t.name ?? "?").join(", ")}`);
+  return parts.length ? parts.join("\n\n") : text(request);
+}
+
+function rawSteps(steps: { text: string | null; reasoning: string | null; toolCalls: { tool: string; input: unknown }[] }[]): string {
+  return steps
+    .map((s, i) => {
+      const lines = [steps.length > 1 ? `tour ${String(i + 1)}` : ""];
+      for (const c of s.toolCalls) lines.push(`${c.tool}(${text(c.input)})`);
+      if (s.text) lines.push(s.text);
+      return lines.filter(Boolean).join("\n");
+    })
+    .join("\n\n");
+}
+
+/** Every reflection change, computed from the two versions, with the why the model gave. */
+function reflectionChanges(v: Version): { changes: [string, string, string, string][]; whys: string[] } {
+  const prev = (v.previous?.state ?? null) as SelfState | null;
+  const next = v.state;
+  const why = [...(v.details?.why ?? [])];
+  const items: [string, string, string, string][] = [];
+  const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  const reason = (...keys: string[]) => {
+    const i = why.findIndex((w) => keys.some((k) => k && (fold(w.what).includes(fold(k)) || fold(k).includes(fold(w.what)))));
+    if (i < 0) return "";
+    const [found] = why.splice(i, 1);
+    return found?.why ?? "";
+  };
+  if (prev && prev.mood !== next.mood) items.push(["Humeur", prev.mood, next.mood, reason("humeur", next.mood)]);
+  const lists: [keyof SelfState, string][] = [
+    ["opinions", "Avis"],
+    ["runningJokes", "Blague"],
+    ["resolutions", "Résolution"],
+  ];
+  for (const [key, label] of lists) {
+    const before = (prev?.[key] as string[] | undefined) ?? [];
+    const after = (next[key] as string[] | undefined) ?? [];
+    for (const added of after.filter((x) => !before.includes(x))) items.push([label, "rien", added, reason(added, label)]);
+    for (const gone of before.filter((x) => !after.includes(x))) items.push([`${label} retirée`, "", gone, reason(gone, label)]);
+  }
+  if (prev && prev.notes !== next.notes && next.notes) items.push(["Carnet du jour", prev.notes ? "" : "rien", next.notes, reason("carnet", "journal")]);
+  return { changes: items, whys: why.map((w) => `${w.what} : ${w.why}`) };
+}
+
+function outcomeWhat(d: Decision, author: string, voice: boolean, fallback: boolean): string {
+  if (d.outcome === "replied") return `${voice ? "Accueil de" : "Répondu à"} ${author}${fallback ? ", par le secours" : ""}`;
+  if (d.outcome === "reacted") return `Réagi au message de ${author}`;
+  if (d.outcome === "offline") return `Réponse toute faite à ${author} : modèles indisponibles`;
+  return `Resté silencieux avec ${author}`;
+}
+
+/** What shows of a conversation the viewer may not read. */
+function privateStub(d: Decision, priv: "dm" | "channel") {
+  return {
+    kind: d.outcome === "ignored" ? ("triage" as const) : ("reply" as const),
+    what: d.outcome === "ignored" ? "Message trié" : d.outcome === "silent" ? "Resté silencieux" : priv === "dm" ? "Réponse envoyée en MP" : "Réponse envoyée dans un salon privé",
+    source: priv === "dm" ? "Message privé" : "Salon privé",
+    private: priv,
+  };
+}
+
+interface Build {
+  affairs: JournalAffair[];
+  /** Usage IDs behind each affair, to fetch what the models received. */
+  usageIds: Map<string, string[]>;
+  /** Affairs whose model exchanges this viewer may read. */
+  rawAllowed: Set<string>;
+}
+
+/** Puts a day of raw rows together into the journal's affairs, latest first. */
+export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
+  const affairs: JournalAffair[] = [];
+  const usageIds = new Map<string, string[]>();
+  const rawAllowed = new Set<string>();
+  const runs = new Map<string, Usage[]>();
+  for (const u of rows.usage) {
+    if (u.task === "embedding") continue;
+    runs.set(u.runId, [...(runs.get(u.runId) ?? []), u]);
+  }
+  const decisionByRun = new Map(rows.decisions.flatMap((d) => (d.runId ? [[d.runId, d] as const] : [])));
+  const versionByRun = new Map(rows.versions.flatMap((v) => (v.details?.runId ? [[v.details.runId, v] as const] : [])));
+  const statusByRun = new Map(rows.events.flatMap((e) => (e.kind === "status" && typeof e.data.runId === "string" ? [[e.data.runId, e] as const] : [])));
+  const usedEvents = new Set<string>();
+  const usedFacts = new Set<string>();
+  const usedOps = new Set<string>();
+
+  const failedSteps = (list: Usage[]): JournalStep[] =>
+    list
+      .filter((u) => u.status !== "ok")
+      .map((u) => ({
+        kind: "error" as const,
+        at: iso(u.createdAt),
+        what: `${modelOf(u)} n'a pas répondu`,
+        costUsd: u.costUsd ?? 0,
+        model: modelOf(u),
+        durationMs: u.durationMs,
+        sections: [{ t: "code" as const, h: "Erreur", text: u.error ?? u.status }],
+      }));
+
+  for (const [runId, list] of runs) {
+    const ok = list.filter((u) => u.status === "ok");
+    const last = list.at(-1) ?? list[0];
+    if (!last) continue;
+    const main = ok.find((u) => u.task === "reply") ?? ok.find((u) => u.task !== "web") ?? ok[0] ?? last;
+    const at = iso(main.createdAt);
+    const base = { key: `run:${runId}`, at, costUsd: cost(list), calls: list.map(callOf), messageId: null, discord: null, private: null, facts: null, hero: null } as const;
+    const d = decisionByRun.get(runId);
+    usageIds.set(base.key, list.map((u) => u.id));
+
+    if (d) {
+      const readable = canRead(d, ctx);
+      const author = d.authorName ?? "quelqu'un";
+      const voice = d.messageId.startsWith("voice:");
+      const triageUse = list.filter((u) => u.task === "triage");
+      const steps: JournalStep[] = [];
+      const fallback = list.some((u) => u.task === "reply" && u.status === "ok" && u.fallbackReason);
+      if (!readable) {
+        const priv = d.guildId === null ? "dm" : "channel";
+        affairs.push({ ...base, ...privateStub(d, priv), steps: [{ kind: "reply", at, what: "", costUsd: base.costUsd, model: modelOf(main), durationMs: duration(list), sections: [] }] });
+        continue;
+      }
+      rawAllowed.add(base.key);
+      const triage = d.details?.triage;
+      if (triageUse.length || triage) {
+        const t = triageUse.find((u) => u.status === "ok") ?? triageUse[0];
+        const sections: JournalSection[] = [];
+        if (d.reason ?? triage?.reason) sections.push({ t: "p", h: "Raison", text: d.reason ?? triage?.reason ?? "" });
+        if (triage?.reasoning) sections.push({ t: "long", h: "Mon raisonnement", text: triage.reasoning });
+        if (triage?.failed) sections.push({ t: "code", h: "Erreur", text: triage.failed });
+        steps.push({
+          kind: "triage",
+          at: iso(t?.createdAt ?? d.createdAt),
+          what: `${d.addressed ? "Adressé" : "Pas adressé"}, intérêt ${String(d.interest ?? triage?.interest ?? "?")}/10`,
+          costUsd: cost(triageUse),
+          model: t ? modelOf(t) : null,
+          durationMs: triageUse.length ? duration(triageUse) : null,
+          sections,
+        });
+      }
+      const tools = toolSteps(d, at);
+      steps.push(...tools.steps, ...failedSteps(list.filter((u) => u.task !== "triage")));
+      const src = `${where(d, ctx)} · ${author}`;
+      const link = { messageId: d.guildId && !voice ? d.messageId : null, discord: d.guildId ? `https://discord.com/channels/${d.guildId}/${d.channelId}${voice ? "" : `/${d.messageId}`}` : null };
+      if (d.outcome === "ignored") {
+        affairs.push({ ...base, ...link, kind: "triage", what: `${author} : pas pour moi, intérêt ${String(d.interest ?? "?")}/10`, source: src, steps: steps.length ? steps : [] });
+        continue;
+      }
+      const replyUse = list.filter((u) => u.task !== "triage" && u.task !== "web");
+      const sections: JournalSection[] = [];
+      if (d.details?.context?.length) sections.push({ t: "list", h: "Ce que j'avais en tête", items: d.details.context });
+      if (d.details?.reasoning) sections.push({ t: "long", h: "Mon raisonnement", text: d.details.reasoning });
+      if (tools.others.length) sections.push({ t: "list", h: "Outils", items: tools.others });
+      if (d.reason && d.outcome !== "replied") sections.push({ t: "p", h: "Raison", text: d.reason });
+      const what = outcomeWhat(d, author, voice, fallback);
+      steps.push({ kind: voice ? "voice" : "reply", at, what: voice ? what : `Envoyé dans ${where(d, ctx)}`, costUsd: cost(replyUse), model: replyUse[0] ? modelOf(replyUse.find((u) => u.status === "ok") ?? replyUse[0]) : null, durationMs: replyUse.length ? duration(replyUse) : null, sections });
+      const hero: JournalHero | null = d.content
+        ? { t: "convo", who: author, whoId: d.authorId, avatar: d.authorAvatar, where: where(d, ctx), at: d.askedAt ? iso(d.askedAt) : null, ask: d.content, sent: d.details?.sent ?? null }
+        : null;
+      affairs.push({ ...base, ...link, kind: voice ? "voice" : "reply", what, source: voice ? where(d, ctx) : src, steps, hero });
+      continue;
+    }
+
+    // Runs without a conversation: analysis, reflection, files, the site's requests…
+    const detail = main.detail ?? "";
+    const failed = ok.length === 0;
+    const mainStep = (kind: JournalKind, what: string, sections: JournalSection[] = []): JournalStep => ({
+      kind,
+      at,
+      what,
+      costUsd: cost(list.filter((u) => u.status === "ok")),
+      model: modelOf(main),
+      durationMs: duration(ok.length ? ok : list),
+      sections,
+    });
+    if (ctx.viewer.isAdmin) rawAllowed.add(base.key);
+
+    if (main.task === "reflection" && ["evening", "midday", "awakening"].includes(detail)) {
+      const v = versionByRun.get(runId);
+      const name = detail === "evening" ? "du soir" : detail === "midday" ? "de midi" : "du réveil";
+      const label = (n: number) => `v${String(n).replace(".", ",")}`;
+      const what = v ? `Réflexion ${name} : ${v.previous ? `${label(v.previous.label)} → ` : ""}${label(v.label)}` : `Réflexion ${name}${failed ? " ratée" : ""}`;
+      const sections: JournalSection[] = [];
+      let hero: JournalHero | null = null;
+      if (v) {
+        const { changes, whys } = reflectionChanges(v);
+        if (changes.length) sections.push({ t: "changes", h: "Ce que j'ai changé, et pourquoi", items: changes });
+        if (whys.length) sections.push({ t: "list", h: "Pourquoi", items: whys });
+        const verdicts = rows.verdicts.filter((f) => f.label === v.label && f.verdict);
+        if (verdicts.length) sections.push({ t: "feedback", h: "Retours", items: verdicts.map((f) => [f.who ?? "quelqu'un", `« ${f.content} »`, (f.verdict ?? "").toUpperCase(), f.why ?? ""]) });
+        if (v.state.notes && v.state.notes !== (v.previous?.state as SelfState | undefined)?.notes) hero = { t: "text", h: "Carnet du jour", icon: "page", text: v.state.notes };
+      }
+      const inquiry = list.filter((u) => u.detail?.startsWith("enquête"));
+      const steps: JournalStep[] = [];
+      if (inquiry.length) {
+        const i = inquiry[0];
+        steps.push({ kind: "inquiry", at: iso(i?.createdAt ?? main.createdAt), what: i?.detail?.replace("enquête : ", "Enquête : ") ?? "Enquête", costUsd: cost(inquiry), model: i ? modelOf(i) : null, durationMs: duration(inquiry), sections: [] });
+      }
+      steps.push(...failedSteps(list), mainStep(failed ? "error" : "reflection", what, sections));
+      affairs.push({ ...base, kind: failed ? "error" : "reflection", what, source: detail === "evening" ? "Tâche du soir" : detail === "midday" ? "Tâche de midi" : "Réveil", steps, hero });
+      continue;
+    }
+    if (main.task === "reflection" && detail === "statut") {
+      const e = statusByRun.get(runId);
+      if (e) usedEvents.add(e.id);
+      const before = typeof e?.data.before === "string" ? e.data.before : null;
+      const after = typeof e?.data.after === "string" ? e.data.after : null;
+      const what = after ? `Statut Discord : ${before ? `« ${before} » → ` : ""}« ${after} »` : failed ? "Statut Discord : pas changé" : "Statut Discord écrit";
+      const sections: JournalSection[] = typeof e?.data.why === "string" && e.data.why ? [{ t: "p", h: "Pourquoi", text: e.data.why }] : [];
+      if (typeof e?.data.angle === "string") sections.push({ t: "p", h: "Angle", text: e.data.angle });
+      const hero: JournalHero | null = after ? { t: "diff", key: "Statut Discord", before: before ?? "rien", after } : null;
+      affairs.push({ ...base, kind: failed ? "error" : "status", what, source: "Mon statut", steps: [...failedSteps(list), mainStep("status", what, sections)], hero });
+      continue;
+    }
+
+    let kind: JournalKind = "system";
+    let what = detail.length ? detail : (TASK_LABEL[main.task] ?? main.task);
+    let source = "Tâche de fond";
+    const extra: JournalStep[] = [];
+    const sections: JournalSection[] = [];
+    if (main.task === "analysis" && /^\d+ messages/.test(detail)) {
+      kind = "analysis";
+      source = "Analyse";
+      const start = list[0]?.createdAt.getTime() ?? 0;
+      const facts = rows.facts.filter((f) => !usedFacts.has(f.id) && f.createdAt.getTime() >= start && f.createdAt.getTime() - (last.createdAt.getTime() || start) < 120_000);
+      for (const f of facts) {
+        usedFacts.add(f.id);
+        extra.push({ kind: "fragment", at: iso(f.createdAt), what: `${f.ref} ajouté au dossier de ${f.memberName ?? "quelqu'un"}`, costUsd: 0, model: null, durationMs: null, sections: [{ t: "p", h: "Le fragment", text: f.content }, { t: "list", h: "Tiroir", items: [`${f.drawer}, fiabilité ${String(Math.round(f.confidence * 100))} %`] }] });
+      }
+      const people = [...new Set(facts.map((f) => f.memberName ?? ""))].filter(Boolean);
+      what = `Analyse de ${detail}${facts.length ? ` : ${String(facts.length)} fragment${facts.length > 1 ? "s" : ""} gardé${facts.length > 1 ? "s" : ""}` : ""}`;
+      if (people.length) source = `Analyse · ${people.slice(0, 3).join(", ")}${people.length > 3 ? ` et ${String(people.length - 3)} autres` : ""}`;
+    } else if (main.task === "analysis" && detail.startsWith("dossier ")) {
+      kind = "summary";
+      const name = ctx.names.get(detail.slice(8)) ?? "quelqu'un";
+      what = `Résumé du dossier de ${name} refait`;
+      source = `Dossier de ${name}`;
+    } else if (detail.startsWith("rangement ")) {
+      kind = "fragment";
+      what = `Rangement : ${detail.slice(10)}`;
+      source = "Rangement";
+      const person = detail.slice(10).replace(/, partie .*$/, "");
+      const start = list[0]?.createdAt.getTime() ?? 0;
+      const ops = rows.operations.filter((o) => !usedOps.has(o.id) && o.memberName === person && o.createdAt.getTime() >= start && o.createdAt.getTime() - start < 600_000);
+      for (const o of ops) usedOps.add(o.id);
+      if (ops.length) sections.push({ t: "list", h: "Ce que j'ai fait", items: ops.map((o) => opLine(o)) });
+    } else if (detail.startsWith("vérification de skill")) {
+      kind = "reflection";
+      what = `Skill vérifiée : ${detail.replace("vérification de skill : ", "")}`;
+      source = "Skills";
+    } else if (detail.startsWith("site : ")) {
+      const request = detail.slice(7);
+      kind = request.startsWith("fact_") || request === "cleanup" ? "fragment" : request.startsWith("skill_") || request === "mind_comment" ? "reflection" : "system";
+      what = REQUEST_WHAT[request] ?? `Demande du site : ${request}`;
+      source = "Site";
+    } else if (main.task === "vision") {
+      kind = "vision";
+      what = detail.startsWith("fichier") ? `Fichier lu : ${detail.slice(8)}` : `Image regardée : ${detail.replace(/^image /, "")}`;
+      source = "Fichiers et images";
+    } else if (main.task === "voice") {
+      kind = "voice";
+      what = detail || "Voix d'un accueil";
+      source = "Vocal";
+    } else if (detail.startsWith("changelog") || detail.startsWith("screen lines")) {
+      what = detail.startsWith("changelog") ? `Notes de version écrites : ${detail.slice(10)}` : `Lignes du direct pour ${detail.slice(13)}`;
+      source = "Versions";
+    } else if (main.task === "web") {
+      kind = "search";
+      source = "Web";
+    }
+    if (failed) {
+      affairs.push({ ...base, kind: "error", what: `${what} : aucun modèle n'a répondu`, source, steps: failedSteps(list) });
+      continue;
+    }
+    affairs.push({ ...base, kind, what, source, steps: [...extra, ...failedSteps(list), mainStep(kind, what, sections)] });
+  }
+
+  // Decisions no model call came with: paused, offline, a reaction picked by a rule.
+  for (const d of rows.decisions) {
+    if (d.runId && runs.has(d.runId)) continue;
+    const at = iso(d.createdAt);
+    const base = { key: `dec:${d.id}`, at, costUsd: 0, calls: [] as JournalCall[], facts: null, hero: null, messageId: null, discord: null, private: null };
+    const step = (what: string): JournalStep => ({ kind: "reply", at, what, costUsd: 0, model: null, durationMs: null, sections: d.reason ? [{ t: "p", h: "Raison", text: d.reason }] : [] });
+    if (!canRead(d, ctx)) {
+      affairs.push({ ...base, ...privateStub(d, d.guildId === null ? "dm" : "channel"), steps: [step("")] });
+      continue;
+    }
+    const author = d.authorName ?? "quelqu'un";
+    const voice = d.messageId.startsWith("voice:");
+    const link = { messageId: d.guildId && !voice ? d.messageId : null, discord: d.guildId ? `https://discord.com/channels/${d.guildId}/${d.channelId}${voice ? "" : `/${d.messageId}`}` : null };
+    const hero: JournalHero | null = d.content ? { t: "convo", who: author, whoId: d.authorId, avatar: d.authorAvatar, where: where(d, ctx), at: d.askedAt ? iso(d.askedAt) : null, ask: d.content, sent: d.details?.sent ?? null } : null;
+    affairs.push({ ...base, ...link, kind: "reply", what: outcomeWhat(d, author, voice, false), source: `${where(d, ctx)} · ${author}`, steps: [step(`Envoyé dans ${where(d, ctx)}`)], hero });
+  }
+
+  // Fragments that came from elsewhere: corrections on the site or Discord, a tidy without a model.
+  for (const f of rows.facts) {
+    if (usedFacts.has(f.id)) continue;
+    const who = f.memberName ?? "quelqu'un";
+    affairs.push(single(`fact:${f.id}`, f.createdAt, "fragment", `${f.ref} ajouté au dossier de ${who}`, `Dossier de ${who}`, [{ t: "p", h: "Le fragment", text: f.content }], { t: "text", h: "Le fragment", icon: "frag", text: f.content }, [
+      ["Tiroir", f.drawer],
+      ["Fiabilité", `${String(Math.round(f.confidence * 100))} %`],
+    ]));
+  }
+  for (const c of rows.corrections) {
+    const who = c.memberName ?? "quelqu'un";
+    const by = c.byName ?? who;
+    const via = c.source === "site" ? `Site · Dossier de ${who}` : "Discord";
+    const facts: [string, string][] = [["Par", by], ["Depuis", via], ...(c.reason ? [["Raison", `« ${c.reason} »`] as [string, string]] : [])];
+    if (c.newContent) affairs.push(single(`cor:${c.id}`, c.createdAt, "fragment", `${by} a corrigé un fragment de ${who}`, via, [], { t: "diff", key: "Fragment", before: c.content, after: c.newContent }, facts));
+    else affairs.push(single(`cor:${c.id}`, c.createdAt, "fragment", `Fragment retiré du dossier de ${who}, à la demande de ${by}`, via, [{ t: "p", h: "Ce qui reste", text: c.content }], null, facts));
+  }
+  for (const o of rows.operations) {
+    if (usedOps.has(o.id)) continue;
+    const who = o.memberName ?? "quelqu'un";
+    affairs.push(single(`op:${o.id}`, o.createdAt, "fragment", `Rangement du dossier de ${who} : ${opLine(o)}`, `Dossier de ${who}`, [{ t: "p", h: "Raison", text: o.reason }], null, [["Statut", OP_STATUS[o.status] ?? o.status]]));
+  }
+
+  for (const s of rows.settings) {
+    const label = SETTING_LABEL[s.key];
+    if (!label) continue;
+    const by = s.byName ?? (s.changedBy ? "un admin" : "moi");
+    const lines = objectChanges(s.before, s.after);
+    const before = settingValue(s.key, s.before);
+    const after = settingValue(s.key, s.after);
+    const simple = !lines.length;
+    affairs.push(
+      single(
+        `set:${s.id}`,
+        s.createdAt,
+        "setting",
+        simple ? `${label} : ${before} → ${after}, par ${by}` : `${label} changés, par ${by}`,
+        "Réglages",
+        lines.length ? [{ t: "list", h: "Ce qui a changé", items: lines }] : [],
+        simple ? { t: "diff", key: label, before, after } : null,
+        [["Par", by]],
+      ),
+    );
+  }
+
+  for (const e of rows.events) {
+    if (usedEvents.has(e.id)) continue;
+    if (e.adminOnly && !ctx.viewer.isAdmin) continue;
+    if (e.private && e.memberId !== ctx.viewer.id) continue;
+    affairs.push(eventAffair(e, ctx));
+  }
+
+  affairs.sort((a, b) => b.at.localeCompare(a.at));
+  return { affairs, usageIds, rawAllowed };
+}
+
+const REQUEST_WHAT: Record<string, string> = {
+  fact_edit: "Relu un dossier après une correction",
+  fact_remove: "Relu un dossier après un retrait",
+  skill_create: "Skill demandée depuis le site",
+  skill_edit: "Skill modifiée depuis le site",
+  mind_comment: "Commentaire sur ma caboche",
+  cleanup: "Grand ménage des dossiers",
+};
+const OP_STATUS: Record<string, string> = { done: "fait", planned: "en attente d'un admin", applied: "appliqué par un admin", dismissed: "écarté", failed: "raté" };
+
+function opLine(o: JournalRows["operations"][number]): string {
+  const d = o.details;
+  switch (o.op) {
+    case "move":
+      return `déplacé de ${d.from ?? "?"} vers ${d.to ?? "?"}`;
+    case "rewrite":
+      return `réécrit : « ${d.before ?? ""} » → « ${d.after ?? ""} »`;
+    case "merge":
+      return `${String((d.merged?.length ?? 0) + 1)} fragments fusionnés en « ${d.after ?? ""} »`;
+    case "delete":
+      return `retiré : « ${d.before ?? ""} »`;
+    case "drawer":
+      return `tiroir ouvert : ${d.drawer?.label ?? ""}`;
+    default:
+      return o.op;
+  }
+}
+
+function single(key: string, at: Date, kind: JournalKind, what: string, source: string, sections: JournalSection[], hero: JournalHero | null, facts: [string, string][] | null): JournalAffair {
+  return {
+    key,
+    at: iso(at),
+    kind,
+    what,
+    source,
+    costUsd: 0,
+    private: null,
+    steps: [{ kind, at: iso(at), what, costUsd: 0, model: null, durationMs: null, sections }],
+    hero,
+    facts,
+    calls: [],
+    messageId: null,
+    discord: null,
+  };
+}
+
+function eventAffair(e: Event, ctx: JournalContext): JournalAffair {
+  const kind = EVENT_KIND[e.kind] ?? "system";
+  const who = e.memberName;
+  const data = e.data;
+  const str = (k: string) => (typeof data[k] === "string" ? data[k] : null);
+  const facts: [string, string][] = [];
+  const sections: JournalSection[] = [];
+  let hero: JournalHero | null = null;
+  let what = e.summary;
+  let source = "Serveur";
+  switch (e.kind) {
+    case "restart":
+      if (str("version")) facts.push(["Version", str("version") ?? ""]);
+      if (str("previous")) facts.push(["Avant", str("previous") ?? ""]);
+      break;
+    case "error":
+      sections.push({ t: "code", h: "Erreur", text: str("error") ?? e.summary });
+      if (data.context !== undefined && data.context !== null) sections.push({ t: "code", h: "Contexte", text: text(data.context) });
+      source = "Mes logs";
+      break;
+    case "budget":
+      sections.push({ t: "p", h: "Suite", text: "Les appels suivants de cette tâche passent sur les modèles gratuits, ou attendent demain." });
+      source = "Plafonds du jour";
+      break;
+    case "status":
+    case "bio":
+    case "avatar":
+      hero = { t: "diff", key: e.kind === "bio" ? "Bio" : e.kind === "avatar" ? "Avatar" : "Statut Discord", before: value(data.before), after: value(data.after) };
+      if (str("why")) sections.push({ t: "p", h: "Pourquoi", text: str("why") ?? "" });
+      source = "Mon profil Discord";
+      break;
+    case "fragment_source_deleted": {
+      const list = Array.isArray(data.fragments) ? (data.fragments as { ref: string; content: string }[]) : [];
+      sections.push({ t: "list", h: "Fragments gardés sans leur source", items: list.map((f) => `${f.ref} « ${f.content} »`) });
+      source = e.private ? "Message privé" : `#${ctx.channelNames.get(str("channelId") ?? "") ?? "salon"}${who ? ` · ${who}` : ""}`;
+      break;
+    }
+    case "access":
+    case "site_login":
+      if (who) facts.push([e.kind === "access" && data.by ? "Pour" : "Par", who]);
+      if (typeof data.by === "string") facts.push(["Par", ctx.names.get(data.by) ?? "un admin"]);
+      source = e.kind === "site_login" ? "Site" : "Accès";
+      if (who) what = `${e.summary} : ${who}`;
+      break;
+    case "screen_command":
+    case "note_answer":
+    case "command":
+      if (who) {
+        facts.push(["Par", who]);
+        what = `${e.summary}, par ${who}`;
+      }
+      if (str("answer")) sections.push({ t: "p", h: "Réponse", text: str("answer") ?? "" });
+      source = e.kind === "command" ? "Discord" : "Site";
+      break;
+    case "voice":
+      source = str("channel") ?? "Vocal";
+      if (str("reason")) sections.push({ t: "p", h: "Pourquoi", text: str("reason") ?? "" });
+      break;
+    case "catch_up":
+      source = `#${str("channel") ?? "salon"}`;
+      if (who) facts.push(["Par", who]);
+      break;
+  }
+  return single(`ev:${e.id}`, e.createdAt, kind, what, source, sections, hero, facts.length ? facts : null);
+}
+
+/** The list: each affair without its detail. */
+export function journalList(affairs: JournalAffair[]): JournalRow[] {
+  return affairs.map((a) => ({
+    key: a.key,
+    at: a.at,
+    kind: a.kind,
+    what: a.what,
+    source: a.source,
+    costUsd: a.costUsd,
+    private: a.private,
+    messageId: a.messageId,
+    discord: a.discord,
+    steps: a.steps.map((s) => ({ kind: s.kind, what: s.what })),
+  }));
+}
+
+/** One affair whole: its steps, and what the models received and gave back when the viewer may read it. */
+export async function journalAffair(db: Database, build: Build, key: string): Promise<JournalAffair | null> {
+  const affair = build.affairs.find((a) => a.key === key);
+  if (!affair) return null;
+  if (!build.rawAllowed.has(key)) return affair;
+  const ids = build.usageIds.get(key) ?? [];
+  const exchanges = await exchangesFor(db, ids);
+  if (!exchanges.length) return affair;
+  const raw: JournalSection[] = [];
+  for (const x of exchanges) {
+    if (x.request !== null) raw.push({ t: "raw", h: "Ce que le modèle a reçu", text: rawRequest(x.request) });
+    const out = rawSteps(x.steps);
+    if (out) raw.push({ t: "raw", h: "Ce que le modèle a renvoyé", text: out });
+    if (x.errorBody) raw.push({ t: "raw", h: "Ce que le fournisseur a répondu", text: x.errorBody });
+    const reasoning = x.steps.map((s) => s.reasoning).filter(Boolean).join("\n\n");
+    if (reasoning) raw.push({ t: "raw", h: "Ce que le modèle a pensé", text: reasoning });
+  }
+  // The raw blocks go with the main step, last.
+  const steps = affair.steps.map((s, i) => (i === affair.steps.length - 1 ? { ...s, sections: [...s.sections, ...raw] } : s));
+  return { ...affair, steps };
+}

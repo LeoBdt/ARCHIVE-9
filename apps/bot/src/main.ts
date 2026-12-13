@@ -10,6 +10,7 @@ import {
   ensureWebRole,
   pendingImages,
   ping,
+  recordEvent,
   runMigrations,
   setInGuild,
   setUsageVersion,
@@ -18,12 +19,13 @@ import {
 } from "@archive-9/db";
 import type { MoodIcon } from "@archive-9/core";
 import { Client, Events, GatewayIntentBits, Partials, PermissionFlagsBits, type Guild, type GuildMember, type PartialGuildMember } from "discord.js";
+import { CatchUp } from "./catchup.ts";
 import { COMMANDS, handleInteraction } from "./commands.ts";
 import { parseEnv, routesFrom } from "./env.ts";
 import { startHealthServer } from "./health.ts";
 import { Ingest } from "./ingest.ts";
 import { startLearningJobs } from "./learning/jobs.ts";
-import { createLogger } from "./logger.ts";
+import { createLogger, setProblemSink } from "./logger.ts";
 import { Pipeline } from "./pipeline.ts";
 import { Presence } from "./presence.ts";
 import { recordRelease } from "./releases.ts";
@@ -46,6 +48,23 @@ await runMigrations(env.DATABASE_URL);
 log.info("migrations applied");
 
 const { db, client: sqlClient, close: closeDb } = createDb(env.DATABASE_URL);
+// Warnings and errors reach the journal; the same one repeated within 5 minutes only once.
+const lastProblem = new Map<string, number>();
+setProblemSink((problem) => {
+  const key = `${problem.message}|${problem.error ?? ""}`;
+  const now = Date.now();
+  if ((lastProblem.get(key) ?? 0) > now - 5 * 60_000) return;
+  lastProblem.set(key, now);
+  let context: unknown;
+  try {
+    context = JSON.parse(JSON.stringify(problem.context)) as unknown;
+  } catch {
+    context = {};
+  }
+  recordEvent(db, { kind: "error", summary: problem.message || (problem.error ?? "erreur"), data: { level: problem.level, error: problem.error, context } }).catch((err: unknown) => {
+    console.error("journal: could not record a problem", err);
+  });
+});
 // The search index needs pgvector; without it, search stays by words.
 const vectors = await ensureVectorStore(sqlClient).catch((err: unknown) => {
   log.warn({ err }, "vector index unavailable");
@@ -79,7 +98,13 @@ const introspector = await ensureIntrospection(sqlClient, env.DATABASE_URL).then
 );
 setUsageVersion(version);
 const settings = await SettingsStore.load(db, { listenedChannelIds: env.LISTENED_CHANNEL_IDS });
+const previousVersion = settings.value.botVersion?.label ?? null;
 await settings.set("botVersion", { label: version, startedAt: startedAt.toISOString() }, null);
+await recordEvent(db, {
+  kind: "restart",
+  summary: previousVersion && previousVersion !== version ? `Redémarrage sur la version ${version}` : `Redémarrage (${version})`,
+  data: { version, previous: previousVersion },
+});
 await settings.useEnvBudgets({
   reply: env.REPLY_DAILY_BUDGET_USD,
   triage: env.TRIAGE_DAILY_BUDGET_USD,
@@ -123,6 +148,7 @@ let pipeline: Pipeline | undefined;
 let voice: VoicePresence | undefined;
 let stopJobs: (() => void) | undefined;
 let stopRequests: (() => void) | undefined;
+let catchUp: CatchUp | null = null;
 
 const safely = (label: string, task: () => Promise<unknown>) => {
   task().catch((err: unknown) => {
@@ -173,12 +199,15 @@ discord.once(Events.ClientReady, (client) => {
     const application = await client.application.fetch();
     if (application.description === bio) return;
     await client.application.edit({ description: bio });
+    await recordEvent(db, { kind: "bio", summary: "Bio mise à jour", data: { before: application.description, after: bio, why: "nouvelle version" } });
     log.info("bio updated");
   });
-  const face = async (icon: MoodIcon) => {
-    if (settings.value.avatarFace === icon) return;
+  const face = async (icon: MoodIcon, why?: string) => {
+    const before = settings.value.avatarFace;
+    if (before === icon) return;
     await showFace(client.user, icon);
     await settings.set("avatarFace", icon, null);
+    await recordEvent(db, { kind: "avatar", summary: "Avatar et bannière changés", data: { before, after: icon, why: why ?? null } });
     log.info({ face: icon }, "avatar and banner updated");
   };
   const learning = {
@@ -212,7 +241,8 @@ discord.once(Events.ClientReady, (client) => {
     retentionDays: env.MESSAGE_RETENTION_DAYS,
     embedding,
   });
-  stopRequests ??= startRequestWorker({ ...learning, settings });
+  catchUp ??= new CatchUp({ learning, client: sqlClient, discord: client, ingest, settings });
+  stopRequests ??= startRequestWorker({ ...learning, settings, catchUp });
   safely("release", () => recordRelease({ db, ai, log, repo: env.GITHUB_REPO, sha: env.GIT_SHA }));
   safely("command registration", async () => {
     await registerCommands(await client.guilds.fetch(env.DISCORD_GUILD_ID));
@@ -297,7 +327,7 @@ discord.on(Events.MessageReactionRemove, (reaction) => {
 });
 discord.on(Events.InteractionCreate, (interaction) => {
   if (!discord.user) return;
-  safely("interaction", () => handleInteraction(interaction, { db, settings, log, selfId: discord.user?.id ?? "", guildId: env.DISCORD_GUILD_ID, agentsCategoryId: env.AGENTS_CATEGORY_ID ?? null, version, presence, voice: voice ?? null }));
+  safely("interaction", () => handleInteraction(interaction, { db, settings, log, selfId: discord.user?.id ?? "", guildId: env.DISCORD_GUILD_ID, agentsCategoryId: env.AGENTS_CATEGORY_ID ?? null, version, presence, voice: voice ?? null, catchUp }));
 });
 
 const health = startHealthServer(env.HEALTH_PORT, async () => {

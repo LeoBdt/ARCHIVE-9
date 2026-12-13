@@ -25,6 +25,7 @@ import { Admin } from "./pages/Settings.tsx";
 import { Skills } from "./pages/Skills.tsx";
 import { Soon } from "./pages/Soon.tsx";
 import { System } from "./pages/System.tsx";
+import { Waiting } from "./pages/Waiting.tsx";
 
 /** The mock build runs on fake data, with the routes kept in memory. */
 const MOCK = import.meta.env.MODE === "mock";
@@ -64,14 +65,16 @@ function SignedIn({ viewer }: { viewer: Viewer }) {
               <Route path="/relations" element={<Relations />} />
               <Route path="/archives" element={<Search />} />
               <Route path="/archives/:id" element={<OldDossierLink />} />
-              <Route path="/esprit" element={<Mind viewer={viewer} />} />
+              <Route path="/caboche" element={<Mind viewer={viewer} />} />
+              <Route path="/esprit" element={<Navigate to="/caboche" replace />} />
               <Route path="/skills" element={<Skills viewer={viewer} />} />
-              <Route path="/journal" element={<Journal tab="replies" />} />
-              <Route path="/journal/appris" element={<Journal tab="learned" />} />
-              <Route path="/journal/actions" element={<Journal tab="actions" />} />
+              <Route path="/journal" element={<Journal />} />
+              <Route path="/journal/appris" element={<Navigate to="/journal?g=fragment" replace />} />
+              <Route path="/journal/actions" element={<Navigate to="/journal?g=reply" replace />} />
+              <Route path="/attente" element={<Waiting />} />
               <Route path="/systeme" element={<System tab="costs" viewer={viewer} />} />
-              <Route path="/systeme/tri" element={<System tab="triage" />} />
-              <Route path="/systeme/erreurs" element={<System tab="errors" />} />
+              <Route path="/systeme/tri" element={<Navigate to="/journal?g=triage" replace />} />
+              <Route path="/systeme/erreurs" element={<Navigate to="/journal?g=error" replace />} />
               <Route path="/systeme/versions" element={<System tab="versions" />} />
               <Route path="/admin" element={<Admin viewer={viewer} section="reglages" />} />
               <Route path="/admin/acces" element={<Admin viewer={viewer} section="acces" />} />
@@ -80,7 +83,7 @@ function SignedIn({ viewer }: { viewer: Viewer }) {
               <Route path="/admin/tiroirs" element={<Admin viewer={viewer} section="tiroirs" />} />
               <Route path="/admin/stockage" element={<Admin viewer={viewer} section="stockage" />} />
               <Route path="/admin/direct" element={<Admin viewer={viewer} section="direct" />} />
-              <Route path="/memoire" element={<Navigate to="/esprit" replace />} />
+              <Route path="/memoire" element={<Navigate to="/caboche" replace />} />
               <Route path="/coulisses" element={<Navigate to="/systeme" replace />} />
               <Route path="/reglages" element={<Navigate to="/admin" replace />} />
               <Route path="/technique" element={<Navigate to="/admin/carnet" replace />} />

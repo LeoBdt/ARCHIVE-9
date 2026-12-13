@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { seeImage, type AiRuntime, type ImageFrame } from "@archive-9/ai";
-import { aiCostSince, recordAiUsage, saveImageDescription, type Database, type PendingImage } from "@archive-9/db";
+import { budgetSpent, recordAiUsage, saveImageDescription, type Database, type PendingImage } from "@archive-9/db";
 import { GifReader } from "omggif";
 import { png } from "./discord/avatar.ts";
 import { describeFile, type LoadedFile } from "./files.ts";
@@ -8,7 +8,6 @@ import type { Logger } from "./logger.ts";
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_GIF_PIXELS = 1_200_000;
-const DAY_MS = 24 * 60 * 60_000;
 
 export interface VisionDeps {
   db: Database;
@@ -58,7 +57,7 @@ export async function loadFrames(url: string): Promise<{ frames: ImageFrame[]; g
 
 /** Today's vision spending (images and files) is under the budget. */
 export async function visionAllowed(deps: VisionDeps): Promise<boolean> {
-  return (await aiCostSince(deps.db, ["vision"], new Date(Date.now() - DAY_MS))) < deps.budget();
+  return !(await budgetSpent(deps.db, "vision", deps.budget()));
 }
 
 /** Looks at one image once, stores what it understood (or why it couldn't), and returns it. */

@@ -67,5 +67,5 @@ export async function readFileText(ai: AiRuntime, input: FileInput): Promise<See
     },
   );
   if (!outcome.ok) return { description: null, ref: null, usage: outcome.usage };
-  return { description: truncate(outcome.result.text.trim().replace(/\s+/g, " "), SUMMARY_MAX), ref: outcome.ref, usage: outcome.usage };
+  return { description: outcome.result.text.trim().replace(/\s+/g, " "), ref: outcome.ref, usage: outcome.usage };
 }

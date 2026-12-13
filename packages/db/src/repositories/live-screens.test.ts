@@ -46,8 +46,8 @@ describe.skipIf(!url)("le direct: kiosk keys", () => {
     expect(await updateScreenKey(db, id, { name: "Salon", settings: { night } })).toBe(true);
     expect((await listScreenKeys(db))[0]).toMatchObject({ name: "Salon", settings: { night } });
 
-    expect(await revokeScreenKey(db, id)).toBe(true);
+    expect(await revokeScreenKey(db, id)).toBe("Salon");
     expect(await screenKeyOwner(db, key)).toBeNull();
-    expect(await revokeScreenKey(db, id)).toBe(false);
+    expect(await revokeScreenKey(db, id)).toBeNull();
   });
 });

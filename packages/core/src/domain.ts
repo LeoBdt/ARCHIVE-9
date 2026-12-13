@@ -35,6 +35,9 @@ export const BASE_CATEGORY_INFO: Record<BaseCategory, { label: string; color: st
 };
 
 /** Colours given in turn to the drawers ARCHIVE-9 creates. */
+/** A drawer name longer than this is refused, never cut. */
+export const DRAWER_LABEL_MAX = 32;
+
 export const NEW_CATEGORY_COLORS = ["#e6a1ff", "#ffcf7a", "#7ae0ff", "#ff9a8a", "#b0f0d0", "#a3a8ff", "#f0a8c8", "#c8e07a"];
 
 export interface CategoryInfo {

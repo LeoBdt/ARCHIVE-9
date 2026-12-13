@@ -1,9 +1,7 @@
-import { cleanOutgoing } from "@archive-9/core";
+import { cleanOutgoing, splitWithTail } from "@archive-9/core";
 import { tool } from "ai";
 import type { Message, SendableChannels } from "discord.js";
 import { z } from "zod";
-
-const MAX_LENGTH = 2000;
 
 export interface SendState {
   sentMessageIds: string[];
@@ -16,7 +14,10 @@ export interface SendState {
  * speaks. `suffix` is appended to the first message sent (the fallback tag). `waiting` are
  * other messages addressed to it in the meantime: `sendReply` may answer them too, and only them.
  */
-export function createSendTools(channel: SendableChannels, target: Message, state: SendState, suffix?: string, waiting: Message[] = []) {
+/** The lines under the first message: fixed, or worked out from what it says (its web sources). */
+export type Suffix = string | ((content: string) => string | undefined);
+
+export function createSendTools(channel: SendableChannels, target: Message, state: SendState, suffix?: Suffix, waiting: Message[] = []) {
   const replyable = new Map([...waiting, target].map((m) => [m.id, m]));
   const replyInput = z.object({
     content: z.string().min(1).describe("texte du message, formatage Discord autorisé"),
@@ -25,9 +26,16 @@ export function createSendTools(channel: SendableChannels, target: Message, stat
       .optional()
       .describe(waiting.length ? "#id d'un message marqué « t'attend aussi », pour lui répondre à lui ; par défaut le message cible" : "inutile ici : laisse vide"),
   });
+  // A long message goes out in several parts, never cut; the lines under it follow the last one.
   const finalise = (content: string) => {
-    const tail = state.sentMessageIds.length === 0 && suffix ? `\n${suffix}` : "";
-    return `${cleanOutgoing(content).slice(0, MAX_LENGTH - tail.length)}${tail}`;
+    const lines = state.sentMessageIds.length === 0 ? (typeof suffix === "function" ? suffix(content) : suffix) : undefined;
+    return splitWithTail(cleanOutgoing(content), lines);
+  };
+  const sendParts = async (parts: string[], first: (content: string) => Promise<Message>) => {
+    for (const [i, part] of parts.entries()) {
+      const sent = i === 0 ? await first(part) : await channel.send({ content: part });
+      state.sentMessageIds.push(sent.id);
+    }
   };
 
   return {
@@ -38,8 +46,7 @@ export function createSendTools(channel: SendableChannels, target: Message, stat
       inputSchema: replyInput,
       execute: async ({ content, messageId }) => {
         const to = replyable.get(messageId?.replace(/^#/, "") ?? "") ?? target;
-        const sent = await to.reply({ content: finalise(content) });
-        state.sentMessageIds.push(sent.id);
+        await sendParts(finalise(content), (part) => to.reply({ content: part }));
         return { sent: true };
       },
     }),
@@ -47,8 +54,7 @@ export function createSendTools(channel: SendableChannels, target: Message, stat
       description: "Envoie un message simple dans le salon, sans répondre à un message précis.",
       inputSchema: z.object({ content: z.string().min(1) }),
       execute: async ({ content }) => {
-        const sent = await channel.send({ content: finalise(content) });
-        state.sentMessageIds.push(sent.id);
+        await sendParts(finalise(content), (part) => channel.send({ content: part }));
         return { sent: true };
       },
     }),

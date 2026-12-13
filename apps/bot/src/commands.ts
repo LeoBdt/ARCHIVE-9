@@ -16,15 +16,18 @@ import {
   recentControlledActions,
   skillCounts,
   reopenAction,
+  recordEvent,
   runForMessage,
   type CurrentFact,
   type Database,
 } from "@archive-9/db";
 import {
   ActionRowBuilder,
+  type InteractionReplyOptions,
   ApplicationCommandType,
   ButtonBuilder,
   ButtonStyle,
+  ChannelType,
   ContextMenuCommandBuilder,
   MessageFlags,
   PermissionFlagsBits,
@@ -34,8 +37,9 @@ import {
   type Interaction,
   type MessageContextMenuCommandInteraction,
 } from "discord.js";
-import { truncate } from "@archive-9/core";
+import { splitMessage } from "@archive-9/core";
 import { SKILL_LIMITS, SPONTANEITY_LEVELS, spontaneity } from "@archive-9/core";
+import { CATCHUP_MAX, REFUSALS, type CatchUp } from "./catchup.ts";
 import type { Logger } from "./logger.ts";
 import type { SettingsStore } from "./settings.ts";
 import { handleConfirmation } from "./tools/confirm.ts";
@@ -44,6 +48,23 @@ import { undoAction } from "./tools/undo.ts";
 
 const ADMIN = PermissionFlagsBits.ManageGuild;
 const ephemeral = MessageFlags.Ephemeral;
+
+/** A long answer in several private messages, never cut. Buttons go under the last part. */
+async function replyInParts(
+  i: ChatInputCommandInteraction,
+  text: string,
+  extra: { components?: ActionRowBuilder<ButtonBuilder>[]; quiet?: boolean } = {},
+) {
+  const parts = splitMessage(text);
+  for (const [n, part] of parts.entries()) {
+    const last = n === parts.length - 1;
+    const payload: InteractionReplyOptions = { content: part, flags: ephemeral };
+    if (extra.quiet) payload.allowedMentions = { parse: [] };
+    if (last && extra.components) payload.components = extra.components;
+    if (n === 0) await i.reply(payload);
+    else await i.followUp(payload);
+  }
+}
 
 export const COMMANDS = [
   new SlashCommandBuilder().setName("archive-9").setDescription("ARCHIVE-9 se présente"),
@@ -97,6 +118,12 @@ export const COMMANDS = [
     .setName("actions")
     .setDescription("Les dernières actions d'ARCHIVE-9 sur le serveur, pour les annuler")
     .setDefaultMemberPermissions(ADMIN),
+  new SlashCommandBuilder()
+    .setName("rattraper")
+    .setDescription("Lire l'historique d'un salon qu'on vient d'ouvrir à ARCHIVE-9")
+    .setDefaultMemberPermissions(ADMIN)
+    .addChannelOption((o) => o.setName("salon").setDescription("le salon tout juste ouvert").setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
+    .addIntegerOption((o) => o.setName("nombre").setDescription(`combien de ses derniers messages lire (${String(CATCHUP_MAX)} au plus)`).setRequired(true).setMinValue(1).setMaxValue(CATCHUP_MAX)),
   new ContextMenuCommandBuilder().setName("Diagnostic").setType(ApplicationCommandType.Message),
 ].map((command) => command.toJSON());
 
@@ -111,6 +138,37 @@ export interface CommandDeps {
   presence: { show: () => void };
   /** Null when it has no voice set up (empty SPEECH_MODEL). */
   voice: { refresh: () => void } | null;
+  /** Null until Discord is ready. */
+  catchUp: CatchUp | null;
+}
+
+const usd = (n: number) => `${n.toFixed(2).replace(".", ",")} $`;
+
+/** /rattraper: reads the channel, prices it, and waits for a yes. */
+async function catchUpCommand(i: ChatInputCommandInteraction, deps: CommandDeps) {
+  if (!deps.catchUp) {
+    await i.reply({ content: "Je démarre encore, réessaie dans une minute.", flags: ephemeral });
+    return;
+  }
+  await i.deferReply({ flags: ephemeral });
+  const channel = i.options.getChannel("salon", true);
+  const outcome = await deps.catchUp.plan(channel.id, i.options.getInteger("nombre", true), i.user.id, "discord");
+  if (!outcome.ok) {
+    await i.editReply(REFUSALS[outcome.reason]);
+    return;
+  }
+  const p = outcome.plan;
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId(`catchup:${p.id}`).setLabel(`Lancer, ${usd(Math.ceil(p.highUsd * 100) / 100)} au plus`).setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`catchupno:${p.id}`).setLabel("Annuler").setStyle(ButtonStyle.Secondary),
+  );
+  await i.editReply({
+    content: [
+      `**#${p.channel}** : ${String(p.found)} messages lus, **${String(p.fresh)} nouveaux** de ${String(p.authors)} personnes.`,
+      `Les analyser coûtera entre ${usd(p.lowUsd)} et ${usd(p.highUsd)}. L'avancée se suit sur le site, page En attente.`,
+    ].join("\n"),
+    components: [row],
+  });
 }
 
 async function myProfile(i: ChatInputCommandInteraction, deps: CommandDeps) {
@@ -301,7 +359,7 @@ async function serverProfile(i: ChatInputCommandInteraction, deps: CommandDeps) 
   if (overview.summary) lines.push("", "**Ce que j'en ai appris**", overview.summary);
   else if (facts.length > 0) lines.push("", "**Ce que j'en ai appris**", ...facts.map((f) => `- ${f.content}`));
   lines.push(`-# ${String(overview.factCount)} fragments retenus sur le serveur`);
-  await i.reply({ content: truncate(lines.join("\n"), 2_000), flags: ephemeral });
+  await replyInParts(i, lines.join("\n"));
 }
 
 async function diagnostic(i: MessageContextMenuCommandInteraction, deps: CommandDeps) {
@@ -335,19 +393,14 @@ async function diagnostic(i: MessageContextMenuCommandInteraction, deps: Command
 
 type SkillList = Awaited<ReturnType<typeof listSkills>>;
 
-/** The /skills answer, kept under Discord's 2000 characters. */
+/** The /skills answer, whole: it goes out in several messages when long. */
 export function formatSkills(skills: SkillList): string {
   if (skills.length === 0) return "Aucune skill pour l'instant. Apprends-m'en une : dis-moi ce que je dois faire, et quand.";
   const lines = [`**Skills** · ${String(skills.length)}/${String(SKILL_LIMITS.total)}`];
   for (const s of skills) {
     const kind = s.kind === "permanent" ? "toujours" : `si « ${s.triggers.join(", ")} »`;
     const when = s.expiresAt ? `${kind}, jusqu'à <t:${String(Math.floor(s.expiresAt.getTime() / 1000))}:t>` : kind;
-    const line = `- **${s.name}** · ${when} · par ${s.authorId ? `<@${s.authorId}>` : "un ancien membre"} · ${String(s.usageCount)} fois\n  ${truncate(s.rule, 120)}`;
-    if (lines.join("\n").length + line.length > 1_950) {
-      lines.push("-# …et d'autres.");
-      break;
-    }
-    lines.push(line);
+    lines.push(`- **${s.name}** · ${when} · par ${s.authorId ? `<@${s.authorId}>` : "un ancien membre"} · ${String(s.usageCount)} fois\n  ${s.rule}`);
   }
   return lines.join("\n");
 }
@@ -355,7 +408,7 @@ export function formatSkills(skills: SkillList): string {
 async function skillsCommand(i: ChatInputCommandInteraction, deps: CommandDeps) {
   const name = i.options.getString("supprimer");
   if (!name) {
-    await i.reply({ content: formatSkills(await listSkills(deps.db)), flags: ephemeral, allowedMentions: { parse: [] } });
+    await replyInParts(i, formatSkills(await listSkills(deps.db)), { quiet: true });
     return;
   }
   const skill = await findActiveSkill(deps.db, name);
@@ -409,7 +462,7 @@ async function actionsCommand(i: ChatInputCommandInteraction, deps: CommandDeps)
   );
   const rows = [];
   for (let k = 0; k < buttons.length; k += 5) rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(buttons.slice(k, k + 5)));
-  await i.reply({ content: truncate(lines.join("\n"), 2_000), components: rows, flags: ephemeral, allowedMentions: { parse: [] } });
+  await replyInParts(i, lines.join("\n"), { components: rows, quiet: true });
 }
 
 async function undo(i: ButtonInteraction, deps: CommandDeps, actionId: string) {
@@ -441,6 +494,14 @@ async function onButton(i: ButtonInteraction, deps: CommandDeps) {
   }
   if (i.customId.startsWith("undo:")) {
     await undo(i, deps, i.customId.slice("undo:".length));
+    return;
+  }
+  if (kind === "catchup" || kind === "catchupno") {
+    const started = kind === "catchup" && deps.catchUp?.start(id, i.user.id);
+    await i.update({
+      content: kind === "catchupno" ? "Rattrapage annulé." : started ? "C'est parti. Je lis le salon : l'avancée est sur le site, page En attente." : "Ce rattrapage a expiré ou un autre tourne déjà : relance `/rattraper`.",
+      components: [],
+    });
     return;
   }
   const [action, userId] = i.customId.split(":");
@@ -509,6 +570,9 @@ async function slashCommand(i: ChatInputCommandInteraction, deps: CommandDeps) {
     case "actions":
       await actionsCommand(i, deps);
       break;
+    case "rattraper":
+      await catchUpCommand(i, deps);
+      break;
   }
 }
 
@@ -517,8 +581,11 @@ export async function handleInteraction(interaction: Interaction, deps: CommandD
     if (interaction.isButton()) {
       await onButton(interaction, deps);
     } else if (interaction.isMessageContextMenuCommand() && interaction.commandName === "Diagnostic") {
+      await logCommand(deps, interaction.user.id, "Diagnostic", {}, interaction.guildId === null);
       await diagnostic(interaction, deps);
     } else if (interaction.isChatInputCommand()) {
+      const options = Object.fromEntries(interaction.options.data.map((o) => [o.name, o.value ?? null]));
+      await logCommand(deps, interaction.user.id, `/${interaction.commandName}`, options, interaction.guildId === null);
       await slashCommand(interaction, deps);
     }
   } catch (error) {
@@ -527,6 +594,14 @@ export async function handleInteraction(interaction: Interaction, deps: CommandD
       await interaction.reply({ content: "Erreur interne. Mes circuits ont toussé.", flags: ephemeral }).catch(() => undefined);
     }
   }
+}
+
+/** Every command used, for the journal. /oublie-moi leaves no name: its own trace is written when it erases. */
+async function logCommand(deps: CommandDeps, memberId: string, name: string, options: Record<string, unknown>, inDm: boolean): Promise<void> {
+  if (name === "/oublie-moi") return;
+  await recordEvent(deps.db, { kind: "command", memberId, summary: `Commande ${name}`, data: { name, options }, private: inDm }).catch((err: unknown) => {
+    deps.log.warn({ err }, "command not journaled");
+  });
 }
 
 function modelTagLabel(s: { showFallbackTag: boolean; showModelAlways: boolean }): string {

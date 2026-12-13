@@ -1,4 +1,4 @@
-import { BASE_CATEGORY_INFO, NEW_CATEGORY_COLORS, normaliseName, type CategoryInfo } from "@archive-9/core";
+import { BASE_CATEGORY_INFO, DRAWER_LABEL_MAX, NEW_CATEGORY_COLORS, normaliseName, type CategoryInfo } from "@archive-9/core";
 import { and, asc, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { factCategories, profileFacts } from "../schema.ts";
@@ -43,9 +43,9 @@ export async function createCategory(
   db: Database,
   input: { label: string; reason: string; factIds: string[]; /** Only in this person's dossier. */ memberId?: string | null },
 ): Promise<{ ok: true; key: string } | { ok: false; reason: CategoryRefusal }> {
-  const label = input.label.trim().replace(/\s+/g, " ").slice(0, 32);
+  const label = input.label.trim().replace(/\s+/g, " ");
   const slug = categoryKey(label);
-  if (slug.length < 3) return { ok: false, reason: "bad_label" };
+  if (slug.length < 3 || label.length > DRAWER_LABEL_MAX) return { ok: false, reason: "bad_label" };
   const memberId = input.memberId ?? null;
   // Personal drawers live in their own key space, so two people can each have « Cuisine ».
   const key = memberId ? `${slug}~${memberId}`.slice(0, 64) : slug;
@@ -66,7 +66,7 @@ export async function createCategory(
     if (kept.length < MIN_FACTS_FOR_CATEGORY) return { ok: false, reason: "too_few" as const };
     const own = existing.length - Object.keys(BASE_CATEGORY_INFO).length;
     const color = NEW_CATEGORY_COLORS[Math.max(0, own) % NEW_CATEGORY_COLORS.length] ?? "#e6a1ff";
-    await tx.insert(factCategories).values({ key, label, color, memberId, createdBy: "archive-9", reason: input.reason.slice(0, 300) });
+    await tx.insert(factCategories).values({ key, label, color, memberId, createdBy: "archive-9", reason: input.reason.trim() });
     
     await tx
       .update(profileFacts)

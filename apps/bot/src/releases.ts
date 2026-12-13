@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { screenLine, writeChangelog, writeScreenLines, type AiRuntime, type UsageRecord } from "@archive-9/ai";
-import { commitTouches, nextSiteVersion, versionName, type ReleaseCommit, type ReleaseKind } from "@archive-9/core";
+import { checkItemType, commitPrefix, commitTouches, nextSiteVersion, versionName, type ReleaseCommit, type ReleaseKind } from "@archive-9/core";
 import { latestReleases, recordAiUsage, saveRelease, type Database, type ReleaseItem } from "@archive-9/db";
 import type { Logger } from "./logger.ts";
 
@@ -46,12 +46,17 @@ export async function recordRelease(deps: { db: Database; ai: AiRuntime; log: Lo
   const [core] = await latestReleases(db, "core", 1);
   if (core?.sha === sha) return;
   const [site] = await latestReleases(db, "site", 1);
+  const [screenRelease] = await latestReleases(db, "screen", 1);
   const commits = await commitsBetween(repo, core?.sha ?? null, sha);
 
   const coreCommits = commits.filter((c) => commitTouches(c.files).has("core"));
   const siteCommits = commits.filter((c) => commitTouches(c.files).has("site"));
+  const directCommits = commits.filter((c) => commitTouches(c.files).has("screen"));
   const withSite = siteCommits.length > 0 || !site;
+  // Le direct has its own numbers since it left the site's notes.
+  const withDirect = directCommits.length > 0 || !screenRelease;
   const siteLabel = nextSiteVersion(site?.label ?? null, siteCommits.map((c) => c.title));
+  const directLabel = nextSiteVersion(screenRelease?.label ?? null, directCommits.map((c) => c.title));
   const coreLabel = versionName(sha) ?? sha.slice(0, 7);
   const none = { value: null, usage: [] as UsageRecord[] };
   const changelog = (kind: ReleaseKind, label: string, own: ReleaseCommit[]) => {
@@ -62,24 +67,26 @@ export async function recordRelease(deps: { db: Database; ai: AiRuntime; log: Lo
   };
 
   // Written side by side: le direct waits for this version to wake up.
-  const [screen, siteLog, coreLog] = await Promise.all([
+  const [screen, siteLog, coreLog, directLog] = await Promise.all([
     commits.length ? writeScreenLines(ai, commits) : Promise.resolve(none),
     withSite ? changelog("site", siteLabel, siteCommits) : Promise.resolve(none),
     changelog("core", coreLabel, coreCommits),
+    withDirect ? changelog("screen", directLabel, directCommits) : Promise.resolve(none),
   ]);
   const usage = (outcome: { usage: UsageRecord[] }, detail: string) =>
     recordAiUsage(db, outcome.usage.map((u) => ({ ...u, runId: randomUUID(), detail })));
   await usage(screen, `screen lines ${sha.slice(0, 7)}`);
   await usage(siteLog, `changelog site ${siteLabel}`);
   await usage(coreLog, `changelog core ${coreLabel}`);
+  await usage(directLog, `changelog screen ${directLabel}`);
 
   const save = async (kind: ReleaseKind, label: string, own: ReleaseCommit[], log: typeof coreLog, screenLines?: (items: ReleaseItem[]) => string[]) => {
-    const items = log.value?.items.length ? log.value.items : own.map((c) => ({ text: c.title, sha: c.sha.slice(0, 7) }));
+    const items: ReleaseItem[] = log.value?.items.length ? log.value.items : own.map((c) => ({ text: c.title, sha: c.sha.slice(0, 7), type: checkItemType(commitPrefix(c.title), "new") }));
     await saveRelease(db, {
       kind,
       label,
       sha,
-      previousSha: kind === "core" ? (core?.sha ?? null) : (site?.sha ?? null),
+      previousSha: kind === "core" ? (core?.sha ?? null) : kind === "site" ? (site?.sha ?? null) : (screenRelease?.sha ?? null),
       comment: log.value?.comment ?? (own.length ? null : "Rien de neuf de ce côté."),
       items,
       commits: own.map((c) => ({ sha: c.sha, title: c.title })),
@@ -90,8 +97,9 @@ export async function recordRelease(deps: { db: Database; ai: AiRuntime; log: Lo
 
   // The site goes first: when the model gives no lines, the core's fall back on both changelogs.
   const siteItems = withSite ? await save("site", siteLabel, siteCommits, siteLog) : [];
+  const directItems = withDirect ? await save("screen", directLabel, directCommits, directLog) : [];
   await save("core", coreLabel, coreCommits, coreLog, (items) =>
-    screen.value?.length ? screen.value : [...(coreCommits.length ? items : []), ...(siteCommits.length ? siteItems : [])].slice(0, 3).map((i) => screenLine(i.text)),
+    screen.value?.length ? screen.value : [...(coreCommits.length ? items : []), ...(siteCommits.length ? siteItems : []), ...(directCommits.length ? directItems : [])].map((i) => screenLine(i.text)).filter(Boolean).slice(0, 3),
   );
-  log.info({ core: coreCommits.length, site: siteCommits.length }, "release recorded");
+  log.info({ core: coreCommits.length, site: siteCommits.length, screen: directCommits.length }, "release recorded");
 }

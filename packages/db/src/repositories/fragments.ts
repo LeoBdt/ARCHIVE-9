@@ -142,7 +142,7 @@ export async function recordFactOperation(
   db: Db,
   input: { memberId: string; factId: string | null; op: FactOp; status: FactOpStatus; reason: string; details: FactOperationDetails; run: FactOpRun },
 ): Promise<string> {
-  const [row] = await db.insert(factOperations).values({ ...input, reason: input.reason.slice(0, 300) }).returning({ id: factOperations.id });
+  const [row] = await db.insert(factOperations).values({ ...input, reason: input.reason.trim() }).returning({ id: factOperations.id });
   return row?.id ?? "";
 }
 
@@ -339,6 +339,7 @@ export async function eraseDmHistory(db: Database, memberId: string): Promise<{ 
         )
       returning id`);
     const deleted = await tx.execute<{ id: string }>(sql`delete from messages where guild_id is null and channel_id in (${inList}) returning id`);
+    await tx.execute(sql`delete from follow_ups where member_id = ${memberId} and private`);
     return { messages: deleted.length, facts: facts.length };
   });
 }

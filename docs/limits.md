@@ -15,6 +15,8 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 - **Doc section read by howIWork**: 2,500 characters. Guards context, picked by eye. The whole doc doesn't fit in a reply. When reached: the end of the section is cut; it reads the code with myCode. (`apps/bot/src/tools/memory.ts`)
 - **Skills added to the prompt**: 10. Guards context, picked by eye. Past that, the rules step on each other. When reached: the others wait for another message. (`packages/core/src/skills.ts`)
 - **Notebook notes a day**: 3. Guards context, picked by eye. The notebook stays readable for its creator. When reached: it keeps the idea for the evening reflection. (`apps/bot/src/tools/memory.ts`)
+- **Dated follow-ups**: 3 / 3. Guards context, picked by eye. It shouldn't turn every chat into a calendar. When reached: the person's oldest follow-up goes. (`packages/core/src/follow-ups.ts`)
+- **Reach of a follow-up**: 60 days / 7 days. Guards context, picked by eye. Past that, the question means nothing anymore. When reached: too far ahead, it isn't noted; never asked, it expires. (`packages/core/src/follow-ups.ts`)
 
 ## Limits: triage
 
@@ -24,6 +26,8 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 
 - **Tokens written by the analysis**: 16,000 tokens. Guards cost, picked by eye. A long conversation can give many fragments. When reached: the analysis fails and retries later. (`packages/ai/src/analysis.ts`)
 - **Tokens written by tidying**: 16,000 tokens. Guards cost, picked by eye. Copied from the analysis. When reached: tidying resumes at the next pass. (`packages/ai/src/tidy.ts`)
+- **Operations per tidy pass**: 20 / 10 / 10 / 10 / 2. Guards cost, set after prod. Without a cap in the prompt, big dossiers filled the 16,000 tokens and the answer came back cut. When reached: the rest waits for the next pass. (`packages/ai/src/tidy.ts`)
+- **Fragments reread at once**: 120. Guards context, picked by eye. A big dossier is reread in several parts, drawer by drawer. When reached: it does one more part. (`packages/ai/src/tidy.ts`)
 - **Tokens written by a reflection**: 8,000 tokens. Guards cost, picked by eye. Mood, journal, opinions, resolutions fit with room to spare. When reached: the reflection fails and retries. (`packages/ai/src/reflection.ts`)
 - **Tokens of a dossier summary**: 2,000 tokens. Guards cost, picked by eye. A summary stays a summary. When reached: the summary is redone later. (`packages/ai/src/summary.ts`)
 - **Items per list of its state**: 10. Guards context, picked by eye. Its state is read at every reply: it must stay short. When reached: the oldest goes. (`packages/core/src/self-state.ts`)
@@ -46,6 +50,7 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 ## Limits: web
 
 - **Web searches or reads**: 2. Guards cost, measured on a bench. On the lot 8b bench one search was nearly always enough; two to read a result in full. When reached: it answers with what it has. (`apps/bot/src/web.ts`)
+- **Source links under a reply**: 3. Guards Discord, picked by eye. The line stays short under the message. When reached: it says how many more. (`apps/bot/src/web-sources.ts`)
 - **Search results**: 5 results / 400 characters. Guards context, measured on a bench. On the lot 8b bench 5 were enough for a price, a score, a date. When reached: it reads the page in full. (`apps/bot/src/web.ts`)
 - **Search timeout**: 10 s. Guards time, picked by eye. The engine usually answers in 1 to 4 s. When reached: it says the search failed. (`apps/bot/src/web.ts`)
 - **Downloaded page**: 2 MB / 8 s. Guards safety, picked by eye. A huge or slow page doesn't hold the bot. When reached: too big: the rest is cut. Too slow: it says so. (`apps/bot/src/web.ts`)
@@ -62,12 +67,18 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 
 ## Limits: pace
 
+- **Messages read back per catch-up**: 1,000. Guards cost, picked by eye. A catch-up goes through the paid analysis and isn't a full backfill. When reached: it stops at the most recent ones. (`packages/db/src/repositories/catch-up.ts`)
+- **Channel that can be caught up**: 7 days. Guards safety, picked by eye. Catch-up is for channels just opened to it, once. When reached: the channel is refused. (`packages/db/src/repositories/catch-up.ts`)
+- **A catch-up estimate stays valid**: 15 min. Guards safety, picked by eye. The channel moves: an old price is worth nothing. When reached: the estimate has to be asked again. (`apps/bot/src/catchup.ts`)
 - **Spontaneous replies an hour**: 2 / 5 / 12. Guards Discord, picked by eye. It doesn't take over AGENTS. When reached: it listens without a word. (`packages/core/src/spontaneity.ts`)
 - **Confirmed actions an hour**: 5. Guards safety, picked by eye. No wave of channels made by mistake. When reached: it says to wait. (`packages/core/src/actions.ts`)
 - **Time to confirm an action**: 10 min. Guards safety, picked by eye. A "yes" from an hour ago no longer counts. When reached: it has to be asked again. (`packages/core/src/actions.ts`)
-- **Replies to another bot**: 3 / 30 s / 40. Guards cost, picked by eye. Two bots don't answer each other forever. When reached: it lets it go. (`packages/core/src/bot-loop.ts`)
+- **Replies to another bot**: 10. Guards cost, picked by eye. Two bots don't answer each other forever, AGENTS included. When reached: it stays quiet until a human writes. (`packages/db/src/repositories/settings.ts`)
+- **Gap between two replies to a bot**: 10 s. Guards cost, picked by eye. Two fast bots don't run away. When reached: it lets the message go. (`packages/core/src/bot-loop.ts`)
 - **Site AI requests a day**: 200. Guards cost, picked by eye. The site doesn't empty the budgets on its own. When reached: the site says to wait until tomorrow. (`packages/db/src/repositories/requests.ts`)
 - **Site request timeout**: 90 s. Guards time, picked by eye. A stuck request doesn't wait forever. When reached: it fails, and the site says so. (`packages/ai/src/site-tasks.ts`)
+- **Same problem in the journal**: 5 min. Guards safety, picked by eye. A repeating failure mustn't flood the journal. When reached: repeats aren't written down. (`apps/bot/src/main.ts`)
+- **Voice tries for a welcome**: 2 / 1.5 s. Guards time, set after prod. On 10/12, 502s in a row left welcomes silent: one more try right away, no more. When reached: the welcome is given up and logged. (`apps/bot/src/voice/presence.ts`)
 
 ## Limits: budgets
 
@@ -87,6 +98,6 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 
 ## Limits: discord
 
-- **Message sent**: 2,000 characters. Guards Discord, imposed. Discord's limit. When reached: the end is cut. (`apps/bot/src/discord/send-tools.ts`)
+- **Message sent**: 2,000 characters. Guards Discord, imposed. Discord's limit. When reached: the rest goes in another message, split on a sentence. (`packages/core/src/content.ts`)
 - **Poll**: 10 / 55 characters / 168 h. Guards Discord, imposed. Discord's poll limits. When reached: refused, and it says so. (`apps/bot/src/tools/actions.ts`)
 - **Nickname / channel name**: 32 characters / 100 characters. Guards Discord, imposed. Discord's limits. When reached: refused, and it says so. (`apps/bot/src/tools/actions.ts`)

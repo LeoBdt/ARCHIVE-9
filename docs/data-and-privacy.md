@@ -18,7 +18,8 @@ Discord IDs are stored as `text`. Dates are `timestamptz`.
 | Raw messages | `MESSAGE_RETENTION_DAYS` (30 by default), except those a fact or a relationship change cites as its source |
 | Images of a message | as long as the message |
 | Facts, summaries, relationships | until removed: by the member, an admin, the tidy, or `/oublie-moi` |
-| Decisions (`decisions`) | 14 days |
+| The journal: decisions, AI calls and what each model received and gave back, events, setting changes | until `/oublie-moi` erases its part of it |
+| Follow-ups | until asked, or 7 days after their date |
 | Planned tidy operations nobody looked at | dismissed after 30 days |
 | Site sessions | 7 days |
 | Backups | `BACKUP_KEEP_DAYS` (7 by default) |
@@ -31,7 +32,8 @@ The purge runs every 6 hours (see [Purge](memory.md#purge)).
 
 - their messages, and their DM conversations entirely (ARCHIVE-9's answers included);
 - their facts, and the facts they reported about others;
-- their summary, relationship, corrections, feedback, preferences and voice welcomes;
+- their summary, relationship, corrections, feedback, preferences, voice welcomes and follow-ups;
+- their decisions, and what the models read or wrote about them (the exchanges of their replies, and any exchange naming them); journal events lose their name and data, setting changes who made them;
 - their skills and their name history.
 
 They are then opted out: no more archiving, no more replies. Run again when opted out, `/oublie-moi` offers to come back, starting from zero. `/mondossier` also offers to opt back in.
@@ -50,7 +52,8 @@ Deleting a member row cascades to their messages, facts, summary and relationshi
 
 - The site is for members only: someone the bot sees on the server, checked again on every API call.
 - Messages show on the site when their channel is public. A member also finds their own DMs in search; admins find all DMs.
-- A DM reply shows in the journal only to its member and admins; a reply in a private DM only to its member.
+- In the journal, a reply in a public channel shows to everyone, one in a private channel to its author and admins, a DM to its member and admins, a private DM to its member alone. Others see only that it happened. What a model received and gave back follows the same rule; for work without a conversation (analysis, reflection), admins only. See [Journal](site.md#journal).
+- A follow-up noted from a DM is only brought up in DMs.
 - Live updates carry only the kind of change, never content.
 - `/mondossier` is ephemeral: only the member sees it.
 - `whyDidI` never explains someone else's DM; for a private channel, only the outcome, unless the requester wrote the message.
@@ -110,7 +113,12 @@ ARCHIVE-9 can read its own database through views, for site admins who ask (`que
 | `capability_gaps` | its notebook for the owner: what it lacks and would change in itself, with the owner's answer |
 | `actions_log` | Discord actions: tool, tier, status (pending, done, refused, failed, cancelled, undone), refusal reason, value before the change, undo |
 | `ai_usage` | AI calls: task, model (and the one a router really served), provider, tokens, cost, duration, error cause, triage reason or tools used, produced messages, version |
-| `decisions` | what ARCHIVE-9 decided about each message it saw, with the why of each reply; kept 14 days |
+| `decisions` | what ARCHIVE-9 decided about each message it saw, with the why of each reply and the run it belongs to |
+| `ai_exchanges` | for each AI call, what the model received and what came back, step by step, or the provider's error |
+| `bot_events` | the journal's events: restarts, status, budget reached, catch-ups, access, commands, problems; some for admins only, some private to one member |
+| `setting_changes` | every change of a setting: before, after, who |
+| `bot_state` | what the bot is doing, for « En attente »: its jobs and next passes, the voice queue, a running catch-up |
+| `follow_ups` | dated things to ask someone about once the date has passed, noted by the analysis; private when noted from a DM |
 | `site_requests` | what the site asked ARCHIVE-9, with each step it took |
 | `releases` | versions of the core and the site, with their changelog and, for the core, three short lines for le direct |
 | `deploy_steps` | the steps of each deployment, written by the host's deploy script for le direct; kept 30 days |

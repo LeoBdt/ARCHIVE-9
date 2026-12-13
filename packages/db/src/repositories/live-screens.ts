@@ -60,10 +60,10 @@ export async function listScreenKeys(db: Database): Promise<ScreenKeyRow[]> {
     .orderBy(desc(screenKeys.createdAt));
 }
 
-/** Pages already signed in with it keep their cookie, but it no longer opens anything. */
-export async function revokeScreenKey(db: Database, id: string): Promise<boolean> {
-  const rows = await db.delete(screenKeys).where(eq(screenKeys.id, id)).returning({ id: screenKeys.id });
-  return rows.length > 0;
+/** Pages already signed in with it keep their cookie, but it no longer opens anything. Gives the screen's name back. */
+export async function revokeScreenKey(db: Database, id: string): Promise<string | null> {
+  const [row] = await db.delete(screenKeys).where(eq(screenKeys.id, id)).returning({ name: screenKeys.name });
+  return row?.name ?? null;
 }
 
 /** Renames a key's screen, or sets what it changes from the general settings. */

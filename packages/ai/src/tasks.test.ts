@@ -32,10 +32,10 @@ describe("triage", () => {
     expect(outcome.decision?.addressed).toEqual(["a", "c"]);
   });
 
-  it("trims an overly long reason instead of failing", async () => {
+  it("keeps an overly long reason whole instead of failing", async () => {
     const decision = { addressed: [], interest: 3, reason: "x".repeat(500) };
     const ai = new AiRuntime(routes, mockResolver({ "groq:main": mockModel(mockResult(text(JSON.stringify(decision)))) }));
-    expect((await triage(ai, input)).decision?.reason).toHaveLength(300);
+    expect((await triage(ai, input)).decision?.reason).toHaveLength(500);
   });
 
   it("returns no decision instead of throwing when the output is unusable", async () => {
@@ -184,7 +184,7 @@ describe("status line", () => {
 
   it("keeps one clean line within Discord's limit", () => {
     expect(cleanStatus(" « J'archive\nles nuages » ")).toBe("J'archive les nuages");
-    expect(cleanStatus("x".repeat(200))).toHaveLength(128);
+    expect(cleanStatus("x".repeat(200))).toBeNull();
     expect(cleanStatus(" \" ")).toBeNull();
   });
 

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
+import type { PixelIconName } from "../components/PixelIcon.tsx";
 import { getJson, postJson, type Esprit, type SelfSource, type SelfStateView, type Viewer } from "../api.ts";
 import { diffStates, tilt } from "../archive.ts";
 import { Avatar } from "../components/Avatar.tsx";
@@ -17,14 +18,13 @@ const VERDICTS = {
   ignored: { label: "IGNORÉ", ink: "var(--faint)", tilt: -2 },
 };
 /** Shown in the second bar, like sub-pages. */
-const SECTIONS: [string, string][] = [
-  ["etat", "Mon état"],
-  ["resolutions", "Mes résolutions"],
-  ["opinions", "Mes opinions"],
-  ["blagues", "Mes blagues"],
-  ["carnet-du-jour", "Mon journal"],
-  ["retours", "Les retours"],
-  ["histoire", "Mon histoire"],
+const SECTIONS: [string, string, PixelIconName][] = [
+  ["etat", "Mon état", "pulse"],
+  ["resolutions", "Résolutions", "list"],
+  ["opinions", "Avis", "chat"],
+  ["blagues", "Blagues", "smile"],
+  ["carnet-du-jour", "Carnet du jour", "page"],
+  ["retours", "Retours", "send"],
 ];
 const hour = (h: number) => `${String(h).padStart(2, "0")}:00`;
 

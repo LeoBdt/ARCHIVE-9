@@ -1,9 +1,9 @@
 import {
   BASE_CATEGORY_INFO,
   FACT_NATURES,
+  FOLLOW_UP_LIMITS,
   formatTranscript,
   hasCjk,
-  truncate,
   type CategoryInfo,
   type FactCategory,
   type FactNature,
@@ -43,6 +43,8 @@ export interface AnalysisParticipant {
 
 export interface AnalysisConversation {
   channelName: string | null;
+  /** A DM: what is noted there is only brought up there. */
+  private?: boolean;
   /** Earlier messages, already analysed, shown only to understand the start. */
   context: TranscriptMessage[];
   messages: TranscriptMessage[];
@@ -84,7 +86,7 @@ export const analysisSchema = z.object({
       reportedBy: z.string().nullable().describe("ID de celui qui rapporte l'info, si nature = reported"),
       replaces: z.string().nullable().describe("référence de l'info connue que celle-ci remplace (F3), sinon null"),
     }),
-  ),
+  ).describe("12 au plus"),
   retractions: z.array(
     z.object({
       ref: z.string().describe("référence de l'info à oublier (F3)"),
@@ -102,6 +104,18 @@ export const analysisSchema = z.object({
       howTheyTreatMe: z.string().nullable().describe("comment cette personne traite ARCHIVE-9, ou null"),
     }),
   ),
+  // Optional: a model that leaves it out still gets its analysis through.
+  followUps: z
+    .array(
+      z.object({
+        memberId: z.string(),
+        about: z.string().describe("de quoi prendre des nouvelles, quelques mots, 3e personne, sans le nom"),
+        from: z.string().describe("date AAAA-MM-JJ à partir de laquelle demander"),
+        sourceMessageId: z.string(),
+      }),
+    )
+    .optional()
+    .describe(`${String(FOLLOW_UP_LIMITS.perBatch)} au plus, souvent aucun`),
 });
 
 export type RawAnalysis = z.infer<typeof analysisSchema>;
@@ -132,10 +146,22 @@ export interface RelationshipUpdate {
   howTheyTreatMe: string | null;
 }
 
+/** Something to ask someone about once a date has passed (« son entretien chez Ubisoft »). */
+export interface FollowUpNote {
+  memberId: string;
+  about: string;
+  /** Asked from this day on, at midnight in the bot's time zone. */
+  dueAt: Date;
+  sourceMessageId: string;
+  /** Born in a DM: only brought up there. */
+  private: boolean;
+}
+
 export interface AnalysisResult {
   facts: LearnedFact[];
   retractions: Retraction[];
   relationships: RelationshipUpdate[];
+  followUps?: FollowUpNote[];
   /** Facts dropped because the model slipped into Chinese, Japanese or Korean. */
   foreign?: number;
 }
@@ -221,9 +247,10 @@ function cleanId(value: string): string {
   return value.trim().replace(/^(#|ID\s*)/i, "");
 }
 
-function cleanText(value: string | null, max: number): string | null {
+/** Trimmed, never cut: the lengths are asked in the prompt. */
+function cleanText(value: string | null): string | null {
   const text = value?.trim();
-  return text ? truncate(text, max) : null;
+  return text?.length ? text : null;
 }
 
 /** One of the allowed steps: 0, ±0.1 … ±0.5. The daily cap is applied when it is written. */
@@ -248,7 +275,7 @@ export function sanitiseAnalysis(raw: RawAnalysis, input: AnalysisInput): Analys
   const seen = new Set<string>();
   for (const f of raw.facts) {
     const memberId = cleanId(f.memberId);
-    const content = cleanText(f.content, 200);
+    const content = cleanText(f.content);
     if (!members.has(memberId) || !content || seen.has(`${memberId}:${content.toLowerCase()}`)) continue;
     const sources = [...new Set(f.sourceMessageIds.map(cleanId))].filter((id) => authorOf.has(id));
     // ARCHIVE-9's own words (jokes, delirium, mistakes) are never enough to learn something.
@@ -302,14 +329,42 @@ export function sanitiseAnalysis(raw: RawAnalysis, input: AnalysisInput): Analys
       memberId,
       affinityDelta: clampDelta(r.affinityDelta),
       trustDelta: clampDelta(r.trustDelta),
-      reason: french(cleanText(r.reason, 200)) ?? "sans précision",
+      reason: french(cleanText(r.reason)) ?? "sans précision",
       sourceMessageId: sourceMessageId && authorOf.has(sourceMessageId) ? sourceMessageId : null,
-      feeling: french(cleanText(r.feeling, 120)),
-      howTheyTreatMe: french(cleanText(r.howTheyTreatMe, 200)),
+      feeling: french(cleanText(r.feeling)),
+      howTheyTreatMe: french(cleanText(r.howTheyTreatMe)),
     });
   }
 
-  return { facts, retractions: [...retractions.values()], relationships: [...relationships.values()], foreign };
+  const inDm = new Set(input.conversations.filter((c) => c.private).flatMap((c) => c.messages.map((m) => m.id)));
+  const followUps: FollowUpNote[] = [];
+  for (const f of raw.followUps ?? []) {
+    const memberId = cleanId(f.memberId);
+    const about = cleanText(f.about);
+    const sourceMessageId = cleanId(f.sourceMessageId);
+    const dueAt = parseDay(f.from, input.timezone);
+    if (!members.has(memberId) || serverIds.has(memberId) || !about || hasCjk(about) || !authorOf.has(sourceMessageId) || authorOf.get(sourceMessageId) === input.selfId || !dueAt) continue;
+    // Within the coming weeks: further away, it would be forgotten before it matters.
+    const days = (dueAt.getTime() - Date.now()) / 86_400_000;
+    if (days < -1 || days > FOLLOW_UP_LIMITS.aheadDays) continue;
+    followUps.push({ memberId, about, dueAt, sourceMessageId, private: inDm.has(sourceMessageId) });
+    if (followUps.length === FOLLOW_UP_LIMITS.perBatch) break;
+  }
+
+  return { facts, retractions: [...retractions.values()], relationships: [...relationships.values()], followUps, foreign };
+}
+
+/** « 2026-12-18 » at midnight in the bot's time zone, or null. */
+export function parseDay(value: string, timeZone: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+  const [, y, m, d] = match.map(Number) as [number, number, number, number];
+  const utc = Date.UTC(y, m - 1, d);
+  if (new Date(utc).getUTCDate() !== d) return null;
+  // The offset of that zone on that day, so midnight there is midnight here.
+  const local = new Date(new Date(utc).toLocaleString("en-US", { timeZone }));
+  const offset = local.getTime() - new Date(new Date(utc).toLocaleString("en-US", { timeZone: "UTC" })).getTime();
+  return new Date(utc - offset);
 }
 
 /** A note in Chinese, Japanese or Korean is dropped: nobody here reads it. */

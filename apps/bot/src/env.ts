@@ -33,7 +33,7 @@ export const DEFAULT_ROUTES = {
   reply: "openrouter:deepseek/deepseek-v4.1-flash,openrouter:openai/gpt-oss-120b,openrouter:openrouter/free",
   analysis: "openrouter:deepseek/deepseek-v4.1-flash",
   reflection: "openrouter:deepseek/deepseek-v4.1-flash",
-  vision: "openrouter:deepseek/deepseek-v4.1-flash,groq:meta-llama/llama-4-scout-17b-16e-instruct",
+  vision: "openrouter:deepseek/deepseek-v4.1-flash,openrouter:google/gemini-3.1-flash-lite",
 };
 
 const schema = z.object({

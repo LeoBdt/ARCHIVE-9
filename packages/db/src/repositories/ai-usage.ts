@@ -1,7 +1,7 @@
 import type { AiCallStatus, AiTask } from "@archive-9/core";
 import { and, arrayContains, asc, eq, gte, inArray, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
-import { aiUsage } from "../schema.ts";
+import { aiExchanges, aiUsage, type ExchangeStep } from "../schema.ts";
 
 export interface AiUsageInput {
   runId: string;
@@ -23,6 +23,8 @@ export interface AiUsageInput {
   detail?: string | null;
   replyMessageIds?: string[];
   version?: string | null;
+  /** What the model received and gave back, kept beside the call. */
+  exchange?: { request: unknown; steps: ExchangeStep[]; errorBody: string | null } | null;
 }
 
 let runningVersion: string | null = null;
@@ -33,7 +35,22 @@ export function setUsageVersion(version: string): void {
 }
 
 export async function recordAiUsage(db: Database, rows: AiUsageInput[]): Promise<void> {
-  if (rows.length > 0) await db.insert(aiUsage).values(rows.map((r) => ({ ...r, version: r.version ?? runningVersion })));
+  if (rows.length === 0) return;
+  const inserted = await db
+    .insert(aiUsage)
+    .values(rows.map((r) => ({ ...r, exchange: undefined, version: r.version ?? runningVersion })))
+    .returning({ id: aiUsage.id });
+  const exchanges = rows.flatMap((r, i) => {
+    const id = inserted[i]?.id;
+    return id && r.exchange ? [{ usageId: id, request: r.exchange.request ?? null, steps: r.exchange.steps, errorBody: r.exchange.errorBody }] : [];
+  });
+  if (exchanges.length > 0) await db.insert(aiExchanges).values(exchanges);
+}
+
+/** What the model received and gave back for these calls. */
+export async function exchangesFor(db: Database, usageIds: string[]) {
+  if (usageIds.length === 0) return [];
+  return db.select().from(aiExchanges).where(inArray(aiExchanges.usageId, usageIds));
 }
 
 /** Every AI call of the run that produced this Discord message (triage and reply). */

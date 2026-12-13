@@ -245,12 +245,13 @@ describe.skipIf(!url)("site server", () => {
     await recordDecision(conn.db, { ...reply, messageId: "d1", guildId: "g", channelName: "général" });
     await recordDecision(conn.db, { ...reply, messageId: "d2", guildId: null });
     await recordDecision(conn.db, { channelId: "c", authorId: OWNER, outcome: "ignored", reason: "outside_agents", messageId: "d3", guildId: "g" });
-    const forMember = (await (await get("/api/journal/replies", "100000000000000004")).json()) as { isDm: boolean }[];
-    expect(forMember.map((r) => r.isDm)).toEqual([false]);
-    const forOwner = (await (await get("/api/journal/replies", OWNER)).json()) as unknown[];
-    expect(forOwner).toHaveLength(2);
-    const triage = (await (await get("/api/journal/triage", "100000000000000004")).json()) as { ignored: { reason: string; n: number }[] };
-    expect(triage.ignored).toEqual([{ reason: "outside_agents", n: 1 }]);
+    // A channel that isn't in the directory as public stays an outcome for members.
+    interface Day { rows: { kind: string; private: string | null }[] }
+    const replies = (day: Day) => day.rows.filter((r) => r.kind === "reply").sort((a, b) => String(a.private).localeCompare(String(b.private)));
+    const forMember = (await (await get("/api/journal", "100000000000000004")).json()) as Day;
+    expect(replies(forMember).map((r) => r.private)).toEqual(["channel", "dm"]);
+    const forOwner = (await (await get("/api/journal", OWNER)).json()) as Day;
+    expect(replies(forOwner).map((r) => r.private)).toEqual([null, null]);
   });
 
   it("tells open pages when something changes, only to members", async () => {

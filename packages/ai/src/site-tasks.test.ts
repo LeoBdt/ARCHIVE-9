@@ -74,9 +74,12 @@ describe("a comment on its mind", () => {
 
 describe("the changelog", () => {
   it("keeps lines tied to real commits", async () => {
-    const commits = [{ sha: "abcdef1234567", title: "feat(web): recherche", body: "- tri par date\n- tri par affinité" }];
-    const outcome = await writeChangelog(runtime({ comment: "Plus de tris.", items: [{ text: "Tri par date.", sha: "abcdef1" }, { text: "Inventé.", sha: "0000000" }] }), { kind: "site", label: "1.1.0", commits });
-    expect(outcome.value).toEqual({ comment: "Plus de tris.", items: [{ text: "Tri par date.", sha: "abcdef1" }] });
+    const commits = [{ sha: "abcdef1234567", title: "feat(web): recherche", body: "- tri par date\n- tri par affinité" }, { sha: "1234567abcdef", title: "fix(web): le tri", body: "" }];
+    const outcome = await writeChangelog(
+      runtime({ comment: "Plus de tris.", items: [{ type: "new", text: "Tri par date.", sha: "abcdef1" }, { type: "new", text: "Le tri ne saute plus.", sha: "1234567" }, { type: "new", text: "Inventé.", sha: "0000000" }] }),
+      { kind: "site", label: "1.1.0", commits },
+    );
+    expect(outcome.value).toEqual({ comment: "Plus de tris.", items: [{ type: "new", text: "Tri par date.", sha: "abcdef1" }, { type: "fixed", text: "Le tri ne saute plus.", sha: "1234567" }] });
     expect((await writeChangelog(broken(), { kind: "site", label: "1.1.0", commits })).value).toBeNull();
   });
 
@@ -85,22 +88,23 @@ describe("the changelog", () => {
     const prompt = buildChangelogPrompt({ kind: "core", label: "Novahe", commits: [both] });
     expect(prompt).toContain("Version du bot : Novahe");
     expect(prompt).toContain("Fichiers du bot : packages/ai/src/prompts/persona.ts");
-    expect(prompt).toContain("Ce commit touche aussi le site : ne garde que ce qui concerne le côté du bot.");
+    expect(prompt).toContain("Ce commit touche aussi un autre côté : ne garde que ce qui concerne le côté du bot.");
+    expect(prompt).toContain("préfixe feat");
     expect(buildChangelogPrompt({ kind: "site", label: "1.2.0", commits: [{ ...both, files: ["apps/web/src/client/nav.ts"], elsewhere: false }] })).not.toContain("touche aussi");
   });
 });
 
 describe("the version in three lines for le direct", () => {
-  it("keeps three short lines, cut on a word, without a full stop", async () => {
+  it("keeps three short lines without a full stop, dropping the ones too long", async () => {
     const commits = [{ sha: "abcdef1234567", title: "feat(direct): la mise à jour en trois actes", body: "" }];
     const outcome = await writeScreenLines(runtime({ lines: ["Il retient mieux les prénoms.", "La mise à jour suit les vraies étapes du déploiement", "", "Une de trop", "Et encore une"] }), commits);
-    expect(outcome.value).toEqual(["Il retient mieux les prénoms", "La mise à jour suit les vraies…", "Une de trop"]);
+    expect(outcome.value).toEqual(["Il retient mieux les prénoms", "Une de trop", "Et encore une"]);
     expect(outcome.value?.every((l) => l.length <= 32)).toBe(true);
     expect((await writeScreenLines(broken(), commits)).value).toBeNull();
   });
 
-  it("cuts a line with no space where it must", () => {
-    expect(screenLine("Anticonstitutionnellementissimement!")).toHaveLength(32);
+  it("drops a line too long rather than cutting it", () => {
+    expect(screenLine("Anticonstitutionnellementissimement!")).toBe("");
     expect(screenLine("  SES COÛTS   SONT PLUS CLAIRS ")).toBe("SES COÛTS SONT PLUS CLAIRS");
   });
 });

@@ -1,4 +1,5 @@
 import type { AiRuntime, EmbeddingConfig, UsageRecord } from "@archive-9/ai";
+import type { WebUses } from "../web-sources.ts";
 import type { Database, DirectoryMember, Introspector } from "@archive-9/db";
 import { PermissionFlagsBits, type Guild, type GuildMember, type Message, type SendableChannels } from "discord.js";
 import type { SendState } from "../discord/send-tools.ts";
@@ -32,7 +33,7 @@ export interface ToolContext {
   source?: SourceCode | null;
   /** The web, and how many lookups this reply already made. */
   web?: WebAccess | null;
-  webUses?: { count: number };
+  webUses?: WebUses;
   timezone: string;
   names: ReadonlyMap<string, string>;
   directory: ReadonlyMap<string, DirectoryMember>;

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Page, SearchEngine } from "../web.ts";
 import type { ToolContext } from "./context.ts";
+import { newWebUses } from "../web-sources.ts";
 
-const db = vi.hoisted(() => ({ aiCostSince: vi.fn(() => Promise.resolve(0)) }));
+const db = vi.hoisted(() => ({ budgetSpent: vi.fn(() => Promise.resolve(false)) }));
 vi.mock("@archive-9/db", () => db);
 
 const { readPage, searchWeb } = await import("./web.ts");
@@ -32,15 +33,15 @@ function ctxWith(engine: SearchEngine | null, page?: Partial<Page> | Error, cont
       ["2", { id: "2", name: "Claude", isBot: true, names: [] }],
     ]),
     web: { engine, reader },
-    webUses: { count: 0 },
+    webUses: newWebUses(),
     saveUsage,
   } as unknown as ToolContext;
   return { ctx, saveUsage, reader };
 }
 
 beforeEach(() => {
-  db.aiCostSince.mockReset();
-  db.aiCostSince.mockResolvedValue(0);
+  db.budgetSpent.mockReset();
+  db.budgetSpent.mockResolvedValue(false);
 });
 
 describe("searchWeb", () => {
@@ -79,7 +80,7 @@ describe("searchWeb", () => {
   });
 
   it("checks the day's budget before spending", async () => {
-    db.aiCostSince.mockResolvedValue(0.1);
+    db.budgetSpent.mockResolvedValue(true);
     const engine = fakeEngine();
     const { ctx } = ctxWith(engine);
     expect((await searchWeb(ctx, "sortie GTA 6")).refused).toMatch(/budget/);

@@ -3,12 +3,13 @@ import { embedTexts, type EmbeddingConfig } from "@archive-9/ai";
 import { ANALYSIS_TIMING, dueReflection, type ReflectionHours } from "@archive-9/core";
 import {
   aiCostSince,
+  noteBudgetReached,
   dossiersToTidy,
+  expireFollowUps,
   expirePlannedOperations,
   factsToEmbed,
   lastReflections,
   pendingStats,
-  purgeDecisions,
   purgeDeploySteps,
   purgeMessages,
   recordAiUsage,
@@ -16,6 +17,7 @@ import {
   summariesToRefresh,
   vectorStoreReady,
   withAdvisoryLock,
+  writeBotState,
   type SqlClient,
 } from "@archive-9/db";
 import { refreshSummaries, runAnalysis, type AnalysisReport, type LearningDeps } from "./analyse.ts";
@@ -46,6 +48,23 @@ const TICK_MS = 5 * MINUTE;
 const RETRY_MS = 60 * MINUTE;
 const PURGE_EVERY_MS = 6 * 60 * MINUTE;
 
+/** What « En attente » shows of the jobs: when the next tick comes, what runs now, what waits. */
+export interface JobsState {
+  nextTickAt: string;
+  tickMs: number;
+  /** The step running now, or null between ticks. */
+  step: "purge" | "vecteurs" | "résumés" | "analyse" | "réflexion" | "rangement" | null;
+  stepSince: string | null;
+  /** Analysis stopped until then: budget spent or a failure. */
+  analysisRetryAt: string | null;
+  reflectionRetryAt: string | null;
+  /** Models resting, and why. */
+  cooling: { id: string; reason: string; until: string }[];
+  /** So the site works out the same queues: whose messages to leave out, how many old dossiers the evening tidy adds. */
+  selfId: string;
+  tidyExtra: number;
+}
+
 /** Runs analysis, reflection and purge in the background. Returns a function that stops them. */
 export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, config: JobsConfig): () => void {
   const { db, log, selfId } = deps;
@@ -53,13 +72,34 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
   let lastPurgeAt = 0;
   let analysisRetryAt = 0;
   let reflectionRetryAt = 0;
+  const startedAt = Date.now();
+  let nextTickAt = startedAt + MINUTE;
+
+  /** Tells the site where the jobs stand; never stops a job. */
+  async function publish(step: JobsState["step"]): Promise<void> {
+    const state: JobsState = {
+      nextTickAt: new Date(nextTickAt).toISOString(),
+      tickMs: TICK_MS,
+      step,
+      stepSince: step ? new Date().toISOString() : null,
+      analysisRetryAt: analysisRetryAt > Date.now() ? new Date(analysisRetryAt).toISOString() : null,
+      reflectionRetryAt: reflectionRetryAt > Date.now() ? new Date(reflectionRetryAt).toISOString() : null,
+      cooling: deps.ai.cooling().map((c) => ({ id: c.id, reason: c.reason, until: c.until.toISOString() })),
+      selfId,
+      tidyExtra: OLD_DOSSIERS_PER_EVENING,
+    };
+    await writeBotState(db, "jobs", state).catch((err: unknown) => {
+      log.warn({ err }, "jobs state not published");
+    });
+  }
 
   async function analyseNow(includeOngoing: boolean): Promise<AnalysisReport | null> {
     if (Date.now() < analysisRetryAt) return null;
     const spent = await aiCostSince(db, ["analysis"], new Date(Date.now() - DAY));
     const budgetUsd = config.analysisBudgetUsd() - spent;
     if (budgetUsd <= 0) {
-      log.warn({ spent }, "analysis budget spent for today");
+      await noteBudgetReached(db, "analysis", spent, config.analysisBudgetUsd());
+      log.info({ spent }, "analysis budget spent for today");
       analysisRetryAt = Date.now() + RETRY_MS;
       return null;
     }
@@ -73,25 +113,31 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
   }
 
   async function tick(): Promise<void> {
+    // The interval fires every 5 minutes from the start, the first tick a minute in.
+    nextTickAt = startedAt + Math.ceil((Date.now() - startedAt + 1) / TICK_MS) * TICK_MS;
     if (running) return;
     running = true;
     try {
       const now = new Date();
       if (now.getTime() - lastPurgeAt >= PURGE_EVERY_MS) {
+        await publish("purge");
         const purged = await purgeMessages(db, new Date(now.getTime() - config.retentionDays * DAY));
         lastPurgeAt = now.getTime();
         if (purged > 0) log.info({ purged }, "old messages purged");
-        // What it decided about each message is only kept two weeks.
-        await purgeDecisions(db, new Date(now.getTime() - 14 * DAY));
         await expirePlannedOperations(db, new Date(now.getTime() - 30 * DAY));
+        await expireFollowUps(db, now);
         await purgeDeploySteps(db, new Date(now.getTime() - 30 * DAY));
       }
 
-      if (config.embedding && (await vectorStoreReady(db))) await embedNew(config.embedding);
+      if (config.embedding && (await vectorStoreReady(db))) {
+        await publish("vecteurs");
+        await embedNew(config.embedding);
+      }
 
       // Someone took facts off their profile: their summary must stop mentioning them.
       const corrected = await summariesToRefresh(db);
       if (corrected.length > 0) {
+        await publish("résumés");
         const written = await refreshSummaries(deps, corrected, { costUsd: 0 });
         log.info({ members: corrected.length, written }, "summaries refreshed after corrections");
       }
@@ -100,14 +146,19 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
       const due = now.getTime() >= reflectionRetryAt ? dueReflection(now, await lastReflections(db), deps.timezone, config.reflectionHours()) : null;
       // Finished conversations are analysed right away. A very active member, or a
       // reflection, also pulls in the conversations still going on.
-      if (stats.oldestAt) await analyseNow(stats.maxPerMember >= ANALYSIS_TIMING.memberThreshold || due !== null);
+      if (stats.oldestAt) {
+        await publish("analyse");
+        await analyseNow(stats.maxPerMember >= ANALYSIS_TIMING.memberThreshold || due !== null);
+      }
 
       if (due) {
         try {
+          await publish("réflexion");
           // Nothing happened: look again in an hour.
           const done = due === "evening" ? await runReflection(deps) : await runMiddayReflection(deps);
           if (!done) reflectionRetryAt = now.getTime() + RETRY_MS;
           if (done && due === "evening") {
+            await publish("rangement");
             const ids = await dossiersToTidy(db, OLD_DOSSIERS_PER_EVENING, selfId);
             const report = await tidyDossiers(deps, ids, "nightly", TIDY_BUDGET_USD);
             log.info(report, "evening tidy done");
@@ -121,6 +172,7 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
       log.error({ err: error }, "learning job failed");
     } finally {
       running = false;
+      await publish(null);
     }
   }
 
@@ -137,6 +189,7 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
     await saveEmbeddings(db, embedding.model, facts.map((f, i) => ({ factId: f.id, vector: outcome.vectors?.[i] ?? [] })));
   }
 
+  void publish(null);
   const first = setTimeout(() => void tick(), MINUTE);
   const interval = setInterval(() => void tick(), TICK_MS);
   return () => {

@@ -1,6 +1,6 @@
 import { and, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
-import { members, messages, profileFacts, profileSummaries, relationships, skills, factCorrections, feedback, memberPreferences, voiceWelcomes } from "../schema.ts";
+import { aiExchanges, aiUsage, members, messages, profileFacts, profileSummaries, relationships, skills, factCorrections, feedback, memberPreferences, voiceWelcomes, decisions, botEvents, settingChanges, followUps } from "../schema.ts";
 
 export async function profileOverview(db: Database, memberId: string) {
   const [[member], [facts], [msgs], [summary], [relation]] = await Promise.all([
@@ -43,6 +43,23 @@ export async function forgetMember(db: Database, memberId: string): Promise<void
     await tx.delete(feedback).where(eq(feedback.authorId, memberId));
     await tx.delete(memberPreferences).where(eq(memberPreferences.memberId, memberId));
     await tx.delete(voiceWelcomes).where(eq(voiceWelcomes.memberId, memberId));
+    await tx.delete(followUps).where(eq(followUps.memberId, memberId));
+    // What the models read or wrote about them goes too: their replies' calls, and any exchange naming them.
+    const [who] = await tx.select({ username: members.username, displayName: members.displayName }).from(members).where(eq(members.id, memberId));
+    const names = [memberId, who?.username, who?.displayName].filter((n): n is string => typeof n === "string" && n.length >= 3);
+    const like = (n: string) => `%${n.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const theirRuns = tx.select({ runId: decisions.runId }).from(decisions).where(eq(decisions.authorId, memberId));
+    await tx.delete(aiExchanges).where(
+      or(
+        inArray(aiExchanges.usageId, tx.select({ id: aiUsage.id }).from(aiUsage).where(inArray(aiUsage.runId, theirRuns))),
+        ...names.map((n) => sql`(${aiExchanges.request}::text ilike ${like(n)} or ${aiExchanges.steps}::text ilike ${like(n)})`),
+      ),
+    );
+    // The journal keeps no trace of them: their decisions go, the events lose their name.
+    await tx.delete(decisions).where(eq(decisions.authorId, memberId));
+    await tx.update(botEvents).set({ memberId: null, data: {} }).where(eq(botEvents.memberId, memberId));
+    await tx.update(settingChanges).set({ changedBy: null }).where(eq(settingChanges.changedBy, memberId));
+    await tx.insert(botEvents).values({ kind: "access", summary: "Quelqu'un a utilisé /oublie-moi : son dossier est effacé." });
     await tx
       .update(skills)
       .set({ deletedAt: sql`now()`, deletedBy: memberId })

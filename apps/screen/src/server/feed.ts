@@ -102,9 +102,9 @@ export async function readSource(sql: SqlClient, source: Source, since: Date, li
         select r.id, r.kind, r.label, r.sha, r.screen_lines, r.created_at,
           (select p.label from releases p where p.kind = r.kind and p.created_at < r.created_at order by p.created_at desc limit 1) as previous
         from releases r
-        where r.created_at > ${since.toISOString()}::timestamptz and r.kind in ('core', 'site')
+        where r.created_at > ${since.toISOString()}::timestamptz and r.kind in ('core', 'site', 'screen')
         order by r.created_at desc limit ${limit}`;
-      return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "release", at: new Date(r.created_at).toISOString(), target: r.kind === "site" ? "site" : "core", label: r.label, previous: r.previous, sha: r.sha, lines: r.screen_lines } }));
+      return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "release", at: new Date(r.created_at).toISOString(), target: r.kind === "core" ? "core" : "site", label: r.label, previous: r.previous, sha: r.sha, lines: r.screen_lines } }));
     }
     case "deploys": {
       const rows = await sql<{ id: string; sha: string; step: DeployStep; created_at: string }[]>`
@@ -314,7 +314,7 @@ export async function readSnapshot(sql: SqlClient, timezone: string): Promise<Sn
   const [self] = await sql<{ label: string; icon: string | null; mood: string | null }[]>`
     select label, state->>'icon' as icon, state->>'mood' as mood from self_state_versions order by version desc limit 1`;
   const versions = await sql<{ kind: string; label: string }[]>`
-    select distinct on (kind) kind, label from releases where kind in ('core', 'site') order by kind, created_at desc`;
+    select distinct on (kind) kind, label from releases where kind in ('core', 'site', 'screen') order by kind, created_at desc`;
 
   // The map: those it answered last first, then the strongest feelings.
   const relations = await sql<{ member: string; affinity: string }[]>`
@@ -362,7 +362,7 @@ export async function readSnapshot(sql: SqlClient, timezone: string): Promise<Sn
     counts,
     hours,
     self: self ? { label: Number(self.label), icon: self.icon, mood: self.mood } : null,
-    versions: { core: versions.find((v) => v.kind === "core")?.label ?? null, site: versions.find((v) => v.kind === "site")?.label ?? null },
+    versions: { core: versions.find((v) => v.kind === "core")?.label ?? null, site: versions.find((v) => v.kind === "site")?.label ?? null, screen: versions.find((v) => v.kind === "screen")?.label ?? null },
     update: await readUpdate(sql),
     recent,
     links: {

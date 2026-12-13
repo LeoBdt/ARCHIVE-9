@@ -54,7 +54,7 @@ export interface Snapshot {
   /** Messages per hour of the day over the last 24 h, index 0 is midnight. */
   hours: number[];
   self: { label: number; icon: string | null; mood: string | null } | null;
-  versions: { core: string | null; site: string | null };
+  versions: { core: string | null; site: string | null; screen?: string | null };
   /** Newest first. */
   recent: ScreenEvent[];
   /** Its relations for the map: the 12 it talked with last by name, the others as dots. */

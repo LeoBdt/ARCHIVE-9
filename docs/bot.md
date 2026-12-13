@@ -84,7 +84,7 @@ The prompt ends with a short reminder of tone and length (one or two sentences b
 
 ### Bots
 
-Bots are only answered in AGENTS and in DMs. In AGENTS they aren't limited: only the replies' cap stops them, since past it bots get no answer. In DMs, the bot loop guard allows at most 10 consecutive replies to bots without a human, and one reply to a bot per 10 s.
+Bots are only answered in AGENTS and in DMs. Everywhere, AGENTS included, the bot loop guard allows a number of replies in a row to bots in one channel without a human (10 by default, set in « Réglages » on the site), and one reply to a bot per 10 s. Past it, it stays quiet until a human writes, and the journal says why.
 
 ### Several messages at once
 
@@ -111,7 +111,7 @@ Every reply gets the same tool set, so the definitions stay identical and cachea
 | `readChannel` | free | last messages (up to 30) of a listened channel the requester can read; a private channel is only read back in DM |
 | `findMember` | free | ID, name and summary from the member directory |
 | `searchArchives`, `readFragment`, `readDossier`, `myStats`, `howIWork` | memory | read access to the whole memory: the search engine (words and meaning in one ranking, or one of the two), one fragment with its versions and tidy history, a whole dossier by drawer, its real numbers (counts, database size, AI costs, version and changelog, settings), and the sections of these docs (copied into the image) |
-| `myHealth`, `whyDidI` | health | its own AI calls over 1 to 72 hours (by task: errors, fallbacks, cost, response time), its errors grouped, the models resting, its last analysis, reflection and tidy, the messages not yet analysed; and why it acted as it did on a message (triage, addressed or not, steps, models and their errors), the message replied to by default. Someone else's DM is refused; a private channel the requester didn't write in only gives the outcome |
+| `myHealth`, `whyDidI` | health | its own AI calls over 1 to 72 hours (by task: errors, fallbacks, cost, response time), its model routes (the first model of each task, then its fallbacks), its errors grouped, the models resting, its last analysis, reflection and tidy, the messages not yet analysed; and why it acted as it did on a message (triage, addressed or not, steps, models and their errors), the message replied to by default. Someone else's DM is refused; a private channel the requester didn't write in only gives the outcome |
 | `myCode` | own code | its source code, the version running, so it can check how it works instead of guessing. With a query it searches `apps/bot/src`, `packages/*/src` and `docs` in its image (any case; every word when the phrase isn't found; 30 lines at most with file and line, then hits per file) and matches file names; with a path alone it reads a file 200 lines at a time (12,000 characters at most, `from`/`to` to go on) or lists every file under a folder at once (150 at most); with nothing, the folders it reads. The site and le direct aren't in the bot's image: the build lists their files (`apps/bot/github-files.txt`) and it reads them from `raw.githubusercontent.com` at the running commit (`GIT_SHA`; `main` locally, said in the result), 256 KB and 6 s at most per file, no redirect, kept in memory once read; there it searches inside one file or a folder of 20 files at most. Only text files from those folders: never a dotfile such as `.env`, a test, a dependency or a path with `..`, and links are not followed. What it reads is given as data |
 | `searchWeb`, `readPage` | web | see [Web](#web) |
 | `queryMyDatabase` | introspection | one read-only SQL query on its [introspection views](data-and-privacy.md#introspection), for site admins who asked it; without SQL it lists the views and their columns |
@@ -178,7 +178,7 @@ Each task has an ordered chain of `provider:model`, overridable with `AI_ROUTE_*
 | `reply` | `openrouter:deepseek/deepseek-v4.1-flash` → `openrouter:openai/gpt-oss-120b` → `openrouter:openrouter/free` |
 | `analysis` | `openrouter:deepseek/deepseek-v4.1-flash` |
 | `reflection` | `openrouter:deepseek/deepseek-v4.1-flash` |
-| `vision` | `openrouter:deepseek/deepseek-v4.1-flash` → `groq:meta-llama/llama-4-scout-17b-16e-instruct` |
+| `vision` | `openrouter:deepseek/deepseek-v4.1-flash` → `openrouter:google/gemini-3.1-flash-lite` |
 
 An OpenRouter model may name its hosts after `@`, separated by `|`: it then uses those hosts, in that order, and no others, whatever their quantisation. Triage names Cerebras first because it answers in under a second.
 
@@ -189,6 +189,7 @@ Embeddings for the search index go straight to OpenRouter's embeddings endpoint 
 - A reply speaks only through its tools: every step must call one, and the last step (the 6th) can only send a message or stay silent, and is told so: answer with what it found and say what it couldn't check. Replies are written at temperature 0.7. When a model answers in plain text anyway, the same model gets one more try before the next one takes over; the error in the journal says how the model stopped (`fin : length` when it ran out of room). If text still ends up outside the tools, it is sent when the bot was addressed and the journal marks it « texte hors outil ».
 - A model is skipped while it cools down after a 429 (`retry-after` or Groq reset headers), a 402, a model the provider no longer serves (404 or « no endpoints », 1 h), a 5xx (30 s, whatever its message says) or a network error (an answer in the wrong shape doesn't count), or when its remaining minute token budget is below the request estimate. A request bigger than a model's whole minute (Groq's free tier: 8,000 tokens, a reply weighs more) skips it without a call, once its limit is known from its headers or a first refusal.
 - `-# noyau-<model>` is appended to its replies never, only when a fallback model answers (the default), or always (`/config noyau`, or Réglages on the site). The model named is the one that wrote the message: once a reply has spoken, a failure ends it instead of letting the next model answer a second time.
+- A reply that used the web gets a `-# source :` line above it: the pages it read with `readPage`, and the search results whose site the reply names (3 links at most, without previews). A search it doesn't cite gives the query instead. On by default, switched off in Réglages on the site.
 - The replies' cap (1 $ by default) limits reply costs over 24 h. Past it, only humans who addressed ARCHIVE-9 get an answer, from free models only (Groq, OpenRouter `:free`).
 - The triage's cap (0.2 $ by default) does the same for triage: past it, triage runs on free models only.
 - Every cap (replies, triage, analysis, images and files, voice, web) comes from the `.env` (`REPLY_DAILY_BUDGET_USD`, `TRIAGE_DAILY_BUDGET_USD`, `ANALYSIS_DAILY_BUDGET_USD`, `VISION_DAILY_BUDGET_USD`, `VOICE_DAILY_BUDGET_USD`, `WEB_DAILY_BUDGET_USD`), or from the default when it's not set there. In Réglages, the owner picks for each one the `.env`'s value or a value set on the site. The bot applies a change within 30 s and publishes the caps in force (`budgets_in_force`) for the site and le direct.
@@ -238,6 +239,7 @@ With « Présence en vocal » on (`/config vocal` or Réglages on the site, off 
 | `/pause`, `/reprendre` | Manage Server | stop or resume all replies |
 | `/config etat \| ecoute \| spontaneite \| noyau \| vocal` | Manage Server | show the version, settings and current status; toggle the current channel, spontaneity level, when the model tag shows, presence in voice |
 | `/actions` | Manage Server | last 10 controlled actions, with an undo button for each |
+| `/rattraper salon nombre` | Manage Server | reads back a channel just opened to ARCHIVE-9, after a price and a confirmation (see [Catch-up](memory.md#catch-up)) |
 
 Guild commands are registered at start-up and again whenever the bot joins the server.
 

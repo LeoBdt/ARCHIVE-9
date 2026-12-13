@@ -15,27 +15,31 @@ The site reads the database. It never calls Discord except to log people in: cha
 
 The login page is `/acces`. The hub at `/` has two doors: « Le direct » (`/direct`, see [Le direct](direct.md)) and « Le bureau ».
 
-Le bureau has two bars that stay on screen: the pages, grouped (Accueil; « Vous »: Dossiers, Relations; « Moi »: Esprit, Skills, Journal; « Sous le capot »: Système; Admin for admins), and under them the sub-pages of the open page, or the sections of a long one. Admin's sub-pages have small pixel icons, with « Mon carnet » and « Le direct » each starting a group of their own. Every sub-page has its own address. Pop-up windows are drawn over the whole page.
+Le bureau has two bars that stay on screen: the pages, each with a pixel icon (Accueil; Dossiers, with « Les dossiers » and « Relations »; Caboche; Skills; Système, with « Journal », « En attente », « Coûts et tokens » and « Versions »; Admin for admins), and under them the sub-pages of the open page, or the sections of a long one. Admin's sub-pages have small pixel icons, with « Mon carnet » and « Le direct » each starting a group of their own. Every sub-page has its own address. Pop-up windows are drawn over the whole page.
 
 | Page | Address | What it shows |
 |---|---|---|
 | Accueil | `/accueil` | the home page of le bureau |
 | Dossiers | `/dossiers` | every dossier, with instant search on current and former names and 7 sorts |
-| A dossier | `/dossiers/<id>` | ID card, summary, relationship with 30 days of curves and the events that moved it, facts in drawers, dated, with their source shown from the archived message when its channel is public; the member, or an admin, can correct or remove a fact and follow ARCHIVE-9's follow-up live; `?fragment=` opens a fact in its drawer |
+| A dossier | `/dossiers/<id>` | a filing cabinet: the folder (ID card, report, where they stand with 30-day sparks), then two tabs. « Fragments »: a rail of drawers (shared ones, then personal ones), one search field where filters become tags (stamp, reporter, new this week, corrected, unsure, without a source message, drawer; OR within a kind, AND across kinds), three sorts, ledger or index cards (remembered on the device, ledger by default past 24 fragments), the week's fragments in a strip, 4 per drawer until it is opened. A fragment opens in full: stamp, reliability, when it was noted and corrected (with the text it replaced), its source message read from the archive when its channel is public, ◂ ▸ and the arrow keys to the next one, and « Corriger » for the member or an admin, followed live. « Entre nous »: affinity and trust over 30 days, hovering a day shows its values and what moved, a click opens the slip; the slips of the last 30 days, 4 at a time, each with its message. `?fragment=` opens a fragment, `?onglet=entre-nous` the second tab |
 | Relations | `/relations` | podium, this week's changes with their source, a map of affinity against trust, everyone |
 | Archives | `/archives` | the [search engine](#search), reached from the field in the top bar, which also suggests pages and dossiers as you type |
-| Esprit | `/esprit` | mood and recent moods, resolutions, opinions, running jokes, its journal page by page, feedback pending and decided, history; admins comment and roll back |
+| Caboche | `/caboche` | mood and recent moods, resolutions, opinions, running jokes, its journal page by page, feedback pending and decided, history; admins comment and roll back (`/esprit` and `/memoire` lead here) |
 | Skills | `/skills` | search, 5 sorts, teach, edit, history |
-| Journal | `/journal`, `/journal/appris`, `/journal/actions` | replies shown as the exchange, with trigger, people, skills, reasoning, steps and cost (a welcome in voice shows as « ACCUEILLI »: who arrived in which voice channel, and what it said out loud); what it learned as cards by day, each opening its fact in the dossier; actions |
-| Système | `/systeme`, `/systeme/tri`, `/systeme/erreurs`, `/systeme/versions` | costs and tokens by day, task, model and person, the daily caps with what was spent over 24 h, and every limit of the code (its value, what it guards, where the number comes from, what happens when it's reached; filters by area and guard, and the ones picked by eye); triage with its reasoning; errors grouped with their attempts; versions of the core and the site |
+| Journal | `/journal` | [everything it did](#journal), one day at a time |
+| En attente | `/attente` | [what waits](#en-attente), live |
+| Coûts et tokens | `/systeme` | costs and tokens by day, task, model and person, the daily caps with what was spent over 24 h, and every limit of the code (its value, what it guards, where the number comes from, what happens when it's reached; filters by area and guard, and the ones picked by eye) |
+| Versions | `/systeme/versions` | the last version of the core, the site and le direct, their notes sorted as new, changed, fixed or removed (4 lines, then the rest); every version below, 10 at a time, each with its commits |
+
+The old addresses lead to the journal filtered: `/journal/appris` to fragments, `/journal/actions` to replies, `/systeme/tri` to triage, `/systeme/erreurs` to errors.
 
 ### Admin
 
-Admin pages sit side by side. « Erreurs », « Mon carnet » and « Rangement » show a number in the menu when something waits.
+Admin pages sit side by side. « Mon carnet » and « Rangement » show a number in the menu when something waits.
 
 | Page | Address | What it holds |
 |---|---|---|
-| Réglages | `/admin` | pause, spontaneity, reflection hours, model tag, tidy dry run, presence in voice, daily caps, one row each (spent over 24 h, cap in force, and the `.env`'s value or the site's: the owner alone chooses), listened channels |
+| Réglages | `/admin` | pause, spontaneity, reflection hours, model tag, web sources under replies, replies in a row to bots, tidy dry run, presence in voice, daily caps, one row each (spent over 24 h, cap in force, and the `.env`'s value or the site's: the owner alone chooses), listened channels, and « Rattraper » for a listened channel just opened (as [`/rattraper`](bot.md#commands): the bot reads it and gives a price, then starts on confirmation) |
 | Accès | `/admin/acces` | owner only: who is admin, with Discord username and ID |
 | Mon carnet | `/admin/carnet` | its notebook, which the owner answers |
 | Rangement | `/admin/rangement` | what the tidy did or waits to do, with apply and dismiss |
@@ -61,9 +65,20 @@ Profile pictures are the Discord avatars, fetched at 16 px and drawn with hard p
 
 Postgres triggers on the tables the site shows send `pg_notify('archive9', {type})`. The site keeps one `LISTEN` connection and pushes the change type to open pages over Server-Sent Events (`/api/live`, members only, a ping every 25 s for the tunnel); pages refetch what changed. Only the kind of change travels, never content. Polling stays as a fallback.
 
-## Journal and decisions
+## Journal
 
-The bot stores what it decided about every message it sees (`decisions`, 14 days): ignored with the reason, silent with the triage interest, or answered with its context, reasoning, tool steps and what it sent. Triage decisions keep what the model read and its reasoning, so the journal can show them. A DM reply shows only to its member and admins; a reply in a private DM shows only to its member (see [Private DMs](data-and-privacy.md#private-dms)).
+Everything ARCHIVE-9 did, in one place, one day at a time: a bar of the last 7 days and a calendar for earlier ones, back to the first day anything was kept. Nothing is purged.
+
+- A row is an affair: everything that shares a run (`run_id` in `ai_usage`) goes together, the main step last. A reply comes with its triage, its tools (web, its code, its database) and the models that failed on the way; the evening reflection with the investigation before it; an analysis with the fragments it wrote. Fragments, corrections and tidy operations without a model, setting changes (before and after, by whom) and events (restarts, status, budget reached, catch-ups, access, problems) have their own rows.
+- Filters: replies, triage, analysis, fragments, reflections, code, web, voice, settings, system, errors, with their counts, and a search in the day.
+- An affair opens with the exchange or the change, its numbered steps (folded), its calls and cost, and the message it answered. Those allowed see what each model received and gave back (`ai_exchanges`).
+- Who sees what: a reply in a public channel, everyone; in a private channel, admins and its author; a DM, its author and admins; a private DM, its author alone. Others see only that it happened. Raw exchanges follow the same rule, and those without a conversation are for admins. Admin-only events and someone's private events stay hidden.
+
+The bot stores what it decided about every message it sees (`decisions`): ignored with the reason, silent with the triage interest, or answered with its context, reasoning, tool steps and what it sent.
+
+## En attente
+
+What waits, refreshed live from the bot's state (`bot_state`, written by the bot): the next analysis pass, evening reflection and tidy, with their countdowns; what runs now (a catch-up with its progress, a skill check, the current job step); the messages waiting for analysis, grouped by conversation (finished or ongoing, the last 5, then older ones), the dossiers to tidy, the summaries to redo, the site's requests, the voice welcomes queued, the models resting. A DM or a private channel the viewer can't read shows only its size.
 
 ## Writes from the site
 

@@ -14,11 +14,17 @@ export async function currentSelfState(db: Database, initial: SelfState): Promis
 const KIND_OF: Partial<Record<SelfStateSource, ReflectionKind>> = { reflection: "evening", midday: "midday" };
 
 /** Stores a new version, which becomes the current state, with its number in half steps. */
-export async function saveSelfState(db: Database, state: SelfState, source: SelfStateSource, createdBy: string | null): Promise<{ version: number; label: number }> {
+export async function saveSelfState(
+  db: Database,
+  state: SelfState,
+  source: SelfStateSource,
+  createdBy: string | null,
+  details: { runId?: string; why?: { what: string; why: string }[] } | null = null,
+): Promise<{ version: number; label: number }> {
   return db.transaction(async (tx) => {
     const [last] = await tx.select({ label: selfStateVersions.label }).from(selfStateVersions).orderBy(desc(selfStateVersions.version)).limit(1).for("update");
     const label = nextVersionLabel(last ? last.label : null, KIND_OF[source] ?? "other");
-    const [row] = await tx.insert(selfStateVersions).values({ state, source, createdBy, label }).returning({ version: selfStateVersions.version });
+    const [row] = await tx.insert(selfStateVersions).values({ state, source, createdBy, label, details }).returning({ version: selfStateVersions.version });
     return { version: row?.version ?? 0, label };
   });
 }

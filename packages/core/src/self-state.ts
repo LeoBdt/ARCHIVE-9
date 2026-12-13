@@ -1,4 +1,3 @@
-import { truncate } from "./content.ts";
 import type { SelfState } from "./domain.ts";
 
 export interface ListChange {
@@ -19,9 +18,6 @@ export interface SelfStateChange {
 export const SELF_STATE_LIMITS = {
   changesPerList: 2,
   maxItems: 10,
-  maxItemLength: 160,
-  maxMoodLength: 120,
-  maxNotesLength: 600,
   maxResolutions: 8,
 };
 
@@ -37,7 +33,7 @@ function applyList(current: readonly string[], change: ListChange, limits: SelfS
   const known = new Set(kept.map((item) => item.toLowerCase()));
   const added: string[] = [];
   for (const raw of change.add) {
-    const item = truncate(raw.trim(), limits.maxItemLength);
+    const item = raw.trim();
     if (!item || known.has(item.toLowerCase())) continue;
     known.add(item.toLowerCase());
     added.push(item);
@@ -53,8 +49,9 @@ export function applySelfStateChange(
   change: SelfStateChange,
   limits: SelfStateLimits = SELF_STATE_LIMITS,
 ): SelfState {
-  const mood = truncate(change.mood.trim(), limits.maxMoodLength);
-  const notes = truncate(change.notes.trim(), limits.maxNotesLength);
+  // Lengths are asked in the prompt: the text is kept whole.
+  const mood = change.mood.trim();
+  const notes = change.notes.trim();
   return {
     mood: mood || current.mood,
     opinions: applyList(current.opinions, change.opinions, limits),

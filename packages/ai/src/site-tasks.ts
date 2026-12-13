@@ -1,4 +1,4 @@
-import { SKILL_KINDS, truncate, type ModelTask, type SelfState } from "@archive-9/core";
+import { checkItemType, commitPrefix, RELEASE_ITEM_TYPES, SKILL_KINDS, truncate, type ModelTask, type ReleaseKind, type SelfState } from "@archive-9/core";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { PERSONA } from "./prompts/persona.ts";
@@ -89,12 +89,12 @@ export async function planCorrection(ai: AiRuntime, input: CorrectionInput): Pro
   return {
     usage: outcome.usage,
     value: {
-      retract: outcome.value.retract.filter((r) => refs.has(r.ref.trim().toUpperCase())).map((r) => ({ ref: r.ref.trim().toUpperCase(), why: truncate(r.why, 120) })),
+      retract: outcome.value.retract.filter((r) => refs.has(r.ref.trim().toUpperCase())).map((r) => ({ ref: r.ref.trim().toUpperCase(), why: r.why.trim() })),
       add: outcome.value.add
-        .map((f) => ({ category: keys.has(f.category) ? f.category : "other", content: truncate(f.content.trim(), 200) }))
+        .map((f) => ({ category: keys.has(f.category) ? f.category : "other", content: f.content.trim() }))
         .filter((f) => f.content.length >= 3)
         .slice(0, 2),
-      say: truncate(outcome.value.say.trim(), 400),
+      say: outcome.value.say.trim(),
     },
   };
 }
@@ -129,7 +129,7 @@ ${input.authorName} commente « ${input.about} » :
 ${input.comment}
 </donnees>`;
   const outcome = await structured(ai, "reflection", COMMENT_SYSTEM, prompt, commentSchema, 2_000);
-  return { usage: outcome.usage, value: outcome.value ? truncate(outcome.value.say.trim(), 500) : null };
+  return { usage: outcome.usage, value: outcome.value ? outcome.value.say.trim() : null };
 }
 
 // ── A skill taught from the site ─────────────────────────────────────────────
@@ -195,7 +195,7 @@ export async function planSkill(ai: AiRuntime, input: SkillRequestInput): Promis
 // ── The changelog of a new version ───────────────────────────────────────────
 
 export interface ChangelogInput {
-  kind: "core" | "site";
+  kind: ReleaseKind;
   label: string;
   /** `files`: the ones on this side; `elsewhere`: the commit also changed the other side. */
   commits: { sha: string; title: string; body: string; files?: string[]; elsewhere?: boolean }[];
@@ -203,40 +203,53 @@ export interface ChangelogInput {
 
 export const changelogSchema = z.object({
   comment: z.string().describe("une ou deux phrases qui résument la version"),
-  items: z.array(z.object({ text: z.string(), sha: z.string().describe("les 7 premiers caractères du commit concerné") })),
+  items: z.array(
+    z.object({
+      type: z.enum(RELEASE_ITEM_TYPES).describe("new : n'existait pas ; changed : existait et change ; fixed : un bug réparé ; removed : retiré ou annulé"),
+      text: z.string().describe("une phrase, 200 caractères au plus"),
+      sha: z.string().describe("les 7 premiers caractères du commit concerné"),
+    }),
+  ),
 });
 
 export const CHANGELOG_SYSTEM = `Tu écris le journal des changements d'une nouvelle version, pour les membres d'un serveur Discord de passionnés de tech (des « nerds » qui aiment les détails). On te donne les commits (titre et description). Tu produis seulement le JSON demandé, en français.
 
 - items : une ligne par changement réel, phrase courte et précise. Garde les détails techniques intéressants (noms de fonctions visibles, limites, chiffres, modèles) : ne résume pas trop, ne fusionne pas des changements différents. Un commit qui en contient plusieurs (liste dans sa description) donne plusieurs lignes. Ignore la cuisine interne sans effet visible (tests, CI, renommages).
 - sha : les 7 premiers caractères du commit d'où vient la ligne.
+- type : new (ça n'existait pas avant : une page, un outil, une commande, un réglage nouveau), changed (ça existait et ça marche autrement, est déplacé, renommé ou regroupé), fixed (un bug réparé), removed (retiré, ou un retour en arrière). Le préfixe du commit aide : « fix » donne fixed, « revert » donne removed, « refactor » ou « perf » donnent changed ; un « feat » peut contenir des lignes de chaque type. En cas de doute entre new et changed, c'est changed.
+- text : une phrase, 200 caractères au plus. Elle s'affiche entière.
 - comment : une ou deux phrases qui parlent de la mise à jour comme on l'annonce à des potes, pas un résumé des lignes. Dis ce que ça change pour eux et ce que ça fait de l'utiliser, avec de l'enthousiasme et un brin d'humour : « Pour plus de confort, la recherche est instantanée, ça claque ! » ou « Je vois enfin vos memes : préparez-vous à être jugés. » Ne liste pas les changements (les lignes s'en chargent), ne commence pas par « Cette version ».
-- Tu écris pour un seul côté : le bot (ce qu'il fait sur Discord, sa mémoire, ses réflexions, ses modèles) ou le site (ses pages, ce qu'on y voit et fait). Un commit peut toucher les deux : on te donne alors les fichiers de ton côté et on te prévient qu'il touche aussi l'autre. Ne garde que ce qui concerne ton côté, d'après ces fichiers et la description ; le reste ira dans le journal de l'autre côté, pas ici. Une page du site n'a rien à faire dans le journal du bot, et inversement. Si rien du commit ne concerne ton côté, n'en tire aucune ligne.
+- Tu écris pour un seul côté : le bot (ce qu'il fait sur Discord, sa mémoire, ses réflexions, ses modèles), le site (ses pages, ce qu'on y voit et fait) ou le direct (l'écran posé sur le bureau, ses scènes et ses sons). Un commit peut toucher les deux : on te donne alors les fichiers de ton côté et on te prévient qu'il touche aussi l'autre. Ne garde que ce qui concerne ton côté, d'après ces fichiers et la description ; le reste ira dans le journal de l'autre côté, pas ici. Une page du site n'a rien à faire dans le journal du bot, et inversement. Si rien du commit ne concerne ton côté, n'en tire aucune ligne.
 - Distingue ce qui est nouveau de ce qui est déplacé, regroupé, renommé ou annulé. N'écris « nouveau », « ajout » ou « arrive » que si le commit dit clairement que ça n'existait pas avant. Une page ou une fonction citée dans un commit existe souvent déjà : dis ce qui change pour elle. Un retour en arrière (« revert ») remet les choses comme avant, ce n'est pas une nouveauté.
 - N'invente rien qui ne soit pas dans les commits.`;
 
 /** The commits of one side, each with that side's files, and a word when it also touched the other side. */
+const SIDES: Record<ReleaseKind, string> = { core: "du bot", site: "du site", screen: "du direct" };
+
 export function buildChangelogPrompt(input: ChangelogInput): string {
-  const side = input.kind === "core" ? "du bot" : "du site";
-  const other = input.kind === "core" ? "le site" : "le bot";
+  const side = SIDES[input.kind];
+  const other = "un autre côté";
   const files = (c: ChangelogInput["commits"][number]) =>
     c.files?.length ? `\nFichiers ${side} : ${c.files.slice(0, 25).join(", ")}${c.files.length > 25 ? "…" : ""}${c.elsewhere ? `\nCe commit touche aussi ${other} : ne garde que ce qui concerne le côté ${side}.` : ""}` : "";
   return `Version ${side} : ${input.label}
 
-${input.commits.map((c) => `### ${c.sha.slice(0, 7)} · ${c.title}${files(c)}\n${truncate(c.body.trim(), 3_000)}`).join("\n\n")}`;
+${input.commits.map((c) => `### ${c.sha.slice(0, 7)} · préfixe ${commitPrefix(c.title) ?? "aucun"} · ${c.title}${files(c)}\n${truncate(c.body.trim(), 3_000)}`).join("\n\n")}`;
 }
 
 export async function writeChangelog(ai: AiRuntime, input: ChangelogInput): Promise<TaskOutcome<z.infer<typeof changelogSchema>>> {
-  const outcome = await structured(ai, "triage", CHANGELOG_SYSTEM, buildChangelogPrompt(input), changelogSchema, 4_000);
+  // Read by everyone on the site: the analysis model writes it, not the small triage one.
+  const outcome = await structured(ai, "analysis", CHANGELOG_SYSTEM, buildChangelogPrompt(input), changelogSchema, 6_000);
   if (!outcome.value) return outcome;
-  const shas = new Set(input.commits.map((c) => c.sha.slice(0, 7)));
+  // Only this side's commits: a line from another side, or from no commit, is dropped.
+  const prefixOf = new Map(input.commits.map((c) => [c.sha.slice(0, 7), commitPrefix(c.title)]));
   return {
     usage: outcome.usage,
     value: {
-      comment: truncate(outcome.value.comment.trim(), 400),
+      comment: outcome.value.comment.trim(),
       items: outcome.value.items
-        .map((i) => ({ text: truncate(i.text.trim(), 300), sha: i.sha.trim().slice(0, 7) }))
-        .filter((i) => i.text && shas.has(i.sha))
+        .map((i) => ({ text: i.text.trim(), sha: i.sha.trim().slice(0, 7), type: i.type }))
+        .filter((i) => i.text && prefixOf.has(i.sha))
+        .map((i) => ({ ...i, type: checkItemType(prefixOf.get(i.sha) ?? null, i.type) }))
         .slice(0, 40),
     },
   };
@@ -259,13 +272,10 @@ export const SCREEN_LINES_SYSTEM = `Tu résumes une mise à jour de ton propre c
 - Ignore la cuisine interne sans effet visible (tests, CI, documentation, renommages). S'il ne reste rien de visible, une seule ligne : « PETITES RÉPARATIONS ».
 - N'écris « nouveau » que si le commit dit clairement que ça n'existait pas avant. N'invente rien qui ne soit pas dans les commits.`;
 
-/** One line for le direct: no final full stop, cut on a word when it is too long. */
+/** One line for le direct, without a final full stop. Empty when it does not fit: a line is never cut. */
 export function screenLine(text: string): string {
   const one = text.replace(/\s+/g, " ").trim().replace(/[.!]+$/, "").trim();
-  if (one.length <= SCREEN_LINE_MAX) return one;
-  const cut = one.slice(0, SCREEN_LINE_MAX - 1);
-  const space = cut.lastIndexOf(" ");
-  return `${(space > SCREEN_LINE_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s,:;–-]+$/, "")}…`;
+  return one.length <= SCREEN_LINE_MAX ? one : "";
 }
 
 export async function writeScreenLines(ai: AiRuntime, commits: { sha: string; title: string; body: string }[]): Promise<TaskOutcome<string[]>> {

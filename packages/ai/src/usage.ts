@@ -17,12 +17,65 @@ export interface UsageRecord {
   durationMs: number;
   status: AiCallStatus;
   error: string | null;
+  /** What the model received and gave back, whole, for the journal. */
+  exchange?: AiExchange | null;
 }
 
-interface ResultLike {
+export interface AiExchange {
+  request: unknown;
+  steps: { text: string | null; reasoning: string | null; toolCalls: { tool: string; input: unknown }[]; toolResults: { tool: string; output: unknown }[] }[];
+  errorBody: string | null;
+}
+
+interface StepLike {
+  text?: string;
+  reasoningText?: string | undefined;
+  toolCalls?: readonly { toolName: string; input: unknown }[];
+  toolResults?: readonly { toolName: string; output: unknown }[];
+  request?: { body?: unknown };
+}
+
+interface ResultLike extends StepLike {
   totalUsage: LanguageModelUsage;
   providerMetadata?: Record<string, unknown> | undefined;
   response?: { modelId?: string | undefined };
+  steps?: readonly StepLike[];
+}
+
+/** The request body as sent, parsed when it is JSON. */
+function body(value: unknown): unknown {
+  if (typeof value !== "string") return value ?? null;
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return value;
+  }
+}
+
+const textOrNull = (value: string | undefined) => (value?.trim().length ? value : null);
+
+/** The first request (later ones repeat it with the tool results) and every step's output. */
+export function exchangeFromResult(result: StepLike & { steps?: readonly StepLike[] }): AiExchange {
+  const steps = result.steps?.length ? result.steps : [result];
+  return {
+    request: body(steps[0]?.request?.body ?? result.request?.body),
+    steps: steps.map((s) => ({
+      text: textOrNull(s.text),
+      reasoning: textOrNull(s.reasoningText),
+      toolCalls: (s.toolCalls ?? []).map((c) => ({ tool: c.toolName, input: c.input })),
+      toolResults: (s.toolResults ?? []).map((r) => ({ tool: r.toolName, output: r.output })),
+    })),
+    errorBody: null,
+  };
+}
+
+/** What a failed call sent and got back, when the error carries it. */
+export function exchangeFromError(error: unknown): AiExchange | null {
+  if (typeof error !== "object" || error === null) return null;
+  const e = error as { requestBodyValues?: unknown; responseBody?: unknown; text?: unknown };
+  const errorBody = typeof e.responseBody === "string" ? e.responseBody : typeof e.text === "string" ? e.text : null;
+  if (e.requestBodyValues === undefined && errorBody === null) return null;
+  return { request: e.requestBodyValues ?? null, steps: [], errorBody };
 }
 
 interface OpenRouterMeta {
@@ -59,6 +112,7 @@ export function usageFromResult(
     durationMs,
     status: "ok",
     error: null,
+    exchange: exchangeFromResult(result),
   };
 }
 
@@ -81,7 +135,8 @@ export function usageFromError(
     costUsd: null,
     durationMs,
     status: reason === "rate_limited" ? "rate_limited" : "error",
-    error: `${error instanceof Error ? error.message : String(error)}${finishNote(error)}`.slice(0, 500),
+    error: `${error instanceof Error ? error.message : String(error)}${finishNote(error)}`,
+    exchange: exchangeFromError(error),
   };
 }
 

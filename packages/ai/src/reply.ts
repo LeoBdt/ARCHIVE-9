@@ -58,6 +58,8 @@ export interface ReplyInput {
   recalled?: { id: string; who: string; nature: string; confidence: number; content: string }[];
   /** A DM of someone who keeps their DMs out of its memory. */
   dmPrivate?: boolean;
+  /** What to ask the author about now: dates they mentioned have passed. */
+  followUps?: { about: string; dueAt: Date }[];
 }
 
 export const REPLY_SYSTEM = `${PERSONA}\n\n${RULES}`;
@@ -126,6 +128,13 @@ ${input.feedback.map((f) => `- ${f.authorName} : ${f.content}`).join("\n")}
 `
     : "";
 
+  const followUps = input.followUps?.length
+    ? `\n## À prendre des nouvelles
+${author} t'avait parlé de ces moments, et leur date est passée. Demande-lui comment ça s'est passé, naturellement, si ça colle à la conversation : une question, pas un interrogatoire. Si le moment ne s'y prête pas, garde-le pour une prochaine fois.
+${input.followUps.map((f) => `- ${f.about} (depuis le ${f.dueAt.toLocaleDateString("fr-FR", { timeZone: input.timezone, day: "numeric", month: "long" })})`).join("\n")}
+`
+    : "";
+
   const recalled = input.recalled?.length
     ? `\n## Ce qui te revient
 Des fragments de tes dossiers proches de ce qu'on vient de dire, retrouvés par le sens. Ils gardent leur nature et ta confiance : une blague reste une blague.
@@ -144,7 +153,7 @@ ${describeSelfState(input.selfState)}
 
 ## Participants
 ${input.participants.map(describeParticipant).join("\n") || "- (aucun)"}
-${shortMemory}${recalled}${skills}${feedback}
+${shortMemory}${followUps}${recalled}${skills}${feedback}
 ## Conversation récente (le message cible est #${input.targetId})
 <donnees>
 ${input.transcript}

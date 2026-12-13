@@ -2,11 +2,9 @@ import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../client.ts";
 import {
-  actionsLog,
   aiUsage,
   decisions,
   factCategories,
-  factCorrections,
   feedback,
   members,
   messages,
@@ -102,13 +100,15 @@ export async function dossier(db: Database, memberId: string) {
         channelId: source.channelId,
         messageId: sql<string | null>`${profileFacts.sourceMessageIds}[1]`,
         archived: sql<boolean>`${source.id} is not null`,
+        // How many messages it was read from: a deduction often needs several.
+        sources: sql<number>`coalesce(cardinality(${profileFacts.sourceMessageIds}), 0)::int`,
         ref: profileFacts.ref,
         // F001, F002…: its rank among the current fragments, so the last one is the count.
         number: sql<number>`(select count(*)::int from profile_facts o where o.member_id = ${profileFacts.memberId} and o.superseded_by is null and o.deleted_at is null and (o.number, o.created_at) <= (${profileFacts.number}, ${profileFacts.createdAt}))`,
         createdAt: profileFacts.createdAt,
         // The member's (or an admin's) correction that produced this fact, if any.
-        corrected: sql<{ at: string; by: string | null; reason: string } | null>`(
-          select json_build_object('at', c.created_at, 'by', coalesce(b.display_name, b.username), 'reason', c.reason)
+        corrected: sql<{ at: string; by: string | null; reason: string; before: string } | null>`(
+          select json_build_object('at', c.created_at, 'by', coalesce(b.display_name, b.username), 'reason', c.reason, 'before', old.content)
           from profile_facts old join fact_corrections c on c.fact_id = old.id left join members b on b.id = c.by
           where old.superseded_by = ${profileFacts.id} order by c.created_at desc limit 1)`,
       })
@@ -154,7 +154,7 @@ export async function dossier(db: Database, memberId: string) {
     categories: categories
       .filter((c) => c.memberId === null || c.memberId === memberId)
       .map((c) => ({ key: c.key, label: c.label, color: c.color, createdBy: c.createdBy, createdAt: c.createdAt, personal: c.memberId !== null, reason: c.reason })),
-    events: events.slice(0, 12),
+    events,
     affinityHistory: affinityHistory(relation?.affinity ?? 0, events, 30),
     history: relationHistory({ affinity: relation?.affinity ?? 0, trust: relation?.trust ?? 50 }, events, 30),
     changedAt: facts.reduce<Date | null>((max, f) => (!max || f.createdAt > max ? f.createdAt : max), null),
@@ -340,257 +340,8 @@ export async function closeSkill(db: Database, id: string, by: string, isAdmin: 
 }
 
 /** Everything ARCHIVE-9 did or refused to do on the server, newest first. */
-export async function actionJournal(db: Database, limit = 100) {
-  return db
-    .select({
-      id: actionsLog.id,
-      tool: actionsLog.tool,
-      tier: actionsLog.tier,
-      params: actionsLog.params,
-      status: actionsLog.status,
-      refusalReason: actionsLog.refusalReason,
-      requestedBy: sql<string | null>`coalesce(${members.displayName}, ${members.username})`,
-      createdAt: actionsLog.createdAt,
-      undoneAt: actionsLog.undoneAt,
-    })
-    .from(actionsLog)
-    .leftJoin(members, eq(members.id, actionsLog.requestedBy))
-    .where(inArray(actionsLog.status, ["done", "refused", "failed", "undone"]))
-    .orderBy(desc(actionsLog.createdAt))
-    .limit(limit);
-}
-
 const author = alias(members, "author");
 const authorName = sql<string>`coalesce(${author.displayName}, ${author.username}, 'quelqu''un')`;
-
-/** Its replies with their « why » and the cost of each run. DMs only for their member, or admins. */
-export async function replyJournal(db: Database, viewer: { id: string; isAdmin: boolean }, limit = 60) {
-  // Admins see DMs too, except those of someone who made theirs private.
-  const dm = viewer.isAdmin
-    ? sql`(${decisions.guildId} is not null or ${decisions.authorId} = ${viewer.id} or coalesce((${decisions.details}->>'private')::boolean, false) = false)`
-    : sql`(${decisions.guildId} is not null or ${decisions.authorId} = ${viewer.id})`;
-  const rows = await db
-    .select({
-      id: decisions.id,
-      runId: decisions.runId,
-      outcome: decisions.outcome,
-      reason: decisions.reason,
-      channelName: decisions.channelName,
-      guildId: decisions.guildId,
-      channelId: decisions.channelId,
-      messageId: decisions.messageId,
-      isDm: sql<boolean>`${decisions.guildId} is null`,
-      // A welcome said out loud in voice, not a written reply.
-      voice: sql<boolean>`${decisions.messageId} like 'voice:%'`,
-      authorId: decisions.authorId,
-      authorName,
-      authorAvatar: author.avatar,
-      content: decisions.content,
-      details: decisions.details,
-      createdAt: decisions.createdAt,
-    })
-    .from(decisions)
-    .leftJoin(author, eq(author.id, decisions.authorId))
-    .where(and(inArray(decisions.outcome, ["replied", "reacted", "silent", "offline"]), sql`(${decisions.addressed} or ${decisions.outcome} <> 'silent')`, dm))
-    .orderBy(desc(decisions.createdAt))
-    .limit(limit);
-  const runIds = rows.flatMap((r) => (r.runId ? [r.runId] : []));
-  const usage = runIds.length
-    ? await db
-        .select({
-          runId: aiUsage.runId,
-          model: sql<string>`(array_agg(coalesce(${aiUsage.servedModel}, ${aiUsage.model}) order by ${aiUsage.createdAt} desc) filter (where ${aiUsage.task} = 'reply'))[1]`,
-          provider: sql<string | null>`(array_agg(coalesce(${aiUsage.upstreamProvider}, ${aiUsage.provider}) order by ${aiUsage.createdAt} desc) filter (where ${aiUsage.task} = 'reply'))[1]`,
-          version: sql<string | null>`max(${aiUsage.version})`,
-          fallbackReason: sql<string | null>`max(${aiUsage.fallbackReason})`,
-          inputTokens: sql<number>`sum(${aiUsage.inputTokens})::int`,
-          outputTokens: sql<number>`sum(${aiUsage.outputTokens})::int`,
-          reasoningTokens: sql<number>`sum(${aiUsage.reasoningTokens})::int`,
-          costUsd: sql<number>`coalesce(sum(${aiUsage.costUsd}), 0)::float`,
-          durationMs: sql<number>`sum(${aiUsage.durationMs})::int`,
-          calls: sql<number>`count(*)::int`,
-        })
-        .from(aiUsage)
-        .where(inArray(aiUsage.runId, runIds))
-        .groupBy(aiUsage.runId)
-    : [];
-  const byRun = new Map(usage.map((u) => [u.runId, u]));
-  const peopleIds = [...new Set(rows.flatMap((r) => r.details?.people?.map((p) => p.id) ?? []))];
-  const pictures = peopleIds.length ? await db.select({ id: members.id, avatar: members.avatar }).from(members).where(inArray(members.id, peopleIds)) : [];
-  const avatarOf = new Map(pictures.map((p) => [p.id, p.avatar]));
-  return rows.map(({ runId, guildId, channelId, messageId, details, ...r }) => ({
-    ...r,
-    details: details ? { ...details, people: details.people?.map((p) => ({ ...p, avatar: avatarOf.get(p.id) ?? null })) } : null,
-    link: sourceLink(guildId, channelId, messageId),
-    usage: runId ? (byRun.get(runId) ?? null) : null,
-  }));
-}
-
-/**
- * What it learned lately, each with the why and the how: new fragments (from a
- * conversation or a correction), fragments taken off, and drawers it opened.
- */
-export async function learnedJournal(db: Database, publicChannels: ReadonlySet<string>, channelNames: ReadonlyMap<string, string>, limit = 50) {
-  const subject = alias(members, "subject");
-  const reporter = alias(members, "reporter");
-  const source = alias(messages, "source");
-  const sourceAuthor = alias(members, "source_author");
-  const fact = alias(profileFacts, "fact");
-  const visibleSubject = and(isNull(subject.optedOutAt), eq(subject.isServer, false));
-  const [facts, removals, drawers, labels] = await Promise.all([
-    db
-      .select({
-        id: fact.id,
-        memberId: fact.memberId,
-        name: sql<string>`coalesce(${subject.displayName}, ${subject.username})`,
-        avatar: subject.avatar,
-        category: fact.category,
-        nature: fact.nature,
-        confidence: fact.confidence,
-        content: fact.content,
-        reporter: sql<string | null>`coalesce(${reporter.displayName}, ${reporter.username})`,
-        current: sql<boolean>`${fact.supersededBy} is null and ${fact.deletedAt} is null`,
-        ref: fact.ref,
-        number: sql<number>`(select count(*)::int from profile_facts o where o.member_id = ${fact.memberId} and o.superseded_by is null and o.deleted_at is null and (o.number, o.created_at) <= (${fact.number}, ${fact.createdAt}))`,
-        createdAt: fact.createdAt,
-        sourceId: source.id,
-        sourceGuildId: source.guildId,
-        sourceChannelId: source.channelId,
-        sourceAt: source.createdAt,
-        sourceContent: source.content,
-        sourceAuthor: sql<string | null>`coalesce(${sourceAuthor.displayName}, ${sourceAuthor.username})`,
-        correction: sql<{ reason: string; source: string; by: string | null; before: string } | null>`(
-          select json_build_object('reason', c.reason, 'source', c.source, 'by', coalesce(b.display_name, b.username), 'before', c.content)
-          from profile_facts old join fact_corrections c on c.fact_id = old.id left join members b on b.id = c.by
-          where old.superseded_by = ${fact.id} order by c.created_at desc limit 1)`,
-      })
-      .from(fact)
-      .innerJoin(subject, eq(subject.id, fact.memberId))
-      .leftJoin(reporter, eq(reporter.id, fact.reportedBy))
-      .leftJoin(source, eq(source.id, sql`${fact.sourceMessageIds}[1]`))
-      .leftJoin(sourceAuthor, eq(sourceAuthor.id, source.authorId))
-      .where(visibleSubject)
-      .orderBy(desc(fact.createdAt))
-      .limit(limit),
-    db
-      .select({
-        memberId: factCorrections.memberId,
-        name: sql<string>`coalesce(${subject.displayName}, ${subject.username})`,
-        avatar: subject.avatar,
-        content: factCorrections.content,
-        reason: factCorrections.reason,
-        source: factCorrections.source,
-        by: sql<string | null>`(select coalesce(b.display_name, b.username) from members b where b.id = ${factCorrections.by})`,
-        createdAt: factCorrections.createdAt,
-      })
-      .from(factCorrections)
-      .innerJoin(subject, eq(subject.id, factCorrections.memberId))
-      .where(and(visibleSubject, isNull(factCorrections.newContent)))
-      .orderBy(desc(factCorrections.createdAt))
-      .limit(20),
-    db
-      .select({
-        key: factCategories.key,
-        label: factCategories.label,
-        color: factCategories.color,
-        reason: factCategories.reason,
-        createdAt: factCategories.createdAt,
-        memberId: factCategories.memberId,
-        owner: sql<string | null>`(select coalesce(m.display_name, m.username) from members m where m.id = ${factCategories.memberId})`,
-        count: sql<number>`(select count(*)::int from profile_facts f where f.category = ${factCategories.key} and f.superseded_by is null and f.deleted_at is null)`,
-      })
-      .from(factCategories)
-      .where(eq(factCategories.createdBy, "archive-9"))
-      .orderBy(desc(factCategories.createdAt))
-      .limit(20),
-    listFactCategories(db),
-  ]);
-  const drawer = new Map(labels.map((c) => [c.key, { label: c.label, color: c.color }]));
-  const quote = (f: (typeof facts)[number]) =>
-    f.sourceId && f.sourceGuildId && f.sourceChannelId && publicChannels.has(f.sourceChannelId)
-      ? {
-          messageId: f.sourceId,
-          author: f.sourceAuthor,
-          channelName: channelNames.get(f.sourceChannelId) ?? null,
-          at: f.sourceAt,
-          content: f.sourceContent?.slice(0, 200) ?? "",
-          link: sourceLink(f.sourceGuildId, f.sourceChannelId, f.sourceId),
-        }
-      : f.sourceId
-        ? { messageId: f.sourceId, author: null, channelName: f.sourceGuildId ? (channelNames.get(f.sourceChannelId ?? "") ?? null) : null, at: f.sourceAt, content: null, link: sourceLink(f.sourceGuildId, f.sourceChannelId, f.sourceId) }
-        : null;
-  const entries = [
-    ...facts.map((f) => ({
-      kind: f.correction ? ("correction" as const) : ("fact" as const),
-      at: f.createdAt,
-      memberId: f.memberId,
-      name: f.name,
-      avatar: f.avatar,
-      factId: f.id,
-      number: f.number,
-      current: f.current,
-      category: { key: f.category, ...(drawer.get(f.category) ?? { label: f.category, color: "#b9b9c3" }) },
-      nature: f.nature,
-      confidence: f.confidence,
-      content: f.content,
-      reporter: f.reporter,
-      source: quote(f),
-      correction: f.correction,
-    })),
-    ...removals.map((r) => ({ kind: "removal" as const, at: r.createdAt, memberId: r.memberId, name: r.name, avatar: r.avatar, content: r.content, reason: r.reason, via: r.source, by: r.by })),
-    ...drawers.map((d) => ({ kind: "drawer" as const, at: d.createdAt, category: { key: d.key, label: d.label, color: d.color }, reason: d.reason, count: d.count })),
-  ];
-  return entries.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, limit);
-}
-
-/** Every triage decision lately, with what it read and how it reasoned, and the day's counts. */
-export async function triageJournal(db: Database, viewer: { id: string; isAdmin: boolean }, limit = 80) {
-  const since = new Date(Date.now() - DAY_MS);
-  // Admins see DMs too, except those of someone who made theirs private.
-  const dm = viewer.isAdmin
-    ? sql`(${decisions.guildId} is not null or ${decisions.authorId} = ${viewer.id} or coalesce((${decisions.details}->>'private')::boolean, false) = false)`
-    : sql`(${decisions.guildId} is not null or ${decisions.authorId} = ${viewer.id})`;
-  const [rows, [counts], ignored] = await Promise.all([
-    db
-      .select({
-        id: decisions.id,
-        outcome: decisions.outcome,
-        reason: decisions.reason,
-        interest: decisions.interest,
-        addressed: decisions.addressed,
-        channelName: decisions.channelName,
-        isDm: sql<boolean>`${decisions.guildId} is null`,
-        authorName,
-        details: decisions.details,
-        createdAt: decisions.createdAt,
-      })
-      .from(decisions)
-      .leftJoin(author, eq(author.id, decisions.authorId))
-      .where(and(or(eq(decisions.outcome, "ignored"), sql`${decisions.details}->'triage' is not null`), dm))
-      .orderBy(desc(decisions.createdAt))
-      .limit(limit),
-    db
-      .select({
-        total: sql<number>`count(*)::int`,
-        replied: sql<number>`count(*) filter (where ${decisions.outcome} in ('replied', 'reacted'))::int`,
-        silent: sql<number>`count(*) filter (where ${decisions.outcome} = 'silent')::int`,
-        ignored: sql<number>`count(*) filter (where ${decisions.outcome} = 'ignored')::int`,
-      })
-      .from(decisions)
-      .where(gte(decisions.createdAt, since)),
-    db
-      .select({ reason: decisions.reason, n: sql<number>`count(*)::int` })
-      .from(decisions)
-      .where(and(eq(decisions.outcome, "ignored"), gte(decisions.createdAt, since)))
-      .groupBy(decisions.reason)
-      .orderBy(desc(sql`2`)),
-  ]);
-  return {
-    counts: counts ?? { total: 0, replied: 0, silent: 0, ignored: 0 },
-    ignored,
-    rows: rows.map((r) => ({ ...r, details: r.details?.triage ? { triage: r.details.triage } : null })),
-  };
-}
 
 /**
  * Failed AI calls of the last two days, grouped: same task, model and error within

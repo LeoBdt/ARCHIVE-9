@@ -50,4 +50,13 @@ describe("BotLoopGuard", () => {
     advance(24 * 60 * 60 * 1000);
     expect(guard.check("d")).toEqual({ allowed: true });
   });
+
+  it("reads limits given as a function at each check", () => {
+    let max = 1;
+    const guard = new BotLoopGuard(() => ({ maxConsecutive: max, minIntervalMs: 0, dailyCap: Number.POSITIVE_INFINITY }), () => 0);
+    guard.recordReplyToBot("c1");
+    expect(guard.check("c1")).toEqual({ allowed: false, reason: "consecutive" });
+    max = 2;
+    expect(guard.check("c1")).toEqual({ allowed: true });
+  });
 });

@@ -86,9 +86,11 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
     mode === "evening" ? activeSkills(db) : Promise.resolve([]),
     mode === "evening" ? notebookForReflection(db) : Promise.resolve([]),
     mode === "evening" ? closedSkills(db, since) : Promise.resolve([]),
-    mode === "evening" ? healthReport(db, since).then((r) => formatHealth(r, ai.cooling(), deps.timezone)) : Promise.resolve(null),
+    mode === "evening" ? healthReport(db, since).then((r) => formatHealth(r, ai.cooling(), deps.timezone, ai.chains())) : Promise.resolve(null),
   ]);
-  const findings = health ? await lookInto(deps, health) : null;
+  // The investigation shares the reflection's run: the journal shows them as one.
+  const runId = randomUUID();
+  const findings = health ? await lookInto(deps, health, runId) : null;
   const picked = pickConversations(messages, config.maxMessages, mode);
   const people = new Set(picked.flat().flatMap((m) => [m.authorId, ...m.mentionedIds]));
   const outcome = await reflect(ai, {
@@ -112,7 +114,6 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
     health,
     findings,
   });
-  const runId = randomUUID();
   await recordAiUsage(db, outcome.usage.map((record) => ({ ...record, runId, detail: mode })));
   if (!outcome.change) throw new Error(`${mode} reflection produced no usable output`);
 
@@ -131,7 +132,7 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
 
   if (keepSelfState) return true;
   const next = { ...applySelfStateChange(state, outcome.change, config.limits), icon: outcome.icon ?? state.icon };
-  const { version, label } = await saveSelfState(db, next, config.source, mode === "awakening" ? "backfill" : null);
+  const { version, label } = await saveSelfState(db, next, config.source, mode === "awakening" ? "backfill" : null, { runId, why: outcome.why });
   if (mode === "evening") {
     // Weighed tonight: from now on they live on as resolutions, not as raw feedback.
     const verdictOf = new Map(outcome.verdicts.map((v) => [v.n, v]));
@@ -148,7 +149,7 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
   await notify(db, { type: "self_state", version });
   log.info({ mode, version, label, mood: next.mood }, "reflection saved");
   if (next.icon && deps.onFace) {
-    await deps.onFace(next.icon).catch((err: unknown) => {
+    await deps.onFace(next.icon, outcome.why.find((w) => /t[êe]te|ic[oô]ne|avatar/i.test(w.what))?.why ?? `humeur : ${next.mood}`).catch((err: unknown) => {
       log.warn({ err }, "face not shown on Discord");
     });
   }
@@ -176,7 +177,7 @@ async function giveItselfSkill(deps: LearningDeps, skill: SelfSkill): Promise<vo
 
 /** The big evening reflection, over the last 24 hours. Returns false when nothing happened. */
 /** Before the evening reflection, it may look into its own database and code. Never blocks the reflection. */
-async function lookInto(deps: LearningDeps, health: string): Promise<string | null> {
+async function lookInto(deps: LearningDeps, health: string, runId: string): Promise<string | null> {
   const { introspector, source } = deps;
   if (!introspector && !source) return null;
   try {
@@ -187,7 +188,7 @@ async function lookInto(deps: LearningDeps, health: string): Promise<string | nu
       code: source ? (request) => lookAtCode(source, request) : undefined,
     });
     const plural = (n: number, word: string) => `${String(n)} ${word}${n > 1 ? "s" : ""}`;
-    await recordAiUsage(deps.db, outcome.usage.map((u) => ({ ...u, runId: randomUUID(), detail: `enquête : ${plural(outcome.queries.length, "requête")}, ${plural(outcome.reads.length, "lecture")} de code` })));
+    await recordAiUsage(deps.db, outcome.usage.map((u) => ({ ...u, runId, detail: `enquête : ${plural(outcome.queries.length, "requête")}, ${plural(outcome.reads.length, "lecture")} de code` })));
     deps.log.info({ queries: outcome.queries.length, reads: outcome.reads }, "looked into its database and code");
     return outcome.findings;
   } catch (err) {

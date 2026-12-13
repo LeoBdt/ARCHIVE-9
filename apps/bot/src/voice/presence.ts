@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { INITIAL_SELF_STATE, plainWelcome, writeWelcome, type AiRuntime, type UsageRecord, type WelcomeGuest } from "@archive-9/ai";
 import { FRESH_CONNECTION_MS, pickVoiceChannel, sampleFragments, speakable, spokenName, toDiscordPcm, WelcomeQueue, type VoiceChannelInfo } from "@archive-9/core";
-import { aiCostSince, currentSelfState, memberContexts, recordAiUsage, recordDecision, recordWelcomes, welcomeFragments, welcomeMemory, welcomeSkips, type Database } from "@archive-9/db";
+import { budgetSpent, currentSelfState, recordEvent, writeBotState, memberContexts, recordAiUsage, recordDecision, recordWelcomes, welcomeFragments, welcomeMemory, welcomeSkips, type Database } from "@archive-9/db";
 import { AudioPlayerStatus, createAudioPlayer, createAudioResource, entersState, getVoiceConnection, joinVoiceChannel, StreamType, VoiceConnectionStatus, type VoiceConnection } from "@discordjs/voice";
 import { ChannelType, PermissionFlagsBits, type Client, type Guild, type GuildMember, type VoiceChannel, type VoiceState } from "discord.js";
 import type { Logger } from "../logger.ts";
@@ -31,6 +31,19 @@ const RETRY_MS = [15_000, 30_000, 60_000, 120_000];
 const FRAGMENTS_PER_GUEST = 5;
 /** Once all of someone's fragments were read, it comes back to those read at least this long ago. */
 const REREAD_AFTER_MS = 7 * DAY_MS;
+/** A voice that fails gets one more try after this; then the welcome is given up. */
+const SPEECH_RETRY_MS = 1_500;
+
+/** Why it left, as the journal says it. */
+const LEAVE_REASONS = {
+  shutdown: "arrêt du bot",
+  "put out": "sorti par quelqu'un",
+  "connection lost": "connexion perdue",
+  "nobody left": "plus personne",
+  "turned off": "présence vocale coupée",
+  "could not connect": "connexion impossible",
+  disconnected: "déconnecté",
+} as const;
 
 /**
  * Its presence in voice: it sits where most people are, follows them, leaves when nobody
@@ -197,7 +210,9 @@ export class VoicePresence {
       const since = this.connectedAt.get(member.id);
       if (!member.user.bot && since !== undefined && now - since < FRESH_CONNECTION_MS) this.queue.arrive(member.id, since);
     }
-    this.deps.log.info({ channelId, humans: channel.members.filter((m) => !m.user.bot).size }, "joined voice");
+    const humans = channel.members.filter((m) => !m.user.bot).size;
+    this.deps.log.info({ channelId, humans }, "joined voice");
+    this.journal(`Je rejoins 🔊 ${channel.name}`, { channelId, channel: channel.name, humans });
     this.plan();
   }
 
@@ -220,7 +235,7 @@ export class VoicePresence {
     });
   }
 
-  private leave(reason: string): void {
+  private leave(reason: keyof typeof LEAVE_REASONS): void {
     clearTimeout(this.welcomeTimer);
     const left = this.current;
     this.queue.clear();
@@ -229,12 +244,37 @@ export class VoicePresence {
     const connection = this.connection;
     this.connection = null;
     if (connection && connection.state.status !== VoiceConnectionStatus.Destroyed) connection.destroy();
-    if (left) this.deps.log.info({ channelId: left, reason }, "left voice");
+    this.publish();
+    if (left) {
+      this.deps.log.info({ channelId: left, reason }, "left voice");
+      this.journal(`Je quitte le vocal : ${LEAVE_REASONS[reason]}`, { channelId: left, reason });
+    }
+  }
+
+  private journal(summary: string, data: Record<string, unknown>): void {
+    recordEvent(this.deps.db, { kind: "voice", summary, data }).catch((err: unknown) => {
+      this.deps.log.warn({ err }, "voice event not journaled");
+    });
+  }
+
+  /** Where it sits and who waits for a welcome, for « En attente ». */
+  private publish(speaking: string | null = null): void {
+    const channel = this.current ? this.guild()?.channels.cache.get(this.current) : undefined;
+    const state = {
+      channelId: this.current,
+      channel: channel && "name" in channel ? channel.name : null,
+      speaking,
+      waiting: this.queue.snapshot().map((p) => ({ memberId: p.id, since: new Date(p.at).toISOString() })),
+    };
+    writeBotState(this.deps.db, "voice", state).catch((err: unknown) => {
+      this.deps.log.warn({ err }, "voice state not published");
+    });
   }
 
   /** Welcomes whoever's turn it is, or comes back when it will be. */
   private plan(): void {
     clearTimeout(this.welcomeTimer);
+    this.publish();
     if (!this.current) return;
     if (this.moving || this.connection?.state.status !== VoiceConnectionStatus.Ready) {
       this.welcomeTimer = setTimeout(() => {
@@ -251,6 +291,7 @@ export class VoicePresence {
       }, step.at - now);
       return;
     }
+    this.publish(step.guest);
     void this.welcome(step.guest).then(() => {
       this.queue.done(Date.now());
       this.plan();
@@ -271,10 +312,9 @@ export class VoicePresence {
       // Gone from the archive: it doesn't talk to them anymore.
       if ((await welcomeSkips(db, [id])).has(id)) return;
       const budgets = this.deps.settings.budgets();
-      const since = new Date(now - DAY_MS);
       const name = spokenName(member.displayName, member.user.username);
       // No voice left today: nothing worth writing either.
-      if ((await aiCostSince(db, ["voice"], since)) >= budgets.voice) {
+      if (await budgetSpent(db, "voice", budgets.voice)) {
         await recordDecision(db, {
           runId,
           messageId: `voice:${runId}`,
@@ -307,7 +347,7 @@ export class VoicePresence {
         fragments: sampleFragments(fragments, FRAGMENTS_PER_GUEST),
       };
       // The text counts as a reply.
-      const overBudget = (await aiCostSince(db, ["reply"], since)) >= budgets.reply;
+      const overBudget = await budgetSpent(db, "reply", budgets.reply);
       const outcome = await writeWelcome(
         ai,
         {
@@ -327,8 +367,16 @@ export class VoicePresence {
       const said = speakable(outcome.said ?? plainWelcome(guest.name, memory.recent));
       // Still the right place, still wanted, and they're still here, a few seconds later.
       if (this.current !== channel.id || !this.enabled() || !channel.members.has(id)) return;
-      const spoken = await this.deps.speech.say(said);
+      let spoken = await this.deps.speech.say(said);
       await this.saveUsage(runId, spoken.usage, "vocal : voix");
+      // One more try right away, same voice. After that it's given up: no welcome later.
+      const retried = !spoken.audio;
+      if (retried) {
+        await new Promise((resolve) => setTimeout(resolve, SPEECH_RETRY_MS));
+        if (this.current !== channel.id || !this.enabled() || !channel.members.has(id)) return;
+        spoken = await this.deps.speech.say(said);
+        await this.saveUsage(runId, spoken.usage, "vocal : voix, 2e essai");
+      }
       if (spoken.audio && this.current === channel.id) await this.play(spoken.audio);
 
       const read = outcome.refs.flatMap((ref) => fragments.filter((f) => f.ref === ref))[0];
@@ -364,7 +412,7 @@ export class VoicePresence {
             ...why,
             ...(visit ? [visit] : []),
             ...(outcome.ideas.length ? [`pistes : ${outcome.ideas.join(", ")}`] : []),
-            ...(spoken.audio ? [`voix : ${this.deps.speech.model}`] : [`pas de voix : ${spoken.error}`, `texte prévu : ${said}`]),
+            ...(spoken.audio ? [`voix : ${this.deps.speech.model}${retried ? ", au 2e essai" : ""}`] : [`pas de voix après 2 essais : ${spoken.error}`, `texte prévu : ${said}`]),
             ...(overBudget ? ["budget des réponses atteint : texte par un modèle gratuit"] : []),
             ...(outcome.said ? [] : ["aucun modèle disponible : accueil tout fait", ...outcome.skipped.map((s) => `sauté : ${s}`)]),
           ],

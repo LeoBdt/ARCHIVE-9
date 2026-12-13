@@ -61,6 +61,11 @@ export class WelcomeQueue {
     return this.pending.map((p) => p.id);
   }
 
+  /** Who waits and since when, oldest first, for « En attente ». */
+  snapshot(): { id: string; at: number }[] {
+    return [...this.pending].sort((a, b) => a.at - b.at);
+  }
+
   /**
    * Whose turn it is now; or when to look again; or null when nobody waits or a welcome is
    * still being said.

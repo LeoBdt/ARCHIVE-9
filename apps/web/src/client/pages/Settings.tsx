@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
+import { Link } from "react-router";
 import { getJson, postJson, type AccessRow, type BudgetChoices, type BudgetKey, type BudgetsView, type SettingsView, type Viewer } from "../api.ts";
 import { tilt } from "../archive.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { BUDGETS, cap, CapGauge } from "../components/Budgets.tsx";
-import { Clock, Switch, Tape } from "../components/Console.tsx";
+import { Clock, Counter, Switch, Tape } from "../components/Console.tsx";
+import { isWorking, Process, useRequest } from "../components/Process.tsx";
 import { Sprite } from "../components/Sprite.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { usd } from "../format.ts";
@@ -73,6 +75,77 @@ function Confirm({ text, art, onYes, onClose }: { text: string; art?: ReactNode;
           Annuler
         </button>
       </div>
+    </Sheet>
+  );
+}
+
+/** Reading back a channel just opened: the bot counts and prices it, then waits for the go. */
+function CatchUpSheet({ channel, max, onClose }: { channel: { id: string; name: string }; max: number; onClose: () => void }) {
+  const [count, setCount] = useState(String(Math.min(200, max)));
+  const [planId, setPlanId] = useState<string | null>(null);
+  const [startId, setStartId] = useState<string | null>(null);
+  const { data: plan } = useRequest(planId);
+  const { data: start } = useRequest(startId);
+  const n = Number(count);
+  const ask = useMutation({
+    mutationFn: () => postJson<{ requestId: string }>("/api/admin/catchup", { channelId: channel.id, count: n }),
+    onSuccess: (r) => {
+      setPlanId(r.requestId);
+    },
+  });
+  const go = useMutation({
+    mutationFn: (id: string) => postJson<{ requestId: string }>("/api/admin/catchup/start", { planId: id }),
+    onSuccess: (r) => {
+      setStartId(r.requestId);
+    },
+  });
+  const result = plan?.status === "done" ? plan.result : null;
+  const ready = typeof result?.planId === "string" ? result.planId : null;
+  const price = (k: string) => (typeof result?.[k] === "number" ? result[k] : 0);
+  const working = isWorking(plan, planId) || isWorking(start, startId) || ask.isPending || go.isPending;
+  const error = ask.error ?? go.error;
+  return (
+    <Sheet title={`Rattraper #${channel.name}`} onClose={onClose} locked={working}>
+      {planId === null && (
+        <div className="row-wrap">
+          <label htmlFor="catchup-count" className="label">
+            Messages à relire, {max} au plus
+          </label>
+          <input
+            id="catchup-count"
+            type="number"
+            min={1}
+            max={max}
+            className="search"
+            style={{ width: 110 }}
+            value={count}
+            onChange={(e) => {
+              setCount(e.target.value);
+            }}
+          />
+          <button type="button" className="button" disabled={ask.isPending || !Number.isInteger(n) || n < 1 || n > max} onClick={() => { ask.mutate(); }}>
+            Estimer
+          </button>
+        </div>
+      )}
+      {error && <p className="empty">{error.message === "too_many" ? "Trop de demandes aujourd'hui : réessaie demain." : error.message}</p>}
+      <Process request={plan} />
+      {ready && startId === null && (
+        <div className="row-wrap">
+          <span className="meta strong">
+            Coût estimé : {usd(price("lowUsd"))} à {usd(price("highUsd"))}
+          </span>
+          <button type="button" className="button" disabled={go.isPending} onClick={() => { go.mutate(ready); }}>
+            Lancer
+          </button>
+        </div>
+      )}
+      <Process request={start} />
+      {start?.status === "done" && (
+        <Link to="/attente" className="button-ghost small">
+          Suivre dans En attente
+        </Link>
+      )}
     </Sheet>
   );
 }
@@ -175,6 +248,7 @@ function SettingsTab({ isOwner }: { isOwner: boolean }) {
   const { data } = useQuery({ queryKey: ["settings"], queryFn: () => getJson<SettingsView>("/api/settings") });
   const [ask, setAsk] = useState<{ text: string; change: Change; art?: ReactNode } | null>(null);
   const [q, setQ] = useState("");
+  const [catchUp, setCatchUp] = useState<{ id: string; name: string } | null>(null);
   const save = useMutation({
     mutationFn: (change: Change) => postJson("/api/settings", change),
     onSuccess: () => client.invalidateQueries({ queryKey: ["settings"] }),
@@ -285,6 +359,40 @@ function SettingsTab({ isOwner }: { isOwner: boolean }) {
           })}
         </div>
         <p className="soft small">{MODEL_TAG.find(([, , v]) => v === (data.showModelAlways ? "always" : data.showFallbackTag ? "fallback" : "never"))?.[1]}</p>
+      </section>
+
+      <section className="console-unit w2" aria-labelledby="u-sources">
+        <div className="section-head unit-head">
+          <Tape id="u-sources">Sources web</Tape>
+          <span className="push-right">
+            <Switch
+              on={data.showWebSources}
+              label="Sources web sous ses réponses"
+              onClick={() => {
+                change(data.showWebSources ? "Ne plus afficher les sources web sous ses réponses ?" : "Afficher les sources web sous ses réponses ?", { showWebSources: !data.showWebSources });
+              }}
+            />
+          </span>
+        </div>
+        <p className="soft small">{data.showWebSources ? "Sous une réponse qui a utilisé le web : les pages lues, ou la recherche faite." : "Ses réponses ne disent pas d'où vient ce qu'il a trouvé sur le web."}</p>
+      </section>
+
+      <section className="console-unit w2" aria-labelledby="u-loop">
+        <Tape id="u-loop">Boucle entre bots</Tape>
+        <div className="clocks">
+          <Counter
+            key={data.botLoopMax}
+            label="D'affilée"
+            value={data.botLoopMax}
+            min={1}
+            max={100}
+            unit={(n) => `${String(n)} réponse${n > 1 ? "s" : ""}`}
+            onSet={(n) => {
+              change(`Arrêter après ${String(n)} réponse${n > 1 ? "s" : ""} d'affilée à un bot ?`, { botLoopMax: n });
+            }}
+          />
+        </div>
+        <p className="soft small">Après {data.botLoopMax} réponse{data.botLoopMax > 1 ? "s" : ""} d'affilée à des bots dans un salon, il se tait jusqu'au prochain message d'un humain. Partout, AGENTS compris.</p>
       </section>
 
       <section className="console-unit w2" aria-labelledby="u-tidy">
@@ -399,9 +507,33 @@ function SettingsTab({ isOwner }: { isOwner: boolean }) {
                 );
               })}
             </div>
+            {data.catchUp.ready.length > 0 && (
+              <div className="row-wrap" style={{ marginTop: 12 }}>
+                <span className="label">À rattraper</span>
+                {data.catchUp.ready.map((id) => {
+                  const c = data.channels.find((x) => x.id === id);
+                  return (
+                    c && (
+                      <button key={id} type="button" className="button-ghost small" onClick={() => { setCatchUp(c); }}>
+                        Rattraper #{c.name}
+                      </button>
+                    )
+                  );
+                })}
+              </div>
+            )}
           </>
         )}
       </section>
+      {catchUp && (
+        <CatchUpSheet
+          channel={catchUp}
+          max={data.catchUp.max}
+          onClose={() => {
+            setCatchUp(null);
+          }}
+        />
+      )}
       {ask && (
         <Confirm
           text={ask.text}

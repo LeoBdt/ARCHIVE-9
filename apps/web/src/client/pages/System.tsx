@@ -1,17 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
-import { getJson, type Release, type SystemView, type Viewer } from "../api.ts";
+import { getJson, type SystemView, type Viewer } from "../api.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { BudgetCaps } from "../components/Budgets.tsx";
 import { LimitsMap } from "../components/Limits.tsx";
 import { Tape } from "../components/Console.tsx";
 import { LineChart, StackedBars } from "../components/Charts.tsx";
-import { SiteIcon, Sprite } from "../components/Sprite.tsx";
-import { JournalView } from "./Journal.tsx";
-import { ms, tokens, usd, when } from "../format.ts";
+import { Versions } from "./Versions.tsx";
+import { ms, tokens, usd } from "../format.ts";
 
-const REPO = "https://github.com/LeoBdt/ARCHIVE-9/commit/";
 const TASKS: [string, string, string][] = [
   ["reply", "réponse", "var(--text)"],
   ["analysis", "analyse", "var(--green)"],
@@ -86,7 +84,7 @@ function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
               <span className={`lamp small${lamp}`} aria-hidden="true" /> {`${(errRate * 100).toFixed(1).replace(".", ",")} %`}
             </b>
             <span className="meta">
-              {data.last24.errors} sur {data.last24.calls} · <Link to="/systeme/erreurs">le détail</Link>
+              {data.last24.errors} sur {data.last24.calls} · <Link to="/journal?g=error">le détail</Link>
             </span>
           </div>
           <div className="instrument">
@@ -219,79 +217,15 @@ function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
   );
 }
 
-function ReleaseCard({ title, id, current, previous, icon, label }: { title: string; id: string; current: Release | undefined; previous: Release | undefined; icon: React.ReactNode; label: string }) {
-  return (
-    <section className="console-unit w3 release" aria-labelledby={id}>
-      <div className="release-head">
-        <span className="release-icon">{icon}</span>
-        <div className="stack-8">
-          <Tape id={id}>{title}</Tape>
-          <b className="lcd">{current ? label : "?"}</b>
-          {current && (
-            <span className="meta">
-              <a href={`${REPO}${current.sha}`} target="_blank" rel="noreferrer noopener">
-                {current.sha.slice(0, 7)}
-              </a>{" "}
-              · {when(current.createdAt)}
-            </span>
-          )}
-        </div>
-      </div>
-      {!current ? (
-        <p className="empty">Le journal des versions commence à la prochaine mise à jour.</p>
-      ) : (
-        <div className="release-notes">
-          <span className="receipt-head">NOTES DE VERSION · {label}</span>
-          {current.comment && <p className="release-comment">« {current.comment} »</p>}
-          <ul className="plain">
-            {current.items.map((item, i) => (
-              <li key={i}>
-                <span>{item.text}</span>
-                <a href={`${REPO}${item.sha}`} target="_blank" rel="noreferrer noopener">
-                  {item.sha}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {previous && (
-        <details className="fold">
-          <summary>
-            Avant : {previous.label} · {when(previous.createdAt)}
-          </summary>
-          <div>
-            <ul className="changes small">
-              {previous.items.slice(0, 6).map((item, i) => (
-                <li key={i}>{item.text}</li>
-              ))}
-            </ul>
-          </div>
-        </details>
-      )}
-    </section>
-  );
-}
-
-export type SystemTab = "costs" | "triage" | "errors" | "versions";
+export type SystemTab = "costs" | "versions";
 
 export function System({ tab, viewer }: { tab: SystemTab; viewer?: Viewer | null }) {
-  const { data } = useQuery({ queryKey: ["systeme"], queryFn: () => getJson<SystemView>("/api/systeme"), refetchInterval: 120_000, enabled: tab === "costs" || tab === "versions" });
+  const { data } = useQuery({ queryKey: ["systeme"], queryFn: () => getJson<SystemView>("/api/systeme"), refetchInterval: 120_000, enabled: tab === "costs" });
+  if (tab === "versions") return <Versions />;
   return (
     <main className="page cascade">
-      <h1 className="page-title">Système</h1>
-      {tab === "triage" || tab === "errors" ? (
-        <JournalView tab={tab} />
-      ) : !data ? (
-        <div aria-busy="true" />
-      ) : tab === "costs" ? (
-        <Costs data={data} isAdmin={viewer?.isAdmin ?? false} />
-      ) : (
-        <div className="console">
-          <ReleaseCard title="Le noyau" id="v-core" label={data.releases.core[0]?.label ?? data.version?.label.split(" ")[0] ?? "?"} current={data.releases.core[0]} previous={data.releases.core[1]} icon={<Sprite cell={5} still={false} />} />
-          <ReleaseCard title="Le site" id="v-site" label={data.releases.site[0]?.label ?? "?"} current={data.releases.site[0]} previous={data.releases.site[1]} icon={<SiteIcon cell={5} />} />
-        </div>
-      )}
+      <h1 className="page-title">Coûts et tokens</h1>
+      {!data ? <div aria-busy="true" /> : <Costs data={data} isAdmin={viewer?.isAdmin ?? false} />}
     </main>
   );
 }

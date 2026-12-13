@@ -9,7 +9,9 @@ const WRITABLE = ["web_user", "web_session", "web_account", "web_verification", 
  * the self state, the requests ARCHIVE-9 handles, closing a skill, applying a planned tidy
  * operation and answering its notebook.
  */
-const APPENDABLE = ["profile_facts", "fact_corrections", "settings", "self_state_versions", "site_requests", "skills", "fact_operations", "capability_gaps"];
+const APPENDABLE = ["profile_facts", "fact_corrections", "settings", "self_state_versions", "site_requests", "skills", "fact_operations", "capability_gaps", "follow_ups"];
+/** Logs the site adds to: setting changes, logins, access changes. Never rewritten. */
+const LOGS = ["setting_changes", "bot_events"];
 
 /**
  * Creates or updates the site's user. Run by the bot after its migrations, so new tables
@@ -27,5 +29,6 @@ export async function ensureWebRole(sql: SqlClient, password: string): Promise<v
   await sql.unsafe(`grant select on all tables in schema public to ${WEB_DB_ROLE}`);
   await sql.unsafe(`grant insert, update, delete on ${WRITABLE.join(", ")} to ${WEB_DB_ROLE}`);
   await sql.unsafe(`grant insert, update on ${APPENDABLE.join(", ")} to ${WEB_DB_ROLE}`);
+  await sql.unsafe(`grant insert on ${LOGS.join(", ")} to ${WEB_DB_ROLE}`);
   await sql.unsafe(`grant usage on all sequences in schema public to ${WEB_DB_ROLE}`);
 }
