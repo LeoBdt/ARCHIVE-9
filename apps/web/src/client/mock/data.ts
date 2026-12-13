@@ -2,20 +2,17 @@
 import { limitsView } from "@archive-9/core";
 import type {
   AccessRow,
-  ActionEntry,
   Category,
   DirectView,
   Dossier,
   DossierSummary,
-  ErrorGroup,
   Esprit,
   Fact,
   FactNature,
+  Release,
   Home,
-  LearnedEntry,
   MessageContext,
   Relations,
-  ReplyEntry,
   RequestView,
   SearchView,
   SettingsView,
@@ -23,10 +20,11 @@ import type {
   SkillView,
   SystemView,
   TechniqueView,
-  TriageView,
   Viewer,
 } from "../api.ts";
 import { CATEGORIES } from "../archive.ts";
+import type { JournalAffair, JournalDay, JournalRow } from "../journal-types.ts";
+import type { WaitingView } from "../waiting-types.ts";
 
 const NOW = Date.now();
 const min = (n: number) => new Date(NOW - n * 60_000).toISOString();
@@ -127,10 +125,11 @@ function factsFor(id: string): Fact[] {
       reportedByName: reporter,
       source: i % 3 === 0 ? "message" : null,
       sourceMessageId: i % 2 === 0 ? `m${id}${String(i)}` : null,
+      sources: nature === "inference" ? 4 : i % 2 === 0 ? 1 : 0,
       ref: `K${id.slice(-2)}Q${String(i).padStart(2, "0")}`,
       number: i + 1,
       createdAt: days(i * 4 + 1),
-      corrected: i === 3 ? { at: days(2), by: p.name, reason: "Ce n'est plus vrai depuis cet été." } : null,
+      corrected: i === 3 ? { at: days(2), by: p.name, reason: "Ce n'est plus vrai depuis cet été.", before: "Étudie en licence." } : null,
     };
   });
 }
@@ -332,135 +331,6 @@ export function esprit(): Esprit {
   };
 }
 
-const TRIAGE = (interest: number, reason: string, model = "llama-3.1-8b-instant") => ({
-  transcript: "[22:41] Nico: quelqu'un a vu le patch ?\n[22:42] Maëlle: oui ils ont nerf le boss",
-  reasoning: null,
-  addressed: false,
-  interest,
-  reason,
-  model,
-  fallbackReason: null,
-  durationMs: 420,
-  inputTokens: 820,
-  outputTokens: 40,
-});
-
-export function replies(): ReplyEntry[] {
-  const rows: [string, string, string, string, string][] = [
-    ["111", "jeux", "@ARCHIVE-9 on était combien au raid jeudi ?", "Six. Yanis est parti à 23 h 40, comme d'habitude.", "replied"],
-    ["110", "général", "@ARCHIVE-9 note ma pizza : ananas, jambon, piment", "7/10. Le piment sauve l'ensemble. L'ananas reste une décision.", "replied"],
-    ["116", "général", "@ARCHIVE-9 t'es qu'un grille-pain", "", "reacted"],
-    ["113", "factorio", "@ARCHIVE-9 combien de fours pour 45 plaques/s ?", "Avec des fours en pierre : 144. Avec des fours électriques : 72. Passe à l'électrique.", "replied"],
-    ["121", "agents", "tu te souviens de tout ce qu'on dit ?", "De ce qui compte, oui. Le reste, je le laisse filer.", "replied"],
-    ["114", "général", "@ARCHIVE-9 je vais dormir tôt ce soir", "Je le note. Je le noterai aussi demain.", "replied"],
-  ];
-  return rows.map(([author, channel, content, sent, outcome], i) => {
-    const p = person(author);
-    return {
-      id: `r${String(i)}`,
-      outcome: outcome as ReplyEntry["outcome"],
-      reason: outcome === "reacted" ? "Une réaction suffit." : null,
-      channelName: channel,
-      isDm: false,
-      voice: false,
-      authorId: p.id,
-      authorName: p.name,
-      authorAvatar: null,
-      content,
-      link: null,
-      details: {
-        context: ["[22:40] Clara: ce soir raid à 21 h", `[22:41] ${p.name}: ${content}`],
-        reasoning: "Question directe, je connais la réponse dans mes archives.",
-        steps: [
-          { tool: "readChannel", summary: `relu #${channel}` },
-          { tool: "myFacts", summary: `relu le dossier de ${p.name}` },
-          { tool: outcome === "reacted" ? "addReaction" : "sendReply", summary: outcome === "reacted" ? "🙄" : "réponse envoyée" },
-        ],
-        sent: sent || null,
-        triage: null,
-        people: [{ id: p.id, name: p.name, avatar: null, affinity: p.affinity, trust: p.trust, feeling: p.feeling }],
-        skills: i === 1 ? ["Juge des pizzas"] : [],
-        memory: { messages: 40, places: [`#${channel}`], mood: MOOD },
-      },
-      createdAt: min(4 + i * 37),
-      usage: { model: "claude-sonnet-5-5", provider: "anthropic", version: "1.14.0", fallbackReason: null, inputTokens: 6200 + i * 300, outputTokens: 180, reasoningTokens: 0, costUsd: 0.021 + i * 0.002, durationMs: 2400 + i * 200, calls: 2 },
-    };
-  });
-}
-
-export function learned(): LearnedEntry[] {
-  const cat = (key: string): Category => {
-    const c = CATS.find((x) => x.key === key) ?? CATS.find((x) => x.key === "other");
-    if (!c) throw new Error(`unknown drawer ${key}`);
-    return c;
-  };
-  const quote = (who: string, channel: string, text: string, at: string) => ({ messageId: `q${who}`, author: who, channelName: channel, at, content: text, link: null });
-  return [
-    { kind: "fact", at: min(2), memberId: "111", name: "Maëlle", avatar: null, factId: "111-f1", number: 2, current: true, category: cat("games"), nature: "fact", confidence: 0.9, content: "A fini Hollow Knight à 112 %.", reporter: null, source: quote("Maëlle", "jeux", "112 % les amis. je peux mourir en paix", min(3)), correction: null },
-    { kind: "fact", at: hours(3), memberId: "113", name: "Sacha", avatar: null, factId: "113-f3", number: 4, current: true, category: cat("projects"), nature: "fact", confidence: 0.85, content: "Monte un serveur Factorio pour samedi.", reporter: null, source: quote("Sacha", "factorio", "serveur prêt samedi, ramenez vos trains", hours(3)), correction: null },
-    { kind: "correction", at: hours(7), memberId: "110", name: "Nico", avatar: null, factId: "110-f5", number: 6, current: true, category: cat("tastes"), nature: "fact", confidence: 0.9, content: "Met de l'ananas sur la pizza, mais plus de jambon.", reporter: null, source: null, correction: { reason: "Il est devenu végétarien.", source: "site", by: "Nico", before: "Met de l'ananas et du jambon sur la pizza." } },
-    { kind: "drawer", at: hours(20), category: { key: "cooking", label: "CUISINE", color: "#ff9f5a", personal: false, reason: "Trop de fragments sur la cuisine rangés dans GOÛTS." }, reason: "Trop de fragments sur la cuisine rangés dans GOÛTS.", count: 7 },
-    { kind: "fact", at: days(1), memberId: "114", name: "Yanis", avatar: null, factId: "114-f4", number: 5, current: true, category: cat("habits"), nature: "inference", confidence: 0.55, content: "Se couche rarement avant 3 h.", reporter: null, source: quote("Yanis", "général", "bon cette fois je dors tôt", days(1)), correction: null },
-    { kind: "removal", at: days(1), memberId: "124", name: "Victor", avatar: null, content: "Habite près de Lille.", reason: "Il ne voulait pas que ce soit archivé.", via: "site", by: "Victor" },
-    { kind: "fact", at: days(2), memberId: "117", name: "Clara", avatar: null, factId: "117-f2", number: 3, current: true, category: cat("anecdotes"), nature: "reported", confidence: 0.65, content: "A organisé un tournoi de Mario Kart avec 14 personnes.", reporter: "Jade", source: quote("Jade", "soirées", "clara a géré le tournoi comme une pro", days(2)), correction: null },
-  ];
-}
-
-export function actions(): ActionEntry[] {
-  const rows: [string, ActionEntry["status"], Record<string, unknown>, string | null, string | null][] = [
-    ["pinMessage", "done", { channel: "jeux" }, "Clara", null],
-    ["createPoll", "done", { question: "Raid jeudi ou vendredi ?" }, "Maëlle", null],
-    ["renameMember", "refused", { member: "Bastien", name: "Grille-pain" }, "Bastien", "Je ne renomme pas quelqu'un contre son gré."],
-    ["createThread", "done", { name: "Factorio samedi" }, "Sacha", null],
-    ["setRole", "refused", { role: "Admin" }, "Victor", "Seuls les admins peuvent donner ce rôle."],
-    ["createChannel", "done", { name: "tournoi" }, "Clara", null],
-    ["pinMessage", "failed", { channel: "général" }, null, "Discord a refusé : trop de messages épinglés."],
-    ["renameChannel", "undone", { from: "vocal-2", to: "chill" }, "Alex", null],
-  ];
-  return rows.map(([tool, status, params, by, why], i) => ({ id: `a${String(i)}`, tool, tier: "controlled", params, status, refusalReason: why, requestedBy: by, createdAt: hours(i * 5 + 1), undoneAt: status === "undone" ? hours(i * 5) : null }));
-}
-
-export function triage(): TriageView {
-  const rows: [string, string, string, number | null, string | null, string | null][] = [
-    ["Nico", "général", "replied", 8, "Débat sur la pizza, il m'a cité.", null],
-    ["Maëlle", "jeux", "silent", 4, "Discussion entre deux personnes, rien à ajouter.", null],
-    ["Kurt", "cinéma", "silent", 3, "Citation, pas une question.", null],
-    ["Sacha", "factorio", "replied", 7, "Question de calcul, je peux aider.", null],
-    ["Yanis", "général", "silent", 2, "Il dit bonne nuit.", null],
-    ["Romane", "mèmes", "ignored", null, null, "not_listened"],
-    ["Bastien", "général", "silent", 5, "Provocation, je laisse passer.", null],
-    ["Clara", "soirées", "replied", 9, "Elle organise, je connais le planning.", null],
-    ["Kiwi", "vocal", "ignored", null, null, "foreign_bot"],
-    ["Théo", "hardware", "silent", 4, "Avis sur un clavier, rien à ajouter.", null],
-    ["Lou", "agents", "replied", 8, "Question sur moi dans AGENTS.", null],
-    ["Jade", "dessins", "silent", 3, "Partage d'un dessin, je regarde.", null],
-  ];
-  return {
-    counts: { total: 214, replied: 31, silent: 152, ignored: 31 },
-    ignored: [{ reason: "not_listened", n: 18 }, { reason: "foreign_bot", n: 9 }, { reason: "outside_agents", n: 4 }],
-    rows: rows.map(([author, channel, outcome, interest, reason, ignoredWhy], i) => ({
-      id: `t${String(i)}`,
-      outcome,
-      reason: ignoredWhy,
-      interest,
-      addressed: false,
-      channelName: channel,
-      isDm: false,
-      authorName: author,
-      details: interest === null ? null : { triage: { ...TRIAGE(interest, reason ?? "", i === 6 ? "openrouter/auto" : undefined), fallbackReason: i === 6 ? "groq rate limited" : null } },
-      createdAt: min(3 + i * 11),
-    })),
-  };
-}
-
-export function errors(): ErrorGroup[] {
-  const attempt = (task: string, model: string, status: string, error: string | null, at: string) => ({ task, model, servedModel: null, provider: model.startsWith("claude") ? "anthropic" : "groq", status, error, fallbackReason: null, detail: null, durationMs: 1200, inputTokens: 900, outputTokens: 0, reasoningTokens: 0, createdAt: at });
-  return [
-    { task: "triage", model: "llama-3.1-8b-instant", error: "rate_limited", from: min(14), to: min(6), attempts: [attempt("triage", "llama-3.1-8b-instant", "rate_limited", null, min(14)), attempt("triage", "llama-3.1-8b-instant", "rate_limited", null, min(6))], next: null },
-    { task: "analysis", model: "claude-haiku-5-5", error: "timeout", from: hours(5), to: hours(5), attempts: [attempt("analysis", "claude-haiku-5-5", "error", "Délai dépassé après 30 s.", hours(5))], next: attempt("analysis", "claude-haiku-5-5", "ok", null, hours(4.9)) },
-    { task: "reply", model: "claude-sonnet-5-5", error: "overloaded", from: hours(20), to: hours(20), attempts: [attempt("reply", "claude-sonnet-5-5", "error", "Le fournisseur est surchargé (529).", hours(20))], next: attempt("reply", "claude-sonnet-5-5", "ok", null, hours(19.9)) },
-  ];
-}
 
 export function system(): SystemView {
   const tasks = ["reply", "analysis", "reflection", "triage"];
@@ -485,6 +355,7 @@ export function system(): SystemView {
     speed: { median: 2500, p95: 6100 },
     releases: {
       core: [
+        { id: "c2", kind: "core", label: "1.15.0", sha: "b41c09de", previousSha: "a3f9c21e", comment: "Je note tout dans un seul journal.", items: [{ text: "Chaque réponse, analyse et réflexion se retrouve dans le journal du site.", sha: "b41c09d", type: "new" }, { text: "Les rappels datés reviennent quand la personne réécrit.", sha: "f02a7e1", type: "new" }, { text: "Le statut n'est plus coupé au milieu d'une phrase.", sha: "c9d1e22", type: "fixed" }], commits: [{ sha: "b41c09d", title: "feat(bot): journal tables" }], createdAt: hours(2) },
         { id: "c1", kind: "core", label: "1.14.0", sha: "a3f9c21e", previousSha: "9e1b2d4f", comment: "Je range mieux mes tiroirs.", items: [{ text: "Le rangement attend ton accord avant de fusionner deux fragments.", sha: "a3f9c21" }, { text: "Je relis le salon avant de répondre dans un fil.", sha: "77c0e1a" }], commits: [], createdAt: hours(9) },
         { id: "c0", kind: "core", label: "1.13.2", sha: "9e1b2d4f", previousSha: null, comment: null, items: [{ text: "Correction des mentions dans les réponses.", sha: "9e1b2d4" }], commits: [], createdAt: days(4) },
       ],
@@ -598,14 +469,14 @@ export function search(raw: string): SearchView {
       .filter(({ f, p }) => (drawer ? f.category === drawer || (CATEGORIES[f.category]?.label.toLowerCase() ?? "") === drawer : has(f.content) || has(p.name)))
       .slice(0, 12)
       .map(({ f, p }) => ({ id: f.id, ref: f.ref, rank: f.number, memberId: p.id, memberName: p.name, avatar: null, category: f.category, categoryLabel: CATEGORIES[f.category]?.label ?? null, nature: f.nature, confidence: f.confidence, content: f.content, createdAt: f.createdAt })),
-    messages: replies()
-      .filter((r) => has(r.content) || has(r.authorName))
-      .map((r) => ({ id: `m${r.id}`, channelId: "c1", channelName: r.channelName, isDm: false, authorId: r.authorId, authorName: r.authorName, avatar: null, content: r.content ?? "", images: null, files: null, createdAt: r.createdAt })),
+    messages: chats()
+      .filter((r) => has(r.ask) || has(r.who))
+      .map((r) => ({ id: `m${r.key}`, channelId: "c1", channelName: r.where.slice(1), isDm: false, authorId: r.whoId, authorName: r.who, avatar: null, content: r.ask, images: null, files: null, createdAt: r.at })),
     dossiers: PEOPLE.filter((p) => has(p.name) || p.aliases.some(has) || has(p.tagline)).map((p) => ({ id: p.id, name: p.name, username: p.username, avatar: null, tagline: p.tagline, facts: factsFor(p.id).length })),
     skills: SKILLS.filter((s) => has(s.name) || has(s.rule)).map((s) => ({ id: s.id, name: s.name, kind: s.kind, rule: s.rule, authorName: s.author, createdAt: s.createdAt })),
-    journal: replies()
-      .filter((r) => has(r.content) || has(r.details?.sent))
-      .map((r) => ({ id: r.id, messageId: `m${r.id}`, channelName: r.channelName, authorName: r.authorName, content: r.content, sent: r.details?.sent ?? null, createdAt: r.createdAt })),
+    journal: chats()
+      .filter((r) => has(r.ask) || has(r.sent))
+      .map((r) => ({ id: r.key, messageId: `m${r.key}`, channelName: r.where.slice(1), authorName: r.who, content: r.ask, sent: r.sent, createdAt: r.at })),
     relations: relations().moves.filter((m) => has(m.reason) || has(m.name)).map((m) => ({ memberId: m.memberId, memberName: m.name, affinityDelta: m.affinityDelta, trustDelta: m.trustDelta, reason: m.reason, createdAt: m.createdAt })),
     query: { text: raw, phrases: [] },
   };
@@ -674,4 +545,153 @@ export function direct(): DirectView {
     nextName: "Léo 2",
     lastMilestone: { label: "1 200 fragments", at: days(4) },
   };
+}
+
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString("fr-CA", { timeZone: "Europe/Paris" });
+
+const AFFAIRS: JournalAffair[] = [
+  {
+    key: "run-1",
+    at: min(12),
+    kind: "reply",
+    what: "a répondu à Maëlle",
+    source: "#jeux",
+    costUsd: 0.0123,
+    private: null,
+    steps: [
+      { kind: "triage", at: min(13), what: "m'a jugé concerné", costUsd: 0, model: "llama-3.1-8b-instant", durationMs: 380, sections: [{ t: "p", h: "Pourquoi", text: "On me pose une question directe sur le raid." }] },
+      { kind: "search", at: min(12), what: "a cherché « patch raid jeudi »", costUsd: 0.002, model: null, durationMs: 900, sections: [{ t: "list", h: "Résultats", items: ["Notes de patch 3.2 : le boss final perd 10 % de vie."] }] },
+      { kind: "reply", at: min(12), what: "a répondu", costUsd: 0.0103, model: "claude-sonnet-5-5", durationMs: 2600, sections: [{ t: "p", h: "Envoyé", text: "Six. Yanis est parti à 23 h 40, comme d'habitude." }] },
+    ],
+    hero: { t: "convo", who: "Maëlle", whoId: "111", avatar: null, where: "#jeux", at: min(13), ask: "@ARCHIVE-9 on était combien au raid jeudi ?", sent: "Six. Yanis est parti à 23 h 40, comme d'habitude." },
+    facts: [["Modèle", "claude-sonnet-5-5"], ["Durée", "3,9 s"]],
+    calls: [
+      { task: "triage", model: "llama-3.1-8b-instant", inputTokens: 820, outputTokens: 40, durationMs: 380, costUsd: 0, ok: true },
+      { task: "reply", model: "claude-sonnet-5-5", inputTokens: 6100, outputTokens: 120, durationMs: 2600, costUsd: 0.0103, ok: true },
+    ],
+    messageId: "m1111",
+    discord: null,
+  },
+  {
+    key: "run-2",
+    at: min(40),
+    kind: "analysis",
+    what: "a lu 18 messages",
+    source: "#général",
+    costUsd: 0.004,
+    private: null,
+    steps: [{ kind: "analysis", at: min(40), what: "a noté 2 fragments", costUsd: 0.004, model: "claude-haiku-5-5", durationMs: 1400, sections: [{ t: "list", h: "Noté", items: ["Nico : met de l'ananas sur la pizza et l'assume.", "Lou : étudie le graphisme à Lyon."] }] }],
+    hero: { t: "text", h: "Ce que j'en retiens", icon: "frag", text: "Deux fragments nouveaux, rien à corriger." },
+    facts: null,
+    calls: [{ task: "analysis", model: "claude-haiku-5-5", inputTokens: 3200, outputTokens: 180, durationMs: 1400, costUsd: 0.004, ok: true }],
+    messageId: null,
+    discord: null,
+  },
+  {
+    key: "run-3",
+    at: hours(3),
+    kind: "reflection",
+    what: "a réfléchi à sa journée",
+    source: "réflexion du soir",
+    costUsd: 0.21,
+    private: null,
+    steps: [
+      { kind: "inquiry", at: hours(3), what: "a enquêté sur ses erreurs", costUsd: 0.03, model: "claude-sonnet-5-5", durationMs: 8000, sections: [{ t: "code", h: "Requête", text: "select count(*) from ai_usage where ok = false" }] },
+      { kind: "reflection", at: hours(3), what: "passe en version 4,5", costUsd: 0.18, model: "claude-opus-5-5", durationMs: 14000, sections: [{ t: "changes", h: "Ce qui change", items: [["Humeur", "fatigué", "curieux", "Une bonne soirée de jeux."]] }] },
+    ],
+    hero: { t: "text", h: "Mon carnet", icon: "bulb", text: "Les débats sur l'ananas reviennent chaque vendredi. Je devrais arrêter de compter." },
+    facts: null,
+    calls: [],
+    messageId: null,
+    discord: null,
+  },
+  {
+    key: "set-1",
+    at: hours(5),
+    kind: "setting",
+    what: "Alex a changé la spontanéité",
+    source: "site",
+    costUsd: 0,
+    private: null,
+    steps: [{ kind: "setting", at: hours(5), what: "spontanéité : discret → normal", costUsd: 0, model: null, durationMs: null, sections: [] }],
+    hero: { t: "diff", key: "Spontanéité", before: "discret", after: "normal" },
+    facts: null,
+    calls: [],
+    messageId: null,
+    discord: null,
+  },
+  {
+    key: "err-1",
+    at: hours(7),
+    kind: "error",
+    what: "le modèle de tri n'a pas répondu",
+    source: "groq",
+    costUsd: 0,
+    private: null,
+    steps: [{ kind: "error", at: hours(7), what: "délai dépassé", costUsd: 0, model: "llama-3.1-8b-instant", durationMs: 30000, sections: [{ t: "p", text: "Repli sur openrouter/auto." }] }],
+    hero: null,
+    facts: null,
+    calls: [],
+    messageId: null,
+    discord: null,
+  },
+];
+
+const rowOf = (a: JournalAffair): JournalRow => ({
+  key: a.key,
+  at: a.at,
+  kind: a.kind,
+  what: a.what,
+  source: a.source,
+  costUsd: a.costUsd,
+  private: a.private,
+  messageId: a.messageId,
+  discord: a.discord,
+  steps: a.steps.map((s) => ({ kind: s.kind, what: s.what })),
+});
+
+export function journal(day: string | null): JournalDay {
+  const today = dayOf(min(0));
+  const asked = day ?? today;
+  return { day: asked, today, first: dayOf(days(40)), rows: asked === today ? AFFAIRS.map(rowOf) : AFFAIRS.slice(1, 3).map(rowOf) };
+}
+
+export const journalAffair = (key: string): JournalAffair | null => AFFAIRS.find((a) => a.key === key) ?? null;
+
+export function journalCalendar(month: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (let d = 1; d <= 28; d++) out[`${month}-${String(d).padStart(2, "0")}`] = (d * 7) % 23;
+  return out;
+}
+
+export function waiting(): WaitingView {
+  const msg = (id: string, who: string, at: string, content: string) => ({ id, at, authorId: who, name: person(who).name, avatar: null, content });
+  return {
+    now: min(0),
+    online: true,
+    jobs: { nextTickAt: new Date(NOW + 4 * 60_000).toISOString(), tickMs: 15 * 60_000, step: null, stepSince: null, analysisRetryAt: null, reflectionRetryAt: null },
+    analysis: { ready: 23, waiting: 6, spentUsd: 0.06, capUsd: 0.1, more: false },
+    reflection: { at: new Date(NOW + 5 * 3_600_000).toISOString(), last: { label: 4.5, previous: 4, at: hours(19) }, tidy: 5 },
+    summaries: 2,
+    vectors: 0,
+    catchup: null,
+    skills: [],
+    conversations: [
+      { id: "c1", where: "#jeux", hidden: false, people: ["Nico", "Maëlle"], lastAt: min(30), done: true, count: 2, messages: [msg("w1", "110", min(34), "quelqu'un a vu le patch ?"), msg("w2", "111", min(30), "oui ils ont nerf le boss")] },
+      { id: "c2", where: "#général", hidden: false, people: ["Lou"], lastAt: min(3), done: false, count: 1, messages: [msg("w3", "121", min(3), "c'est qui le meilleur joueur de factorio ici ?")] },
+      { id: "c3", where: "message privé", hidden: true, people: [], lastAt: min(8), done: false, count: 3, messages: [] },
+    ],
+    tidy: [{ memberId: "110", name: "Nico", facts: 14, changed: true, tidiedAt: days(9) }],
+    redo: [{ memberId: "121", name: "Lou" }],
+    requests: [],
+    voice: null,
+    cooling: [],
+  };
+}
+
+export const versions = (): Release[] => [...system().releases.core, ...system().releases.site].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+/** The conversations behind the journal's replies, for the search page. */
+function chats() {
+  return AFFAIRS.flatMap((a) => (a.hero?.t === "convo" ? [{ key: a.key, at: a.at, who: a.hero.who, whoId: a.hero.whoId, where: a.hero.where, ask: a.hero.ask, sent: a.hero.sent }] : []));
 }

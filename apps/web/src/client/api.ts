@@ -105,7 +105,9 @@ export interface Fact {
   /** Its rank among the current fragments (F001…). */
   number: number;
   createdAt: string;
-  corrected: { at: string; by: string | null; reason: string } | null;
+  /** Messages it was read from. */
+  sources: number;
+  corrected: { at: string; by: string | null; reason: string; before: string } | null;
 }
 
 export interface RelationEvent {
@@ -222,143 +224,6 @@ export interface RequestView {
   finishedAt: string | null;
 }
 
-export interface TriageDetails {
-  transcript: string;
-  reasoning: string | null;
-  addressed: boolean;
-  interest: number;
-  reason: string;
-  model: string | null;
-  fallbackReason: string | null;
-  durationMs: number | null;
-  inputTokens: number | null;
-  outputTokens: number | null;
-  /** Set when no model could judge: what each one tried or why it was skipped. */
-  failed?: string | null;
-}
-
-export interface ReplyEntry {
-  id: string;
-  outcome: "replied" | "reacted" | "silent" | "offline";
-  reason: string | null;
-  channelName: string | null;
-  isDm: boolean;
-  /** A welcome said out loud in voice: no message, the channel is a voice one. */
-  voice: boolean;
-  authorId: string;
-  authorName: string;
-  authorAvatar: string | null;
-  content: string | null;
-  link: string | null;
-  details: {
-    context?: string[];
-    reasoning?: string | null;
-    steps?: { tool: string; summary: string }[];
-    sent?: string | null;
-    triage?: TriageDetails | null;
-    people?: { id: string; name: string; avatar: string | null; affinity: number | null; trust: number | null; feeling: string | null }[];
-    skills?: string[];
-    memory?: { messages: number; places: string[]; mood: string };
-  } | null;
-  createdAt: string;
-  usage: {
-    model: string | null;
-    provider: string | null;
-    version: string | null;
-    fallbackReason: string | null;
-    inputTokens: number;
-    outputTokens: number;
-    reasoningTokens: number;
-    costUsd: number;
-    durationMs: number;
-    calls: number;
-  } | null;
-}
-
-interface Quote {
-  messageId: string;
-  author: string | null;
-  channelName: string | null;
-  at: string | null;
-  content: string | null;
-  link: string | null;
-}
-
-export type LearnedEntry =
-  | {
-      kind: "fact" | "correction";
-      at: string;
-      memberId: string;
-      name: string;
-      avatar: string | null;
-      factId: string;
-      number: number;
-      current: boolean;
-      category: Category;
-      nature: FactNature;
-      confidence: number;
-      content: string;
-      reporter: string | null;
-      source: Quote | null;
-      correction: { reason: string; source: string; by: string | null; before: string } | null;
-    }
-  | { kind: "removal"; at: string; memberId: string; name: string; avatar: string | null; content: string; reason: string; via: string; by: string | null }
-  | { kind: "drawer"; at: string; category: Category; reason: string | null; count: number };
-
-export interface ActionEntry {
-  id: string;
-  tool: string;
-  tier: "free" | "controlled";
-  params: Record<string, unknown>;
-  status: "done" | "refused" | "failed" | "undone";
-  refusalReason: string | null;
-  requestedBy: string | null;
-  createdAt: string;
-  undoneAt: string | null;
-}
-
-export interface TriageView {
-  counts: { total: number; replied: number; silent: number; ignored: number };
-  ignored: { reason: string | null; n: number }[];
-  rows: {
-    id: string;
-    outcome: string;
-    reason: string | null;
-    interest: number | null;
-    addressed: boolean;
-    channelName: string | null;
-    isDm: boolean;
-    authorName: string;
-    details: { triage: TriageDetails } | null;
-    createdAt: string;
-  }[];
-}
-
-export interface ErrorAttempt {
-  task: string;
-  model: string;
-  servedModel: string | null;
-  provider: string;
-  status: string;
-  error: string | null;
-  fallbackReason: string | null;
-  detail: string | null;
-  durationMs: number;
-  inputTokens: number;
-  outputTokens: number;
-  reasoningTokens: number;
-  createdAt: string;
-}
-
-export interface ErrorGroup {
-  task: string;
-  model: string;
-  error: string;
-  from: string;
-  to: string;
-  attempts: ErrorAttempt[];
-  next: ErrorAttempt | null;
-}
 
 export interface Release {
   id: string;

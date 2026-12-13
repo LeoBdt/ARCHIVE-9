@@ -100,13 +100,15 @@ export async function dossier(db: Database, memberId: string) {
         channelId: source.channelId,
         messageId: sql<string | null>`${profileFacts.sourceMessageIds}[1]`,
         archived: sql<boolean>`${source.id} is not null`,
+        // How many messages it was read from: a deduction often needs several.
+        sources: sql<number>`coalesce(cardinality(${profileFacts.sourceMessageIds}), 0)::int`,
         ref: profileFacts.ref,
         // F001, F002…: its rank among the current fragments, so the last one is the count.
         number: sql<number>`(select count(*)::int from profile_facts o where o.member_id = ${profileFacts.memberId} and o.superseded_by is null and o.deleted_at is null and (o.number, o.created_at) <= (${profileFacts.number}, ${profileFacts.createdAt}))`,
         createdAt: profileFacts.createdAt,
         // The member's (or an admin's) correction that produced this fact, if any.
-        corrected: sql<{ at: string; by: string | null; reason: string } | null>`(
-          select json_build_object('at', c.created_at, 'by', coalesce(b.display_name, b.username), 'reason', c.reason)
+        corrected: sql<{ at: string; by: string | null; reason: string; before: string } | null>`(
+          select json_build_object('at', c.created_at, 'by', coalesce(b.display_name, b.username), 'reason', c.reason, 'before', old.content)
           from profile_facts old join fact_corrections c on c.fact_id = old.id left join members b on b.id = c.by
           where old.superseded_by = ${profileFacts.id} order by c.created_at desc limit 1)`,
       })
@@ -152,7 +154,7 @@ export async function dossier(db: Database, memberId: string) {
     categories: categories
       .filter((c) => c.memberId === null || c.memberId === memberId)
       .map((c) => ({ key: c.key, label: c.label, color: c.color, createdBy: c.createdBy, createdAt: c.createdAt, personal: c.memberId !== null, reason: c.reason })),
-    events: events.slice(0, 12),
+    events,
     affinityHistory: affinityHistory(relation?.affinity ?? 0, events, 30),
     history: relationHistory({ affinity: relation?.affinity ?? 0, trust: relation?.trust ?? 50 }, events, 30),
     changedAt: facts.reduce<Date | null>((max, f) => (!max || f.createdAt > max ? f.createdAt : max), null),
