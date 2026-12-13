@@ -1,5 +1,8 @@
 /* « En attente », as in the approved mockup. */
 .wt{--paper-hi:#f3f0e7;--ink-soft:#3d3d46;--mh:114px;display:flex;flex-direction:column;gap:28px}
+/* Undo the site-wide rules that share these class names. */
+.wt .badge{align-self:auto}.wt .bar{display:block;align-items:normal;gap:0}.wt .lcd{align-items:normal;gap:0;font-weight:inherit;overflow:visible}.wt .more{font-family:inherit;font-size:inherit}.wt .state{display:inline;align-items:normal;gap:0}.wt .msgs .who{display:inline;align-items:normal;gap:0}
+:where(.wt) button{font:inherit;color:inherit}
 .wt h2,.wt h3{font-family:var(--pixel);font-weight:400;margin:0}
 .wt .wt-top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
 .wt .wt-top h1{font-size:34px;line-height:1.1}

@@ -311,8 +311,8 @@ function Hero({ affair }: { affair: JournalAffair }) {
           </div>
         </div>
         {h.sent && (
-          <div className="msg me">
-            <span className="av me" aria-hidden="true">
+          <div className="msg mine">
+            <span className="av a9" aria-hidden="true">
               A9
             </span>
             <div>
@@ -387,7 +387,8 @@ function Step({ step, n, title }: { step: JournalStep; n: number; title: string 
 }
 
 function Affair({ affair, day, onSource }: { affair: JournalAffair; day: string; onSource: (id: string) => void }) {
-  const main = affair.steps.at(-1);
+  // The model's own step: what it kept comes after it.
+  const main = [...affair.steps].reverse().find((s) => s.kind !== "fragment") ?? affair.steps.at(-1);
   const steps = affair.steps;
   const tiles: [string, string][] =
     affair.facts ??
@@ -554,7 +555,7 @@ function Calendar({ day, today, first, month, setMonth, pick }: { day: string; t
     const count = counts.data?.[d] ?? 0;
     if (d >= first && d <= today) {
       cells.push(
-        <button key={d} type="button" className={`dd${d === today ? " today" : ""}`} aria-pressed={day === d} aria-label={`${dayLong(d)}, ${String(count)} affaires`} onClick={() => { pick(d); }}>
+        <button key={d} type="button" className={`dd${d === today ? " today" : ""}`} aria-pressed={day === d} aria-label={`${dayLong(d)}, ${String(count)} affaire${count > 1 ? "s" : ""}`} onClick={() => { pick(d); }}>
           {n}
           <small>{counts.data ? count : ""}</small>
         </button>,

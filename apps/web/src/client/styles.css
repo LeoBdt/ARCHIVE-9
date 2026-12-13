@@ -31,6 +31,7 @@
 * { box-sizing: border-box; }
 html { color-scheme: dark; }
 body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--mono); font-size: 15px; line-height: 1.55; }
+:where(button, input, select, textarea) { font-family: inherit; }
 a { color: var(--red); }
 a:hover { color: var(--red-soft); }
 h1, h2, h3 { font-family: var(--pixel); margin: 0; }

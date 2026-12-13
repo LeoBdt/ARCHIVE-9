@@ -1,5 +1,8 @@
 /* The journal page, as in the approved mockup. */
 .jn{--paper-hi:#f3f0e7;--paper-lo:#ddd6c4;--ink-soft:#3d3d46;--mh:114px;display:flex;flex-direction:column;gap:20px}
+/* Undo the site-wide rules that share these class names. */
+.jn .badge{align-self:auto}.jn .diff .key{display:block;align-items:normal;gap:0;font:inherit;color:inherit;background:none;border:0;padding:0;cursor:auto;box-shadow:none}
+:where(.jn) button{font:inherit;color:inherit}
 .jn .pixel-icon{display:inline-block;flex:none;width:var(--s,16px);height:var(--s,16px);fill:currentColor;shape-rendering:crispEdges;vertical-align:-3px;opacity:1}
 .jn h2,.jn h3{font-family:var(--pixel);font-weight:400;margin:0}
 .jn pre{margin:0;font-family:var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
@@ -34,9 +37,10 @@ html.locked{overflow:hidden}
 .jn .cal-h b{font-family:var(--pixel);font-weight:400;font-size:12px;letter-spacing:1px}
 .jn .cal-h button{width:40px;height:40px;border:0;background:var(--field);cursor:pointer;display:grid;place-items:center}
 .jn .cal-h button:disabled{opacity:.3;cursor:default}
-.jn .cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.jn .cal-g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.jn .cal button{padding:0;min-height:0;min-width:0;font-family:var(--mono);letter-spacing:0;box-shadow:none}
 .jn .cal-g > span{font-family:var(--pixel);font-size:9px;color:var(--faint);text-align:center;padding:2px 0 4px}
-.jn .cal-g .dd{height:40px;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:13px;font-variant-numeric:tabular-nums;background:transparent;color:#55555f}
+.jn .cal-g .dd{height:40px;font-family:var(--mono);letter-spacing:0;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:13px;font-variant-numeric:tabular-nums;background:transparent;color:#55555f}
 .jn .cal-g button.dd{background:var(--field);color:var(--text);cursor:pointer}
 .jn .cal-g button.dd:hover{box-shadow:inset 0 0 0 2px var(--text-soft)}
 .jn .cal-g button.dd small{font-size:9.5px;color:var(--faint)}
@@ -84,12 +88,12 @@ html.locked{overflow:hidden}
 .jn .convo{display:flex;flex-direction:column;gap:10px;background:var(--paper-hi);padding:14px;box-shadow:inset 0 0 0 2px var(--rule)}
 .jn .msg{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:start}
 .jn .av{width:40px;height:40px;display:grid;place-items:center;font-family:var(--pixel);font-size:14px;color:#0a0a0d;background:var(--av);box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
-.jn .av.me{background:#0a0a0d;color:var(--red);font-size:11px}
+.jn .av.a9{background:#0a0a0d;color:var(--red);font-size:11px}
 .jn .msg .who{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:13px;color:var(--ink-soft)}
 .jn .msg .who b{font-size:15px;color:var(--ink)}
 .jn .msg .who .where{font-weight:700;color:var(--ink)}
 .jn .msg p{margin:3px 0 0;font-size:15px;line-height:1.5}
-.jn .msg.me p{background:#fff;padding:8px 11px;box-shadow:inset 0 0 0 2px var(--ink)}
+.jn .msg.mine p{background:#fff;padding:8px 11px;box-shadow:inset 0 0 0 2px var(--ink)}
 .jn .hero{background:var(--paper-hi);padding:14px;box-shadow:inset 0 0 0 2px var(--rule);display:flex;flex-direction:column;gap:8px}
 .jn .hero h3{display:flex;align-items:center;gap:8px;font-size:11px;letter-spacing:1px}
 .jn .hero p,.jn .hero pre{margin:0;font-size:15px}
