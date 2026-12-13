@@ -478,7 +478,7 @@ function Folder({ data, count, onNous }: { data: DossierData; count: number; onN
               </div>
             </div>
             <div className="relm-foot">
-              {r.feeling ? <span className="stamp feel">{r.feeling.toUpperCase()}</span> : <span />}
+              <span />
               <button type="button" className="ink-link" onClick={onNous}>
                 Tout voir
               </button>
@@ -708,11 +708,6 @@ function Nous({ data }: { data: DossierData }) {
             <span className="lab">Comment on me traite</span>
             {r.howTheyTreatMe}
           </p>
-        )}
-        {r.feeling && (
-          <span className="stamp feel" style={{ alignSelf: "flex-end" }}>
-            {r.feeling.toUpperCase()}
-          </span>
         )}
       </article>
       <section>
@@ -1011,7 +1006,7 @@ export function Dossier() {
     <button key={i.key} type="button" className={`row${i.days <= 7 ? " new" : ""}`} style={cc(i.drawer.color)} onClick={() => { openFact(i.key); }}>
       <span className="num">{i.code}</span>
       <span className="txt">
-        {hl(i.f.content, qn)}
+        <span className="clip">{hl(i.f.content, qn)}</span>
         {i.n !== "F" && <Stamp item={i} size="xs" />}
         <Fixed item={i} />
       </span>
@@ -1030,7 +1025,7 @@ export function Dossier() {
           <Marks m={i.m} />
         </span>
         <span className="ctext">
-          {hl(i.f.content, qn)}
+          <span className="clip">{hl(i.f.content, qn)}</span>
           <Fixed item={i} />
         </span>
         <span className="cfoot">

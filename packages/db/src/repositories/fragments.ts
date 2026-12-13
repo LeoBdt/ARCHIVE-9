@@ -82,9 +82,6 @@ export async function dossierFacts(db: Db, memberId: string): Promise<DossierFac
     .then((rows) => rows.map((r, i) => ({ ...r, rank: i + 1 })));
 }
 
-/** SQL for a fragment's rank in its dossier (F001…), among current fragments. */
-export const factRank = sql<number>`(select count(*)::int from profile_facts o where o.member_id = ${profileFacts.memberId} and o.superseded_by is null and o.deleted_at is null and (o.number, o.created_at) <= (${profileFacts.number}, ${profileFacts.createdAt}))`;
-
 /** A fragment by its reference, current version first, with its whole history. */
 export async function factByRef(db: Database, ref: string) {
   const versions = await db

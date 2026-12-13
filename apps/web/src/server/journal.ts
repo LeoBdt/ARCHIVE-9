@@ -402,7 +402,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       affairs.push({ ...base, kind: "error", what: `${what} : aucun modèle n'a répondu`, source, steps: failedSteps(list) });
       continue;
     }
-    affairs.push({ ...base, kind, what, source, steps: [...extra, ...failedSteps(list), mainStep(kind, what, sections)] });
+    affairs.push({ ...base, kind, what, source, steps: [...failedSteps(list), mainStep(kind, what, sections), ...extra] });
   }
 
   // Decisions no model call came with: paused, offline, a reaction picked by a rule.

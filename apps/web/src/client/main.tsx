@@ -9,6 +9,7 @@ import { StrictMode, useEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, MemoryRouter, Navigate, Route, Routes, useParams } from "react-router";
 import { getJson, HttpError, type Viewer } from "./api.ts";
+import { PageError } from "./components/PageError.tsx";
 import { Shell } from "./components/Shell.tsx";
 import { startLive } from "./live.ts";
 import { onOpenDirect } from "./openDirect.ts";
@@ -58,6 +59,7 @@ function SignedIn({ viewer }: { viewer: Viewer }) {
           path="*"
           element={
           <Shell viewer={viewer}>
+            <PageError>
             <Routes>
               <Route path="/accueil" element={<Home viewer={viewer} />} />
               <Route path="/dossiers" element={<Dossiers />} />
@@ -89,6 +91,7 @@ function SignedIn({ viewer }: { viewer: Viewer }) {
               <Route path="/technique" element={<Navigate to="/admin/carnet" replace />} />
               <Route path="*" element={<Soon />} />
             </Routes>
+            </PageError>
           </Shell>
           }
         />

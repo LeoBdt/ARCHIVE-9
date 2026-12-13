@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkItemType, commitPrefix, commitTouches, nextSiteVersion } from "./release.ts";
+import { checkItemType, commitPrefix, commitTouches, nextSiteVersion, versionBelow } from "./release.ts";
 
 describe("commitTouches", () => {
   it("sorts files between the bot, the site and le direct", () => {
@@ -34,5 +34,14 @@ describe("item types", () => {
     expect(checkItemType("refactor", "new")).toBe("changed");
     expect(checkItemType("feat", "new")).toBe("new");
     expect(checkItemType("fix", "changed")).toBe("changed");
+  });
+});
+
+describe("versionBelow", () => {
+  it("compares x.y.z numbers, not text", () => {
+    expect(versionBelow("1.17.0", "2.0.0")).toBe(true);
+    expect(versionBelow("1.9.0", "1.10.0")).toBe(true);
+    expect(versionBelow("2.0.0", "2.0.0")).toBe(false);
+    expect(versionBelow("2.0.1", "2.0.0")).toBe(false);
   });
 });

@@ -471,7 +471,7 @@ export async function systemOverview(db: Database) {
 /** Members the owner can name admin, with who already is. */
 export async function accessList(db: Database) {
   return db
-    .select({ id: members.id, name: memberName, username: members.username, avatar: members.avatar, isAdmin: sql<boolean>`exists (select 1 from site_admins a where a.member_id = ${members.id})` })
+    .select({ id: members.id, name: memberName, username: members.username, avatar: members.avatar, isAdmin: sql<boolean>`exists (select 1 from site_admins a where a.member_id = members.id)` })
     .from(members)
     .where(and(isNull(members.optedOutAt), eq(members.isServer, false), eq(members.isBot, false), eq(members.inGuild, true)))
     .orderBy(asc(memberName));
