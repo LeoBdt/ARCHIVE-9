@@ -15,6 +15,8 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 - **Doc section read by howIWork**: 2,500 characters. Guards context, picked by eye. The whole doc doesn't fit in a reply. When reached: the end of the section is cut; it reads the code with myCode. (`apps/bot/src/tools/memory.ts`)
 - **Skills added to the prompt**: 10. Guards context, picked by eye. Past that, the rules step on each other. When reached: the others wait for another message. (`packages/core/src/skills.ts`)
 - **Notebook notes a day**: 3. Guards context, picked by eye. The notebook stays readable for its creator. When reached: it keeps the idea for the evening reflection. (`apps/bot/src/tools/memory.ts`)
+- **Dated follow-ups**: 3 / 3. Guards context, picked by eye. It shouldn't turn every chat into a calendar. When reached: the person's oldest follow-up goes. (`packages/core/src/follow-ups.ts`)
+- **Reach of a follow-up**: 60 days / 7 days. Guards context, picked by eye. Past that, the question means nothing anymore. When reached: too far ahead, it isn't noted; never asked, it expires. (`packages/core/src/follow-ups.ts`)
 
 ## Limits: triage
 
@@ -65,6 +67,9 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 
 ## Limits: pace
 
+- **Messages read back per catch-up**: 1,000. Guards cost, picked by eye. A catch-up goes through the paid analysis and isn't a full backfill. When reached: it stops at the most recent ones. (`packages/db/src/repositories/catch-up.ts`)
+- **Channel that can be caught up**: 7 days. Guards safety, picked by eye. Catch-up is for channels just opened to it, once. When reached: the channel is refused. (`packages/db/src/repositories/catch-up.ts`)
+- **A catch-up estimate stays valid**: 15 min. Guards safety, picked by eye. The channel moves: an old price is worth nothing. When reached: the estimate has to be asked again. (`apps/bot/src/catchup.ts`)
 - **Spontaneous replies an hour**: 2 / 5 / 12. Guards Discord, picked by eye. It doesn't take over AGENTS. When reached: it listens without a word. (`packages/core/src/spontaneity.ts`)
 - **Confirmed actions an hour**: 5. Guards safety, picked by eye. No wave of channels made by mistake. When reached: it says to wait. (`packages/core/src/actions.ts`)
 - **Time to confirm an action**: 10 min. Guards safety, picked by eye. A "yes" from an hour ago no longer counts. When reached: it has to be asked again. (`packages/core/src/actions.ts`)
@@ -72,6 +77,7 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 - **Gap between two replies to a bot**: 10 s. Guards cost, picked by eye. Two fast bots don't run away. When reached: it lets the message go. (`packages/core/src/bot-loop.ts`)
 - **Site AI requests a day**: 200. Guards cost, picked by eye. The site doesn't empty the budgets on its own. When reached: the site says to wait until tomorrow. (`packages/db/src/repositories/requests.ts`)
 - **Site request timeout**: 90 s. Guards time, picked by eye. A stuck request doesn't wait forever. When reached: it fails, and the site says so. (`packages/ai/src/site-tasks.ts`)
+- **Same problem in the journal**: 5 min. Guards safety, picked by eye. A repeating failure mustn't flood the journal. When reached: repeats aren't written down. (`apps/bot/src/main.ts`)
 - **Voice tries for a welcome**: 2 / 1.5 s. Guards time, set after prod. On 10/12, 502s in a row left welcomes silent: one more try right away, no more. When reached: the welcome is given up and logged. (`apps/bot/src/voice/presence.ts`)
 
 ## Limits: budgets

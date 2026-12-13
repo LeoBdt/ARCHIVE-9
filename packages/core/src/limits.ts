@@ -159,6 +159,21 @@ export const LIMITS: Limit[] = [
     fr: { name: "Tiroirs personnels", detail: "au total", why: "Au-delà, le rangement s'éparpille.", reached: "Il range dans un tiroir commun." },
     en: { name: "Personal drawers", why: "Past that, tidying scatters.", reached: "It files into a shared drawer." } },
 
+  { id: "follow-ups-open", area: "reply", guards: "context", origin: "eye", value: [[3, ""], [3, ""]], where: at("packages/core/src/follow-ups.ts", "openPerMember: 3"),
+    fr: { name: "Rappels datés", detail: "notés par lot d'analyse / ouverts par personne", why: "Il ne doit pas transformer chaque conversation en agenda.", reached: "Le plus ancien rappel de la personne s'en va." },
+    en: { name: "Dated follow-ups", why: "It shouldn't turn every chat into a calendar.", reached: "The person's oldest follow-up goes." } },
+  { id: "follow-ups-days", area: "reply", guards: "context", origin: "eye", value: [[60, "days"], [7, "days"]], where: at("packages/core/src/follow-ups.ts", "keptDays: 7"),
+    fr: { name: "Portée d'un rappel", detail: "date au plus loin / gardé après la date", why: "Au-delà, la question ne veut plus rien dire.", reached: "Trop loin, il n'est pas noté ; jamais posé, il expire." },
+    en: { name: "Reach of a follow-up", why: "Past that, the question means nothing anymore.", reached: "Too far ahead, it isn't noted; never asked, it expires." } },
+  { id: "catchup-max", area: "pace", guards: "cost", origin: "eye", value: [[1000, ""]], where: at("packages/db/src/repositories/catch-up.ts", "CATCHUP_MAX = 1_000"),
+    fr: { name: "Messages relus par rattrapage", detail: "dans un salon", why: "Le rattrapage passe par l'analyse payée, et n'est pas un archivage complet.", reached: "Il s'arrête aux plus récents." },
+    en: { name: "Messages read back per catch-up", why: "A catch-up goes through the paid analysis and isn't a full backfill.", reached: "It stops at the most recent ones." } },
+  { id: "catchup-fresh", area: "pace", guards: "safety", origin: "eye", value: [[7, "days"]], where: at("packages/db/src/repositories/catch-up.ts", "CATCHUP_FRESH_DAYS = 7"),
+    fr: { name: "Salon rattrapable", detail: "ouvert depuis moins de", why: "Le rattrapage sert aux salons qu'on vient de lui ouvrir, une seule fois.", reached: "Le salon est refusé." },
+    en: { name: "Channel that can be caught up", why: "Catch-up is for channels just opened to it, once.", reached: "The channel is refused." } },
+  { id: "catchup-plan", area: "pace", guards: "safety", origin: "eye", value: [[15, "min"]], where: at("apps/bot/src/catchup.ts", "PLAN_TTL_MS = 15 * 60_000"),
+    fr: { name: "Validité d'une estimation", detail: "de rattrapage", why: "Le salon bouge : un prix trop vieux ne vaut plus rien.", reached: "Il faut relancer l'estimation." },
+    en: { name: "A catch-up estimate stays valid", why: "The channel moves: an old price is worth nothing.", reached: "The estimate has to be asked again." } },
   // Investigation
   { id: "evening-queries", area: "investigation", guards: "cost", origin: "eye", value: [[4, ""]], where: at("packages/ai/src/investigate.ts", "INVESTIGATION_QUERIES = 4"),
     fr: { name: "Requêtes SQL du soir", detail: "avant la réflexion", why: "Choisi sans mesure au lot 4.", reached: "Il écrit avec ce qu'il a trouvé." },
@@ -251,6 +266,9 @@ export const LIMITS: Limit[] = [
     fr: { name: "Délai d'une demande du site", detail: "par appel de modèle", why: "Une demande bloquée ne reste pas en attente pour toujours.", reached: "Elle échoue, le site le dit." },
     en: { name: "Site request timeout", why: "A stuck request doesn't wait forever.", reached: "It fails, and the site says so." } },
 
+  { id: "problem-repeat", area: "pace", guards: "safety", origin: "eye", value: [[5, "min"]], where: at("apps/bot/src/main.ts", "now - 5 * 60_000"),
+    fr: { name: "Même problème dans le journal", detail: "une fois par", why: "Une panne qui se répète ne doit pas noyer le journal.", reached: "Les répétitions ne sont pas notées." },
+    en: { name: "Same problem in the journal", why: "A repeating failure mustn't flood the journal.", reached: "Repeats aren't written down." } },
   // Budgets (defaults; the owner sets them in Admin)
   { id: "budget-reply", area: "budgets", guards: "cost", origin: "eye", value: [[1, "usd"]], where: at("packages/core/src/budgets.ts", "reply: 1, triage: 0.2"),
     fr: { name: "Budget des réponses", detail: "par défaut, sur 24 h", why: "Réglable dans Admin.", reached: "Il ne répond plus qu'aux humains qui lui parlent, avec des modèles gratuits." },
