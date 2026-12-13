@@ -34,6 +34,10 @@ flowchart LR
 - Analysis spending is capped (0.1 $ by default, from the `.env` or the site, see [AI providers](bot.md#ai-providers)) over the last 24 hours. A failed batch stays pending and is retried an hour later. A Postgres advisory lock keeps two processes from analysing at once.
 - After each run, `pg_notify('archive9', …)` announces the change.
 
+## Follow-ups
+
+Something someone said they will do on a date (an exam, a trip, a launch) can become a follow-up: the analysis notes up to 3 per batch, with the date (60 days ahead at most) and the message it comes from. Each person has 3 open at most; a new one pushes out the oldest. Once the date has passed, the next reply to that person gets it, and asks how it went if it fits; when the reply brings it up, it is marked as asked. A follow-up nobody asked about expires 7 days after its date. One noted from a DM only comes back in DMs, and never in a private DM.
+
 ## Reflection
 
 Twice a day, at local hours set on the site (« Réglages », 12:00 and 22:00 by default), after a last analysis.
@@ -43,7 +47,7 @@ Twice a day, at local hours set on the site (« Réglages », 12:00 and 22:00 by
 - Both pick a face for the site among a fixed list (neutral, amused, curious, tired, annoyed, glitch).
 - A reflection written partly in Chinese, Japanese or Korean is refused and goes to the next model, unless what it read holds some.
 - The evening one also reads what it couldn't do that day (replies where a tool refused or failed), its active skills and its notebook with the owner's answers. It may give itself one skill (same checks as a member's, itself as author) and write up to 3 notes in its notebook: what it lacks (`gap`) or would change in itself (`wish`). The owner answers each note on the site (done, later, declined); open and recently answered notes are read back every evening, so it doesn't ask twice.
-- Before writing, the evening one reads a health report built by the code over the same 24 hours: AI calls by task (errors, fallbacks, cost), grouped errors and whether they recovered, models resting, decisions by outcome, messages waiting for analysis. It may then dig into its [introspection views](data-and-privacy.md#introspection) with up to 4 read-only queries (20 s and 200 rows each), and into its own code with up to 4 `myCode` lookups (to see the rule behind a problem, or check that a tool exists before asking for it), and write what it found in a few lines, read by the reflection. A notebook note that cites a rule names the file it was read in. That step is logged in `ai_usage` and never blocks the reflection. It also reads the skills closed that day and who closed them.
+- Before writing, the evening one reads a health report built by the code over the same 24 hours: AI calls by task (errors, fallbacks, cost), the model routes (each task's first model, then its fallbacks), grouped errors and whether they recovered, models resting, decisions by outcome, messages waiting for analysis. It may then dig into its [introspection views](data-and-privacy.md#introspection) with up to 4 read-only queries (20 s and 200 rows each), and into its own code with up to 4 `myCode` lookups (to see the rule behind a problem, or check that a tool exists before asking for it), and write what it found in a few lines, read by the reflection. A notebook note that cites a rule names the file it was read in. That step is logged in `ai_usage` and never blocks the reflection. It also reads the skills closed that day and who closed them.
 - Each reflection is a new row in `self_state_versions`, numbered in half steps: day N at midday is N, the evening is N,5; a rollback takes the next half step. Nothing happened: no reflection. A failure is retried an hour later.
 - When the face changes, the Discord avatar (the sprite with that face, 512 px) and the profile banner (the visor blown up) follow, drawn by the code.
 
@@ -75,7 +79,11 @@ A fact correction costs one analysis call: it retracts the facts the correction 
 
 ## Purge
 
-Every 6 hours, raw messages older than `MESSAGE_RETENTION_DAYS` (30 by default) are deleted, except those a fact or a relationship change cites as its source; their images and file summaries go with them. Facts, summaries and relationships are kept. The same pass deletes decisions older than 14 days and dismisses planned tidy operations older than 30 days. See [Data and privacy](data-and-privacy.md#how-long-things-are-kept).
+Every 6 hours, raw messages older than `MESSAGE_RETENTION_DAYS` (30 by default) are deleted, except those a fact or a relationship change cites as its source; their images and file summaries go with them. Facts, summaries, relationships and the journal are kept. The same pass dismisses planned tidy operations older than 30 days. See [Data and privacy](data-and-privacy.md#how-long-things-are-kept).
+
+## Catch-up
+
+`/rattraper salon nombre` (admins), or « Rattraper » in Réglages on the site, reads back a channel just opened to ARCHIVE-9: listened, its oldest archived message less than 7 days old, never caught up before. It reads at most 1,000 of its last messages, counts those it doesn't have yet (opted-out members left out) with their authors, and prices their analysis. Nothing is stored before the same admin confirms, within 15 minutes. Then the messages are stored and analysed a turn at a time, between the regular jobs, and the spending stops at the highest estimate. Its progress shows in « En attente », and the journal notes the start and the end. One at a time.
 
 ## History backfill
 
