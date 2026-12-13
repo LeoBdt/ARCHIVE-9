@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "../client.ts";
-import { aiUsage, botEvents, decisions, profileFacts, relationships } from "../schema.ts";
+import { aiExchanges, aiUsage, botEvents, decisions, profileFacts, relationships } from "../schema.ts";
 import { eq } from "drizzle-orm";
 import { createTestDatabase } from "../test-utils.ts";
 import { exchangesFor, recordAiUsage, runForMessage } from "./ai-usage.ts";
@@ -168,6 +168,11 @@ describe.skipIf(!url)("repositories", () => {
     await db.insert(relationships).values({ memberId: "1" }).onConflictDoNothing();
     await db.insert(decisions).values({ messageId: "d1", channelId: "c1", authorId: "1", outcome: "ignored", content: "un secret" });
     await db.insert(botEvents).values({ kind: "command", memberId: "1", summary: "Commande /mondossier", data: { name: "/mondossier" } });
+    const call = { task: "analysis" as const, provider: "p", model: "m", upstreamProvider: null, fallbackReason: null, inputTokens: 1, outputTokens: 1, reasoningTokens: 0, costUsd: 0, durationMs: 1, status: "ok" as const, error: null };
+    await recordAiUsage(db, [
+      { ...call, runId: randomUUID(), exchange: { request: { messages: ["[21:00] Tomtom: mon code de porte est 1234"] }, steps: [], errorBody: null } },
+      { ...call, runId: randomUUID(), exchange: { request: { messages: ["[21:00] Léa: salut"] }, steps: [], errorBody: null } },
+    ]);
     expect((await profileOverview(db, "1")).factCount).toBe(1);
 
     await forgetMember(db, "1");
@@ -176,6 +181,10 @@ describe.skipIf(!url)("repositories", () => {
     expect(overview.member?.optedOutAt).not.toBeNull();
     // The journal keeps no trace of them, only that someone used /oublie-moi.
     expect(await db.select().from(decisions)).toEqual([]);
+    // What the models read about them goes; the rest of the raw exchanges stays.
+    const left = JSON.stringify(await db.select().from(aiExchanges));
+    expect(left).not.toContain("1234");
+    expect(left).toContain("Léa: salut");
     const events = await listEvents(db);
     expect(events.find((e) => e.kind === "command")).toMatchObject({ memberId: null, data: {} });
     expect(events.find((e) => e.kind === "access")).toMatchObject({ memberId: null, summary: "Quelqu'un a utilisé /oublie-moi : son dossier est effacé." });
