@@ -406,6 +406,7 @@ export function settings(): SettingsView {
     tidyDryRun: true,
     voicePresence: false,
     channels: CHANNELS,
+    catchUp: { ready: ["c12"], max: 1000 },
     budgets: {
       choices: { reply: { source: "env", usd: 1 }, triage: { source: "env", usd: 0.2 }, analysis: { source: "env", usd: 0.1 }, vision: { source: "env", usd: 0.1 }, voice: { source: "site", usd: 0.5 }, web: { source: "env", usd: 0.25 } },
       env: { reply: 1.5 },

@@ -270,6 +270,8 @@ export interface SettingsView {
   tidyDryRun: boolean;
   voicePresence: boolean;
   channels: { id: string; name: string; category: string | null; isPublic?: boolean }[];
+  /** Listened channels that can still be read back once, and how many messages at most. */
+  catchUp: { ready: string[]; max: number };
   budgets: BudgetsView;
 }
 

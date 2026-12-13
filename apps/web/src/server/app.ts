@@ -1,6 +1,8 @@
 import { BUDGET_KEYS, BUDGET_TASKS, budgetsInForce, checkOwnFactText, DEFAULT_BUDGETS, isEmptySearch, limitsView, parseSearchQuery, type BudgetKey } from "@archive-9/core";
 import {
   accessList,
+  CATCHUP_MAX,
+  catchUpRefusal,
   answerNote,
   applyPlannedOperation,
   dismissPlannedOperation,
@@ -420,6 +422,19 @@ export function createApp(deps: AppDeps) {
     await recordEvent(deps.db, { kind: "note_answer", memberId: c.var.viewer.id, summary: "Réponse à une note du carnet", data: { noteId: c.req.param("id"), status: body.data.status, answer: body.data.answer } });
     return c.json({ ok: true });
   });
+  // The catch-up from Admin: the bot reads the channel and prices it, then a second request starts it.
+  app.post("/api/admin/catchup", async (c) => {
+    if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
+    const body = z.object({ channelId: z.string().regex(/^\d{17,20}$/), count: z.number().int().min(1).max(CATCHUP_MAX) }).safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "invalid" }, 400);
+    return queue(c, "catchup_plan", null, body.data, "Demande de rattrapage reçue.");
+  });
+  app.post("/api/admin/catchup/start", async (c) => {
+    if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
+    const body = z.object({ planId: z.string().min(1).max(64) }).safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "invalid" }, 400);
+    return queue(c, "catchup_start", null, body.data, "Lancement demandé.");
+  });
   app.post("/api/technique/cleanup", async (c) => {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
     return queue(c, "cleanup", null, { by: c.var.viewer.name }, "Grand ménage demandé.");
@@ -590,6 +605,11 @@ export function createApp(deps: AppDeps) {
       tidyDryRun: s.tidyDryRun,
       voicePresence: s.voicePresence,
       channels: s.channelDirectory,
+      // Listened channels opened recently enough to be read back once.
+      catchUp: {
+        ready: (await Promise.all(s.listenedChannelIds.map(async (id) => ((await catchUpRefusal(deps.db, id, s.listenedChannelIds)) ? [] : [id])))).flat(),
+        max: CATCHUP_MAX,
+      },
       budgets: {
         choices: s.budgets,
         env: s.envBudgets ?? {},
