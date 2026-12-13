@@ -41,15 +41,18 @@ export async function journalSpan(db: Database, timezone: string): Promise<{ tod
 /** How many things happened each day of a span: runs of model calls, events and setting changes. */
 export async function journalCounts(db: Database, timezone: string, from: Date, to: Date): Promise<Record<string, number>> {
   const day = (column: string) => sql.raw(`to_char(${column} at time zone '${timezone.replaceAll("'", "")}', 'YYYY-MM-DD')`);
+  // A raw query doesn't serialise dates: they go in as text.
+  const start = sql`${from.toISOString()}::timestamptz`;
+  const end = sql`${to.toISOString()}::timestamptz`;
   const rows = await db.execute<{ day: string; n: number }>(sql`
     select day, sum(n)::int as n from (
-      select ${day("created_at")} as day, count(distinct run_id) as n from ai_usage where created_at >= ${from} and created_at < ${to} and task <> 'embedding' group by 1
+      select ${day("created_at")} as day, count(distinct run_id) as n from ai_usage where created_at >= ${start} and created_at < ${end} and task <> 'embedding' group by 1
       union all
-      select ${day("created_at")}, count(*) from bot_events where created_at >= ${from} and created_at < ${to} and kind not in ('status', 'error') group by 1
+      select ${day("created_at")}, count(*) from bot_events where created_at >= ${start} and created_at < ${end} and kind not in ('status', 'error') group by 1
       union all
-      select ${day("created_at")}, count(*) from setting_changes where created_at >= ${from} and created_at < ${to} group by 1
+      select ${day("created_at")}, count(*) from setting_changes where created_at >= ${start} and created_at < ${end} group by 1
       union all
-      select ${day("created_at")}, count(*) from fact_corrections where created_at >= ${from} and created_at < ${to} group by 1
+      select ${day("created_at")}, count(*) from fact_corrections where created_at >= ${start} and created_at < ${end} group by 1
     ) t group by day`);
   return Object.fromEntries(rows.map((r) => [r.day, r.n]));
 }

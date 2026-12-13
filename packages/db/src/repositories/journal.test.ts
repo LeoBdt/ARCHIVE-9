@@ -1,0 +1,73 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createDb } from "../client.ts";
+import { createTestDatabase } from "../test-utils.ts";
+import { recordAiUsage, type AiUsageInput } from "./ai-usage.ts";
+import { recordEvent } from "./events.ts";
+import { dayBounds, journalCounts, journalRows, journalSpan } from "./journal.ts";
+import { saveSetting } from "./settings.ts";
+
+const url = process.env.TEST_DATABASE_URL;
+const TZ = "Europe/Paris";
+
+const call = (runId: string, task: AiUsageInput["task"]): AiUsageInput => ({
+  runId,
+  task,
+  provider: "anthropic",
+  model: "claude-haiku-5-5",
+  upstreamProvider: null,
+  fallbackReason: null,
+  inputTokens: 10,
+  outputTokens: 5,
+  reasoningTokens: 0,
+  costUsd: 0.001,
+  durationMs: 100,
+  status: "ok",
+  error: null,
+});
+
+describe.skipIf(!url)("journal", () => {
+  let conn: ReturnType<typeof createDb>;
+  let db: ReturnType<typeof createDb>["db"];
+  let drop: () => Promise<void>;
+
+  beforeAll(async () => {
+    const test = await createTestDatabase(url ?? "");
+    drop = test.drop;
+    conn = createDb(test.url, { max: 2 });
+    db = conn.db;
+    const run = "00000000-0000-4000-8000-000000000001";
+    await recordAiUsage(db, [call(run, "triage"), call(run, "reply"), call("00000000-0000-4000-8000-000000000002", "embedding")]);
+    await recordEvent(db, { kind: "restart", summary: "Redémarrage" });
+    await recordEvent(db, { kind: "status", summary: "Statut" });
+    await saveSetting(db, "paused", true, null);
+    await saveSetting(db, "statusLines", ["un statut"], null);
+  });
+
+  afterAll(async () => {
+    await conn.close();
+    await drop();
+  });
+
+  it("counts a day: one per run, events but status, setting changes", async () => {
+    const { today, first } = await journalSpan(db, TZ);
+    expect(first).toBe(today);
+    const { from, to } = await dayBounds(db, today, TZ);
+    // A run of two calls, the restart, the pause; vectors, the status and its unlogged lines don't count.
+    expect(await journalCounts(db, TZ, from, to)).toEqual({ [today]: 3 });
+  });
+
+  it("brings back the raw rows of a day", async () => {
+    const { today } = await journalSpan(db, TZ);
+    const { from, to } = await dayBounds(db, today, TZ);
+    const rows = await journalRows(db, from, to);
+    expect(rows.usage).toHaveLength(3);
+    expect(rows.events.map((e) => e.kind).sort()).toEqual(["restart", "status"]);
+    expect(rows.settings.map((s) => s.key)).toEqual(["paused"]);
+  });
+
+  it("finds nothing outside the day", async () => {
+    const { from } = await dayBounds(db, "2020-01-01", TZ);
+    const { to } = await dayBounds(db, "2020-01-02", TZ);
+    expect(await journalCounts(db, TZ, from, to)).toEqual({});
+  });
+});

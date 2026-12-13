@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "../client.ts";
 import { createTestDatabase } from "../test-utils.ts";
 import { addFeedback } from "./feedback.ts";
-import { applyAnalysis, type AnalysisWrite } from "./learning.ts";
+import { applyAnalysis, correctOwnFact, type AnalysisWrite } from "./learning.ts";
 import { upsertMember } from "./members.ts";
 import { saveMessage } from "./messages.ts";
 import { saveSelfState } from "./self-state.ts";
@@ -57,7 +57,8 @@ describe.skipIf(!url)("site pages", () => {
   it("shows a dossier with its sources, aliases and relationship", async () => {
     const d = await dossier(db, "100000000000000001");
     expect(d).toMatchObject({ name: "Tomtom", aliases: ["tom", "Tom"], relationship: { affinity: 0.4, feeling: "complice" } });
-    expect(d?.facts[0]).toMatchObject({ content: "Joue à CS2.", source: "https://discord.com/channels/g/c/m1" });
+    expect(d?.facts[0]).toMatchObject({ content: "Joue à CS2.", source: "https://discord.com/channels/g/c/m1", sources: 1, corrected: null });
+    expect(d?.events).toMatchObject([{ reason: "sympa" }]);
     expect(d?.affinityHistory).toHaveLength(30);
     expect(await dossier(db, "100000000000000002")).toBeUndefined();
   });
@@ -76,4 +77,11 @@ describe.skipIf(!url)("site pages", () => {
     expect(m.pending).toMatchObject([{ author: "Tomtom", content: "trop agressif" }]);
   });
 
+  it("keeps what a correction replaced, under the same reference", async () => {
+    const before = await dossier(db, "100000000000000001");
+    const fact = before?.facts[0];
+    await correctOwnFact(db, "100000000000000001", fact?.id ?? "", "Joue à CS2 et à Valorant.", "j'ai repris valo", "site");
+    const after = await dossier(db, "100000000000000001");
+    expect(after?.facts[0]).toMatchObject({ ref: fact?.ref, content: "Joue à CS2 et à Valorant.", corrected: { reason: "j'ai repris valo", before: "Joue à CS2." } });
+  });
 });
