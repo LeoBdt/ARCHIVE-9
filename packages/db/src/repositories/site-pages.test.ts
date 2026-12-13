@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "../client.ts";
 import { createTestDatabase } from "../test-utils.ts";
 import { addFeedback } from "./feedback.ts";
+import { factCounts } from "./journal.ts";
 import { applyAnalysis, correctOwnFact, type AnalysisWrite } from "./learning.ts";
 import { upsertMember } from "./members.ts";
 import { saveMessage } from "./messages.ts";
@@ -46,6 +47,10 @@ describe.skipIf(!url)("site pages", () => {
   afterAll(async () => {
     await conn.close();
     await drop();
+  });
+
+  it("counts a dossier's fragments for the evening tidy", async () => {
+    expect((await factCounts(db, ["100000000000000001"])).get("100000000000000001")).toMatchObject({ facts: 1, changed: true });
   });
 
   it("lists dossiers, findable by a former name, without utility bots", async () => {

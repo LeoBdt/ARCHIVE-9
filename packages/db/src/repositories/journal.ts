@@ -195,7 +195,7 @@ export async function journalRows(db: Database, from: Date, to: Date) {
         createdBy: selfStateVersions.createdBy,
         details: selfStateVersions.details,
         createdAt: selfStateVersions.createdAt,
-        previous: sql<{ label: number; state: unknown } | null>`(select json_build_object('label', p.label, 'state', p.state) from self_state_versions p where p.version < ${selfStateVersions.version} order by p.version desc limit 1)`,
+        previous: sql<{ label: number; state: unknown } | null>`(select json_build_object('label', p.label, 'state', p.state) from self_state_versions p where p.version < self_state_versions.version order by p.version desc limit 1)`,
       })
       .from(selfStateVersions)
       .where(inSpan(selfStateVersions.createdAt))
@@ -247,7 +247,7 @@ export async function openSiteRequests(db: Database) {
 /** The last reflection that left a version, and the one before it. */
 export async function lastReflection(db: Database) {
   const [row] = await db
-    .select({ label: selfStateVersions.label, source: selfStateVersions.source, createdAt: selfStateVersions.createdAt, previous: sql<number | null>`(select p.label from self_state_versions p where p.version < ${selfStateVersions.version} order by p.version desc limit 1)` })
+    .select({ label: selfStateVersions.label, source: selfStateVersions.source, createdAt: selfStateVersions.createdAt, previous: sql<number | null>`(select p.label::float8 from self_state_versions p where p.version < self_state_versions.version order by p.version desc limit 1)` })
     .from(selfStateVersions)
     .where(inArray(selfStateVersions.source, ["reflection", "midday"]))
     .orderBy(desc(selfStateVersions.version))
@@ -255,15 +255,15 @@ export async function lastReflection(db: Database) {
   return row ?? null;
 }
 
-/** How many current fragments each of these members has. */
+/** How many current fragments each of these members has. Outer columns are written out: a single-table select drops the table name. */
 export async function factCounts(db: Database, ids: string[]): Promise<Map<string, { facts: number; tidiedAt: Date | null; changed: boolean }>> {
   if (ids.length === 0) return new Map();
   const rows = await db
     .select({
       id: members.id,
-      facts: sql<number>`(select count(*)::int from profile_facts f where f.member_id = ${members.id} and f.superseded_by is null and f.deleted_at is null)`,
+      facts: sql<number>`(select count(*)::int from profile_facts f where f.member_id = members.id and f.superseded_by is null and f.deleted_at is null)`,
       tidiedAt: members.tidiedAt,
-      changed: sql<boolean>`exists (select 1 from profile_facts f where f.member_id = ${members.id} and f.updated_at > coalesce(${members.tidiedAt}, '-infinity'::timestamptz))`,
+      changed: sql<boolean>`exists (select 1 from profile_facts f where f.member_id = members.id and f.updated_at > coalesce(members.tidied_at, '-infinity'::timestamptz))`,
     })
     .from(members)
     .where(inArray(members.id, ids));

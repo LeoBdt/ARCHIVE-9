@@ -1,5 +1,5 @@
 import { DEFAULT_BUDGET_CHOICES } from "@archive-9/core";
-import { applyAnalysis, createDb, createScreenKey, currentFacts, ensureWebRole, grantSiteAdmin, readSettings, recordDecision, saveMessage, saveSetting, syncGuildMembers, WEB_DB_ROLE } from "@archive-9/db";
+import { applyAnalysis, createDb, createScreenKey, currentFacts, ensureWebRole, grantSiteAdmin, readSettings, recordDecision, saveMessage, saveSetting, syncGuildMembers, WEB_DB_ROLE, writeBotState } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -252,6 +252,20 @@ describe.skipIf(!url)("site server", () => {
     expect(replies(forMember).map((r) => r.private)).toEqual(["channel", "dm"]);
     const forOwner = (await (await get("/api/journal", OWNER)).json()) as Day;
     expect(replies(forOwner).map((r) => r.private)).toEqual([null, null]);
+  });
+
+  it("serves the waiting page to members, empty or not", async () => {
+    const empty = await get("/api/waiting", MEMBER);
+    expect(empty.status).toBe(200);
+    await saveMessage(conn.db, { id: "300000000000000001", guildId: "g", channelId: "c", authorId: MEMBER, content: "salut", replyToId: null, mentionedIds: [], createdAt: new Date() });
+    const full = await get("/api/waiting", MEMBER);
+    expect(full.status).toBe(200);
+    expect(await full.json()).toMatchObject({ online: false, jobs: null });
+    const at = new Date().toISOString();
+    await writeBotState(conn.db, "jobs", { selfId: "999", nextTickAt: at, tickMs: 60_000, step: "idle", stepSince: at, analysisRetryAt: null, reflectionRetryAt: null, cooling: [], tidyExtra: 5 });
+    const live = await get("/api/waiting", MEMBER);
+    expect(live.status).toBe(200);
+    expect(await live.json()).toMatchObject({ online: true });
   });
 
   it("tells open pages when something changes, only to members", async () => {

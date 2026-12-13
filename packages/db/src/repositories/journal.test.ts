@@ -3,7 +3,8 @@ import { createDb } from "../client.ts";
 import { createTestDatabase } from "../test-utils.ts";
 import { recordAiUsage, type AiUsageInput } from "./ai-usage.ts";
 import { recordEvent } from "./events.ts";
-import { dayBounds, journalCounts, journalRows, journalSpan } from "./journal.ts";
+import { dayBounds, journalCounts, journalRows, journalSpan, lastReflection } from "./journal.ts";
+import { saveSelfState } from "./self-state.ts";
 import { saveSetting } from "./settings.ts";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -69,5 +70,14 @@ describe.skipIf(!url)("journal", () => {
     const { from } = await dayBounds(db, "2020-01-01", TZ);
     const { to } = await dayBounds(db, "2020-01-02", TZ);
     expect(await journalCounts(db, TZ, from, to)).toEqual({});
+  });
+
+  it("gives the last reflection's versions as numbers", async () => {
+    const state = {} as Parameters<typeof saveSelfState>[1];
+    await saveSelfState(db, state, "reflection", null);
+    await saveSelfState(db, state, "midday", null);
+    const last = await lastReflection(db);
+    expect(typeof last?.label).toBe("number");
+    expect(typeof last?.previous).toBe("number");
   });
 });
