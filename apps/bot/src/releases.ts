@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { screenLine, writeChangelog, writeScreenLines, type AiRuntime, type UsageRecord } from "@archive-9/ai";
-import { checkItemType, commitPrefix, commitTouches, nextSiteVersion, versionName, type ReleaseCommit, type ReleaseKind } from "@archive-9/core";
+import { checkItemType, commitPrefix, commitTouches, nextSiteVersion, VERSION_FLOOR, versionBelow, versionName, type ReleaseCommit, type ReleaseKind } from "@archive-9/core";
 import { latestReleases, recordAiUsage, saveRelease, type Database, type ReleaseItem } from "@archive-9/db";
 import type { Logger } from "./logger.ts";
 
@@ -52,11 +52,15 @@ export async function recordRelease(deps: { db: Database; ai: AiRuntime; log: Lo
   const coreCommits = commits.filter((c) => commitTouches(c.files).has("core"));
   const siteCommits = commits.filter((c) => commitTouches(c.files).has("site"));
   const directCommits = commits.filter((c) => commitTouches(c.files).has("screen"));
-  const withSite = siteCommits.length > 0 || !site;
+  // A side under its floor is renumbered now, even with nothing new.
+  const siteRaised = !!site && versionBelow(site.label, VERSION_FLOOR.site);
+  const directRaised = !!screenRelease && versionBelow(screenRelease.label, VERSION_FLOOR.screen);
+  const withSite = siteCommits.length > 0 || !site || siteRaised;
   // Le direct has its own numbers since it left the site's notes.
-  const withDirect = directCommits.length > 0 || !screenRelease;
-  const siteLabel = nextSiteVersion(site?.label ?? null, siteCommits.map((c) => c.title));
-  const directLabel = nextSiteVersion(screenRelease?.label ?? null, directCommits.map((c) => c.title));
+  const withDirect = directCommits.length > 0 || !screenRelease || directRaised;
+  const floor = (label: string, min: string) => (versionBelow(label, min) ? min : label);
+  const siteLabel = floor(nextSiteVersion(site?.label ?? null, siteCommits.map((c) => c.title)), VERSION_FLOOR.site);
+  const directLabel = floor(nextSiteVersion(screenRelease?.label ?? null, directCommits.map((c) => c.title)), VERSION_FLOOR.screen);
   const coreLabel = versionName(sha) ?? sha.slice(0, 7);
   const none = { value: null, usage: [] as UsageRecord[] };
   const changelog = (kind: ReleaseKind, label: string, own: ReleaseCommit[]) => {

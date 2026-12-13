@@ -55,3 +55,18 @@ export function nextSiteVersion(previous: string | null, titles: readonly string
   const feature = titles.some((t) => /^feat(\(|!|:)/.test(t));
   return feature ? `${String(major)}.${String(minor + 1)}.0` : `${String(major)}.${String(minor)}.${String(patch + 1)}`;
 }
+
+/** The lowest number each side may carry: raise it here to renumber a side on the next start. */
+export const VERSION_FLOOR = { site: "2.0.0", screen: "1.0.1" } as const;
+
+function parts(label: string): number[] {
+  return label.split(".").map((n) => Number(n) || 0);
+}
+
+/** True when a x.y.z label is lower than another. */
+export function versionBelow(label: string, than: string): boolean {
+  const a = parts(label);
+  const b = parts(than);
+  for (let i = 0; i < 3; i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) < (b[i] ?? 0);
+  return false;
+}
