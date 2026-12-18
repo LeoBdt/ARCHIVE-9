@@ -52,7 +52,7 @@ export interface CatchUpState {
   waitingSince: string | null;
   analysingSince: string | null;
   /** The packet it reads now. */
-  packet: { index: number; of: number; messages: number; since: string } | null;
+  packet: { index: number; of: number; messages: number; tokens: number; since: string } | null;
 }
 
 /** While archiving, the progress is published at most this often: one write per message would flood the site's live stream. */

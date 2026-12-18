@@ -375,6 +375,11 @@ function french(text: string | null): string | null {
 }
 
 /** Reads a batch of finished conversations and extracts what ARCHIVE-9 learns from them. */
+/** What a packet sends, in tokens, as the runtime estimates it: about 3 characters a token. */
+export function analysisInputTokens(input: AnalysisInput): number {
+  return Math.ceil((ANALYSIS_SYSTEM.length + buildAnalysisPrompt(input).length) / 3);
+}
+
 export async function analyse(ai: AiRuntime, input: AnalysisInput): Promise<AnalysisOutcome> {
   const prompt = buildAnalysisPrompt(input);
   const outcome = await ai.generate(

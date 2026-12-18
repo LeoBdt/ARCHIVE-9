@@ -26,6 +26,7 @@
 .w-tape{align-self:flex-start;font-family:var(--pixel);font-size:11px;letter-spacing:2px;color:#0a0a0d;background:var(--k);padding:4px 10px 3px}
 .w-lcd{display:block;font-family:var(--pixel);font-weight:400;font-size:40px;line-height:1;color:var(--k);background:#050507;padding:12px 14px;box-shadow:inset 0 0 0 2px #1c1c22;text-shadow:0 0 10px currentColor;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:center}
 .w-lcd.small{font-size:28px;padding:10px 12px;text-align:left}
+.w-lcd.small.word{font-size:18px;padding:15px 12px;white-space:normal}
 .w-lcd.run{animation:w-blink .9s steps(1) infinite}
 .w-clock small{font-size:13px;color:var(--text-soft);text-align:center}
 .w-budget{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--text-soft);margin-top:4px}
@@ -58,6 +59,7 @@
 .w-steps li.on small{color:#0a0a0d}
 .w-big-bar{height:26px;background:#050507;box-shadow:inset 0 0 0 2px #2b2b35;position:relative;overflow:hidden}
 .w-big-bar i{position:absolute;top:3px;bottom:3px;left:3px;background:var(--yellow);transition:width .6s steps(6)}
+.w-big-bar b{position:absolute;top:3px;bottom:3px;background:repeating-linear-gradient(90deg,var(--yellow) 0 4px,#7a5c18 4px 8px);transition:width .6s steps(6)}
 .w-big-bar em{position:absolute;top:3px;bottom:3px;background:repeating-linear-gradient(90deg,var(--yellow) 0 4px,transparent 4px 8px);opacity:.55;animation:w-blink 1.2s steps(1) infinite}
 .w-figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .w-fig{display:flex;flex-direction:column;gap:2px}

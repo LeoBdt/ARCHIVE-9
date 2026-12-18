@@ -72,3 +72,12 @@ export async function aiCostSince(db: Database, tasks: AiTask[], since: Date): P
     .where(and(inArray(aiUsage.task, tasks), gte(aiUsage.createdAt, since)));
   return Number(row?.cost ?? 0);
 }
+
+/** How long the analysis takes per token sent, from its answered calls since then; null without any. */
+export async function analysisPace(db: Database, since: Date): Promise<number | null> {
+  const [row] = await db
+    .select({ pace: sql<number | null>`sum(${aiUsage.durationMs})::float8 / nullif(sum(${aiUsage.inputTokens}), 0)` })
+    .from(aiUsage)
+    .where(and(eq(aiUsage.task, "analysis"), eq(aiUsage.status, "ok"), gte(aiUsage.createdAt, since)));
+  return row?.pace ?? null;
+}
