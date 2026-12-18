@@ -30,6 +30,11 @@ describe("packConversations", () => {
     ]);
     expect(packConversations([], 4)).toEqual([]);
   });
+
+  it("packs by weight, a heavy message alone in its chunk", () => {
+    const batches = packConversations([["a", "bbbbbb", "c"], ["dd", "e"]], 5, (s) => s.length);
+    expect(batches).toEqual([[["a"]], [["bbbbbb"]], [["c"], ["dd", "e"]]]);
+  });
 });
 
 describe("capDelta", () => {

@@ -15,7 +15,7 @@ import { ANALYSIS_SYSTEM } from "./prompts/analysis.ts";
 import type { ModelRef } from "./routes.ts";
 import type { AiRuntime } from "./runtime.ts";
 import { readStructured, structuredProblem } from "./structured.ts";
-import type { UsageRecord } from "./usage.ts";
+import { isBadOutput, type UsageRecord } from "./usage.ts";
 
 export interface KnownFact {
   id: string;
@@ -170,6 +170,8 @@ export interface AnalysisOutcome {
   result: AnalysisResult | null;
   ref: ModelRef | null;
   usage: UsageRecord[];
+  /** The model answered but with no usable JSON: a smaller packet may go through. */
+  badOutput: boolean;
 }
 
 /** Short references for known facts, in participant order: F1, F2… */
@@ -383,7 +385,10 @@ export async function analyse(ai: AiRuntime, input: AnalysisInput): Promise<Anal
         instructions: ANALYSIS_SYSTEM,
         prompt,
         output: Output.object({ schema: analysisSchema }),
+        // It keeps its reasoning. No cap on it: every DeepSeek host ignores `reasoning.max_tokens` (lot 11 bench),
+        // so the packets stay small instead, and one with no usable answer is cut in two.
         providerOptions,
+        include: { requestBody: true },
         maxRetries: 2,
         maxOutputTokens: 16_000,
         temperature: 0.3,
@@ -394,7 +399,7 @@ export async function analyse(ai: AiRuntime, input: AnalysisInput): Promise<Anal
       explain: (result) => structuredProblem(result, analysisSchema),
     },
   );
-  if (!outcome.ok) return { result: null, ref: null, usage: outcome.usage };
+  if (!outcome.ok) return { result: null, ref: null, usage: outcome.usage, badOutput: isBadOutput(outcome.usage) };
   const raw = readStructured(outcome.result, analysisSchema);
-  return { result: raw ? sanitiseAnalysis(raw, input) : null, ref: outcome.ref, usage: outcome.usage };
+  return { result: raw ? sanitiseAnalysis(raw, input) : null, ref: outcome.ref, usage: outcome.usage, badOutput: false };
 }

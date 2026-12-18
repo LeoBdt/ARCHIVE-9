@@ -97,4 +97,40 @@ describe("buildJournal", () => {
     expect(buildJournal(rows({ events: [event] }), member).affairs).toHaveLength(0);
     expect(buildJournal(rows({ events: [event] }), admin).affairs).toHaveLength(1);
   });
+
+  it("shows one pass of the analysis as one affair, with its halves and when it comes back", () => {
+    const call = (id: string, detail: string, over: Partial<Usage> = {}) => usage("a1", "analysis", { id, detail, reasoningTokens: 40, ...over });
+    const list = [
+      call("u1", "120 messages · morceau 1/2"),
+      call("u2", "90 messages · morceau 2/2 · sortie inutilisable, coupé en deux", { status: "error", error: "rejected output: empty answer (no JSON)" }),
+      call("u3", "45 messages · morceau 2/2, moitié 1/2"),
+      call("u4", "45 messages · morceau 2/2, moitié 2/2 · messages remis en attente, prochain essai à 21:14", { status: "error", error: "rejected output: empty answer (no JSON)" }),
+    ];
+    const { affairs } = buildJournal(rows({ usage: list }), admin);
+    expect(affairs).toHaveLength(1);
+    expect(affairs[0]).toMatchObject({ kind: "analysis", what: "Analyse de 165 messages en 2 morceaux, puis messages remis en attente, prochain essai à 21:14" });
+    expect(affairs[0]?.steps.map((s) => s.what)).toEqual([
+      "Analyse de 120 messages",
+      "Analyse de 90 messages : sortie inutilisable, coupé en deux",
+      "Analyse de 45 messages",
+      "Analyse de 45 messages : messages remis en attente, prochain essai à 21:14",
+    ]);
+    expect(affairs[0]?.steps[0]?.sections).toContainEqual({ t: "p", h: "Tokens", text: "Raisonnement 40 tokens, réponse 60 tokens" });
+  });
+
+  it("says when a failed analysis tries again, not just that it failed", () => {
+    const failed = usage("a2", "analysis", { detail: "120 messages · messages remis en attente, prochain essai à 22:05", status: "error", error: "Service Unavailable" });
+    expect(buildJournal(rows({ usage: [failed] }), admin).affairs[0]).toMatchObject({ kind: "error", what: "Analyse : messages remis en attente, prochain essai à 22:05" });
+  });
+
+  it("shows a tidy in parts as one affair per dossier", () => {
+    const list = [
+      usage("t1", "analysis", { id: "t1a", detail: "rangement Tom, morceau 1/2" }),
+      usage("t1", "analysis", { id: "t1b", detail: "rangement Tom, morceau 2/2 · repris au prochain rangement", status: "error", error: "rejected output: empty answer (no JSON)" }),
+    ];
+    const { affairs } = buildJournal(rows({ usage: list }), admin);
+    expect(affairs).toHaveLength(1);
+    expect(affairs[0]).toMatchObject({ kind: "fragment", what: "Rangement : Tom, une partie attend le prochain rangement" });
+    expect(affairs[0]?.steps.map((s) => s.what)).toEqual(["Rangement, morceau 1/2", "Rangement, morceau 2/2 : repris au prochain rangement"]);
+  });
 });

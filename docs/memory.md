@@ -7,7 +7,7 @@ The learning jobs run in the bot process every 5 minutes, the first a minute aft
 ```mermaid
 flowchart LR
   M[(messages)] -->|pending| G[finished conversations]
-  G --> B[batches of ≤ 120 messages]
+  G --> B[packets of ≤ 8,000 tokens]
   B --> A[analysis · DeepSeek]
   A --> S{sanitise}
   S --> F[(profile_facts)]
@@ -23,7 +23,8 @@ flowchart LR
 ## Analysis
 
 - Pending messages are grouped into conversations (same channel, no silence longer than 15 minutes). A conversation is analysed once it is finished, after 15 minutes of silence. One that keeps going is analysed anyway when its first message is an hour old, and so are all ongoing ones when a member has 25 pending messages or before a reflection; the last 10 minutes are then left for later.
-- Small conversations share a batch; long ones are split. Each conversation comes with up to 6 earlier, already analysed messages as context.
+- Conversations are packed by their estimated size (about 3 characters a token, a message counted up to 600 characters), 8,000 tokens of messages per packet: small conversations share a packet, a long one is split between messages. Packets go one after the other, so the facts one wrote are among the known facts of the next. Each conversation comes with up to 6 earlier, already analysed messages as context, so the second half of a split conversation sees the end of the first.
+- The analysis keeps DeepSeek's reasoning, uncapped: every DeepSeek host behind OpenRouter ignores `reasoning.max_tokens`. A packet that comes back with no usable JSON (empty, cut short or broken) is cut in two, whole conversations or else its messages, and each half is tried once.
 - The model gets the participants (summary, relationship, up to 40 current facts with short references `F1`, `F2`…), the drawers (shared ones and the participants' own) and the transcripts with reactions, images and file summaries, and returns facts, retractions and relationship changes as JSON validated with zod.
 - The output is sanitised by the code before anything is written: facts must be about a listed participant, other than ARCHIVE-9 and not opted out, and cite messages of the batch; a self-declared `fact` cited from someone else's message becomes `reported`, with its reporter; a correction can only replace a fact of the same member; a personal drawer only takes its member's facts; at most 20 facts per batch. A fact in Chinese, Japanese or Korean is dropped unless one of its sources is written that way, and the usage journal counts them; relationship notes in those scripts are dropped too.
 - A new fact that reads almost like a current one of the same member (trigram similarity ≥ 0.6) isn't added: the existing one gets its sources and the higher confidence.
@@ -31,7 +32,7 @@ flowchart LR
 - A batch is written in one transaction, which also marks its messages as analysed. Then each member whose facts changed gets a new summary (≤ 700 characters, read by the reply prompt) and a tagline (one line in ARCHIVE-9's voice, shown in `/mondossier`). A member with no fact left loses their summary. Summaries are written without reasoning, and one in Chinese, Japanese or Korean is refused unless the facts hold some.
 - Utility bots get no profile. Known AI bots do.
 - The server has its own profile: a `members` row keyed by the guild ID with `is_server`, listed among the participants of every batch. Group-level facts go there (history, events, traditions, collective jokes, vocabulary), never as `reported`, and it has no relationship. Its summary (≤ 1000 characters) leaves out the fixed description of the server (`packages/ai/src/prompts/server.ts`), which is part of the persona and of the analysis and summary instructions.
-- Analysis spending is capped (0.1 $ by default, from the `.env` or the site, see [AI providers](bot.md#ai-providers)) over the last 24 hours. A failed batch stays pending and is retried an hour later. A Postgres advisory lock keeps two processes from analysing at once.
+- Analysis spending is capped (0.1 $ by default, from the `.env` or the site, see [AI providers](bot.md#ai-providers)) over the last 24 hours. A packet that still fails ends the run: its messages stay pending and are retried an hour later, and the journal says at what time. A Postgres advisory lock keeps two processes from analysing at once.
 - After each run, `pg_notify('archive9', …)` announces the change.
 
 ## Follow-ups
@@ -59,7 +60,9 @@ Twice a day, at local hours set on the site (« Réglages », 12:00 and 22:00 by
 ## Tidy
 
 - After the evening reflection, ARCHIVE-9 rereads whole dossiers: those whose facts changed since their last tidy, plus the 5 left unread the longest, so every dossier is reread within a couple of weeks (0.05 $ a night at most). It gets every current fact with its rank, drawer, nature, confidence, sources and date, and the pairs the code finds close (trigram similarity ≥ 0.4, or vectors ≥ 0.86).
-- It may merge duplicates (same nature only; the kept fact becomes a new version with every source and the best confidence), delete noise, rewrite a badly worded fact, move facts to the right drawer, and open a personal drawer when at least 3 facts share a theme. The code checks every reference and keeps one operation per fact.
+- It runs without reasoning: with it, DeepSeek thought 10,000 tokens or more and half the passes came back empty.
+- A dossier over 6,000 estimated tokens of fragments (about 120) goes in parts, drawer by drawer, close pairs always in the same part. Each part starts with the whole dossier in short (rank, drawer, text), the same for every part so the provider's prompt cache takes it, and may merge a fragment of its part with one from elsewhere; anything else only touches its part. Parts go one after the other on the dossier as the previous ones left it, with the same ranks throughout. A part with no usable answer is cut in two and each half tried once; one that still fails waits for the next tidy.
+- It may merge duplicates (same nature only; the kept fact becomes a new version with every source and the best confidence), delete noise (a passing state, something too vague, or a fact replaced by a newer one it must name, which the code checks and keeps), rewrite a badly worded fact, move facts to the right drawer, and open a personal drawer when at least 3 facts share a theme. The code checks every reference and keeps one operation per fact.
 - Every operation is logged in `fact_operations` with its reason and what the fact said before. With the dry run setting (« Réglages », on by default), merges and deletions are only `planned`: an admin applies or dismisses them on the site, and they are checked again then. Planned operations nobody looked at are dismissed after 30 days.
 - A one-shot big tidy over every dossier can be started from the site (0.50 $ at most), with its progress shown live.
 
@@ -97,7 +100,7 @@ docker compose exec bot node src/backfill.ts --days 30 --max-cost 0.5 --reflect
 docker compose exec bot node src/backfill.ts --days 30 --max-cost 0.1 --server
 ```
 
-Batches run one after the other, about 30 seconds each, so a month of history takes most of an hour. Summaries are refreshed every 15 batches, so an interrupted run keeps what it did and a rerun finishes the rest.
+Packets run one after the other, about 30 seconds each, so a month of history takes most of an hour. Summaries are refreshed every 15 packets, so an interrupted run keeps what it did and a rerun finishes the rest.
 
 - `--reflect` then reads the whole period (up to 400 messages, the conversations with the most reactions first, plus up to 60 facts) to build a first self state, with up to 5 additions per list, and returns up to 15 facts for the server's profile. It is saved as an `initial` version, so the evening reflection still runs that day.
 - `--server` does the same reading for the server's profile only and leaves the self state as it is.

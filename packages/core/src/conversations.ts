@@ -31,25 +31,41 @@ export function groupConversations<T extends ChannelMessage>(messages: readonly 
 }
 
 /**
- * Packs conversations into batches of at most `maxMessages` messages, so small ones share
- * an AI call. A conversation longer than that is split into consecutive chunks.
+ * Packs conversations into batches of at most `max` in weight (one per message by default, or
+ * e.g. estimated tokens), so small ones share an AI call. A conversation heavier than that is
+ * split into consecutive chunks, never mid-message.
  */
-export function packConversations<T>(conversations: readonly T[][], maxMessages: number): T[][][] {
+export function packConversations<T>(conversations: readonly T[][], max: number, weight: (item: T) => number = () => 1): T[][][] {
   const batches: T[][][] = [];
   let current: T[][] = [];
   let size = 0;
+  const close = () => {
+    if (current.length > 0) batches.push(current);
+    current = [];
+    size = 0;
+  };
   for (const conversation of conversations) {
-    for (let start = 0; start < conversation.length; start += maxMessages) {
-      const chunk = conversation.slice(start, start + maxMessages);
-      if (size + chunk.length > maxMessages && current.length > 0) {
-        batches.push(current);
-        current = [];
-        size = 0;
+    // Cut where the weight runs out: each chunk holds at least one message.
+    const chunks: { items: T[]; weight: number }[] = [];
+    let piece: T[] = [];
+    let pieceWeight = 0;
+    for (const item of conversation) {
+      const w = weight(item);
+      if (piece.length > 0 && pieceWeight + w > max) {
+        chunks.push({ items: piece, weight: pieceWeight });
+        piece = [];
+        pieceWeight = 0;
       }
-      current.push(chunk);
-      size += chunk.length;
+      piece.push(item);
+      pieceWeight += w;
+    }
+    if (piece.length > 0) chunks.push({ items: piece, weight: pieceWeight });
+    for (const chunk of chunks) {
+      if (size + chunk.weight > max && current.length > 0) close();
+      current.push(chunk.items);
+      size += chunk.weight;
     }
   }
-  if (current.length > 0) batches.push(current);
+  close();
   return batches;
 }

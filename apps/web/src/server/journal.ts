@@ -1,4 +1,4 @@
-import { SPONTANEITY_LEVELS, type SelfState } from "@archive-9/core";
+import { LEARNING_NOTES, SPONTANEITY_LEVELS, type SelfState } from "@archive-9/core";
 import { exchangesFor, type Database, type JournalRows } from "@archive-9/db";
 import type { JournalAffair, JournalCall, JournalHero, JournalKind, JournalRow, JournalSection, JournalStep } from "../client/journal-types.ts";
 
@@ -190,6 +190,30 @@ function privateStub(d: Decision, priv: "dm" | "channel") {
   };
 }
 
+/** What a call of the analysis or the tidy was about, without the note after « · ». */
+const pieceOf = (detail: string) => detail.split(" · ")[0] ?? detail;
+/** The note the bot left on a failed call: cut in two, or when its messages come back. */
+const noteOf = (detail: string | null) => [LEARNING_NOTES.cutInTwo, LEARNING_NOTES.pendingUntil, LEARNING_NOTES.pendingNextPass, LEARNING_NOTES.tidyNextEvening].some((n) => detail?.includes(n)) ? (detail?.split(" · ").at(-1) ?? null) : null;
+const tokens = (u: Usage) => `Raisonnement ${String(u.reasoningTokens)} tokens, réponse ${String(Math.max(0, u.outputTokens - u.reasoningTokens))} tokens`;
+
+/** One step per call of a run of the analysis or the tidy: its piece, its tokens, its new try. */
+function pieceSteps(list: Usage[], kind: JournalKind, name: (piece: string) => string): JournalStep[] {
+  return list.map((u) => {
+    const note = noteOf(u.detail);
+    const sections: JournalSection[] = [{ t: "p", h: "Tokens", text: tokens(u) }];
+    if (u.status !== "ok") sections.push({ t: "code", h: "Erreur", text: u.error ?? u.status });
+    return {
+      kind: u.status === "ok" ? kind : "error",
+      at: iso(u.createdAt),
+      what: `${name(pieceOf(u.detail ?? ""))}${note ? ` : ${note}` : u.status === "ok" ? "" : " : pas de réponse"}`,
+      costUsd: u.costUsd ?? 0,
+      model: modelOf(u),
+      durationMs: u.durationMs,
+      sections,
+    };
+  });
+}
+
 interface Build {
   affairs: JournalAffair[];
   /** Usage IDs behind each affair, to fetch what the models received. */
@@ -349,6 +373,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     const extra: JournalStep[] = [];
     const sections: JournalSection[] = [];
     if (main.task === "analysis" && /^\d+ messages/.test(detail)) {
+      // One pass of the analysis: its packets, the halves of a packet tried again, and how it ended.
       kind = "analysis";
       source = "Analyse";
       const start = list[0]?.createdAt.getTime() ?? 0;
@@ -358,22 +383,34 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
         extra.push({ kind: "fragment", at: iso(f.createdAt), what: `${f.ref} ajouté au dossier de ${f.memberName ?? "quelqu'un"}`, costUsd: 0, model: null, durationMs: null, sections: [{ t: "p", h: "Le fragment", text: f.content }, { t: "list", h: "Tiroir", items: [`${f.drawer}, fiabilité ${String(Math.round(f.confidence * 100))} %`] }] });
       }
       const people = [...new Set(facts.map((f) => f.memberName ?? ""))].filter(Boolean);
-      what = `Analyse de ${detail}${facts.length ? ` : ${String(facts.length)} fragment${facts.length > 1 ? "s" : ""} gardé${facts.length > 1 ? "s" : ""}` : ""}`;
+      const read = ok.reduce((n, u) => n + (Number.parseInt(u.detail ?? "", 10) || 0), 0);
+      const end = list.map((u) => noteOf(u.detail)).find((n) => n?.startsWith("messages remis")) ?? null;
+      const pieces = ok.length > 1 ? ` en ${String(ok.length)} morceaux` : "";
+      const kept = facts.length ? ` : ${String(facts.length)} fragment${facts.length > 1 ? "s" : ""} gardé${facts.length > 1 ? "s" : ""}` : "";
+      what = ok.length ? `Analyse de ${String(read)} messages${pieces}${kept}${end ? `, puis ${end}` : ""}` : `Analyse : ${end ?? "aucun modèle n'a répondu"}`;
       if (people.length) source = `Analyse · ${people.slice(0, 3).join(", ")}${people.length > 3 ? ` et ${String(people.length - 3)} autres` : ""}`;
+      const steps = list.length > 1 || !ok.length ? pieceSteps(list, "analysis", (piece) => `Analyse de ${piece}`) : [mainStep(kind, what, [{ t: "p", h: "Tokens", text: tokens(main) }])];
+      affairs.push({ ...base, kind: ok.length ? kind : "error", what, source, steps: [...steps, ...extra] });
+      continue;
     } else if (main.task === "analysis" && detail.startsWith("dossier ")) {
       kind = "summary";
       const name = ctx.names.get(detail.slice(8)) ?? "quelqu'un";
       what = `Résumé du dossier de ${name} refait`;
       source = `Dossier de ${name}`;
     } else if (detail.startsWith("rangement ")) {
-      kind = "fragment";
-      what = `Rangement : ${detail.slice(10)}`;
-      source = "Rangement";
-      const person = detail.slice(10).replace(/, partie .*$/, "");
+      // One dossier: its parts, the halves of a part tried again, what was done.
+      const person = pieceOf(detail).slice(10).replace(/, (partie|morceau|moitié) .*$/, "");
       const start = list[0]?.createdAt.getTime() ?? 0;
-      const ops = rows.operations.filter((o) => !usedOps.has(o.id) && o.memberName === person && o.createdAt.getTime() >= start && o.createdAt.getTime() - start < 600_000);
+      const ops = rows.operations.filter((o) => !usedOps.has(o.id) && o.memberName === person && o.createdAt.getTime() >= start && o.createdAt.getTime() - (last.createdAt.getTime() || start) < 600_000);
       for (const o of ops) usedOps.add(o.id);
-      if (ops.length) sections.push({ t: "list", h: "Ce que j'ai fait", items: ops.map((o) => opLine(o)) });
+      const parts = ok.length > 1 ? ` en ${String(ok.length)} morceaux` : "";
+      const waits = list.some((u) => noteOf(u.detail) === LEARNING_NOTES.tidyNextEvening);
+      const tidyWhat = ok.length ? `Rangement : ${person}${parts}${waits ? ", une partie attend le prochain rangement" : ""}` : `Rangement : ${person}, ${LEARNING_NOTES.tidyNextEvening}`;
+      const done: JournalSection[] = ops.length ? [{ t: "list", h: "Ce que j'ai fait", items: ops.map((o) => opLine(o)) }] : [];
+      const steps = list.length > 1 || !ok.length ? pieceSteps(list, "fragment", (piece) => (piece.includes(", ") ? `Rangement, ${piece.slice(piece.indexOf(", ") + 2)}` : "Rangement")) : [mainStep("fragment", tidyWhat, [{ t: "p", h: "Tokens", text: tokens(main) }])];
+      if (done.length) steps.push({ ...mainStep("fragment", "Ce que j'ai fait"), sections: done });
+      affairs.push({ ...base, kind: ok.length ? "fragment" : "error", what: tidyWhat, source: "Rangement", steps });
+      continue;
     } else if (detail.startsWith("vérification de skill")) {
       kind = "reflection";
       what = `Skill vérifiée : ${detail.replace("vérification de skill : ", "")}`;

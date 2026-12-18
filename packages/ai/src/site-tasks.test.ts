@@ -149,7 +149,7 @@ describe("tidying a dossier", () => {
           { keep: "F1", remove: ["F2"], content: null, why: "même chose" },
           { keep: "F4", remove: ["F3"], content: null, why: "une blague et un fait" },
         ],
-        deletes: [{ ref: "F2", why: "déjà fusionné" }, { ref: "F9", why: "inconnu" }],
+        deletes: [{ ref: "F2", kind: "vide", by: null, why: "déjà fusionné" }, { ref: "F9", kind: "vide", by: null, why: "inconnu" }],
         rewrites: [{ ref: "F4", content: "mieux dit", why: "plus clair" }],
         moves: [{ ref: "F4", to: "games", why: "déjà réécrit" }, { ref: "F5", to: "nope", why: "x" }, { ref: "f005", to: "games", why: "un jeu" }],
         drawers: [{ label: "Sa moto", why: "trois fragments", refs: ["F5", "F6", "F7"] }],
