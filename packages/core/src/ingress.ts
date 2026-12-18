@@ -12,6 +12,8 @@ export interface IncomingMessage {
   /** A weak name such as "archive", which is also a common word, appears in the message. */
   softNamesSelf: boolean;
   repliesToSelf: boolean;
+  /** A Discord reply to someone else's message: it isn't speaking to ARCHIVE-9, even with its name in it. */
+  repliesToOther: boolean;
   /** Same person ARCHIVE-9 just answered, with nobody else speaking in between. */
   continuesExchange: boolean;
 }
@@ -60,11 +62,13 @@ export function decideIngress(msg: IncomingMessage, ctx: IngressContext): Ingres
   if (!msg.isDm && !ctx.inAgents) {
     return !fromBot && msg.mentionsSelf ? { action: "reply", fromBot } : { action: "ignore", reason: "outside_agents" };
   }
-  const addressed = msg.isDm || msg.mentionsSelf || msg.namesSelf || msg.repliesToSelf || msg.continuesExchange;
+  // A reply to another member is for them: only an @mention still makes it a request. Its name goes to triage.
+  const toOther = msg.repliesToOther && !msg.isDm;
+  const addressed = msg.isDm || msg.mentionsSelf || msg.repliesToSelf || (!toOther && (msg.namesSelf || msg.continuesExchange));
   if (addressed) return { action: "reply", fromBot };
 
   if (isTrivialContent(msg.content)) return { action: "ignore", reason: "trivial" };
-  if (ctx.spontaneity === 0 && !ctx.inActiveConversation && !msg.softNamesSelf) {
+  if (ctx.spontaneity === 0 && !ctx.inActiveConversation && !msg.softNamesSelf && !msg.namesSelf) {
     return { action: "ignore", reason: "observer_mode" };
   }
   return { action: "triage", fromBot };

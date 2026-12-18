@@ -319,6 +319,9 @@ export const LIMITS: Limit[] = [
   { id: "discord-names", area: "discord", guards: "discord", origin: "imposed", value: [[32, "chars"], [100, "chars"]], where: at("apps/bot/src/tools/actions.ts", "nickname: z.string().max(32)"),
     fr: { name: "Pseudo / nom de salon", detail: "longueur", why: "Les limites de Discord.", reached: "Refusé, il le dit." },
     en: { name: "Nickname / channel name", why: "Discord's limits.", reached: "Refused, and it says so." } },
+  { id: "discord-file", area: "discord", guards: "discord", origin: "imposed", value: [[10, "MB"]], where: at("apps/bot/src/discord/send-tools.ts", "FILE_MAX_BYTES = 10 * 1024 * 1024"),
+    fr: { name: "Fichier qu'il dépose", detail: "CSV ou PDF, taille", why: "La limite d'envoi de Discord sur un serveur sans boost, bots compris.", reached: "Refusé, il le dit." },
+    en: { name: "File it posts", why: "Discord's upload limit on a server without boosts, bots included.", reached: "Refused, and it says so." } },
 ];
 
 /** The list in French, with its labels, as the site shows it. */

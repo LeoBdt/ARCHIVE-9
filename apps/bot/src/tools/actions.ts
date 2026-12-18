@@ -5,6 +5,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from "discord.js";
 import { z } from "zod";
 import { categoryOf } from "../discord/zone.ts";
 import { errorText, homeGuild, refused, type ToolContext } from "./context.ts";
+import { linkFlags } from "../discord/links.ts";
 import { findChannel } from "./free.ts";
 import { planAction } from "./plans.ts";
 
@@ -61,11 +62,8 @@ export function createActionTools(ctx: ToolContext) {
       const plan = await planAction({ db: ctx.db, selfId: ctx.selfId, agentsCategoryId: ctx.agentsCategoryId }, guild, requester, tool, params);
       if (typeof plan === "string") return await refuse(plan);
       const actionId = await log("pending");
-      const sent = await ctx.target.reply({
-        content: confirmationText(plan, ctx.target.author.id),
-        components: [confirmationButtons(actionId)],
-        allowedMentions: { parse: [] },
-      });
+      const content = confirmationText(plan, ctx.target.author.id);
+      const sent = await ctx.target.reply({ content, components: [confirmationButtons(actionId)], allowedMentions: { parse: [] }, flags: linkFlags(content) });
       ctx.send.sentMessageIds.push(sent.id);
       return {
         ok: true,

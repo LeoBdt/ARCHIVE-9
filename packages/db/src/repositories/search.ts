@@ -18,6 +18,8 @@ export interface SearchOptions {
   vector?: number[] | null;
   /** Fragments found by meaning below this similarity are left out. */
   minSimilarity?: number;
+  /** Messages of this channel only. The caller has checked the viewer may read it. */
+  channelId?: string;
 }
 
 export interface FragmentHit {
@@ -258,7 +260,9 @@ export async function searchArchives(db: Database, q: SearchQuery, viewer: Searc
 
   // Public channels for everyone; DMs only for their member, or for admins.
   const publicOnes = options.publicChannelIds.length ? sql`m.channel_id in (${inList(options.publicChannelIds)})` : sql`false`;
-  const visible = viewer.isAdmin
+  const visible = options.channelId
+    ? sql`m.channel_id = ${options.channelId}`
+    : viewer.isAdmin
     ? sql`(${publicOnes} or m.guild_id is null)`
     : sql`(${publicOnes} or (m.guild_id is null and exists (select 1 from messages o where o.channel_id = m.channel_id and o.author_id = ${viewer.id})))`;
   const attached = sql`(select string_agg(case when i.kind = 'file' then coalesce(i.name, '') || ' ' else '' end || coalesce(i.description, ''), ' ') from message_images i where i.message_id = m.id)`;

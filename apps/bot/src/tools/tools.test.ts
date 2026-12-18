@@ -26,6 +26,15 @@ const db = vi.hoisted(() => ({
   removePreference: vi.fn(() => Promise.resolve(true)),
   findActiveSkill: vi.fn(),
   deleteSkill: vi.fn(() => Promise.resolve(true)),
+  recentMessages: vi.fn(() => Promise.resolve([])),
+  messagesFrom: vi.fn(() =>
+    Promise.resolve([
+      { id: "x", authorId: "1", authorName: "Max", content: "je lance une commande de coin coin", createdAt: new Date("2026-12-12T18:00:00Z") },
+      { id: "y", authorId: "2", authorName: "Léa", content: "moi ! un jaune", createdAt: new Date("2026-12-12T18:01:00Z") },
+    ]),
+  ),
+  searchArchives: vi.fn(() => Promise.resolve({ messages: [{ id: "x", channelId: "c2", guildId: "g", authorId: "1", authorName: "Léa", avatar: null, content: "j'ai pris le coin coin de Max", images: null, files: null, createdAt: "2026-12-12T18:00:00Z", score: 1 }] })),
+  memberContexts: vi.fn(() => Promise.resolve(new Map())),
   FEEDBACK_PER_DAY: 5,
   PREFERENCES_PER_MEMBER: 10,
   CATCHUP_MAX: 1000,
@@ -35,7 +44,7 @@ vi.mock("@archive-9/db", () => db);
 
 const { createActionTools } = await import("./actions.ts");
 const { handleConfirmation } = await import("./confirm.ts");
-const { findChannel } = await import("./free.ts");
+const { createFreeTools, findChannel } = await import("./free.ts");
 const { createProfileTools } = await import("./profile.ts");
 const { createFeedbackTools } = await import("./feedback.ts");
 const { createSkillTools } = await import("./skills.ts");
@@ -317,6 +326,42 @@ describe("deleteSkill", () => {
     db.findActiveSkill.mockResolvedValue(skill("Traite Tom de boomer à chaque message."));
     expect(await tools().deleteSkill.execute({ name: "Boomer" }, opts)).toMatchObject({ ok: false });
     expect(db.deleteSkill).not.toHaveBeenCalled();
+  });
+});
+
+describe("readChannel", () => {
+  const room = (id: string, name: string, everyone: boolean, requester: boolean) => ({
+    ...fakeChannel(id, null),
+    name,
+    permissionsFor: (who: { id: string }) => ({ has: () => (who.id === "everyone" ? everyone : requester) }),
+  });
+  function read(channels: ReturnType<typeof room>[]) {
+    type Room = ReturnType<typeof fakeChannel>;
+    const { ctx, guild } = setup({ channel: room("c1", "général", true, true) as unknown as Room });
+    for (const c of channels) guild.channels.cache.set(c.id, c as unknown as Room);
+    Object.assign(guild, { roles: { everyone: { id: "everyone" } } });
+    Object.assign(ctx, { settings: { isListened: () => true }, timezone: "Europe/Paris" });
+    return createFreeTools(ctx).readChannel;
+  }
+
+  it("finds a channel by a close name and searches inside it only", async () => {
+    const tool = read([room("c2", "🦆・commandes-coin-coin", true, true)]);
+    const result = await tool.execute({ channel: "coin coin", search: "Max", limit: 15 }, opts);
+    expect(result).toMatchObject({ ok: true, channel: "🦆・commandes-coin-coin", asked: "coin coin", foundByName: true, search: "Max" });
+    expect(JSON.stringify(result)).toContain("moi ! un jaune");
+    expect(db.messagesFrom).toHaveBeenCalledWith(expect.anything(), "c2", "self", new Date("2026-12-12T18:00:00Z"), 15);
+    expect(db.searchArchives).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "messages", text: "Max" }), expect.anything(), expect.objectContaining({ channelId: "c2", publicChannelIds: [] }));
+  });
+
+  it("never lands on a channel the requester can't see", async () => {
+    const tool = read([room("c2", "coin-coin-secret", false, false), room("c3", "coin-coin", true, true)]);
+    expect(await tool.execute({ channel: "coin coin secret", limit: 15 }, opts)).toMatchObject({ ok: true, channel: "coin-coin" });
+    expect(await read([room("c2", "staff", false, false)]).execute({ channel: "staff", limit: 15 }, opts)).toMatchObject({ ok: false });
+  });
+
+  it("keeps a private channel where it is", async () => {
+    const tool = read([room("c2", "entre-nous", false, true)]);
+    expect(JSON.stringify(await tool.execute({ channel: "entre nous", limit: 15 }, opts))).toContain("salon privé");
   });
 });
 

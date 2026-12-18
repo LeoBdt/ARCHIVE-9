@@ -11,6 +11,7 @@ const msg = (over: Partial<IncomingMessage> = {}): IncomingMessage => ({
   namesSelf: false,
   softNamesSelf: false,
   repliesToSelf: false,
+  repliesToOther: false,
   continuesExchange: false,
   ...over,
 });
@@ -95,5 +96,29 @@ describe("decideIngress", () => {
     const fromAi = msg({ authorIsBot: true, authorIsKnownAiBot: true });
     expect(decideIngress(fromAi, ctx())).toEqual({ action: "triage", fromBot: true });
     expect(decideIngress({ ...fromAi, namesSelf: true }, ctx())).toEqual({ action: "reply", fromBot: true });
+  });
+
+  describe("a Discord reply to another member", () => {
+    const toLea = (over: Partial<IncomingMessage> = {}) => msg({ repliesToOther: true, ...over });
+
+    it("no longer continues its exchange with the author", () => {
+      expect(decideIngress(toLea({ continuesExchange: true }), ctx())).toEqual({ action: "triage", fromBot: false });
+    });
+
+    it("sends its name to triage instead of forcing a reply", () => {
+      expect(decideIngress(toLea({ namesSelf: true, content: "demande à ARCHIVE-9 tiens" }), ctx())).toEqual({ action: "triage", fromBot: false });
+      expect(decideIngress(toLea({ namesSelf: true, content: "demande à ARCHIVE-9 tiens" }), ctx({ spontaneity: 0 }))).toEqual({ action: "triage", fromBot: false });
+    });
+
+    it("still answers an @mention, and a reply to one of its own messages", () => {
+      expect(decideIngress(toLea({ mentionsSelf: true, continuesExchange: true }), ctx())).toEqual({ action: "reply", fromBot: false });
+      expect(decideIngress(msg({ repliesToSelf: true }), ctx())).toEqual({ action: "reply", fromBot: false });
+      expect(decideIngress(msg({ continuesExchange: true }), ctx())).toEqual({ action: "reply", fromBot: false });
+    });
+
+    it("stays an @mention-only matter outside AGENTS", () => {
+      expect(decideIngress(toLea({ namesSelf: true }), ctx({ inAgents: false }))).toEqual({ action: "ignore", reason: "outside_agents" });
+      expect(decideIngress(toLea({ mentionsSelf: true }), ctx({ inAgents: false }))).toEqual({ action: "reply", fromBot: false });
+    });
   });
 });
