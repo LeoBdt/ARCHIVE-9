@@ -3,10 +3,10 @@ import { createDb } from "../client.ts";
 import { createTestDatabase } from "../test-utils.ts";
 import { recordAiUsage, type AiUsageInput } from "./ai-usage.ts";
 import { recordEvent } from "./events.ts";
-import { applyPlannedOperation, dossierFacts, recordFactOperation } from "./fragments.ts";
-import { applyAnalysis } from "./learning.ts";
+import { applyPlannedOperation, deleteFact, dossierFacts, recordFactOperation } from "./fragments.ts";
+import { applyAnalysis, saveSummary } from "./learning.ts";
 import { upsertMember } from "./members.ts";
-import { dayBounds, journalCounts, journalRows, journalSpan, lastReflection } from "./journal.ts";
+import { dayBounds, journalCounts, journalRows, journalSpan, lastReflection, lastReflectionOf, nightlyOperationsSince, summaryChanges } from "./journal.ts";
 import { saveSelfState } from "./self-state.ts";
 import { saveSetting } from "./settings.ts";
 
@@ -99,5 +99,20 @@ describe.skipIf(!url)("journal", () => {
     expect(rows.facts.filter((f) => f.memberId === tom).map((f) => f.replaces).sort()).toEqual([false, false, true]);
     expect(rows.operations.find((o) => o.id === id)).toMatchObject({ status: "applied", createdInSpan: true, decidedInSpan: true, decidedByName: "Tom" });
     expect((await journalCounts(db, TZ, from, to))[today]).toBe(before + 1);
+  });
+
+  it("gives « En attente » the last midday, the evening tidy and the reports out of date", async () => {
+    const midday = await lastReflectionOf(db, "midday");
+    expect(typeof midday?.label).toBe("number");
+    expect(typeof midday?.previous).toBe("number");
+    const since = new Date(Date.now() - 60 * 60_000);
+    expect(await nightlyOperationsSince(db, since)).toMatchObject({ count: 1 });
+    expect((await nightlyOperationsSince(db, new Date(Date.now() + 60_000))).count).toBe(0);
+    const tom = "100000000000000001";
+    await saveSummary(db, { memberId: tom, summary: "Tom.", tagline: null, factCount: 1, model: "test" });
+    expect(await summaryChanges(db)).toEqual([]);
+    const [fact] = await dossierFacts(db, tom);
+    await deleteFact(db, fact?.id ?? "", tom);
+    expect(await summaryChanges(db)).toEqual([{ memberId: tom, corrected: 0, removed: 1 }]);
   });
 });

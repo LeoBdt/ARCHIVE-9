@@ -63,6 +63,13 @@ export interface JobsState {
   /** So the site works out the same queues: whose messages to leave out, how many old dossiers the evening tidy adds. */
   selfId: string;
   tidyExtra: number;
+  /** Why the analysis stopped until `analysisRetryAt`. */
+  analysisStop: "budget" | "failure" | null;
+  /** The packet the analysis reads now, and how many messages it read in this run. */
+  packet: { index: number; of: number; messages: number; since: string } | null;
+  read: number;
+  /** Fragments given their vector at each pass. */
+  embedBatch: number;
 }
 
 /** Runs analysis, reflection and purge in the background. Returns a function that stops them. */
@@ -72,21 +79,31 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
   let lastPurgeAt = 0;
   let analysisRetryAt = 0;
   let reflectionRetryAt = 0;
+  let analysisStop: JobsState["analysisStop"] = null;
+  let packet: JobsState["packet"] = null;
+  let read = 0;
   const startedAt = Date.now();
   let nextTickAt = startedAt + MINUTE;
 
   /** Tells the site where the jobs stand; never stops a job. */
+  let shown: { step: JobsState["step"]; since: string | null } = { step: null, since: null };
   async function publish(step: JobsState["step"]): Promise<void> {
+    // A step published again (a new packet) keeps its start.
+    if (step !== shown.step) shown = { step, since: step ? new Date().toISOString() : null };
     const state: JobsState = {
       nextTickAt: new Date(nextTickAt).toISOString(),
       tickMs: TICK_MS,
       step,
-      stepSince: step ? new Date().toISOString() : null,
+      stepSince: shown.since,
       analysisRetryAt: analysisRetryAt > Date.now() ? new Date(analysisRetryAt).toISOString() : null,
       reflectionRetryAt: reflectionRetryAt > Date.now() ? new Date(reflectionRetryAt).toISOString() : null,
       cooling: deps.ai.cooling().map((c) => ({ id: c.id, reason: c.reason, until: c.until.toISOString() })),
       selfId,
       tidyExtra: OLD_DOSSIERS_PER_EVENING,
+      analysisStop: analysisRetryAt > Date.now() ? analysisStop : null,
+      packet: step === "analyse" ? packet : null,
+      read: step === "analyse" ? read : 0,
+      embedBatch: EMBED_BATCH,
     };
     await writeBotState(db, "jobs", state).catch((err: unknown) => {
       log.warn({ err }, "jobs state not published");
@@ -101,14 +118,30 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
       await noteBudgetReached(db, "analysis", spent, config.analysisBudgetUsd());
       log.info({ spent }, "analysis budget spent for today");
       analysisRetryAt = Date.now() + RETRY_MS;
+      analysisStop = "budget";
       return null;
     }
-    const lock = await withAdvisoryLock(deps.client, ANALYSIS_LOCK, () => runAnalysis(deps, { budgetUsd, includeOngoing, retryMs: RETRY_MS }));
+    const lock = await withAdvisoryLock(deps.client, ANALYSIS_LOCK, () => runAnalysis(deps, {
+        budgetUsd,
+        includeOngoing,
+        retryMs: RETRY_MS,
+        onPacket: (p) => {
+          packet = { ...p, since: new Date().toISOString() };
+          void publish("analyse");
+        },
+        onBatch: (p) => {
+          read = p.messages;
+        },
+      }),
+    );
     if (!lock.acquired) {
       log.info("analysis already running in another process");
       return null;
     }
-    if (lock.value.failed) analysisRetryAt = lock.value.retryAt?.getTime() ?? Date.now() + RETRY_MS;
+    if (lock.value.failed) {
+      analysisRetryAt = lock.value.retryAt?.getTime() ?? Date.now() + RETRY_MS;
+      analysisStop = "failure";
+    }
     return lock.value;
   }
 
@@ -147,6 +180,8 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
       // Finished conversations are analysed right away. A very active member, or a
       // reflection, also pulls in the conversations still going on.
       if (stats.oldestAt) {
+        packet = null;
+        read = 0;
         await publish("analyse");
         await analyseNow(stats.maxPerMember >= ANALYSIS_TIMING.memberThreshold || due !== null);
       }

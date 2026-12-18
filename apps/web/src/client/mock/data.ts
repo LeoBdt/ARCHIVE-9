@@ -1,5 +1,5 @@
 // Fake server for the mock build: made-up members, fragments and logs, so every page can be browsed without a database.
-import { limitsView } from "@archive-9/core";
+import { limitsView, planConversation } from "@archive-9/core";
 import type {
   AccessRow,
   Category,
@@ -666,28 +666,109 @@ export function journalCalendar(month: string): Record<string, number> {
   return out;
 }
 
+/** « En attente » in four situations, picked with ?scn= (calme, tour, rattrapage, pause). Plans come from the same core rules as the server. */
 export function waiting(): WaitingView {
-  const msg = (id: string, who: string, at: string, content: string) => ({ id, at, authorId: who, name: person(who).name, avatar: null, content });
+  const scn = typeof location === "undefined" ? "calme" : (new URLSearchParams(location.search).get("scn") ?? "calme");
+  const t = Date.now();
+  const at = (m: number) => t + m * 60_000;
+  const tickMs = 5 * 60_000;
+  const S = {
+    calme: { step: null, nextTick: 3.2, retryAt: null, spent: 0.064 },
+    tour: { step: "analyse", nextTick: 2.6, retryAt: null, spent: 0.071 },
+    rattrapage: { step: null, nextTick: 1.6, retryAt: null, spent: 0.018 },
+    pause: { step: null, nextTick: 4.1, retryAt: 38, spent: 0.1 },
+  }[scn] ?? { step: null, nextTick: 3.2, retryAt: null, spent: 0.064 };
+  const next = at(S.nextTick);
+  const retryAt = S.retryAt === null ? null : at(S.retryAt);
+  const catching = scn === "rattrapage";
+  const analysingSince = at(-6.2);
+  const catchEnd = catching ? t + (846 - 357) / (357 / (t - analysingSince)) : null;
+  const say = (id: string, m: number, content: string) => ({ id: `${id}-${String(m)}`, at: new Date(at(m)).toISOString(), authorId: id, name: person(id).name, avatar: null, content });
+  const friday = ["on part sur quelle heure vendredi ?", "21 h ça me va", "je ramène les manettes", "qui fait les courses ?", "moi je peux passer à la boulangerie en sortant du taf mais je serai un peu en retard, genre 21 h 30", "on commande des pizzas plutôt ?", "ouais pizza", "je vote pour la 4 fromages", "il faut que quelqu'un ramène une rallonge, l'an dernier on avait pas assez de prises"];
+  const raw: { where: string; hidden?: boolean; msgs: ReturnType<typeof say>[] }[] = [
+    {
+      where: "#jeux-vidéo-et-consoles",
+      msgs: [
+        say("110", -41, "quelqu'un a vu le patch de ce matin ? ils ont enfin touché au boss du chapitre 3"),
+        say("111", -38, "oui ils ont nerf le boss mais du coup les coffres donnent moins, je trouve que c'est pas une bonne affaire franchement, j'aurais préféré qu'ils laissent comme avant et qu'ils corrigent plutôt le bug de la caméra dans les couloirs"),
+        say("110", -33, "ouais la caméra c'est l'enfer"),
+        say("113", -21, "moi j'ai pas encore lancé, je finis Factorio d'abord 😅"),
+      ],
+    },
+    { where: "#général", msgs: [say("121", -9, "c'est qui le meilleur joueur de factorio ici ?"), say("116", -6, "Sacha sans hésiter, il a une usine qui tourne depuis 300 heures"), say("121", -3, "ok je vais lui demander des conseils alors, j'arrive pas à gérer le pétrole")] },
+    { where: "#soirées-du-vendredi", msgs: Array.from({ length: 31 }, (_, i) => say(["117", "114", "112", "117"][i % 4] ?? "117", -64 + i * 2, friday[i % 9] ?? "")) },
+    { where: "Message privé", hidden: true, msgs: [say("119", -12, ""), say("119", -8, ""), say("119", -7, "")] },
+  ];
+  const conversations = raw.map((c, i) => {
+    const plan = planConversation(
+      c.msgs.map((m) => ({ createdAt: new Date(m.at), authorId: m.authorId })),
+      { now: t, next, tickMs, retryAt, running: S.step === "analyse", busy: false, reflectionAt: null, catchUp: catchEnd === null ? null : { endsAt: catchEnd } },
+    );
+    return {
+      id: `w${String(i)}`,
+      where: c.where,
+      hidden: c.hidden ?? false,
+      people: c.hidden ? [] : [...new Set(c.msgs.map((m) => m.name))],
+      firstAt: c.msgs[0]?.at ?? min(0),
+      lastAt: c.msgs.at(-1)?.at ?? min(0),
+      messages: c.hidden ? [] : c.msgs,
+      count: c.msgs.length,
+      plan: { ...plan, at: new Date(plan.at).toISOString(), quietAt: plan.quietAt === null ? null : new Date(plan.quietAt).toISOString() },
+    };
+  });
+  const evening = new Date(t);
+  evening.setHours(22, 0, 0, 0);
+  if (evening.getTime() <= t) evening.setDate(evening.getDate() + 1);
+  const face = (id: string) => ({ memberId: id, name: person(id).name, avatar: null });
   return {
-    now: min(0),
+    now: new Date(t).toISOString(),
     online: true,
-    jobs: { nextTickAt: new Date(NOW + 4 * 60_000).toISOString(), tickMs: 15 * 60_000, step: null, stepSince: null, analysisRetryAt: null, reflectionRetryAt: null },
-    analysis: { ready: 23, waiting: 6, spentUsd: 0.06, capUsd: 0.1, more: false },
-    reflection: { at: new Date(NOW + 5 * 3_600_000).toISOString(), last: { label: 4.5, previous: 4, at: hours(19) }, tidy: 5 },
-    summaries: 2,
-    vectors: 0,
-    catchup: null,
-    skills: [],
-    conversations: [
-      { id: "c1", where: "#jeux", hidden: false, people: ["Nico", "Maëlle"], lastAt: min(30), done: true, count: 2, messages: [msg("w1", "110", min(34), "quelqu'un a vu le patch ?"), msg("w2", "111", min(30), "oui ils ont nerf le boss")] },
-      { id: "c2", where: "#général", hidden: false, people: ["Lou"], lastAt: min(3), done: false, count: 1, messages: [msg("w3", "121", min(3), "c'est qui le meilleur joueur de factorio ici ?")] },
-      { id: "c3", where: "message privé", hidden: true, people: [], lastAt: min(8), done: false, count: 3, messages: [] },
+    rules: { tickMs, finishedAfterMs: 15 * 60_000, maxWaitMs: 60 * 60_000, settleMs: 10 * 60_000, memberThreshold: 25, embedBatch: 64 },
+    next: new Date(next).toISOString(),
+    step: S.step,
+    stepSince: S.step ? new Date(at(-7.4)).toISOString() : null,
+    pause: retryAt === null ? null : { until: new Date(retryAt).toISOString(), reason: "budget" },
+    budget: { spentUsd: S.spent, capUsd: 0.1 },
+    analysis: S.step === "analyse" ? { packet: { index: 2, of: 3, messages: 11, since: new Date(at(-1.2)).toISOString() }, read: 18 } : null,
+    catchup: catching
+      ? {
+          channel: "projets-perso-et-bricolages-du-week-end",
+          requester: "Alex",
+          via: "site",
+          startedAt: new Date(at(-9.5)).toISOString(),
+          phase: "analyse",
+          found: 846,
+          stored: 846,
+          total: 846,
+          analysed: 357,
+          facts: 41,
+          costUsd: 0.083,
+          capUsd: 0.21,
+          waitingSince: new Date(at(-6.4)).toISOString(),
+          analysingSince: new Date(analysingSince).toISOString(),
+          packet: { index: 4, of: 9, messages: 118, since: new Date(at(-0.7)).toISOString() },
+          endsAt: catchEnd === null ? null : new Date(catchEnd).toISOString(),
+        }
+      : null,
+    busy: null,
+    conversations,
+    more: false,
+    reflection: { at: evening.toISOString(), hour: 22, midday: { at: new Date(new Date(t).setHours(12, 4, 0, 0)).toISOString(), label: 9, previous: 8.5 } },
+    tidy: {
+      items: [
+        { ...face("110"), facts: 48, changed: true, tidiedAt: days(1) },
+        { ...face("112"), facts: 112, changed: false, tidiedAt: days(12) },
+      ],
+      last: { at: new Date(new Date(t - 86_400_000).setHours(22, 9, 0, 0)).toISOString(), operations: 12 },
+    },
+    redo: [
+      { ...face("121"), corrected: 1, removed: 0 },
+      { ...face("117"), corrected: 2, removed: 1 },
     ],
-    tidy: [{ memberId: "110", name: "Nico", facts: 14, changed: true, tidiedAt: days(9) }],
-    redo: [{ memberId: "121", name: "Lou" }],
-    requests: [],
+    vectors: 131,
+    requests: [{ id: "r1", label: "Vérifier un nouveau skill", by: face("111"), at: min(25), status: "pending" }],
     voice: null,
-    cooling: [],
+    cooling: scn === "pause" || scn === "tour" ? [{ id: "deepseek-v4.1-flash", reason: "réponse vide trois fois de suite", until: new Date(at(22)).toISOString() }] : [],
   };
 }
 

@@ -260,12 +260,13 @@ describe.skipIf(!url)("site server", () => {
     await saveMessage(conn.db, { id: "300000000000000001", guildId: "g", channelId: "c", authorId: MEMBER, content: "salut", replyToId: null, mentionedIds: [], createdAt: new Date() });
     const full = await get("/api/waiting", MEMBER);
     expect(full.status).toBe(200);
-    expect(await full.json()).toMatchObject({ online: false, jobs: null });
+    expect(await full.json()).toMatchObject({ online: false, next: null, conversations: [] });
     const at = new Date().toISOString();
     await writeBotState(conn.db, "jobs", { selfId: "999", nextTickAt: at, tickMs: 60_000, step: "idle", stepSince: at, analysisRetryAt: null, reflectionRetryAt: null, cooling: [], tidyExtra: 5 });
     const live = await get("/api/waiting", MEMBER);
     expect(live.status).toBe(200);
-    expect(await live.json()).toMatchObject({ online: true });
+    // Just written: read when the conversation has been quiet for 15 minutes.
+    expect(await live.json()).toMatchObject({ online: true, conversations: [{ plan: { kind: "open", reading: false, afterCatchUp: false } }] });
   });
 
   it("tells open pages when something changes, only to members", async () => {

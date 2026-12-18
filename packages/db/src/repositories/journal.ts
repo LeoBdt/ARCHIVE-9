@@ -266,6 +266,26 @@ export async function lastReflection(db: Database) {
   return row ?? null;
 }
 
+/** The last reflection of one kind (midday or evening), with the version before it. */
+export async function lastReflectionOf(db: Database, source: "reflection" | "midday") {
+  const [row] = await db
+    .select({ label: selfStateVersions.label, createdAt: selfStateVersions.createdAt, previous: sql<number | null>`(select p.label::float8 from self_state_versions p where p.version < self_state_versions.version order by p.version desc limit 1)` })
+    .from(selfStateVersions)
+    .where(eq(selfStateVersions.source, source))
+    .orderBy(desc(selfStateVersions.version))
+    .limit(1);
+  return row ?? null;
+}
+
+/** What the evening tidy did since this time (the last evening reflection, which it follows). */
+export async function nightlyOperationsSince(db: Database, since: Date): Promise<{ count: number; lastAt: Date | null }> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int`, lastAt: sql<string | null>`max(${factOperations.createdAt})` })
+    .from(factOperations)
+    .where(and(eq(factOperations.run, "nightly"), gte(factOperations.createdAt, since)));
+  return { count: row?.count ?? 0, lastAt: row?.lastAt ? new Date(row.lastAt) : null };
+}
+
 /** How many current fragments each of these members has. Outer columns are written out: a single-table select drops the table name. */
 export async function factCounts(db: Database, ids: string[]): Promise<Map<string, { facts: number; tidiedAt: Date | null; changed: boolean }>> {
   if (ids.length === 0) return new Map();
@@ -279,4 +299,16 @@ export async function factCounts(db: Database, ids: string[]): Promise<Map<strin
     .from(members)
     .where(inArray(members.id, ids));
   return new Map(rows.map((r) => [r.id, { facts: r.facts, tidiedAt: r.tidiedAt, changed: r.changed }]));
+}
+
+/** Reports out of date, with why: fragments corrected or removed since each was written. */
+export async function summaryChanges(db: Pick<Database, "execute">): Promise<{ memberId: string; corrected: number; removed: number }[]> {
+  const rows = await db.execute<{ member_id: string; corrected: number; removed: number }>(sql`
+    select member_id, corrected, removed from (
+      select s.member_id,
+        (select count(*)::int from fact_corrections c where c.member_id = s.member_id and c.created_at > s.generated_at) as corrected,
+        (select count(*)::int from profile_facts f where f.member_id = s.member_id and f.deleted_at > s.generated_at) as removed
+      from profile_summaries s
+    ) x where corrected + removed > 0`);
+  return rows.map((r) => ({ memberId: r.member_id, corrected: r.corrected, removed: r.removed }));
 }
