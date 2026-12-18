@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../client.ts";
 import {
@@ -220,7 +220,20 @@ export async function journalRows(db: Database, from: Date, to: Date) {
         .leftJoin(author, eq(author.id, feedback.authorId))
         .where(inArray(feedback.reviewedLabel, labels))
     : [];
-  return { usage, decisions: decisionRows, events, settings, operations, facts, corrections, versions, verdicts };
+  // Fragments taken away in the span by their own person, without a correction: what an analysis retracted.
+  const removed = await db
+    .select({ id: profileFacts.id, ref: profileFacts.ref, memberId: profileFacts.memberId, memberName: nameOf(members), content: profileFacts.content, deletedAt: profileFacts.deletedAt })
+    .from(profileFacts)
+    .innerJoin(members, eq(members.id, profileFacts.memberId))
+    .where(
+      and(
+        inSpan(profileFacts.deletedAt),
+        sql`${profileFacts.deletedBy} = ${profileFacts.memberId}`,
+        isNull(members.optedOutAt),
+        sql`not exists (select 1 from fact_corrections c where c.fact_id = ${profileFacts.id})`,
+      ),
+    );
+  return { usage, decisions: decisionRows, events, settings, operations, facts, corrections, versions, verdicts, removed };
 }
 
 export type JournalRows = Awaited<ReturnType<typeof journalRows>>;

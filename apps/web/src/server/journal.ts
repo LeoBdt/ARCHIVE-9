@@ -237,6 +237,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
   const statusByRun = new Map(rows.events.flatMap((e) => (e.kind === "status" && typeof e.data.runId === "string" ? [[e.data.runId, e] as const] : [])));
   const usedEvents = new Set<string>();
   const usedFacts = new Set<string>();
+  const usedRemoved = new Set<string>();
   const usedOps = new Set<string>();
 
   const failedSteps = (list: Usage[]): JournalStep[] =>
@@ -384,12 +385,22 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
         usedFacts.add(f.id);
         extra.push({ kind: "fragment", at: iso(f.createdAt), what: `${f.ref} ${f.replaces ? "mis à jour dans" : "ajouté au"} dossier de ${f.memberName ?? "quelqu'un"}`, costUsd: 0, model: null, durationMs: null, sections: [{ t: "p", h: "Le fragment", text: f.content }, { t: "list", h: "Tiroir", items: [`${f.drawer}, fiabilité ${String(Math.round(f.confidence * 100))} %`] }] });
       }
-      const people = [...new Set(facts.map((f) => f.memberName ?? ""))].filter(Boolean);
+      // What it retracted: fragments its person said were no longer true, taken away in the same moments.
+      const retracted = rows.removed.filter((r) => !usedRemoved.has(r.id) && r.deletedAt && r.deletedAt.getTime() >= start && r.deletedAt.getTime() - (last.createdAt.getTime() || start) < 120_000);
+      for (const r of retracted) {
+        usedRemoved.add(r.id);
+        extra.push({ kind: "fragment", at: iso(r.deletedAt ?? last.createdAt), what: `${r.ref} retiré du dossier de ${r.memberName ?? "quelqu'un"}`, costUsd: 0, model: null, durationMs: null, sections: [{ t: "p", h: "Le fragment", text: r.content }] });
+      }
+      const people = [...new Set([...facts, ...retracted].map((f) => f.memberName ?? ""))].filter(Boolean);
       const read = ok.reduce((n, u) => n + (Number.parseInt(u.detail ?? "", 10) || 0), 0);
       const end = list.map((u) => noteOf(u.detail)).find((n) => n?.startsWith("messages remis")) ?? null;
       const pieces = ok.length > 1 ? ` en ${String(ok.length)} morceaux` : "";
       const added = facts.filter((f) => !f.replaces).length;
-      const kept = added ? ` : ${String(added)} fragment${added > 1 ? "s" : ""} gardé${added > 1 ? "s" : ""}` : "";
+      const updated = facts.length - added;
+      const s = (n: number) => (n > 1 ? "s" : "");
+      // « 12 fragments gardés, 3 mis à jour, 1 retiré »: the word « fragment » once, on the first.
+      const counts = [added ? `${String(added)} gardé${s(added)}` : "", updated ? `${String(updated)} mis à jour` : "", retracted.length ? `${String(retracted.length)} retiré${s(retracted.length)}` : ""].filter(Boolean);
+      const kept = counts.length ? ` : ${counts.map((c, i) => (i === 0 ? c.replace(/^(\d+) /, (_, n: string) => `${n} fragment${s(Number(n))} `) : c)).join(", ")}` : "";
       what = ok.length ? `Analyse de ${String(read)} messages${pieces}${kept}${end ? `, puis ${end}` : ""}` : `Analyse : ${end ?? "aucun modèle n'a répondu"}`;
       if (people.length) source = `Analyse · ${people.slice(0, 3).join(", ")}${people.length > 3 ? ` et ${String(people.length - 3)} autres` : ""}`;
       const steps = list.length > 1 || !ok.length ? pieceSteps(list, "analysis", (piece) => `Analyse de ${piece}`) : [mainStep(kind, what, [{ t: "p", h: "Tokens", text: tokens(main) }])];
