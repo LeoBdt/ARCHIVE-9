@@ -269,7 +269,7 @@ export interface SettingsView {
   reflectionHours: { midday: number; evening: number };
   tidyDryRun: boolean;
   voicePresence: boolean;
-  channels: { id: string; name: string; category: string | null; isPublic?: boolean }[];
+  channels: { id: string; name: string; category: string | null; isPublic?: boolean; voice?: boolean }[];
   /** Listened channels that can still be read back once, and how many messages at most. */
   catchUp: { ready: string[]; max: number };
   budgets: BudgetsView;

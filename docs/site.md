@@ -39,7 +39,7 @@ Admin pages sit side by side. « Mon carnet » and « Rangement » show a number
 
 | Page | Address | What it holds |
 |---|---|---|
-| Réglages | `/admin` | pause, spontaneity, reflection hours, model tag, web sources under replies, replies in a row to bots, tidy dry run, presence in voice, daily caps, one row each (spent over 24 h, cap in force, and the `.env`'s value or the site's: the owner alone chooses), listened channels, and « Rattraper » for a listened channel just opened (as [`/rattraper`](bot.md#commands): the bot reads it and gives a price, then starts on confirmation) |
+| Réglages | `/admin` | pause, spontaneity, reflection hours, model tag, web sources under replies, replies in a row to bots, tidy dry run, presence in voice, daily caps, one row each (spent over 24 h, cap in force, and the `.env`'s value or the site's: the owner alone chooses), listened channels (a voice channel's text chat with a speaker icon instead of `#`), and « Rattraper » for a listened channel just opened (as [`/rattraper`](bot.md#commands): the bot reads it and gives a price, then starts on confirmation) |
 | Accès | `/admin/acces` | owner only: who is admin, with Discord username and ID |
 | Mon carnet | `/admin/carnet` | its notebook, which the owner answers |
 | Rangement | `/admin/rangement` | what the tidy did or waits to do, with apply and dismiss |

@@ -856,6 +856,7 @@ mark { background: var(--red-dim); color: var(--red-ink); padding: 0 2px; }
 .patchboard { display: flex; flex-direction: column; gap: 18px; height: 420px; max-height: none; background: #0e0e13; padding: 16px; box-shadow: inset 0 0 0 2px #26262e; }
 .patch-head { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; }
 .keys { display: flex; flex-wrap: wrap; gap: 8px; }
+.key .voice-chat { display: inline-flex; align-items: center; gap: 6px; }
 .key { display: inline-flex; align-items: center; gap: 8px; font: inherit; font-size: 13px; color: var(--faint); background: #1b1b23; border: 0; padding: 8px 12px; cursor: pointer; box-shadow: inset 0 -3px 0 #0b0b0f, inset 0 0 0 2px #2b2b35; }
 .key:hover { color: var(--text); }
 .key.on { color: var(--text); background: #20202a; }

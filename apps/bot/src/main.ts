@@ -270,6 +270,8 @@ async function publishChannels(guild: Guild) {
       id: c?.id ?? "",
       name: c?.name ?? "",
       category: c?.parent?.name ?? null,
+      // A voice channel's own text chat: listened like any channel, shown apart on the site.
+      voice: c?.isVoiceBased() ?? false,
       // Only public channels show their messages on the site.
       isPublic: c ? c.permissionsFor(guild.roles.everyone).has(PermissionFlagsBits.ViewChannel) : false,
     }));
