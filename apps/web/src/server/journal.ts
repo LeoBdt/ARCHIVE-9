@@ -1,4 +1,4 @@
-import { LEARNING_NOTES, SPONTANEITY_LEVELS, type SelfState } from "@archive-9/core";
+import { LEARNING_NOTES, SPONTANEITY_LEVELS, tallyTidy, tidyWords, type SelfState } from "@archive-9/core";
 import { exchangesFor, type Database, type JournalRows } from "@archive-9/db";
 import type { JournalAffair, JournalCall, JournalHero, JournalKind, JournalRow, JournalSection, JournalStep } from "../client/journal-types.ts";
 
@@ -252,6 +252,8 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
         sections: [{ t: "code" as const, h: "Erreur", text: u.error ?? u.status }],
       }));
 
+  // The dossiers of the day's tidy, for one summary of it.
+  const tidied: { key: string; at: string; what: string; ok: boolean; costUsd: number; ops: JournalRows["operations"] }[] = [];
   for (const [runId, list] of runs) {
     const ok = list.filter((u) => u.status === "ok");
     const last = list.at(-1) ?? list[0];
@@ -411,6 +413,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       const steps = list.length > 1 || !ok.length ? pieceSteps(list, "fragment", (piece) => (piece.includes(", ") ? `Rangement, ${piece.slice(piece.indexOf(", ") + 2)}` : "Rangement")) : [mainStep("fragment", tidyWhat, [{ t: "p", h: "Tokens", text: tokens(main) }])];
       if (done.length) steps.push({ ...mainStep("fragment", "Ce que j'ai fait"), sections: done });
       affairs.push({ ...base, kind: ok.length ? "fragment" : "error", what: tidyWhat, source: "Rangement", steps });
+      tidied.push({ key: base.key, at: base.at, what: tidyWhat, ok: ok.length > 0, costUsd: base.costUsd, ops });
       continue;
     } else if (detail.startsWith("vérification de skill")) {
       kind = "reflection";
@@ -511,6 +514,30 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
         [["Par", by]],
       ),
     );
+  }
+
+  // The evening tidy runs once a day: one summary of its dossiers, each one a step, counted like everywhere else.
+  if (tidied.length > 1) {
+    const ops = tidied.flatMap((t) => t.ops);
+    const merged = (o: JournalRows["operations"][number]) => ({ op: o.op, status: o.status, merged: o.details.merged?.length ?? 0 });
+    const at = tidied.reduce((m, t) => (t.at > m ? t.at : m), "");
+    affairs.push({
+      key: `tidy:${tidied[0]?.key ?? at}`,
+      at,
+      kind: "fragment",
+      what: `Bilan du rangement : ${String(tidied.length)} dossiers, ${tidyWords(tallyTidy(ops.map(merged)))}`,
+      source: "Rangement",
+      costUsd: tidied.reduce((n, t) => n + t.costUsd, 0),
+      private: null,
+      steps: [...tidied]
+        .sort((x, y) => x.at.localeCompare(y.at))
+        .map((t) => ({ kind: t.ok ? "fragment" : "error", at: t.at, what: t.what, costUsd: t.costUsd, model: null, durationMs: null, sections: [{ t: "p", h: "Bilan", text: tidyWords(tallyTidy(t.ops.map(merged))) }] })),
+      hero: null,
+      facts: [["Dossiers", String(tidied.length)]],
+      calls: [],
+      messageId: null,
+      discord: null,
+    });
   }
 
   for (const e of rows.events) {

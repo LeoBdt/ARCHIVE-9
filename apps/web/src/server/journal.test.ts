@@ -180,4 +180,23 @@ describe("buildJournal", () => {
   it("leaves out a decision taken on another day", () => {
     expect(buildJournal(rows({ operations: [op({ createdInSpan: true, decidedInSpan: false })] }), member).affairs).toHaveLength(1);
   });
+
+  it("sums up the day's tidy in one line, each dossier a step", () => {
+    const t = (n: number) => new Date(Date.parse("2026-12-18T22:05:00Z") + n * 60_000);
+    const list = [
+      usage("n1", "analysis", { id: "n1a", detail: "rangement Nico", createdAt: t(0) }),
+      usage("n2", "analysis", { id: "n2a", detail: "rangement Tom", createdAt: t(1) }),
+    ];
+    const operations = [
+      op({ id: "a", memberName: "Nico", op: "merge", status: "done", createdAt: t(0), createdInSpan: true, decidedAt: null, decidedInSpan: false, details: { merged: [{ id: "x", ref: "X", content: "x" }, { id: "y", ref: "Y", content: "y" }], after: "z" } }),
+      op({ id: "b", memberName: "Tom", op: "move", status: "done", createdAt: t(1), createdInSpan: true, decidedAt: null, decidedInSpan: false, details: { from: "jeux", to: "loisirs" } }),
+    ];
+    const { affairs } = buildJournal(rows({ usage: list, operations }), admin);
+    const bilan = affairs.find((a) => a.key.startsWith("tidy:"));
+    expect(bilan?.what).toBe("Bilan du rangement : 2 dossiers, 2 fragments en moins, 1 changé de tiroir");
+    expect(bilan?.steps.map((s) => [s.what, s.sections[0]])).toEqual([
+      ["Rangement : Nico", { t: "p", h: "Bilan", text: "2 fragments en moins" }],
+      ["Rangement : Tom", { t: "p", h: "Bilan", text: "1 changé de tiroir" }],
+    ]);
+  });
 });

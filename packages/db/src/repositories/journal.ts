@@ -266,17 +266,6 @@ export async function lastReflection(db: Database) {
   return row ?? null;
 }
 
-/** The last reflection of one kind (midday or evening), with the version before it. */
-export async function lastReflectionOf(db: Database, source: "reflection" | "midday") {
-  const [row] = await db
-    .select({ label: selfStateVersions.label, createdAt: selfStateVersions.createdAt, previous: sql<number | null>`(select p.label::float8 from self_state_versions p where p.version < self_state_versions.version order by p.version desc limit 1)` })
-    .from(selfStateVersions)
-    .where(eq(selfStateVersions.source, source))
-    .orderBy(desc(selfStateVersions.version))
-    .limit(1);
-  return row ?? null;
-}
-
 /** How many current fragments each of these members has. Outer columns are written out: a single-table select drops the table name. */
 export async function factCounts(db: Database, ids: string[]): Promise<Map<string, { facts: number; tidiedAt: Date | null; changed: boolean }>> {
   if (ids.length === 0) return new Map();

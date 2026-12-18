@@ -96,25 +96,12 @@ export interface WaitingView {
     /** The pass of the evening reflection, and the hour it waits for. */
     at: string | null;
     hour: number;
-    midday: { at: string; label: number; previous: number | null } | null;
   };
   tidy: {
     items: (WaitingPerson & { facts: number; changed: boolean; tidiedAt: string | null })[];
     /** Why they are listed: changed since their last tidy, or the longest unread. */
     changed: number;
     older: number;
-    /** The last evening tidy: dossiers read (out of those listed, when the bot still knows) and what it did. */
-    last: {
-      at: string;
-      dossiers: number;
-      of: number | null;
-      budgetReached: boolean;
-      removed: number;
-      moved: number;
-      rewritten: number;
-      drawers: number;
-      waiting: number;
-    } | null;
   };
   redo: (WaitingPerson & { corrected: number; removed: number })[];
   /** Fragments without a vector, or null without the vector store. */

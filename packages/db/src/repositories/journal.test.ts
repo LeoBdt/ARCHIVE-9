@@ -6,7 +6,7 @@ import { recordEvent } from "./events.ts";
 import { applyPlannedOperation, deleteFact, dossierFacts, markTidied, recordFactOperation, tidySummary } from "./fragments.ts";
 import { applyAnalysis, saveSummary } from "./learning.ts";
 import { upsertMember } from "./members.ts";
-import { dayBounds, journalCounts, journalRows, journalSpan, lastReflection, lastReflectionOf, summaryChanges } from "./journal.ts";
+import { dayBounds, journalCounts, journalRows, journalSpan, lastReflection, summaryChanges } from "./journal.ts";
 import { saveSelfState } from "./self-state.ts";
 import { saveSetting } from "./settings.ts";
 
@@ -101,10 +101,7 @@ describe.skipIf(!url)("journal", () => {
     expect((await journalCounts(db, TZ, from, to))[today]).toBe(before + 1);
   });
 
-  it("gives « En attente » the last midday, the evening tidy and the reports out of date", async () => {
-    const midday = await lastReflectionOf(db, "midday");
-    expect(typeof midday?.label).toBe("number");
-    expect(typeof midday?.previous).toBe("number");
+  it("sums up a tidy and lists the reports out of date", async () => {
     const since = new Date(Date.now() - 60 * 60_000);
     // The merge applied by Tom took one fragment away; nothing was moved or rewritten.
     expect(await tidySummary(db, { run: "nightly", since })).toMatchObject({ operations: 1, merges: 1, removed: 1, moved: 0, rewritten: 0, waiting: 0, dossiers: 0 });

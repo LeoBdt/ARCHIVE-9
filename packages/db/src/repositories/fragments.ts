@@ -1,4 +1,4 @@
-import type { FactNature } from "@archive-9/core";
+import { tallyTidy, type FactNature, type TidyTally } from "@archive-9/core";
 import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { factCategories, factOperations, members, profileFacts, type FactOperationDetails } from "../schema.ts";
@@ -201,63 +201,19 @@ export async function tidyQueue(db: Database, extra: number, selfId: string): Pr
   return { changed: changedIds, older: oldest.map((r) => r.id).filter((id) => !seen.has(id)).slice(0, extra) };
 }
 
-/** What a tidy did, counted once for every page: fragments really gone, moved, rewritten, and what waits for an admin. */
-export interface TidySummary {
-  /** Dossiers it read (each is marked tidied, even with nothing to change). */
-  dossiers: number;
-  /** Fragments gone: merged into another, or deleted. */
-  removed: number;
-  merges: number;
-  deletes: number;
-  moved: number;
-  rewritten: number;
-  drawers: number;
-  /** Merges and deletes waiting for an admin (dry run). */
-  waiting: number;
-  dismissed: number;
-  failed: number;
-  /** Every row, whatever its kind and status. */
-  operations: number;
-  lastAt: Date | null;
-}
-
-export async function tidySummary(db: Pick<Database, "execute">, filter: { run: FactOpRun; since: Date; until?: Date }): Promise<TidySummary> {
-  const until = filter.until ?? new Date("9999-01-01T00:00:00Z");
-  const [ops] = await db.execute<Record<string, number | string | null>>(sql`
-    select
-      count(*)::int as operations,
-      coalesce(sum(case
-        when op = 'merge' and status in ('done', 'applied') then coalesce(jsonb_array_length(details -> 'merged'), 0)
-        when op = 'delete' and status in ('done', 'applied') then 1
-        else 0 end), 0)::int as removed,
-      (count(*) filter (where op = 'merge' and status in ('done', 'applied')))::int as merges,
-      (count(*) filter (where op = 'delete' and status in ('done', 'applied')))::int as deletes,
-      (count(*) filter (where op = 'move' and status = 'done'))::int as moved,
-      (count(*) filter (where op = 'rewrite' and status = 'done'))::int as rewritten,
-      (count(*) filter (where op = 'drawer' and status = 'done'))::int as drawers,
-      (count(*) filter (where status = 'planned'))::int as waiting,
-      (count(*) filter (where status = 'dismissed'))::int as dismissed,
-      (count(*) filter (where status = 'failed'))::int as failed,
-      max(created_at)::text as last_at
+/** What the tidies of this run did in this span, with `tallyTidy`'s counts (the same everywhere), and the dossiers they read. */
+export async function tidySummary(db: Pick<Database, "execute">, filter: { run: FactOpRun; since: Date; until?: Date }): Promise<TidyTally & { dossiers: number; lastAt: Date | null }> {
+  const until = (filter.until ?? new Date("9999-01-01T00:00:00Z")).toISOString();
+  const since = filter.since.toISOString();
+  const rows = await db.execute<{ op: string; status: string; merged: number; created_at: string }>(sql`
+    select op, status, coalesce(jsonb_array_length(details -> 'merged'), 0)::int as merged, created_at::text
     from fact_operations
-    where run = ${filter.run} and created_at >= ${filter.since.toISOString()}::timestamptz and created_at < ${until.toISOString()}::timestamptz`);
+    where run = ${filter.run} and created_at >= ${since}::timestamptz and created_at < ${until}::timestamptz`);
+  // Every dossier read gets its date, even with nothing to change; a later tidy moves it on.
   const [read] = await db.execute<{ n: number }>(sql`
-    select count(*)::int as n from members where tidied_at >= ${filter.since.toISOString()}::timestamptz and tidied_at < ${until.toISOString()}::timestamptz`);
-  const n = (k: string) => Number(ops?.[k] ?? 0);
-  return {
-    dossiers: read?.n ?? 0,
-    removed: n("removed"),
-    merges: n("merges"),
-    deletes: n("deletes"),
-    moved: n("moved"),
-    rewritten: n("rewritten"),
-    drawers: n("drawers"),
-    waiting: n("waiting"),
-    dismissed: n("dismissed"),
-    failed: n("failed"),
-    operations: n("operations"),
-    lastAt: ops?.last_at ? new Date(String(ops.last_at)) : null,
-  };
+    select count(*)::int as n from members where tidied_at >= ${since}::timestamptz and tidied_at < ${until}::timestamptz`);
+  const last = rows.reduce<string | null>((m, r) => (m === null || r.created_at > m ? r.created_at : m), null);
+  return { ...tallyTidy(rows), dossiers: read?.n ?? 0, lastAt: last ? new Date(last) : null };
 }
 
 /** Every dossier with at least two fragments, for the one-shot big tidy. */

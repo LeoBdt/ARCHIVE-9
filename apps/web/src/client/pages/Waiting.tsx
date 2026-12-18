@@ -6,7 +6,7 @@ import { Avatar } from "../components/Avatar.tsx";
 import { Failed } from "../components/PageError.tsx";
 import { PixelIcon, type PixelIconName } from "../components/PixelIcon.tsx";
 import { Sprite } from "../components/Sprite.tsx";
-import { TIME_ZONE, usd, versionText } from "../format.ts";
+import { TIME_ZONE, usd } from "../format.ts";
 import type { WaitingCatchUp, WaitingConversation, WaitingPacket, WaitingPerson, WaitingView } from "../waiting-types.ts";
 
 const MIN = 60_000;
@@ -16,7 +16,6 @@ const SHOW = 5;
 const TILE = 4;
 const hm = (t: string | number) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: TIME_ZONE });
 const hms = (t: number) => new Date(t).toLocaleTimeString("fr-FR", { timeZone: TIME_ZONE });
-const dayKey = (t: string | number) => new Date(t).toLocaleDateString("fr-CA", { timeZone: TIME_ZONE });
 const day = (t: string) => new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: TIME_ZONE });
 const dur = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -465,40 +464,16 @@ export function Waiting() {
 
   // Other appointments
   const eveningAt = evening === null ? "pas prévue" : hm(evening) === `${String(data.reflection.hour).padStart(2, "0")}:00` ? hm(evening) : `${hm(evening)}, mon premier tour après ${String(data.reflection.hour)} h`;
-  const md = data.reflection.midday;
-  const middayText = md ? `faite ${dayKey(md.at) === dayKey(now) ? "" : `le ${day(md.at)} `}à ${hm(md.at)}, ma version ${md.previous !== null ? `${versionText(md.previous)} → ` : ""}${versionText(md.label)}` : "pas encore";
-  const lastTidy = data.tidy.last;
-  const yesterday = dayKey(now - 24 * 60 * MIN);
   const s = (n: number) => (n > 1 ? "s" : "");
   const queueText = `${pl(data.tidy.items.length, "dossier")}${data.tidy.items.length ? ` (${[data.tidy.changed ? `${String(data.tidy.changed)} modifié${s(data.tidy.changed)}` : "", data.tidy.older ? `${String(data.tidy.older)} plus ancien${s(data.tidy.older)}` : ""].filter(Boolean).join(" + ")})` : ""}`;
-  let tidyText = "pas encore";
-  let tidyDone = "";
-  if (lastTidy) {
-    const when = `${dayKey(lastTidy.at) === dayKey(now) ? "aujourd'hui" : dayKey(lastTidy.at) === yesterday ? "hier" : `le ${day(lastTidy.at)}`} à ${hm(lastTidy.at)}`;
-    const left = lastTidy.of === null ? 0 : lastTidy.of - lastTidy.dossiers;
-    tidyText =
-      lastTidy.of !== null && left > 0
-        ? `${when}, ${String(lastTidy.dossiers)} sur ${String(lastTidy.of)} rangés${lastTidy.budgetReached ? " (budget atteint)" : ""} : ${left > 1 ? `les ${String(left)} autres` : "le dernier"} au prochain rangement`
-        : `${when}, ${pl(lastTidy.dossiers, "dossier")} rangé${s(lastTidy.dossiers)}`;
-    tidyDone =
-      [
-        lastTidy.removed ? `${pl(lastTidy.removed, "fragment")} en moins` : "",
-        lastTidy.moved ? `${String(lastTidy.moved)} changé${s(lastTidy.moved)} de tiroir` : "",
-        lastTidy.rewritten ? `${String(lastTidy.rewritten)} réécrit${s(lastTidy.rewritten)}` : "",
-        lastTidy.drawers ? `${pl(lastTidy.drawers, "tiroir")} créé${s(lastTidy.drawers)}` : "",
-        lastTidy.waiting ? `${String(lastTidy.waiting)} en attente d'un admin` : "",
-      ]
-        .filter(Boolean)
-        .join(", ") || "rien à changer";
-  }
   const reflecting = data.step === "réflexion";
   const tidying = data.step === "rangement";
   const refreshing = data.step === "résumés" || data.step === "vecteurs";
   const vectorsText = data.vectors === null ? "pas de recherche par le sens" : data.vectors ? `${String(data.vectors)} nouveaux fragments à indexer pour les retrouver par le sens, ${String(rules.embedBatch)} par tour` : "tout est indexé";
   const jobs: [string, string, string, boolean, [string, string][]][] = [
-    ["var(--purple)", "RÉFLEXION DU SOIR", reflecting ? "EN COURS" : evening === null ? "--:--" : inTime(evening - now), reflecting, [["À", eveningAt], ["Avant", "je lis d'abord les conversations finies"], ["Midi", middayText]]],
+    ["var(--purple)", "RÉFLEXION DU SOIR", reflecting ? "EN COURS" : evening === null ? "--:--" : inTime(evening - now), reflecting, [["À", eveningAt], ["Avant", "je lis d'abord les conversations finies"]]],
     // No number of its own: it starts when the reflection ends, whenever that is.
-    ["var(--bronze)", "RANGEMENT", tidying ? "EN COURS" : "APRÈS LA RÉFLEXION", tidying, [["À", evening === null ? "juste après la réflexion du soir" : `juste après la réflexion de ${hm(evening)}`], ["Rangera", queueText], ["Dernier", tidyText], ...(lastTidy ? [["Bilan", tidyDone] as [string, string]] : [])]],
+    ["var(--bronze)", "RANGEMENT", tidying ? "EN COURS" : "APRÈS LA RÉFLEXION", tidying, [["À", evening === null ? "juste après la réflexion du soir" : `juste après la réflexion de ${hm(evening)}`], ["Rangera", queueText]]],
     ["var(--blue)", "DOSSIERS À JOUR", refreshing ? "EN COURS" : next === null ? "--:--" : inTime(next - now), refreshing, [["À", next === null ? "à chaque tour" : `à chaque tour, ${hm(next)}`], ["Rapports", data.redo.length ? `${pl(data.redo.length, "dossier")} corrigé${data.redo.length > 1 ? "s" : ""} : je réécris leur rapport` : "tous à jour"], ["Recherche", vectorsText]]],
   ];
 

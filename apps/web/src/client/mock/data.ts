@@ -754,7 +754,7 @@ export function waiting(): WaitingView {
     busy: null,
     conversations,
     more: false,
-    reflection: { at: evening.toISOString(), hour: 22, midday: { at: new Date(new Date(t).setHours(12, 4, 0, 0)).toISOString(), label: 9, previous: 8.5 } },
+    reflection: { at: evening.toISOString(), hour: 22 },
     tidy: {
       items: [
         { ...face("110"), facts: 48, changed: true, tidiedAt: days(1) },
@@ -762,7 +762,6 @@ export function waiting(): WaitingView {
       ],
       changed: 1,
       older: 1,
-      last: { at: new Date(new Date(t - 86_400_000).setHours(23, 7, 0, 0)).toISOString(), dossiers: 14, of: 18, budgetReached: true, removed: 12, moved: 340, rewritten: 25, drawers: 2, waiting: 4 },
     },
     redo: [
       { ...face("121"), corrected: 1, removed: 0 },
