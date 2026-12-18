@@ -53,6 +53,8 @@ export async function journalCounts(db: Database, timezone: string, from: Date, 
       select ${day("created_at")}, count(*) from setting_changes where created_at >= ${start} and created_at < ${end} group by 1
       union all
       select ${day("created_at")}, count(*) from fact_corrections where created_at >= ${start} and created_at < ${end} group by 1
+      union all
+      select ${day("decided_at")}, count(*) from fact_operations where decided_at >= ${start} and decided_at < ${end} and status in ('applied', 'dismissed') and decided_by <> 'expired' group by 1
     ) t group by day`);
   return Object.fromEntries(rows.map((r) => [r.day, r.n]));
 }
@@ -147,10 +149,17 @@ export async function journalRows(db: Database, from: Date, to: Date) {
         details: factOperations.details,
         run: factOperations.run,
         createdAt: factOperations.createdAt,
+        decidedAt: factOperations.decidedAt,
+        decidedBy: factOperations.decidedBy,
+        decidedByName: nameOf(by),
+        // Planned earlier, applied or dismissed in this span: only the decision belongs here.
+        createdInSpan: sql<boolean>`${factOperations.createdAt} >= ${from.toISOString()}::timestamptz`,
+        decidedInSpan: sql<boolean>`coalesce(${factOperations.decidedAt} >= ${from.toISOString()}::timestamptz and ${factOperations.decidedAt} < ${to.toISOString()}::timestamptz, false)`,
       })
       .from(factOperations)
       .innerJoin(subject, eq(subject.id, factOperations.memberId))
-      .where(and(inSpan(factOperations.createdAt), sql`${subject.optedOutAt} is null`)),
+      .leftJoin(by, eq(by.id, factOperations.decidedBy))
+      .where(and(or(inSpan(factOperations.createdAt), inSpan(factOperations.decidedAt)), sql`${subject.optedOutAt} is null`)),
     db
       .select({
         id: profileFacts.id,
@@ -164,6 +173,8 @@ export async function journalRows(db: Database, from: Date, to: Date) {
         sourceMessageIds: profileFacts.sourceMessageIds,
         reportedBy: profileFacts.reportedBy,
         createdAt: profileFacts.createdAt,
+        // A merge, a rewrite or a new nature writes a new version: not something learned.
+        replaces: sql<boolean>`exists (select 1 from profile_facts p where p.superseded_by = ${profileFacts.id})`,
       })
       .from(profileFacts)
       .innerJoin(subject, eq(subject.id, profileFacts.memberId))
