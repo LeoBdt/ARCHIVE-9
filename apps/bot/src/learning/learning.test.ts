@@ -1,11 +1,11 @@
 import { AiRuntime, parseRoute, type Routes } from "@archive-9/ai";
-import { createDb, currentFacts, currentSelfState, ensureServerProfile, insertMessages, pendingStats, profileOverview, upsertMember } from "@archive-9/db";
+import { createDb, currentFacts, journalRows, currentSelfState, ensureServerProfile, insertMessages, pendingStats, profileOverview, upsertMember } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { MockLanguageModelV4 } from "ai/test";
 import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { formatProfile } from "../commands.ts";
-import { runAnalysis, type LearningDeps } from "./analyse.ts";
+import { runAnalysis, splitPacket, type LearningDeps } from "./analyse.ts";
 import { estimateAnalysisCost } from "./estimate.ts";
 import { runAwakening, runReflection } from "./reflect.ts";
 
@@ -148,6 +148,93 @@ describe.skipIf(!url)("learning cycle", () => {
     const before = await currentSelfState(conn.db, { mood: "", opinions: [], runningJokes: [], notes: "" });
     expect(await runAwakening(deps, new Date(Date.now() - 30 * 24 * 60 * 60_000), { serverOnly: true })).toBe(true);
     expect(await currentSelfState(conn.db, { mood: "", opinions: [], runningJokes: [], notes: "" })).toEqual(before);
+  });
+});
+
+async function usageRows(db: ReturnType<typeof createDb>["db"]): Promise<{ runId: string; detail: string }[]> {
+  const { usage } = await journalRows(db, new Date(Date.now() - 86_400_000), new Date(Date.now() + 60_000));
+  return usage.flatMap((u) => (u.detail?.includes("messages") ? [{ runId: u.runId, detail: u.detail }] : []));
+}
+
+const empty = {
+  content: [],
+  finishReason: { unified: "length" as const, raw: undefined },
+  usage: { inputTokens: { total: 1000, noCache: 1000, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 16000, text: 0, reasoning: 16000 } },
+  providerMetadata: { openrouter: { usage: { cost: 0.01 } } },
+  warnings: [],
+};
+
+describe.skipIf(!url)("a packet with no usable answer", () => {
+  let conn: ReturnType<typeof createDb>;
+  let drop: () => Promise<void>;
+  // Empty for any prompt holding both messages; fine for one of them alone.
+  let alwaysEmpty = false;
+  const flaky = new MockLanguageModelV4({
+    doGenerate: (options) => {
+      const prompt = JSON.stringify(options.prompt);
+      if (!prompt.includes("## Participants")) return Promise.resolve(answer({ summary: "Joueur.", tagline: "Il joue." }));
+      // The second half sees the first one as context: only what is to analyse counts.
+      const toRead = prompt.includes("(à analyser)") ? prompt.slice(prompt.lastIndexOf("(à analyser)")) : prompt;
+      if (alwaysEmpty || (toRead.includes("CS2") && toRead.includes("Rocket"))) return Promise.resolve(empty);
+      const id = toRead.includes("CS2") ? "x1" : "x2";
+      return Promise.resolve(answer({ facts: [{ memberId: "1", category: "games", nature: "fact", confidence: 0.9, content: `Info ${id}.`, sourceMessageIds: [id], reportedBy: null, replaces: null }], retractions: [], relationships: [] }));
+    },
+  });
+  const deps = (db: ReturnType<typeof createDb>["db"]): LearningDeps => ({
+    db,
+    ai: new AiRuntime(routes, () => ({ model: flaky, providerOptions: {} })),
+    log: pino({ level: "silent" }),
+    selfId: SELF,
+    tidyDryRun: () => true,
+    timezone: "Europe/Paris",
+    channelName: () => "général",
+    server: { id: "500000000000000000" },
+  });
+
+  beforeAll(async () => {
+    const test = await createTestDatabase(url ?? "");
+    drop = test.drop;
+    conn = createDb(test.url, { max: 2 });
+    await upsertMember(conn.db, { id: "1", username: "tom", displayName: "Tom", isBot: false, isKnownAiBot: false });
+  });
+
+  afterAll(async () => {
+    await conn.close();
+    await drop();
+  });
+
+  it("is cut in two, each half tried once, all in one affair", async () => {
+    const now = Date.now();
+    await insertMessages(conn.db, [
+      { id: "x1", guildId: "g", channelId: "c1", authorId: "1", content: "je joue à CS2", replyToId: null, mentionedIds: [], createdAt: new Date(now - 60 * 60_000) },
+      { id: "x2", guildId: "g", channelId: "c1", authorId: "1", content: "et à Rocket League", replyToId: null, mentionedIds: [], createdAt: new Date(now - 59 * 60_000) },
+    ]);
+    const report = await runAnalysis(deps(conn.db), { budgetUsd: 1, includeOngoing: false, retryMs: 3_600_000 });
+    expect(report).toMatchObject({ batches: 2, messages: 2, facts: 2, failed: false });
+    const calls = await usageRows(conn.db);
+    expect(new Set(calls.map((u) => u.runId)).size).toBe(1);
+    expect(calls.map((u) => u.detail)).toEqual(["2 messages · sortie inutilisable, coupé en deux", "1 messages · moitié 1/2", "1 messages · moitié 2/2"]);
+  });
+
+  it("leaves its messages pending and says when it tries again", async () => {
+    alwaysEmpty = true;
+    await insertMessages(conn.db, [
+      { id: "y1", guildId: "g", channelId: "c2", authorId: "1", content: "un", replyToId: null, mentionedIds: [], createdAt: new Date(Date.now() - 60 * 60_000) },
+    ]);
+    const report = await runAnalysis(deps(conn.db), { budgetUsd: 1, includeOngoing: false, retryMs: 3_600_000 });
+    expect(report.failed).toBe(true);
+    expect(report.retryAt?.getTime()).toBeGreaterThan(Date.now());
+    const last = (await usageRows(conn.db)).find((u) => u.detail.startsWith("1 messages · messages remis"));
+    expect(last?.detail).toMatch(/^1 messages · messages remis en attente, prochain essai à \d\d:\d\d$/);
+    expect((await pendingStats(conn.db, SELF)).oldestAt).not.toBeNull();
+  });
+});
+
+describe("splitPacket", () => {
+  it("halves conversations, else the messages of the only one", () => {
+    expect(splitPacket([["a"], ["b"], ["c"]])).toEqual([[["a"], ["b"]], [["c"]]]);
+    expect(splitPacket([["a", "b", "c"]])).toEqual([[["a", "b"]], [["c"]]]);
+    expect(splitPacket([["a"]])).toBeNull();
   });
 });
 

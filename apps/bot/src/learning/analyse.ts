@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { analyse, summarise, type AiRuntime, type AnalysisConversation, type UsageRecord } from "@archive-9/ai";
-import { CONVERSATION_GAP_MS, groupConversations, packConversations, readyConversations, type MoodIcon } from "@archive-9/core";
+import { CONVERSATION_GAP_MS, groupConversations, LEARNING_NOTES, packConversations, readyConversations, type MoodIcon } from "@archive-9/core";
 import {
   addFollowUps,
   applyAnalysis,
@@ -48,6 +48,8 @@ export interface AnalysisOptions {
   budgetUsd: number;
   /** Also analyse conversations still going on (their settled part). */
   includeOngoing: boolean;
+  /** When the jobs try again after a failure; left out, the next pass does. Said in the journal. */
+  retryMs?: number;
   /** Called after each batch, e.g. to print progress. */
   onBatch?: (progress: { messages: number; facts: number; costUsd: number }) => void;
 }
@@ -61,10 +63,16 @@ export interface AnalysisReport {
   costUsd: number;
   /** True when a batch failed; the remaining messages stay pending. */
   failed: boolean;
+  /** After a failure, when the jobs try again (the time the journal shows). */
+  retryAt?: Date;
   budgetReached: boolean;
 }
 
-const BATCH_MESSAGES = 120;
+/**
+ * What one packet of messages may weigh, in estimated tokens. Sized on prod packets: see
+ * `analysis-batch` in the limits map.
+ */
+export const ANALYSIS_BATCH_TOKENS = 8_000;
 const PASS_MESSAGES = 600;
 const CONTEXT_MESSAGES = 6;
 // Enough of each dossier for the analysis to see what it already knows and not repeat it.
@@ -72,17 +80,36 @@ const FACTS_IN_PROMPT = 40;
 const FACTS_IN_SUMMARY = 60;
 /** Long runs (backfill) refresh summaries along the way, so an interruption loses nothing. */
 const SUMMARIES_EVERY = 15;
+/** Message text past this is cut in the prompt (`buildAnalysisPrompt`); the header line adds about this much. */
+const MESSAGE_CHARS = { max: 600, header: 70 };
 
 function costOf(usage: UsageRecord[]): number {
   return usage.reduce((sum, record) => sum + (record.costUsd ?? 0), 0);
 }
 
-async function saveUsage(db: Database, usage: UsageRecord[], detail: string): Promise<void> {
-  const runId = randomUUID();
+/** Saves a run's calls under one run ID, each with what it was about. */
+export async function saveUsage(db: Database, runId: string, usage: UsageRecord[], detail: string | ((record: UsageRecord) => string)): Promise<void> {
   await recordAiUsage(
     db,
-    usage.map((record) => ({ ...record, runId, detail: record.status === "ok" ? detail : null })),
+    usage.map((record) => ({ ...record, runId, detail: typeof detail === "string" ? detail : detail(record) })),
   );
+}
+
+/** Rough weight of a message in the analysis prompt: French runs about 3 characters a token. */
+export function messageTokens(message: { content: string }): number {
+  return Math.ceil((Math.min(message.content.length, MESSAGE_CHARS.max) + MESSAGE_CHARS.header) / 3);
+}
+
+/** A packet in two, for a new try: whole conversations if it has several, else its messages. */
+export function splitPacket<T>(packet: T[][]): [T[][], T[][]] | null {
+  if (packet.length > 1) {
+    const mid = Math.ceil(packet.length / 2);
+    return [packet.slice(0, mid), packet.slice(mid)];
+  }
+  const only = packet[0] ?? [];
+  if (only.length < 2) return null;
+  const mid = Math.ceil(only.length / 2);
+  return [[only.slice(0, mid)], [only.slice(mid)]];
 }
 
 function participantIds(batch: StoredMessage[][], selfId: string): string[] {
@@ -95,10 +122,17 @@ function participantIds(batch: StoredMessage[][], selfId: string): string[] {
   return [...ids];
 }
 
+/** « à 21:14 », in the bot's time zone. */
+export function clock(at: Date, timeZone: string): string {
+  return at.toLocaleTimeString("fr-FR", { timeZone, hour: "2-digit", minute: "2-digit" });
+}
+
 /**
- * Analyses pending messages, conversation by conversation, until none is left, a batch
- * fails or the budget is spent. Profile summaries of the members who changed are rewritten
- * once at the end.
+ * Analyses pending messages, conversation by conversation, until none is left, a packet
+ * fails or the budget is spent. Packets go one after the other, so what one wrote is known
+ * to the next. A packet with no usable answer is cut in two and each half tried once.
+ * All the calls of one run share a run ID: the journal shows them as one affair.
+ * Profile summaries of the members who changed are rewritten once at the end.
  */
 export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions): Promise<AnalysisReport> {
   const { db, ai, log, selfId } = deps;
@@ -106,81 +140,103 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
   const touched = new Set<string>();
   const server = await loadServerContext(db, deps.server);
   const drawers = await listCategories(db, "all");
+  const runId = randomUUID();
+
+  /** One packet: analysed and applied, or false when it got nothing usable. */
+  async function analysePacket(batch: StoredMessage[][], label: string, retry: boolean): Promise<boolean> {
+    const batchIds = batch.flat().map((m) => m.id);
+    if (deps.seeImages) {
+      await deps.seeImages(batchIds).catch((err: unknown) => {
+        log.warn({ err }, "images not seen");
+      });
+      const attached = await attachmentsByMessage(db, batchIds);
+      for (const m of batch.flat()) {
+        m.images = attached.get(m.id)?.images ?? [];
+        m.files = attached.get(m.id)?.files ?? [];
+      }
+    }
+    // Built just before the call: a conversation cut in two gets the end of its first half as context.
+    const conversations: AnalysisConversation[] = await Promise.all(
+      batch.flatMap((messages) => (messages[0] ? [{ first: messages[0], messages }] : [])).map(async ({ first, messages }) => {
+        return {
+          channelName: first.guildId === null ? "message privé" : deps.channelName(first.channelId),
+          private: first.guildId === null,
+          context: await contextBefore(
+            db,
+            selfId,
+            first.channelId,
+            { since: new Date(first.createdAt.getTime() - CONVERSATION_GAP_MS), before: first.createdAt },
+            CONTEXT_MESSAGES,
+          ),
+          messages,
+        };
+      }),
+    );
+    // Utility bots (music, moderation…) get no profile; the other AI bots do.
+    const ids = participantIds(batch, selfId);
+    if (server) ids.push(server.id);
+    const participants = (await participantProfiles(db, ids, FACTS_IN_PROMPT)).filter((p) => !p.isBot || p.isKnownAiBot);
+    const present = new Set(participants.map((p) => p.id));
+    const categories = drawers.filter((d) => d.memberId === null || present.has(d.memberId)).map(({ key, label, color, memberId }) => ({ key, label, color, memberId }));
+    const outcome = await analyse(ai, { selfId, timezone: deps.timezone, server, participants, conversations, categories });
+    report.costUsd += costOf(outcome.usage);
+    const foreign = outcome.result?.foreign ?? 0;
+    const halves = outcome.badOutput && retry ? splitPacket(batch) : null;
+    const size = `${String(batchIds.length)} messages${label ? ` · ${label}` : ""}`;
+    // A failure that isn't cut in two ends the run: the journal says when it comes back.
+    if (!outcome.result && !halves && options.retryMs !== undefined) report.retryAt = new Date(Date.now() + options.retryMs);
+    const end = report.retryAt ? `${LEARNING_NOTES.pendingUntil} ${clock(report.retryAt, deps.timezone)}` : LEARNING_NOTES.pendingNextPass;
+    await saveUsage(db, runId, outcome.usage, (record) => {
+      if (record.status === "ok") return `${size}${foreign ? ` · ${String(foreign)} fragment${foreign > 1 ? "s" : ""} en chinois écarté${foreign > 1 ? "s" : ""}` : ""}`;
+      return `${size} · ${halves ? LEARNING_NOTES.cutInTwo : end}`;
+    });
+    if (foreign) log.warn({ foreign }, "facts in Chinese dropped");
+
+    if (!outcome.result) {
+      if (!halves) return false;
+      log.info({ messages: batchIds.length }, "analysis packet cut in two after an unusable answer");
+      for (const [i, half] of halves.entries()) {
+        if (!(await analysePacket(half, `${label ? `${label}, ` : ""}moitié ${String(i + 1)}/2`, false))) return false;
+      }
+      return true;
+    }
+    const changed = await applyAnalysis(db, {
+      ...outcome.result,
+      analysedIds: batchIds,
+      at: batch.flat().at(-1)?.createdAt ?? new Date(),
+    });
+    for (const id of changed) touched.add(id);
+    if (outcome.result.followUps?.length) {
+      report.followUps += await addFollowUps(db, outcome.result.followUps);
+    }
+    report.batches += 1;
+    if (report.batches % SUMMARIES_EVERY === 0) {
+      report.summaries += await refreshSummaries(deps, [...touched], report);
+      touched.clear();
+    }
+    report.messages += batchIds.length;
+    report.facts += outcome.result.facts.length;
+    options.onBatch?.({ messages: report.messages, facts: report.facts, costUsd: report.costUsd });
+    return true;
+  }
 
   analysis: for (;;) {
     const now = new Date();
     const ready = readyConversations(groupConversations(await pendingMessages(db, selfId, now, PASS_MESSAGES)), now, options.includeOngoing);
     if (ready.length === 0) break;
 
-    for (const batch of packConversations(ready, BATCH_MESSAGES)) {
+    const packets = packConversations(ready, ANALYSIS_BATCH_TOKENS, messageTokens);
+    for (const [index, batch] of packets.entries()) {
       if (report.costUsd >= options.budgetUsd) {
         report.budgetReached = true;
         break analysis;
       }
-      const batchIds = batch.flat().map((m) => m.id);
-      if (deps.seeImages) {
-        await deps.seeImages(batchIds).catch((err: unknown) => {
-          log.warn({ err }, "images not seen");
-        });
-        const attached = await attachmentsByMessage(db, batchIds);
-        for (const m of batch.flat()) {
-          m.images = attached.get(m.id)?.images ?? [];
-          m.files = attached.get(m.id)?.files ?? [];
-        }
-      }
-      const conversations: AnalysisConversation[] = await Promise.all(
-        batch.flatMap((messages) => (messages[0] ? [{ first: messages[0], messages }] : [])).map(async ({ first, messages }) => {
-          return {
-            channelName: first.guildId === null ? "message privé" : deps.channelName(first.channelId),
-            private: first.guildId === null,
-            context: await contextBefore(
-              db,
-              selfId,
-              first.channelId,
-              { since: new Date(first.createdAt.getTime() - CONVERSATION_GAP_MS), before: first.createdAt },
-              CONTEXT_MESSAGES,
-            ),
-            messages,
-          };
-        }),
-      );
-      // Utility bots (music, moderation…) get no profile; the other AI bots do.
-      const ids = participantIds(batch, selfId);
-      if (server) ids.push(server.id);
-      const participants = (await participantProfiles(db, ids, FACTS_IN_PROMPT)).filter(
-        (p) => !p.isBot || p.isKnownAiBot,
-      );
-      const present = new Set(participants.map((p) => p.id));
-      const categories = drawers.filter((d) => d.memberId === null || present.has(d.memberId)).map(({ key, label, color, memberId }) => ({ key, label, color, memberId }));
-      const outcome = await analyse(ai, { selfId, timezone: deps.timezone, server, participants, conversations, categories });
-      const messageIds = batch.flat().map((m) => m.id);
-      report.costUsd += costOf(outcome.usage);
-      const foreign = outcome.result?.foreign ?? 0;
-      await saveUsage(db, outcome.usage, `${String(messageIds.length)} messages${foreign ? ` · ${String(foreign)} fragment${foreign > 1 ? "s" : ""} en chinois écarté${foreign > 1 ? "s" : ""}` : ""}`);
-      if (foreign) log.warn({ foreign }, "facts in Chinese dropped");
-
-      if (!outcome.result) {
-        log.warn({ messages: messageIds.length }, "analysis batch failed");
+      const label = packets.length > 1 ? `morceau ${String(index + 1)}/${String(packets.length)}` : "";
+      if (!(await analysePacket(batch, label, true))) {
+        log.warn({ messages: batch.flat().length }, "analysis packet failed");
         report.failed = true;
         break analysis;
       }
-      const changed = await applyAnalysis(db, {
-        ...outcome.result,
-        analysedIds: messageIds,
-        at: batch.flat().at(-1)?.createdAt ?? new Date(),
-      });
-      for (const id of changed) touched.add(id);
-      if (outcome.result.followUps?.length) {
-        report.followUps += await addFollowUps(db, outcome.result.followUps);
-      }
-      report.batches += 1;
-      if (report.batches % SUMMARIES_EVERY === 0) {
-        report.summaries += await refreshSummaries(deps, [...touched], report);
-        touched.clear();
-      }
-      report.messages += messageIds.length;
-      report.facts += outcome.result.facts.length;
-      options.onBatch?.({ messages: report.messages, facts: report.facts, costUsd: report.costUsd });
     }
   }
 
@@ -212,7 +268,7 @@ export async function refreshSummaries(deps: LearningDeps, memberIds: string[], 
       facts,
     });
     report.costUsd += costOf(outcome.usage);
-    await saveUsage(db, outcome.usage, `dossier ${memberId}`);
+    await saveUsage(db, randomUUID(), outcome.usage, `dossier ${memberId}`);
     if (!outcome.summary || !outcome.ref) continue;
     await saveSummary(db, { memberId, ...outcome.summary, factCount: facts.length, model: outcome.ref.model });
     written += 1;

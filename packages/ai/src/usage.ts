@@ -140,6 +140,15 @@ export function usageFromError(
   };
 }
 
+/**
+ * The last call answered, but nothing usable came out: empty, cut short or broken JSON.
+ * Unlike a network error, a smaller request can go through.
+ */
+export function isBadOutput(usage: readonly UsageRecord[]): boolean {
+  const last = usage.at(-1);
+  return last?.status === "error" && /^rejected output|^No object generated/.test(last.error ?? "");
+}
+
 /** A tool call that never came is often an answer cut short: say how the model stopped. */
 function finishNote(error: unknown): string {
   return ToolChoiceViolationError.isInstance(error) ? ` (fin : ${error.finishReason})` : "";

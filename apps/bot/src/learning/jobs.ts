@@ -103,12 +103,12 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
       analysisRetryAt = Date.now() + RETRY_MS;
       return null;
     }
-    const lock = await withAdvisoryLock(deps.client, ANALYSIS_LOCK, () => runAnalysis(deps, { budgetUsd, includeOngoing }));
+    const lock = await withAdvisoryLock(deps.client, ANALYSIS_LOCK, () => runAnalysis(deps, { budgetUsd, includeOngoing, retryMs: RETRY_MS }));
     if (!lock.acquired) {
       log.info("analysis already running in another process");
       return null;
     }
-    if (lock.value.failed) analysisRetryAt = Date.now() + RETRY_MS;
+    if (lock.value.failed) analysisRetryAt = lock.value.retryAt?.getTime() ?? Date.now() + RETRY_MS;
     return lock.value;
   }
 
