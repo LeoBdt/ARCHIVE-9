@@ -36,6 +36,16 @@ export interface WaitingConversation {
   };
 }
 
+/** The packet being analysed; its messages count as read once its answer is applied. */
+export interface WaitingPacket {
+  index: number;
+  of: number;
+  messages: number;
+  since: string;
+  /** How long it should take, at the pace of the last 24 h; null without a measure. */
+  expectedMs: number | null;
+}
+
 export interface WaitingCatchUp {
   channel: string;
   requester: string;
@@ -51,8 +61,8 @@ export interface WaitingCatchUp {
   capUsd: number;
   waitingSince: string | null;
   analysingSince: string | null;
-  packet: { index: number; of: number; messages: number; since: string } | null;
-  /** At the pace of what it read so far; null before it read anything. */
+  packet: WaitingPacket | null;
+  /** At the pace of what it read so far; before that, at the pace its first packet should take. */
   endsAt: string | null;
 }
 
@@ -75,7 +85,7 @@ export interface WaitingView {
   pause: { until: string; reason: "budget" | "failure" } | null;
   budget: { spentUsd: number; capUsd: number };
   /** The analysis running now. */
-  analysis: { packet: { index: number; of: number; messages: number; since: string } | null; read: number } | null;
+  analysis: { packet: WaitingPacket | null; read: number } | null;
   catchup: WaitingCatchUp | null;
   /** Someone with enough messages waiting that ongoing conversations get read. */
   busy: { name: string; count: number } | null;

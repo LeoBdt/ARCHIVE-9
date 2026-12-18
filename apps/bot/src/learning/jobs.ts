@@ -66,7 +66,7 @@ export interface JobsState {
   /** Why the analysis stopped until `analysisRetryAt`. */
   analysisStop: "budget" | "failure" | null;
   /** The packet the analysis reads now, and how many messages it read in this run. */
-  packet: { index: number; of: number; messages: number; since: string } | null;
+  packet: { index: number; of: number; messages: number; tokens: number; since: string } | null;
   read: number;
   /** Fragments given their vector at each pass. */
   embedBatch: number;

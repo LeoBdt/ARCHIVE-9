@@ -7,7 +7,7 @@ import { Failed } from "../components/PageError.tsx";
 import { PixelIcon, type PixelIconName } from "../components/PixelIcon.tsx";
 import { Sprite } from "../components/Sprite.tsx";
 import { TIME_ZONE, usd, versionText } from "../format.ts";
-import type { WaitingCatchUp, WaitingConversation, WaitingPerson, WaitingView } from "../waiting-types.ts";
+import type { WaitingCatchUp, WaitingConversation, WaitingPacket, WaitingPerson, WaitingView } from "../waiting-types.ts";
 
 const MIN = 60_000;
 /** Messages shown per conversation before « Afficher N plus anciens ». */
@@ -187,7 +187,26 @@ function Row({ cutHere, keep, settle, children }: { cutHere: boolean; keep: bool
   );
 }
 
+/**
+ * A packet's messages count as read only when its answer comes back. Meanwhile: how many it has
+ * probably gone through at the recent pace, never all of them before the answer.
+ */
+function packetGuess(p: WaitingPacket | null, now: number): number {
+  if (!p?.expectedMs) return 0;
+  const elapsed = now - new Date(p.since).getTime();
+  return Math.max(0, Math.min(p.messages - 1, Math.floor((p.messages * elapsed) / p.expectedMs)));
+}
+
+/** « depuis 00:47, environ 2 min », or that it runs longer than expected. */
+function packetTime(p: WaitingPacket, now: number): string {
+  const elapsed = now - new Date(p.since).getTime();
+  const since = `depuis ${dur(elapsed)}`;
+  if (!p.expectedMs) return since;
+  return elapsed > p.expectedMs ? `${since}, plus long que prévu (environ ${mins(p.expectedMs)})` : `${since}, environ ${mins(Math.max(MIN, p.expectedMs))}`;
+}
+
 function CatchUp({ c, now }: { c: WaitingCatchUp; now: number }) {
+  const guess = c.phase === "analyse" ? Math.min(packetGuess(c.packet, now), c.total - c.analysed) : 0;
   const on = c.phase === "archivage" ? 1 : c.phase === "attente" ? 2 : 3;
   const waited = c.waitingSince ? (c.analysingSince ? new Date(c.analysingSince).getTime() : now) - new Date(c.waitingSince).getTime() : null;
   const steps: [string, string][] = [
@@ -220,6 +239,7 @@ function CatchUp({ c, now }: { c: WaitingCatchUp; now: number }) {
       <div className="w-big-bar" role="progressbar" aria-valuenow={c.analysed} aria-valuemax={c.total} aria-label="Messages lus">
         <i style={{ width: `calc(${String(share(c.analysed))}% - 6px)` }} />
         {c.packet && <em style={{ left: `calc(${String(share(c.analysed))}% + 3px)`, width: `calc(${String(share(Math.min(c.packet.messages, c.total - c.analysed)))}% - 3px)` }} />}
+        {guess > 0 && <b style={{ left: `calc(${String(share(c.analysed))}% + 3px)`, width: `calc(${String(share(guess))}% - 3px)` }} />}
       </div>
       <div className="w-figs">
         <div className="w-fig">
@@ -227,17 +247,19 @@ function CatchUp({ c, now }: { c: WaitingCatchUp; now: number }) {
           <b>
             {c.analysed} / {c.total}
           </b>
-          <small>{Math.round(share(c.analysed))} %</small>
+          <small>
+            {Math.round(share(c.analysed))} %{guess > 0 ? `, environ ${String(guess)} de plus dans le paquet en cours` : ""}
+          </small>
         </div>
         <div className="w-fig">
           <span>PAQUET EN COURS</span>
           <b>{c.packet ? pl(c.packet.messages, "message") : "aucun"}</b>
-          <small>{c.packet ? `${c.packet.of > 1 ? `${String(c.packet.index)} sur ${String(c.packet.of)}, ` : ""}depuis ${dur(now - new Date(c.packet.since).getTime())}` : c.phase === "analyse" ? "je prépare le suivant" : "pas encore"}</small>
+          <small>{c.packet ? `${c.packet.of > 1 ? `${String(c.packet.index)} sur ${String(c.packet.of)}, ` : ""}${packetTime(c.packet, now)}` : c.phase === "analyse" ? "je prépare le suivant" : "pas encore"}</small>
         </div>
         <div className="w-fig">
           <span>FIN ESTIMÉE</span>
           <b>{c.endsAt ? hm(c.endsAt) : "à estimer"}</b>
-          <small>{c.endsAt ? `au rythme des ${String(c.analysed)} premiers` : "dès les premiers messages lus"}</small>
+          <small>{!c.endsAt ? "dès les premiers messages lus" : c.analysed > 0 ? `au rythme des ${String(c.analysed)} premiers` : "au rythme de mes dernières analyses"}</small>
         </div>
         <div className="w-fig" style={k("var(--yellow)")}>
           <span>DÉPENSÉ</span>
@@ -416,8 +438,8 @@ export function Waiting() {
           </b>
           <small>
             depuis {hm(stepSince)}
-            {packet && packet.of > 1 ? `, paquet ${String(packet.index)} sur ${String(packet.of)}` : ""}
             {data.analysis?.read ? `, ${String(data.analysis.read)} lus` : ""}
+            {packet ? `, ${packet.of > 1 ? `paquet ${String(packet.index)} sur ${String(packet.of)}` : "ce paquet"} ${packetTime(packet, now)}` : ""}
           </small>
         </div>
       </div>

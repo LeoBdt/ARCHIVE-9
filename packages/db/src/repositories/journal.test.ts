@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "../client.ts";
 import { createTestDatabase } from "../test-utils.ts";
-import { recordAiUsage, type AiUsageInput } from "./ai-usage.ts";
+import { analysisPace, recordAiUsage, type AiUsageInput } from "./ai-usage.ts";
 import { recordEvent } from "./events.ts";
 import { applyPlannedOperation, deleteFact, dossierFacts, recordFactOperation } from "./fragments.ts";
 import { applyAnalysis, saveSummary } from "./learning.ts";
@@ -114,5 +114,13 @@ describe.skipIf(!url)("journal", () => {
     const [fact] = await dossierFacts(db, tom);
     await deleteFact(db, fact?.id ?? "", tom);
     expect(await summaryChanges(db)).toEqual([{ memberId: tom, corrected: 0, removed: 1 }]);
+  });
+
+  it("measures the analysis pace from its answered calls only", async () => {
+    const since = new Date(Date.now() - 60_000);
+    expect(await analysisPace(db, since)).toBeNull();
+    const run = "00000000-0000-4000-8000-000000000009";
+    await recordAiUsage(db, [{ ...call(run, "analysis"), inputTokens: 1_000, durationMs: 20_000 }, { ...call(run, "analysis"), inputTokens: 3_000, durationMs: 40_000 }, { ...call(run, "analysis"), status: "error", inputTokens: 10, durationMs: 90_000 }]);
+    expect(await analysisPace(db, since)).toBe(15);
   });
 });
