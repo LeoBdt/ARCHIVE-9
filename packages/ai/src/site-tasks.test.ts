@@ -92,6 +92,18 @@ describe("the changelog", () => {
     expect(prompt).toContain("préfixe feat");
     expect(buildChangelogPrompt({ kind: "site", label: "1.2.0", commits: [{ ...both, files: ["apps/web/src/client/nav.ts"], elsewhere: false }] })).not.toContain("touche aussi");
   });
+
+  it("tells a side what another side already wrote for a shared commit, and drops a copy", async () => {
+    const both = { sha: "abcdef1234567", title: "feat: l'attente suit le rattrapage", body: "", files: ["apps/bot/src/catchup.ts"], elsewhere: true };
+    const already = [{ side: "site" as const, sha: "abcdef1", text: "La page « En attente » suit le rattrapage paquet par paquet." }];
+    const prompt = buildChangelogPrompt({ kind: "core", label: "Novahe", commits: [both], already });
+    expect(prompt).toContain("Déjà écrit pour ce commit, ne le répète pas :\n- (journal du site) La page « En attente » suit le rattrapage paquet par paquet.");
+    const outcome = await writeChangelog(
+      runtime({ comment: "Ok.", items: [{ type: "changed", text: "La page En attente suit le rattrapage, paquet par paquet !", sha: "abcdef1" }, { type: "changed", text: "Le rattrapage dit où il en est.", sha: "abcdef1" }] }),
+      { kind: "core", label: "Novahe", commits: [both], already },
+    );
+    expect(outcome.value?.items.map((i) => i.text)).toEqual(["Le rattrapage dit où il en est."]);
+  });
 });
 
 describe("the version in three lines for le direct", () => {
