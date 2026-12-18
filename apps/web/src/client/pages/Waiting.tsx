@@ -28,13 +28,13 @@ const mins = (ms: number) => {
   return m >= 60 ? `${String(Math.floor(m / 60))} h ${String(m % 60).padStart(2, "0")}` : `${String(m)} min`;
 };
 const pl = (n: number, w: string) => `${String(n)} ${w}${n > 1 ? "s" : ""}`;
-/** A countdown that can't pass for a time of day: « DANS 21:49:58 », « DANS 03:07 ». */
+/** A countdown with its seconds running, so it can't pass for a time of day: « 21:49:58 », « 03:07 ». */
 const inTime = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(s / 3600);
   const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
   const ss = String(s % 60).padStart(2, "0");
-  return h ? `DANS ${String(h)}:${mm}:${ss}` : `DANS ${mm}:${ss}`;
+  return h ? `${String(h)}:${mm}:${ss}` : `${mm}:${ss}`;
 };
 const k = (color: string) => ({ "--k": color }) as CSSProperties;
 const STEP: Record<string, string> = { purge: "le ménage", vecteurs: "l'index de recherche", résumés: "les rapports", réflexion: "ma réflexion", rangement: "le rangement des dossiers" };
