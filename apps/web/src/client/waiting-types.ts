@@ -100,7 +100,21 @@ export interface WaitingView {
   };
   tidy: {
     items: (WaitingPerson & { facts: number; changed: boolean; tidiedAt: string | null })[];
-    last: { at: string; operations: number } | null;
+    /** Why they are listed: changed since their last tidy, or the longest unread. */
+    changed: number;
+    older: number;
+    /** The last evening tidy: dossiers read (out of those listed, when the bot still knows) and what it did. */
+    last: {
+      at: string;
+      dossiers: number;
+      of: number | null;
+      budgetReached: boolean;
+      removed: number;
+      moved: number;
+      rewritten: number;
+      drawers: number;
+      waiting: number;
+    } | null;
   };
   redo: (WaitingPerson & { corrected: number; removed: number })[];
   /** Fragments without a vector, or null without the vector store. */

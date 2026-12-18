@@ -760,7 +760,9 @@ export function waiting(): WaitingView {
         { ...face("110"), facts: 48, changed: true, tidiedAt: days(1) },
         { ...face("112"), facts: 112, changed: false, tidiedAt: days(12) },
       ],
-      last: { at: new Date(new Date(t - 86_400_000).setHours(22, 9, 0, 0)).toISOString(), operations: 12 },
+      changed: 1,
+      older: 1,
+      last: { at: new Date(new Date(t - 86_400_000).setHours(23, 7, 0, 0)).toISOString(), dossiers: 14, of: 18, budgetReached: true, removed: 12, moved: 340, rewritten: 25, drawers: 2, waiting: 4 },
     },
     redo: [
       { ...face("121"), corrected: 1, removed: 0 },

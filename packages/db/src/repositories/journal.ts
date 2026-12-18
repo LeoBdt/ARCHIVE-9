@@ -277,15 +277,6 @@ export async function lastReflectionOf(db: Database, source: "reflection" | "mid
   return row ?? null;
 }
 
-/** What the evening tidy did since this time (the last evening reflection, which it follows). */
-export async function nightlyOperationsSince(db: Database, since: Date): Promise<{ count: number; lastAt: Date | null }> {
-  const [row] = await db
-    .select({ count: sql<number>`count(*)::int`, lastAt: sql<string | null>`max(${factOperations.createdAt})` })
-    .from(factOperations)
-    .where(and(eq(factOperations.run, "nightly"), gte(factOperations.createdAt, since)));
-  return { count: row?.count ?? 0, lastAt: row?.lastAt ? new Date(row.lastAt) : null };
-}
-
 /** How many current fragments each of these members has. Outer columns are written out: a single-table select drops the table name. */
 export async function factCounts(db: Database, ids: string[]): Promise<Map<string, { facts: number; tidiedAt: Date | null; changed: boolean }>> {
   if (ids.length === 0) return new Map();

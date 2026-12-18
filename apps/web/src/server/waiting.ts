@@ -2,17 +2,17 @@ import { ANALYSIS_TIMING, groupConversations, nextPass, planConversation, reflec
 import {
   aiCostSince,
   analysisPace,
-  dossiersToTidy,
   factCounts,
   factsToEmbed,
   lastReflectionOf,
   lastReflections,
   memberCards,
-  nightlyOperationsSince,
   openSiteRequests,
   pendingMessages,
   readBotState,
   summaryChanges,
+  tidyQueue,
+  tidySummary,
   vectorStoreReady,
   type Database,
 } from "@archive-9/db";
@@ -33,6 +33,7 @@ interface JobsState {
   packet?: { index: number; of: number; messages: number; tokens?: number; since: string } | null;
   read?: number;
   embedBatch?: number;
+  lastTidy?: { at: string; dossiers: number; of: number; budgetReached: boolean } | null;
 }
 interface VoiceState {
   channelId: string | null;
@@ -100,7 +101,7 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
   const rawCatchUp = (state.catchup?.value ?? null) as CatchUpState | null;
   const catchup = rawCatchUp && rawCatchUp.phase !== "fini" ? rawCatchUp : null;
   const selfId = jobs?.selfId ?? "";
-  const [pending, spent, pace, last, midday, evening, redo, tidyIds, requests, vectors] = await Promise.all([
+  const [pending, spent, pace, last, midday, evening, redo, queue, requests, vectors] = await Promise.all([
     selfId ? pendingMessages(db, selfId, now, PENDING_READ) : Promise.resolve([]),
     aiCostSince(db, ["analysis"], new Date(t - DAY)),
     // Same window as the budget: the calls of the models in use now.
@@ -109,13 +110,16 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
     lastReflectionOf(db, "midday"),
     lastReflectionOf(db, "reflection"),
     summaryChanges(db),
-    selfId ? dossiersToTidy(db, jobs?.tidyExtra ?? 5, selfId) : Promise.resolve([]),
+    selfId ? tidyQueue(db, jobs?.tidyExtra ?? 5, selfId) : Promise.resolve({ changed: [], older: [] }),
     openSiteRequests(db),
     vectorStoreReady(db)
       .then((ready) => (ready ? factsToEmbed(db, VECTORS_READ).then((f) => f.length) : null))
       .catch(() => null),
   ]);
-  const tidied = evening ? await nightlyOperationsSince(db, evening.createdAt) : null;
+  const tidyIds = [...queue.changed, ...queue.older];
+  // The evening tidy follows the evening reflection: what it did since then.
+  const tidied = evening ? await tidySummary(db, { run: "nightly", since: evening.createdAt }) : null;
+  const lastTidy = jobs?.lastTidy && evening && new Date(jobs.lastTidy.at) >= evening.createdAt ? jobs.lastTidy : null;
 
   const tickMs = jobs?.tickMs ?? 5 * 60_000;
   const next = jobs ? nextPass(new Date(jobs.nextTickAt).getTime(), tickMs, t) : null;
@@ -225,7 +229,22 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
         const c = counts.get(id);
         return { ...person(id), facts: c?.facts ?? 0, changed: c?.changed ?? false, tidiedAt: c?.tidiedAt?.toISOString() ?? null };
       }),
-      last: evening && tidied ? { at: (tidied.lastAt ?? evening.createdAt).toISOString(), operations: tidied.count } : null,
+      changed: queue.changed.length,
+      older: queue.older.length,
+      last:
+        evening && tidied && (tidied.dossiers > 0 || tidied.operations > 0 || lastTidy)
+          ? {
+              at: (lastTidy ? new Date(lastTidy.at) : (tidied.lastAt ?? evening.createdAt)).toISOString(),
+              dossiers: lastTidy?.dossiers ?? tidied.dossiers,
+              of: lastTidy?.of ?? null,
+              budgetReached: lastTidy?.budgetReached ?? false,
+              removed: tidied.removed,
+              moved: tidied.moved,
+              rewritten: tidied.rewritten,
+              drawers: tidied.drawers,
+              waiting: tidied.waiting,
+            }
+          : null,
     },
     redo: redo.map((r) => ({ ...person(r.memberId), corrected: r.corrected, removed: r.removed })),
     vectors,

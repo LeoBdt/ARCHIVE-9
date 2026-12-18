@@ -179,6 +179,12 @@ export async function rewriteFact(db: Database, factId: string, content: string)
 
 /** Members whose dossier the evening tidy should read: changed since its last pass, then the longest unread. */
 export async function dossiersToTidy(db: Database, extra: number, selfId: string): Promise<string[]> {
+  const { changed, older } = await tidyQueue(db, extra, selfId);
+  return [...changed, ...older];
+}
+
+/** The same list, split by why each dossier is in it. */
+export async function tidyQueue(db: Database, extra: number, selfId: string): Promise<{ changed: string[]; older: string[] }> {
   const changed = await db.execute<{ id: string }>(sql`
     select m.id from members m
     where m.opted_out_at is null and m.id <> ${selfId}
@@ -190,7 +196,68 @@ export async function dossiersToTidy(db: Database, extra: number, selfId: string
     .where(and(isNull(members.optedOutAt), sql`${members.id} <> ${selfId}`, sql`(select count(*) from profile_facts f where f.member_id = ${members.id} and f.superseded_by is null and f.deleted_at is null) >= 2`))
     .orderBy(sql`${members.tidiedAt} asc nulls first`)
     .limit(extra + changed.length);
-  return [...new Set([...changed.map((r) => r.id), ...oldest.map((r) => r.id)])].slice(0, changed.length + extra);
+  const changedIds = changed.map((r) => r.id);
+  const seen = new Set(changedIds);
+  return { changed: changedIds, older: oldest.map((r) => r.id).filter((id) => !seen.has(id)).slice(0, extra) };
+}
+
+/** What a tidy did, counted once for every page: fragments really gone, moved, rewritten, and what waits for an admin. */
+export interface TidySummary {
+  /** Dossiers it read (each is marked tidied, even with nothing to change). */
+  dossiers: number;
+  /** Fragments gone: merged into another, or deleted. */
+  removed: number;
+  merges: number;
+  deletes: number;
+  moved: number;
+  rewritten: number;
+  drawers: number;
+  /** Merges and deletes waiting for an admin (dry run). */
+  waiting: number;
+  dismissed: number;
+  failed: number;
+  /** Every row, whatever its kind and status. */
+  operations: number;
+  lastAt: Date | null;
+}
+
+export async function tidySummary(db: Pick<Database, "execute">, filter: { run: FactOpRun; since: Date; until?: Date }): Promise<TidySummary> {
+  const until = filter.until ?? new Date("9999-01-01T00:00:00Z");
+  const [ops] = await db.execute<Record<string, number | string | null>>(sql`
+    select
+      count(*)::int as operations,
+      coalesce(sum(case
+        when op = 'merge' and status in ('done', 'applied') then coalesce(jsonb_array_length(details -> 'merged'), 0)
+        when op = 'delete' and status in ('done', 'applied') then 1
+        else 0 end), 0)::int as removed,
+      (count(*) filter (where op = 'merge' and status in ('done', 'applied')))::int as merges,
+      (count(*) filter (where op = 'delete' and status in ('done', 'applied')))::int as deletes,
+      (count(*) filter (where op = 'move' and status = 'done'))::int as moved,
+      (count(*) filter (where op = 'rewrite' and status = 'done'))::int as rewritten,
+      (count(*) filter (where op = 'drawer' and status = 'done'))::int as drawers,
+      (count(*) filter (where status = 'planned'))::int as waiting,
+      (count(*) filter (where status = 'dismissed'))::int as dismissed,
+      (count(*) filter (where status = 'failed'))::int as failed,
+      max(created_at)::text as last_at
+    from fact_operations
+    where run = ${filter.run} and created_at >= ${filter.since.toISOString()}::timestamptz and created_at < ${until.toISOString()}::timestamptz`);
+  const [read] = await db.execute<{ n: number }>(sql`
+    select count(*)::int as n from members where tidied_at >= ${filter.since.toISOString()}::timestamptz and tidied_at < ${until.toISOString()}::timestamptz`);
+  const n = (k: string) => Number(ops?.[k] ?? 0);
+  return {
+    dossiers: read?.n ?? 0,
+    removed: n("removed"),
+    merges: n("merges"),
+    deletes: n("deletes"),
+    moved: n("moved"),
+    rewritten: n("rewritten"),
+    drawers: n("drawers"),
+    waiting: n("waiting"),
+    dismissed: n("dismissed"),
+    failed: n("failed"),
+    operations: n("operations"),
+    lastAt: ops?.last_at ? new Date(String(ops.last_at)) : null,
+  };
 }
 
 /** Every dossier with at least two fragments, for the one-shot big tidy. */

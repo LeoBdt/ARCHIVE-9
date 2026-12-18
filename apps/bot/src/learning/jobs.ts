@@ -70,6 +70,8 @@ export interface JobsState {
   read: number;
   /** Fragments given their vector at each pass. */
   embedBatch: number;
+  /** The last evening tidy: dossiers read out of those listed, and whether its budget stopped it. Kept until the bot restarts. */
+  lastTidy: { at: string; dossiers: number; of: number; budgetReached: boolean } | null;
 }
 
 /** Runs analysis, reflection and purge in the background. Returns a function that stops them. */
@@ -82,6 +84,7 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
   let analysisStop: JobsState["analysisStop"] = null;
   let packet: JobsState["packet"] = null;
   let read = 0;
+  let lastTidy: JobsState["lastTidy"] = null;
   const startedAt = Date.now();
   let nextTickAt = startedAt + MINUTE;
 
@@ -104,6 +107,7 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
       packet: step === "analyse" ? packet : null,
       read: step === "analyse" ? read : 0,
       embedBatch: EMBED_BATCH,
+      lastTidy,
     };
     await writeBotState(db, "jobs", state).catch((err: unknown) => {
       log.warn({ err }, "jobs state not published");
@@ -197,6 +201,7 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
             const ids = await dossiersToTidy(db, OLD_DOSSIERS_PER_EVENING, selfId);
             const report = await tidyDossiers(deps, ids, "nightly", TIDY_BUDGET_USD);
             log.info(report, "evening tidy done");
+            lastTidy = { at: new Date().toISOString(), dossiers: report.dossiers, of: ids.length, budgetReached: report.dossiers < ids.length && report.costUsd >= TIDY_BUDGET_USD };
           }
         } catch (error) {
           reflectionRetryAt = now.getTime() + RETRY_MS;

@@ -29,6 +29,14 @@ const mins = (ms: number) => {
   return m >= 60 ? `${String(Math.floor(m / 60))} h ${String(m % 60).padStart(2, "0")}` : `${String(m)} min`;
 };
 const pl = (n: number, w: string) => `${String(n)} ${w}${n > 1 ? "s" : ""}`;
+/** A countdown that can't pass for a time of day: « DANS 21:49:58 », « DANS 03:07 ». */
+const inTime = (ms: number) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return h ? `DANS ${String(h)}:${mm}:${ss}` : `DANS ${mm}:${ss}`;
+};
 const k = (color: string) => ({ "--k": color }) as CSSProperties;
 const STEP: Record<string, string> = { purge: "le ménage", vecteurs: "l'index de recherche", résumés: "les rapports", réflexion: "ma réflexion", rangement: "le rangement des dossiers" };
 
@@ -458,18 +466,40 @@ export function Waiting() {
   // Other appointments
   const eveningAt = evening === null ? "pas prévue" : hm(evening) === `${String(data.reflection.hour).padStart(2, "0")}:00` ? hm(evening) : `${hm(evening)}, mon premier tour après ${String(data.reflection.hour)} h`;
   const md = data.reflection.midday;
-  const middayText = md ? `faite ${dayKey(md.at) === dayKey(now) ? "" : `le ${day(md.at)} `}à ${hm(md.at)}, ${md.previous !== null ? `v${versionText(md.previous)} → ` : ""}v${versionText(md.label)}` : "pas encore";
+  const middayText = md ? `faite ${dayKey(md.at) === dayKey(now) ? "" : `le ${day(md.at)} `}à ${hm(md.at)}, ma version ${md.previous !== null ? `${versionText(md.previous)} → ` : ""}${versionText(md.label)}` : "pas encore";
   const lastTidy = data.tidy.last;
   const yesterday = dayKey(now - 24 * 60 * MIN);
-  const tidyText = lastTidy ? `${dayKey(lastTidy.at) === dayKey(now) ? "aujourd'hui" : dayKey(lastTidy.at) === yesterday ? "hier" : `le ${day(lastTidy.at)}`} à ${hm(lastTidy.at)}, ${pl(lastTidy.operations, "opération")}` : "pas encore";
+  const s = (n: number) => (n > 1 ? "s" : "");
+  const queueText = `${pl(data.tidy.items.length, "dossier")}${data.tidy.items.length ? ` (${[data.tidy.changed ? `${String(data.tidy.changed)} modifié${s(data.tidy.changed)}` : "", data.tidy.older ? `${String(data.tidy.older)} plus ancien${s(data.tidy.older)}` : ""].filter(Boolean).join(" + ")})` : ""}`;
+  let tidyText = "pas encore";
+  let tidyDone = "";
+  if (lastTidy) {
+    const when = `${dayKey(lastTidy.at) === dayKey(now) ? "aujourd'hui" : dayKey(lastTidy.at) === yesterday ? "hier" : `le ${day(lastTidy.at)}`} à ${hm(lastTidy.at)}`;
+    const left = lastTidy.of === null ? 0 : lastTidy.of - lastTidy.dossiers;
+    tidyText =
+      lastTidy.of !== null && left > 0
+        ? `${when}, ${String(lastTidy.dossiers)} sur ${String(lastTidy.of)} rangés${lastTidy.budgetReached ? " (budget atteint)" : ""} : ${left > 1 ? `les ${String(left)} autres` : "le dernier"} au prochain rangement`
+        : `${when}, ${pl(lastTidy.dossiers, "dossier")} rangé${s(lastTidy.dossiers)}`;
+    tidyDone =
+      [
+        lastTidy.removed ? `${pl(lastTidy.removed, "fragment")} en moins` : "",
+        lastTidy.moved ? `${String(lastTidy.moved)} changé${s(lastTidy.moved)} de tiroir` : "",
+        lastTidy.rewritten ? `${String(lastTidy.rewritten)} réécrit${s(lastTidy.rewritten)}` : "",
+        lastTidy.drawers ? `${pl(lastTidy.drawers, "tiroir")} créé${s(lastTidy.drawers)}` : "",
+        lastTidy.waiting ? `${String(lastTidy.waiting)} en attente d'un admin` : "",
+      ]
+        .filter(Boolean)
+        .join(", ") || "rien à changer";
+  }
   const reflecting = data.step === "réflexion";
   const tidying = data.step === "rangement";
   const refreshing = data.step === "résumés" || data.step === "vecteurs";
   const vectorsText = data.vectors === null ? "pas de recherche par le sens" : data.vectors ? `${String(data.vectors)} nouveaux fragments à indexer pour les retrouver par le sens, ${String(rules.embedBatch)} par tour` : "tout est indexé";
   const jobs: [string, string, string, boolean, [string, string][]][] = [
-    ["var(--purple)", "RÉFLEXION DU SOIR", reflecting ? "EN COURS" : evening === null ? "--:--" : dur(evening - now), reflecting, [["À", eveningAt], ["Avant", `je lis tous les messages de plus de ${String(rules.settleMs / MIN)} min`], ["Midi", middayText]]],
-    ["var(--bronze)", "RANGEMENT", tidying ? "EN COURS" : evening === null ? "--:--" : dur(evening - now), tidying, [["À", "juste après la réflexion du soir"], ["Rangera", pl(data.tidy.items.length, "dossier")], ["Dernier", tidyText]]],
-    ["var(--blue)", "DOSSIERS À JOUR", refreshing ? "EN COURS" : next === null ? "--:--" : dur(next - now), refreshing, [["À", next === null ? "à chaque tour" : `à chaque tour, ${hm(next)}`], ["Rapports", data.redo.length ? `${pl(data.redo.length, "dossier")} corrigé${data.redo.length > 1 ? "s" : ""} : je réécris leur rapport` : "tous à jour"], ["Recherche", vectorsText]]],
+    ["var(--purple)", "RÉFLEXION DU SOIR", reflecting ? "EN COURS" : evening === null ? "--:--" : inTime(evening - now), reflecting, [["À", eveningAt], ["Avant", "je lis d'abord les conversations finies"], ["Midi", middayText]]],
+    // No number of its own: it starts when the reflection ends, whenever that is.
+    ["var(--bronze)", "RANGEMENT", tidying ? "EN COURS" : "APRÈS LA RÉFLEXION", tidying, [["À", evening === null ? "juste après la réflexion du soir" : `juste après la réflexion de ${hm(evening)}`], ["Rangera", queueText], ["Dernier", tidyText], ...(lastTidy ? [["Bilan", tidyDone] as [string, string]] : [])]],
+    ["var(--blue)", "DOSSIERS À JOUR", refreshing ? "EN COURS" : next === null ? "--:--" : inTime(next - now), refreshing, [["À", next === null ? "à chaque tour" : `à chaque tour, ${hm(next)}`], ["Rapports", data.redo.length ? `${pl(data.redo.length, "dossier")} corrigé${data.redo.length > 1 ? "s" : ""} : je réécris leur rapport` : "tous à jour"], ["Recherche", vectorsText]]],
   ];
 
   // Other queues
@@ -579,7 +609,7 @@ export function Waiting() {
           {jobs.map(([color, label, value, on, rows]) => (
             <article key={label} className="w-job" style={k(color)}>
               <span className="w-tape">{label}</span>
-              <b className={`w-lcd small${on ? " run" : ""}`}>{value}</b>
+              <b className={`w-lcd small${on ? " run" : ""}${value.length > 10 && !/\d/.test(value) ? " word" : ""}`}>{value}</b>
               <dl>
                 {rows.map(([a, b]) => (
                   <div key={a} style={{ display: "contents" }}>

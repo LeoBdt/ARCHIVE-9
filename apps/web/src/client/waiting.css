@@ -26,6 +26,7 @@
 .w-tape{align-self:flex-start;font-family:var(--pixel);font-size:11px;letter-spacing:2px;color:#0a0a0d;background:var(--k);padding:4px 10px 3px}
 .w-lcd{display:block;font-family:var(--pixel);font-weight:400;font-size:40px;line-height:1;color:var(--k);background:#050507;padding:12px 14px;box-shadow:inset 0 0 0 2px #1c1c22;text-shadow:0 0 10px currentColor;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:center}
 .w-lcd.small{font-size:28px;padding:10px 12px;text-align:left}
+.w-lcd.small.word{font-size:18px;padding:15px 12px;white-space:normal}
 .w-lcd.run{animation:w-blink .9s steps(1) infinite}
 .w-clock small{font-size:13px;color:var(--text-soft);text-align:center}
 .w-budget{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--text-soft);margin-top:4px}
