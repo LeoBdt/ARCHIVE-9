@@ -1,4 +1,4 @@
-import type { Message, SendableChannels } from "discord.js";
+import { MessageFlags, type Message, type SendableChannels } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { createSendTools, type SendState } from "./send-tools.ts";
 
@@ -66,6 +66,39 @@ describe("send tools", () => {
     await createSendTools(f.channel, f.target, state).addReaction.execute({ emoji: "😂" }, opts);
     expect(f.react).toHaveBeenCalledWith("😂");
     expect(state).toEqual({ sentMessageIds: [], reacted: true, silenced: false });
+  });
+});
+
+describe("links and files", () => {
+  it("never lets a link unfold into a preview card", async () => {
+    const f = fakes();
+    const state: SendState = { sentMessageIds: [], reacted: false, silenced: false };
+    const tools = createSendTools(f.channel, f.target, state);
+    await tools.sendReply.execute({ content: "tiens https://archive9.fr/journal" }, opts);
+    await tools.sendMessage.execute({ content: "et sans lien" }, opts);
+    expect(f.reply).toHaveBeenCalledWith({ content: "tiens https://archive9.fr/journal", flags: MessageFlags.SuppressEmbeds });
+    expect(f.send).toHaveBeenCalledWith({ content: "et sans lien" });
+  });
+
+  it("joins the file it made to its next message, once", async () => {
+    const f = fakes();
+    const state: SendState = { sentMessageIds: [], reacted: false, silenced: false };
+    const tools = createSendTools(Object.assign(f.channel, { name: "commandes" }), f.target, state);
+    const made = await tools.makeFile.execute({ format: "csv", name: "Commandes", columns: ["qui", "quoi"], rows: [["Max", "coin coin"]] }, opts);
+    expect(made).toMatchObject({ ok: true, file: "commandes.csv", where: "#commandes" });
+    await tools.sendReply.execute({ content: "voilà" }, opts);
+    await tools.sendMessage.execute({ content: "autre chose" }, opts);
+    const files = (f.reply.mock.calls[0]?.[0] as { files?: { name: string }[] }).files;
+    expect(files?.map((a) => a.name)).toEqual(["commandes.csv"]);
+    expect(f.send.mock.calls[0]?.[0]).toEqual({ content: "autre chose" });
+    expect(state.files).toEqual([]);
+  });
+
+  it("refuses a CSV without columns", async () => {
+    const f = fakes();
+    const state: SendState = { sentMessageIds: [], reacted: false, silenced: false };
+    expect(await createSendTools(f.channel, f.target, state).makeFile.execute({ format: "csv", name: "x" }, opts)).toMatchObject({ ok: false });
+    expect(state.files).toBeUndefined();
   });
 });
 

@@ -64,7 +64,7 @@ import {
   type Introspector,
 } from "@archive-9/db";
 import type { Message, SendableChannels } from "discord.js";
-import { createSendTools, type SendState } from "./discord/send-tools.ts";
+import { createSendTools, outgoing, type SendState } from "./discord/send-tools.ts";
 import { keepTyping } from "./discord/typing.ts";
 import { isInAgents } from "./discord/zone.ts";
 import { loadServerContext, type ServerSource } from "./learning/server.ts";
@@ -196,6 +196,19 @@ export function glance(value: unknown): string {
   return `${String(text.length)} caractères`;
 }
 
+/** The journal line of a file made, or a channel found by a name close to what was asked. */
+export function toolSummary(toolName: string, output: unknown): string | null {
+  if (typeof output !== "object" || output === null) return null;
+  const o = output as Record<string, unknown>;
+  if (o.ok !== true) return null;
+  if (toolName === "makeFile") return `fichier ${String(o.file)} (${String(o.size)}) pour ${String(o.where)}`;
+  if (toolName === "readChannel") {
+    const found = o.foundByName === true ? `« ${String(o.asked)} » → #${String(o.channel)}` : `#${String(o.channel)}`;
+    return typeof o.search === "string" ? `${found}, cherché : « ${o.search} »` : found;
+  }
+  return null;
+}
+
 /** The « why » of a reply, as the journal shows it: context, reasoning, steps, what was sent. */
 export function describeRun(
   result: { steps: { toolCalls: { toolName: string; input: unknown }[]; toolResults?: { toolName: string; output: unknown }[] }[]; reasoningText?: string | undefined },
@@ -243,7 +256,7 @@ export function describeRun(
         steps.push({ tool: call.toolName, summary: input.reason, input, output });
         continue;
       }
-      steps.push({ tool: call.toolName, summary: output === undefined ? glance(input) : glance(output), input, output });
+      steps.push({ tool: call.toolName, summary: toolSummary(call.toolName, output) ?? (output === undefined ? glance(input) : glance(output)), input, output });
     }
   }
   const reasoning = result.reasoningText?.trim();
@@ -314,6 +327,7 @@ export class Pipeline {
         namesSelf: this.namesSelf(message.content),
         softNamesSelf: this.softNamesSelf(message.content),
         repliesToSelf: message.mentions.repliedUser?.id === selfId,
+        repliesToOther: Boolean(message.mentions.repliedUser) && message.mentions.repliedUser?.id !== selfId,
         continuesExchange,
       },
       {
@@ -678,7 +692,7 @@ export class Pipeline {
       if (!outcome.ok) {
         const spoke = send.sentMessageIds.length > 0;
         if (run.addressed && !spoke) {
-          const sent = await target.reply(pickOfflineLine());
+          const sent = await target.reply(outgoing(pickOfflineLine()));
           send.sentMessageIds.push(sent.id);
         }
         await this.saveUsage(run.runId, outcome.usage, { replyMessageIds: send.sentMessageIds, detail: spoke ? "réponse envoyée, puis erreur" : "offline" });
@@ -701,9 +715,15 @@ export class Pipeline {
       if (straySent) {
         const tag = [settings.value.showWebSources ? webSourcesLine(webUses, strayText) : null, modelTag(outcome.ref, outcome.isFallback, settings.value), notice ? DM_NOTICE : ""].filter(Boolean).join("\n");
         for (const [i, part] of splitWithTail(cleanOutgoing(strayText), tag || undefined).entries()) {
-          const sent = i === 0 ? await target.reply(part) : await channel.send(part);
+          const sent = i === 0 ? await target.reply(outgoing(part, send)) : await channel.send(outgoing(part));
           send.sentMessageIds.push(sent.id);
         }
+      }
+
+      // A file made but not sent with a message (same step, or it forgot): it goes out on its own.
+      if (send.files?.length && !send.silenced) {
+        const sent = await target.reply(outgoing("", send));
+        send.sentMessageIds.push(sent.id);
       }
 
       const toolsCalled = outcome.result.steps.flatMap((step) => step.toolCalls.map((call) => call.toolName));

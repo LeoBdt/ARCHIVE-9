@@ -37,6 +37,7 @@ import {
   type Interaction,
   type MessageContextMenuCommandInteraction,
 } from "discord.js";
+import { ephemeralFlags } from "./discord/links.ts";
 import { splitMessage } from "@archive-9/core";
 import { SKILL_LIMITS, SPONTANEITY_LEVELS, spontaneity } from "@archive-9/core";
 import { CATCHUP_MAX, REFUSALS, type CatchUp } from "./catchup.ts";
@@ -58,7 +59,7 @@ async function replyInParts(
   const parts = splitMessage(text);
   for (const [n, part] of parts.entries()) {
     const last = n === parts.length - 1;
-    const payload: InteractionReplyOptions = { content: part, flags: ephemeral };
+    const payload: InteractionReplyOptions = { content: part, flags: ephemeralFlags(part) };
     if (extra.quiet) payload.allowedMentions = { parse: [] };
     if (last && extra.components) payload.components = extra.components;
     if (n === 0) await i.reply(payload);
@@ -184,7 +185,8 @@ async function myProfile(i: ChatInputCommandInteraction, deps: CommandDeps) {
   }
   const facts = await currentFacts(deps.db, i.user.id, PROFILE_FACTS);
   const preferences = (await listPreferences(deps.db, i.user.id)).map((p) => p.content);
-  await i.reply({ content: formatProfile(i.user.displayName, i.user.id, overview, facts, preferences), flags: ephemeral });
+  const profile = formatProfile(i.user.displayName, i.user.id, overview, facts, preferences);
+  await i.reply({ content: profile, flags: ephemeralFlags(profile) });
 }
 
 const PROFILE_FACTS = 12;
@@ -388,7 +390,8 @@ async function diagnostic(i: MessageContextMenuCommandInteraction, deps: Command
   const ms = rows.reduce((sum, r) => sum + r.durationMs, 0);
   lines.push(`Tokens : ${String(tokensIn)} en entrée, ${String(tokensOut)} en sortie · ${cost.toFixed(5)} $ · ${(ms / 1000).toFixed(1)} s`);
   if (replyRow?.detail) lines.push(`Outils : ${replyRow.detail}`);
-  await i.reply({ content: lines.join("\n"), flags: ephemeral });
+  const text = lines.join("\n");
+  await i.reply({ content: text, flags: ephemeralFlags(text) });
 }
 
 type SkillList = Awaited<ReturnType<typeof listSkills>>;
