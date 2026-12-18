@@ -327,6 +327,7 @@ export class Pipeline {
         namesSelf: this.namesSelf(message.content),
         softNamesSelf: this.softNamesSelf(message.content),
         repliesToSelf: message.mentions.repliedUser?.id === selfId,
+        repliesToOther: Boolean(message.mentions.repliedUser) && message.mentions.repliedUser?.id !== selfId,
         continuesExchange,
       },
       {
