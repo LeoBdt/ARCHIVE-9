@@ -157,6 +157,11 @@ export async function recentMessages(db: Database, channelId: string, selfId: st
   return selectStored(db, selfId, eq(messages.channelId, channelId), "desc", limit);
 }
 
+/** A message and what followed it in its channel, oldest first. */
+export async function messagesFrom(db: Database, channelId: string, selfId: string, from: Date, limit: number): Promise<StoredMessage[]> {
+  return selectStored(db, selfId, and(eq(messages.channelId, channelId), gte(messages.createdAt, from)), "asc", limit);
+}
+
 /** Oldest messages not analysed yet, written before `before`. */
 /** When the oldest archived message of a channel was written, or null when none is. */
 export async function oldestMessageAt(db: Database, channelId: string): Promise<Date | null> {

@@ -5,7 +5,7 @@ import { createTestDatabase } from "../test-utils.ts";
 import { createCategory, listCategories } from "./categories.ts";
 import { applyPlannedOperation, deleteFact, dossierFacts, factByRef, mergeFacts, recordFactOperation, rewriteFact } from "./fragments.ts";
 import { applyAnalysis, correctOwnFact, type AnalysisWrite } from "./learning.ts";
-import { saveMessage } from "./messages.ts";
+import { messagesFrom, saveMessage } from "./messages.ts";
 import { upsertMember } from "./members.ts";
 import { searchArchives } from "./search.ts";
 
@@ -110,5 +110,11 @@ describe.skipIf(!url)("fragments", () => {
     expect((await searchArchives(db, parseSearchQuery("@tom F002"), viewer, options)).fragments.map((f) => f.rank)).toEqual([2]);
     expect((await searchArchives(db, parseSearchQuery("@personne pizza"), viewer, options)).fragments).toEqual([]);
     expect((await searchArchives(db, parseSearchQuery("pates"), viewer, { publicChannelIds: [] })).messages).toEqual([]);
+    // One channel only, even a private one its caller has checked.
+    expect((await searchArchives(db, parseSearchQuery("pates"), viewer, { publicChannelIds: [], channelId: "c" })).messages.map((m) => m.id)).toEqual(["m1"]);
+    expect((await searchArchives(db, parseSearchQuery("pates"), viewer, { publicChannelIds: ["c"], channelId: "autre" })).messages).toEqual([]);
+    const hit = (await searchArchives(db, parseSearchQuery("pates"), viewer, { publicChannelIds: [], channelId: "c" })).messages[0];
+    await saveMessage(db, { id: "m2", guildId: "g", channelId: "c", authorId: LEA, content: "moi aussi", replyToId: null, mentionedIds: [], createdAt: new Date(Date.now() + 1_000) });
+    expect((await messagesFrom(db, "c", "self", new Date(hit?.createdAt ?? 0), 5)).map((m) => m.id)).toEqual(["m1", "m2"]);
   });
 });

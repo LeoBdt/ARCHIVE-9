@@ -1,6 +1,7 @@
 import { channelSlug, checkMemberTarget, checkRoleTarget, type ControlledAction } from "@archive-9/core";
 import { optedOutIds, type Database } from "@archive-9/db";
 import { ChannelType, PermissionFlagsBits, ThreadAutoArchiveDuration, type Guild, type GuildBasedChannel, type GuildMember, type Role } from "discord.js";
+import { linkFlags } from "../discord/links.ts";
 
 /** A role carrying any of these is never given or taken by ARCHIVE-9. */
 export const SENSITIVE_PERMISSIONS = [
@@ -205,7 +206,7 @@ export async function planAction(deps: PlanDeps, guild: Guild, requester: GuildM
         ],
         run: async (reason) => {
           const thread = await message.startThread({ name, autoArchiveDuration: ThreadAutoArchiveDuration.OneDay, reason });
-          if (first) await thread.send({ content: first, allowedMentions: { parse: [] } });
+          if (first) await thread.send({ content: first, allowedMentions: { parse: [] }, flags: linkFlags(first) });
           return { result: { thread: `<#${thread.id}>` }, previous: { threadId: thread.id } };
         },
       };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeRun } from "./pipeline.ts";
+import { describeRun, toolSummary } from "./pipeline.ts";
 
 describe("describeRun", () => {
   it("tells what it had in mind, what it did and what it sent", () => {
@@ -49,5 +49,14 @@ describe("describeRun", () => {
     const run = describeRun({ steps: [{ toolCalls: [{ toolName: "readPage", input: { url: page.url } }], toolResults: [{ toolName: "readPage", output: page }] }], reasoningText: "r".repeat(6000) }, ctx);
     expect(run.steps[0]).toEqual({ tool: "readPage", summary: "{ url, text }", input: { url: page.url }, output: page });
     expect(run.reasoning).toHaveLength(6000);
+  });
+});
+
+describe("toolSummary", () => {
+  it("names the file made and the channel found by a close name", () => {
+    expect(toolSummary("makeFile", { ok: true, file: "commandes.csv", size: "1,2 Ko", where: "#commandes" })).toBe("fichier commandes.csv (1,2 Ko) pour #commandes");
+    expect(toolSummary("readChannel", { ok: true, channel: "🦆・coin-coin", asked: "coin coin", foundByName: true, search: "Max" })).toBe("« coin coin » → #🦆・coin-coin, cherché : « Max »");
+    expect(toolSummary("readChannel", { ok: true, channel: "général" })).toBe("#général");
+    expect(toolSummary("readChannel", { ok: false, refused: "je n'archive pas #x" })).toBeNull();
   });
 });
