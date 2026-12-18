@@ -380,13 +380,14 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       const facts = rows.facts.filter((f) => !usedFacts.has(f.id) && f.createdAt.getTime() >= start && f.createdAt.getTime() - (last.createdAt.getTime() || start) < 120_000);
       for (const f of facts) {
         usedFacts.add(f.id);
-        extra.push({ kind: "fragment", at: iso(f.createdAt), what: `${f.ref} ajouté au dossier de ${f.memberName ?? "quelqu'un"}`, costUsd: 0, model: null, durationMs: null, sections: [{ t: "p", h: "Le fragment", text: f.content }, { t: "list", h: "Tiroir", items: [`${f.drawer}, fiabilité ${String(Math.round(f.confidence * 100))} %`] }] });
+        extra.push({ kind: "fragment", at: iso(f.createdAt), what: `${f.ref} ${f.replaces ? "mis à jour dans" : "ajouté au"} dossier de ${f.memberName ?? "quelqu'un"}`, costUsd: 0, model: null, durationMs: null, sections: [{ t: "p", h: "Le fragment", text: f.content }, { t: "list", h: "Tiroir", items: [`${f.drawer}, fiabilité ${String(Math.round(f.confidence * 100))} %`] }] });
       }
       const people = [...new Set(facts.map((f) => f.memberName ?? ""))].filter(Boolean);
       const read = ok.reduce((n, u) => n + (Number.parseInt(u.detail ?? "", 10) || 0), 0);
       const end = list.map((u) => noteOf(u.detail)).find((n) => n?.startsWith("messages remis")) ?? null;
       const pieces = ok.length > 1 ? ` en ${String(ok.length)} morceaux` : "";
-      const kept = facts.length ? ` : ${String(facts.length)} fragment${facts.length > 1 ? "s" : ""} gardé${facts.length > 1 ? "s" : ""}` : "";
+      const added = facts.filter((f) => !f.replaces).length;
+      const kept = added ? ` : ${String(added)} fragment${added > 1 ? "s" : ""} gardé${added > 1 ? "s" : ""}` : "";
       what = ok.length ? `Analyse de ${String(read)} messages${pieces}${kept}${end ? `, puis ${end}` : ""}` : `Analyse : ${end ?? "aucun modèle n'a répondu"}`;
       if (people.length) source = `Analyse · ${people.slice(0, 3).join(", ")}${people.length > 3 ? ` et ${String(people.length - 3)} autres` : ""}`;
       const steps = list.length > 1 || !ok.length ? pieceSteps(list, "analysis", (piece) => `Analyse de ${piece}`) : [mainStep(kind, what, [{ t: "p", h: "Tokens", text: tokens(main) }])];
@@ -461,7 +462,8 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
 
   // Fragments that came from elsewhere: corrections on the site or Discord, a tidy without a model.
   for (const f of rows.facts) {
-    if (usedFacts.has(f.id)) continue;
+    // A new version outside the analysis comes from a merge, a rewrite or a correction: their own rows tell it.
+    if (usedFacts.has(f.id) || f.replaces) continue;
     const who = f.memberName ?? "quelqu'un";
     affairs.push(single(`fact:${f.id}`, f.createdAt, "fragment", `${f.ref} ajouté au dossier de ${who}`, `Dossier de ${who}`, [{ t: "p", h: "Le fragment", text: f.content }], { t: "text", h: "Le fragment", icon: "frag", text: f.content }, [
       ["Tiroir", f.drawer],
@@ -477,9 +479,16 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     else affairs.push(single(`cor:${c.id}`, c.createdAt, "fragment", `Fragment retiré du dossier de ${who}, à la demande de ${by}`, via, [{ t: "p", h: "Ce qui reste", text: c.content }], null, facts));
   }
   for (const o of rows.operations) {
-    if (usedOps.has(o.id)) continue;
     const who = o.memberName ?? "quelqu'un";
-    affairs.push(single(`op:${o.id}`, o.createdAt, "fragment", `Rangement du dossier de ${who} : ${opLine(o)}`, `Dossier de ${who}`, [{ t: "p", h: "Raison", text: o.reason }], null, [["Statut", OP_STATUS[o.status] ?? o.status]]));
+    if (o.createdInSpan && !usedOps.has(o.id)) {
+      affairs.push(single(`op:${o.id}`, o.createdAt, "fragment", `Rangement du dossier de ${who} : ${opLine(o)}`, `Dossier de ${who}`, [{ t: "p", h: "Raison", text: o.reason }], null, [["Statut", OP_STATUS[o.status] ?? o.status]]));
+    }
+    // A merge or a removal that waited for an admin: the day it was decided is its own row.
+    if (o.decidedAt && (o.status === "applied" || o.status === "dismissed") && o.decidedBy !== "expired" && o.decidedInSpan) {
+      const by = o.decidedByName ?? "un admin";
+      const what = o.status === "applied" ? `${by} a validé le rangement du dossier de ${who} : ${opLine(o)}` : `${by} a écarté le rangement du dossier de ${who} : ${opLine(o)}`;
+      affairs.push(single(`opd:${o.id}`, o.decidedAt, "fragment", what, `Dossier de ${who}`, [{ t: "p", h: "Raison", text: o.reason }], null, [["Par", by]]));
+    }
   }
 
   for (const s of rows.settings) {

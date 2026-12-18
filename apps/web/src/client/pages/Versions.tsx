@@ -16,7 +16,6 @@ const TYPE: [NonNullable<Release["items"][number]["type"]>, string, string][] = 
   ["fixed", "CORRIGÉ", "#ffd166"],
   ["removed", "RETIRÉ", "#c4c4ce"],
 ];
-const CARD_LINES = 4;
 const PAGE = 10;
 
 const SPRITE = ["................", ".......rr.......", ".......ww.......", "...wwwwwwwwww...", "..wkkkkkkkkkkw..", "..wkVVVVVVVVkw..", "..wkVEEVVEEVkw..", "..wkVVVVVVVVkw..", "..wkkkkkkkkkkw..", "..wkgkgkgkgkkw..", "..wkkkkkkkkkkw..", "...wwwwwwwwww...", "................", ".....dddddd.....", "......dddd......", "................"];
@@ -59,61 +58,94 @@ const at = (iso: string) => {
   return `${d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })}, ${d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
 };
 
-function Notes({ r, max = Infinity, onMore, fill }: { r: Release; max?: number; onMore?: () => void; fill?: boolean }) {
-  let left = max;
+/** Every line of the notes, under its label. */
+function Notes({ r }: { r: Release }) {
+  const line = (i: Release["items"][number], n: number) => <li key={n}>{i.text}</li>;
   const untyped = r.items.filter((i) => !i.type);
-  const shownUntyped = untyped.slice(0, Math.max(0, left));
-  left -= shownUntyped.length;
-  const groups = TYPE.map(([k, l, c]) => {
-    const its = r.items.filter((i) => i.type === k).slice(0, Math.max(0, left));
-    left -= its.length;
-    return { k, l, c, its };
-  });
-  const hidden = r.items.length - Math.min(r.items.length, max);
-  const line = (i: Release["items"][number], n: number) => (
-    <li key={n}>
-      <span>{i.text}</span>
-      <a href={`${REPO}${i.sha}`} target="_blank" rel="noreferrer noopener">
-        {i.sha.slice(0, 7)}
-      </a>
-    </li>
-  );
   return (
     <div className="notes">
       <span className="rh">NOTES DE VERSION · {r.label}</span>
       {r.comment && <p className="cm">« {r.comment} »</p>}
-      {max < Infinity && hidden > 0 && (
-        <span className="sum">
-          {TYPE.map(([k, l, c]) => {
-            const n = r.items.filter((i) => i.type === k).length;
-            return n ? (
-              <span key={k} className="grp" style={{ "--g": c } as CSSProperties}>
-                <i>
-                  {l} {n}
-                </i>
-              </span>
-            ) : null;
-          })}
-        </span>
-      )}
-      {shownUntyped.length > 0 && <ul>{shownUntyped.map(line)}</ul>}
-      {groups.map((g) =>
-        g.its.length ? (
-          <div key={g.k} style={{ display: "contents" }}>
-            <span className="grp" style={{ "--g": g.c } as CSSProperties}>
-              <i>{g.l}</i>
+      {untyped.length > 0 && <ul>{untyped.map(line)}</ul>}
+      {TYPE.map(([k, l, c]) => {
+        const its = r.items.filter((i) => i.type === k);
+        return its.length ? (
+          <div key={k} style={{ display: "contents" }}>
+            <span className="grp" style={{ "--g": c } as CSSProperties}>
+              <i>{l}</i>
             </span>
-            <ul>{g.its.map(line)}</ul>
+            <ul>{its.map(line)}</ul>
           </div>
-        ) : null,
-      )}
-      {fill && <Fill />}
-      {hidden > 0 && onMore && (
-        <button type="button" className="see" onClick={onMore}>
-          Voir les {hidden} autres lignes
-        </button>
-      )}
+        ) : null;
+      })}
     </div>
+  );
+}
+
+/** A card only says what the version is about and how many lines of each label; the rest is behind « Détails ». */
+function Short({ r, onMore }: { r: Release; onMore: () => void }) {
+  const text = r.comment ?? r.items[0]?.text ?? "";
+  return (
+    <div className="notes">
+      <span className="rh">NOTES DE VERSION · {r.label}</span>
+      {text && <p className="cm">« {text} »</p>}
+      <span className="sum">
+        {TYPE.map(([k, l, c]) => {
+          const n = r.items.filter((i) => i.type === k).length;
+          return n ? (
+            <span key={k} className="grp" style={{ "--g": c } as CSSProperties}>
+              <i>
+                {l} {n}
+              </i>
+            </span>
+          ) : null;
+        })}
+      </span>
+      <Fill />
+      <button type="button" className="see" onClick={onMore}>
+        Détails
+      </button>
+    </div>
+  );
+}
+
+/** Which commit each line comes from, and every commit of the version. */
+function Details({ r }: { r: Release }) {
+  if (r.items.length === 0 && r.commits.length === 0) return null;
+  return (
+    <details className="commits">
+      <summary>DÉTAILS</summary>
+      {r.items.length > 0 && (
+        <>
+          <h3>LIGNE PAR LIGNE</h3>
+          <ul className="by-line">
+            {r.items.map((i, n) => (
+              <li key={n}>
+                <span>{i.text}</span>
+                <a href={`${REPO}${i.sha}`} target="_blank" rel="noreferrer noopener">
+                  {i.sha.slice(0, 7)}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {r.commits.length > 0 && (
+        <>
+          <h3>{r.commits.length > 1 ? `LES ${String(r.commits.length)} COMMITS` : "LE COMMIT"}</h3>
+          <ul>
+            {r.commits.map((c) => (
+              <li key={c.sha}>
+                <a href={`${REPO}${c.sha}`} target="_blank" rel="noreferrer noopener">
+                  {c.sha.slice(0, 7)}
+                </a>{" "}
+                {c.title}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </details>
   );
 }
 
@@ -163,10 +195,8 @@ function Card({ side, r, onMore }: { side: Side; r: Release | undefined; onMore:
         </div>
       </div>
       {r ? (
-        <Notes
+        <Short
           r={r}
-          max={CARD_LINES}
-          fill
           onMore={() => {
             onMore(r);
           }}
@@ -217,23 +247,7 @@ function Pulled({ r, previous, onClose }: { r: Release; previous: Release | unde
           </span>
         </div>
         <Notes r={r} />
-        {r.commits.length > 0 && (
-          <details className="commits">
-            <summary>
-              {r.commits.length > 1 ? `LES ${String(r.commits.length)} COMMITS` : "LE COMMIT"}
-            </summary>
-            <ul>
-              {r.commits.map((c) => (
-                <li key={c.sha}>
-                  <a href={`${REPO}${c.sha}`} target="_blank" rel="noreferrer noopener">
-                    {c.sha.slice(0, 7)}
-                  </a>{" "}
-                  {c.title}
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
+        <Details r={r} />
       </div>
     </div>
   );

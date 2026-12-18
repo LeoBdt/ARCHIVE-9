@@ -45,7 +45,18 @@ export interface CatchUpState {
   costUsd: number;
   capUsd: number;
   finishedAt: string | null;
+  /** Messages read from Discord, and those stored so far while archiving. */
+  found: number;
+  stored: number;
+  /** When it started waiting for its turn, and when its analysis started. */
+  waitingSince: string | null;
+  analysingSince: string | null;
+  /** The packet it reads now. */
+  packet: { index: number; of: number; messages: number; since: string } | null;
 }
+
+/** While archiving, the progress is published at most this often: one write per message would flood the site's live stream. */
+const STORED_EVERY_MS = 1_000;
 
 export interface CatchUpDeps {
   learning: LearningDeps;
@@ -170,6 +181,11 @@ export class CatchUp {
       costUsd: 0,
       capUsd,
       finishedAt: null,
+      found: plan.found,
+      stored: 0,
+      waitingSince: null,
+      analysingSince: null,
+      packet: null,
     };
     await recordEvent(db, {
       kind: "catch_up",
@@ -178,25 +194,46 @@ export class CatchUp {
       data: { channelId: plan.channelId, channel: plan.channel, asked: plan.asked, fresh: plan.fresh, capUsd, via: plan.via },
     });
     await this.publish(state);
-    for (const message of plan.messages) await this.deps.ingest.onCreate(message);
+    let shownAt = Date.now();
+    for (const message of plan.messages) {
+      await this.deps.ingest.onCreate(message);
+      state.stored += 1;
+      if (Date.now() - shownAt >= STORED_EVERY_MS) {
+        shownAt = Date.now();
+        await this.publish({ ...state });
+      }
+    }
     const ids = plan.messages.map((m) => m.id);
 
     // The evening jobs may be analysing: wait for them, a turn at a time.
-    await this.publish({ ...state, phase: "attente" });
+    state.phase = "attente";
+    state.waitingSince = new Date().toISOString();
+    await this.publish({ ...state });
     for (;;) {
       const lock = await withAdvisoryLock(this.deps.client, ANALYSIS_LOCK, async () => {
-        await this.publish({ ...state, phase: "analyse" });
+        state.phase = "analyse";
+        state.analysingSince = new Date().toISOString();
+        await this.publish({ ...state });
         return runAnalysis(this.deps.learning, {
           budgetUsd: capUsd,
           includeOngoing: true,
+          onPacket: (p) => {
+            state.packet = { ...p, since: new Date().toISOString() };
+            void this.publish({ ...state });
+          },
           onBatch: ({ facts, costUsd }) => {
-            void stillPending(db, ids).then((left) => this.publish({ ...state, phase: "analyse", analysed: ids.length - left, facts, costUsd }));
+            state.facts = facts;
+            state.costUsd = costUsd;
+            void stillPending(db, ids).then((left) => {
+              state.analysed = ids.length - left;
+              return this.publish({ ...state });
+            });
           },
         });
       });
       if (lock.acquired) {
         const left = await stillPending(db, ids);
-        const done = { ...state, phase: "fini" as const, analysed: ids.length - left, facts: lock.value.facts, costUsd: lock.value.costUsd, finishedAt: new Date().toISOString() };
+        const done = { ...state, packet: null, phase: "fini" as const, analysed: ids.length - left, facts: lock.value.facts, costUsd: lock.value.costUsd, finishedAt: new Date().toISOString() };
         await this.publish(done);
         await recordEvent(db, {
           kind: "catch_up",

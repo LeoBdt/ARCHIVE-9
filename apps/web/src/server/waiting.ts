@@ -1,19 +1,21 @@
-import { CONVERSATION_GAP_MS, groupConversations, nextReflectionAt, type ReflectionHours } from "@archive-9/core";
+import { ANALYSIS_TIMING, groupConversations, nextPass, planConversation, reflectionPass, type ReflectionHours } from "@archive-9/core";
 import {
   aiCostSince,
   dossiersToTidy,
   factCounts,
   factsToEmbed,
-  lastReflection,
+  lastReflectionOf,
+  lastReflections,
   memberCards,
+  nightlyOperationsSince,
   openSiteRequests,
   pendingMessages,
   readBotState,
-  summariesToRefresh,
+  summaryChanges,
   vectorStoreReady,
   type Database,
 } from "@archive-9/db";
-import type { WaitingView } from "../client/waiting-types.ts";
+import type { WaitingConversation, WaitingView } from "../client/waiting-types.ts";
 
 interface JobsState {
   nextTickAt: string;
@@ -25,6 +27,11 @@ interface JobsState {
   cooling: { id: string; reason: string; until: string }[];
   selfId?: string;
   tidyExtra?: number;
+  // Added with lot 14: an older bot leaves them out.
+  analysisStop?: "budget" | "failure" | null;
+  packet?: { index: number; of: number; messages: number; since: string } | null;
+  read?: number;
+  embedBatch?: number;
 }
 interface VoiceState {
   channelId: string | null;
@@ -46,6 +53,11 @@ interface CatchUpState {
   costUsd: number;
   capUsd: number;
   finishedAt: string | null;
+  found?: number;
+  stored?: number;
+  waitingSince?: string | null;
+  analysingSince?: string | null;
+  packet?: { index: number; of: number; messages: number; since: string } | null;
 }
 
 const REQUEST_LABEL: Record<string, string> = {
@@ -61,6 +73,10 @@ const REQUEST_LABEL: Record<string, string> = {
 const DAY = 24 * 60 * 60_000;
 /** Pending messages read for the page; a catch-up can leave thousands. */
 const PENDING_READ = 1_500;
+/** Fragments counted for the vector queue; past that the page says « 1000 ». */
+const VECTORS_READ = 1_000;
+/** The jobs' batch before lot 14 published it. */
+const EMBED_BATCH = 64;
 
 export interface WaitingContext {
   viewer: { id: string; isAdmin: boolean };
@@ -71,73 +87,141 @@ export interface WaitingContext {
   analysisCapUsd: number;
 }
 
-/** Everything ARCHIVE-9 has lined up: next runs, what runs now, messages waiting, the other queues. */
+const iso = (t: number | null) => (t === null ? null : new Date(t).toISOString());
+
+/** Everything ARCHIVE-9 has lined up: the next pass, what runs now, messages waiting and when each is read, the other queues. */
 export async function waitingView(db: Database, ctx: WaitingContext): Promise<WaitingView> {
   const now = new Date();
+  const t = now.getTime();
   const state = await readBotState(db);
   const jobs = (state.jobs?.value ?? null) as JobsState | null;
   const voice = (state.voice?.value ?? null) as VoiceState | null;
-  const catchup = (state.catchup?.value ?? null) as CatchUpState | null;
+  const rawCatchUp = (state.catchup?.value ?? null) as CatchUpState | null;
+  const catchup = rawCatchUp && rawCatchUp.phase !== "fini" ? rawCatchUp : null;
   const selfId = jobs?.selfId ?? "";
-  const [pending, spent, last, redo, tidyIds, requests, vectors] = await Promise.all([
+  const [pending, spent, last, midday, evening, redo, tidyIds, requests, vectors] = await Promise.all([
     selfId ? pendingMessages(db, selfId, now, PENDING_READ) : Promise.resolve([]),
-    aiCostSince(db, ["analysis"], new Date(now.getTime() - DAY)),
-    lastReflection(db),
-    summariesToRefresh(db),
+    aiCostSince(db, ["analysis"], new Date(t - DAY)),
+    lastReflections(db),
+    lastReflectionOf(db, "midday"),
+    lastReflectionOf(db, "reflection"),
+    summaryChanges(db),
     selfId ? dossiersToTidy(db, jobs?.tidyExtra ?? 5, selfId) : Promise.resolve([]),
     openSiteRequests(db),
     vectorStoreReady(db)
-      .then((ready) => (ready ? factsToEmbed(db, 1_000).then((f) => f.length) : null))
+      .then((ready) => (ready ? factsToEmbed(db, VECTORS_READ).then((f) => f.length) : null))
       .catch(() => null),
   ]);
+  const tidied = evening ? await nightlyOperationsSince(db, evening.createdAt) : null;
+
+  const tickMs = jobs?.tickMs ?? 5 * 60_000;
+  const next = jobs ? nextPass(new Date(jobs.nextTickAt).getTime(), tickMs, t) : null;
+  const retryAt = jobs?.analysisRetryAt && new Date(jobs.analysisRetryAt).getTime() > t ? new Date(jobs.analysisRetryAt).getTime() : null;
+  const reflectionRetry = jobs?.reflectionRetryAt ? new Date(jobs.reflectionRetryAt).getTime() : null;
+  const anyReflection = next === null ? null : reflectionPass(next, tickMs, last, ctx.timezone, ctx.reflectionHours, reflectionRetry);
+  const eveningPass = next === null ? null : reflectionPass(next, tickMs, last, ctx.timezone, ctx.reflectionHours, reflectionRetry, "evening");
+
+  // The catch-up's pace so far gives its end; it holds the analysis only while it analyses.
+  let catchUpEnd: number | null = null;
+  if (catchup?.phase === "analyse" && catchup.analysingSince && catchup.analysed > 0) {
+    const rate = catchup.analysed / Math.max(1, t - new Date(catchup.analysingSince).getTime());
+    catchUpEnd = t + (catchup.total - catchup.analysed) / rate;
+  }
+
+  // Same count as the jobs' pendingStats: the busiest member, catch-up included.
+  const perAuthor = new Map<string, number>();
+  for (const m of pending) perAuthor.set(m.authorId, (perAuthor.get(m.authorId) ?? 0) + 1);
+  const [busiestId, busiestCount] = [...perAuthor].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
+  const busy = busiestCount >= ANALYSIS_TIMING.memberThreshold;
 
   // The catch-up's own messages show in its progress, not here.
-  const catching = catchup && catchup.phase !== "fini" ? catchup.channelId : null;
-  const conversations = groupConversations(pending.filter((m) => m.channelId !== catching));
-  const people = new Set<string>([...pending.map((m) => m.authorId), ...redo, ...tidyIds, ...requests.map((r) => r.requesterId), ...(voice?.waiting.map((w) => w.memberId) ?? []), ...(catchup ? [catchup.requesterId] : [])]);
+  const catching = catchup?.channelId ?? null;
+  const conversations = next === null ? [] : groupConversations(pending.filter((m) => m.channelId !== catching));
+  const people = new Set<string>([
+    ...pending.map((m) => m.authorId),
+    ...redo.map((r) => r.memberId),
+    ...tidyIds,
+    ...requests.map((r) => r.requesterId),
+    ...(voice?.waiting.map((w) => w.memberId) ?? []),
+    ...(catchup ? [catchup.requesterId] : []),
+  ]);
   const [cards, counts] = await Promise.all([memberCards(db, [...people]), factCounts(db, tidyIds)]);
-  const name = (id: string) => cards.get(id)?.name ?? "quelqu'un";
+  const person = (id: string) => ({ memberId: id, name: cards.get(id)?.name ?? "quelqu'un", avatar: cards.get(id)?.avatar ?? null });
 
-  const convs = conversations.map((c) => {
+  const convs: WaitingConversation[] = conversations.map((c) => {
     const first = c[0];
-    const lastAt = c.at(-1)?.createdAt ?? now;
     const dm = first?.guildId === null;
     const readable = dm ? c.some((m) => m.authorId === ctx.viewer.id) : ctx.open.has(first?.channelId ?? "") || ctx.viewer.isAdmin;
+    const plan = planConversation(c, {
+      now: t,
+      next: next ?? t,
+      tickMs,
+      retryAt,
+      running: jobs?.step === "analyse",
+      busy,
+      reflectionAt: anyReflection?.at ?? null,
+      catchUp: catchup?.phase === "analyse" ? { endsAt: catchUpEnd } : null,
+    });
     return {
       id: `${first?.channelId ?? ""}-${first?.id ?? ""}`,
       where: dm ? "Message privé" : `#${ctx.channelNames.get(first?.channelId ?? "") ?? "salon"}`,
       hidden: !readable,
       people: readable ? [...new Set(c.map((m) => m.authorName))] : [],
-      lastAt: lastAt.toISOString(),
-      done: now.getTime() - lastAt.getTime() >= CONVERSATION_GAP_MS,
+      firstAt: (first?.createdAt ?? now).toISOString(),
+      lastAt: (c.at(-1)?.createdAt ?? now).toISOString(),
       messages: readable ? c.map((m) => ({ id: m.id, at: m.createdAt.toISOString(), authorId: m.authorId, name: m.authorName, avatar: cards.get(m.authorId)?.avatar ?? null, content: m.content })) : [],
       count: c.length,
+      plan: { ...plan, at: new Date(plan.at).toISOString(), quietAt: iso(plan.quietAt) },
     };
   });
-  const ready = convs.filter((c) => c.done).reduce((s, c) => s + c.count, 0);
 
   return {
     now: now.toISOString(),
-    online: jobs !== null && (state.jobs?.updatedAt.getTime() ?? 0) > now.getTime() - 30 * 60_000,
-    jobs: jobs && { nextTickAt: jobs.nextTickAt, tickMs: jobs.tickMs, step: jobs.step, stepSince: jobs.stepSince, analysisRetryAt: jobs.analysisRetryAt, reflectionRetryAt: jobs.reflectionRetryAt },
-    analysis: { ready, waiting: convs.reduce((s, c) => s + c.count, 0) - ready, spentUsd: spent, capUsd: ctx.analysisCapUsd, more: pending.length >= PENDING_READ },
-    reflection: {
-      at: nextReflectionAt(now, ctx.reflectionHours, ctx.timezone).toISOString(),
-      last: last ? { label: last.label, previous: last.previous, at: last.createdAt.toISOString() } : null,
-      tidy: tidyIds.length,
+    online: jobs !== null && (state.jobs?.updatedAt.getTime() ?? 0) > t - 30 * 60_000,
+    rules: { tickMs, finishedAfterMs: ANALYSIS_TIMING.finishedAfterMs, maxWaitMs: ANALYSIS_TIMING.maxWaitMs, settleMs: ANALYSIS_TIMING.settleMs, memberThreshold: ANALYSIS_TIMING.memberThreshold, embedBatch: jobs?.embedBatch ?? EMBED_BATCH },
+    next: iso(next),
+    step: jobs?.step ?? null,
+    stepSince: jobs?.stepSince ?? null,
+    pause: retryAt === null ? null : { until: new Date(retryAt).toISOString(), reason: jobs?.analysisStop ?? "failure" },
+    budget: { spentUsd: spent, capUsd: ctx.analysisCapUsd },
+    analysis: jobs?.step === "analyse" ? { packet: jobs.packet ?? null, read: jobs.read ?? 0 } : null,
+    catchup: catchup && {
+      channel: catchup.channel,
+      requester: person(catchup.requesterId).name,
+      via: catchup.via,
+      startedAt: catchup.startedAt,
+      phase: catchup.phase === "fini" ? "analyse" : catchup.phase,
+      found: catchup.found ?? catchup.total,
+      stored: catchup.stored ?? (catchup.phase === "archivage" ? 0 : catchup.total),
+      total: catchup.total,
+      analysed: catchup.analysed,
+      facts: catchup.facts,
+      costUsd: catchup.costUsd,
+      capUsd: catchup.capUsd,
+      waitingSince: catchup.waitingSince ?? null,
+      analysingSince: catchup.analysingSince ?? null,
+      packet: catchup.packet ?? null,
+      endsAt: iso(catchUpEnd),
     },
-    summaries: redo.length,
-    vectors,
-    catchup: catchup && { ...catchup, requester: name(catchup.requesterId) },
-    skills: requests.filter((r) => r.kind.startsWith("skill_")).map((r) => ({ id: r.id, label: REQUEST_LABEL[r.kind] ?? r.kind, by: name(r.requesterId), at: r.createdAt.toISOString(), status: r.status })),
+    busy: busy ? { name: person(busiestId).name, count: busiestCount } : null,
     conversations: convs,
-    tidy: tidyIds.map((id) => {
-      const c = counts.get(id);
-      return { memberId: id, name: name(id), facts: c?.facts ?? 0, changed: c?.changed ?? false, tidiedAt: c?.tidiedAt?.toISOString() ?? null };
-    }),
-    redo: redo.map((id) => ({ memberId: id, name: name(id) })),
-    requests: requests.map((r) => ({ id: r.id, label: REQUEST_LABEL[r.kind] ?? r.kind, by: name(r.requesterId), at: r.createdAt.toISOString(), status: r.status })),
-    voice: voice?.channel ? { channel: voice.channel, speaking: voice.speaking, waiting: voice.waiting.map((w) => ({ name: name(w.memberId), since: w.since })) } : null,
+    more: pending.length >= PENDING_READ,
+    reflection: {
+      at: iso(eveningPass?.at ?? null),
+      hour: ctx.reflectionHours.evening,
+      midday: midday && { at: midday.createdAt.toISOString(), label: midday.label, previous: midday.previous },
+    },
+    tidy: {
+      items: tidyIds.map((id) => {
+        const c = counts.get(id);
+        return { ...person(id), facts: c?.facts ?? 0, changed: c?.changed ?? false, tidiedAt: c?.tidiedAt?.toISOString() ?? null };
+      }),
+      last: evening && tidied ? { at: (tidied.lastAt ?? evening.createdAt).toISOString(), operations: tidied.count } : null,
+    },
+    redo: redo.map((r) => ({ ...person(r.memberId), corrected: r.corrected, removed: r.removed })),
+    vectors,
+    requests: requests.map((r) => ({ id: r.id, label: REQUEST_LABEL[r.kind] ?? r.kind, by: person(r.requesterId), at: r.createdAt.toISOString(), status: r.status })),
+    voice: voice?.channel ? { channel: voice.channel, waiting: voice.waiting.map((w) => ({ ...person(w.memberId), since: w.since })) } : null,
     cooling: jobs?.cooling ?? [],
   };
 }

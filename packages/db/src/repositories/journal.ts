@@ -53,6 +53,8 @@ export async function journalCounts(db: Database, timezone: string, from: Date, 
       select ${day("created_at")}, count(*) from setting_changes where created_at >= ${start} and created_at < ${end} group by 1
       union all
       select ${day("created_at")}, count(*) from fact_corrections where created_at >= ${start} and created_at < ${end} group by 1
+      union all
+      select ${day("decided_at")}, count(*) from fact_operations where decided_at >= ${start} and decided_at < ${end} and status in ('applied', 'dismissed') and decided_by <> 'expired' group by 1
     ) t group by day`);
   return Object.fromEntries(rows.map((r) => [r.day, r.n]));
 }
@@ -147,10 +149,17 @@ export async function journalRows(db: Database, from: Date, to: Date) {
         details: factOperations.details,
         run: factOperations.run,
         createdAt: factOperations.createdAt,
+        decidedAt: factOperations.decidedAt,
+        decidedBy: factOperations.decidedBy,
+        decidedByName: nameOf(by),
+        // Planned earlier, applied or dismissed in this span: only the decision belongs here.
+        createdInSpan: sql<boolean>`${factOperations.createdAt} >= ${from.toISOString()}::timestamptz`,
+        decidedInSpan: sql<boolean>`coalesce(${factOperations.decidedAt} >= ${from.toISOString()}::timestamptz and ${factOperations.decidedAt} < ${to.toISOString()}::timestamptz, false)`,
       })
       .from(factOperations)
       .innerJoin(subject, eq(subject.id, factOperations.memberId))
-      .where(and(inSpan(factOperations.createdAt), sql`${subject.optedOutAt} is null`)),
+      .leftJoin(by, eq(by.id, factOperations.decidedBy))
+      .where(and(or(inSpan(factOperations.createdAt), inSpan(factOperations.decidedAt)), sql`${subject.optedOutAt} is null`)),
     db
       .select({
         id: profileFacts.id,
@@ -164,6 +173,8 @@ export async function journalRows(db: Database, from: Date, to: Date) {
         sourceMessageIds: profileFacts.sourceMessageIds,
         reportedBy: profileFacts.reportedBy,
         createdAt: profileFacts.createdAt,
+        // A merge, a rewrite or a new nature writes a new version: not something learned.
+        replaces: sql<boolean>`exists (select 1 from profile_facts p where p.superseded_by = ${profileFacts.id})`,
       })
       .from(profileFacts)
       .innerJoin(subject, eq(subject.id, profileFacts.memberId))
@@ -255,6 +266,26 @@ export async function lastReflection(db: Database) {
   return row ?? null;
 }
 
+/** The last reflection of one kind (midday or evening), with the version before it. */
+export async function lastReflectionOf(db: Database, source: "reflection" | "midday") {
+  const [row] = await db
+    .select({ label: selfStateVersions.label, createdAt: selfStateVersions.createdAt, previous: sql<number | null>`(select p.label::float8 from self_state_versions p where p.version < self_state_versions.version order by p.version desc limit 1)` })
+    .from(selfStateVersions)
+    .where(eq(selfStateVersions.source, source))
+    .orderBy(desc(selfStateVersions.version))
+    .limit(1);
+  return row ?? null;
+}
+
+/** What the evening tidy did since this time (the last evening reflection, which it follows). */
+export async function nightlyOperationsSince(db: Database, since: Date): Promise<{ count: number; lastAt: Date | null }> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int`, lastAt: sql<string | null>`max(${factOperations.createdAt})` })
+    .from(factOperations)
+    .where(and(eq(factOperations.run, "nightly"), gte(factOperations.createdAt, since)));
+  return { count: row?.count ?? 0, lastAt: row?.lastAt ? new Date(row.lastAt) : null };
+}
+
 /** How many current fragments each of these members has. Outer columns are written out: a single-table select drops the table name. */
 export async function factCounts(db: Database, ids: string[]): Promise<Map<string, { facts: number; tidiedAt: Date | null; changed: boolean }>> {
   if (ids.length === 0) return new Map();
@@ -268,4 +299,16 @@ export async function factCounts(db: Database, ids: string[]): Promise<Map<strin
     .from(members)
     .where(inArray(members.id, ids));
   return new Map(rows.map((r) => [r.id, { facts: r.facts, tidiedAt: r.tidiedAt, changed: r.changed }]));
+}
+
+/** Reports out of date, with why: fragments corrected or removed since each was written. */
+export async function summaryChanges(db: Pick<Database, "execute">): Promise<{ memberId: string; corrected: number; removed: number }[]> {
+  const rows = await db.execute<{ member_id: string; corrected: number; removed: number }>(sql`
+    select member_id, corrected, removed from (
+      select s.member_id,
+        (select count(*)::int from fact_corrections c where c.member_id = s.member_id and c.created_at > s.generated_at) as corrected,
+        (select count(*)::int from profile_facts f where f.member_id = s.member_id and f.deleted_at > s.generated_at) as removed
+      from profile_summaries s
+    ) x where corrected + removed > 0`);
+  return rows.map((r) => ({ memberId: r.member_id, corrected: r.corrected, removed: r.removed }));
 }

@@ -86,7 +86,7 @@ Every 6 hours, raw messages older than `MESSAGE_RETENTION_DAYS` (30 by default) 
 
 ## Catch-up
 
-`/rattraper salon nombre` (admins), or « Rattraper » in Réglages on the site, reads back a channel just opened to ARCHIVE-9: listened, its oldest archived message less than 7 days old, never caught up before. It reads at most 1,000 of its last messages, counts those it doesn't have yet (opted-out members left out) with their authors, and prices their analysis. Nothing is stored before the same admin confirms, within 15 minutes. Then the messages are stored and analysed a turn at a time, between the regular jobs, and the spending stops at the highest estimate. Its progress shows in « En attente », and the journal notes the start and the end. One at a time.
+`/rattraper salon nombre` (admins), or « Rattraper » in Réglages on the site, reads back a channel just opened to ARCHIVE-9: listened, its oldest archived message less than 7 days old, never caught up before. It reads at most 1,000 of its last messages, counts those it doesn't have yet (opted-out members left out) with their authors, and prices their analysis. Nothing is stored before the same admin confirms, within 15 minutes. Then the messages are stored and analysed a turn at a time, between the regular jobs, and the spending stops at the highest estimate. Its progress shows in « En attente » (messages archived, how long it waited for its turn, the packet it reads, an end estimated at its pace), and the journal notes the start and the end. One at a time.
 
 ## History backfill
 

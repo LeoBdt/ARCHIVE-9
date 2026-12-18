@@ -52,6 +52,8 @@ export interface AnalysisOptions {
   retryMs?: number;
   /** Called after each batch, e.g. to print progress. */
   onBatch?: (progress: { messages: number; facts: number; costUsd: number }) => void;
+  /** Called when a packet starts, for « En attente »: which one, out of how many, how big. */
+  onPacket?: (packet: { index: number; of: number; messages: number }) => void;
 }
 
 export interface AnalysisReport {
@@ -232,6 +234,7 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
         break analysis;
       }
       const label = packets.length > 1 ? `morceau ${String(index + 1)}/${String(packets.length)}` : "";
+      options.onPacket?.({ index: index + 1, of: packets.length, messages: batch.flat().length });
       if (!(await analysePacket(batch, label, true))) {
         log.warn({ messages: batch.flat().length }, "analysis packet failed");
         report.failed = true;

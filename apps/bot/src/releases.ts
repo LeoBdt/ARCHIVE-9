@@ -63,20 +63,25 @@ export async function recordRelease(deps: { db: Database; ai: AiRuntime; log: Lo
   const directLabel = floor(nextSiteVersion(screenRelease?.label ?? null, directCommits.map((c) => c.title)), VERSION_FLOOR.screen);
   const coreLabel = versionName(sha) ?? sha.slice(0, 7);
   const none = { value: null, usage: [] as UsageRecord[] };
-  const changelog = (kind: ReleaseKind, label: string, own: ReleaseCommit[]) => {
-    if (!own.length) return Promise.resolve(none);
+  // Lines written so far, so a commit shared by two sides is told once.
+  const written: { side: ReleaseKind; sha: string; text: string }[] = [];
+  const changelog = async (kind: ReleaseKind, label: string, own: ReleaseCommit[]) => {
+    if (!own.length) return none;
     // A commit that touched both sides comes with only this side's files, so each changelog keeps its own part.
     const commitsForSide = own.map((c) => ({ ...c, files: c.files.filter((f) => commitTouches([f]).has(kind)), elsewhere: commitTouches(c.files).size > 1 }));
-    return writeChangelog(ai, { kind, label, commits: commitsForSide });
+    const shared = new Set(commitsForSide.filter((c) => c.elsewhere).map((c) => c.sha.slice(0, 7)));
+    const outcome = await writeChangelog(ai, { kind, label, commits: commitsForSide, already: written.filter((l) => shared.has(l.sha)) });
+    for (const i of outcome.value?.items ?? []) written.push({ side: kind, sha: i.sha, text: i.text });
+    return outcome;
   };
-
-  // Written side by side: le direct waits for this version to wake up.
-  const [screen, siteLog, coreLog, directLog] = await Promise.all([
-    commits.length ? writeScreenLines(ai, commits) : Promise.resolve(none),
-    withSite ? changelog("site", siteLabel, siteCommits) : Promise.resolve(none),
-    changelog("core", coreLabel, coreCommits),
-    withDirect ? changelog("screen", directLabel, directCommits) : Promise.resolve(none),
-  ]);
+  // One side after the other, the site first; le direct's lines meanwhile, as le direct waits for this version to wake up.
+  const sides = (async () => {
+    const siteLog = withSite ? await changelog("site", siteLabel, siteCommits) : none;
+    const directLog = withDirect ? await changelog("screen", directLabel, directCommits) : none;
+    const coreLog = await changelog("core", coreLabel, coreCommits);
+    return { siteLog, directLog, coreLog };
+  })();
+  const [screen, { siteLog, coreLog, directLog }] = await Promise.all([commits.length ? writeScreenLines(ai, commits) : Promise.resolve(none), sides]);
   const usage = (outcome: { usage: UsageRecord[] }, detail: string) =>
     recordAiUsage(db, outcome.usage.map((u) => ({ ...u, runId: randomUUID(), detail })));
   await usage(screen, `screen lines ${sha.slice(0, 7)}`);

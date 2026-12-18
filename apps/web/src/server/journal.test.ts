@@ -133,4 +133,51 @@ describe("buildJournal", () => {
     expect(affairs[0]).toMatchObject({ kind: "fragment", what: "Rangement : Tom, une partie attend le prochain rangement" });
     expect(affairs[0]?.steps.map((s) => s.what)).toEqual(["Rangement, morceau 1/2", "Rangement, morceau 2/2 : repris au prochain rangement"]);
   });
+
+  const fact = (over: Partial<JournalRows["facts"][number]> = {}): JournalRows["facts"][number] => ({
+    id: "f1",
+    ref: "K7QX3M",
+    memberId: "400000000000000001",
+    memberName: "Nico",
+    drawer: "Jeux",
+    content: "Joue à Baldur's Gate 3 depuis sa sortie.",
+    confidence: 0.9,
+    nature: "fact",
+    sourceMessageIds: [],
+    reportedBy: null,
+    createdAt: at,
+    replaces: false,
+    ...over,
+  });
+  const op = (over: Partial<JournalRows["operations"][number]> = {}): JournalRows["operations"][number] => ({
+    id: "o1",
+    memberId: "400000000000000001",
+    memberName: "Nico",
+    factId: "f0",
+    op: "merge",
+    status: "applied",
+    reason: "Deux fragments disent la même chose.",
+    details: { merged: [{ id: "f9", ref: "K7QX3N", content: "Joue à BG3." }], after: "Joue à Baldur's Gate 3 depuis sa sortie." },
+    run: "nightly",
+    createdAt: new Date("2026-12-10T21:00:00Z"),
+    decidedAt: at,
+    decidedBy: "400000000000000008",
+    decidedByName: "Léo",
+    createdInSpan: false,
+    decidedInSpan: true,
+    ...over,
+  });
+
+  it("never shows a merged fragment as a new one", () => {
+    const { affairs } = buildJournal(rows({ facts: [fact({ replaces: true })], operations: [op()] }), member);
+    expect(affairs.map((a) => a.what)).toEqual(["Léo a validé le rangement du dossier de Nico : 2 fragments fusionnés en « Joue à Baldur's Gate 3 depuis sa sortie. »"]);
+  });
+
+  it("still shows a fragment learned outside the analysis", () => {
+    expect(buildJournal(rows({ facts: [fact()] }), member).affairs[0]?.what).toBe("K7QX3M ajouté au dossier de Nico");
+  });
+
+  it("leaves out a decision taken on another day", () => {
+    expect(buildJournal(rows({ operations: [op({ createdInSpan: true, decidedInSpan: false })] }), member).affairs).toHaveLength(1);
+  });
 });

@@ -9,52 +9,93 @@ export interface WaitingMessage {
   content: string;
 }
 
+export type WaitKind = "done" | "open" | "long" | "busy" | "reflection";
+
 export interface WaitingConversation {
   id: string;
   where: string;
   /** A DM or private channel the viewer may not read: only its size shows. */
   hidden: boolean;
   people: string[];
+  firstAt: string;
   lastAt: string;
-  /** Nobody wrote for 15 minutes: the next pass takes it. */
-  done: boolean;
   messages: WaitingMessage[];
   count: number;
+  /** When and why it gets read, by the jobs' own rules. */
+  plan: {
+    kind: WaitKind;
+    at: string;
+    /** Messages read then. */
+    read: number;
+    /** For an ongoing one: when it counts as finished if nobody writes. */
+    quietAt: string | null;
+    /** Read in the analysis running now. */
+    reading: boolean;
+    /** Waits for the catch-up, which holds the analysis. */
+    afterCatchUp: boolean;
+  };
 }
 
 export interface WaitingCatchUp {
-  channelId: string;
   channel: string;
-  asked: number;
-  requesterId: string;
   requester: string;
   via: "discord" | "site";
   startedAt: string;
-  phase: "archivage" | "attente" | "analyse" | "fini";
+  phase: "archivage" | "attente" | "analyse";
+  found: number;
+  stored: number;
   total: number;
   analysed: number;
   facts: number;
   costUsd: number;
   capUsd: number;
-  finishedAt: string | null;
+  waitingSince: string | null;
+  analysingSince: string | null;
+  packet: { index: number; of: number; messages: number; since: string } | null;
+  /** At the pace of what it read so far; null before it read anything. */
+  endsAt: string | null;
+}
+
+export interface WaitingPerson {
+  memberId: string;
+  name: string;
+  avatar: string | null;
 }
 
 export interface WaitingView {
   now: string;
   /** The bot published its state in the last half hour. */
   online: boolean;
-  jobs: { nextTickAt: string; tickMs: number; step: string | null; stepSince: string | null; analysisRetryAt: string | null; reflectionRetryAt: string | null } | null;
-  analysis: { ready: number; waiting: number; spentUsd: number; capUsd: number; more: boolean };
-  reflection: { at: string; last: { label: number; previous: number | null; at: string } | null; tidy: number };
-  summaries: number;
+  /** The jobs' rules, from the code. */
+  rules: { tickMs: number; finishedAfterMs: number; maxWaitMs: number; settleMs: number; memberThreshold: number; embedBatch: number };
+  /** The next pass, null until the bot said where its grid is. */
+  next: string | null;
+  step: string | null;
+  stepSince: string | null;
+  pause: { until: string; reason: "budget" | "failure" } | null;
+  budget: { spentUsd: number; capUsd: number };
+  /** The analysis running now. */
+  analysis: { packet: { index: number; of: number; messages: number; since: string } | null; read: number } | null;
+  catchup: WaitingCatchUp | null;
+  /** Someone with enough messages waiting that ongoing conversations get read. */
+  busy: { name: string; count: number } | null;
+  conversations: WaitingConversation[];
+  /** More messages wait than the page reads. */
+  more: boolean;
+  reflection: {
+    /** The pass of the evening reflection, and the hour it waits for. */
+    at: string | null;
+    hour: number;
+    midday: { at: string; label: number; previous: number | null } | null;
+  };
+  tidy: {
+    items: (WaitingPerson & { facts: number; changed: boolean; tidiedAt: string | null })[];
+    last: { at: string; operations: number } | null;
+  };
+  redo: (WaitingPerson & { corrected: number; removed: number })[];
   /** Fragments without a vector, or null without the vector store. */
   vectors: number | null;
-  catchup: WaitingCatchUp | null;
-  skills: { id: string; label: string; by: string; at: string; status: string }[];
-  conversations: WaitingConversation[];
-  tidy: { memberId: string; name: string; facts: number; changed: boolean; tidiedAt: string | null }[];
-  redo: { memberId: string; name: string }[];
-  requests: { id: string; label: string; by: string; at: string; status: string }[];
-  voice: { channel: string; speaking: boolean; waiting: { name: string; since: string }[] } | null;
+  requests: { id: string; label: string; by: WaitingPerson; at: string; status: string }[];
+  voice: { channel: string; waiting: (WaitingPerson & { since: string })[] } | null;
   cooling: { id: string; reason: string; until: string }[];
 }

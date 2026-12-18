@@ -3,7 +3,10 @@ import { createDb } from "../client.ts";
 import { createTestDatabase } from "../test-utils.ts";
 import { recordAiUsage, type AiUsageInput } from "./ai-usage.ts";
 import { recordEvent } from "./events.ts";
-import { dayBounds, journalCounts, journalRows, journalSpan, lastReflection } from "./journal.ts";
+import { applyPlannedOperation, deleteFact, dossierFacts, recordFactOperation } from "./fragments.ts";
+import { applyAnalysis, saveSummary } from "./learning.ts";
+import { upsertMember } from "./members.ts";
+import { dayBounds, journalCounts, journalRows, journalSpan, lastReflection, lastReflectionOf, nightlyOperationsSince, summaryChanges } from "./journal.ts";
 import { saveSelfState } from "./self-state.ts";
 import { saveSetting } from "./settings.ts";
 
@@ -79,5 +82,37 @@ describe.skipIf(!url)("journal", () => {
     const last = await lastReflection(db);
     expect(typeof last?.label).toBe("number");
     expect(typeof last?.previous).toBe("number");
+  });
+
+  it("tells a merged version from a new fragment, and counts the admin's decision", async () => {
+    const tom = "100000000000000001";
+    await upsertMember(db, { id: tom, username: "tom", displayName: "Tom", isBot: false, isKnownAiBot: false });
+    const fact = (content: string) => ({ memberId: tom, category: "other", nature: "fact" as const, confidence: 0.8, content, sourceMessageIds: [], reportedBy: null, replacesId: null });
+    await applyAnalysis(db, { facts: [fact("A une moto rouge."), fact("Joue à Valorant le soir.")], retractions: [], relationships: [], analysedIds: [], at: new Date() });
+    const [keep, other] = await dossierFacts(db, tom);
+    const { today } = await journalSpan(db, TZ);
+    const { from, to } = await dayBounds(db, today, TZ);
+    const before = (await journalCounts(db, TZ, from, to))[today] ?? 0;
+    const id = await recordFactOperation(db, { memberId: tom, factId: keep?.id ?? null, op: "merge", status: "planned", reason: "test", details: { merged: [{ id: other?.id ?? "", ref: other?.ref ?? "", content: other?.content ?? "" }], after: "A une moto rouge, joue à Valorant." }, run: "nightly" });
+    expect(await applyPlannedOperation(db, id, tom)).toBe("applied");
+    const rows = await journalRows(db, from, to);
+    expect(rows.facts.filter((f) => f.memberId === tom).map((f) => f.replaces).sort()).toEqual([false, false, true]);
+    expect(rows.operations.find((o) => o.id === id)).toMatchObject({ status: "applied", createdInSpan: true, decidedInSpan: true, decidedByName: "Tom" });
+    expect((await journalCounts(db, TZ, from, to))[today]).toBe(before + 1);
+  });
+
+  it("gives « En attente » the last midday, the evening tidy and the reports out of date", async () => {
+    const midday = await lastReflectionOf(db, "midday");
+    expect(typeof midday?.label).toBe("number");
+    expect(typeof midday?.previous).toBe("number");
+    const since = new Date(Date.now() - 60 * 60_000);
+    expect(await nightlyOperationsSince(db, since)).toMatchObject({ count: 1 });
+    expect((await nightlyOperationsSince(db, new Date(Date.now() + 60_000))).count).toBe(0);
+    const tom = "100000000000000001";
+    await saveSummary(db, { memberId: tom, summary: "Tom.", tagline: null, factCount: 1, model: "test" });
+    expect(await summaryChanges(db)).toEqual([]);
+    const [fact] = await dossierFacts(db, tom);
+    await deleteFact(db, fact?.id ?? "", tom);
+    expect(await summaryChanges(db)).toEqual([{ memberId: tom, corrected: 0, removed: 1 }]);
   });
 });

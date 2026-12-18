@@ -199,6 +199,8 @@ export interface ChangelogInput {
   label: string;
   /** `files`: the ones on this side; `elsewhere`: the commit also changed the other side. */
   commits: { sha: string; title: string; body: string; files?: string[]; elsewhere?: boolean }[];
+  /** Lines another side's changelog already wrote for commits it shares with this one. */
+  already?: { side: ReleaseKind; sha: string; text: string }[];
 }
 
 export const changelogSchema = z.object({
@@ -220,6 +222,7 @@ export const CHANGELOG_SYSTEM = `Tu écris le journal des changements d'une nouv
 - text : une phrase, 200 caractères au plus. Elle s'affiche entière.
 - comment : une ou deux phrases qui parlent de la mise à jour comme on l'annonce à des potes, pas un résumé des lignes. Dis ce que ça change pour eux et ce que ça fait de l'utiliser, avec de l'enthousiasme et un brin d'humour : « Pour plus de confort, la recherche est instantanée, ça claque ! » ou « Je vois enfin vos memes : préparez-vous à être jugés. » Ne liste pas les changements (les lignes s'en chargent), ne commence pas par « Cette version ».
 - Tu écris pour un seul côté : le bot (ce qu'il fait sur Discord, sa mémoire, ses réflexions, ses modèles), le site (ses pages, ce qu'on y voit et fait) ou le direct (l'écran posé sur le bureau, ses scènes et ses sons). Un commit peut toucher les deux : on te donne alors les fichiers de ton côté et on te prévient qu'il touche aussi l'autre. Ne garde que ce qui concerne ton côté, d'après ces fichiers et la description ; le reste ira dans le journal de l'autre côté, pas ici. Une page du site n'a rien à faire dans le journal du bot, et inversement. Si rien du commit ne concerne ton côté, n'en tire aucune ligne.
+- On te donne parfois les lignes déjà écrites dans le journal d'un autre côté pour un commit partagé. Ne les répète pas, même reformulées : un membre lit les deux journaux et ne doit pas voir le même changement deux fois. Écris seulement ce que ce commit change en plus de ton côté ; s'il n'y a rien de plus, n'en tire aucune ligne.
 - Distingue ce qui est nouveau de ce qui est déplacé, regroupé, renommé ou annulé. N'écris « nouveau », « ajout » ou « arrive » que si le commit dit clairement que ça n'existait pas avant. Une page ou une fonction citée dans un commit existe souvent déjà : dis ce qui change pour elle. Un retour en arrière (« revert ») remet les choses comme avant, ce n'est pas une nouveauté.
 - N'invente rien qui ne soit pas dans les commits.`;
 
@@ -231,9 +234,19 @@ export function buildChangelogPrompt(input: ChangelogInput): string {
   const other = "un autre côté";
   const files = (c: ChangelogInput["commits"][number]) =>
     c.files?.length ? `\nFichiers ${side} : ${c.files.slice(0, 25).join(", ")}${c.files.length > 25 ? "…" : ""}${c.elsewhere ? `\nCe commit touche aussi ${other} : ne garde que ce qui concerne le côté ${side}.` : ""}` : "";
+  const already = (c: ChangelogInput["commits"][number]) => {
+    const lines = (input.already ?? []).filter((l) => l.sha === c.sha.slice(0, 7));
+    return lines.length ? `\nDéjà écrit pour ce commit, ne le répète pas :\n${lines.map((l) => `- (journal ${SIDES[l.side]}) ${l.text}`).join("\n")}` : "";
+  };
   return `Version ${side} : ${input.label}
 
-${input.commits.map((c) => `### ${c.sha.slice(0, 7)} · préfixe ${commitPrefix(c.title) ?? "aucun"} · ${c.title}${files(c)}\n${truncate(c.body.trim(), 3_000)}`).join("\n\n")}`;
+${input.commits.map((c) => `### ${c.sha.slice(0, 7)} · préfixe ${commitPrefix(c.title) ?? "aucun"} · ${c.title}${files(c)}${already(c)}\n${truncate(c.body.trim(), 3_000)}`).join("\n\n")}`;
+}
+
+/** Two lines that say the same once case, accents and punctuation are set aside. */
+export function sameLine(a: string, b: string): boolean {
+  const flat = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  return flat(a) === flat(b);
 }
 
 export async function writeChangelog(ai: AiRuntime, input: ChangelogInput): Promise<TaskOutcome<z.infer<typeof changelogSchema>>> {
@@ -249,6 +262,8 @@ export async function writeChangelog(ai: AiRuntime, input: ChangelogInput): Prom
       items: outcome.value.items
         .map((i) => ({ text: i.text.trim(), sha: i.sha.trim().slice(0, 7), type: i.type }))
         .filter((i) => i.text && prefixOf.has(i.sha))
+        // The model was told; a line copied from another side's changelog is dropped anyway.
+        .filter((i) => !(input.already ?? []).some((l) => l.sha === i.sha && sameLine(l.text, i.text)))
         .map((i) => ({ ...i, type: checkItemType(prefixOf.get(i.sha) ?? null, i.type) }))
         .slice(0, 40),
     },

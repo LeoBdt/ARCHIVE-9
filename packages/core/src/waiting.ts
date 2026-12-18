@@ -1,0 +1,114 @@
+import { ANALYSIS_TIMING, dueReflection, type AnalysisTiming, type ReflectionHours, type ReflectionKind } from "./schedule.ts";
+
+/**
+ * When things waiting for ARCHIVE-9 happen, worked out with the same rules as the jobs, for
+ * « En attente ». Pure: the site gives it the bot's state and the clock.
+ */
+
+/** The passes sit on a fixed grid from the bot's start: the next notch at or after `now`. */
+export function nextPass(nextTickAt: number, tickMs: number, now: number): number {
+  return nextTickAt >= now ? nextTickAt : nextTickAt + Math.ceil((now - nextTickAt) / tickMs) * tickMs;
+}
+
+/** The first pass at or after `t`, on the grid that has a pass at `next`. */
+export function passAfter(next: number, tickMs: number, t: number): number {
+  return next + Math.max(0, Math.ceil((t - next) / tickMs)) * tickMs;
+}
+
+/** The first pass where a reflection (or only this kind) is due, looking a day and a half ahead. */
+export function reflectionPass(
+  next: number,
+  tickMs: number,
+  last: { midday: Date | null; evening: Date | null },
+  timezone: string,
+  hours: ReflectionHours,
+  retryAt: number | null,
+  only?: ReflectionKind,
+): { at: number; kind: ReflectionKind } | null {
+  const end = next + 36 * 60 * 60_000;
+  for (let at = passAfter(next, tickMs, retryAt ?? next); at <= end; at += tickMs) {
+    const kind = dueReflection(new Date(at), last, timezone, hours);
+    if (kind && (!only || kind === only)) return { at, kind };
+  }
+  return null;
+}
+
+export interface WaitingMessage {
+  createdAt: Date;
+  authorId: string;
+}
+
+/**
+ * Why and when a conversation gets read:
+ * - done: nobody wrote for 15 minutes, read whole;
+ * - open: still going, read whole at `quietAt`'s pass if nobody writes;
+ * - long: started over an hour ago, its settled part is read;
+ * - busy: someone has many messages waiting, every settled part is read;
+ * - reflection: a reflection comes first and pulls in every settled part.
+ */
+export type WaitKind = "done" | "open" | "long" | "busy" | "reflection";
+
+export interface ConversationPlan {
+  kind: WaitKind;
+  /** The pass (or the end of the catch-up) that reads it. */
+  at: number;
+  /** Messages read then: all of them, or those settled by then. */
+  read: number;
+  /** For an ongoing one: when it counts as finished if nobody writes. */
+  quietAt: number | null;
+  /** Read in the analysis running now. */
+  reading: boolean;
+  /** A catch-up holds the analysis and reads the oldest first: this comes right after it. */
+  afterCatchUp: boolean;
+}
+
+export interface PlanContext {
+  now: number;
+  /** The next pass on the grid. */
+  next: number;
+  tickMs: number;
+  /** Analysis stopped until then (budget or a failure). */
+  retryAt: number | null;
+  /** The jobs are analysing right now: what is ready now is read in this run. */
+  running: boolean;
+  /** Someone has this many messages waiting or more: ongoing conversations are read too. */
+  busy: boolean;
+  /** The pass of the next reflection, which reads ongoing conversations too. */
+  reflectionAt: number | null;
+  /** A catch-up analysing now, and when it should end (null: unknown yet). */
+  catchUp: { endsAt: number | null } | null;
+  timing?: AnalysisTiming;
+}
+
+/** Same rules as `readyConversations`, moved to the pass that will see them. */
+export function planConversation(messages: readonly WaitingMessage[], ctx: PlanContext): ConversationPlan {
+  const timing = ctx.timing ?? ANALYSIS_TIMING;
+  const first = messages[0]?.createdAt.getTime() ?? ctx.now;
+  const last = messages.at(-1)?.createdAt.getTime() ?? ctx.now;
+  const settledAt = (t: number) => messages.filter((m) => t - m.createdAt.getTime() >= timing.settleMs).length;
+  // A pass while paused does nothing; a running catch-up holds the analysis until it ends.
+  const catchUpEnd = ctx.catchUp ? (ctx.catchUp.endsAt ?? ctx.now) : null;
+  const pass = (t: number) => {
+    if (catchUpEnd !== null && t <= catchUpEnd) return { at: catchUpEnd, afterCatchUp: true };
+    return { at: passAfter(ctx.next, ctx.tickMs, Math.max(t, ctx.retryAt ?? t)), afterCatchUp: false };
+  };
+  const plan = (kind: WaitKind, t: number, read: number, quietAt: number | null): ConversationPlan => {
+    const p = pass(t);
+    const reading = ctx.running && !p.afterCatchUp && t <= ctx.now && (ctx.retryAt === null || ctx.retryAt <= ctx.now);
+    return { kind, at: reading ? ctx.now : p.at, read, quietAt, reading, afterCatchUp: p.afterCatchUp };
+  };
+
+  const quietAt = last + timing.finishedAfterMs;
+  if (quietAt <= ctx.now) return plan("done", ctx.now, messages.length, null);
+  // Ongoing: whichever rule reads part of it first.
+  const options: { kind: WaitKind; t: number }[] = [{ kind: "long", t: first + timing.maxWaitMs }];
+  if (ctx.busy) options.push({ kind: "busy", t: ctx.now });
+  if (ctx.reflectionAt !== null) options.push({ kind: "reflection", t: ctx.reflectionAt });
+  let best: ConversationPlan = plan("open", quietAt, messages.length, quietAt);
+  for (const o of options) {
+    const p = plan(o.kind, o.t, 0, quietAt);
+    const read = settledAt(p.at);
+    if (read > 0 && p.at < best.at) best = { ...p, read };
+  }
+  return best;
+}

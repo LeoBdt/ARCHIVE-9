@@ -29,7 +29,7 @@ Le bureau has two bars that stay on screen: the pages, each with a pixel icon (A
 | Journal | `/journal` | [everything it did](#journal), one day at a time |
 | En attente | `/attente` | [what waits](#en-attente), live |
 | Coûts et tokens | `/systeme` | costs and tokens by day, task, model and person, the daily caps with what was spent over 24 h, and every limit of the code (its value, what it guards, where the number comes from, what happens when it's reached; filters by area and guard, and the ones picked by eye) |
-| Versions | `/systeme/versions` | the last version of the core, the site and le direct, their notes sorted as new, changed, fixed or removed (4 lines, then the rest); every version below, 10 at a time, each with its commits |
+| Versions | `/systeme/versions` | the last version of the core, the site and le direct: a card shows its text and how many lines are new, changed, fixed or removed; « Détails » opens every line, and folded below, the commit of each line and the version's commits; every version below, 10 at a time |
 
 The old addresses lead to the journal filtered: `/journal/appris` to fragments, `/journal/actions` to replies, `/systeme/tri` to triage, `/systeme/erreurs` to errors.
 
@@ -69,7 +69,7 @@ Postgres triggers on the tables the site shows send `pg_notify('archive9', {type
 
 Everything ARCHIVE-9 did, in one place, one day at a time: a bar of the last 7 days and a calendar for earlier ones, back to the first day anything was kept. Nothing is purged.
 
-- A row is an affair: everything that shares a run (`run_id` in `ai_usage`) goes together, the main step last. A reply comes with its triage, its tools (web, its code, its database) and the models that failed on the way; the evening reflection with the investigation before it; an analysis pass with its packets and the fragments it wrote, a tidy with the parts of its dossier. A packet or a part cut in two after an unusable answer shows as one step, its halves as the next ones, and a failure says when the messages come back. Each call of an analysis or a tidy shows its reasoning and answer tokens. Fragments, corrections and tidy operations without a model, setting changes (before and after, by whom) and events (restarts, status, budget reached, catch-ups, access, problems) have their own rows.
+- A row is an affair: everything that shares a run (`run_id` in `ai_usage`) goes together, the main step last. A reply comes with its triage, its tools (web, its code, its database) and the models that failed on the way; the evening reflection with the investigation before it; an analysis pass with its packets and the fragments it wrote, a tidy with the parts of its dossier. A packet or a part cut in two after an unusable answer shows as one step, its halves as the next ones, and a failure says when the messages come back. Each call of an analysis or a tidy shows its reasoning and answer tokens. A new version of a fragment (a merge, a rewrite) is never shown as a new fragment. Fragments, corrections and tidy operations without a model (a merge or a removal an admin validated or dismissed has a row on the day it was decided), setting changes (before and after, by whom) and events (restarts, status, budget reached, catch-ups, access, problems) have their own rows.
 - Filters: replies, triage, analysis, fragments, reflections, code, web, voice, settings, system, errors, with their counts, and a search in the day.
 - An affair opens with the exchange or the change, its numbered steps (folded), its calls and cost, and the message it answered. Those allowed see what each model received and gave back (`ai_exchanges`).
 - Who sees what: a reply in a public channel, everyone; in a private channel, admins and its author; a DM, its author and admins; a private DM, its author alone. Others see only that it happened. Raw exchanges follow the same rule, and those without a conversation are for admins. Admin-only events and someone's private events stay hidden.
@@ -78,7 +78,14 @@ The bot stores what it decided about every message it sees (`decisions`): ignore
 
 ## En attente
 
-What waits, refreshed live from the bot's state (`bot_state`, written by the bot): the next analysis pass, evening reflection and tidy, with their countdowns; what runs now (a catch-up with its progress, a skill check, the current job step); the messages waiting for analysis, grouped by conversation (finished or ongoing, the last 5, then older ones), the dossiers to tidy, the summaries to redo, the site's requests, the voice welcomes queued, the models resting. A DM or a private channel the viewer can't read shows only its size.
+What waits, refreshed live from the bot's state (`bot_state`, written by the bot). The clock runs from the server's time, moved by how long since that answer came back.
+
+- **The desk**: ARCHIVE-9 says in a sentence what it does, next to a countdown: to the next pass, to the end of the pause (budget spent or a failed packet), to the end of a catch-up, or how long it has been reading. Under it, the hour ahead with one notch per pass and, above each notch, the conversations it will read then. The analysis budget of the last 24 h shows there too.
+- **En cours**: a catch-up with its five steps (read, archived, waiting for its turn, analysis, done), the packet it reads, how many messages it read, an end estimated at its pace so far and what it spent; or the analysis running now with its packet; or the job step running.
+- **Messages à analyser**: the waiting messages grouped by conversation, the last 5 then older ones. Each says when it is read and why, worked out by `planConversation` (`packages/core/src/waiting.ts`) with the jobs' own rules: finished (15 minutes quiet), still going with its silence gauge, started over an hour ago or someone with 25 messages waiting (only the messages older than 10 minutes are read, a line marks the rest), a reflection that comes first, the analysis running now, or after a catch-up, which holds the analysis and reads the oldest messages first. A DM or a private channel the viewer can't read shows only its size.
+- **Mes autres rendez-vous**: the evening reflection (the first pass after its hour) with the last midday one, the tidy that follows it with its last run, and what each pass keeps up to date: the reports of dossiers with a fragment corrected or removed, and the fragments still to index for the search by meaning.
+- **Le reste**: one tile per queue (dossiers to tidy tonight, reports to rewrite, fragments to index, site requests, voice welcomes, models resting), with who and when; empty ones are stacked in one column.
+- **Quand je lis vos messages**: the four rules, with the numbers of the code.
 
 ## Writes from the site
 
