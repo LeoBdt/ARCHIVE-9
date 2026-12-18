@@ -63,7 +63,7 @@ describe.skipIf(!url)("learning repositories", () => {
     content: "Joue à Valorant.",
     sourceMessageIds: ["m1"],
     reportedBy: null,
-    replacesId: null,
+    replacesRef: null,
     ...over,
   });
   const relation = (over: Partial<AnalysisWrite["relationships"][number]> = {}): AnalysisWrite["relationships"][number] => ({
@@ -121,15 +121,15 @@ describe.skipIf(!url)("learning repositories", () => {
     const [old] = await currentFacts(db, "1", 10);
     expect(old?.content).toBe("Joue à Valorant.");
 
-    const touched = await applyAnalysis(db, write({ facts: [fact({ content: "Joue à CS2.", replacesId: old?.id ?? null })], analysedIds: ["m3"] }));
+    const touched = await applyAnalysis(db, write({ facts: [fact({ content: "Joue à CS2.", replacesRef: old?.ref ?? null })], analysedIds: ["m3"] }));
     expect(touched).toEqual(["1"]);
     expect((await currentFacts(db, "1", 10)).map((f) => f.content)).toEqual(["Joue à CS2."]);
     expect((await pendingMessages(db, SELF, at(10), 10)).map((m) => m.id)).toEqual(["m4"]);
 
     const [lea] = await currentFacts(db, "2", 10);
     expect(lea?.reportedByName).toBe("tom");
-    expect(await applyAnalysis(db, write({ retractions: [{ factId: lea?.id ?? "", memberId: "1" }] }))).toEqual([]);
-    expect(await applyAnalysis(db, write({ retractions: [{ factId: lea?.id ?? "", memberId: "2" }] }))).toEqual(["2"]);
+    expect(await applyAnalysis(db, write({ retractions: [{ ref: lea?.ref ?? "", memberId: "1", reason: "pas son dossier" }] }))).toEqual([]);
+    expect(await applyAnalysis(db, write({ retractions: [{ ref: lea?.ref ?? "", memberId: "2", reason: "elle dément" }] }))).toEqual(["2"]);
     expect(await currentFacts(db, "2", 10)).toEqual([]);
 
     const learned = await factsSince(db, at(-60), 10);

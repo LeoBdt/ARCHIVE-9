@@ -37,7 +37,7 @@ const input: AnalysisInput = {
       affinity: 20,
       trust: 60,
       feeling: "complice",
-      facts: [{ id: "uuid-a", category: "games", nature: "fact", confidence: 0.9, content: "Joue à Valorant." }],
+      facts: [{ id: "uuid-a", ref: "AAAAA1", category: "games", nature: "fact", confidence: 0.9, content: "Joue à Valorant." }],
     },
     {
       id: "2",
@@ -47,7 +47,7 @@ const input: AnalysisInput = {
       affinity: null,
       trust: null,
       feeling: null,
-      facts: [{ id: "uuid-b", category: "identity", nature: "fact", confidence: 0.8, content: "A 24 ans." }],
+      facts: [{ id: "uuid-b", ref: "BBBBB2", category: "identity", nature: "fact", confidence: 0.8, content: "A 24 ans." }],
     },
     { id: SELF, name: "ARCHIVE-9", isBot: true, summary: null, affinity: null, trust: null, feeling: null, facts: [] },
     { id: "500", name: "Le Royaume", isBot: false, isServer: true, summary: null, affinity: null, trust: null, feeling: null, facts: [] },
@@ -103,8 +103,8 @@ describe("buildAnalysisPrompt", () => {
     const prompt = buildAnalysisPrompt(input);
     expect(prompt).toContain("ARCHIVE-9 a l'ID 9.");
     expect(prompt).toContain("- Tom (ID 1) · affinité 20 (de -50 à 50), confiance 60 (de 0 à 50), ressenti : complice");
-    expect(prompt).toContain("F1 · games · fait · 0.9 · Joue à Valorant.");
-    expect(prompt).toContain("F2 · identity · fait · 0.8 · A 24 ans.");
+    expect(prompt).toContain("#AAAAA1 · games · fait · 0.9 · Joue à Valorant.");
+    expect(prompt).toContain("#BBBBB2 · identity · fait · 0.8 · A 24 ans.");
     expect(prompt).toContain("- Léa (ID 2) · aucune relation");
     expect(prompt).toContain("Aucune info connue.");
     expect(prompt).toContain("## Conversation 1 · #général · vendredi 20 novembre 2026");
@@ -169,7 +169,7 @@ describe("server profile", () => {
 
 describe("sanitiseAnalysis", () => {
   it("keeps valid facts and maps corrections to the right fact", () => {
-    const result = sanitiseAnalysis({ ...empty, facts: [fact({ replaces: "f1", sourceMessageIds: ["#11", "11", "999"] })] }, input);
+    const result = sanitiseAnalysis({ ...empty, facts: [fact({ replaces: "#aaaaa1", sourceMessageIds: ["#11", "11", "999"] })] }, input);
     expect(result.facts).toEqual([
       {
         memberId: "1",
@@ -179,7 +179,7 @@ describe("sanitiseAnalysis", () => {
         content: "Joue à CS2.",
         sourceMessageIds: ["11"],
         reportedBy: null,
-        replacesId: "uuid-a",
+        replacesRef: "AAAAA1",
       },
     ]);
   });
@@ -214,8 +214,8 @@ describe("sanitiseAnalysis", () => {
   });
 
   it("never lets a correction touch another member's fact, and clamps confidence", () => {
-    const result = sanitiseAnalysis({ ...empty, facts: [fact({ replaces: "F2", confidence: 7 })] }, input);
-    expect(result.facts[0]).toMatchObject({ replacesId: null, confidence: 1 });
+    const result = sanitiseAnalysis({ ...empty, facts: [fact({ replaces: "#BBBBB2", confidence: 7 })] }, input);
+    expect(result.facts[0]).toMatchObject({ replacesRef: null, confidence: 1 });
     expect(sanitiseAnalysis({ ...empty, facts: [fact({ confidence: Number.NaN })] }, input).facts[0]?.confidence).toBe(0.5);
   });
 
@@ -228,7 +228,7 @@ describe("sanitiseAnalysis", () => {
     const result = sanitiseAnalysis(
       {
         facts: [],
-        retractions: [{ ref: "F2", reason: "elle dément" }, { ref: "F9", reason: "?" }],
+        retractions: [{ ref: "#BBBBB2", reason: "elle dément" }, { ref: "#ZZZZZ9", reason: "?" }],
         relationships: [
           { memberId: "1", affinityDelta: 9.4, trustDelta: -2.2, reason: " ", sourceMessageId: "#11", feeling: " ", howTheyTreatMe: "Me parle comme à un pote." },
           { memberId: "1", affinityDelta: 1, trustDelta: 1, reason: "doublon", sourceMessageId: null, feeling: null, howTheyTreatMe: null },
@@ -238,7 +238,7 @@ describe("sanitiseAnalysis", () => {
       },
       input,
     );
-    expect(result.retractions).toEqual([{ factId: "uuid-b", memberId: "2" }]);
+    expect(result.retractions).toEqual([{ ref: "BBBBB2", memberId: "2", reason: "elle dément" }]);
     expect(result.relationships).toEqual([
       { memberId: "1", affinityDelta: 0.5, trustDelta: -0.5, reason: "sans précision", sourceMessageId: "11", feeling: null, howTheyTreatMe: "Me parle comme à un pote." },
       { memberId: "2", affinityDelta: 0, trustDelta: 0, reason: "ok", sourceMessageId: null, feeling: "méfiant", howTheyTreatMe: null },

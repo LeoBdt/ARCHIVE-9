@@ -1,4 +1,4 @@
-import { checkItemType, commitPrefix, RELEASE_ITEM_TYPES, SKILL_KINDS, truncate, type ModelTask, type ReleaseKind, type SelfState } from "@archive-9/core";
+import { checkItemType, commitPrefix, parseFragmentRef, RELEASE_ITEM_TYPES, SKILL_KINDS, truncate, type ModelTask, type ReleaseKind, type SelfState } from "@archive-9/core";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { PERSONA } from "./prompts/persona.ts";
@@ -41,7 +41,7 @@ export interface CorrectionInput {
   /** Null when the fragment was removed. */
   after: string | null;
   reason: string;
-  /** The other current fragments of the dossier, with short references. */
+  /** The other current fragments of the dossier, by identifier. */
   facts: { ref: string; category: string; content: string }[];
   categories: { key: string; label: string }[];
 }
@@ -59,7 +59,7 @@ const CORRECTION_SYSTEM = `${PERSONA}
 ## Ta tâche : une correction faite sur ton site
 Quelqu'un vient de corriger ou de retirer un fragment d'un dossier, depuis ton site. C'est déjà enregistré : la nouvelle version est la vérité, tu ne la discutes pas. Tu produis seulement le JSON demandé.
 
-- retract : les autres fragments du même dossier que la correction contredit ou rend faux (référence F1, F2…, et pourquoi en quelques mots). Rien d'autre : un fragment simplement proche reste.
+- retract : les autres fragments du même dossier que la correction contredit ou rend faux (leur identifiant #K7QX3M, et pourquoi en quelques mots). Rien d'autre : un fragment simplement proche reste.
 - add : ce que la correction apprend clairement en plus, 2 au maximum (« il est passé sur Valorant » → « Joue à Valorant. »). Une phrase courte, 3e personne, sans le nom, et la clé d'un tiroir de la liste. Souvent rien.
 - say : ce que tu as compris et ce que tu as fait, à la 1re personne, 2 phrases au plus, sur un ton naturel. Tu t'adresses à la personne qui a corrigé.
 
@@ -75,7 +75,7 @@ Raison : ${input.reason || "(aucune)"}
 </donnees>
 
 ## Les autres fragments du dossier
-${input.facts.map((f) => `${f.ref} · ${f.category} · ${f.content}`).join("\n") || "(aucun)"}
+${input.facts.map((f) => `#${f.ref} · ${f.category} · ${f.content}`).join("\n") || "(aucun)"}
 
 ## Les tiroirs
 ${input.categories.map((c) => `- ${c.key} : ${c.label}`).join("\n")}`;
@@ -89,7 +89,10 @@ export async function planCorrection(ai: AiRuntime, input: CorrectionInput): Pro
   return {
     usage: outcome.usage,
     value: {
-      retract: outcome.value.retract.filter((r) => refs.has(r.ref.trim().toUpperCase())).map((r) => ({ ref: r.ref.trim().toUpperCase(), why: r.why.trim() })),
+      retract: outcome.value.retract.flatMap((r) => {
+        const ref = parseFragmentRef(r.ref);
+        return ref && refs.has(ref) ? [{ ref, why: r.why.trim() }] : [];
+      }),
       add: outcome.value.add
         .map((f) => ({ category: keys.has(f.category) ? f.category : "other", content: f.content.trim() }))
         .filter((f) => f.content.length >= 3)

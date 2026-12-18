@@ -10,7 +10,6 @@ import { Sprite } from "../components/Sprite.tsx";
 import { clock, formatCount, TIME_ZONE } from "../format.ts";
 import "../dossier.css";
 
-export const code = (n: number) => `F${String(n).padStart(3, "0")}`;
 
 const DAY = 86_400_000;
 const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -340,7 +339,6 @@ function Pulled({
           <i />
           {item.drawer.label}
         </span>
-        <span>#{f.ref}</span>
         {item.days <= 7 && <span style={{ color: "#8a2a33" }}>nouveau</span>}
       </div>
       <div className="ptop">
@@ -788,13 +786,13 @@ export function Dossier() {
       n: NAT_OF[f.nature],
       m: reliability(f.confidence),
       days: daysSince(f.createdAt, now),
-      code: code(f.number),
+      code: `#${f.ref}`,
       by: f.reportedByName,
       drawer: byKey.get(f.category) ?? { key: f.category, label: f.category.toUpperCase(), color: "#b9b9c3", personal: false },
     }));
   }, [data, drawers]);
 
-  const textHit = (i: Item) => !qn || norm(i.f.content).includes(qn) || i.code.toLowerCase().includes(qn) || i.f.ref.toLowerCase().includes(qn) || (i.by !== null && norm(i.by).includes(qn));
+  const textHit = (i: Item) => !qn || norm(i.f.content).includes(qn) || i.code.toLowerCase().includes(qn) || (i.by !== null && norm(i.by).includes(qn));
   const passes = (i: Item, skip?: TokType, noText = false) => {
     if (!noText && !textHit(i)) return false;
     const groups = new Map<TokType, string[]>();

@@ -7,12 +7,11 @@ import { applyAnalysis, type AnalysisWrite } from "./learning.ts";
 import { upsertMember } from "./members.ts";
 import { saveMessage } from "./messages.ts";
 import { fuseFragments, searchArchives, similarFacts, type FragmentHit } from "./search.ts";
-import { EMBEDDING_DIMENSIONS, ensureVectorStore, saveEmbeddings } from "./vectors.ts";
+import { dropStaleEmbeddings, EMBEDDING_DIMENSIONS, ensureVectorStore, saveEmbeddings } from "./vectors.ts";
 
 const hit = (id: string, similarity: number | null = null): FragmentHit => ({
   id,
   ref: id,
-  rank: 1,
   memberId: "m",
   memberName: "M",
   avatar: null,
@@ -74,7 +73,7 @@ describe.skipIf(!url)("search by meaning", () => {
       content,
       sourceMessageIds: ["m1"],
       reportedBy: null,
-      replacesId: null,
+      replacesRef: null,
     });
     await applyAnalysis(db, {
       facts: [
@@ -145,6 +144,7 @@ describe.skipIf(!url)("search by meaning", () => {
     await rewriteFact(db, pasta?.id ?? "", "Fait ses pâtes fraîches lui-même.");
     const near = await similarFacts(db, cooking, { memberIds: [TOM], min: 0.4 });
     expect(near.map((f) => f.id)).not.toContain(pasta?.id);
-    expect(near.every((f) => f.rank > 0)).toBe(true);
+    expect(await dropStaleEmbeddings(db)).toBe(1);
+    expect(await dropStaleEmbeddings(db)).toBe(0);
   });
 });

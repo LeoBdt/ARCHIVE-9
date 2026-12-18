@@ -143,6 +143,7 @@ export async function journalRows(db: Database, from: Date, to: Date) {
         memberId: factOperations.memberId,
         memberName: nameOf(subject),
         factId: factOperations.factId,
+        ref: sql<string | null>`(select f.ref from profile_facts f where f.id = ${factOperations.factId})`,
         op: factOperations.op,
         status: factOperations.status,
         reason: factOperations.reason,
@@ -183,6 +184,7 @@ export async function journalRows(db: Database, from: Date, to: Date) {
     db
       .select({
         id: factCorrections.id,
+        ref: sql<string | null>`(select f.ref from profile_facts f where f.id = ${factCorrections.factId})`,
         memberId: factCorrections.memberId,
         memberName: nameOf(subject),
         content: factCorrections.content,

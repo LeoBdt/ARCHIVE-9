@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { planDossierTidy, tidyChunks } from "@archive-9/ai";
-import { fragmentCode, LEARNING_NOTES } from "@archive-9/core";
+import { LEARNING_NOTES } from "@archive-9/core";
 import {
   createCategory,
   deleteFact,
@@ -57,10 +57,9 @@ export async function tidyDossier(deps: LearningDeps, memberId: string, run: Fac
   if (!person) return report;
   const semantic = (await vectorStoreReady(db)) ? await semanticPairs(db, memberId) : [];
   const pairs = [...new Map([...lexical, ...semantic].map(([a, b]) => [`${a}:${b}`, [a, b] as [string, string]])).values()];
-  // References stay the same across versions, IDs don't: parts and twins are kept by reference.
-  // Numbers too are kept from the start, so a fragment has the same F code in every part.
+  // Identifiers stay the same across versions, IDs don't: parts and twins are kept by identifier.
   const refOf = new Map(initial.map((f) => [f.id, f.ref]));
-  const rankOf = new Map(initial.map((f) => [f.ref, f.rank]));
+  const atStart = new Set(initial.map((f) => f.ref));
   const twins = pairs.flatMap(([a, b]) => (refOf.get(a) && refOf.get(b) ? [[refOf.get(a) ?? "", refOf.get(b) ?? ""] as [string, string]] : []));
 
   const dryRun = deps.tidyDryRun();
@@ -75,12 +74,9 @@ export async function tidyDossier(deps: LearningDeps, memberId: string, run: Fac
   while (queue.length > 0) {
     const item = queue.shift();
     if (!item) break;
-    // A fragment born during the run waits for the next one (it has no number from the start),
-    // and so does one an earlier part already planned to merge or delete in dry run.
-    const facts = (first ? initial : await dossierFacts(db, memberId)).flatMap((f) => {
-      const rank = rankOf.get(f.ref);
-      return rank === undefined || waiting.has(f.ref) ? [] : [{ ...f, rank }];
-    });
+    // A fragment born during the run waits for the next one, and so does one an earlier part
+    // already planned to merge or delete in dry run.
+    const facts = (first ? initial : await dossierFacts(db, memberId)).filter((f) => atStart.has(f.ref) && !waiting.has(f.ref));
     first = false;
     const part = facts.filter((f) => item.refs.has(f.ref));
     if (part.length === 0) continue;
@@ -135,16 +131,12 @@ export async function tidyDossier(deps: LearningDeps, memberId: string, run: Fac
       room = Math.max(0, room - 1);
     }
     for (const m of plan.moves) {
-      const moved = await moveFacts(db, [m.factId], m.to);
-      if (!moved) continue;
-      await op({ memberId, factId: m.factId, op: "move", status: "done", reason: m.why, details: { from: byId.get(m.factId)?.category ?? "", to: m.to }, run });
-      report.done += 1;
+      const moved = await moveFacts(db, [m.factId], m.to, { memberId, op: "move", status: "done", reason: m.why, details: { from: byId.get(m.factId)?.category ?? "", to: m.to }, run });
+      if (moved) report.done += 1;
     }
     for (const r of plan.rewrites) {
-      const newId = await rewriteFact(db, r.factId, r.content);
-      if (!newId) continue;
-      await op({ memberId, factId: newId, op: "rewrite", status: "done", reason: r.why, details: { before: byId.get(r.factId)?.content ?? "", after: r.content }, run });
-      report.done += 1;
+      const newId = await rewriteFact(db, r.factId, r.content, { memberId, op: "rewrite", status: "done", reason: r.why, details: { before: byId.get(r.factId)?.content ?? "", after: r.content }, run });
+      if (newId) report.done += 1;
     }
     for (const m of plan.merges) {
       const merged = m.removeIds.map((id) => ({ id, ...label(id) }));
@@ -155,10 +147,8 @@ export async function tidyDossier(deps: LearningDeps, memberId: string, run: Fac
         report.planned += 1;
         continue;
       }
-      const newId = await mergeFacts(db, m.keepId, m.removeIds, m.content, "archive-9");
-      if (!newId) continue;
-      await op({ memberId, factId: newId, op: "merge", status: "done", reason: m.why, details, run });
-      report.done += 1;
+      const newId = await mergeFacts(db, m.keepId, m.removeIds, m.content, "archive-9", { memberId, op: "merge", status: "done", reason: m.why, details, run });
+      if (newId) report.done += 1;
     }
     for (const d of plan.deletes) {
       const details = { before: byId.get(d.factId)?.content ?? "" };
@@ -168,14 +158,12 @@ export async function tidyDossier(deps: LearningDeps, memberId: string, run: Fac
         report.planned += 1;
         continue;
       }
-      if (!(await deleteFact(db, d.factId, "archive-9"))) continue;
-      await op({ memberId, factId: d.factId, op: "delete", status: "done", reason: d.why, details, run });
-      report.done += 1;
+      if (await deleteFact(db, d.factId, "archive-9", { memberId, op: "delete", status: "done", reason: d.why, details, run })) report.done += 1;
     }
   }
   await markTidied(db, memberId);
   if (report.done || report.planned) {
-    log.info({ memberId, done: report.done, planned: report.planned, first: initial[0] ? fragmentCode(initial[0].rank) : null }, "dossier tidied");
+    log.info({ memberId, done: report.done, planned: report.planned, first: initial[0]?.ref ?? null }, "dossier tidied");
   }
   return report;
 }

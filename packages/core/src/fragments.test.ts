@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fragmentCode, newFragmentRef, parseFragmentNumber, parseFragmentRef } from "./fragments.ts";
+import { deletedByLabel, newFragmentRef, parseFragmentRef } from "./fragments.ts";
 import { isEmptySearch, meaningQuery, parseSearchQuery } from "./search.ts";
 
 describe("fragment references", () => {
@@ -17,11 +17,10 @@ describe("fragment references", () => {
     expect(parseFragmentRef("#K7QXUM")).toBeNull();
   });
 
-  it("writes and reads ranks", () => {
-    expect(fragmentCode(12)).toBe("F012");
-    expect(parseFragmentNumber("f12")).toBe(12);
-    expect(parseFragmentNumber("F0012")).toBe(12);
-    expect(parseFragmentNumber("Fx")).toBeNull();
+  it("says who removed a fragment", () => {
+    expect(deletedByLabel("archive-9", "1", "Léa")).toBe("mon rangement");
+    expect(deletedByLabel("analysis", "1", "Léa")).toBe("mon analyse");
+    expect(deletedByLabel("1", "1", "Léa")).toBe("Léa");
   });
 });
 
@@ -30,7 +29,7 @@ describe("the search bar", () => {
 
   it("splits words, people, references, filters and phrases", () => {
     const q = parseSearchQuery('@léa pizza "pâtes maison" #k7qx3m F012 tiroir:jeux nature:blague type:messages après:20/11 avant:2026-11-25', now);
-    expect(q).toMatchObject({ text: "pizza", phrases: ["pâtes maison"], people: ["léa"], refs: ["K7QX3M"], numbers: [12], drawer: "jeux", nature: "probable_joke", kind: "messages" });
+    expect(q).toMatchObject({ text: "pizza F012", phrases: ["pâtes maison"], people: ["léa"], refs: ["K7QX3M"], drawer: "jeux", nature: "probable_joke", kind: "messages" });
     expect(q.after?.toISOString()).toBe("2026-11-20T00:00:00.000Z");
     expect(q.before?.toISOString()).toBe("2026-11-25T00:00:00.000Z");
   });
@@ -45,7 +44,7 @@ describe("the search bar", () => {
     expect(meaningQuery(parseSearchQuery('@léa pizza "pâtes maison" tiroir:cuisine'))).toBe("pizza pâtes maison");
     expect(meaningQuery(parseSearchQuery("pizza type:fragments"))).toBe("pizza");
     expect(meaningQuery(parseSearchQuery("pizza type:messages"))).toBeNull();
-    expect(meaningQuery(parseSearchQuery("@tom F002 pizza"))).toBeNull();
+    expect(meaningQuery(parseSearchQuery("@tom #K7QX3M pizza"))).toBeNull();
     expect(meaningQuery(parseSearchQuery("#K7QX3M"))).toBeNull();
     expect(meaningQuery(parseSearchQuery("@tom nature:blague"))).toBeNull();
   });

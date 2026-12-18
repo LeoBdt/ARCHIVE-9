@@ -183,7 +183,7 @@ async function followCorrection(deps: RequestDeps, request: SiteRequest, refresh
     return;
   }
   await step(`Je relis les ${String(others.length)} autres fragments du dossier de ${name}.`);
-  const refs = new Map(others.map((f, i) => [`F${String(i + 1)}`, f]));
+  const refs = new Map(others.map((f) => [f.ref, f]));
   const outcome = await planCorrection(ai, {
     name,
     editorName: text(p.editorName),
@@ -203,7 +203,7 @@ async function followCorrection(deps: RequestDeps, request: SiteRequest, refresh
   const plan = outcome.value;
   const retractions = plan.retract.flatMap((r) => {
     const fact = refs.get(r.ref);
-    return fact ? [{ factId: fact.id, memberId, content: fact.content, why: r.why }] : [];
+    return fact ? [{ ref: fact.ref, memberId, content: fact.content, reason: r.why }] : [];
   });
   await applyAnalysis(db, {
     facts: plan.add.map((f) => ({
@@ -214,14 +214,15 @@ async function followCorrection(deps: RequestDeps, request: SiteRequest, refresh
       content: f.content,
       sourceMessageIds: [],
       reportedBy: p.byOwner === true ? null : request.requesterId,
-      replacesId: null,
+      replacesRef: null,
     })),
     retractions,
+    run: "site",
     relationships: [],
     analysedIds: [],
     at: new Date(),
   });
-  for (const r of retractions) await step(`Retiré : « ${r.content} ». ${r.why}`);
+  for (const r of retractions) await step(`Retiré #${r.ref} : « ${r.content} ». ${r.reason}`);
   for (const f of plan.add) await step(`Nouveau fragment : « ${f.content} »`);
   if (retractions.length === 0 && plan.add.length === 0) await step("Rien d'autre à changer dans le dossier.");
 

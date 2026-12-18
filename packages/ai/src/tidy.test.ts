@@ -49,7 +49,7 @@ describe("tidy prompt", () => {
 });
 
 describe("a dossier in parts", () => {
-  const fact = (rank: number, category = "games"): TidyFact => ({ id: `id${String(rank)}`, rank, category, nature: "fact", confidence: 0.8, content: `Info ${String(rank)}`, sources: 1, reportedByName: null, createdAt: new Date("2026-12-01") });
+  const fact = (rank: number, category = "games"): TidyFact => ({ id: `id${String(rank)}`, ref: `R0000${String(rank)}`, number: rank, category, nature: "fact", confidence: 0.8, content: `Info ${String(rank)}`, sources: 1, reportedByName: null, createdAt: new Date("2026-12-01") });
   const input = (others: TidyFact[]): DossierTidyInput => ({
     name: "Tom",
     isServer: false,
@@ -67,16 +67,16 @@ describe("a dossier in parts", () => {
     const other = buildDossierTidyPrompt({ ...input([fact(1), fact(2)]), facts: [fact(3)] });
     const head = (p: string) => p.slice(0, p.indexOf("## Ce passage"));
     expect(head(one)).toBe(head(other));
-    expect(head(one)).toContain("F003 · games · Info 3");
+    expect(head(one)).toContain("#R00003 · games · Info 3");
   });
 
   it("lets a merge absorb a fragment from another part, and nothing else reach it", () => {
     const plan = checkDossierTidy(
       {
-        merges: [{ keep: "F001", remove: ["F003"], content: null, why: "même info" }],
-        deletes: [{ ref: "F003", kind: "vide", by: null, why: "bruit" }],
-        rewrites: [{ ref: "F004", content: "Autre", why: "mieux" }],
-        moves: [{ ref: "F002", to: "tastes", why: "goût" }],
+        merges: [{ keep: "#R00001", remove: ["#R00003"], content: null, why: "même info" }],
+        deletes: [{ ref: "#R00003", kind: "vide", by: null, why: "bruit" }],
+        rewrites: [{ ref: "#R00004", content: "Autre", why: "mieux" }],
+        moves: [{ ref: "#R00002", to: "tastes", why: "goût" }],
         drawers: [],
       },
       input([fact(3), fact(4)]),
@@ -94,12 +94,12 @@ describe("a dossier in parts", () => {
   it("deletes a replaced fragment only for a newer one that stays", () => {
     const old = { ...fact(1), createdAt: new Date("2026-11-01") };
     const plan = (by: string | null, extra: { ref: string; kind: "vide"; by: null; why: string }[] = []) =>
-      checkDossierTidy({ merges: [], rewrites: [], moves: [], drawers: [], deletes: [{ ref: "F001", kind: "dépassé", by, why: "dit plus tard" }, ...extra] }, { ...input([fact(3)]), facts: [old, fact(2)] }).deletes.map((d) => d.factId);
-    expect(plan("F003")).toEqual(["id1"]);
+      checkDossierTidy({ merges: [], rewrites: [], moves: [], drawers: [], deletes: [{ ref: "#R00001", kind: "dépassé", by, why: "dit plus tard" }, ...extra] }, { ...input([fact(3)]), facts: [old, fact(2)] }).deletes.map((d) => d.factId);
+    expect(plan("#R00003")).toEqual(["id1"]);
     expect(plan(null)).toEqual([]);
-    expect(plan("F001")).toEqual([]);
-    expect(plan("F002", [{ ref: "F002", kind: "vide", by: null, why: "vide" }])).toEqual(["id2"]);
-    const older = checkDossierTidy({ merges: [], rewrites: [], moves: [], drawers: [], deletes: [{ ref: "F002", kind: "dépassé", by: "F001", why: "x" }] }, { ...input([]), facts: [old, fact(2)] });
+    expect(plan("#R00001")).toEqual([]);
+    expect(plan("#R00002", [{ ref: "#R00002", kind: "vide", by: null, why: "vide" }])).toEqual(["id2"]);
+    const older = checkDossierTidy({ merges: [], rewrites: [], moves: [], drawers: [], deletes: [{ ref: "#R00002", kind: "dépassé", by: "#R00001", why: "x" }] }, { ...input([]), facts: [old, fact(2)] });
     expect(older.deletes).toEqual([]);
   });
 });

@@ -96,7 +96,7 @@ ARCHIVE-9 can read its own database through views, for site admins who ask (`que
 | `members` | members and bots seen on the server, nickname history, opt-out, private DMs, whether they are on the server, when they joined, last tidy; one row for the server's own profile |
 | `messages` | raw messages from listened channels and DMs, with reactions and analysis status |
 | `message_images` | images, GIFs and files seen in messages, with what ARCHIVE-9 understood of each, or why it couldn't read a file |
-| `profile_facts` | one learned fact per row: reference, arrival number, category, nature, confidence, sources, reporter; a new version replaces a row through `superseded_by` and keeps its reference and number |
+| `profile_facts` | one learned fact per row: identifier, arrival number, category, nature, confidence, sources, reporter, who removed it and, after a merge, the identifier it went into; a new version replaces a row through `superseded_by` and keeps its identifier and number |
 | `fact_categories` | the drawers facts are filed in, with who opened them and why; a personal one belongs to one member |
 | `fact_corrections` | facts a member took off their own profile, with their reason; shown to the analysis so they aren't learned again |
 | `fact_operations` | what the tidy did or plans to do to facts: move, rewrite, merge, delete, personal drawer, with the reason and the text before |

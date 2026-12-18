@@ -82,7 +82,7 @@
 .ds .look.dashed{border-style:dashed}
 .ds .dot{width:10px;height:10px;flex:none;background:var(--cc)}
 .ds .pxl{font-family:var(--px);font-size:11px}
-.ds .onum{font-family:var(--px);font-size:11px;color:var(--faint);flex:none;width:40px}
+.ds .onum{font-family:var(--px);font-size:11px;color:var(--faint);flex:none;width:58px}
 .ds .otxt{line-height:1.4}
 .ds .otxt mark{background:#5c4a12;color:#ffe9a8}
 .ds .hint{margin:2px 14px 4px;font-size:12px;color:var(--faint)}
@@ -120,7 +120,7 @@
 .ds .dhead small{display:block;margin-top:8px}
 .ds .dwhy{margin:4px 0 0;font-size:12.5px;color:var(--soft)}
 .ds .ledger{display:flex;flex-direction:column;background:var(--paper);color:var(--ink);box-shadow:4px 4px 0 rgba(0,0,0,.35)}
-.ds .row{display:grid;grid-template-columns:54px minmax(0,1fr) 150px;grid-template-areas:"num txt when";gap:12px;align-items:center;width:100%;padding:9px 12px 9px 10px;background:none;border:0;border-bottom:1px solid var(--rule);box-shadow:inset 4px 0 0 var(--cc);text-align:left;color:var(--ink);cursor:pointer}
+.ds .row{display:grid;grid-template-columns:78px minmax(0,1fr) 150px;grid-template-areas:"num txt when";gap:12px;align-items:center;width:100%;padding:9px 12px 9px 10px;background:none;border:0;border-bottom:1px solid var(--rule);box-shadow:inset 4px 0 0 var(--cc);text-align:left;color:var(--ink);cursor:pointer}
 .ds .row:hover{background:#f4efe2}
 .ds .num{grid-area:num;display:flex;align-items:center;gap:5px;font-family:var(--px);font-size:11px;color:var(--ink-soft);white-space:nowrap}
 .ds .num::before{content:"";width:7px;height:7px;flex:none}
@@ -132,7 +132,7 @@
 .ds .more:hover{background:#f4efe2}
 .ds .more.cards{margin-top:14px;align-self:flex-start;width:auto;border:2px dashed var(--edge);color:var(--soft);padding:9px 12px}
 .ds .more.cards:hover{background:var(--panel2)}
-@container (max-width:620px){.ds .row{grid-template-columns:44px minmax(0,1fr);grid-template-areas:"num txt" "num when";row-gap:4px;align-items:start}.ds .num{padding-top:3px}.ds .when{justify-content:flex-start}}
+@container (max-width:620px){.ds .row{grid-template-columns:72px minmax(0,1fr);grid-template-areas:"num txt" "num when";row-gap:4px;align-items:start}.ds .num{padding-top:3px}.ds .when{justify-content:flex-start}}
 .ds .cards{list-style:none;margin:0;padding:16px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:24px 14px}
 .ds .cards li{display:flex}
 .ds .card,.ds .mini{position:relative;display:flex;flex-direction:column;gap:9px;width:100%;background:var(--paper);color:var(--ink);border:0;border-top:5px solid var(--cc);padding:18px 12px 10px;text-align:left;cursor:pointer;box-shadow:4px 4px 0 rgba(0,0,0,.4)}

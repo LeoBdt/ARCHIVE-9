@@ -470,7 +470,7 @@ export function search(raw: string): SearchView {
     fragments: allFacts
       .filter(({ f, p }) => (drawer ? f.category === drawer || (CATEGORIES[f.category]?.label.toLowerCase() ?? "") === drawer : has(f.content) || has(p.name)))
       .slice(0, 12)
-      .map(({ f, p }) => ({ id: f.id, ref: f.ref, rank: f.number, memberId: p.id, memberName: p.name, avatar: null, category: f.category, categoryLabel: CATEGORIES[f.category]?.label ?? null, nature: f.nature, confidence: f.confidence, content: f.content, createdAt: f.createdAt })),
+      .map(({ f, p }) => ({ id: f.id, ref: f.ref, memberId: p.id, memberName: p.name, avatar: null, category: f.category, categoryLabel: CATEGORIES[f.category]?.label ?? null, nature: f.nature, confidence: f.confidence, content: f.content, createdAt: f.createdAt })),
     messages: chats()
       .filter((r) => has(r.ask) || has(r.who))
       .map((r) => ({ id: `m${r.key}`, channelId: "c1", channelName: r.where.slice(1), isDm: false, authorId: r.whoId, authorName: r.who, avatar: null, content: r.ask, images: null, files: null, createdAt: r.at })),

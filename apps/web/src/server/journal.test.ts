@@ -154,6 +154,7 @@ describe("buildJournal", () => {
     memberId: "400000000000000001",
     memberName: "Nico",
     factId: "f0",
+    ref: "K7QX3M",
     op: "merge",
     status: "applied",
     reason: "Deux fragments disent la même chose.",
@@ -170,11 +171,16 @@ describe("buildJournal", () => {
 
   it("never shows a merged fragment as a new one", () => {
     const { affairs } = buildJournal(rows({ facts: [fact({ replaces: true })], operations: [op()] }), member);
-    expect(affairs.map((a) => a.what)).toEqual(["Léo a validé le rangement du dossier de Nico : 2 fragments fusionnés en « Joue à Baldur's Gate 3 depuis sa sortie. »"]);
+    expect(affairs.map((a) => a.what)).toEqual(["Léo a validé le rangement du dossier de Nico : #K7QX3N fusionné dans #K7QX3M : « Joue à Baldur's Gate 3 depuis sa sortie. »"]);
+  });
+
+  it("says what the analysis took back, with the fragment's identifier", () => {
+    const back = op({ op: "delete", status: "done", run: "analysis", reason: "Il a arrêté.", details: { before: "Joue au padel." }, createdAt: at, decidedAt: null, decidedBy: null, decidedByName: null, createdInSpan: true, decidedInSpan: false });
+    expect(buildJournal(rows({ operations: [back] }), member).affairs.map((a) => a.what)).toEqual(["Analyse, dossier de Nico : #K7QX3M retiré : « Joue au padel. »"]);
   });
 
   it("still shows a fragment learned outside the analysis", () => {
-    expect(buildJournal(rows({ facts: [fact()] }), member).affairs[0]?.what).toBe("K7QX3M ajouté au dossier de Nico");
+    expect(buildJournal(rows({ facts: [fact()] }), member).affairs[0]?.what).toBe("#K7QX3M ajouté au dossier de Nico");
   });
 
   it("leaves out a decision taken on another day", () => {

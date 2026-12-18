@@ -4,6 +4,7 @@ import {
   FOLLOW_UP_LIMITS,
   formatTranscript,
   hasCjk,
+  parseFragmentRef,
   type CategoryInfo,
   type FactCategory,
   type FactNature,
@@ -19,6 +20,8 @@ import { isBadOutput, type UsageRecord } from "./usage.ts";
 
 export interface KnownFact {
   id: string;
+  /** Its identifier, K7QX3M, shown to the model as #K7QX3M. */
+  ref: string;
   category: FactCategory;
   nature: FactNature;
   confidence: number;
@@ -84,12 +87,12 @@ export const analysisSchema = z.object({
       content: z.string().describe("une phrase courte, 3e personne, sans le nom"),
       sourceMessageIds: z.array(z.string()).describe("ID des messages sources, sans #"),
       reportedBy: z.string().nullable().describe("ID de celui qui rapporte l'info, si nature = reported"),
-      replaces: z.string().nullable().describe("référence de l'info connue que celle-ci remplace (F3), sinon null"),
+      replaces: z.string().nullable().describe("identifiant de l'info connue que celle-ci remplace (#K7QX3M), sinon null"),
     }),
   ).describe("12 au plus"),
   retractions: z.array(
     z.object({
-      ref: z.string().describe("référence de l'info à oublier (F3)"),
+      ref: z.string().describe("identifiant de l'info à oublier (#K7QX3M)"),
       reason: z.string(),
     }),
   ),
@@ -128,12 +131,14 @@ export interface LearnedFact {
   content: string;
   sourceMessageIds: string[];
   reportedBy: string | null;
-  replacesId: string | null;
+  /** The identifier of the known fragment it updates, without #. */
+  replacesRef: string | null;
 }
 
 export interface Retraction {
-  factId: string;
+  ref: string;
   memberId: string;
+  reason: string;
 }
 
 export interface RelationshipUpdate {
@@ -174,10 +179,10 @@ export interface AnalysisOutcome {
   badOutput: boolean;
 }
 
-/** Short references for known facts, in participant order: F1, F2… */
-export function factRefs(participants: readonly AnalysisParticipant[]): Map<string, KnownFact & { memberId: string }> {
+/** The known facts the model was shown, by identifier, with whose dossier they are in. */
+export function knownFacts(participants: readonly AnalysisParticipant[]): Map<string, KnownFact & { memberId: string }> {
   const refs = new Map<string, KnownFact & { memberId: string }>();
-  for (const p of participants) for (const fact of p.facts) refs.set(`F${String(refs.size + 1)}`, { ...fact, memberId: p.id });
+  for (const p of participants) for (const fact of p.facts) refs.set(fact.ref, { ...fact, memberId: p.id });
   return refs;
 }
 
@@ -188,7 +193,7 @@ const NATURE_LABELS: Record<FactNature, string> = {
   inference: "déduction",
 };
 
-function describeParticipant(p: AnalysisParticipant, refOf: Map<string, string>): string {
+function describeParticipant(p: AnalysisParticipant): string {
   const relation = p.isServer
     ? "le serveur lui-même, pour ce qui concerne tout le groupe"
     : p.affinity === null
@@ -198,7 +203,7 @@ function describeParticipant(p: AnalysisParticipant, refOf: Map<string, string>)
   if (p.summary) lines.push(`  Fiche : ${p.summary}`);
   if (p.facts.length === 0) lines.push("  Aucune info connue.");
   for (const fact of p.facts) {
-    lines.push(`  ${refOf.get(fact.id) ?? "?"} · ${fact.category} · ${NATURE_LABELS[fact.nature]} · ${fact.confidence.toFixed(1)} · ${fact.content}`);
+    lines.push(`  #${fact.ref} · ${fact.category} · ${NATURE_LABELS[fact.nature]} · ${fact.confidence.toFixed(1)} · ${fact.content}`);
   }
   if (p.removed?.length) {
     lines.push("  Corrigé ou retiré par la personne elle-même (ne réapprends pas l'ancienne version) :");
@@ -211,7 +216,6 @@ function describeParticipant(p: AnalysisParticipant, refOf: Map<string, string>)
 }
 
 export function buildAnalysisPrompt(input: AnalysisInput): string {
-  const refOf = new Map([...factRefs(input.participants)].map(([ref, fact]) => [fact.id, ref]));
   const names = new Map(input.participants.map((p) => [p.id, p.name]));
   const options = { timeZone: input.timezone, selfLabel: "ARCHIVE-9", maxContentLength: 600, names };
   const conversations = input.conversations.map((c, index) => {
@@ -233,7 +237,7 @@ ${input.server ? `\n## Le serveur\n${describeServer(input.server)}\n` : ""}
 ${drawers}
 
 ## Participants
-${input.participants.map((p) => describeParticipant(p, refOf)).join("\n") || "- (aucun)"}
+${input.participants.map((p) => describeParticipant(p)).join("\n") || "- (aucun)"}
 
 ${conversations.join("\n\n")}`;
 }
@@ -267,7 +271,7 @@ function clampDelta(value: number): number {
 export function sanitiseAnalysis(raw: RawAnalysis, input: AnalysisInput): AnalysisResult {
   const members = new Set(input.participants.map((p) => p.id).filter((id) => id !== input.selfId));
   const serverIds = new Set(input.participants.filter((p) => p.isServer).map((p) => p.id));
-  const refs = factRefs(input.participants);
+  const refs = knownFacts(input.participants);
   const authorOf = new Map(input.conversations.flatMap((c) => c.messages.map((m) => [m.id, m.authorId] as const)));
   const textOf = new Map(input.conversations.flatMap((c) => c.messages.map((m) => [m.id, m.content] as const)));
   let foreign = 0;
@@ -300,7 +304,7 @@ export function sanitiseAnalysis(raw: RawAnalysis, input: AnalysisInput): Analys
         : claimedReporter && claimedReporter !== memberId && members.has(claimedReporter)
           ? claimedReporter
           : (sourceAuthors.find((id) => id !== memberId && members.has(id)) ?? null);
-    const replaced = f.replaces ? refs.get(f.replaces.trim().toUpperCase()) : undefined;
+    const replaced = f.replaces ? refs.get(parseFragmentRef(f.replaces) ?? "") : undefined;
 
     seen.add(`${memberId}:${content.toLowerCase()}`);
     facts.push({
@@ -311,15 +315,15 @@ export function sanitiseAnalysis(raw: RawAnalysis, input: AnalysisInput): Analys
       content,
       sourceMessageIds: sources,
       reportedBy,
-      replacesId: replaced?.memberId === memberId ? replaced.id : null,
+      replacesRef: replaced?.memberId === memberId ? replaced.ref : null,
     });
     if (facts.length === MAX_FACTS_PER_BATCH) break;
   }
 
   const retractions = new Map<string, Retraction>();
   for (const r of raw.retractions) {
-    const fact = refs.get(r.ref.trim().toUpperCase());
-    if (fact) retractions.set(fact.id, { factId: fact.id, memberId: fact.memberId });
+    const fact = refs.get(parseFragmentRef(r.ref) ?? "");
+    if (fact) retractions.set(fact.ref, { ref: fact.ref, memberId: fact.memberId, reason: r.reason.trim() });
   }
 
   const relationships = new Map<string, RelationshipUpdate>();

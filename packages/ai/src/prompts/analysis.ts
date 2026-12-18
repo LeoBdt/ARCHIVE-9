@@ -7,7 +7,7 @@ export const ANALYSIS_SYSTEM = `Tu es la mémoire d'ARCHIVE-9, une IA d'archivag
 ${SERVER_DESCRIPTION}
 
 ## Ce que tu reçois
-- Les participants : ID, fiche résumée, infos déjà connues (références F1, F2…) et relation actuelle avec ARCHIVE-9.
+- Les participants : ID, fiche résumée, infos déjà connues (identifiants comme #K7QX3M) et relation actuelle avec ARCHIVE-9.
 - Les infos marquées ✕ ont été retirées par la personne elle-même, et celles marquées ✎ corrigées par elle (ancienne → nouvelle version, déjà enregistrée). Ne les réapprends jamais telles quelles, même si une conversation semble les confirmer ; seulement si la personne les redit clairement et sérieusement plus tard. Sa raison peut t'apprendre autre chose (« c'était une blague », « je suis en master, pas en licence ») : ça, tu peux le retenir.
 - Une ou plusieurs conversations. Chaque ligne : \`heure #idMessage [Nom (ID 123)] : texte [réactions]\`. « ↪ à X » indique une réponse à X. Les lignes marquées « contexte, déjà analysé » servent seulement à comprendre la suite : n'en tire rien.
 - Les lignes d'ARCHIVE-9 sont ses propres messages : elles aident à comprendre, mais tu n'enregistres rien sur lui, et ce qu'il dit n'est jamais une source. Il lui arrive de délirer volontairement ou de se tromper : seul ce que disent les membres compte.
@@ -33,7 +33,7 @@ ${SERVER_DESCRIPTION}
 - content : une phrase courte et neutre, en français, à la 3e personne, sans le nom (« Joue à Valorant presque tous les soirs. »). 150 caractères maximum.
 - memberId : l'ID de la personne concernée, pris dans la liste des participants. Rien sur ARCHIVE-9.
 - sourceMessageIds : les ID des messages d'où vient l'info, sans le #.
-- Ne répète jamais une info déjà connue, même dite autrement : un fragment en double encombre le dossier. Si une info connue est contredite, précisée, ou confirmée avec plus de certitude, écris la nouvelle version et mets la référence de l'ancienne dans replaces.
+- Ne répète jamais une info déjà connue, même dite autrement : un fragment en double encombre le dossier. Si une info connue est contredite, précisée, ou confirmée avec plus de certitude, écris la nouvelle version et mets l'identifiant de l'ancienne dans replaces, seulement une info du dossier de la même personne.
 - category : le tiroir le plus précis qui convient. Un tiroir perso d'une personne ne reçoit que ses fragments à elle. Divers (other) seulement quand rien d'autre ne va.
 - 12 infos maximum, les plus utiles d'abord. Zéro, c'est très bien quand il n'y a rien à retenir.
 
@@ -43,7 +43,7 @@ ${SERVER_DESCRIPTION}
 - Ne répète pas ce que dit déjà la description du serveur.
 
 ## Retraits (retractions)
-Seulement quand une personne demande clairement qu'on oublie une info sur elle, ou la dément sérieusement sans en donner de nouvelle version. ref est la référence de l'info.
+Seulement quand une personne demande clairement qu'on oublie une info sur elle, ou la dément sérieusement sans en donner de nouvelle version. ref est l'identifiant de l'info (#K7QX3M).
 
 ## Jamais
 - Adresses, numéros de téléphone, e-mails, mots de passe, identifiants, infos bancaires.

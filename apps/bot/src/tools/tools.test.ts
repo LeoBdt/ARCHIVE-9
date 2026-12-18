@@ -12,8 +12,8 @@ const db = vi.hoisted(() => ({
   finishAction: vi.fn(() => Promise.resolve()),
   dossierFacts: vi.fn(() =>
     Promise.resolve([
-      { id: "f1", ref: "K7QX3M", rank: 1, content: "Joue à CS2.", nature: "fact" },
-      { id: "f2", ref: "B30X09", rank: 2, content: "A inventé un faux opt-out.", nature: "fact" },
+      { id: "f1", ref: "K7QX3M", content: "Joue à CS2.", nature: "fact" },
+      { id: "f2", ref: "B30X09", content: "A inventé un faux opt-out.", nature: "fact" },
     ]),
   ),
   forgetOwnFacts: vi.fn(() => Promise.resolve(["A inventé un faux opt-out."])),
@@ -238,8 +238,8 @@ describe("own profile tools", () => {
   it("lists the requester's facts and removes the ones named, with the reason", async () => {
     const { ctx } = setup();
     const tools = createProfileTools(ctx);
-    expect(await tools.myFacts.execute({}, opts)).toMatchObject({ count: 2, facts: [{ rank: "F001", id: "#K7QX3M" }, { rank: "F002", content: "A inventé un faux opt-out." }] });
-    expect(await tools.forgetMyFacts.execute({ refs: ["F2", "F9"], reason: "c'était un test" }, opts)).toMatchObject({ ok: true });
+    expect(await tools.myFacts.execute({}, opts)).toMatchObject({ count: 2, facts: [{ id: "#K7QX3M" }, { id: "#B30X09", content: "A inventé un faux opt-out." }] });
+    expect(await tools.forgetMyFacts.execute({ refs: ["#B30X09", "#ZZZZZ9", "F2"], reason: "c'était un test" }, opts)).toMatchObject({ ok: true });
     expect(await tools.forgetMyFacts.execute({ refs: ["#b30x09"], reason: "c'était un test" }, opts)).toMatchObject({ ok: true });
     expect(db.forgetOwnFacts).toHaveBeenNthCalledWith(1, expect.anything(), "req", ["f2"], "c'était un test", "discord");
     expect(db.forgetOwnFacts).toHaveBeenNthCalledWith(2, expect.anything(), "req", ["f2"], "c'était un test", "discord");
@@ -247,16 +247,16 @@ describe("own profile tools", () => {
 
   it("replaces a fact by the person's own version, without contact details", async () => {
     const tools = createProfileTools(setup().ctx);
-    expect(await tools.correctMyFact.execute({ ref: "F1", content: "Joue à CS2 et Valorant.", reason: "" }, opts)).toMatchObject({ ok: true, after: "Joue à CS2 et Valorant." });
+    expect(await tools.correctMyFact.execute({ ref: "#K7QX3M", content: "Joue à CS2 et Valorant.", reason: "" }, opts)).toMatchObject({ ok: true, after: "Joue à CS2 et Valorant." });
     expect(db.correctOwnFact).toHaveBeenCalledWith(expect.anything(), "req", "f1", "Joue à CS2 et Valorant.", "", "discord");
-    expect(await tools.correctMyFact.execute({ ref: "F1", content: "Appelez-moi au 06 12 34 56 78", reason: "" }, opts)).toMatchObject({ ok: false });
+    expect(await tools.correctMyFact.execute({ ref: "#K7QX3M", content: "Appelez-moi au 06 12 34 56 78", reason: "" }, opts)).toMatchObject({ ok: false });
   });
 
   it("only works when the person asked, never for a bot, and says why", async () => {
     const reasons = [];
     for (const options of [{ addressed: false }, { authorBot: true }]) {
       const tools = createProfileTools(setup(options).ctx);
-      reasons.push(JSON.stringify(await tools.forgetMyFacts.execute({ refs: ["F1"], reason: "parce que" }, opts)));
+      reasons.push(JSON.stringify(await tools.forgetMyFacts.execute({ refs: ["#K7QX3M"], reason: "parce que" }, opts)));
     }
     expect(reasons[0]).toContain("intervenu de toi-même");
     expect(reasons[1]).toContain("vient d'un bot");
@@ -268,19 +268,19 @@ describe("own profile tools", () => {
     const tom = { id: "m2", author: { id: "tom", bot: false, username: "tom" } };
     const tools = createProfileTools({ ...ctx, waiting: [tom] } as unknown as ToolContext);
     // Someone else is waiting: the model has to say whose dossier it means.
-    expect(JSON.stringify(await tools.correctMyFact.execute({ ref: "F1", content: "Joue à Valorant.", reason: "" }, opts))).toContain("messageId");
+    expect(JSON.stringify(await tools.correctMyFact.execute({ ref: "#K7QX3M", content: "Joue à Valorant.", reason: "" }, opts))).toContain("messageId");
     expect(db.correctOwnFact).not.toHaveBeenCalled();
-    expect(await tools.correctMyFact.execute({ ref: "F1", content: "Joue à Valorant.", reason: "", messageId: "#m2" }, opts)).toMatchObject({ ok: true, whose: "Tom" });
+    expect(await tools.correctMyFact.execute({ ref: "#K7QX3M", content: "Joue à Valorant.", reason: "", messageId: "#m2" }, opts)).toMatchObject({ ok: true, whose: "Tom" });
     expect(db.correctOwnFact).toHaveBeenCalledWith(expect.anything(), "tom", "f1", "Joue à Valorant.", "", "discord");
     expect(await tools.myFacts.execute({ messageId: "m9" }, opts)).toMatchObject({ ok: false });
   });
 
   it("files a fact in another drawer or as a joke, at the owner's request", async () => {
     const tools = createProfileTools(setup().ctx);
-    expect(await tools.fileMyFact.execute({ ref: "F1", nature: "probable_joke" }, opts)).toMatchObject({ ok: true, whose: "Req" });
+    expect(await tools.fileMyFact.execute({ ref: "#K7QX3M", nature: "probable_joke" }, opts)).toMatchObject({ ok: true, whose: "Req" });
     expect(db.editOwnFact).toHaveBeenCalledWith(expect.anything(), "req", "f1", { category: undefined, nature: "probable_joke" });
-    expect(await tools.fileMyFact.execute({ ref: "F1", drawer: "secret" }, opts)).toMatchObject({ ok: false, drawers: [{ key: "games" }, { key: "other" }] });
-    expect(await tools.fileMyFact.execute({ ref: "F1", nature: "reported" }, opts)).toMatchObject({ ok: false });
+    expect(await tools.fileMyFact.execute({ ref: "#K7QX3M", drawer: "secret" }, opts)).toMatchObject({ ok: false, drawers: [{ key: "games" }, { key: "other" }] });
+    expect(await tools.fileMyFact.execute({ ref: "#K7QX3M", nature: "reported" }, opts)).toMatchObject({ ok: false });
     expect(await tools.fileMyFact.execute({ ref: "F1" }, opts)).toMatchObject({ ok: false });
     expect(db.editOwnFact).toHaveBeenCalledTimes(1);
   });

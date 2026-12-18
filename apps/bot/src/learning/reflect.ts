@@ -119,7 +119,7 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
 
   if (server && outcome.serverFacts.length > 0) {
     await applyAnalysis(db, {
-      facts: outcome.serverFacts.map((f) => ({ ...f, memberId: server.id, sourceMessageIds: [], reportedBy: null, replacesId: null })),
+      facts: outcome.serverFacts.map((f) => ({ ...f, memberId: server.id, sourceMessageIds: [], reportedBy: null, replacesRef: null })),
       retractions: [],
       relationships: [],
       analysedIds: [],

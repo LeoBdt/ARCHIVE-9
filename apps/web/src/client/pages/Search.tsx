@@ -13,7 +13,6 @@ type Kind = "all" | "fragments" | "messages" | "dossiers" | "skills" | "journal"
 const HINTS: [string, string][] = [
   ["@nom", "@"],
   ["#K7QX3M", "#"],
-  ["F012", "F"],
   ["tiroir:jeux", "tiroir:"],
   ["nature:blague", "nature:"],
   ["type:messages", "type:"],
@@ -181,7 +180,7 @@ export function Search() {
                       </Link>
                       <span className="chip">#{f.ref}</span>
                       <span className="meta">
-                        F{String(f.rank).padStart(3, "0")} · {f.categoryLabel ?? f.category} · {s.text.toLowerCase()} · {when(f.createdAt)}
+                        {f.categoryLabel ?? f.category} · {s.text.toLowerCase()} · {when(f.createdAt)}
                       </span>
                     </div>
                     <p>{highlight(f.content, words)}</p>

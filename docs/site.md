@@ -56,7 +56,7 @@ ARCHIVE-9 speaks in the first person on public pages; buttons talk to the reader
 One bar for everything: fragments, messages (public channels, and one's own DMs; all DMs for admins), image descriptions, dossiers, skills, its replies and relationship changes.
 
 - Free words use French full-text search with accents ignored, plus trigrams for typos and parts of words.
-- `"phrase"`, `@name` (current or former name, username), `#K7QX3M`, `F012` with a person, `tiroir:`, `nature:`, `type:`, `après:` and `avant:` filter.
+- `"phrase"`, `@name` (current or former name, username), `#K7QX3M` (a merged fragment's identifier finds the one that absorbed it), `tiroir:`, `nature:`, `type:`, `après:` and `avant:` filter.
 - Matches are highlighted and grouped by kind.
 
 Profile pictures are the Discord avatars, fetched at 16 px and drawn with hard pixels.

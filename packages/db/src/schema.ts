@@ -111,7 +111,7 @@ export const profileFacts = pgTable(
     id: uuid().primaryKey().defaultRandom(),
     /** Reference shown as #K7QX3M, drawn by the database, kept by every later version. */
     ref: text().notNull().default(sql`a9_fragment_ref()`),
-    /** Arrival order in the dossier, kept by later versions; the F shown is the rank among current ones. 0 lets the database pick. */
+    /** Arrival order in the dossier, kept by later versions, never shown. 0 lets the database pick (and draw a new reference). */
     number: integer().notNull().default(0),
     memberId: text()
       .notNull()
@@ -126,7 +126,10 @@ export const profileFacts = pgTable(
     reportedBy: text().references(() => members.id, { onDelete: "cascade" }),
     supersededBy: uuid().references((): AnyPgColumn => profileFacts.id, { onDelete: "set null" }),
     deletedAt: timestamptz(),
+    /** A member's ID, "archive-9" (the tidy), "analysis" or "mp-prives". */
     deletedBy: text(),
+    /** The reference of the fragment it was merged into, when a merge removed it. */
+    mergedInto: text(),
     createdAt: createdAt(),
     updatedAt: createdAt(),
   },
@@ -137,6 +140,7 @@ export const profileFacts = pgTable(
       .where(sql`${t.supersededBy} is null and ${t.deletedAt} is null`),
     index().on(t.createdAt),
     uniqueIndex("profile_facts_ref_idx").on(t.ref).where(sql`${t.supersededBy} is null and ${t.deletedAt} is null`),
+    index("profile_facts_ref_all_idx").on(t.ref),
     index().on(t.memberId, t.number),
     index("profile_facts_sources_idx").using("gin", t.sourceMessageIds),
   ],

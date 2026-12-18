@@ -2,14 +2,14 @@ import { AFFINITY_RANGE, TRUST_RANGE, TRUST_START, applyAffinity, applyTrust, ca
 import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../client.ts";
-import { supersedeFact } from "./fragments.ts";
+import { currentFactId, recordFactOperation, supersedeFact } from "./fragments.ts";
 import { factCorrections, members, messages, profileFacts, profileSummaries, relationshipEvents, relationships } from "../schema.ts";
 
 export interface CurrentFact {
   id: string;
   /** #K7QX3M */
   ref: string;
-  /** Arrival order in the dossier; the F shown is the rank. */
+  /** Arrival order in the dossier, only to sort. */
   number: number;
   memberId: string;
   category: FactCategory;
@@ -125,9 +125,13 @@ export interface AnalysisWrite {
     content: string;
     sourceMessageIds: string[];
     reportedBy: string | null;
-    replacesId: string | null;
+    /** The identifier (#K7QX3M, without #) of the fragment it updates: its current version is replaced. */
+    replacesRef: string | null;
   }[];
-  retractions: { factId: string; memberId: string }[];
+  /** Fragments the analysis takes back, by identifier, each with its reason for the Journal. */
+  retractions: { ref: string; memberId: string; reason: string }[];
+  /** Who takes fragments back: the analysis, or the reread after a correction on the site. */
+  run?: "analysis" | "site";
   relationships: {
     memberId: string;
     affinityDelta: number;
@@ -163,8 +167,8 @@ export async function applyAnalysis(db: Database, write: AnalysisWrite): Promise
 
     for (const fact of write.facts) {
       if (optedOut.has(fact.memberId) || (fact.reportedBy && optedOut.has(fact.reportedBy))) continue;
-      const { replacesId, ...values } = fact;
-      if (!replacesId) {
+      const { replacesRef, ...values } = fact;
+      if (!replacesRef) {
         // Already known in other words: the existing fragment gets the new sources instead.
         const twin = await nearDuplicate(tx, fact.memberId, fact.content);
         if (twin) {
@@ -179,11 +183,10 @@ export async function applyAnalysis(db: Database, write: AnalysisWrite): Promise
           continue;
         }
       }
-      // A new version keeps the number and reference of the one it replaces.
-      const [old] = replacesId
-        ? await tx.select({ id: profileFacts.id }).from(profileFacts).where(and(eq(profileFacts.id, replacesId), eq(profileFacts.memberId, fact.memberId), isCurrent))
-        : [];
-      if (old) await supersedeFact(tx, old.id, values);
+      // A new version keeps the number and reference of the one it replaces, even one
+      // already updated earlier in the same batch.
+      const oldId = replacesRef ? await currentFactId(tx, replacesRef, fact.memberId) : null;
+      if (oldId) await supersedeFact(tx, oldId, values);
       else await tx.insert(profileFacts).values(values);
       touched.add(fact.memberId);
     }
@@ -191,10 +194,13 @@ export async function applyAnalysis(db: Database, write: AnalysisWrite): Promise
     for (const retraction of write.retractions) {
       const done = await tx
         .update(profileFacts)
-        .set({ deletedAt: sql`now()`, deletedBy: retraction.memberId, updatedAt: sql`now()` })
-        .where(and(eq(profileFacts.id, retraction.factId), eq(profileFacts.memberId, retraction.memberId), isCurrent))
-        .returning({ id: profileFacts.id });
-      if (done.length > 0) touched.add(retraction.memberId);
+        .set({ deletedAt: sql`now()`, deletedBy: "analysis", updatedAt: sql`now()` })
+        .where(and(eq(profileFacts.ref, retraction.ref), eq(profileFacts.memberId, retraction.memberId), isCurrent))
+        .returning({ id: profileFacts.id, content: profileFacts.content });
+      for (const row of done) {
+        await recordFactOperation(tx, { memberId: retraction.memberId, factId: row.id, op: "delete", status: "done", reason: retraction.reason.trim() || "sans précision", details: { before: row.content }, run: write.run ?? "analysis" });
+        touched.add(retraction.memberId);
+      }
     }
 
     const dayStart = new Date(write.at.getTime() - 24 * 60 * 60_000);

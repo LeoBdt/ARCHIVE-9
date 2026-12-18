@@ -13,13 +13,11 @@ export function parseFragmentRef(value: string): string | null {
   return clean.length === FRAGMENT_REF_LENGTH && /^[0-9A-HJKMNP-TV-Z]+$/.test(clean) ? clean : null;
 }
 
-/** `F012` from 12. */
-export function fragmentCode(n: number): string {
-  return `F${String(n).padStart(3, "0")}`;
-}
-
-/** `F12`, `f012` → 12; null otherwise. */
-export function parseFragmentNumber(value: string): number | null {
-  const match = /^F0*(\d{1,5})$/i.exec(value.trim());
-  return match ? Number(match[1]) : null;
+/** Who removed a fragment, in words: its `deleted_by` read for people. */
+export function deletedByLabel(by: string | null, memberId: string, memberName: string): string {
+  if (by === "archive-9") return "mon rangement";
+  if (by === "analysis") return "mon analyse";
+  if (by === "mp-prives") return "/mp-prives";
+  if (by === memberId) return memberName;
+  return by ?? "inconnu";
 }
