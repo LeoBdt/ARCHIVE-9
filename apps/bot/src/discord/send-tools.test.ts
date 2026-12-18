@@ -1,3 +1,4 @@
+import { extractText, getDocumentProxy } from "unpdf";
 import { MessageFlags, type Message, type SendableChannels } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { createSendTools, type SendState } from "./send-tools.ts";
@@ -92,6 +93,26 @@ describe("links and files", () => {
     expect(files?.map((a) => a.name)).toEqual(["commandes.csv"]);
     expect(f.send.mock.calls[0]?.[0]).toEqual({ content: "autre chose" });
     expect(state.files).toEqual([]);
+  });
+
+  it("makes a PDF dated, placed and signed from the call, not from the model", async () => {
+    const f = fakes();
+    const state: SendState = { sentMessageIds: [], reacted: false, silenced: false };
+    const target = Object.assign(f.target, { member: { displayName: "Guy" }, author: { username: "guy_42" } });
+    const tools = createSendTools(Object.assign(f.channel, { name: "🦆・bouffe" }), target, state, undefined, [], "Europe/Paris");
+    const made = await tools.makeFile.execute({ format: "pdf", name: "Commandes", title: "Commandes du coin coin", sections: [{ title: "Les commandes", columns: ["Qui", "Prix"], rows: [["Max", "12,50 €"]], total: ["TOTAL", "12,50 €"] }] }, opts);
+    expect(made).toMatchObject({ ok: true, file: "commandes.pdf", where: "#🦆・bouffe" });
+    const { text } = await extractText(await getDocumentProxy(new Uint8Array(state.files?.[0]?.data ?? [])), { mergePages: true });
+    for (const part of ["#bouffe", "demandé par Guy", "à la demande de Guy.", "| TOTAL | 12,50 € |"]) expect(text.replace(/ +/g, " ")).toContain(part);
+    expect(text).toMatch(/\d\d\/\d\d\/20\d\d \d\d:\d\d/);
+  });
+
+  it("refuses a PDF with nothing in it, takes a table sent like a CSV", async () => {
+    const f = fakes();
+    const state: SendState = { sentMessageIds: [], reacted: false, silenced: false };
+    const tools = createSendTools(f.channel, Object.assign(f.target, { author: { username: "max", globalName: "Max" } }), state);
+    expect(await tools.makeFile.execute({ format: "pdf", name: "x", sections: [{ title: "vide" }] }, opts)).toMatchObject({ ok: false });
+    expect(await tools.makeFile.execute({ format: "pdf", name: "x", columns: ["a"], rows: [["b"]] }, opts)).toMatchObject({ ok: true, where: "MP" });
   });
 
   it("refuses a CSV without columns", async () => {

@@ -658,6 +658,7 @@ export class Pipeline {
             (content) =>
               [settings.value.showWebSources ? webSourcesLine(webUses, content) : null, modelTag(ref, isFallback, settings.value), notice ? DM_NOTICE : ""].filter(Boolean).join("\n") || undefined,
             waiting,
+            this.deps.timezone,
           ),
           ...createReplyTools({
             db,
