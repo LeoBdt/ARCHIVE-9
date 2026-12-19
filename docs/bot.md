@@ -41,7 +41,7 @@ flowchart TD
 
 ### What is stored
 
-Messages from listened channels (and their threads) and DMs are stored. Edits and reaction counts are kept up to date, and a message deleted on Discord is deleted here too. DMs are learned from like any channel. Opted-out members are never stored, and neither are command answers. A member can keep their DMs out of the archive with `/mp-prives` (see [Private DMs](data-and-privacy.md#private-dms)).
+Messages from listened channels (and their threads) and DMs are stored. A voice channel can be listened too: its own text chat is a channel like any other. Edits and reaction counts are kept up to date, and a message deleted on Discord is deleted here too. DMs are learned from like any channel. Opted-out members are never stored, and neither are command answers. A member can keep their DMs out of the archive with `/mp-prives` (see [Private DMs](data-and-privacy.md#private-dms)).
 
 ### Where it speaks
 

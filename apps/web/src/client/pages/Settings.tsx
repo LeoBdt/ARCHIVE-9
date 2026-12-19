@@ -7,6 +7,7 @@ import { Avatar } from "../components/Avatar.tsx";
 import { BUDGETS, cap, CapGauge } from "../components/Budgets.tsx";
 import { Clock, Counter, Switch, Tape } from "../components/Console.tsx";
 import { isWorking, Process, useRequest } from "../components/Process.tsx";
+import { PixelIcon } from "../components/PixelIcon.tsx";
 import { Sprite } from "../components/Sprite.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { usd } from "../format.ts";
@@ -80,7 +81,12 @@ function Confirm({ text, art, onYes, onClose }: { text: string; art?: ReactNode;
 }
 
 /** Reading back a channel just opened: the bot counts and prices it, then waits for the go. */
-function CatchUpSheet({ channel, max, onClose }: { channel: { id: string; name: string }; max: number; onClose: () => void }) {
+/** « #général », or « le chat du vocal Soirée » for a voice channel's text chat. */
+function channelLabel(c: { name: string; voice?: boolean }): string {
+  return c.voice ? `le chat du vocal ${c.name}` : `#${c.name}`;
+}
+
+function CatchUpSheet({ channel, max, onClose }: { channel: { id: string; name: string; voice?: boolean }; max: number; onClose: () => void }) {
   const [count, setCount] = useState(String(Math.min(200, max)));
   const [planId, setPlanId] = useState<string | null>(null);
   const [startId, setStartId] = useState<string | null>(null);
@@ -105,7 +111,7 @@ function CatchUpSheet({ channel, max, onClose }: { channel: { id: string; name: 
   const working = isWorking(plan, planId) || isWorking(start, startId) || ask.isPending || go.isPending;
   const error = ask.error ?? go.error;
   return (
-    <Sheet title={`Rattraper #${channel.name}`} onClose={onClose} locked={working}>
+    <Sheet title={`Rattraper ${channelLabel(channel)}`} onClose={onClose} locked={working}>
       {planId === null && (
         <div className="row-wrap">
           <label htmlFor="catchup-count" className="label">
@@ -494,10 +500,18 @@ function SettingsTab({ isOwner }: { isOwner: boolean }) {
                             className={`key${on ? " on" : ""}`}
                             aria-pressed={on}
                             onClick={() => {
-                              change(on ? `Ne plus écouter #${c.name} ?` : `Écouter et archiver #${c.name} ?`, setGroup([c.id], !on));
+                              change(on ? `Ne plus écouter ${channelLabel(c)} ?` : `Écouter et archiver ${channelLabel(c)} ?`, setGroup([c.id], !on));
                             }}
                           >
-                            <i className="led" aria-hidden="true" />#{c.name}
+                            <i className="led" aria-hidden="true" />
+                            {c.voice ? (
+                              <span className="voice-chat" title="Le chat texte de ce salon vocal">
+                                <PixelIcon name="voice" label="chat du vocal" />
+                                {c.name}
+                              </span>
+                            ) : (
+                              `#${c.name}`
+                            )}
                             {c.isPublic === false && <span className="meta"> · privé</span>}
                           </button>
                         );
@@ -515,7 +529,7 @@ function SettingsTab({ isOwner }: { isOwner: boolean }) {
                   return (
                     c && (
                       <button key={id} type="button" className="button-ghost small" onClick={() => { setCatchUp(c); }}>
-                        Rattraper #{c.name}
+                        Rattraper {channelLabel(c)}
                       </button>
                     )
                   );

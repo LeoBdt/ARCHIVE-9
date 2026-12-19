@@ -123,7 +123,7 @@ export const COMMANDS = [
     .setName("rattraper")
     .setDescription("Lire l'historique d'un salon qu'on vient d'ouvrir à ARCHIVE-9")
     .setDefaultMemberPermissions(ADMIN)
-    .addChannelOption((o) => o.setName("salon").setDescription("le salon tout juste ouvert").setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
+    .addChannelOption((o) => o.setName("salon").setDescription("le salon tout juste ouvert").setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildVoice, ChannelType.GuildStageVoice))
     .addIntegerOption((o) => o.setName("nombre").setDescription(`combien de ses derniers messages lire (${String(CATCHUP_MAX)} au plus)`).setRequired(true).setMinValue(1).setMaxValue(CATCHUP_MAX)),
   new ContextMenuCommandBuilder().setName("Diagnostic").setType(ApplicationCommandType.Message),
 ].map((command) => command.toJSON());
