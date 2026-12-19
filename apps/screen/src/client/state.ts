@@ -1,5 +1,5 @@
 import { reflectionDue } from "../shared/calendar.ts";
-import type { MachineStats, ScreenEvent, Snapshot } from "../shared/events.ts";
+import { tidyLine, type MachineStats, type ScreenEvent, type Snapshot } from "../shared/events.ts";
 import { C, clean } from "./gfx.ts";
 import { isFace, type Face } from "./heads.ts";
 
@@ -127,10 +127,7 @@ export function describe(ev: ScreenEvent): { type: string; color: string; text: 
       return { type: "RELATION", color: ev.delta > 0 ? C.green : C.red, text: `${clean(ev.member, 24)} ${d}`, ticker: `LIEN AVEC ${clean(ev.member, 24)} ${d}` };
     }
     case "reflection": return { type: "RÉFLEXION", color: C.purple, text: `MOI ${versionLabel(ev.label)}`, ticker: `RÉFLEXION · MOI ${versionLabel(ev.label)}` };
-    case "tidy": {
-      const n = ev.merged + ev.deleted;
-      return { type: "MÉNAGE", color: C.purple, text: n ? `${n} EN MOINS, ${ev.moved} RANGÉS` : `${ev.moved + ev.other} RANGÉS`, ticker: "MÉNAGE DANS LES DOSSIERS" };
-    }
+    case "tidy": return { type: "MÉNAGE", color: C.purple, text: tidyLine(ev), ticker: `MÉNAGE · ${tidyLine(ev)}` };
     case "release": {
       const what = ev.target === "core" ? "NOYAU" : "SITE";
       return { type: "VERSION", color: C.red, text: `${what} ${clean(ev.label, 20)}`, ticker: `NOUVELLE VERSION · ${what} ${clean(ev.label, 20)}` };

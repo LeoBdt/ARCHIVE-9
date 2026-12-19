@@ -1,4 +1,4 @@
-import type { ScreenEvent } from "../shared/events.ts";
+import { tidyLine, tidyParts, type ScreenEvent } from "../shared/events.ts";
 import {
   backOut, bounce, burst, C, clean, ctx2d, eio, eo, frame1, g, H, lerp, line, mapCanvas, mk, panel, pick, q, rect, ring, seg, srand, T, TAU, text, textW, veil, W,
 } from "./gfx.ts";
@@ -136,7 +136,7 @@ export function avatar(name: string): HTMLCanvasElement {
 /* ---------- the scenes ---------- */
 function tidy(ev: Extract<ScreenEvent, { kind: "tidy" }>): Scene {
   const once = onceFlag();
-  const gone = Math.min(24, ev.merged + ev.deleted);
+  const gone = Math.min(24, ev.removed);
   const pal = [C.blue, C.green, C.purple, C.yellow, C.soft];
   const dups = new Set<number>();
   while (dups.size < gone) dups.add(Math.floor(Math.random() * 84));
@@ -146,7 +146,13 @@ function tidy(ev: Extract<ScreenEvent, { kind: "tidy" }>): Scene {
     return { i, c: pick(pal), dup, gone: false, rank: dup ? 0 : rank++, order: dup ? order++ : 0 };
   });
   const before = counts()?.fragments ?? 0;
-  const lost = ev.merged + ev.deleted;
+  const lost = ev.removed;
+  // The same words as the card, one after the other, at the size that fits the screen.
+  const PART_COLOR = { removed: C.red, moved: C.purple, rewritten: C.blue, drawers: C.yellow } as const;
+  const parts = tidyParts(ev);
+  const size = textW(tidyLine(ev), 2) <= W - 16 ? 2 : 1;
+  const sep = textW(" · ", size);
+  const lineW = textW(tidyLine(ev), size);
   const dur = 7;
   return {
     dur,
@@ -183,8 +189,15 @@ function tidy(ev: Extract<ScreenEvent, { kind: "tidy" }>): Scene {
           rect(sx - 3, 30, 3, 64, C.greenDim);
           rect(sx, 30, 1, 64, C.green);
         }
-        if (tt > 2.2 && lost) text(`-${lost} EN TROP`, 134, 104, C.red, 2, "r");
-        if (tt > 3.1) text(`${ev.moved + ev.other} RANGÉS`, 146, 104, C.purple, 2);
+        let x = Math.round((W - lineW) / 2);
+        if (!parts.length && tt > 2.2) text("RIEN À CHANGER", W / 2, 104, C.faint, size, "c");
+        parts.forEach((p, i) => {
+          if (tt > 2.2 + i * 0.6) {
+            if (i > 0) text(" · ", x, 104, C.faint, size);
+            text(p.text, x + (i > 0 ? sep : 0), 104, PART_COLOR[p.kind], size);
+          }
+          x += (i > 0 ? sep : 0) + textW(p.text, size);
+        });
         if (tt > 4 && before && lost) {
           once("n", () => {
             const n = counts();
@@ -260,7 +273,7 @@ export function toastFor(ev: ScreenEvent, t0: number): Toast {
     case "skill": return { ...base, title: "NOUVEAU SKILL", text: `/${clean(ev.name, 14)}`, color: C.yellow, head: "inventeur" };
     case "relation": return { ...base, title: `LIEN AVEC ${clean(ev.member, 10)}`, text: `${ev.delta > 0 ? "+" : ""}${String(ev.delta).replace(".", ",")}`, color: ev.delta > 0 ? C.green : C.red, head: ev.delta > 0 ? "coeur" : "fache" };
     case "reflection": return { ...base, title: "JE RÉFLÉCHIS", text: `MOI ${versionLabel(ev.label)}`, color: C.purple, head: "penseur" };
-    case "tidy": return { ...base, title: "MÉNAGE", text: `${ev.merged + ev.deleted} EN MOINS`, color: C.green, head: "menage" };
+    case "tidy": return { ...base, title: "MÉNAGE", text: tidyLine(ev), color: C.green, head: "menage" };
     case "release": return { ...base, title: ev.target === "core" ? "NOUVELLE VERSION" : "LE SITE EST À JOUR", text: clean(ev.label, 14), color: C.red, head: "chargement" };
     case "deploy": return { ...base, title: "MISE À JOUR", text: clean(ev.name ?? ev.sha.slice(0, 7), 14), color: C.yellow, head: "chargement" };
     case "fallback": return { ...base, title: "NOYAU DE SECOURS", text: "GROQ PREND LE RELAIS", color: C.yellow, head: "glitch" };

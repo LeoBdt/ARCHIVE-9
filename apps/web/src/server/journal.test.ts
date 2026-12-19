@@ -118,6 +118,44 @@ describe("buildJournal", () => {
     expect(affairs[0]?.steps[0]?.sections).toContainEqual({ t: "p", h: "Tokens", text: "Raisonnement 40 tokens, réponse 60 tokens" });
   });
 
+  it("shows a failed reflection among the reflections, each try with its error and the next one", () => {
+    const bad = { status: "error", error: "No object generated: could not parse the response. (fin : stop)", reasoningTokens: 0 } as const;
+    const list = [
+      usage("r1", "reflection", { id: "r1i", detail: "enquête : 2 requêtes, 0 lecture de code" }),
+      usage("r1", "reflection", { id: "r1a", detail: "evening · essai 1 sur 3 · sortie illisible, nouvel essai tout de suite", ...bad }),
+      usage("r1", "reflection", { id: "r1b", detail: "evening · essai 2 sur 3 · sortie illisible, nouvel essai tout de suite", ...bad }),
+      usage("r1", "reflection", { id: "r1c", detail: "evening · essai 3 sur 3 · réflexion reportée, prochain essai à 23:05", ...bad }),
+    ];
+    const [affair] = buildJournal(rows({ usage: list }), admin).affairs;
+    expect(affair).toMatchObject({ kind: "error", what: "Réflexion du soir ratée, prochain essai à 23:05", source: "Tâche du soir" });
+    // In the reflections tab too: its main step is a reflection.
+    expect(affair?.steps.at(-1)).toMatchObject({ kind: "reflection" });
+    expect(affair?.steps.map((s) => s.what)).toEqual([
+      "Enquête : 2 requêtes, 0 lecture de code",
+      "Essai 1 sur 3 : sortie illisible, nouvel essai tout de suite",
+      "Essai 2 sur 3 : sortie illisible, nouvel essai tout de suite",
+      "Essai 3 sur 3 : réflexion reportée, prochain essai à 23:05",
+      "Réflexion du soir ratée, prochain essai à 23:05",
+    ]);
+    expect(affair?.steps[1]?.sections).toContainEqual({ t: "p", h: "Tokens", text: "Raisonnement 0 tokens, réponse 100 tokens" });
+    expect(affair?.steps.at(-1)?.sections).toContainEqual({ t: "p", h: "Ensuite", text: "Réflexion reportée, prochain essai à 23:05." });
+  });
+
+  it("tells the evening tidy that went on without the reflection", () => {
+    const e = { id: "e1", kind: "tidy", memberId: null, memberName: null, summary: "Rangement sans réflexion ce soir : 9 dossiers rangés, la réflexion reprend à 23:05", data: { error: "evening reflection produced no usable output" }, adminOnly: false, private: false, createdAt: at };
+    const [affair] = buildJournal(rows({ events: [e] }), member).affairs;
+    expect(affair).toMatchObject({ kind: "fragment", source: "Rangement", what: e.summary });
+  });
+
+  it("tells who removed a fragment, why, and the text that went", () => {
+    const c = { id: "c1", ref: "K7QX3M", memberId: "400000000000000001", memberName: "Nico", content: "Habite à Lyon.", newContent: null, reason: "j'ai déménagé", source: "site", by: "400000000000000008", byName: "Léo", createdAt: at };
+    const [affair] = buildJournal(rows({ corrections: [c] }), member).affairs;
+    expect(affair).toMatchObject({ what: "#K7QX3M retiré du dossier de Nico, par Léo (admin)", hero: { t: "text", h: "Le fragment retiré", text: "Habite à Lyon." } });
+    expect(affair?.steps[0]?.sections).toContainEqual({ t: "p", h: "Pourquoi", text: "j'ai déménagé" });
+    const own = buildJournal(rows({ corrections: [{ ...c, by: null, byName: null, source: "discord" }] }), member).affairs[0];
+    expect(own?.what).toBe("#K7QX3M retiré du dossier de Nico, à la demande de Nico");
+  });
+
   it("says when a failed analysis tries again, not just that it failed", () => {
     const failed = usage("a2", "analysis", { detail: "120 messages · messages remis en attente, prochain essai à 22:05", status: "error", error: "Service Unavailable" });
     expect(buildJournal(rows({ usage: [failed] }), admin).affairs[0]).toMatchObject({ kind: "error", what: "Analyse : messages remis en attente, prochain essai à 22:05" });
@@ -172,6 +210,11 @@ describe("buildJournal", () => {
   it("never shows a merged fragment as a new one", () => {
     const { affairs } = buildJournal(rows({ facts: [fact({ replaces: true })], operations: [op()] }), member);
     expect(affairs.map((a) => a.what)).toEqual(["Léo a validé le rangement du dossier de Nico : #K7QX3N fusionné dans #K7QX3M : « Joue à Baldur's Gate 3 depuis sa sortie. »"]);
+  });
+
+  it("says which fragments a merge took away, with their text and why", () => {
+    const [affair] = buildJournal(rows({ operations: [op()] }), member).affairs;
+    expect(affair?.steps[0]?.sections).toContainEqual({ t: "list", h: "Fragment supprimé", items: ["#K7QX3N « Joue à BG3. » : fusionné dans #K7QX3M. Deux fragments disent la même chose."] });
   });
 
   it("says what the analysis took back, with the fragment's identifier", () => {

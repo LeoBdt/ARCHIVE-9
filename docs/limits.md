@@ -24,18 +24,19 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 
 ## Limits: memory
 
-- **Tokens written by the analysis**: 16,000 tokens. Guards cost, measured on a bench. Reasoning included: at most 8,400 + 1,600 in 14 days of prod. When reached: cut in two and tried again, else it waits. (`packages/ai/src/analysis.ts`)
-- **Messages read at once**: 8,000 tokens. Guards context, set after prod. 120 messages weigh 7,300 at the median: only big packets are cut. When reached: it makes one more packet. (`apps/bot/src/learning/analyse.ts`)
+- **Tokens written by the analysis**: 16,000 tokens. Guards cost, measured on a bench. At most 8,400 + 1,600 in 14 days of prod. When reached: cut in two and tried again, else it waits. (`packages/ai/src/analysis.ts`)
+- **Messages read at once**: 8,000 tokens. Guards context, set after prod. 120 messages weigh 7,300 at the median: big packets are cut. When reached: one more packet. (`apps/bot/src/learning/analyse.ts`)
 - **Corrections reread**: 15. Guards context, set after prod. 47 in prod. When reached: older ones may come back. (`packages/db/src/repositories/learning.ts`)
 - **Tokens written by tidying**: 16,000 tokens. Guards cost, measured on a bench. No reasoning: at most 2,800 on the bench. When reached: cut in two and tried again, else it waits. (`packages/ai/src/tidy.ts`)
-- **Operations per tidy pass**: 20 / 10 / 10 / 10 / 2. Guards cost, set after prod. Without a cap in the prompt, big dossiers filled the 16,000 tokens and the answer came back cut. When reached: the rest waits for the next pass. (`packages/ai/src/tidy.ts`)
-- **Fragments reread at once**: 6,000 tokens. Guards cost, measured on a bench. About 120 fragments: every part answers on the bench. When reached: one more part, by drawer, lookalikes together. (`packages/ai/src/tidy.ts`)
-- **Tokens written by a reflection**: 8,000 tokens. Guards cost, picked by eye. Mood, journal, opinions, resolutions fit with room to spare. When reached: the reflection fails and retries. (`packages/ai/src/reflection.ts`)
-- **Tokens of a dossier summary**: 2,000 tokens. Guards cost, picked by eye. A summary stays a summary. When reached: the summary is redone later. (`packages/ai/src/summary.ts`)
-- **Items per list of its state**: 10. Guards context, picked by eye. Its state is read at every reply: it must stay short. When reached: the oldest goes. (`packages/core/src/self-state.ts`)
-- **Changes per list**: 2. Guards safety, picked by eye. It changes its mind slowly, not all at once. When reached: the rest waits for the next reflection. (`packages/core/src/self-state.ts`)
-- **Affinity gained or lost a day**: 1. Guards safety, picked by eye. One evening doesn't make a best friend. When reached: the rest waits for tomorrow. (`packages/core/src/relationship.ts`)
-- **Personal drawers**: 6. Guards context, picked by eye. Past that, tidying scatters. When reached: it files into a shared drawer. (`packages/db/src/repositories/categories.ts`)
+- **Operations per tidy pass**: 20 / 10 / 10 / 10 / 2. Guards cost, set after prod. Uncapped, big dossiers filled 16,000 tokens and got cut. When reached: the rest waits a pass. (`packages/ai/src/tidy.ts`)
+- **Fragments reread at once**: 6,000 tokens. Guards cost, measured on a bench. About 120 fragments, all answered on the bench. When reached: one more part, lookalikes together. (`packages/ai/src/tidy.ts`)
+- **Tokens written by a reflection**: 8,000 tokens. Guards cost, picked by eye. Mood, journal, lists: room to spare. When reached: it fails and retries. (`packages/ai/src/reflection.ts`)
+- **Reflection tries**: 3 / 1 h. Guards time, set after prod. 18/12: one unreadable answer, fine an hour later. When reached: back in 1 h, the tidy runs anyway. (`apps/bot/src/learning/reflect.ts`)
+- **Tokens of a dossier summary**: 2,000 tokens. Guards cost, picked by eye. A summary stays a summary. When reached: redone later. (`packages/ai/src/summary.ts`)
+- **Items per list of its state**: 10. Guards context, picked by eye. Read at every reply: kept short. When reached: the oldest goes. (`packages/core/src/self-state.ts`)
+- **Changes per list**: 2. Guards safety, picked by eye. It changes its mind slowly. When reached: the rest waits for the next reflection. (`packages/core/src/self-state.ts`)
+- **Affinity gained or lost a day**: 1. Guards safety, picked by eye. One evening doesn't make a best friend. When reached: the rest waits a day. (`packages/core/src/relationship.ts`)
+- **Personal drawers**: 6. Guards context, picked by eye. Past that, tidying scatters. When reached: into a shared drawer. (`packages/db/src/repositories/categories.ts`)
 
 ## Limits: investigation
 

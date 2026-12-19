@@ -1,5 +1,5 @@
 import "../journal.css";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { getJson } from "../api.ts";
@@ -596,13 +596,15 @@ export function Journal() {
   const [month, setMonth] = useState("");
   const find = useRef<HTMLInputElement>(null);
   const calBox = useRef<HTMLSpanElement>(null);
-  const { data } = useQuery({
+  // The day before stays on screen while the next one loads: only the list dims, nothing else moves.
+  const { data, isPlaceholderData } = useQuery({
     queryKey: ["journal", asked ?? "today"],
     queryFn: () => getJson<JournalDay>(`/api/journal${asked ? `?day=${asked}` : ""}`),
     refetchInterval: 60_000,
+    placeholderData: keepPreviousData,
   });
-  const day = data?.day ?? asked ?? "";
   const today = data?.today ?? "";
+  const day = asked ?? (today || (data?.day ?? ""));
 
   const set = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
@@ -713,7 +715,7 @@ export function Journal() {
           </button>
         ))}
       </div>
-      <section className="rows" aria-label={day ? `Journal du ${dayLong(day)}` : "Journal"} aria-busy={!data}>
+      <section className={`rows${isPlaceholderData ? " loading" : ""}`} aria-label={day ? `Journal du ${dayLong(day)}` : "Journal"} aria-busy={!data || isPlaceholderData}>
         <div className="rows-head" aria-hidden="true">
           <span>HEURE</span>
           <span>TYPE</span>
@@ -751,7 +753,7 @@ export function Journal() {
               </button>
             </li>
           ))}
-          {data && list.length === 0 && <li className="empty">{rows.length ? "Rien avec ce filtre." : "Rien ce jour-là."}</li>}
+          {data && !isPlaceholderData && list.length === 0 && <li className="empty">{rows.length ? "Rien avec ce filtre." : "Rien ce jour-là."}</li>}
         </ol>
         {list.length > 0 && (
           <div className="more-rows">

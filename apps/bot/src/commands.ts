@@ -520,6 +520,18 @@ async function onButton(i: ButtonInteraction, deps: CommandDeps) {
     await setDmPrivate(deps.db, i.user.id, true);
     const erased = action === "dmerase" ? await eraseDmHistory(deps.db, i.user.id) : null;
     deps.log.info({ memberId: i.user.id, erased }, "DMs made private");
+    // In their journal only, and never what the fragments said: they came from private DMs.
+    if (erased && erased.facts > 0) {
+      await recordEvent(deps.db, {
+        kind: "command",
+        memberId: i.user.id,
+        summary: `MP rendus privés : ${String(erased.facts)} fragment${erased.facts > 1 ? "s" : ""} qui en venai${erased.facts > 1 ? "ent" : "t"} retiré${erased.facts > 1 ? "s" : ""} de son dossier`,
+        data: { messages: erased.messages, facts: erased.facts },
+        private: true,
+      }).catch((err: unknown) => {
+        deps.log.warn({ err }, "erased DMs not journaled");
+      });
+    }
     await i.update({
       content: erased
         ? `C'est fait : nos MP restent entre nous. J'ai effacé ${String(erased.messages)} messages et ${String(erased.facts)} fragments qui en venaient.`

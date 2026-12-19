@@ -162,6 +162,7 @@ export function dossier(id: string): Dossier | null {
     name: p.name,
     aliases: p.aliases,
     isBot: Boolean(p.isBot),
+    isServer: false,
     avatar: null,
     isMine: p.id === VIEWER.id,
     canEdit: true,

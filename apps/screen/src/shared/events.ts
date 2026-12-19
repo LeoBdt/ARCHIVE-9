@@ -15,7 +15,8 @@ export type ScreenEvent =
   | { kind: "skill"; at: string; name: string; author: string | null; total?: number }
   | { kind: "relation"; at: string; member: string; delta: number; affinity: number; total?: number }
   | { kind: "reflection"; at: string; label: number; icon: string | null; mood: string | null; midday: boolean }
-  | { kind: "tidy"; at: string; merged: number; deleted: number; moved: number; other: number }
+  /** Counted like the journal (`tallyTidy`): fragments really gone (a merge of 3 takes 2), moved, rewritten, drawers opened. */
+  | { kind: "tidy"; at: string; removed: number; moved: number; rewritten: number; drawers: number }
   /** `lines`: what changed, three short lines for le direct, on the core's. */
   | { kind: "release"; at: string; target: "core" | "site"; label: string; previous: string | null; sha?: string; lines?: string[]; total?: number }
   /** Where a deployment stands, as the host's deploy script writes it. */
@@ -104,4 +105,20 @@ export interface MachineStats {
   /** CPU percent, oldest first, up to 2 minutes. */
   history: number[];
   services: { name: string; ok: boolean }[];
+}
+
+/** A tidy in words, the same on the card and in the scene: « 10 EN MOINS », « 11 DÉPLACÉS », « 4 RÉÉCRITS ». */
+export function tidyParts(ev: { removed: number; moved: number; rewritten: number; drawers: number }): { kind: "removed" | "moved" | "rewritten" | "drawers"; text: string }[] {
+  const s = (n: number) => (n > 1 ? "S" : "");
+  const parts: { kind: "removed" | "moved" | "rewritten" | "drawers"; text: string }[] = [];
+  if (ev.removed) parts.push({ kind: "removed", text: `${String(ev.removed)} EN MOINS` });
+  if (ev.moved) parts.push({ kind: "moved", text: `${String(ev.moved)} DÉPLACÉ${s(ev.moved)}` });
+  if (ev.rewritten) parts.push({ kind: "rewritten", text: `${String(ev.rewritten)} RÉÉCRIT${s(ev.rewritten)}` });
+  if (ev.drawers) parts.push({ kind: "drawers", text: `${String(ev.drawers)} TIROIR${s(ev.drawers)}` });
+  return parts;
+}
+
+/** « 10 EN MOINS · 11 DÉPLACÉS · 4 RÉÉCRITS », or « RIEN À CHANGER ». */
+export function tidyLine(ev: { removed: number; moved: number; rewritten: number; drawers: number }): string {
+  return tidyParts(ev).map((p) => p.text).join(" · ") || "RIEN À CHANGER";
 }

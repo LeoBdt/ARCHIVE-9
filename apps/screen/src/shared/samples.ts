@@ -35,7 +35,7 @@ export function sampleEvent(kind: EventKind, at = new Date()): ScreenEvent {
     case "reflection":
       return { kind, at: iso, label: 14.5, icon: "curious", mood: "Curieux, un peu fier de mes dossiers bien rangés.", midday: Math.random() < 0.5 };
     case "tidy":
-      return { kind, at: iso, merged: 3, deleted: 6, moved: 4, other: 0 };
+      return { kind, at: iso, removed: 10, moved: 11, rewritten: 4, drawers: 0 };
     case "release":
       return { kind, at: iso, target: "core", label: "Novahe", previous: "Kaliro", sha: "a1b2c3d4e5f6", lines: ["IL RETIENT MIEUX LES PRÉNOMS", "NOUVEL ÉCRAN : LA CARTE DES LIENS", "SES COÛTS SONT PLUS CLAIRS"] };
     case "fallback":
