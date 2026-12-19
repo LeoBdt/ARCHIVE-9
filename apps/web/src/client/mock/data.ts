@@ -667,7 +667,7 @@ export function journalCalendar(month: string): Record<string, number> {
   return out;
 }
 
-/** « En attente » in four situations, picked with ?scn= (calme, tour, rattrapage, pause). Plans come from the same core rules as the server. */
+/** « En attente » in four situations, picked with ?scn= (calme, tour, rattrapage, debut: a catch-up in its first packet, pause). Plans come from the same core rules as the server. */
 export function waiting(): WaitingView {
   const scn = typeof location === "undefined" ? "calme" : (new URLSearchParams(location.search).get("scn") ?? "calme");
   const t = Date.now();
@@ -681,9 +681,10 @@ export function waiting(): WaitingView {
   }[scn] ?? { step: null, nextTick: 3.2, retryAt: null, spent: 0.064 };
   const next = at(S.nextTick);
   const retryAt = S.retryAt === null ? null : at(S.retryAt);
-  const catching = scn === "rattrapage";
-  const analysingSince = at(-6.2);
-  const catchEnd = catching ? t + (846 - 357) / (357 / (t - analysingSince)) : null;
+  const early = scn === "debut";
+  const catching = scn === "rattrapage" || early;
+  const analysingSince = early ? at(-0.9) : at(-6.2);
+  const catchEnd = early ? at(-0.9) + 150_000 : catching ? t + (846 - 357) / (357 / (t - analysingSince)) : null;
   const say = (id: string, m: number, content: string) => ({ id: `${id}-${String(m)}`, at: new Date(at(m)).toISOString(), authorId: id, name: person(id).name, avatar: null, content });
   const friday = ["on part sur quelle heure vendredi ?", "21 h ça me va", "je ramène les manettes", "qui fait les courses ?", "moi je peux passer à la boulangerie en sortant du taf mais je serai un peu en retard, genre 21 h 30", "on commande des pizzas plutôt ?", "ouais pizza", "je vote pour la 4 fromages", "il faut que quelqu'un ramène une rallonge, l'an dernier on avait pas assez de prises"];
   const raw: { where: string; hidden?: boolean; msgs: ReturnType<typeof say>[] }[] = [
@@ -730,7 +731,7 @@ export function waiting(): WaitingView {
     stepSince: S.step ? new Date(at(-7.4)).toISOString() : null,
     pause: retryAt === null ? null : { until: new Date(retryAt).toISOString(), reason: "budget" },
     budget: { spentUsd: S.spent, capUsd: 0.1 },
-    analysis: S.step === "analyse" ? { packet: { index: 2, of: 3, messages: 11, since: new Date(at(-1.2)).toISOString() }, read: 18 } : null,
+    analysis: S.step === "analyse" ? { packet: { index: 2, of: 3, messages: 11, since: new Date(at(-1.2)).toISOString(), expectedMs: 95_000 }, read: 18 } : null,
     catchup: catching
       ? {
           channel: "projets-perso-et-bricolages-du-week-end",
@@ -738,29 +739,30 @@ export function waiting(): WaitingView {
           via: "site",
           startedAt: new Date(at(-9.5)).toISOString(),
           phase: "analyse",
-          found: 846,
-          stored: 846,
-          total: 846,
-          analysed: 357,
-          facts: 41,
-          costUsd: 0.083,
+          found: early ? 199 : 846,
+          stored: early ? 199 : 846,
+          total: early ? 199 : 846,
+          analysed: early ? 0 : 357,
+          facts: early ? 0 : 41,
+          costUsd: early ? 0 : 0.083,
           capUsd: 0.21,
-          waitingSince: new Date(at(-6.4)).toISOString(),
+          waitingSince: new Date(at(early ? -1 : -6.4)).toISOString(),
           analysingSince: new Date(analysingSince).toISOString(),
-          packet: { index: 4, of: 9, messages: 118, since: new Date(at(-0.7)).toISOString() },
+          packet: early ? { index: 1, of: 1, messages: 199, since: new Date(at(-0.9)).toISOString(), expectedMs: 150_000 } : { index: 4, of: 9, messages: 118, since: new Date(at(-0.7)).toISOString(), expectedMs: 80_000 },
           endsAt: catchEnd === null ? null : new Date(catchEnd).toISOString(),
         }
       : null,
     busy: null,
     conversations,
     more: false,
-    reflection: { at: evening.toISOString(), hour: 22, midday: { at: new Date(new Date(t).setHours(12, 4, 0, 0)).toISOString(), label: 9, previous: 8.5 } },
+    reflection: { at: evening.toISOString(), hour: 22 },
     tidy: {
       items: [
         { ...face("110"), facts: 48, changed: true, tidiedAt: days(1) },
         { ...face("112"), facts: 112, changed: false, tidiedAt: days(12) },
       ],
-      last: { at: new Date(new Date(t - 86_400_000).setHours(22, 9, 0, 0)).toISOString(), operations: 12 },
+      changed: 1,
+      older: 1,
     },
     redo: [
       { ...face("121"), corrected: 1, removed: 0 },

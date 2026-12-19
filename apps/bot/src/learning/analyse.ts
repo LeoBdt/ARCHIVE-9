@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { analyse, summarise, type AiRuntime, type AnalysisConversation, type UsageRecord } from "@archive-9/ai";
+import { analyse, analysisInputTokens, summarise, type AiRuntime, type AnalysisConversation, type UsageRecord } from "@archive-9/ai";
 import { CONVERSATION_GAP_MS, groupConversations, LEARNING_NOTES, packConversations, readyConversations, type MoodIcon } from "@archive-9/core";
 import {
   addFollowUps,
@@ -52,8 +52,8 @@ export interface AnalysisOptions {
   retryMs?: number;
   /** Called after each batch, e.g. to print progress. */
   onBatch?: (progress: { messages: number; facts: number; costUsd: number }) => void;
-  /** Called when a packet starts, for « En attente »: which one, out of how many, how big. */
-  onPacket?: (packet: { index: number; of: number; messages: number }) => void;
+  /** Called when a packet is sent, for « En attente »: which one, out of how many, how big (messages, and tokens sent). */
+  onPacket?: (packet: { index: number; of: number; messages: number; tokens: number }) => void;
 }
 
 export interface AnalysisReport {
@@ -145,7 +145,7 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
   const runId = randomUUID();
 
   /** One packet: analysed and applied, or false when it got nothing usable. */
-  async function analysePacket(batch: StoredMessage[][], label: string, retry: boolean): Promise<boolean> {
+  async function analysePacket(batch: StoredMessage[][], label: string, retry: boolean, place: { index: number; of: number }): Promise<boolean> {
     const batchIds = batch.flat().map((m) => m.id);
     if (deps.seeImages) {
       await deps.seeImages(batchIds).catch((err: unknown) => {
@@ -180,7 +180,10 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
     const participants = (await participantProfiles(db, ids, FACTS_IN_PROMPT)).filter((p) => !p.isBot || p.isKnownAiBot);
     const present = new Set(participants.map((p) => p.id));
     const categories = drawers.filter((d) => d.memberId === null || present.has(d.memberId)).map(({ key, label, color, memberId }) => ({ key, label, color, memberId }));
-    const outcome = await analyse(ai, { selfId, timezone: deps.timezone, server, participants, conversations, categories });
+    const input = { selfId, timezone: deps.timezone, server, participants, conversations, categories };
+    // Sent now, the message marked read only once the answer is applied: « En attente » shows the packet meanwhile.
+    options.onPacket?.({ ...place, messages: batchIds.length, tokens: analysisInputTokens(input) });
+    const outcome = await analyse(ai, input);
     report.costUsd += costOf(outcome.usage);
     const foreign = outcome.result?.foreign ?? 0;
     const halves = outcome.badOutput && retry ? splitPacket(batch) : null;
@@ -198,7 +201,7 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
       if (!halves) return false;
       log.info({ messages: batchIds.length }, "analysis packet cut in two after an unusable answer");
       for (const [i, half] of halves.entries()) {
-        if (!(await analysePacket(half, `${label ? `${label}, ` : ""}moitié ${String(i + 1)}/2`, false))) return false;
+        if (!(await analysePacket(half, `${label ? `${label}, ` : ""}moitié ${String(i + 1)}/2`, false, place))) return false;
       }
       return true;
     }
@@ -234,8 +237,7 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
         break analysis;
       }
       const label = packets.length > 1 ? `morceau ${String(index + 1)}/${String(packets.length)}` : "";
-      options.onPacket?.({ index: index + 1, of: packets.length, messages: batch.flat().length });
-      if (!(await analysePacket(batch, label, true))) {
+      if (!(await analysePacket(batch, label, true, { index: index + 1, of: packets.length }))) {
         log.warn({ messages: batch.flat().length }, "analysis packet failed");
         report.failed = true;
         break analysis;
