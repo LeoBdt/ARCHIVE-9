@@ -341,6 +341,45 @@ export async function saveSummary(db: Database, write: SummaryWrite): Promise<vo
     });
 }
 
+/** When each card was last written with its summary; null when it never was. */
+export async function cardWrittenAt(db: Database, memberIds: string[]): Promise<Map<string, Date | null>> {
+  if (memberIds.length === 0) return new Map();
+  const rows = await db.select({ memberId: profileSummaries.memberId, fieldsAt: profileSummaries.fieldsAt }).from(profileSummaries).where(inArray(profileSummaries.memberId, memberIds));
+  return new Map(rows.map((r) => [r.memberId, r.fieldsAt]));
+}
+
+/**
+ * Of these members, those whose summary is rewritten now: none yet, or a fragment about who
+ * they are (identity, background) noted since. The others wait for the evening (`staleSummaries`).
+ */
+export async function urgentSummaries(db: Database, memberIds: string[]): Promise<string[]> {
+  if (memberIds.length === 0) return [];
+  const rows = await db
+    .select({ id: members.id })
+    .from(members)
+    .leftJoin(profileSummaries, eq(profileSummaries.memberId, members.id))
+    .where(
+      and(
+        inArray(members.id, memberIds),
+        sql`(${profileSummaries.memberId} is null or exists (select 1 from ${profileFacts} f where f.member_id = ${members.id}
+          and f.superseded_by is null and f.deleted_at is null and f.category in ('identity', 'background') and f.created_at > ${profileSummaries.generatedAt}))`,
+      ),
+    );
+  return rows.map((r) => r.id);
+}
+
+/** Summaries written before a fragment of the dossier still there: rewritten after the evening tidy. */
+export async function staleSummaries(db: Database): Promise<string[]> {
+  const rows = await db
+    .select({ memberId: profileSummaries.memberId })
+    .from(profileSummaries)
+    .where(
+      sql`exists (select 1 from ${profileFacts} f where f.member_id = ${profileSummaries.memberId}
+        and f.superseded_by is null and f.deleted_at is null and f.created_at > ${profileSummaries.generatedAt})`,
+    );
+  return rows.map((r) => r.memberId);
+}
+
 export async function deleteSummary(db: Database, memberId: string): Promise<void> {
   await db.delete(profileSummaries).where(eq(profileSummaries.memberId, memberId));
 }

@@ -17,6 +17,8 @@ export interface SummaryFact {
   reportedByName: string | null;
   /** When it was first noted (its first version). */
   bornAt?: Date;
+  /** Noted or rewritten since the card was last written: only these may move a value. */
+  isNew?: boolean;
 }
 
 /** One field or line of the card, as it stands, for the summary to fill. */
@@ -29,6 +31,8 @@ export interface SummaryCardField {
   reason: string | null;
   /** Written by the person or an admin on the site: kept unless a newer fragment says otherwise. */
   correctedAt: Date | null;
+  /** The fragments the current value cites, so the model sees when they are gone. */
+  refs?: string[];
 }
 
 export interface SummaryInput {
@@ -41,6 +45,8 @@ export interface SummaryInput {
   facts: SummaryFact[];
   /** The card to fill with the summary; none for the server. */
   card?: SummaryCardField[];
+  /** The card was written before: only what changed comes back. False fills it whole. */
+  cardFilled?: boolean;
 }
 
 export const summarySchema = z.object({
@@ -96,7 +102,8 @@ export function buildSummaryPrompt(input: SummaryInput): string {
     const nature = f.nature === "reported" && f.reportedByName ? `rapporté par ${f.reportedByName}` : NATURES[f.nature];
     const id = !input.isServer && f.ref ? `#${f.ref} ` : "";
     const born = !input.isServer && f.bornAt ? ` · ${day(f.bornAt)}` : "";
-    return `- ${id}[${f.category} · ${nature} · ${f.confidence.toFixed(1)}${born}] ${f.content}`;
+    const fresh = !input.isServer && f.isNew ? "NOUVEAU " : "";
+    return `- ${fresh}${id}[${f.category} · ${nature} · ${f.confidence.toFixed(1)}${born}] ${f.content}`;
   });
   const header = input.isServer
     ? `Serveur : ${input.name}\n`
@@ -104,13 +111,14 @@ export function buildSummaryPrompt(input: SummaryInput): string {
 ${input.feeling ? `Ce qu'ARCHIVE-9 ressent pour lui : ${input.feeling}\n` : ""}`;
   const card = !input.isServer
     ? `
-## Sa carte, à remplir (clé : nom, valeur actuelle)
+${input.cardFilled ? "## Sa carte (clé : nom = valeur actuelle [infos qui la disent])" : "## Sa carte, jamais remplie : donne chaque valeur que les infos disent (clé : nom)"}
 ${(input.card ?? [])
   .map((c) => {
     const now = c.value ? `${c.value}${c.note ? ` (${c.note})` : ""}` : "inconnu";
     const fixed = c.correctedAt ? ` · corrigé sur le site le ${day(c.correctedAt)}` : "";
     const why = c.reason ? ` · ligne ajoutée : ${c.reason}` : "";
-    return `- ${c.key} : ${c.label} = ${now}${fixed}${why}`;
+    const cites = c.value && c.refs?.length ? ` [${c.refs.map((r) => `#${r}`).join(", ")}]` : "";
+    return `- ${c.key} : ${c.label} = ${now}${cites}${fixed}${why}`;
   })
   .join("\n")}
 `
@@ -124,11 +132,13 @@ ${facts.join("\n")}
 /**
  * Keeps the card values the dossier backs: a known key, at least one fragment of the list
  * (no fragment, no value), and a value corrected on the site only changed by a fragment noted
- * after the correction. A field left out keeps its value.
+ * after the correction. A field left out keeps its value. On a card written before, a value its
+ * fragments still back only changes for a fragment marked NOUVEAU.
  */
 export function checkCard(raw: z.infer<typeof cardValueSchema>[], input: SummaryInput): CardValue[] {
   const fields = new Map((input.card ?? []).map((c) => [c.key, c]));
   const born = new Map(input.facts.flatMap((f) => (f.ref ? [[f.ref, f.bornAt ?? null] as const] : [])));
+  const fresh = new Set(input.facts.flatMap((f) => (f.isNew && f.ref ? [f.ref] : [])));
   const seen = new Set<string>();
   const kept: CardValue[] = [];
   for (const r of raw) {
@@ -146,6 +156,10 @@ export function checkCard(raw: z.infer<typeof cardValueSchema>[], input: Summary
     }
     if (value !== null && refs.length === 0) continue;
     if (value === null && field.value === null) continue;
+    if (input.cardFilled && field.value !== null && (field.refs ?? []).some((x) => born.has(x))) {
+      // A value still backed by its fragments only moves for a NOUVEAU one, and is never cleared.
+      if (value === null || !refs.some((x) => fresh.has(x))) continue;
+    }
     kept.push({ key: field.key, value, note: value === null ? null : note, refs: value === null ? [] : refs, unsure: value !== null && r.unsure, saidAt: value === null ? null : saidAt });
   }
   return kept;

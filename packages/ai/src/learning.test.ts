@@ -351,6 +351,30 @@ describe("summarise", () => {
     ]);
   });
 
+  it("on a card written before, moves a backed value only for a new fragment", () => {
+    const filled = {
+      ...carded,
+      cardFilled: true,
+      facts: [...carded.facts, { ref: "CCCCCC", category: "games" as const, nature: "fact" as const, confidence: 0.8, content: "Joue à CS2 tous les soirs.", reportedByName: null, isNew: true }],
+      card: carded.card.map((c) => (c.key === "age" ? { ...c, refs: ["AAAAAA"] } : c.key === "main_game" ? { ...c, refs: ["BBBBBB"] } : c)),
+    };
+    const kept = checkCard(
+      [
+        // Reworded from the same old fragment: dropped.
+        { key: "age", value: "24 ans", note: null, refs: ["#AAAAAA"], unsure: false },
+        // A new fragment says it: kept.
+        { key: "main_game", value: "CS2 tous les soirs", note: null, refs: ["#CCCCCC"], unsure: false },
+      ],
+      filled,
+    );
+    expect(kept.map((k) => k.key)).toEqual(["main_game"]);
+    // Still backed: never cleared, even with a new fragment around.
+    expect(checkCard([{ key: "age", value: null, note: null, refs: [], unsure: false }], filled)).toEqual([]);
+    // Its fragments are gone: it may be cleared.
+    const gone = { ...filled, card: filled.card.map((c) => (c.key === "age" ? { ...c, refs: ["DDDDDD"] } : c)) };
+    expect(checkCard([{ key: "age", value: null, note: null, refs: [], unsure: false }], gone).map((k) => k.key)).toEqual(["age"]);
+  });
+
   const check = { name: "Léo", summary: "Dev du bot, a cassé le .env une fois.", tagline: null, changes: ["Retiré : « A cassé le .env. » (raison : faux)", "Fusionné dans un autre fragment, qui le garde : « Joue à CS2. »"] };
 
   it("rereads a summary against what changed since", () => {

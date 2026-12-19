@@ -18,6 +18,7 @@ import {
   recordAiUsage,
   recordEvent,
   saveEmbeddings,
+  staleSummaries,
   summariesToCheck,
   vectorStoreReady,
   withAdvisoryLock,
@@ -221,6 +222,14 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
           const ids = await dossiersToTidy(db, OLD_DOSSIERS_PER_EVENING, selfId);
           const report = await tidyDossiers(deps, ids, "nightly", TIDY_BUDGET_USD);
           log.info({ ...report, withoutReflection: failure !== null }, "evening tidy done");
+          // The day's fragments and the tidy's changes, in one rewrite per dossier.
+          const stale = await staleSummaries(db);
+          const budgetUsd = config.analysisBudgetUsd() - (await aiCostSince(db, ["analysis"], new Date(Date.now() - DAY)));
+          if (stale.length > 0 && budgetUsd > 0) {
+            await publish("résumés");
+            const rewritten = await refreshSummaries(deps, stale, { costUsd: 0 }, { budgetUsd });
+            log.info({ members: stale.length, rewritten }, "evening summaries rewritten");
+          }
           if (failure !== null) {
             const n = report.dossiers;
             await recordEvent(db, {
