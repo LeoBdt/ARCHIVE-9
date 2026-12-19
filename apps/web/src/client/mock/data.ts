@@ -392,7 +392,8 @@ const CHANNELS: SettingsView["channels"] = [
   ["c10", "hardware", "Détente"],
   ["c11", "agents", "AGENTS"],
   ["c12", "labo", "AGENTS"],
-].map(([id, name, category]) => ({ id: id ?? "", name: name ?? "", category: category ?? null, isPublic: true }));
+  ["c13", "Soirée jeux", "Événements", "voice"],
+].map(([id, name, category, kind]) => ({ id: id ?? "", name: name ?? "", category: category ?? null, isPublic: true, voice: kind === "voice" }));
 
 export function settings(): SettingsView {
   return {
@@ -402,12 +403,12 @@ export function settings(): SettingsView {
     showModelAlways: false,
     showWebSources: true,
     botLoopMax: 10,
-    listenedChannelIds: ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c11", "c12"],
+    listenedChannelIds: ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c11", "c12", "c13"],
     reflectionHours: { midday: 12, evening: 22 },
     tidyDryRun: true,
     voicePresence: false,
     channels: CHANNELS,
-    catchUp: { ready: ["c12"], max: 1000 },
+    catchUp: { ready: ["c12", "c13"], max: 1000 },
     budgets: {
       choices: { reply: { source: "env", usd: 1 }, triage: { source: "env", usd: 0.2 }, analysis: { source: "env", usd: 0.1 }, vision: { source: "env", usd: 0.1 }, voice: { source: "site", usd: 0.5 }, web: { source: "env", usd: 0.25 } },
       env: { reply: 1.5 },
