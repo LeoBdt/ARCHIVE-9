@@ -1,3 +1,4 @@
+import { isGenerationId } from "./generations.ts";
 import type { UsageRecord } from "./usage.ts";
 
 export interface EmbeddingConfig {
@@ -37,6 +38,7 @@ export async function embedTexts(config: EmbeddingConfig, texts: string[], fetch
       signal: AbortSignal.timeout(30_000),
     });
     const body = (await response.json()) as {
+      id?: string;
       data?: { embedding: number[]; index: number }[];
       usage?: { prompt_tokens?: number; total_tokens?: number; cost?: number };
       provider?: string;
@@ -50,7 +52,15 @@ export async function embedTexts(config: EmbeddingConfig, texts: string[], fetch
     const tokens = body.usage?.prompt_tokens ?? body.usage?.total_tokens ?? 0;
     return {
       vectors: vectors.length === texts.length ? vectors : null,
-      usage: { ...base, durationMs, inputTokens: tokens, upstreamProvider: body.provider ?? null, costUsd: typeof body.usage?.cost === "number" ? body.usage.cost : null },
+      usage: {
+        ...base,
+        durationMs,
+        inputTokens: tokens,
+        upstreamProvider: body.provider ?? null,
+        costUsd: typeof body.usage?.cost === "number" ? body.usage.cost : null,
+        costSource: typeof body.usage?.cost === "number" ? "reported" : null,
+        generationIds: [body.id].filter(isGenerationId),
+      },
     };
   } catch (error) {
     return { vectors: null, usage: { ...base, durationMs: Date.now() - started, status: "error", error: (error instanceof Error ? error.message : String(error)).slice(0, 500) } };

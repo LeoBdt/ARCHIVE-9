@@ -138,6 +138,8 @@ function DossierPage({ id }: { id: string }) {
   });
 
   // Hover details: kept while the pointer is in a chart, gone as soon as it leaves or the page scrolls.
+  // The tooltip only exists once the dossier has loaded: set up again then.
+  const loaded = data !== undefined;
   useEffect(() => {
     const t = tip.current;
     if (!t) return;
@@ -169,7 +171,7 @@ function DossierPage({ id }: { id: string }) {
       document.documentElement.removeEventListener("pointerleave", hide);
       removeEventListener("scroll", hide);
     };
-  }, []);
+  }, [loaded]);
 
   useEffect(() => {
     if (!open) return;

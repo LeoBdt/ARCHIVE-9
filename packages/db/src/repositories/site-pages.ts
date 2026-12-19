@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../client.ts";
+import { balanceOf, costSources, lastOpenrouterSnapshot, openrouterDays } from "./costs.ts";
 import {
   aiUsage,
   decisions,
@@ -408,7 +409,7 @@ export async function errorJournal(db: Database) {
 export async function systemOverview(db: Database) {
   const month = new Date(Date.now() - 30 * DAY_MS);
   const day = new Date(Date.now() - DAY_MS);
-  const [daily, byModel, byPerson, [last24], [speed], core, site] = await Promise.all([
+  const [daily, byModel, byPerson, [last24], [speed], core, site, days, sources, snapshot] = await Promise.all([
     db
       .select({
         day: sql<string>`to_char(date_trunc('day', ${aiUsage.createdAt} at time zone 'Europe/Paris'), 'YYYY-MM-DD')`,
@@ -475,8 +476,12 @@ export async function systemOverview(db: Database) {
       .where(and(eq(aiUsage.task, "reply"), eq(aiUsage.status, "ok"), gte(aiUsage.createdAt, day))),
     latestReleases(db, "core", 2),
     latestReleases(db, "site", 2),
+    openrouterDays(db, 14),
+    costSources(db, month),
+    lastOpenrouterSnapshot(db),
   ]);
   return {
+    openrouter: { days, sources, balanceUsd: balanceOf(snapshot), takenAt: snapshot?.takenAt.toISOString() ?? null },
     daily,
     byModel,
     byPerson,

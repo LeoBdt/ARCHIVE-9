@@ -78,6 +78,7 @@ export async function journalRows(db: Database, from: Date, to: Date) {
       outputTokens: aiUsage.outputTokens,
       reasoningTokens: aiUsage.reasoningTokens,
       costUsd: aiUsage.costUsd,
+      costSource: aiUsage.costSource,
       durationMs: aiUsage.durationMs,
       status: aiUsage.status,
       error: aiUsage.error,

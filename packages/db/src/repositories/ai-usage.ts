@@ -1,4 +1,4 @@
-import type { AiCallStatus, AiTask } from "@archive-9/core";
+import type { AiCallStatus, AiTask, CostSource } from "@archive-9/core";
 import { and, arrayContains, asc, eq, gte, inArray, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { aiExchanges, aiUsage, type ExchangeStep } from "../schema.ts";
@@ -16,6 +16,9 @@ export interface AiUsageInput {
   outputTokens: number;
   reasoningTokens: number;
   costUsd: number | null;
+  costSource?: CostSource | null;
+  /** OpenRouter's ids for the call: its exact cost is asked for afterwards. */
+  generationIds?: string[];
   durationMs: number;
   status: AiCallStatus;
   error: string | null;

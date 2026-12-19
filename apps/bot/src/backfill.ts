@@ -50,7 +50,7 @@ const { values: args } = parseArgs({
 
 const env = parseEnv();
 const log = createLogger("warn");
-const days = Math.min(Number(args.days), env.MESSAGE_RETENTION_DAYS);
+const days = Math.min(Number(args.days), env.MESSAGE_RETENTION_DAYS ?? Infinity);
 const maxCost = args["max-cost"] === undefined ? null : Number(args["max-cost"]);
 if (!Number.isFinite(days) || days <= 0) throw new Error("--days must be a positive number");
 if (!args["dry-run"] && (maxCost === null || !Number.isFinite(maxCost) || maxCost <= 0)) {
