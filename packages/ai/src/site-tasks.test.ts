@@ -166,6 +166,8 @@ describe("tidying a dossier", () => {
         rewrites: [{ ref: "#R00004", content: "mieux dit", why: "plus clair" }],
         moves: [{ ref: "#R00004", to: "games", why: "déjà réécrit" }, { ref: "#R00005", to: "nope", why: "x" }, { ref: "#r00005", to: "games", why: "un jeu" }],
         drawers: [{ label: "Sa moto", why: "trois fragments", refs: ["#R00005", "#R00006", "#R00007"] }],
+        lines: [],
+        dropLines: [],
       },
       input,
     );

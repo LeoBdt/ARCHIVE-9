@@ -55,7 +55,17 @@ export const INTROSPECT_VIEWS: Record<string, { about: string; select: string }>
   drawers: { about: "les tiroirs", select: `select key, label, member_id, created_by, reason, created_at from public.fact_categories` },
   summaries: {
     about: "les fiches résumées des dossiers et quand elles ont été écrites",
-    select: `select member_id, summary, tagline, fact_count, model, generated_at from public.profile_summaries where ${visible("member_id")}`,
+    select: `select member_id, summary, tagline, fact_count, model, generated_at, fields_at from public.profile_summaries where ${visible("member_id")}`,
+  },
+  card_fields: {
+    about: "les cartes des dossiers : chaque valeur des champs (prénom, âge…) et des lignes que tu as ajoutées, avec ses fragments ; superseded_at rempli = ancienne valeur",
+    select: `select f.member_id, f.key, k.label, f.value, f.note, f.fact_refs, f.unsure, f.said_at, f.valid_from, f.superseded_at, f.set_by, f.created_at
+      from public.profile_fields f join public.profile_field_keys k on k.key = f.key where ${visible("f.member_id")}`,
+  },
+  card_lines: {
+    about: "les lignes que tu as ajoutées aux cartes, pourquoi, et quand tu les as retirées",
+    select: `select e.member_id, e.key, k.label, e.reason, e.added_at, e.removed_at, e.removed_reason
+      from public.member_extra_fields e join public.profile_field_keys k on k.key = e.key where ${visible("e.member_id")}`,
   },
   relationships: {
     about: "tes relations : affinité, confiance, ressenti",

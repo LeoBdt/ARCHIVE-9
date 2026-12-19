@@ -4,22 +4,29 @@ import { CONVERSATION_GAP_MS, groupConversations, LEARNING_NOTES, packConversati
 import {
   addFollowUps,
   applyAnalysis,
+  cardRows,
   attachmentsByMessage,
   contextBefore,
   currentFacts,
   deleteSummary,
   listCategories,
   markSummaryChecked,
+  urgentSummaries,
   memberContexts,
   notify,
   participantProfiles,
   pendingMessages,
   recordAiUsage,
   saveSummary,
+  setFieldValues,
+  summaryFacts,
   summaryUnderCheck,
+  type FactOpRun,
   type Database,
   type Introspector,
   type StoredMessage,
+  mergedTarget,
+  cardWrittenAt,
 } from "@archive-9/db";
 import type { Logger } from "../logger.ts";
 import type { SourceCode } from "../source.ts";
@@ -82,7 +89,7 @@ const CONTEXT_MESSAGES = 6;
 // Enough of each dossier for the analysis to see what it already knows and not repeat it.
 const FACTS_IN_PROMPT = 40;
 const FACTS_IN_SUMMARY = 60;
-/** Long runs (backfill) refresh summaries along the way, so an interruption loses nothing. */
+/** Long runs (backfill) refresh the urgent summaries along the way, not only at the end. */
 const SUMMARIES_EVERY = 15;
 /** Message text past this is cut in the prompt (`buildAnalysisPrompt`); the header line adds about this much. */
 const MESSAGE_CHARS = { max: 600, header: 70 };
@@ -219,7 +226,7 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
     }
     report.batches += 1;
     if (report.batches % SUMMARIES_EVERY === 0) {
-      report.summaries += await refreshSummaries(deps, [...touched], report);
+      report.summaries += await refreshSummaries(deps, await urgentSummaries(db, [...touched]), report);
       touched.clear();
     }
     report.messages += batchIds.length;
@@ -248,22 +255,37 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
     }
   }
 
-  report.summaries += await refreshSummaries(deps, [...touched], report);
+  // Only what can't wait: the other dossiers are rewritten once, after the evening tidy.
+  report.summaries += await refreshSummaries(deps, await urgentSummaries(db, [...touched]), report);
   if (report.batches > 0) await notify(db, { type: "learned" });
   if (report.batches > 0 || report.failed) log.info(report, "analysis done");
   return report;
 }
 
-/** Rewrites the summaries of these members (or of the server). Returns how many were written. */
-export async function refreshSummaries(deps: LearningDeps, memberIds: string[], report: { costUsd: number }): Promise<number> {
+/**
+ * Rewrites the summaries of these members (or of the server), and the values of their card
+ * with it: each value cites its fragments, the code keeps only those the dossier backs.
+ * Stops once `budgetUsd` is spent, when given. Returns how many were written.
+ */
+export async function refreshSummaries(deps: LearningDeps, memberIds: string[], report: { costUsd: number }, options: { run?: FactOpRun; budgetUsd?: number } = {}): Promise<number> {
   const { db, ai } = deps;
   const people = new Map((await participantProfiles(db, memberIds, 0)).map((p) => [p.id, p]));
   const relations = await memberContexts(db, memberIds);
+  const cards = await cardRows(db, memberIds);
+  const cardAt = await cardWrittenAt(db, memberIds);
   let written = 0;
   for (const memberId of memberIds) {
+    if (options.budgetUsd !== undefined && report.costUsd >= options.budgetUsd) break;
     const person = people.get(memberId);
     if (!person) continue;
-    const facts = await currentFacts(db, memberId, FACTS_IN_SUMMARY);
+    const card = person.isServer ? null : (cards.get(memberId) ?? []);
+    // A value's fragments, merges followed: the model sees the ones still there, and they are read.
+    const follow = new Map(await Promise.all([...new Set(card?.flatMap((r) => r.value?.refs ?? []) ?? [])].map(async (ref) => [ref, await mergedTarget(db, ref)] as const)));
+    const live = (refs: string[]) => [...new Set(refs.map((ref) => follow.get(ref)).filter((ref): ref is string => typeof ref === "string"))];
+    const cited = card ? live(card.flatMap((r) => r.value?.refs ?? [])) : [];
+    const since = cardAt.get(memberId) ?? null;
+    const read = card ? await summaryFacts(db, memberId, FACTS_IN_SUMMARY, cited) : await currentFacts(db, memberId, FACTS_IN_SUMMARY);
+    const facts = read.map((f) => ({ ...f, isNew: since !== null && f.createdAt > since }));
     if (facts.length === 0) {
       await deleteSummary(db, memberId);
       continue;
@@ -274,11 +296,33 @@ export async function refreshSummaries(deps: LearningDeps, memberIds: string[], 
       isServer: person.isServer,
       feeling: relations.get(memberId)?.feeling ?? null,
       facts,
+      ...(card
+        ? {
+            cardFilled: since !== null,
+            card: card.map((r) => ({
+              key: r.key,
+              label: r.label,
+              value: r.value?.value ?? null,
+              note: r.value?.note ?? null,
+              reason: r.extra?.reason ?? null,
+              correctedAt: r.value && r.value.setBy !== "archive-9" ? r.value.createdAt : null,
+              refs: live(r.value?.refs ?? []),
+            })),
+          }
+        : {}),
     });
     report.costUsd += costOf(outcome.usage);
     await saveUsage(db, randomUUID(), outcome.usage, `dossier ${memberId}`);
     if (!outcome.summary || !outcome.ref) continue;
-    await saveSummary(db, { memberId, ...outcome.summary, factCount: facts.length, model: outcome.ref.model });
+    const values = outcome.summary.card;
+    await saveSummary(db, { memberId, summary: outcome.summary.summary, tagline: outcome.summary.tagline, factCount: facts.length, model: outcome.ref.model, withFields: values !== undefined });
+    if (values?.length) {
+      await setFieldValues(
+        db,
+        values.map((v) => ({ memberId, ...v })),
+        { run: options.run ?? "analysis", why: LEARNING_NOTES.cardWithSummary },
+      );
+    }
     written += 1;
   }
   return written;

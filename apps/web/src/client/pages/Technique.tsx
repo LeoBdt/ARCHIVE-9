@@ -10,7 +10,7 @@ import { isWorking, Process, useRequest } from "../components/Process.tsx";
 import { Sheet } from "../components/Sheet.tsx";
 import { formatCount, versionText, when } from "../format.ts";
 
-const OPS: Record<FactOperationView["op"], string> = { move: "DÉPLACÉ", rewrite: "REFORMULÉ", merge: "FUSIONNÉ", delete: "SUPPRIMÉ", drawer: "TIROIR PERSO" };
+const OPS: Record<FactOperationView["op"], string> = { move: "DÉPLACÉ", rewrite: "REFORMULÉ", merge: "FUSIONNÉ", delete: "SUPPRIMÉ", drawer: "TIROIR PERSO", field_add: "LIGNE AJOUTÉE", field_set: "CARTE", field_remove: "LIGNE RETIRÉE", field_hide: "MASQUÉ" };
 const STATUS: Record<FactOperationView["status"], [string, string]> = {
   done: ["fait", "var(--green)"],
   planned: ["en attente", "var(--yellow)"],
@@ -166,6 +166,10 @@ function Tidy({ operations, dryRun }: { operations: FactOperationView[]; dryRun:
             {o.op === "drawer" && <p>Nouveau tiroir « {o.details.drawer?.label} » avec {o.details.merged?.length ?? 0} fragments</p>}
             {(o.op === "rewrite" || o.op === "merge") && o.details.before && o.details.after !== o.details.before && <p className="struck faded">{o.details.before}</p>}
             {o.op === "delete" && <p className="struck faded">{o.details.before}</p>}
+            {o.details.field && o.op === "field_set" && o.details.field.before && <p className="struck faded">{o.details.field.label} : {o.details.field.before}</p>}
+            {o.details.field && (o.op === "field_add" || o.op === "field_set") && <p>{o.details.field.label} : {o.details.field.after ?? "inconnu"}</p>}
+            {o.details.field && o.op === "field_remove" && <p className="struck faded">{o.details.field.label}</p>}
+            {o.details.field && o.op === "field_hide" && <p>{o.details.field.label} {o.details.field.hidden ? "masqué" : "de nouveau visible"} sur le site</p>}
             {(o.op === "rewrite" || o.op === "merge") && <p>{o.details.after}</p>}
             {o.op === "merge" &&
               o.details.merged?.map((m) => (

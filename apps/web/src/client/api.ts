@@ -148,6 +148,59 @@ export interface Dossier {
   events: RelationEvent[];
   history: { day: string; affinity: number; trust: number }[];
   changedAt: string | null;
+  /** The six base fields, then the lines ARCHIVE-9 added (removed ones too, for the past). Empty for the server. */
+  card: CardLine[];
+  /** Older states of the fragments, for the dossier at a date. */
+  past: PastFact[];
+  /** Drawn from the messages at each opening; null for the server. */
+  stats: DossierStats | null;
+}
+
+export interface CardValue {
+  value: string;
+  note: string | null;
+  /** Each fragment it comes from, and its identifier now (merges followed); null when gone. */
+  refs: { ref: string; now: string | null }[];
+  unsure: boolean;
+  saidAt: string | null;
+  validFrom: string;
+  supersededAt: string | null;
+  /** Who wrote it on the site; null when ARCHIVE-9 did. */
+  by: string | null;
+  reason: string | null;
+}
+
+export interface CardLine {
+  key: string;
+  label: string;
+  /** When ARCHIVE-9 had this line on the card; empty for the six base fields. */
+  periods: { reason: string; addedAt: string; removedAt: string | null }[];
+  hidden: boolean;
+  /** Oldest first; empty when hidden from this viewer. */
+  values: CardValue[];
+}
+
+export interface PastFact {
+  ref: string;
+  category: string;
+  nature: FactNature;
+  confidence: number;
+  content: string;
+  number: number;
+  createdAt: string;
+  endedAt: string;
+}
+
+export interface DossierStats {
+  /** 90 days, weekday (0 = Monday) × hour. */
+  heat: number[][];
+  heatTotal: number;
+  weeks: { week: string; n: number }[];
+  /** Public channels by name; null = the others together. */
+  channels: { name: string | null; n: number }[];
+  lastAt: string | null;
+  lastChannel: string | null;
+  peers: { id: string; name: string; avatar: string | null; n: number }[];
 }
 
 export interface MessageContext {
@@ -354,10 +407,18 @@ export interface FactOperationView {
   memberName: string;
   factId: string | null;
   ref: string | null;
-  op: "move" | "rewrite" | "merge" | "delete" | "drawer";
+  op: "move" | "rewrite" | "merge" | "delete" | "drawer" | "field_add" | "field_set" | "field_remove" | "field_hide";
   status: "done" | "planned" | "applied" | "dismissed" | "failed";
   reason: string;
-  details: { before?: string; after?: string; from?: string; to?: string; merged?: { id: string; ref: string; content: string }[]; drawer?: { key: string; label: string } };
+  details: {
+    before?: string;
+    after?: string;
+    from?: string;
+    to?: string;
+    merged?: { id: string; ref: string; content: string }[];
+    drawer?: { key: string; label: string };
+    field?: { key: string; label: string; before?: string | null; after?: string | null; refs?: string[]; hidden?: boolean; by?: string };
+  };
   run: "nightly" | "cleanup" | "analysis" | "site";
   createdAt: string;
   decidedAt: string | null;

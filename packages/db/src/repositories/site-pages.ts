@@ -512,3 +512,144 @@ export async function namesFor(db: Database, ids: string[]): Promise<Map<string,
   const rows = await db.select({ id: members.id, name: memberName }).from(members).where(inArray(members.id, ids));
   return new Map(rows.map((r) => [r.id, r.name]));
 }
+
+/** A fragment as the dossier page shows it, current or an older state, with when it stopped being true. */
+export interface DossierVersion {
+  ref: string;
+  category: string;
+  nature: string;
+  confidence: number;
+  content: string;
+  number: number;
+  createdAt: Date;
+  /** When it was replaced, merged or taken away by ARCHIVE-9. */
+  endedAt: Date;
+}
+
+/**
+ * The fragments that existed before, for the dossier at a date: older versions, merged ones and
+ * those ARCHIVE-9 took away. What a person or an admin removed never comes back, even in the past.
+ */
+export async function dossierPast(db: Database, memberId: string): Promise<DossierVersion[]> {
+  const rows = await db
+    .select({
+      ref: profileFacts.ref,
+      category: profileFacts.category,
+      nature: profileFacts.nature,
+      confidence: profileFacts.confidence,
+      content: profileFacts.content,
+      number: profileFacts.number,
+      createdAt: profileFacts.createdAt,
+      endedAt: sql<Date>`coalesce(${profileFacts.deletedAt}, ${profileFacts.updatedAt})`.mapWith(profileFacts.createdAt),
+    })
+    .from(profileFacts)
+    .where(
+      and(
+        eq(profileFacts.memberId, memberId),
+        or(
+          and(sql`${profileFacts.supersededBy} is not null`, isNull(profileFacts.deletedAt)),
+          and(sql`${profileFacts.deletedAt} is not null`, inArray(profileFacts.deletedBy, ["archive-9", "analysis"])),
+        ),
+      ),
+    )
+    .orderBy(asc(profileFacts.createdAt));
+  return rows.filter((r) => r.endedAt > r.createdAt);
+}
+
+/** What the dossier page draws from the messages, at each opening: no model, no nightly job. */
+export interface DossierStats {
+  /** Messages in the last 90 days, by weekday (0 = Monday) and hour, in the server's time. */
+  heat: number[][];
+  heatTotal: number;
+  /** Messages per week since the first one, oldest first (Monday of the week). */
+  weeks: { week: string; n: number }[];
+  /** Where they write, public channels by name, the rest together. */
+  channels: { name: string | null; n: number }[];
+  lastAt: Date | null;
+  lastChannel: string | null;
+  /** The people they exchange with most in 90 days: replies and mentions, both ways. */
+  peers: { id: string; name: string; avatar: string | null; n: number }[];
+}
+
+export const STATS_DAYS = 90;
+
+export async function dossierStats(
+  db: Database,
+  memberId: string,
+  opts: { timezone: string; publicChannels: ReadonlySet<string>; channelNames: ReadonlyMap<string, string> },
+): Promise<DossierStats> {
+  const tz = opts.timezone;
+  const since = new Date(Date.now() - STATS_DAYS * DAY_MS).toISOString();
+  const guild = sql`m.author_id = ${memberId} and m.guild_id is not null`;
+  const [heatRows, weekRows, channelRows, lastRows, peerRows] = await Promise.all([
+    db.execute<{ d: number; h: number; n: number }>(sql`
+      select (extract(isodow from m.created_at at time zone ${tz})::int - 1) as d, extract(hour from m.created_at at time zone ${tz})::int as h, count(*)::int as n
+      from messages m where ${guild} and m.created_at >= ${since}::timestamptz group by 1, 2`),
+    db.execute<{ week: string; n: number }>(sql`
+      select to_char(date_trunc('week', m.created_at at time zone ${tz}), 'YYYY-MM-DD') as week, count(*)::int as n
+      from messages m where ${guild} group by 1 order by 1`),
+    db.execute<{ channel: string; n: number }>(sql`
+      select m.channel_id as channel, count(*)::int as n from messages m where ${guild} group by 1 order by 2 desc`),
+    db.execute<{ channel: string; at: Date }>(sql`
+      select m.channel_id as channel, m.created_at as at from messages m where ${guild} order by m.created_at desc limit 1`),
+    db.execute<{ peer: string; n: number }>(sql`
+      with mine as (
+        select m.id, m.reply_to_id, m.mentioned_ids from messages m where ${guild} and m.created_at >= ${since}::timestamptz
+      ), links as (
+        select t.author_id as peer from mine join messages t on t.id = mine.reply_to_id
+        union all
+        select r.author_id from messages r join messages t on t.id = r.reply_to_id
+          where t.author_id = ${memberId} and r.guild_id is not null and r.created_at >= ${since}::timestamptz
+        union all
+        select unnest(mine.mentioned_ids) from mine
+        union all
+        select o.author_id from messages o where ${memberId} = any(o.mentioned_ids) and o.guild_id is not null and o.created_at >= ${since}::timestamptz
+      )
+      select peer, count(*)::int as n from links where peer <> ${memberId} group by peer order by n desc limit 20`),
+  ]);
+  const heat = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0));
+  let heatTotal = 0;
+  for (const r of heatRows) {
+    const row = heat[r.d];
+    if (row) row[r.h] = r.n;
+    heatTotal += r.n;
+  }
+  // Every week from the first to now, empty ones too.
+  const weeks: { week: string; n: number }[] = [];
+  const byWeek = new Map(weekRows.map((r) => [r.week, r.n]));
+  const first = weekRows[0]?.week;
+  if (first) {
+    const end = Date.now();
+    for (let t = Date.parse(`${first}T12:00:00Z`); t <= end; t += 7 * DAY_MS) {
+      const week = new Date(t).toISOString().slice(0, 10);
+      weeks.push({ week, n: byWeek.get(week) ?? 0 });
+    }
+  }
+  const named = new Map<string | null, number>();
+  for (const r of channelRows) {
+    const name = opts.publicChannels.has(r.channel) ? (opts.channelNames.get(r.channel) ?? null) : null;
+    named.set(name, (named.get(name) ?? 0) + r.n);
+  }
+  const channels = [...named].map(([name, n]) => ({ name, n })).sort((a, b) => Number(a.name === null) - Number(b.name === null) || b.n - a.n);
+  const last = lastRows[0];
+  const ids = peerRows.map((r) => r.peer);
+  const people = ids.length
+    ? await db
+        .select({ id: members.id, name: memberName, avatar: members.avatar })
+        .from(members)
+        .where(and(inArray(members.id, ids), listed))
+    : [];
+  const peers = peerRows.flatMap((r) => {
+    const p = people.find((x) => x.id === r.peer);
+    return p ? [{ ...p, n: r.n }] : [];
+  });
+  return {
+    heat,
+    heatTotal,
+    weeks,
+    channels,
+    lastAt: last ? new Date(last.at) : null,
+    lastChannel: last && opts.publicChannels.has(last.channel) ? (opts.channelNames.get(last.channel) ?? null) : null,
+    peers: peers.slice(0, 8),
+  };
+}

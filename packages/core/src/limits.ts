@@ -1,7 +1,7 @@
 // Every limit in the code, in one place: what it is, what it guards and where the number comes from.
 // Each entry names the line that sets it; a test checks that line is still there.
 
-export const LIMIT_AREAS = ["reply", "triage", "memory", "investigation", "web", "files", "pace", "budgets", "skills", "discord"] as const;
+export const LIMIT_AREAS = ["reply", "triage", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "discord"] as const;
 export type LimitArea = (typeof LIMIT_AREAS)[number];
 
 export const LIMIT_GUARDS = ["cost", "time", "context", "safety", "discord"] as const;
@@ -37,6 +37,7 @@ export const LIMIT_LABELS = {
     reply: ["Réponse", "Reply"],
     triage: ["Tri", "Triage"],
     memory: ["Mémoire", "Memory"],
+    dossiers: ["Dossiers", "Dossiers"],
     investigation: ["Enquête", "Investigation"],
     web: ["Web", "Web"],
     files: ["Fichiers", "Files and images"],
@@ -152,9 +153,9 @@ export const LIMITS: Limit[] = [
   { id: "reflection-tries", area: "memory", guards: "time", origin: "prod", value: [[3, ""], [1, "h"]], where: at("apps/bot/src/learning/reflect.ts", "REFLECTION_TRIES = 3"),
     fr: { name: "Essais d'une réflexion illisible", detail: "tout de suite, puis report", why: "Le 18/12, une réponse illisible d'un coup et le même appel passé 1 h plus tard : un accident, pas le prompt. Trois essais coûtent au pire trois réflexions, et le rangement n'attend plus.", reached: "Elle revient 1 h plus tard ; le rangement du soir tourne sans elle." },
     en: { name: "Reflection tries", why: "18/12: one unreadable answer, fine an hour later.", reached: "Back in 1 h, the tidy runs anyway." } },
-  { id: "summary-tokens", area: "memory", guards: "cost", origin: "eye", value: [[2000, "tokens"]], where: at("packages/ai/src/summary.ts", "maxOutputTokens: 2_000"),
-    fr: { name: "Tokens d'un résumé de dossier", detail: "par membre, comme sa relecture", why: "Un résumé reste un résumé.", reached: "Le résumé est refait plus tard." },
-    en: { name: "Tokens of a dossier summary", why: "A summary stays a summary.", reached: "Redone later." } },
+  { id: "summary-tokens", area: "memory", guards: "cost", origin: "bench", value: [[2000, "tokens"]], where: at("packages/ai/src/summary.ts", "maxOutputTokens: 2_000"),
+    fr: { name: "Tokens d'un résumé de dossier", detail: "par membre, comme sa relecture", why: "Avec la carte, 822 au plus au banc du lot 20 (6 vrais dossiers).", reached: "Le résumé est refait plus tard." },
+    en: { name: "Tokens of a dossier summary", why: "With its card, 822 at most.", reached: "Redone later." } },
   { id: "self-state-items", area: "memory", guards: "context", origin: "eye", value: [[10, ""]], where: at("packages/core/src/self-state.ts", "maxItems: 10"),
     fr: { name: "Éléments par liste de son état", detail: "avis, blagues, résolutions", why: "Son état est relu à chaque réponse : il doit rester court.", reached: "Le plus ancien s'en va." },
     en: { name: "Items per list of its state", why: "Read at every reply: kept short.", reached: "The oldest goes." } },
@@ -164,7 +165,13 @@ export const LIMITS: Limit[] = [
   { id: "affinity-day", area: "memory", guards: "safety", origin: "eye", value: [[1, ""]], where: at("packages/core/src/relationship.ts", "perDay: 1"),
     fr: { name: "Affinité gagnée ou perdue par jour", detail: "avec une personne, sur ±50", why: "Une seule soirée ne fait pas un meilleur ami.", reached: "Le reste attend demain." },
     en: { name: "Affinity gained or lost a day", why: "One evening doesn't make a best friend.", reached: "The rest waits a day." } },
-  { id: "personal-drawers", area: "memory", guards: "context", origin: "eye", value: [[6, ""]], where: at("packages/db/src/repositories/categories.ts", "MAX_PERSONAL_CATEGORIES = 6"),
+  { id: "card-line-label", area: "dossiers", guards: "context", origin: "computed", value: [[32, "chars"]], where: at("packages/core/src/profile.ts", "FIELD_LABEL_MAX = 32"),
+    fr: { name: "Nom d'une ligne de la carte", detail: "ajoutée par lui au rangement", why: "Deux lignes dans la première colonne du tableau d'identité (150 px, police pixel).", reached: "La ligne est refusée, il la repropose au prochain rangement." },
+    en: { name: "Name of a card line", why: "Two lines in the identity table's 150 px first column.", reached: "Refused, proposed again next tidy." } },
+  { id: "card-value", area: "dossiers", guards: "context", origin: "computed", value: [[100, "chars"]], where: at("packages/core/src/profile.ts", "FIELD_VALUE_MAX = 100"),
+    fr: { name: "Valeur corrigée sur le site", detail: "un champ de la carte", why: "Deux lignes dans la colonne VALEUR du tableau d'identité.", reached: "Le site demande une version plus courte." },
+    en: { name: "Value corrected on the site", why: "Two lines in the identity table's VALUE column.", reached: "The site asks for a shorter one." } },
+  { id: "personal-drawers", area: "dossiers", guards: "context", origin: "eye", value: [[6, ""]], where: at("packages/db/src/repositories/categories.ts", "MAX_PERSONAL_CATEGORIES = 6"),
     fr: { name: "Tiroirs personnels", detail: "au total", why: "Au-delà, le rangement s'éparpille.", reached: "Il range dans un tiroir commun." },
     en: { name: "Personal drawers", why: "Past that, tidying scatters.", reached: "Into a shared drawer." } },
 

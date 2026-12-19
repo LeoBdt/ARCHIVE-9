@@ -85,12 +85,12 @@ describe("buildReplyPrompt", () => {
       addressed: false,
       triageReason: "question au groupe",
       isDm: true,
-      participants: [{ id: "1", name: "Tom", isBot: true, summary: "aime le café", affinity: 40, trust: 70, feeling: "complice", introduced: true }],
+      participants: [{ id: "1", name: "Tom", isBot: true, summary: "aime le café", card: "Prénom : Tom · Âge : 19 ans", affinity: 40, trust: 70, feeling: "complice", introduced: true }],
       selfState: { mood: "grognon", opinions: ["le café est surcoté"], runningJokes: ["Tom et ses retards"], notes: "rien" },
     });
     expect(prompt).not.toContain("premier échange");
     expect(prompt).toContain("affinité 40 (de -50 à 50), confiance 70 (de 0 à 50), ressenti : complice");
-    expect(prompt).toContain("Fiche : aime le café");
+    expect(prompt).toContain("Carte : Prénom : Tom · Âge : 19 ans\n  Fiche : aime le café");
     expect(prompt).toContain("ton tri a relevé ce message (question au groupe)");
     expect(prompt).toContain("c'est toi qui décides si tu parles");
     expect(prompt).toContain("un petit mot si tu as un souvenir qui s'y rattache");

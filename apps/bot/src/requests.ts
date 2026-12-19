@@ -230,7 +230,7 @@ async function followCorrection(deps: RequestDeps, request: SiteRequest, refresh
   const report = { costUsd: 0 };
   // New fragments go into the summary; a correction alone first asks the model whether it still holds.
   let kept = 0;
-  if (plan.add.length > 0) await refreshSummaries(deps, [memberId], report);
+  if (plan.add.length > 0) await refreshSummaries(deps, [memberId], report, { run: "site" });
   else kept = (await checkSummaries(deps, [memberId], report)).kept;
   cost += report.costUsd;
   refresh.add(memberId);

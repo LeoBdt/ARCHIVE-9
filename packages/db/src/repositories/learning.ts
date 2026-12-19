@@ -59,6 +59,47 @@ async function selectFacts(db: Database, where: ReturnType<typeof and>, limit: n
     .limit(limit);
 }
 
+/** A fragment as the summary reads it: with when it was first noted, for the card. */
+export interface SummaryFactRow extends CurrentFact {
+  bornAt: Date;
+}
+
+/**
+ * What the summary reads: every Identity and Background fragment and those the card cites,
+ * whatever their age, then the most recent others up to `recent`. Most recent first.
+ */
+export async function summaryFacts(db: Database, memberId: string, recent: number, citedRefs: string[]): Promise<SummaryFactRow[]> {
+  const born = sql<Date>`(select min(v.created_at) from profile_facts v where v.ref = ${profileFacts.ref})`;
+  const pinned = citedRefs.length ? sql`(${profileFacts.category} in ('identity', 'background') or ${inArray(profileFacts.ref, citedRefs)})` : sql`${profileFacts.category} in ('identity', 'background')`;
+  const reporter = alias(members, "reporter");
+  const select = () =>
+    db
+      .select({
+        id: profileFacts.id,
+        ref: profileFacts.ref,
+        number: profileFacts.number,
+        memberId: profileFacts.memberId,
+        category: profileFacts.category,
+        nature: profileFacts.nature,
+        confidence: profileFacts.confidence,
+        content: profileFacts.content,
+        reportedByName: sql<string | null>`coalesce(${reporter.displayName}, ${reporter.username})`,
+        createdAt: profileFacts.createdAt,
+        bornAt: born,
+      })
+      .from(profileFacts)
+      .leftJoin(reporter, eq(reporter.id, profileFacts.reportedBy));
+  const [kept, latest] = await Promise.all([
+    select().where(and(eq(profileFacts.memberId, memberId), isCurrent, pinned)),
+    select()
+      .where(and(eq(profileFacts.memberId, memberId), isCurrent))
+      .orderBy(desc(profileFacts.createdAt))
+      .limit(recent),
+  ]);
+  const all = new Map([...kept, ...latest].map((f) => [f.id, { ...f, bornAt: new Date(f.bornAt) }]));
+  return [...all.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+}
+
 /** Current facts about a member, most recent first. */
 export async function currentFacts(db: Database, memberId: string, limit: number): Promise<CurrentFact[]> {
   return selectFacts(db, and(eq(profileFacts.memberId, memberId), isCurrent), limit);
@@ -284,16 +325,59 @@ export interface SummaryWrite {
   tagline: string | null;
   factCount: number;
   model: string;
+  /** The card's values were written with it. */
+  withFields?: boolean;
 }
 
 export async function saveSummary(db: Database, write: SummaryWrite): Promise<void> {
+  const { withFields, ...row } = write;
+  const fieldsAt = withFields ? sql`now()` : undefined;
   await db
     .insert(profileSummaries)
-    .values(write)
+    .values({ ...row, ...(fieldsAt ? { fieldsAt } : {}) })
     .onConflictDoUpdate({
       target: profileSummaries.memberId,
-      set: { summary: write.summary, tagline: write.tagline, factCount: write.factCount, model: write.model, generatedAt: sql`now()` },
+      set: { summary: write.summary, tagline: write.tagline, factCount: write.factCount, model: write.model, generatedAt: sql`now()`, ...(fieldsAt ? { fieldsAt } : {}) },
     });
+}
+
+/** When each card was last written with its summary; null when it never was. */
+export async function cardWrittenAt(db: Database, memberIds: string[]): Promise<Map<string, Date | null>> {
+  if (memberIds.length === 0) return new Map();
+  const rows = await db.select({ memberId: profileSummaries.memberId, fieldsAt: profileSummaries.fieldsAt }).from(profileSummaries).where(inArray(profileSummaries.memberId, memberIds));
+  return new Map(rows.map((r) => [r.memberId, r.fieldsAt]));
+}
+
+/**
+ * Of these members, those whose summary is rewritten now: none yet, or a fragment about who
+ * they are (identity, background) noted since. The others wait for the evening (`staleSummaries`).
+ */
+export async function urgentSummaries(db: Database, memberIds: string[]): Promise<string[]> {
+  if (memberIds.length === 0) return [];
+  const rows = await db
+    .select({ id: members.id })
+    .from(members)
+    .leftJoin(profileSummaries, eq(profileSummaries.memberId, members.id))
+    .where(
+      and(
+        inArray(members.id, memberIds),
+        sql`(${profileSummaries.memberId} is null or exists (select 1 from ${profileFacts} f where f.member_id = ${members.id}
+          and f.superseded_by is null and f.deleted_at is null and f.category in ('identity', 'background') and f.created_at > ${profileSummaries.generatedAt}))`,
+      ),
+    );
+  return rows.map((r) => r.id);
+}
+
+/** Summaries written before a fragment of the dossier still there: rewritten after the evening tidy. */
+export async function staleSummaries(db: Database): Promise<string[]> {
+  const rows = await db
+    .select({ memberId: profileSummaries.memberId })
+    .from(profileSummaries)
+    .where(
+      sql`exists (select 1 from ${profileFacts} f where f.member_id = ${profileSummaries.memberId}
+        and f.superseded_by is null and f.deleted_at is null and f.created_at > ${profileSummaries.generatedAt})`,
+    );
+  return rows.map((r) => r.memberId);
 }
 
 export async function deleteSummary(db: Database, memberId: string): Promise<void> {

@@ -62,6 +62,8 @@ export const members = pgTable("members", {
   tidiedAt: timestamptz(),
   /** Last time they joined the server, seen live by the bot; le direct greets them. */
   joinedAt: timestamptz(),
+  /** Fields of their card they hid on the site (« Masquer »). The bot still reads them. */
+  hiddenFields: text().array().notNull().default(sql`'{}'::text[]`),
   firstSeenAt: createdAt(),
   lastSeenAt: createdAt(),
 });
@@ -181,7 +183,75 @@ export const profileSummaries = pgTable("profile_summaries", {
   generatedAt: createdAt(),
   /** When the model last reread it against what was taken back since, and kept it. */
   checkedAt: timestamptz(),
+  /** When the card's values were last written with it; null: never, to fill. */
+  fieldsAt: timestamptz(),
 });
+
+/** The names of the card's fields: the six everyone has, and the lines ARCHIVE-9 created. */
+export const profileFieldKeys = pgTable("profile_field_keys", {
+  key: text().primaryKey(),
+  label: text().notNull(),
+  /** "system" for the six, "archive-9" for its own lines. */
+  createdBy: text().notNull().default("system"),
+  createdAt: createdAt(),
+});
+
+/**
+ * The card's values, one row per value: a new value closes the one before (`supersededAt`),
+ * so the site shows what came before and the card at any date.
+ */
+export const profileFields = pgTable(
+  "profile_fields",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    memberId: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    key: text()
+      .notNull()
+      .references(() => profileFieldKeys.key, { onUpdate: "cascade" }),
+    value: text().notNull(),
+    /** A short precision next to the value (« Annecy le week-end »). */
+    note: text(),
+    /** The fragments it comes from, by identifier (#K7QX3M): links follow rewrites and merges. */
+    factRefs: text().array().notNull().default(sql`'{}'::text[]`),
+    unsure: boolean().notNull().default(false),
+    /** When its newest fragment was first noted: « noté le ». */
+    saidAt: timestamptz(),
+    /** From when it holds, for the card at a date. */
+    validFrom: timestamptz().notNull().defaultNow(),
+    supersededAt: timestamptz(),
+    /** "archive-9", or the member who wrote it on the site (the person or an admin). */
+    setBy: text().notNull().default("archive-9"),
+    /** Why, when someone corrected it. */
+    reason: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("profile_fields_current_idx").on(t.memberId).where(sql`${t.supersededAt} is null`),
+    uniqueIndex("profile_fields_one_current_idx").on(t.memberId, t.key).where(sql`${t.supersededAt} is null`),
+    index().on(t.memberId, t.key, t.validFrom),
+  ],
+);
+
+/** The lines ARCHIVE-9 added to someone's card, with why; a removed line keeps its row. */
+export const memberExtraFields = pgTable(
+  "member_extra_fields",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    memberId: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    key: text()
+      .notNull()
+      .references(() => profileFieldKeys.key, { onUpdate: "cascade" }),
+    reason: text().notNull(),
+    addedAt: createdAt(),
+    removedAt: timestamptz(),
+    removedReason: text(),
+  },
+  (t) => [uniqueIndex("member_extra_fields_live_idx").on(t.memberId, t.key).where(sql`${t.removedAt} is null`), index().on(t.memberId)],
+);
 
 export const relationships = pgTable(
   "relationships",
@@ -607,6 +677,8 @@ export interface FactOperationDetails {
   merged?: { id: string; ref: string; content: string }[];
   /** A drawer opened for this person. */
   drawer?: { key: string; label: string };
+  /** A field or line of the card: what it holds, the fragments behind it (identifiers). */
+  field?: { key: string; label: string; before?: string | null; after?: string | null; refs?: string[]; hidden?: boolean; by?: string };
 }
 
 /**
@@ -621,7 +693,7 @@ export const factOperations = pgTable(
       .notNull()
       .references(() => members.id, { onDelete: "cascade" }),
     factId: uuid().references(() => profileFacts.id, { onDelete: "set null" }),
-    /** move, rewrite, merge, delete or drawer. */
+    /** move, rewrite, merge, delete, drawer, or a change of the card: field_add, field_set, field_remove, field_hide. */
     op: text().notNull(),
     /** done, planned, applied (a planned one, later), dismissed, or failed. */
     status: text().notNull(),

@@ -13,6 +13,8 @@ export const LEARNING_NOTES = {
   reflectionUntil: "réflexion reportée, prochain essai à",
   /** The evening tidy ran although the reflection failed: the start of its journal line. */
   tidyWithoutReflection: "Rangement sans réflexion ce soir",
+  /** Why a value of a card changed: the summary rewrote it from its fragments. */
+  cardWithSummary: "réécrit avec le rapport, d'après ses fragments",
 } as const;
 
 /** « essai 2 sur 3 », in a call's detail. */

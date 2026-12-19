@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { planDossierTidy, tidyChunks } from "@archive-9/ai";
-import { LEARNING_NOTES } from "@archive-9/core";
+import { fieldKey, LEARNING_NOTES } from "@archive-9/core";
 import {
+  addLine,
+  cardRows,
   createCategory,
   deleteFact,
   dossierFacts,
@@ -16,8 +18,10 @@ import {
   participantProfiles,
   recordAiUsage,
   recordFactOperation,
+  removeLine,
   rewriteFact,
   semanticPairs,
+  serverLines,
   vectorStoreReady,
   type FactOpRun,
 } from "@archive-9/db";
@@ -48,11 +52,12 @@ export async function tidyDossier(deps: LearningDeps, memberId: string, run: Fac
     await markTidied(db, memberId);
     return report;
   }
-  const [[person], drawers, lexical, reporterNames] = await Promise.all([
+  const [[person], drawers, lexical, reporterNames, names] = await Promise.all([
     participantProfiles(db, [memberId], 0),
     listCategories(db, memberId),
     lookalikePairs(db, memberId),
     memberNames(db, [...new Set(initial.flatMap((f) => (f.reportedBy ? [f.reportedBy] : [])))]),
+    serverLines(db),
   ]);
   if (!person) return report;
   const semantic = (await vectorStoreReady(db)) ? await semanticPairs(db, memberId) : [];
@@ -70,6 +75,7 @@ export async function tidyDossier(deps: LearningDeps, memberId: string, run: Fac
   let room = Math.max(0, MAX_PERSONAL_CATEGORIES - drawers.filter((d) => d.memberId !== null).length);
   let first = true;
   const waiting = new Set<string>();
+  const plannedLines = new Set<string>();
 
   while (queue.length > 0) {
     const item = queue.shift();
@@ -85,6 +91,8 @@ export async function tidyDossier(deps: LearningDeps, memberId: string, run: Fac
     const counts = new Map<string, number>();
     for (const f of facts) counts.set(f.category, (counts.get(f.category) ?? 0) + 1);
     const withName = (f: (typeof facts)[number]) => ({ ...f, reportedByName: f.reportedBy ? (reporterNames.get(f.reportedBy) ?? null) : null });
+    // The card as the previous parts left it: a line added there isn't added twice.
+    const card = person.isServer ? [] : ((await cardRows(db, [memberId])).get(memberId) ?? []);
     const outcome = await planDossierTidy(ai, {
       name: person.name,
       isServer: person.isServer,
@@ -99,6 +107,9 @@ export async function tidyDossier(deps: LearningDeps, memberId: string, run: Fac
         return x && y && item.refs.has(a) && item.refs.has(b) ? [[x.id, y.id] as [string, string]] : [];
       }),
       timezone: deps.timezone,
+      fields: card.filter((r) => !r.extra).map((r) => ({ label: r.label, value: r.value?.value ?? null })),
+      lines: card.filter((r) => r.extra).map((r) => ({ key: r.key, label: r.label, value: r.value?.value ?? null })),
+      serverLines: names.map((n) => ({ label: n.label, people: n.people })),
     });
     report.costUsd += outcome.usage.reduce((sum, u) => sum + (u.costUsd ?? 0), 0);
     const halves = !outcome.plan && outcome.badOutput && item.retry && part.length >= 2 ? [part.slice(0, Math.ceil(part.length / 2)), part.slice(Math.ceil(part.length / 2))] : null;
@@ -159,6 +170,23 @@ export async function tidyDossier(deps: LearningDeps, memberId: string, run: Fac
         continue;
       }
       if (await deleteFact(db, d.factId, "archive-9", { memberId, op: "delete", status: "done", reason: d.why, details, run })) report.done += 1;
+    }
+    // The card's lines: in dry run they wait for an admin too.
+    const status = dryRun ? "planned" : "done";
+    for (const l of plan.lines) {
+      // In dry run the card doesn't move: a later part could propose the same line again.
+      if (plannedLines.has(fieldKey(l.label))) continue;
+      plannedLines.add(fieldKey(l.label));
+      const key = await addLine(db, { memberId, label: l.label, value: l.value, refs: l.refs, saidAt: l.saidAt, reason: l.why }, { run, why: l.why, status });
+      if (!key) continue;
+      if (dryRun) report.planned += 1;
+      else report.done += 1;
+      if (!names.some((n) => n.key === key)) names.push({ key, label: l.label, people: 1 });
+    }
+    for (const d of plan.dropLines) {
+      if (!(await removeLine(db, memberId, d.key, d.why, { run, why: d.why, status }))) continue;
+      if (dryRun) report.planned += 1;
+      else report.done += 1;
     }
   }
   await markTidied(db, memberId);

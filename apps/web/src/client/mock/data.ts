@@ -25,6 +25,7 @@ import type {
 import { CATEGORIES } from "../archive.ts";
 import type { JournalAffair, JournalDay, JournalRow } from "../journal-types.ts";
 import type { WaitingView } from "../waiting-types.ts";
+import { hubDossier } from "./hub.ts";
 
 const NOW = Date.now();
 const min = (n: number) => new Date(NOW - n * 60_000).toISOString();
@@ -157,7 +158,12 @@ export const dossiers = (): DossierSummary[] => PEOPLE.map(summary);
 export function dossier(id: string): Dossier | null {
   const p = byId.get(id);
   if (!p) return null;
-  return {
+  const facts = factsFor(p.id);
+  const identity = facts.find((f) => f.category === "identity");
+  const value = (v: string, note: string | null = null) => [{ value: v, note, refs: identity ? [{ ref: identity.ref, now: identity.ref }] : [], unsure: false, saidAt: days(p.seen - 3), validFrom: days(p.seen - 3), supersededAt: null, by: null, reason: null }];
+  const base = (key: string, label: string, values: ReturnType<typeof value> | [] = []) => ({ key, label, periods: [], hidden: false, values });
+  const weekly = Array.from({ length: Math.ceil(p.seen / 7) }, (_, i) => ({ week: new Date(NOW - (Math.ceil(p.seen / 7) - 1 - i) * 7 * 86_400_000).toISOString().slice(0, 10), n: Math.round((p.messages / Math.ceil(p.seen / 7)) * (0.6 + ((i * 37) % 10) / 12)) }));
+  const generic: Dossier = {
     id: p.id,
     name: p.name,
     aliases: p.aliases,
@@ -172,7 +178,7 @@ export function dossier(id: string): Dossier | null {
     summaryAt: days(1),
     messages: p.messages,
     relationship: { affinity: p.affinity, trust: p.trust, feeling: p.feeling, howTheyTreatMe: p.affinity > 10 ? "Me parle comme à un membre du groupe." : "Me teste souvent." },
-    facts: factsFor(p.id),
+    facts,
     categories: CATS,
     events: [
       { affinityDelta: 2, trustDelta: 1, reason: "M'a remercié pour un résumé.", sourceMessageId: `m${p.id}1`, createdAt: hours(5) },
@@ -185,7 +191,20 @@ export function dossier(id: string): Dossier | null {
       trust: Math.round(p.trust - 5 + (i * 5) / 29),
     })),
     changedAt: hours(3),
+    card: [base("first_name", "Prénom", value(p.name)), base("age", "Âge"), base("city", "Ville", value("Lyon", "depuis 2022")), base("occupation", "Études / travail", value("Informatique en alternance")), base("main_game", "Joue surtout à", value("Factorio")), base("languages", "Langues")],
+    past: [],
+    stats: {
+      heat: Array.from({ length: 7 }, (_, d) => Array.from({ length: 24 }, (_, h) => (h >= 20 || h <= 1 ? 6 + ((d * 7 + h) % 9) : (d + h) % 5 === 0 ? 1 : 0))),
+      heatTotal: 0,
+      weeks: weekly,
+      channels: [{ name: "général", n: Math.round(p.messages * 0.5) }, { name: "jeux", n: Math.round(p.messages * 0.3) }, { name: null, n: Math.round(p.messages * 0.2) }],
+      lastAt: hours(Number(p.id) % 30),
+      lastChannel: "général",
+      peers: PEOPLE.filter((x) => x.id !== p.id && !x.isBot).slice(0, 6).map((x, i) => ({ id: x.id, name: x.name, avatar: null, n: 180 - i * 27 })),
+    },
   };
+  if (generic.stats) generic.stats.heatTotal = generic.stats.heat.flat().reduce((a, b) => a + b, 0);
+  return hubDossier(generic, (name) => PEOPLE.find((x) => x.name === name));
 }
 
 const SKILLS: SkillView[] = [

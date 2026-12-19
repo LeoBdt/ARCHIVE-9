@@ -1,5 +1,5 @@
 import { AiRuntime, parseRoute, type Routes } from "@archive-9/ai";
-import { createDb, currentFacts, journalRows, currentSelfState, ensureServerProfile, insertMessages, pendingStats, profileOverview, upsertMember } from "@archive-9/db";
+import { cardRows, cardsToFill, createDb, currentFacts, journalRows, currentSelfState, ensureServerProfile, insertMessages, pendingStats, profileOverview, staleSummaries, upsertMember, urgentSummaries } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { MockLanguageModelV4 } from "ai/test";
 import { pino } from "pino";
@@ -58,6 +58,11 @@ const model = new MockLanguageModelV4({
         }),
       );
     }
+    // A member's summary fills the card too, citing the fragment it read.
+    const ref = /#([A-Z0-9]{6}) \[games/.exec(prompt)?.[1];
+    if (prompt.includes("Sa carte")) {
+      return Promise.resolve(answer({ summary: "Joueur de CS2.", tagline: "Il vise mieux qu'il ne parle.", card: [{ key: "main_game", value: "CS2", note: null, refs: ref ? [`#${ref}`] : [], unsure: false }, { key: "age", value: "30 ans", note: null, refs: ["#NOPE00"], unsure: false }] }));
+    }
     return Promise.resolve(answer({ summary: "Joueur de CS2.", tagline: "Il vise mieux qu'il ne parle." }));
   },
 });
@@ -109,6 +114,11 @@ describe.skipIf(!url)("learning cycle", () => {
 
     const overview = await profileOverview(conn.db, "1");
     expect(overview).toMatchObject({ summary: "Joueur de CS2.", tagline: "Il vise mieux qu'il ne parle.", factCount: 1 });
+    // The card's value cites its fragment; one without a fragment of the dossier is dropped.
+    const card = (await cardRows(conn.db, ["1"])).get("1") ?? [];
+    expect(card.find((r) => r.key === "main_game")?.value).toMatchObject({ value: "CS2", setBy: "archive-9" });
+    expect(card.find((r) => r.key === "age")?.value).toBeNull();
+    expect(await cardsToFill(conn.db)).toEqual([]);
     expect(overview.relationship).toMatchObject({ affinity: 0.2, trust: 25.1, feeling: "complice" });
     expect((await pendingStats(conn.db, SELF)).maxPerMember).toBe(1);
 
@@ -117,6 +127,21 @@ describe.skipIf(!url)("learning cycle", () => {
     expect(text).toContain("> Il vise mieux qu'il ne parle.");
     expect(text).toContain("affinité 0.2 (−50 à 50) · confiance 25.1/50 · complice");
     expect(text).toContain("- Joue à CS2.");
+  });
+
+  it("rewrites at once only for who the person is, the rest in the evening", async () => {
+    const at = (when: string) => conn.client`update profile_summaries set generated_at = ${when}::timestamptz where member_id = '1'`;
+    expect(await staleSummaries(conn.db)).not.toContain("1");
+    // A game noted after the summary: it waits for the evening.
+    await at(new Date(Date.now() - 3_600_000).toISOString());
+    expect(await staleSummaries(conn.db)).toContain("1");
+    expect(await urgentSummaries(conn.db, ["1"])).toEqual([]);
+    // About who they are: rewritten now. No summary yet: too.
+    await conn.client`update profile_facts set category = 'identity' where member_id = '1'`;
+    expect((await urgentSummaries(conn.db, ["1", SELF])).sort()).toEqual(["1", SELF]);
+    await conn.client`update profile_facts set category = 'games' where member_id = '1'`;
+    await at(new Date().toISOString());
+    expect(await staleSummaries(conn.db)).not.toContain("1");
   });
 
   it("stops at the budget", async () => {

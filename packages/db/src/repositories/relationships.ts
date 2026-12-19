@@ -1,6 +1,7 @@
 import { inArray, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { profileSummaries, relationships } from "../schema.ts";
+import { cardLines } from "./profile-fields.ts";
 
 export interface MemberContext {
   memberId: string;
@@ -9,18 +10,21 @@ export interface MemberContext {
   feeling: string | null;
   introduced: boolean;
   summary: string | null;
+  /** The card in one line, hidden fields included: the bot still knows them. */
+  card: string | null;
 }
 
 /** Relationship and profile summary for each participant of a conversation. */
 export async function memberContexts(db: Database, ids: string[]): Promise<Map<string, MemberContext>> {
   const result = new Map<string, MemberContext>(
-    ids.map((id) => [id, { memberId: id, affinity: null, trust: null, feeling: null, introduced: false, summary: null }]),
+    ids.map((id) => [id, { memberId: id, affinity: null, trust: null, feeling: null, introduced: false, summary: null, card: null }]),
   );
   if (ids.length === 0) return result;
 
-  const [rels, summaries] = await Promise.all([
+  const [rels, summaries, cards] = await Promise.all([
     db.select().from(relationships).where(inArray(relationships.memberId, ids)),
     db.select().from(profileSummaries).where(inArray(profileSummaries.memberId, ids)),
+    cardLines(db, ids),
   ]);
   for (const rel of rels) {
     Object.assign(result.get(rel.memberId) ?? {}, {
@@ -32,6 +36,9 @@ export async function memberContexts(db: Database, ids: string[]): Promise<Map<s
   }
   for (const summary of summaries) {
     Object.assign(result.get(summary.memberId) ?? {}, { summary: summary.summary });
+  }
+  for (const [id, card] of cards) {
+    Object.assign(result.get(id) ?? {}, { card });
   }
   return result;
 }

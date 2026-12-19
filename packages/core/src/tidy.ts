@@ -10,6 +10,9 @@ export interface TidyTally {
   moved: number;
   rewritten: number;
   drawers: number;
+  /** Lines added to cards, and taken off. */
+  lines: number;
+  linesRemoved: number;
   /** Merges and deletions waiting for an admin (dry run). */
   waiting: number;
   dismissed: number;
@@ -28,7 +31,7 @@ export interface TidyRow {
 const DONE = new Set(["done", "applied"]);
 
 export function tallyTidy(rows: readonly TidyRow[]): TidyTally {
-  const t: TidyTally = { removed: 0, merges: 0, deletes: 0, moved: 0, rewritten: 0, drawers: 0, waiting: 0, dismissed: 0, failed: 0, operations: rows.length };
+  const t: TidyTally = { removed: 0, merges: 0, deletes: 0, moved: 0, rewritten: 0, drawers: 0, lines: 0, linesRemoved: 0, waiting: 0, dismissed: 0, failed: 0, operations: rows.length };
   for (const r of rows) {
     if (r.status === "planned") t.waiting += 1;
     else if (r.status === "dismissed") t.dismissed += 1;
@@ -43,6 +46,8 @@ export function tallyTidy(rows: readonly TidyRow[]): TidyTally {
     } else if (r.op === "move") t.moved += 1;
     else if (r.op === "rewrite") t.rewritten += 1;
     else if (r.op === "drawer") t.drawers += 1;
+    else if (r.op === "field_add") t.lines += 1;
+    else if (r.op === "field_remove") t.linesRemoved += 1;
   }
   return t;
 }
@@ -56,6 +61,8 @@ export function tidyWords(t: TidyTally): string {
       t.moved ? `${String(t.moved)} changé${s(t.moved)} de tiroir` : "",
       t.rewritten ? `${String(t.rewritten)} réécrit${s(t.rewritten)}` : "",
       t.drawers ? `${String(t.drawers)} tiroir${s(t.drawers)} ouvert${s(t.drawers)}` : "",
+      t.lines ? `${String(t.lines)} ligne${s(t.lines)} ajoutée${s(t.lines)} aux cartes` : "",
+      t.linesRemoved ? `${String(t.linesRemoved)} ligne${s(t.linesRemoved)} retirée${s(t.linesRemoved)} des cartes` : "",
       t.waiting ? `${String(t.waiting)} en attente d'un admin` : "",
     ]
       .filter(Boolean)

@@ -459,6 +459,11 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       const name = ctx.names.get(detail.slice(8)) ?? "quelqu'un";
       what = `Résumé du dossier de ${name} refait`;
       source = `Dossier de ${name}`;
+      // The card is filled in the same call: its values go with it.
+      const start = list[0]?.createdAt.getTime() ?? 0;
+      const card = rows.operations.filter((o) => o.op === "field_set" && !byHand(o) && !usedOps.has(o.id) && o.memberId === detail.slice(8) && o.createdAt.getTime() >= start && o.createdAt.getTime() - (last.createdAt.getTime() || start) < 120_000);
+      for (const o of card) usedOps.add(o.id);
+      if (card.length) sections.push({ t: "list", h: "Sa carte", items: card.map((o) => opLine(o)) });
     } else if (main.task === "analysis" && detail.startsWith("relecture ")) {
       // « relecture <id> · gardé · why »: the model reread a summary after a correction.
       kind = "summary";
@@ -557,6 +562,19 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
   }
   for (const o of rows.operations) {
     const who = o.memberName ?? "quelqu'un";
+    if (o.createdInSpan && !usedOps.has(o.id) && byHand(o)) {
+      // Corrected or hidden on the site by its person or an admin.
+      const f = o.details.field;
+      const byId = f?.by ?? "";
+      const by = ctx.names.get(byId) ?? "quelqu'un";
+      const admin = byId !== o.memberId;
+      const hide = o.op === "field_hide";
+      const what = hide ? `${by} a ${f?.hidden ? "masqué" : "réaffiché"} ${f?.label ?? "un champ"} sur le dossier de ${who}${admin ? " (admin)" : ""}` : `${by} a corrigé ${f?.label ?? "un champ"} sur la carte de ${who}${admin ? " (admin)" : ""}`;
+      const facts: [string, string][] = [["Par", by], ["Depuis", `Site · Dossier de ${who}`], ...(o.reason ? [["Raison", `« ${o.reason} »`] as [string, string]] : [])];
+      const hero: JournalHero | null = hide ? null : { t: "diff", key: f?.label ?? "Champ", before: f?.before ?? "inconnu", after: f?.after ?? "inconnu" };
+      affairs.push(single(`op:${o.id}`, o.createdAt, "fragment", what, `Site · Dossier de ${who}`, hide ? [{ t: "p", h: "Ce qui change", text: f?.hidden ? "Caché sur le site. ARCHIVE-9 le sait toujours." : "De nouveau affiché sur le site." }] : [], hero, facts));
+      continue;
+    }
     if (o.createdInSpan && !usedOps.has(o.id)) {
       const by = o.run === "analysis" ? "Analyse" : o.run === "site" ? "Après une correction" : "Rangement";
       affairs.push(single(`op:${o.id}`, o.createdAt, "fragment", `${by}, dossier de ${who} : ${opLine(o)}`, `Dossier de ${who}`, [{ t: "p", h: "Raison", text: o.reason }, ...goneSections([o])], null, [["Statut", OP_STATUS[o.status] ?? o.status]]));
@@ -651,9 +669,31 @@ function opLine(o: JournalRows["operations"][number]): string {
       return `${id}retiré : « ${d.before ?? ""} »`;
     case "drawer":
       return `tiroir ouvert : ${d.drawer?.label ?? ""}`;
+    case "field_add":
+      return `ligne ajoutée à la carte : ${d.field?.label ?? "?"} = « ${d.field?.after ?? ""} »${refsOf(d.field?.refs)}`;
+    case "field_set": {
+      const f = d.field;
+      if (!f) return o.op;
+      if (f.after === null || f.after === undefined) return `${f.label} effacé de la carte, c'était « ${f.before ?? ""} »`;
+      return `${f.label} : ${f.before ? `« ${f.before} » → ` : ""}« ${f.after} »${refsOf(f.refs)}`;
+    }
+    case "field_remove":
+      return `ligne retirée de la carte : ${d.field?.label ?? "?"}`;
+    case "field_hide":
+      return d.field?.hidden ? `${d.field.label} masqué sur le site` : `${d.field?.label ?? "?"} de nouveau visible sur le site`;
     default:
       return o.op;
   }
+}
+
+/** « , d'après #K7QX3M, #P2LD9A »: the fragments a value comes from. */
+function refsOf(refs: string[] | undefined): string {
+  return refs?.length ? `, d'après ${refs.map((r) => `#${r}`).join(", ")}` : "";
+}
+
+/** A change of a card made by someone on the site, not by ARCHIVE-9. */
+function byHand(o: JournalRows["operations"][number]): boolean {
+  return (o.op === "field_set" || o.op === "field_hide") && typeof o.details.field?.by === "string";
 }
 
 /** The fragments a merge or a deletion took away: their identifier, their text, and why. Waiting ones are not gone yet. */

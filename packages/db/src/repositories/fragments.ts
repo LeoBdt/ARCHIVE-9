@@ -2,6 +2,7 @@ import { tallyTidy, type FactNature, type TidyTally } from "@archive-9/core";
 import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { factCategories, factOperations, members, profileFacts, type FactOperationDetails } from "../schema.ts";
+import { applyPlannedLine } from "./profile-fields.ts";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Db = Database | Tx;
@@ -234,7 +235,8 @@ export async function lookalikePairs(db: Database, memberId: string, threshold =
   return rows.map((r) => [r.a, r.b]);
 }
 
-export type FactOp = "move" | "rewrite" | "merge" | "delete" | "drawer";
+/** The tidy's operations on fragments, and the changes of a card (its fields and the lines ARCHIVE-9 adds). */
+export type FactOp = "move" | "rewrite" | "merge" | "delete" | "drawer" | "field_add" | "field_set" | "field_remove" | "field_hide";
 export type FactOpStatus = "done" | "planned" | "applied" | "dismissed" | "failed";
 /** nightly or cleanup: the tidy; analysis: the analysis took it back; site: after a correction on the site. */
 export type FactOpRun = "nightly" | "cleanup" | "analysis" | "site";
@@ -387,6 +389,11 @@ export async function factOperationLog(db: Database, options: { status?: FactOpS
  */
 export async function applyPlannedOperation(db: Database, id: string, by: string): Promise<"applied" | "failed" | "not_found"> {
   const [op] = await db.select().from(factOperations).where(and(eq(factOperations.id, id), eq(factOperations.status, "planned")));
+  if (op && (op.op === "field_add" || op.op === "field_remove")) {
+    const status = (await applyPlannedLine(db, op)) ? "applied" : "failed";
+    await db.update(factOperations).set({ status, decidedAt: sql`now()`, decidedBy: by }).where(eq(factOperations.id, id));
+    return status;
+  }
   if (!op?.factId) return "not_found";
   const [target] = await db.select({ ref: profileFacts.ref }).from(profileFacts).where(eq(profileFacts.id, op.factId));
   const now = target ? await currentFactId(db, target.ref, op.memberId) : null;

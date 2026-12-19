@@ -3,6 +3,7 @@ import { embedTexts, type EmbeddingConfig } from "@archive-9/ai";
 import { ANALYSIS_TIMING, doneSinceHour, dueReflection, LEARNING_NOTES, type ReflectionHours } from "@archive-9/core";
 import {
   aiCostSince,
+  cardsToFill,
   noteBudgetReached,
   dossiersToTidy,
   dropStaleEmbeddings,
@@ -17,13 +18,14 @@ import {
   recordAiUsage,
   recordEvent,
   saveEmbeddings,
+  staleSummaries,
   summariesToCheck,
   vectorStoreReady,
   withAdvisoryLock,
   writeBotState,
   type SqlClient,
 } from "@archive-9/db";
-import { checkSummaries, clock, runAnalysis, type AnalysisReport, type LearningDeps } from "./analyse.ts";
+import { checkSummaries, clock, refreshSummaries, runAnalysis, type AnalysisReport, type LearningDeps } from "./analyse.ts";
 import { ReflectionFailed, runMiddayReflection, runReflection } from "./reflect.ts";
 import { tidyDossiers } from "./tidy.ts";
 
@@ -178,6 +180,17 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
         log.info({ members: corrected.length, rewritten, kept }, "summaries checked after corrections");
       }
 
+      // Dossiers from before the cards: their summary is rewritten once, with the card, within the analysis budget.
+      const unfilled = await cardsToFill(db);
+      if (unfilled.length > 0) {
+        const budgetUsd = config.analysisBudgetUsd() - (await aiCostSince(db, ["analysis"], new Date(Date.now() - DAY)));
+        if (budgetUsd > 0) {
+          await publish("résumés");
+          const filled = await refreshSummaries(deps, unfilled, { costUsd: 0 }, { budgetUsd });
+          log.info({ members: unfilled.length, filled }, "cards filled");
+        }
+      }
+
       const stats = await pendingStats(db, selfId);
       const due = now.getTime() >= reflectionRetryAt ? dueReflection(now, await lastReflections(db), deps.timezone, config.reflectionHours()) : null;
       // Finished conversations are analysed right away. A very active member, or a
@@ -209,6 +222,14 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
           const ids = await dossiersToTidy(db, OLD_DOSSIERS_PER_EVENING, selfId);
           const report = await tidyDossiers(deps, ids, "nightly", TIDY_BUDGET_USD);
           log.info({ ...report, withoutReflection: failure !== null }, "evening tidy done");
+          // The day's fragments and the tidy's changes, in one rewrite per dossier.
+          const stale = await staleSummaries(db);
+          const budgetUsd = config.analysisBudgetUsd() - (await aiCostSince(db, ["analysis"], new Date(Date.now() - DAY)));
+          if (stale.length > 0 && budgetUsd > 0) {
+            await publish("résumés");
+            const rewritten = await refreshSummaries(deps, stale, { costUsd: 0 }, { budgetUsd });
+            log.info({ members: stale.length, rewritten }, "evening summaries rewritten");
+          }
           if (failure !== null) {
             const n = report.dossiers;
             await recordEvent(db, {

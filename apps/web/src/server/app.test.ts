@@ -240,6 +240,23 @@ describe.skipIf(!url)("site server", () => {
     expect(await currentFacts(conn.db, MEMBER, 5)).toEqual([]);
   });
 
+  it("lets a member correct or hide a field of their card, and keeps hidden ones from others", async () => {
+    const field = `/api/dossiers/${MEMBER}/fields/city`;
+    expect((await post(field, "100000000000000004", { action: "set", value: "Lyon" })).status).toBe(404);
+    expect((await post(`/api/dossiers/${MEMBER}/fields/nope`, MEMBER, { action: "set", value: "Lyon" })).status).toBe(404);
+    expect((await post(field, MEMBER, { action: "set", value: "x".repeat(101) })).status).toBe(400);
+    expect((await post(field, MEMBER, { action: "set", value: "Lyon", reason: "j'ai déménagé" })).status).toBe(200);
+    interface Card { card: { key: string; hidden: boolean; values: { value: string; by: string | null }[] }[] }
+    const city = async (viewer: string) => ((await (await get(`/api/dossiers/${MEMBER}`, viewer)).json()) as Card).card.find((l) => l.key === "city");
+    expect(await city("100000000000000004")).toMatchObject({ hidden: false, values: [{ value: "Lyon", by: "tom" }] });
+    expect((await post(field, MEMBER, { action: "hide" })).status).toBe(200);
+    expect(await city("100000000000000004")).toMatchObject({ hidden: true, values: [] });
+    expect((await city(MEMBER))?.values).toHaveLength(1);
+    expect((await city(OWNER))?.values).toHaveLength(1);
+    expect((await post(field, OWNER, { action: "show" })).status).toBe(200);
+    expect((await city("100000000000000004"))?.hidden).toBe(false);
+  });
+
   it("shows replies in the journal, DMs only to their member", async () => {
     const reply = { channelId: "c", authorId: OWNER, outcome: "replied" as const, addressed: true, content: "salut", details: { sent: "yo" } };
     await recordDecision(conn.db, { ...reply, messageId: "d1", guildId: "g", channelName: "général" });

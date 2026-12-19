@@ -949,6 +949,7 @@ export class Pipeline {
         name: info.name,
         isBot: info.isBot,
         summary: ctx?.summary ?? null,
+        card: ctx?.card ?? null,
         affinity: ctx?.affinity ?? null,
         trust: ctx?.trust ?? null,
         feeling: ctx?.feeling ?? null,

@@ -56,6 +56,7 @@ Deleting a member row cascades to their messages, facts, summary and relationshi
 - A follow-up noted from a DM is only brought up in DMs.
 - Live updates carry only the kind of change, never content.
 - `/mondossier` is ephemeral: only the member sees it.
+- A member or an admin can hide a field of the member's card on the site: others see « masqué par » and no value, past ones included. The bot still knows it and still reads it before replying.
 - `whyDidI` never explains someone else's DM; for a private channel, only the outcome, unless the requester wrote the message.
 
 ## On the web

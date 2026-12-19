@@ -55,6 +55,8 @@ export async function journalCounts(db: Database, timezone: string, from: Date, 
       select ${day("created_at")}, count(*) from fact_corrections where created_at >= ${start} and created_at < ${end} group by 1
       union all
       select ${day("decided_at")}, count(*) from fact_operations where decided_at >= ${start} and decided_at < ${end} and status in ('applied', 'dismissed') and decided_by <> 'expired' group by 1
+      union all
+      select ${day("created_at")}, count(*) from fact_operations where created_at >= ${start} and created_at < ${end} and op in ('field_set', 'field_hide') and details -> 'field' ? 'by' group by 1
     ) t group by day`);
   return Object.fromEntries(rows.map((r) => [r.day, r.n]));
 }
