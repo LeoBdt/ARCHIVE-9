@@ -135,7 +135,8 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
 
   // Same count as the jobs' pendingStats: the busiest member, catch-up included.
   const perAuthor = new Map<string, number>();
-  for (const m of pending) perAuthor.set(m.authorId, (perAuthor.get(m.authorId) ?? 0) + 1);
+  // Its own messages never make it hurry, as in pendingStats.
+  for (const m of pending) if (m.authorId !== selfId) perAuthor.set(m.authorId, (perAuthor.get(m.authorId) ?? 0) + 1);
   const [busiestId, busiestCount] = [...perAuthor].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
   const busy = busiestCount >= ANALYSIS_TIMING.memberThreshold;
 
