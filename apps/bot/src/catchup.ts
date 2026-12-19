@@ -91,7 +91,9 @@ export class CatchUp {
     this.deps = deps;
   }
 
-  private refusal(channelId: string): Promise<PlanRefusal | null> {
+  // A channel just opened on the site can be asked for before the 30 s reload: read the settings first.
+  private async refusal(channelId: string): Promise<PlanRefusal | null> {
+    await this.deps.settings.reload();
     return catchUpRefusal(this.deps.learning.db, channelId, this.deps.settings.value.listenedChannelIds);
   }
 
