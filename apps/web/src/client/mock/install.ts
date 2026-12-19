@@ -1,6 +1,6 @@
 // Swaps the network for the fake server in data.ts. Only the mock build loads this file.
 import * as data from "./data.ts";
-import { hubMessage } from "./hub.ts";
+import { hubMessage, relMessage } from "./hub.ts";
 
 const routes: [RegExp, (m: RegExpMatchArray, url: URL) => unknown][] = [
   [/^\/api\/me$/, () => data.VIEWER],
@@ -24,6 +24,7 @@ const routes: [RegExp, (m: RegExpMatchArray, url: URL) => unknown][] = [
   [/^\/api\/direct\/screens$/, () => data.direct().screens],
   [/^\/api\/search$/, (_m, url) => data.search(url.searchParams.get("q") ?? "")],
   [/^\/api\/messages\/hub-(\w+)-(\d+)$/, (m) => hubMessage(m[1] ?? "", Number(m[2]))],
+  [/^\/api\/messages\/rel-(\w+)-(\d+)$/, (m) => relMessage(m[1] ?? "", Number(m[2]))],
   [/^\/api\/messages\/[^/]+$/, () => data.message()],
   [/^\/api\/requests\/([^/]+)$/, (m) => data.request(m[1] ?? "r")],
 ];

@@ -6,7 +6,6 @@ import { getJson, HttpError, type Dossier as DossierData } from "../api.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { Sprite } from "../components/Sprite.tsx";
 import { formatCount } from "../format.ts";
-import "../dossier.css";
 import "../dossier-hub.css";
 import { Cabinet } from "./dossier/Cabinet.tsx";
 import { Calendar, PxIcon } from "./dossier/Calendar.tsx";
@@ -457,9 +456,7 @@ function DossierPage({ id }: { id: string }) {
       )}
       {tab === "nous" && !isServer && (
         <div className="h-work">
-          <div className="ds">
-            <Nous data={data} />
-          </div>
+          <Nous data={data} onOpen={pull} />
         </div>
       )}
       {createPortal(

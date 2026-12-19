@@ -8,11 +8,12 @@ import { isWorking, Process, useRequest } from "../../components/Process.tsx";
 import { clock, formatCount, TIME_ZONE } from "../../format.ts";
 import { busiestHours, linkFacts, valueReliability, type FieldView, type Item } from "./model.ts";
 import { FragRow, Marks, Stamp } from "./Sections.tsx";
+import { Deltas, eventDay } from "./Nous.tsx";
 import { MessageBlock } from "./Source.tsx";
 import { cc, dm, dmy } from "./util.tsx";
 
 export interface Open {
-  kind: "field" | "fact" | "calc" | "peer";
+  kind: "field" | "fact" | "calc" | "peer" | "event";
   key: string;
 }
 
@@ -53,6 +54,12 @@ export function Pulled(props: Props) {
       label = item.code;
       color = item.drawer.color;
       body = <FactCard {...props} item={item} />;
+    }
+  } else if (open.kind === "event") {
+    const e = data.events.find((x) => x.createdAt === open.key);
+    if (e) {
+      label = `Entre nous, ${dm(e.createdAt)}`;
+      body = <EventCard event={e} />;
     }
   } else if (open.kind === "calc") {
     body = <CalcCard data={data} at={props.at} which={open.key} />;
@@ -457,6 +464,31 @@ function CalcCard({ data, at, which }: { data: Dossier; at: string | null; which
 }
 
 /* ---------- someone around ---------- */
+
+/** One change between ARCHIVE-9 and them: its words, what moved, the message behind it. */
+function EventCard({ event: e }: { event: Dossier["events"][number] }) {
+  const d = eventDay(e, Date.now());
+  const when = new Date(e.createdAt);
+  return (
+    <>
+      <span className="h-ptab" style={cc("var(--sticky)")}>
+        ENTRE NOUS
+      </span>
+      <div className="h-pmeta">
+        <span>
+          {when.toLocaleDateString("fr-FR", { weekday: "short", timeZone: TIME_ZONE })} {dmy(e.createdAt)}, {clock(e.createdAt, TIME_ZONE)}
+        </span>
+        <span>{d === 0 ? "aujourd'hui" : d === 1 ? "hier" : `il y a ${String(d)} j`}</span>
+      </div>
+      <p className="h-pval">{e.reason}</p>
+      <div className="h-dls">
+        <Deltas e={e} />
+      </div>
+      <span className="h-ph3">SOURCE</span>
+      {e.sourceMessageId ? <MessageBlock messageId={e.sourceMessageId} /> : <p className="h-srcnote">Je n'ai pas noté le message qui l'a fait bouger.</p>}
+    </>
+  );
+}
 
 function PeerCard({ peer, items, onOpen }: Props & { peer: { id: string; name: string; avatar: string | null; n: number } }) {
   const known = linkFacts(items, peer.name);

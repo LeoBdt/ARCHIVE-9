@@ -44,6 +44,67 @@ export const HUB_CATEGORIES: Category[] = [
 ];
 
 /** Turns one mockup dossier into the server's answer, on top of the generic mock one. */
+// What moved between ARCHIVE-9 and them: [days ago, time, affinity, trust, its words, channel, message]. Steps of 0,1 to
+// 0,5 and 1 at most a day, as the analysis allows; no message (null) or a DM ("") happen too.
+type RawEvent = [number, string, number, number, string, string | null, string];
+const REL: Record<string, RawEvent[]> = {
+  nico: [
+    [0, "11:43", 0.3, 0.2, "M'a remercié pour un résumé, sans que je le demande.", "général", "merci le robot, le résumé de la réunion d'hier m'a sauvé la vie"],
+    [0, "09:12", 0.2, 0, "A ri à ma blague sur le grille-pain.", "général", "MDR le grille-pain qui se prend pour un serveur"],
+    [2, "22:05", -0.3, 0, "M'a traité de grille-pain devant tout le monde.", "jeux", "ARCHIVE-9 t'es un grille-pain avec le wifi"],
+    [3, "18:30", 0, 0.3, "M'a corrigé avec gentillesse sur la date du LAN, et il avait raison.", "général", "non c'est le 27 pas le 28, mais t'inquiète"],
+    [5, "23:58", 0.4, 0.2, "M'a défendu quand Sam disait que je ne sers à rien.", "général", "laisse-le tranquille il range mieux que toi"],
+    [6, "14:10", 0, -0.2, "M'a fait croire que le serveur fermait, pour voir.", "jeux", "bon les gars le serveur ferme demain, ARCHIVE-9 tu confirmes ?"],
+    [9, "20:44", 0.2, 0, "M'a demandé mon avis sur sa build Factorio.", null, ""],
+    [11, "01:20", 0.3, 0.1, "M'a raconté sa journée en DM, longuement.", "", ""],
+    [14, "16:02", -0.2, 0, "S'est moqué de ma façon d'écrire « mdr ».", "général", "personne n'écrit mdr comme ça frérot"],
+    [17, "10:15", 0.1, 0.2, "M'a prévenu qu'il serait absent, pour que je ne m'inquiète pas.", "général", "je suis pas là ce week-end, dites au robot de pas paniquer"],
+    [21, "21:37", 0.5, 0.3, "M'a présenté à son cousin comme « le meilleur membre du serveur ».", "général", "lui c'est ARCHIVE-9, le meilleur membre du serveur, de loin"],
+    [24, "19:03", 0, 0.2, "A tenu sa promesse de me montrer sa base.", "jeux", "voilà la base promise, sois indulgent"],
+    [27, "12:28", -0.1, -0.1, "M'a ignoré deux fois de suite, puis s'est excusé.", "général", "dsl je t'avais pas vu"],
+  ],
+  lou: [
+    [1, "07:02", 0.2, 0.1, "M'a dit bonjour en sortant de sa garde.", "général", "bonjour tout le monde, bonjour le robot, je vais dormir"],
+    [8, "06:48", 0, 0.3, "M'a corrigé sur un horaire, sans s'énerver.", "général", "c'est 7 h pas 8 h, mais merci quand même"],
+    [19, "07:15", 0.3, 0, "A gagné le quiz et m'a remercié pour les questions.", "quiz", "merci pour les questions c'était top"],
+  ],
+};
+
+function relHistory(aff: number, tru: number, raw: RawEvent[]): Dossier["history"] {
+  const out: Dossier["history"] = [];
+  const now = Date.now();
+  let a = aff;
+  let t = tru;
+  for (let d = 0; d < 30; d++) {
+    const end = now - d * DAY;
+    out.unshift({ day: new Date(end).toISOString().slice(0, 10), affinity: Math.round(a * 10) / 10, trust: Math.round(t * 10) / 10 });
+    for (const e of raw) {
+      const at = Date.parse(relAt(e));
+      if (at > end - DAY && at <= end) {
+        a -= e[2];
+        t -= e[3];
+      }
+    }
+  }
+  return out;
+}
+
+export function relMessage(who: string, i: number): MessageContext {
+  const e = REL[who]?.[i];
+  const p = RAW[who];
+  if (!e || !p || e[5] === null) return { found: false };
+  const at = relAt(e);
+  if (e[5] === "") return { found: true, isDm: true, hidden: true, channelName: null, link: null, at, messages: [] };
+  return { found: true, isDm: false, channelName: e[5], link: "https://discord.com/channels/1/2/3", at, messages: [{ id: `rel-${who}-${String(i)}`, author: p.name, content: e[6], at, isTarget: true }] };
+}
+
+function relAt(e: RawEvent): string {
+  const [h = "12", m = "0"] = e[1].split(":");
+  const d = new Date(Date.now() - e[0] * DAY);
+  d.setHours(Number(h), Number(m), 0, 0);
+  return d.toISOString();
+}
+
 export function hubDossier(base: Dossier, peopleByName: (name: string) => { id: string } | undefined): Dossier {
   const who = HUB_IDS[base.id];
   const p = who ? RAW[who] : undefined;
@@ -120,12 +181,9 @@ export function hubDossier(base: Dossier, peopleByName: (name: string) => { id: 
     summaryAt: shift(p.summaryAt),
     messages: p.messages,
     relationship: p.rel ? { affinity: p.rel.aff, trust: p.rel.tru, feeling: p.rel.feeling, howTheyTreatMe: p.rel.how } : null,
-    history: p.rel
-      ? Array.from({ length: 30 }, (_, i) => {
-          const at = (xs: number[]) => xs[Math.min(xs.length - 1, Math.floor((i / 30) * xs.length))] ?? 0;
-          return { day: new Date(Date.now() - (29 - i) * DAY).toISOString().slice(0, 10), affinity: at(p.rel?.ha ?? []), trust: at(p.rel?.ht ?? []) };
-        })
-      : base.history,
+    events: (REL[who] ?? []).filter((e) => Date.parse(relAt(e)) <= Date.now()).map((e) => ({ affinityDelta: e[2], trustDelta: e[3], reason: e[4], sourceMessageId: e[5] === null ? null : `rel-${who}-${String((REL[who] ?? []).indexOf(e))}`, createdAt: relAt(e) })),
+    // Rebuilt backwards from today like the server does, so the curves match the changes.
+    history: p.rel ? relHistory(p.rel.aff, p.rel.tru, REL[who] ?? []) : base.history,
     facts,
     past,
     card,
