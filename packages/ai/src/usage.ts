@@ -1,5 +1,5 @@
 import type { AiCallStatus, AiTask } from "@archive-9/core";
-import { ToolChoiceViolationError, type LanguageModelUsage } from "ai";
+import { NoObjectGeneratedError, ToolChoiceViolationError, type LanguageModelUsage } from "ai";
 import type { ModelRef } from "./routes.ts";
 
 export interface UsageRecord {
@@ -123,20 +123,25 @@ export function usageFromError(
   error: unknown,
   durationMs: number,
 ): UsageRecord {
+  // An answer that didn't parse: the model did answer, and `generateText` throws with its usage and text.
+  const unparsed = NoObjectGeneratedError.isInstance(error) ? error : null;
+  const served = unparsed?.response?.modelId;
   return {
     task,
     provider: ref.provider,
     model: ref.model,
+    servedModel: served && served !== ref.model && !ref.model.endsWith(served) ? served : null,
     upstreamProvider: null,
     fallbackReason: null,
-    inputTokens: 0,
-    outputTokens: 0,
-    reasoningTokens: 0,
+    inputTokens: unparsed?.usage?.inputTokens ?? 0,
+    outputTokens: unparsed?.usage?.outputTokens ?? 0,
+    reasoningTokens: unparsed?.usage?.outputTokenDetails.reasoningTokens ?? 0,
+    // The cost comes with the provider's metadata, which the error doesn't carry.
     costUsd: null,
     durationMs,
     status: reason === "rate_limited" ? "rate_limited" : "error",
     error: `${error instanceof Error ? error.message : String(error)}${finishNote(error)}`,
-    exchange: exchangeFromError(error),
+    exchange: unparsed ? { request: null, steps: [{ text: textOrNull(unparsed.text), reasoning: null, toolCalls: [], toolResults: [] }], errorBody: null } : exchangeFromError(error),
   };
 }
 
@@ -149,7 +154,8 @@ export function isBadOutput(usage: readonly UsageRecord[]): boolean {
   return last?.status === "error" && /^rejected output|^No object generated/.test(last.error ?? "");
 }
 
-/** A tool call that never came is often an answer cut short: say how the model stopped. */
+/** A tool call that never came, or JSON that doesn't parse, is often an answer cut short: say how the model stopped. */
 function finishNote(error: unknown): string {
-  return ToolChoiceViolationError.isInstance(error) ? ` (fin : ${error.finishReason})` : "";
+  if (ToolChoiceViolationError.isInstance(error)) return ` (fin : ${error.finishReason})`;
+  return NoObjectGeneratedError.isInstance(error) && error.finishReason ? ` (fin : ${error.finishReason})` : "";
 }

@@ -59,6 +59,23 @@ export async function listDossiers(db: Database, query = "", limit = 400) {
   return q ? list.filter((d) => [d.name, ...d.aliases].some((n) => n.toLowerCase().includes(q))) : list;
 }
 
+/** The server's own dossier, for the line at the top of Dossiers. Null before the first reflection seeds it. */
+export async function serverDossierLine(db: Database) {
+  const [row] = await db
+    .select({
+      id: members.id,
+      name: memberName,
+      tagline: profileSummaries.tagline,
+      facts: sql<number>`(select count(*)::int from profile_facts f where f.member_id = ${members.id} and f.superseded_by is null and f.deleted_at is null)`,
+      changedAt: sql<string | null>`(select max(f.updated_at) from profile_facts f where f.member_id = ${members.id})`,
+    })
+    .from(members)
+    .leftJoin(profileSummaries, eq(profileSummaries.memberId, members.id))
+    .where(eq(members.isServer, true))
+    .limit(1);
+  return row ?? null;
+}
+
 /** A Discord link to a source message, when it is still archived in a server channel. */
 function sourceLink(guildId: string | null, channelId: string | null, messageId: string | null): string | null {
   if (!guildId || !channelId || !messageId) return null;
@@ -70,12 +87,12 @@ export async function listFactCategories(db: Database) {
   return db.select().from(factCategories).orderBy(asc(factCategories.createdAt), asc(factCategories.key));
 }
 
-/** Everything one profile page shows. Undefined when the member isn't listed. */
+/** Everything one profile page shows. Undefined when the member isn't listed. The server's own dossier shows too. */
 export async function dossier(db: Database, memberId: string) {
   const [member] = await db
     .select()
     .from(members)
-    .where(and(eq(members.id, memberId), listed));
+    .where(and(eq(members.id, memberId), or(listed, eq(members.isServer, true))));
   if (!member) return undefined;
   const reporter = alias(members, "reporter");
   const source = alias(messages, "source");
@@ -137,6 +154,7 @@ export async function dossier(db: Database, memberId: string) {
     name,
     aliases: aliasesOf(member),
     isBot: member.isBot,
+    isServer: member.isServer,
     avatar: member.avatar,
     firstSeenAt: member.firstSeenAt,
     summary: summary?.summary ?? null,

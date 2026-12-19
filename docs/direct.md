@@ -44,7 +44,7 @@ One canvas of 256×150 pixels, shown four times bigger, with its own 3×5 font. 
 
 ## Events
 
-The server keeps one `LISTEN archive9`. A notification only names a table, so it reads that table's new rows again and remembers their IDs to tell each one once. It folds a tidy's operations into one event and an analysis's fragments into one (with how many, a few of them, and who got their first fragment ever), and pushes events to the page over Server-Sent Events (`/api/events`). A pass every 60 s catches a missed notification.
+The server keeps one `LISTEN archive9`. A notification only names a table, so it reads that table's new rows again and remembers their IDs to tell each one once. It folds a tidy's operations into one event, counted with `tallyTidy` like the journal (a merge of 3 takes 2 away; « 10 EN MOINS · 11 DÉPLACÉS · 4 RÉÉCRITS » on the card, the ticker and the scene alike; it reads the `screen_tidy` view, which gives each merge's count, never the text) and an analysis's fragments into one (with how many, a few of them, and who got their first fragment ever), and pushes events to the page over Server-Sent Events (`/api/events`). A pass every 60 s catches a missed notification.
 
 ## Animations
 

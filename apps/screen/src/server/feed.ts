@@ -1,4 +1,4 @@
-import { versionName } from "@archive-9/core";
+import { tallyTidy, versionName } from "@archive-9/core";
 import type { SqlClient } from "@archive-9/db";
 import type { DeployStep, FactCard, ScreenEvent, Snapshot, UpdateState } from "../shared/events.ts";
 
@@ -91,11 +91,15 @@ export async function readSource(sql: SqlClient, source: Source, since: Date, li
       return rows.map((r) => ({ id: `v${r.version}`, at: new Date(r.created_at), event: { kind: "reflection", at: new Date(r.created_at).toISOString(), label: Number(r.label), icon: r.icon, mood: r.mood, midday: r.source === "midday" } }));
     }
     case "tidy": {
-      const rows = await sql<{ id: string; op: string; created_at: string }[]>`
-        select id, op, created_at from fact_operations
-        where created_at > ${since.toISOString()}::timestamptz and status = 'done'
-        order by created_at desc limit ${limit * 10}`;
-      return rows.map((r) => ({ id: r.id, at: new Date(r.created_at), event: { kind: "tidy", at: new Date(r.created_at).toISOString(), merged: r.op === "merge" ? 1 : 0, deleted: r.op === "delete" ? 1 : 0, moved: r.op === "move" ? 1 : 0, other: ["merge", "delete", "move"].includes(r.op) ? 0 : 1 } }));
+      // An admin's validation counts the day it was given, like in the journal.
+      const rows = await sql<{ id: string; op: string; status: string; merged: number; at: string }[]>`
+        select id, op, status, merged, coalesce(decided_at, created_at) as at from screen_tidy
+        where coalesce(decided_at, created_at) > ${since.toISOString()}::timestamptz and status in ('done', 'applied')
+        order by 5 desc limit ${limit * 10}`;
+      return rows.map((r) => {
+        const t = tallyTidy([{ op: r.op, status: r.status, merged: r.merged }]);
+        return { id: r.id, at: new Date(r.at), event: { kind: "tidy", at: new Date(r.at).toISOString(), removed: t.removed, moved: t.moved, rewritten: t.rewritten, drawers: t.drawers } };
+      });
     }
     case "releases": {
       const rows = await sql<{ id: string; kind: string; label: string; sha: string; screen_lines: string[]; created_at: string; previous: string | null }[]>`
@@ -214,7 +218,8 @@ export function fold(items: Item[]): Item[] {
       continue;
     }
     if (close && last.event.kind === "tidy" && item.event.kind === "tidy") {
-      last.event = { ...last.event, merged: last.event.merged + item.event.merged, deleted: last.event.deleted + item.event.deleted, moved: last.event.moved + item.event.moved, other: last.event.other + item.event.other };
+      const a = last.event, b = item.event;
+      last.event = { ...a, removed: a.removed + b.removed, moved: a.moved + b.moved, rewritten: a.rewritten + b.rewritten, drawers: a.drawers + b.drawers };
       continue;
     }
     if (close && item.event.kind === "fallback") continue;

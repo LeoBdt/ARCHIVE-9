@@ -22,6 +22,7 @@ import {
   grantSiteAdmin,
   homeOverview,
   listDossiers,
+  serverDossierLine,
   memoryOverview,
   messageContext,
   namesFor,
@@ -356,6 +357,7 @@ export function createApp(deps: AppDeps) {
   });
 
   app.get("/api/dossiers", async (c) => c.json(await listDossiers(deps.db, (c.req.query("q") ?? "").slice(0, 80))));
+  app.get("/api/dossiers/serveur", async (c) => c.json(await serverDossierLine(deps.db)));
 
   app.get("/api/dossiers/:id", async (c) => {
     const id = c.req.param("id");

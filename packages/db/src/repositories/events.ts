@@ -20,6 +20,7 @@ export const BOT_EVENT_KINDS = [
   "site_login",
   "note_answer",
   "catch_up",
+  "tidy",
 ] as const;
 
 export type BotEventKind = (typeof BOT_EVENT_KINDS)[number];

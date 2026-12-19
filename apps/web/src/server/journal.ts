@@ -53,6 +53,7 @@ const EVENT_KIND: Record<string, JournalKind> = {
   site_login: "access",
   note_answer: "setting",
   catch_up: "system",
+  tidy: "fragment",
 };
 
 const iso = (d: Date) => d.toISOString();
@@ -193,7 +194,15 @@ function privateStub(d: Decision, priv: "dm" | "channel") {
 /** What a call of the analysis or the tidy was about, without the note after « · ». */
 const pieceOf = (detail: string) => detail.split(" · ")[0] ?? detail;
 /** The note the bot left on a failed call: cut in two, or when its messages come back. */
-const noteOf = (detail: string | null) => [LEARNING_NOTES.cutInTwo, LEARNING_NOTES.pendingUntil, LEARNING_NOTES.pendingNextPass, LEARNING_NOTES.tidyNextEvening].some((n) => detail?.includes(n)) ? (detail?.split(" · ").at(-1) ?? null) : null;
+const noteOf = (detail: string | null) =>
+  [LEARNING_NOTES.cutInTwo, LEARNING_NOTES.pendingUntil, LEARNING_NOTES.pendingNextPass, LEARNING_NOTES.tidyNextEvening, LEARNING_NOTES.reflectionAgain, LEARNING_NOTES.reflectionUntil].some((n) => detail?.includes(n))
+    ? (detail?.split(" · ").at(-1) ?? null)
+    : null;
+const REFLECTION_MODES = ["evening", "midday", "awakening"];
+/** A call of the reflection itself, not its investigation: its detail starts with its mode. */
+const isReflectionCall = (u: Usage) => u.task === "reflection" && REFLECTION_MODES.includes(pieceOf(u.detail ?? ""));
+/** « essai 2 sur 3 » in a reflection call's detail. */
+const tryOf = (u: Usage) => u.detail?.split(" · ").find((p) => p.startsWith("essai ")) ?? null;
 const tokens = (u: Usage) => `Raisonnement ${String(u.reasoningTokens)} tokens, réponse ${String(Math.max(0, u.outputTokens - u.reasoningTokens))} tokens`;
 
 /** One step per call of a run of the analysis or the tidy: its piece, its tokens, its new try. */
@@ -259,7 +268,10 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     const ok = list.filter((u) => u.status === "ok");
     const last = list.at(-1) ?? list[0];
     if (!last) continue;
-    const main = ok.find((u) => u.task === "reply") ?? ok.find((u) => u.task !== "web") ?? ok[0] ?? last;
+    // A reflection's own call leads its run, not the investigation before it.
+    const reflection = list.filter(isReflectionCall);
+    const head = reflection.find((u) => u.status === "ok") ?? reflection.at(-1);
+    const main = head ?? ok.find((u) => u.task === "reply") ?? ok.find((u) => u.task !== "web") ?? ok[0] ?? last;
     const at = iso(main.createdAt);
     const base = { key: `run:${runId}`, at, costUsd: cost(list), calls: list.map(callOf), messageId: null, discord: null, private: null, facts: null, hero: null } as const;
     const d = decisionByRun.get(runId);
@@ -319,7 +331,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     }
 
     // Runs without a conversation: analysis, reflection, files, the site's requests…
-    const detail = main.detail ?? "";
+    const detail = head ? pieceOf(main.detail ?? "") : (main.detail ?? "");
     const failed = ok.length === 0;
     const mainStep = (kind: JournalKind, what: string, sections: JournalSection[] = []): JournalStep => ({
       kind,
@@ -332,11 +344,16 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     });
     if (ctx.viewer.isAdmin) rawAllowed.add(base.key);
 
-    if (main.task === "reflection" && ["evening", "midday", "awakening"].includes(detail)) {
+    if (head) {
       const v = versionByRun.get(runId);
       const name = detail === "evening" ? "du soir" : detail === "midday" ? "de midi" : "du réveil";
       const label = (n: number) => `v${String(n).replace(".", ",")}`;
-      const what = v ? `Réflexion ${name} : ${v.previous ? `${label(v.previous.label)} → ` : ""}${label(v.label)}` : `Réflexion ${name}${failed ? " ratée" : ""}`;
+      const lost = !reflection.some((u) => u.status === "ok");
+      const tries = new Set(reflection.map(tryOf).filter(Boolean)).size;
+      const later = lost ? noteOf(head.detail) : null;
+      const what = v
+        ? `Réflexion ${name} : ${v.previous ? `${label(v.previous.label)} → ` : ""}${label(v.label)}${tries > 0 ? `, au ${String(tries + 1)}e essai` : ""}`
+        : `Réflexion ${name} ratée${later?.startsWith(LEARNING_NOTES.reflectionUntil) ? `, ${later.replace("réflexion reportée, ", "")}` : ""}`;
       const sections: JournalSection[] = [];
       let hero: JournalHero | null = null;
       if (v) {
@@ -346,6 +363,9 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
         const verdicts = rows.verdicts.filter((f) => f.label === v.label && f.verdict);
         if (verdicts.length) sections.push({ t: "feedback", h: "Retours", items: verdicts.map((f) => [f.who ?? "quelqu'un", `« ${f.content} »`, (f.verdict ?? "").toUpperCase(), f.why ?? ""]) });
         if (v.state.notes && v.state.notes !== (v.previous?.state as SelfState | undefined)?.notes) hero = { t: "text", h: "Carnet du jour", icon: "page", text: v.state.notes };
+      } else if (lost) {
+        sections.push({ t: "code", h: "Erreur", text: head.error ?? head.status });
+        sections.push({ t: "p", h: "Ensuite", text: later?.startsWith(LEARNING_NOTES.reflectionUntil) ? `${later[0]?.toUpperCase() ?? ""}${later.slice(1)}.` : "Je réessaie au prochain passage." });
       }
       const inquiry = list.filter((u) => u.detail?.startsWith("enquête"));
       const steps: JournalStep[] = [];
@@ -353,8 +373,22 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
         const i = inquiry[0];
         steps.push({ kind: "inquiry", at: iso(i?.createdAt ?? main.createdAt), what: i?.detail?.replace("enquête : ", "Enquête : ") ?? "Enquête", costUsd: cost(inquiry), model: i ? modelOf(i) : null, durationMs: duration(inquiry), sections: [] });
       }
-      steps.push(...failedSteps(list), mainStep(failed ? "error" : "reflection", what, sections));
-      affairs.push({ ...base, kind: failed ? "error" : "reflection", what, source: detail === "evening" ? "Tâche du soir" : detail === "midday" ? "Tâche de midi" : "Réveil", steps, hero });
+      // Each failed try: its number, its tokens, its error, and what came next.
+      for (const u of reflection.filter((r) => r.status !== "ok")) {
+        const n = tryOf(u);
+        const note = noteOf(u.detail);
+        steps.push({
+          kind: "error",
+          at: iso(u.createdAt),
+          what: `${n ? `Essai ${n.slice(6)}` : `${modelOf(u)} n'a pas répondu`}${note ? ` : ${note}` : ""}`,
+          costUsd: u.costUsd ?? 0,
+          model: modelOf(u),
+          durationMs: u.durationMs,
+          sections: [{ t: "p", h: "Tokens", text: tokens(u) }, { t: "code", h: "Erreur", text: u.error ?? u.status }],
+        });
+      }
+      steps.push(...failedSteps(list.filter((u) => !isReflectionCall(u))), mainStep("reflection", what, sections));
+      affairs.push({ ...base, kind: lost ? "error" : "reflection", what, source: detail === "evening" ? "Tâche du soir" : detail === "midday" ? "Tâche de midi" : "Réveil", steps, hero });
       continue;
     }
     if (main.task === "reflection" && detail === "statut") {
@@ -425,7 +459,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       const parts = ok.length > 1 ? ` en ${String(ok.length)} morceaux` : "";
       const waits = list.some((u) => noteOf(u.detail) === LEARNING_NOTES.tidyNextEvening);
       const tidyWhat = ok.length ? `Rangement : ${person}${parts}${waits ? ", une partie attend le prochain rangement" : ""}` : `Rangement : ${person}, ${LEARNING_NOTES.tidyNextEvening}`;
-      const done: JournalSection[] = ops.length ? [{ t: "list", h: "Ce que j'ai fait", items: ops.map((o) => opLine(o)) }] : [];
+      const done: JournalSection[] = ops.length ? [{ t: "list", h: "Ce que j'ai fait", items: ops.map((o) => opLine(o)) }, ...goneSections(ops)] : [];
       const steps = list.length > 1 || !ok.length ? pieceSteps(list, "fragment", (piece) => (piece.includes(", ") ? `Rangement, ${piece.slice(piece.indexOf(", ") + 2)}` : "Rangement")) : [mainStep("fragment", tidyWhat, [{ t: "p", h: "Tokens", text: tokens(main) }])];
       if (done.length) steps.push({ ...mainStep("fragment", "Ce que j'ai fait"), sections: done });
       affairs.push({ ...base, kind: ok.length ? "fragment" : "error", what: tidyWhat, source: "Rangement", steps });
@@ -495,19 +529,25 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     const via = c.source === "site" ? `Site · Dossier de ${who}` : "Discord";
     const facts: [string, string][] = [["Par", by], ["Depuis", via], ...(c.reason ? [["Raison", `« ${c.reason} »`] as [string, string]] : [])];
     if (c.newContent) affairs.push(single(`cor:${c.id}`, c.createdAt, "fragment", `${by} a corrigé ${c.ref ? `#${c.ref}` : "un fragment"} de ${who}`, via, [], { t: "diff", key: "Fragment", before: c.content, after: c.newContent }, facts));
-    else affairs.push(single(`cor:${c.id}`, c.createdAt, "fragment", `${c.ref ? `#${c.ref}` : "Fragment"} retiré du dossier de ${who}, à la demande de ${by}`, via, [{ t: "p", h: "Ce qui reste", text: c.content }], null, facts));
+    else {
+      // Taken away by its person or an admin: who, from where, why, and the text that went.
+      const admin = c.by !== null && c.by !== c.memberId;
+      const sections: JournalSection[] = [{ t: "p", h: "Le fragment retiré", text: c.content }];
+      if (c.reason) sections.push({ t: "p", h: "Pourquoi", text: c.reason });
+      affairs.push(single(`cor:${c.id}`, c.createdAt, "fragment", `${c.ref ? `#${c.ref}` : "Fragment"} retiré du dossier de ${who}, ${admin ? `par ${by} (admin)` : `à la demande de ${by}`}`, via, sections, { t: "text", h: "Le fragment retiré", icon: "frag", text: c.content }, facts));
+    }
   }
   for (const o of rows.operations) {
     const who = o.memberName ?? "quelqu'un";
     if (o.createdInSpan && !usedOps.has(o.id)) {
       const by = o.run === "analysis" ? "Analyse" : o.run === "site" ? "Après une correction" : "Rangement";
-      affairs.push(single(`op:${o.id}`, o.createdAt, "fragment", `${by}, dossier de ${who} : ${opLine(o)}`, `Dossier de ${who}`, [{ t: "p", h: "Raison", text: o.reason }], null, [["Statut", OP_STATUS[o.status] ?? o.status]]));
+      affairs.push(single(`op:${o.id}`, o.createdAt, "fragment", `${by}, dossier de ${who} : ${opLine(o)}`, `Dossier de ${who}`, [{ t: "p", h: "Raison", text: o.reason }, ...goneSections([o])], null, [["Statut", OP_STATUS[o.status] ?? o.status]]));
     }
     // A merge or a removal that waited for an admin: the day it was decided is its own row.
     if (o.decidedAt && (o.status === "applied" || o.status === "dismissed") && o.decidedBy !== "expired" && o.decidedInSpan) {
       const by = o.decidedByName ?? "un admin";
       const what = o.status === "applied" ? `${by} a validé le rangement du dossier de ${who} : ${opLine(o)}` : `${by} a écarté le rangement du dossier de ${who} : ${opLine(o)}`;
-      affairs.push(single(`opd:${o.id}`, o.decidedAt, "fragment", what, `Dossier de ${who}`, [{ t: "p", h: "Raison", text: o.reason }], null, [["Par", by]]));
+      affairs.push(single(`opd:${o.id}`, o.decidedAt, "fragment", what, `Dossier de ${who}`, [{ t: "p", h: "Raison", text: o.reason }, ...(o.status === "applied" ? goneSections([o]) : [])], null, [["Par", by]]));
     }
   }
 
@@ -598,6 +638,18 @@ function opLine(o: JournalRows["operations"][number]): string {
   }
 }
 
+/** The fragments a merge or a deletion took away: their identifier, their text, and why. Waiting ones are not gone yet. */
+function goneSections(ops: JournalRows["operations"]): JournalSection[] {
+  const items: string[] = [];
+  for (const o of ops) {
+    if (o.status !== "done" && o.status !== "applied") continue;
+    const into = o.ref ? `#${o.ref}` : "un autre";
+    if (o.op === "merge") for (const m of o.details.merged ?? []) items.push(`#${m.ref} « ${m.content} » : fusionné dans ${into}. ${o.reason}`);
+    if (o.op === "delete") items.push(`${o.ref ? `#${o.ref} ` : ""}« ${o.details.before ?? ""} » : ${o.reason}`);
+  }
+  return items.length ? [{ t: "list", h: items.length > 1 ? "Fragments supprimés" : "Fragment supprimé", items }] : [];
+}
+
 function single(key: string, at: Date, kind: JournalKind, what: string, source: string, sections: JournalSection[], hero: JournalHero | null, facts: [string, string][] | null): JournalAffair {
   return {
     key,
@@ -673,6 +725,11 @@ function eventAffair(e: Event, ctx: JournalContext): JournalAffair {
     case "voice":
       source = str("channel") ?? "Vocal";
       if (str("reason")) sections.push({ t: "p", h: "Pourquoi", text: str("reason") ?? "" });
+      break;
+    case "tidy":
+      // The evening tidy went on although the reflection failed.
+      if (str("error")) sections.push({ t: "code", h: "Erreur de la réflexion", text: str("error") ?? "" });
+      source = "Rangement";
       break;
     case "catch_up":
       source = `#${str("channel") ?? "salon"}`;

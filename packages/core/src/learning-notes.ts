@@ -7,4 +7,13 @@ export const LEARNING_NOTES = {
   pendingNextPass: "messages remis en attente pour le prochain passage",
   /** A tidy part that failed waits for the next evening. */
   tidyNextEvening: "repris au prochain rangement",
+  /** An unreadable reflection, tried again at once. */
+  reflectionAgain: "sortie illisible, nouvel essai tout de suite",
+  /** A reflection that failed all its tries waits, and comes back at this time. */
+  reflectionUntil: "réflexion reportée, prochain essai à",
+  /** The evening tidy ran although the reflection failed: the start of its journal line. */
+  tidyWithoutReflection: "Rangement sans réflexion ce soir",
 } as const;
+
+/** « essai 2 sur 3 », in a call's detail. */
+export const tryNote = (n: number, of: number) => `essai ${String(n)} sur ${String(of)}`;
