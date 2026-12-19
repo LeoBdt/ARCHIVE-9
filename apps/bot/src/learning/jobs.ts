@@ -14,6 +14,7 @@ import {
   purgeDeploySteps,
   purgeMessages,
   recordAiUsage,
+  recordEvent,
   saveEmbeddings,
   summariesToRefresh,
   vectorStoreReady,
@@ -67,7 +68,7 @@ export interface JobsState {
   /** Why the analysis stopped until `analysisRetryAt`. */
   analysisStop: "budget" | "failure" | null;
   /** The packet the analysis reads now, and how many messages it read in this run. */
-  packet: { index: number; of: number; messages: number; since: string } | null;
+  packet: { index: number; of: number; messages: number; tokens: number; since: string } | null;
   read: number;
   /** Fragments given their vector at each pass. */
   embedBatch: number;
@@ -198,6 +199,15 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
             const ids = await dossiersToTidy(db, OLD_DOSSIERS_PER_EVENING, selfId);
             const report = await tidyDossiers(deps, ids, "nightly", TIDY_BUDGET_USD);
             log.info(report, "evening tidy done");
+            // Stopped by its budget: the journal says how far it got; the rest stay on the list for the next one.
+            if (report.dossiers < ids.length && report.costUsd >= TIDY_BUDGET_USD) {
+              const left = ids.length - report.dossiers;
+              await recordEvent(db, {
+                kind: "budget",
+                summary: `Rangement arrêté par son budget : ${String(report.dossiers)} dossiers sur ${String(ids.length)}, ${left > 1 ? `les ${String(left)} autres` : "le dernier"} au prochain rangement`,
+                data: { task: "tidy", dossiers: report.dossiers, of: ids.length, spent: report.costUsd, cap: TIDY_BUDGET_USD },
+              });
+            }
           }
         } catch (error) {
           reflectionRetryAt = now.getTime() + RETRY_MS;

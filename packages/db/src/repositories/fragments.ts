@@ -1,4 +1,4 @@
-import type { FactNature } from "@archive-9/core";
+import { tallyTidy, type FactNature, type TidyTally } from "@archive-9/core";
 import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { factCategories, factOperations, members, profileFacts, type FactOperationDetails } from "../schema.ts";
@@ -222,6 +222,12 @@ export async function rewriteFact(db: Database, factId: string, content: string,
 
 /** Members whose dossier the evening tidy should read: changed since its last pass, then the longest unread. */
 export async function dossiersToTidy(db: Database, extra: number, selfId: string): Promise<string[]> {
+  const { changed, older } = await tidyQueue(db, extra, selfId);
+  return [...changed, ...older];
+}
+
+/** The same list, split by why each dossier is in it. */
+export async function tidyQueue(db: Database, extra: number, selfId: string): Promise<{ changed: string[]; older: string[] }> {
   const changed = await db.execute<{ id: string }>(sql`
     select m.id from members m
     where m.opted_out_at is null and m.id <> ${selfId}
@@ -233,7 +239,24 @@ export async function dossiersToTidy(db: Database, extra: number, selfId: string
     .where(and(isNull(members.optedOutAt), sql`${members.id} <> ${selfId}`, sql`(select count(*) from profile_facts f where f.member_id = ${members.id} and f.superseded_by is null and f.deleted_at is null) >= 2`))
     .orderBy(sql`${members.tidiedAt} asc nulls first`)
     .limit(extra + changed.length);
-  return [...new Set([...changed.map((r) => r.id), ...oldest.map((r) => r.id)])].slice(0, changed.length + extra);
+  const changedIds = changed.map((r) => r.id);
+  const seen = new Set(changedIds);
+  return { changed: changedIds, older: oldest.map((r) => r.id).filter((id) => !seen.has(id)).slice(0, extra) };
+}
+
+/** What the tidies of this run did in this span, with `tallyTidy`'s counts (the same everywhere), and the dossiers they read. */
+export async function tidySummary(db: Pick<Database, "execute">, filter: { run: FactOpRun; since: Date; until?: Date }): Promise<TidyTally & { dossiers: number; lastAt: Date | null }> {
+  const until = (filter.until ?? new Date("9999-01-01T00:00:00Z")).toISOString();
+  const since = filter.since.toISOString();
+  const rows = await db.execute<{ op: string; status: string; merged: number; created_at: string }>(sql`
+    select op, status, coalesce(jsonb_array_length(details -> 'merged'), 0)::int as merged, created_at::text
+    from fact_operations
+    where run = ${filter.run} and created_at >= ${since}::timestamptz and created_at < ${until}::timestamptz`);
+  // Every dossier read gets its date, even with nothing to change; a later tidy moves it on.
+  const [read] = await db.execute<{ n: number }>(sql`
+    select count(*)::int as n from members where tidied_at >= ${since}::timestamptz and tidied_at < ${until}::timestamptz`);
+  const last = rows.reduce<string | null>((m, r) => (m === null || r.created_at > m ? r.created_at : m), null);
+  return { ...tallyTidy(rows), dossiers: read?.n ?? 0, lastAt: last ? new Date(last) : null };
 }
 
 /** Every dossier with at least two fragments, for the one-shot big tidy. */

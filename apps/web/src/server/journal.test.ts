@@ -48,7 +48,7 @@ const decision = (runId: string, over: Partial<Decision> = {}): Decision => ({
   createdAt: at,
   ...over,
 });
-const rows = (over: Partial<JournalRows> = {}): JournalRows => ({ usage: [], decisions: [], events: [], settings: [], operations: [], facts: [], corrections: [], versions: [], verdicts: [], ...over });
+const rows = (over: Partial<JournalRows> = {}): JournalRows => ({ usage: [], decisions: [], events: [], settings: [], operations: [], facts: [], corrections: [], versions: [], verdicts: [], removed: [], ...over });
 const ctx = (viewer: { id: string; isAdmin: boolean }): JournalContext => ({
   viewer,
   open: new Set(["200000000000000001"]),
@@ -185,5 +185,35 @@ describe("buildJournal", () => {
 
   it("leaves out a decision taken on another day", () => {
     expect(buildJournal(rows({ operations: [op({ createdInSpan: true, decidedInSpan: false })] }), member).affairs).toHaveLength(1);
+  });
+
+  it("sums up the day's tidy in one line, each dossier a step", () => {
+    const t = (n: number) => new Date(Date.parse("2026-12-18T22:05:00Z") + n * 60_000);
+    const list = [
+      usage("n1", "analysis", { id: "n1a", detail: "rangement Nico", createdAt: t(0) }),
+      usage("n2", "analysis", { id: "n2a", detail: "rangement Tom", createdAt: t(1) }),
+    ];
+    const operations = [
+      op({ id: "a", memberName: "Nico", op: "merge", status: "done", createdAt: t(0), createdInSpan: true, decidedAt: null, decidedInSpan: false, details: { merged: [{ id: "x", ref: "X", content: "x" }, { id: "y", ref: "Y", content: "y" }], after: "z" } }),
+      op({ id: "b", memberName: "Tom", op: "move", status: "done", createdAt: t(1), createdInSpan: true, decidedAt: null, decidedInSpan: false, details: { from: "jeux", to: "loisirs" } }),
+    ];
+    const { affairs } = buildJournal(rows({ usage: list, operations }), admin);
+    const bilan = affairs.find((a) => a.key.startsWith("tidy:"));
+    expect(bilan?.what).toBe("Bilan du rangement : 2 dossiers, 2 fragments en moins, 1 changé de tiroir");
+    expect(bilan?.steps.map((s) => [s.what, s.sections[0]])).toEqual([
+      ["Rangement : Nico", { t: "p", h: "Bilan", text: "2 fragments en moins" }],
+      ["Rangement : Tom", { t: "p", h: "Bilan", text: "1 changé de tiroir" }],
+    ]);
+  });
+
+  it("counts what an analysis kept, updated and retracted", () => {
+    const list = [usage("a9", "analysis", { id: "a9a", detail: "199 messages", createdAt: at })];
+    const facts = [fact({ id: "n1" }), fact({ id: "n2", ref: "K7QX3N" }), fact({ id: "u1", ref: "K7QX3P", replaces: true })];
+    const removed = [{ id: "r1", ref: "K7QX3R", memberId: "400000000000000001", memberName: "Nico", content: "Habite à Lyon.", deletedAt: at }];
+    const { affairs } = buildJournal(rows({ usage: list, facts, removed }), admin);
+    expect(affairs[0]?.what).toBe("Analyse de 199 messages : 2 fragments gardés, 1 mis à jour, 1 retiré");
+    expect(affairs[0]?.steps.map((s) => s.what)).toContain("K7QX3R retiré du dossier de Nico");
+    const onlyUpdate = buildJournal(rows({ usage: list, facts: [fact({ replaces: true })] }), admin);
+    expect(onlyUpdate.affairs[0]?.what).toBe("Analyse de 199 messages : 1 fragment mis à jour");
   });
 });

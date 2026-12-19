@@ -6,8 +6,8 @@ import { Avatar } from "../components/Avatar.tsx";
 import { Failed } from "../components/PageError.tsx";
 import { PixelIcon, type PixelIconName } from "../components/PixelIcon.tsx";
 import { Sprite } from "../components/Sprite.tsx";
-import { TIME_ZONE, usd, versionText } from "../format.ts";
-import type { WaitingCatchUp, WaitingConversation, WaitingPerson, WaitingView } from "../waiting-types.ts";
+import { TIME_ZONE, usd } from "../format.ts";
+import type { WaitingCatchUp, WaitingConversation, WaitingPacket, WaitingPerson, WaitingView } from "../waiting-types.ts";
 
 const MIN = 60_000;
 /** Messages shown per conversation before « Afficher N plus anciens ». */
@@ -16,7 +16,6 @@ const SHOW = 5;
 const TILE = 4;
 const hm = (t: string | number) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: TIME_ZONE });
 const hms = (t: number) => new Date(t).toLocaleTimeString("fr-FR", { timeZone: TIME_ZONE });
-const dayKey = (t: string | number) => new Date(t).toLocaleDateString("fr-CA", { timeZone: TIME_ZONE });
 const day = (t: string) => new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: TIME_ZONE });
 const dur = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -29,6 +28,14 @@ const mins = (ms: number) => {
   return m >= 60 ? `${String(Math.floor(m / 60))} h ${String(m % 60).padStart(2, "0")}` : `${String(m)} min`;
 };
 const pl = (n: number, w: string) => `${String(n)} ${w}${n > 1 ? "s" : ""}`;
+/** A countdown with its seconds running, so it can't pass for a time of day: « 21:49:58 », « 03:07 ». */
+const inTime = (ms: number) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return h ? `${String(h)}:${mm}:${ss}` : `${mm}:${ss}`;
+};
 const k = (color: string) => ({ "--k": color }) as CSSProperties;
 const STEP: Record<string, string> = { purge: "le ménage", vecteurs: "l'index de recherche", résumés: "les rapports", réflexion: "ma réflexion", rangement: "le rangement des dossiers" };
 
@@ -187,7 +194,26 @@ function Row({ cutHere, keep, settle, children }: { cutHere: boolean; keep: bool
   );
 }
 
+/**
+ * A packet's messages count as read only when its answer comes back. Meanwhile: how many it has
+ * probably gone through at the recent pace, never all of them before the answer.
+ */
+function packetGuess(p: WaitingPacket | null, now: number): number {
+  if (!p?.expectedMs) return 0;
+  const elapsed = now - new Date(p.since).getTime();
+  return Math.max(0, Math.min(p.messages - 1, Math.floor((p.messages * elapsed) / p.expectedMs)));
+}
+
+/** « depuis 00:47, environ 2 min », or that it runs longer than expected. */
+function packetTime(p: WaitingPacket, now: number): string {
+  const elapsed = now - new Date(p.since).getTime();
+  const since = `depuis ${dur(elapsed)}`;
+  if (!p.expectedMs) return since;
+  return elapsed > p.expectedMs ? `${since}, plus long que prévu (environ ${mins(p.expectedMs)})` : `${since}, environ ${mins(Math.max(MIN, p.expectedMs))}`;
+}
+
 function CatchUp({ c, now }: { c: WaitingCatchUp; now: number }) {
+  const guess = c.phase === "analyse" ? Math.min(packetGuess(c.packet, now), c.total - c.analysed) : 0;
   const on = c.phase === "archivage" ? 1 : c.phase === "attente" ? 2 : 3;
   const waited = c.waitingSince ? (c.analysingSince ? new Date(c.analysingSince).getTime() : now) - new Date(c.waitingSince).getTime() : null;
   const steps: [string, string][] = [
@@ -220,6 +246,7 @@ function CatchUp({ c, now }: { c: WaitingCatchUp; now: number }) {
       <div className="w-big-bar" role="progressbar" aria-valuenow={c.analysed} aria-valuemax={c.total} aria-label="Messages lus">
         <i style={{ width: `calc(${String(share(c.analysed))}% - 6px)` }} />
         {c.packet && <em style={{ left: `calc(${String(share(c.analysed))}% + 3px)`, width: `calc(${String(share(Math.min(c.packet.messages, c.total - c.analysed)))}% - 3px)` }} />}
+        {guess > 0 && <b style={{ left: `calc(${String(share(c.analysed))}% + 3px)`, width: `calc(${String(share(guess))}% - 3px)` }} />}
       </div>
       <div className="w-figs">
         <div className="w-fig">
@@ -227,17 +254,19 @@ function CatchUp({ c, now }: { c: WaitingCatchUp; now: number }) {
           <b>
             {c.analysed} / {c.total}
           </b>
-          <small>{Math.round(share(c.analysed))} %</small>
+          <small>
+            {Math.round(share(c.analysed))} %{guess > 0 ? `, environ ${String(guess)} de plus dans le paquet en cours` : ""}
+          </small>
         </div>
         <div className="w-fig">
           <span>PAQUET EN COURS</span>
           <b>{c.packet ? pl(c.packet.messages, "message") : "aucun"}</b>
-          <small>{c.packet ? `${c.packet.of > 1 ? `${String(c.packet.index)} sur ${String(c.packet.of)}, ` : ""}depuis ${dur(now - new Date(c.packet.since).getTime())}` : c.phase === "analyse" ? "je prépare le suivant" : "pas encore"}</small>
+          <small>{c.packet ? `${c.packet.of > 1 ? `${String(c.packet.index)} sur ${String(c.packet.of)}, ` : ""}${packetTime(c.packet, now)}` : c.phase === "analyse" ? "je prépare le suivant" : "pas encore"}</small>
         </div>
         <div className="w-fig">
           <span>FIN ESTIMÉE</span>
           <b>{c.endsAt ? hm(c.endsAt) : "à estimer"}</b>
-          <small>{c.endsAt ? `au rythme des ${String(c.analysed)} premiers` : "dès les premiers messages lus"}</small>
+          <small>{!c.endsAt ? "dès les premiers messages lus" : c.analysed > 0 ? `au rythme des ${String(c.analysed)} premiers` : "au rythme de mes dernières analyses"}</small>
         </div>
         <div className="w-fig" style={k("var(--yellow)")}>
           <span>DÉPENSÉ</span>
@@ -416,8 +445,8 @@ export function Waiting() {
           </b>
           <small>
             depuis {hm(stepSince)}
-            {packet && packet.of > 1 ? `, paquet ${String(packet.index)} sur ${String(packet.of)}` : ""}
             {data.analysis?.read ? `, ${String(data.analysis.read)} lus` : ""}
+            {packet ? `, ${packet.of > 1 ? `paquet ${String(packet.index)} sur ${String(packet.of)}` : "ce paquet"} ${packetTime(packet, now)}` : ""}
           </small>
         </div>
       </div>
@@ -435,19 +464,17 @@ export function Waiting() {
 
   // Other appointments
   const eveningAt = evening === null ? "pas prévue" : hm(evening) === `${String(data.reflection.hour).padStart(2, "0")}:00` ? hm(evening) : `${hm(evening)}, mon premier tour après ${String(data.reflection.hour)} h`;
-  const md = data.reflection.midday;
-  const middayText = md ? `faite ${dayKey(md.at) === dayKey(now) ? "" : `le ${day(md.at)} `}à ${hm(md.at)}, ${md.previous !== null ? `v${versionText(md.previous)} → ` : ""}v${versionText(md.label)}` : "pas encore";
-  const lastTidy = data.tidy.last;
-  const yesterday = dayKey(now - 24 * 60 * MIN);
-  const tidyText = lastTidy ? `${dayKey(lastTidy.at) === dayKey(now) ? "aujourd'hui" : dayKey(lastTidy.at) === yesterday ? "hier" : `le ${day(lastTidy.at)}`} à ${hm(lastTidy.at)}, ${pl(lastTidy.operations, "opération")}` : "pas encore";
+  const s = (n: number) => (n > 1 ? "s" : "");
+  const queueText = `${pl(data.tidy.items.length, "dossier")}${data.tidy.items.length ? ` (${[data.tidy.changed ? `${String(data.tidy.changed)} modifié${s(data.tidy.changed)}` : "", data.tidy.older ? `${String(data.tidy.older)} plus ancien${s(data.tidy.older)}` : ""].filter(Boolean).join(" + ")})` : ""}`;
   const reflecting = data.step === "réflexion";
   const tidying = data.step === "rangement";
   const refreshing = data.step === "résumés" || data.step === "vecteurs";
   const vectorsText = data.vectors === null ? "pas de recherche par le sens" : data.vectors ? `${String(data.vectors)} nouveaux fragments à indexer pour les retrouver par le sens, ${String(rules.embedBatch)} par tour` : "tout est indexé";
   const jobs: [string, string, string, boolean, [string, string][]][] = [
-    ["var(--purple)", "RÉFLEXION DU SOIR", reflecting ? "EN COURS" : evening === null ? "--:--" : dur(evening - now), reflecting, [["À", eveningAt], ["Avant", `je lis tous les messages de plus de ${String(rules.settleMs / MIN)} min`], ["Midi", middayText]]],
-    ["var(--bronze)", "RANGEMENT", tidying ? "EN COURS" : evening === null ? "--:--" : dur(evening - now), tidying, [["À", "juste après la réflexion du soir"], ["Rangera", pl(data.tidy.items.length, "dossier")], ["Dernier", tidyText]]],
-    ["var(--blue)", "DOSSIERS À JOUR", refreshing ? "EN COURS" : next === null ? "--:--" : dur(next - now), refreshing, [["À", next === null ? "à chaque tour" : `à chaque tour, ${hm(next)}`], ["Rapports", data.redo.length ? `${pl(data.redo.length, "dossier")} corrigé${data.redo.length > 1 ? "s" : ""} : je réécris leur rapport` : "tous à jour"], ["Recherche", vectorsText]]],
+    ["var(--purple)", "RÉFLEXION DU SOIR", reflecting ? "EN COURS" : evening === null ? "--:--" : inTime(evening - now), reflecting, [["À", eveningAt], ["Avant", "je lis d'abord les conversations finies"]]],
+    // No number of its own: it starts when the reflection ends, whenever that is.
+    ["var(--bronze)", "RANGEMENT", tidying ? "EN COURS" : "APRÈS LA RÉFLEXION", tidying, [["À", evening === null ? "juste après la réflexion du soir" : `juste après la réflexion de ${hm(evening)}`], ["Rangera", queueText]]],
+    ["var(--blue)", "DOSSIERS À JOUR", refreshing ? "EN COURS" : next === null ? "--:--" : inTime(next - now), refreshing, [["À", next === null ? "à chaque tour" : `à chaque tour, ${hm(next)}`], ["Rapports", data.redo.length ? `${pl(data.redo.length, "dossier")} corrigé${data.redo.length > 1 ? "s" : ""} : je réécris leur rapport` : "tous à jour"], ["Recherche", vectorsText]]],
   ];
 
   // Other queues
@@ -557,7 +584,7 @@ export function Waiting() {
           {jobs.map(([color, label, value, on, rows]) => (
             <article key={label} className="w-job" style={k(color)}>
               <span className="w-tape">{label}</span>
-              <b className={`w-lcd small${on ? " run" : ""}`}>{value}</b>
+              <b className={`w-lcd small${on ? " run" : ""}${value.length > 10 && !/\d/.test(value) ? " word" : ""}`}>{value}</b>
               <dl>
                 {rows.map(([a, b]) => (
                   <div key={a} style={{ display: "contents" }}>

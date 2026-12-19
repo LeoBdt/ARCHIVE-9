@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../client.ts";
 import {
@@ -222,7 +222,20 @@ export async function journalRows(db: Database, from: Date, to: Date) {
         .leftJoin(author, eq(author.id, feedback.authorId))
         .where(inArray(feedback.reviewedLabel, labels))
     : [];
-  return { usage, decisions: decisionRows, events, settings, operations, facts, corrections, versions, verdicts };
+  // Fragments taken away in the span by their own person, without a correction: what an analysis retracted.
+  const removed = await db
+    .select({ id: profileFacts.id, ref: profileFacts.ref, memberId: profileFacts.memberId, memberName: nameOf(members), content: profileFacts.content, deletedAt: profileFacts.deletedAt })
+    .from(profileFacts)
+    .innerJoin(members, eq(members.id, profileFacts.memberId))
+    .where(
+      and(
+        inSpan(profileFacts.deletedAt),
+        sql`${profileFacts.deletedBy} = ${profileFacts.memberId}`,
+        isNull(members.optedOutAt),
+        sql`not exists (select 1 from fact_corrections c where c.fact_id = ${profileFacts.id})`,
+      ),
+    );
+  return { usage, decisions: decisionRows, events, settings, operations, facts, corrections, versions, verdicts, removed };
 }
 
 export type JournalRows = Awaited<ReturnType<typeof journalRows>>;
@@ -266,26 +279,6 @@ export async function lastReflection(db: Database) {
     .orderBy(desc(selfStateVersions.version))
     .limit(1);
   return row ?? null;
-}
-
-/** The last reflection of one kind (midday or evening), with the version before it. */
-export async function lastReflectionOf(db: Database, source: "reflection" | "midday") {
-  const [row] = await db
-    .select({ label: selfStateVersions.label, createdAt: selfStateVersions.createdAt, previous: sql<number | null>`(select p.label::float8 from self_state_versions p where p.version < self_state_versions.version order by p.version desc limit 1)` })
-    .from(selfStateVersions)
-    .where(eq(selfStateVersions.source, source))
-    .orderBy(desc(selfStateVersions.version))
-    .limit(1);
-  return row ?? null;
-}
-
-/** What the evening tidy did since this time (the last evening reflection, which it follows). */
-export async function nightlyOperationsSince(db: Database, since: Date): Promise<{ count: number; lastAt: Date | null }> {
-  const [row] = await db
-    .select({ count: sql<number>`count(*)::int`, lastAt: sql<string | null>`max(${factOperations.createdAt})` })
-    .from(factOperations)
-    .where(and(eq(factOperations.run, "nightly"), gte(factOperations.createdAt, since)));
-  return { count: row?.count ?? 0, lastAt: row?.lastAt ? new Date(row.lastAt) : null };
 }
 
 /** How many current fragments each of these members has. Outer columns are written out: a single-table select drops the table name. */

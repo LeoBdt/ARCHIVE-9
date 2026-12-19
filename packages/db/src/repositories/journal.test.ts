@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "../client.ts";
 import { createTestDatabase } from "../test-utils.ts";
-import { recordAiUsage, type AiUsageInput } from "./ai-usage.ts";
+import { analysisPace, recordAiUsage, type AiUsageInput } from "./ai-usage.ts";
 import { recordEvent } from "./events.ts";
-import { applyPlannedOperation, deleteFact, dossierFacts, recordFactOperation } from "./fragments.ts";
+import { applyPlannedOperation, deleteFact, dossierFacts, markTidied, recordFactOperation, tidySummary } from "./fragments.ts";
 import { applyAnalysis, saveSummary } from "./learning.ts";
 import { upsertMember } from "./members.ts";
-import { dayBounds, journalCounts, journalRows, journalSpan, lastReflection, lastReflectionOf, nightlyOperationsSince, summaryChanges } from "./journal.ts";
+import { dayBounds, journalCounts, journalRows, journalSpan, lastReflection, summaryChanges } from "./journal.ts";
 import { saveSelfState } from "./self-state.ts";
 import { saveSetting } from "./settings.ts";
 
@@ -101,18 +101,26 @@ describe.skipIf(!url)("journal", () => {
     expect((await journalCounts(db, TZ, from, to))[today]).toBe(before + 1);
   });
 
-  it("gives « En attente » the last midday, the evening tidy and the reports out of date", async () => {
-    const midday = await lastReflectionOf(db, "midday");
-    expect(typeof midday?.label).toBe("number");
-    expect(typeof midday?.previous).toBe("number");
+  it("sums up a tidy and lists the reports out of date", async () => {
     const since = new Date(Date.now() - 60 * 60_000);
-    expect(await nightlyOperationsSince(db, since)).toMatchObject({ count: 1 });
-    expect((await nightlyOperationsSince(db, new Date(Date.now() + 60_000))).count).toBe(0);
+    // The merge applied by Tom took one fragment away; nothing was moved or rewritten.
+    expect(await tidySummary(db, { run: "nightly", since })).toMatchObject({ operations: 1, merges: 1, removed: 1, moved: 0, rewritten: 0, waiting: 0, dossiers: 0 });
+    expect((await tidySummary(db, { run: "nightly", since: new Date(Date.now() + 60_000) })).operations).toBe(0);
     const tom = "100000000000000001";
+    await markTidied(db, tom);
+    expect((await tidySummary(db, { run: "nightly", since })).dossiers).toBe(1);
     await saveSummary(db, { memberId: tom, summary: "Tom.", tagline: null, factCount: 1, model: "test" });
     expect(await summaryChanges(db)).toEqual([]);
     const [fact] = await dossierFacts(db, tom);
     await deleteFact(db, fact?.id ?? "", tom);
     expect(await summaryChanges(db)).toEqual([{ memberId: tom, corrected: 0, removed: 1 }]);
+  });
+
+  it("measures the analysis pace from its answered calls only", async () => {
+    const since = new Date(Date.now() - 60_000);
+    expect(await analysisPace(db, since)).toBeNull();
+    const run = "00000000-0000-4000-8000-000000000009";
+    await recordAiUsage(db, [{ ...call(run, "analysis"), inputTokens: 1_000, durationMs: 20_000 }, { ...call(run, "analysis"), inputTokens: 3_000, durationMs: 40_000 }, { ...call(run, "analysis"), status: "error", inputTokens: 10, durationMs: 90_000 }]);
+    expect(await analysisPace(db, since)).toBe(15);
   });
 });

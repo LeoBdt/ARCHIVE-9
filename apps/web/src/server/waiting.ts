@@ -1,17 +1,16 @@
 import { ANALYSIS_TIMING, groupConversations, nextPass, planConversation, reflectionPass, type ReflectionHours } from "@archive-9/core";
 import {
   aiCostSince,
-  dossiersToTidy,
+  analysisPace,
   factCounts,
   factsToEmbed,
-  lastReflectionOf,
   lastReflections,
   memberCards,
-  nightlyOperationsSince,
   openSiteRequests,
   pendingMessages,
   readBotState,
   summaryChanges,
+  tidyQueue,
   vectorStoreReady,
   type Database,
 } from "@archive-9/db";
@@ -29,7 +28,7 @@ interface JobsState {
   tidyExtra?: number;
   // Added with lot 14: an older bot leaves them out.
   analysisStop?: "budget" | "failure" | null;
-  packet?: { index: number; of: number; messages: number; since: string } | null;
+  packet?: { index: number; of: number; messages: number; tokens?: number; since: string } | null;
   read?: number;
   embedBatch?: number;
 }
@@ -57,7 +56,7 @@ interface CatchUpState {
   stored?: number;
   waitingSince?: string | null;
   analysingSince?: string | null;
-  packet?: { index: number; of: number; messages: number; since: string } | null;
+  packet?: { index: number; of: number; messages: number; tokens?: number; since: string } | null;
 }
 
 const REQUEST_LABEL: Record<string, string> = {
@@ -99,20 +98,20 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
   const rawCatchUp = (state.catchup?.value ?? null) as CatchUpState | null;
   const catchup = rawCatchUp && rawCatchUp.phase !== "fini" ? rawCatchUp : null;
   const selfId = jobs?.selfId ?? "";
-  const [pending, spent, last, midday, evening, redo, tidyIds, requests, vectors] = await Promise.all([
+  const [pending, spent, pace, last, redo, queue, requests, vectors] = await Promise.all([
     selfId ? pendingMessages(db, selfId, now, PENDING_READ) : Promise.resolve([]),
     aiCostSince(db, ["analysis"], new Date(t - DAY)),
+    // Same window as the budget: the calls of the models in use now.
+    analysisPace(db, new Date(t - DAY)),
     lastReflections(db),
-    lastReflectionOf(db, "midday"),
-    lastReflectionOf(db, "reflection"),
     summaryChanges(db),
-    selfId ? dossiersToTidy(db, jobs?.tidyExtra ?? 5, selfId) : Promise.resolve([]),
+    selfId ? tidyQueue(db, jobs?.tidyExtra ?? 5, selfId) : Promise.resolve({ changed: [], older: [] }),
     openSiteRequests(db),
     vectorStoreReady(db)
       .then((ready) => (ready ? factsToEmbed(db, VECTORS_READ).then((f) => f.length) : null))
       .catch(() => null),
   ]);
-  const tidied = evening ? await nightlyOperationsSince(db, evening.createdAt) : null;
+  const tidyIds = [...queue.changed, ...queue.older];
 
   const tickMs = jobs?.tickMs ?? 5 * 60_000;
   const next = jobs ? nextPass(new Date(jobs.nextTickAt).getTime(), tickMs, t) : null;
@@ -122,10 +121,16 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
   const eveningPass = next === null ? null : reflectionPass(next, tickMs, last, ctx.timezone, ctx.reflectionHours, reflectionRetry, "evening");
 
   // The catch-up's pace so far gives its end; it holds the analysis only while it analyses.
+  // A packet's messages count as read only once its answer is applied: meanwhile, how long it should take at the recent pace.
+  const withExpected = (p: JobsState["packet"]) => (p ? { index: p.index, of: p.of, messages: p.messages, since: p.since, expectedMs: pace !== null && p.tokens ? Math.round(p.tokens * pace) : null } : null);
+  const catchUpPacket = withExpected(catchup?.packet ?? null);
   let catchUpEnd: number | null = null;
   if (catchup?.phase === "analyse" && catchup.analysingSince && catchup.analysed > 0) {
     const rate = catchup.analysed / Math.max(1, t - new Date(catchup.analysingSince).getTime());
     catchUpEnd = t + (catchup.total - catchup.analysed) / rate;
+  } else if (catchup?.phase === "analyse" && catchUpPacket?.expectedMs && catchUpPacket.messages > 0) {
+    // Nothing back yet: the rest at the pace this first packet should take.
+    catchUpEnd = Math.max(t, new Date(catchUpPacket.since).getTime() + (catchUpPacket.expectedMs * (catchup.total - catchup.analysed)) / catchUpPacket.messages);
   }
 
   // Same count as the jobs' pendingStats: the busiest member, catch-up included.
@@ -184,7 +189,7 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
     stepSince: jobs?.stepSince ?? null,
     pause: retryAt === null ? null : { until: new Date(retryAt).toISOString(), reason: jobs?.analysisStop ?? "failure" },
     budget: { spentUsd: spent, capUsd: ctx.analysisCapUsd },
-    analysis: jobs?.step === "analyse" ? { packet: jobs.packet ?? null, read: jobs.read ?? 0 } : null,
+    analysis: jobs?.step === "analyse" ? { packet: withExpected(jobs.packet ?? null), read: jobs.read ?? 0 } : null,
     catchup: catchup && {
       channel: catchup.channel,
       requester: person(catchup.requesterId).name,
@@ -200,7 +205,7 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
       capUsd: catchup.capUsd,
       waitingSince: catchup.waitingSince ?? null,
       analysingSince: catchup.analysingSince ?? null,
-      packet: catchup.packet ?? null,
+      packet: catchUpPacket,
       endsAt: iso(catchUpEnd),
     },
     busy: busy ? { name: person(busiestId).name, count: busiestCount } : null,
@@ -209,14 +214,14 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
     reflection: {
       at: iso(eveningPass?.at ?? null),
       hour: ctx.reflectionHours.evening,
-      midday: midday && { at: midday.createdAt.toISOString(), label: midday.label, previous: midday.previous },
     },
     tidy: {
       items: tidyIds.map((id) => {
         const c = counts.get(id);
         return { ...person(id), facts: c?.facts ?? 0, changed: c?.changed ?? false, tidiedAt: c?.tidiedAt?.toISOString() ?? null };
       }),
-      last: evening && tidied ? { at: (tidied.lastAt ?? evening.createdAt).toISOString(), operations: tidied.count } : null,
+      changed: queue.changed.length,
+      older: queue.older.length,
     },
     redo: redo.map((r) => ({ ...person(r.memberId), corrected: r.corrected, removed: r.removed })),
     vectors,
