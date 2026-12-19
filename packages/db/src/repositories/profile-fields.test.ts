@@ -3,6 +3,7 @@ import { createDb, type Database } from "../client.ts";
 import { createTestDatabase } from "../test-utils.ts";
 import { applyPlannedOperation, factOperationLog } from "./fragments.ts";
 import { upsertMember } from "./members.ts";
+import { memberContexts } from "./relationships.ts";
 import { addLine, cardLines, cardRows, fieldHistory, removeLine, serverLines, setFieldHidden, setFieldValues } from "./profile-fields.ts";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -93,6 +94,7 @@ describe.skipIf(!url)("profile fields", () => {
     expect(await setFieldHidden(db, NICO, "age", true, NICO, "")).toBe(true);
     expect(await setFieldHidden(db, NICO, "age", true, NICO, "")).toBe(false);
     expect((await cardLines(db, [NICO])).get(NICO)).toContain("Âge : 24 ans");
+    expect((await memberContexts(db, [NICO])).get(NICO)?.card).toContain("Âge : 24 ans");
     const hide = (await ops(NICO)).find((o) => o.op === "field_hide");
     expect(hide?.details.field).toMatchObject({ key: "age", hidden: true, by: NICO });
   });

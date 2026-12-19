@@ -14,6 +14,8 @@ export interface Participant {
   name: string;
   isBot: boolean;
   summary: string | null;
+  /** Their card in one line (first name, age, city…). */
+  card?: string | null;
   affinity: number | null;
   trust: number | null;
   feeling: string | null;
@@ -71,7 +73,7 @@ function describeParticipant(p: Participant): string {
       : `affinité ${String(p.affinity)} (de -50 à 50), confiance ${String(p.trust ?? 25)} (de 0 à 50)${p.feeling ? `, ressenti : ${p.feeling}` : ""}`;
   const intro = p.introduced ? "" : " — tu ne t'es jamais présenté à cette personne";
   const prefs = p.preferences?.length ? `\n  Ses préférences, à respecter avec cette personne : ${p.preferences.join(" ; ")}` : "";
-  return `- ${p.name}${p.isBot ? " [bot]" : ""} (ID ${p.id}) : ${relation}${intro}${p.summary ? `\n  Fiche : ${p.summary}` : ""}${prefs}`;
+  return `- ${p.name}${p.isBot ? " [bot]" : ""} (ID ${p.id}) : ${relation}${intro}${p.card ? `\n  Carte : ${p.card}` : ""}${p.summary ? `\n  Fiche : ${p.summary}` : ""}${prefs}`;
 }
 
 function describeSelfState(state: SelfState): string {

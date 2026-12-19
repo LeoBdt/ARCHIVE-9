@@ -75,7 +75,7 @@ export function createFreeTools(ctx: ToolContext) {
     }),
 
     findMember: tool({
-      description: "Cherche un membre par son nom, pseudo ou ancien pseudo, et donne son ID et le résumé de son dossier.",
+      description: "Cherche un membre par son nom, pseudo ou ancien pseudo, et donne son ID, sa carte et le résumé de son dossier.",
       inputSchema: z.object({ query: z.string().min(2).max(100) }),
       execute: async ({ query }) => {
         const tagged = /^<@!?(\d+)>$/.exec(query.trim())?.[1] ?? query.trim();
@@ -86,7 +86,7 @@ export function createFreeTools(ctx: ToolContext) {
           ok: true,
           found: ids.map((id) => {
             const member = ctx.directory.get(id);
-            return { id, name: member?.name ?? id, isBot: member?.isBot ?? false, summary: contexts.get(id)?.summary ?? null };
+            return { id, name: member?.name ?? id, isBot: member?.isBot ?? false, card: contexts.get(id)?.card ?? null, summary: contexts.get(id)?.summary ?? null };
           }),
         };
       },
