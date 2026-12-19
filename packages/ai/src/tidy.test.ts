@@ -78,6 +78,8 @@ describe("a dossier in parts", () => {
         rewrites: [{ ref: "#R00004", content: "Autre", why: "mieux" }],
         moves: [{ ref: "#R00002", to: "tastes", why: "goût" }],
         drawers: [],
+        lines: [],
+        dropLines: [],
       },
       input([fact(3), fact(4)]),
     );
@@ -94,12 +96,64 @@ describe("a dossier in parts", () => {
   it("deletes a replaced fragment only for a newer one that stays", () => {
     const old = { ...fact(1), createdAt: new Date("2026-11-01") };
     const plan = (by: string | null, extra: { ref: string; kind: "vide"; by: null; why: string }[] = []) =>
-      checkDossierTidy({ merges: [], rewrites: [], moves: [], drawers: [], deletes: [{ ref: "#R00001", kind: "dépassé", by, why: "dit plus tard" }, ...extra] }, { ...input([fact(3)]), facts: [old, fact(2)] }).deletes.map((d) => d.factId);
+      checkDossierTidy({ merges: [], rewrites: [], moves: [], drawers: [], lines: [], dropLines: [], deletes: [{ ref: "#R00001", kind: "dépassé", by, why: "dit plus tard" }, ...extra] }, { ...input([fact(3)]), facts: [old, fact(2)] }).deletes.map((d) => d.factId);
     expect(plan("#R00003")).toEqual(["id1"]);
     expect(plan(null)).toEqual([]);
     expect(plan("#R00001")).toEqual([]);
     expect(plan("#R00002", [{ ref: "#R00002", kind: "vide", by: null, why: "vide" }])).toEqual(["id2"]);
-    const older = checkDossierTidy({ merges: [], rewrites: [], moves: [], drawers: [], deletes: [{ ref: "#R00002", kind: "dépassé", by: "#R00001", why: "x" }] }, { ...input([]), facts: [old, fact(2)] });
+    const older = checkDossierTidy({ merges: [], rewrites: [], moves: [], drawers: [], lines: [], dropLines: [], deletes: [{ ref: "#R00002", kind: "dépassé", by: "#R00001", why: "x" }] }, { ...input([]), facts: [old, fact(2)] });
     expect(older.deletes).toEqual([]);
+  });
+});
+
+describe("lines of the card", () => {
+  const fact = (rank: number, at = "2026-12-01"): TidyFact => ({ id: `id${String(rank)}`, ref: `R0000${String(rank)}`, number: rank, category: "habits", nature: "fact", confidence: 0.8, content: `Info ${String(rank)}`, sources: 1, reportedByName: null, createdAt: new Date(at) });
+  const input: DossierTidyInput = {
+    name: "Nico",
+    isServer: false,
+    summary: null,
+    facts: [fact(1), fact(2, "2026-12-05")],
+    others: [fact(3)],
+    drawers: [],
+    room: 0,
+    lookalikes: [],
+    timezone: "Europe/Paris",
+    lines: [{ key: "steam", label: "Pseudo Steam", value: "BaronNico" }],
+    fields: [{ label: "Prénom", value: "Nicolas" }],
+    serverLines: [{ label: "Sport", people: 3 }],
+  };
+  const plan = (lines: { label: string; value: string; refs: string[]; why: string }[], dropLines: { label: string; why: string }[] = []) => checkDossierTidy({ moves: [], rewrites: [], merges: [], deletes: [], drawers: [], lines, dropLines }, input);
+
+  it("shows the card and the server's names", () => {
+    const prompt = buildDossierTidyPrompt(input);
+    expect(prompt).toContain("- Prénom : Nicolas");
+    expect(prompt).toContain("- Pseudo Steam : BaronNico");
+    expect(prompt).toContain("Sport (3)");
+    expect(DOSSIER_TIDY_SYSTEM).toContain("le nom du doudou");
+  });
+
+  it("takes a line from one fragment, anywhere in the dossier, with the server's spelling", () => {
+    const checked = plan([{ label: "  sport ", value: "Escalade", refs: ["#R00003", "#R00002", "#nope"], why: "régulier" }]);
+    expect(checked.lines).toEqual([{ label: "Sport", value: "Escalade", refs: ["R00003", "R00002"], saidAt: new Date("2026-12-05"), why: "régulier" }]);
+  });
+
+  it("refuses a base field, a line it has, one without a fragment, a name too long", () => {
+    const checked = plan([
+      { label: "Âge", value: "24", refs: ["#R00001"], why: "x" },
+      { label: "pseudo steam", value: "Baron", refs: ["#R00001"], why: "x" },
+      { label: "Système", value: "Arch Linux", refs: [], why: "x" },
+      { label: "x".repeat(40), value: "y", refs: ["#R00001"], why: "x" },
+      { label: "Système", value: "Arch Linux", refs: ["#R00001"], why: "un choix qui le représente" },
+      { label: "systeme", value: "Arch", refs: ["#R00001"], why: "deux fois" },
+    ]);
+    expect(checked.lines.map((l) => l.label)).toEqual(["Système"]);
+  });
+
+  it("drops only a line the card has", () => {
+    expect(plan([], [{ label: "Pseudo steam", why: "plus vrai" }, { label: "Sport", why: "x" }]).dropLines).toEqual([{ key: "steam", why: "plus vrai" }]);
+  });
+
+  it("adds nothing to the server's own dossier", () => {
+    expect(checkDossierTidy({ moves: [], rewrites: [], merges: [], deletes: [], drawers: [], lines: [{ label: "Sport", value: "x", refs: ["#R00001"], why: "x" }], dropLines: [] }, { ...input, isServer: true }).lines).toEqual([]);
   });
 });

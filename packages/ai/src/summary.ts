@@ -1,4 +1,4 @@
-import { hasCjk, type FactCategory, type FactNature } from "@archive-9/core";
+import { hasCjk, parseFragmentRef, type FactCategory, type FactNature } from "@archive-9/core";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { SERVER_SUMMARY_SYSTEM, SUMMARY_CHECK_SYSTEM, SUMMARY_SYSTEM } from "./prompts/analysis.ts";
@@ -8,11 +8,27 @@ import { readStructured, structuredProblem } from "./structured.ts";
 import type { UsageRecord } from "./usage.ts";
 
 export interface SummaryFact {
+  /** #K7QX3M, cited by the card's values. */
+  ref?: string;
   category: FactCategory;
   nature: FactNature;
   confidence: number;
   content: string;
   reportedByName: string | null;
+  /** When it was first noted (its first version). */
+  bornAt?: Date;
+}
+
+/** One field or line of the card, as it stands, for the summary to fill. */
+export interface SummaryCardField {
+  key: string;
+  label: string;
+  value: string | null;
+  note: string | null;
+  /** A line ARCHIVE-9 added: why. */
+  reason: string | null;
+  /** Written by the person or an admin on the site: kept unless a newer fragment says otherwise. */
+  correctedAt: Date | null;
 }
 
 export interface SummaryInput {
@@ -23,6 +39,8 @@ export interface SummaryInput {
   feeling: string | null;
   /** Most recent first. */
   facts: SummaryFact[];
+  /** The card to fill with the summary; none for the server. */
+  card?: SummaryCardField[];
 }
 
 export const summarySchema = z.object({
@@ -30,9 +48,32 @@ export const summarySchema = z.object({
   tagline: z.string(),
 });
 
+const cardValueSchema = z.object({
+  key: z.string(),
+  value: z.string().nullable().describe("la valeur, ou null si aucun fragment ne la dit"),
+  note: z.string().nullable().describe("une précision courte, ou null"),
+  refs: z.array(z.string()).describe("les fragments qui la disent"),
+  unsure: z.boolean(),
+});
+
+export const summaryWithCardSchema = summarySchema.extend({ card: z.array(cardValueSchema) });
+
+/** A value of the card the code accepted: its fragments are in the dossier. */
+export interface CardValue {
+  key: string;
+  value: string | null;
+  note: string | null;
+  refs: string[];
+  unsure: boolean;
+  /** When its newest fragment was first noted. */
+  saidAt: Date | null;
+}
+
 export interface Summary {
   summary: string;
   tagline: string;
+  /** Only the values the code kept; a field left out keeps what it holds. */
+  card?: CardValue[];
 }
 
 export interface SummaryOutcome {
@@ -48,24 +89,73 @@ const NATURES: Record<FactNature, string> = {
   inference: "déduction",
 };
 
+const day = (d: Date) => d.toISOString().slice(0, 10);
+
 export function buildSummaryPrompt(input: SummaryInput): string {
   const facts = input.facts.map((f) => {
     const nature = f.nature === "reported" && f.reportedByName ? `rapporté par ${f.reportedByName}` : NATURES[f.nature];
-    return `- [${f.category} · ${nature} · ${f.confidence.toFixed(1)}] ${f.content}`;
+    const id = !input.isServer && f.ref ? `#${f.ref} ` : "";
+    const born = !input.isServer && f.bornAt ? ` · ${day(f.bornAt)}` : "";
+    return `- ${id}[${f.category} · ${nature} · ${f.confidence.toFixed(1)}${born}] ${f.content}`;
   });
   const header = input.isServer
     ? `Serveur : ${input.name}\n`
     : `Membre : ${input.name}${input.isBot ? " (un autre bot IA du serveur)" : ""}
 ${input.feeling ? `Ce qu'ARCHIVE-9 ressent pour lui : ${input.feeling}\n` : ""}`;
-  return `${header}
+  const card = !input.isServer
+    ? `
+## Sa carte, à remplir (clé : nom, valeur actuelle)
+${(input.card ?? [])
+  .map((c) => {
+    const now = c.value ? `${c.value}${c.note ? ` (${c.note})` : ""}` : "inconnu";
+    const fixed = c.correctedAt ? ` · corrigé sur le site le ${day(c.correctedAt)}` : "";
+    const why = c.reason ? ` · ligne ajoutée : ${c.reason}` : "";
+    return `- ${c.key} : ${c.label} = ${now}${fixed}${why}`;
+  })
+  .join("\n")}
+`
+    : "";
+  return `${header}${card}
 <donnees>
 ${facts.join("\n")}
 </donnees>`;
 }
 
+/**
+ * Keeps the card values the dossier backs: a known key, at least one fragment of the list
+ * (no fragment, no value), and a value corrected on the site only changed by a fragment noted
+ * after the correction. A field left out keeps its value.
+ */
+export function checkCard(raw: z.infer<typeof cardValueSchema>[], input: SummaryInput): CardValue[] {
+  const fields = new Map((input.card ?? []).map((c) => [c.key, c]));
+  const born = new Map(input.facts.flatMap((f) => (f.ref ? [[f.ref, f.bornAt ?? null] as const] : [])));
+  const seen = new Set<string>();
+  const kept: CardValue[] = [];
+  for (const r of raw) {
+    const field = fields.get(r.key.trim());
+    if (!field || seen.has(field.key)) continue;
+    seen.add(field.key);
+    const value = r.value?.trim() ? r.value.trim() : null;
+    const note = r.note?.trim() ? r.note.trim() : null;
+    const refs = [...new Set(r.refs.map((x) => parseFragmentRef(x)).filter((x): x is string => x !== null && born.has(x)))];
+    const dates = refs.map((x) => born.get(x) ?? null).filter((d): d is Date => d !== null);
+    const saidAt = dates.reduce<Date | null>((max, d) => (!max || d > max ? d : max), null);
+    if (field.correctedAt) {
+      // The person said it: only a fragment noted since may change it, and nothing clears it.
+      if (value === null || !dates.some((d) => d > (field.correctedAt ?? d))) continue;
+    }
+    if (value !== null && refs.length === 0) continue;
+    if (value === null && field.value === null) continue;
+    kept.push({ key: field.key, value, note: value === null ? null : note, refs: value === null ? [] : refs, unsure: value !== null && r.unsure, saidAt: value === null ? null : saidAt });
+  }
+  return kept;
+}
+
 export async function summarise(ai: AiRuntime, input: SummaryInput): Promise<SummaryOutcome> {
   const prompt = buildSummaryPrompt(input);
+  const withCard = !input.isServer;
   const instructions = input.isServer ? SERVER_SUMMARY_SYSTEM : SUMMARY_SYSTEM;
+  const schema = withCard ? summaryWithCardSchema : summarySchema;
   const outcome = await ai.generate(
     "analysis",
     ({ model, providerOptions }) =>
@@ -73,7 +163,7 @@ export async function summarise(ai: AiRuntime, input: SummaryInput): Promise<Sum
         model,
         instructions,
         prompt,
-        output: Output.object({ schema: summarySchema }),
+        output: Output.object({ schema }),
         // No reasoning: on real dossiers DeepSeek thought 3,000 to 8,000 tokens and sometimes never wrote the JSON.
         // Without it the summary is as good, in 2 s instead of 20.
         providerOptions: { ...providerOptions, openrouter: { reasoning: { enabled: false } } },
@@ -86,16 +176,18 @@ export async function summarise(ai: AiRuntime, input: SummaryInput): Promise<Sum
       estimatedTokens: Math.ceil((instructions.length + prompt.length) / 3) + 600,
       // A summary that slipped into Chinese is tried again, unless the facts hold some.
       accept: (result) => {
-        const raw = readStructured(result, summarySchema);
+        const raw = readStructured(result, schema);
         return raw !== null && (!hasCjk(raw.summary + raw.tagline) || hasCjk(prompt));
       },
-      explain: (result) => (readStructured(result, summarySchema) ? "écrit en partie en chinois" : structuredProblem(result, summarySchema)),
+      explain: (result) => (readStructured(result, schema) ? "écrit en partie en chinois" : structuredProblem(result, schema)),
     },
   );
   if (!outcome.ok) return { summary: null, ref: null, usage: outcome.usage };
-  const raw = readStructured(outcome.result, summarySchema);
+  const raw = readStructured(outcome.result, schema);
   // The lengths are asked in the prompt; the text is kept whole.
-  const summary = raw ? { summary: raw.summary.trim(), tagline: raw.tagline.trim() } : null;
+  const full = withCard ? summaryWithCardSchema.safeParse(raw) : null;
+  const card = full?.success ? checkCard(full.data.card, input) : undefined;
+  const summary = raw ? { summary: raw.summary.trim(), tagline: raw.tagline.trim(), ...(card ? { card } : {}) } : null;
   return { summary: summary?.summary ? summary : null, ref: outcome.ref, usage: outcome.usage };
 }
 

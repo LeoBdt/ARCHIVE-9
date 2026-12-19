@@ -358,11 +358,11 @@ export async function lineHistory(db: Db, memberId: string) {
     .orderBy(asc(memberExtraFields.addedAt));
 }
 
-/** Summaries whose card was never filled: written once, a few at a time. */
-export async function cardsToFill(db: Database, limit: number): Promise<string[]> {
+/** Summaries whose card was never filled (the dossiers from before cards), most recent first. */
+export async function cardsToFill(db: Database): Promise<string[]> {
   const rows = await db.execute<{ id: string }>(sql`
     select s.member_id as id from profile_summaries s join members m on m.id = s.member_id
     where s.fields_at is null and m.is_server = false and m.opted_out_at is null
-    order by s.generated_at desc limit ${limit}`);
+    order by s.generated_at desc`);
   return rows.map((r) => r.id);
 }

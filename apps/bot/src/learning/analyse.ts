@@ -4,6 +4,7 @@ import { CONVERSATION_GAP_MS, groupConversations, LEARNING_NOTES, packConversati
 import {
   addFollowUps,
   applyAnalysis,
+  cardRows,
   attachmentsByMessage,
   contextBefore,
   currentFacts,
@@ -16,7 +17,10 @@ import {
   pendingMessages,
   recordAiUsage,
   saveSummary,
+  setFieldValues,
+  summaryFacts,
   summaryUnderCheck,
+  type FactOpRun,
   type Database,
   type Introspector,
   type StoredMessage,
@@ -254,16 +258,24 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
   return report;
 }
 
-/** Rewrites the summaries of these members (or of the server). Returns how many were written. */
-export async function refreshSummaries(deps: LearningDeps, memberIds: string[], report: { costUsd: number }): Promise<number> {
+/**
+ * Rewrites the summaries of these members (or of the server), and the values of their card
+ * with it: each value cites its fragments, the code keeps only those the dossier backs.
+ * Stops once `budgetUsd` is spent, when given. Returns how many were written.
+ */
+export async function refreshSummaries(deps: LearningDeps, memberIds: string[], report: { costUsd: number }, options: { run?: FactOpRun; budgetUsd?: number } = {}): Promise<number> {
   const { db, ai } = deps;
   const people = new Map((await participantProfiles(db, memberIds, 0)).map((p) => [p.id, p]));
   const relations = await memberContexts(db, memberIds);
+  const cards = await cardRows(db, memberIds);
   let written = 0;
   for (const memberId of memberIds) {
+    if (options.budgetUsd !== undefined && report.costUsd >= options.budgetUsd) break;
     const person = people.get(memberId);
     if (!person) continue;
-    const facts = await currentFacts(db, memberId, FACTS_IN_SUMMARY);
+    const card = person.isServer ? null : (cards.get(memberId) ?? []);
+    const cited = card?.flatMap((r) => r.value?.refs ?? []) ?? [];
+    const facts = card ? await summaryFacts(db, memberId, FACTS_IN_SUMMARY, cited) : await currentFacts(db, memberId, FACTS_IN_SUMMARY);
     if (facts.length === 0) {
       await deleteSummary(db, memberId);
       continue;
@@ -274,11 +286,31 @@ export async function refreshSummaries(deps: LearningDeps, memberIds: string[], 
       isServer: person.isServer,
       feeling: relations.get(memberId)?.feeling ?? null,
       facts,
+      ...(card
+        ? {
+            card: card.map((r) => ({
+              key: r.key,
+              label: r.label,
+              value: r.value?.value ?? null,
+              note: r.value?.note ?? null,
+              reason: r.extra?.reason ?? null,
+              correctedAt: r.value && r.value.setBy !== "archive-9" ? r.value.createdAt : null,
+            })),
+          }
+        : {}),
     });
     report.costUsd += costOf(outcome.usage);
     await saveUsage(db, randomUUID(), outcome.usage, `dossier ${memberId}`);
     if (!outcome.summary || !outcome.ref) continue;
-    await saveSummary(db, { memberId, ...outcome.summary, factCount: facts.length, model: outcome.ref.model });
+    const values = outcome.summary.card;
+    await saveSummary(db, { memberId, summary: outcome.summary.summary, tagline: outcome.summary.tagline, factCount: facts.length, model: outcome.ref.model, withFields: values !== undefined });
+    if (values?.length) {
+      await setFieldValues(
+        db,
+        values.map((v) => ({ memberId, ...v })),
+        { run: options.run ?? "analysis", why: LEARNING_NOTES.cardWithSummary },
+      );
+    }
     written += 1;
   }
   return written;

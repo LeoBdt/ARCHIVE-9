@@ -6,7 +6,7 @@ import { ANALYSIS_SYSTEM } from "./prompts/analysis.ts";
 import { buildReflectionPrompt, reflect, type ReflectionInput } from "./reflection.ts";
 import { parseRoute } from "./routes.ts";
 import { AiRuntime, type Routes } from "./runtime.ts";
-import { buildSummaryCheckPrompt, buildSummaryPrompt, checkSummary, summarise } from "./summary.ts";
+import { buildSummaryCheckPrompt, buildSummaryPrompt, checkCard, checkSummary, summarise } from "./summary.ts";
 import { mockModel, mockResolver, mockResult, text } from "./test-utils.ts";
 
 const chain = parseRoute("openrouter:main");
@@ -297,12 +297,58 @@ describe("summarise", () => {
   });
 
   it("returns a trimmed summary, or null when empty or invalid", async () => {
-    expect((await summarise(runtime({ summary: " Joueur de CS2. ", tagline: "Il vise mieux qu'il ne parle." }), summaryInput)).summary).toEqual({
+    expect((await summarise(runtime({ summary: " Joueur de CS2. ", tagline: "Il vise mieux qu'il ne parle.", card: [] }), summaryInput)).summary).toEqual({
       summary: "Joueur de CS2.",
       tagline: "Il vise mieux qu'il ne parle.",
+      card: [],
     });
-    expect((await summarise(runtime({ summary: " ", tagline: "x" }), summaryInput)).summary).toBeNull();
+    expect((await summarise(runtime({ summary: " ", tagline: "x", card: [] }), summaryInput)).summary).toBeNull();
     expect((await summarise(runtime("nope"), summaryInput)).summary).toBeNull();
+    // The server has no card.
+    expect((await summarise(runtime({ summary: "Un serveur.", tagline: "x" }), { ...summaryInput, isServer: true })).summary).toEqual({ summary: "Un serveur.", tagline: "x" });
+  });
+
+  const carded = {
+    ...summaryInput,
+    facts: [
+      { ref: "AAAAAA", category: "identity" as const, nature: "fact" as const, confidence: 0.9, content: "A 24 ans depuis le 2 novembre.", reportedByName: null, bornAt: new Date("2026-11-03") },
+      { ref: "BBBBBB", category: "background" as const, nature: "fact" as const, confidence: 0.8, content: "Vit à Grenoble.", reportedByName: null, bornAt: new Date("2026-02-10") },
+    ],
+    card: [
+      { key: "age", label: "Âge", value: "23 ans", note: null, reason: null, correctedAt: null },
+      { key: "city", label: "Ville", value: "Lyon", note: null, reason: null, correctedAt: new Date("2026-06-01") },
+      { key: "main_game", label: "Joue surtout à", value: "CS2", note: null, reason: null, correctedAt: null },
+      { key: "languages", label: "Langues", value: null, note: null, reason: null, correctedAt: null },
+      { key: "sport", label: "Sport", value: "Escalade", note: null, reason: "Une activité régulière.", correctedAt: null },
+    ],
+  };
+
+  it("shows the card with its identifiers, corrections and reasons", () => {
+    const prompt = buildSummaryPrompt(carded);
+    expect(prompt).toContain("- age : Âge = 23 ans\n");
+    expect(prompt).toContain("- city : Ville = Lyon · corrigé sur le site le 2026-06-01");
+    expect(prompt).toContain("- sport : Sport = Escalade · ligne ajoutée : Une activité régulière.");
+    expect(prompt).toContain("- #AAAAAA [identity · fait · 0.9 · 2026-11-03] A 24 ans depuis le 2 novembre.");
+  });
+
+  it("keeps only card values the dossier backs", () => {
+    const kept = checkCard(
+      [
+        { key: "age", value: "24 ans", note: "depuis le 2 nov.", refs: ["#AAAAAA", "#ZZZZZZ"], unsure: false },
+        // A value without a fragment of the list: dropped, the old one stays.
+        { key: "main_game", value: "Valorant", note: null, refs: ["#ZZZZZZ"], unsure: false },
+        // Corrected on the site in June, the fragment is from February: the person's word holds.
+        { key: "city", value: "Grenoble", note: null, refs: ["#BBBBBB"], unsure: false },
+        { key: "languages", value: null, note: null, refs: [], unsure: false },
+        { key: "nope", value: "x", note: null, refs: ["#AAAAAA"], unsure: false },
+        { key: "sport", value: null, note: null, refs: [], unsure: false },
+      ],
+      carded,
+    );
+    expect(kept).toEqual([
+      { key: "age", value: "24 ans", note: "depuis le 2 nov.", refs: ["AAAAAA"], unsure: false, saidAt: new Date("2026-11-03") },
+      { key: "sport", value: null, note: null, refs: [], unsure: false, saidAt: null },
+    ]);
   });
 
   const check = { name: "Léo", summary: "Dev du bot, a cassé le .env une fois.", tagline: null, changes: ["Retiré : « A cassé le .env. » (raison : faux)", "Fusionné dans un autre fragment, qui le garde : « Joue à CS2. »"] };

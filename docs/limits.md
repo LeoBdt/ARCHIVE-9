@@ -32,10 +32,14 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 - **Fragments reread at once**: 6,000 tokens. Guards cost, measured on a bench. About 120 fragments, all answered on the bench. When reached: one more part, lookalikes together. (`packages/ai/src/tidy.ts`)
 - **Tokens written by a reflection**: 8,000 tokens. Guards cost, picked by eye. Mood, journal, lists: room to spare. When reached: it fails and retries. (`packages/ai/src/reflection.ts`)
 - **Reflection tries**: 3 / 1 h. Guards time, set after prod. 18/12: one unreadable answer, fine an hour later. When reached: back in 1 h, the tidy runs anyway. (`apps/bot/src/learning/reflect.ts`)
-- **Tokens of a dossier summary**: 2,000 tokens. Guards cost, picked by eye. A summary stays a summary. When reached: redone later. (`packages/ai/src/summary.ts`)
+- **Tokens of a dossier summary**: 2,000 tokens. Guards cost, measured on a bench. With its card, 822 at most. When reached: redone later. (`packages/ai/src/summary.ts`)
 - **Items per list of its state**: 10. Guards context, picked by eye. Read at every reply: kept short. When reached: the oldest goes. (`packages/core/src/self-state.ts`)
 - **Changes per list**: 2. Guards safety, picked by eye. It changes its mind slowly. When reached: the rest waits for the next reflection. (`packages/core/src/self-state.ts`)
 - **Affinity gained or lost a day**: 1. Guards safety, picked by eye. One evening doesn't make a best friend. When reached: the rest waits a day. (`packages/core/src/relationship.ts`)
+
+## Limits: dossiers
+
+- **Name of a card line**: 32 characters. Guards context, worked out. Two lines in the identity table's 150 px first column. When reached: refused, proposed again next tidy. (`packages/core/src/profile.ts`)
 - **Personal drawers**: 6. Guards context, picked by eye. Past that, tidying scatters. When reached: into a shared drawer. (`packages/db/src/repositories/categories.ts`)
 
 ## Limits: investigation

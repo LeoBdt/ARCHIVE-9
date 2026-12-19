@@ -59,6 +59,47 @@ async function selectFacts(db: Database, where: ReturnType<typeof and>, limit: n
     .limit(limit);
 }
 
+/** A fragment as the summary reads it: with when it was first noted, for the card. */
+export interface SummaryFactRow extends CurrentFact {
+  bornAt: Date;
+}
+
+/**
+ * What the summary reads: every Identity and Background fragment and those the card cites,
+ * whatever their age, then the most recent others up to `recent`. Most recent first.
+ */
+export async function summaryFacts(db: Database, memberId: string, recent: number, citedRefs: string[]): Promise<SummaryFactRow[]> {
+  const born = sql<Date>`(select min(v.created_at) from profile_facts v where v.ref = ${profileFacts.ref})`;
+  const pinned = citedRefs.length ? sql`(${profileFacts.category} in ('identity', 'background') or ${inArray(profileFacts.ref, citedRefs)})` : sql`${profileFacts.category} in ('identity', 'background')`;
+  const reporter = alias(members, "reporter");
+  const select = () =>
+    db
+      .select({
+        id: profileFacts.id,
+        ref: profileFacts.ref,
+        number: profileFacts.number,
+        memberId: profileFacts.memberId,
+        category: profileFacts.category,
+        nature: profileFacts.nature,
+        confidence: profileFacts.confidence,
+        content: profileFacts.content,
+        reportedByName: sql<string | null>`coalesce(${reporter.displayName}, ${reporter.username})`,
+        createdAt: profileFacts.createdAt,
+        bornAt: born,
+      })
+      .from(profileFacts)
+      .leftJoin(reporter, eq(reporter.id, profileFacts.reportedBy));
+  const [kept, latest] = await Promise.all([
+    select().where(and(eq(profileFacts.memberId, memberId), isCurrent, pinned)),
+    select()
+      .where(and(eq(profileFacts.memberId, memberId), isCurrent))
+      .orderBy(desc(profileFacts.createdAt))
+      .limit(recent),
+  ]);
+  const all = new Map([...kept, ...latest].map((f) => [f.id, { ...f, bornAt: new Date(f.bornAt) }]));
+  return [...all.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+}
+
 /** Current facts about a member, most recent first. */
 export async function currentFacts(db: Database, memberId: string, limit: number): Promise<CurrentFact[]> {
   return selectFacts(db, and(eq(profileFacts.memberId, memberId), isCurrent), limit);
