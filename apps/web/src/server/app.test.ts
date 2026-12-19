@@ -218,7 +218,7 @@ describe.skipIf(!url)("site server", () => {
 
   it("lets a member edit only their own facts, and admins anyone's", async () => {
     await applyAnalysis(conn.db, {
-      facts: [{ memberId: MEMBER, category: "identity", nature: "fact", confidence: 0.9, content: "En licence.", sourceMessageIds: [], reportedBy: null, replacesId: null }],
+      facts: [{ memberId: MEMBER, category: "identity", nature: "fact", confidence: 0.9, content: "En licence.", sourceMessageIds: [], reportedBy: null, replacesRef: null }],
       retractions: [],
       relationships: [],
       analysedIds: [],

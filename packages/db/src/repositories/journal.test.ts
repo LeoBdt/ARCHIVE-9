@@ -87,7 +87,7 @@ describe.skipIf(!url)("journal", () => {
   it("tells a merged version from a new fragment, and counts the admin's decision", async () => {
     const tom = "100000000000000001";
     await upsertMember(db, { id: tom, username: "tom", displayName: "Tom", isBot: false, isKnownAiBot: false });
-    const fact = (content: string) => ({ memberId: tom, category: "other", nature: "fact" as const, confidence: 0.8, content, sourceMessageIds: [], reportedBy: null, replacesId: null });
+    const fact = (content: string) => ({ memberId: tom, category: "other", nature: "fact" as const, confidence: 0.8, content, sourceMessageIds: [], reportedBy: null, replacesRef: null });
     await applyAnalysis(db, { facts: [fact("A une moto rouge."), fact("Joue à Valorant le soir.")], retractions: [], relationships: [], analysedIds: [], at: new Date() });
     const [keep, other] = await dossierFacts(db, tom);
     const { today } = await journalSpan(db, TZ);

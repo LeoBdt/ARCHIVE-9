@@ -35,7 +35,7 @@ describe.skipIf(!url)("site pages", () => {
     await upsertMember(db, { id: "100000000000000002", username: "music", displayName: null, isBot: true, isKnownAiBot: false });
     await saveMessage(db, { id: "m1", guildId: "g", channelId: "c", authorId: "100000000000000001", content: "je joue à CS2", replyToId: null, mentionedIds: [], createdAt: new Date() });
     const write: AnalysisWrite = {
-      facts: [{ memberId: "100000000000000001", category: "games", nature: "fact", confidence: 0.9, content: "Joue à CS2.", sourceMessageIds: ["m1"], reportedBy: null, replacesId: null }],
+      facts: [{ memberId: "100000000000000001", category: "games", nature: "fact", confidence: 0.9, content: "Joue à CS2.", sourceMessageIds: ["m1"], reportedBy: null, replacesRef: null }],
       retractions: [],
       relationships: [{ memberId: "100000000000000001", affinityDelta: 0.4, trustDelta: 0.1, reason: "sympa", sourceMessageId: "m1", feeling: "complice", howTheyTreatMe: null }],
       analysedIds: ["m1"],

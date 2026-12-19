@@ -149,7 +149,7 @@ function Tidy({ operations, dryRun }: { operations: FactOperationView[]; dryRun:
             <div className="order-head">
               <span className="order-op">{OPS[o.op]}</span>
               <span className="ink-meta">
-                {when(o.createdAt)} · {o.run === "cleanup" ? "grand ménage" : "le soir"}
+                {when(o.createdAt)} · {o.run === "cleanup" ? "grand ménage" : o.run === "analysis" ? "analyse" : o.run === "site" ? "après une correction" : "le soir"}
               </span>
             </div>
             <div className="row-wrap">

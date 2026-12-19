@@ -29,9 +29,11 @@ describe.skipIf(!url)("tidyDossier", () => {
       const prompt = JSON.stringify(options.prompt);
       prompts.push(prompt);
       const part = prompt.slice(prompt.indexOf("## Fragments de ce passage"));
-      // The first part is too much at once; its halves go through. The other part rewrites F060.
+      // The first part is too much at once; its halves go through. The other part rewrites the 60th.
       if (prompts.length === 1) return Promise.resolve({ ...reply(nothing), content: [], finishReason: { unified: "length" as const, raw: undefined } });
-      if (part.includes("F060")) return Promise.resolve(reply({ ...nothing, rewrites: [{ ref: "F060", content: "Mieux dit.", why: "plus court" }] }));
+      const at = part.indexOf(words(59));
+      const ref = at < 0 ? undefined : /#([0-9A-Z]{6}) · [^#]*$/.exec(part.slice(0, at))?.[1];
+      if (ref) return Promise.resolve(reply({ ...nothing, rewrites: [{ ref: `#${ref}`, content: "Mieux dit.", why: "plus court" }] }));
       return Promise.resolve(reply(nothing));
     },
   });
@@ -45,7 +47,7 @@ describe.skipIf(!url)("tidyDossier", () => {
     await upsertMember(conn.db, { id: "1", username: "tom", displayName: "Tom", isBot: false, isKnownAiBot: false });
     await insertMessages(conn.db, [{ id: "s1", guildId: "g", channelId: "c1", authorId: "1", content: "source", replyToId: null, mentionedIds: [], createdAt: new Date() }]);
     // 60 fragments of about 130 tokens each: two parts.
-    const facts = Array.from({ length: 60 }, (_, i) => ({ memberId: "1", category: i < 30 ? "games" : "tastes", nature: "fact" as const, confidence: 0.8, content: words(i), sourceMessageIds: ["s1"], reportedBy: null, replacesId: null }));
+    const facts = Array.from({ length: 60 }, (_, i) => ({ memberId: "1", category: i < 30 ? "games" : "tastes", nature: "fact" as const, confidence: 0.8, content: words(i), sourceMessageIds: ["s1"], reportedBy: null, replacesRef: null }));
     await applyAnalysis(conn.db, { facts, retractions: [], relationships: [], analysedIds: ["s1"], at: new Date() });
   });
 
@@ -56,12 +58,13 @@ describe.skipIf(!url)("tidyDossier", () => {
 
   it("goes in parts, cuts an empty one in two, and logs one affair", async () => {
     const deps = { db: conn.db, ai: new AiRuntime(routes, () => ({ model, providerOptions: {} })), log: pino({ level: "silent" }), selfId: "9", tidyDryRun: () => false, timezone: "Europe/Paris", channelName: () => null, server: { id: "x" } } as LearningDeps;
+    const [first] = await dossierFacts(conn.db, "1");
     const report = await tidyDossier(deps, "1", "nightly");
     expect(report.done).toBe(1);
     expect((await dossierFacts(conn.db, "1")).find((f) => f.content === "Mieux dit.")).toBeDefined();
     // Every part starts with the whole dossier, the same text for the cache.
     expect(prompts[0]).toContain("Tout le dossier, en bref");
-    expect(prompts.every((p) => p.includes("F001 · games"))).toBe(true);
+    expect(prompts.every((p) => p.includes(`#${first?.ref ?? ""} · games`))).toBe(true);
     const { usage: calls } = await journalRows(conn.db, new Date(Date.now() - 60_000), new Date(Date.now() + 60_000));
     const tidy = calls.filter((u) => u.detail?.startsWith("rangement"));
     expect(new Set(tidy.map((u) => u.runId)).size).toBe(1);

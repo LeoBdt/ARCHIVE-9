@@ -20,8 +20,8 @@ const correction = {
   after: "Ne joue plus à LoL, il est passé sur Valorant.",
   reason: "il a arrêté",
   facts: [
-    { ref: "F1", category: "games", content: "Joue en ranked le soir." },
-    { ref: "F2", category: "tastes", content: "Déteste la coriandre." },
+    { ref: "AAAAA1", category: "games", content: "Joue en ranked le soir." },
+    { ref: "BBBBB2", category: "tastes", content: "Déteste la coriandre." },
   ],
   categories: [
     { key: "games", label: "Jeux" },
@@ -34,16 +34,16 @@ describe("a correction from the site", () => {
     const prompt = buildCorrectionPrompt(correction);
     expect(prompt).toContain("Léo (admin), sur le dossier de Dave");
     expect(prompt).toContain("Avant : Joue à LoL en ranked.\nAprès : Ne joue plus");
-    expect(prompt).toContain("F1 · games · Joue en ranked le soir.");
+    expect(prompt).toContain("#AAAAA1 · games · Joue en ranked le soir.");
     expect(buildCorrectionPrompt({ ...correction, after: null, byOwner: true })).toContain("Retiré : Joue à LoL");
   });
 
   it("keeps only known fragments and drawers", async () => {
     const outcome = await planCorrection(
-      runtime({ retract: [{ ref: "f1", why: "venait de LoL" }, { ref: "F9", why: "?" }], add: [{ category: "nope", content: "Joue à Valorant." }, { category: "games", content: "x" }], say: "Compris." }),
+      runtime({ retract: [{ ref: "#aaaaa1", why: "venait de LoL" }, { ref: "#ZZZZZ9", why: "?" }], add: [{ category: "nope", content: "Joue à Valorant." }, { category: "games", content: "x" }], say: "Compris." }),
       correction,
     );
-    expect(outcome.value).toEqual({ retract: [{ ref: "F1", why: "venait de LoL" }], add: [{ category: "other", content: "Joue à Valorant." }], say: "Compris." });
+    expect(outcome.value).toEqual({ retract: [{ ref: "AAAAA1", why: "venait de LoL" }], add: [{ category: "other", content: "Joue à Valorant." }], say: "Compris." });
     expect((await planCorrection(broken(), correction)).value).toBeNull();
   });
 });
@@ -125,7 +125,8 @@ describe("tidying a dossier", () => {
   const day = new Date("2026-11-20T12:00:00Z");
   const fact = (rank: number, nature: "fact" | "probable_joke" = "fact", category = "other") => ({
     id: `id${String(rank)}`,
-    rank,
+    ref: `R0000${String(rank)}`,
+    number: rank,
     category,
     nature,
     confidence: 0.8,
@@ -148,23 +149,23 @@ describe("tidying a dossier", () => {
     timezone: "Europe/Paris",
   };
 
-  it("lists the dossier with its ranks and the lookalike pairs", () => {
+  it("lists the dossier by identifier, with the lookalike pairs", () => {
     const prompt = buildDossierTidyPrompt(input);
-    expect(prompt).toContain("F001 ~ F002");
-    expect(prompt).toContain("F007 · other · fait");
+    expect(prompt).toContain("#R00001 ~ #R00002");
+    expect(prompt).toContain("#R00007 · other · fait");
   });
 
   it("keeps one operation per fragment, known drawers and merges within one nature", () => {
     const checked = checkDossierTidy(
       {
         merges: [
-          { keep: "F1", remove: ["F2"], content: null, why: "même chose" },
-          { keep: "F4", remove: ["F3"], content: null, why: "une blague et un fait" },
+          { keep: "#R00001", remove: ["#R00002"], content: null, why: "même chose" },
+          { keep: "#R00004", remove: ["#R00003"], content: null, why: "une blague et un fait" },
         ],
-        deletes: [{ ref: "F2", kind: "vide", by: null, why: "déjà fusionné" }, { ref: "F9", kind: "vide", by: null, why: "inconnu" }],
-        rewrites: [{ ref: "F4", content: "mieux dit", why: "plus clair" }],
-        moves: [{ ref: "F4", to: "games", why: "déjà réécrit" }, { ref: "F5", to: "nope", why: "x" }, { ref: "f005", to: "games", why: "un jeu" }],
-        drawers: [{ label: "Sa moto", why: "trois fragments", refs: ["F5", "F6", "F7"] }],
+        deletes: [{ ref: "#R00002", kind: "vide", by: null, why: "déjà fusionné" }, { ref: "#R00009", kind: "vide", by: null, why: "inconnu" }],
+        rewrites: [{ ref: "#R00004", content: "mieux dit", why: "plus clair" }],
+        moves: [{ ref: "#R00004", to: "games", why: "déjà réécrit" }, { ref: "#R00005", to: "nope", why: "x" }, { ref: "#r00005", to: "games", why: "un jeu" }],
+        drawers: [{ label: "Sa moto", why: "trois fragments", refs: ["#R00005", "#R00006", "#R00007"] }],
       },
       input,
     );

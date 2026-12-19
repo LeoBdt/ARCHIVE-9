@@ -1,4 +1,4 @@
-import { DRAWER_LABEL_MAX, fragmentCode, parseFragmentNumber, type FactNature } from "@archive-9/core";
+import { DRAWER_LABEL_MAX, parseFragmentRef, type FactNature } from "@archive-9/core";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import type { AiRuntime } from "./runtime.ts";
@@ -7,7 +7,10 @@ import { isBadOutput, type UsageRecord } from "./usage.ts";
 
 export interface TidyFact {
   id: string;
-  rank: number;
+  /** Its identifier, shown as #K7QX3M. */
+  ref: string;
+  /** Arrival order in the dossier, to list it in order. */
+  number: number;
   category: string;
   nature: FactNature;
   confidence: number;
@@ -134,7 +137,7 @@ export interface CheckedTidyPlan {
   drawers: { label: string; why: string; factIds: string[] }[];
 }
 
-export const DOSSIER_TIDY_SYSTEM = `Tu ranges un dossier d'ARCHIVE-9, une IA qui garde la mémoire d'un serveur Discord entre potes. Un dossier est fait de fragments : une info courte chacun, rangée dans un tiroir, avec une nature (fait, rapporté, blague probable, déduction) et une confiance. Tu le relis en entier, comme un archiviste qui veut un dossier propre, et tu produis seulement le JSON demandé. Les références sont les numéros du dossier (F001…).
+export const DOSSIER_TIDY_SYSTEM = `Tu ranges un dossier d'ARCHIVE-9, une IA qui garde la mémoire d'un serveur Discord entre potes. Un dossier est fait de fragments : une info courte chacun, rangée dans un tiroir, avec une nature (fait, rapporté, blague probable, déduction) et une confiance. Tu le relis en entier, comme un archiviste qui veut un dossier propre, et tu produis seulement le JSON demandé. Chaque fragment a un identifiant qui ne change jamais (#K7QX3M) : c'est lui que tu cites.
 
 Le but : pas de doublon, pas de fragment inutile, chaque fragment dans le bon tiroir.
 - merges : des fragments qui disent la même chose, ou dont l'un contient l'autre. keep est le plus complet ou le plus sûr ; content réunit tout en une phrase si les deux apportent quelque chose (sinon null). Ne fusionne jamais deux natures différentes (une blague et un fait) ni deux infos simplement proches : s'il faut coller deux sujets dans la phrase (avec « ; » ou « et »), ce ne sont pas des doublons.
@@ -152,7 +155,7 @@ const NATURES: Record<FactNature, string> = { fact: "fait", reported: "rapporté
 
 export function buildDossierTidyPrompt(input: DossierTidyInput): string {
   const others = input.others ?? [];
-  const code = new Map([...input.facts, ...others].map((f) => [f.id, fragmentCode(f.rank)]));
+  const code = new Map([...input.facts, ...others].map((f) => [f.id, `#${f.ref}`]));
   const day = (d: Date) => d.toLocaleDateString("fr-FR", { timeZone: input.timezone, day: "numeric", month: "short" });
   const pairs = input.lookalikes.flatMap(([a, b]) => (code.get(a) && code.get(b) ? [`${code.get(a) ?? ""} ~ ${code.get(b) ?? ""}`] : []));
   const head = `## Dossier : ${input.name}${input.isServer ? " (le serveur lui-même)" : ""}
@@ -175,7 +178,7 @@ ${lines}
 </donnees>`;
   }
   // The whole dossier first, the same for every part of it: the provider's prompt cache takes it.
-  const all = [...input.facts, ...others].sort((a, b) => a.rank - b.rank);
+  const all = [...input.facts, ...others].sort((a, b) => a.number - b.number);
   return `${head}
 ## Tout le dossier, en bref
 <donnees>
@@ -199,16 +202,13 @@ ${lines}
  * fragment, merges within one nature, new drawers with enough fragments.
  */
 export function checkDossierTidy(plan: DossierTidyPlan, input: DossierTidyInput): CheckedTidyPlan {
-  const byCode = new Map(input.facts.map((f) => [fragmentCode(f.rank), f]));
-  const elsewhere = new Map((input.others ?? []).map((f) => [fragmentCode(f.rank), f]));
-  const find = (ref: string) => {
-    const n = parseFragmentNumber(ref);
-    return n === null ? undefined : byCode.get(fragmentCode(n));
-  };
+  const here = new Map(input.facts.map((f) => [f.ref, f]));
+  const elsewhere = new Map((input.others ?? []).map((f) => [f.ref, f]));
+  const find = (ref: string) => here.get(parseFragmentRef(ref) ?? "");
   // Only a merge reaches the rest of the dossier, and only to absorb a fragment.
   const findAnywhere = (ref: string) => {
-    const n = parseFragmentNumber(ref);
-    return n === null ? undefined : (byCode.get(fragmentCode(n)) ?? elsewhere.get(fragmentCode(n)));
+    const id = parseFragmentRef(ref) ?? "";
+    return here.get(id) ?? elsewhere.get(id);
   };
   const keys = new Set(input.drawers.map((d) => d.key));
   const used = new Set<string>();

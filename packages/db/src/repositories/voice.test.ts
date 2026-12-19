@@ -27,7 +27,7 @@ describe.skipIf(!url)("voice welcomes", () => {
     content,
     sourceMessageIds,
     reportedBy: null,
-    replacesId: null,
+    replacesRef: null,
   });
   const message = (id: string, authorId: string, channelId: string, guildId: string | null) =>
     saveMessage(db, { id, guildId, channelId, authorId, content: "…", replyToId: null, mentionedIds: [], createdAt: new Date() });

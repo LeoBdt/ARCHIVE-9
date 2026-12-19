@@ -103,8 +103,8 @@ export async function dossier(db: Database, memberId: string) {
         // How many messages it was read from: a deduction often needs several.
         sources: sql<number>`coalesce(cardinality(${profileFacts.sourceMessageIds}), 0)::int`,
         ref: profileFacts.ref,
-        // F001, F002…: its rank among the current fragments, so the last one is the count.
-        number: sql<number>`(select count(*)::int from profile_facts o where o.member_id = ${profileFacts.memberId} and o.superseded_by is null and o.deleted_at is null and (o.number, o.created_at) <= (${profileFacts.number}, ${profileFacts.createdAt}))`,
+        // Arrival order in the dossier, to sort by; never shown.
+        number: profileFacts.number,
         createdAt: profileFacts.createdAt,
         // The member's (or an admin's) correction that produced this fact, if any.
         corrected: sql<{ at: string; by: string | null; reason: string; before: string } | null>`(

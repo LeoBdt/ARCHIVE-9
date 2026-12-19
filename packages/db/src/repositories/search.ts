@@ -2,6 +2,7 @@ import { meaningQuery, type SearchKind, type SearchMode, type SearchQuery } from
 import { sql, type SQL } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { vectorLiteral } from "./vectors.ts";
+import { mergedTarget } from "./fragments.ts";
 
 export interface SearchViewer {
   id: string;
@@ -25,7 +26,6 @@ export interface SearchOptions {
 export interface FragmentHit {
   id: string;
   ref: string;
-  rank: number;
   memberId: string;
   memberName: string;
   avatar: string | null;
@@ -176,13 +176,10 @@ export interface SimilarOptions extends FragmentFilters {
 /** Current fragments closest in meaning to a vector, with the search bar's filters. */
 export async function similarFacts(db: Database, vector: number[], options: SimilarOptions = {}): Promise<FragmentHit[]> {
   const near = sql`${vectorLiteral(vector)}::vector`;
-  // Ranks are counted on the few rows kept, not on every candidate.
   const rows = await db.execute<FragmentHit & Record<string, unknown>>(sql`
-    select n.id, n.ref,
-      (select count(*)::int from profile_facts o where o.member_id = n."memberId" and o.superseded_by is null and o.deleted_at is null and (o.number, o.created_at) <= (n.number, n."createdAt")) as rank,
-      n."memberId", n."memberName", n.avatar, n.category, n."categoryLabel", n.nature, n.confidence, n.content, n."createdAt", 0::float8 as score, n.similarity
+    select n.id, n.ref, n."memberId", n."memberName", n.avatar, n.category, n."categoryLabel", n.nature, n.confidence, n.content, n."createdAt", 0::float8 as score, n.similarity
     from (
-      select f.id, f.ref, f.number, f.member_id as "memberId", coalesce(m.display_name, m.username) as "memberName", m.avatar,
+      select f.id, f.ref, f.member_id as "memberId", coalesce(m.display_name, m.username) as "memberName", m.avatar,
         f.category, c.label as "categoryLabel", f.nature, f.confidence, f.content, f.created_at as "createdAt",
         (1 - (e.embedding <=> ${near}))::float8 as similarity
       from fact_embeddings e
@@ -230,7 +227,9 @@ export async function searchArchives(db: Database, q: SearchQuery, viewer: Searc
   const byWords = mode !== "vector";
   const vector = mode !== "text" && meaningQuery(q) ? (options.vector ?? null) : null;
   const hasWords = Boolean(q.text || q.phrases.length);
-  const onlyFragments = q.refs.length > 0 || q.numbers.length > 0 || Boolean(q.drawer) || Boolean(q.nature);
+  const onlyFragments = q.refs.length > 0 || Boolean(q.drawer) || Boolean(q.nature);
+  // A merged fragment's identifier finds the one it went into.
+  const refs = await Promise.all(q.refs.map(async (r) => (await mergedTarget(db, r)) ?? r));
 
   const fragmentText = matches(sql`f.content`, q);
   const fragmentsByWords =
@@ -238,16 +237,14 @@ export async function searchArchives(db: Database, q: SearchQuery, viewer: Searc
       ? await db.execute<FragmentHit & Record<string, unknown>>(sql`
         select * from (
           select f.id, f.ref,
-            (select count(*)::int from profile_facts o where o.member_id = f.member_id and o.superseded_by is null and o.deleted_at is null and (o.number, o.created_at) <= (f.number, f.created_at)) as rank,
             f.member_id as "memberId", coalesce(m.display_name, m.username) as "memberName", m.avatar,
             f.category, c.label as "categoryLabel", f.nature, f.confidence, f.content, f.created_at as "createdAt",
             ${score(sql`f.content`, q)}::float8 as score, null::float8 as similarity
           from profile_facts f
           join members m on m.id = f.member_id and m.opted_out_at is null
           left join fact_categories c on c.key = f.category
-          ${where([...fragmentFilters(q, personIds), fragmentText, q.refs.length ? sql`f.ref in (${inList(q.refs)})` : null])}
+          ${where([...fragmentFilters(q, personIds), fragmentText, refs.length ? sql`f.ref in (${inList(refs)})` : null])}
         ) hits
-        ${q.numbers.length ? sql`where rank in (${sql.join(q.numbers.map((n) => sql`${n}`), sql`, `)})` : sql``}
         order by score desc, "createdAt" desc
         limit ${limit}`)
       : [];

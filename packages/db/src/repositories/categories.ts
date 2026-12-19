@@ -2,6 +2,7 @@ import { BASE_CATEGORY_INFO, DRAWER_LABEL_MAX, NEW_CATEGORY_COLORS, normaliseNam
 import { and, asc, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { factCategories, profileFacts } from "../schema.ts";
+import { recordFactOperation, type OpRecord } from "./fragments.ts";
 
 /** Shared drawers can't go past this. */
 export const MAX_CATEGORIES = 24;
@@ -76,25 +77,28 @@ export async function createCategory(
   });
 }
 
-/** Files current facts in another existing drawer they may use. Returns how many moved. */
-export async function moveFacts(db: Database, factIds: string[], key: string): Promise<number> {
+/** Files current facts in another existing drawer they may use, with the Journal line of one. Returns how many moved. */
+export async function moveFacts(db: Database, factIds: string[], key: string, op?: OpRecord): Promise<number> {
   if (factIds.length === 0) return 0;
   const [target] = await db.select({ key: factCategories.key, memberId: factCategories.memberId }).from(factCategories).where(eq(factCategories.key, key));
   if (!target) return 0;
-  const rows = await db
-    .update(profileFacts)
-    .set({ category: key, updatedAt: sql`now()` })
-    .where(
-      and(
-        inArray(profileFacts.id, factIds),
-        isNull(profileFacts.supersededBy),
-        isNull(profileFacts.deletedAt),
-        // Someone's own drawer only takes their fragments.
-        target.memberId ? eq(profileFacts.memberId, target.memberId) : undefined,
-      ),
-    )
-    .returning({ id: profileFacts.id });
-  return rows.length;
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .update(profileFacts)
+      .set({ category: key, updatedAt: sql`now()` })
+      .where(
+        and(
+          inArray(profileFacts.id, factIds),
+          isNull(profileFacts.supersededBy),
+          isNull(profileFacts.deletedAt),
+          // Someone's own drawer only takes their fragments.
+          target.memberId ? eq(profileFacts.memberId, target.memberId) : undefined,
+        ),
+      )
+      .returning({ id: profileFacts.id });
+    if (op) for (const row of rows) await recordFactOperation(tx, { ...op, factId: row.id });
+    return rows.length;
+  });
 }
 
 /** Current facts filed in a drawer, newest first. */

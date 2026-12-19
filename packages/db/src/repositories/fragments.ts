@@ -47,11 +47,10 @@ export async function supersedeFact(tx: Tx, oldId: string, change: FactChange): 
 
 export interface DossierFact {
   id: string;
+  /** Its identifier, shown as #K7QX3M, the same for every version. */
   ref: string;
-  /** Arrival order of its first version, kept by every later one. */
+  /** Arrival order of its first version, kept by every later one; only sorts. */
   number: number;
-  /** F001… as shown: its rank among the current fragments, so the last one gives the count. */
-  rank: number;
   category: string;
   nature: FactNature;
   confidence: number;
@@ -78,8 +77,16 @@ export async function dossierFacts(db: Db, memberId: string): Promise<DossierFac
     })
     .from(profileFacts)
     .where(and(eq(profileFacts.memberId, memberId), isCurrent))
-    .orderBy(asc(profileFacts.number), asc(profileFacts.createdAt))
-    .then((rows) => rows.map((r, i) => ({ ...r, rank: i + 1 })));
+    .orderBy(asc(profileFacts.number), asc(profileFacts.createdAt));
+}
+
+/** The current version of a fragment, by its identifier: what every link reads. */
+export async function currentFactId(db: Db, ref: string, memberId?: string): Promise<string | null> {
+  const [row] = await db
+    .select({ id: profileFacts.id })
+    .from(profileFacts)
+    .where(and(eq(profileFacts.ref, ref), isCurrent, memberId ? eq(profileFacts.memberId, memberId) : undefined));
+  return row?.id ?? null;
 }
 
 /** A fragment by its reference, current version first, with its whole history. */
@@ -101,13 +108,15 @@ export async function factByRef(db: Database, ref: string) {
       current: sql<boolean>`${profileFacts.supersededBy} is null and ${profileFacts.deletedAt} is null`,
       deletedAt: profileFacts.deletedAt,
       deletedBy: profileFacts.deletedBy,
+      mergedInto: profileFacts.mergedInto,
       createdAt: profileFacts.createdAt,
     })
     .from(profileFacts)
     .innerJoin(members, eq(members.id, profileFacts.memberId))
     .leftJoin(factCategories, eq(factCategories.key, profileFacts.category))
     .where(eq(profileFacts.ref, ref))
-    .orderBy(desc(profileFacts.createdAt));
+    // Versions written in one transaction share their date: the end of the chain comes first.
+    .orderBy(sql`${profileFacts.supersededBy} is null desc`, desc(profileFacts.createdAt));
   if (versions.length === 0) return null;
   const operations = await db
     .select()
@@ -117,7 +126,25 @@ export async function factByRef(db: Database, ref: string) {
     .limit(20);
   const current = versions.find((v) => v.current) ?? versions[0];
   if (!current) return null;
-  return { ...current, versions, operations };
+  return { ...current, versions, operations, mergedInto: await mergedTarget(db, current.mergedInto) };
+}
+
+/** Where a merged fragment lives now: the end of its merges, if that one still lives. */
+export async function mergedTarget(db: Db, ref: string | null): Promise<string | null> {
+  const seen = new Set<string>();
+  for (let at = ref; at && !seen.has(at); ) {
+    seen.add(at);
+    const [head] = await db
+      .select({ mergedInto: profileFacts.mergedInto, current: sql<boolean>`${profileFacts.supersededBy} is null and ${profileFacts.deletedAt} is null` })
+      .from(profileFacts)
+      .where(eq(profileFacts.ref, at))
+      .orderBy(sql`${profileFacts.supersededBy} is null desc`, desc(profileFacts.createdAt))
+      .limit(1);
+    if (!head) return null;
+    if (head.current) return at;
+    at = head.mergedInto;
+  }
+  return null;
 }
 
 /** Pairs of fragments in one dossier that read almost the same, for the tidy to look at. */
@@ -133,7 +160,8 @@ export async function lookalikePairs(db: Database, memberId: string, threshold =
 
 export type FactOp = "move" | "rewrite" | "merge" | "delete" | "drawer";
 export type FactOpStatus = "done" | "planned" | "applied" | "dismissed" | "failed";
-export type FactOpRun = "nightly" | "cleanup" | "analysis";
+/** nightly or cleanup: the tidy; analysis: the analysis took it back; site: after a correction on the site. */
+export type FactOpRun = "nightly" | "cleanup" | "analysis" | "site";
 
 export async function recordFactOperation(
   db: Db,
@@ -143,38 +171,53 @@ export async function recordFactOperation(
   return row?.id ?? "";
 }
 
-/** Deletes a current fragment, as the tidy decided. False when it is no longer current. */
-export async function deleteFact(db: Db, factId: string, by: string): Promise<boolean> {
-  const rows = await db
-    .update(profileFacts)
-    .set({ deletedAt: sql`now()`, deletedBy: by, updatedAt: sql`now()` })
-    .where(and(eq(profileFacts.id, factId), isCurrent))
-    .returning({ id: profileFacts.id });
-  return rows.length > 0;
+/** Deletes a current fragment, as the tidy decided, with its Journal line. False when it is no longer current. */
+export async function deleteFact(db: Database, factId: string, by: string, op?: OpRecord): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .update(profileFacts)
+      .set({ deletedAt: sql`now()`, deletedBy: by, updatedAt: sql`now()` })
+      .where(and(eq(profileFacts.id, factId), isCurrent))
+      .returning({ id: profileFacts.id });
+    if (rows.length > 0 && op) await recordFactOperation(tx, { ...op, factId });
+    return rows.length > 0;
+  });
 }
 
 /**
  * Folds `removeIds` into `keepId`: a new version of the kept one, with the sources of all
- * and the best confidence, then the others go. All or nothing; null when one of them changed.
+ * and the best confidence, then the others go and say where. All or nothing; null when one
+ * of them changed. With `op`, its line in the Journal is written in the same transaction.
  */
-export async function mergeFacts(db: Database, keepId: string, removeIds: string[], content: string | null, by: string): Promise<string | null> {
+export async function mergeFacts(db: Database, keepId: string, removeIds: string[], content: string | null, by: string, op?: OpRecord): Promise<string | null> {
   return db.transaction(async (tx) => {
     const rows = await tx.select().from(profileFacts).where(and(inArray(profileFacts.id, [keepId, ...removeIds]), isCurrent));
     const keep = rows.find((r) => r.id === keepId);
     const others = rows.filter((r) => r.id !== keepId);
     if (!keep || others.length !== removeIds.length || others.some((o) => o.memberId !== keep.memberId)) return null;
-    for (const other of others) await tx.update(profileFacts).set({ deletedAt: sql`now()`, deletedBy: by, updatedAt: sql`now()` }).where(eq(profileFacts.id, other.id));
-    return supersedeFact(tx, keep.id, {
+    for (const other of others) {
+      await tx.update(profileFacts).set({ deletedAt: sql`now()`, deletedBy: by, mergedInto: keep.ref, updatedAt: sql`now()` }).where(eq(profileFacts.id, other.id));
+    }
+    const newId = await supersedeFact(tx, keep.id, {
       content: content ?? keep.content,
       confidence: Math.max(keep.confidence, ...others.map((o) => o.confidence)),
       sourceMessageIds: [...new Set([...keep.sourceMessageIds, ...others.flatMap((o) => o.sourceMessageIds)])],
     });
+    if (newId && op) await recordFactOperation(tx, { ...op, factId: newId });
+    return newId;
   });
 }
 
+/** An operation's Journal line, written with the change itself. */
+export type OpRecord = Omit<Parameters<typeof recordFactOperation>[1], "factId">;
+
 /** Rewrites a fragment's wording, as a new version. */
-export async function rewriteFact(db: Database, factId: string, content: string): Promise<string | null> {
-  return db.transaction((tx) => supersedeFact(tx, factId, { content }));
+export async function rewriteFact(db: Database, factId: string, content: string, op?: OpRecord): Promise<string | null> {
+  return db.transaction(async (tx) => {
+    const newId = await supersedeFact(tx, factId, { content });
+    if (newId && op) await recordFactOperation(tx, { ...op, factId: newId });
+    return newId;
+  });
 }
 
 /** Members whose dossier the evening tidy should read: changed since its last pass, then the longest unread. */
@@ -256,15 +299,22 @@ export async function factOperationLog(db: Database, options: { status?: FactOpS
 }
 
 /**
- * Applies a merge or a deletion that waited in dry run. Re-checks that every fragment is
- * still current; otherwise it is marked failed.
+ * Applies a merge or a deletion that waited in dry run, on the current versions of its
+ * fragments (found by identifier: a rewrite since is no reason to fail). Marked failed when
+ * one of them is gone.
  */
 export async function applyPlannedOperation(db: Database, id: string, by: string): Promise<"applied" | "failed" | "not_found"> {
   const [op] = await db.select().from(factOperations).where(and(eq(factOperations.id, id), eq(factOperations.status, "planned")));
   if (!op?.factId) return "not_found";
+  const [target] = await db.select({ ref: profileFacts.ref }).from(profileFacts).where(eq(profileFacts.id, op.factId));
+  const now = target ? await currentFactId(db, target.ref, op.memberId) : null;
   let ok = false;
-  if (op.op === "delete") ok = await deleteFact(db, op.factId, "archive-9");
-  if (op.op === "merge") ok = (await mergeFacts(db, op.factId, (op.details.merged ?? []).map((m) => m.id), op.details.after ?? null, "archive-9")) !== null;
+  if (now && op.op === "delete") ok = await deleteFact(db, now, "archive-9");
+  if (now && op.op === "merge") {
+    const absorbed = await Promise.all((op.details.merged ?? []).map((m) => currentFactId(db, m.ref, op.memberId)));
+    const ids = absorbed.filter((x): x is string => x !== null);
+    ok = ids.length === absorbed.length && ids.length > 0 && (await mergeFacts(db, now, ids, op.details.after ?? null, "archive-9")) !== null;
+  }
   const status = ok ? "applied" : "failed";
   await db.update(factOperations).set({ status, decidedAt: sql`now()`, decidedBy: by }).where(eq(factOperations.id, id));
   return status;

@@ -1,4 +1,4 @@
-import { checkOwnFactText, FACT_NATURES, fragmentCode, parseFragmentNumber, parseFragmentRef } from "@archive-9/core";
+import { checkOwnFactText, FACT_NATURES, parseFragmentRef } from "@archive-9/core";
 import { correctOwnFact, dossierFacts, editOwnFact, forgetOwnFacts, listCategories } from "@archive-9/db";
 import { tool } from "ai";
 import type { Message } from "discord.js";
@@ -35,17 +35,16 @@ export function createProfileTools(ctx: ToolContext) {
     return { message };
   };
 
-  // « #K7QX3M » (its identifier) or « F012 » (its rank).
-  const pick = <T extends { ref: string; rank: number }>(facts: T[], ref: string) => {
-    const rank = ref.trim().startsWith("#") ? null : parseFragmentNumber(ref);
+  // By its identifier, « #K7QX3M », the only one that never changes.
+  const pick = <T extends { ref: string }>(facts: T[], ref: string) => {
     const id = parseFragmentRef(ref);
-    return rank !== null ? facts.find((f) => f.rank === rank) : facts.find((f) => f.ref === id);
+    return id ? facts.find((f) => f.ref === id) : undefined;
   };
   const whose = (message: Message) => ctx.names.get(message.author.id) ?? message.author.username;
 
   return {
     myFacts: tool({
-      description: "Liste les fragments du dossier de la personne qui te parle (la sienne seulement), avec leur rang (F001…), leur identifiant (#K7QX3M) et leur tiroir.",
+      description: "Liste les fragments du dossier de la personne qui te parle (la sienne seulement), avec leur identifiant (#K7QX3M) et leur tiroir.",
       inputSchema: z.object({ messageId }),
       execute: async ({ messageId }) => {
         const owner = ownerOf(messageId);
@@ -55,7 +54,7 @@ export function createProfileTools(ctx: ToolContext) {
           ok: true,
           whose: whose(owner.message),
           count: facts.length,
-          facts: facts.slice(0, LISTED * 3).map((f) => ({ rank: fragmentCode(f.rank), id: `#${f.ref}`, content: f.content, nature: f.nature, drawer: f.category })),
+          facts: facts.slice(0, LISTED * 3).map((f) => ({ id: `#${f.ref}`, content: f.content, nature: f.nature, drawer: f.category })),
         };
       },
     }),
@@ -64,7 +63,7 @@ export function createProfileTools(ctx: ToolContext) {
       description:
         "Retire des fragments du dossier de la personne qui te parle, quand elle te le demande. Appelle myFacts d'abord pour avoir les références. Il faut sa raison : demande-la si elle ne l'a pas donnée. Jamais le dossier de quelqu'un d'autre.",
       inputSchema: z.object({
-        refs: z.array(z.string()).min(1).max(10).describe("identifiants (#K7QX3M) ou rangs (F001) donnés par myFacts"),
+        refs: z.array(z.string()).min(1).max(10).describe("identifiants (#K7QX3M) donnés par myFacts"),
         reason: z.string().min(3).max(300).describe("pourquoi la personne veut la retirer, avec ses mots"),
         messageId,
       }),
@@ -88,7 +87,7 @@ export function createProfileTools(ctx: ToolContext) {
       description:
         "Remplace un fragment du dossier de la personne qui te parle par sa version à elle (« je suis en master, pas en licence »). Appelle myFacts d'abord. L'ancienne version reste dans l'historique et ne sera pas réapprise.",
       inputSchema: z.object({
-        ref: z.string().describe("identifiant (#K7QX3M) ou rang (F001) donné par myFacts"),
+        ref: z.string().describe("identifiant (#K7QX3M) donné par myFacts"),
         content: z.string().describe("la bonne version, une phrase courte à la 3e personne, sans le nom"),
         reason: z.string().max(300).default("").describe("ce qu'elle a dit pour justifier, si elle l'a dit"),
         messageId,
@@ -112,7 +111,7 @@ export function createProfileTools(ctx: ToolContext) {
       description:
         "Range un fragment du dossier de la personne qui te parle, quand elle te le demande : le changer de tiroir, ou changer sa nature (« c'était une blague »). Le texte ne change pas : pour ça, correctMyFact. Appelle myFacts d'abord.",
       inputSchema: z.object({
-        ref: z.string().describe("identifiant (#K7QX3M) ou rang (F001) donné par myFacts"),
+        ref: z.string().describe("identifiant (#K7QX3M) donné par myFacts"),
         drawer: z.string().optional().describe("clé du tiroir où le ranger (un tiroir commun ou un tiroir perso de cette personne)"),
         nature: z.enum(FACT_NATURES).optional().describe("fact : elle le dit d'elle-même ; probable_joke : une blague ; inference : une déduction"),
         messageId,

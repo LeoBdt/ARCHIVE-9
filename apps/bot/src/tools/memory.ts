@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { embedTexts } from "@archive-9/ai";
-import { AI_TASKS, fragmentCode, isEmptySearch, meaningQuery, normaliseName, parseFragmentRef, parseSearchQuery, SEARCH_MODES, truncate } from "@archive-9/core";
+import { AI_TASKS, deletedByLabel, isEmptySearch, meaningQuery, normaliseName, parseFragmentRef, parseSearchQuery, SEARCH_MODES, truncate } from "@archive-9/core";
 import { addNotes, aiCostSince, dossier, dossierFacts, factByRef, latestReleases, listCategories, notesToday, searchArchives, storageStats, vectorStoreReady } from "@archive-9/db";
 import { tool } from "ai";
 import { z } from "zod";
@@ -73,13 +73,13 @@ export function createMemoryTools(ctx: ToolContext) {
   return {
     searchArchives: tool({
       description:
-        "Fouille toute ta mémoire : fragments, messages archivés (salons publics et MP de la personne qui te parle), dossiers, skills, ton journal de réponses, tes relations. Mots libres (accents et fautes tolérés), \"phrase exacte\", @nom pour une personne, #K7QX3M pour un fragment, F012 avec @nom, tiroir:jeux, nature:blague, type:messages, après:20/11, avant:25/11. Par défaut (mode both), les fragments sont cherchés par les mots et par le sens, en un seul classement ; meaning donne la proximité de sens (0 à 1). Mode text : les mots seulement. Mode vector : le sens seulement, fragments uniquement, avec le score de chacun, pour vérifier ce que ta mémoire par le sens retrouve.",
+        "Fouille toute ta mémoire : fragments, messages archivés (salons publics et MP de la personne qui te parle), dossiers, skills, ton journal de réponses, tes relations. Mots libres (accents et fautes tolérés), \"phrase exacte\", @nom pour une personne, #K7QX3M pour un fragment, tiroir:jeux, nature:blague, type:messages, après:20/11, avant:25/11. Par défaut (mode both), les fragments sont cherchés par les mots et par le sens, en un seul classement ; meaning donne la proximité de sens (0 à 1). Mode text : les mots seulement. Mode vector : le sens seulement, fragments uniquement, avec le score de chacun, pour vérifier ce que ta mémoire par le sens retrouve.",
       inputSchema: z.object({ query: z.string().min(1).max(300), mode: z.enum(SEARCH_MODES).optional().describe("both par défaut") }),
       execute: async ({ query, mode = "both" }) => {
         const q = parseSearchQuery(query);
         if (isEmptySearch(q)) return refused("requête vide");
         const meaning = mode === "text" ? null : meaningQuery(q);
-        if (mode === "vector" && !meaning) return refused("par le sens, je ne cherche que des fragments, avec des mots : pas de #K7QX3M, de F012 ni d'autre type:");
+        if (mode === "vector" && !meaning) return refused("par le sens, je ne cherche que des fragments, avec des mots : pas de #K7QX3M ni d'autre type:");
         const vector = meaning && ctx.embedding && (await vectorStoreReady(ctx.db)) ? await embed(meaning) : null;
         if (mode === "vector" && !vector) return refused("la recherche par le sens n'est pas disponible en ce moment");
         const results = await searchArchives(ctx.db, q, viewer, { publicChannelIds: publicChannels(), limit: 12, mode, vector, minSimilarity: mode === "vector" ? MIN_SIMILARITY_SHOWN : MIN_SIMILARITY });
@@ -89,7 +89,6 @@ export function createMemoryTools(ctx: ToolContext) {
           people: results.people.map((p) => p.name),
           fragments: results.fragments.map((f) => ({
             id: `#${f.ref}`,
-            rank: fragmentCode(f.rank),
             who: f.memberName,
             drawer: f.categoryLabel ?? f.category,
             nature: f.nature,
@@ -120,7 +119,8 @@ export function createMemoryTools(ctx: ToolContext) {
           id: `#${fact.ref}`,
           about: fact.memberName,
           current: fact.current,
-          deleted: fact.deletedAt ? { at: day(fact.deletedAt), by: fact.deletedBy } : null,
+          deleted: fact.deletedAt ? { at: day(fact.deletedAt), by: deletedByLabel(fact.deletedBy, fact.memberId, fact.memberName) } : null,
+          mergedInto: fact.mergedInto ? `#${fact.mergedInto}` : undefined,
           drawer: fact.categoryLabel ?? fact.category,
           nature: fact.nature,
           confidence: fact.confidence,
@@ -141,10 +141,10 @@ export function createMemoryTools(ctx: ToolContext) {
         const [data, facts, drawers] = await Promise.all([dossier(ctx.db, id), dossierFacts(ctx.db, id), listCategories(ctx.db, id)]);
         if (!data) return refused("pas de dossier pour cette personne");
         const label = new Map(drawers.map((d) => [d.key, d.memberId ? `${d.label} (perso)` : d.label]));
-        const byDrawer: Record<string, { id: string; rank: string; nature: string; confidence: number; content: string }[]> = {};
+        const byDrawer: Record<string, { id: string; nature: string; confidence: number; content: string }[]> = {};
         for (const f of facts.slice(0, 120)) {
           const key = label.get(f.category) ?? f.category;
-          (byDrawer[key] ??= []).push({ id: `#${f.ref}`, rank: fragmentCode(f.rank), nature: f.nature, confidence: f.confidence, content: f.content });
+          (byDrawer[key] ??= []).push({ id: `#${f.ref}`, nature: f.nature, confidence: f.confidence, content: f.content });
         }
         return { ok: true, name: data.name, summary: data.summary, tagline: data.tagline, relationship: data.relationship, fragments: facts.length, drawers: byDrawer };
       },

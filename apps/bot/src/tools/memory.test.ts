@@ -6,8 +6,8 @@ const db = vi.hoisted(() => ({
     Promise.resolve({
       people: [],
       fragments: [
-        { id: "f1", ref: "K7QX3M", rank: 2, memberName: "Tom", category: "other", categoryLabel: "Divers", nature: "fact", confidence: 0.8, content: "Fait ses pâtes.", createdAt: "2026-12-01T10:00:00Z", score: 0.4, similarity: null },
-        { id: "f2", ref: "B30X09", rank: 1, memberName: "Léa", category: "other", categoryLabel: "Divers", nature: "fact", confidence: 0.7, content: "Mange italien.", createdAt: "2026-12-02T10:00:00Z", score: 0, similarity: 0.8123 },
+        { id: "f1", ref: "K7QX3M", memberName: "Tom", category: "other", categoryLabel: "Divers", nature: "fact", confidence: 0.8, content: "Fait ses pâtes.", createdAt: "2026-12-01T10:00:00Z", score: 0.4, similarity: null },
+        { id: "f2", ref: "B30X09", memberName: "Léa", category: "other", categoryLabel: "Divers", nature: "fact", confidence: 0.7, content: "Mange italien.", createdAt: "2026-12-02T10:00:00Z", score: 0, similarity: 0.8123 },
       ],
       messages: [],
       dossiers: [],
@@ -57,7 +57,7 @@ describe("searchArchives", () => {
     ai.embedTexts.mockClear();
     await search().searchArchives.execute({ query: "pizza", mode: "text" }, opts);
     await search().searchArchives.execute({ query: "pizza type:messages" }, opts);
-    await search().searchArchives.execute({ query: "@tom F002" }, opts);
+    await search().searchArchives.execute({ query: "@tom #K7QX3M" }, opts);
     expect(ai.embedTexts).not.toHaveBeenCalled();
     expect(lastOptions()).toMatchObject({ mode: "both", vector: null });
   });

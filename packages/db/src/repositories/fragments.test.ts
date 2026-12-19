@@ -1,9 +1,11 @@
 import { parseSearchQuery } from "@archive-9/core";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Database } from "../client.ts";
+import { profileFacts } from "../schema.ts";
 import { createTestDatabase } from "../test-utils.ts";
 import { createCategory, listCategories } from "./categories.ts";
-import { applyPlannedOperation, deleteFact, dossierFacts, factByRef, mergeFacts, recordFactOperation, rewriteFact } from "./fragments.ts";
+import { applyPlannedOperation, deleteFact, dossierFacts, factByRef, factOperationLog, mergeFacts, recordFactOperation, rewriteFact } from "./fragments.ts";
 import { applyAnalysis, correctOwnFact, type AnalysisWrite } from "./learning.ts";
 import { messagesFrom, saveMessage } from "./messages.ts";
 import { upsertMember } from "./members.ts";
@@ -25,7 +27,7 @@ describe.skipIf(!url)("fragments", () => {
     content,
     sourceMessageIds: ["m1"],
     reportedBy: null,
-    replacesId: null,
+    replacesRef: null,
     ...over,
   });
   const learn = (facts: AnalysisWrite["facts"]) => applyAnalysis(db, { facts, retractions: [], relationships: [], analysedIds: [], at: new Date() });
@@ -49,7 +51,6 @@ describe.skipIf(!url)("fragments", () => {
   it("numbers fragments, merges a near duplicate into the one it repeats", async () => {
     await learn([fact("Fait ses pâtes lui-même !", { sourceMessageIds: ["m1"] })]);
     const facts = await dossierFacts(db, TOM);
-    expect(facts.map((f) => f.rank)).toEqual([1, 2, 3, 4, 5]);
     expect(facts.map((f) => f.number)).toEqual([1, 2, 3, 4, 5]);
     expect(new Set(facts.map((f) => f.ref)).size).toBe(5);
   });
@@ -59,25 +60,75 @@ describe.skipIf(!url)("fragments", () => {
     const corrected = await correctOwnFact(db, TOM, first?.id ?? "", "Fait ses pâtes et sa pizza.", "plus précis", "site");
     const rewritten = await rewriteFact(db, corrected?.newId ?? "", "Fait ses pâtes et sa pizza maison.");
     const after = (await dossierFacts(db, TOM)).find((f) => f.id === rewritten);
-    expect(after).toMatchObject({ number: 1, rank: 1, ref: first?.ref, content: "Fait ses pâtes et sa pizza maison." });
+    expect(after).toMatchObject({ number: 1, ref: first?.ref, content: "Fait ses pâtes et sa pizza maison." });
     const history = await factByRef(db, first?.ref ?? "");
     expect(history?.versions).toHaveLength(3);
     expect(history?.current).toBe(true);
   });
 
-  it("merges and deletes; ranks close up, numbers never move", async () => {
+  it("merges and deletes; identifiers never move, a merged one says where it went", async () => {
     const facts = await dossierFacts(db, TOM);
     const [, valo, moto, repair] = facts;
-    expect(await mergeFacts(db, moto?.id ?? "", [repair?.id ?? ""], "A une moto rouge qu'il répare le dimanche.", "archive-9")).not.toBeNull();
-    expect(await deleteFact(db, valo?.id ?? "", "archive-9")).toBe(true);
+    const op = { memberId: TOM, op: "merge" as const, status: "done" as const, reason: "même info", details: { merged: [{ id: repair?.id ?? "", ref: repair?.ref ?? "", content: "" }] }, run: "nightly" as const };
+    const merged = await mergeFacts(db, moto?.id ?? "", [repair?.id ?? ""], "A une moto rouge qu'il répare le dimanche.", "archive-9", op);
+    expect(merged).not.toBeNull();
+    expect(await deleteFact(db, valo?.id ?? "", "archive-9", { memberId: TOM, op: "delete", status: "done", reason: "bruit", details: {}, run: "nightly" })).toBe(true);
     const left = await dossierFacts(db, TOM);
-    expect(left.map((f) => [f.number, f.rank])).toEqual([
-      [1, 1],
-      [3, 2],
-      [5, 3],
+    expect(left.map((f) => f.ref)).toEqual([facts[0]?.ref, moto?.ref, facts[4]?.ref]);
+    // The merge and its Journal line are one write; the absorbed one points to the kept one.
+    const absorbed = await factByRef(db, repair?.ref ?? "");
+    expect(absorbed).toMatchObject({ current: false, deletedBy: "archive-9", mergedInto: moto?.ref });
+    const ops = await factOperationLog(db);
+    expect(ops.filter((o) => o.memberId === TOM).map((o) => [o.op, o.factId, o.ref])).toEqual([
+      ["delete", valo?.id, valo?.ref],
+      ["merge", merged, moto?.ref],
     ]);
+    // Searching an absorbed identifier finds where it went.
+    const found = await searchArchives(db, parseSearchQuery(`#${repair?.ref ?? ""}`), { id: TOM, isAdmin: false }, { publicChannelIds: [] });
+    expect(found.fragments.map((f) => f.ref)).toEqual([moto?.ref]);
     await learn([fact("Vit à Lyon.", { category: "identity" })]);
-    expect((await dossierFacts(db, TOM)).at(-1)).toMatchObject({ number: 6, rank: 4 });
+    expect((await dossierFacts(db, TOM)).at(-1)).toMatchObject({ number: 6 });
+  });
+
+  it("never draws again an identifier a fragment already had, even a dead one", async () => {
+    const dead = await db.execute<{ ref: string }>(sql`select ref from profile_facts where deleted_at is not null limit 1`);
+    const ref = dead[0]?.ref ?? "";
+    const [row] = await db.insert(profileFacts).values({ ref, memberId: TOM, category: "other", nature: "fact", confidence: 0.5, content: "Nouveau." }).returning();
+    expect(row?.ref).not.toBe(ref);
+    // A new version keeps it, as before.
+    expect(await rewriteFact(db, row?.id ?? "", "Nouveau, mieux dit.")).not.toBeNull();
+    expect((await dossierFacts(db, TOM)).filter((f) => f.ref === row?.ref)).toHaveLength(1);
+    await deleteFact(db, (await dossierFacts(db, TOM)).find((f) => f.ref === row?.ref)?.id ?? "", "archive-9");
+  });
+
+  it("applies a planned merge on the current versions, even after a rewrite", async () => {
+    await learn([fact("Aime le rap français.", { category: "tastes" }), fact("Va voir des concerts le samedi.", { category: "tastes" })]);
+    const facts = await dossierFacts(db, TOM);
+    const [keep, other] = facts.slice(-2);
+    const id = await recordFactOperation(db, { memberId: TOM, factId: keep?.id ?? null, op: "merge", status: "planned", reason: "même goût", details: { after: "Écoute surtout du rap français.", merged: [{ id: other?.id ?? "", ref: other?.ref ?? "", content: other?.content ?? "" }] }, run: "nightly" });
+    await rewriteFact(db, keep?.id ?? "", "Aime beaucoup le rap français.");
+    await rewriteFact(db, other?.id ?? "", "Écoute surtout du rap FR, en voiture.");
+    expect(await applyPlannedOperation(db, id, "admin")).toBe("applied");
+    const after = await dossierFacts(db, TOM);
+    expect(after.find((f) => f.ref === keep?.ref)?.content).toBe("Écoute surtout du rap français.");
+    expect(after.some((f) => f.ref === other?.ref)).toBe(false);
+    expect(await factByRef(db, other?.ref ?? "")).toMatchObject({ mergedInto: keep?.ref });
+  });
+
+  it("takes a fragment back from the analysis by identifier, in the Journal, and follows a version made in the same batch", async () => {
+    await learn([fact("Joue au padel.", { category: "games" })]);
+    const padel = (await dossierFacts(db, TOM)).find((f) => f.content === "Joue au padel.");
+    // Two updates of the same fragment in one batch: the second one replaces the first one's version.
+    await learn([fact("Joue au padel le mardi.", { replacesRef: padel?.ref ?? null }), fact("Joue au padel le mardi et le jeudi.", { replacesRef: padel?.ref ?? null })]);
+    const now = (await dossierFacts(db, TOM)).filter((f) => f.ref === padel?.ref);
+    expect(now.map((f) => f.content)).toEqual(["Joue au padel le mardi et le jeudi."]);
+    // A fragment named on the wrong person is left alone.
+    await applyAnalysis(db, { facts: [], retractions: [{ ref: padel?.ref ?? "", memberId: LEA, reason: "x" }], relationships: [], analysedIds: [], at: new Date() });
+    expect((await factByRef(db, padel?.ref ?? ""))?.current).toBe(true);
+    await applyAnalysis(db, { facts: [], retractions: [{ ref: padel?.ref ?? "", memberId: TOM, reason: "il a arrêté" }], relationships: [], analysedIds: [], at: new Date() });
+    expect(await factByRef(db, padel?.ref ?? "")).toMatchObject({ current: false, deletedBy: "analysis" });
+    const [line] = await factOperationLog(db, { limit: 1 });
+    expect(line).toMatchObject({ op: "delete", run: "analysis", reason: "il a arrêté", ref: padel?.ref, details: { before: "Joue au padel le mardi et le jeudi." } });
   });
 
   it("applies a planned deletion only while the fragment is still there", async () => {
@@ -98,7 +149,7 @@ describe.skipIf(!url)("fragments", () => {
     expect((await dossierFacts(db, LEA)).every((f) => f.category.startsWith("musique~"))).toBe(true);
   });
 
-  it("finds fragments by words, close spelling, person, reference and rank", async () => {
+  it("finds fragments by words, close spelling, person and identifier", async () => {
     const viewer = { id: LEA, isAdmin: false };
     const options = { publicChannelIds: ["c"] };
     const byWord = await searchArchives(db, parseSearchQuery("pates"), viewer, options);
@@ -107,7 +158,6 @@ describe.skipIf(!url)("fragments", () => {
     expect((await searchArchives(db, parseSearchQuery("vinyle"), viewer, options)).fragments[0]?.memberName).toBe("Léa");
     const [first] = await dossierFacts(db, TOM);
     expect((await searchArchives(db, parseSearchQuery(`#${first?.ref ?? ""}`), viewer, options)).fragments).toHaveLength(1);
-    expect((await searchArchives(db, parseSearchQuery("@tom F002"), viewer, options)).fragments.map((f) => f.rank)).toEqual([2]);
     expect((await searchArchives(db, parseSearchQuery("@personne pizza"), viewer, options)).fragments).toEqual([]);
     expect((await searchArchives(db, parseSearchQuery("pates"), viewer, { publicChannelIds: [] })).messages).toEqual([]);
     // One channel only, even a private one its caller has checked.

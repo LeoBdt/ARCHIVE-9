@@ -102,7 +102,7 @@ export interface Fact {
   sourceMessageId: string | null;
   /** #K7QX3M, never changes. */
   ref: string;
-  /** Its rank among the current fragments (F001…). */
+  /** Arrival order in the dossier, to sort by; never shown. */
   number: number;
   createdAt: string;
   /** Messages it was read from. */
@@ -299,7 +299,6 @@ export interface AccessRow {
 export interface SearchFragment {
   id: string;
   ref: string;
-  rank: number;
   memberId: string;
   memberName: string;
   avatar: string | null;
@@ -348,7 +347,7 @@ export interface FactOperationView {
   status: "done" | "planned" | "applied" | "dismissed" | "failed";
   reason: string;
   details: { before?: string; after?: string; from?: string; to?: string; merged?: { id: string; ref: string; content: string }[]; drawer?: { key: string; label: string } };
-  run: "nightly" | "cleanup" | "analysis";
+  run: "nightly" | "cleanup" | "analysis" | "site";
   createdAt: string;
   decidedAt: string | null;
   decidedBy: string | null;

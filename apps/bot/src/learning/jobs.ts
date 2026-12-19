@@ -5,6 +5,7 @@ import {
   aiCostSince,
   noteBudgetReached,
   dossiersToTidy,
+  dropStaleEmbeddings,
   expireFollowUps,
   expirePlannedOperations,
   factsToEmbed,
@@ -221,8 +222,10 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
     }
   }
 
-  /** Gives new fragments their vector, a batch per tick. */
+  /** Gives new fragments their vector, a batch per tick, and drops those of replaced ones. */
   async function embedNew(embedding: EmbeddingConfig): Promise<void> {
+    const dropped = await dropStaleEmbeddings(db);
+    if (dropped > 0) log.info({ dropped }, "stale vectors dropped");
     const facts = await factsToEmbed(db, EMBED_BATCH);
     if (facts.length === 0) return;
     const outcome = await embedTexts(embedding, facts.map((f) => f.content));

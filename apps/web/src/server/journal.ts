@@ -383,7 +383,12 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       const facts = rows.facts.filter((f) => !usedFacts.has(f.id) && f.createdAt.getTime() >= start && f.createdAt.getTime() - (last.createdAt.getTime() || start) < 120_000);
       for (const f of facts) {
         usedFacts.add(f.id);
-        extra.push({ kind: "fragment", at: iso(f.createdAt), what: `${f.ref} ${f.replaces ? "mis à jour dans" : "ajouté au"} dossier de ${f.memberName ?? "quelqu'un"}`, costUsd: 0, model: null, durationMs: null, sections: [{ t: "p", h: "Le fragment", text: f.content }, { t: "list", h: "Tiroir", items: [`${f.drawer}, fiabilité ${String(Math.round(f.confidence * 100))} %`] }] });
+        extra.push({ kind: "fragment", at: iso(f.createdAt), what: `#${f.ref} ${f.replaces ? "mis à jour dans" : "ajouté au"} dossier de ${f.memberName ?? "quelqu'un"}`, costUsd: 0, model: null, durationMs: null, sections: [{ t: "p", h: "Le fragment", text: f.content }, { t: "list", h: "Tiroir", items: [`${f.drawer}, fiabilité ${String(Math.round(f.confidence * 100))} %`] }] });
+      }
+      // What the analysis took back in the same pass.
+      for (const o of rows.operations.filter((o) => o.run === "analysis" && !usedOps.has(o.id) && o.createdAt.getTime() >= start && o.createdAt.getTime() - (last.createdAt.getTime() || start) < 120_000)) {
+        usedOps.add(o.id);
+        extra.push({ kind: "fragment", at: iso(o.createdAt), what: `${opLine(o)}, dans le dossier de ${o.memberName ?? "quelqu'un"}`, costUsd: 0, model: null, durationMs: null, sections: [{ t: "p", h: "Raison", text: o.reason }] });
       }
       // What it retracted: fragments its person said were no longer true, taken away in the same moments.
       const retracted = rows.removed.filter((r) => !usedRemoved.has(r.id) && r.deletedAt && r.deletedAt.getTime() >= start && r.deletedAt.getTime() - (last.createdAt.getTime() || start) < 120_000);
@@ -479,7 +484,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     // A new version outside the analysis comes from a merge, a rewrite or a correction: their own rows tell it.
     if (usedFacts.has(f.id) || f.replaces) continue;
     const who = f.memberName ?? "quelqu'un";
-    affairs.push(single(`fact:${f.id}`, f.createdAt, "fragment", `${f.ref} ajouté au dossier de ${who}`, `Dossier de ${who}`, [{ t: "p", h: "Le fragment", text: f.content }], { t: "text", h: "Le fragment", icon: "frag", text: f.content }, [
+    affairs.push(single(`fact:${f.id}`, f.createdAt, "fragment", `#${f.ref} ajouté au dossier de ${who}`, `Dossier de ${who}`, [{ t: "p", h: "Le fragment", text: f.content }], { t: "text", h: "Le fragment", icon: "frag", text: f.content }, [
       ["Tiroir", f.drawer],
       ["Fiabilité", `${String(Math.round(f.confidence * 100))} %`],
     ]));
@@ -489,13 +494,14 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     const by = c.byName ?? who;
     const via = c.source === "site" ? `Site · Dossier de ${who}` : "Discord";
     const facts: [string, string][] = [["Par", by], ["Depuis", via], ...(c.reason ? [["Raison", `« ${c.reason} »`] as [string, string]] : [])];
-    if (c.newContent) affairs.push(single(`cor:${c.id}`, c.createdAt, "fragment", `${by} a corrigé un fragment de ${who}`, via, [], { t: "diff", key: "Fragment", before: c.content, after: c.newContent }, facts));
-    else affairs.push(single(`cor:${c.id}`, c.createdAt, "fragment", `Fragment retiré du dossier de ${who}, à la demande de ${by}`, via, [{ t: "p", h: "Ce qui reste", text: c.content }], null, facts));
+    if (c.newContent) affairs.push(single(`cor:${c.id}`, c.createdAt, "fragment", `${by} a corrigé ${c.ref ? `#${c.ref}` : "un fragment"} de ${who}`, via, [], { t: "diff", key: "Fragment", before: c.content, after: c.newContent }, facts));
+    else affairs.push(single(`cor:${c.id}`, c.createdAt, "fragment", `${c.ref ? `#${c.ref}` : "Fragment"} retiré du dossier de ${who}, à la demande de ${by}`, via, [{ t: "p", h: "Ce qui reste", text: c.content }], null, facts));
   }
   for (const o of rows.operations) {
     const who = o.memberName ?? "quelqu'un";
     if (o.createdInSpan && !usedOps.has(o.id)) {
-      affairs.push(single(`op:${o.id}`, o.createdAt, "fragment", `Rangement du dossier de ${who} : ${opLine(o)}`, `Dossier de ${who}`, [{ t: "p", h: "Raison", text: o.reason }], null, [["Statut", OP_STATUS[o.status] ?? o.status]]));
+      const by = o.run === "analysis" ? "Analyse" : o.run === "site" ? "Après une correction" : "Rangement";
+      affairs.push(single(`op:${o.id}`, o.createdAt, "fragment", `${by}, dossier de ${who} : ${opLine(o)}`, `Dossier de ${who}`, [{ t: "p", h: "Raison", text: o.reason }], null, [["Statut", OP_STATUS[o.status] ?? o.status]]));
     }
     // A merge or a removal that waited for an admin: the day it was decided is its own row.
     if (o.decidedAt && (o.status === "applied" || o.status === "dismissed") && o.decidedBy !== "expired" && o.decidedInSpan) {
@@ -572,17 +578,19 @@ const REQUEST_WHAT: Record<string, string> = {
 };
 const OP_STATUS: Record<string, string> = { done: "fait", planned: "en attente d'un admin", applied: "appliqué par un admin", dismissed: "écarté", failed: "raté" };
 
+/** One operation in words, with the identifiers of the fragments it touched. */
 function opLine(o: JournalRows["operations"][number]): string {
   const d = o.details;
+  const id = o.ref ? `#${o.ref} ` : "";
   switch (o.op) {
     case "move":
-      return `déplacé de ${d.from ?? "?"} vers ${d.to ?? "?"}`;
+      return `${id}déplacé de ${d.from ?? "?"} vers ${d.to ?? "?"}`;
     case "rewrite":
-      return `réécrit : « ${d.before ?? ""} » → « ${d.after ?? ""} »`;
+      return `${id}réécrit : « ${d.before ?? ""} » → « ${d.after ?? ""} »`;
     case "merge":
-      return `${String((d.merged?.length ?? 0) + 1)} fragments fusionnés en « ${d.after ?? ""} »`;
+      return `${(d.merged ?? []).map((m) => `#${m.ref}`).join(", ") || "?"} fusionné${(d.merged?.length ?? 0) > 1 ? "s" : ""} dans ${id}: « ${d.after ?? ""} »`;
     case "delete":
-      return `retiré : « ${d.before ?? ""} »`;
+      return `${id}retiré : « ${d.before ?? ""} »`;
     case "drawer":
       return `tiroir ouvert : ${d.drawer?.label ?? ""}`;
     default:
@@ -641,7 +649,7 @@ function eventAffair(e: Event, ctx: JournalContext): JournalAffair {
       break;
     case "fragment_source_deleted": {
       const list = Array.isArray(data.fragments) ? (data.fragments as { ref: string; content: string }[]) : [];
-      sections.push({ t: "list", h: "Fragments gardés sans leur source", items: list.map((f) => `${f.ref} « ${f.content} »`) });
+      sections.push({ t: "list", h: "Fragments gardés sans leur source", items: list.map((f) => `#${f.ref} « ${f.content} »`) });
       source = e.private ? "Message privé" : `#${ctx.channelNames.get(str("channelId") ?? "") ?? "salon"}${who ? ` · ${who}` : ""}`;
       break;
     }

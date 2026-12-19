@@ -1,4 +1,4 @@
-import { parseFragmentNumber, parseFragmentRef } from "./fragments.ts";
+import { parseFragmentRef } from "./fragments.ts";
 
 export const SEARCH_KINDS = ["fragments", "messages", "dossiers", "skills", "journal", "relations"] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
@@ -12,8 +12,6 @@ export interface SearchQuery {
   people: string[];
   /** `#K7QX3M`. */
   refs: string[];
-  /** `F012`, only with a person. */
-  numbers: number[];
   drawer: string | null;
   nature: string | null;
   kind: SearchKind | null;
@@ -58,11 +56,11 @@ function parseDay(value: string, now: Date): Date | null {
 }
 
 /**
- * Reads the search bar: free words plus `@personne`, `#K7QX3M`, `F012`, `tiroir:`,
+ * Reads the search bar: free words plus `@personne`, `#K7QX3M`, `tiroir:`,
  * `nature:`, `type:`, `après:` / `avant:` and "exact phrases".
  */
 export function parseSearchQuery(input: string, now = new Date()): SearchQuery {
-  const query: SearchQuery = { text: "", phrases: [], people: [], refs: [], numbers: [], drawer: null, nature: null, kind: null, after: null, before: null };
+  const query: SearchQuery = { text: "", phrases: [], people: [], refs: [], drawer: null, nature: null, kind: null, after: null, before: null };
   const words: string[] = [];
   const rest = input.slice(0, 300).replace(/"([^"]{1,100})"/g, (_, phrase: string) => {
     if (phrase.trim()) query.phrases.push(phrase.trim());
@@ -79,7 +77,6 @@ export function parseSearchQuery(input: string, now = new Date()): SearchQuery {
     else if (value && (lower === "avant" || lower === "before")) query.before = parseDay(value, now);
     else if (token.startsWith("@") && token.length > 1) query.people.push(token.slice(1));
     else if (token.startsWith("#") && parseFragmentRef(token)) query.refs.push(parseFragmentRef(token) ?? "");
-    else if (parseFragmentNumber(token) !== null) query.numbers.push(parseFragmentNumber(token) ?? 0);
     else words.push(token);
   }
   query.text = words.join(" ");
@@ -88,7 +85,7 @@ export function parseSearchQuery(input: string, now = new Date()): SearchQuery {
 
 /** Nothing to search for. */
 export function isEmptySearch(q: SearchQuery): boolean {
-  return !q.text && q.phrases.length === 0 && q.people.length === 0 && q.refs.length === 0 && q.numbers.length === 0 && !q.drawer && !q.nature;
+  return !q.text && q.phrases.length === 0 && q.people.length === 0 && q.refs.length === 0 && !q.drawer && !q.nature;
 }
 
 /** By words, by meaning (fragments only) or both in one ranking. */
@@ -97,9 +94,9 @@ export type SearchMode = (typeof SEARCH_MODES)[number];
 
 /**
  * What to embed for a search by meaning, or null when meaning can't help: no words,
- * an exact ID or rank, or a kind other than fragments.
+ * an exact identifier, or a kind other than fragments.
  */
 export function meaningQuery(q: SearchQuery): string | null {
-  if (q.refs.length || q.numbers.length || (q.kind !== null && q.kind !== "fragments")) return null;
+  if (q.refs.length || (q.kind !== null && q.kind !== "fragments")) return null;
   return [q.text, ...q.phrases].join(" ").trim() || null;
 }
