@@ -1,6 +1,7 @@
 import type { ModelTask } from "@archive-9/core";
 import type { LanguageModelUsage } from "ai";
 import { CooldownTracker } from "./cooldowns.ts";
+import { withGenerations } from "./generations.ts";
 import type { ModelResolver, ResolvedModel } from "./models.ts";
 import type { ModelRef } from "./routes.ts";
 import { usageFromError, usageFromResult, type UsageRecord } from "./usage.ts";
@@ -90,26 +91,29 @@ export class AiRuntime {
 
       for (let attempt = 0; ; attempt++) {
         const startedAt = this.now();
-        try {
-          const result = await call(this.resolve(ref), ref);
+        const { ids, outcome } = await withGenerations(() => call(this.resolve(ref), ref));
+        // Every generation the call made, the SDK's retries and thrown-away answers included: the check afterwards prices them all.
+        const record = (u: UsageRecord): UsageRecord => ({ ...u, generationIds: [...new Set([...(u.generationIds ?? []), ...ids])] });
+        if (outcome.ok) {
+          const result = outcome.value;
           this.tracker.recordHeaders(ref.id, result.response.headers);
           const fallbackReason = index > 0 ? firstProblem : null;
           if (options.accept && !options.accept(result)) {
             const why = options.explain?.(result);
-            usage.push({ ...usageFromResult(task, ref, result, this.now() - startedAt, fallbackReason), status: "error", error: why ? `rejected output: ${why}` : "rejected output" });
+            usage.push(record({ ...usageFromResult(task, ref, result, this.now() - startedAt, fallbackReason), status: "error", error: why ? `rejected output: ${why}` : "rejected output" }));
             firstProblem ??= `${ref.id} invalid_output`;
             break;
           }
-          usage.push(usageFromResult(task, ref, result, this.now() - startedAt, fallbackReason));
+          usage.push(record(usageFromResult(task, ref, result, this.now() - startedAt, fallbackReason)));
           return { ok: true, result, ref, isFallback: index > 0, usage };
-        } catch (error) {
-          const reason = this.tracker.recordError(ref.id, error, options.estimatedTokens);
-          usage.push(usageFromError(task, ref, reason, error, this.now() - startedAt));
-          if (options.stopAfterFailure?.()) return { ok: false, usage, skipped };
-          if (attempt === 0 && options.retrySame?.(error)) continue;
-          firstProblem ??= `${ref.id} ${reason}`;
-          break;
         }
+        const error = outcome.error;
+        const reason = this.tracker.recordError(ref.id, error, options.estimatedTokens);
+        usage.push(record(usageFromError(task, ref, reason, error, this.now() - startedAt)));
+        if (options.stopAfterFailure?.()) return { ok: false, usage, skipped };
+        if (attempt === 0 && options.retrySame?.(error)) continue;
+        firstProblem ??= `${ref.id} ${reason}`;
+        break;
       }
     }
 

@@ -113,7 +113,8 @@ ARCHIVE-9 can read its own database through views, for site admins who ask (`que
 | `voice_welcomes` | who it welcomed in voice, when, what it said, and the reference of the fragment it read (none for a plain hello), so its welcomes change and it doesn't read the same fragment again as new |
 | `capability_gaps` | its notebook for the owner: what it lacks and would change in itself, with the owner's answer |
 | `actions_log` | Discord actions: tool, tier, status (pending, done, refused, failed, cancelled, undone), refusal reason, value before the change, undo |
-| `ai_usage` | AI calls: task, model (and the one a router really served), provider, tokens, cost, duration, error cause, triage reason or tools used, produced messages, version |
+| `ai_usage` | AI calls: task, model (and the one a router really served), provider, tokens, cost and where it comes from, OpenRouter's generation ids, duration, error cause, triage reason or tools used, produced messages, version |
+| `openrouter_snapshots` | every hour, what the OpenRouter key has spent since it was made, and the account's credits bought and spent |
 | `decisions` | what ARCHIVE-9 decided about each message it saw, with the why of each reply and the run it belongs to |
 | `ai_exchanges` | for each AI call, what the model received and what came back, step by step, or the provider's error |
 | `bot_events` | the journal's events: restarts, status, budget reached, catch-ups, access, commands, problems; some for admins only, some private to one member |

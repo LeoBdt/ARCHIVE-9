@@ -302,6 +302,13 @@ export interface Release {
 }
 
 export interface SystemView {
+  /** OpenRouter's count against ours, per UTC day, and how each cost is known. */
+  openrouter: {
+    days: { day: string; openrouterUsd: number; countedUsd: number; unknown: number; from: string; to: string; open: boolean }[];
+    sources: { source: "exact" | "reported" | "estimated" | "free" | null; calls: number; costUsd: number }[];
+    balanceUsd: number | null;
+    takenAt: string | null;
+  };
   daily: { day: string; task: string; costUsd: number; calls: number; inputTokens: number; outputTokens: number; reasoningTokens: number; errors: number }[];
   byModel: { task: string; model: string; provider: string; calls: number; inputTokens: number; outputTokens: number; costUsd: number; medianMs: number | null; errors: number; fallbacks: number; served: string[] | null }[];
   byPerson: { id: string; name: string; avatar: string | null; costUsd: number; replies: number }[];

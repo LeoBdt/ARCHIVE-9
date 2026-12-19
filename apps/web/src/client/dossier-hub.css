@@ -158,7 +158,7 @@
 .h-hnote{margin:8px 0 0;font-size:13px}
 .h-vol{display:block;width:100%;height:120px}
 .h-volx{position:relative;height:16px;font-size:11.5px;color:var(--ink)}
-.h-volx span{position:absolute;top:0;transform:translateX(-50%)}
+.h-volx span{position:absolute;top:0;white-space:nowrap}
 .h-chans{display:flex;flex-direction:column;gap:6px}
 .h-chan{display:grid;grid-template-columns:minmax(0,120px) minmax(0,1fr) 40px;gap:8px;align-items:center;font-size:13px}
 .h-chan .h-b{height:10px;background:#e0d9c6;position:relative}
@@ -362,7 +362,9 @@
 .h-node .avatar,.h-node .avatar-img{image-rendering:pixelated}
 .h-ref.h-gone{border-style:dashed;cursor:default;text-decoration:line-through}
 .h-ref.h-gone:hover{background:none;color:var(--wine)}
-.h-mug .avatar-img,.h-mug .avatar{display:block;image-rendering:pixelated}
+.h-mug .avatar-img{display:block;image-rendering:pixelated}
+/* the initials, without a picture: centred like everywhere else; line-height 0 is for the image only */
+.h-mug .avatar{line-height:1}
 .h-fixed{font-style:normal;font-family:var(--px);font-size:9.5px;color:#1f6a45;margin-left:6px;white-space:nowrap}
 @media (max-width:760px){.h-days{flex-wrap:wrap;flex:1 1 100%}.h-days>.h-lab{flex-basis:100%}.h-days>button,.h-older{padding:8px 10px}}
 /* « Entre nous »: the curves on paper, then every change as a register row, week by week */

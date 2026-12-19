@@ -218,6 +218,13 @@
       "when": 1797672298672,
       "tag": "0030_profile_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797693742200,
+      "tag": "0031_cost_checks",
+      "breakpoints": true
     }
   ]
 }

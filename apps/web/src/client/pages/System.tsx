@@ -8,7 +8,7 @@ import { LimitsMap } from "../components/Limits.tsx";
 import { Tape } from "../components/Console.tsx";
 import { LineChart, StackedBars } from "../components/Charts.tsx";
 import { Versions } from "./Versions.tsx";
-import { ms, tokens, usd } from "../format.ts";
+import { formatCount, ms, tokens, usd } from "../format.ts";
 
 const TASKS: [string, string, string][] = [
   ["reply", "réponse", "var(--text)"],
@@ -16,7 +16,11 @@ const TASKS: [string, string, string][] = [
   ["reflection", "réflexion", "var(--purple)"],
   ["triage", "tri", "var(--blue)"],
   ["web", "web", "var(--yellow)"],
+  // Vision, voice and vectors: small, but in the total, so in the bars too.
+  ["other", "autre", "var(--faint)"],
 ];
+const SHOWN = new Set(TASKS.map(([k]) => k));
+const taskKey = (task: string) => (SHOWN.has(task) ? task : "other");
 const TASK_NAMES = Object.fromEntries(TASKS.map(([k, l]) => [k, l]));
 type Range = 1 | 7 | 30;
 
@@ -33,7 +37,7 @@ function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
   const sum = (pick: (r: SystemView["daily"][number]) => number) => rows.reduce((a, r) => a + pick(r), 0);
   const month = data.daily.reduce((a, r) => a + r.costUsd, 0);
   const daysWithData = new Set(data.daily.map((d) => d.day)).size || 1;
-  const perDay = days.map((day) => ({ day, values: TASKS.map(([k]) => rows.find((r) => r.day === day && r.task === k)?.costUsd ?? 0) }));
+  const perDay = days.map((day) => ({ day, values: TASKS.map(([k]) => rows.filter((r) => r.day === day && taskKey(r.task) === k).reduce((a, r) => a + r.costUsd, 0)) }));
   const tokenDays = days.map((day) => {
     const d = rows.filter((r) => r.day === day);
     return { day, input: Math.round(d.reduce((a, r) => a + r.inputTokens, 0) / 1000), output: Math.round(d.reduce((a, r) => a + r.outputTokens + r.reasoningTokens, 0) / 1000) };
@@ -96,6 +100,8 @@ function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
       </section>
 
       <BudgetCaps budgets={data.budgets} isAdmin={isAdmin} />
+
+      <OpenRouter view={data.openrouter} />
 
       <section className="console-unit" aria-labelledby="c-daily">
         <div className="section-head unit-head">
@@ -214,6 +220,69 @@ function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
 
       <LimitsMap limits={data.limits} />
     </div>
+  );
+}
+
+const SOURCES: [string, string][] = [
+  ["exact", "exacts"],
+  ["reported", "annoncés"],
+  ["estimated", "estimés"],
+  ["free", "gratuits"],
+  ["unknown", "inconnus"],
+];
+
+const signed = (n: number) => (n === 0 ? "0 $" : `${n > 0 ? "+" : "−"}${usd(Math.abs(n))}`);
+const dayLabel = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+
+/** What OpenRouter says the key spent, against what I counted, per UTC day. */
+function OpenRouter({ view }: { view: SystemView["openrouter"] }) {
+  const sources = new Map(view.sources.map((s) => [s.source ?? "unknown", s]));
+  const days = [...view.days].reverse();
+  return (
+    <section className="console-unit" aria-labelledby="c-openrouter">
+      <div className="section-head unit-head">
+        <Tape id="c-openrouter">OpenRouter et mes comptes</Tape>
+        {view.balanceUsd !== null && <span className="meta push-right">solde OpenRouter {usd(view.balanceUsd)}</span>}
+      </div>
+      <p className="meta">
+        30 jours :{" "}
+        {SOURCES.filter(([k]) => sources.get(k)?.calls)
+          .map(([k, label]) => `${formatCount(sources.get(k)?.calls ?? 0)} ${label}`)
+          .join(", ")}
+        . Un coût est exact une fois vérifié auprès d'OpenRouter, quelques minutes après l'appel.
+      </p>
+      {days.length === 0 ? (
+        <p className="empty">Pas encore de relevé d'OpenRouter : le premier arrive dans l'heure.</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="data">
+            <thead>
+              <tr>
+                <th>Jour (UTC)</th>
+                <th>OpenRouter</th>
+                <th>Comptés</th>
+                <th>Écart</th>
+                <th>Sans coût</th>
+              </tr>
+            </thead>
+            <tbody>
+              {days.map((d) => (
+                <tr key={d.day}>
+                  <td>
+                    {dayLabel(d.day)}
+                    {d.open && " (en cours)"}
+                  </td>
+                  <td>{usd(d.openrouterUsd) || "0 $"}</td>
+                  <td>{usd(d.countedUsd) || "0 $"}</td>
+                  <td>{signed(d.openrouterUsd - d.countedUsd)}</td>
+                  <td>{d.unknown}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 

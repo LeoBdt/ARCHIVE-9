@@ -1,6 +1,7 @@
 import { generateText, ToolChoiceViolationError } from "ai";
 import { describe, expect, it } from "vitest";
 import { CooldownTracker } from "./cooldowns.ts";
+import { generationFetch } from "./generations.ts";
 import { parseRoute } from "./routes.ts";
 import { AiRuntime, isPaidModel, type Routes } from "./runtime.ts";
 import { httpError, mockModel, mockResolver, mockResult, text } from "./test-utils.ts";
@@ -140,5 +141,16 @@ describe("AiRuntime", () => {
     expect(outcome.ok).toBe(false);
     expect(outcome.usage.map((u) => u.status)).toEqual(["error", "error"]);
     expect(outcome.usage[1]?.error).toBe("down");
+  });
+
+  it("keeps the generations of a call that threw, to price them afterwards", async () => {
+    const tracked = generationFetch(() => Promise.resolve(new Response(JSON.stringify({ id: "gen-lost" }), { headers: { "content-type": "application/json" } })));
+    const ai = new AiRuntime(routes, mockResolver({ "openrouter:primary": mockModel(mockResult(text("x"))), "groq:backup": mockModel(new Error("down")) }));
+    const outcome = await ai.generate("reply", async () => {
+      // What the provider does under generateText: a billed answer, then a tool call that never came.
+      await tracked("https://openrouter.test");
+      throw new Error("did not contain a tool call");
+    });
+    expect(outcome.usage[0]).toMatchObject({ status: "error", costUsd: null, generationIds: ["gen-lost"] });
   });
 });

@@ -268,7 +268,10 @@ export function Activity({ stats, at, messages }: { stats: DossierStats; at: str
 
   const w = stats.weeks;
   const wmax = Math.max(1, ...w.map((x) => x.n));
-  const bw = 100 / Math.max(w.length, 26);
+  // Half a year of slots at least, the latest week on the right: a short history doesn't stretch, it starts later.
+  const slots = Math.max(w.length, 26);
+  const bw = 100 / slots;
+  const offset = slots - w.length;
   const labels: ReactNode[] = [];
   let lastMonth = "";
   let lastX = -99;
@@ -276,8 +279,9 @@ export function Activity({ stats, at, messages }: { stats: DossierStats; at: str
     const m = x.week.slice(5, 7);
     if (m === lastMonth) return;
     lastMonth = m;
-    const px = i * bw + bw / 2;
-    if (i < w.length - 2 && px - lastX > 7) {
+    // Each month's name starts at its first bar, and only where it fits.
+    const px = (offset + i) * bw;
+    if (px - lastX > 10 && px < 92) {
       labels.push(
         <span key={x.week} style={{ left: `${px.toFixed(1)}%` }}>
           {MONTHS[Number(m) - 1]}
@@ -293,7 +297,7 @@ export function Activity({ stats, at, messages }: { stats: DossierStats; at: str
         {w.map((x, i) => (
           <rect
             key={x.week}
-            x={(i * bw + bw * 0.12).toFixed(2)}
+            x={((offset + i) * bw + bw * 0.12).toFixed(2)}
             y={(100 - (x.n / wmax) * 96).toFixed(2)}
             width={(bw * 0.76).toFixed(2)}
             height={((x.n / wmax) * 96).toFixed(2)}

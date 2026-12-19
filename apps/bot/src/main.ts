@@ -30,6 +30,7 @@ import { Pipeline } from "./pipeline.ts";
 import { Presence } from "./presence.ts";
 import { recordRelease } from "./releases.ts";
 import { startRequestWorker } from "./requests.ts";
+import { startCostChecks } from "./costs.ts";
 import { SettingsStore } from "./settings.ts";
 import { SourceCode } from "./source.ts";
 import { PageReader, pickEngine } from "./web.ts";
@@ -148,6 +149,7 @@ let pipeline: Pipeline | undefined;
 let voice: VoicePresence | undefined;
 let stopJobs: (() => void) | undefined;
 let stopRequests: (() => void) | undefined;
+let stopCosts: (() => void) | undefined;
 let catchUp: CatchUp | null = null;
 
 const safely = (label: string, task: () => Promise<unknown>) => {
@@ -243,6 +245,7 @@ discord.once(Events.ClientReady, (client) => {
   });
   catchUp ??= new CatchUp({ learning, client: sqlClient, discord: client, ingest, settings });
   stopRequests ??= startRequestWorker({ ...learning, settings, catchUp });
+  stopCosts ??= startCostChecks({ db, log, apiKey: env.OPENROUTER_API_KEY });
   safely("release", () => recordRelease({ db, ai, log, repo: env.GITHUB_REPO, sha: env.GIT_SHA }));
   safely("command registration", async () => {
     await registerCommands(await client.guilds.fetch(env.DISCORD_GUILD_ID));
@@ -347,6 +350,7 @@ async function shutdown(signal: string) {
   presence.stop();
   stopJobs?.();
   stopRequests?.();
+  stopCosts?.();
   health.close();
   await discord.destroy();
   await introspector?.close();

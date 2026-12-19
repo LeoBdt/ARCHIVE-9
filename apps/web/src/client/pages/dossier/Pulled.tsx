@@ -71,7 +71,7 @@ export function Pulled(props: Props) {
     }
   }
   return (
-    <article className="h-pulled" role="dialog" aria-modal="true" aria-label={label} ref={ref} style={color ? cc(color) : undefined}>
+    <article className="h-pulled" role="dialog" aria-modal="true" aria-label={label} ref={ref} style={cc(color ?? "#e9e9ee")}>
       <button type="button" className="h-pclose" aria-label="Ranger la fiche" disabled={locked} onClick={onClose}>
         ×
       </button>

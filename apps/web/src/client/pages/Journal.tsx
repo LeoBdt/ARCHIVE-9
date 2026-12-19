@@ -9,6 +9,9 @@ import { SourceSheet } from "../components/Source.tsx";
 import { ms, TIME_ZONE, tokens } from "../format.ts";
 import type { JournalAffair, JournalDay, JournalKind, JournalRow, JournalSection, JournalStep } from "../journal-types.ts";
 
+/** How each cost is known, under it in the calls table. */
+const COST_SOURCE: Record<string, string> = { exact: "exact", reported: "annoncé", estimated: "estimé", free: "gratuit", unknown: "inconnu" };
+
 const K: Record<JournalKind, { l: string; c: string; g: string; err?: boolean }> = {
   reply: { l: "RÉPONSE", c: "var(--red)", g: "reply" },
   triage: { l: "TRI", c: "#8d8d98", g: "triage" },
@@ -470,7 +473,11 @@ function Affair({ affair, day, onSource }: { affair: JournalAffair; day: string;
                     <td>
                       {tokens(c.inputTokens)} / {tokens(c.outputTokens)}
                     </td>
-                    <td>{usd(c.costUsd ?? 0) || "0 $"}</td>
+                    <td>
+                      {c.costUsd === null ? "?" : usd(c.costUsd) || "0 $"}
+                      <br />
+                      {COST_SOURCE[c.costSource ?? "unknown"]}
+                    </td>
                   </tr>
                 ))}
               </tbody>
