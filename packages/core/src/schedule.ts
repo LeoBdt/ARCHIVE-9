@@ -61,6 +61,14 @@ export function reflectionDue(now: Date, lastReflectionAt: Date | null, timeZone
   return !lastReflectionAt || localDayAndHour(lastReflectionAt, timeZone).day !== today.day;
 }
 
+/** True when `last` happened today, from `hour` local time on: the evening tidy runs once an evening. */
+export function doneSinceHour(now: Date, last: Date | null, timeZone: string, hour: number): boolean {
+  if (!last) return false;
+  const today = localDayAndHour(now, timeZone);
+  const then = localDayAndHour(last, timeZone);
+  return then.day === today.day && then.hour >= hour;
+}
+
 export type ReflectionKind = "midday" | "evening";
 
 export interface ReflectionHours {

@@ -268,6 +268,12 @@ export async function allDossiers(db: Database, selfId: string): Promise<string[
   return rows.map((r) => r.id);
 }
 
+/** When a dossier was last tidied, any dossier: the evening tidy runs once a day. */
+export async function lastTidyAt(db: Database): Promise<Date | null> {
+  const [row] = await db.select({ at: sql<string | null>`max(${members.tidiedAt})` }).from(members);
+  return row?.at ? new Date(row.at) : null;
+}
+
 export async function markTidied(db: Database, memberId: string): Promise<void> {
   await db.update(members).set({ tidiedAt: sql`now()` }).where(eq(members.id, memberId));
 }

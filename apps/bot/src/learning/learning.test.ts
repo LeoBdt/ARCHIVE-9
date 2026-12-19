@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { formatProfile } from "../commands.ts";
 import { runAnalysis, splitPacket, type LearningDeps } from "./analyse.ts";
 import { estimateAnalysisCost } from "./estimate.ts";
-import { runAwakening, runReflection } from "./reflect.ts";
+import { ReflectionFailed, runAwakening, runReflection } from "./reflect.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 const SELF = "900000000000000000";
@@ -273,5 +273,78 @@ describe("estimateAnalysisCost", () => {
     expect(estimate.batches).toBe(90);
     expect(estimate.lowUsd).toBeGreaterThan(0.03);
     expect(estimate.highUsd).toBeLessThan(0.5);
+  });
+});
+
+describe.skipIf(!url)("an unreadable reflection", () => {
+  let conn: ReturnType<typeof createDb>;
+  let drop: () => Promise<void>;
+  // How many unreadable answers come before a good one.
+  let unreadable = 0;
+  const shaky = new MockLanguageModelV4({
+    doGenerate: (options) => {
+      const prompt = JSON.stringify(options.prompt);
+      if (!prompt.includes("Ta tâche ce soir")) return Promise.resolve(answer({ summary: "Joueur.", tagline: "Il joue." }));
+      if (unreadable > 0) {
+        unreadable -= 1;
+        // Text that is not JSON: generateText throws, with the usage of the call.
+        return Promise.resolve({ ...answer({}), content: [{ type: "text" as const, text: "{\"mood\": \"amus" }] });
+      }
+      return Promise.resolve(answer({ mood: "amusé", opinions: { add: [], remove: [] }, runningJokes: { add: [], remove: [] }, notes: "Calme." }));
+    },
+  });
+  let deps: LearningDeps;
+  const calls = async () => {
+    const { usage } = await journalRows(conn.db, new Date(Date.now() - 86_400_000), new Date(Date.now() + 60_000));
+    return usage.filter((u) => u.task === "reflection" && u.detail?.startsWith("evening"));
+  };
+
+  beforeAll(async () => {
+    const test = await createTestDatabase(url ?? "");
+    drop = test.drop;
+    conn = createDb(test.url, { max: 2 });
+    deps = {
+      db: conn.db,
+      ai: new AiRuntime(routes, () => ({ model: shaky, providerOptions: {} })),
+      log: pino({ level: "silent" }),
+      selfId: SELF,
+      tidyDryRun: () => true,
+      timezone: "Europe/Paris",
+      channelName: () => "général",
+      server: { id: "500000000000000000" },
+    };
+    await ensureServerProfile(conn.db, "500000000000000000", "Le Royaume");
+    await upsertMember(conn.db, { id: "1", username: "tom", displayName: "Tom", isBot: false, isKnownAiBot: false });
+    await insertMessages(conn.db, [{ id: "r1", guildId: "g", channelId: "c1", authorId: "1", content: "salut", replyToId: null, mentionedIds: [], createdAt: new Date(Date.now() - 60 * 60_000) }]);
+  });
+
+  afterAll(async () => {
+    await conn.close();
+    await drop();
+  });
+
+  it("tries again at once, each failed try journaled with its number and tokens", async () => {
+    unreadable = 2;
+    expect(await runReflection(deps, { retryMs: 3_600_000 })).toBe(true);
+    const list = await calls();
+    expect(new Set(list.map((u) => u.runId)).size).toBe(1);
+    expect(list.map((u) => [u.status, u.detail])).toEqual([
+      ["error", "evening · essai 1 sur 3 · sortie illisible, nouvel essai tout de suite"],
+      ["error", "evening · essai 2 sur 3 · sortie illisible, nouvel essai tout de suite"],
+      ["ok", "evening"],
+    ]);
+    // The tokens of an answer that didn't parse are no longer lost.
+    expect(list[0]).toMatchObject({ inputTokens: 1000, outputTokens: 100, error: expect.stringMatching(/^No object generated/) as unknown });
+  });
+
+  it("gives up after 3 tries and says when it comes back", async () => {
+    unreadable = 5;
+    const before = (await calls()).length;
+    const failure = await runReflection(deps, { retryMs: 3_600_000 }).catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(ReflectionFailed);
+    expect((failure as ReflectionFailed).retryAt.getTime()).toBeGreaterThan(Date.now() + 3_500_000);
+    const list = (await calls()).slice(before);
+    expect(list).toHaveLength(3);
+    expect(list.at(-1)?.detail).toMatch(/^evening · essai 3 sur 3 · réflexion reportée, prochain essai à \d\d:\d\d$/);
   });
 });

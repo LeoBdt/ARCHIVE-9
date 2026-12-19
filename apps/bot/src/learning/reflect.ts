@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { checkSkill, INITIAL_SELF_STATE, investigate, reflect, type SelfSkill } from "@archive-9/ai";
-import { applySelfStateChange, checkSkillDraft, groupConversations, SELF_STATE_LIMITS, SKILL_LIMITS } from "@archive-9/core";
+import { checkSkill, INITIAL_SELF_STATE, investigate, isBadOutput, reflect, type ReflectionOutcome, type SelfSkill } from "@archive-9/ai";
+import { applySelfStateChange, checkSkillDraft, groupConversations, LEARNING_NOTES, SELF_STATE_LIMITS, SKILL_LIMITS, tryNote } from "@archive-9/core";
 import {
   activeSkills,
   addNotes,
@@ -29,10 +29,31 @@ import {
 } from "@archive-9/db";
 import { lookAtCode } from "../tools/code.ts";
 import { formatHealth } from "../self-health.ts";
-import { refreshSummaries, type LearningDeps } from "./analyse.ts";
+import { clock, refreshSummaries, type LearningDeps } from "./analyse.ts";
 import { loadServerContext } from "./server.ts";
 
 const DAY = 24 * 60 * 60_000;
+
+/**
+ * Tries in a row on an unreadable answer before waiting an hour. On 18/12 one answer came
+ * back unreadable and the same call passed an hour later: a one-off, not the prompt.
+ */
+export const REFLECTION_TRIES = 3;
+
+/** A reflection that gave nothing usable after its tries: it comes back at `retryAt`. */
+export class ReflectionFailed extends Error {
+  readonly retryAt: Date;
+  constructor(message: string, retryAt: Date) {
+    super(message);
+    this.name = "ReflectionFailed";
+    this.retryAt = retryAt;
+  }
+}
+
+export interface ReflectionOptions {
+  /** How long a reflection that failed all its tries waits. */
+  retryMs?: number;
+}
 
 function reactionCount(conversation: StoredMessage[]): number {
   return conversation.reduce((sum, m) => sum + Object.values(m.reactions).reduce((a, b) => a + b, 0), 0);
@@ -67,7 +88,7 @@ const MODES = {
 
 type Mode = keyof typeof MODES;
 
-async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfState = false): Promise<boolean> {
+async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfState = false, options: ReflectionOptions = {}): Promise<boolean> {
   const { db, ai, log, selfId } = deps;
   const config = MODES[mode];
   const messages = await messagesSince(db, selfId, since, 20_000);
@@ -93,7 +114,7 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
   const findings = health ? await lookInto(deps, health, runId) : null;
   const picked = pickConversations(messages, config.maxMessages, mode);
   const people = new Set(picked.flat().flatMap((m) => [m.authorId, ...m.mentionedIds]));
-  const outcome = await reflect(ai, {
+  const input = {
     mode,
     names: await memberNames(db, [...people]),
     now: new Date(),
@@ -113,9 +134,8 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
     closedSkills: closed.map((k) => ({ name: k.name, rule: k.rule, by: k.deletedBy })),
     health,
     findings,
-  });
-  await recordAiUsage(db, outcome.usage.map((record) => ({ ...record, runId, detail: mode })));
-  if (!outcome.change) throw new Error(`${mode} reflection produced no usable output`);
+  };
+  const outcome = await reflectWithTries(deps, mode, input, runId, options);
 
   if (server && outcome.serverFacts.length > 0) {
     await applyAnalysis(db, {
@@ -154,6 +174,27 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
     });
   }
   return true;
+}
+
+/**
+ * The reflection call, tried again at once on an unreadable answer. Every failed try is in
+ * the journal with its number and tokens; the last one says when it comes back.
+ */
+async function reflectWithTries(deps: LearningDeps, mode: Mode, input: Parameters<typeof reflect>[1], runId: string, options: ReflectionOptions): Promise<ReflectionOutcome & { change: NonNullable<ReflectionOutcome["change"]> }> {
+  const { db, ai, log } = deps;
+  for (let n = 1; ; n++) {
+    const outcome = await reflect(ai, input);
+    if (outcome.change) {
+      await recordAiUsage(db, outcome.usage.map((u) => ({ ...u, runId, detail: mode })));
+      return { ...outcome, change: outcome.change };
+    }
+    const again = n < REFLECTION_TRIES && isBadOutput(outcome.usage);
+    const retryAt = new Date(Date.now() + (options.retryMs ?? 0));
+    const end = again ? LEARNING_NOTES.reflectionAgain : options.retryMs === undefined ? null : `${LEARNING_NOTES.reflectionUntil} ${clock(retryAt, deps.timezone)}`;
+    await recordAiUsage(db, outcome.usage.map((u) => ({ ...u, runId, detail: [mode, tryNote(n, REFLECTION_TRIES), end].filter(Boolean).join(" · ") })));
+    log.warn({ mode, try: n, error: outcome.usage.at(-1)?.error ?? null }, again ? "reflection unreadable, trying again" : "reflection failed");
+    if (!again) throw new ReflectionFailed(`${mode} reflection produced no usable output`, retryAt);
+  }
 }
 
 /** A skill it decided to give itself: the same checks as a member's, with itself as author. */
@@ -197,15 +238,15 @@ async function lookInto(deps: LearningDeps, health: string, runId: string): Prom
   }
 }
 
-export async function runReflection(deps: LearningDeps): Promise<boolean> {
-  return reflectOn(deps, "evening", new Date(Date.now() - DAY));
+export async function runReflection(deps: LearningDeps, options: ReflectionOptions = {}): Promise<boolean> {
+  return reflectOn(deps, "evening", new Date(Date.now() - DAY), false, options);
 }
 
 /** The light midday one, over what happened since the last reflection (14 hours at most). */
-export async function runMiddayReflection(deps: LearningDeps): Promise<boolean> {
+export async function runMiddayReflection(deps: LearningDeps, options: ReflectionOptions = {}): Promise<boolean> {
   const last = await lastReflectionAt(deps.db);
   const floor = Date.now() - 14 * 60 * 60_000;
-  return reflectOn(deps, "midday", new Date(Math.max(floor, last?.getTime() ?? 0)));
+  return reflectOn(deps, "midday", new Date(Math.max(floor, last?.getTime() ?? 0)), false, options);
 }
 
 /**

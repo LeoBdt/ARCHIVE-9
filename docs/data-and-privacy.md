@@ -73,7 +73,7 @@ The screen shows the kind of event, the member (with their Discord profile pictu
 | `POSTGRES_USER` | `bot`, `backup` | owns the schema; the bot runs the migrations and creates the users below |
 | `archive9_web` | `web` | reads every table; writes its login tables (`web_user`, `web_session`, `web_account`, `web_verification`), `site_admins` and `screen_keys`; inserts and updates `profile_facts`, `fact_corrections`, `settings`, `self_state_versions`, `site_requests`, `skills`, `fact_operations` and `capability_gaps` |
 | `archive9_introspect` | `bot` | reads only the views of the `introspect` schema, see [below](#introspection) |
-| `archive9_screen` | `screen` | reads only the columns listed in [`packages/db/src/screen-role.ts`](../packages/db/src/screen-role.ts) (no message, fragment, skill or notebook text), writes nothing |
+| `archive9_screen` | `screen` | reads only the columns listed in [`packages/db/src/screen-role.ts`](../packages/db/src/screen-role.ts) (no message, fragment, skill or notebook text), plus the `screen_budgets` and `screen_tidy` views (the caps in force; the tidy's operations with each merge's count), writes nothing |
 
 - `archive9_web` is created by the bot after its migrations from `WEB_DB_PASSWORD`, and `archive9_screen` from `SCREEN_DB_PASSWORD`. Both passwords need 16 or more letters and digits. Without one, that user is not created.
 - The bot sets the rights again at every start, so a new table is readable by the site on its next start, and a column dropped from the screen's list is really taken back.

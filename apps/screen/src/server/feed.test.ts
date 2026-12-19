@@ -15,14 +15,15 @@ describe("fold", () => {
   const tidy = (min: number, op: "merge" | "delete" | "move"): Item => ({
     id: `t${min}${op}`,
     at: at(min),
-    event: { kind: "tidy", at: at(min).toISOString(), merged: op === "merge" ? 1 : 0, deleted: op === "delete" ? 1 : 0, moved: op === "move" ? 1 : 0, other: 0 },
+    // A merge here folds 2 fragments into the kept one.
+    event: { kind: "tidy", at: at(min).toISOString(), removed: op === "merge" ? 2 : op === "delete" ? 1 : 0, moved: op === "move" ? 1 : 0, rewritten: 0, drawers: 0 },
   });
 
   it("makes one tidy out of an evening's operations, and keeps a later one apart", () => {
     const out = fold([tidy(2, "delete"), tidy(0, "merge"), tidy(1, "move"), tidy(40, "delete")]);
     expect(out.map((i) => i.event)).toMatchObject([
-      { kind: "tidy", merged: 1, deleted: 1, moved: 1 },
-      { kind: "tidy", merged: 0, deleted: 1, moved: 0 },
+      { kind: "tidy", removed: 3, moved: 1 },
+      { kind: "tidy", removed: 1, moved: 0 },
     ]);
   });
 
@@ -151,6 +152,19 @@ describe.skipIf(!url)("screen feed", () => {
     expect(await readSource(screen.client, "fallbacks", since)).toHaveLength(1);
     const relations = await readSource(screen.client, "relations", since);
     expect(relations[0]?.event).toMatchObject({ kind: "relation", delta: 3, affinity: 21 });
+  });
+
+  it("counts a tidy like the journal: a merge of 3 takes 2 away, never shows the text", async () => {
+    await owner.client`insert into fact_operations (member_id, op, status, reason, details, run) values
+      (${MIRA}, 'merge', 'done', 'doublons', ${JSON.stringify({ merged: [{ id: "a", ref: "AAAAAA", content: "secret" }, { id: "b", ref: "BBBBBB", content: "secret" }] })}::jsonb, 'nightly'),
+      (${MIRA}, 'delete', 'done', 'vide', '{}'::jsonb, 'nightly'),
+      (${MIRA}, 'move', 'done', 'mieux là', '{}'::jsonb, 'nightly'),
+      (${MIRA}, 'rewrite', 'done', 'plus clair', '{}'::jsonb, 'nightly'),
+      (${MIRA}, 'delete', 'planned', 'en attente', '{}'::jsonb, 'nightly')`;
+    await expect(screen.client`select details from fact_operations`).rejects.toThrow(/permission denied/);
+    const [tidy] = fold(await readSource(screen.client, "tidy", since));
+    expect(tidy?.event).toMatchObject({ kind: "tidy", removed: 3, moved: 1, rewritten: 1, drawers: 0 });
+    await owner.client`delete from fact_operations`;
   });
 
   it("counts what anyone can see", async () => {

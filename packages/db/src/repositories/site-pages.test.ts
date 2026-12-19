@@ -4,10 +4,10 @@ import { createTestDatabase } from "../test-utils.ts";
 import { addFeedback } from "./feedback.ts";
 import { factCounts } from "./journal.ts";
 import { applyAnalysis, correctOwnFact, type AnalysisWrite } from "./learning.ts";
-import { upsertMember } from "./members.ts";
+import { ensureServerProfile, upsertMember } from "./members.ts";
 import { saveMessage } from "./messages.ts";
 import { saveSelfState } from "./self-state.ts";
-import { affinityHistory, dossier, listDossiers, memoryOverview, relationsOverview } from "./site-pages.ts";
+import { affinityHistory, dossier, listDossiers, memoryOverview, relationsOverview, serverDossierLine } from "./site-pages.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 const DAY = 24 * 60 * 60_000;
@@ -66,6 +66,14 @@ describe.skipIf(!url)("site pages", () => {
     expect(d?.events).toMatchObject([{ reason: "sympa" }]);
     expect(d?.affinityHistory).toHaveLength(30);
     expect(await dossier(db, "100000000000000002")).toBeUndefined();
+  });
+
+  it("opens the server's own dossier, kept out of the people's list", async () => {
+    expect(await serverDossierLine(db)).toBeNull();
+    await ensureServerProfile(db, "900000000000000001", "Le Royaume");
+    expect((await listDossiers(db)).map((d) => d.name)).toEqual(["Tomtom"]);
+    expect(await serverDossierLine(db)).toMatchObject({ id: "900000000000000001", name: "Le Royaume", facts: 0 });
+    expect(await dossier(db, "900000000000000001")).toMatchObject({ name: "Le Royaume", isServer: true, relationship: null });
   });
 
   it("lists relations with this week's moves", async () => {

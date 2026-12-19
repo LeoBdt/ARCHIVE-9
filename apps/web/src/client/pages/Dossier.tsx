@@ -406,7 +406,7 @@ function Folder({ data, count, onNous }: { data: DossierData; count: number; onN
   const delta = (k: "affinity" | "trust") => (h.at(-1)?.[k] ?? 0) - (h[0]?.[k] ?? 0);
   const moved = (k: "affinity" | "trust") => (Math.abs(delta(k)) < 0.05 ? "stable sur 30 j" : `${signed(delta(k))} en 30 j`);
   return (
-    <section className="folder" aria-label={`Le dossier de ${data.name}`}>
+    <section className={`folder${data.isServer ? " srv" : ""}`} aria-label={`Le dossier de ${data.name}`}>
       <span className="ftab">DOSSIER N°{data.id}</span>
       <article className="paper idc">
         <span className="photo">
@@ -426,10 +426,12 @@ function Folder({ data, count, onNous }: { data: DossierData; count: number; onN
                 <dd>{agoDays(daysSince(data.changedAt), data.changedAt)}</dd>
               </div>
             )}
-            <div>
-              <dt>messages</dt>
-              <dd>{formatCount(data.messages)}</dd>
-            </div>
+            {!data.isServer && (
+              <div>
+                <dt>messages</dt>
+                <dd>{formatCount(data.messages)}</dd>
+              </div>
+            )}
             <div>
               <dt>fragments</dt>
               <dd>{formatCount(count)}</dd>
@@ -441,9 +443,9 @@ function Folder({ data, count, onNous }: { data: DossierData; count: number; onN
             « {data.tagline} »
           </p>
         )}
-        {(data.isMine || data.isBot) && (
+        {(data.isMine || data.isBot || data.isServer) && (
           <span className="stamp idstamp" style={data.isMine ? undefined : { color: "#4f5662" }}>
-            {data.isMine ? "C'EST TOI" : "BOT"}
+            {data.isMine ? "C'EST TOI" : data.isServer ? "SERVEUR" : "BOT"}
           </span>
         )}
       </article>
@@ -457,6 +459,7 @@ function Folder({ data, count, onNous }: { data: DossierData; count: number; onN
           </div>
         )}
       </article>
+      {!data.isServer && (
       <article className="paper relm">
         <span className="rhead">ENTRE NOUS</span>
         {r ? (
@@ -486,6 +489,7 @@ function Folder({ data, count, onNous }: { data: DossierData; count: number; onN
           <p style={{ margin: 0, fontSize: 13.5 }}>Je ne lui ai jamais vraiment parlé.</p>
         )}
       </article>
+      )}
     </section>
   );
 }
@@ -1128,12 +1132,14 @@ export function Dossier() {
           <button type="button" role="tab" id="t-frag" aria-selected={tab === "frag"} aria-controls="v-frag" onClick={() => { setTab("frag"); }}>
             Fragments <b>{items.length}</b>
           </button>
-          <button type="button" role="tab" id="t-nous" aria-selected={tab === "nous"} aria-controls="v-nous" onClick={() => { setTab("nous"); }}>
-            Entre nous <b>{data.events.length}</b>
-          </button>
+          {!data.isServer && (
+            <button type="button" role="tab" id="t-nous" aria-selected={tab === "nous"} aria-controls="v-nous" onClick={() => { setTab("nous"); }}>
+              Entre nous <b>{data.events.length}</b>
+            </button>
+          )}
         </div>
         <section className="work" ref={work}>
-          <div id="v-frag" role="tabpanel" aria-labelledby="t-frag" hidden={tab !== "frag"}>
+          <div id="v-frag" role="tabpanel" aria-labelledby="t-frag" hidden={tab !== "frag" && !data.isServer}>
             <div className="tools" ref={tools}>
               <div className="sbox">
                 <div
@@ -1422,9 +1428,11 @@ export function Dossier() {
               </div>
             </div>
           </div>
-          <div id="v-nous" role="tabpanel" aria-labelledby="t-nous" hidden={tab !== "nous"}>
-            {tab === "nous" && <Nous data={data} />}
-          </div>
+          {!data.isServer && (
+            <div id="v-nous" role="tabpanel" aria-labelledby="t-nous" hidden={tab !== "nous"}>
+              {tab === "nous" && <Nous data={data} />}
+            </div>
+          )}
         </section>
       </div>
 

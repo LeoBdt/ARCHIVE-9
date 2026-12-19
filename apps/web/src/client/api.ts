@@ -91,6 +91,15 @@ export interface DossierSummary {
   changedAt: string | null;
 }
 
+/** The line of the server's own dossier at the top of Dossiers. */
+export interface ServerDossierLine {
+  id: string;
+  name: string;
+  tagline: string | null;
+  facts: number;
+  changedAt: string | null;
+}
+
 export interface Fact {
   id: string;
   category: string;
@@ -123,6 +132,8 @@ export interface Dossier {
   name: string;
   aliases: string[];
   isBot: boolean;
+  /** The server's own dossier: no relationship, no messages of its own. */
+  isServer: boolean;
   avatar: string | null;
   isMine: boolean;
   canEdit: boolean;
