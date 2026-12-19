@@ -354,10 +354,18 @@ export interface FactOperationView {
   memberName: string;
   factId: string | null;
   ref: string | null;
-  op: "move" | "rewrite" | "merge" | "delete" | "drawer";
+  op: "move" | "rewrite" | "merge" | "delete" | "drawer" | "field_add" | "field_set" | "field_remove" | "field_hide";
   status: "done" | "planned" | "applied" | "dismissed" | "failed";
   reason: string;
-  details: { before?: string; after?: string; from?: string; to?: string; merged?: { id: string; ref: string; content: string }[]; drawer?: { key: string; label: string } };
+  details: {
+    before?: string;
+    after?: string;
+    from?: string;
+    to?: string;
+    merged?: { id: string; ref: string; content: string }[];
+    drawer?: { key: string; label: string };
+    field?: { key: string; label: string; before?: string | null; after?: string | null; refs?: string[]; hidden?: boolean; by?: string };
+  };
   run: "nightly" | "cleanup" | "analysis" | "site";
   createdAt: string;
   decidedAt: string | null;

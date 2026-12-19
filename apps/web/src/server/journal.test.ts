@@ -256,6 +256,33 @@ describe("buildJournal", () => {
     ]);
   });
 
+  it("puts the card values with the summary that wrote them", () => {
+    const list = [usage("s1", "analysis", { id: "s1a", detail: "dossier 400000000000000001", createdAt: at })];
+    const field = (key: string, label: string, before: string | null, after: string | null) => op({ id: key, op: "field_set", status: "done", factId: null, ref: null, run: "analysis", reason: "réécrit avec le rapport", details: { field: { key, label, before, after, refs: ["K7QX3M"] } }, createdAt: at, decidedAt: null, decidedBy: null, decidedByName: null, createdInSpan: true, decidedInSpan: false });
+    const names = new Map([["400000000000000001", "Nico"]]);
+    const { affairs } = buildJournal(rows({ usage: list, operations: [field("age", "Âge", null, "24 ans"), field("city", "Ville", "Lyon", "Grenoble")] }), { ...admin, names });
+    expect(affairs).toHaveLength(1);
+    expect(affairs[0]?.what).toBe("Résumé du dossier de Nico refait");
+    expect(affairs[0]?.steps[0]?.sections).toContainEqual({ t: "list", h: "Sa carte", items: ["Âge : « 24 ans », d'après #K7QX3M", "Ville : « Lyon » → « Grenoble », d'après #K7QX3M"] });
+  });
+
+  it("shows a card corrected or hidden on the site as its own row, with who did it", () => {
+    const names = new Map([["400000000000000001", "Nico"], ["400000000000000008", "Léo"]]);
+    const base = { factId: null, ref: null, status: "done", run: "site", createdAt: at, decidedAt: null, decidedBy: null, decidedByName: null, createdInSpan: true, decidedInSpan: false } as const;
+    const fix = op({ ...base, id: "c", op: "field_set", reason: "J'ai déménagé.", details: { field: { key: "city", label: "Ville", before: "Lyon", after: "Grenoble", by: "400000000000000001" } } });
+    const hide = op({ ...base, id: "h", op: "field_hide", reason: "", details: { field: { key: "age", label: "Âge", hidden: true, by: "400000000000000008" } } });
+    const { affairs } = buildJournal(rows({ operations: [fix, hide] }), { ...member, names });
+    expect(affairs.map((a) => a.what)).toEqual(["Nico a corrigé Ville sur la carte de Nico", "Léo a masqué Âge sur le dossier de Nico (admin)"]);
+    expect(affairs[0]?.hero).toEqual({ t: "diff", key: "Ville", before: "Lyon", after: "Grenoble" });
+  });
+
+  it("counts the lines a tidy added to a card", () => {
+    const list = [usage("n1", "analysis", { id: "n1a", detail: "rangement Nico", createdAt: at })];
+    const line = op({ id: "l", op: "field_add", status: "done", factId: null, ref: null, details: { field: { key: "sport", label: "Sport", after: "Escalade en salle", refs: ["K7QX3M"] } }, createdAt: at, decidedAt: null, decidedBy: null, decidedByName: null, createdInSpan: true, decidedInSpan: false });
+    const [affair] = buildJournal(rows({ usage: list, operations: [line] }), admin).affairs;
+    expect(affair?.steps.at(-1)?.sections[0]).toEqual({ t: "list", h: "Ce que j'ai fait", items: ["ligne ajoutée à la carte : Sport = « Escalade en salle », d'après #K7QX3M"] });
+  });
+
   it("counts what an analysis kept, updated and retracted", () => {
     const list = [usage("a9", "analysis", { id: "a9a", detail: "199 messages", createdAt: at })];
     const facts = [fact({ id: "n1" }), fact({ id: "n2", ref: "K7QX3N" }), fact({ id: "u1", ref: "K7QX3P", replaces: true })];

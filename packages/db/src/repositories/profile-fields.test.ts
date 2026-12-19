@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Database } from "../client.ts";
 import { createTestDatabase } from "../test-utils.ts";
 import { applyPlannedOperation, factOperationLog } from "./fragments.ts";
+import { journalCounts } from "./journal.ts";
 import { upsertMember } from "./members.ts";
 import { memberContexts } from "./relationships.ts";
 import { addLine, cardLines, cardRows, fieldHistory, removeLine, serverLines, setFieldHidden, setFieldValues } from "./profile-fields.ts";
@@ -91,10 +92,14 @@ describe.skipIf(!url)("profile fields", () => {
   });
 
   it("hides a field on the site, the card still holds it", async () => {
+    const day = async () => Object.values(await journalCounts(db, "Europe/Paris", new Date(Date.now() - 86_400_000), new Date(Date.now() + 86_400_000))).reduce((a, b) => a + b, 0);
+    const before = await day();
     expect(await setFieldHidden(db, NICO, "age", true, NICO, "")).toBe(true);
     expect(await setFieldHidden(db, NICO, "age", true, NICO, "")).toBe(false);
     expect((await cardLines(db, [NICO])).get(NICO)).toContain("Âge : 24 ans");
     expect((await memberContexts(db, [NICO])).get(NICO)?.card).toContain("Âge : 24 ans");
+    // A change made by hand counts in the Journal's calendar; the summary's ones come with its model call.
+    expect(await day()).toBe(before + 1);
     const hide = (await ops(NICO)).find((o) => o.op === "field_hide");
     expect(hide?.details.field).toMatchObject({ key: "age", hidden: true, by: NICO });
   });
