@@ -16,7 +16,9 @@ import {
   forgetOwnFacts,
   recentCorrections,
   saveSummary,
-  summariesToRefresh,
+  markSummaryChecked,
+  summariesToCheck,
+  summaryUnderCheck,
   type AnalysisWrite,
 } from "./learning.ts";
 import { addFeedback, addPreference, listPreferences, markFeedbackReviewed, pendingFeedback, preferencesFor, removePreference } from "./feedback.ts";
@@ -82,7 +84,7 @@ describe.skipIf(!url)("learning repositories", () => {
     drop = test.drop;
     conn = createDb(test.url, { max: 3 });
     db = conn.db;
-    for (const [id, name, isBot] of [[SELF, "ARCHIVE-9", true], ["1", "tom", false], ["2", "lea", false], ["3", "max", false]] as const) {
+    for (const [id, name, isBot] of [[SELF, "ARCHIVE-9", true], ["1", "tom", false], ["2", "lea", false], ["3", "max", false], ["5", "ugo", false]] as const) {
       await upsertMember(db, { id, username: name, displayName: null, isBot, isKnownAiBot: false });
     }
   });
@@ -171,9 +173,27 @@ describe.skipIf(!url)("learning repositories", () => {
 
     expect((await recentCorrections(db, ["1"])).get("1")).toEqual([{ content: "A inventé un faux opt-out.", newContent: null, reason: "c'était un test" }]);
     expect((await participantProfiles(db, ["1"], 5))[0]?.removed).toHaveLength(1);
-    expect(await summariesToRefresh(db)).toEqual(["1"]);
+    expect(await summariesToCheck(db)).toEqual(["1"]);
+    // What the model rereads: the summary and the removal, said once even if the fragment is gone too.
+    expect(await summaryUnderCheck(db, "1")).toEqual({ summary: "Invente des opt-out.", tagline: null, changes: ["Retiré : « A inventé un faux opt-out. » (raison : c'était un test)"] });
     await saveSummary(db, { memberId: "1", summary: "Joue à CS2.", tagline: null, factCount: 1, model: "m" });
-    expect(await summariesToRefresh(db)).toEqual([]);
+    expect(await summariesToCheck(db)).toEqual([]);
+  });
+
+  it("asks no more once the model reread a summary and kept it, until something else changes", async () => {
+    await applyAnalysis(db, write({ facts: [fact({ memberId: "5", content: "Collectionne les cailloux." }), fact({ memberId: "5", content: "Joue au tarot." })] }));
+    await saveSummary(db, { memberId: "5", summary: "Joue au tarot.", tagline: "Je le crains au tarot.", factCount: 2, model: "m" });
+    const stone = "Collectionne les cailloux.";
+    const tarot = "Joue au tarot.";
+    const facts = await currentFacts(db, "5", 50);
+    await forgetOwnFacts(db, "5", [facts.find((f) => f.content === stone)?.id ?? ""], "faux", "site");
+    expect(await summariesToCheck(db)).toContain("5");
+    await markSummaryChecked(db, "5");
+    expect(await summariesToCheck(db)).not.toContain("5");
+    expect((await summaryUnderCheck(db, "5"))?.changes).toEqual([]);
+    await correctOwnFact(db, "5", facts.find((f) => f.content === tarot)?.id ?? "", "Joue à la belote.", "je joue à la belote", "discord");
+    expect(await summariesToCheck(db)).toContain("5");
+    expect((await summaryUnderCheck(db, "5"))?.changes).toEqual(["Corrigé : « Joue au tarot. » devient « Joue à la belote. » (raison : je joue à la belote)"]);
   });
 
   it("lets a member rewrite one of their facts, keeping the old one in the history", async () => {

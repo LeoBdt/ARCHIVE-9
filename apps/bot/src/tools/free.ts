@@ -1,5 +1,5 @@
-import { formatTranscript, parseSearchQuery } from "@archive-9/core";
-import { memberContexts, messagesFrom, recentMessages, searchArchives, type StoredMessage } from "@archive-9/db";
+import { formatTranscript, parseSearchQuery, sourceFateNote } from "@archive-9/core";
+import { memberContexts, messagesFrom, recentMessages, searchArchives, sourceFates, type StoredMessage } from "@archive-9/db";
 import { tool } from "ai";
 import { PermissionFlagsBits, type GuildBasedChannel } from "discord.js";
 import { z } from "zod";
@@ -45,7 +45,12 @@ export function createFreeTools(ctx: ToolContext) {
           ...(match.others.length ? { alsoClose: match.others.map((c) => c.name) } : {}),
         };
         const words = search?.trim();
-        const format = (list: StoredMessage[]) => formatTranscript(list, { timeZone: ctx.timezone, names: ctx.names, maxContentLength: 1_500 });
+        // Under each message, what became of the fragments drawn from it, when they were taken back.
+        const format = async (list: StoredMessage[]) => {
+          const fates = await sourceFates(ctx.db, list.map((m) => m.id));
+          const notes = new Map([...fates].map(([id, list]) => [id, list.map(sourceFateNote)]));
+          return formatTranscript(list, { timeZone: ctx.timezone, names: ctx.names, maxContentLength: 1_500, notes });
+        };
         if (words) {
           const q = { ...parseSearchQuery(words), kind: "messages" as const };
           const hits = await searchArchives(ctx.db, q, { id: ctx.target.author.id, isAdmin: false }, { publicChannelIds: [], channelId: channel.id, limit, mode: "text" });
@@ -61,11 +66,11 @@ export function createFreeTools(ctx: ToolContext) {
             if (group.length) groups.push(group);
           }
           groups.sort((a, b) => (a[0]?.createdAt.getTime() ?? 0) - (b[0]?.createdAt.getTime() ?? 0));
-          return { ok: true, ...found, search: words, messages: `<donnees>\n${groups.map(format).join("\n---\n")}\n</donnees>` };
+          return { ok: true, ...found, search: words, messages: `<donnees>\n${(await Promise.all(groups.map(format))).join("\n---\n")}\n</donnees>` };
         }
         const history = await recentMessages(ctx.db, channel.id, ctx.selfId, limit);
         if (history.length === 0) return { ok: true, ...found, messages: "(rien d'archivé)" };
-        return { ok: true, ...found, messages: `<donnees>\n${format(history)}\n</donnees>` };
+        return { ok: true, ...found, messages: `<donnees>\n${await format(history)}\n</donnees>` };
       },
     }),
 

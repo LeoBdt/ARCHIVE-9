@@ -69,7 +69,7 @@ export async function homeOverview(db: Database, limits = { members: 9, skills: 
     select
       (select count(*)::int from messages) as messages,
       (select count(*)::int from profile_facts f join members m on m.id = f.member_id
-        where f.superseded_by is null and f.deleted_at is null and not m.is_server) as facts,
+        where f.superseded_by is null and f.deleted_at is null and m.opted_out_at is null) as facts,
       (select count(*)::int from profile_summaries s join members m on m.id = s.member_id where not m.is_server) as dossiers,
       (select count(*)::int from skills where deleted_at is null and (expires_at is null or expires_at > now())) as skills`);
 

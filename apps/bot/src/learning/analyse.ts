@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { analyse, analysisInputTokens, summarise, type AiRuntime, type AnalysisConversation, type UsageRecord } from "@archive-9/ai";
+import { analyse, analysisInputTokens, checkSummary, summarise, type AiRuntime, type AnalysisConversation, type UsageRecord } from "@archive-9/ai";
 import { CONVERSATION_GAP_MS, groupConversations, LEARNING_NOTES, packConversations, readyConversations, type MoodIcon } from "@archive-9/core";
 import {
   addFollowUps,
@@ -9,12 +9,14 @@ import {
   currentFacts,
   deleteSummary,
   listCategories,
+  markSummaryChecked,
   memberContexts,
   notify,
   participantProfiles,
   pendingMessages,
   recordAiUsage,
   saveSummary,
+  summaryUnderCheck,
   type Database,
   type Introspector,
   type StoredMessage,
@@ -279,4 +281,34 @@ export async function refreshSummaries(deps: LearningDeps, memberIds: string[], 
     written += 1;
   }
   return written;
+}
+
+/**
+ * After corrections or removals: the model rereads each summary against what changed and says
+ * whether it still says something gone. Only those are rewritten; the others are marked as reread.
+ * With no answer, the summary is rewritten, to be safe.
+ */
+export async function checkSummaries(deps: LearningDeps, memberIds: string[], report: { costUsd: number }): Promise<{ rewritten: number; kept: number }> {
+  const { db, ai } = deps;
+  const people = new Map((await participantProfiles(db, memberIds, 0)).map((p) => [p.id, p]));
+  const redo: string[] = [];
+  let kept = 0;
+  for (const memberId of memberIds) {
+    const current = await summaryUnderCheck(db, memberId);
+    if (!current) continue;
+    if (current.changes.length === 0) {
+      await markSummaryChecked(db, memberId);
+      continue;
+    }
+    const outcome = await checkSummary(ai, { name: people.get(memberId)?.name ?? memberId, ...current });
+    report.costUsd += costOf(outcome.usage);
+    const verdict = !outcome.check ? "pas de réponse, réécrit" : outcome.check.rewrite ? "à refaire" : "gardé";
+    await saveUsage(db, randomUUID(), outcome.usage, `relecture ${memberId} · ${verdict}${outcome.check?.why ? ` · ${outcome.check.why}` : ""}`);
+    if (outcome.check && !outcome.check.rewrite) {
+      await markSummaryChecked(db, memberId);
+      kept += 1;
+    } else redo.push(memberId);
+  }
+  const rewritten = redo.length ? await refreshSummaries(deps, redo, report) : 0;
+  return { rewritten, kept };
 }

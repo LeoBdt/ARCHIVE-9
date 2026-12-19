@@ -9,7 +9,7 @@ const db = vi.hoisted(() => ({
         { id: "f1", ref: "K7QX3M", memberName: "Tom", category: "other", categoryLabel: "Divers", nature: "fact", confidence: 0.8, content: "Fait ses pâtes.", createdAt: "2026-12-01T10:00:00Z", score: 0.4, similarity: null },
         { id: "f2", ref: "B30X09", memberName: "Léa", category: "other", categoryLabel: "Divers", nature: "fact", confidence: 0.7, content: "Mange italien.", createdAt: "2026-12-02T10:00:00Z", score: 0, similarity: 0.8123 },
       ],
-      messages: [],
+      messages: [{ id: "m9", channelId: "pub", guildId: "g", authorId: "2", authorName: "Léa", avatar: null, content: "Tom a cassé le .env", images: null, files: null, createdAt: "2026-12-01T09:00:00Z", score: 1 }],
       dossiers: [],
       skills: [],
       journal: [],
@@ -17,6 +17,9 @@ const db = vi.hoisted(() => ({
     }),
   ),
   vectorStoreReady: vi.fn(() => Promise.resolve(true)),
+  sourceFates: vi.fn(() =>
+    Promise.resolve(new Map([["m9", [{ messageId: "m9", ref: "AAAAA1", memberId: "1", memberName: "Tom", how: "removed", content: "A cassé le .env.", deletedBy: "1", byName: null, reason: "c'est faux", newContent: null, mergedInto: null, mergedContent: null }]]])),
+  ),
 }));
 const ai = vi.hoisted(() => ({ embedTexts: vi.fn(() => Promise.resolve({ vectors: [[0.1, 0.2]], usage: { task: "embedding" } })) }));
 vi.mock("@archive-9/db", () => db);
@@ -47,6 +50,8 @@ describe("searchArchives", () => {
     expect(saveUsage).toHaveBeenCalledOnce();
     expect(lastOptions()).toMatchObject({ mode: "both", vector: [0.1, 0.2], minSimilarity: 0.55 });
     expect(out.byMeaning).toBe(true);
+    // A message whose fragment was taken back says so.
+    expect((out as unknown as { messages: { fragments?: string[] }[] }).messages[0]?.fragments).toEqual(["#AAAAA1 (« A cassé le .env. ») retiré par Tom, raison : « c'est faux ». Ne le redis pas comme vrai."]);
     expect(out.fragments.map((f) => [f.id, f.meaning])).toEqual([
       ["#K7QX3M", undefined],
       ["#B30X09", 0.81],

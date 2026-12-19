@@ -24,7 +24,7 @@ import {
   type SiteRequest,
   type SqlClient,
 } from "@archive-9/db";
-import { refreshSummaries, type LearningDeps } from "./learning/analyse.ts";
+import { checkSummaries, refreshSummaries, type LearningDeps } from "./learning/analyse.ts";
 import { tidyDossiers } from "./learning/tidy.ts";
 import { REFUSALS, type CatchUp } from "./catchup.ts";
 import type { SettingsStore } from "./settings.ts";
@@ -228,11 +228,14 @@ async function followCorrection(deps: RequestDeps, request: SiteRequest, refresh
 
   const before = await currentSummaryLine(deps, memberId);
   const report = { costUsd: 0 };
-  await refreshSummaries(deps, [memberId], report);
+  // New fragments go into the summary; a correction alone first asks the model whether it still holds.
+  let kept = 0;
+  if (plan.add.length > 0) await refreshSummaries(deps, [memberId], report);
+  else kept = (await checkSummaries(deps, [memberId], report)).kept;
   cost += report.costUsd;
   refresh.add(memberId);
   const after = await currentSummaryLine(deps, memberId);
-  await step(before === after ? "Résumé du dossier relu : la phrase ne change pas." : "Résumé et phrase du dossier réécrits.");
+  await step(kept > 0 ? "Résumé du dossier relu : il ne disait rien de ce qui a changé, je le garde." : before === after ? "Résumé du dossier relu : la phrase ne change pas." : "Résumé et phrase du dossier réécrits.");
   await addRequestStep(db, request.id, "say", plan.say);
   await finishRequest(db, request.id, "done", { retracted: retractions.length, added: plan.add.length }, cost);
 }

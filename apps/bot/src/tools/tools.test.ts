@@ -35,6 +35,7 @@ const db = vi.hoisted(() => ({
   ),
   searchArchives: vi.fn(() => Promise.resolve({ messages: [{ id: "x", channelId: "c2", guildId: "g", authorId: "1", authorName: "Léa", avatar: null, content: "j'ai pris le coin coin de Max", images: null, files: null, createdAt: "2026-12-12T18:00:00Z", score: 1 }] })),
   memberContexts: vi.fn(() => Promise.resolve(new Map())),
+  sourceFates: vi.fn(() => Promise.resolve(new Map())),
   FEEDBACK_PER_DAY: 5,
   PREFERENCES_PER_MEMBER: 10,
   CATCHUP_MAX: 1000,

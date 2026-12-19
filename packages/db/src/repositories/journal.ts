@@ -301,8 +301,8 @@ export async function summaryChanges(db: Pick<Database, "execute">): Promise<{ m
   const rows = await db.execute<{ member_id: string; corrected: number; removed: number }>(sql`
     select member_id, corrected, removed from (
       select s.member_id,
-        (select count(*)::int from fact_corrections c where c.member_id = s.member_id and c.created_at > s.generated_at) as corrected,
-        (select count(*)::int from profile_facts f where f.member_id = s.member_id and f.deleted_at > s.generated_at) as removed
+        (select count(*)::int from fact_corrections c where c.member_id = s.member_id and c.created_at > greatest(s.generated_at, coalesce(s.checked_at, s.generated_at))) as corrected,
+        (select count(*)::int from profile_facts f where f.member_id = s.member_id and f.deleted_at > greatest(s.generated_at, coalesce(s.checked_at, s.generated_at))) as removed
       from profile_summaries s
     ) x where corrected + removed > 0`);
   return rows.map((r) => ({ memberId: r.member_id, corrected: r.corrected, removed: r.removed }));

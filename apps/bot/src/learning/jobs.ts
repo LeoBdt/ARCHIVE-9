@@ -17,13 +17,13 @@ import {
   recordAiUsage,
   recordEvent,
   saveEmbeddings,
-  summariesToRefresh,
+  summariesToCheck,
   vectorStoreReady,
   withAdvisoryLock,
   writeBotState,
   type SqlClient,
 } from "@archive-9/db";
-import { clock, refreshSummaries, runAnalysis, type AnalysisReport, type LearningDeps } from "./analyse.ts";
+import { checkSummaries, clock, runAnalysis, type AnalysisReport, type LearningDeps } from "./analyse.ts";
 import { ReflectionFailed, runMiddayReflection, runReflection } from "./reflect.ts";
 import { tidyDossiers } from "./tidy.ts";
 
@@ -170,12 +170,12 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
         await embedNew(config.embedding);
       }
 
-      // Someone took facts off their profile: their summary must stop mentioning them.
-      const corrected = await summariesToRefresh(db);
+      // Someone took facts off their profile: the model rereads the summary, rewritten only if it still says them.
+      const corrected = await summariesToCheck(db);
       if (corrected.length > 0) {
         await publish("résumés");
-        const written = await refreshSummaries(deps, corrected, { costUsd: 0 });
-        log.info({ members: corrected.length, written }, "summaries refreshed after corrections");
+        const { rewritten, kept } = await checkSummaries(deps, corrected, { costUsd: 0 });
+        log.info({ members: corrected.length, rewritten, kept }, "summaries checked after corrections");
       }
 
       const stats = await pendingStats(db, selfId);
