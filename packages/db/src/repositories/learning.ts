@@ -284,15 +284,19 @@ export interface SummaryWrite {
   tagline: string | null;
   factCount: number;
   model: string;
+  /** The card's values were written with it. */
+  withFields?: boolean;
 }
 
 export async function saveSummary(db: Database, write: SummaryWrite): Promise<void> {
+  const { withFields, ...row } = write;
+  const fieldsAt = withFields ? sql`now()` : undefined;
   await db
     .insert(profileSummaries)
-    .values(write)
+    .values({ ...row, ...(fieldsAt ? { fieldsAt } : {}) })
     .onConflictDoUpdate({
       target: profileSummaries.memberId,
-      set: { summary: write.summary, tagline: write.tagline, factCount: write.factCount, model: write.model, generatedAt: sql`now()` },
+      set: { summary: write.summary, tagline: write.tagline, factCount: write.factCount, model: write.model, generatedAt: sql`now()`, ...(fieldsAt ? { fieldsAt } : {}) },
     });
 }
 

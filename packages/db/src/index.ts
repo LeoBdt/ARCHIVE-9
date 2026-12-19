@@ -34,3 +34,4 @@ export * from "./introspect.ts";
 export * from "./repositories/health.ts";
 export * from "./repositories/live-screens.ts";
 export * from "./repositories/voice.ts";
+export * from "./repositories/profile-fields.ts";
