@@ -58,6 +58,8 @@ export interface TranscriptOptions {
   selfLabel?: string;
   /** Member names by ID, to show `<@123…>` tags as `@Name`. */
   names?: ReadonlyMap<string, string>;
+  /** Lines added under a message, by its ID: what became of the fragments drawn from it. */
+  notes?: ReadonlyMap<string, readonly string[]>;
 }
 
 const clocks = new Map<string, Intl.DateTimeFormat>();
@@ -107,7 +109,8 @@ export function formatTranscript(messages: readonly TranscriptMessage[], options
       const body = cut(neutraliseForgedPrefixes(text.replace(/\s*\n\s*/g, " ⏎ ")), target ? targetMax : max);
       const images = (m.images ?? []).map((d) => ` [image : ${truncate(neutraliseForgedPrefixes(d.replace(/\s*\n\s*/g, " ")), 400)}]`).join("");
       const files = (m.files ?? []).map((f) => fileNote(f, targetMax)).join("");
-      return `${time(m.createdAt, timeZone)} #${m.id}${reply} [${who} (ID ${m.authorId})] : ${body}${images}${files}${formatReactions(m.reactions)}${target}`;
+      const notes = (options.notes?.get(m.id) ?? []).map((n) => `\n    ↳ fragment ${neutraliseForgedPrefixes(n.replace(/\s*\n\s*/g, " "))}`).join("");
+      return `${time(m.createdAt, timeZone)} #${m.id}${reply} [${who} (ID ${m.authorId})] : ${body}${images}${files}${formatReactions(m.reactions)}${target}${notes}`;
     })
     .join("\n");
 }

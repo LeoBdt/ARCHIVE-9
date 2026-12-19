@@ -179,6 +179,8 @@ export const profileSummaries = pgTable("profile_summaries", {
   factCount: integer().notNull(),
   model: text().notNull(),
   generatedAt: createdAt(),
+  /** When the model last reread it against what was taken back since, and kept it. */
+  checkedAt: timestamptz(),
 });
 
 export const relationships = pgTable(

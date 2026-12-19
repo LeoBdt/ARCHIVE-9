@@ -95,4 +95,9 @@ describe("formatTranscript options", () => {
     );
     expect(out).toBe("23:30 #1 [ARCHIVE-9 (ID 9)] : salut [😂×3 <:kek:1>×1]");
   });
+
+  it("adds what became of a message's fragments under it", () => {
+    const out = formatTranscript([m({ id: "1" }), m({ id: "2" })], { notes: new Map([["1", ["#K7QX3M retiré par Tom.", "#AAAAA1 fusionné\ndans #BBBBB2."]]]) });
+    expect(out.split("\n")).toEqual(["10:00 #1 [Tom (ID 100)] : salut", "    ↳ fragment #K7QX3M retiré par Tom.", "    ↳ fragment #AAAAA1 fusionné dans #BBBBB2.", "10:00 #2 [Tom (ID 100)] : salut"]);
+  });
 });

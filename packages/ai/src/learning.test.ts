@@ -5,7 +5,7 @@ import { INITIAL_SELF_STATE } from "./canned.ts";
 import { buildReflectionPrompt, reflect, type ReflectionInput } from "./reflection.ts";
 import { parseRoute } from "./routes.ts";
 import { AiRuntime, type Routes } from "./runtime.ts";
-import { buildSummaryPrompt, summarise } from "./summary.ts";
+import { buildSummaryCheckPrompt, buildSummaryPrompt, checkSummary, summarise } from "./summary.ts";
 import { mockModel, mockResolver, mockResult, text } from "./test-utils.ts";
 
 const chain = parseRoute("openrouter:main");
@@ -288,6 +288,20 @@ describe("summarise", () => {
     });
     expect((await summarise(runtime({ summary: " ", tagline: "x" }), summaryInput)).summary).toBeNull();
     expect((await summarise(runtime("nope"), summaryInput)).summary).toBeNull();
+  });
+
+  const check = { name: "Léo", summary: "Dev du bot, a cassé le .env une fois.", tagline: null, changes: ["Retiré : « A cassé le .env. » (raison : faux)", "Fusionné dans un autre fragment, qui le garde : « Joue à CS2. »"] };
+
+  it("rereads a summary against what changed since", () => {
+    const prompt = buildSummaryCheckPrompt(check);
+    expect(prompt).toContain("Fiche : Dev du bot, a cassé le .env une fois.\nPhrase : (aucune)");
+    expect(prompt).toContain("- Retiré : « A cassé le .env. » (raison : faux)\n- Fusionné dans");
+  });
+
+  it("says whether to rewrite, and asks for it when no model answers", async () => {
+    expect((await checkSummary(runtime({ rewrite: true, why: " Parle encore du .env. " }), check)).check).toEqual({ rewrite: true, why: "Parle encore du .env." });
+    expect((await checkSummary(runtime({ rewrite: false, why: "Rien de retiré n'y est." }), check)).check?.rewrite).toBe(false);
+    expect((await checkSummary(runtime("nope"), check)).check).toBeNull();
   });
 });
 

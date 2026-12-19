@@ -369,8 +369,11 @@ export async function editOwnFact(db: Database, memberId: string, factId: string
   });
 }
 
+/** How many of a member's last corrections the analysis sees, for it not to learn them again. */
+export const CORRECTIONS_IN_ANALYSIS = 15;
+
 /** Last corrections of each member, for the analysis not to learn them again. */
-export async function recentCorrections(db: Database, memberIds: string[], perMember = 10): Promise<Map<string, Correction[]>> {
+export async function recentCorrections(db: Database, memberIds: string[], perMember = CORRECTIONS_IN_ANALYSIS): Promise<Map<string, Correction[]>> {
   const result = new Map<string, Correction[]>();
   if (memberIds.length === 0) return result;
   const rows = await db
@@ -386,19 +389,57 @@ export async function recentCorrections(db: Database, memberIds: string[], perMe
   return result;
 }
 
+/** Since when a summary holds: its writing, or the last time the model reread it and kept it. */
+const summarySince = sql`greatest(${profileSummaries.generatedAt}, coalesce(${profileSummaries.checkedAt}, ${profileSummaries.generatedAt}))`;
+
 /**
  * Members whose summary was written before a correction or a removal: it may still show what
- * is gone (their own corrections, the tidy, /mp-prives).
+ * is gone (their own corrections, the tidy, /mp-prives). The model rereads it before it's rewritten.
  */
-export async function summariesToRefresh(db: Database): Promise<string[]> {
+export async function summariesToCheck(db: Database): Promise<string[]> {
   const rows = await db
     .select({ memberId: profileSummaries.memberId })
     .from(profileSummaries)
     .where(
-      sql`exists (select 1 from ${factCorrections} c where c.member_id = ${profileSummaries.memberId} and c.created_at > ${profileSummaries.generatedAt})
-        or exists (select 1 from ${profileFacts} f where f.member_id = ${profileSummaries.memberId} and f.deleted_at > ${profileSummaries.generatedAt})`,
+      sql`exists (select 1 from ${factCorrections} c where c.member_id = ${profileSummaries.memberId} and c.created_at > ${summarySince})
+        or exists (select 1 from ${profileFacts} f where f.member_id = ${profileSummaries.memberId} and f.deleted_at > ${summarySince})`,
     );
   return rows.map((r) => r.memberId);
+}
+
+export interface SummaryUnderCheck {
+  summary: string;
+  tagline: string | null;
+  /** What changed in the dossier since, one line each. */
+  changes: string[];
+}
+
+/** A summary and what was corrected, removed or merged in the dossier since it holds. */
+export async function summaryUnderCheck(db: Database, memberId: string): Promise<SummaryUnderCheck | null> {
+  const [current] = await db
+    .select({ summary: profileSummaries.summary, tagline: profileSummaries.tagline, since: sql<string>`${summarySince}` })
+    .from(profileSummaries)
+    .where(eq(profileSummaries.memberId, memberId));
+  if (!current) return null;
+  const rows = await db.execute<{ at: Date; line: string }>(sql`
+    select c.created_at as at, case when c.new_content is null then 'Retiré : « ' || c.content || ' »'
+      else 'Corrigé : « ' || c.content || ' » devient « ' || c.new_content || ' »' end
+      || case when c.reason <> '' then ' (raison : ' || c.reason || ')' else '' end as line
+    from fact_corrections c where c.member_id = ${memberId} and c.created_at > ${current.since}::timestamptz
+    union all
+    select f.deleted_at, case when f.merged_into is not null
+        then 'Fusionné dans un autre fragment, qui le garde : « ' || f.content || ' »'
+        else 'Retiré : « ' || f.content || ' »' end
+    from profile_facts f where f.member_id = ${memberId} and f.deleted_at > ${current.since}::timestamptz
+      -- The person's own removals are already told by their correction.
+      and not exists (select 1 from fact_corrections c where c.fact_id = f.id)
+    order by 1`);
+  return { summary: current.summary, tagline: current.tagline, changes: rows.map((r) => r.line) };
+}
+
+/** The model reread the summary and kept it: what changed before now no longer asks for it. */
+export async function markSummaryChecked(db: Database, memberId: string): Promise<void> {
+  await db.update(profileSummaries).set({ checkedAt: sql`now()` }).where(eq(profileSummaries.memberId, memberId));
 }
 
 /** Trigram likeness from which two fragments of one person count as the same thing said twice. */

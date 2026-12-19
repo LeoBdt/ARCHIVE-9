@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deletedByLabel, newFragmentRef, parseFragmentRef } from "./fragments.ts";
+import { deletedByLabel, newFragmentRef, parseFragmentRef, sourceFateNote, type FateOfSource } from "./fragments.ts";
 import { isEmptySearch, meaningQuery, parseSearchQuery } from "./search.ts";
 
 describe("fragment references", () => {
@@ -21,6 +21,16 @@ describe("fragment references", () => {
     expect(deletedByLabel("archive-9", "1", "Léa")).toBe("mon rangement");
     expect(deletedByLabel("analysis", "1", "Léa")).toBe("mon analyse");
     expect(deletedByLabel("1", "1", "Léa")).toBe("Léa");
+  });
+
+  it("tells a removal, a merge and a correction apart, next to the message", () => {
+    const base: FateOfSource = { ref: "K7QX3M", memberId: "1", memberName: "Léo", how: "removed", content: "A cassé le .env.", deletedBy: "1", byName: null, reason: "c'est faux", newContent: null, mergedInto: null, mergedContent: null };
+    expect(sourceFateNote(base)).toBe("#K7QX3M (« A cassé le .env. ») retiré par Léo, raison : « c'est faux ». Ne le redis pas comme vrai.");
+    expect(sourceFateNote({ ...base, byName: "Max" })).toBe("#K7QX3M (« A cassé le .env. ») retiré par Max (admin), raison : « c'est faux ». Ne le présente pas comme sûr.");
+    expect(sourceFateNote({ ...base, deletedBy: "analysis", reason: "une blague" })).toContain("retiré par mon analyse, raison : « une blague ». Ne le présente pas comme sûr.");
+    expect(sourceFateNote({ ...base, deletedBy: "mp-prives" })).toBe("#K7QX3M retiré avec /mp-prives : c'est privé, pas faux. N'en parle pas ailleurs.");
+    expect(sourceFateNote({ ...base, how: "merged", deletedBy: "archive-9", reason: null, mergedInto: "AAAAA1", mergedContent: "A cassé puis réparé le .env." })).toBe("#K7QX3M (« A cassé le .env. ») fusionné dans #AAAAA1 (« A cassé puis réparé le .env. ») : rien de faux, l'info vit là.");
+    expect(sourceFateNote({ ...base, how: "corrected", deletedBy: null, newContent: "A cassé le .env de test.", reason: "pas la prod" })).toBe("#K7QX3M (« A cassé le .env. ») corrigé par Léo : « A cassé le .env de test. », raison : « pas la prod ». C'est sa version qui compte.");
   });
 });
 

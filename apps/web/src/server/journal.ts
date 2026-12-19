@@ -416,6 +416,15 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       const name = ctx.names.get(detail.slice(8)) ?? "quelqu'un";
       what = `Résumé du dossier de ${name} refait`;
       source = `Dossier de ${name}`;
+    } else if (main.task === "analysis" && detail.startsWith("relecture ")) {
+      // « relecture <id> · gardé · why »: the model reread a summary after a correction.
+      kind = "summary";
+      const [head = "", verdict = "", ...rest] = detail.split(" · ");
+      const why = rest.join(" · ");
+      const name = ctx.names.get(head.slice(10)) ?? "quelqu'un";
+      what = verdict === "gardé" ? `Résumé du dossier de ${name} relu : je le garde` : `Résumé du dossier de ${name} relu : à refaire`;
+      source = `Dossier de ${name}`;
+      if (why) sections.push({ t: "p", h: "Pourquoi", text: why });
     } else if (detail.startsWith("rangement ")) {
       // One dossier: its parts, the halves of a part tried again, what was done.
       const person = pieceOf(detail).slice(10).replace(/, (partie|morceau|moitié) .*$/, "");

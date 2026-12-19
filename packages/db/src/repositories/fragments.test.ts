@@ -5,8 +5,8 @@ import { createDb, type Database } from "../client.ts";
 import { profileFacts } from "../schema.ts";
 import { createTestDatabase } from "../test-utils.ts";
 import { createCategory, listCategories } from "./categories.ts";
-import { applyPlannedOperation, deleteFact, dossierFacts, factByRef, factOperationLog, mergeFacts, recordFactOperation, rewriteFact } from "./fragments.ts";
-import { applyAnalysis, correctOwnFact, type AnalysisWrite } from "./learning.ts";
+import { applyPlannedOperation, deleteFact, dossierFacts, factByRef, factOperationLog, mergeFacts, recordFactOperation, rewriteFact, sourceFates } from "./fragments.ts";
+import { applyAnalysis, correctOwnFact, forgetOwnFacts, type AnalysisWrite } from "./learning.ts";
 import { messagesFrom, saveMessage } from "./messages.ts";
 import { upsertMember } from "./members.ts";
 import { searchArchives } from "./search.ts";
@@ -88,6 +88,26 @@ describe.skipIf(!url)("fragments", () => {
     expect(found.fragments.map((f) => f.ref)).toEqual([moto?.ref]);
     await learn([fact("Vit à Lyon.", { category: "identity" })]);
     expect((await dossierFacts(db, TOM)).at(-1)).toMatchObject({ number: 6 });
+  });
+
+  it("tells what became of the fragments drawn from a message: removed, merged or corrected", async () => {
+    const from = (id: string) => ({ memberId: LEA, sourceMessageIds: [id] });
+    await learn([fact("A cassé le .env du serveur.", from("s1")), fact("Aime le jazz.", from("s2")), fact("Écoute du jazz manouche.", from("s3")), fact("Vit à Brest.", from("s4")), fact("Fait du vélo.", from("s5"))]);
+    const all = await dossierFacts(db, LEA);
+    const by = (c: string) => all.find((f) => f.content === c);
+    const [env, jazz, manouche, brest] = [by("A cassé le .env du serveur."), by("Aime le jazz."), by("Écoute du jazz manouche."), by("Vit à Brest.")];
+    await forgetOwnFacts(db, LEA, [env?.id ?? ""], "c'est faux", "discord");
+    await mergeFacts(db, jazz?.id ?? "", [manouche?.id ?? ""], "Aime le jazz, surtout manouche.", "archive-9");
+    await correctOwnFact(db, LEA, brest?.id ?? "", "Vit à Rennes.", "j'ai déménagé", "site");
+
+    const fates = await sourceFates(db, ["s1", "s2", "s3", "s4", "s5", "nothing"]);
+    expect(fates.get("s1")).toEqual([expect.objectContaining({ ref: env?.ref, how: "removed", content: "A cassé le .env du serveur.", deletedBy: LEA, reason: "c'est faux" })]);
+    // The kept one lives on: its own message has nothing to say, the absorbed one points to it.
+    expect(fates.has("s2")).toBe(false);
+    expect(fates.get("s3")).toEqual([expect.objectContaining({ ref: manouche?.ref, how: "merged", mergedInto: jazz?.ref, mergedContent: "Aime le jazz, surtout manouche." })]);
+    expect(fates.get("s4")).toEqual([expect.objectContaining({ ref: brest?.ref, how: "corrected", content: "Vit à Brest.", newContent: "Vit à Rennes.", reason: "j'ai déménagé" })]);
+    expect(fates.has("s5")).toBe(false);
+    expect(fates.has("nothing")).toBe(false);
   });
 
   it("never draws again an identifier a fragment already had, even a dead one", async () => {

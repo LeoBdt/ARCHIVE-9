@@ -2,7 +2,7 @@
 
 ## Background jobs
 
-The learning jobs run in the bot process every 5 minutes, the first a minute after start-up. Each run, in order: the [purge](#purge) (every 6 hours), new fragments for the [search index](#search-index), new summaries for members who corrected their dossier, the [analysis](#analysis), then a [reflection](#reflection) when one is due, followed by the [tidy](#tidy) after the evening one.
+The learning jobs run in the bot process every 5 minutes, the first a minute after start-up. Each run, in order: the [purge](#purge) (every 6 hours), new fragments for the [search index](#search-index), a reread of the summaries of members whose dossier lost or corrected facts (see [summaries after a correction](#summaries-after-a-correction)), the [analysis](#analysis), then a [reflection](#reflection) when one is due, followed by the [tidy](#tidy) after the evening one.
 
 ```mermaid
 flowchart LR
@@ -25,7 +25,7 @@ flowchart LR
 - Pending messages are grouped into conversations (same channel, no silence longer than 15 minutes). A conversation is analysed once it is finished, after 15 minutes of silence. One that keeps going is analysed anyway when its first message is an hour old, and so are all ongoing ones when a member has 25 pending messages or before a reflection; the last 10 minutes are then left for later.
 - Conversations are packed by their estimated size (about 3 characters a token, a message counted up to 600 characters), 8,000 tokens of messages per packet: small conversations share a packet, a long one is split between messages. Packets go one after the other, so the facts one wrote are among the known facts of the next. Each conversation comes with up to 6 earlier, already analysed messages as context, so the second half of a split conversation sees the end of the first.
 - The analysis keeps DeepSeek's reasoning, uncapped: every DeepSeek host behind OpenRouter ignores `reasoning.max_tokens`. A packet that comes back with no usable JSON (empty, cut short or broken) is cut in two, whole conversations or else its messages, and each half is tried once.
-- The model gets the participants (summary, relationship, up to 40 current facts with their identifiers), the drawers (shared ones and the participants' own) and the transcripts with reactions, images and file summaries, and returns facts, retractions and relationship changes as JSON validated with zod.
+- The model gets the participants (summary, relationship, up to 40 current facts with their identifiers, and their last 15 corrections and removals, so it doesn't learn them back), the drawers (shared ones and the participants' own) and the transcripts with reactions, images and file summaries, and returns facts, retractions and relationship changes as JSON validated with zod.
 - The output is sanitised by the code before anything is written: facts must be about a listed participant, other than ARCHIVE-9 and not opted out, and cite messages of the batch; a self-declared `fact` cited from someone else's message becomes `reported`, with its reporter; a correction or a retraction only touches a fact shown for the same member, by identifier, and a fact updated twice in one batch gets both versions; each retraction is logged in `fact_operations` (run `analysis`) with its reason; a personal drawer only takes its member's facts; at most 20 facts per batch. A fact in Chinese, Japanese or Korean is dropped unless one of its sources is written that way, and the usage journal counts them; relationship notes in those scripts are dropped too.
 - A new fact that reads almost like a current one of the same member (trigram similarity ≥ 0.6) isn't added: the existing one gets its sources and the higher confidence.
 - Affinity goes from −50 to 50 (starting at 0) and trust from 0 to 50 (starting at 25), with one decimal. Each change is a step of 0.1 to 0.5, and each axis moves by 1 at most per member over 24 hours, counted from when the conversation happened. Relationship rows created by the analysis don't count as an introduction.
@@ -56,6 +56,7 @@ Twice a day, at local hours set on the site (« Réglages », 12:00 and 22:00 by
 
 - Each fact has one identifier, drawn by the database and shown as `#K7QX3M` (6 characters, Crockford's alphabet), the only one shown anywhere: site, Journal, replies, tools, search and every prompt. A new fact never draws one any fact ever had, removed ones included. Every later version (a correction, a rewrite, a merge) keeps it, and links follow it to the current version. An arrival number in the dossier only sorts and is never shown.
 - A fact removed by a merge keeps `merged_into`, the identifier of the one that absorbed it: `readFragment` says « merged into », and searching its identifier finds the absorbing one. `deleted_by` says who removed one: the member's ID, `archive-9` (the tidy), `analysis` or `mp-prives`.
+- Archived messages stay after their facts go. When `searchArchives` or `readChannel` shows a message some fact was drawn from, and that fact was removed, merged or corrected since, a line goes with the message: removed by whom and why (by the person: not to be told as true), merged into which fact (nothing false, it lives there), or the person's corrected version. A fact removed with `/mp-prives` shows no text, only that it is private.
 - Facts are filed in drawers (`fact_categories`): 13 shared ones to start with, and drawers ARCHIVE-9 opens for one person only (`member_id`), at most 6 per dossier.
 
 ## Tidy
@@ -79,7 +80,11 @@ ARCHIVE-9's `searchArchives` tool has three modes. `both` (the default) finds fr
 
 Corrections of facts, comments on its mind, skills taught or edited on the site and the big tidy go through `site_requests`. The site saves what it can at once (a correction is applied immediately), then queues the request; the bot hears it through the same `pg_notify` channel (and polls every 30 s), works on it, and appends each step to the row, which the page shows live.
 
-A fact correction costs one analysis call: it retracts the facts the correction contradicts, may add up to two, rewrites the summary and says what it understood. At most 30 requests per person a day and 200 using the AI for everyone; past that, corrections still apply without the follow-up. While a request runs, its window on the site can't be closed.
+A fact correction costs one analysis call: it retracts the facts the correction contradicts, may add up to two, rewrites the summary when it added some (else rereads it, as [after a correction](#summaries-after-a-correction)) and says what it understood. At most 30 requests per person a day and 200 using the AI for everyone; past that, corrections still apply without the follow-up. While a request runs, its window on the site can't be closed.
+
+## Summaries after a correction
+
+When facts of a member are corrected or removed after their summary was written (by them, an admin, the analysis, the tidy or `/mp-prives`), the model rereads the summary and its tagline against those changes, one line each (removed, corrected from what to what, merged into another fact that keeps it), without reasoning. It answers whether they still say something gone; only then is the summary rewritten from the facts. Otherwise the summary is kept and `profile_summaries.checked_at` marks it as reread, so the same changes don't ask again. With no answer, it is rewritten. The Journal shows each reread, kept or to redo, with the model's reason.
 
 ## Purge
 

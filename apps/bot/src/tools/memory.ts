@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { embedTexts } from "@archive-9/ai";
-import { AI_TASKS, deletedByLabel, isEmptySearch, meaningQuery, normaliseName, parseFragmentRef, parseSearchQuery, SEARCH_MODES, truncate } from "@archive-9/core";
-import { addNotes, aiCostSince, dossier, dossierFacts, factByRef, latestReleases, listCategories, notesToday, searchArchives, storageStats, vectorStoreReady } from "@archive-9/db";
+import { AI_TASKS, deletedByLabel, isEmptySearch, meaningQuery, normaliseName, parseFragmentRef, parseSearchQuery, SEARCH_MODES, sourceFateNote, truncate } from "@archive-9/core";
+import { addNotes, aiCostSince, dossier, dossierFacts, factByRef, latestReleases, listCategories, notesToday, searchArchives, sourceFates, storageStats, vectorStoreReady } from "@archive-9/db";
 import { tool } from "ai";
 import { z } from "zod";
 import { refused, type ToolContext } from "./context.ts";
@@ -83,6 +83,8 @@ export function createMemoryTools(ctx: ToolContext) {
         const vector = meaning && ctx.embedding && (await vectorStoreReady(ctx.db)) ? await embed(meaning) : null;
         if (mode === "vector" && !vector) return refused("la recherche par le sens n'est pas disponible en ce moment");
         const results = await searchArchives(ctx.db, q, viewer, { publicChannelIds: publicChannels(), limit: 12, mode, vector, minSimilarity: mode === "vector" ? MIN_SIMILARITY_SHOWN : MIN_SIMILARITY });
+        // A message whose fragment was taken back must not come out as true.
+        const fates = await sourceFates(ctx.db, results.messages.map((m) => m.id));
         return {
           ok: true,
           byMeaning: Boolean(vector),
@@ -97,7 +99,7 @@ export function createMemoryTools(ctx: ToolContext) {
             since: day(f.createdAt),
             meaning: f.similarity === null ? undefined : Number(f.similarity.toFixed(2)),
           })),
-          messages: results.messages.map((m) => ({ who: m.authorName, where: m.guildId === null ? "MP" : `#${ctx.settings.value.channelDirectory.find((c) => c.id === m.channelId)?.name ?? "salon"}`, at: day(m.createdAt), content: truncate(m.content, 200), images: m.images ?? undefined, files: m.files?.map((f) => `${f.name} : ${f.summary ?? (f.problem ? `pas lu, ${f.problem}` : "pas encore lu")}`) })),
+          messages: results.messages.map((m) => ({ who: m.authorName, where: m.guildId === null ? "MP" : `#${ctx.settings.value.channelDirectory.find((c) => c.id === m.channelId)?.name ?? "salon"}`, at: day(m.createdAt), content: truncate(m.content, 200), images: m.images ?? undefined, files: m.files?.map((f) => `${f.name} : ${f.summary ?? (f.problem ? `pas lu, ${f.problem}` : "pas encore lu")}`), fragments: fates.get(m.id)?.map(sourceFateNote) })),
           dossiers: results.dossiers.map((d) => ({ name: d.name, fragments: d.facts, tagline: d.tagline })),
           skills: results.skills.map((k) => ({ name: k.name, rule: truncate(k.rule, 160), author: k.authorName })),
           replies: results.journal.map((j) => ({ to: j.authorName, at: day(j.createdAt), asked: truncate(j.content ?? "", 140), said: truncate(j.sent ?? "", 160) })),

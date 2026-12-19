@@ -147,6 +147,82 @@ export async function mergedTarget(db: Db, ref: string | null): Promise<string |
   return null;
 }
 
+/**
+ * What became of a fragment drawn from an archived message, when it isn't simply alive:
+ * taken back (by the person, an admin, the analysis, the tidy or /mp-prives), merged into
+ * another one (nothing false, it lives on there) or corrected by the person.
+ */
+export interface SourceFate {
+  messageId: string;
+  ref: string;
+  memberId: string;
+  memberName: string;
+  how: "removed" | "merged" | "corrected";
+  /** The fragment as it was taken back, or before its correction. */
+  content: string;
+  /** "archive-9", "analysis", "mp-prives" or a member's ID, for a removal. */
+  deletedBy: string | null;
+  /** The admin who did it on the site, when it isn't the person. */
+  byName: string | null;
+  reason: string | null;
+  /** The person's version, for a correction. */
+  newContent: string | null;
+  /** The live fragment it ended in, for a merge, and what it says now. */
+  mergedInto: string | null;
+  mergedContent: string | null;
+}
+
+/** For each message, what became of the fragments drawn from it that are no longer as they were. */
+export async function sourceFates(db: Db, messageIds: string[]): Promise<Map<string, SourceFate[]>> {
+  const result = new Map<string, SourceFate[]>();
+  if (messageIds.length === 0) return result;
+  const ids = sql`array[${sql.join(messageIds.map((id) => sql`${id}`), sql`, `)}]::text[]`;
+  const rows = await db.execute<Omit<SourceFate, "how" | "mergedContent"> & { deleted: boolean; corrected: { before: string; after: string; reason: string; byName: string | null } | null; correctionReason: string | null; correctionBy: string | null; opReason: string | null }>(sql`
+    with src as (
+      select distinct s.mid, f.ref
+      from profile_facts f cross join lateral unnest(f.source_message_ids) s(mid)
+      where f.source_message_ids && ${ids} and s.mid = any(${ids})
+    ),
+    head as (
+      select distinct on (h.ref) h.ref, h.id, h.member_id, h.content, h.deleted_at is not null as deleted, h.deleted_by, h.merged_into
+      from profile_facts h where h.ref in (select ref from src)
+      order by h.ref, (h.superseded_by is null) desc, h.created_at desc
+    )
+    select x.* from (
+      select src.mid as "messageId", head.ref, head.member_id as "memberId", coalesce(m.display_name, m.username) as "memberName",
+        head.content, head.deleted, head.deleted_by as "deletedBy", head.merged_into as "mergedInto",
+        (select c.reason from fact_corrections c where c.fact_id = head.id order by c.created_at desc limit 1) as "correctionReason",
+        (select coalesce(b.display_name, b.username) from fact_corrections c left join members b on b.id = c.by where c.fact_id = head.id order by c.created_at desc limit 1) as "correctionBy",
+        (select o.reason from fact_operations o where o.fact_id = head.id and o.op = 'delete' and o.status in ('done', 'applied') order by o.created_at desc limit 1) as "opReason",
+        (select json_build_object('before', c.content, 'after', c.new_content, 'reason', c.reason, 'byName', coalesce(b.display_name, b.username))
+          from fact_corrections c join profile_facts v on v.id = c.fact_id left join members b on b.id = c.by
+          where v.ref = head.ref and c.new_content is not null and c.new_content <> c.content
+          order by c.created_at desc limit 1) as corrected
+      from src join head on head.ref = src.ref join members m on m.id = head.member_id
+    ) x
+    where x.deleted or x.corrected is not null
+    order by x."messageId", x.ref`);
+  for (const r of rows) {
+    let fate: SourceFate;
+    const base = { messageId: r.messageId, ref: r.ref, memberId: r.memberId, memberName: r.memberName, deletedBy: null, byName: null, reason: null, newContent: null, mergedInto: null, mergedContent: null };
+    if (r.deleted && r.mergedInto) {
+      const into = await mergedTarget(db, r.mergedInto);
+      const [now] = into
+        ? await db.select({ content: profileFacts.content }).from(profileFacts).where(and(eq(profileFacts.ref, into), isNull(profileFacts.supersededBy), isNull(profileFacts.deletedAt)))
+        : [];
+      fate = { ...base, how: "merged", content: r.content, mergedInto: into, mergedContent: now?.content ?? null };
+    } else if (r.deleted) {
+      fate = { ...base, how: "removed", content: r.content, deletedBy: r.deletedBy, byName: r.correctionBy, reason: r.correctionReason ?? r.opReason };
+    } else if (r.corrected) {
+      fate = { ...base, how: "corrected", content: r.corrected.before, newContent: r.corrected.after, byName: r.corrected.byName, reason: r.corrected.reason };
+    } else continue;
+    const list = result.get(r.messageId) ?? [];
+    list.push(fate);
+    result.set(r.messageId, list);
+  }
+  return result;
+}
+
 /** Pairs of fragments in one dossier that read almost the same, for the tidy to look at. */
 export async function lookalikePairs(db: Database, memberId: string, threshold = 0.4): Promise<[string, string][]> {
   const rows = await db.execute<{ a: string; b: string }>(sql`
