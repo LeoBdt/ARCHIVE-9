@@ -1,4 +1,4 @@
-import type { UsageRecord } from "@archive-9/ai";
+import { isGenerationId, type UsageRecord } from "@archive-9/ai";
 import { readSpeech } from "@archive-9/core";
 
 const OPENROUTER = "https://openrouter.ai/api/v1";
@@ -46,7 +46,9 @@ export class Speech {
       });
       if (!response.ok) throw new Error(`openrouter speech ${String(response.status)}: ${(await response.text()).slice(0, 200)}`);
       const audio = readSpeech(new Uint8Array(await response.arrayBuffer()), response.headers.get("content-type"));
-      return { audio, usage: [this.record(text, Date.now() - started, null, await this.perChar())] };
+      // The id, when OpenRouter sends it, gets the exact cost afterwards.
+      const id = response.headers.get("x-generation-id");
+      return { audio, usage: [{ ...this.record(text, Date.now() - started, null, await this.perChar()), generationIds: [id].filter(isGenerationId) }] };
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
       return { audio: null, error, usage: [this.record(text, Date.now() - started, error, null)] };
@@ -80,6 +82,7 @@ export class Speech {
       outputTokens: 0,
       reasoningTokens: 0,
       costUsd: error ? 0 : perChar === null ? null : chars * perChar,
+      costSource: error || perChar !== null ? "estimated" : null,
       durationMs,
       status: error ? "error" : "ok",
       error: error?.slice(0, 1_000) ?? null,

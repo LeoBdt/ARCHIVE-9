@@ -24,11 +24,11 @@ async function allowed(ctx: ToolContext, paid: boolean): Promise<string | null> 
   return null;
 }
 
-async function paidCall<T extends { costUsd: number } | null>(ctx: ToolContext, engine: SearchEngine, kind: "search" | "extract", call: () => Promise<T>): Promise<T> {
+async function paidCall<T extends { costUsd: number; costSource: "reported" | "estimated" } | null>(ctx: ToolContext, engine: SearchEngine, kind: "search" | "extract", call: () => Promise<T>): Promise<T> {
   const started = Date.now();
   try {
     const result = await call();
-    await ctx.saveUsage([webUsage(engine, kind, result?.costUsd ?? 0, Date.now() - started, null)], kind === "search" ? "searchWeb" : "readPage");
+    await ctx.saveUsage([webUsage(engine, kind, result?.costUsd ?? 0, Date.now() - started, null, result?.costSource)], kind === "search" ? "searchWeb" : "readPage");
     return result;
   } catch (error) {
     await ctx.saveUsage([webUsage(engine, kind, 0, Date.now() - started, errorText(error))], kind === "search" ? "searchWeb" : "readPage");

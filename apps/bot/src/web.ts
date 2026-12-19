@@ -303,12 +303,15 @@ export interface SearchResult {
 export interface Search {
   results: SearchResult[];
   costUsd: number;
+  /** The engine said what it cost, or we priced it ourselves. */
+  costSource: "reported" | "estimated";
 }
 
 export interface Extract {
   title: string;
   text: string;
   costUsd: number;
+  costSource: "reported" | "estimated";
 }
 
 /** How fresh results must be: news of the day, the week, the month. */
@@ -346,7 +349,10 @@ async function postJson(url: string, headers: Record<string, string>, body: unkn
 
 const snippet = (text: string | undefined) => truncate((text ?? "").replace(/\s+/g, " ").trim(), WEB_LIMITS.snippetChars);
 
-/** Tavily: 1 credit a basic search, 1 per 5 pages extracted; $0.008 a credit past the free 1 000 a month. */
+/**
+ * Tavily: 1 credit a basic search, 1 per 5 pages extracted; $0.008 a credit past the free 1 000 a month.
+ * It says how many credits a call took; their price stays ours (the free ones are priced too).
+ */
 export class TavilyEngine implements SearchEngine {
   readonly name = "tavily";
   static readonly CREDIT_USD = 0.008;
@@ -357,20 +363,29 @@ export class TavilyEngine implements SearchEngine {
     this.apiKey = apiKey;
   }
 
+  /** The credits it says it took, at our price; the usual price when it doesn't say. */
+  static price(credits: number | undefined, fallback: number): number {
+    return typeof credits === "number" ? credits * TavilyEngine.CREDIT_USD : fallback;
+  }
+
   async search(query: string, recent?: Recent): Promise<Search> {
     // Fresh results only come dated from the news index.
     const freshness = recent ? { topic: "news", time_range: recent } : {};
-    const body = (await postJson("https://api.tavily.com/search", { authorization: `Bearer ${this.apiKey}` }, { query, max_results: WEB_LIMITS.results, search_depth: "basic", include_answer: false, ...freshness })) as {
+    const body = (await postJson("https://api.tavily.com/search", { authorization: `Bearer ${this.apiKey}` }, { query, max_results: WEB_LIMITS.results, search_depth: "basic", include_answer: false, include_usage: true, ...freshness })) as {
       results?: { title?: string; url?: string; content?: string; published_date?: string }[];
+      usage?: { credits?: number };
     };
     const results = (body.results ?? []).filter((r) => r.url).map((r) => ({ title: r.title ?? "", url: r.url ?? "", snippet: snippet(r.content), ...(r.published_date ? { published: shortDate(r.published_date) } : {}) }));
-    return { results, costUsd: TavilyEngine.CREDIT_USD };
+    return { results, costUsd: TavilyEngine.price(body.usage?.credits, TavilyEngine.CREDIT_USD), costSource: "estimated" };
   }
 
   async extract(url: string): Promise<Extract | null> {
-    const body = (await postJson("https://api.tavily.com/extract", { authorization: `Bearer ${this.apiKey}` }, { urls: [url], extract_depth: "basic" })) as { results?: { raw_content?: string; title?: string }[] };
+    const body = (await postJson("https://api.tavily.com/extract", { authorization: `Bearer ${this.apiKey}` }, { urls: [url], extract_depth: "basic", include_usage: true })) as {
+      results?: { raw_content?: string; title?: string }[];
+      usage?: { credits?: number };
+    };
     const page = body.results?.[0];
-    return page?.raw_content ? { title: page.title ?? "", text: plainMarkdown(page.raw_content), costUsd: TavilyEngine.EXTRACT_USD } : null;
+    return page?.raw_content ? { title: page.title ?? "", text: plainMarkdown(page.raw_content), costUsd: TavilyEngine.price(body.usage?.credits, TavilyEngine.EXTRACT_USD), costSource: "estimated" } : null;
   }
 }
 
@@ -389,13 +404,13 @@ export class ExaEngine implements SearchEngine {
       costDollars?: { total?: number };
     };
     const results = (body.results ?? []).filter((r) => r.url).map((r) => ({ title: r.title ?? "", url: r.url ?? "", snippet: snippet(r.highlights?.join(" … ") ?? r.text), ...(r.publishedDate ? { published: r.publishedDate.slice(0, 10) } : {}) }));
-    return { results, costUsd: body.costDollars?.total ?? 0.007 };
+    return { results, costUsd: body.costDollars?.total ?? 0.007, costSource: body.costDollars?.total === undefined ? "estimated" : "reported" };
   }
 
   async extract(url: string): Promise<Extract | null> {
     const body = (await postJson("https://api.exa.ai/contents", { "x-api-key": this.apiKey }, { urls: [url], text: { maxCharacters: WEB_LIMITS.pageChars } })) as { results?: { title?: string; text?: string }[]; costDollars?: { total?: number } };
     const page = body.results?.[0];
-    return page?.text ? { title: page.title ?? "", text: page.text, costUsd: body.costDollars?.total ?? 0.001 } : null;
+    return page?.text ? { title: page.title ?? "", text: page.text, costUsd: body.costDollars?.total ?? 0.001, costSource: body.costDollars?.total === undefined ? "estimated" : "reported" } : null;
   }
 }
 
@@ -408,7 +423,7 @@ export function pickEngine(config: { engine?: "tavily" | "exa" | undefined; tavi
 }
 
 /** One paid call, counted against the web budget like any AI call. */
-export function webUsage(engine: SearchEngine, kind: "search" | "extract", costUsd: number, durationMs: number, error: string | null): UsageRecord {
+export function webUsage(engine: SearchEngine, kind: "search" | "extract", costUsd: number, durationMs: number, error: string | null, costSource: "reported" | "estimated" = "estimated"): UsageRecord {
   return {
     task: "web",
     provider: engine.name,
@@ -419,6 +434,7 @@ export function webUsage(engine: SearchEngine, kind: "search" | "extract", costU
     outputTokens: 0,
     reasoningTokens: 0,
     costUsd: error ? 0 : costUsd,
+    costSource,
     durationMs,
     status: error ? "error" : "ok",
     error: error?.slice(0, 1_000) ?? null,

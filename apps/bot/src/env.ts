@@ -95,7 +95,8 @@ const schema = z.object({
   SPEECH_VOICE: z.string().min(1).default("fr-FR-Marc:MAI-Voice-2.1-Flash"),
   /** Public repository: the changelog, and the code of the site and le direct (`myCode`). */
   GITHUB_REPO: z.string().regex(/^[\w.-]+\/[\w.-]+$/).default("LeoBdt/ARCHIVE-9"),
-  MESSAGE_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
+  /** Raw messages are deleted after this many days. Unset: kept forever. */
+  MESSAGE_RETENTION_DAYS: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().positive().optional()),
 });
 
 export type Env = z.infer<typeof schema>;
