@@ -1,5 +1,6 @@
-import type { AiCallStatus, AiTask } from "@archive-9/core";
+import type { AiCallStatus, AiTask, CostSource } from "@archive-9/core";
 import { NoObjectGeneratedError, ToolChoiceViolationError, type LanguageModelUsage } from "ai";
+import { isGenerationId } from "./generations.ts";
 import type { ModelRef } from "./routes.ts";
 
 export interface UsageRecord {
@@ -14,6 +15,10 @@ export interface UsageRecord {
   outputTokens: number;
   reasoningTokens: number;
   costUsd: number | null;
+  /** Null with a null cost: nobody said. */
+  costSource?: CostSource | null;
+  /** OpenRouter's id of each step, to ask for the exact cost afterwards. */
+  generationIds?: string[];
   durationMs: number;
   status: AiCallStatus;
   error: string | null;
@@ -29,6 +34,8 @@ export interface AiExchange {
 
 interface StepLike {
   text?: string;
+  providerMetadata?: Record<string, unknown> | undefined;
+  response?: { id?: string | undefined; modelId?: string | undefined };
   reasoningText?: string | undefined;
   toolCalls?: readonly { toolName: string; input: unknown }[];
   toolResults?: readonly { toolName: string; output: unknown }[];
@@ -37,8 +44,6 @@ interface StepLike {
 
 interface ResultLike extends StepLike {
   totalUsage: LanguageModelUsage;
-  providerMetadata?: Record<string, unknown> | undefined;
-  response?: { modelId?: string | undefined };
   steps?: readonly StepLike[];
 }
 
@@ -83,9 +88,29 @@ interface OpenRouterMeta {
   usage?: { cost?: unknown };
 }
 
-function openrouterMeta(result: ResultLike): OpenRouterMeta | undefined {
-  const meta: unknown = result.providerMetadata?.openrouter;
+function openrouterMeta(step: StepLike): OpenRouterMeta | undefined {
+  const meta: unknown = step.providerMetadata?.openrouter;
   return typeof meta === "object" && meta !== null ? meta : undefined;
+}
+
+/**
+ * What the call cost, every step summed: the result's own metadata is the last step's only,
+ * so a reply with tools used to count its last step alone. Null when a step didn't say.
+ */
+export function stepsCost(result: ResultLike): number | null {
+  const steps = result.steps?.length ? result.steps : [result];
+  let total = 0;
+  for (const step of steps) {
+    const cost = openrouterMeta(step)?.usage?.cost;
+    if (typeof cost !== "number") return null;
+    total += cost;
+  }
+  return total;
+}
+
+export function generationIdsOf(result: ResultLike): string[] {
+  const steps = result.steps?.length ? result.steps : [result];
+  return steps.map((s) => s.response?.id).filter(isGenerationId);
 }
 
 export function usageFromResult(
@@ -96,7 +121,7 @@ export function usageFromResult(
   fallbackReason: string | null,
 ): UsageRecord {
   const meta = openrouterMeta(result);
-  const cost = meta?.usage?.cost;
+  const cost = ref.provider === "groq" ? 0 : stepsCost(result);
   const served = result.response?.modelId;
   return {
     task,
@@ -108,7 +133,9 @@ export function usageFromResult(
     inputTokens: result.totalUsage.inputTokens ?? 0,
     outputTokens: result.totalUsage.outputTokens ?? 0,
     reasoningTokens: result.totalUsage.outputTokenDetails.reasoningTokens ?? 0,
-    costUsd: typeof cost === "number" ? cost : ref.provider === "groq" ? 0 : null,
+    costUsd: cost,
+    costSource: ref.provider === "groq" ? "free" : cost === null ? null : "reported",
+    generationIds: ref.provider === "openrouter" ? generationIdsOf(result) : [],
     durationMs,
     status: "ok",
     error: null,
@@ -136,8 +163,10 @@ export function usageFromError(
     inputTokens: unparsed?.usage?.inputTokens ?? 0,
     outputTokens: unparsed?.usage?.outputTokens ?? 0,
     reasoningTokens: unparsed?.usage?.outputTokenDetails.reasoningTokens ?? 0,
-    // The cost comes with the provider's metadata, which the error doesn't carry.
-    costUsd: null,
+    // The cost comes with the provider's metadata, which the error doesn't carry: it is asked for afterwards.
+    costUsd: ref.provider === "groq" ? 0 : null,
+    costSource: ref.provider === "groq" ? "free" : null,
+    generationIds: ref.provider === "openrouter" ? errorGenerationIds(error) : [],
     durationMs,
     status: reason === "rate_limited" ? "rate_limited" : "error",
     error: `${error instanceof Error ? error.message : String(error)}${finishNote(error)}`,
@@ -152,6 +181,13 @@ export function usageFromError(
 export function isBadOutput(usage: readonly UsageRecord[]): boolean {
   const last = usage.at(-1);
   return last?.status === "error" && /^rejected output|^No object generated/.test(last.error ?? "");
+}
+
+/** The ids an error still carries: an answer that didn't parse, or a header of the failed response. */
+function errorGenerationIds(error: unknown): string[] {
+  if (NoObjectGeneratedError.isInstance(error)) return [error.response?.id].filter(isGenerationId);
+  const headers = (error as { responseHeaders?: Record<string, string> } | null)?.responseHeaders;
+  return [headers?.["x-generation-id"]].filter(isGenerationId);
 }
 
 /** A tool call that never came, or JSON that doesn't parse, is often an answer cut short: say how the model stopped. */

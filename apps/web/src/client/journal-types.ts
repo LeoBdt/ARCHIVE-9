@@ -45,6 +45,8 @@ export interface JournalCall {
   outputTokens: number;
   durationMs: number;
   costUsd: number | null;
+  /** exact: checked with OpenRouter afterwards; reported: as the answer said; estimated: our own price; null: unknown. */
+  costSource: "exact" | "reported" | "estimated" | "free" | null;
   ok: boolean;
 }
 

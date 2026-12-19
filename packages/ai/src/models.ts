@@ -1,6 +1,7 @@
 import { createGroq } from "@ai-sdk/groq";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import type { LanguageModel } from "ai";
+import { generationFetch } from "./generations.ts";
 import type { ModelRef } from "./routes.ts";
 
 export interface ProviderConfig {
@@ -20,7 +21,7 @@ export interface ResolvedModel {
 export type ModelResolver = (ref: ModelRef) => ResolvedModel;
 
 export function createModelResolver(config: ProviderConfig): ModelResolver {
-  const openrouter = createOpenRouter({ apiKey: config.openrouterApiKey });
+  const openrouter = createOpenRouter({ apiKey: config.openrouterApiKey, fetch: generationFetch() });
   const groq = createGroq({ apiKey: config.groqApiKey });
 
   return (ref): ResolvedModel => {

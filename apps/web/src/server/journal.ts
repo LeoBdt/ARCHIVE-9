@@ -54,6 +54,7 @@ const EVENT_KIND: Record<string, JournalKind> = {
   note_answer: "setting",
   catch_up: "system",
   tidy: "fragment",
+  costs: "system",
 };
 
 const iso = (d: Date) => d.toISOString();
@@ -68,6 +69,7 @@ const callOf = (u: Usage): JournalCall => ({
   outputTokens: u.outputTokens,
   durationMs: u.durationMs,
   costUsd: u.costUsd,
+  costSource: u.costSource,
   ok: u.status === "ok",
 });
 
@@ -789,6 +791,15 @@ function eventAffair(e: Event, ctx: JournalContext): JournalAffair {
       if (str("error")) sections.push({ t: "code", h: "Erreur de la réflexion", text: str("error") ?? "" });
       source = "Rangement";
       break;
+    case "costs": {
+      const num = (k: string) => (typeof data[k] === "number" ? data[k] : null);
+      const money = (n: number | null) => (n === null ? "inconnu" : `${n.toFixed(Math.abs(n) < 1 ? 3 : 2).replace(".", ",")} $`);
+      facts.push(["OpenRouter", money(num("openrouterUsd"))], ["Comptés", money(num("countedUsd"))], ["Écart", money(num("gapUsd"))]);
+      if (num("balanceUsd") !== null) facts.push(["Solde", money(num("balanceUsd"))]);
+      sections.push({ t: "p", h: "Comment", text: "Ce que la clé OpenRouter a dépensé ce jour-là (jour UTC, comme OpenRouter), contre la somme de mes appels OpenRouter sur la même plage. Un écart vient d'appels coupés avant leur réponse, ou d'appels faits avec la même clé hors du bot." });
+      source = "Mes comptes";
+      break;
+    }
     case "catch_up":
       source = `#${str("channel") ?? "salon"}`;
       if (who) facts.push(["Par", who]);

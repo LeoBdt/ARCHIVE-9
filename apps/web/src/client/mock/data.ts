@@ -372,6 +372,21 @@ export function system(): SystemView {
       { task: "triage", model: "llama-3.1-8b-instant", provider: "groq", calls: 6300, inputTokens: 5_100_000, outputTokens: 240_000, costUsd: 0, medianMs: 380, errors: 31, fallbacks: 12, served: ["openrouter/auto"] },
     ],
     byPerson: ["110", "111", "113", "116", "114", "121"].map((id, i) => ({ id, name: person(id).name, avatar: null, costUsd: +(3.1 - i * 0.45).toFixed(2), replies: 140 - i * 19 })),
+    openrouter: {
+      days: [4, 3, 2, 1, 0].map((n) => {
+        const day = new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+        return { day, openrouterUsd: 0.62 - n * 0.04, countedUsd: 0.6 - n * 0.04, unknown: n === 2 ? 1 : 0, from: `${day}T00:03:00Z`, to: `${day}T23:58:00Z`, open: n === 0 };
+      }),
+      sources: [
+        { source: "exact", calls: 3120, costUsd: 14.2 },
+        { source: "reported", calls: 14, costUsd: 0.05 },
+        { source: "estimated", calls: 40, costUsd: 0.3 },
+        { source: "free", calls: 6300, costUsd: 0 },
+        { source: null, calls: 3, costUsd: 0 },
+      ],
+      balanceUsd: 4.12,
+      takenAt: new Date().toISOString(),
+    },
     last24: { costUsd: 0.71, replyCostUsd: 0.46, calls: 412, errors: 3 },
     speed: { median: 2500, p95: 6100 },
     releases: {
@@ -589,8 +604,8 @@ const AFFAIRS: JournalAffair[] = [
     hero: { t: "convo", who: "Maëlle", whoId: "111", avatar: null, where: "#jeux", at: min(13), ask: "@ARCHIVE-9 on était combien au raid jeudi ?", sent: "Six. Yanis est parti à 23 h 40, comme d'habitude." },
     facts: [["Modèle", "claude-sonnet-5-5"], ["Durée", "3,9 s"]],
     calls: [
-      { task: "triage", model: "llama-3.1-8b-instant", inputTokens: 820, outputTokens: 40, durationMs: 380, costUsd: 0, ok: true },
-      { task: "reply", model: "claude-sonnet-5-5", inputTokens: 6100, outputTokens: 120, durationMs: 2600, costUsd: 0.0103, ok: true },
+      { task: "triage", model: "llama-3.1-8b-instant", inputTokens: 820, outputTokens: 40, durationMs: 380, costUsd: 0, costSource: "free", ok: true },
+      { task: "reply", model: "claude-sonnet-5-5", inputTokens: 6100, outputTokens: 120, durationMs: 2600, costUsd: 0.0103, costSource: "exact", ok: true },
     ],
     messageId: "m1111",
     discord: null,
@@ -606,7 +621,7 @@ const AFFAIRS: JournalAffair[] = [
     steps: [{ kind: "analysis", at: min(40), what: "a noté 2 fragments", costUsd: 0.004, model: "claude-haiku-5-5", durationMs: 1400, sections: [{ t: "list", h: "Noté", items: ["Nico : met de l'ananas sur la pizza et l'assume.", "Lou : étudie le graphisme à Lyon."] }] }],
     hero: { t: "text", h: "Ce que j'en retiens", icon: "frag", text: "Deux fragments nouveaux, rien à corriger." },
     facts: null,
-    calls: [{ task: "analysis", model: "claude-haiku-5-5", inputTokens: 3200, outputTokens: 180, durationMs: 1400, costUsd: 0.004, ok: true }],
+    calls: [{ task: "analysis", model: "claude-haiku-5-5", inputTokens: 3200, outputTokens: 180, durationMs: 1400, costUsd: 0.004, costSource: "reported", ok: true }],
     messageId: null,
     discord: null,
   },

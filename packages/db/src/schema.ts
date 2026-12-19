@@ -3,6 +3,7 @@ import {
   ACTION_TIERS,
   AI_CALL_STATUSES,
   AI_TASKS,
+  COST_SOURCES,
   FACT_NATURES,
   SELF_STATE_SOURCES,
   SKILL_KINDS,
@@ -35,6 +36,7 @@ const createdAt = () => timestamptz().notNull().defaultNow();
 export const factNature = pgEnum("fact_nature", FACT_NATURES);
 export const aiTask = pgEnum("ai_task", AI_TASKS);
 export const aiCallStatus = pgEnum("ai_call_status", AI_CALL_STATUSES);
+export const costSource = pgEnum("cost_source", COST_SOURCES);
 export const actionTier = pgEnum("action_tier", ACTION_TIERS);
 export const actionStatus = pgEnum("action_status", ACTION_STATUSES);
 export const selfStateSource = pgEnum("self_state_source", SELF_STATE_SOURCES);
@@ -423,6 +425,12 @@ export const aiUsage = pgTable(
     outputTokens: integer().notNull().default(0),
     reasoningTokens: integer().notNull().default(0),
     costUsd: numeric({ precision: 12, scale: 8, mode: "number" }),
+    /** Null: nobody said what it cost (a call cut short, an old row). */
+    costSource: costSource(),
+    /** OpenRouter's ids for the call, one per step: its exact cost is asked for afterwards. */
+    generationIds: text().array().notNull().default(sql`'{}'::text[]`),
+    /** How many times OpenRouter was asked for the exact cost without an answer. */
+    costChecks: smallint().notNull().default(0),
     durationMs: integer().notNull(),
     status: aiCallStatus().notNull(),
     error: text(),
@@ -438,6 +446,17 @@ export const aiUsage = pgTable(
     index("ai_usage_reply_message_ids_idx").using("gin", t.replyMessageIds),
   ],
 );
+
+/** OpenRouter's own count of what the key spent, taken every hour, to compare with ours. */
+export const openrouterSnapshots = pgTable("openrouter_snapshots", {
+  id: uuid().primaryKey().defaultRandom(),
+  /** What the key spent since it was made, in USD. */
+  keyUsageUsd: numeric({ precision: 14, scale: 8, mode: "number" }).notNull(),
+  /** Credits bought and spent on the account, when the key may read them. */
+  creditsUsd: numeric({ precision: 14, scale: 8, mode: "number" }),
+  creditsUsedUsd: numeric({ precision: 14, scale: 8, mode: "number" }),
+  takenAt: createdAt(),
+}, (t) => [index().on(t.takenAt)]);
 
 export const settings = pgTable("settings", {
   key: text().primaryKey(),

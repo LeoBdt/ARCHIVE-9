@@ -57,6 +57,13 @@ export type ModelTask = Exclude<AiTask, "web">;
 export const AI_CALL_STATUSES = ["ok", "rate_limited", "error"] as const;
 export type AiCallStatus = (typeof AI_CALL_STATUSES)[number];
 
+/**
+ * Where a call's cost comes from: `exact` checked afterwards with OpenRouter, `reported` in its answer
+ * and not checked yet, `estimated` from a price list (Tavily, voice), `free` on a free tier.
+ */
+export const COST_SOURCES = ["exact", "reported", "estimated", "free"] as const;
+export type CostSource = (typeof COST_SOURCES)[number];
+
 export const ACTION_TIERS = ["free", "controlled"] as const;
 export type ActionTier = (typeof ACTION_TIERS)[number];
 
