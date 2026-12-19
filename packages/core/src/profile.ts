@@ -22,6 +22,12 @@ export const isBaseField = (key: string): boolean => BASE_FIELD_KEYS.includes(ke
  */
 export const FIELD_LABEL_MAX = 32;
 
+/**
+ * Longest value a person or an admin types on the site. The VALEUR column is about 440 px
+ * wide at 1280 px, in the 14.5 px mono font (about 9 px a letter): two lines of 50.
+ */
+export const FIELD_VALUE_MAX = 100;
+
 const fold = (s: string) =>
   s
     .normalize("NFD")

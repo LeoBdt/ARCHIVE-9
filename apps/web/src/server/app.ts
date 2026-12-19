@@ -1,4 +1,4 @@
-import { BUDGET_KEYS, BUDGET_TASKS, budgetsInForce, checkOwnFactText, DEFAULT_BUDGETS, isEmptySearch, limitsView, parseSearchQuery, type BudgetKey } from "@archive-9/core";
+import { BUDGET_KEYS, BUDGET_TASKS, budgetsInForce, checkOwnFactText, DEFAULT_BUDGETS, FIELD_VALUE_MAX, forbiddenReason, isEmptySearch, limitsView, parseSearchQuery, type BudgetKey } from "@archive-9/core";
 import {
   accessList,
   CATCHUP_MAX,
@@ -15,7 +15,12 @@ import {
   correctOwnFact,
   createSiteRequest,
   dossier,
+  dossierPast,
+  dossierStats,
   factOwner,
+  setFieldHidden,
+  setFieldValues,
+  siteCard,
   forgetOwnFacts,
   getSiteRequest,
   getSkill,
@@ -364,7 +369,41 @@ export function createApp(deps: AppDeps) {
     if (!/^\d{17,20}$/.test(id)) return c.json({ error: "not_found" }, 404);
     const profile = await dossier(deps.db, id);
     if (!profile) return c.json({ error: "not_found" }, 404);
-    return c.json({ ...profile, isMine: id === c.var.viewer.id, canEdit: id === c.var.viewer.id || c.var.viewer.isAdmin });
+    const canEdit = id === c.var.viewer.id || c.var.viewer.isAdmin;
+    const { names, open } = await channels();
+    // The card, the past states and the numbers are only for people, not the server's own dossier.
+    const [card, past, stats] = profile.isServer
+      ? [[], [], null]
+      : await Promise.all([siteCard(deps.db, id, canEdit), dossierPast(deps.db, id), dossierStats(deps.db, id, { timezone: deps.timezone ?? "Europe/Paris", publicChannels: open, channelNames: names })]);
+    return c.json({ ...profile, card, past, stats, isMine: id === c.var.viewer.id, canEdit });
+  });
+
+  // A field of the card, corrected or hidden on the site by its person or an admin: no model, at once.
+  const fieldChange = z.discriminatedUnion("action", [
+    z.object({ action: z.literal("set"), value: z.string(), reason: z.string().max(300).default("") }),
+    z.object({ action: z.enum(["hide", "show"]), reason: z.string().max(300).default("") }),
+  ]);
+  app.post("/api/dossiers/:id/fields/:key", async (c) => {
+    const body = fieldChange.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "invalid" }, 400);
+    const id = c.req.param("id");
+    const key = c.req.param("key");
+    const viewer = c.var.viewer;
+    if (id !== viewer.id && !viewer.isAdmin) return c.json({ error: "not_yours" }, 404);
+    const card = await siteCard(deps.db, id, true);
+    const line = card.find((l) => l.key === key && (l.periods.length === 0 || l.periods.some((p) => p.removedAt === null)));
+    if (!line) return c.json({ error: "not_found" }, 404);
+    const reason = body.data.reason.trim();
+    if (body.data.action !== "set") {
+      await setFieldHidden(deps.db, id, key, body.data.action === "hide", viewer.id, reason);
+      return c.json({ ok: true });
+    }
+    const value = body.data.value.trim().replace(/\s+/g, " ");
+    if (value.length < 1 || value.length > FIELD_VALUE_MAX) return c.json({ error: `entre 1 et ${String(FIELD_VALUE_MAX)} caractères` }, 400);
+    const problem = forbiddenReason(value);
+    if (problem) return c.json({ error: problem }, 400);
+    await setFieldValues(deps.db, [{ memberId: id, key, value, refs: [], setBy: viewer.id, reason }], { run: "site", why: reason || "corrigé sur le site" });
+    return c.json({ ok: true });
   });
 
   // The archived message behind a fragment or an event, read on the site first.

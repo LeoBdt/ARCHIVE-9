@@ -1,8 +1,8 @@
 import { BASE_FIELDS, cardLine, fieldKey, isBaseField, type CardField } from "@archive-9/core";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
-import { memberExtraFields, members, profileFieldKeys, profileFields } from "../schema.ts";
-import { recordFactOperation, type FactOpRun, type FactOpStatus } from "./fragments.ts";
+import { memberExtraFields, members, profileFacts, profileFieldKeys, profileFields } from "../schema.ts";
+import { mergedTarget, recordFactOperation, type FactOpRun, type FactOpStatus } from "./fragments.ts";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Db = Database | Tx;
@@ -365,4 +365,79 @@ export async function cardsToFill(db: Database): Promise<string[]> {
     where s.fields_at is null and m.is_server = false and m.opted_out_at is null
     order by s.generated_at desc`);
   return rows.map((r) => r.id);
+}
+
+/** One line of the card on the site, with its whole history: the « avant » column and the card at a date. */
+export interface SiteCardLine {
+  key: string;
+  label: string;
+  /** When ARCHIVE-9 had this line on the card, and why; empty for the six base fields. */
+  periods: { reason: string; addedAt: Date; removedAt: Date | null }[];
+  /** Hidden on the site by its person or an admin. */
+  hidden: boolean;
+  /** Oldest first. Empty when it is hidden from this viewer. */
+  values: {
+    value: string;
+    note: string | null;
+    /** The fragments it comes from, and where each lives now (merged ones follow their merge). */
+    refs: { ref: string; now: string | null }[];
+    unsure: boolean;
+    saidAt: Date | null;
+    validFrom: Date;
+    supersededAt: Date | null;
+    /** Who wrote it by hand on the site; null when ARCHIVE-9 did. */
+    by: string | null;
+    reason: string | null;
+  }[];
+}
+
+/** The card for the dossier page. Hidden values stay on the server unless the viewer is its person or an admin. */
+export async function siteCard(db: Database, memberId: string, canSeeHidden: boolean): Promise<SiteCardLine[]> {
+  const [history, lines, [member], current] = await Promise.all([
+    fieldHistory(db, memberId),
+    lineHistory(db, memberId),
+    db.select({ hidden: members.hiddenFields }).from(members).where(eq(members.id, memberId)),
+    db
+      .select({ ref: profileFacts.ref })
+      .from(profileFacts)
+      .where(and(eq(profileFacts.memberId, memberId), isNull(profileFacts.supersededBy), isNull(profileFacts.deletedAt))),
+  ]);
+  const hidden = new Set(member?.hidden ?? []);
+  const live = new Set(current.map((r) => r.ref));
+  const refs = [...new Set(history.flatMap((h) => h.refs))];
+  const moved = new Map(await Promise.all(refs.filter((r) => !live.has(r)).map(async (r) => [r, await mergedTarget(db, r)] as const)));
+  const setters = [...new Set(history.map((h) => h.setBy).filter((b) => b !== "archive-9"))];
+  const names = new Map(
+    setters.length
+      ? (await db.select({ id: members.id, name: sql<string>`coalesce(${members.displayName}, ${members.username})` }).from(members).where(inArray(members.id, setters))).map((m) => [m.id, m.name])
+      : [],
+  );
+  const extraKeys = [...new Set(lines.map((l) => l.key))];
+  const card: SiteCardLine[] = [
+    ...BASE_FIELDS.map((f) => ({ key: f.key, label: f.label, periods: [] })),
+    ...extraKeys.map((key) => {
+      const mine = lines.filter((l) => l.key === key);
+      return { key, label: mine[0]?.label ?? key, periods: mine.map((l) => ({ reason: l.reason, addedAt: l.addedAt, removedAt: l.removedAt })) };
+    }),
+  ].map((line) => ({
+    ...line,
+    hidden: hidden.has(line.key),
+    values:
+      hidden.has(line.key) && !canSeeHidden
+        ? []
+        : history
+            .filter((h) => h.key === line.key)
+            .map((h) => ({
+              value: h.value,
+              note: h.note,
+              refs: h.refs.map((ref) => ({ ref, now: live.has(ref) ? ref : (moved.get(ref) ?? null) })),
+              unsure: h.unsure,
+              saidAt: h.saidAt,
+              validFrom: h.validFrom,
+              supersededAt: h.supersededAt,
+              by: h.setBy === "archive-9" ? null : (names.get(h.setBy) ?? "quelqu'un"),
+              reason: h.reason,
+            })),
+  }));
+  return card;
 }

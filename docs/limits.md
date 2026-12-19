@@ -40,6 +40,7 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 ## Limits: dossiers
 
 - **Name of a card line**: 32 characters. Guards context, worked out. Two lines in the identity table's 150 px first column. When reached: refused, proposed again next tidy. (`packages/core/src/profile.ts`)
+- **Value corrected on the site**: 100 characters. Guards context, worked out. Two lines in the identity table's VALUE column. When reached: the site asks for a shorter one. (`packages/core/src/profile.ts`)
 - **Personal drawers**: 6. Guards context, picked by eye. Past that, tidying scatters. When reached: into a shared drawer. (`packages/db/src/repositories/categories.ts`)
 
 ## Limits: investigation

@@ -7,7 +7,8 @@ import { applyAnalysis, correctOwnFact, type AnalysisWrite } from "./learning.ts
 import { ensureServerProfile, upsertMember } from "./members.ts";
 import { saveMessage } from "./messages.ts";
 import { saveSelfState } from "./self-state.ts";
-import { affinityHistory, dossier, listDossiers, memoryOverview, relationsOverview, serverDossierLine } from "./site-pages.ts";
+import { setFieldHidden, setFieldValues, siteCard } from "./profile-fields.ts";
+import { affinityHistory, dossier, dossierPast, dossierStats, listDossiers, memoryOverview, relationsOverview, serverDossierLine } from "./site-pages.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 const DAY = 24 * 60 * 60_000;
@@ -96,5 +97,40 @@ describe.skipIf(!url)("site pages", () => {
     await correctOwnFact(db, "100000000000000001", fact?.id ?? "", "Joue à CS2 et à Valorant.", "j'ai repris valo", "site");
     const after = await dossier(db, "100000000000000001");
     expect(after?.facts[0]).toMatchObject({ ref: fact?.ref, content: "Joue à CS2 et à Valorant.", corrected: { reason: "j'ai repris valo", before: "Joue à CS2." } });
+  });
+
+  it("keeps the older version for the dossier at a date", async () => {
+    const past = await dossierPast(db, "100000000000000001");
+    expect(past).toEqual([expect.objectContaining({ content: "Joue à CS2.", category: "games" })]);
+    expect(past[0]?.endedAt.getTime()).toBeGreaterThan(past[0]?.createdAt.getTime() ?? Infinity);
+  });
+
+  it("draws the activity and the people around from the messages", async () => {
+    const tom = "100000000000000001";
+    await upsertMember(db, { id: "100000000000000003", username: "lea", displayName: "Léa", isBot: false, isKnownAiBot: false });
+    await saveMessage(db, { id: "m2", guildId: "g", channelId: "c", authorId: "100000000000000003", content: "pareil", replyToId: "m1", mentionedIds: [tom], createdAt: new Date() });
+    await saveMessage(db, { id: "m3", guildId: "g", channelId: "secret", authorId: tom, content: "chut", replyToId: null, mentionedIds: [], createdAt: new Date() });
+    await saveMessage(db, { id: "m4", guildId: null, channelId: "dm", authorId: tom, content: "en privé", replyToId: null, mentionedIds: [], createdAt: new Date() });
+    const stats = await dossierStats(db, tom, { timezone: "Europe/Paris", publicChannels: new Set(["c"]), channelNames: new Map([["c", "jeux"], ["secret", "admins"]]) });
+    // Guild messages only: the DM stays out, the private channel has no name.
+    expect(stats.heatTotal).toBe(2);
+    expect(stats.channels).toEqual([{ name: "jeux", n: 1 }, { name: null, n: 1 }]);
+    expect(stats.weeks.reduce((n, w) => n + w.n, 0)).toBe(2);
+    expect(stats.lastChannel).toBeNull();
+    // Léa replied and mentioned him: two exchanges.
+    expect(stats.peers).toEqual([{ id: "100000000000000003", name: "Léa", avatar: null, n: 2 }]);
+  });
+
+  it("gives the card with its history, hidden values only to its person and admins", async () => {
+    const tom = "100000000000000001";
+    const ref = (await dossier(db, tom))?.facts[0]?.ref ?? "";
+    await setFieldValues(db, [{ memberId: tom, key: "main_game", value: "CS2", refs: [ref] }], { run: "analysis", why: "x" });
+    await setFieldValues(db, [{ memberId: tom, key: "main_game", value: "CS2 et Valorant", setBy: tom, reason: "j'ai repris valo" }], { run: "site", why: "j'ai repris valo" });
+    const line = (await siteCard(db, tom, false)).find((l) => l.key === "main_game");
+    expect(line?.values.map((v) => [v.value, v.by])).toEqual([["CS2", null], ["CS2 et Valorant", "Tomtom"]]);
+    expect(line?.values[0]?.refs).toEqual([{ ref, now: ref }]);
+    await setFieldHidden(db, tom, "main_game", true, tom, "");
+    expect((await siteCard(db, tom, false)).find((l) => l.key === "main_game")).toMatchObject({ hidden: true, values: [] });
+    expect((await siteCard(db, tom, true)).find((l) => l.key === "main_game")?.values).toHaveLength(2);
   });
 });
