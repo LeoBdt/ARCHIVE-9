@@ -21,7 +21,10 @@ describe("parseEnv", () => {
       "openrouter:openai/gpt-oss-120b",
       "openrouter:openrouter/free",
     ]);
-    expect(env).toMatchObject({ MESSAGE_RETENTION_DAYS: 30, GITHUB_REPO: "LeoBdt/ARCHIVE-9" });
+    expect(env).toMatchObject({ GITHUB_REPO: "LeoBdt/ARCHIVE-9" });
+    expect(env.MESSAGE_RETENTION_DAYS).toBeUndefined();
+    expect(parseEnv({ ...base, MESSAGE_RETENTION_DAYS: "" }).MESSAGE_RETENTION_DAYS).toBeUndefined();
+    expect(parseEnv({ ...base, MESSAGE_RETENTION_DAYS: "90" }).MESSAGE_RETENTION_DAYS).toBe(90);
     expect(env.ANALYSIS_DAILY_BUDGET_USD).toBeUndefined();
     expect(env.SITE_URL).toBeUndefined();
   });

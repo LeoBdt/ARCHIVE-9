@@ -15,7 +15,7 @@ Discord IDs are stored as `text`. Dates are `timestamptz`.
 
 | What | Kept |
 |---|---|
-| Raw messages | `MESSAGE_RETENTION_DAYS` (30 by default), except those a fact or a relationship change cites as its source |
+| Raw messages | forever, or `MESSAGE_RETENTION_DAYS` when set, except those a fact or a relationship change cites as its source; `/oublie-moi` erases a member's |
 | Images of a message | as long as the message |
 | Facts, summaries, relationships | until removed: by the member, an admin, the tidy, or `/oublie-moi` |
 | The journal: decisions, AI calls and what each model received and gave back, events, setting changes | until `/oublie-moi` erases its part of it |

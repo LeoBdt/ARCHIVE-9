@@ -63,7 +63,7 @@ Optional variables that the compose file passes without a value are only sent to
 | `TAVILY_API_KEY`, `EXA_API_KEY` | no | | the search engine's key; with neither, it reads the links it's sent but never searches (see [Web](bot.md#web)) |
 
 Each cap can also be set in Réglages on the site, by the owner only, who picks for each one the `.env`'s value or the site's (see [AI providers](bot.md#ai-providers)).
-| `MESSAGE_RETENTION_DAYS` | no | `30` | raw messages are deleted after this many days (see [Purge](memory.md#purge)) |
+| `MESSAGE_RETENTION_DAYS` | no | unset: kept forever | raw messages are deleted after this many days (see [Purge](memory.md#purge)) |
 
 ### Site variables
 

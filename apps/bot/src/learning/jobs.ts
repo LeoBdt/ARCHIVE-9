@@ -34,7 +34,8 @@ export interface JobsConfig {
   analysisBudgetUsd: () => number;
   /** Read at each tick: the site can change them. */
   reflectionHours: () => ReflectionHours;
-  retentionDays: number;
+  /** Undefined: raw messages are kept forever. */
+  retentionDays: number | undefined;
   /** The search index over fragments; left out when Postgres has no pgvector. */
   embedding?: EmbeddingConfig;
 }
@@ -159,9 +160,11 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
       const now = new Date();
       if (now.getTime() - lastPurgeAt >= PURGE_EVERY_MS) {
         await publish("purge");
-        const purged = await purgeMessages(db, new Date(now.getTime() - config.retentionDays * DAY));
+        if (config.retentionDays !== undefined) {
+          const purged = await purgeMessages(db, new Date(now.getTime() - config.retentionDays * DAY));
+          if (purged > 0) log.info({ purged }, "old messages purged");
+        }
         lastPurgeAt = now.getTime();
-        if (purged > 0) log.info({ purged }, "old messages purged");
         await expirePlannedOperations(db, new Date(now.getTime() - 30 * DAY));
         await expireFollowUps(db, now);
         await purgeDeploySteps(db, new Date(now.getTime() - 30 * DAY));

@@ -98,7 +98,7 @@ When facts of a member are corrected or removed after their summary was written 
 
 ## Purge
 
-Every 6 hours, raw messages older than `MESSAGE_RETENTION_DAYS` (30 by default) are deleted, except those a fact or a relationship change cites as its source; their images and file summaries go with them. Facts, summaries, relationships and the journal are kept. The same pass dismisses planned tidy operations older than 30 days. See [Data and privacy](data-and-privacy.md#how-long-things-are-kept).
+Raw messages are kept forever by default. With `MESSAGE_RETENTION_DAYS` set, every 6 hours, those older than that many days are deleted, except those a fact or a relationship change cites as its source; their images and file summaries go with them. Facts, summaries, relationships and the journal are kept. The same pass dismisses planned tidy operations older than 30 days. See [Data and privacy](data-and-privacy.md#how-long-things-are-kept).
 
 ## Catch-up
 
@@ -106,7 +106,7 @@ Every 6 hours, raw messages older than `MESSAGE_RETENTION_DAYS` (30 by default) 
 
 ## History backfill
 
-`src/backfill.ts` reads the history of the listened channels (and their active threads, not DMs) through the Discord REST API, stores the messages that are missing and analyses them. It skips opted-out members and command answers, and never goes further back than the retention period.
+`src/backfill.ts` reads the history of the listened channels (and their active threads, not DMs) through the Discord REST API, stores the messages that are missing and analyses them. It skips opted-out members and command answers, and never goes further back than `MESSAGE_RETENTION_DAYS` when it is set.
 
 ```sh
 docker compose exec bot node src/backfill.ts --days 30 --dry-run    # counts and estimates the cost
