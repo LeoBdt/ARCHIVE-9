@@ -37,7 +37,8 @@ describe("buildWelcomePrompt", () => {
     expect(prompt).toContain("dont tu ne reprends ni le début ni la fin :\n- « Salut Tom, toujours en retard. »");
     expect(prompt).toContain("Ce que tu lui as dit les dernières fois :\n- « Léo ! Encore les pigeons ? »");
     expect(prompt).toContain("## Pistes pour cette fois\n- le témoin : tu prends le salon à partie\nPrends-en une");
-    expect(WELCOME_SYSTEM).toContain("origines, sa religion, son orientation, un handicap");
+    expect(WELCOME_SYSTEM).toContain("Si aucun fragment ne se prête à un accueil");
+    expect(WELCOME_SYSTEM).not.toContain("religion");
     expect(WELCOME_SYSTEM).toContain("tu ne dis jamais à quelqu'un d'aller dormir");
   });
 

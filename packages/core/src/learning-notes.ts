@@ -17,3 +17,17 @@ export const LEARNING_NOTES = {
 
 /** « essai 2 sur 3 », in a call's detail. */
 export const tryNote = (n: number, of: number) => `essai ${String(n)} sur ${String(of)}`;
+
+/** What the analysis never notes, for safety: never told what it was, only its kind. */
+export const WITHHELD_KINDS = ["password", "key", "bank"] as const;
+export type WithheldKind = (typeof WITHHELD_KINDS)[number];
+const WITHHELD_LABELS: Record<WithheldKind, string> = { password: "mot de passe", key: "clé", bank: "info bancaire" };
+/** The words every withheld note carries, so the journal finds it in a call's detail. */
+export const WITHHELD_MARK = "pour sécurité";
+
+/** « 2 infos écartées pour sécurité : mot de passe, clé » */
+export function withheldNote(kinds: readonly WithheldKind[]): string {
+  const n = kinds.length;
+  const labels = [...new Set(kinds)].map((k) => WITHHELD_LABELS[k]).join(", ");
+  return `${String(n)} info${n > 1 ? "s" : ""} écartée${n > 1 ? "s" : ""} ${WITHHELD_MARK} : ${labels}`;
+}

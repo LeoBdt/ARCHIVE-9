@@ -9,6 +9,8 @@ import {
   type FactCategory,
   type FactNature,
   type TranscriptMessage,
+  type WithheldKind,
+  WITHHELD_KINDS,
 } from "@archive-9/core";
 import { generateText, Output } from "ai";
 import { z } from "zod";
@@ -119,6 +121,16 @@ export const analysisSchema = z.object({
     )
     .optional()
     .describe(`${String(FOLLOW_UP_LIMITS.perBatch)} au plus, souvent aucun`),
+  // Optional too: only its kind and its message, never what it said.
+  withheld: z
+    .array(
+      z.object({
+        kind: z.enum(WITHHELD_KINDS).describe("password, key ou bank"),
+        sourceMessageId: z.string().describe("ID du message, sans #"),
+      }),
+    )
+    .optional()
+    .describe("ce que tu n'as pas noté pour sécurité, sans son contenu ; souvent aucun"),
 });
 
 export type RawAnalysis = z.infer<typeof analysisSchema>;
@@ -169,6 +181,8 @@ export interface AnalysisResult {
   followUps?: FollowUpNote[];
   /** Facts dropped because the model slipped into Chinese, Japanese or Korean. */
   foreign?: number;
+  /** What it didn't note for safety (a password, a key, bank details), one per message and kind. */
+  withheld?: WithheldKind[];
 }
 
 export interface AnalysisOutcome {
@@ -357,7 +371,14 @@ export function sanitiseAnalysis(raw: RawAnalysis, input: AnalysisInput): Analys
     if (followUps.length === FOLLOW_UP_LIMITS.perBatch) break;
   }
 
-  return { facts, retractions: [...retractions.values()], relationships: [...relationships.values()], followUps, foreign };
+  // Only from a message of the batch, once per message and kind: the model can't make up a count.
+  const withheld = new Map<string, WithheldKind>();
+  for (const w of raw.withheld ?? []) {
+    const id = cleanId(w.sourceMessageId);
+    if (authorOf.has(id) && authorOf.get(id) !== input.selfId) withheld.set(`${id}:${w.kind}`, w.kind);
+  }
+
+  return { facts, retractions: [...retractions.values()], relationships: [...relationships.values()], followUps, foreign, withheld: [...withheld.values()] };
 }
 
 /** « 2026-12-18 » at midnight in the bot's time zone, or null. */

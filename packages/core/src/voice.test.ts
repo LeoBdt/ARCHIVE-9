@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  isSensitiveFragment,
   pickVoiceChannel,
   readSpeech,
   readWav,
@@ -96,26 +95,6 @@ describe("WelcomeQueue", () => {
   });
 });
 
-describe("isSensitiveFragment", () => {
-  it.each([
-    "Il est musulman pratiquant",
-    "Elle est d'origine marocaine",
-    "Il a fait son coming-out l'an dernier",
-    "Il est autiste et TDAH",
-    "Elle a fait un burn-out",
-    "Il a parlé de sa vie sexuelle",
-    "Il vient de se faire larguer par sa copine",
-    "Son adresse est 12 rue des Lilas",
-    "Il est passé en garde à vue",
-  ])("refuses « %s »", (text) => {
-    expect(isSensitiveFragment(text)).toBe(true);
-  });
-
-  it.each(["Il joue à Valorant tous les soirs", "Elle déteste l'ananas sur la pizza", "Il promet de finir son jeu depuis deux ans", "Il transforme tout en mème"])("accepts « %s »", (text) => {
-    expect(isSensitiveFragment(text)).toBe(false);
-  });
-});
-
 describe("sampleFragments", () => {
   const candidates = [
     { ref: "A", category: "games", content: "Joue à Valorant" },
@@ -125,10 +104,10 @@ describe("sampleFragments", () => {
     { ref: "E", category: "habits", content: "Se couche à 5 h" },
   ];
 
-  it("spreads the picks over drawers and leaves sensitive ones out", () => {
+  it("spreads the picks over drawers, whatever they are about", () => {
     const picked = sampleFragments(candidates, 3, () => 0.5);
-    expect(picked.map((c) => c.ref)).toEqual(["A", "C", "E"]);
-    expect(sampleFragments(candidates, 10, () => 0.5).map((c) => c.ref)).toEqual(["A", "C", "E", "B"]);
+    expect(picked.map((c) => c.ref)).toEqual(["A", "C", "D"]);
+    expect(sampleFragments(candidates, 10, () => 0.5).map((c) => c.ref)).toEqual(["A", "C", "D", "E", "B"]);
   });
 
   it("varies with the draw", () => {

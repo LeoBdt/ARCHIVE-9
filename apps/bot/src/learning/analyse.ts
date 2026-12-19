@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { analyse, analysisInputTokens, checkSummary, summarise, type AiRuntime, type AnalysisConversation, type UsageRecord } from "@archive-9/ai";
-import { CONVERSATION_GAP_MS, groupConversations, LEARNING_NOTES, packConversations, readyConversations, type MoodIcon } from "@archive-9/core";
+import { CONVERSATION_GAP_MS, groupConversations, LEARNING_NOTES, packConversations, readyConversations, withheldNote, type MoodIcon } from "@archive-9/core";
 import {
   addFollowUps,
   applyAnalysis,
@@ -188,13 +188,14 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
     const outcome = await analyse(ai, input);
     report.costUsd += costOf(outcome.usage);
     const foreign = outcome.result?.foreign ?? 0;
+    const withheld = outcome.result?.withheld ?? [];
     const halves = outcome.badOutput && retry ? splitPacket(batch) : null;
     const size = `${String(batchIds.length)} messages${label ? ` · ${label}` : ""}`;
     // A failure that isn't cut in two ends the run: the journal says when it comes back.
     if (!outcome.result && !halves && options.retryMs !== undefined) report.retryAt = new Date(Date.now() + options.retryMs);
     const end = report.retryAt ? `${LEARNING_NOTES.pendingUntil} ${clock(report.retryAt, deps.timezone)}` : LEARNING_NOTES.pendingNextPass;
     await saveUsage(db, runId, outcome.usage, (record) => {
-      if (record.status === "ok") return `${size}${foreign ? ` · ${String(foreign)} fragment${foreign > 1 ? "s" : ""} en chinois écarté${foreign > 1 ? "s" : ""}` : ""}`;
+      if (record.status === "ok") return `${size}${foreign ? ` · ${String(foreign)} fragment${foreign > 1 ? "s" : ""} en chinois écarté${foreign > 1 ? "s" : ""}` : ""}${withheld.length ? ` · ${withheldNote(withheld)}` : ""}`;
       return `${size} · ${halves ? LEARNING_NOTES.cutInTwo : end}`;
     });
     if (foreign) log.warn({ foreign }, "facts in Chinese dropped");
