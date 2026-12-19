@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { groupConversations, packConversations } from "./conversations.ts";
+import { withheldNote } from "./learning-notes.ts";
 import { applyAffinity, applyTrust, capDelta } from "./relationship.ts";
 import { dueReflection, formatVersionLabel, localDayAndHour, nextVersionLabel, readyConversations, reflectionDue } from "./schedule.ts";
 import { applySelfStateChange } from "./self-state.ts";
@@ -158,5 +159,12 @@ describe("nextVersionLabel", () => {
     expect(nextVersionLabel(5.5, "other")).toBe(6);
     expect(formatVersionLabel(4.5)).toBe("4,5");
     expect(formatVersionLabel(5)).toBe("5");
+  });
+});
+
+describe("withheldNote", () => {
+  it("says how many and of what kind, never what they were", () => {
+    expect(withheldNote(["password"])).toBe("1 info écartée pour sécurité : mot de passe");
+    expect(withheldNote(["key", "bank", "key"])).toBe("3 infos écartées pour sécurité : clé, info bancaire");
   });
 });

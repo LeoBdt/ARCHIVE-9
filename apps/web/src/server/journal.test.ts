@@ -118,6 +118,13 @@ describe("buildJournal", () => {
     expect(affairs[0]?.steps[0]?.sections).toContainEqual({ t: "p", h: "Tokens", text: "Raisonnement 40 tokens, réponse 60 tokens" });
   });
 
+  it("counts what the analysis withheld for safety, never what it was", () => {
+    const list = [usage("a3", "analysis", { id: "w1", detail: "40 messages · 2 infos écartées pour sécurité : mot de passe, clé" })];
+    const [affair] = buildJournal(rows({ usage: list }), admin).affairs;
+    expect(affair?.what).toBe("Analyse de 40 messages : 2 infos écartées pour sécurité");
+    expect(affair?.steps.at(-1)).toMatchObject({ kind: "fragment", what: "2 infos écartées pour sécurité : mot de passe, clé" });
+  });
+
   it("shows a failed reflection among the reflections, each try with its error and the next one", () => {
     const bad = { status: "error", error: "No object generated: could not parse the response. (fin : stop)", reasoningTokens: 0 } as const;
     const list = [

@@ -2,6 +2,7 @@ import type { TranscriptMessage } from "@archive-9/core";
 import { describe, expect, it } from "vitest";
 import { analyse, buildAnalysisPrompt, describeServer, parseDay, sanitiseAnalysis, type AnalysisInput, type RawAnalysis } from "./analysis.ts";
 import { INITIAL_SELF_STATE } from "./canned.ts";
+import { ANALYSIS_SYSTEM } from "./prompts/analysis.ts";
 import { buildReflectionPrompt, reflect, type ReflectionInput } from "./reflection.ts";
 import { parseRoute } from "./routes.ts";
 import { AiRuntime, type Routes } from "./runtime.ts";
@@ -95,6 +96,20 @@ describe("follow-ups from an analysis", () => {
   it("reads a day at midnight where the bot lives", () => {
     expect(parseDay("2026-12-18", "Europe/Paris")?.toISOString()).toBe("2026-12-17T23:00:00.000Z");
     expect(parseDay("2026-02-30", "Europe/Paris")).toBeNull();
+  });
+});
+
+describe("what the analysis leaves out", () => {
+  it("only leaves out passwords, keys and bank details, for safety", () => {
+    expect(ANALYSIS_SYSTEM).toContain("Mots de passe, clés (API, licences, codes d'accès) et infos bancaires");
+    expect(ANALYSIS_SYSTEM).not.toMatch(/Adresses|téléphone|orientation sexuelle|religion/);
+  });
+
+  it("counts what it withheld once per message and kind, only from members' messages of the batch", () => {
+    const w = (kind: "password" | "key" | "bank", sourceMessageId: string) => ({ kind, sourceMessageId });
+    const result = sanitiseAnalysis({ ...empty, withheld: [w("password", "#11"), w("password", "11"), w("key", "11"), w("bank", "999"), w("bank", "13")] }, input);
+    expect(result.withheld).toEqual(["password", "key"]);
+    expect(sanitiseAnalysis(empty, input).withheld).toEqual([]);
   });
 });
 

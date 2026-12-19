@@ -1,4 +1,3 @@
-import { normaliseName } from "./directory.ts";
 
 /** It waits this long after someone sits down before welcoming them. */
 export const WELCOME_DELAY_MS = 2_000;
@@ -88,22 +87,6 @@ export class WelcomeQueue {
   }
 }
 
-// Origins, religion, orientation, disability and health, sex, and private matters: never read aloud.
-const SENSITIVE = [
-  /\b(origines?|ethni\w*|racis\w*|racial\w*|immigr\w*|sans papiers|nationalit\w*|couleur de peau|arabes?|maghreb\w*|africain\w*|asiatiques?|rebeus?|renois?|feujs?)\b/,
-  /\b(religi\w*|musulman\w*|islam\w*|chretien\w*|catholique\w*|cathos?|protestant\w*|juifs?|juives?|judai\w*|bouddhi\w*|hindou\w*|athees?|croyant\w*|pratiquant\w*|mosquee\w*|eglises?|synagogues?|ramadan|careme|dieu|allah|jesus|coran|bible|halal|casher|kippa|voilee?s?)\b/,
-  /\b(gays?|homos?|homosex\w*|lesbienne\w*|bisex\w*|heteros?|heterosex\w*|queer|trans|transgenre\w*|non binaire\w*|orientation|coming out|lgbt\w*|pd|tapettes?|tarlouzes?)\b/,
-  /\b(handicap\w*|autis\w*|asperger|tdah|hyperacti\w*|dyslex\w*|dyspra\w*|bipolaire\w*|schizo\w*|depress\w*|anxi\w*|burn ?out|psy|psychiatr\w*|psychologue\w*|therap\w*|suicid\w*|maladies?|malades?|cancer\w*|diabet\w*|epilep\w*|hopital|hopitaux|chirurgi\w*|medicaments?|antidepresseurs?|sourde?s?|aveugles?|fauteuil roulant|enceinte|grossesse|avort\w*|fausse couche)\b/,
-  /\b(sexe|sexuel\w*|sexy|porno?\w*|nudes?|baise\w*|baiser|coucher avec|branl\w*|masturb\w*|penis|bites?|chattes?|seins?|capotes?|preservatifs?|fetich\w*|kinks?|onlyfans|plan cul|cul|vierges?|puceau|pucelle|erotique\w*)\b/,
-  /\b(adresse|telephone|numero de|mot de passe|mdp|salaires?|dettes?|endette\w*|divorc\w*|rupture|largue\w*|son ex|sa ex|mon ex|ex copine|ex copain|petite amie|petit ami|copine|en couple|celibataire|crush|deces|deuil|enterrement|decede\w*|garde a vue|prison|casier judiciaire|drogues?|cocaine|alcoolique\w*)\b/,
-];
-
-/** A fragment about what someone is, their body, their sex life or their private matters. */
-export function isSensitiveFragment(content: string): boolean {
-  const text = normaliseName(content);
-  return SENSITIVE.some((pattern) => pattern.test(text));
-}
-
 export interface WelcomeCandidate {
   ref: string;
   category: string;
@@ -112,11 +95,10 @@ export interface WelcomeCandidate {
 
 /**
  * A few fragments for one welcome, from different drawers when possible, drawn at random
- * so the same few don't always come up. Sensitive ones are left out.
+ * so the same few don't always come up.
  */
 export function sampleFragments<T extends WelcomeCandidate>(candidates: readonly T[], max: number, random: () => number = Math.random): T[] {
-  const pool = candidates.filter((c) => !isSensitiveFragment(c.content));
-  const shuffled = pool
+  const shuffled = candidates
     .map((c) => ({ c, key: random() }))
     .sort((a, b) => a.key - b.key)
     .map((x) => x.c);

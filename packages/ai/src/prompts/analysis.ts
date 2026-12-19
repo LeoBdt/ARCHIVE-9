@@ -46,8 +46,7 @@ ${SERVER_DESCRIPTION}
 Seulement quand une personne demande clairement qu'on oublie une info sur elle, ou la dément sérieusement sans en donner de nouvelle version. ref est l'identifiant de l'info (#K7QX3M).
 
 ## Jamais
-- Adresses, numéros de téléphone, e-mails, mots de passe, identifiants, infos bancaires.
-- Santé, orientation sexuelle, religion, opinions politiques : seulement si la personne le dit elle-même, sérieusement. Jamais quand c'est rapporté par quelqu'un d'autre.
+- Mots de passe, clés (API, licences, codes d'accès) et infos bancaires (carte, IBAN, codes) : c'est une question de sécurité. Quand tu en écartes une, mets-la dans withheld : son genre (password, key ou bank) et l'ID du message, jamais son contenu. Tout le reste peut se noter, sans pudeur : on est entre nous.
 - Rien sur des gens absents de la liste des participants.
 
 ## La relation avec ARCHIVE-9 (relationships)

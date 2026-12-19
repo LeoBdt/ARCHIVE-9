@@ -5,7 +5,7 @@
 - Messages from listened channels (and their threads) and DMs, with reaction counts. Edits update the stored text; a message deleted on Discord is deleted here too.
 - Command answers are not stored, and neither is anything from an opted-out member.
 - Images, GIFs and files of those messages, at most 4 images and 4 files per message, with what ARCHIVE-9 understood of each: a description, or a summary of a text or PDF file. The files themselves are not kept (see [Images and files](bot.md#images-and-files)).
-- What it learns: facts, summaries, relationships, its own state (see [Memory](memory.md)).
+- What it learns: facts, summaries, relationships, its own state (see [Memory](memory.md)). Any subject can become a fact (health, orientation, religion, politics, origins, an address, a phone number); only passwords, keys (API, licences, access codes) and bank details are never noted, nor copied from a file's summary. Who may see a fact depends on where it was learned, never on its subject.
 - What it decided about each message, every AI call with its cost, and every controlled action.
 - Nothing from voice channels: it joins them deafened and hears nothing. Its welcomes there are decisions like its replies, and `voice_welcomes` keeps who it welcomed, when, what it said, and which fragment it read. A welcome only reads a fragment written on the site or learned in a channel every human in the voice channel can see, never one from a DM. Its text goes to OpenRouter to be spoken, only to hosts that don't keep or train on it, like the rest of what its models read.
 

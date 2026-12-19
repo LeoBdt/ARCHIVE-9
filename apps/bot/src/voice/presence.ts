@@ -391,9 +391,7 @@ export class VoicePresence {
           ? ["aucun fragment lu : rien de lisible devant tout le salon"]
           : fragments.length === 0
             ? ["aucun fragment lu : tous déjà lus il y a moins d'une semaine"]
-            : guest.fragments.length === 0
-              ? ["aucun fragment lu : ceux qui restent touchent à des sujets sensibles"]
-              : [`aucun fragment lu : ${String(guest.fragments.length)} proposés, aucun retenu`];
+            : [`aucun fragment lu : ${String(guest.fragments.length)} proposés, aucun retenu`];
       const visit = memory.lastAt === null ? "premier accueil en vocal" : memory.lately > 0 ? `${String(memory.lately + 1)}e passage en 12 h` : null;
       await recordDecision(db, {
         runId,

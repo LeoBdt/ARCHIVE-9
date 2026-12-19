@@ -1,4 +1,4 @@
-import { LEARNING_NOTES, SPONTANEITY_LEVELS, tallyTidy, tidyWords, type SelfState } from "@archive-9/core";
+import { LEARNING_NOTES, SPONTANEITY_LEVELS, tallyTidy, tidyWords, WITHHELD_MARK, type SelfState } from "@archive-9/core";
 import { exchangesFor, type Database, type JournalRows } from "@archive-9/db";
 import type { JournalAffair, JournalCall, JournalHero, JournalKind, JournalRow, JournalSection, JournalStep } from "../client/journal-types.ts";
 
@@ -430,6 +430,14 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
         usedRemoved.add(r.id);
         extra.push({ kind: "fragment", at: iso(r.deletedAt ?? last.createdAt), what: `${r.ref} retiré du dossier de ${r.memberName ?? "quelqu'un"}`, costUsd: 0, model: null, durationMs: null, sections: [{ t: "p", h: "Le fragment", text: r.content }] });
       }
+      // Passwords, keys, bank details it didn't note: only their kind, never what they were.
+      let withheld = 0;
+      for (const u of ok) {
+        const note = u.detail?.split(" · ").find((p) => p.includes(WITHHELD_MARK));
+        if (!note) continue;
+        withheld += Number.parseInt(note, 10) || 0;
+        extra.push({ kind: "fragment", at: iso(u.createdAt), what: note.charAt(0).toUpperCase() + note.slice(1), costUsd: 0, model: null, durationMs: null, sections: [{ t: "p", h: "Pourquoi", text: "Je ne note jamais un mot de passe, une clé ou une info bancaire. Ce qu'elle disait n'est pas journalisé." }] });
+      }
       const people = [...new Set([...facts, ...retracted].map((f) => f.memberName ?? ""))].filter(Boolean);
       const read = ok.reduce((n, u) => n + (Number.parseInt(u.detail ?? "", 10) || 0), 0);
       const end = list.map((u) => noteOf(u.detail)).find((n) => n?.startsWith("messages remis")) ?? null;
@@ -439,7 +447,8 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       const s = (n: number) => (n > 1 ? "s" : "");
       // « 12 fragments gardés, 3 mis à jour, 1 retiré »: the word « fragment » once, on the first.
       const counts = [added ? `${String(added)} gardé${s(added)}` : "", updated ? `${String(updated)} mis à jour` : "", retracted.length ? `${String(retracted.length)} retiré${s(retracted.length)}` : ""].filter(Boolean);
-      const kept = counts.length ? ` : ${counts.map((c, i) => (i === 0 ? c.replace(/^(\d+) /, (_, n: string) => `${n} fragment${s(Number(n))} `) : c)).join(", ")}` : "";
+      if (withheld) counts.push(`${String(withheld)} info${s(withheld)} écartée${s(withheld)} ${WITHHELD_MARK}`);
+      const kept = counts.length ? ` : ${counts.map((c, i) => (i === 0 && !c.includes(WITHHELD_MARK) ? c.replace(/^(\d+) /, (_, n: string) => `${n} fragment${s(Number(n))} `) : c)).join(", ")}` : "";
       what = ok.length ? `Analyse de ${String(read)} messages${pieces}${kept}${end ? `, puis ${end}` : ""}` : `Analyse : ${end ?? "aucun modèle n'a répondu"}`;
       if (people.length) source = `Analyse · ${people.slice(0, 3).join(", ")}${people.length > 3 ? ` et ${String(people.length - 3)} autres` : ""}`;
       const steps = list.length > 1 || !ok.length ? pieceSteps(list, "analysis", (piece) => `Analyse de ${piece}`) : [mainStep(kind, what, [{ t: "p", h: "Tokens", text: tokens(main) }])];
