@@ -1,12 +1,15 @@
 // Swaps the network for the fake server in data.ts. Only the mock build loads this file.
 import * as data from "./data.ts";
 import { hubMessage, relMessage } from "./hub.ts";
+import { royaume, royaumeRoom } from "./royaume.ts";
 
 const routes: [RegExp, (m: RegExpMatchArray, url: URL) => unknown][] = [
   [/^\/api\/me$/, () => data.VIEWER],
   [/^\/api\/home$/, () => data.home()],
   [/^\/api\/dossiers$/, () => data.dossiers()],
   [/^\/api\/dossiers\/([^/]+)$/, (m) => data.dossier(m[1] ?? "")],
+  [/^\/api\/royaume$/, (_m, url) => royaume(url.searchParams.get("bots") === "1")],
+  [/^\/api\/royaume\/salons\/([^/]+)$/, (m, url) => royaumeRoom(m[1] ?? "", url.searchParams.get("bots") === "1")],
   [/^\/api\/relations$/, () => data.relations()],
   [/^\/api\/esprit$/, () => data.esprit()],
   [/^\/api\/skills$/, () => data.skills()],

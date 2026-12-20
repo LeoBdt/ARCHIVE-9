@@ -97,6 +97,7 @@ describe.skipIf(!url)("royaume", () => {
     const s = await stats(false);
     expect(s.pairCount).toBe(1);
     expect(s.pairs[0]).toMatchObject({ n: 1, link: { content: "Colocataire de Lou." } });
+    expect(s.pairs[0]?.link?.memberId).toBe(s.pairs[0]?.a.name === "Tom" ? s.pairs[0].a.id : s.pairs[0]?.b.id);
     expect([s.pairs[0]?.a.name, s.pairs[0]?.b.name].sort()).toEqual(["Lou", "Tom"]);
     expect((await stats(true)).pairCount).toBe(2);
   });

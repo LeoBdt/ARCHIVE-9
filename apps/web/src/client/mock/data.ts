@@ -155,7 +155,14 @@ function summary(p: Person): DossierSummary {
 
 export const dossiers = (): DossierSummary[] => PEOPLE.map(summary);
 
+/** The server's own dossier: Nico's fragments stand in for it. */
+export const SERVER_ID = "900";
+
 export function dossier(id: string): Dossier | null {
+  if (id === SERVER_ID) {
+    const base = dossier("110");
+    return base && { ...base, id, name: "Le Royaume", aliases: [], isServer: true, isMine: false, relationship: null, events: [], history: [], card: [], stats: null, tagline: null };
+  }
   const p = byId.get(id);
   if (!p) return null;
   const facts = factsFor(p.id);

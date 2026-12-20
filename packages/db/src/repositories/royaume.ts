@@ -56,7 +56,7 @@ export interface RoyaumeStats {
   privateChannels: number;
   members: { people: number; bots: number };
   firstAt: Date | null;
-  pairs: { a: RoyaumePerson; b: RoyaumePerson; n: number; link: { ref: string; content: string } | null }[];
+  pairs: { a: RoyaumePerson; b: RoyaumePerson; n: number; link: { ref: string; content: string; memberId: string } | null }[];
   pairCount: number;
   server: {
     id: string;
@@ -236,7 +236,7 @@ async function pairLinks(db: Database, pairs: { a: RoyaumePerson; b: RoyaumePers
   };
   return (a: RoyaumePerson, b: RoyaumePerson) => {
     const f = facts.find((x) => (x.memberId === a.id && mentions(x.content, b.name)) || (x.memberId === b.id && mentions(x.content, a.name)));
-    return f ? { ref: f.ref, content: f.content } : null;
+    return f ? { ref: f.ref, content: f.content, memberId: f.memberId } : null;
   };
 }
 

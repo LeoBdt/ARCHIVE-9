@@ -21,6 +21,7 @@ import { DirectStub, Hub } from "./pages/Hub.tsx";
 import { Journal } from "./pages/Journal.tsx";
 import { Mind } from "./pages/Mind.tsx";
 import { Relations } from "./pages/Relations.tsx";
+import { Royaume } from "./pages/Royaume.tsx";
 import { Search } from "./pages/Search.tsx";
 import { Admin } from "./pages/Settings.tsx";
 import { Skills } from "./pages/Skills.tsx";
@@ -63,7 +64,9 @@ function SignedIn({ viewer }: { viewer: Viewer }) {
             <Routes>
               <Route path="/accueil" element={<Home viewer={viewer} />} />
               <Route path="/dossiers" element={<Dossiers />} />
+              <Route path="/dossiers/serveur" element={<Navigate to="/royaume" replace />} />
               <Route path="/dossiers/:id" element={<Dossier />} />
+              <Route path="/royaume" element={<Royaume />} />
               <Route path="/relations" element={<Relations />} />
               <Route path="/archives" element={<Search />} />
               <Route path="/archives/:id" element={<OldDossierLink />} />

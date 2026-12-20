@@ -76,6 +76,72 @@ export interface Category {
   reason?: string | null;
 }
 
+/** Someone the Royaume page names. */
+export interface RoyaumePerson {
+  id: string;
+  name: string;
+  avatar: string | null;
+  isBot: boolean;
+}
+
+export interface RoyaumeChannel {
+  id: string;
+  name: string;
+  category: string | null;
+  topic: string | null;
+  listened: boolean;
+  n: number;
+  lastHour: number;
+  /** Messages in this hour of the day, on average over the last 90 days. */
+  usual: number;
+  lastAt: string | null;
+  /** Who wrote here in the last 45 minutes, newest first. */
+  here: (RoyaumePerson & { at: string })[];
+}
+
+/** A fragment of the server's dossier; channel is a public channel's name, else null. */
+export interface RoyaumeFragment {
+  ref: string;
+  content: string;
+  category: string;
+  createdAt: string;
+  channel: string | null;
+}
+
+export interface RoyaumeStats {
+  now: string;
+  bots: boolean;
+  hour: number;
+  today: { n: number; people: number };
+  /** The best day before today. */
+  record: { day: string; n: number; people: number } | null;
+  hours: { today: number[]; usual: number[] };
+  channels: RoyaumeChannel[];
+  privateChannels: number;
+  members: { people: number; bots: number };
+  firstAt: string | null;
+  pairs: { a: RoyaumePerson; b: RoyaumePerson; n: number; link: { ref: string; content: string; memberId: string } | null }[];
+  pairCount: number;
+  server: {
+    id: string;
+    name: string;
+    facts: number;
+    lastFactAt: string | null;
+    report: { text: string; at: string; facts: number } | null;
+    jokes: { total: number; latest: RoyaumeFragment[] };
+    noted: RoyaumeFragment[];
+  } | null;
+  runningJokes: { list: string[]; at: string } | null;
+  /** ARCHIVE-9's status line, as on Discord; null when paused. */
+  status: string | null;
+}
+
+/** One channel's sheet. */
+export interface RoyaumeRoom {
+  writers: (RoyaumePerson & { n: number })[];
+  fragments: RoyaumeFragment[];
+}
+
 export interface DossierSummary {
   id: string;
   name: string;

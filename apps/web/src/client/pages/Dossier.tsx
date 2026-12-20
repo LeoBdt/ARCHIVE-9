@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import { getJson, HttpError, type Dossier as DossierData } from "../api.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { Sprite } from "../components/Sprite.tsx";
@@ -222,8 +222,12 @@ function DossierPage({ id }: { id: string }) {
     );
   }
   if (!data) return <main className="page" aria-busy="true" />;
+  // The server's own dossier lives on the Royaume page now.
+  if (data.isServer) {
+    const f = params.get("fragment");
+    return <Navigate to={`/royaume?onglet=fragments${f ? `&fragment=${encodeURIComponent(f)}` : ""}`} replace />;
+  }
 
-  const isServer = data.isServer;
   const stats = data.stats;
   // Keep the band in view when the tabs aren't stuck yet; if they are, start the new tab at its top.
   const stuck = () => {
@@ -264,7 +268,6 @@ function DossierPage({ id }: { id: string }) {
   const topChannel = stats?.channels.find((c) => c.name !== null)?.name ?? null;
   const today = dayKey(new Date());
   const since = Math.max(0, Math.round((Date.parse(at ?? today) - Date.parse(dayKey(new Date(data.firstSeenAt)))) / DAY));
-  const present = (sid: string) => !isServer || sid === "rapport" || sid === "compo";
 
   const kpi = (label: string, big: ReactNode, small: ReactNode, onClick: () => void) => (
     <button type="button" className="h-kpi" onClick={onClick}>
@@ -289,12 +292,10 @@ function DossierPage({ id }: { id: string }) {
       <div className="h-who">
         <h1>{data.name}</h1>
         <p className="h-al">{data.aliases.length ? `alias : ${data.aliases.join(", ")}` : "aucun alias"}</p>
-        {!isServer && (
-          <p className="h-st">
-            <i />
-            {stats?.lastAt ? `dernier message ${ago(stats.lastAt)}` : "aucun message sur le serveur"}
-          </p>
-        )}
+        <p className="h-st">
+          <i />
+          {stats?.lastAt ? `dernier message ${ago(stats.lastAt)}` : "aucun message sur le serveur"}
+        </p>
         {data.tagline && <p className="h-tagline">« {data.tagline} »</p>}
         {data.isMine && <p className="h-mine-note">C'est ton dossier : ouvre une ligne pour la corriger, la renseigner ou la masquer.</p>}
       </div>
@@ -302,35 +303,30 @@ function DossierPage({ id }: { id: string }) {
         {kpi("FRAGMENTS", formatCount(items.length), newSince ? <span className="h-up">+{newSince} depuis ta visite</span> : `dans ${String(new Set(items.map((i) => i.f.category)).size)} tiroirs`, () => {
           goTab("frag");
         })}
-        {!isServer &&
-          kpi("MESSAGES ARCHIVÉS", formatCount(messagesAt), topChannel ? `surtout dans #${topChannel}` : guildMessages ? "dans des salons privés" : "aucun sur le serveur", () => {
-            pull({ kind: "calc", key: "msgs" });
-          })}
+        {kpi("MESSAGES ARCHIVÉS", formatCount(messagesAt), topChannel ? `surtout dans #${topChannel}` : guildMessages ? "dans des salons privés" : "aucun sur le serveur", () => {
+          pull({ kind: "calc", key: "msgs" });
+        })}
         {kpi("SUR LE SERVEUR DEPUIS", `${formatCount(since)} j`, `le ${dmy(data.firstSeenAt)}`, () => {
           pull({ kind: "calc", key: "depuis" });
         })}
-        {!isServer &&
-          kpi("DERNIER MESSAGE", at || !stats?.lastAt ? "—" : ago(stats.lastAt), stats?.lastAt ? (stats.lastChannel ? `dans #${stats.lastChannel}` : "dans un salon privé") : "aucun", () => {
-            pull({ kind: "calc", key: "dernier" });
-          })}
-        {!isServer &&
-          kpi("ACTIF SURTOUT", peak ? `${String(peak[0])} h – ${String(peak[1])} h` : "?", peak ? "90 derniers jours" : "aucun message en 90 j", () => {
-            pull({ kind: "calc", key: "actif" });
-          })}
-        {!isServer && (
-          <button type="button" className="h-kpi" onClick={() => { jump("identite"); }}>
-            <span className="h-lab">CE QUE JE SAIS</span>
-            <b>
-              {known}/{base.length}
-            </b>
-            <span className="h-cells">
-              {base.map((f) => (
-                <i key={f.line.key} className={f.hidden ? "h-hd" : f.value ? "h-on" : undefined} />
-              ))}
-            </span>
-            <small>champs d'identité{hiddenCount ? `, ${String(hiddenCount)} masqué${hiddenCount > 1 ? "s" : ""}` : ""}</small>
-          </button>
-        )}
+        {kpi("DERNIER MESSAGE", at || !stats?.lastAt ? "—" : ago(stats.lastAt), stats?.lastAt ? (stats.lastChannel ? `dans #${stats.lastChannel}` : "dans un salon privé") : "aucun", () => {
+          pull({ kind: "calc", key: "dernier" });
+        })}
+        {kpi("ACTIF SURTOUT", peak ? `${String(peak[0])} h – ${String(peak[1])} h` : "?", peak ? "90 derniers jours" : "aucun message en 90 j", () => {
+          pull({ kind: "calc", key: "actif" });
+        })}
+        <button type="button" className="h-kpi" onClick={() => { jump("identite"); }}>
+          <span className="h-lab">CE QUE JE SAIS</span>
+          <b>
+            {known}/{base.length}
+          </b>
+          <span className="h-cells">
+            {base.map((f) => (
+              <i key={f.line.key} className={f.hidden ? "h-hd" : f.value ? "h-on" : undefined} />
+            ))}
+          </span>
+          <small>champs d'identité{hiddenCount ? `, ${String(hiddenCount)} masqué${hiddenCount > 1 ? "s" : ""}` : ""}</small>
+        </button>
       </div>
       <div className="h-seal">
         <span>
@@ -346,7 +342,7 @@ function DossierPage({ id }: { id: string }) {
   const tabs: [Tab, string, string][] = [
     ["hub", "Qui c'est", ""],
     ["frag", "Fragments", String(items.length)],
-    ...(isServer ? [] : ([["nous", "Entre nous", ""]] as [Tab, string, string][])),
+    ["nous", "Entre nous", ""],
   ];
   const presets: [string, string | null][] = (
     [
@@ -384,13 +380,11 @@ function DossierPage({ id }: { id: string }) {
           )}
         </span>
       </div>
-      {!isServer && (
-        <label className="h-srch">
-          <span className="h-lab">CHERCHER</span>
-          <input type="search" autoComplete="off" value={q} placeholder="un mot, un nom, un #K7QX3M…" aria-label="Chercher dans le dossier" onChange={(e) => { setQ(e.target.value); }} />
-          <small ref={qn} />
-        </label>
-      )}
+      <label className="h-srch">
+        <span className="h-lab">CHERCHER</span>
+        <input type="search" autoComplete="off" value={q} placeholder="un mot, un nom, un #K7QX3M…" aria-label="Chercher dans le dossier" onChange={(e) => { setQ(e.target.value); }} />
+        <small ref={qn} />
+      </label>
     </div>
   );
 
@@ -411,7 +405,7 @@ function DossierPage({ id }: { id: string }) {
         </div>
         {tab === "hub" && (
           <nav className="h-jumps" aria-label="Sections">
-            {JUMPS.filter(([sid]) => present(sid)).map(([sid, no, label]) => (
+            {JUMPS.map(([sid, no, label]) => (
               <a
                 key={sid}
                 href={`#${sid}`}
@@ -431,10 +425,10 @@ function DossierPage({ id }: { id: string }) {
         <>
           {toolbar}
           <article className="h-sheet" ref={sheet}>
-            {!isServer && <Identity fields={fields} items={items} name={data.name} fresh={fresh} onOpen={pull} />}
+            <Identity fields={fields} items={items} name={data.name} fresh={fresh} onOpen={pull} />
             <Rapport data={data} at={at} q={words} onNous={() => { goTab("nous"); }} />
-            {!isServer && stats && <Activity stats={stats} at={at} messages={guildMessages} />}
-            {!isServer && stats && <Entourage stats={stats} items={items} self={{ id: data.id, name: data.name, avatar: data.avatar }} onOpen={pull} />}
+            {stats && <Activity stats={stats} at={at} messages={guildMessages} />}
+            {stats && <Entourage stats={stats} items={items} self={{ id: data.id, name: data.name, avatar: data.avatar }} onOpen={pull} />}
             <Composition items={items} drawers={drawers} onDrawer={openDrawer} />
           </article>
         </>
@@ -456,7 +450,7 @@ function DossierPage({ id }: { id: string }) {
           onOpen={pull}
         />
       )}
-      {tab === "nous" && !isServer && (
+      {tab === "nous" && (
         <div className="h-work">
           <Nous data={data} onOpen={pull} />
         </div>

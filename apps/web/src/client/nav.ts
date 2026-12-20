@@ -39,6 +39,7 @@ export const NAV: NavGroup[] = [
           { to: "/relations", label: "Relations", icon: "people" },
         ],
       },
+      { to: "/royaume", label: "Royaume", icon: "keep" },
     ],
   },
   {
