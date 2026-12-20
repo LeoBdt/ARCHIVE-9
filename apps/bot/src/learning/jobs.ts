@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { embedTexts, type EmbeddingConfig } from "@archive-9/ai";
-import { ANALYSIS_TIMING, doneSinceHour, dueReflection, LEARNING_NOTES, type ReflectionHours } from "@archive-9/core";
+import { doneSinceHour, dueReflection, LEARNING_NOTES, type PublishedRead, type Pull, type ReflectionHours } from "@archive-9/core";
 import {
   aiCostSince,
   cardsToFill,
@@ -12,7 +12,7 @@ import {
   factsToEmbed,
   lastReflections,
   lastTidyAt,
-  pendingStats,
+  oldestPendingAt,
   purgeDeploySteps,
   purgeMessages,
   recordAiUsage,
@@ -74,6 +74,8 @@ export interface JobsState {
   /** The packet the analysis reads now, and how many messages it read in this run. */
   packet: { index: number; of: number; messages: number; tokens: number; since: string } | null;
   read: number;
+  /** What the running analysis reads, conversation by conversation, and the rule that reads each: « En attente » shows it. */
+  reading: PublishedRead[] | null;
   /** Fragments given their vector at each pass. */
   embedBatch: number;
 }
@@ -88,6 +90,7 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
   let analysisStop: JobsState["analysisStop"] = null;
   let packet: JobsState["packet"] = null;
   let read = 0;
+  let reading: PublishedRead[] = [];
   const startedAt = Date.now();
   let nextTickAt = startedAt + MINUTE;
 
@@ -109,6 +112,7 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
       analysisStop: analysisRetryAt > Date.now() ? analysisStop : null,
       packet: step === "analyse" ? packet : null,
       read: step === "analyse" ? read : 0,
+      reading: step === "analyse" ? reading : null,
       embedBatch: EMBED_BATCH,
     };
     await writeBotState(db, "jobs", state).catch((err: unknown) => {
@@ -116,7 +120,7 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
     });
   }
 
-  async function analyseNow(includeOngoing: boolean): Promise<AnalysisReport | null> {
+  async function analyseNow(pull: Pull | null): Promise<AnalysisReport | null> {
     if (Date.now() < analysisRetryAt) return null;
     const spent = await aiCostSince(db, ["analysis"], new Date(Date.now() - DAY));
     const budgetUsd = config.analysisBudgetUsd() - spent;
@@ -129,8 +133,12 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
     }
     const lock = await withAdvisoryLock(deps.client, ANALYSIS_LOCK, () => runAnalysis(deps, {
         budgetUsd,
-        includeOngoing,
+        pull,
         retryMs: RETRY_MS,
+        onReady: (reads) => {
+          reading = reads;
+          void publish("analyse");
+        },
         onPacket: (p) => {
           packet = { ...p, since: new Date().toISOString() };
           void publish("analyse");
@@ -194,15 +202,15 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
         }
       }
 
-      const stats = await pendingStats(db, selfId);
+      const oldestAt = await oldestPendingAt(db);
       const due = now.getTime() >= reflectionRetryAt ? dueReflection(now, await lastReflections(db), deps.timezone, config.reflectionHours()) : null;
-      // Finished conversations are analysed right away. A very active member, or a
-      // reflection, also pulls in the conversations still going on.
-      if (stats.oldestAt) {
+      // Finished conversations are analysed right away, long or heavy ones in part; a reflection pulls in the ongoing ones.
+      if (oldestAt) {
         packet = null;
         read = 0;
+        reading = [];
         await publish("analyse");
-        await analyseNow(stats.maxPerMember >= ANALYSIS_TIMING.memberThreshold || due !== null);
+        await analyseNow(due !== null ? { rule: "reflection" } : null);
       }
 
       if (due) {

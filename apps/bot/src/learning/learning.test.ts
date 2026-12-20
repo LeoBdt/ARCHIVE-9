@@ -1,5 +1,5 @@
 import { AiRuntime, parseRoute, type Routes } from "@archive-9/ai";
-import { cardRows, cardsToFill, createDb, currentFacts, journalRows, currentSelfState, ensureServerProfile, insertMessages, pendingStats, profileOverview, staleSummaries, upsertMember, urgentSummaries } from "@archive-9/db";
+import { cardRows, cardsToFill, createDb, currentFacts, journalRows, currentSelfState, ensureServerProfile, insertMessages, markAnalysed, oldestPendingAt, profileOverview, staleSummaries, upsertMember, urgentSummaries } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { MockLanguageModelV4 } from "ai/test";
 import { pino } from "pino";
@@ -107,7 +107,7 @@ describe.skipIf(!url)("learning cycle", () => {
   });
 
   it("learns from settled conversations and rewrites the profile", async () => {
-    const report = await runAnalysis(deps, { budgetUsd: 1, includeOngoing: false });
+    const report = await runAnalysis(deps, { budgetUsd: 1 });
     expect(report).toMatchObject({ batches: 1, messages: 2, facts: 2, summaries: 2, failed: false, budgetReached: false });
     expect(report.costUsd).toBeCloseTo(0.003);
     expect((await currentFacts(conn.db, "500000000000000000", 10)).map((f) => f.content)).toEqual(["On y débat de CS2."]);
@@ -120,7 +120,8 @@ describe.skipIf(!url)("learning cycle", () => {
     expect(card.find((r) => r.key === "age")?.value).toBeNull();
     expect(await cardsToFill(conn.db)).toEqual([]);
     expect(overview.relationship).toMatchObject({ affinity: 0.2, trust: 25.1, feeling: "complice" });
-    expect((await pendingStats(conn.db, SELF)).maxPerMember).toBe(1);
+    // The message of a minute ago waits for its conversation to end.
+    expect(await oldestPendingAt(conn.db)).not.toBeNull();
 
     const facts = await currentFacts(conn.db, "1", 10);
     const text = formatProfile("Tom", "1", overview, facts);
@@ -148,7 +149,7 @@ describe.skipIf(!url)("learning cycle", () => {
     await insertMessages(conn.db, [
       { id: "m4", guildId: null, channelId: "dm", authorId: "1", content: "en privé", replyToId: null, mentionedIds: [], createdAt: new Date(Date.now() - 30 * 60_000) },
     ]);
-    const report = await runAnalysis(deps, { budgetUsd: 0, includeOngoing: true });
+    const report = await runAnalysis(deps, { budgetUsd: 0, pull: { rule: "reflection" } });
     expect(report).toMatchObject({ batches: 0, budgetReached: true });
   });
 
@@ -194,9 +195,11 @@ describe.skipIf(!url)("a packet with no usable answer", () => {
   let drop: () => Promise<void>;
   // Empty for any prompt holding both messages; fine for one of them alone.
   let alwaysEmpty = false;
+  const prompts: string[] = [];
   const flaky = new MockLanguageModelV4({
     doGenerate: (options) => {
       const prompt = JSON.stringify(options.prompt);
+      prompts.push(prompt);
       if (!prompt.includes("## Participants")) return Promise.resolve(answer({ summary: "Joueur.", tagline: "Il joue." }));
       // The second half sees the first one as context: only what is to analyse counts.
       const toRead = prompt.includes("(à analyser)") ? prompt.slice(prompt.lastIndexOf("(à analyser)")) : prompt;
@@ -234,11 +237,28 @@ describe.skipIf(!url)("a packet with no usable answer", () => {
       { id: "x1", guildId: "g", channelId: "c1", authorId: "1", content: "je joue à CS2", replyToId: null, mentionedIds: [], createdAt: new Date(now - 60 * 60_000) },
       { id: "x2", guildId: "g", channelId: "c1", authorId: "1", content: "et à Rocket League", replyToId: null, mentionedIds: [], createdAt: new Date(now - 59 * 60_000) },
     ]);
-    const report = await runAnalysis(deps(conn.db), { budgetUsd: 1, includeOngoing: false, retryMs: 3_600_000 });
+    const report = await runAnalysis(deps(conn.db), { budgetUsd: 1, retryMs: 3_600_000 });
     expect(report).toMatchObject({ batches: 2, messages: 2, facts: 2, failed: false });
     const calls = await usageRows(conn.db);
     expect(new Set(calls.map((u) => u.runId)).size).toBe(1);
-    expect(calls.map((u) => u.detail)).toEqual(["2 messages · sortie inutilisable, coupé en deux", "1 messages · moitié 1/2", "1 messages · moitié 2/2"]);
+    expect(calls.map((u) => u.detail)).toEqual([
+      "2 messages · lu : 1 conversation finie · sortie inutilisable, coupé en deux",
+      "1 messages · moitié 1/2 · lu : 1 conversation finie",
+      "1 messages · moitié 2/2 · lu : 1 conversation finie",
+    ]);
+  });
+
+  it("shows a conversation that starts again after a pause how the last one ended", async () => {
+    const now = Date.now();
+    await insertMessages(conn.db, [
+      { id: "z1", guildId: "g", channelId: "c3", authorId: "1", content: "on parle de Satisfactory ce soir", replyToId: null, mentionedIds: [], createdAt: new Date(now - 70 * 60_000) },
+      { id: "z2", guildId: "g", channelId: "c3", authorId: "1", content: "ah ouais grave", replyToId: null, mentionedIds: [], createdAt: new Date(now - 40 * 60_000) },
+    ]);
+    await markAnalysed(conn.db, ["z1"]);
+    prompts.length = 0;
+    await runAnalysis(deps(conn.db), { budgetUsd: 1, retryMs: 3_600_000 });
+    // 30 minutes of silence in between: two conversations, the second sees the first as context.
+    expect(prompts.find((p) => p.includes("ah ouais grave"))).toContain("Satisfactory");
   });
 
   it("leaves its messages pending and says when it tries again", async () => {
@@ -246,12 +266,12 @@ describe.skipIf(!url)("a packet with no usable answer", () => {
     await insertMessages(conn.db, [
       { id: "y1", guildId: "g", channelId: "c2", authorId: "1", content: "un", replyToId: null, mentionedIds: [], createdAt: new Date(Date.now() - 60 * 60_000) },
     ]);
-    const report = await runAnalysis(deps(conn.db), { budgetUsd: 1, includeOngoing: false, retryMs: 3_600_000 });
+    const report = await runAnalysis(deps(conn.db), { budgetUsd: 1, retryMs: 3_600_000 });
     expect(report.failed).toBe(true);
     expect(report.retryAt?.getTime()).toBeGreaterThan(Date.now());
-    const last = (await usageRows(conn.db)).find((u) => u.detail.startsWith("1 messages · messages remis"));
-    expect(last?.detail).toMatch(/^1 messages · messages remis en attente, prochain essai à \d\d:\d\d$/);
-    expect((await pendingStats(conn.db, SELF)).oldestAt).not.toBeNull();
+    const last = (await usageRows(conn.db)).find((u) => u.detail.startsWith("1 messages · lu : 1 conversation finie · messages remis"));
+    expect(last?.detail).toMatch(/^1 messages · lu : 1 conversation finie · messages remis en attente, prochain essai à \d\d:\d\d$/);
+    expect(await oldestPendingAt(conn.db)).not.toBeNull();
   });
 });
 

@@ -2,43 +2,94 @@ import type { ChannelMessage } from "./conversations.ts";
 
 const MINUTE = 60_000;
 
+/**
+ * When pending conversations are read. Measured on 4 weeks of prod (lot 26): 90 % of the
+ * gaps between two messages of a channel are under 15 minutes and 89 % under 10.
+ */
 export const ANALYSIS_TIMING = {
   /** A conversation is over after this much silence in its channel. */
   finishedAfterMs: 15 * MINUTE,
-  /** A conversation that never stops is analysed anyway once its first message is this old. */
+  /** A conversation that never stops is analysed anyway once its oldest pending message is this old. */
   maxWaitMs: 60 * MINUTE,
   /** The last messages of an ongoing conversation are left for later. */
   settleMs: 10 * MINUTE,
-  /** One member with this many pending messages makes ongoing conversations ready too. */
-  memberThreshold: 25,
+  /** An ongoing conversation that weighs a whole packet is read without waiting for its end. */
+  fullTokens: 8_000,
 };
 
 export type AnalysisTiming = typeof ANALYSIS_TIMING;
 
+/** Message text past this is cut in the analysis prompt; the header line adds about this much. */
+export const ANALYSIS_MESSAGE_CHARS = { max: 600, header: 70 };
+
+/** Rough weight of a message in the analysis prompt: French runs about 3 characters a token. */
+export function messageTokens(message: { content: string }): number {
+  return Math.ceil((Math.min(message.content.length, ANALYSIS_MESSAGE_CHARS.max) + ANALYSIS_MESSAGE_CHARS.header) / 3);
+}
+
 /**
- * Keeps the conversations ready for analysis: finished ones in full, and the settled part of
- * ongoing ones that started too long ago (or of every ongoing one when `includeOngoing`).
+ * Why a conversation is read:
+ * - done: nobody wrote for 15 minutes, read whole;
+ * - long: its oldest pending message is an hour old, its settled part is read;
+ * - full: it weighs a packet, its settled part is read;
+ * - reflection, catchup: a reflection, or a catch-up of its channel, pulls in its settled part.
  */
-export function readyConversations<T extends ChannelMessage>(
+export type ReadRule = "done" | "long" | "full" | "reflection" | "catchup";
+
+/** Pulls in the settled part of ongoing conversations: all of them, or those of one channel. */
+export interface Pull {
+  rule: "reflection" | "catchup";
+  channelId?: string;
+}
+
+export interface Decision<T> {
+  /** Null: not read now. */
+  rule: ReadRule | null;
+  /** The messages read now. */
+  read: T[];
+}
+
+/** Whether a conversation of pending messages is read at `now`, and which of its messages. */
+export function decideConversation<T extends ChannelMessage & { content: string }>(
+  conversation: readonly T[],
+  now: Date,
+  pull: Pull | null = null,
+  timing: AnalysisTiming = ANALYSIS_TIMING,
+): Decision<T> {
+  const t = now.getTime();
+  const first = conversation[0];
+  const last = conversation.at(-1);
+  if (!first || !last) return { rule: null, read: [] };
+  if (t - last.createdAt.getTime() >= timing.finishedAfterMs) return { rule: "done", read: [...conversation] };
+  const settled = conversation.filter((m) => t - m.createdAt.getTime() >= timing.settleMs);
+  if (settled.length === 0) return { rule: null, read: [] };
+  if (t - first.createdAt.getTime() >= timing.maxWaitMs) return { rule: "long", read: settled };
+  if (conversation.reduce((sum, m) => sum + messageTokens(m), 0) >= timing.fullTokens) return { rule: "full", read: settled };
+  if (pull && (pull.channelId === undefined || pull.channelId === first.channelId)) return { rule: pull.rule, read: settled };
+  return { rule: null, read: [] };
+}
+
+/** The conversations read at `now`, each with the rule that reads it. */
+export function decideConversations<T extends ChannelMessage & { content: string }>(
   conversations: readonly T[][],
   now: Date,
-  includeOngoing: boolean,
+  pull: Pull | null = null,
+  timing: AnalysisTiming = ANALYSIS_TIMING,
+): { rule: ReadRule; read: T[] }[] {
+  return conversations.flatMap((c) => {
+    const d = decideConversation(c, now, pull, timing);
+    return d.rule ? [{ rule: d.rule, read: d.read }] : [];
+  });
+}
+
+/** Keeps the conversations ready for analysis: finished ones in full, the settled part of the others a rule reads now. */
+export function readyConversations<T extends ChannelMessage & { content: string }>(
+  conversations: readonly T[][],
+  now: Date,
+  pull: Pull | null = null,
   timing: AnalysisTiming = ANALYSIS_TIMING,
 ): T[][] {
-  const ready: T[][] = [];
-  for (const conversation of conversations) {
-    const first = conversation[0];
-    const last = conversation.at(-1);
-    if (!first || !last) continue;
-    if (now.getTime() - last.createdAt.getTime() >= timing.finishedAfterMs) {
-      ready.push(conversation);
-      continue;
-    }
-    if (!includeOngoing && now.getTime() - first.createdAt.getTime() < timing.maxWaitMs) continue;
-    const settled = conversation.filter((m) => now.getTime() - m.createdAt.getTime() >= timing.settleMs);
-    if (settled.length > 0) ready.push(settled);
-  }
-  return ready;
+  return decideConversations(conversations, now, pull, timing).map((d) => d.read);
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>();

@@ -22,11 +22,17 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 
 - **Tokens written by triage**: 2,000 tokens. Guards cost, picked by eye. Triage answers in a few lines. When reached: the pass fails and counts as an error. (`packages/ai/src/triage.ts`)
 
-## Limits: memory
+## Limits: analysis
 
 - **Tokens written by the analysis**: 16,000 tokens. Guards cost, measured on a bench. At most 8,400 + 1,600 in 14 days of prod. When reached: cut in two and tried again, else it waits. (`packages/ai/src/analysis.ts`)
-- **Messages read at once**: 8,000 tokens. Guards context, set after prod. 120 messages weigh 7,300 at the median: big packets are cut. When reached: one more packet. (`apps/bot/src/learning/analyse.ts`)
+- **Messages read at once**: 8,000 tokens. Guards context, set after prod. 120 messages weigh 7,300 at the median: big packets are cut. When reached: one more packet. (`packages/core/src/schedule.ts`)
+- **When a conversation is read**: 15 min / 1 h / 10 min. Guards time, set after prod. 4 weeks of prod: 90 % of gaps under 15 min, 89 % under 10. When reached: read whole once quiet; after 1 h or a full packet, its settled part. (`packages/core/src/schedule.ts`)
+- **Conversation read before its end**: 8,000 tokens. Guards context, set after prod. A full packet, read in one go: 29 in 4 weeks of prod, in 24 min at the median. When reached: its settled part is read. (`packages/core/src/schedule.ts`)
+- **Earlier messages shown as context**: 6 / 45 min. Guards context, set after prod. A third of messages after a 15 to 45 min pause answer one from before it. When reached: older ones are left out. (`apps/bot/src/learning/analyse.ts`)
 - **Corrections reread**: 15. Guards context, set after prod. 47 in prod. When reached: older ones may come back. (`packages/db/src/repositories/learning.ts`)
+
+## Limits: memory
+
 - **Tokens written by tidying**: 16,000 tokens. Guards cost, measured on a bench. No reasoning: at most 2,800 on the bench. When reached: cut in two and tried again, else it waits. (`packages/ai/src/tidy.ts`)
 - **Operations per tidy pass**: 20 / 10 / 10 / 10 / 2. Guards cost, set after prod. Uncapped, big dossiers filled 16,000 tokens and got cut. When reached: the rest waits a pass. (`packages/ai/src/tidy.ts`)
 - **Fragments reread at once**: 6,000 tokens. Guards cost, measured on a bench. About 120 fragments, all answered on the bench. When reached: one more part, lookalikes together. (`packages/ai/src/tidy.ts`)

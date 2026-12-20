@@ -1,4 +1,4 @@
-import { ANALYSIS_TIMING, groupConversations, nextPass, planConversation, reflectionPass, type ReflectionHours } from "@archive-9/core";
+import { ANALYSIS_TIMING, groupConversations, nextPass, planConversation, reflectionPass, type PublishedRead, type ReflectionHours } from "@archive-9/core";
 import {
   aiCostSince,
   analysisPace,
@@ -31,6 +31,8 @@ interface JobsState {
   packet?: { index: number; of: number; messages: number; tokens?: number; since: string } | null;
   read?: number;
   embedBatch?: number;
+  // Added with lot 26.
+  reading?: PublishedRead[] | null;
 }
 interface VoiceState {
   channelId: string | null;
@@ -133,13 +135,6 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
     catchUpEnd = Math.max(t, new Date(catchUpPacket.since).getTime() + (catchUpPacket.expectedMs * (catchup.total - catchup.analysed)) / catchUpPacket.messages);
   }
 
-  // Same count as the jobs' pendingStats: the busiest member, catch-up included.
-  const perAuthor = new Map<string, number>();
-  // Its own messages never make it hurry, as in pendingStats.
-  for (const m of pending) if (m.authorId !== selfId) perAuthor.set(m.authorId, (perAuthor.get(m.authorId) ?? 0) + 1);
-  const [busiestId, busiestCount] = [...perAuthor].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
-  const busy = busiestCount >= ANALYSIS_TIMING.memberThreshold;
-
   // The catch-up's own messages show in its progress, not here.
   const catching = catchup?.channelId ?? null;
   const conversations = next === null ? [] : groupConversations(pending.filter((m) => m.channelId !== catching));
@@ -164,7 +159,8 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
       tickMs,
       retryAt,
       running: jobs?.step === "analyse",
-      busy,
+      // What the bot said it reads; a bot from before lot 26 doesn't say, the page works it out.
+      published: jobs?.reading ?? null,
       reflectionAt: anyReflection?.at ?? null,
       catchUp: catchup?.phase === "analyse" ? { endsAt: catchUpEnd } : null,
     });
@@ -184,7 +180,7 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
   return {
     now: now.toISOString(),
     online: jobs !== null && (state.jobs?.updatedAt.getTime() ?? 0) > t - 30 * 60_000,
-    rules: { tickMs, finishedAfterMs: ANALYSIS_TIMING.finishedAfterMs, maxWaitMs: ANALYSIS_TIMING.maxWaitMs, settleMs: ANALYSIS_TIMING.settleMs, memberThreshold: ANALYSIS_TIMING.memberThreshold, embedBatch: jobs?.embedBatch ?? EMBED_BATCH },
+    rules: { tickMs, finishedAfterMs: ANALYSIS_TIMING.finishedAfterMs, maxWaitMs: ANALYSIS_TIMING.maxWaitMs, settleMs: ANALYSIS_TIMING.settleMs, fullTokens: ANALYSIS_TIMING.fullTokens, embedBatch: jobs?.embedBatch ?? EMBED_BATCH },
     next: iso(next),
     step: jobs?.step ?? null,
     stepSince: jobs?.stepSince ?? null,
@@ -209,7 +205,6 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
       packet: catchUpPacket,
       endsAt: iso(catchUpEnd),
     },
-    busy: busy ? { name: person(busiestId).name, count: busiestCount } : null,
     conversations: convs,
     more: pending.length >= PENDING_READ,
     reflection: {

@@ -125,6 +125,13 @@ describe("buildJournal", () => {
     expect(affair?.steps.at(-1)).toMatchObject({ kind: "fragment", what: "2 infos écartées pour sécurité : mot de passe, clé" });
   });
 
+  it("says why the analysis read then, on each call", () => {
+    const list = [usage("a4", "analysis", { id: "r1", detail: "12 messages · lu : 2 conversations finies, 1 qui remplit un paquet" })];
+    const [affair] = buildJournal(rows({ usage: list }), admin).affairs;
+    expect(affair?.what).toBe("Analyse de 12 messages");
+    expect(affair?.steps[0]?.sections).toContainEqual({ t: "p", h: "Pourquoi maintenant", text: "2 conversations finies, 1 qui remplit un paquet" });
+  });
+
   it("shows a failed reflection among the reflections, each try with its error and the next one", () => {
     const bad = { status: "error", error: "No object generated: could not parse the response. (fin : stop)", reasoningTokens: 0 } as const;
     const list = [

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { ANALYSIS_TIMING, decideConversation, type Pull } from "./schedule.ts";
 import { nextPass, passAfter, planConversation, reflectionPass, type PlanContext } from "./waiting.ts";
 
 const MIN = 60_000;
 const NOW = Date.parse("2026-12-18T19:00:00Z");
-const msg = (minutesAgo: number, authorId = "a") => ({ createdAt: new Date(NOW - minutesAgo * MIN), authorId });
-const ctx = (over: Partial<PlanContext> = {}): PlanContext => ({ now: NOW, next: NOW + 3 * MIN, tickMs: 5 * MIN, retryAt: null, running: false, busy: false, reflectionAt: null, catchUp: null, ...over });
+const msg = (minutesAgo: number, content = "salut") => ({ channelId: "c", createdAt: new Date(NOW - minutesAgo * MIN), content });
+const ctx = (over: Partial<PlanContext> = {}): PlanContext => ({ now: NOW, next: NOW + 3 * MIN, tickMs: 5 * MIN, retryAt: null, running: false, reflectionAt: null, catchUp: null, ...over });
 
 describe("the pass grid", () => {
   it("keeps the published pass while it is ahead, and moves to the next notch once it is behind", () => {
@@ -50,8 +51,18 @@ describe("when a conversation is read", () => {
     expect(planConversation(list, ctx())).toMatchObject({ kind: "long", at: NOW + 3 * MIN, read: 29 });
   });
 
-  it("reads settled parts at once when someone has many messages waiting", () => {
-    expect(planConversation([msg(20), msg(14), msg(2)], ctx({ busy: true }))).toMatchObject({ kind: "busy", at: NOW + 3 * MIN, read: 2 });
+  it("reads the settled part of a conversation that weighs a packet at the next pass", () => {
+    const big = Array.from({ length: 40 }, (_, i) => msg(14 - i * 0.3, "x".repeat(600)));
+    expect(planConversation(big, ctx())).toMatchObject({ kind: "full", at: NOW + 3 * MIN });
+    // At that pass, the messages of 10 minutes or more by then.
+    expect(planConversation(big, ctx()).read).toBe(big.filter((m) => NOW + 3 * MIN - m.createdAt.getTime() >= 10 * MIN).length);
+  });
+
+  it("shows what the running analysis said it reads, and nothing else as read now", () => {
+    const list = [msg(30), msg(12), msg(1)];
+    const published = [{ channelId: "c", rule: "full" as const, fromAt: new Date(NOW - 30 * MIN).toISOString(), toAt: new Date(NOW - 12 * MIN).toISOString(), count: 2 }];
+    expect(planConversation(list, ctx({ running: true, published }))).toMatchObject({ kind: "full", reading: true, read: 2, at: NOW });
+    expect(planConversation([msg(40)], ctx({ running: true, published: [] }))).toMatchObject({ reading: false, at: NOW + 3 * MIN });
   });
 
   it("lets the next reflection pull in what is settled", () => {
@@ -71,3 +82,33 @@ describe("when a conversation is read", () => {
     expect(planConversation([msg(4)], ctx({ catchUp: { endsAt: NOW + 2 * MIN } }))).toMatchObject({ afterCatchUp: false, at: NOW + 13 * MIN });
   });
 });
+
+describe("the page and the jobs", () => {
+  // Random conversations: what the page says a pass will read is what the jobs' rule reads at that pass.
+  it("agree on the rule and the messages read, at the pass the page shows", () => {
+    let seed = 26;
+    const rand = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+    for (let n = 0; n < 500; n++) {
+      // Some quiet, some long, some heavy enough to fill a packet.
+      const count = 1 + Math.floor(rand() * 90);
+      const step = rand() * 4;
+      let ago = rand() * 90;
+      const list = [];
+      for (let i = 0; i < count && ago > 0; i++) {
+        list.push(msg(ago, "x".repeat(Math.floor(rand() * 900))));
+        ago -= rand() * step;
+      }
+      const reflectionAt = rand() < 0.3 ? NOW + 3 * MIN + Math.floor(rand() * 4) * 5 * MIN : null;
+      const plan = planConversation(list, ctx({ reflectionAt }));
+      const pull: Pull | null = plan.at === reflectionAt ? { rule: "reflection" } : null;
+      const jobs = decideConversation(list, new Date(plan.at), pull, ANALYSIS_TIMING);
+      expect(jobs.rule === "done" && plan.kind === "open" ? "done" : jobs.rule).toBe(plan.kind === "open" ? "done" : plan.kind);
+      expect(jobs.read.length).toBe(plan.read);
+      // And no earlier pass reads it.
+      for (let at = NOW + 3 * MIN; at < plan.at; at += 5 * MIN) {
+        expect(decideConversation(list, new Date(at), at === reflectionAt ? { rule: "reflection" } : null).rule).toBeNull();
+      }
+    }
+  });
+});
+

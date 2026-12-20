@@ -1,7 +1,7 @@
 // Every limit in the code, in one place: what it is, what it guards and where the number comes from.
 // Each entry names the line that sets it; a test checks that line is still there.
 
-export const LIMIT_AREAS = ["reply", "triage", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "discord"] as const;
+export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "discord"] as const;
 export type LimitArea = (typeof LIMIT_AREAS)[number];
 
 export const LIMIT_GUARDS = ["cost", "time", "context", "safety", "discord"] as const;
@@ -36,6 +36,7 @@ export const LIMIT_LABELS = {
   area: {
     reply: ["Réponse", "Reply"],
     triage: ["Tri", "Triage"],
+    analysis: ["Analyse", "Analysis"],
     memory: ["Mémoire", "Memory"],
     dossiers: ["Dossiers", "Dossiers"],
     investigation: ["Enquête", "Investigation"],
@@ -128,16 +129,26 @@ export const LIMITS: Limit[] = [
     fr: { name: "Tokens écrits par le tri", detail: "par passage", why: "Le tri répond en quelques lignes.", reached: "Le passage échoue et compte comme une erreur." },
     en: { name: "Tokens written by triage", why: "Triage answers in a few lines.", reached: "The pass fails and counts as an error." } },
 
-  // Memory
-  { id: "analysis-tokens", area: "memory", guards: "cost", origin: "bench", value: [[16000, "tokens"]], where: at("packages/ai/src/analysis.ts", "maxOutputTokens: 16_000"),
+  // Analysis
+  { id: "analysis-tokens", area: "analysis", guards: "cost", origin: "bench", value: [[16000, "tokens"]], where: at("packages/ai/src/analysis.ts", "maxOutputTokens: 16_000"),
     fr: { name: "Tokens écrits par l'analyse", detail: "réflexion comprise, par paquet", why: "Sa réflexion compte dedans et aucun hébergeur ne la bride : 14 jours de prod, au plus 8 400 tokens de réflexion et 1 600 de réponse.", reached: "Le paquet est coupé en deux et chaque moitié réessayée une fois ; sinon ses messages repassent au prochain essai." },
     en: { name: "Tokens written by the analysis", why: "At most 8,400 + 1,600 in 14 days of prod.", reached: "Cut in two and tried again, else it waits." } },
-  { id: "analysis-batch", area: "memory", guards: "context", origin: "prod", value: [[8000, "tokens"]], where: at("apps/bot/src/learning/analyse.ts", "ANALYSIS_BATCH_TOKENS = 8_000"),
+  { id: "analysis-batch", area: "analysis", guards: "context", origin: "prod", value: [[8000, "tokens"]], where: at("packages/core/src/schedule.ts", "fullTokens: 8_000"),
     fr: { name: "Messages lus d'un coup", detail: "tokens estimés, par paquet d'analyse", why: "Un paquet de 120 messages en pèse 7 300 en médiane : les paquets courants ne changent pas, les gros sont coupés, là où la réflexion s'emballait.", reached: "Il fait un paquet de plus." },
     en: { name: "Messages read at once", why: "120 messages weigh 7,300 at the median: big packets are cut.", reached: "One more packet." } },
-  { id: "analysis-corrections", area: "memory", guards: "context", origin: "prod", value: [[15, ""]], where: at("packages/db/src/repositories/learning.ts", "CORRECTIONS_IN_ANALYSIS = 15"),
+  { id: "analysis-wait", area: "analysis", guards: "time", origin: "prod", value: [[15, "min"], [1, "h"], [10, "min"]], where: at("packages/core/src/schedule.ts", "finishedAfterMs: 15 * MINUTE"),
+    fr: { name: "Quand une conversation est lue", detail: "silence qui la finit / attente au plus / derniers messages laissés", why: "4 semaines de prod (lot 26) : 90 % des écarts entre deux messages d'un salon font moins de 15 min, 89 % moins de 10. Attendre 30 min ne recollerait qu'un quart des fils coupés et retarderait toutes les lectures.", reached: "Finie, elle est lue en entier ; au bout d'1 h, ou si elle remplit un paquet, ce qui a plus de 10 min." },
+    en: { name: "When a conversation is read", why: "4 weeks of prod: 90 % of gaps under 15 min, 89 % under 10.", reached: "Read whole once quiet; after 1 h or a full packet, its settled part." } },
+  { id: "analysis-early", area: "analysis", guards: "context", origin: "prod", value: [[8000, "tokens"]], where: at("packages/core/src/schedule.ts", "fullTokens: 8_000"),
+    fr: { name: "Conversation lue sans attendre sa fin", detail: "tokens estimés, ses messages et les siens", why: "Un paquet entier : la conversation est lue d'un bloc plutôt que par petits bouts. 4 semaines de prod : 29 conversations l'ont rempli, en 24 min en médiane, 27 avant 1 h.", reached: "Il lit ce qui a plus de 10 min, le reste attend." },
+    en: { name: "Conversation read before its end", why: "A full packet, read in one go: 29 in 4 weeks of prod, in 24 min at the median.", reached: "Its settled part is read." } },
+  { id: "analysis-context", area: "analysis", guards: "context", origin: "prod", value: [[6, ""], [45, "min"]], where: at("apps/bot/src/learning/analyse.ts", "CONTEXT = { messages: 6, withinMs: 45 * 60_000 }"),
+    fr: { name: "Messages déjà lus montrés avant une conversation", detail: "au plus / dans les minutes d'avant", why: "Après 15 à 45 min de silence, environ 30 % des messages répondent encore à un message d'avant la pause, 18 % au-delà : environ 300 tokens de plus, 15 fois par jour.", reached: "Les plus anciens ne sont pas montrés." },
+    en: { name: "Earlier messages shown as context", why: "A third of messages after a 15 to 45 min pause answer one from before it.", reached: "Older ones are left out." } },
+  { id: "analysis-corrections", area: "analysis", guards: "context", origin: "prod", value: [[15, ""]], where: at("packages/db/src/repositories/learning.ts", "CORRECTIONS_IN_ANALYSIS = 15"),
     fr: { name: "Corrections relues par l'analyse", detail: "par personne", why: "47 corrections sur 33 dossiers au 19/12 : 600 tokens au plus.", reached: "Les plus vieilles peuvent être réapprises." },
     en: { name: "Corrections reread", why: "47 in prod.", reached: "Older ones may come back." } },
+  // Memory
   { id: "tidy-tokens", area: "memory", guards: "cost", origin: "bench", value: [[16000, "tokens"]], where: at("packages/ai/src/tidy.ts", "maxOutputTokens: 16_000"),
     fr: { name: "Tokens écrits par le rangement", detail: "par morceau, sans réflexion", why: "Sans réflexion, la réponse fait au plus 2 800 tokens au banc : le plafond n'est qu'une sécurité.", reached: "Le morceau est coupé en deux et chaque moitié réessayée une fois, sinon il attend le prochain rangement." },
     en: { name: "Tokens written by tidying", why: "No reasoning: at most 2,800 on the bench.", reached: "Cut in two and tried again, else it waits." } },

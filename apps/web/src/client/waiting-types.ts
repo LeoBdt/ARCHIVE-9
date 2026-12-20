@@ -9,7 +9,7 @@ export interface WaitingMessage {
   content: string;
 }
 
-export type WaitKind = "done" | "open" | "long" | "busy" | "reflection";
+export type WaitKind = "done" | "open" | "long" | "full" | "reflection" | "catchup";
 
 export interface WaitingConversation {
   id: string;
@@ -77,7 +77,7 @@ export interface WaitingView {
   /** The bot published its state in the last half hour. */
   online: boolean;
   /** The jobs' rules, from the code. */
-  rules: { tickMs: number; finishedAfterMs: number; maxWaitMs: number; settleMs: number; memberThreshold: number; embedBatch: number };
+  rules: { tickMs: number; finishedAfterMs: number; maxWaitMs: number; settleMs: number; fullTokens: number; embedBatch: number };
   /** The next pass, null until the bot said where its grid is. */
   next: string | null;
   step: string | null;
@@ -87,8 +87,6 @@ export interface WaitingView {
   /** The analysis running now. */
   analysis: { packet: WaitingPacket | null; read: number } | null;
   catchup: WaitingCatchUp | null;
-  /** Someone with enough messages waiting that ongoing conversations get read. */
-  busy: { name: string; count: number } | null;
   conversations: WaitingConversation[];
   /** More messages wait than the page reads. */
   more: boolean;

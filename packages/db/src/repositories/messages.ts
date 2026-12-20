@@ -1,5 +1,5 @@
 import type { MessageReactions, TranscriptFile, TranscriptMessage } from "@archive-9/core";
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, max, min, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, max, min, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../client.ts";
 import { botEvents, members, messages, profileFacts } from "../schema.ts";
@@ -236,19 +236,10 @@ export async function messagesSince(db: Database, selfId: string, since: Date, l
   return selectStored(db, selfId, gte(messages.createdAt, since), "asc", limit);
 }
 
-/** When the oldest pending message was written, and the largest pending count for one member. */
-export async function pendingStats(db: Database, selfId: string): Promise<{ oldestAt: Date | null; maxPerMember: number }> {
-  const [[oldest], [busiest]] = await Promise.all([
-    db.select({ at: min(messages.createdAt) }).from(messages).where(isNull(messages.analysedAt)),
-    db
-      .select({ n: count() })
-      .from(messages)
-      .where(and(isNull(messages.analysedAt), ne(messages.authorId, selfId)))
-      .groupBy(messages.authorId)
-      .orderBy(desc(count()))
-      .limit(1),
-  ]);
-  return { oldestAt: oldest?.at ?? null, maxPerMember: busiest?.n ?? 0 };
+/** When the oldest message still waiting for the analysis was written. */
+export async function oldestPendingAt(db: Database): Promise<Date | null> {
+  const [oldest] = await db.select({ at: min(messages.createdAt) }).from(messages).where(isNull(messages.analysedAt));
+  return oldest?.at ?? null;
 }
 
 export async function markAnalysed(db: Database, ids: string[]): Promise<void> {
