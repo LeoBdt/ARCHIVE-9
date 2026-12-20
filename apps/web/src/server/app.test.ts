@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp, ROBOTS_TXT, type AuthPort } from "./app.ts";
 import type { WaitingView } from "../client/waiting-types.ts";
+import { createDrain } from "./drain.ts";
 import { startLive } from "./live.ts";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -312,6 +313,17 @@ describe.skipIf(!url)("site server", () => {
     expect(passing.purgeAt).toBe(new Date(tick + 120_000).toISOString());
     // Its two « salut », the setup's and this test's.
     expect(passing.conversations[0]).toMatchObject({ count: 2, tokens: 2 * messageTokens({ content: "salut" }) });
+  });
+
+  it("says 404 for a file of another build, and fails its health check while it stops", async () => {
+    expect((await get("/assets/main-old.js")).status).toBe(404);
+    expect((await get("/health")).status).toBe(200);
+    const drain = createDrain();
+    const stopping = createApp({ db: conn.db, auth: fakeAuth, ownerId: OWNER, clientDir: null, siteUrl: "https://archive.example.org", drain });
+    drain.start();
+    const health = await stopping.request("/health");
+    expect(health.status).toBe(503);
+    expect(health.headers.get("connection")).toBe("close");
   });
 
   it("tells open pages when something changes, only to members", async () => {

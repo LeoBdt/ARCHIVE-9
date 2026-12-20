@@ -16,7 +16,8 @@ flowchart LR
   BK[backup] -->|daily pg_dump| PG
   U[Browsers and kiosks] --> CF[Cloudflare]
   CF --> T[tunnel]
-  T --> WEB
+  T --> P[proxy]
+  P --> WEB
   WEB -->|relays le direct| SCR
   WEB -.->|login| D
 ```
@@ -27,11 +28,12 @@ flowchart LR
 | `bot` | `ghcr.io/<owner>/archive-9-bot` | 448 MB | `db`, `egress` | the Discord process, the learning jobs and the site's requests |
 | `web` | `ghcr.io/<owner>/archive-9-web` | 256 MB | `db`, `egress` | the site: API, login and the built client |
 | `screen` | `ghcr.io/<owner>/archive-9-screen` | 128 MB | `db` | le direct's server, relayed by the site at `/direct` |
-| `tunnel` | `cloudflare/cloudflared`, pinned version | 128 MB | `egress` | Cloudflare Tunnel to `web:3000` |
+| `proxy` | `caddy`, pinned version | 64 MB | `egress` | relays to every running `web` container ([`docker/Caddyfile`](../docker/Caddyfile)), so an update starts the new one before stopping the old one |
+| `tunnel` | `cloudflare/cloudflared`, pinned version | 128 MB | `egress` | Cloudflare Tunnel to `proxy:80` |
 | `backup` | `postgres:18-alpine` | 64 MB | `db` | `pg_dump` at start-up then every 24 h, keeps `BACKUP_KEEP_DAYS` days |
 
 - `db` is an internal network with no internet access. `postgres`, `screen` and `backup` are only on it.
-- No service publishes a port. The only way in is the tunnel, and it only reaches `web`.
+- No service publishes a port. The only way in is the tunnel, and it only reaches `proxy`, which only reaches `web`.
 - `web` and `screen` wait for `bot` to be healthy: the bot creates their database users at start-up.
 - `bot`, `web` and `screen` each answer `GET /health`, which Docker uses as the healthcheck.
 

@@ -115,26 +115,39 @@ docker compose up -d
 ## Cloudflare tunnel
 
 1. In Cloudflare, create a tunnel and copy its token into `CLOUDFLARE_TUNNEL_TOKEN`.
-2. Give the tunnel a public hostname for the site (e.g. `archive.example.org`) that points to `http://web:3000`.
+2. Give the tunnel a public hostname for the site (e.g. `archive.example.org`) that points to `http://proxy:80`.
 3. Set `SITE_URL` to that address.
 
-The `tunnel` service runs `cloudflared` and only reaches `web`. No service publishes a port, so nothing on the host is reachable from the internet.
+The `tunnel` service runs `cloudflared` and only reaches `proxy`, a Caddy that relays to every running `web` container. No service publishes a port, so nothing on the host is reachable from the internet.
 
 ## Updates
 
-The CI publishes each image on every push to `main`, tagged `latest` and `sha-<short commit>`. To update:
+The CI publishes each image on every push to `main`, tagged `latest` and `sha-<short commit>`. The reference install deploys from a job on the host that checks `main` every minute: updates are pulled, never pushed to the host. `postgres` and `backup` are updated by hand.
+
+The CI pushes the three images one by one, as each build ends: the job deploys only once `bot`, `web` and `screen` all carry the same commit in their `org.opencontainers.image.revision` label, so it never starts on half a version.
+
+The site stays up during an update: the new `web` container starts next to the old one, behind `proxy`, and the old one stops only once the new one is healthy. The bot and le direct restart as before. In order:
 
 ```sh
 git pull
 docker compose pull bot web screen
-docker compose up -d --remove-orphans
+docker compose up -d --no-deps --wait bot screen       # the bot migrates
+OLD=$(docker compose ps -q web)
+docker compose up -d --no-deps --no-recreate --scale web=2 web
+NEW=$(docker compose ps -q web | grep -vxF "$OLD")
+# wait for $NEW to be healthy; if it never is, stop and remove $NEW: the old one stays
+sleep 5                                                # the proxy sees it
+docker stop -t 40 $OLD && docker rm $OLD               # it finishes its requests
+docker compose up -d --no-deps --remove-orphans proxy tunnel
 ```
 
-Compose recreates only what changed. `postgres` and `backup` are updated by hand. The reference install runs this from a job on the host that checks `main` every minute: updates are pulled, never pushed to the host.
+- `--no-recreate` keeps the old container as it is; the new one is created from the image just pulled.
+- `proxy` looks the `web` containers up every second and sends a refused connection to the other one; it runs no health check of its own on them, so the job waits for Docker's.
+- The old one gets `SIGTERM` and has 40 s: see [Shutdown](site.md#shutdown). For the few seconds both run, migrations and the API only add: see [Database migrations](development.md#database-migrations).
+- A plain `docker compose up -d` afterwards leaves the remaining `web` container alone.
+- A change to `docker/Caddyfile` needs `docker compose restart proxy`, a cut of a second.
 
-The CI pushes the three images one by one, as each build ends: the job deploys only once `bot`, `web` and `screen` all carry the same commit in their `org.opencontainers.image.revision` label, so it never starts on half a version.
-
-For le direct to play [the update](direct.md#the-update) as it happens, the job writes each step in `deploy_steps` when it deploys: `pulled` after the pull, `restarting` just before `up -d`, then `up` or `failed`. The commit is the one in the bot image's `org.opencontainers.image.revision` label. It goes through the `postgres` container, so no password sits in the script, and a step that fails to write never stops the deployment:
+For le direct to play [the update](direct.md#the-update) as it happens, the job writes each step in `deploy_steps` when it deploys: `pulled` after the pull, `restarting` just before restarting the bot, then `up` or `failed` (a new site that never gets healthy is `failed`, and the old one stays). The commit is the one in the bot image's `org.opencontainers.image.revision` label. It goes through the `postgres` container, so no password sits in the script, and a step that fails to write never stops the deployment:
 
 ```sh
 deploy_step() {

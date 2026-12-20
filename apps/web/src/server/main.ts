@@ -2,10 +2,12 @@ import { createDb } from "@archive-9/db";
 import { serve } from "@hono/node-server";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import type { Server } from "node:http";
 import { fileURLToPath } from "node:url";
 import pino from "pino";
 import { createApp } from "./app.ts";
 import { createAuth } from "./auth.ts";
+import { closeServer, createDrain } from "./drain.ts";
 import { parseWebEnv } from "./env.ts";
 import { startLive } from "./live.ts";
 
@@ -27,8 +29,10 @@ const directBuild = clientDir
   ? createHash("sha256").update(await readFile(`${clientDir}/direct.html`, "utf8").catch(() => "")).digest("hex").slice(0, 12)
   : "dev";
 
+const drain = createDrain();
 const app = createApp({
   live,
+  drain,
   db,
   ownerId: env.SITE_OWNER_ID,
   timezone: env.BOT_TIMEZONE,
@@ -54,10 +58,19 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   log.info({ port: info.port }, "site listening");
 });
 
+// On SIGTERM (an update), the proxy already sends new visits to the other instance:
+// finish what is running, close the streams so the pages reconnect there, then go.
+let stopping = false;
 function shutdown(signal: string) {
+  if (stopping) return;
+  stopping = true;
   log.info({ signal }, "shutting down");
-  server.close();
-  void close().finally(() => process.exit(0));
+  void closeServer(server as Server, drain)
+    .then((clean) => {
+      if (!clean) log.warn("requests still running after the grace period, cut");
+      return close();
+    })
+    .finally(() => process.exit(0));
 }
 process.once("SIGTERM", () => {
   shutdown("SIGTERM");

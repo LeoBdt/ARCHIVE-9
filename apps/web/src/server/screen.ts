@@ -1,5 +1,6 @@
 import { Hono, type Context, type Env } from "hono";
 import { streamSSE } from "hono/streaming";
+import type { Drain } from "./drain.ts";
 
 /** Past this, the screen's server counts as down for a plain request. */
 const TIMEOUT_MS = 5_000;
@@ -20,6 +21,8 @@ export interface ScreenRelayDeps {
   /** Changes with each build of the site's /direct page, so an open page knows to reload. */
   build: string;
   fetch?: typeof fetch;
+  /** Closes the open streams when the site shuts down. */
+  drain?: Drain;
 }
 
 /** One block of a server-sent stream: `event:` and `data:` lines. */
@@ -74,8 +77,13 @@ export function screenRelay<E extends Env>(deps: ScreenRelayDeps, hooks: RelayHo
       return c.json({ error: "screen_unavailable" }, 502);
     }
     return streamSSE(c, async (stream) => {
+      const untrack = deps.drain?.track(() => {
+        stream.abort();
+        void stream.close();
+      });
       stream.onAbort(() => {
         upstream.abort();
+        untrack?.();
       });
       const push: Push = (event, data) => {
         if (!stream.aborted) void stream.writeSSE({ event, data }).catch(() => undefined);

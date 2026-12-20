@@ -109,6 +109,12 @@ What waits, refreshed live from the bot's state (`bot_state`, written by the bot
 
 ## Network
 
-No published port. The `tunnel` service (`cloudflared`) reaches `web:3000`; the Cloudflare public hostname points there. See [Cloudflare tunnel](self-hosting.md#cloudflare-tunnel).
+No published port. The `tunnel` service (`cloudflared`) reaches `proxy:80`, a Caddy that relays to every running `web` container; the Cloudflare public hostname points there. See [Cloudflare tunnel](self-hosting.md#cloudflare-tunnel).
+
+## Shutdown
+
+On `SIGTERM` the site stops taking connections, lets the requests in flight finish for up to 30 s ([`site-shutdown-grace`](limits.md)), and closes its open streams (`/api/live`, `/api/screen/events`) at once: the pages reconnect through the proxy to the other container. While it stops, `/health` answers 503 and every response carries `Connection: close`. Then it closes its database connections and exits. Compose gives it 40 s (`stop_grace_period`) before killing it. A request still running when it is killed loses its transaction, which Postgres rolls back whole.
+
+During an [update](self-hosting.md#updates) the old and the new site run side by side for a few seconds, on the already migrated database: a page loaded on the old version keeps calling the new server. Built files carry a hash in their name, and a file of another build answers 404, never the page. The only file loaded later is le direct's: when it is gone, the hub opens `/direct` as a new page, which then follows its own build.
 
 To look at the pages without a database, see [The site on made-up data](development.md#the-site-on-made-up-data).
