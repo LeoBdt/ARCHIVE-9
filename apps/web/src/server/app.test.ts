@@ -273,6 +273,17 @@ describe.skipIf(!url)("site server", () => {
     expect(replies(forOwner).map((r) => r.private)).toEqual([null, null]);
   });
 
+  it("times every API answer, the journal step by step", async () => {
+    const metrics = (res: Response) => (res.headers.get("server-timing") ?? "").split(",").map((m) => m.split(";")[0]);
+    const journal = await get("/api/journal", OWNER);
+    expect(metrics(journal)).toEqual(["span", "base", "build", "names", "json", "sql", "total"]);
+    expect(journal.headers.get("server-timing")).toMatch(/sql;dur=[\d.]+;desc="\d+ queries"/);
+    expect(metrics(await get("/api/home", MEMBER))).toEqual(["sql", "total"]);
+    // Refused before any route: still timed.
+    expect(metrics(await get("/api/home"))).toEqual(["sql", "total"]);
+    expect((await get("/robots.txt")).headers.get("server-timing")).toBeNull();
+  });
+
   it("serves the waiting page to members, empty or not", async () => {
     const empty = await get("/api/waiting", MEMBER);
     expect(empty.status).toBe(200);
