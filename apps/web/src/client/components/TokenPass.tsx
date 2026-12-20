@@ -245,19 +245,18 @@ export function TokenPass({ pass }: { pass: TokenPassView }) {
             </tr>
           </thead>
           <tbody>
-            {pass.byTask.map((t) => {
+            {/* Only the tasks the pass serves: a task off it would be a row of dashes. */}
+            {pass.byTask.filter((t) => t.passCalls > 0 || t.fallbacks > 0).map((t) => {
               const [label, color] = TASKS[t.task] ?? [t.task, "var(--faint)"];
-              const off = t.passCalls === 0 && t.fallbacks === 0;
               return (
                 <tr key={t.task}>
                   <td>
                     <span className="task-dot" style={{ background: color }} />
                     {label}
-                    {off && " (pas sur le pass)"}
                   </td>
-                  <td>{off ? "-" : `${formatCount(t.passCalls)} appels`}</td>
-                  <td>{off ? "-" : usd(t.passUsd)}</td>
-                  <td>{off ? "-" : `${formatCount(t.fallbacks)} appels`}</td>
+                  <td>{formatCount(t.passCalls)} appels</td>
+                  <td>{usd(t.passUsd)}</td>
+                  <td>{formatCount(t.fallbacks)} appels</td>
                   <td>{usd(t.costUsd)}</td>
                 </tr>
               );

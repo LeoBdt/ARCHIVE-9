@@ -54,7 +54,7 @@ html.locked{overflow:hidden}
 .jn .lock{display:inline-block;font-family:var(--pixel);font-size:10px;padding:1px 5px;border:2px solid currentColor;margin-right:6px}
 .jn .rows{background:var(--panel-deep);box-shadow:inset 0 0 0 2px var(--line)}
 .jn .rows.loading ol{opacity:.45;pointer-events:none;transition:opacity .15s}
-.jn .rows-head,.jn .row{display:grid;grid-template-columns:58px 150px minmax(0,1fr) 120px 92px;gap:4px 16px;align-items:center;padding:0 16px}
+.jn .rows-head,.jn .row{display:grid;grid-template-columns:58px 150px minmax(0,1fr) 120px 128px;gap:4px 16px;align-items:center;padding:0 16px}
 .jn .rows-head{position:sticky;top:var(--mh);z-index:5;font-family:var(--pixel);font-size:11px;letter-spacing:1px;color:var(--faint);padding-block:12px;border-bottom:2px solid var(--line);background:var(--panel)}
 .jn .rows-head span:last-child,.jn .row .c{text-align:right}
 .jn .rows ol{list-style:none;margin:0;padding:0}
