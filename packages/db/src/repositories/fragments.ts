@@ -431,7 +431,8 @@ export async function storageStats(db: Database) {
   const [counts] = await db.execute<Record<string, number>>(sql`
     select
       (select count(*)::int from messages) as messages,
-      (select count(*)::int from messages where exists (select 1 from profile_facts f where f.source_message_ids @> array[messages.id])) as source_messages,
+      -- From the facts' side: one pass over their sources, not one index lookup per message.
+      (select count(*)::int from messages where id in (select unnest(source_message_ids) from profile_facts)) as source_messages,
       (select count(*)::int from messages where guild_id is null) as dm_messages,
       (select count(*)::int from profile_facts where superseded_by is null and deleted_at is null) as facts,
       (select count(*)::int from profile_facts) as fact_rows,
