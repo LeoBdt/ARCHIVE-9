@@ -65,7 +65,7 @@ export async function journalCounts(db: Database, timezone: string, from: Date, 
 /** Everything the journal shows for one span of time, raw: the site puts it together. */
 export async function journalRows(db: Database, from: Date, to: Date) {
   const inSpan = (column: Parameters<typeof gte>[0]) => and(gte(column, from), lt(column, to));
-  const usage = await db
+  const usageQuery = db
     .select({
       id: aiUsage.id,
       runId: aiUsage.runId,
@@ -95,12 +95,15 @@ export async function journalRows(db: Database, from: Date, to: Date) {
     .from(aiUsage)
     .where(inSpan(aiUsage.createdAt))
     .orderBy(asc(aiUsage.createdAt));
-  const runIds = [...new Set(usage.map((u) => u.runId))];
+  // The span's runs, worked out by Postgres once (an init plan): the run_id index then finds their decisions.
+  const spanRuns = sql`any(array(select ${aiUsage.runId} from ${aiUsage} where ${aiUsage.createdAt} >= ${from.toISOString()}::timestamptz and ${aiUsage.createdAt} < ${to.toISOString()}::timestamptz))`;
   const author = alias(members, "author");
   const asked = alias(messages, "asked");
   const subject = alias(members, "subject");
   const by = alias(members, "by");
-  const [decisionRows, events, settings, operations, facts, corrections, versions] = await Promise.all([
+  // Nothing here waits for anything else: every query goes at once.
+  const [usage, decisionRows, events, settings, operations, facts, corrections, [versions, verdicts], removed, passReadings] = await Promise.all([
+    usageQuery,
     db
       .select({
         id: decisions.id,
@@ -124,7 +127,7 @@ export async function journalRows(db: Database, from: Date, to: Date) {
       .from(decisions)
       .leftJoin(author, eq(author.id, decisions.authorId))
       .leftJoin(asked, eq(asked.id, decisions.messageId))
-      .where(runIds.length ? or(inArray(decisions.runId, runIds), and(inSpan(decisions.createdAt), sql`${decisions.runId} is null and ${decisions.outcome} <> 'ignored'`)) : and(inSpan(decisions.createdAt), sql`${decisions.runId} is null and ${decisions.outcome} <> 'ignored'`)),
+      .where(or(sql`${decisions.runId} = ${spanRuns}`, and(inSpan(decisions.createdAt), sql`${decisions.runId} is null and ${decisions.outcome} <> 'ignored'`))),
     db
       .select({
         id: botEvents.id,
@@ -220,35 +223,38 @@ export async function journalRows(db: Database, from: Date, to: Date) {
       })
       .from(selfStateVersions)
       .where(inSpan(selfStateVersions.createdAt))
-      .orderBy(asc(selfStateVersions.version)),
-  ]);
-  const labels = versions.map((v) => v.label);
-  const verdicts = labels.length
-    ? await db
-        .select({ label: feedback.reviewedLabel, who: nameOf(author), content: feedback.content, verdict: feedback.verdict, why: feedback.verdictReason })
-        .from(feedback)
-        .leftJoin(author, eq(author.id, feedback.authorId))
-        .where(inArray(feedback.reviewedLabel, labels))
-    : [];
-  // Fragments taken away in the span by their own person, without a correction: what an analysis retracted.
-  const removed = await db
-    .select({ id: profileFacts.id, ref: profileFacts.ref, memberId: profileFacts.memberId, memberName: nameOf(members), content: profileFacts.content, deletedAt: profileFacts.deletedAt })
-    .from(profileFacts)
-    .innerJoin(members, eq(members.id, profileFacts.memberId))
-    .where(
-      and(
-        inSpan(profileFacts.deletedAt),
-        sql`${profileFacts.deletedBy} = ${profileFacts.memberId}`,
-        isNull(members.optedOutAt),
-        sql`not exists (select 1 from fact_corrections c where c.fact_id = ${profileFacts.id})`,
+      .orderBy(asc(selfStateVersions.version))
+      .then(async (versions) => {
+        const labels = versions.map((v) => v.label);
+        const verdicts = labels.length
+          ? await db
+              .select({ label: feedback.reviewedLabel, who: nameOf(author), content: feedback.content, verdict: feedback.verdict, why: feedback.verdictReason })
+              .from(feedback)
+              .leftJoin(author, eq(author.id, feedback.authorId))
+              .where(inArray(feedback.reviewedLabel, labels))
+          : [];
+        return [versions, verdicts] as const;
+      }),
+    // Fragments taken away in the span by their own person, without a correction: what an analysis retracted.
+    db
+      .select({ id: profileFacts.id, ref: profileFacts.ref, memberId: profileFacts.memberId, memberName: nameOf(members), content: profileFacts.content, deletedAt: profileFacts.deletedAt })
+      .from(profileFacts)
+      .innerJoin(members, eq(members.id, profileFacts.memberId))
+      .where(
+        and(
+          inSpan(profileFacts.deletedAt),
+          sql`${profileFacts.deletedBy} = ${profileFacts.memberId}`,
+          isNull(members.optedOutAt),
+          sql`not exists (select 1 from fact_corrections c where c.fact_id = ${profileFacts.id})`,
+        ),
       ),
-    );
-  // The Token Pass's readings around the span (a window opened up to 5 h before it): which window each pass call fell in.
-  const passReadings = await db
-    .select({ takenAt: tokenPassSnapshots.takenAt, startedAt: tokenPassSnapshots.windowStartedAt, endsAt: tokenPassSnapshots.windowEndsAt, usedUsd: tokenPassSnapshots.windowUsedUsd, limitUsd: tokenPassSnapshots.windowLimitUsd })
-    .from(tokenPassSnapshots)
-    .where(and(gte(tokenPassSnapshots.takenAt, new Date(from.getTime() - 5 * 60 * 60_000)), lt(tokenPassSnapshots.takenAt, new Date(to.getTime() + 10 * 60_000))))
-    .orderBy(asc(tokenPassSnapshots.takenAt));
+    // The Token Pass's readings around the span (a window opened up to 5 h before it): which window each pass call fell in.
+    db
+      .select({ takenAt: tokenPassSnapshots.takenAt, startedAt: tokenPassSnapshots.windowStartedAt, endsAt: tokenPassSnapshots.windowEndsAt, usedUsd: tokenPassSnapshots.windowUsedUsd, limitUsd: tokenPassSnapshots.windowLimitUsd })
+      .from(tokenPassSnapshots)
+      .where(and(gte(tokenPassSnapshots.takenAt, new Date(from.getTime() - 5 * 60 * 60_000)), lt(tokenPassSnapshots.takenAt, new Date(to.getTime() + 10 * 60_000))))
+      .orderBy(asc(tokenPassSnapshots.takenAt)),
+  ]);
   return { usage, decisions: decisionRows, events, settings, operations, facts, corrections, versions, verdicts, removed, passReadings };
 }
 

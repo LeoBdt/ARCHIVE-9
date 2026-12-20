@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "../client.ts";
+import { aiUsage, decisions } from "../schema.ts";
 import { createTestDatabase } from "../test-utils.ts";
 import { analysisPace, recordAiUsage, type AiUsageInput } from "./ai-usage.ts";
 import { recordEvent } from "./events.ts";
@@ -122,5 +123,26 @@ describe.skipIf(!url)("journal", () => {
     const run = "00000000-0000-4000-8000-000000000009";
     await recordAiUsage(db, [{ ...call(run, "analysis"), inputTokens: 1_000, durationMs: 20_000 }, { ...call(run, "analysis"), inputTokens: 3_000, durationMs: 40_000 }, { ...call(run, "analysis"), status: "error", inputTokens: 10, durationMs: 90_000 }]);
     expect(await analysisPace(db, since)).toBe(15);
+  });
+
+  it("finds a day's decisions by the day's runs, even past midnight", async () => {
+    const { from, to } = await dayBounds(db, "2026-11-10", TZ);
+    const at = (iso: string) => new Date(iso);
+    const run = (n: number) => `00000000-0000-4000-8000-00000000010${String(n)}`;
+    const usage = (runId: string, createdAt: Date, task: "triage" | "embedding" = "triage") => ({ runId, task, provider: "x", model: "m", durationMs: 1, status: "ok" as const, createdAt });
+    // Paris: the day runs from 23:00 UTC to 23:00 UTC.
+    await db.insert(aiUsage).values([usage(run(1), at("2026-11-10T22:59:50Z")), usage(run(2), at("2026-11-10T23:00:01Z")), usage(run(3), at("2026-11-10T12:00:00Z"), "embedding")]);
+    const decision = (messageId: string, runId: string | null, createdAt: Date, outcome = "replied") => ({ messageId, channelId: "c", authorId: "a", outcome, runId, createdAt });
+    await db.insert(decisions).values([
+      decision("late", run(1), at("2026-11-10T23:00:05Z")),
+      decision("next-day-run", run(2), at("2026-11-10T22:59:59Z")),
+      decision("with-vectors", run(3), at("2026-11-10T12:00:01Z")),
+      decision("no-run", null, at("2026-11-10T10:00:00Z")),
+      decision("no-run-ignored", null, at("2026-11-10T10:00:00Z"), "ignored"),
+      decision("no-run-next-day", null, at("2026-11-10T23:30:00Z")),
+    ]);
+    const rows = await journalRows(db, from, to);
+    expect(rows.decisions.map((d) => d.messageId).sort()).toEqual(["late", "no-run", "with-vectors"]);
+    expect(rows.usage.map((u) => u.runId).sort()).toEqual([run(1), run(3)]);
   });
 });
