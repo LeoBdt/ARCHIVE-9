@@ -80,7 +80,13 @@ function viaOf(main: Usage): JournalAffair["via"] {
   return main.provider === "openrouter" ? "openrouter" : null;
 }
 
-const hhmm = (d: Date, tz: string) => d.toLocaleTimeString("fr-FR", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
+// One formatter per timezone: building it is what costs, and a busy day asks for an hour per pass call.
+const clocks = new Map<string, Intl.DateTimeFormat>();
+const hhmm = (d: Date, tz: string) => {
+  let clock = clocks.get(tz);
+  if (!clock) clocks.set(tz, (clock = new Intl.DateTimeFormat("fr-FR", { timeZone: tz, hour: "2-digit", minute: "2-digit" })));
+  return clock.format(d);
+};
 const smallUsd = (n: number) => `${n.toFixed(n === 0 ? 0 : n < 0.01 ? 4 : 3).replace(".", ",")} $`;
 
 /** The 5-hour window a call fell in, as the last reading before it (or just after) saw it. */
@@ -303,7 +309,9 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
   const runs = new Map<string, Usage[]>();
   for (const u of rows.usage) {
     if (u.task === "embedding") continue;
-    runs.set(u.runId, [...(runs.get(u.runId) ?? []), u]);
+    const list = runs.get(u.runId);
+    if (list) list.push(u);
+    else runs.set(u.runId, [u]);
   }
   const decisionByRun = new Map(rows.decisions.flatMap((d) => (d.runId ? [[d.runId, d] as const] : [])));
   const versionByRun = new Map(rows.versions.flatMap((v) => (v.details?.runId ? [[v.details.runId, v] as const] : [])));

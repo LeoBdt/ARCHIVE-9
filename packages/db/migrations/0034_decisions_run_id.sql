@@ -1,0 +1,1 @@
+CREATE INDEX "decisions_run_id_index" ON "decisions" USING btree ("run_id");

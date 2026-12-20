@@ -636,7 +636,8 @@ export const decisions = pgTable(
     details: jsonb().$type<DecisionDetails>(),
     createdAt: createdAt(),
   },
-  (t) => [index().on(t.createdAt), index().on(t.outcome, t.createdAt)],
+  // run_id: the journal finds a day's decisions by the runs of that day.
+  (t) => [index().on(t.createdAt), index().on(t.outcome, t.createdAt), index().on(t.runId)],
 );
 
 export interface RequestStep {
