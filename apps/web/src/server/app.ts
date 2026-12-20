@@ -58,6 +58,7 @@ import {
   type BotSettings,
   type ScreenOverrides,
 } from "@archive-9/db";
+import { chainsState, passAlerts } from "./pass.ts";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context } from "hono";
 import { setCookie } from "hono/cookie";
@@ -558,7 +559,7 @@ export function createApp(deps: AppDeps) {
     const rows = await journalRows(deps.db, from, to);
     const ids = [...new Set(rows.usage.flatMap((u) => (u.detail?.startsWith("dossier ") ? [u.detail.slice(8)] : [])).concat(rows.events.flatMap((e) => (typeof e.data.by === "string" ? [e.data.by] : []))))];
     const names = await namesFor(deps.db, ids);
-    return buildJournal(rows, { viewer: c.var.viewer, open, channelNames, names });
+    return buildJournal(rows, { viewer: c.var.viewer, open, channelNames, names, timezone });
   };
   app.get("/api/journal", async (c) => {
     const span = await journalSpan(deps.db, timezone);
@@ -586,11 +587,16 @@ export function createApp(deps: AppDeps) {
   const budgetSpent = async () => Object.fromEntries(await Promise.all(BUDGET_KEYS.map(async (k) => [k, await aiCostSince(deps.db, BUDGET_TASKS[k], new Date(Date.now() - DAY_MS))] as const))) as Record<BudgetKey, number>;
 
   app.get("/api/systeme", async (c) => {
-    const [data, settings, spent] = await Promise.all([systemOverview(deps.db), readSettings(deps.db), budgetSpent()]);
+    const [data, settings, spent, chains] = await Promise.all([systemOverview(deps.db), readSettings(deps.db), budgetSpent(), chainsState(deps.db)]);
     const caps = inForce(settings);
     const env = settings.envBudgets ?? {};
     const budgets = BUDGET_KEYS.map((key) => ({ key, inForce: caps[key], spent: spent[key], source: settings.budgets[key].source === "site" ? "site" : env[key] === undefined ? "default" : "env" }));
-    return c.json({ ...data, budgets, limits: LIMITS_VIEW, paused: settings.paused, version: settings.botVersion });
+    return c.json({ ...data, budgets, limits: LIMITS_VIEW, paused: settings.paused, version: settings.botVersion, chains });
+  });
+
+  app.get("/api/pass-alerts", async (c) => {
+    if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
+    return c.json(await passAlerts(deps.db));
   });
 
   app.get("/api/waiting", async (c) => {

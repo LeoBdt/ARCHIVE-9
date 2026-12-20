@@ -17,6 +17,7 @@ const routes: [RegExp, (m: RegExpMatchArray, url: URL) => unknown][] = [
   [/^\/api\/waiting$/, () => data.waiting()],
   [/^\/api\/versions$/, () => data.versions()],
   [/^\/api\/systeme$/, () => data.system()],
+  [/^\/api\/pass-alerts$/, () => ({ alerts: [{ kind: "window", share: 0.82, usedUsd: 0.82, limitUsd: 1, endsAt: new Date(Date.now() + 3_600_000).toISOString() }, { kind: "version", version: "deepseek/deepseek-v4.1-flash-0215", pinned: "deepseek/deepseek-v4.1-flash-1214", seenAt: new Date().toISOString() }], chains: data.system().chains.chains })],
   [/^\/api\/settings$/, () => data.settings()],
   [/^\/api\/access$/, () => data.access()],
   [/^\/api\/technique$/, () => data.technique()],

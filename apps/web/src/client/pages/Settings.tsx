@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import { PassAlerts } from "../components/TokenPass.tsx";
 import { getJson, postJson, type AccessRow, type BudgetChoices, type BudgetKey, type BudgetsView, type SettingsView, type Viewer } from "../api.ts";
 import { tilt } from "../archive.ts";
 import { Avatar } from "../components/Avatar.tsx";
@@ -674,6 +675,7 @@ export function Admin({ viewer, section }: { viewer: Viewer; section: AdminSecti
   return (
     <main className="page cascade">
       <h1 className="page-title">{ADMIN_TITLES[section]}</h1>
+      {section === "reglages" && <PassAlerts />}
       {section === "reglages" ? <SettingsTab isOwner={viewer.isOwner} /> : section === "acces" ? <AccessTab /> : section === "direct" ? <AdminDirect /> : technique && <TechniqueSection section={technique} />}
     </main>
   );

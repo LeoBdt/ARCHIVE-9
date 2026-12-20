@@ -34,6 +34,8 @@ export interface BotEventInput {
   data?: Record<string, unknown>;
   adminOnly?: boolean;
   private?: boolean;
+  /** When it happened, if not now (a return to the Token Pass, noticed at the next check). */
+  at?: Date;
 }
 
 export async function recordEvent(db: Database, input: BotEventInput): Promise<void> {
@@ -44,6 +46,7 @@ export async function recordEvent(db: Database, input: BotEventInput): Promise<v
     data: input.data ?? {},
     adminOnly: input.adminOnly ?? false,
     private: input.private ?? false,
+    ...(input.at ? { createdAt: input.at } : {}),
   });
 }
 
@@ -73,6 +76,11 @@ export async function caughtUp(db: Database, channelId: string): Promise<boolean
     .where(and(eq(botEvents.kind, "catch_up"), sql`${botEvents.data}->>'channelId' = ${channelId}`))
     .limit(1);
   return row !== undefined;
+}
+
+export async function readBotStateKey<T>(db: Database, key: string): Promise<T | null> {
+  const [row] = await db.select({ value: botState.value }).from(botState).where(eq(botState.key, key));
+  return (row?.value as T | undefined) ?? null;
 }
 
 export async function readBotState(db: Database): Promise<Record<string, { value: unknown; updatedAt: Date }>> {

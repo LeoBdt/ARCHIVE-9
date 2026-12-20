@@ -48,7 +48,7 @@ const decision = (runId: string, over: Partial<Decision> = {}): Decision => ({
   createdAt: at,
   ...over,
 });
-const rows = (over: Partial<JournalRows> = {}): JournalRows => ({ usage: [], decisions: [], events: [], settings: [], operations: [], facts: [], corrections: [], versions: [], verdicts: [], removed: [], ...over });
+const rows = (over: Partial<JournalRows> = {}): JournalRows => ({ usage: [], decisions: [], events: [], settings: [], operations: [], facts: [], corrections: [], versions: [], verdicts: [], removed: [], passReadings: [], ...over });
 const ctx = (viewer: { id: string; isAdmin: boolean }): JournalContext => ({
   viewer,
   open: new Set(["200000000000000001"]),
@@ -300,4 +300,25 @@ describe("buildJournal", () => {
     const onlyUpdate = buildJournal(rows({ usage: list, facts: [fact({ replaces: true })] }), admin);
     expect(onlyUpdate.affairs[0]?.what).toBe("Analyse de 199 messages : 1 fragment mis à jour");
   });
+
+  it("says who served a reply: the Token Pass, with its window, or OpenRouter while the pass rests", () => {
+    const pass = { provider: "gateway", model: "deepseek/deepseek-v4.1-flash-1214", costUsd: 0, costSource: "token-pass", passUsd: 0.0021, passExact: true, cachedInputTokens: 13_000 } as Partial<Usage>;
+    const readings = [{ takenAt: new Date(at.getTime() - 60_000), startedAt: new Date(at.getTime() - 2 * 3_600_000), endsAt: new Date(at.getTime() + 3 * 3_600_000), usedUsd: 0.04, limitUsd: 1 }];
+    const [onPass] = buildJournal(rows({ usage: [usage("p1", "reply", pass)], decisions: [decision("p1")], passReadings: readings }), { ...admin, timezone: "UTC" }).affairs;
+    expect(onPass).toMatchObject({ via: "pass", passUsd: 0.0021, costUsd: 0 });
+    expect(onPass?.facts).toEqual([
+      ["Modèle", "DeepSeek V4.1 Flash -1214"],
+      ["Fournisseur", "Token Pass (Vercel)"],
+      ["Coût réel", "0 $ (abonnement)"],
+      ["Pris sur le pass", "0,0021 $ au prix public"],
+      ["Fenêtre de 5 h", "4 % utilisés, jusqu'à 23:00"],
+      ["Durée", "1,2 s"],
+    ]);
+    const fallback = { provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", upstreamProvider: "deepinfra", costUsd: 0.0004, fallbackReason: "gateway:deepseek/deepseek-v4.1-flash-1214 pass_window" } as Partial<Usage>;
+    const [secours] = buildJournal(rows({ usage: [usage("p2", "reply", fallback)], decisions: [decision("p2")], passReadings: readings }), { ...admin, timezone: "UTC" }).affairs;
+    expect(secours?.via).toBe("fallback");
+    expect(secours?.facts).toContainEqual(["Pourquoi le secours", "Fenêtre de 5 h du pass pleine, retour à 23:00"]);
+    expect(secours?.calls[0]).toMatchObject({ model: "DeepSeek V4.1 Flash · OpenRouter (Deepinfra)", fallback: "secours : fenêtre du pass pleine" });
+  });
 });
+

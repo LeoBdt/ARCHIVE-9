@@ -1,4 +1,5 @@
-import { APICallError, NoObjectGeneratedError, ToolChoiceViolationError } from "ai";
+import { GatewayError } from "@ai-sdk/gateway";
+import { APICallError, NoObjectGeneratedError, RetryError, ToolChoiceViolationError } from "ai";
 
 /** Parses Groq-style reset durations: `1m26.4s`, `7.66s`, `2h3m`, `450ms`. */
 export function parseResetDuration(value: string | undefined): number | undefined {
@@ -39,21 +40,67 @@ function tooLarge(error: { statusCode?: number | undefined; message: string; res
 
 export const DEFAULT_COOLDOWNS = {
   rateLimitedMs: 60_000,
+  /** A full 5-hour window of the Token Pass, when neither the error nor our last reading says when it ends. */
+  passWindowMs: 5 * 60 * 60_000,
   paymentRequiredMs: 60 * 60_000,
   unavailableMs: 60 * 60_000,
   serverErrorMs: 30_000,
   networkErrorMs: 15_000,
 };
 
+/** Why the Token Pass refused: its 5-hour window is full (429), or its month is spent (403). */
+export const PASS_PAUSES = ["pass_window", "pass_month"] as const;
+export type PassPause = (typeof PASS_PAUSES)[number];
+
+export interface PassClock {
+  /** When the current 5-hour window ends, from the gateway's last reading. */
+  windowEndsAt(): number | null;
+  /** When the month's allowance comes back (the billing period's end). */
+  monthEndsAt(): number | null;
+}
+
+export interface CooldownOptions {
+  pass?: PassClock;
+  /** Called when the pass refuses and its models start resting, with when they come back. */
+  onPassPause?: (id: string, reason: PassPause, until: Date, message: string) => void;
+}
+
+interface HttpFailure {
+  statusCode: number | undefined;
+  message: string;
+  responseBody?: string | undefined;
+  responseHeaders?: Record<string, string> | undefined;
+}
+
+/** The HTTP side of an error: the SDK's own, or the gateway's (which wraps it). Null for a network error. */
+function httpFailure(error: unknown): HttpFailure | null {
+  if (APICallError.isInstance(error)) return { statusCode: error.statusCode, message: error.message, responseBody: error.responseBody, responseHeaders: error.responseHeaders };
+  if (GatewayError.isInstance(error)) {
+    const cause = APICallError.isInstance(error.cause) ? error.cause : null;
+    return { statusCode: error.statusCode, message: error.message, responseBody: cause?.responseBody, responseHeaders: cause?.responseHeaders };
+  }
+  return null;
+}
+
+/** « Your Vercel Token Pass 5-hour limit is used up » (429) or « credits are used up until your next billing cycle » (403). */
+function passPause(failure: HttpFailure): PassPause | null {
+  if (!/token pass/i.test(`${failure.message} ${failure.responseBody ?? ""}`)) return null;
+  if (failure.statusCode === 429) return "pass_window";
+  if (failure.statusCode === 403 && /used up|billing cycle/i.test(`${failure.message} ${failure.responseBody ?? ""}`)) return "pass_month";
+  return null;
+}
+
 /** Remembers which models are temporarily unusable, from rate-limit headers and errors. */
 export class CooldownTracker {
   private readonly now: () => number;
+  private readonly options: CooldownOptions;
   private readonly until = new Map<string, { at: number; reason: string }>();
   private readonly tokens = new Map<string, TokenBudget>();
   private readonly ceilings = new Map<string, TokenCeiling>();
 
-  constructor(now: () => number = Date.now) {
+  constructor(now: () => number = Date.now, options: CooldownOptions = {}) {
     this.now = now;
+    this.options = options;
   }
 
   /** Null when the model can be called with `estimatedTokens`, otherwise why not. */
@@ -102,20 +149,34 @@ export class CooldownTracker {
    * Cools a model down after a failed call. Returns the reason that was recorded.
    * `estimatedTokens` is what the caller expected the request to weigh.
    */
-  recordError(id: string, error: unknown, estimatedTokens?: number): string {
+  recordError(id: string, thrown: unknown, estimatedTokens?: number): string {
+    // After its own retries the SDK throws a RetryError: what counts is the last answer.
+    const error = RetryError.isInstance(thrown) ? thrown.lastError : thrown;
     // The model answered, just not in the expected shape: no reason to rest it.
     if (NoObjectGeneratedError.isInstance(error) || ToolChoiceViolationError.isInstance(error)) return "invalid_output";
-    if (APICallError.isInstance(error)) {
-      const status = error.statusCode;
+    const failure = httpFailure(error);
+    if (failure) {
+      const status = failure.statusCode;
+      const pass = passPause(failure);
+      if (pass) {
+        const retryAfter = Number(failure.responseHeaders?.["retry-after"]);
+        const known = pass === "pass_window" ? this.options.pass?.windowEndsAt() : this.options.pass?.monthEndsAt();
+        const fallback = pass === "pass_window" ? DEFAULT_COOLDOWNS.passWindowMs : DEFAULT_COOLDOWNS.paymentRequiredMs;
+        const ms = pass === "pass_window" && Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1_000 : known && known > this.now() ? known - this.now() : fallback;
+        const wasResting = this.blockedReason(id) === pass;
+        this.coolDown(id, ms, pass);
+        if (!wasResting) this.options.onPassPause?.(id, pass, new Date(this.now() + ms), failure.message);
+        return pass;
+      }
       // Too big for the model's minute, whatever the wait: no cooldown, the next request this big skips it.
-      const large = tooLarge(error);
+      const large = tooLarge(failure);
       if (large) {
         const scale = estimatedTokens ? Math.max(1, large.requested / estimatedTokens) : this.ceilings.get(id)?.scale ?? 1;
         this.ceilings.set(id, { limit: large.limit, scale });
         return "too_large";
       }
       if (status === 429) {
-        const headers = error.responseHeaders ?? {};
+        const headers = failure.responseHeaders ?? {};
         const retryAfter = headers["retry-after"];
         const ms =
           (retryAfter !== undefined && Number.isFinite(Number(retryAfter)) ? Number(retryAfter) * 1_000 : undefined) ??
@@ -130,7 +191,7 @@ export class CooldownTracker {
         return "server_error";
       }
       // A model the provider no longer serves (a `:free` variant withdrawn…): no use asking again soon.
-      if (status === 404 || /unavailable|no endpoints/i.test(`${error.message} ${error.responseBody ?? ""}`)) {
+      if (status === 404 || /unavailable|no endpoints/i.test(`${failure.message} ${failure.responseBody ?? ""}`)) {
         this.coolDown(id, DEFAULT_COOLDOWNS.unavailableMs, "unavailable");
         return "unavailable";
       }

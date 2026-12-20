@@ -11,7 +11,7 @@ export type LimitGuard = (typeof LIMIT_GUARDS)[number];
 export const LIMIT_ORIGINS = ["bench", "prod", "eye", "imposed", "computed"] as const;
 export type LimitOrigin = (typeof LIMIT_ORIGINS)[number];
 
-export type LimitUnit = "" | "tokens" | "chars" | "lines" | "rows" | "results" | "s" | "min" | "h" | "days" | "KB" | "MB" | "pages" | "usd";
+export type LimitUnit = "" | "tokens" | "chars" | "lines" | "rows" | "results" | "s" | "min" | "h" | "days" | "KB" | "MB" | "pages" | "usd" | "%";
 
 interface Words {
   name: string;
@@ -78,6 +78,7 @@ const UNITS: Record<LimitUnit, [string, string]> = {
   MB: ["Mo", "MB"],
   pages: ["pages", "pages"],
   usd: ["$", "$"],
+  "%": ["%", "%"],
 };
 
 /** "200 lignes / 12 000 car.", or "200 lines / 12,000 characters". */
@@ -321,6 +322,9 @@ export const LIMITS: Limit[] = [
   { id: "cost-check-window", area: "budgets", guards: "time", origin: "computed", value: [[24, "h"]], where: at("apps/bot/src/costs.ts", "COST_CHECK_WINDOW_MS = 24 * HOUR"),
     fr: { name: "Délai pour trouver un coût exact", detail: "après l'appel", why: "Un jour UTC, celui sur lequel l'écart avec OpenRouter est compté ; OpenRouter donne le coût d'une génération en quelques secondes.", reached: "Le coût reste celui annoncé, ou inconnu." },
     en: { name: "Time to find an exact cost", why: "One UTC day, the one the gap with OpenRouter is counted on; OpenRouter knows a generation's cost within seconds.", reached: "The cost stays as reported, or unknown." } },
+  { id: "pass-alert", area: "budgets", guards: "cost", origin: "computed", value: [[80, "%"]], where: at("packages/core/src/budgets.ts", "PASS_ALERT_SHARE = 0.8"),
+    fr: { name: "Alerte du Token Pass", detail: "de la fenêtre de 5 h ou du mois", why: "Demandé par Léo (lot 27). Au-delà, les appels passent chez OpenRouter en argent réel. 80 % du mois laissent 1 $ du pass, environ 20 jours au rythme prévu au banc (1,5 $ par mois) ; 80 % d'une fenêtre laissent 0,20 $, plusieurs relevés de 5 min avant qu'elle soit pleine.", reached: "Une ligne au Journal par fenêtre et par mois, et une alerte en haut de /admin tant que c'est vrai." },
+    en: { name: "Token Pass alert", why: "Asked by Léo. Past it, calls go to OpenRouter for real money; 80 % of the month leaves $1, about 20 days at the benched pace.", reached: "One journal line per window and per month, and an alert on /admin while it holds." } },
   { id: "budget-web", area: "budgets", guards: "cost", origin: "computed", value: [[0.25, "usd"]], where: at("packages/core/src/budgets.ts", "web: 0.25"),
     fr: { name: "Budget du web", detail: "par défaut, sur 24 h", why: "Environ 31 recherches, près des 1 000 crédits gratuits de Tavily par mois.", reached: "Il dit qu'il ne peut plus chercher aujourd'hui." },
     en: { name: "Web budget", why: "About 31 searches, close to Tavily's 1,000 free credits a month.", reached: "It says it can't search any more today." } },

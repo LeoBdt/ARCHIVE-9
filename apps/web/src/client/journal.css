@@ -173,3 +173,10 @@ html.locked{overflow:hidden}
 @media (prefers-reduced-motion:reduce){.jn *{animation:none!important}}
 .jn .msg .av-img{display:block;width:40px;height:40px}
 .jn .msg .av-img > *{width:40px;height:40px;image-rendering:pixelated;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+
+/* Who served a call: the Token Pass, OpenRouter, or OpenRouter while the pass rests */
+.via { font-family: var(--pixel); font-size: 10px; padding: 1px 5px; border: 1px solid currentColor; margin-left: 2px; }
+.via.pass { color: var(--green); }
+.via.openrouter { color: var(--blue); }
+.via.fallback { color: var(--yellow); }
+.row .c small.passc { display: block; color: var(--green); font-size: 11px; }

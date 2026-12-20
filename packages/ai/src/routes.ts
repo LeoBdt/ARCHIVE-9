@@ -1,4 +1,4 @@
-export const PROVIDERS = ["openrouter", "groq"] as const;
+export const PROVIDERS = ["openrouter", "groq", "gateway"] as const;
 export type ProviderName = (typeof PROVIDERS)[number];
 
 export interface ModelRef {

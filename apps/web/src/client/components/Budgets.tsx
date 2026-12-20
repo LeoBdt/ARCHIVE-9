@@ -37,7 +37,7 @@ export function BudgetCaps({ budgets, isAdmin }: { budgets: SystemView["budgets"
     <section className="console-unit" aria-labelledby="c-caps">
       <div className="section-head unit-head">
         <Tape id="c-caps">Plafonds du jour</Tape>
-        <span className="meta">sur 24 h glissantes</span>
+        <span className="meta">sur 24 h glissantes · argent réel seulement, le pass n'y compte pas</span>
         {isAdmin && (
           <Link className="meta push-right" to="/admin">
             Régler dans Admin

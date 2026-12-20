@@ -10,7 +10,10 @@ import { ms, TIME_ZONE, tokens } from "../format.ts";
 import type { JournalAffair, JournalDay, JournalKind, JournalRow, JournalSection, JournalStep } from "../journal-types.ts";
 
 /** How each cost is known, under it in the calls table. */
-const COST_SOURCE: Record<string, string> = { exact: "exact", reported: "annoncé", estimated: "estimé", free: "gratuit", unknown: "inconnu" };
+/** Who served the row's model call, under its source. */
+const VIA: Record<"pass" | "openrouter" | "fallback", string> = { pass: "TOKEN PASS", openrouter: "OPENROUTER", fallback: "OPENROUTER · SECOURS" };
+
+const COST_SOURCE: Record<string, string> = { exact: "exact", reported: "annoncé", estimated: "estimé", free: "gratuit", "token-pass": "Token Pass", unknown: "inconnu" };
 
 const K: Record<JournalKind, { l: string; c: string; g: string; err?: boolean }> = {
   reply: { l: "RÉPONSE", c: "var(--red)", g: "reply" },
@@ -446,6 +449,7 @@ function Affair({ affair, day, onSource }: { affair: JournalAffair; day: string;
             APPELS ET COÛT
             <small>
               {affair.calls.length} appel{affair.calls.length > 1 ? "s" : ""} · {usd(total) || "0 $"}
+              {affair.passUsd > 0 && ` réels · ${usd(affair.passUsd)} du pass`}
             </small>
           </summary>
           <div className="calls-w">
@@ -469,14 +473,24 @@ function Affair({ affair, day, onSource }: { affair: JournalAffair; day: string;
                       {c.model}
                       <br />
                       {ms(c.durationMs)}
+                      {c.fallback && ` · ${c.fallback}`}
                     </td>
                     <td>
                       {tokens(c.inputTokens)} / {tokens(c.outputTokens)}
+                      {(c.cachedInputTokens > 0 || c.reasoningTokens > 0) && (
+                        <>
+                          <br />
+                          {c.inputTokens > 0 && `cache ${tokens(c.cachedInputTokens)} (${String(Math.round((c.cachedInputTokens / c.inputTokens) * 100))} %)`}
+                          {c.reasoningTokens > 0 && ` · raisonnement ${tokens(c.reasoningTokens)}`}
+                        </>
+                      )}
                     </td>
                     <td>
                       {c.costUsd === null ? "?" : usd(c.costUsd) || "0 $"}
+                      {c.costSource === "token-pass" && ` · ${c.passUsd === null ? "?" : usd(c.passUsd) || "0 $"} du pass`}
                       <br />
                       {COST_SOURCE[c.costSource ?? "unknown"]}
+                      {c.costSource === "token-pass" && c.passUsd !== null && (c.passExact ? ", exact" : ", annoncé")}
                     </td>
                   </tr>
                 ))}
@@ -746,6 +760,12 @@ export function Journal() {
                   <small>
                     <PixelIcon name={r.private ? "lock" : "pin"} />
                     {r.source}
+                    {r.via && (
+                      <>
+                        {" · "}
+                        <span className={`via ${r.via}`}>{VIA[r.via]}</span>
+                      </>
+                    )}
                   </small>
                 </span>
                 <span className="st">
@@ -756,7 +776,10 @@ export function Journal() {
                       </span>
                     ))}
                 </span>
-                <span className="c">{usd(r.costUsd)}</span>
+                <span className="c">
+                  {usd(r.costUsd) || (r.passUsd > 0 ? "0 $" : "")}
+                  {r.passUsd > 0 && <small className="passc">+ {usd(r.passUsd)} du pass</small>}
+                </span>
               </button>
             </li>
           ))}

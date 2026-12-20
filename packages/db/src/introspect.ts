@@ -20,13 +20,17 @@ const visible = (column: string) => `${column} not in (select id from public.mem
  */
 export const INTROSPECT_VIEWS: Record<string, { about: string; select: string }> = {
   ai_calls: {
-    about: "chaque appel d'IA : tâche, modèle, hébergeur, tokens, coût et d'où il vient (exact, reported, estimated, free, vide = inconnu), durée, statut, erreur, version",
-    select: `select id, run_id, task, provider, model, served_model, upstream_provider, fallback_reason, input_tokens, output_tokens, reasoning_tokens,
-      cost_usd, cost_source, duration_ms, status, error, case when task = 'triage' then null else detail end as detail, version, created_at from public.ai_usage`,
+    about: "chaque appel d'IA : tâche, modèle, fournisseur (openrouter, groq, gateway = Token Pass de Vercel) et hébergeur, tokens (cached_input_tokens = lus du cache), coût réel et d'où il vient (exact, reported, estimated, free, token-pass, vide = inconnu), pour le pass sa valeur au prix public (pass_usd) et ce qu'il a pris sur l'abonnement (pass_debit_usd), durée, statut, erreur, version",
+    select: `select id, run_id, task, provider, model, served_model, upstream_provider, fallback_reason, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens,
+      cost_usd, cost_source, pass_usd, pass_debit_usd, duration_ms, status, error, case when task = 'triage' then null else detail end as detail, version, created_at from public.ai_usage`,
   },
   openrouter_snapshots: {
     about: "relevé horaire d'OpenRouter : ce que la clé a dépensé depuis sa création (key_usage_usd), crédits achetés et dépensés du compte",
     select: `select key_usage_usd, credits_usd, credits_used_usd, taken_at from public.openrouter_snapshots`,
+  },
+  token_pass_snapshots: {
+    about: "relevé du Token Pass de Vercel toutes les 5 min, en dollars d'abonnement : alloué du mois (granted_usd), reste, fin du mois, fenêtre de 5 h (plafond, utilisé, début, fin)",
+    select: `select granted_usd, remaining_usd, month_ends_at, window_limit_usd, window_used_usd, window_started_at, window_ends_at, taken_at from public.token_pass_snapshots`,
   },
   decisions: {
     about: "ce qu'il a décidé pour chaque message : ignored, silent, replied, reacted, offline ; raison du tri (sauf en MP)",

@@ -1,4 +1,4 @@
-import { LEARNING_NOTES, READ_MARK, SPONTANEITY_LEVELS, tallyTidy, tidyWords, WITHHELD_MARK, type SelfState } from "@archive-9/core";
+import { LEARNING_NOTES, modelLabel, READ_MARK, routeLabel, SPONTANEITY_LEVELS, tallyTidy, tidyWords, WITHHELD_MARK, type SelfState } from "@archive-9/core";
 import { exchangesFor, type Database, type JournalRows } from "@archive-9/db";
 import type { JournalAffair, JournalCall, JournalHero, JournalKind, JournalRow, JournalSection, JournalStep } from "../client/journal-types.ts";
 
@@ -14,12 +14,15 @@ export interface JournalContext {
   open: ReadonlySet<string>;
   channelNames: ReadonlyMap<string, string>;
   names: ReadonlyMap<string, string>;
+  /** For the hours said in the Token Pass's facts. Paris when unset. */
+  timezone?: string;
 }
 
 type Usage = JournalRows["usage"][number];
 type Decision = JournalRows["decisions"][number];
 type Event = JournalRows["events"][number];
 type Version = JournalRows["versions"][number];
+type PassReading = JournalRows["passReadings"][number];
 
 const TOOL_KIND: Record<string, JournalKind> = { searchWeb: "search", readPage: "page", myCode: "code", queryMyDatabase: "inquiry" };
 const TASK_LABEL: Record<string, string> = { triage: "tri", reply: "réponse", analysis: "analyse", reflection: "réflexion", vision: "vision", voice: "voix", web: "web", embedding: "vecteurs" };
@@ -59,7 +62,59 @@ const EVENT_KIND: Record<string, JournalKind> = {
 
 const iso = (d: Date) => d.toISOString();
 const text = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value, null, 2));
-const modelOf = (u: Usage) => `${u.servedModel ?? u.model} @ ${u.upstreamProvider ?? u.provider}`;
+const PROVIDER_NAME: Record<string, string> = { openrouter: "OpenRouter", groq: "Groq", gateway: "Token Pass" };
+const capital = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+/** « DeepSeek V4.1 Flash -1214 · Token Pass », « DeepSeek V4.1 Flash · OpenRouter (Deepinfra) ». */
+function modelOf(u: Usage): string {
+  const host = u.provider === "openrouter" && u.upstreamProvider ? ` (${capital(u.upstreamProvider)})` : "";
+  return `${modelLabel(u.servedModel ?? u.model)} · ${PROVIDER_NAME[u.provider] ?? u.provider}${host}`;
+}
+/** The pass refused just before: this call is the fallback. */
+const passFallback = (u: Usage) => / pass_(window|month)$/.exec(u.fallbackReason ?? "")?.[1] ?? null;
+const FALLBACK_WHY: Record<string, string> = { window: "fenêtre du pass pleine", month: "pass épuisé pour le mois" };
+
+/** Who served the affair's own model call: the Token Pass, OpenRouter, or OpenRouter because the pass was resting. */
+function viaOf(main: Usage): JournalAffair["via"] {
+  if (main.provider === "gateway") return main.status === "ok" ? "pass" : null;
+  if (passFallback(main)) return "fallback";
+  return main.provider === "openrouter" ? "openrouter" : null;
+}
+
+const hhmm = (d: Date, tz: string) => d.toLocaleTimeString("fr-FR", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
+const smallUsd = (n: number) => `${n.toFixed(n === 0 ? 0 : n < 0.01 ? 4 : 3).replace(".", ",")} $`;
+
+/** The 5-hour window a call fell in, as the last reading before it (or just after) saw it. */
+function windowAt(readings: PassReading[], at: Date): PassReading | null {
+  const t = at.getTime();
+  const inside = readings.filter((r) => r.startedAt && r.startedAt.getTime() <= t && (!r.endsAt || r.endsAt.getTime() > t));
+  return inside.filter((r) => r.takenAt.getTime() <= t + 5 * 60_000).at(-1) ?? inside[0] ?? null;
+}
+
+/** The facts of a model call that went through the pass, or fell back because the pass was resting. */
+function passFacts(main: Usage, list: Usage[], readings: PassReading[], tz: string): [string, string][] | null {
+  const via = viaOf(main);
+  if (via !== "pass" && via !== "fallback") return null;
+  const real = cost(list);
+  const facts: [string, string][] = [["Modèle", modelLabel(main.servedModel ?? main.model)]];
+  if (via === "pass") {
+    const pass = list.reduce((s, u) => s + (u.passUsd ?? 0), 0);
+    const w = windowAt(readings, main.createdAt);
+    facts.push(["Fournisseur", "Token Pass (Vercel)"], ["Coût réel", real ? smallUsd(real) : "0 $ (abonnement)"], ["Pris sur le pass", `${smallUsd(pass)} au prix public`]);
+    if (w?.limitUsd && w.usedUsd !== null) facts.push(["Fenêtre de 5 h", `${String(Math.floor((w.usedUsd / w.limitUsd) * 100))} % utilisés${w.endsAt ? `, jusqu'à ${hhmm(w.endsAt, tz)}` : ""}`]);
+  } else {
+    const why = passFallback(main) ?? "window";
+    const w = why === "window" ? windowAt(readings, main.createdAt) : null;
+    facts.push(
+      ["Fournisseur", `${PROVIDER_NAME[main.provider] ?? main.provider}${main.upstreamProvider ? ` (${capital(main.upstreamProvider)})` : ""} · secours`],
+      ["Pourquoi le secours", why === "window" ? `Fenêtre de 5 h du pass pleine${w?.endsAt ? `, retour à ${hhmm(w.endsAt, tz)}` : ""}` : "Token Pass épuisé pour le mois"],
+      ["Coût réel", smallUsd(real)],
+    );
+  }
+  facts.push(["Durée", ms(duration(list.filter((u) => u.task !== "triage")))]);
+  return facts;
+}
+
+const ms = (n: number) => (n < 1000 ? `${String(Math.round(n))} ms` : `${(n / 1000).toFixed(1).replace(".", ",")} s`);
 const cost = (rows: Usage[]) => rows.reduce((s, u) => s + (u.costUsd ?? 0), 0);
 const duration = (rows: Usage[]) => rows.reduce((s, u) => s + u.durationMs, 0);
 const callOf = (u: Usage): JournalCall => ({
@@ -70,6 +125,11 @@ const callOf = (u: Usage): JournalCall => ({
   durationMs: u.durationMs,
   costUsd: u.costUsd,
   costSource: u.costSource,
+  passUsd: u.passUsd,
+  passExact: u.passExact,
+  cachedInputTokens: u.cachedInputTokens,
+  reasoningTokens: u.reasoningTokens,
+  fallback: passFallback(u) ? `secours : ${FALLBACK_WHY[passFallback(u) ?? ""] ?? ""}` : null,
   ok: u.status === "ok",
 });
 
@@ -275,7 +335,20 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     const head = reflection.find((u) => u.status === "ok") ?? reflection.at(-1);
     const main = head ?? ok.find((u) => u.task === "reply") ?? ok.find((u) => u.task !== "web") ?? ok[0] ?? last;
     const at = iso(main.createdAt);
-    const base = { key: `run:${runId}`, at, costUsd: cost(list), calls: list.map(callOf), messageId: null, discord: null, private: null, facts: null, hero: null } as const;
+    const modelCall = list.find((u) => u.task !== "triage" && u.task !== "web" && u.status === "ok") ?? main;
+    const base = {
+      key: `run:${runId}`,
+      at,
+      costUsd: cost(list),
+      passUsd: list.reduce((s, u) => s + (u.passUsd ?? 0), 0),
+      via: viaOf(modelCall),
+      calls: list.map(callOf),
+      messageId: null,
+      discord: null,
+      private: null,
+      facts: passFacts(modelCall, list, rows.passReadings, ctx.timezone ?? "Europe/Paris"),
+      hero: null,
+    } as const;
     const d = decisionByRun.get(runId);
     usageIds.set(base.key, list.map((u) => u.id));
 
@@ -530,7 +603,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
   for (const d of rows.decisions) {
     if (d.runId && runs.has(d.runId)) continue;
     const at = iso(d.createdAt);
-    const base = { key: `dec:${d.id}`, at, costUsd: 0, calls: [] as JournalCall[], facts: null, hero: null, messageId: null, discord: null, private: null };
+    const base = { key: `dec:${d.id}`, at, costUsd: 0, passUsd: 0, via: null, calls: [] as JournalCall[], facts: null, hero: null, messageId: null, discord: null, private: null };
     const step = (what: string): JournalStep => ({ kind: "reply", at, what, costUsd: 0, model: null, durationMs: null, sections: d.reason ? [{ t: "p", h: "Raison", text: d.reason }] : [] });
     if (!canRead(d, ctx)) {
       affairs.push({ ...base, ...privateStub(d, d.guildId === null ? "dm" : "channel"), steps: [step("")] });
@@ -625,6 +698,8 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       key: `tidy:${tidied[0]?.key ?? at}`,
       at,
       kind: "fragment",
+      passUsd: 0,
+      via: null,
       what: `Bilan du rangement : ${String(tidied.length)} dossiers, ${tidyWords(tallyTidy(ops.map(merged)))}`,
       source: "Rangement",
       costUsd: tidied.reduce((n, t) => n + t.costUsd, 0),
@@ -723,6 +798,8 @@ function single(key: string, at: Date, kind: JournalKind, what: string, source: 
     what,
     source,
     costUsd: 0,
+    passUsd: 0,
+    via: null,
     private: null,
     steps: [{ kind, at: iso(at), what, costUsd: 0, model: null, durationMs: null, sections }],
     hero,
@@ -799,10 +876,48 @@ function eventAffair(e: Event, ctx: JournalContext): JournalAffair {
     case "costs": {
       const num = (k: string) => (typeof data[k] === "number" ? data[k] : null);
       const money = (n: number | null) => (n === null ? "inconnu" : `${n.toFixed(Math.abs(n) < 1 ? 3 : 2).replace(".", ",")} $`);
+      const sub = (n: number | null | undefined) => (n === null || n === undefined ? "?" : Number.isInteger(n) ? `${String(n)} $` : `${n.toFixed(2).replace(".", ",")} $`);
+      const tz = ctx.timezone ?? "Europe/Paris";
+      const at = (k: string, from: Record<string, unknown> = data) => (typeof from[k] === "string" ? new Date(from[k]) : null);
+      const clockOf = (d: Date | null) => (d ? hhmm(d, tz) : "?");
+      source = "Token Pass · Vercel";
+      if (str("pass")) {
+        // The pass refused: what answers instead, and until when.
+        const month = str("pass") === "pass_month";
+        const w = (typeof data.window === "object" && data.window ? data.window : {}) as Record<string, unknown>;
+        const wNum = (k: string) => (typeof w[k] === "number" ? w[k] : null);
+        facts.push(["Refusé par", month ? "Vercel : 403, mois épuisé" : "Vercel : 429, fenêtre de 5 h pleine"]);
+        if (!month && at("startedAt", w)) facts.push(["Fenêtre", `${clockOf(at("startedAt", w))} → ${clockOf(at("endsAt", w))}, pleine à ${hhmm(e.createdAt, tz)}`]);
+        if (!month && wNum("limitUsd")) facts.push(["Utilisé dans la fenêtre", `${sub(wNum("usedUsd"))} sur ${sub(wNum("limitUsd"))} (Vercel, dernier relevé)`]);
+        if (str("fallback")) facts.push(["À la place", routeLabel(str("fallback") ?? "")]);
+        if (Array.isArray(data.tasks)) facts.push(["Tâches touchées", (data.tasks as string[]).map((t) => TASK_LABEL[t] ?? t).join(", ")]);
+        facts.push(["Retour prévu", month ? (at("until")?.toLocaleString("fr-FR", { timeZone: tz, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) ?? "?") : clockOf(at("until"))]);
+        if (str("error")) hero = { t: "text", h: "Le message de Vercel", icon: "chat", text: str("error") ?? "" };
+        break;
+      }
+      if (str("back")) {
+        facts.push(["En pause depuis", clockOf(at("pausedAt"))], ["Appels en secours", String(num("fallbacks") ?? 0)], ["Coût réel du secours", money(num("fallbackCostUsd"))]);
+        break;
+      }
+      if (str("alert")) {
+        facts.push(["Utilisé", `${sub(num("usedUsd"))} sur ${sub(num("limitUsd"))} (Vercel)`]);
+        if (at("endsAt")) facts.push([str("alert")?.startsWith("month") ? "Retour du mois" : "Fin de la fenêtre", at("endsAt")?.toLocaleString("fr-FR", { timeZone: tz, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) ?? ""]);
+        sections.push({ t: "p", h: "Ensuite", text: "Quand le pass refuse, mes chaînes passent au maillon suivant (DeepSeek chez OpenRouter, en argent réel) jusqu'à la fin de la fenêtre ou du mois." });
+        break;
+      }
+      if (str("version")) {
+        facts.push(["Nouvelle version", str("version") ?? ""], ["J'utilise", str("pinned") ?? ""]);
+        sections.push({ t: "p", h: "Ensuite", text: "Rien ne change tout seul : elle passe au banc, puis une PR change mes chaînes." });
+        source = "Vercel · liste des modèles";
+        break;
+      }
       facts.push(["OpenRouter", money(num("openrouterUsd"))], ["Comptés", money(num("countedUsd"))], ["Écart", money(num("gapUsd"))]);
       if (num("balanceUsd") !== null) facts.push(["Solde", money(num("balanceUsd"))]);
+      const pass = (typeof data.pass === "object" && data.pass ? data.pass : null) as { vercelUsd?: number | null; countedUsd?: number; calls?: number } | null;
+      if (pass) facts.push(["Token Pass (Vercel)", pass.vercelUsd === null || pass.vercelUsd === undefined ? "nouveau mois" : money(pass.vercelUsd)], ["Token Pass comptés", `${money(pass.countedUsd ?? 0)} · ${String(pass.calls ?? 0)} appels`]);
       sections.push({ t: "p", h: "Comment", text: "Ce que la clé OpenRouter a dépensé ce jour-là (jour UTC, comme OpenRouter), contre la somme de mes appels OpenRouter sur la même plage. Un écart vient d'appels coupés avant leur réponse, ou d'appels faits avec la même clé hors du bot." });
-      source = "Mes comptes";
+      if (pass) sections.push({ t: "p", h: "Le Token Pass", text: "Ce que le compte du pass a perdu ce jour-là chez Vercel, en dollars de l'abonnement, contre ce que chacun de mes appels par le pass a pris (vérifié auprès de Vercel)." });
+      source = pass ? "OpenRouter · Vercel" : "Mes comptes";
       break;
     }
     case "catch_up":
@@ -822,6 +937,8 @@ export function journalList(affairs: JournalAffair[]): JournalRow[] {
     what: a.what,
     source: a.source,
     costUsd: a.costUsd,
+    passUsd: a.passUsd,
+    via: a.via,
     private: a.private,
     messageId: a.messageId,
     discord: a.discord,

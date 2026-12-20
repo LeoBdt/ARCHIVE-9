@@ -360,16 +360,16 @@ export function system(): SystemView {
     return tasks.map((task, t) => {
       const wave = 1 + Math.sin(d / 3 + t) * 0.35;
       const cost = [0.42, 0.18, 0.06, 0.01][t] ?? 0.01;
-      return { day, task, costUsd: +(cost * wave).toFixed(3), calls: Math.round(([30, 80, 2, 210][t] ?? 1) * wave), inputTokens: Math.round(([180_000, 220_000, 30_000, 170_000][t] ?? 1) * wave), outputTokens: Math.round(([9_000, 14_000, 4_000, 8_000][t] ?? 1) * wave), reasoningTokens: 0, errors: d % 9 === t ? 1 : 0 };
+      return { day, task, costUsd: +(cost * wave).toFixed(3), calls: Math.round(([30, 80, 2, 210][t] ?? 1) * wave), inputTokens: Math.round(([180_000, 220_000, 30_000, 170_000][t] ?? 1) * wave), outputTokens: Math.round(([9_000, 14_000, 4_000, 8_000][t] ?? 1) * wave), reasoningTokens: 0, cachedInputTokens: Math.round(([150_000, 190_000, 20_000, 0][t] ?? 0) * wave), passDebitUsd: t === 3 ? 0 : +(cost * wave * 0.1).toFixed(4), errors: d % 9 === t ? 1 : 0 };
     });
   }).flat();
   return {
     daily,
     byModel: [
-      { task: "reply", model: "claude-sonnet-5-5", provider: "anthropic", calls: 860, inputTokens: 5_300_000, outputTokens: 210_000, costUsd: 12.4, medianMs: 2600, errors: 2, fallbacks: 0, served: null },
-      { task: "analysis", model: "claude-haiku-5-5", provider: "anthropic", calls: 2410, inputTokens: 6_600_000, outputTokens: 420_000, costUsd: 5.3, medianMs: 1400, errors: 4, fallbacks: 0, served: null },
-      { task: "reflection", model: "claude-opus-5-5", provider: "anthropic", calls: 60, inputTokens: 900_000, outputTokens: 120_000, costUsd: 1.8, medianMs: 14000, errors: 0, fallbacks: 0, served: null },
-      { task: "triage", model: "llama-3.1-8b-instant", provider: "groq", calls: 6300, inputTokens: 5_100_000, outputTokens: 240_000, costUsd: 0, medianMs: 380, errors: 31, fallbacks: 12, served: ["openrouter/auto"] },
+      { task: "reply", model: "claude-sonnet-5-5", provider: "anthropic", calls: 860, inputTokens: 5_300_000, cachedInputTokens: 0, outputTokens: 210_000, costUsd: 12.4, passUsd: null, upstreams: null, medianMs: 2600, errors: 2, fallbacks: 0, served: null },
+      { task: "analysis", model: "claude-haiku-5-5", provider: "anthropic", calls: 2410, inputTokens: 6_600_000, cachedInputTokens: 0, outputTokens: 420_000, costUsd: 5.3, passUsd: null, upstreams: null, medianMs: 1400, errors: 4, fallbacks: 0, served: null },
+      { task: "reflection", model: "claude-opus-5-5", provider: "anthropic", calls: 60, inputTokens: 900_000, cachedInputTokens: 0, outputTokens: 120_000, costUsd: 1.8, passUsd: null, upstreams: null, medianMs: 14000, errors: 0, fallbacks: 0, served: null },
+      { task: "triage", model: "llama-3.1-8b-instant", provider: "groq", calls: 6300, inputTokens: 5_100_000, cachedInputTokens: 0, outputTokens: 240_000, costUsd: 0, passUsd: null, upstreams: null, medianMs: 380, errors: 31, fallbacks: 12, served: ["openrouter/auto"] },
     ],
     byPerson: ["110", "111", "113", "116", "114", "121"].map((id, i) => ({ id, name: person(id).name, avatar: null, costUsd: +(3.1 - i * 0.45).toFixed(2), replies: 140 - i * 19 })),
     openrouter: {
@@ -386,6 +386,37 @@ export function system(): SystemView {
       ],
       balanceUsd: 4.12,
       takenAt: new Date().toISOString(),
+    },
+    pass: {
+      takenAt: new Date(Date.now() - 14 * 60_000).toISOString(),
+      grantedUsd: 5,
+      usedUsd: 1.54,
+      monthStartsAt: new Date(Date.now() - 4 * 86_400_000).toISOString(),
+      monthEndsAt: new Date(Date.now() + 27 * 86_400_000).toISOString(),
+      marketRatio: 10,
+      ourMonthUsd: 15.4,
+      projectedShare: 0.46,
+      window: { startedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(), endsAt: new Date(Date.now() + 3 * 3_600_000).toISOString(), usedUsd: 0.04, limitUsd: 1, ourUsd: 0.41, calls: 31, cacheShare: 0.91 },
+      windows: [
+        { startedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(), endsAt: new Date(Date.now() + 3 * 3_600_000).toISOString(), open: true, usedUsd: 0.04, limitUsd: 1, ourUsd: 0.41, calls: 31, fullAt: null, fallbacks: null },
+        { startedAt: new Date(Date.now() - 7 * 3_600_000).toISOString(), endsAt: new Date(Date.now() - 2 * 3_600_000).toISOString(), open: false, usedUsd: 1, limitUsd: 1, ourUsd: 10.02, calls: 612, fullAt: new Date(Date.now() - 2.9 * 3_600_000).toISOString(), fallbacks: 23 },
+        { startedAt: new Date(Date.now() - 26 * 3_600_000).toISOString(), endsAt: new Date(Date.now() - 21 * 3_600_000).toISOString(), open: false, usedUsd: 0.18, limitUsd: 1, ourUsd: 1.83, calls: 148, fullAt: null, fallbacks: null },
+      ],
+      byTask: [
+        { task: "reply", passCalls: 2140, passUsd: 8.2, fallbacks: 23, costUsd: 0.03 },
+        { task: "analysis", passCalls: 1310, passUsd: 6.4, fallbacks: 0, costUsd: 0 },
+        { task: "triage", passCalls: 0, passUsd: 0, fallbacks: 0, costUsd: 0.62 },
+      ],
+    },
+    chains: {
+      chains: [
+        { task: "triage", models: ["openrouter:openai/gpt-oss-120b@cerebras|google-vertex|deepinfra", "groq:openai/gpt-oss-20b"] },
+        { task: "reply", models: ["gateway:deepseek/deepseek-v4.1-flash-1214", "openrouter:deepseek/deepseek-v4.1-flash", "openrouter:openai/gpt-oss-120b", "openrouter:openrouter/free"] },
+        { task: "analysis", models: ["gateway:deepseek/deepseek-v4.1-flash-1214", "openrouter:deepseek/deepseek-v4.1-flash"] },
+      ],
+      publishedAt: new Date().toISOString(),
+      pauses: [],
+      fresh: [],
     },
     last24: { costUsd: 0.71, replyCostUsd: 0.46, calls: 412, errors: 3 },
     speed: { median: 2500, p95: 6100 },
@@ -594,7 +625,7 @@ const AFFAIRS: JournalAffair[] = [
     kind: "reply",
     what: "a répondu à Maëlle",
     source: "#jeux",
-    costUsd: 0.0123,
+    costUsd: 0.0123, passUsd: 0, via: null,
     private: null,
     steps: [
       { kind: "triage", at: min(13), what: "m'a jugé concerné", costUsd: 0, model: "llama-3.1-8b-instant", durationMs: 380, sections: [{ t: "p", h: "Pourquoi", text: "On me pose une question directe sur le raid." }] },
@@ -604,8 +635,8 @@ const AFFAIRS: JournalAffair[] = [
     hero: { t: "convo", who: "Maëlle", whoId: "111", avatar: null, where: "#jeux", at: min(13), ask: "@ARCHIVE-9 on était combien au raid jeudi ?", sent: "Six. Yanis est parti à 23 h 40, comme d'habitude." },
     facts: [["Modèle", "claude-sonnet-5-5"], ["Durée", "3,9 s"]],
     calls: [
-      { task: "triage", model: "llama-3.1-8b-instant", inputTokens: 820, outputTokens: 40, durationMs: 380, costUsd: 0, costSource: "free", ok: true },
-      { task: "reply", model: "claude-sonnet-5-5", inputTokens: 6100, outputTokens: 120, durationMs: 2600, costUsd: 0.0103, costSource: "exact", ok: true },
+      { task: "triage", model: "llama-3.1-8b-instant", inputTokens: 820, outputTokens: 40, durationMs: 380, costUsd: 0, costSource: "free", passUsd: null, passExact: false, cachedInputTokens: 0, reasoningTokens: 0, fallback: null, ok: true },
+      { task: "reply", model: "claude-sonnet-5-5", inputTokens: 6100, outputTokens: 120, durationMs: 2600, costUsd: 0.0103, costSource: "exact", passUsd: null, passExact: false, cachedInputTokens: 0, reasoningTokens: 0, fallback: null, ok: true },
     ],
     messageId: "m1111",
     discord: null,
@@ -616,12 +647,12 @@ const AFFAIRS: JournalAffair[] = [
     kind: "analysis",
     what: "a lu 18 messages",
     source: "#général",
-    costUsd: 0.004,
+    costUsd: 0.004, passUsd: 0, via: null,
     private: null,
     steps: [{ kind: "analysis", at: min(40), what: "a noté 2 fragments", costUsd: 0.004, model: "claude-haiku-5-5", durationMs: 1400, sections: [{ t: "list", h: "Noté", items: ["Nico : met de l'ananas sur la pizza et l'assume.", "Lou : étudie le graphisme à Lyon."] }] }],
     hero: { t: "text", h: "Ce que j'en retiens", icon: "frag", text: "Deux fragments nouveaux, rien à corriger." },
     facts: null,
-    calls: [{ task: "analysis", model: "claude-haiku-5-5", inputTokens: 3200, outputTokens: 180, durationMs: 1400, costUsd: 0.004, costSource: "reported", ok: true }],
+    calls: [{ task: "analysis", model: "claude-haiku-5-5", inputTokens: 3200, outputTokens: 180, durationMs: 1400, costUsd: 0.004, costSource: "reported", passUsd: null, passExact: false, cachedInputTokens: 0, reasoningTokens: 0, fallback: null, ok: true }],
     messageId: null,
     discord: null,
   },
@@ -631,7 +662,7 @@ const AFFAIRS: JournalAffair[] = [
     kind: "reflection",
     what: "a réfléchi à sa journée",
     source: "réflexion du soir",
-    costUsd: 0.21,
+    costUsd: 0.21, passUsd: 0, via: null,
     private: null,
     steps: [
       { kind: "inquiry", at: hours(3), what: "a enquêté sur ses erreurs", costUsd: 0.03, model: "claude-sonnet-5-5", durationMs: 8000, sections: [{ t: "code", h: "Requête", text: "select count(*) from ai_usage where ok = false" }] },
@@ -649,7 +680,7 @@ const AFFAIRS: JournalAffair[] = [
     kind: "setting",
     what: "Alex a changé la spontanéité",
     source: "site",
-    costUsd: 0,
+    costUsd: 0, passUsd: 0, via: null,
     private: null,
     steps: [{ kind: "setting", at: hours(5), what: "spontanéité : discret → normal", costUsd: 0, model: null, durationMs: null, sections: [] }],
     hero: { t: "diff", key: "Spontanéité", before: "discret", after: "normal" },
@@ -664,7 +695,7 @@ const AFFAIRS: JournalAffair[] = [
     kind: "error",
     what: "le modèle de tri n'a pas répondu",
     source: "groq",
-    costUsd: 0,
+    costUsd: 0, passUsd: 0, via: null,
     private: null,
     steps: [{ kind: "error", at: hours(7), what: "délai dépassé", costUsd: 0, model: "llama-3.1-8b-instant", durationMs: 30000, sections: [{ t: "p", text: "Repli sur openrouter/auto." }] }],
     hero: null,
@@ -682,6 +713,8 @@ const rowOf = (a: JournalAffair): JournalRow => ({
   what: a.what,
   source: a.source,
   costUsd: a.costUsd,
+  passUsd: a.passUsd,
+  via: a.via,
   private: a.private,
   messageId: a.messageId,
   discord: a.discord,

@@ -1276,3 +1276,40 @@ a.drawer-front:hover .drawer-handle { background: var(--text); }
   .limit-file { grid-column: 1 / -1; }
 }
 .cap-set button:disabled { opacity: .35; cursor: default; }
+
+/* Token Pass (Coûts et tokens, /admin) */
+.pass-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 10px 0; }
+@media (max-width: 800px) { .pass-grid { grid-template-columns: 1fr; } }
+.pass-box { border: 2px solid var(--edge); padding: 14px; background: var(--panel-deep); }
+.pass-t { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.pass-t b { font-family: var(--pixel); font-size: 12px; font-weight: 400; }
+.pass-t span { color: var(--muted); font-size: 13px; }
+.pass-big { display: flex; align-items: baseline; gap: 12px; margin: 10px 0 8px; flex-wrap: wrap; }
+.pass-big b { font-family: var(--pixel); font-size: 30px; font-weight: 400; color: var(--green); }
+.pass-big b.hot { color: var(--red); }
+.pass-big span { color: var(--text-soft); }
+.cd { color: var(--yellow); font-variant-numeric: tabular-nums; }
+.pass-gauge { grid-column: auto; }
+.pass-gauge i { height: 18px; }
+.pass-gauge.small { display: inline-grid; width: 120px; vertical-align: middle; gap: 2px; }
+.pass-gauge.small i { height: 10px; }
+.pass-time { display: block; margin: 12px 0 4px; }
+.pt-bar { display: block; position: relative; height: 8px; background: var(--line); }
+.pt-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--blue); }
+.pt-bar em { position: absolute; top: -4px; width: 2px; height: 16px; background: var(--red); }
+.pt-l { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
+.pass-rows { display: grid; gap: 4px; margin-top: 12px; font-size: 13px; }
+.pass-rows div { display: flex; justify-content: space-between; gap: 10px; border-top: 1px dashed var(--line); padding-top: 4px; }
+.pass-rows span { color: var(--muted); }
+.pass-rows b { font-weight: 500; text-align: right; }
+.pass-sub { font-family: var(--pixel); font-size: 12px; font-weight: 400; margin: 18px 0 8px; color: var(--text-soft); }
+.hotc { color: var(--yellow); }
+.legend .hatch { background: repeating-linear-gradient(45deg, var(--green) 0 2px, transparent 2px 4px); }
+.lampw { display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: var(--green); }
+.lampw.warn { background: var(--yellow); }
+.admin-alerts { display: grid; gap: 8px; margin: 0 0 14px; }
+.alert-line { display: grid; grid-template-columns: auto auto 1fr auto; gap: 10px; align-items: center; border: 2px solid var(--edge); padding: 10px 12px; background: var(--panel-deep); }
+.alert-line.hot { border-color: var(--yellow); }
+.alert-line b { font-weight: 700; }
+.alert-line span { color: var(--text-soft); font-size: 13px; }
+@media (max-width: 800px) { .alert-line { grid-template-columns: auto 1fr; } .alert-line span, .alert-line a { grid-column: 2; } }

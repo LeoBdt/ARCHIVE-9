@@ -422,11 +422,20 @@ export const aiUsage = pgTable(
     upstreamProvider: text(),
     fallbackReason: text(),
     inputTokens: integer().notNull().default(0),
+    /** Part of the input read from the provider's cache. 0 on rows from before it was kept. */
+    cachedInputTokens: integer().notNull().default(0),
     outputTokens: integer().notNull().default(0),
     reasoningTokens: integer().notNull().default(0),
+    /** Real money. A Token Pass call costs 0 here: the subscription is a fixed cost of the month. */
     costUsd: numeric({ precision: 12, scale: 8, mode: "number" }),
     /** Null: nobody said what it cost (a call cut short, an old row). */
     costSource: costSource(),
+    /** What a Token Pass call is worth at the public price. */
+    passUsd: numeric({ precision: 12, scale: 8, mode: "number" }),
+    /** What it took from the subscription, as Vercel counts the pass ($5 a month for the $5 pass). */
+    passDebitUsd: numeric({ precision: 12, scale: 8, mode: "number" }),
+    /** The pass value was checked afterwards with the gateway. */
+    passExact: boolean().notNull().default(false),
     /** OpenRouter's ids for the call, one per step: its exact cost is asked for afterwards. */
     generationIds: text().array().notNull().default(sql`'{}'::text[]`),
     /** How many times OpenRouter was asked for the exact cost without an answer. */
@@ -446,6 +455,22 @@ export const aiUsage = pgTable(
     index("ai_usage_reply_message_ids_idx").using("gin", t.replyMessageIds),
   ],
 );
+
+/** The gateway's own count of the Token Pass, read every hour and after a refusal. Amounts in USD of the subscription. */
+export const tokenPassSnapshots = pgTable("token_pass_snapshots", {
+  id: uuid().primaryKey().defaultRandom(),
+  /** The month's allowance: $5 for the $5 pass ($100 at the public price). */
+  grantedUsd: numeric({ precision: 14, scale: 8, mode: "number" }).notNull(),
+  remainingUsd: numeric({ precision: 14, scale: 8, mode: "number" }).notNull(),
+  /** End of the billing period, when the allowance comes back. */
+  monthEndsAt: timestamp({ withTimezone: true }),
+  /** The 5-hour window: its cap ($1, 20 % of the month), what it used, and its span. Null when none is open. */
+  windowLimitUsd: numeric({ precision: 14, scale: 8, mode: "number" }),
+  windowUsedUsd: numeric({ precision: 14, scale: 8, mode: "number" }),
+  windowStartedAt: timestamp({ withTimezone: true }),
+  windowEndsAt: timestamp({ withTimezone: true }),
+  takenAt: createdAt(),
+}, (t) => [index().on(t.takenAt)]);
 
 /** OpenRouter's own count of what the key spent, taken every hour, to compare with ours. */
 export const openrouterSnapshots = pgTable("openrouter_snapshots", {

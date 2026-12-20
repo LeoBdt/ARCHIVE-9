@@ -45,8 +45,16 @@ export interface JournalCall {
   outputTokens: number;
   durationMs: number;
   costUsd: number | null;
-  /** exact: checked with OpenRouter afterwards; reported: as the answer said; estimated: our own price; null: unknown. */
-  costSource: "exact" | "reported" | "estimated" | "free" | null;
+  /** exact: checked with OpenRouter afterwards; reported: as the answer said; estimated: our own price; token-pass: no real money; null: unknown. */
+  costSource: "exact" | "reported" | "estimated" | "free" | "token-pass" | null;
+  /** What a Token Pass call took from the pass, at the public price; null when unknown or not a pass call. */
+  passUsd: number | null;
+  /** The pass value was checked with the gateway afterwards. */
+  passExact: boolean;
+  cachedInputTokens: number;
+  reasoningTokens: number;
+  /** « secours : fenêtre du pass pleine » when the pass was resting. */
+  fallback: string | null;
   ok: boolean;
 }
 
@@ -67,7 +75,12 @@ export interface JournalAffair {
   kind: JournalKind;
   what: string;
   source: string;
+  /** Real money. */
   costUsd: number;
+  /** What it took from the Token Pass, at the public price. */
+  passUsd: number;
+  /** Who served its own model call: the pass, OpenRouter, or OpenRouter while the pass rested. */
+  via: "pass" | "openrouter" | "fallback" | null;
   /** A DM or a private channel the viewer may not read: only the outcome shows. */
   private: "dm" | "channel" | null;
   steps: JournalStep[];

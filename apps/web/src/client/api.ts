@@ -305,12 +305,28 @@ export interface SystemView {
   /** OpenRouter's count against ours, per UTC day, and how each cost is known. */
   openrouter: {
     days: { day: string; openrouterUsd: number; countedUsd: number; unknown: number; from: string; to: string; open: boolean }[];
-    sources: { source: "exact" | "reported" | "estimated" | "free" | null; calls: number; costUsd: number }[];
+    sources: { source: "exact" | "reported" | "estimated" | "free" | "token-pass" | null; calls: number; costUsd: number }[];
     balanceUsd: number | null;
     takenAt: string | null;
   };
-  daily: { day: string; task: string; costUsd: number; calls: number; inputTokens: number; outputTokens: number; reasoningTokens: number; errors: number }[];
-  byModel: { task: string; model: string; provider: string; calls: number; inputTokens: number; outputTokens: number; costUsd: number; medianMs: number | null; errors: number; fallbacks: number; served: string[] | null }[];
+  daily: { day: string; task: string; costUsd: number; calls: number; inputTokens: number; outputTokens: number; reasoningTokens: number; cachedInputTokens: number; passDebitUsd: number; errors: number }[];
+  byModel: {
+    task: string;
+    model: string;
+    provider: string;
+    calls: number;
+    inputTokens: number;
+    cachedInputTokens: number;
+    outputTokens: number;
+    costUsd: number;
+    /** What its Token Pass calls were worth at the public price; null off the pass. */
+    passUsd: number | null;
+    upstreams: string[] | null;
+    medianMs: number | null;
+    errors: number;
+    fallbacks: number;
+    served: string[] | null;
+  }[];
   byPerson: { id: string; name: string; avatar: string | null; costUsd: number; replies: number }[];
   last24: { costUsd: number; replyCostUsd: number; calls: number; errors: number };
   speed: { median: number | null; p95: number | null };
@@ -319,7 +335,41 @@ export interface SystemView {
   limits: LimitsView;
   paused: boolean;
   version: { label: string; startedAt: string } | null;
+  /** Vercel's Token Pass: null before its first reading (no key, or no pass). */
+  pass: TokenPassView | null;
+  chains: ChainsView;
 }
+
+/** Amounts in dollars of the subscription, as Vercel counts the pass, unless « public price » is said. */
+export interface TokenPassView {
+  takenAt: string;
+  grantedUsd: number;
+  usedUsd: number;
+  monthStartsAt: string;
+  monthEndsAt: string | null;
+  /** Public price per dollar of the subscription (×10 for DeepSeek). */
+  marketRatio: number | null;
+  /** Our own count at the public price. */
+  ourMonthUsd: number;
+  /** Where the month ends at the pace of the last 7 days. */
+  projectedShare: number | null;
+  window: { startedAt: string; endsAt: string | null; usedUsd: number | null; limitUsd: number | null; ourUsd: number; calls: number; cacheShare: number | null } | null;
+  windows: { startedAt: string; endsAt: string | null; open: boolean; usedUsd: number | null; limitUsd: number | null; ourUsd: number; calls: number; fullAt: string | null; fallbacks: number | null }[];
+  byTask: { task: string; passCalls: number; passUsd: number; fallbacks: number; costUsd: number }[];
+}
+
+/** The chains the bot published, the pass's pauses running, Vercel's versions it doesn't use yet. */
+export interface ChainsView {
+  chains: { task: string; models: string[] }[];
+  publishedAt: string | null;
+  pauses: { id: string; reason: string; until: string }[];
+  fresh: { id: string; pinned: string; seenAt: string }[];
+}
+
+export type PassAlert =
+  | { kind: "window" | "month"; share: number; usedUsd: number; limitUsd: number; endsAt: string | null }
+  | { kind: "pause"; reason: string; until: string; model: string }
+  | { kind: "version"; version: string; pinned: string; seenAt: string };
 
 /** Every limit of the code, with the French labels of its areas, guards and origins. */
 export interface LimitsView {

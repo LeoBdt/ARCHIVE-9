@@ -92,7 +92,8 @@ export function LineChart<T extends { day: string }>({ points, series, min, max,
 }
 
 /** Stacked bars per day, one colour per part. The detail of the hovered (or tapped) day shows under the chart, today by default. */
-export function StackedBars({ days, parts, format, label }: { days: { day: string; values: number[] }[]; parts: { label: string; color: string }[]; format: (n: number) => string; label: string }) {
+/** A `hatch` part is drawn striped on top and left out of the day's total (the Token Pass: not real money). */
+export function StackedBars({ days, parts, format, label }: { days: { day: string; values: number[] }[]; parts: { label: string; color: string; hatch?: boolean }[]; format: (n: number) => string; label: string }) {
   const W = 720;
   const H = 200;
   const P = { l: 60, r: 8, t: 10, b: 22 };
@@ -103,6 +104,7 @@ export function StackedBars({ days, parts, format, label }: { days: { day: strin
   const y = (v: number) => P.t + (1 - v / max) * (H - P.t - P.b);
   const at = hover ?? days.length - 1;
   const shown = days[at];
+  const counted = (values: number[]) => values.reduce((a, v, k) => (parts[k]?.hatch ? a : a + v), 0);
   const day = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
   return (
     <div className="chart">
@@ -114,6 +116,15 @@ export function StackedBars({ days, parts, format, label }: { days: { day: strin
           setHover(null);
         }}
       >
+        <defs>
+          {parts.map((p, k) =>
+            p.hatch ? (
+              <pattern key={k} id={`hatch-${String(k)}`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="3" height="6" fill={p.color} />
+              </pattern>
+            ) : null,
+          )}
+        </defs>
         {[0, max / 2, max].map((t) => (
           <g key={t}>
             <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="var(--line)" />
@@ -128,7 +139,7 @@ export function StackedBars({ days, parts, format, label }: { days: { day: strin
             <g key={d.day}>
               {d.values.map((v, k) => {
                 if (v <= 0) return null;
-                const rect = <rect key={k} x={P.l + i * bw + 2} y={y(acc + v)} width={Math.max(1, bw - 4)} height={y(acc) - y(acc + v)} fill={parts[k]?.color ?? "var(--text)"} opacity={hover === null || hover === i ? 1 : 0.55} />;
+                const rect = <rect key={k} x={P.l + i * bw + 2} y={y(acc + v)} width={Math.max(1, bw - 4)} height={y(acc) - y(acc + v)} fill={parts[k]?.hatch ? `url(#hatch-${String(k)})` : (parts[k]?.color ?? "var(--text)")} opacity={hover === null || hover === i ? 1 : 0.55} />;
                 acc += v;
                 return rect;
               })}
@@ -162,7 +173,7 @@ export function StackedBars({ days, parts, format, label }: { days: { day: strin
       {shown && (
         <div className="readout">
           <b>
-            {at === days.length - 1 ? "aujourd'hui" : day(shown.day)} · {format(shown.values.reduce((a, b) => a + b, 0))}
+            {at === days.length - 1 ? "aujourd'hui" : day(shown.day)} · {format(counted(shown.values))}
           </b>
           {parts.map((p, k) => (
             <span key={p.label} style={{ color: p.color }}>

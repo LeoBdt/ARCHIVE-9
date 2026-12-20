@@ -1,6 +1,8 @@
 import type { AiCallStatus, AiTask, CostSource } from "@archive-9/core";
-import { NoObjectGeneratedError, ToolChoiceViolationError, type LanguageModelUsage } from "ai";
-import { isGenerationId } from "./generations.ts";
+import { GatewayError } from "@ai-sdk/gateway";
+import { NoObjectGeneratedError, RetryError, ToolChoiceViolationError, type LanguageModelUsage } from "ai";
+import { PASS_PAUSES } from "./cooldowns.ts";
+import { isGatewayGenerationId, isGenerationId } from "./generations.ts";
 import type { ModelRef } from "./routes.ts";
 
 export interface UsageRecord {
@@ -12,11 +14,18 @@ export interface UsageRecord {
   servedModel?: string | null;
   fallbackReason: string | null;
   inputTokens: number;
+  /** Part of the input read from the provider's cache, billed cheaper. */
+  cachedInputTokens?: number;
   outputTokens: number;
   reasoningTokens: number;
+  /** Real money. A call on the Token Pass costs 0 here: the subscription is a fixed cost. */
   costUsd: number | null;
   /** Null with a null cost: nobody said. */
   costSource?: CostSource | null;
+  /** What a Token Pass call is worth at the public price. Null when it's not a pass call or not known yet. */
+  passUsd?: number | null;
+  /** What it took from the subscription, as Vercel counts the pass. */
+  passDebitUsd?: number | null;
   /** OpenRouter's id of each step, to ask for the exact cost afterwards. */
   generationIds?: string[];
   durationMs: number;
@@ -83,6 +92,39 @@ export function exchangeFromError(error: unknown): AiExchange | null {
   return { request: e.requestBodyValues ?? null, steps: [], errorBody };
 }
 
+interface GatewayMeta {
+  cost?: unknown;
+  marketCost?: unknown;
+  generationId?: unknown;
+  routing?: { finalProvider?: unknown };
+}
+
+function gatewayMeta(step: StepLike): GatewayMeta | undefined {
+  const meta: unknown = step.providerMetadata?.gateway;
+  return typeof meta === "object" && meta !== null ? meta : undefined;
+}
+
+/** The gateway gives its prices as strings. */
+const money = (value: unknown): number | null => {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+  return Number.isFinite(n) ? n : null;
+};
+
+/** A gateway amount summed over every step; null when a step didn't say. */
+function stepsGateway(result: ResultLike, key: "marketCost" | "cost"): number | null {
+  const steps = result.steps?.length ? result.steps : [result];
+  let total = 0;
+  for (const step of steps) {
+    const value = money(gatewayMeta(step)?.[key]);
+    if (value === null) return null;
+    total += value;
+  }
+  return total;
+}
+
+/** What the calls are worth at the public price, every step summed. */
+export const stepsPassValue = (result: ResultLike) => stepsGateway(result, "marketCost");
+
 interface OpenRouterMeta {
   provider?: unknown;
   usage?: { cost?: unknown };
@@ -113,6 +155,22 @@ export function generationIdsOf(result: ResultLike): string[] {
   return steps.map((s) => s.response?.id).filter(isGenerationId);
 }
 
+function gatewayIdsOf(result: ResultLike): string[] {
+  const steps = result.steps?.length ? result.steps : [result];
+  return steps.map((s) => gatewayMeta(s)?.generationId).filter(isGatewayGenerationId);
+}
+
+/**
+ * How a call's cost is known, by provider. Groq is free; the gateway only routes to the Token Pass
+ * (`only: ["token-pass"]`), so it never costs real money, and its value is what it took from the pass.
+ */
+function pricing(ref: ModelRef, result: ResultLike): Pick<UsageRecord, "costUsd" | "costSource" | "passUsd" | "passDebitUsd" | "generationIds"> {
+  if (ref.provider === "groq") return { costUsd: 0, costSource: "free", passUsd: null, passDebitUsd: null, generationIds: [] };
+  if (ref.provider === "gateway") return { costUsd: 0, costSource: "token-pass", passUsd: stepsPassValue(result), passDebitUsd: stepsGateway(result, "cost"), generationIds: gatewayIdsOf(result) };
+  const cost = stepsCost(result);
+  return { costUsd: cost, costSource: cost === null ? null : "reported", passUsd: null, passDebitUsd: null, generationIds: generationIdsOf(result) };
+}
+
 export function usageFromResult(
   task: AiTask,
   ref: ModelRef,
@@ -121,21 +179,20 @@ export function usageFromResult(
   fallbackReason: string | null,
 ): UsageRecord {
   const meta = openrouterMeta(result);
-  const cost = ref.provider === "groq" ? 0 : stepsCost(result);
+  const finalProvider = gatewayMeta(result)?.routing?.finalProvider;
   const served = result.response?.modelId;
   return {
     task,
     provider: ref.provider,
     model: ref.model,
     servedModel: served && served !== ref.model && !ref.model.endsWith(served) ? served : null,
-    upstreamProvider: typeof meta?.provider === "string" ? meta.provider : null,
+    upstreamProvider: typeof meta?.provider === "string" ? meta.provider : typeof finalProvider === "string" ? finalProvider : null,
     fallbackReason,
     inputTokens: result.totalUsage.inputTokens ?? 0,
+    cachedInputTokens: result.totalUsage.inputTokenDetails.cacheReadTokens ?? 0,
     outputTokens: result.totalUsage.outputTokens ?? 0,
     reasoningTokens: result.totalUsage.outputTokenDetails.reasoningTokens ?? 0,
-    costUsd: cost,
-    costSource: ref.provider === "groq" ? "free" : cost === null ? null : "reported",
-    generationIds: ref.provider === "openrouter" ? generationIdsOf(result) : [],
+    ...pricing(ref, result),
     durationMs,
     status: "ok",
     error: null,
@@ -152,6 +209,7 @@ export function usageFromError(
 ): UsageRecord {
   // An answer that didn't parse: the model did answer, and `generateText` throws with its usage and text.
   const unparsed = NoObjectGeneratedError.isInstance(error) ? error : null;
+  const gateway = ref.provider === "gateway";
   const served = unparsed?.response?.modelId;
   return {
     task,
@@ -161,14 +219,18 @@ export function usageFromError(
     upstreamProvider: null,
     fallbackReason: null,
     inputTokens: unparsed?.usage?.inputTokens ?? 0,
+    cachedInputTokens: unparsed?.usage?.inputTokenDetails.cacheReadTokens ?? 0,
     outputTokens: unparsed?.usage?.outputTokens ?? 0,
     reasoningTokens: unparsed?.usage?.outputTokenDetails.reasoningTokens ?? 0,
     // The cost comes with the provider's metadata, which the error doesn't carry: it is asked for afterwards.
-    costUsd: ref.provider === "groq" ? 0 : null,
-    costSource: ref.provider === "groq" ? "free" : null,
-    generationIds: ref.provider === "openrouter" ? errorGenerationIds(error) : [],
+    // A refusal of the pass served nothing, so it took nothing from it.
+    costUsd: ref.provider === "groq" || gateway ? 0 : null,
+    costSource: ref.provider === "groq" ? "free" : gateway ? "token-pass" : null,
+    passUsd: gateway && (PASS_PAUSES as readonly string[]).includes(reason) ? 0 : null,
+    passDebitUsd: gateway && (PASS_PAUSES as readonly string[]).includes(reason) ? 0 : null,
+    generationIds: ref.provider === "openrouter" ? errorGenerationIds(error) : gateway ? gatewayErrorIds(error) : [],
     durationMs,
-    status: reason === "rate_limited" ? "rate_limited" : "error",
+    status: reason === "rate_limited" || (PASS_PAUSES as readonly string[]).includes(reason) ? "rate_limited" : "error",
     error: `${error instanceof Error ? error.message : String(error)}${finishNote(error)}`,
     exchange: unparsed ? { request: null, steps: [{ text: textOrNull(unparsed.text), reasoning: null, toolCalls: [], toolResults: [] }], errorBody: null } : exchangeFromError(error),
   };
@@ -188,6 +250,17 @@ function errorGenerationIds(error: unknown): string[] {
   if (NoObjectGeneratedError.isInstance(error)) return [error.response?.id].filter(isGenerationId);
   const headers = (error as { responseHeaders?: Record<string, string> } | null)?.responseHeaders;
   return [headers?.["x-generation-id"]].filter(isGenerationId);
+}
+
+/** The gateway's id of a failed call: on its error, or on the answer that didn't parse. */
+function gatewayErrorIds(thrown: unknown): string[] {
+  const error = RetryError.isInstance(thrown) ? thrown.lastError : thrown;
+  if (GatewayError.isInstance(error)) return [error.generationId].filter(isGatewayGenerationId);
+  if (NoObjectGeneratedError.isInstance(error)) {
+    const meta = (error as { providerMetadata?: Record<string, unknown> }).providerMetadata?.gateway as GatewayMeta | undefined;
+    return [meta?.generationId].filter(isGatewayGenerationId);
+  }
+  return [];
 }
 
 /** A tool call that never came, or JSON that doesn't parse, is often an answer cut short: say how the model stopped. */
