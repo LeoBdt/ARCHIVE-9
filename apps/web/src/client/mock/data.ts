@@ -791,7 +791,7 @@ export function waiting(): WaitingView {
     S.step === "analyse"
       ? { startedAt: iso(passStart), reflection: null, steps: { vecteurs: { ms: 1_000, note: "64 fragments indexés" }, résumés: { ms: 4_000, note: "1 rapport relu, 1 gardé" } } }
       : S.step === "réflexion"
-        ? { startedAt: iso(passStart), reflection: "evening" as const, steps: { vecteurs: { ms: 1_000, note: "64 fragments indexés" }, analyse: { ms: 62_000, note: "23 messages lus, 6 fragments" } } }
+        ? { startedAt: iso(passStart), reflection: "evening" as const, reflectionReads: { messages: 312, conversations: 9, facts: 64, feedback: 3 }, steps: { vecteurs: { ms: 1_000, note: "64 fragments indexés" }, analyse: { ms: 62_000, note: "23 messages lus, 6 fragments" } } }
         : null;
   return {
     now: new Date(t).toISOString(),

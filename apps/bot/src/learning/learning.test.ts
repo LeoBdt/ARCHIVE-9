@@ -1,4 +1,5 @@
 import { AiRuntime, parseRoute, type Routes } from "@archive-9/ai";
+import type { ReflectionReads } from "@archive-9/core";
 import { cardRows, cardsToFill, createDb, currentFacts, journalRows, currentSelfState, ensureServerProfile, insertMessages, markAnalysed, oldestPendingAt, profileOverview, staleSummaries, upsertMember, urgentSummaries } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { MockLanguageModelV4 } from "ai/test";
@@ -154,7 +155,13 @@ describe.skipIf(!url)("learning cycle", () => {
   });
 
   it("reflects on the day within the daily limits", async () => {
-    expect(await runReflection(deps)).toBe(true);
+    const reads: ReflectionReads[] = [];
+    expect(await runReflection(deps, { onRead: (r) => reads.push(r) })).toBe(true);
+    // Told once what it rereads, before the model: « En attente » shows it.
+    expect(reads).toHaveLength(1);
+    expect(reads[0]).toMatchObject({ conversations: expect.any(Number) as unknown, feedback: 0 });
+    expect(reads[0]?.messages).toBeGreaterThan(0);
+    expect(reads[0]?.facts).toBeGreaterThan(0);
     expect(await currentSelfState(conn.db, { mood: "", opinions: [], runningJokes: [], notes: "" })).toMatchObject({
       mood: "amusé",
       opinions: ["CS2 mérite mieux"],

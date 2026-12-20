@@ -95,7 +95,13 @@ export interface WaitingView {
   step: string | null;
   stepSince: string | null;
   /** The pass running now, step by step. */
-  pass: { startedAt: string; reflection: "midday" | "evening" | null; steps: Partial<Record<PassStep, PassStepDone>> } | null;
+  pass: {
+    startedAt: string;
+    reflection: "midday" | "evening" | null;
+    steps: Partial<Record<PassStep, PassStepDone>>;
+    /** What the running reflection rereads; avis (opinions on its caboche) only in the evening. */
+    reflectionReads?: { messages: number; conversations: number; facts: number; feedback: number | null };
+  } | null;
   /** The pass before, for one line: the rest is in the Journal. */
   lastPass: { at: string; ms: number } | null;
   /** The pass that runs the next purge, null from a bot that doesn't say. */

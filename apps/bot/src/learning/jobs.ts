@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { embedTexts, type EmbeddingConfig } from "@archive-9/ai";
-import { doneSinceHour, dueReflection, LEARNING_NOTES, type PassStep, type PublishedPass, type PublishedRead, type Pull, type ReflectionHours } from "@archive-9/core";
+import { doneSinceHour, dueReflection, LEARNING_NOTES, type PassStep, type PublishedPass, type PublishedRead, type Pull, type ReflectionReads, type ReflectionHours } from "@archive-9/core";
 import {
   aiCostSince,
   cardsToFill,
@@ -258,7 +258,14 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
         let done = false;
         let failure: unknown = null;
         try {
-          done = due === "evening" ? await runReflection(deps, { retryMs: RETRY_MS }) : await runMiddayReflection(deps, { retryMs: RETRY_MS });
+          const options = {
+            retryMs: RETRY_MS,
+            onRead: (reads: ReflectionReads) => {
+              current.reflectionReads = reads;
+              void publish("réflexion");
+            },
+          };
+          done = due === "evening" ? await runReflection(deps, options) : await runMiddayReflection(deps, options);
           // Nothing happened: look again in an hour.
           if (!done) reflectionRetryAt = now.getTime() + RETRY_MS;
         } catch (error) {

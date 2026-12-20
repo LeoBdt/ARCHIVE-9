@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { checkSkill, INITIAL_SELF_STATE, investigate, isBadOutput, reflect, type ReflectionOutcome, type SelfSkill } from "@archive-9/ai";
-import { applySelfStateChange, checkSkillDraft, groupConversations, LEARNING_NOTES, SELF_STATE_LIMITS, SKILL_LIMITS, tryNote } from "@archive-9/core";
+import { applySelfStateChange, checkSkillDraft, groupConversations, LEARNING_NOTES, SELF_STATE_LIMITS, SKILL_LIMITS, tryNote, type ReflectionReads } from "@archive-9/core";
 import {
   activeSkills,
   addNotes,
@@ -53,6 +53,8 @@ export class ReflectionFailed extends Error {
 export interface ReflectionOptions {
   /** How long a reflection that failed all its tries waits. */
   retryMs?: number;
+  /** Told what it rereads, before the model starts: « En attente » shows it. */
+  onRead?: (reads: ReflectionReads) => void;
 }
 
 function reactionCount(conversation: StoredMessage[]): number {
@@ -111,8 +113,9 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
   ]);
   // The investigation shares the reflection's run: the journal shows them as one.
   const runId = randomUUID();
-  const findings = health ? await lookInto(deps, health, runId) : null;
   const picked = pickConversations(messages, config.maxMessages, mode);
+  options.onRead?.({ messages: picked.reduce((n, c) => n + c.length, 0), conversations: picked.length, facts: learned.length, feedback: mode === "evening" ? feedback.length : null });
+  const findings = health ? await lookInto(deps, health, runId) : null;
   const people = new Set(picked.flat().flatMap((m) => [m.authorId, ...m.mentionedIds]));
   const input = {
     mode,

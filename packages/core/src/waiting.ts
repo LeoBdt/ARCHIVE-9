@@ -62,12 +62,22 @@ export interface PassStepDone {
   held?: "pause" | "catchup";
 }
 
+/** What the running reflection rereads: the messages it picked, the fragments learned, the opinions given on its caboche (evening only). */
+export interface ReflectionReads {
+  messages: number;
+  conversations: number;
+  facts: number;
+  feedback: number | null;
+}
+
 /** The pass running now, as the bot publishes it. */
 export interface PublishedPass {
   startedAt: string;
   /** The reflection due in this pass: it pulls the analysis, and in the evening the tidy follows. */
   reflection: ReflectionKind | null;
   steps: Partial<Record<PassStep, PassStepDone>>;
+  /** Once the reflection has read what it goes over. */
+  reflectionReads?: ReflectionReads;
 }
 
 export interface ConversationPlan {

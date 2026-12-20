@@ -413,6 +413,14 @@ function Chain({ row }: { row: StepRow }) {
   );
 }
 
+/** « Je relis ma journée : 312 messages dans 9 conversations, 64 fragments appris, 3 avis reçus » */
+function rereading(kind: "midday" | "evening" | null, reads: NonNullable<WaitingView["pass"]>["reflectionReads"]): string {
+  const what = `Je relis ${kind === "midday" ? "ma matinée" : "ma journée"}`;
+  if (!reads) return what;
+  const feedback = reads.feedback === null ? "" : reads.feedback ? `, ${String(reads.feedback)} avis reçu${reads.feedback > 1 ? "s" : ""}` : ", aucun avis reçu";
+  return `${what} : ${pl(reads.messages, "message")} dans ${pl(reads.conversations, "conversation")}, ${pl(reads.facts, "fragment")} appris${feedback}`;
+}
+
 /** « 47 s », « 1 min 02 » */
 const tookFor = (ms: number) => {
   const s = Math.max(1, Math.round(ms / 1000));
@@ -589,7 +597,7 @@ export function Waiting() {
       <div className="w-catch" style={k("var(--purple)")}>
         <div className="w-catch-h">
           <span className="w-badge">{reflectionNow ? REFLECTION[reflectionNow] : "RÉFLEXION"}</span>
-          <b>Je relis ma journée</b>
+          <b>{rereading(reflectionNow, data.pass?.reflectionReads)}</b>
           <small>depuis {dur(now - stepSince)}</small>
         </div>
       </div>
