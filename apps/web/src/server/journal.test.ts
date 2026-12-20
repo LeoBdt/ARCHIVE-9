@@ -302,15 +302,14 @@ describe("buildJournal", () => {
   });
 
   it("says who served a reply: the Token Pass, with its window, or OpenRouter while the pass rests", () => {
-    const pass = { provider: "gateway", model: "deepseek/deepseek-v4.1-flash-1214", costUsd: 0, costSource: "token-pass", passUsd: 0.0021, passExact: true, cachedInputTokens: 13_000 } as Partial<Usage>;
+    const pass = { provider: "gateway", model: "deepseek/deepseek-v4.1-flash-1214", costUsd: 0, costSource: "token-pass", passUsd: 0.021, passDebitUsd: 0.0021, passExact: true, cachedInputTokens: 13_000 } as Partial<Usage>;
     const readings = [{ takenAt: new Date(at.getTime() - 60_000), startedAt: new Date(at.getTime() - 2 * 3_600_000), endsAt: new Date(at.getTime() + 3 * 3_600_000), usedUsd: 0.04, limitUsd: 1 }];
     const [onPass] = buildJournal(rows({ usage: [usage("p1", "reply", pass)], decisions: [decision("p1")], passReadings: readings }), { ...admin, timezone: "UTC" }).affairs;
     expect(onPass).toMatchObject({ via: "pass", passUsd: 0.0021, costUsd: 0 });
     expect(onPass?.facts).toEqual([
       ["Modèle", "DeepSeek V4.1 Flash -1214"],
       ["Fournisseur", "Token Pass (Vercel)"],
-      ["Coût réel", "0 $ (abonnement)"],
-      ["Token Pass", "0,0021 $ au prix public"],
+      ["Token Pass", "0,0021 $ du pass (0,021 $ au prix public)"],
       ["Fenêtre de 5 h", "4 % utilisés, jusqu'à 23:00"],
       ["Durée", "1,2 s"],
     ]);

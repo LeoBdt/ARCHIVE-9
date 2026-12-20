@@ -34,6 +34,7 @@ import {
   readSettings,
   recordEvent,
   aiCostSince,
+  passCallsSince,
   relationsOverview,
   revokeSiteAdmin,
   rollbackSelfState,
@@ -596,11 +597,13 @@ export function createApp(deps: AppDeps) {
 
   const budgetSpent = async () => Object.fromEntries(await Promise.all(BUDGET_KEYS.map(async (k) => [k, await aiCostSince(deps.db, BUDGET_TASKS[k], new Date(Date.now() - DAY_MS))] as const))) as Record<BudgetKey, number>;
 
+  const budgetPassCalls = async () => Object.fromEntries(await Promise.all(BUDGET_KEYS.map(async (k) => [k, await passCallsSince(deps.db, BUDGET_TASKS[k], new Date(Date.now() - DAY_MS))] as const))) as Record<BudgetKey, number>;
+
   app.get("/api/systeme", async (c) => {
-    const [data, settings, spent, chains] = await Promise.all([systemOverview(deps.db), readSettings(deps.db), budgetSpent(), chainsState(deps.db)]);
+    const [data, settings, spent, passCalls, chains] = await Promise.all([systemOverview(deps.db), readSettings(deps.db), budgetSpent(), budgetPassCalls(), chainsState(deps.db)]);
     const caps = inForce(settings);
     const env = settings.envBudgets ?? {};
-    const budgets = BUDGET_KEYS.map((key) => ({ key, inForce: caps[key], spent: spent[key], source: settings.budgets[key].source === "site" ? "site" : env[key] === undefined ? "default" : "env" }));
+    const budgets = BUDGET_KEYS.map((key) => ({ key, inForce: caps[key], spent: spent[key], passCalls: passCalls[key], source: settings.budgets[key].source === "site" ? "site" : env[key] === undefined ? "default" : "env" }));
     return c.json({ ...data, budgets, limits: LIMITS_VIEW, paused: settings.paused, version: settings.botVersion, chains });
   });
 

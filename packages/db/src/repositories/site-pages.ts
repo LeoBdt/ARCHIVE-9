@@ -437,7 +437,7 @@ export async function systemOverview(db: Database) {
         cachedInputTokens: sql<number>`sum(${aiUsage.cachedInputTokens})::bigint::float`,
         outputTokens: sql<number>`sum(${aiUsage.outputTokens})::bigint::float`,
         costUsd: sql<number>`coalesce(sum(${aiUsage.costUsd}), 0)::float`,
-        passUsd: sql<number | null>`sum(${aiUsage.passUsd})::float`,
+        passUsd: sql<number | null>`sum(${aiUsage.passDebitUsd})::float`,
         upstreams: sql<string[] | null>`array_remove(array_agg(distinct ${aiUsage.upstreamProvider}), null)`,
         medianMs: sql<number | null>`percentile_cont(0.5) within group (order by ${aiUsage.durationMs}) filter (where ${aiUsage.status} = 'ok')`,
         errors: sql<number>`count(*) filter (where ${aiUsage.status} <> 'ok')::int`,

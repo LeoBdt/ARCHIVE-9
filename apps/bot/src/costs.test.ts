@@ -228,7 +228,7 @@ describe.skipIf(!url)("costs", () => {
       { ...call({ task: "triage", costUsd: 0.002, costSource: "exact" }), createdAt: new Date(now - HOUR) } as AiUsageInput,
     ]);
     const view = await tokenPassOverview(db, now);
-    expect(view).toMatchObject({ grantedUsd: 5, marketRatio: 10, ourMonthUsd: 0.4, window: { usedUsd: 0.04, limitUsd: 1, ourUsd: 0.4, calls: 1, cacheShare: 0.9 } });
+    expect(view).toMatchObject({ grantedUsd: 5, marketRatio: 10, ourMonthUsd: 0.04, window: { usedUsd: 0.04, limitUsd: 1, ourUsd: 0.04, calls: 1, cacheShare: 0.9 } });
     expect(view?.usedUsd).toBeCloseTo(0.54);
     expect(view?.windows.map((w) => [w.open, w.calls, w.fullAt !== null, w.fallbacks])).toEqual([
       [true, 1, false, null],

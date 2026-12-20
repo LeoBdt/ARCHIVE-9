@@ -80,6 +80,15 @@ export async function aiCostSince(db: Database, tasks: AiTask[], since: Date): P
   return Number(row?.cost ?? 0);
 }
 
+/** How many of these tasks' calls the Token Pass answered since then. */
+export async function passCallsSince(db: Database, tasks: AiTask[], since: Date): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(aiUsage)
+    .where(and(inArray(aiUsage.task, tasks), gte(aiUsage.createdAt, since), eq(aiUsage.provider, "gateway"), eq(aiUsage.status, "ok")));
+  return row?.n ?? 0;
+}
+
 /** How long the analysis takes per token sent, from its answered calls since then; null without any. */
 export async function analysisPace(db: Database, since: Date): Promise<number | null> {
   const [row] = await db

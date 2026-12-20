@@ -269,7 +269,7 @@ function monthBefore(end: Date): Date {
 const passCalls = and(eq(aiUsage.provider, "gateway"), eq(aiUsage.status, "ok"));
 const fellBack = sql`${aiUsage.fallbackReason} ~ ' pass_(window|month)$'`;
 
-/** What our Token Pass calls of a span were worth at the public price, how many, and how much came from the cache. */
+/** What our Token Pass calls of a span took from the subscription and were worth at the public price, how many, and how much came from the cache. */
 async function passSpan(db: Database, from: Date, to?: Date) {
   const [row] = await db
     .select({
@@ -285,7 +285,7 @@ async function passSpan(db: Database, from: Date, to?: Date) {
 }
 
 /**
- * The Token Pass for « Coûts et tokens »: Vercel's last reading, our own count at the public price,
+ * The Token Pass for « Coûts et tokens »: Vercel's last reading, our own count of what the calls took,
  * where the month is heading, the windows of the last 7 days, and each task's part. Null before any reading.
  */
 export async function tokenPassOverview(db: Database, now = Date.now()) {
@@ -317,7 +317,7 @@ export async function tokenPassOverview(db: Database, now = Date.now()) {
       .select({
         task: aiUsage.task,
         passCalls: sql<number>`count(*) filter (where ${aiUsage.provider} = 'gateway' and ${aiUsage.status} = 'ok')::int`,
-        passUsd: sql<number>`coalesce(sum(${aiUsage.passUsd}), 0)::float`,
+        passUsd: sql<number>`coalesce(sum(${aiUsage.passDebitUsd}), 0)::float`,
         fallbacks: sql<number>`count(*) filter (where ${fellBack})::int`,
         costUsd: sql<number>`coalesce(sum(${aiUsage.costUsd}), 0)::float`,
       })
@@ -338,7 +338,7 @@ export async function tokenPassOverview(db: Database, now = Date.now()) {
         open: !end || end.getTime() > now,
         usedUsd: w.usedUsd,
         limitUsd: w.limitUsd,
-        ourUsd: ours.usd,
+        ourUsd: ours.debitUsd,
         calls: ours.calls,
         fullAt: pause?.at.toISOString() ?? null,
         fallbacks: fallbacks?.calls ?? null,
@@ -357,7 +357,7 @@ export async function tokenPassOverview(db: Database, now = Date.now()) {
     monthEndsAt: monthEnd?.toISOString() ?? null,
     // Public price per dollar of the subscription, from what the calls took: ×10 for DeepSeek.
     marketRatio: month.debitUsd > 0 ? month.usd / month.debitUsd : null,
-    ourMonthUsd: month.usd,
+    ourMonthUsd: month.debitUsd,
     projectedShare: reading.grantedUsd > 0 && week.calls > 0 ? projectedUsd / reading.grantedUsd : null,
     window: reading.windowStartedAt
       ? {
@@ -365,7 +365,7 @@ export async function tokenPassOverview(db: Database, now = Date.now()) {
           endsAt: reading.windowEndsAt?.toISOString() ?? null,
           usedUsd: reading.windowUsedUsd,
           limitUsd: reading.windowLimitUsd,
-          ourUsd: window?.usd ?? 0,
+          ourUsd: window?.debitUsd ?? 0,
           calls: window?.calls ?? 0,
           cacheShare: window?.cacheShare ?? null,
         }

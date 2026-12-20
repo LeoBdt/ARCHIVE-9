@@ -97,9 +97,11 @@ function passFacts(main: Usage, list: Usage[], readings: PassReading[], tz: stri
   const real = cost(list);
   const facts: [string, string][] = [["Modèle", modelLabel(main.servedModel ?? main.model)]];
   if (via === "pass") {
-    const pass = list.reduce((s, u) => s + (u.passUsd ?? 0), 0);
+    const pass = list.reduce((s, u) => s + (u.passDebitUsd ?? 0), 0);
+    const market = list.reduce((s, u) => s + (u.passUsd ?? 0), 0);
     const w = windowAt(readings, main.createdAt);
-    facts.push(["Fournisseur", "Token Pass (Vercel)"], ["Coût réel", real ? smallUsd(real) : "0 $ (abonnement)"], ["Token Pass", `${smallUsd(pass)} au prix public`]);
+    facts.push(["Fournisseur", "Token Pass (Vercel)"], ["Token Pass", `${smallUsd(pass)} du pass (${smallUsd(market)} au prix public)`]);
+    if (real) facts.push(["Crédit OpenRouter", smallUsd(real)]);
     if (w?.limitUsd && w.usedUsd !== null) facts.push(["Fenêtre de 5 h", `${String(Math.floor((w.usedUsd / w.limitUsd) * 100))} % utilisés${w.endsAt ? `, jusqu'à ${hhmm(w.endsAt, tz)}` : ""}`]);
   } else {
     const why = passFallback(main) ?? "window";
@@ -107,7 +109,7 @@ function passFacts(main: Usage, list: Usage[], readings: PassReading[], tz: stri
     facts.push(
       ["Fournisseur", `${PROVIDER_NAME[main.provider] ?? main.provider}${main.upstreamProvider ? ` (${capital(main.upstreamProvider)})` : ""} · secours`],
       ["Pourquoi le secours", why === "window" ? `Fenêtre de 5 h du pass pleine${w?.endsAt ? `, retour à ${hhmm(w.endsAt, tz)}` : ""}` : "Token Pass épuisé pour le mois"],
-      ["Coût réel", smallUsd(real)],
+      ["Crédit OpenRouter", smallUsd(real)],
     );
   }
   facts.push(["Durée", ms(duration(list.filter((u) => u.task !== "triage")))]);
@@ -125,7 +127,7 @@ const callOf = (u: Usage): JournalCall => ({
   durationMs: u.durationMs,
   costUsd: u.costUsd,
   costSource: u.costSource,
-  passUsd: u.passUsd,
+  passUsd: u.passDebitUsd,
   passExact: u.passExact,
   cachedInputTokens: u.cachedInputTokens,
   reasoningTokens: u.reasoningTokens,
@@ -340,7 +342,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       key: `run:${runId}`,
       at,
       costUsd: cost(list),
-      passUsd: list.reduce((s, u) => s + (u.passUsd ?? 0), 0),
+      passUsd: list.reduce((s, u) => s + (u.passDebitUsd ?? 0), 0),
       via: viaOf(modelCall),
       calls: list.map(callOf),
       messageId: null,
@@ -896,13 +898,13 @@ function eventAffair(e: Event, ctx: JournalContext): JournalAffair {
         break;
       }
       if (str("back")) {
-        facts.push(["En pause depuis", clockOf(at("pausedAt"))], ["Appels en secours", String(num("fallbacks") ?? 0)], ["Coût réel du secours", money(num("fallbackCostUsd"))]);
+        facts.push(["En pause depuis", clockOf(at("pausedAt"))], ["Appels en secours", String(num("fallbacks") ?? 0)], ["Secours, sur le crédit OpenRouter", money(num("fallbackCostUsd"))]);
         break;
       }
       if (str("alert")) {
         facts.push(["Utilisé", `${sub(num("usedUsd"))} sur ${sub(num("limitUsd"))} (Vercel)`]);
         if (at("endsAt")) facts.push([str("alert")?.startsWith("month") ? "Retour du mois" : "Fin de la fenêtre", at("endsAt")?.toLocaleString("fr-FR", { timeZone: tz, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) ?? ""]);
-        sections.push({ t: "p", h: "Ensuite", text: "Quand le pass refuse, mes chaînes passent au maillon suivant (DeepSeek chez OpenRouter, en argent réel) jusqu'à la fin de la fenêtre ou du mois." });
+        sections.push({ t: "p", h: "Ensuite", text: "Quand le pass refuse, mes chaînes passent au maillon suivant (DeepSeek chez OpenRouter, payé sur le crédit OpenRouter) jusqu'à la fin de la fenêtre ou du mois." });
         break;
       }
       if (str("version")) {

@@ -59,7 +59,7 @@ const countdown = (ms: number) => {
 
 const PAGE = 10;
 
-/** The Token Pass: the month and the 5-hour window as Vercel counts them, our own count at the public price, the last windows, each task's part. */
+/** The Token Pass: the month and the 5-hour window as Vercel counts them, our own count of what the calls took, the last windows, each task's part. */
 export function TokenPass({ pass }: { pass: TokenPassView }) {
   const now = useSecond();
   const [shown, setShown] = useState(4);
@@ -84,35 +84,6 @@ export function TokenPass({ pass }: { pass: TokenPassView }) {
         </a>
       </div>
       <div className="pass-grid">
-        <div className="pass-box">
-          <div className="pass-t">
-            <b>LE MOIS</b>
-            <span>{pass.monthEndsAt ? `du ${dayTime(pass.monthStartsAt)} au ${dayTime(pass.monthEndsAt)}` : "fin du mois inconnue"}</span>
-          </div>
-          <div className="pass-big">
-            <b className={monthShare >= PASS_ALERT_SHARE ? "hot" : undefined}>{pct(monthShare)}</b>
-            <span>
-              {passUsd(pass.usedUsd)} sur {passUsd(pass.grantedUsd)} (Vercel)
-            </span>
-          </div>
-          <PassGauge share={monthShare} />
-          <div className="pass-rows">
-            <div>
-              <span>Mon calcul, au prix public</span>
-              <b>{ratio ? `${usd(pass.ourMonthUsd)} sur ${passUsd(Math.round(pass.grantedUsd * ratio))}` : usd(pass.ourMonthUsd)}</b>
-            </div>
-            <div>
-              <span>Au rythme des 7 derniers jours</span>
-              <b>{pass.projectedShare === null ? "pas encore d'appel" : `≈ ${pct(pass.projectedShare)}${pass.monthEndsAt ? ` le ${dayTime(pass.monthEndsAt).slice(0, 5)}` : ""}`}</b>
-            </div>
-            <div>
-              <span>Alerte</span>
-              <b>
-                à {pct(PASS_ALERT_SHARE)} ({passUsd(pass.grantedUsd * PASS_ALERT_SHARE)} sur {passUsd(pass.grantedUsd)})
-              </b>
-            </div>
-          </div>
-        </div>
         <div className="pass-box">
           <div className="pass-t">
             <b>LA FENÊTRE DE 5 H</b>
@@ -148,8 +119,8 @@ export function TokenPass({ pass }: { pass: TokenPassView }) {
               )}
               <div className="pass-rows">
                 <div>
-                  <span>Mon calcul, au prix public</span>
-                  <b>{ratio && w.limitUsd ? `${usd(w.ourUsd)} sur ${passUsd(Math.round(w.limitUsd * ratio))}` : usd(w.ourUsd)}</b>
+                  <span>Mon calcul</span>
+                  <b>{w.limitUsd ? `${usd(w.ourUsd)} sur ${passUsd(w.limitUsd)}` : usd(w.ourUsd)}</b>
                 </div>
                 <div>
                   <span>Appels dans cette fenêtre</span>
@@ -167,6 +138,41 @@ export function TokenPass({ pass }: { pass: TokenPassView }) {
               </div>
             </>
           )}
+        </div>
+        <div className="pass-box">
+          <div className="pass-t">
+            <b>LE MOIS</b>
+            <span>{pass.monthEndsAt ? `du ${dayTime(pass.monthStartsAt)} au ${dayTime(pass.monthEndsAt)}` : "fin du mois inconnue"}</span>
+          </div>
+          <div className="pass-big">
+            <b className={monthShare >= PASS_ALERT_SHARE ? "hot" : undefined}>{pct(monthShare)}</b>
+            <span>
+              {passUsd(pass.usedUsd)} sur {passUsd(pass.grantedUsd)} (Vercel)
+            </span>
+          </div>
+          <PassGauge share={monthShare} />
+          <div className="pass-rows">
+            <div>
+              <span>Mon calcul</span>
+              <b>
+                {usd(pass.ourMonthUsd)} sur {passUsd(pass.grantedUsd)}
+              </b>
+            </div>
+            <div>
+              <span>DeepSeek compté par Vercel</span>
+              <b>{ratio ? `au 1/${String(Math.round(ratio))} du prix public` : "pas encore d'appel"}</b>
+            </div>
+            <div>
+              <span>Au rythme des 7 derniers jours</span>
+              <b>{pass.projectedShare === null ? "pas encore d'appel" : `≈ ${pct(pass.projectedShare)}${pass.monthEndsAt ? ` le ${dayTime(pass.monthEndsAt).slice(0, 5)}` : ""}`}</b>
+            </div>
+            <div>
+              <span>Alerte</span>
+              <b>
+                à {pct(PASS_ALERT_SHARE)} ({passUsd(pass.grantedUsd * PASS_ALERT_SHARE)} sur {passUsd(pass.grantedUsd)})
+              </b>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -241,7 +247,7 @@ export function TokenPass({ pass }: { pass: TokenPassView }) {
               <th>Par le pass</th>
               <th>Token Pass</th>
               <th>En secours (OpenRouter)</th>
-              <th>Argent réel</th>
+              <th>Crédit OpenRouter</th>
             </tr>
           </thead>
           <tbody>
