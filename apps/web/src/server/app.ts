@@ -69,6 +69,7 @@ import { z } from "zod";
 import type { Live } from "./live.ts";
 import { join } from "node:path";
 import { hideNames, KIOSK_COOKIE, kioskKey, pageSettings, ScreenRegistry, screenSettings } from "./direct.ts";
+import { closeWhenDraining, type Drain } from "./drain.ts";
 import { screenRelay, type ScreenRelayDeps } from "./screen.ts";
 import { buildJournal, journalAffair, journalList } from "./journal.ts";
 import { waitingView } from "./waiting.ts";
@@ -94,6 +95,8 @@ export interface AppDeps {
   screen?: ScreenRelayDeps;
   /** The server's timezone, for the journal's days. */
   timezone?: string;
+  /** Set when the site shuts down: open streams close, the health check fails. */
+  drain?: Drain;
 }
 
 const HEARTBEAT_MS = 25_000;
@@ -220,7 +223,9 @@ export function createApp(deps: AppDeps) {
   });
 
   app.get("/robots.txt", (c) => c.text(ROBOTS_TXT));
-  app.get("/health", (c) => c.text("ok"));
+  if (deps.drain) app.use(closeWhenDraining(deps.drain));
+  // Shutting down: the proxy stops sending here.
+  app.get("/health", (c) => (deps.drain?.draining ? c.text("stopping", 503) : c.text("ok")));
 
   app.on(["GET", "POST"], "/api/auth/*", (c) => deps.auth.handler(c.req.raw));
 
@@ -284,8 +289,13 @@ export function createApp(deps: AppDeps) {
       const unsubscribe = live.subscribe((type) => {
         void stream.writeSSE({ event: "change", data: type });
       });
+      const untrack = deps.drain?.track(() => {
+        stream.abort();
+        void stream.close();
+      });
       stream.onAbort(() => {
         unsubscribe();
+        untrack?.();
       });
       await stream.writeSSE({ event: "ready", data: "" });
       // A quiet stream would be cut by the tunnel: say something every 25 s.
@@ -301,7 +311,7 @@ export function createApp(deps: AppDeps) {
   // Le direct, from the screen's server, for anyone signed in. Each open page is a screen,
   // named after its member in the order they plugged it in, that the admins can reach.
   if (deps.screen) {
-    const relay = screenRelay<Env>(deps.screen, {
+    const relay = screenRelay<Env>({ ...deps.screen, drain: deps.drain }, {
       open: async (c, push) => {
         const viewer = c.var.viewer;
         push("settings", await forPage(viewer.screenKey));
@@ -821,6 +831,8 @@ export function createApp(deps: AppDeps) {
       if (c.res.ok) c.header("Cache-Control", "public, max-age=31536000, immutable");
     });
     app.use("/*", serveStatic({ root: dir }));
+    // A file from another build (a page opened before an update): a 404, not the page.
+    app.get("/assets/*", (c) => c.notFound());
     app.get("*", page);
   }
 

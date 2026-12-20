@@ -1,0 +1,27 @@
+# The relay between the tunnel and the site: every running `web` container, found by name.
+# During an update the new one starts before the old one stops, so a visit always has one.
+{
+	admin off
+	auto_https off
+}
+
+:80 {
+	reverse_proxy {
+		# Both containers while an update runs; looked up again every second.
+		# Caddy runs no active health check on upstreams found this way: the deploy job
+		# waits for the new container's Docker health check before stopping the old one.
+		dynamic a web 3000 {
+			refresh 1s
+		}
+		# A container that refuses the connection (stopping, or not listening yet):
+		# the same request goes to the other one.
+		lb_try_duration 10s
+		lb_try_interval 250ms
+		fail_duration 10s
+		# A stopped container's address no longer answers at all: on the same host,
+		# a live one connects in well under a millisecond.
+		transport http {
+			dial_timeout 1s
+		}
+	}
+}

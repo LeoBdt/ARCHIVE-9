@@ -82,18 +82,19 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 
 ## Limits: pace
 
-- **Messages read back per catch-up**: 1,000. Guards cost, picked by eye. A catch-up goes through the paid analysis and isn't a full backfill. When reached: it stops at the most recent ones. (`packages/db/src/repositories/catch-up.ts`)
+- **Messages read back per catch-up**: 1,000. Guards cost, picked by eye. Catch-up is paid analysis, not a backfill. When reached: it stops at the most recent ones. (`packages/db/src/repositories/catch-up.ts`)
 - **Channel that can be caught up**: 7 days. Guards safety, picked by eye. Catch-up is for channels just opened to it, once. When reached: the channel is refused. (`packages/db/src/repositories/catch-up.ts`)
 - **A catch-up estimate stays valid**: 15 min. Guards safety, picked by eye. The channel moves: an old price is worth nothing. When reached: the estimate has to be asked again. (`apps/bot/src/catchup.ts`)
 - **Spontaneous replies an hour**: 2 / 5 / 12. Guards Discord, picked by eye. It doesn't take over AGENTS. When reached: it listens without a word. (`packages/core/src/spontaneity.ts`)
 - **Confirmed actions an hour**: 5. Guards safety, picked by eye. No wave of channels made by mistake. When reached: it says to wait. (`packages/core/src/actions.ts`)
 - **Time to confirm an action**: 10 min. Guards safety, picked by eye. A "yes" from an hour ago no longer counts. When reached: it has to be asked again. (`packages/core/src/actions.ts`)
-- **Replies to another bot**: 10. Guards cost, picked by eye. Two bots don't answer each other forever, AGENTS included. When reached: it stays quiet until a human writes. (`packages/db/src/repositories/settings.ts`)
+- **Replies to another bot**: 10. Guards cost, picked by eye. Two bots never talk forever, AGENTS too. When reached: it stays quiet until a human writes. (`packages/db/src/repositories/settings.ts`)
 - **Gap between two replies to a bot**: 10 s. Guards cost, picked by eye. Two fast bots don't run away. When reached: it lets the message go. (`packages/core/src/bot-loop.ts`)
 - **Site AI requests a day**: 200. Guards cost, picked by eye. The site doesn't empty the budgets on its own. When reached: the site says to wait until tomorrow. (`packages/db/src/repositories/requests.ts`)
 - **Site request timeout**: 90 s. Guards time, picked by eye. A stuck request doesn't wait forever. When reached: it fails, and the site says so. (`packages/ai/src/site-tasks.ts`)
+- **Site shutdown**: 30 s. Guards time, worked out. 6× its longest wait (5 s relay). When reached: cut; pages retry. (`apps/web/src/server/drain.ts`)
 - **Same problem in the journal**: 5 min. Guards safety, picked by eye. A repeating failure mustn't flood the journal. When reached: repeats aren't written down. (`apps/bot/src/main.ts`)
-- **Voice tries for a welcome**: 2 / 1.5 s. Guards time, set after prod. On 10/12, 502s in a row left welcomes silent: one more try right away, no more. When reached: the welcome is given up and logged. (`apps/bot/src/voice/presence.ts`)
+- **Voice tries for a welcome**: 2 / 1.5 s. Guards time, set after prod. 502s in a row once left welcomes silent: one more try. When reached: the welcome is given up and logged. (`apps/bot/src/voice/presence.ts`)
 
 ## Limits: budgets
 

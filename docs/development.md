@@ -60,6 +60,8 @@ TypeScript runs directly on Node, with no build step. Only the two browser clien
 
 The schema is in [`packages/db/src/schema.ts`](../packages/db/src/schema.ts). After a change, `pnpm db:generate --name <name>` writes a migration in [`packages/db/migrations`](../packages/db/migrations). The bot applies pending migrations at start-up; the site and le direct never migrate.
 
+During an [update](self-hosting.md#updates) the old site keeps running for a few seconds on the migrated database, and pages loaded on it call the new server. So a migration only adds (tables, columns with a default or nullable, indexes): renaming or dropping takes two versions, the first that stops using it, the next that drops it. The same goes for the API: a route or field an open page uses stays for one version.
+
 ## The site in development
 
 `pnpm dev:web` serves the API on port 3000, and `pnpm --filter @archive-9/web dev:client` serves the client with Vite, which sends `/api` to it. The site needs the variables of its own block in `.env` (see [Site variables](self-hosting.md#site-variables)).
