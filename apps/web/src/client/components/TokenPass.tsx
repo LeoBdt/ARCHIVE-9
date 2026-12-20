@@ -239,7 +239,7 @@ export function TokenPass({ pass }: { pass: TokenPassView }) {
             <tr>
               <th>Tâche</th>
               <th>Par le pass</th>
-              <th>Pris sur le pass</th>
+              <th>Token Pass</th>
               <th>En secours (OpenRouter)</th>
               <th>Argent réel</th>
             </tr>

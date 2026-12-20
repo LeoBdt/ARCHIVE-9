@@ -132,13 +132,13 @@ function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
             {pass && (
               <span>
                 <i className="hatch" />
-                pris sur le pass (en $ d'abonnement)
+                Token Pass (en $ d'abonnement)
               </span>
             )}
           </span>
         </div>
         <div className="screen-box">
-          <StackedBars days={perDay} parts={[...TASKS.map(([, label, color]) => ({ label, color })), { label: "pris sur le pass", color: "var(--green)", hatch: true }]} format={usd} label="Dépense par jour et par tâche" />
+          <StackedBars days={perDay} parts={[...TASKS.map(([, label, color]) => ({ label, color })), { label: "Token Pass", color: "var(--green)", hatch: true }]} format={usd} label="Dépense par jour et par tâche" />
         </div>
       </section>
 
@@ -213,7 +213,7 @@ function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
                 <th>Entrée (cache)</th>
                 <th>Sortie</th>
                 <th>Argent réel</th>
-                <th>Pris sur le pass</th>
+                <th>Token Pass</th>
                 <th>Médiane</th>
                 <th>Erreurs</th>
                 <th>Secours</th>
