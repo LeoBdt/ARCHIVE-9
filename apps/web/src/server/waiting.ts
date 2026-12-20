@@ -1,4 +1,4 @@
-import { ANALYSIS_TIMING, groupConversations, nextPass, planConversation, reflectionPass, type PublishedRead, type ReflectionHours } from "@archive-9/core";
+import { ANALYSIS_TIMING, groupConversations, messageTokens, nextPass, passAfter, planConversation, reflectionPass, type PublishedPass, type PublishedRead, type ReflectionHours } from "@archive-9/core";
 import {
   aiCostSince,
   analysisPace,
@@ -33,6 +33,10 @@ interface JobsState {
   embedBatch?: number;
   // Added with lot 26.
   reading?: PublishedRead[] | null;
+  pass?: PublishedPass | null;
+  lastPass?: { startedAt: string; ms: number } | null;
+  nextPurgeAt?: string;
+  purgeEveryMs?: number;
 }
 interface VoiceState {
   channelId: string | null;
@@ -78,6 +82,8 @@ const PENDING_READ = 1_500;
 const VECTORS_READ = 1_000;
 /** The jobs' batch before lot 14 published it. */
 const EMBED_BATCH = 64;
+/** The purge's period before lot 26 published it. */
+const PURGE_EVERY_MS = 6 * 60 * 60_000;
 
 export interface WaitingContext {
   viewer: { id: string; isAdmin: boolean };
@@ -124,7 +130,7 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
 
   // The catch-up's pace so far gives its end; it holds the analysis only while it analyses.
   // A packet's messages count as read only once its answer is applied: meanwhile, how long it should take at the recent pace.
-  const withExpected = (p: JobsState["packet"]) => (p ? { index: p.index, of: p.of, messages: p.messages, since: p.since, expectedMs: pace !== null && p.tokens ? Math.round(p.tokens * pace) : null } : null);
+  const withExpected = (p: JobsState["packet"]) => (p ? { index: p.index, of: p.of, messages: p.messages, since: p.since, tokens: p.tokens ?? null, expectedMs: pace !== null && p.tokens ? Math.round(p.tokens * pace) : null } : null);
   const catchUpPacket = withExpected(catchup?.packet ?? null);
   let catchUpEnd: number | null = null;
   if (catchup?.phase === "analyse" && catchup.analysingSince && catchup.analysed > 0) {
@@ -173,6 +179,8 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
       lastAt: (c.at(-1)?.createdAt ?? now).toISOString(),
       messages: readable ? c.map((m) => ({ id: m.id, at: m.createdAt.toISOString(), authorId: m.authorId, name: m.authorName, avatar: cards.get(m.authorId)?.avatar ?? null, content: m.content })) : [],
       count: c.length,
+      // What it weighs for the analysis, ARCHIVE-9 included, as `decideConversation` counts it.
+      tokens: c.reduce((n, m) => n + messageTokens(m), 0),
       plan: { ...plan, at: new Date(plan.at).toISOString(), quietAt: iso(plan.quietAt) },
     };
   });
@@ -180,10 +188,14 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
   return {
     now: now.toISOString(),
     online: jobs !== null && (state.jobs?.updatedAt.getTime() ?? 0) > t - 30 * 60_000,
-    rules: { tickMs, finishedAfterMs: ANALYSIS_TIMING.finishedAfterMs, maxWaitMs: ANALYSIS_TIMING.maxWaitMs, settleMs: ANALYSIS_TIMING.settleMs, fullTokens: ANALYSIS_TIMING.fullTokens, embedBatch: jobs?.embedBatch ?? EMBED_BATCH },
+    rules: { tickMs, finishedAfterMs: ANALYSIS_TIMING.finishedAfterMs, maxWaitMs: ANALYSIS_TIMING.maxWaitMs, settleMs: ANALYSIS_TIMING.settleMs, fullTokens: ANALYSIS_TIMING.fullTokens, embedBatch: jobs?.embedBatch ?? EMBED_BATCH, purgeEveryMs: jobs?.purgeEveryMs ?? PURGE_EVERY_MS },
     next: iso(next),
     step: jobs?.step ?? null,
     stepSince: jobs?.stepSince ?? null,
+    // A bot from before lot 26 doesn't publish its pass: the step's start stands for it.
+    pass: jobs?.step ? (jobs.pass ?? { startedAt: jobs.stepSince ?? now.toISOString(), reflection: null, steps: {} }) : null,
+    lastPass: jobs?.lastPass ? { at: jobs.lastPass.startedAt, ms: jobs.lastPass.ms } : null,
+    purgeAt: next !== null && jobs?.nextPurgeAt ? iso(passAfter(next, tickMs, new Date(jobs.nextPurgeAt).getTime())) : null,
     pause: retryAt === null ? null : { until: new Date(retryAt).toISOString(), reason: jobs?.analysisStop ?? "failure" },
     budget: { spentUsd: spent, capUsd: ctx.analysisCapUsd },
     analysis: jobs?.step === "analyse" ? { packet: withExpected(jobs.packet ?? null), read: jobs.read ?? 0 } : null,
@@ -208,8 +220,10 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
     conversations: convs,
     more: pending.length >= PENDING_READ,
     reflection: {
-      at: iso(eveningPass?.at ?? null),
-      hour: ctx.reflectionHours.evening,
+      at: iso(anyReflection?.at ?? null),
+      kind: anyReflection?.kind ?? null,
+      hour: anyReflection?.kind === "midday" ? ctx.reflectionHours.midday : ctx.reflectionHours.evening,
+      eveningAt: iso(eveningPass?.at ?? null),
     },
     tidy: {
       items: tidyIds.map((id) => {

@@ -1,4 +1,4 @@
-import { DEFAULT_BUDGET_CHOICES } from "@archive-9/core";
+import { DEFAULT_BUDGET_CHOICES, messageTokens } from "@archive-9/core";
 import { applyAnalysis, createDb, createScreenKey, currentFacts, ensureWebRole, grantSiteAdmin, readSettings, recordDecision, saveMessage, saveSetting, syncGuildMembers, WEB_DB_ROLE, writeBotState } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { mkdtemp, writeFile } from "node:fs/promises";
@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp, ROBOTS_TXT, type AuthPort } from "./app.ts";
+import type { WaitingView } from "../client/waiting-types.ts";
 import { startLive } from "./live.ts";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -284,6 +285,31 @@ describe.skipIf(!url)("site server", () => {
     expect(live.status).toBe(200);
     // Just written: read when the conversation has been quiet for 15 minutes.
     expect(await live.json()).toMatchObject({ online: true, conversations: [{ plan: { kind: "open", reading: false, afterCatchUp: false } }] });
+
+    // A bot from lot 26 says which pass runs, how long the last one took and when it purges next.
+    const tick = Date.now() + 60_000;
+    await writeBotState(conn.db, "jobs", {
+      selfId: "999",
+      nextTickAt: new Date(tick).toISOString(),
+      tickMs: 60_000,
+      step: "vecteurs",
+      stepSince: at,
+      analysisRetryAt: null,
+      reflectionRetryAt: null,
+      cooling: [],
+      tidyExtra: 5,
+      pass: { startedAt: at, reflection: null, steps: { purge: { ms: 20, note: "propositions et suivis expirés" } } },
+      lastPass: { startedAt: at, ms: 47_000 },
+      nextPurgeAt: new Date(tick + 90_000).toISOString(),
+      purgeEveryMs: 6 * 60 * 60_000,
+    });
+    const passing = (await (await get("/api/waiting", MEMBER)).json()) as WaitingView;
+    expect(passing.pass?.steps.purge?.note).toBe("propositions et suivis expirés");
+    expect(passing.lastPass).toEqual({ at, ms: 47_000 });
+    // On the pass grid: the first pass from then.
+    expect(passing.purgeAt).toBe(new Date(tick + 120_000).toISOString());
+    // Its two « salut », the setup's and this test's.
+    expect(passing.conversations[0]).toMatchObject({ count: 2, tokens: 2 * messageTokens({ content: "salut" }) });
   });
 
   it("tells open pages when something changes, only to members", async () => {

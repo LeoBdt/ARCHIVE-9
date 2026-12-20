@@ -1,5 +1,13 @@
 // What « En attente » gets from the server. Shared by both sides.
 
+/** The steps of a pass, in the order the jobs run them (PASS_STEPS in core). */
+export type PassStep = "purge" | "vecteurs" | "résumés" | "analyse" | "réflexion" | "rangement";
+export interface PassStepDone {
+  ms: number;
+  note: string;
+  held?: "pause" | "catchup";
+}
+
 export interface WaitingMessage {
   id: string;
   at: string;
@@ -21,6 +29,8 @@ export interface WaitingConversation {
   lastAt: string;
   messages: WaitingMessage[];
   count: number;
+  /** What it weighs for the analysis, in estimated tokens. */
+  tokens: number;
   /** When and why it gets read, by the jobs' own rules. */
   plan: {
     kind: WaitKind;
@@ -41,6 +51,8 @@ export interface WaitingPacket {
   index: number;
   of: number;
   messages: number;
+  /** Estimated; null from a bot before lot 14. */
+  tokens: number | null;
   since: string;
   /** How long it should take, at the pace of the last 24 h; null without a measure. */
   expectedMs: number | null;
@@ -77,11 +89,23 @@ export interface WaitingView {
   /** The bot published its state in the last half hour. */
   online: boolean;
   /** The jobs' rules, from the code. */
-  rules: { tickMs: number; finishedAfterMs: number; maxWaitMs: number; settleMs: number; fullTokens: number; embedBatch: number };
+  rules: { tickMs: number; finishedAfterMs: number; maxWaitMs: number; settleMs: number; fullTokens: number; embedBatch: number; purgeEveryMs: number };
   /** The next pass, null until the bot said where its grid is. */
   next: string | null;
   step: string | null;
   stepSince: string | null;
+  /** The pass running now, step by step. */
+  pass: {
+    startedAt: string;
+    reflection: "midday" | "evening" | null;
+    steps: Partial<Record<PassStep, PassStepDone>>;
+    /** What the running reflection rereads; avis (opinions on its caboche) only in the evening. */
+    reflectionReads?: { messages: number; conversations: number; facts: number; feedback: number | null };
+  } | null;
+  /** The pass before, for one line: the rest is in the Journal. */
+  lastPass: { at: string; ms: number } | null;
+  /** The pass that runs the next purge, null from a bot that doesn't say. */
+  purgeAt: string | null;
   pause: { until: string; reason: "budget" | "failure" } | null;
   budget: { spentUsd: number; capUsd: number };
   /** The analysis running now. */
@@ -91,9 +115,12 @@ export interface WaitingView {
   /** More messages wait than the page reads. */
   more: boolean;
   reflection: {
-    /** The pass of the evening reflection, and the hour it waits for. */
+    /** The pass of the next reflection, midday or evening, and the hour it waits for. */
     at: string | null;
+    kind: "midday" | "evening" | null;
     hour: number;
+    /** The evening one's pass: the tidy follows it. */
+    eveningAt: string | null;
   };
   tidy: {
     items: (WaitingPerson & { facts: number; changed: boolean; tidiedAt: string | null })[];
