@@ -29,6 +29,7 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 - **When a conversation is read**: 15 min / 1 h / 10 min. Guards time, set after prod. 4 weeks of prod: 90 % of gaps under 15 min, 89 % under 10. When reached: read whole once quiet; after 1 h or a full packet, its settled part. (`packages/core/src/schedule.ts`)
 - **Conversation read before its end**: 8,000 tokens. Guards context, set after prod. A full packet, read in one go: 29 in 4 weeks of prod, in 24 min at the median. When reached: its settled part is read. (`packages/core/src/schedule.ts`)
 - **Earlier messages shown as context**: 6 / 45 min. Guards context, set after prod. A third of messages after a 15 to 45 min pause answer one from before it. When reached: older ones are left out. (`apps/bot/src/learning/analyse.ts`)
+- **Finished analysis kept on screen**: 15 s. Guards time, worked out. The page refreshes every 15 s: an open page sees the « done » card at least once. When reached: the card goes; the reading stays in the Journal. (`apps/web/src/client/waiting-steps.ts`)
 - **Corrections reread**: 15. Guards context, set after prod. 47 in prod. When reached: older ones may come back. (`packages/db/src/repositories/learning.ts`)
 
 ## Limits: memory

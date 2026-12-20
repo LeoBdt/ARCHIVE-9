@@ -299,13 +299,15 @@ describe.skipIf(!url)("site server", () => {
       cooling: [],
       tidyExtra: 5,
       pass: { startedAt: at, reflection: null, steps: { purge: { ms: 20, note: "propositions et suivis expirés" } } },
-      lastPass: { startedAt: at, ms: 47_000 },
+      lastPass: { startedAt: at, ms: 47_000, steps: { analyse: { ms: 9_000, note: "3 messages lus, 1 fragment", endedAt: at, read: { messages: 3, facts: 1, failed: false } } } },
       nextPurgeAt: new Date(tick + 90_000).toISOString(),
       purgeEveryMs: 6 * 60 * 60_000,
     });
     const passing = (await (await get("/api/waiting", MEMBER)).json()) as WaitingView;
     expect(passing.pass?.steps.purge?.note).toBe("propositions et suivis expirés");
     expect(passing.lastPass).toEqual({ at, ms: 47_000 });
+    // The analysis that ended in that pass: the page keeps it on screen a few seconds.
+    expect(passing.analysisDone).toEqual({ endedAt: at, messages: 3, facts: 1, failed: false });
     // On the pass grid: the first pass from then.
     expect(passing.purgeAt).toBe(new Date(tick + 120_000).toISOString());
     // Its two « salut », the setup's and this test's.

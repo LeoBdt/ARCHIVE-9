@@ -16,6 +16,7 @@ function view(over: Partial<WaitingView> = {}): WaitingView {
     stepSince: null,
     pass: null,
     lastPass: null,
+    analysisDone: null,
     purgeAt: null,
     pause: null,
     budget: { spentUsd: 0, capUsd: 0.1 },

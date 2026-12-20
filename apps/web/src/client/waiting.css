@@ -32,7 +32,7 @@
 .w-budget{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--text-soft);margin-top:4px}
 
 /* The hour ahead: one notch per pass */
-.w-ruler{grid-column:1/-1;position:relative;padding:34px 0 6px}
+.w-ruler{grid-column:1/-1;position:relative;padding:58px 0 6px}
 .w-track{position:relative;height:20px;background:#050507;box-shadow:inset 0 0 0 2px #2b2b35}
 .w-track .w-pass{position:absolute;top:2px;bottom:2px;width:2px;margin-left:-1px;background:#3a3a44}
 .w-track .w-pass.next{background:var(--green);box-shadow:0 0 8px var(--green)}
@@ -41,15 +41,14 @@
 .w-track .w-now{position:absolute;top:2px;bottom:2px;width:4px;margin-left:-2px;background:var(--red)}
 .w-hours{position:relative;height:20px;margin-top:6px;font-size:12px;color:var(--text-soft);font-variant-numeric:tabular-nums}
 .w-hours span{position:absolute;transform:translateX(-50%);white-space:nowrap}
-.w-pins,.w-stems{position:absolute;left:0;right:0;top:0;height:30px}
+/* Two levels of labels always, so the block keeps its height when two of them touch */
+.w-pins,.w-stems{position:absolute;left:0;right:0;top:0;height:54px}
 .w-pin{position:absolute;bottom:0;transform:translateX(-50%);font-family:var(--pixel);font-size:9.5px;letter-spacing:.5px;color:#0a0a0d;background:var(--k);padding:3px 5px 2px;white-space:nowrap}
 .w-pin .pixel-icon{vertical-align:-1px;margin-right:3px}
 .w-pin.up{bottom:24px}
 /* Stems in a box as wide as the track: a stem and its notch land on the same pixel */
 .w-stems i{position:absolute;bottom:-4px;width:2px;height:4px;margin-left:-1px;background:var(--k)}
 .w-stems i.up{height:28px}
-.w-ruler.two{padding-top:58px}
-.w-ruler.two .w-pins,.w-ruler.two .w-stems{height:54px}
 
 /* What a pass does, step by step: the one running, and the next */
 .w-tour{grid-column:1/-1;display:flex;flex-direction:column;gap:10px;border-top:2px solid #2b2b35;padding-top:18px}
@@ -78,7 +77,9 @@
 
 /* Running now */
 .w-catch{background:var(--panel);box-shadow:inset 0 0 0 2px var(--line);padding:18px 20px;display:flex;flex-direction:column;gap:16px}
-.w-catch-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.w-catch-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-height:44px}
+.w-catch-h .w-go{margin-left:auto;color:var(--text);display:inline-flex;align-items:center;text-decoration:none}
+.w-catch.idle .w-big-bar{opacity:.45}
 .w-badge{font-family:var(--pixel);font-size:10px;line-height:1;padding:4px 7px 3px;color:#0a0a0d;background:var(--k);white-space:nowrap}
 .w-catch-h b{font-weight:400;font-size:16px}
 .w-catch-h small{color:var(--text-soft);font-size:13px}
@@ -89,7 +90,7 @@
 .w-steps li.on{color:#0a0a0d;background:var(--yellow);box-shadow:none}
 .w-steps li.on small{color:#0a0a0d}
 .w-big-bar{height:26px;background:#050507;box-shadow:inset 0 0 0 2px #2b2b35;position:relative;overflow:hidden}
-.w-big-bar i{position:absolute;top:3px;bottom:3px;left:3px;background:var(--yellow);transition:width .6s steps(6)}
+.w-big-bar i{position:absolute;top:3px;bottom:3px;left:3px;background:var(--k,var(--yellow));transition:width .6s steps(6)}
 .w-big-bar b{position:absolute;top:3px;bottom:3px;background:repeating-linear-gradient(90deg,var(--yellow) 0 4px,#7a5c18 4px 8px);transition:width .6s steps(6)}
 .w-big-bar em{position:absolute;top:3px;bottom:3px;background:repeating-linear-gradient(90deg,var(--yellow) 0 4px,transparent 4px 8px);opacity:.55;animation:w-blink 1.2s steps(1) infinite}
 .w-figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}

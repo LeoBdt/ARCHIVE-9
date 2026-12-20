@@ -65,6 +65,8 @@ describe.skipIf(!url)("the jobs' pass", () => {
     expect(state).toMatchObject({ step: null, pass: null, lastPass: { startedAt: expect.any(String) as unknown } });
     expect(state?.lastPass?.steps).toMatchObject({ purge: { note: "propositions et suivis expirés" }, analyse: { note: "1 message lu, 0 fragment" } });
     expect(Object.keys(state?.lastPass?.steps ?? {})).toEqual(["purge", "analyse"]);
+    // The analysis says when it ended and what it read, for the page's « terminé » card.
+    expect(state?.lastPass?.steps.analyse).toMatchObject({ endedAt: expect.any(String) as unknown, read: { messages: 1, facts: 0, failed: false } });
     // The purge ran in this first pass: the next one is 6 hours on.
     expect(Date.parse(state?.nextPurgeAt ?? "") - Date.parse(state?.lastPass?.startedAt ?? "")).toBeGreaterThanOrEqual(6 * 60 * 60_000 - 1_000);
   });

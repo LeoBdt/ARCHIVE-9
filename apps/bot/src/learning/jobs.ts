@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { embedTexts, type EmbeddingConfig } from "@archive-9/ai";
-import { doneSinceHour, dueReflection, LEARNING_NOTES, type PassStep, type PublishedPass, type PublishedRead, type Pull, type ReflectionReads, type ReflectionHours } from "@archive-9/core";
+import { doneSinceHour, dueReflection, LEARNING_NOTES, type PassStep, type PassStepDone, type PublishedPass, type PublishedRead, type Pull, type ReflectionReads, type ReflectionHours } from "@archive-9/core";
 import {
   aiCostSince,
   cardsToFill,
@@ -192,9 +192,9 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
       since = Date.now();
       await publish(step);
     };
-    const end = (step: PassStep, note: string, held?: "pause" | "catchup") => {
+    const end = (step: PassStep, note: string, held?: "pause" | "catchup", read?: PassStepDone["read"]) => {
       const before = current.steps[step];
-      current.steps[step] = { ms: (before?.ms ?? 0) + Date.now() - since, note: [before?.note, note].filter(Boolean).join(", "), ...(held ? { held } : {}) };
+      current.steps[step] = { ms: (before?.ms ?? 0) + Date.now() - since, note: [before?.note, note].filter(Boolean).join(", "), ...(held ? { held } : {}), ...(read ? { read } : {}), endedAt: new Date().toISOString() };
     };
     try {
       current.reflection = now.getTime() >= reflectionRetryAt ? dueReflection(now, await lastReflections(db), deps.timezone, config.reflectionHours()) : null;
@@ -249,7 +249,7 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
         await begin("analyse");
         const report = await analyseNow(due !== null ? { rule: "reflection" } : null);
         if (typeof report === "string") end("analyse", "", report);
-        else end("analyse", report.messages > 0 ? `${plural(report.messages, "message")} lu${report.messages > 1 ? "s" : ""}, ${plural(report.facts, "fragment")}${report.failed ? ", un paquet raté" : ""}` : report.failed ? "un paquet raté" : "");
+        else end("analyse", report.messages > 0 ? `${plural(report.messages, "message")} lu${report.messages > 1 ? "s" : ""}, ${plural(report.facts, "fragment")}${report.failed ? ", un paquet raté" : ""}` : report.failed ? "un paquet raté" : "", undefined, { messages: report.messages, facts: report.facts, failed: report.failed });
       }
 
       if (due) {

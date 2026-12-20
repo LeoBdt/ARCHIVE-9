@@ -60,6 +60,10 @@ export interface PassStepDone {
   ms: number;
   note: string;
   held?: "pause" | "catchup";
+  /** When the step ended; a bot from before lot 26's end of analysis leaves it out. */
+  endedAt?: string;
+  /** What an analysis read: the page shows it for a moment once the analysis ends. */
+  read?: { messages: number; facts: number; failed: boolean };
 }
 
 /** What the running reflection rereads: the messages it picked, the fragments learned, the opinions given on its caboche (evening only). */

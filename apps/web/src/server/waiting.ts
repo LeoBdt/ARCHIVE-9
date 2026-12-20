@@ -34,7 +34,7 @@ interface JobsState {
   // Added with lot 26.
   reading?: PublishedRead[] | null;
   pass?: PublishedPass | null;
-  lastPass?: { startedAt: string; ms: number } | null;
+  lastPass?: { startedAt: string; ms: number; steps?: PublishedPass["steps"] } | null;
   nextPurgeAt?: string;
   purgeEveryMs?: number;
 }
@@ -121,6 +121,9 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
   ]);
   const tidyIds = [...queue.changed, ...queue.older];
 
+  // The analysis that just ended: in the pass running, else in the last one. The page keeps it on screen a moment.
+  const done = (jobs?.pass?.steps.analyse ?? jobs?.lastPass?.steps?.analyse) ?? null;
+  const analysisDone = done?.endedAt && done.read && !done.held && (done.read.messages > 0 || done.read.failed) ? { endedAt: done.endedAt, ...done.read } : null;
   const tickMs = jobs?.tickMs ?? 5 * 60_000;
   const next = jobs ? nextPass(new Date(jobs.nextTickAt).getTime(), tickMs, t) : null;
   const retryAt = jobs?.analysisRetryAt && new Date(jobs.analysisRetryAt).getTime() > t ? new Date(jobs.analysisRetryAt).getTime() : null;
@@ -195,6 +198,7 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
     // A bot from before lot 26 doesn't publish its pass: the step's start stands for it.
     pass: jobs?.step ? (jobs.pass ?? { startedAt: jobs.stepSince ?? now.toISOString(), reflection: null, steps: {} }) : null,
     lastPass: jobs?.lastPass ? { at: jobs.lastPass.startedAt, ms: jobs.lastPass.ms } : null,
+    analysisDone,
     purgeAt: next !== null && jobs?.nextPurgeAt ? iso(passAfter(next, tickMs, new Date(jobs.nextPurgeAt).getTime())) : null,
     pause: retryAt === null ? null : { until: new Date(retryAt).toISOString(), reason: jobs?.analysisStop ?? "failure" },
     budget: { spentUsd: spent, capUsd: ctx.analysisCapUsd },

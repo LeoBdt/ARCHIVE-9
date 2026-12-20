@@ -3,6 +3,8 @@ import { TIME_ZONE } from "./format.ts";
 import type { PassStep, PassStepDone, WaitingView } from "./waiting-types.ts";
 
 export const MIN = 60_000;
+/** How long « En attente » keeps a finished analysis on screen: the page's refresh period. */
+export const ANALYSIS_DONE_SHOWN_MS = 15_000;
 export const hm = (t: string | number) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: TIME_ZONE });
 export const dur = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000));

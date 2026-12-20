@@ -8,7 +8,7 @@ import { Failed } from "../components/PageError.tsx";
 import { PixelIcon, type PixelIconName } from "../components/PixelIcon.tsx";
 import { Sprite } from "../components/Sprite.tsx";
 import { TIME_ZONE, usd } from "../format.ts";
-import { currentRow, dur, hm, MIN, nextRow, pl, STEPS, type StepRow } from "../waiting-steps.ts";
+import { ANALYSIS_DONE_SHOWN_MS, currentRow, dur, hm, MIN, nextRow, pl, STEPS, type StepRow } from "../waiting-steps.ts";
 import type { PassStep, WaitKind, WaitingCatchUp, WaitingConversation, WaitingPacket, WaitingPerson, WaitingView } from "../waiting-types.ts";
 
 /** Messages shown per conversation before « Afficher N plus anciens ». */
@@ -374,7 +374,7 @@ function Ruler({ pins, x, children }: { pins: Pin[]; x: (v: number) => string; c
     if (raised.length !== up.size || raised.some((r) => !up.has(r))) setUp(new Set(raised));
   });
   return (
-    <div className={`w-ruler${up.size ? " two" : ""}`} aria-label="L'heure qui vient, un trait par tour">
+    <div className="w-ruler" aria-label="L'heure qui vient, un trait par tour">
       <div className="w-pins" ref={box}>
         {pins.map((p) => (
           <span key={p.key} data-key={p.key} className={`w-pin${up.has(p.key) ? " up" : ""}`} style={{ left: x(p.at), ...k(p.color) }}>
@@ -557,11 +557,45 @@ export function Waiting() {
   const current = currentRow(data, now);
   const nextSteps = next === null ? null : nextRow(data, next, { messages: readyMsgs, conversations: atNext.length }, endsAt);
 
-  // Running now
-  let run: ReactNode = <p className="w-calm">Rien en ce moment{next === null ? "." : ` : prochain tour à ${hm(next)}.`}</p>;
+  // Running now. The panel stays mounted, with its bar, so the page doesn't move when an analysis starts or ends.
+  const doneAt = data.analysisDone ? new Date(data.analysisDone.endedAt).getTime() : null;
+  const justDone = data.analysisDone && doneAt !== null && step !== "analyse" && now - doneAt < ANALYSIS_DONE_SHOWN_MS ? data.analysisDone : null;
+  const bar = (share: number | null, label: string) => (
+    <div className="w-big-bar" role="progressbar" aria-label={label} aria-valuenow={share === null ? undefined : Math.round(share * 100)} aria-valuemin={0} aria-valuemax={100}>
+      {share !== null && <i style={{ width: `calc(${String(share * 100)}% - 6px)` }} />}
+    </div>
+  );
+  let run: ReactNode = (
+    <div className="w-catch idle" style={k("var(--yellow)")}>
+      <div className="w-catch-h">
+        <span className="w-badge">ANALYSE</span>
+        <b>Rien en ce moment</b>
+        <small>{next === null ? "hors ligne" : `prochain tour à ${hm(next)}`}</small>
+      </div>
+      {bar(null, "Analyse")}
+    </div>
+  );
   if (c) run = <CatchUp c={c} now={now} />;
+  else if (justDone)
+    run = (
+      <div className="w-catch" style={k("var(--green)")}>
+        <div className="w-catch-h">
+          <span className="w-badge">TERMINÉ</span>
+          <b>{justDone.messages > 0 ? `${pl(justDone.messages, "message")} lu${justDone.messages > 1 ? "s" : ""}, ${pl(justDone.facts, "fragment")}` : "Rien de lu"}</b>
+          <small>
+            fini à {hm(justDone.endedAt)}
+            {justDone.failed ? ", un paquet a raté : ses messages repassent plus tard" : ""}
+          </small>
+          <Link className="w-btn w-go" to="/journal?g=analysis">
+            Voir au Journal
+          </Link>
+        </div>
+        {bar(1, "Analyse terminée")}
+      </div>
+    );
   else if (step === "analyse") {
-    const share = packet?.expectedMs ? Math.min(0.92, (now - new Date(packet.since).getTime()) / packet.expectedMs) : null;
+    // Never full before the bot says so: the last 8 % wait for the answer.
+    const share = packet?.expectedMs ? Math.min(0.92, (now - new Date(packet.since).getTime()) / packet.expectedMs) : 0;
     run = (
       <div className="w-catch" style={k("var(--yellow)")}>
         <div className="w-catch-h">
@@ -569,11 +603,7 @@ export function Waiting() {
           <b>{packet ? `Paquet ${String(packet.index)} sur ${String(packet.of)} : ${pl(packet.messages, "message")}${packet.tokens ? `, ${fr(packet.tokens)} tokens` : ""}` : "Je prépare les paquets"}</b>
           <small>{packet ? packetTime(packet, now) : `depuis ${dur(now - stepSince)}`}</small>
         </div>
-        {share !== null && (
-          <div className="w-big-bar" role="progressbar" aria-label="Paquet en cours">
-            <i style={{ width: `calc(${String(share * 100)}% - 6px)` }} />
-          </div>
-        )}
+        {bar(share, "Paquet en cours")}
         {reading.length > 0 && (
           <ul className="w-reads">
             {reading.map((r) => (
