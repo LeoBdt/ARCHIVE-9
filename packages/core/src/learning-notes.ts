@@ -1,3 +1,5 @@
+import type { ReadRule } from "./schedule.ts";
+
 /** How the analysis and the tidy tell the journal about new tries and failures, in each call's detail. */
 export const LEARNING_NOTES = {
   /** No usable answer: the packet or the part is tried again in two halves. */
@@ -33,3 +35,26 @@ export function withheldNote(kinds: readonly WithheldKind[]): string {
   const labels = [...new Set(kinds)].map((k) => WITHHELD_LABELS[k]).join(", ");
   return `${String(n)} info${n > 1 ? "s" : ""} écartée${n > 1 ? "s" : ""} ${WITHHELD_MARK} : ${labels}`;
 }
+
+/** The words every note of why the analysis read now starts with, so the journal finds it in a call's detail. */
+export const READ_MARK = "lu :";
+const READ_ORDER: ReadRule[] = ["done", "long", "full", "reflection", "catchup"];
+const READ_WORDS: Record<ReadRule, [string, string]> = {
+  done: ["finie", "finies"],
+  long: ["en attente depuis 1 h", "en attente depuis 1 h"],
+  full: ["qui remplit un paquet", "qui remplissent un paquet"],
+  reflection: ["lue avant la réflexion", "lues avant la réflexion"],
+  catchup: ["lue pendant un rattrapage", "lues pendant un rattrapage"],
+};
+
+/** « lu : 2 conversations finies, 1 qui remplit un paquet », one rule per conversation of a packet. */
+export function readNote(rules: readonly ReadRule[]): string {
+  const parts = READ_ORDER.flatMap((rule) => {
+    const n = rules.filter((r) => r === rule).length;
+    return n ? [`${String(n)} ${READ_WORDS[rule][n > 1 ? 1 : 0]}`] : [];
+  });
+  // The word « conversation » once, on the first.
+  const first = parts[0]?.replace(/^(\d+) /, (_, n: string) => `${n} conversation${Number(n) > 1 ? "s" : ""} `);
+  return `${READ_MARK} ${[first, ...parts.slice(1)].filter(Boolean).join(", ")}`;
+}
+

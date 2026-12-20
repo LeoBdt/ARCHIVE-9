@@ -74,14 +74,14 @@ function Face({ p, size }: { p: WaitingPerson; size: number }) {
 
 function Conversation({ c, view, now, next }: { c: WaitingConversation; view: WaitingView; now: number; next: number }) {
   const [all, setAll] = useState(false);
-  const { rules, busy } = view;
+  const { rules } = view;
   const p = c.plan;
   const when = whenOf(c, next, rules.tickMs, now);
   const first = new Date(c.firstAt).getTime();
   const longAt = first + rules.maxWaitMs;
   const settle = String(rules.settleMs / MIN);
   const chip: [string, string] =
-    p.kind === "done" ? ["FINIE", "var(--green)"] : p.kind === "busy" ? ["BEAUCOUP DE MESSAGES", "var(--bronze)"] : p.kind === "long" && longAt <= now ? ["PLUS D'UNE HEURE", "var(--bronze)"] : ["EN COURS", "var(--yellow)"];
+    p.kind === "done" ? ["FINIE", "var(--green)"] : p.kind === "full" ? ["UN PAQUET PLEIN", "var(--bronze)"] : p.kind === "catchup" ? ["RATTRAPAGE", "var(--bronze)"] : p.kind === "long" && longAt <= now ? ["PLUS D'UNE HEURE", "var(--bronze)"] : ["EN COURS", "var(--yellow)"];
   let why: ReactNode;
   if (p.kind === "done") why = `Finie : personne n'a écrit depuis ${String(rules.finishedAfterMs / MIN)} minutes. Je la lis en entier.`;
   else if (p.kind === "open")
@@ -97,10 +97,16 @@ function Conversation({ c, view, now, next }: { c: WaitingConversation; view: Wa
         Commencée il y a {mins(now - first)}, elle ne s'arrête pas : je lis les <strong>{p.read}</strong> messages de plus de {settle} minutes{c.count - p.read > 1 ? `, les ${String(c.count - p.read)} derniers attendent` : c.count - p.read === 1 ? ", le dernier attend" : ""}.
       </>
     );
-  else if (p.kind === "busy")
+  else if (p.kind === "full")
     why = (
       <>
-        {busy?.name ?? "Quelqu'un"} a {busy?.count ?? rules.memberThreshold} messages en attente : je lis les <strong>{p.read}</strong> de plus de {settle} minutes sans attendre la fin.
+        Elle pèse déjà un paquet ({rules.fullTokens.toLocaleString("fr-FR")} tokens) : je lis les <strong>{p.read}</strong> messages de plus de {settle} minutes sans attendre la fin.
+      </>
+    );
+  else if (p.kind === "catchup")
+    why = (
+      <>
+        Le rattrapage de ce salon lit aussi ce qui a plus de {settle} minutes : j'y lis les <strong>{p.read}</strong> premiers.
       </>
     );
   else
@@ -500,7 +506,7 @@ export function Waiting() {
     ["clock", `${String(tick / MIN)} MIN`, `Je passe toutes les ${String(tick / MIN)} minutes.`],
     ["moon", `${String(rules.finishedAfterMs / MIN)} MIN`, `Personne n'écrit pendant ${String(rules.finishedAfterMs / MIN)} min : je lis la conversation.`],
     ["hourglass", `${String(rules.maxWaitMs / (60 * MIN))} H`, "Elle dure plus d'une heure : je lis le début sans attendre."],
-    ["people", `${String(rules.memberThreshold)} MSG`, `${String(rules.memberThreshold)} messages d'une même personne : je lis sans attendre.`],
+    ["people", `${String(rules.fullTokens / 1000)} K TOKENS`, `Elle remplit un paquet de ${rules.fullTokens.toLocaleString("fr-FR")} tokens : je lis sans attendre.`],
   ];
 
   return (

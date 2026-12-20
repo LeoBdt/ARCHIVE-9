@@ -201,7 +201,7 @@ const lock = await withAdvisoryLock(client, ANALYSIS_LOCK, async () => {
     deps,
     {
       budgetUsd: maxCost,
-      includeOngoing: true,
+      pull: { rule: "catchup" },
       onBatch: ({ messages: done, costUsd }) => {
         console.log(`  ${String(done)} messages analysed, $${costUsd.toFixed(4)}`);
       },

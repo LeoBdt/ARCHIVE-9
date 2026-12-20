@@ -30,7 +30,7 @@ import {
   markAnalysed,
   messagesSince,
   pendingMessages,
-  pendingStats,
+  oldestPendingAt,
   purgeMessages,
   recentWithMember,
 } from "./messages.ts";
@@ -105,8 +105,7 @@ describe.skipIf(!url)("learning repositories", () => {
     expect(pending[2]).toMatchObject({ isSelf: true, channelId: "c1" });
     expect((await messagesSince(db, SELF, at(15), 10))[0]?.reactions).toEqual({ "😂": 2 });
 
-    const stats = await pendingStats(db, SELF);
-    expect(stats).toEqual({ oldestAt: at(0), maxPerMember: 2 });
+    expect(await oldestPendingAt(db)).toEqual(at(0));
   });
 
   it("returns analysed context before a conversation", async () => {

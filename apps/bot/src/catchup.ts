@@ -218,7 +218,8 @@ export class CatchUp {
         await this.publish({ ...state });
         return runAnalysis(this.deps.learning, {
           budgetUsd: capUsd,
-          includeOngoing: true,
+          // Its own channel to the last settled message; elsewhere, only what is ready anyway.
+          pull: { rule: "catchup", channelId: plan.channelId },
           onPacket: (p) => {
             state.packet = { ...p, since: new Date().toISOString() };
             void this.publish({ ...state });

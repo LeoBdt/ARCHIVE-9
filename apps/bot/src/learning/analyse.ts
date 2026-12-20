@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { analyse, analysisInputTokens, checkSummary, summarise, type AiRuntime, type AnalysisConversation, type UsageRecord } from "@archive-9/ai";
-import { CONVERSATION_GAP_MS, groupConversations, LEARNING_NOTES, packConversations, readyConversations, withheldNote, type MoodIcon } from "@archive-9/core";
+import { ANALYSIS_TIMING, decideConversations, groupConversations, LEARNING_NOTES, messageTokens, packConversations, readNote, withheldNote, type MoodIcon, type Pull, type ReadRule } from "@archive-9/core";
 import {
   addFollowUps,
   applyAnalysis,
@@ -55,12 +55,14 @@ export interface LearningDeps {
 export interface AnalysisOptions {
   /** Stop starting new batches once this much has been spent, in USD. */
   budgetUsd: number;
-  /** Also analyse conversations still going on (their settled part). */
-  includeOngoing: boolean;
+  /** Also reads the settled part of ongoing conversations: all (a reflection, the backfill) or one channel's (a catch-up). */
+  pull?: Pull | null;
   /** When the jobs try again after a failure; left out, the next pass does. Said in the journal. */
   retryMs?: number;
   /** Called after each batch, e.g. to print progress. */
   onBatch?: (progress: { messages: number; facts: number; costUsd: number }) => void;
+  /** Called with what each round reads, conversation by conversation, for « En attente ». */
+  onReady?: (reads: { channelId: string; rule: ReadRule; fromAt: string; toAt: string; count: number }[]) => void;
   /** Called when a packet is sent, for « En attente »: which one, out of how many, how big (messages, and tokens sent). */
   onPacket?: (packet: { index: number; of: number; messages: number; tokens: number }) => void;
 }
@@ -81,18 +83,17 @@ export interface AnalysisReport {
 
 /**
  * What one packet of messages may weigh, in estimated tokens. Sized on prod packets: see
- * `analysis-batch` in the limits map.
+ * `analysis-batch` in the limits map. An ongoing conversation that weighs this much is read early.
  */
-export const ANALYSIS_BATCH_TOKENS = 8_000;
+export const ANALYSIS_BATCH_TOKENS = ANALYSIS_TIMING.fullTokens;
 const PASS_MESSAGES = 600;
-const CONTEXT_MESSAGES = 6;
+/** Already read messages shown before a conversation: up to 6, from the 45 minutes before it (lot 26: a third of the messages after a 15 to 45 min silence still answer one from before it). */
+const CONTEXT = { messages: 6, withinMs: 45 * 60_000 };
 // Enough of each dossier for the analysis to see what it already knows and not repeat it.
 const FACTS_IN_PROMPT = 40;
 const FACTS_IN_SUMMARY = 60;
 /** Long runs (backfill) refresh the urgent summaries along the way, not only at the end. */
 const SUMMARIES_EVERY = 15;
-/** Message text past this is cut in the prompt (`buildAnalysisPrompt`); the header line adds about this much. */
-const MESSAGE_CHARS = { max: 600, header: 70 };
 
 function costOf(usage: UsageRecord[]): number {
   return usage.reduce((sum, record) => sum + (record.costUsd ?? 0), 0);
@@ -104,11 +105,6 @@ export async function saveUsage(db: Database, runId: string, usage: UsageRecord[
     db,
     usage.map((record) => ({ ...record, runId, detail: typeof detail === "string" ? detail : detail(record) })),
   );
-}
-
-/** Rough weight of a message in the analysis prompt: French runs about 3 characters a token. */
-export function messageTokens(message: { content: string }): number {
-  return Math.ceil((Math.min(message.content.length, MESSAGE_CHARS.max) + MESSAGE_CHARS.header) / 3);
 }
 
 /** A packet in two, for a new try: whole conversations if it has several, else its messages. */
@@ -152,6 +148,8 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
   const server = await loadServerContext(db, deps.server);
   const drawers = await listCategories(db, "all");
   const runId = randomUUID();
+  /** The rule that reads each message of this round, for the journal. */
+  let ruleOf = new Map<string, ReadRule>();
 
   /** One packet: analysed and applied, or false when it got nothing usable. */
   async function analysePacket(batch: StoredMessage[][], label: string, retry: boolean, place: { index: number; of: number }): Promise<boolean> {
@@ -176,8 +174,8 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
             db,
             selfId,
             first.channelId,
-            { since: new Date(first.createdAt.getTime() - CONVERSATION_GAP_MS), before: first.createdAt },
-            CONTEXT_MESSAGES,
+            { since: new Date(first.createdAt.getTime() - CONTEXT.withinMs), before: first.createdAt },
+            CONTEXT.messages,
           ),
           messages,
         };
@@ -197,7 +195,11 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
     const foreign = outcome.result?.foreign ?? 0;
     const withheld = outcome.result?.withheld ?? [];
     const halves = outcome.badOutput && retry ? splitPacket(batch) : null;
-    const size = `${String(batchIds.length)} messages${label ? ` · ${label}` : ""}`;
+    const rules = batch.flatMap((c) => {
+      const rule = c[0] ? ruleOf.get(c[0].id) : undefined;
+      return rule ? [rule] : [];
+    });
+    const size = `${String(batchIds.length)} messages${label ? ` · ${label}` : ""}${rules.length ? ` · ${readNote(rules)}` : ""}`;
     // A failure that isn't cut in two ends the run: the journal says when it comes back.
     if (!outcome.result && !halves && options.retryMs !== undefined) report.retryAt = new Date(Date.now() + options.retryMs);
     const end = report.retryAt ? `${LEARNING_NOTES.pendingUntil} ${clock(report.retryAt, deps.timezone)}` : LEARNING_NOTES.pendingNextPass;
@@ -237,8 +239,13 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
 
   analysis: for (;;) {
     const now = new Date();
-    const ready = readyConversations(groupConversations(await pendingMessages(db, selfId, now, PASS_MESSAGES)), now, options.includeOngoing);
-    if (ready.length === 0) break;
+    const decided = decideConversations(groupConversations(await pendingMessages(db, selfId, now, PASS_MESSAGES)), now, options.pull ?? null);
+    if (decided.length === 0) break;
+    options.onReady?.(
+      decided.map(({ rule, read }) => ({ channelId: read[0]?.channelId ?? "", rule, fromAt: (read[0]?.createdAt ?? now).toISOString(), toAt: (read.at(-1)?.createdAt ?? now).toISOString(), count: read.length })),
+    );
+    ruleOf = new Map(decided.flatMap((d) => d.read.map((m) => [m.id, d.rule] as const)));
+    const ready = decided.map((d) => d.read);
 
     const packets = packConversations(ready, ANALYSIS_BATCH_TOKENS, messageTokens);
     for (const [index, batch] of packets.entries()) {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { groupConversations, packConversations } from "./conversations.ts";
-import { withheldNote } from "./learning-notes.ts";
+import { readNote, withheldNote } from "./learning-notes.ts";
 import { applyAffinity, applyTrust, capDelta } from "./relationship.ts";
-import { dueReflection, formatVersionLabel, localDayAndHour, nextVersionLabel, readyConversations, reflectionDue } from "./schedule.ts";
+import { ANALYSIS_TIMING, decideConversation, decideConversations, dueReflection, formatVersionLabel, localDayAndHour, messageTokens, nextVersionLabel, readyConversations, reflectionDue } from "./schedule.ts";
 import { applySelfStateChange } from "./self-state.ts";
 
 const at = (minutes: number) => new Date(Date.UTC(2026, 0, 1, 10, 0) + minutes * 60_000);
@@ -101,22 +101,44 @@ describe("applySelfStateChange", () => {
 
 describe("readyConversations", () => {
   const now = at(120);
-  const conv = (...minutes: number[]) => minutes.map((m, i) => ({ id: `${String(m)}-${String(i)}`, channelId: "c", createdAt: at(m) }));
+  const conv = (...minutes: number[]) => minutes.map((m, i) => ({ id: `${String(m)}-${String(i)}`, channelId: "c", createdAt: at(m), content: "salut" }));
   const ids = (list: { createdAt: Date }[][]) => list.map((c) => c.map((m) => (m.createdAt.getTime() - at(0).getTime()) / 60_000));
 
   it("takes finished conversations in full", () => {
-    expect(ids(readyConversations([conv(90, 100, 105)], now, false))).toEqual([[90, 100, 105]]);
+    expect(ids(readyConversations([conv(90, 100, 105)], now))).toEqual([[90, 100, 105]]);
   });
 
-  it("waits for ongoing conversations, unless they started over an hour ago", () => {
-    expect(readyConversations([conv(80, 100, 115)], now, false)).toEqual([]);
-    expect(ids(readyConversations([conv(50, 100, 115)], now, false))).toEqual([[50, 100]]);
+  it("waits for ongoing conversations, unless their oldest message is an hour old", () => {
+    expect(readyConversations([conv(80, 100, 115)], now)).toEqual([]);
+    expect(ids(readyConversations([conv(50, 100, 115)], now))).toEqual([[50, 100]]);
   });
 
-  it("takes the settled part of ongoing conversations when asked", () => {
-    expect(ids(readyConversations([conv(100, 108, 115)], now, true))).toEqual([[100, 108]]);
-    expect(readyConversations([conv(115, 118)], now, true)).toEqual([]);
-    expect(readyConversations([[]], now, true)).toEqual([]);
+  it("reads the settled part of an ongoing one that weighs a packet", () => {
+    const heavy = conv(100, 108, 115).map((m) => ({ ...m, content: "x".repeat(600) }));
+    // 3 messages of 224 tokens: far from a packet.
+    expect(readyConversations([heavy], now)).toEqual([]);
+    expect(decideConversation(heavy, now, null, { ...ANALYSIS_TIMING, fullTokens: 600 })).toMatchObject({ rule: "full" });
+    expect(ids(readyConversations([heavy], now, null, { ...ANALYSIS_TIMING, fullTokens: 600 }))).toEqual([[100, 108]]);
+  });
+
+  it("takes the settled part of ongoing conversations a reflection pulls in, or only one channel's", () => {
+    expect(ids(readyConversations([conv(100, 108, 115)], now, { rule: "reflection" }))).toEqual([[100, 108]]);
+    expect(readyConversations([conv(115, 118)], now, { rule: "reflection" })).toEqual([]);
+    expect(readyConversations([[]], now, { rule: "reflection" })).toEqual([]);
+    const other = conv(100, 108, 115).map((m) => ({ ...m, channelId: "d" }));
+    const decided = decideConversations([conv(100, 108, 115), other], now, { rule: "catchup", channelId: "d" });
+    expect(decided.map((d) => [d.rule, d.read[0]?.channelId])).toEqual([["catchup", "d"]]);
+  });
+
+  it("says in the journal's words why a packet was read", () => {
+    expect(readNote(["done", "full", "done"])).toBe("lu : 2 conversations finies, 1 qui remplit un paquet");
+    expect(readNote(["long"])).toBe("lu : 1 conversation en attente depuis 1 h");
+    expect(readNote(["catchup", "catchup"])).toBe("lu : 2 conversations lues pendant un rattrapage");
+  });
+
+  it("weighs a message as the analysis prompt does", () => {
+    expect(messageTokens({ content: "" })).toBe(24);
+    expect(messageTokens({ content: "x".repeat(5_000) })).toBe(224);
   });
 });
 

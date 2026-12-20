@@ -738,8 +738,8 @@ export function waiting(): WaitingView {
   ];
   const conversations = raw.map((c, i) => {
     const plan = planConversation(
-      c.msgs.map((m) => ({ createdAt: new Date(m.at), authorId: m.authorId })),
-      { now: t, next, tickMs, retryAt, running: S.step === "analyse", busy: false, reflectionAt: null, catchUp: catchEnd === null ? null : { endsAt: catchEnd } },
+      c.msgs.map((m) => ({ channelId: c.where, createdAt: new Date(m.at), content: m.content })),
+      { now: t, next, tickMs, retryAt, running: S.step === "analyse", reflectionAt: null, catchUp: catchEnd === null ? null : { endsAt: catchEnd } },
     );
     return {
       id: `w${String(i)}`,
@@ -760,7 +760,7 @@ export function waiting(): WaitingView {
   return {
     now: new Date(t).toISOString(),
     online: true,
-    rules: { tickMs, finishedAfterMs: 15 * 60_000, maxWaitMs: 60 * 60_000, settleMs: 10 * 60_000, memberThreshold: 25, embedBatch: 64 },
+    rules: { tickMs, finishedAfterMs: 15 * 60_000, maxWaitMs: 60 * 60_000, settleMs: 10 * 60_000, fullTokens: 8_000, embedBatch: 64 },
     next: new Date(next).toISOString(),
     step: S.step,
     stepSince: S.step ? new Date(at(-7.4)).toISOString() : null,
@@ -787,7 +787,6 @@ export function waiting(): WaitingView {
           endsAt: catchEnd === null ? null : new Date(catchEnd).toISOString(),
         }
       : null,
-    busy: null,
     conversations,
     more: false,
     reflection: { at: evening.toISOString(), hour: 22 },

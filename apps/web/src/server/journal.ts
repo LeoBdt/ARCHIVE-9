@@ -1,4 +1,4 @@
-import { LEARNING_NOTES, SPONTANEITY_LEVELS, tallyTidy, tidyWords, WITHHELD_MARK, type SelfState } from "@archive-9/core";
+import { LEARNING_NOTES, READ_MARK, SPONTANEITY_LEVELS, tallyTidy, tidyWords, WITHHELD_MARK, type SelfState } from "@archive-9/core";
 import { exchangesFor, type Database, type JournalRows } from "@archive-9/db";
 import type { JournalAffair, JournalCall, JournalHero, JournalKind, JournalRow, JournalSection, JournalStep } from "../client/journal-types.ts";
 
@@ -454,6 +454,11 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       what = ok.length ? `Analyse de ${String(read)} messages${pieces}${kept}${end ? `, puis ${end}` : ""}` : `Analyse : ${end ?? "aucun modèle n'a répondu"}`;
       if (people.length) source = `Analyse · ${people.slice(0, 3).join(", ")}${people.length > 3 ? ` et ${String(people.length - 3)} autres` : ""}`;
       const steps = list.length > 1 || !ok.length ? pieceSteps(list, "analysis", (piece) => `Analyse de ${piece}`) : [mainStep(kind, what, [{ t: "p", h: "Tokens", text: tokens(main) }])];
+      // Why it read then: finished conversations, a full packet, the hour, a reflection, a catch-up.
+      for (const [i, step] of steps.entries()) {
+        const why = list[i]?.detail?.split(" · ").find((p) => p.startsWith(READ_MARK));
+        if (why) step.sections.push({ t: "p", h: "Pourquoi maintenant", text: why.slice(READ_MARK.length).trim().replace(/^./, (c) => c.toUpperCase()) });
+      }
       affairs.push({ ...base, kind: ok.length ? kind : "error", what, source, steps: [...steps, ...extra] });
       continue;
     } else if (main.task === "analysis" && detail.startsWith("dossier ")) {

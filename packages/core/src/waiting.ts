@@ -1,4 +1,4 @@
-import { ANALYSIS_TIMING, dueReflection, type AnalysisTiming, type ReflectionHours, type ReflectionKind } from "./schedule.ts";
+import { ANALYSIS_TIMING, decideConversation, dueReflection, type AnalysisTiming, type ReadRule, type ReflectionHours, type ReflectionKind } from "./schedule.ts";
 
 /**
  * When things waiting for ARCHIVE-9 happen, worked out with the same rules as the jobs, for
@@ -34,19 +34,22 @@ export function reflectionPass(
 }
 
 export interface WaitingMessage {
+  channelId: string;
   createdAt: Date;
-  authorId: string;
+  content: string;
 }
 
-/**
- * Why and when a conversation gets read:
- * - done: nobody wrote for 15 minutes, read whole;
- * - open: still going, read whole at `quietAt`'s pass if nobody writes;
- * - long: started over an hour ago, its settled part is read;
- * - busy: someone has many messages waiting, every settled part is read;
- * - reflection: a reflection comes first and pulls in every settled part.
- */
-export type WaitKind = "done" | "open" | "long" | "busy" | "reflection";
+/** A rule of `decideConversation`, or open: still going, read whole at `quietAt`'s pass if nobody writes. */
+export type WaitKind = ReadRule | "open";
+
+/** What the running analysis said it reads: a conversation's channel, the rule, its first and last message read. */
+export interface PublishedRead {
+  channelId: string;
+  rule: ReadRule;
+  fromAt: string;
+  toAt: string;
+  count: number;
+}
 
 export interface ConversationPlan {
   kind: WaitKind;
@@ -71,8 +74,8 @@ export interface PlanContext {
   retryAt: number | null;
   /** The jobs are analysing right now: what is ready now is read in this run. */
   running: boolean;
-  /** Someone has this many messages waiting or more: ongoing conversations are read too. */
-  busy: boolean;
+  /** What the running analysis said it reads; null from a bot that doesn't say. */
+  published?: readonly PublishedRead[] | null;
   /** The pass of the next reflection, which reads ongoing conversations too. */
   reflectionAt: number | null;
   /** A catch-up analysing now, and when it should end (null: unknown yet). */
@@ -80,35 +83,43 @@ export interface PlanContext {
   timing?: AnalysisTiming;
 }
 
-/** Same rules as `readyConversations`, moved to the pass that will see them. */
+/**
+ * When the jobs read this conversation if nobody writes: `decideConversation`, the jobs' own
+ * rule, asked at each pass to come until one reads it.
+ */
 export function planConversation(messages: readonly WaitingMessage[], ctx: PlanContext): ConversationPlan {
   const timing = ctx.timing ?? ANALYSIS_TIMING;
-  const first = messages[0]?.createdAt.getTime() ?? ctx.now;
-  const last = messages.at(-1)?.createdAt.getTime() ?? ctx.now;
-  const settledAt = (t: number) => messages.filter((m) => t - m.createdAt.getTime() >= timing.settleMs).length;
+  const firstAt = messages[0]?.createdAt.getTime() ?? ctx.now;
+  const lastAt = messages.at(-1)?.createdAt.getTime() ?? ctx.now;
+  const quietAt = lastAt + timing.finishedAfterMs;
+  const open = quietAt > ctx.now;
+  const kindOf = (rule: ReadRule): WaitKind => (rule === "done" && open ? "open" : rule);
+  const paused = ctx.retryAt !== null && ctx.retryAt > ctx.now;
   // A pass while paused does nothing; a running catch-up holds the analysis until it ends.
   const catchUpEnd = ctx.catchUp ? (ctx.catchUp.endsAt ?? ctx.now) : null;
-  const pass = (t: number) => {
-    if (catchUpEnd !== null && t <= catchUpEnd) return { at: catchUpEnd, afterCatchUp: true };
-    return { at: passAfter(ctx.next, ctx.tickMs, Math.max(t, ctx.retryAt ?? t)), afterCatchUp: false };
-  };
-  const plan = (kind: WaitKind, t: number, read: number, quietAt: number | null): ConversationPlan => {
-    const p = pass(t);
-    const reading = ctx.running && !p.afterCatchUp && t <= ctx.now && (ctx.retryAt === null || ctx.retryAt <= ctx.now);
-    return { kind, at: reading ? ctx.now : p.at, read, quietAt, reading, afterCatchUp: p.afterCatchUp };
-  };
 
-  const quietAt = last + timing.finishedAfterMs;
-  if (quietAt <= ctx.now) return plan("done", ctx.now, messages.length, null);
-  // Ongoing: whichever rule reads part of it first.
-  const options: { kind: WaitKind; t: number }[] = [{ kind: "long", t: first + timing.maxWaitMs }];
-  if (ctx.busy) options.push({ kind: "busy", t: ctx.now });
-  if (ctx.reflectionAt !== null) options.push({ kind: "reflection", t: ctx.reflectionAt });
-  let best: ConversationPlan = plan("open", quietAt, messages.length, quietAt);
-  for (const o of options) {
-    const p = plan(o.kind, o.t, 0, quietAt);
-    const read = settledAt(p.at);
-    if (read > 0 && p.at < best.at) best = { ...p, read };
+  if (ctx.running && !paused && catchUpEnd === null) {
+    if (ctx.published) {
+      const mine = ctx.published.find((r) => r.channelId === messages[0]?.channelId && Date.parse(r.fromAt) <= lastAt && Date.parse(r.toAt) >= firstAt);
+      if (mine) {
+        const read = messages.filter((m) => m.createdAt.getTime() >= Date.parse(mine.fromAt) && m.createdAt.getTime() <= Date.parse(mine.toAt)).length;
+        return { kind: kindOf(mine.rule), at: ctx.now, read, quietAt: open ? quietAt : null, reading: true, afterCatchUp: false };
+      }
+    } else {
+      const now = decideConversation(messages, new Date(ctx.now), null, timing);
+      if (now.rule) return { kind: kindOf(now.rule), at: ctx.now, read: now.read.length, quietAt: open ? quietAt : null, reading: true, afterCatchUp: false };
+    }
   }
-  return best;
+
+  const start = Math.max(ctx.now, ctx.retryAt ?? ctx.now);
+  let pass = ctx.next + Math.max(0, Math.ceil((start - ctx.next) / ctx.tickMs)) * ctx.tickMs;
+  // Finished at `quietAt` at the latest: the pass after it always reads it.
+  for (; pass <= Math.max(quietAt, start) + ctx.tickMs; pass += ctx.tickMs) {
+    const held = catchUpEnd !== null && pass <= catchUpEnd;
+    const at = held ? catchUpEnd : pass;
+    const pull = !held && ctx.reflectionAt === pass ? ({ rule: "reflection" } as const) : null;
+    const d = decideConversation(messages, new Date(at), pull, timing);
+    if (d.rule) return { kind: kindOf(d.rule), at, read: d.read.length, quietAt: open ? quietAt : null, reading: false, afterCatchUp: held };
+  }
+  return { kind: "open", at: pass, read: messages.length, quietAt, reading: false, afterCatchUp: false };
 }
