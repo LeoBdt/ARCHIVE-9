@@ -735,7 +735,7 @@ export function journalCalendar(month: string): Record<string, number> {
   return out;
 }
 
-/** « En attente » in its situations, picked with ?scn= (calme, tour, soir, rattrapage, debut: a catch-up in its first packet, pause). Plans come from the same core rules as the server. */
+/** « En attente » in its situations, picked with ?scn= (calme, tour, fin: an analysis that just ended, soir, rattrapage, debut: a catch-up in its first packet, pause). Plans come from the same core rules as the server. */
 export function waiting(): WaitingView {
   const scn = typeof location === "undefined" ? "calme" : (new URLSearchParams(location.search).get("scn") ?? "calme");
   const t = Date.now();
@@ -745,6 +745,7 @@ export function waiting(): WaitingView {
   const S = {
     calme: { step: null, nextTick: 3.2, retryAt: null, spent: 0.064 },
     tour: { step: "analyse", nextTick: 3.8, retryAt: null, spent: 0.071 },
+    fin: { step: null, nextTick: 3.6, retryAt: null, spent: 0.074 },
     soir: { step: "réflexion", nextTick: 2.7, retryAt: null, spent: 0.083 },
     rattrapage: { step: null, nextTick: 1.6, retryAt: null, spent: 0.018 },
     pause: { step: null, nextTick: 4.1, retryAt: 38, spent: 0.1 },
@@ -769,7 +770,7 @@ export function waiting(): WaitingView {
     "ah ok ça marche, merci, je retente ce soir",
     "et mets un dissipateur au moins, les petits en alu à 3 € ça fait déjà 10 degrés de moins",
   ];
-  const raw: { where: string; hidden?: boolean; msgs: ReturnType<typeof say>[] }[] = [
+  const allRaw: { where: string; hidden?: boolean; msgs: ReturnType<typeof say>[] }[] = [
     {
       where: "#jeux-vidéo-et-consoles",
       msgs: [
@@ -784,6 +785,8 @@ export function waiting(): WaitingView {
     { where: "#soirées-du-vendredi", msgs: Array.from({ length: 31 }, (_, i) => say(["117", "114", "112", "117"][i % 4] ?? "117", -64 + i * 2, friday[i % 9] ?? "")) },
     { where: "Message privé", hidden: true, msgs: [say("119", -12, "x".repeat(80)), say("119", -8, "x".repeat(40)), say("119", -7, "x".repeat(120))] },
   ];
+  // After an analysis the two conversations it read are gone from the waiting list.
+  const raw = scn === "fin" ? allRaw.filter((_, i) => i !== 0 && i !== 2) : allRaw;
   const reading: PublishedRead[] =
     S.step === "analyse"
       ? [0, 2].map((i) => {
@@ -834,7 +837,8 @@ export function waiting(): WaitingView {
     step: S.step,
     stepSince: S.step === "analyse" ? iso(-0.7) : S.step ? iso(-1.1) : null,
     pass,
-    lastPass: { at: iso(scn === "calme" ? -1.8 : -6.2), ms: scn === "calme" ? 47_000 : 12_000 },
+    lastPass: { at: iso(scn === "calme" ? -1.8 : scn === "fin" ? -1.6 : -6.2), ms: scn === "calme" ? 47_000 : scn === "fin" ? 78_000 : 12_000 },
+    analysisDone: scn === "fin" ? { endedAt: iso(-0.1), messages: 90, facts: 14, failed: false } : null,
     purgeAt: new Date(next + (scn === "pause" ? 2 : 38) * tickMs).toISOString(),
     pause: retryAt === null ? null : { until: new Date(retryAt).toISOString(), reason: "budget" },
     budget: { spentUsd: S.spent, capUsd: 0.1 },

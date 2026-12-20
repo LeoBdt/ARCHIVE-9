@@ -6,6 +6,8 @@ export interface PassStepDone {
   ms: number;
   note: string;
   held?: "pause" | "catchup";
+  endedAt?: string;
+  read?: { messages: number; facts: number; failed: boolean };
 }
 
 export interface WaitingMessage {
@@ -104,6 +106,8 @@ export interface WaitingView {
   } | null;
   /** The pass before, for one line: the rest is in the Journal. */
   lastPass: { at: string; ms: number } | null;
+  /** The analysis that just ended, in this pass or the last: shown a few seconds as « terminé ». Null when it read nothing. */
+  analysisDone: { endedAt: string; messages: number; facts: number; failed: boolean } | null;
   /** The pass that runs the next purge, null from a bot that doesn't say. */
   purgeAt: string | null;
   pause: { until: string; reason: "budget" | "failure" } | null;
