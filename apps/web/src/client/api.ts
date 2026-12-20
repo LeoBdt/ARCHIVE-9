@@ -331,7 +331,7 @@ export interface SystemView {
   last24: { costUsd: number; replyCostUsd: number; calls: number; errors: number };
   speed: { median: number | null; p95: number | null };
   releases: { core: Release[]; site: Release[] };
-  budgets: { key: BudgetKey; inForce: number; spent: number; source: "env" | "site" | "default" }[];
+  budgets: { key: BudgetKey; inForce: number; spent: number; passCalls: number; source: "env" | "site" | "default" }[];
   limits: LimitsView;
   paused: boolean;
   version: { label: string; startedAt: string } | null;

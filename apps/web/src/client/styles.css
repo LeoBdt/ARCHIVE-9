@@ -1219,6 +1219,7 @@ a.drawer-front:hover .drawer-handle { background: var(--text); }
 .cap-line .pixel-icon { grid-row: span 2; opacity: .9; }
 .cap-name { font-size: 14px; color: var(--text); }
 .cap-name small, .cap-source small { font-size: 11.5px; color: var(--faint); }
+.cap-name .cap-pass { display: block; margin-top: 3px; }
 .cap-amount { font-family: var(--pixel); font-weight: 400; font-size: 14px; white-space: nowrap; text-align: right; }
 .cap-amount small { font-size: 11px; color: var(--faint); }
 .hot .cap-amount { color: var(--red); }

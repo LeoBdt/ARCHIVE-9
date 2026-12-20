@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import type { BudgetKey, SystemView } from "../api.ts";
-import { usd } from "../format.ts";
+import { formatCount, usd } from "../format.ts";
 import { PixelIcon, type PixelIconName } from "./PixelIcon.tsx";
 import { Tape } from "./Console.tsx";
 
@@ -31,13 +31,13 @@ export function CapGauge({ spent, limit }: { spent: number; limit: number }) {
 
 const SOURCE = { env: ".env", site: "site", default: ".env vide" } as const;
 
-/** What each daily cap allows and what was spent over 24 h, one line each. */
+/** What each daily cap allows on the OpenRouter credit and what was spent over 24 h, one line each, with the calls the pass answered. */
 export function BudgetCaps({ budgets, isAdmin }: { budgets: SystemView["budgets"]; isAdmin: boolean }) {
   return (
     <section className="console-unit" aria-labelledby="c-caps">
       <div className="section-head unit-head">
-        <Tape id="c-caps">Plafonds du jour</Tape>
-        <span className="meta">sur 24 h glissantes · argent réel seulement, le pass n'y compte pas</span>
+        <Tape id="c-caps">Plafonds OpenRouter</Tape>
+        <span className="meta">sur 24 h glissantes, le Token Pass n'y compte pas</span>
         {isAdmin && (
           <Link className="meta push-right" to="/admin">
             Régler dans Admin
@@ -54,6 +54,7 @@ export function BudgetCaps({ budgets, isAdmin }: { budgets: SystemView["budgets"
               <PixelIcon name={icon} />
               <span className="cap-name">
                 {label} <small>{SOURCE[b.source]}</small>
+                {b.passCalls > 0 && <small className="cap-pass">+ {formatCount(b.passCalls)} appels sur le pass</small>}
               </span>
               <b className="cap-amount">
                 {usd(b.spent)} <small>/ {cap(b.inForce)}</small>

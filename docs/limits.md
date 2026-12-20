@@ -105,7 +105,7 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 - **Voice budget**: 0.5 $. Guards cost, picked by eye. Set in Admin. When reached: it stays quiet in voice. (`packages/core/src/budgets.ts`)
 - **Costs checked with OpenRouter**: 60 / 5 min. Guards time, worked out. 1,893 OpenRouter calls on the busiest day of 30: this checks 17,280 a day, 9 times more. When reached: the rest wait for the next round. (`apps/bot/src/costs.ts`)
 - **Time to find an exact cost**: 24 h. Guards time, worked out. One UTC day, the one the gap with OpenRouter is counted on; OpenRouter knows a generation's cost within seconds. When reached: the cost stays as reported, or unknown. (`apps/bot/src/costs.ts`)
-- **Token Pass alert**: 80 %. Guards cost, worked out. Asked by Léo. Past it, calls go to OpenRouter for real money; 80 % of the month leaves $1, about 20 days at the benched pace. When reached: one journal line per window and per month, and an alert on /admin while it holds. (`packages/core/src/budgets.ts`)
+- **Token Pass alert**: 80 %. Guards cost, worked out. Asked by Léo. Past it, calls go to OpenRouter, paid from its credit; 80 % of the month leaves $1, about 20 days at the benched pace. When reached: one journal line per window and per month, and an alert on /admin while it holds. (`packages/core/src/budgets.ts`)
 - **Web budget**: 0.25 $. Guards cost, worked out. About 31 searches, close to Tavily's 1,000 free credits a month. When reached: it says it can't search any more today. (`packages/core/src/budgets.ts`)
 
 ## Limits: skills

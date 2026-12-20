@@ -59,7 +59,7 @@ const countdown = (ms: number) => {
 
 const PAGE = 10;
 
-/** The Token Pass: the month and the 5-hour window as Vercel counts them, our own count at the public price, the last windows, each task's part. */
+/** The Token Pass: the month and the 5-hour window as Vercel counts them, our own count of what the calls took, the last windows, each task's part. */
 export function TokenPass({ pass }: { pass: TokenPassView }) {
   const now = useSecond();
   const [shown, setShown] = useState(4);
@@ -98,8 +98,14 @@ export function TokenPass({ pass }: { pass: TokenPassView }) {
           <PassGauge share={monthShare} />
           <div className="pass-rows">
             <div>
-              <span>Mon calcul, au prix public</span>
-              <b>{ratio ? `${usd(pass.ourMonthUsd)} sur ${passUsd(Math.round(pass.grantedUsd * ratio))}` : usd(pass.ourMonthUsd)}</b>
+              <span>Mon calcul</span>
+              <b>
+                {usd(pass.ourMonthUsd)} sur {passUsd(pass.grantedUsd)}
+              </b>
+            </div>
+            <div>
+              <span>DeepSeek compté par Vercel</span>
+              <b>{ratio ? `au 1/${String(Math.round(ratio))} du prix public` : "pas encore d'appel"}</b>
             </div>
             <div>
               <span>Au rythme des 7 derniers jours</span>
@@ -148,8 +154,8 @@ export function TokenPass({ pass }: { pass: TokenPassView }) {
               )}
               <div className="pass-rows">
                 <div>
-                  <span>Mon calcul, au prix public</span>
-                  <b>{ratio && w.limitUsd ? `${usd(w.ourUsd)} sur ${passUsd(Math.round(w.limitUsd * ratio))}` : usd(w.ourUsd)}</b>
+                  <span>Mon calcul</span>
+                  <b>{w.limitUsd ? `${usd(w.ourUsd)} sur ${passUsd(w.limitUsd)}` : usd(w.ourUsd)}</b>
                 </div>
                 <div>
                   <span>Appels dans cette fenêtre</span>
@@ -241,7 +247,7 @@ export function TokenPass({ pass }: { pass: TokenPassView }) {
               <th>Par le pass</th>
               <th>Token Pass</th>
               <th>En secours (OpenRouter)</th>
-              <th>Argent réel</th>
+              <th>Crédit OpenRouter</th>
             </tr>
           </thead>
           <tbody>

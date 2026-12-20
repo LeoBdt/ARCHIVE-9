@@ -82,6 +82,7 @@ export async function journalRows(db: Database, from: Date, to: Date) {
       costUsd: aiUsage.costUsd,
       costSource: aiUsage.costSource,
       passUsd: aiUsage.passUsd,
+      passDebitUsd: aiUsage.passDebitUsd,
       passExact: aiUsage.passExact,
       durationMs: aiUsage.durationMs,
       status: aiUsage.status,

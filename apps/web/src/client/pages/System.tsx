@@ -79,13 +79,13 @@ function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
           <div className="instrument">
             <span className="label small">24 h</span>
             <b className="lcd">{usd(data.last24.costUsd)}</b>
-            <span className="meta">{data.last24.calls} appels · argent réel</span>
+            <span className="meta">{data.last24.calls} appels · crédit OpenRouter</span>
           </div>
           <div className="instrument">
             <span className="label small">{range === 1 ? "2 derniers jours" : `${String(range)} jours`}</span>
             <b className="lcd">{usd(sum((r) => r.costUsd) + subscription)}</b>
             <span className="meta">
-              {pass && `${usd(sum((r) => r.costUsd))} à l'appel + ${usd(subscription)} d'abonnement · `}≈ {usd((month / daysWithData) * 30 + (pass?.grantedUsd ?? 0))} sur un mois
+              {pass && `${usd(sum((r) => r.costUsd))} de crédit OpenRouter + ${usd(subscription)} d'abonnement · `}≈ {usd((month / daysWithData) * 30 + (pass?.grantedUsd ?? 0))} sur un mois
             </span>
           </div>
           <div className="instrument">
@@ -212,7 +212,7 @@ function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
                 <th>Appels</th>
                 <th>Entrée (cache)</th>
                 <th>Sortie</th>
-                <th>Argent réel</th>
+                <th>Crédit OpenRouter</th>
                 <th>Token Pass</th>
                 <th>Médiane</th>
                 <th>Erreurs</th>

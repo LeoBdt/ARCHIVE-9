@@ -164,11 +164,11 @@ function BudgetsUnit({ budgets, isOwner, change }: { budgets: BudgetsView; isOwn
   return (
     <section className="console-unit" aria-labelledby="u-budgets">
       <div className="section-head unit-head">
-        <Tape id="u-budgets">Plafonds du jour</Tape>
-        <span className="meta">en dollars, sur 24 h glissantes</span>
+        <Tape id="u-budgets">Plafonds OpenRouter</Tape>
+        <span className="meta">en dollars, sur 24 h glissantes, le Token Pass n'y compte pas</span>
         {!isOwner && <span className="meta push-right">réglés par le propriétaire</span>}
       </div>
-      <div className="cap-table" role="table" aria-label="Plafonds du jour">
+      <div className="cap-table" role="table" aria-label="Plafonds OpenRouter">
         <div className="cap-th" role="row">
           <span role="columnheader">Tâche</span>
           <span role="columnheader">Dépensé sur 24 h</span>
