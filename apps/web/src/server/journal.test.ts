@@ -310,7 +310,7 @@ describe("buildJournal", () => {
       ["Modèle", "DeepSeek V4.1 Flash -1214"],
       ["Fournisseur", "Token Pass (Vercel)"],
       ["Coût réel", "0 $ (abonnement)"],
-      ["Pris sur le pass", "0,0021 $ au prix public"],
+      ["Token Pass", "0,0021 $ au prix public"],
       ["Fenêtre de 5 h", "4 % utilisés, jusqu'à 23:00"],
       ["Durée", "1,2 s"],
     ]);
