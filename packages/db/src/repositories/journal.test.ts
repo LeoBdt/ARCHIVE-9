@@ -145,4 +145,23 @@ describe.skipIf(!url)("journal", () => {
     expect(rows.decisions.map((d) => d.messageId).sort()).toEqual(["late", "no-run", "with-vectors"]);
     expect(rows.usage.map((u) => u.runId).sort()).toEqual([run(1), run(3)]);
   });
+
+  it("leaves out of a decision what the journal never shows", async () => {
+    const { from, to } = await dayBounds(db, "2026-11-12", TZ);
+    const details = {
+      sent: "Six.",
+      reasoning: "parce que",
+      context: ["il aime le padel"],
+      steps: [{ tool: "searchWeb", summary: "padel", input: { q: "padel" }, output: "résultats" }],
+      triage: { transcript: "tout ce qu'il a lu", reasoning: "adressé", addressed: true, interest: 8, reason: "question", model: null, fallbackReason: null, durationMs: 1, inputTokens: 1, outputTokens: 1 },
+      people: [{ id: "a", name: "Nico", affinity: 1, trust: 1, feeling: null }],
+      skills: ["météo"],
+      memory: { messages: 1, places: [], mood: "calme" },
+      private: true,
+    };
+    await db.insert(decisions).values({ messageId: "heavy", channelId: "c", authorId: "a", outcome: "replied", runId: null, createdAt: new Date("2026-11-12T10:00:00Z"), details });
+    const rows = await journalRows(db, from, to);
+    const triage = { ...details.triage, transcript: undefined };
+    expect(rows.decisions.find((d) => d.messageId === "heavy")?.details).toEqual({ sent: "Six.", reasoning: "parce que", context: ["il aime le padel"], steps: details.steps, triage: JSON.parse(JSON.stringify(triage)) as unknown, private: true });
+  });
 });

@@ -116,7 +116,10 @@ export function busyDay(): JournalRows {
         context: rnd() < 0.5 ? ["il aime le padel", "il était au raid"] : undefined,
         reasoning: rnd() < 0.5 ? "je réponds parce que" : undefined,
         tools: rnd() < 0.3 ? [{ tool: pick(["searchWeb", "readPage", "myCode", "queryMyDatabase", "remember"]), input: { q: "x" }, output: "y" }] : undefined,
-        triage: { reason: "adressé", interest: 8 },
+        triage: { reason: "adressé", interest: 8, transcript: "tout ce qu'il a lu ".repeat(40) },
+        people: [{ id: "400000000000000011", name: "Tom", affinity: 0.5, trust: 0.5, feeling: "bien" }],
+        skills: ["météo"],
+        memory: { messages: 3, places: ["#jeux"], mood: "calme" },
       } as unknown as Decision["details"],
     });
   }

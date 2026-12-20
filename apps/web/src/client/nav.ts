@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { getJson, type TechniqueView, type Viewer } from "./api.ts";
+import { getJson, type Viewer } from "./api.ts";
 import type { PixelIconName } from "./components/PixelIcon.tsx";
 
 /** Things that wait for someone: only these get a number in the menu. */
@@ -135,9 +135,7 @@ export function allPages(groups: NavGroup[]): { to: string; label: string; trail
 export const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 export function useBadges(viewer: Viewer): Record<Badge, number> {
-  const technique = useQuery({ queryKey: ["technique"], queryFn: () => getJson<TechniqueView>("/api/technique"), refetchInterval: 60_000, enabled: viewer.isAdmin });
-  return {
-    notes: technique.data?.notes.filter((n) => n.status === "open").length ?? 0,
-    tidy: technique.data?.operations.filter((o) => o.status === "planned").length ?? 0,
-  };
+  // Under « technique »: whatever refreshes the page refreshes the badges.
+  const badges = useQuery({ queryKey: ["technique", "badges"], queryFn: () => getJson<Record<Badge, number>>("/api/technique/badges"), refetchInterval: 60_000, enabled: viewer.isAdmin });
+  return { notes: badges.data?.notes ?? 0, tidy: badges.data?.tidy ?? 0 };
 }

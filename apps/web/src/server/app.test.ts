@@ -273,6 +273,15 @@ describe.skipIf(!url)("site server", () => {
     expect(replies(forOwner).map((r) => r.private)).toEqual([null, null]);
   });
 
+  it("counts the menu's badges like the technique page", async () => {
+    expect((await get("/api/technique/badges", "100000000000000004")).status).toBe(403);
+    const page = (await (await get("/api/technique", OWNER)).json()) as { notes: { status: string }[]; operations: { status: string }[] };
+    expect(await (await get("/api/technique/badges", OWNER)).json()).toEqual({
+      notes: page.notes.filter((n) => n.status === "open").length,
+      tidy: page.operations.filter((o) => o.status === "planned").length,
+    });
+  });
+
   it("times every API answer, the journal step by step", async () => {
     const metrics = (res: Response) => (res.headers.get("server-timing") ?? "").split(",").map((m) => m.split(";")[0]);
     const journal = await get("/api/journal", OWNER);

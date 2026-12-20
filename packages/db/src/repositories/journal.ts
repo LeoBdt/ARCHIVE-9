@@ -3,6 +3,7 @@ import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../client.ts";
 import {
   aiUsage,
+  type DecisionDetails,
   tokenPassSnapshots,
   botEvents,
   decisions,
@@ -120,7 +121,8 @@ export async function journalRows(db: Database, from: Date, to: Date) {
         addressed: decisions.addressed,
         interest: decisions.interest,
         content: decisions.content,
-        details: decisions.details,
+        // Without what the journal never shows: the triage's transcript (most of the weight), the people, memory and skills.
+        details: sql<DecisionDetails | null>`${decisions.details} - 'people' - 'memory' - 'skills' #- '{triage,transcript}'`,
         askedAt: asked.createdAt,
         createdAt: decisions.createdAt,
       })
