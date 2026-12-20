@@ -112,6 +112,10 @@ What waits, refreshed live from the bot's state (`bot_state`, written by the bot
 
 No published port. The `tunnel` service (`cloudflared`) reaches `proxy:80`, a Caddy that relays to every running `web` container; the Cloudflare public hostname points there. See [Cloudflare tunnel](self-hosting.md#cloudflare-tunnel).
 
+## Timing
+
+Every `/api/*` answer carries a `Server-Timing` header: `total` (the whole request, sign-in check included), and `sql`, the time with at least one database query running (parallel queries count once), with the number of queries. `/api/journal` adds its steps: `span` (first and current day), `base` (the day's rows and names), `build` (the affairs), `names` (mentions turned into pseudos) and `json` (the answer written out); `/api/journal/affair` has `base`, `build`, `names` and `json`. Chrome shows them under Network → the request → Timing. Streams (`/api/live`) carry it too, measured until the stream opens.
+
 ## Shutdown
 
 On `SIGTERM` the site stops taking connections, lets the requests in flight finish for up to 30 s ([`site-shutdown-grace`](limits.md)), and closes its open streams (`/api/live`, `/api/screen/events`) at once: the pages reconnect through the proxy to the other container. While it stops, `/health` answers 503 and every response carries `Connection: close`. Then it closes its database connections and exits. Compose gives it 40 s (`stop_grace_period`) before killing it. A request still running when it is killed loses its transaction, which Postgres rolls back whole.

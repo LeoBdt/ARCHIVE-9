@@ -74,6 +74,7 @@ import { hideNames, KIOSK_COOKIE, kioskKey, pageSettings, ScreenRegistry, screen
 import { closeWhenDraining, type Drain } from "./drain.ts";
 import { screenRelay, type ScreenRelayDeps } from "./screen.ts";
 import { buildJournal, journalAffair, journalList } from "./journal.ts";
+import { serverTiming, step, timedJson, trackQueries } from "./timing.ts";
 import { waitingView } from "./waiting.ts";
 
 /** What the app needs from Better Auth, so tests can stand in for it. */
@@ -228,6 +229,10 @@ export function createApp(deps: AppDeps) {
   if (deps.drain) app.use(closeWhenDraining(deps.drain));
   // Shutting down: the proxy stops sending here.
   app.get("/health", (c) => (deps.drain?.draining ? c.text("stopping", 503) : c.text("ok")));
+
+  // How long each API answer took, and how much of it in SQL: the browser shows it (Network → Timing).
+  trackQueries(deps.db.$client);
+  app.use("/api/*", serverTiming());
 
   app.on(["GET", "POST"], "/api/auth/*", (c) => deps.auth.handler(c.req.raw));
 
@@ -582,19 +587,25 @@ export function createApp(deps: AppDeps) {
   // The journal: one day at a time, every affair with its steps; the detail on demand.
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
   const timezone = deps.timezone ?? "Europe/Paris";
+  // Steps for Server-Timing: `span` the first day, `base` the day's rows, `build` the affairs,
+  // `names` the pseudos swapped in, `json` the answer written out.
   const journalDay = async (c: Context<Env>, day: string) => {
-    const [{ from, to }, { names: channelNames, open }] = await Promise.all([dayBounds(deps.db, day, timezone), channels()]);
-    const rows = await journalRows(deps.db, from, to);
-    const ids = [...new Set(rows.usage.flatMap((u) => (u.detail?.startsWith("dossier ") ? [u.detail.slice(8)] : [])).concat(rows.events.flatMap((e) => (typeof e.data.by === "string" ? [e.data.by] : []))))];
-    const names = await namesFor(deps.db, ids);
-    return buildJournal(rows, { viewer: c.var.viewer, open, channelNames, names, timezone });
+    const { rows, channelNames, open, names } = await step(c, "base", async () => {
+      const [{ from, to }, { names: channelNames, open }] = await Promise.all([dayBounds(deps.db, day, timezone), channels()]);
+      const rows = await journalRows(deps.db, from, to);
+      const ids = [...new Set(rows.usage.flatMap((u) => (u.detail?.startsWith("dossier ") ? [u.detail.slice(8)] : [])).concat(rows.events.flatMap((e) => (typeof e.data.by === "string" ? [e.data.by] : []))))];
+      return { rows, channelNames, open, names: await namesFor(deps.db, ids) };
+    });
+    return step(c, "build", () => buildJournal(rows, { viewer: c.var.viewer, open, channelNames, names, timezone }));
   };
   app.get("/api/journal", async (c) => {
-    const span = await journalSpan(deps.db, timezone);
+    const span = await step(c, "span", () => journalSpan(deps.db, timezone));
     const asked = c.req.query("day") ?? span.today;
     const day = DAY.test(asked) && asked <= span.today ? asked : span.today;
     const build = await journalDay(c, day);
-    return c.json(await readable({ day, today: span.today, first: span.first, rows: journalList(build.affairs) }));
+    const rows = journalList(build.affairs);
+    const body = await step(c, "names", () => readable({ day, today: span.today, first: span.first, rows }));
+    return timedJson(c, body);
   });
   app.get("/api/journal/calendar", async (c) => {
     const month = c.req.query("month") ?? "";
@@ -609,7 +620,7 @@ export function createApp(deps: AppDeps) {
     const key = c.req.query("key") ?? "";
     if (!DAY.test(day) || !key) return c.json({ error: "invalid" }, 400);
     const affair = await journalAffair(deps.db, await journalDay(c, day), key);
-    return affair ? c.json(await readable(affair)) : c.json({ error: "not_found" }, 404);
+    return affair ? timedJson(c, await step(c, "names", () => readable(affair))) : c.json({ error: "not_found" }, 404);
   });
 
   const budgetSpent = async () => Object.fromEntries(await Promise.all(BUDGET_KEYS.map(async (k) => [k, await aiCostSince(deps.db, BUDGET_TASKS[k], new Date(Date.now() - DAY_MS))] as const))) as Record<BudgetKey, number>;
