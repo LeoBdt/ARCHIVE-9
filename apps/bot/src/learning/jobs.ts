@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { embedTexts, type EmbeddingConfig } from "@archive-9/ai";
-import { doneSinceHour, dueReflection, LEARNING_NOTES, type PublishedRead, type Pull, type ReflectionHours } from "@archive-9/core";
+import { doneSinceHour, dueReflection, LEARNING_NOTES, type PassStep, type PublishedPass, type PublishedRead, type Pull, type ReflectionHours } from "@archive-9/core";
 import {
   aiCostSince,
   cardsToFill,
@@ -38,6 +38,8 @@ export interface JobsConfig {
   retentionDays: number | undefined;
   /** The search index over fragments; left out when Postgres has no pgvector. */
   embedding?: EmbeddingConfig;
+  /** The first pass, after the bot starts; a minute unless a test wants it sooner. */
+  firstPassMs?: number;
 }
 
 /** Old dossiers reread each evening, on top of those that changed: everything is reread in a couple of weeks. */
@@ -78,7 +80,16 @@ export interface JobsState {
   reading: PublishedRead[] | null;
   /** Fragments given their vector at each pass. */
   embedBatch: number;
+  /** The pass running now, step by step; null between passes. */
+  pass: PublishedPass | null;
+  /** The pass before: when it started, how long it took, what each step did. */
+  lastPass: { startedAt: string; ms: number; steps: PublishedPass["steps"] } | null;
+  /** The purge runs at the first pass from then. */
+  nextPurgeAt: string;
+  purgeEveryMs: number;
 }
+
+const plural = (n: number, word: string) => `${String(n)} ${word}${n > 1 ? "s" : ""}`;
 
 /** Runs analysis, reflection and purge in the background. Returns a function that stops them. */
 export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, config: JobsConfig): () => void {
@@ -91,8 +102,11 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
   let packet: JobsState["packet"] = null;
   let read = 0;
   let reading: PublishedRead[] = [];
+  let pass: PublishedPass | null = null;
+  let lastPass: JobsState["lastPass"] = null;
   const startedAt = Date.now();
-  let nextTickAt = startedAt + MINUTE;
+  const firstPassMs = config.firstPassMs ?? MINUTE;
+  let nextTickAt = startedAt + firstPassMs;
 
   /** Tells the site where the jobs stand; never stops a job. */
   let shown: { step: JobsState["step"]; since: string | null } = { step: null, since: null };
@@ -114,14 +128,19 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
       read: step === "analyse" ? read : 0,
       reading: step === "analyse" ? reading : null,
       embedBatch: EMBED_BATCH,
+      pass: running ? pass : null,
+      lastPass,
+      nextPurgeAt: new Date(lastPurgeAt + PURGE_EVERY_MS).toISOString(),
+      purgeEveryMs: PURGE_EVERY_MS,
     };
     await writeBotState(db, "jobs", state).catch((err: unknown) => {
       log.warn({ err }, "jobs state not published");
     });
   }
 
-  async function analyseNow(pull: Pull | null): Promise<AnalysisReport | null> {
-    if (Date.now() < analysisRetryAt) return null;
+  /** The analysis's report, or what held it: the pause, or a catch-up holding the lock. */
+  async function analyseNow(pull: Pull | null): Promise<AnalysisReport | "pause" | "catchup"> {
+    if (Date.now() < analysisRetryAt) return "pause";
     const spent = await aiCostSince(db, ["analysis"], new Date(Date.now() - DAY));
     const budgetUsd = config.analysisBudgetUsd() - spent;
     if (budgetUsd <= 0) {
@@ -129,7 +148,7 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
       log.info({ spent }, "analysis budget spent for today");
       analysisRetryAt = Date.now() + RETRY_MS;
       analysisStop = "budget";
-      return null;
+      return "pause";
     }
     const lock = await withAdvisoryLock(deps.client, ANALYSIS_LOCK, () => runAnalysis(deps, {
         budgetUsd,
@@ -150,7 +169,7 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
     );
     if (!lock.acquired) {
       log.info("analysis already running in another process");
-      return null;
+      return "catchup";
     }
     if (lock.value.failed) {
       analysisRetryAt = lock.value.retryAt?.getTime() ?? Date.now() + RETRY_MS;
@@ -164,31 +183,50 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
     nextTickAt = startedAt + Math.ceil((Date.now() - startedAt + 1) / TICK_MS) * TICK_MS;
     if (running) return;
     running = true;
+    const now = new Date();
+    const current: PublishedPass = { startedAt: now.toISOString(), reflection: null, steps: {} };
+    pass = current;
+    /** Notes what a step did, for « En attente ». */
+    let since = Date.now();
+    const begin = async (step: PassStep) => {
+      since = Date.now();
+      await publish(step);
+    };
+    const end = (step: PassStep, note: string, held?: "pause" | "catchup") => {
+      const before = current.steps[step];
+      current.steps[step] = { ms: (before?.ms ?? 0) + Date.now() - since, note: [before?.note, note].filter(Boolean).join(", "), ...(held ? { held } : {}) };
+    };
     try {
-      const now = new Date();
+      current.reflection = now.getTime() >= reflectionRetryAt ? dueReflection(now, await lastReflections(db), deps.timezone, config.reflectionHours()) : null;
+      const due = current.reflection;
+
       if (now.getTime() - lastPurgeAt >= PURGE_EVERY_MS) {
-        await publish("purge");
+        await begin("purge");
+        let purged = 0;
         if (config.retentionDays !== undefined) {
-          const purged = await purgeMessages(db, new Date(now.getTime() - config.retentionDays * DAY));
+          purged = await purgeMessages(db, new Date(now.getTime() - config.retentionDays * DAY));
           if (purged > 0) log.info({ purged }, "old messages purged");
         }
         lastPurgeAt = now.getTime();
         await expirePlannedOperations(db, new Date(now.getTime() - 30 * DAY));
         await expireFollowUps(db, now);
         await purgeDeploySteps(db, new Date(now.getTime() - 30 * DAY));
+        end("purge", purged > 0 ? `${plural(purged, "vieux message")} effacés, propositions et suivis expirés` : "propositions et suivis expirés");
       }
 
       if (config.embedding && (await vectorStoreReady(db))) {
-        await publish("vecteurs");
-        await embedNew(config.embedding);
+        await begin("vecteurs");
+        const embedded = await embedNew(config.embedding);
+        end("vecteurs", embedded > 0 ? `${plural(embedded, "fragment")} indexé${embedded > 1 ? "s" : ""}` : "");
       }
 
       // Someone took facts off their profile: the model rereads the summary, rewritten only if it still says them.
       const corrected = await summariesToCheck(db);
       if (corrected.length > 0) {
-        await publish("résumés");
+        await begin("résumés");
         const { rewritten, kept } = await checkSummaries(deps, corrected, { costUsd: 0 });
         log.info({ members: corrected.length, rewritten, kept }, "summaries checked after corrections");
+        end("résumés", `${plural(corrected.length, "rapport")} relu${corrected.length > 1 ? "s" : ""}${rewritten ? `, ${String(rewritten)} réécrit${rewritten > 1 ? "s" : ""}` : ""}${kept ? `, ${String(kept)} gardé${kept > 1 ? "s" : ""}` : ""}`);
       }
 
       // Dossiers from before the cards: their summary is rewritten once, with the card, within the analysis budget.
@@ -196,26 +234,27 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
       if (unfilled.length > 0) {
         const budgetUsd = config.analysisBudgetUsd() - (await aiCostSince(db, ["analysis"], new Date(Date.now() - DAY)));
         if (budgetUsd > 0) {
-          await publish("résumés");
+          await begin("résumés");
           const filled = await refreshSummaries(deps, unfilled, { costUsd: 0 }, { budgetUsd });
           log.info({ members: unfilled.length, filled }, "cards filled");
+          end("résumés", filled ? `${plural(filled, "fiche")} remplie${filled > 1 ? "s" : ""}` : "");
         }
       }
 
-      const oldestAt = await oldestPendingAt(db);
-      const due = now.getTime() >= reflectionRetryAt ? dueReflection(now, await lastReflections(db), deps.timezone, config.reflectionHours()) : null;
       // Finished conversations are analysed right away, long or heavy ones in part; a reflection pulls in the ongoing ones.
-      if (oldestAt) {
+      if (await oldestPendingAt(db)) {
         packet = null;
         read = 0;
         reading = [];
-        await publish("analyse");
-        await analyseNow(due !== null ? { rule: "reflection" } : null);
+        await begin("analyse");
+        const report = await analyseNow(due !== null ? { rule: "reflection" } : null);
+        if (typeof report === "string") end("analyse", "", report);
+        else end("analyse", report.messages > 0 ? `${plural(report.messages, "message")} lu${report.messages > 1 ? "s" : ""}, ${plural(report.facts, "fragment")}${report.failed ? ", un paquet raté" : ""}` : report.failed ? "un paquet raté" : "");
       }
 
       if (due) {
         // Reflection first: it reads the fragments learned today, before the tidy rewrites or merges them.
-        await publish("réflexion");
+        await begin("réflexion");
         let done = false;
         let failure: unknown = null;
         try {
@@ -227,20 +266,23 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
           reflectionRetryAt = error instanceof ReflectionFailed ? error.retryAt.getTime() : now.getTime() + RETRY_MS;
           log.error({ err: error }, "reflection failed");
         }
+        const kind = due === "evening" ? "réflexion du soir" : "réflexion de midi";
+        end("réflexion", done ? kind : failure !== null ? `${kind} ratée, nouvel essai à ${clock(new Date(reflectionRetryAt), deps.timezone)}` : "");
         // The tidy doesn't wait for a failed reflection, and runs once an evening even when the reflection comes back later.
         if (due === "evening" && (done || failure !== null) && !doneSinceHour(new Date(), await lastTidyAt(db), deps.timezone, config.reflectionHours().evening)) {
-          await publish("rangement");
+          await begin("rangement");
           const ids = await dossiersToTidy(db, OLD_DOSSIERS_PER_EVENING, selfId);
           const report = await tidyDossiers(deps, ids, "nightly", TIDY_BUDGET_USD);
           log.info({ ...report, withoutReflection: failure !== null }, "evening tidy done");
-          // The day's fragments and the tidy's changes, in one rewrite per dossier.
+          // The day's fragments and the tidy's changes, in one rewrite per dossier: still the tidy.
           const stale = await staleSummaries(db);
           const budgetUsd = config.analysisBudgetUsd() - (await aiCostSince(db, ["analysis"], new Date(Date.now() - DAY)));
+          let rewritten = 0;
           if (stale.length > 0 && budgetUsd > 0) {
-            await publish("résumés");
-            const rewritten = await refreshSummaries(deps, stale, { costUsd: 0 }, { budgetUsd });
+            rewritten = await refreshSummaries(deps, stale, { costUsd: 0 }, { budgetUsd });
             log.info({ members: stale.length, rewritten }, "evening summaries rewritten");
           }
+          end("rangement", `${plural(report.dossiers, "dossier")} rangé${report.dossiers > 1 ? "s" : ""}${rewritten ? `, ${plural(rewritten, "rapport")} réécrit${rewritten > 1 ? "s" : ""}` : ""}`);
           if (failure !== null) {
             const n = report.dossiers;
             await recordEvent(db, {
@@ -264,27 +306,30 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
       log.error({ err: error }, "learning job failed");
     } finally {
       running = false;
+      lastPass = { startedAt: current.startedAt, ms: Date.now() - now.getTime(), steps: current.steps };
+      pass = null;
       await publish(null);
     }
   }
 
-  /** Gives new fragments their vector, a batch per tick, and drops those of replaced ones. */
-  async function embedNew(embedding: EmbeddingConfig): Promise<void> {
+  /** Gives new fragments their vector, a batch per tick, and drops those of replaced ones. Returns how many got one. */
+  async function embedNew(embedding: EmbeddingConfig): Promise<number> {
     const dropped = await dropStaleEmbeddings(db);
     if (dropped > 0) log.info({ dropped }, "stale vectors dropped");
     const facts = await factsToEmbed(db, EMBED_BATCH);
-    if (facts.length === 0) return;
+    if (facts.length === 0) return 0;
     const outcome = await embedTexts(embedding, facts.map((f) => f.content));
     await recordAiUsage(db, [{ ...outcome.usage, runId: randomUUID(), detail: `${String(facts.length)} fragments` }]);
     if (!outcome.vectors) {
       log.warn({ error: outcome.usage.error }, "embedding failed");
-      return;
+      return 0;
     }
     await saveEmbeddings(db, embedding.model, facts.map((f, i) => ({ factId: f.id, vector: outcome.vectors?.[i] ?? [] })));
+    return facts.length;
   }
 
   void publish(null);
-  const first = setTimeout(() => void tick(), MINUTE);
+  const first = setTimeout(() => void tick(), firstPassMs);
   const interval = setInterval(() => void tick(), TICK_MS);
   return () => {
     clearTimeout(first);

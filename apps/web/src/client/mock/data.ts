@@ -1,5 +1,5 @@
 // Fake server for the mock build: made-up members, fragments and logs, so every page can be browsed without a database.
-import { limitsView, planConversation } from "@archive-9/core";
+import { limitsView, messageTokens, planConversation, type PublishedRead } from "@archive-9/core";
 import type {
   AccessRow,
   Category,
@@ -702,15 +702,17 @@ export function journalCalendar(month: string): Record<string, number> {
   return out;
 }
 
-/** « En attente » in four situations, picked with ?scn= (calme, tour, rattrapage, debut: a catch-up in its first packet, pause). Plans come from the same core rules as the server. */
+/** « En attente » in its situations, picked with ?scn= (calme, tour, soir, rattrapage, debut: a catch-up in its first packet, pause). Plans come from the same core rules as the server. */
 export function waiting(): WaitingView {
   const scn = typeof location === "undefined" ? "calme" : (new URLSearchParams(location.search).get("scn") ?? "calme");
   const t = Date.now();
   const at = (m: number) => t + m * 60_000;
+  const iso = (m: number) => new Date(at(m)).toISOString();
   const tickMs = 5 * 60_000;
   const S = {
     calme: { step: null, nextTick: 3.2, retryAt: null, spent: 0.064 },
-    tour: { step: "analyse", nextTick: 2.6, retryAt: null, spent: 0.071 },
+    tour: { step: "analyse", nextTick: 3.8, retryAt: null, spent: 0.071 },
+    soir: { step: "réflexion", nextTick: 2.7, retryAt: null, spent: 0.083 },
     rattrapage: { step: null, nextTick: 1.6, retryAt: null, spent: 0.018 },
     pause: { step: null, nextTick: 4.1, retryAt: 38, spent: 0.1 },
   }[scn] ?? { step: null, nextTick: 3.2, retryAt: null, spent: 0.064 };
@@ -722,6 +724,18 @@ export function waiting(): WaitingView {
   const catchEnd = early ? at(-0.9) + 150_000 : catching ? t + (846 - 357) / (357 / (t - analysingSince)) : null;
   const say = (id: string, m: number, content: string) => ({ id: `${id}-${String(m)}`, at: new Date(at(m)).toISOString(), authorId: id, name: person(id).name, avatar: null, content });
   const friday = ["on part sur quelle heure vendredi ?", "21 h ça me va", "je ramène les manettes", "qui fait les courses ?", "moi je peux passer à la boulangerie en sortant du taf mais je serai un peu en retard, genre 21 h 30", "on commande des pizzas plutôt ?", "ouais pizza", "je vote pour la 4 fromages", "il faut que quelqu'un ramène une rallonge, l'an dernier on avait pas assez de prises"];
+  const dev = [
+    "bon j'ai enfin réussi à faire tourner le serveur sur le raspberry, mais dès que je lance le build ça prend 40 minutes et la carte chauffe à 80 degrés, vous pensez que c'est normal ou que j'ai un souci de refroidissement ?",
+    "c'est normal sur un pi 4 sans ventilo, il throttle dès 80",
+    "tu peux pas cross-compiler sur ton pc et juste envoyer le binaire ? ça t'éviterait tout ça",
+    "j'ai essayé mais la toolchain arm me sort des erreurs de linker en boucle, genre undefined reference à des trucs de la libc que j'ai jamais appelés",
+    "montre le message d'erreur complet",
+    "/usr/bin/ld: cannot find -lssl: No such file or directory, collect2: error: ld returned 1 exit status, et après ça me dit que la cible n'existe pas",
+    "il te manque openssl pour arm, il faut l'installer dans le sysroot pas sur ta machine",
+    "Il te faut libssl-dev en version arm64 dans le sysroot, pas sur ta machine : avec Debian, `dpkg --add-architecture arm64` puis `apt install libssl-dev:arm64`, et tu donnes le chemin au linker avec `--sysroot`. Si tu passes par cargo, mets aussi `PKG_CONFIG_SYSROOT_DIR` sinon il ira chercher la version x86 et tu retomberas sur la même erreur. Pour la chaleur, le Pi 4 descend sa fréquence dès 80 °C : un build de 40 minutes, c'est lui qui se protège.",
+    "ah ok ça marche, merci, je retente ce soir",
+    "et mets un dissipateur au moins, les petits en alu à 3 € ça fait déjà 10 degrés de moins",
+  ];
   const raw: { where: string; hidden?: boolean; msgs: ReturnType<typeof say>[] }[] = [
     {
       where: "#jeux-vidéo-et-consoles",
@@ -733,14 +747,22 @@ export function waiting(): WaitingView {
       ],
     },
     { where: "#général", msgs: [say("121", -9, "c'est qui le meilleur joueur de factorio ici ?"), say("116", -6, "Sacha sans hésiter, il a une usine qui tourne depuis 300 heures"), say("121", -3, "ok je vais lui demander des conseils alors, j'arrive pas à gérer le pétrole")] },
+    { where: "#dev-et-bidouille", msgs: Array.from({ length: 125 }, (_, i) => say(["100", "114", "116"][i % 3] ?? "100", -27 + i * 0.2, dev[i % 10] ?? "")) },
     { where: "#soirées-du-vendredi", msgs: Array.from({ length: 31 }, (_, i) => say(["117", "114", "112", "117"][i % 4] ?? "117", -64 + i * 2, friday[i % 9] ?? "")) },
-    { where: "Message privé", hidden: true, msgs: [say("119", -12, ""), say("119", -8, ""), say("119", -7, "")] },
+    { where: "Message privé", hidden: true, msgs: [say("119", -12, "x".repeat(80)), say("119", -8, "x".repeat(40)), say("119", -7, "x".repeat(120))] },
   ];
+  const reading: PublishedRead[] =
+    S.step === "analyse"
+      ? [0, 2].map((i) => {
+          const c = raw[i];
+          // The heavy one is read up to its messages older than 10 minutes.
+          const read = (c?.msgs ?? []).filter((m) => i === 0 || Date.parse(m.at) <= at(-10));
+          return { channelId: c?.where ?? "", rule: i === 0 ? "done" : "full", fromAt: read[0]?.at ?? "", toAt: read.at(-1)?.at ?? "", count: read.length };
+        })
+      : [];
   const conversations = raw.map((c, i) => {
-    const plan = planConversation(
-      c.msgs.map((m) => ({ channelId: c.where, createdAt: new Date(m.at), content: m.content })),
-      { now: t, next, tickMs, retryAt, running: S.step === "analyse", reflectionAt: null, catchUp: catchEnd === null ? null : { endsAt: catchEnd } },
-    );
+    const msgs = c.msgs.map((m) => ({ channelId: c.where, createdAt: new Date(m.at), content: m.content }));
+    const plan = planConversation(msgs, { now: t, next, tickMs, retryAt, running: S.step === "analyse", published: S.step === "analyse" ? reading : null, reflectionAt: null, catchUp: catchEnd === null ? null : { endsAt: catchEnd } });
     return {
       id: `w${String(i)}`,
       where: c.where,
@@ -750,29 +772,46 @@ export function waiting(): WaitingView {
       lastAt: c.msgs.at(-1)?.at ?? min(0),
       messages: c.hidden ? [] : c.msgs,
       count: c.msgs.length,
+      tokens: msgs.reduce((n, m) => n + messageTokens(m), 0),
       plan: { ...plan, at: new Date(plan.at).toISOString(), quietAt: plan.quietAt === null ? null : new Date(plan.quietAt).toISOString() },
     };
   });
-  const evening = new Date(t);
-  evening.setHours(22, 0, 0, 0);
-  if (evening.getTime() <= t) evening.setDate(evening.getDate() + 1);
+  const passAfterHour = (hour: number) => {
+    const d = new Date(t);
+    d.setHours(hour, 0, 0, 0);
+    if (d.getTime() <= t) d.setDate(d.getDate() + 1);
+    return next + Math.max(0, Math.ceil((d.getTime() - next) / tickMs)) * tickMs;
+  };
+  const evening = passAfterHour(22);
+  const midday = passAfterHour(12);
+  const reflection = scn !== "soir" && midday < evening ? { at: midday, kind: "midday" as const, hour: 12 } : { at: evening, kind: "evening" as const, hour: 22 };
   const face = (id: string) => ({ memberId: id, name: person(id).name, avatar: null });
+  const passStart = scn === "soir" ? -2.3 : -1.2;
+  const pass =
+    S.step === "analyse"
+      ? { startedAt: iso(passStart), reflection: null, steps: { vecteurs: { ms: 1_000, note: "64 fragments indexés" }, résumés: { ms: 4_000, note: "1 rapport relu, 1 gardé" } } }
+      : S.step === "réflexion"
+        ? { startedAt: iso(passStart), reflection: "evening" as const, steps: { vecteurs: { ms: 1_000, note: "64 fragments indexés" }, analyse: { ms: 62_000, note: "23 messages lus, 6 fragments" } } }
+        : null;
   return {
     now: new Date(t).toISOString(),
     online: true,
-    rules: { tickMs, finishedAfterMs: 15 * 60_000, maxWaitMs: 60 * 60_000, settleMs: 10 * 60_000, fullTokens: 8_000, embedBatch: 64 },
+    rules: { tickMs, finishedAfterMs: 15 * 60_000, maxWaitMs: 60 * 60_000, settleMs: 10 * 60_000, fullTokens: 8_000, embedBatch: 64, purgeEveryMs: 6 * 60 * 60_000 },
     next: new Date(next).toISOString(),
     step: S.step,
-    stepSince: S.step ? new Date(at(-7.4)).toISOString() : null,
+    stepSince: S.step === "analyse" ? iso(-0.7) : S.step ? iso(-1.1) : null,
+    pass,
+    lastPass: { at: iso(scn === "calme" ? -1.8 : -6.2), ms: scn === "calme" ? 47_000 : 12_000 },
+    purgeAt: new Date(next + (scn === "pause" ? 2 : 38) * tickMs).toISOString(),
     pause: retryAt === null ? null : { until: new Date(retryAt).toISOString(), reason: "budget" },
     budget: { spentUsd: S.spent, capUsd: 0.1 },
-    analysis: S.step === "analyse" ? { packet: { index: 2, of: 3, messages: 11, since: new Date(at(-1.2)).toISOString(), expectedMs: 95_000 }, read: 18 } : null,
+    analysis: S.step === "analyse" ? { packet: { index: 1, of: 2, messages: 41, tokens: 7_890, since: iso(-0.7), expectedMs: 62_000 }, read: 0 } : null,
     catchup: catching
       ? {
           channel: "projets-perso-et-bricolages-du-week-end",
           requester: "Alex",
           via: "site",
-          startedAt: new Date(at(-9.5)).toISOString(),
+          startedAt: iso(-9.5),
           phase: "analyse",
           found: early ? 199 : 846,
           stored: early ? 199 : 846,
@@ -781,15 +820,15 @@ export function waiting(): WaitingView {
           facts: early ? 0 : 41,
           costUsd: early ? 0 : 0.083,
           capUsd: 0.21,
-          waitingSince: new Date(at(early ? -1 : -6.4)).toISOString(),
+          waitingSince: iso(early ? -1 : -6.4),
           analysingSince: new Date(analysingSince).toISOString(),
-          packet: early ? { index: 1, of: 1, messages: 199, since: new Date(at(-0.9)).toISOString(), expectedMs: 150_000 } : { index: 4, of: 9, messages: 118, since: new Date(at(-0.7)).toISOString(), expectedMs: 80_000 },
+          packet: early ? { index: 1, of: 1, messages: 199, tokens: 21_400, since: iso(-0.9), expectedMs: 150_000 } : { index: 4, of: 9, messages: 118, tokens: 7_950, since: iso(-0.7), expectedMs: 80_000 },
           endsAt: catchEnd === null ? null : new Date(catchEnd).toISOString(),
         }
       : null,
     conversations,
     more: false,
-    reflection: { at: evening.toISOString(), hour: 22 },
+    reflection: { at: new Date(reflection.at).toISOString(), kind: reflection.kind, hour: reflection.hour, eveningAt: new Date(evening).toISOString() },
     tidy: {
       items: [
         { ...face("110"), facts: 48, changed: true, tidiedAt: days(1) },
@@ -798,14 +837,11 @@ export function waiting(): WaitingView {
       changed: 1,
       older: 1,
     },
-    redo: [
-      { ...face("121"), corrected: 1, removed: 0 },
-      { ...face("117"), corrected: 2, removed: 1 },
-    ],
+    redo: [{ ...face("121"), corrected: 1, removed: 0 }],
     vectors: 131,
     requests: [{ id: "r1", label: "Vérifier un nouveau skill", by: face("111"), at: min(25), status: "pending" }],
     voice: null,
-    cooling: scn === "pause" || scn === "tour" ? [{ id: "deepseek-v4.1-flash", reason: "réponse vide trois fois de suite", until: new Date(at(22)).toISOString() }] : [],
+    cooling: scn === "pause" || scn === "tour" ? [{ id: "deepseek-v4.1-flash", reason: "réponse vide trois fois de suite", until: iso(22) }] : [],
   };
 }
 

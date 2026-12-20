@@ -51,6 +51,25 @@ export interface PublishedRead {
   count: number;
 }
 
+/** The steps of a pass, in the order the jobs run them. */
+export const PASS_STEPS = ["purge", "vecteurs", "résumés", "analyse", "réflexion", "rangement"] as const;
+export type PassStep = (typeof PASS_STEPS)[number];
+
+/** What a step did. `note` empty: it had nothing to do. `held`: it didn't run, the pause or a catch-up held it. */
+export interface PassStepDone {
+  ms: number;
+  note: string;
+  held?: "pause" | "catchup";
+}
+
+/** The pass running now, as the bot publishes it. */
+export interface PublishedPass {
+  startedAt: string;
+  /** The reflection due in this pass: it pulls the analysis, and in the evening the tidy follows. */
+  reflection: ReflectionKind | null;
+  steps: Partial<Record<PassStep, PassStepDone>>;
+}
+
 export interface ConversationPlan {
   kind: WaitKind;
   /** The pass (or the end of the catch-up) that reads it. */

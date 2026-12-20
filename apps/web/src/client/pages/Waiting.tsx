@@ -1,33 +1,27 @@
 import "../waiting.css";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Link } from "react-router";
 import { getJson } from "../api.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { Failed } from "../components/PageError.tsx";
 import { PixelIcon, type PixelIconName } from "../components/PixelIcon.tsx";
 import { Sprite } from "../components/Sprite.tsx";
 import { TIME_ZONE, usd } from "../format.ts";
-import type { WaitingCatchUp, WaitingConversation, WaitingPacket, WaitingPerson, WaitingView } from "../waiting-types.ts";
+import { currentRow, dur, hm, MIN, nextRow, pl, STEPS, type StepRow } from "../waiting-steps.ts";
+import type { PassStep, WaitKind, WaitingCatchUp, WaitingConversation, WaitingPacket, WaitingPerson, WaitingView } from "../waiting-types.ts";
 
-const MIN = 60_000;
 /** Messages shown per conversation before « Afficher N plus anciens ». */
 const SHOW = 5;
 /** Items shown per tile before « Afficher N de plus ». */
 const TILE = 4;
-const hm = (t: string | number) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: TIME_ZONE });
 const hms = (t: number) => new Date(t).toLocaleTimeString("fr-FR", { timeZone: TIME_ZONE });
 const day = (t: string) => new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: TIME_ZONE });
-const dur = (ms: number) => {
-  const s = Math.max(0, Math.round(ms / 1000));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  return h ? `${String(h)} h ${String(m).padStart(2, "0")}` : `${String(m).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-};
 const mins = (ms: number) => {
   const m = Math.max(0, Math.round(ms / MIN));
   return m >= 60 ? `${String(Math.floor(m / 60))} h ${String(m % 60).padStart(2, "0")}` : `${String(m)} min`;
 };
-const pl = (n: number, w: string) => `${String(n)} ${w}${n > 1 ? "s" : ""}`;
+const fr = (n: number) => n.toLocaleString("fr-FR");
 /** A countdown with its seconds running, so it can't pass for a time of day: « 21:49:58 », « 03:07 ». */
 const inTime = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -38,6 +32,17 @@ const inTime = (ms: number) => {
 };
 const k = (color: string) => ({ "--k": color }) as CSSProperties;
 const STEP: Record<string, string> = { purge: "le ménage", vecteurs: "l'index de recherche", résumés: "les rapports", réflexion: "ma réflexion", rangement: "le rangement des dossiers" };
+const STEP_ICON: Record<PassStep, PixelIconName> = { purge: "bin", vecteurs: "find", résumés: "page", analyse: "scroll", réflexion: "bulb", rangement: "broom" };
+/** How each rule reads a conversation, and its colour. */
+const RULE: Record<WaitKind, [string, string]> = {
+  done: ["FINIE", "var(--green)"],
+  open: ["EN COURS", "var(--yellow)"],
+  long: ["EN ATTENTE DEPUIS 1 H", "var(--bronze)"],
+  full: ["UN PAQUET PLEIN", "var(--bronze)"],
+  reflection: ["AVANT LA RÉFLEXION", "var(--purple)"],
+  catchup: ["RATTRAPAGE", "var(--bronze)"],
+};
+const REFLECTION = { midday: "RÉFLEXION DE MIDI", evening: "RÉFLEXION DU SOIR" };
 
 /** The server's clock, moved by how long since that answer came back (not since the page opened). */
 function useClock(serverNow: string | undefined, receivedAt: number): number {
@@ -72,52 +77,39 @@ function Face({ p, size }: { p: WaitingPerson; size: number }) {
   );
 }
 
+/** One way to be read: how far along it is, and what happens when it gets there. */
+function Lane({ label, value, share, text, win }: { label: string; value: string; share: number; text: string; win: boolean }) {
+  return (
+    <div className={`w-lane${win ? " win" : ""}`}>
+      <span className="w-lane-h">
+        <span>{label}</span>
+        <span>{value}</span>
+      </span>
+      <span className="w-meter" aria-hidden="true">
+        <i style={{ width: `calc(${String(Math.min(1, Math.max(0, share)) * 100)}% - 2px)` }} />
+      </span>
+      <small>{text}</small>
+    </div>
+  );
+}
+
 function Conversation({ c, view, now, next }: { c: WaitingConversation; view: WaitingView; now: number; next: number }) {
   const [all, setAll] = useState(false);
   const { rules } = view;
   const p = c.plan;
   const when = whenOf(c, next, rules.tickMs, now);
   const first = new Date(c.firstAt).getTime();
-  const longAt = first + rules.maxWaitMs;
   const settle = String(rules.settleMs / MIN);
-  const chip: [string, string] =
-    p.kind === "done" ? ["FINIE", "var(--green)"] : p.kind === "full" ? ["UN PAQUET PLEIN", "var(--bronze)"] : p.kind === "catchup" ? ["RATTRAPAGE", "var(--bronze)"] : p.kind === "long" && longAt <= now ? ["PLUS D'UNE HEURE", "var(--bronze)"] : ["EN COURS", "var(--yellow)"];
-  let why: ReactNode;
-  if (p.kind === "done") why = `Finie : personne n'a écrit depuis ${String(rules.finishedAfterMs / MIN)} minutes. Je la lis en entier.`;
-  else if (p.kind === "open")
-    why = (
-      <>
-        Si personne n'écrit d'ici là, finie à <strong>{hm(p.quietAt ?? when)}</strong>. Un nouveau message repousse ce moment.
-      </>
-    );
-  else if (p.kind === "long" && longAt > now) why = `Commencée à ${hm(first)} : au plus tard à ${hm(longAt)}, je lis ce qui a plus de ${settle} minutes.`;
-  else if (p.kind === "long")
-    why = (
-      <>
-        Commencée il y a {mins(now - first)}, elle ne s'arrête pas : je lis les <strong>{p.read}</strong> messages de plus de {settle} minutes{c.count - p.read > 1 ? `, les ${String(c.count - p.read)} derniers attendent` : c.count - p.read === 1 ? ", le dernier attend" : ""}.
-      </>
-    );
-  else if (p.kind === "full")
-    why = (
-      <>
-        Elle pèse déjà un paquet ({rules.fullTokens.toLocaleString("fr-FR")} tokens) : je lis les <strong>{p.read}</strong> messages de plus de {settle} minutes sans attendre la fin.
-      </>
-    );
-  else if (p.kind === "catchup")
-    why = (
-      <>
-        Le rattrapage de ce salon lit aussi ce qui a plus de {settle} minutes : j'y lis les <strong>{p.read}</strong> premiers.
-      </>
-    );
-  else
-    why = (
-      <>
-        Ma réflexion de {hm(when)} lit d'abord tout ce qui a plus de {settle} minutes : j'y lis les <strong>{p.read}</strong> premiers.
-      </>
-    );
-  const silent = Math.min(rules.finishedAfterMs / MIN, Math.max(0, Math.floor((now - new Date(c.lastAt).getTime()) / MIN)));
+  const chip = RULE[p.kind];
+  // Three ways to be read; the first one there wins.
+  const finished = rules.finishedAfterMs / MIN;
+  const maxWait = rules.maxWaitMs / MIN;
+  const silent = Math.min(finished, Math.max(0, Math.floor((now - new Date(c.lastAt).getTime()) / MIN)));
+  const waited = Math.min(maxWait, Math.max(0, Math.floor((now - first) / MIN)));
+  const win = p.kind === "open" || p.kind === "done" ? "silence" : p.kind === "long" ? "wait" : p.kind === "full" ? "weight" : "";
+  const settled = `je lis les ${String(p.read)} messages de plus de ${settle} min`;
   const label = p.reading
-    ? ["DANS CE TOUR, EN LECTURE", true]
+    ? ["CE TOUR, EN LECTURE", true]
     : p.afterCatchUp
       ? [view.catchup?.endsAt ? `APRÈS LE RATTRAPAGE, VERS ${hm(when)}` : "APRÈS LE RATTRAPAGE", true]
       : when === next
@@ -138,18 +130,22 @@ function Conversation({ c, view, now, next }: { c: WaitingConversation; view: Wa
           <span className="w-state">{chip[0]}</span>
         </div>
         <span className={`w-at${label[1] ? " later" : ""}`}>{label[0]}</span>
-        <div className="w-why">
-          <span>{why}</span>
-          {p.kind === "open" && (
-            <span className="w-silence">
-              silence {silent} / {rules.finishedAfterMs / MIN} min
-              <span className="w-seg" aria-hidden="true">
-                {Array.from({ length: rules.finishedAfterMs / MIN }, (_, i) => (
-                  <i key={i} className={i < silent ? "f" : undefined} />
-                ))}
-              </span>
-            </span>
-          )}
+        <div className="w-race">
+          <Lane
+            label="SILENCE"
+            value={`${String(silent)} / ${String(finished)} min`}
+            share={silent / finished}
+            win={win === "silence"}
+            text={win !== "silence" ? "un nouveau message remet à zéro" : p.kind === "done" ? "finie, je la lis en entier" : `finie à ${hm(p.quietAt ?? when)} si personne n'écrit`}
+          />
+          <Lane label="ATTENTE" value={`${String(waited)} / ${String(maxWait)} min`} share={waited / maxWait} win={win === "wait"} text={win === "wait" ? settled : `à ${String(maxWait / 60)} h, vers ${hm(first + rules.maxWaitMs)}`} />
+          <Lane
+            label="POIDS"
+            value={`${fr(c.tokens)} / ${fr(rules.fullTokens)} tokens`}
+            share={c.tokens / rules.fullTokens}
+            win={win === "weight"}
+            text={win === "weight" ? settled : c.tokens < rules.fullTokens ? `${fr(rules.fullTokens - c.tokens)} tokens avant un paquet plein` : "un paquet plein"}
+          />
         </div>
       </div>
       {c.hidden ? (
@@ -350,7 +346,94 @@ function EmptyTile({ icon, label }: { icon: PixelIconName; label: string }) {
   );
 }
 
-/** What ARCHIVE-9 has lined up, live: the next pass, what runs now, the messages waiting and when each is read, the rest. */
+interface Pin {
+  key: string;
+  at: number;
+  color: string;
+  icon: PixelIconName;
+  label: string;
+}
+
+/**
+ * The hour ahead: a notch per pass, and above each what it reads or does. Labels too close go up
+ * a level. Stems sit in a box as wide as the track, so a stem and its notch land on the same pixel.
+ */
+function Ruler({ pins, x, children }: { pins: Pin[]; x: (v: number) => string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [up, setUp] = useState<ReadonlySet<string>>(new Set());
+  useLayoutEffect(() => {
+    const els = [...(box.current?.querySelectorAll<HTMLElement>(".w-pin") ?? [])];
+    const placed = els.map((el) => ({ key: el.dataset.key ?? "", l: el.offsetLeft - el.offsetWidth / 2, r: el.offsetLeft + el.offsetWidth / 2 })).sort((a, b) => a.l - b.l);
+    const ends = [-Infinity, -Infinity];
+    const raised: string[] = [];
+    for (const p of placed) {
+      const level = p.l > (ends[0] ?? -Infinity) + 6 ? 0 : 1;
+      if (level) raised.push(p.key);
+      ends[level] = Math.max(ends[level] ?? -Infinity, p.r);
+    }
+    if (raised.length !== up.size || raised.some((r) => !up.has(r))) setUp(new Set(raised));
+  });
+  return (
+    <div className={`w-ruler${up.size ? " two" : ""}`} aria-label="L'heure qui vient, un trait par tour">
+      <div className="w-pins" ref={box}>
+        {pins.map((p) => (
+          <span key={p.key} data-key={p.key} className={`w-pin${up.has(p.key) ? " up" : ""}`} style={{ left: x(p.at), ...k(p.color) }}>
+            <PixelIcon name={p.icon} size={9} />
+            {p.label}
+          </span>
+        ))}
+      </div>
+      <div className="w-stems" aria-hidden="true">
+        {pins.map((p) => (
+          <i key={p.key} className={up.has(p.key) ? "up" : undefined} style={{ left: x(p.at), ...k(p.color) }} />
+        ))}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Chain({ row }: { row: StepRow }) {
+  return (
+    <ol className="w-chain">
+      {STEPS.map(([step, label]) => {
+        const v = row[step];
+        return (
+          <li key={step} className={`w-st w-${v.state}`}>
+            <span className="w-st-h">
+              <PixelIcon name={STEP_ICON[step]} size={13} />
+              {label}
+            </span>
+            <em>{v.tag}</em>
+            {v.note && <small>{v.note}</small>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** « 47 s », « 1 min 02 » */
+const tookFor = (ms: number) => {
+  const s = Math.max(1, Math.round(ms / 1000));
+  return s < 60 ? `${String(s)} s` : `${String(Math.floor(s / 60))} min ${String(s % 60).padStart(2, "0")}`;
+};
+
+/** Three columns: each tile goes to the shortest one, by its rows, then the empty ones, stacked, too. */
+function masonry<T>(tiles: T[], rows: (t: T) => number, empty: T[]): (T | T[])[][] {
+  const cols: (T | T[])[][] = [[], [], []];
+  const high = [0, 0, 0];
+  const put = (item: T | T[], h: number) => {
+    const i = high.indexOf(Math.min(...high));
+    cols[i]?.push(item);
+    high[i] = (high[i] ?? 0) + h;
+  };
+  for (const t of tiles) put(t, 2 + rows(t));
+  if (empty.length) put(empty, empty.length);
+  return cols;
+}
+
+/** What ARCHIVE-9 has lined up, live: the next pass step by step, what runs now, the messages waiting and when each is read, the rest. */
 export function Waiting() {
   const { data, isError, dataUpdatedAt } = useQuery({ queryKey: ["waiting"], queryFn: () => getJson<WaitingView>("/api/waiting"), refetchInterval: 15_000 });
   const now = useClock(data?.now, dataUpdatedAt);
@@ -359,15 +442,25 @@ export function Waiting() {
   const tick = rules.tickMs;
   const next = data.next ? passAt(new Date(data.next).getTime(), tick, now) : null;
   const paused = data.pause && new Date(data.pause.until).getTime() > now ? data.pause : null;
-  const running = data.step === "analyse";
+  const step = data.step as PassStep | null;
+  const passStart = step && data.pass ? new Date(data.pass.startedAt).getTime() : null;
   const catching = c?.phase === "analyse" ? c : null;
   const total = data.conversations.reduce((s, x) => s + x.count, 0);
   const plans = next === null ? [] : data.conversations.map((x) => ({ c: x, when: whenOf(x, next, tick, now) }));
-  const readyMsgs = plans.filter((x) => x.when === next).reduce((s, x) => s + x.c.plan.read, 0);
-  const readingMsgs = plans.filter((x) => x.c.plan.reading).reduce((s, x) => s + x.c.plan.read, 0);
+  const atNext = plans.filter((x) => x.when === next && !x.c.plan.reading);
+  const readyMsgs = atNext.reduce((s, x) => s + x.c.plan.read, 0);
+  const reading = data.conversations.filter((x) => x.plan.reading);
+  const readingMsgs = reading.reduce((s, x) => s + x.plan.read, 0);
   const endsAt = catching?.endsAt ? new Date(catching.endsAt).getTime() : null;
   const stepSince = data.stepSince ? new Date(data.stepSince).getTime() : now;
-  const evening = data.reflection.at ? new Date(data.reflection.at).getTime() : null;
+  const reflectionAt = data.reflection.at ? new Date(data.reflection.at).getTime() : null;
+  const eveningAt = data.reflection.eveningAt ? new Date(data.reflection.eveningAt).getTime() : null;
+  const packet = data.analysis?.packet ?? null;
+  const reflecting = step === "réflexion";
+  const reflectionNow = data.pass?.reflection ?? null;
+  const settle = String(rules.settleMs / MIN);
+  const stepName = step === "réflexion" && reflectionNow ? REFLECTION[reflectionNow].toLowerCase() : (step ?? "");
+  const stepNo = step ? STEPS.findIndex(([s]) => s === step) + 1 : 0;
 
   // The bubble: what I do, in a sentence or two, from the same data.
   let say: ReactNode;
@@ -376,23 +469,35 @@ export function Waiting() {
     say =
       paused.reason === "budget" ? (
         <>
-          J'ai dépensé mon budget d'analyse des dernières 24 h (<b>{usd(data.budget.spentUsd)}</b> sur {usd(data.budget.capUsd)}). Je reprends à <b>{hm(paused.until)}</b> ; vos {pl(total, "message")} m'attendent, rien n'est perdu.
+          J'ai dépensé mon budget d'analyse des dernières 24 h (<b>{usd(data.budget.spentUsd)}</b> sur {usd(data.budget.capUsd)}). Les tours continuent sans analyse jusqu'à <b>{hm(paused.until)}</b> ; vos {pl(total, "message")} m'attendent.
         </>
       ) : (
         <>
-          Mon dernier paquet a raté. Les messages restent en attente, nouvel essai à <b>{hm(paused.until)}</b>.
+          Mon dernier paquet a raté. Les tours continuent sans analyse jusqu'à <b>{hm(paused.until)}</b> ; les messages restent en attente.
         </>
       );
-  else if (running)
+  else if (passStart !== null && step === "analyse")
     say = (
       <>
-        Je lis en ce moment, depuis <b>{mins(now - stepSince)}</b>. Ce qui devient prêt pendant que je lis, je le lis dans la foulée ; sinon, prochain tour à <b>{hm(next)}</b>.
+        Tour de <b>{hm(passStart)}</b>, étape {stepNo} sur 6 : {packet ? <>je lis <b>{pl(packet.messages, "message")}</b>{packet.of > 1 ? `, paquet ${String(packet.index)} sur ${String(packet.of)}` : ""}</> : readingMsgs ? <>je lis <b>{pl(readingMsgs, "message")}</b></> : "je prépare les paquets"}. Ce qui devient prêt pendant que je lis, je le lis dans la foulée.
+      </>
+    );
+  else if (passStart !== null && reflecting)
+    say = (
+      <>
+        Tour de <b>{hm(passStart)}</b> : j'ai lu ce qui avait plus de {settle} min, je réfléchis à ma journée depuis <b>{mins(now - stepSince)}</b>.{reflectionNow === "evening" && data.tidy.items.length ? ` Ensuite je range ${pl(data.tidy.items.length, "dossier")}.` : ""}
+      </>
+    );
+  else if (passStart !== null && step)
+    say = (
+      <>
+        Tour de <b>{hm(passStart)}</b>, étape {stepNo} sur 6 : je fais {STEP[step] ?? step}.
       </>
     );
   else if (catching)
     say = (
       <>
-        Je rattrape <b>#{catching.channel}</b> : {catching.analysed} messages lus sur {catching.total}. Je lis les plus anciens d'abord : vos messages prêts passent juste après{endsAt ? <>, vers <b>{hm(endsAt)}</b></> : null}.
+        Je rattrape <b>#{catching.channel}</b> : {catching.analysed} messages lus sur {catching.total}. Mes tours continuent, mais sans analyse : vos messages prêts passent juste après{endsAt ? <>, vers <b>{hm(endsAt)}</b></> : null}.
       </>
     );
   else if (c?.phase === "archivage")
@@ -404,13 +509,13 @@ export function Waiting() {
   else if (readyMsgs)
     say = (
       <>
-        Au tour de <b>{hm(next)}</b>, je lis <b>{pl(readyMsgs, "message")}</b>. {total - readyMsgs > 0 ? `Les ${String(total - readyMsgs)} autres attendent que leur conversation se calme.` : ""}
+        Au tour de <b>{hm(next)}</b>, je lis <b>{pl(readyMsgs, "message")}</b>.{total - readyMsgs > 0 ? ` Les ${String(total - readyMsgs)} autres attendent leur règle, plus bas.` : ""}
       </>
     );
   else if (total)
     say = (
       <>
-        Rien de prêt pour le tour de <b>{hm(next)}</b> : j'attends que les conversations se calment.
+        Rien à lire au tour de <b>{hm(next)}</b> : j'attends que les conversations se calment.
       </>
     );
   else
@@ -420,10 +525,10 @@ export function Waiting() {
       </>
     );
 
-  const yellow = paused !== null || running || catching !== null;
-  const tape = paused ? "EN PAUSE" : running ? "JE LIS" : endsAt ? "FIN DU RATTRAPAGE" : "PROCHAIN TOUR";
-  const lcd = next === null ? "--:--" : paused ? dur(new Date(paused.until).getTime() - now) : running ? dur(now - stepSince) : endsAt ? dur(endsAt - now) : dur(next - now);
-  const caption = next === null ? "hors ligne" : endsAt ? `vers ${hm(endsAt)}, estimé au rythme actuel` : paused ? `reprise à ${hm(paused.until)}` : running ? `depuis ${hm(stepSince)}, puis tour de ${hm(next)}` : `à ${hm(next)}, un tour toutes les ${String(tick / MIN)} min`;
+  const yellow = paused !== null || step !== null || catching !== null;
+  const tape = next === null ? "PROCHAIN TOUR" : paused ? "ANALYSE EN PAUSE" : passStart !== null ? `TOUR DE ${hm(passStart)}` : endsAt ? "FIN DU RATTRAPAGE" : "PROCHAIN TOUR";
+  const lcd = next === null ? "--:--" : paused ? dur(new Date(paused.until).getTime() - now) : passStart !== null ? dur(now - passStart) : endsAt ? dur(endsAt - now) : dur(next - now);
+  const caption = next === null ? "hors ligne" : paused ? `reprise à ${hm(paused.until)}, prochain tour ${hm(next)}` : passStart !== null ? `en cours : ${stepName}, puis tour de ${hm(next)}` : endsAt ? `vers ${hm(endsAt)}, au rythme actuel` : `à ${hm(next)}, un tour toutes les ${String(tick / MIN)} min`;
 
   // The hour ahead, from 5 minutes ago.
   const span = 60 * MIN;
@@ -434,66 +539,98 @@ export function Waiting() {
   const marks: number[] = [];
   for (let v = Math.ceil(from / (10 * MIN)) * 10 * MIN; v <= from + span; v += 10 * MIN) marks.push(v);
   const byPass = new Map<number, string[]>();
-  for (const p of plans) if (p.when <= from + span) byPass.set(p.when, [...(byPass.get(p.when) ?? []), p.c.hidden ? "MP" : p.c.where]);
+  for (const p of plans) if (!p.c.plan.reading && p.when <= from + span) byPass.set(p.when, [...(byPass.get(p.when) ?? []), p.c.hidden ? "MP" : p.c.where]);
+  const pins: Pin[] = [...byPass].map(([v, names]) => ({ key: `r${String(v)}`, at: v, color: v === next ? "var(--green)" : "var(--yellow)", icon: "scroll", label: names.length > 1 ? `${String(names.length)} conversations` : (names[0] ?? "") }));
+  const purgeAt = data.purgeAt ? passAt(new Date(data.purgeAt).getTime(), tick, now) : null;
+  if (purgeAt !== null && purgeAt <= from + span && !(step === "purge" && purgeAt === passStart)) pins.push({ key: "purge", at: purgeAt, color: "var(--text-soft)", icon: "bin", label: "MÉNAGE" });
+  if (passStart !== null && step) pins.push({ key: "now", at: passStart, color: "var(--yellow)", icon: STEP_ICON[step], label: "EN COURS" });
+
+  // What a pass does: the one running, and the next.
+  const current = currentRow(data, now);
+  const nextSteps = next === null ? null : nextRow(data, next, { messages: readyMsgs, conversations: atNext.length }, endsAt);
 
   // Running now
-  let run: ReactNode = <p className="w-calm">Rien en ce moment.</p>;
+  let run: ReactNode = <p className="w-calm">Rien en ce moment{next === null ? "." : ` : prochain tour à ${hm(next)}.`}</p>;
   if (c) run = <CatchUp c={c} now={now} />;
-  else if (running) {
-    const packet = data.analysis?.packet ?? null;
+  else if (step === "analyse") {
+    const share = packet?.expectedMs ? Math.min(0.92, (now - new Date(packet.since).getTime()) / packet.expectedMs) : null;
     run = (
       <div className="w-catch" style={k("var(--yellow)")}>
         <div className="w-catch-h">
           <span className="w-badge">ANALYSE</span>
-          <b>
-            {readingMsgs ? `Je lis ${pl(readingMsgs, "message")}` : "Je lis les messages prêts"}
-            {packet ? `, en ${pl(packet.of, "paquet")}` : ""}
-          </b>
-          <small>
-            depuis {hm(stepSince)}
-            {data.analysis?.read ? `, ${String(data.analysis.read)} lus` : ""}
-            {packet ? `, ${packet.of > 1 ? `paquet ${String(packet.index)} sur ${String(packet.of)}` : "ce paquet"} ${packetTime(packet, now)}` : ""}
-          </small>
+          <b>{packet ? `Paquet ${String(packet.index)} sur ${String(packet.of)} : ${pl(packet.messages, "message")}${packet.tokens ? `, ${fr(packet.tokens)} tokens` : ""}` : "Je prépare les paquets"}</b>
+          <small>{packet ? packetTime(packet, now) : `depuis ${dur(now - stepSince)}`}</small>
+        </div>
+        {share !== null && (
+          <div className="w-big-bar" role="progressbar" aria-label="Paquet en cours">
+            <i style={{ width: `calc(${String(share * 100)}% - 6px)` }} />
+          </div>
+        )}
+        {reading.length > 0 && (
+          <ul className="w-reads">
+            {reading.map((r) => (
+              <li key={r.id}>
+                <b>{r.where}</b>
+                <span className="w-badge" style={k(RULE[r.plan.kind][1])}>
+                  {RULE[r.plan.kind][0]}
+                </span>
+                <small>
+                  {pl(r.plan.read, "message")}
+                  {r.plan.read < r.count ? `, ${String(r.count - r.plan.read)} attendent` : ""}
+                </small>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  } else if (reflecting)
+    run = (
+      <div className="w-catch" style={k("var(--purple)")}>
+        <div className="w-catch-h">
+          <span className="w-badge">{reflectionNow ? REFLECTION[reflectionNow] : "RÉFLEXION"}</span>
+          <b>Je relis ma journée</b>
+          <small>depuis {dur(now - stepSince)}</small>
         </div>
       </div>
     );
-  } else if (data.step)
+  else if (step)
     run = (
       <div className="w-catch" style={k("var(--blue)")}>
         <div className="w-catch-h">
           <span className="w-badge">TÂCHE</span>
-          <b>Je fais {STEP[data.step] ?? data.step}</b>
-          <small>depuis {hm(stepSince)}</small>
+          <b>Je fais {STEP[step] ?? step}</b>
+          <small>depuis {dur(now - stepSince)}</small>
         </div>
       </div>
     );
 
-  // Other appointments
-  const eveningAt = evening === null ? "pas prévue" : hm(evening) === `${String(data.reflection.hour).padStart(2, "0")}:00` ? hm(evening) : `${hm(evening)}, mon premier tour après ${String(data.reflection.hour)} h`;
+  // Other appointments: what comes next, counted down; what is done is in the Journal.
   const s = (n: number) => (n > 1 ? "s" : "");
   const queueText = `${pl(data.tidy.items.length, "dossier")}${data.tidy.items.length ? ` (${[data.tidy.changed ? `${String(data.tidy.changed)} modifié${s(data.tidy.changed)}` : "", data.tidy.older ? `${String(data.tidy.older)} plus ancien${s(data.tidy.older)}` : ""].filter(Boolean).join(" + ")})` : ""}`;
-  const reflecting = data.step === "réflexion";
-  const tidying = data.step === "rangement";
-  const refreshing = data.step === "résumés" || data.step === "vecteurs";
+  const tidying = step === "rangement";
+  const refreshing = step === "résumés" || step === "vecteurs";
+  const reflectionKind = reflecting ? reflectionNow : data.reflection.kind;
+  const reflectionText = reflectionAt === null ? "pas prévue" : hm(reflectionAt) === `${String(data.reflection.hour).padStart(2, "0")}:00` ? hm(reflectionAt) : `${hm(reflectionAt)}, mon premier tour après ${String(data.reflection.hour)} h`;
   const vectorsText = data.vectors === null ? "pas de recherche par le sens" : data.vectors ? `${String(data.vectors)} nouveaux fragments à indexer pour les retrouver par le sens, ${String(rules.embedBatch)} par tour` : "tout est indexé";
   const jobs: [string, string, string, boolean, [string, string][]][] = [
-    ["var(--purple)", "RÉFLEXION DU SOIR", reflecting ? "EN COURS" : evening === null ? "--:--" : inTime(evening - now), reflecting, [["À", eveningAt], ["Avant", "je lis d'abord les conversations finies"]]],
-    // No number of its own: it starts when the reflection ends, whenever that is.
-    ["var(--bronze)", "RANGEMENT", tidying ? "EN COURS" : "APRÈS LA RÉFLEXION", tidying, [["À", evening === null ? "juste après la réflexion du soir" : `juste après la réflexion de ${hm(evening)}`], ["Rangera", queueText]]],
-    ["var(--blue)", "DOSSIERS À JOUR", refreshing ? "EN COURS" : next === null ? "--:--" : inTime(next - now), refreshing, [["À", next === null ? "à chaque tour" : `à chaque tour, ${hm(next)}`], ["Rapports", data.redo.length ? `${pl(data.redo.length, "dossier")} corrigé${data.redo.length > 1 ? "s" : ""} : je réécris leur rapport` : "tous à jour"], ["Recherche", vectorsText]]],
+    ["var(--purple)", reflectionKind === "midday" ? REFLECTION.midday : REFLECTION.evening, reflecting ? "EN COURS" : reflectionAt === null ? "--:--" : inTime(reflectionAt - now), reflecting, [["À", reflecting ? `commencée à ${hm(stepSince)}` : reflectionText], ["Avant", `je lis d'abord tout ce qui a plus de ${settle} min`]]],
+    // No number of its own: it starts when the evening reflection ends, whenever that is.
+    ["var(--bronze)", "RANGEMENT", tidying ? "EN COURS" : "APRÈS LA RÉFLEXION", tidying, [["À", reflecting && reflectionNow === "evening" ? "dès la fin de cette réflexion" : eveningAt === null ? "juste après la réflexion du soir" : `juste après la réflexion du soir de ${hm(eveningAt)}`], ["Rangera", queueText]]],
+    ["var(--blue)", "DOSSIERS À JOUR", refreshing ? "EN COURS" : next === null ? "--:--" : inTime(next - now), refreshing, [["À", next === null ? "à chaque tour" : `à chaque tour, ${hm(next)}`], ["Rapports", data.redo.length ? `${pl(data.redo.length, "dossier")} corrigé${s(data.redo.length)} : je relis ${data.redo.length > 1 ? "leur" : "son"} rapport` : "tous à jour"], ["Recherche", vectorsText]]],
   ];
 
   // Other queues
   const nextText = next === null ? "" : hm(next);
-  const fixes = (r: { corrected: number; removed: number }) => [r.corrected ? `${pl(r.corrected, "fragment")} corrigé${r.corrected > 1 ? "s" : ""}` : "", r.removed ? `${pl(r.removed, "fragment")} retiré${r.removed > 1 ? "s" : ""}` : ""].filter(Boolean).join(", ");
+  const fixes = (r: { corrected: number; removed: number }) => [r.corrected ? `${pl(r.corrected, "fragment")} corrigé${s(r.corrected)}` : "", r.removed ? `${pl(r.removed, "fragment")} retiré${s(r.removed)}` : ""].filter(Boolean).join(", ");
   const tiles: { icon: PixelIconName; color: string; label: string; items: TileItem[]; count?: number }[] = [
     {
       icon: "broom",
       color: "var(--bronze)",
       label: "DOSSIERS À RANGER CE SOIR",
-      items: data.tidy.items.map((t) => ({ key: t.memberId, who: t, text: `${t.name}, ${pl(t.facts, "fragment")}`, side: evening === null ? "" : hm(evening), why: t.changed ? "a changé depuis le dernier rangement" : t.tidiedAt ? `pas relu depuis le ${day(t.tidiedAt)}` : "jamais relu" })),
+      items: data.tidy.items.map((t) => ({ key: t.memberId, who: t, text: `${t.name}, ${pl(t.facts, "fragment")}`, side: eveningAt === null ? "" : hm(eveningAt), why: t.changed ? "a changé depuis le dernier rangement" : t.tidiedAt ? `pas relu depuis le ${day(t.tidiedAt)}` : "jamais relu" })),
     },
-    { icon: "page", color: "var(--blue)", label: "RAPPORTS À RÉÉCRIRE", items: data.redo.map((r) => ({ key: r.memberId, who: r, text: r.name, side: nextText, why: fixes(r) })) },
+    { icon: "page", color: "var(--blue)", label: "RAPPORTS À RELIRE", items: data.redo.map((r) => ({ key: r.memberId, who: r, text: r.name, side: nextText, why: fixes(r) })) },
     ...(data.vectors === null ? [] : [{ icon: "find" as const, color: "var(--blue)", label: "FRAGMENTS À INDEXER", items: [], count: data.vectors }]),
     { icon: "site", color: "var(--purple)", label: "TÂCHES DU SITE", items: data.requests.map((r) => ({ key: r.id, who: r.by, text: r.label, side: r.status === "running" ? "en cours" : `en file depuis ${hm(r.at)}` })) },
     { icon: "voice", color: "var(--green)", label: "ACCUEILS VOCAUX", items: (data.voice?.waiting ?? []).map((w) => ({ key: w.memberId, who: w, text: w.name, side: `arrivé à ${hm(w.since)}`, why: data.voice?.channel })) },
@@ -501,12 +638,13 @@ export function Waiting() {
   ];
   const full = tiles.filter((t) => (t.count ?? t.items.length) > 0);
   const empty = tiles.filter((t) => (t.count ?? t.items.length) === 0);
+  const columns = masonry(full, (t) => Math.min(t.items.length, TILE) + (t.items.length > TILE ? 1 : 0), empty);
 
   const rulesCards: [PixelIconName, string, string][] = [
-    ["clock", `${String(tick / MIN)} MIN`, `Je passe toutes les ${String(tick / MIN)} minutes.`],
+    ["clock", `${String(tick / MIN)} MIN`, `Un tour toutes les ${String(tick / MIN)} minutes, ses six étapes dans l'ordre.`],
     ["moon", `${String(rules.finishedAfterMs / MIN)} MIN`, `Personne n'écrit pendant ${String(rules.finishedAfterMs / MIN)} min : je lis la conversation.`],
-    ["hourglass", `${String(rules.maxWaitMs / (60 * MIN))} H`, "Elle dure plus d'une heure : je lis le début sans attendre."],
-    ["people", `${String(rules.fullTokens / 1000)} K TOKENS`, `Elle remplit un paquet de ${rules.fullTokens.toLocaleString("fr-FR")} tokens : je lis sans attendre.`],
+    ["hourglass", `${String(rules.maxWaitMs / (60 * MIN))} H`, `Un message attend depuis ${String(rules.maxWaitMs / (60 * MIN))} h : je lis ce qui a plus de ${settle} min.`],
+    ["stack", `${fr(rules.fullTokens / 1000)} K TOKENS`, "Elle remplit un paquet : je la lis sans attendre la fin."],
   ];
 
   return (
@@ -527,7 +665,7 @@ export function Waiting() {
         <p className="w-bubble">{say}</p>
         <div className="w-clock" style={k(yellow ? "var(--yellow)" : "var(--green)")}>
           <span className="w-tape">{tape}</span>
-          <b className={`w-lcd${running ? " run" : ""}`}>{lcd}</b>
+          <b className={`w-lcd${passStart !== null ? " run" : ""}`}>{lcd}</b>
           <small>{caption}</small>
           <span className="w-budget">
             <span>
@@ -538,19 +676,13 @@ export function Waiting() {
             </span>
           </span>
         </div>
-        <div className="w-ruler" aria-label="L'heure qui vient, un trait par tour">
-          <div className="w-pins">
-            {[...byPass].map(([v, names]) => (
-              <span key={v} className="w-pin" style={{ left: x(v), ...k(v === next ? "var(--green)" : "var(--yellow)") }}>
-                {names.length > 1 ? `${String(names.length)} conversations` : names[0]}
-              </span>
-            ))}
-          </div>
+        <Ruler pins={pins} x={x}>
           <div className="w-track">
             {paused && <i className="w-paused" style={{ width: `calc(${x(new Date(paused.until).getTime())} - 2px)` }} />}
             {passes.map((v) => (
-              <i key={v} className={`w-pass${v === next && !paused ? (running ? " busy" : " next") : ""}`} style={{ left: x(v) }} />
+              <i key={v} className={`w-pass${v === next && !paused ? " next" : ""}`} style={{ left: x(v) }} />
             ))}
+            {passStart !== null && <i className="w-pass busy" style={{ left: x(passStart) }} />}
             <i className="w-now" style={{ left: x(now) }} />
           </div>
           <div className="w-hours">
@@ -560,7 +692,37 @@ export function Waiting() {
               </span>
             ))}
           </div>
-        </div>
+        </Ruler>
+        {next !== null && nextSteps && (
+          <div className="w-tour" aria-label="Ce que fait un tour">
+            {current && passStart !== null && (
+              <div className="w-tour-row">
+                <div className="w-tour-l cur">
+                  <b>CE TOUR</b>
+                  <span>
+                    depuis {hm(passStart)}, {dur(now - passStart)}
+                  </span>
+                </div>
+                <Chain row={current} />
+              </div>
+            )}
+            <div className="w-tour-row">
+              <div className="w-tour-l">
+                <b>PROCHAIN TOUR</b>
+                <span>
+                  {hm(next)}, dans {dur(next - now)}
+                </span>
+                {passStart !== null && <span>sauté si celui de {hm(passStart)} tourne encore</span>}
+              </div>
+              <Chain row={nextSteps} />
+            </div>
+            {passStart === null && data.lastPass && (
+              <p className="w-tour-last">
+                Dernier tour à {hm(data.lastPass.at)}, {tookFor(data.lastPass.ms)}. <Link to="/journal">Voir dans le Journal</Link>
+              </p>
+            )}
+          </div>
+        )}
       </section>
 
       <section aria-labelledby="h-run">
@@ -590,7 +752,7 @@ export function Waiting() {
           {jobs.map(([color, label, value, on, rows]) => (
             <article key={label} className="w-job" style={k(color)}>
               <span className="w-tape">{label}</span>
-              <b className={`w-lcd small${on ? " run" : ""}${value.length > 10 && !/\d/.test(value) ? " word" : ""}`}>{value}</b>
+              <b className={`w-lcd small${on ? " run" : ""}${/\d/.test(value) ? "" : " word"}`}>{value}</b>
               <dl>
                 {rows.map(([a, b]) => (
                   <div key={a} style={{ display: "contents" }}>
@@ -609,16 +771,21 @@ export function Waiting() {
           <h2 id="h-other">Le reste</h2>
         </div>
         <div className="w-tiles">
-          {full.map((t) => (
-            <Tile key={t.label} {...t} />
-          ))}
-          {empty.length > 0 && (
-            <div className="w-empties">
-              {empty.map((t) => (
-                <EmptyTile key={t.label} icon={t.icon} label={t.label} />
-              ))}
+          {columns.map((col, i) => (
+            <div key={i} className="w-tcol">
+              {col.map((t) =>
+                Array.isArray(t) ? (
+                  <div key="empty" className="w-empties">
+                    {t.map((e) => (
+                      <EmptyTile key={e.label} icon={e.icon} label={e.label} />
+                    ))}
+                  </div>
+                ) : (
+                  <Tile key={t.label} {...t} />
+                ),
+              )}
             </div>
-          )}
+          ))}
         </div>
       </section>
 
