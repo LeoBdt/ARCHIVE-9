@@ -99,7 +99,7 @@ function passFacts(main: Usage, list: Usage[], readings: PassReading[], tz: stri
   if (via === "pass") {
     const pass = list.reduce((s, u) => s + (u.passUsd ?? 0), 0);
     const w = windowAt(readings, main.createdAt);
-    facts.push(["Fournisseur", "Token Pass (Vercel)"], ["Coût réel", real ? smallUsd(real) : "0 $ (abonnement)"], ["Pris sur le pass", `${smallUsd(pass)} au prix public`]);
+    facts.push(["Fournisseur", "Token Pass (Vercel)"], ["Coût réel", real ? smallUsd(real) : "0 $ (abonnement)"], ["Token Pass", `${smallUsd(pass)} au prix public`]);
     if (w?.limitUsd && w.usedUsd !== null) facts.push(["Fenêtre de 5 h", `${String(Math.floor((w.usedUsd / w.limitUsd) * 100))} % utilisés${w.endsAt ? `, jusqu'à ${hhmm(w.endsAt, tz)}` : ""}`]);
   } else {
     const why = passFallback(main) ?? "window";
