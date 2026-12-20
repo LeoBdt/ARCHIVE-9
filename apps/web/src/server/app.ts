@@ -27,7 +27,6 @@ import {
   grantSiteAdmin,
   homeOverview,
   listDossiers,
-  serverDossierLine,
   memoryOverview,
   messageContext,
   namesFor,
@@ -58,6 +57,8 @@ import {
   updateScreenKey,
   type BotSettings,
   type ScreenOverrides,
+  royaumeRoom,
+  royaumeStats,
 } from "@archive-9/db";
 import { chainsState, passAlerts } from "./pass.ts";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -379,7 +380,23 @@ export function createApp(deps: AppDeps) {
   });
 
   app.get("/api/dossiers", async (c) => c.json(await listDossiers(deps.db, (c.req.query("q") ?? "").slice(0, 80))));
-  app.get("/api/dossiers/serveur", async (c) => c.json(await serverDossierLine(deps.db)));
+
+  // The Royaume page: the whole server on its messages. ?bots=1 counts the bots too.
+  app.get("/api/royaume", async (c) => {
+    const s = await readSettings(deps.db);
+    const stats = await royaumeStats(deps.db, {
+      timezone: deps.timezone ?? "Europe/Paris",
+      directory: s.channelDirectory,
+      listened: new Set(s.listenedChannelIds),
+      bots: c.req.query("bots") === "1",
+    });
+    return c.json({ ...stats, status: s.paused ? null : (s.statusLines[0] ?? null) });
+  });
+  app.get("/api/royaume/salons/:id", async (c) => {
+    const room = (await readSettings(deps.db)).channelDirectory.find((ch) => ch.id === c.req.param("id") && ch.isPublic === true && ch.voice !== true);
+    if (!room) return c.json({ error: "not_found" }, 404);
+    return c.json(await royaumeRoom(deps.db, room.id, { bots: c.req.query("bots") === "1", name: room.name }));
+  });
 
   app.get("/api/dossiers/:id", async (c) => {
     const id = c.req.param("id");
