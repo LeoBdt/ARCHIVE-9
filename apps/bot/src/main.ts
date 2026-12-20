@@ -1,5 +1,5 @@
-import { AiRuntime, buildBio, createModelResolver, INITIAL_SELF_STATE } from "@archive-9/ai";
-import { versionLabel } from "@archive-9/core";
+import { AiRuntime, buildBio, CooldownTracker, createModelResolver, INITIAL_SELF_STATE } from "@archive-9/ai";
+import { modelLabel, PROVIDER_LABELS, versionLabel } from "@archive-9/core";
 import {
   createDb,
   currentSelfState,
@@ -15,6 +15,7 @@ import {
   setInGuild,
   setUsageVersion,
   syncGuildMembers,
+  writeBotState,
   type MemberInput,
 } from "@archive-9/db";
 import type { MoodIcon } from "@archive-9/core";
@@ -30,7 +31,7 @@ import { Pipeline } from "./pipeline.ts";
 import { Presence } from "./presence.ts";
 import { recordRelease } from "./releases.ts";
 import { startRequestWorker } from "./requests.ts";
-import { startCostChecks } from "./costs.ts";
+import { passPauseWords, startCostChecks, TokenPassWatch } from "./costs.ts";
 import { SettingsStore } from "./settings.ts";
 import { SourceCode } from "./source.ts";
 import { PageReader, pickEngine } from "./web.ts";
@@ -116,15 +117,54 @@ await settings.useEnvBudgets({
 });
 const knownAiBotIds = new Set(env.KNOWN_AI_BOT_IDS);
 
+const routes = routesFrom(env);
+const tokenPass = new TokenPassWatch();
 const ai = new AiRuntime(
-  routesFrom(env),
+  routes,
   createModelResolver({
     openrouterApiKey: env.OPENROUTER_API_KEY,
     groqApiKey: env.GROQ_API_KEY,
+    gatewayApiKey: env.AI_GATEWAY_API_KEY,
     openrouterProviderOrder: env.OPENROUTER_PROVIDER_ORDER,
     openrouterProviderIgnore: env.OPENROUTER_PROVIDER_IGNORE,
   }),
+  new CooldownTracker(Date.now, {
+    pass: tokenPass,
+    // Each switch away from the pass goes to the journal, with what answers instead and until when.
+    onPassPause: (id, reason, until, message) => {
+      const chain = Object.values(routes).find((refs) => refs.some((r) => r.id === id)) ?? [];
+      const next = chain[chain.findIndex((r) => r.id === id) + 1];
+      const tasks = Object.entries(routes).filter(([task, refs]) => task !== "embedding" && task !== "voice" && refs.some((r) => r.id === id)).map(([task]) => task);
+      const reading = tokenPass.reading;
+      safely("token pass pause", async () => {
+        await recordEvent(db, {
+          kind: "costs",
+          summary: passPauseWords(reason, until, next ? `${modelLabel(next.model)} chez ${PROVIDER_LABELS[next.provider] ?? next.provider}` : null, env.BOT_TIMEZONE),
+          data: {
+            pass: reason,
+            model: id,
+            fallback: next?.id ?? null,
+            until: until.toISOString(),
+            tasks,
+            error: message,
+            window: reading && { usedUsd: reading.windowUsedUsd, limitUsd: reading.windowLimitUsd, startedAt: reading.windowStartedAt?.toISOString() ?? null, endsAt: reading.windowEndsAt?.toISOString() ?? null },
+          },
+        });
+        await publishModels();
+      });
+    },
+  }),
 );
+
+/** The chains and the pass's pauses, for the site (Coûts et tokens, /admin). */
+async function publishModels() {
+  const pauses = ai.cooling().filter((c) => c.reason === "pass_window" || c.reason === "pass_month");
+  await writeBotState(db, "models", {
+    chains: ai.chains().filter((c) => c.task !== "embedding" && c.task !== "voice"),
+    pauses: pauses.map((p) => ({ id: p.id, reason: p.reason, until: p.until.toISOString() })),
+    publishedAt: new Date().toISOString(),
+  });
+}
 
 const vision = { db, ai, log, budget: () => settings.budgets().vision };
 
@@ -245,7 +285,19 @@ discord.once(Events.ClientReady, (client) => {
   });
   catchUp ??= new CatchUp({ learning, client: sqlClient, discord: client, ingest, settings });
   stopRequests ??= startRequestWorker({ ...learning, settings, catchUp });
-  stopCosts ??= startCostChecks({ db, log, apiKey: env.OPENROUTER_API_KEY });
+  stopCosts ??= startCostChecks({
+    db,
+    log,
+    apiKey: env.OPENROUTER_API_KEY,
+    gatewayKey: env.AI_GATEWAY_API_KEY,
+    pass: tokenPass,
+    pinnedModels: [...new Set(Object.values(routes).flatMap((refs) => refs.filter((r) => r.provider === "gateway").map((r) => r.model)))],
+    timezone: env.BOT_TIMEZONE,
+    onPassBack: () => {
+      safely("models state", publishModels);
+    },
+  });
+  safely("models state", publishModels);
   safely("release", () => recordRelease({ db, ai, log, repo: env.GITHUB_REPO, sha: env.GIT_SHA }));
   safely("command registration", async () => {
     await registerCommands(await client.guilds.fetch(env.DISCORD_GUILD_ID));

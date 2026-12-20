@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseEnv } from "./env.ts";
+import { parseEnv, routesFrom } from "./env.ts";
 
 const base = {
   DATABASE_URL: "postgres://user:pass@localhost:5432/archive9",
@@ -17,6 +17,7 @@ describe("parseEnv", () => {
     expect(env.KNOWN_AI_BOT_IDS).toEqual([]);
     expect(env.BOT_ALIASES).toContain("ARCHIVE-9");
     expect(env.AI_ROUTE_REPLY.map((ref) => ref.id)).toEqual([
+      "gateway:deepseek/deepseek-v4.1-flash-1214",
       "openrouter:deepseek/deepseek-v4.1-flash",
       "openrouter:openai/gpt-oss-120b",
       "openrouter:openrouter/free",
@@ -64,5 +65,12 @@ describe("parseEnv", () => {
 
   it("reports missing required variables", () => {
     expect(() => parseEnv({})).toThrow(/DISCORD_TOKEN/);
+  });
+
+  it("skips the gateway's links without its key", () => {
+    const route = { AI_ROUTE_REPLY: "gateway:zai/glm-5.3,openrouter:deepseek/deepseek-v4.1-flash" };
+    expect(routesFrom(parseEnv({ ...base, ...route })).reply.map((r) => r.id)).toEqual(["openrouter:deepseek/deepseek-v4.1-flash"]);
+    expect(routesFrom(parseEnv({ ...base, ...route, AI_GATEWAY_API_KEY: "vck" })).reply.map((r) => r.id)).toEqual(["gateway:zai/glm-5.3", "openrouter:deepseek/deepseek-v4.1-flash"]);
+    expect(() => routesFrom(parseEnv({ ...base, AI_ROUTE_REFLECTION: "gateway:zai/glm-5.3" }))).toThrow(/reflection/);
   });
 });

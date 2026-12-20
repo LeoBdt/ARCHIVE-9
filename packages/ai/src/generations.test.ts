@@ -26,6 +26,13 @@ describe("generation ids", () => {
     expect((await withGenerations(() => other("u"))).ids).toEqual([]);
   });
 
+  it("notes the gateway's ids, from its metadata or beside its error", async () => {
+    const ok = generationFetch(() => Promise.resolve(answer({ content: [], providerMetadata: { gateway: { generationId: "gen_01A" } } })));
+    expect((await withGenerations(() => ok("u"))).ids).toEqual(["gen_01A"]);
+    const failed = generationFetch(() => Promise.resolve(answer({ error: { message: "used up", type: "rate_limit_exceeded" }, generationId: "gen_01B" })));
+    expect((await withGenerations(() => failed("u"))).ids).toEqual(["gen_01B"]);
+  });
+
   it("keeps calls apart when they run at the same time", async () => {
     let n = 0;
     const tracked = generationFetch(async () => {

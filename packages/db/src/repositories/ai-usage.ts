@@ -13,10 +13,14 @@ export interface AiUsageInput {
   servedModel?: string | null;
   fallbackReason: string | null;
   inputTokens: number;
+  cachedInputTokens?: number;
   outputTokens: number;
   reasoningTokens: number;
   costUsd: number | null;
   costSource?: CostSource | null;
+  /** What a Token Pass call is worth at the public price, and what it took from the subscription. */
+  passUsd?: number | null;
+  passDebitUsd?: number | null;
   /** OpenRouter's ids for the call: its exact cost is asked for afterwards. */
   generationIds?: string[];
   durationMs: number;

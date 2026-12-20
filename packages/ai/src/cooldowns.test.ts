@@ -1,4 +1,5 @@
-import { APICallError, NoObjectGeneratedError, ToolChoiceViolationError } from "ai";
+import { GatewayInternalServerError, GatewayRateLimitError } from "@ai-sdk/gateway";
+import { APICallError, NoObjectGeneratedError, RetryError, ToolChoiceViolationError } from "ai";
 import { describe, expect, it } from "vitest";
 import { CooldownTracker, DEFAULT_COOLDOWNS, parseResetDuration } from "./cooldowns.ts";
 import { httpError } from "./test-utils.ts";
@@ -141,5 +142,66 @@ describe("CooldownTracker", () => {
     tracker.coolDown("m", 1_000, "short");
     advance(5_000);
     expect(tracker.blockedReason("m")).toBe("long");
+  });
+});
+
+describe("Token Pass refusals", () => {
+  const HOUR = 3_600_000;
+  // The gateway wraps the HTTP error, whose headers keep Retry-After.
+  const windowFull = (headers: Record<string, string> = {}) =>
+    new GatewayRateLimitError({ message: "Your Vercel Token Pass 5-hour limit is used up. Resets at 16:54 UTC.", statusCode: 429, cause: httpError(429, headers) });
+  // « no_providers_available » has no class of its own: the SDK makes it a server error, status kept.
+  const monthSpent = () => new GatewayInternalServerError({ message: "Your Vercel Token Pass credits are used up until your next billing cycle.", statusCode: 403 });
+
+  function pass(clock: { window?: number; month?: number } = {}) {
+    let now = 0;
+    const pauses: { reason: string; until: number }[] = [];
+    const tracker = new CooldownTracker(() => now, {
+      pass: { windowEndsAt: () => clock.window ?? null, monthEndsAt: () => clock.month ?? null },
+      onPassPause: (_id, reason, until) => pauses.push({ reason, until: until.getTime() }),
+    });
+    return { tracker, pauses, advance: (ms: number) => (now += ms) };
+  }
+
+  it("rests the pass until its window ends, from Retry-After", () => {
+    const { tracker, pauses, advance } = pass();
+    expect(tracker.recordError("gw", windowFull({ "retry-after": "7200" }))).toBe("pass_window");
+    expect(pauses).toEqual([{ reason: "pass_window", until: 2 * HOUR }]);
+    advance(2 * HOUR - 1);
+    expect(tracker.blockedReason("gw")).toBe("pass_window");
+    advance(2);
+    expect(tracker.blockedReason("gw")).toBeNull();
+  });
+
+  it("falls back to the last reading, then a whole window", () => {
+    expect(pass({ window: HOUR }).tracker.recordError("gw", windowFull())).toBe("pass_window");
+    const read = pass({ window: HOUR });
+    read.tracker.recordError("gw", windowFull());
+    expect(read.pauses[0]?.until).toBe(HOUR);
+    const blind = pass();
+    blind.tracker.recordError("gw", windowFull());
+    expect(blind.pauses[0]?.until).toBe(DEFAULT_COOLDOWNS.passWindowMs);
+  });
+
+  it("rests it until the next billing period when the month is spent", () => {
+    const { tracker, pauses } = pass({ month: 240 * HOUR });
+    expect(tracker.recordError("gw", monthSpent())).toBe("pass_month");
+    expect(pauses).toEqual([{ reason: "pass_month", until: 240 * HOUR }]);
+    expect(tracker.blockedReason("gw")).toBe("pass_month");
+  });
+
+  it("reads the last answer behind the SDK's own retries, and tells a pause once", () => {
+    const { tracker, pauses } = pass();
+    const retried = new RetryError({ message: "failed after 3 attempts", reason: "maxRetriesExceeded", errors: [windowFull(), windowFull({ "retry-after": "60" })] });
+    expect(tracker.recordError("gw", retried)).toBe("pass_window");
+    expect(tracker.recordError("gw", windowFull({ "retry-after": "60" }))).toBe("pass_window");
+    expect(pauses).toHaveLength(1);
+  });
+
+  it("treats other gateway errors like any HTTP error", () => {
+    const { tracker, pauses } = pass();
+    expect(tracker.recordError("gw", new GatewayInternalServerError({ message: "boom", statusCode: 502 }))).toBe("server_error");
+    expect(tracker.recordError("gw2", new GatewayRateLimitError({ message: "Rate limit exceeded", cause: httpError(429, { "retry-after": "5" }) }))).toBe("rate_limited");
+    expect(pauses).toEqual([]);
   });
 });

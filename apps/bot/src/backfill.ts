@@ -150,6 +150,7 @@ const ai = new AiRuntime(
   createModelResolver({
     openrouterApiKey: env.OPENROUTER_API_KEY,
     groqApiKey: env.GROQ_API_KEY,
+    gatewayApiKey: env.AI_GATEWAY_API_KEY,
     openrouterProviderOrder: env.OPENROUTER_PROVIDER_ORDER,
     openrouterProviderIgnore: env.OPENROUTER_PROVIDER_IGNORE,
   }),

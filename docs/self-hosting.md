@@ -49,6 +49,7 @@ Optional variables that the compose file passes without a value are only sent to
 |---|---|---|---|
 | `OPENROUTER_API_KEY` | yes | | OpenRouter key |
 | `GROQ_API_KEY` | yes | | Groq key |
+| `AI_GATEWAY_API_KEY` | no | | Vercel AI Gateway key, made with « Restrict to Token Pass only »; unset, the `gateway:` links of the chains are skipped |
 | `OPENROUTER_PROVIDER_ORDER` | no | `deepinfra,inference-net,coreweave` | upstream providers OpenRouter tries first |
 | `OPENROUTER_PROVIDER_IGNORE` | no | `baidu` | upstream providers OpenRouter never uses |
 | `AI_ROUTE_TRIAGE`, `AI_ROUTE_REPLY`, `AI_ROUTE_ANALYSIS`, `AI_ROUTE_REFLECTION`, `AI_ROUTE_VISION` | no | see [AI providers](bot.md#ai-providers) | fallback chains, `provider:model` separated by commas; an OpenRouter model may name its hosts: `openrouter:model@host\|host` |

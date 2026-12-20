@@ -2,6 +2,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 /** OpenRouter's generation ids look like `gen-…`; other providers' ids mean nothing to it. */
 export const isGenerationId = (id: unknown): id is string => typeof id === "string" && id.startsWith("gen-");
+/** The AI Gateway's look like `gen_<ulid>`, and only it can price them. */
+export const isGatewayGenerationId = (id: unknown): id is string => typeof id === "string" && id.startsWith("gen_");
 
 const calls = new AsyncLocalStorage<Set<string>>();
 
@@ -32,8 +34,11 @@ export function generationFetch(inner: typeof fetch = fetch): typeof fetch {
       return response;
     }
     if (response.headers.get("content-type")?.includes("application/json")) {
-      const body = (await response.clone().json().catch(() => null)) as { id?: unknown } | null;
+      const body = (await response.clone().json().catch(() => null)) as { id?: unknown; providerMetadata?: { gateway?: { generationId?: unknown } }; generationId?: unknown } | null;
       if (isGenerationId(body?.id)) ids.add(body.id);
+      // The gateway puts it in its metadata, or beside the error.
+      const gatewayId = body?.providerMetadata?.gateway?.generationId ?? body?.generationId;
+      if (isGatewayGenerationId(gatewayId)) ids.add(gatewayId);
     }
     return response;
   };

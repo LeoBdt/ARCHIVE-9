@@ -3,6 +3,7 @@ import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../client.ts";
 import {
   aiUsage,
+  tokenPassSnapshots,
   botEvents,
   decisions,
   factCategories,
@@ -75,10 +76,13 @@ export async function journalRows(db: Database, from: Date, to: Date) {
       upstreamProvider: aiUsage.upstreamProvider,
       fallbackReason: aiUsage.fallbackReason,
       inputTokens: aiUsage.inputTokens,
+      cachedInputTokens: aiUsage.cachedInputTokens,
       outputTokens: aiUsage.outputTokens,
       reasoningTokens: aiUsage.reasoningTokens,
       costUsd: aiUsage.costUsd,
       costSource: aiUsage.costSource,
+      passUsd: aiUsage.passUsd,
+      passExact: aiUsage.passExact,
       durationMs: aiUsage.durationMs,
       status: aiUsage.status,
       error: aiUsage.error,
@@ -238,7 +242,13 @@ export async function journalRows(db: Database, from: Date, to: Date) {
         sql`not exists (select 1 from fact_corrections c where c.fact_id = ${profileFacts.id})`,
       ),
     );
-  return { usage, decisions: decisionRows, events, settings, operations, facts, corrections, versions, verdicts, removed };
+  // The Token Pass's readings around the span (a window opened up to 5 h before it): which window each pass call fell in.
+  const passReadings = await db
+    .select({ takenAt: tokenPassSnapshots.takenAt, startedAt: tokenPassSnapshots.windowStartedAt, endsAt: tokenPassSnapshots.windowEndsAt, usedUsd: tokenPassSnapshots.windowUsedUsd, limitUsd: tokenPassSnapshots.windowLimitUsd })
+    .from(tokenPassSnapshots)
+    .where(and(gte(tokenPassSnapshots.takenAt, new Date(from.getTime() - 5 * 60 * 60_000)), lt(tokenPassSnapshots.takenAt, new Date(to.getTime() + 10 * 60_000))))
+    .orderBy(asc(tokenPassSnapshots.takenAt));
+  return { usage, decisions: decisionRows, events, settings, operations, facts, corrections, versions, verdicts, removed, passReadings };
 }
 
 export type JournalRows = Awaited<ReturnType<typeof journalRows>>;

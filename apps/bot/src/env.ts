@@ -27,13 +27,18 @@ const route = (fallback: string) =>
 /** A daily cap in USD. Unset: the site's value or the default applies (see Réglages). */
 const budget = () => z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().nonnegative().optional());
 
+/** DeepSeek on Vercel's Token Pass, pinned to its 14 December snapshot: a new one changes nothing until a bench and a PR. */
+const PASS = "gateway:deepseek/deepseek-v4.1-flash-1214";
+const DEEPSEEK = "openrouter:deepseek/deepseek-v4.1-flash";
+
 export const DEFAULT_ROUTES = {
-  // Cerebras answers in ~0.4 s; DeepInfra is right too, but takes 7 to 15 s.
+  // Cerebras answers in ~0.4 s; DeepInfra is right too, but takes 7 to 15 s. The pass would add ~0.5 s to every message.
   triage: "openrouter:openai/gpt-oss-120b@cerebras|google-vertex|deepinfra,groq:openai/gpt-oss-20b",
-  reply: "openrouter:deepseek/deepseek-v4.1-flash,openrouter:openai/gpt-oss-120b,openrouter:openrouter/free",
-  analysis: "openrouter:deepseek/deepseek-v4.1-flash",
-  reflection: "openrouter:deepseek/deepseek-v4.1-flash",
-  vision: "openrouter:deepseek/deepseek-v4.1-flash,openrouter:google/gemini-3.1-flash-lite",
+  // The pass first; OpenRouter when its 5-hour window or its month is spent, or without AI_GATEWAY_API_KEY.
+  reply: `${PASS},${DEEPSEEK},openrouter:openai/gpt-oss-120b,openrouter:openrouter/free`,
+  analysis: `${PASS},${DEEPSEEK}`,
+  reflection: `${PASS},${DEEPSEEK}`,
+  vision: `${PASS},${DEEPSEEK},openrouter:google/gemini-3.1-flash-lite`,
 };
 
 const schema = z.object({
@@ -57,6 +62,8 @@ const schema = z.object({
 
   OPENROUTER_API_KEY: z.string().min(1),
   GROQ_API_KEY: z.string().min(1),
+  /** Vercel AI Gateway key, restricted to the Token Pass. Unset: every `gateway:` link is skipped. */
+  AI_GATEWAY_API_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
   OPENROUTER_PROVIDER_ORDER: list.default(["deepinfra", "inference-net", "coreweave"]),
   /** Baidu serves DeepSeek but drops `tool_choice: required`, and costs twice as much. */
   OPENROUTER_PROVIDER_IGNORE: list.default(["baidu"]),
@@ -101,17 +108,24 @@ const schema = z.object({
 
 export type Env = z.infer<typeof schema>;
 
+/** Without the gateway's key its links are dropped; a chain left empty is a mistake in the routes. */
+function reachable(env: Env, task: string, refs: ModelRef[]): ModelRef[] {
+  const kept = env.AI_GATEWAY_API_KEY ? refs : refs.filter((r) => r.provider !== "gateway");
+  if (kept.length === 0) throw new Error(`The ${task} route has only gateway models and AI_GATEWAY_API_KEY is not set`);
+  return kept;
+}
+
 /** Every task's chain. Embeddings go through their own client, so they share the analysis entry here. */
 export function routesFrom(env: Env) {
   return {
-    triage: env.AI_ROUTE_TRIAGE,
-    reply: env.AI_ROUTE_REPLY,
-    analysis: env.AI_ROUTE_ANALYSIS,
-    reflection: env.AI_ROUTE_REFLECTION,
-    vision: env.AI_ROUTE_VISION,
-    embedding: env.AI_ROUTE_ANALYSIS,
+    triage: reachable(env, "triage", env.AI_ROUTE_TRIAGE),
+    reply: reachable(env, "reply", env.AI_ROUTE_REPLY),
+    analysis: reachable(env, "analysis", env.AI_ROUTE_ANALYSIS),
+    reflection: reachable(env, "reflection", env.AI_ROUTE_REFLECTION),
+    vision: reachable(env, "vision", env.AI_ROUTE_VISION),
+    embedding: reachable(env, "analysis", env.AI_ROUTE_ANALYSIS),
     // Kept for the cost history of the voice test; nothing uses it now.
-    voice: env.AI_ROUTE_TRIAGE,
+    voice: reachable(env, "triage", env.AI_ROUTE_TRIAGE),
   };
 }
 

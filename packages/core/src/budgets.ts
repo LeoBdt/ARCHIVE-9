@@ -5,6 +5,9 @@ export const BUDGET_KEYS = ["reply", "triage", "analysis", "vision", "voice", "w
 export type BudgetKey = (typeof BUDGET_KEYS)[number];
 export type Budgets = Record<BudgetKey, number>;
 
+/** The Token Pass's alert (journal, /admin): this share of its 5-hour window, or of its month, used. */
+export const PASS_ALERT_SHARE = 0.8;
+
 export const DEFAULT_BUDGETS: Budgets = { reply: 1, triage: 0.2, analysis: 0.1, vision: 0.1, voice: 0.5, web: 0.25 };
 
 /** The AI calls each cap counts. */

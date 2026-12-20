@@ -1,3 +1,4 @@
+import { GatewayRateLimitError } from "@ai-sdk/gateway";
 import { NoObjectGeneratedError } from "ai";
 import { describe, expect, it } from "vitest";
 import { exchangeFromError, exchangeFromResult, stepsCost, usageFromError, usageFromResult } from "./usage.ts";
@@ -30,7 +31,7 @@ describe("exchanges", () => {
 
 describe("costs", () => {
   const ref = { id: "openrouter:m", provider: "openrouter" as const, model: "m" };
-  const totalUsage = { inputTokens: 300, outputTokens: 40, outputTokenDetails: { reasoningTokens: 0 } } as never;
+  const totalUsage = { inputTokens: 300, inputTokenDetails: { cacheReadTokens: 200 }, outputTokens: 40, outputTokenDetails: { reasoningTokens: 0 } } as never;
   const step = (id: string, cost?: number) => ({ response: { id }, providerMetadata: { openrouter: { usage: cost === undefined ? {} : { cost } } } });
 
   it("sums every step, not only the last one", () => {
@@ -52,5 +53,31 @@ describe("costs", () => {
   it("calls Groq free", () => {
     const result = { totalUsage, response: { id: "chatcmpl-1" } };
     expect(usageFromResult("triage", { id: "groq:g", provider: "groq", model: "g" }, result, 10, null)).toMatchObject({ costUsd: 0, costSource: "free", generationIds: [] });
+  });
+
+  it("keeps the cached part of the input, whatever the provider", () => {
+    expect(usageFromResult("reply", ref, { totalUsage, ...step("gen-1", 0.001) }, 10, null)).toMatchObject({ inputTokens: 300, cachedInputTokens: 200 });
+  });
+
+  describe("Token Pass", () => {
+    const pass = { id: "gateway:zai/glm-5.3", provider: "gateway" as const, model: "zai/glm-5.3" };
+    const gwStep = (id: string, marketCost: string) => ({ response: { id: "aitxt-1" }, providerMetadata: { gateway: { cost: "0.0001", marketCost, generationId: id, routing: { finalProvider: "token-pass" } } } });
+
+    it("costs no real money and keeps its value at the public price apart", () => {
+      const result = { totalUsage, ...gwStep("gen_2", "0.002"), steps: [gwStep("gen_1", "0.001"), gwStep("gen_2", "0.002")] };
+      expect(usageFromResult("reply", pass, result, 10, null)).toMatchObject({
+        costUsd: 0,
+        costSource: "token-pass",
+        passUsd: 0.003,
+        upstreamProvider: "token-pass",
+        generationIds: ["gen_1", "gen_2"],
+        cachedInputTokens: 200,
+      });
+    });
+
+    it("takes nothing from the pass when it refuses, and says it as a rate limit", () => {
+      const refused = new GatewayRateLimitError({ message: "Your Vercel Token Pass 5-hour limit is used up.", generationId: "gen_3" });
+      expect(usageFromError("reply", pass, "pass_window", refused, 10)).toMatchObject({ costUsd: 0, costSource: "token-pass", passUsd: 0, status: "rate_limited", generationIds: ["gen_3"] });
+    });
   });
 });

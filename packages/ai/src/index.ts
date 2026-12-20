@@ -21,3 +21,4 @@ export * from "./investigate.ts";
 export * from "./welcome.ts";
 export * from "./generations.ts";
 export * from "./openrouter-account.ts";
+export * from "./gateway-account.ts";

@@ -7,8 +7,10 @@ import { BudgetCaps } from "../components/Budgets.tsx";
 import { LimitsMap } from "../components/Limits.tsx";
 import { Tape } from "../components/Console.tsx";
 import { LineChart, StackedBars } from "../components/Charts.tsx";
+import { Chains, TokenPass } from "../components/TokenPass.tsx";
 import { Versions } from "./Versions.tsx";
 import { formatCount, ms, tokens, usd } from "../format.ts";
+import { PROVIDER_LABELS } from "@archive-9/core";
 
 const TASKS: [string, string, string][] = [
   ["reply", "réponse", "var(--text)"],
@@ -37,7 +39,16 @@ function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
   const sum = (pick: (r: SystemView["daily"][number]) => number) => rows.reduce((a, r) => a + pick(r), 0);
   const month = data.daily.reduce((a, r) => a + r.costUsd, 0);
   const daysWithData = new Set(data.daily.map((d) => d.day)).size || 1;
-  const perDay = days.map((day) => ({ day, values: TASKS.map(([k]) => rows.filter((r) => r.day === day && taskKey(r.task) === k).reduce((a, r) => a + r.costUsd, 0)) }));
+  // The pass's part on top, striped, in dollars of the subscription: not real money, left out of the day's total.
+  const perDay = days.map((day) => {
+    const d = rows.filter((r) => r.day === day);
+    return { day, values: [...TASKS.map(([k]) => d.filter((r) => taskKey(r.task) === k).reduce((a, r) => a + r.costUsd, 0)), d.reduce((a, r) => a + r.passDebitUsd, 0)] };
+  });
+  const pass = data.pass;
+  // The subscription, a fixed cost of the month, spread over the range shown.
+  const subscription = pass ? (pass.grantedUsd * Math.min(range, 30)) / 30 : 0;
+  const input = sum((r) => r.inputTokens);
+  const cached = sum((r) => r.cachedInputTokens);
   const tokenDays = days.map((day) => {
     const d = rows.filter((r) => r.day === day);
     return { day, input: Math.round(d.reduce((a, r) => a + r.inputTokens, 0) / 1000), output: Math.round(d.reduce((a, r) => a + r.outputTokens + r.reasoningTokens, 0) / 1000) };
@@ -68,18 +79,21 @@ function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
           <div className="instrument">
             <span className="label small">24 h</span>
             <b className="lcd">{usd(data.last24.costUsd)}</b>
-            <span className="meta">{data.last24.calls} appels</span>
+            <span className="meta">{data.last24.calls} appels · argent réel</span>
           </div>
           <div className="instrument">
             <span className="label small">{range === 1 ? "2 derniers jours" : `${String(range)} jours`}</span>
-            <b className="lcd">{usd(sum((r) => r.costUsd))}</b>
-            <span className="meta">≈ {usd((month / daysWithData) * 30)} sur un mois</span>
+            <b className="lcd">{usd(sum((r) => r.costUsd) + subscription)}</b>
+            <span className="meta">
+              {pass && `${usd(sum((r) => r.costUsd))} à l'appel + ${usd(subscription)} d'abonnement · `}≈ {usd((month / daysWithData) * 30 + (pass?.grantedUsd ?? 0))} sur un mois
+            </span>
           </div>
           <div className="instrument">
             <span className="label small">Tokens</span>
             <b className="lcd blue">{tokens(sum((r) => r.inputTokens + r.outputTokens))}</b>
             <span className="meta">
-              entrée {tokens(sum((r) => r.inputTokens))} · sortie {tokens(sum((r) => r.outputTokens))}
+              entrée {tokens(input)}
+              {cached > 0 && ` (cache ${tokens(cached)}, ${String(Math.round((cached / input) * 100))} %)`} · sortie {tokens(sum((r) => r.outputTokens))}
             </span>
           </div>
           <div className="instrument">
@@ -99,6 +113,8 @@ function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
         </div>
       </section>
 
+      {pass && <TokenPass pass={pass} />}
+
       <BudgetCaps budgets={data.budgets} isAdmin={isAdmin} />
 
       <OpenRouter view={data.openrouter} />
@@ -113,10 +129,16 @@ function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
                 {l}
               </span>
             ))}
+            {pass && (
+              <span>
+                <i className="hatch" />
+                pris sur le pass (en $ d'abonnement)
+              </span>
+            )}
           </span>
         </div>
         <div className="screen-box">
-          <StackedBars days={perDay} parts={TASKS.map(([, label, color]) => ({ label, color }))} format={usd} label="Dépense par jour et par tâche" />
+          <StackedBars days={perDay} parts={[...TASKS.map(([, label, color]) => ({ label, color })), { label: "pris sur le pass", color: "var(--green)", hatch: true }]} format={usd} label="Dépense par jour et par tâche" />
         </div>
       </section>
 
@@ -176,6 +198,8 @@ function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
         )}
       </section>
 
+      <Chains view={data.chains} />
+
       <section className="console-unit" aria-labelledby="c-models">
         <Tape id="c-models">Par modèle · 30 jours</Tape>
         <div className="table-wrap">
@@ -184,10 +208,12 @@ function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
               <tr>
                 <th>Tâche</th>
                 <th>Modèle</th>
+                <th>Fournisseur</th>
                 <th>Appels</th>
-                <th>Entrée</th>
+                <th>Entrée (cache)</th>
                 <th>Sortie</th>
-                <th>Coût</th>
+                <th>Argent réel</th>
+                <th>Pris sur le pass</th>
                 <th>Médiane</th>
                 <th>Erreurs</th>
                 <th>Secours</th>
@@ -195,7 +221,7 @@ function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
             </thead>
             <tbody>
               {data.byModel.map((m) => (
-                <tr key={`${m.task}-${m.model}`}>
+                <tr key={`${m.task}-${m.provider}-${m.model}`}>
                   <td>
                     <span className="task-dot" style={{ background: TASKS.find(([k]) => k === m.task)?.[2] ?? "var(--faint)" }} />
                     {TASK_NAMES[m.task] ?? m.task}
@@ -204,10 +230,15 @@ function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
                     {m.model}
                     {m.served && m.served.length > 0 && <span className="meta"> · a servi : {m.served.slice(0, 4).join(", ")}</span>}
                   </td>
+                  <td className="wrap">{providerOf(m)}</td>
                   <td>{m.calls}</td>
-                  <td>{tokens(m.inputTokens)}</td>
+                  <td>
+                    {tokens(m.inputTokens)}
+                    {m.inputTokens > 0 && ` (${String(Math.round((m.cachedInputTokens / m.inputTokens) * 100))} %)`}
+                  </td>
                   <td>{tokens(m.outputTokens)}</td>
-                  <td>{m.costUsd > 0 ? usd(m.costUsd) : "gratuit"}</td>
+                  <td>{m.costUsd > 0 ? usd(m.costUsd) : m.provider === "gateway" ? "0 $" : "gratuit"}</td>
+                  <td>{m.passUsd === null ? "-" : usd(m.passUsd)}</td>
                   <td>{ms(m.medianMs)}</td>
                   <td>{m.calls ? `${((m.errors / m.calls) * 100).toFixed(1).replace(".", ",")} %` : "-"}</td>
                   <td>{m.fallbacks}</td>
@@ -223,11 +254,19 @@ function Costs({ data, isAdmin }: { data: SystemView; isAdmin: boolean }) {
   );
 }
 
+/** « Token Pass », « OpenRouter · DeepInfra, Novita ». */
+function providerOf(m: SystemView["byModel"][number]): string {
+  const name = PROVIDER_LABELS[m.provider] ?? m.provider;
+  const hosts = (m.upstreams ?? []).filter((u) => u !== "token-pass").slice(0, 3);
+  return hosts.length ? `${name} · ${hosts.join(", ")}` : name;
+}
+
 const SOURCES: [string, string][] = [
   ["exact", "exacts"],
   ["reported", "annoncés"],
   ["estimated", "estimés"],
   ["free", "gratuits"],
+  ["token-pass", "par le Token Pass"],
   ["unknown", "inconnus"],
 ];
 

@@ -59,9 +59,10 @@ export type AiCallStatus = (typeof AI_CALL_STATUSES)[number];
 
 /**
  * Where a call's cost comes from: `exact` checked afterwards with OpenRouter, `reported` in its answer
- * and not checked yet, `estimated` from a price list (Tavily, voice), `free` on a free tier.
+ * and not checked yet, `estimated` from a price list (Tavily, voice), `free` on a free tier,
+ * `token-pass` on Vercel's Token Pass: no real money, its value at the public price kept apart (`pass_usd`).
  */
-export const COST_SOURCES = ["exact", "reported", "estimated", "free"] as const;
+export const COST_SOURCES = ["exact", "reported", "estimated", "free", "token-pass"] as const;
 export type CostSource = (typeof COST_SOURCES)[number];
 
 export const ACTION_TIERS = ["free", "controlled"] as const;

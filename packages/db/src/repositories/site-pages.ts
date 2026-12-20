@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../client.ts";
-import { balanceOf, costSources, lastOpenrouterSnapshot, openrouterDays } from "./costs.ts";
+import { balanceOf, costSources, lastOpenrouterSnapshot, openrouterDays, tokenPassOverview } from "./costs.ts";
 import {
   aiUsage,
   decisions,
@@ -419,6 +419,8 @@ export async function systemOverview(db: Database) {
         inputTokens: sql<number>`sum(${aiUsage.inputTokens})::int`,
         outputTokens: sql<number>`sum(${aiUsage.outputTokens})::int`,
         reasoningTokens: sql<number>`sum(${aiUsage.reasoningTokens})::int`,
+        cachedInputTokens: sql<number>`sum(${aiUsage.cachedInputTokens})::int`,
+        passDebitUsd: sql<number>`coalesce(sum(${aiUsage.passDebitUsd}), 0)::float`,
         errors: sql<number>`count(*) filter (where ${aiUsage.status} <> 'ok')::int`,
       })
       .from(aiUsage)
@@ -432,8 +434,11 @@ export async function systemOverview(db: Database) {
         provider: aiUsage.provider,
         calls: sql<number>`count(*)::int`,
         inputTokens: sql<number>`sum(${aiUsage.inputTokens})::bigint::float`,
+        cachedInputTokens: sql<number>`sum(${aiUsage.cachedInputTokens})::bigint::float`,
         outputTokens: sql<number>`sum(${aiUsage.outputTokens})::bigint::float`,
         costUsd: sql<number>`coalesce(sum(${aiUsage.costUsd}), 0)::float`,
+        passUsd: sql<number | null>`sum(${aiUsage.passUsd})::float`,
+        upstreams: sql<string[] | null>`array_remove(array_agg(distinct ${aiUsage.upstreamProvider}), null)`,
         medianMs: sql<number | null>`percentile_cont(0.5) within group (order by ${aiUsage.durationMs}) filter (where ${aiUsage.status} = 'ok')`,
         errors: sql<number>`count(*) filter (where ${aiUsage.status} <> 'ok')::int`,
         fallbacks: sql<number>`count(*) filter (where ${aiUsage.fallbackReason} is not null)::int`,
@@ -480,6 +485,7 @@ export async function systemOverview(db: Database) {
     costSources(db, month),
     lastOpenrouterSnapshot(db),
   ]);
+  const pass = await tokenPassOverview(db);
   return {
     openrouter: { days, sources, balanceUsd: balanceOf(snapshot), takenAt: snapshot?.takenAt.toISOString() ?? null },
     daily,
@@ -488,6 +494,7 @@ export async function systemOverview(db: Database) {
     last24: last24 ?? { costUsd: 0, replyCostUsd: 0, calls: 0, errors: 0 },
     speed: speed ?? { median: null, p95: null },
     releases: { core, site },
+    pass,
   };
 }
 
