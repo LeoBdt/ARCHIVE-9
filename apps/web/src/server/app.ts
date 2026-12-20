@@ -479,6 +479,12 @@ export function createApp(deps: AppDeps) {
     ]);
     return c.json(await readable({ operations, notes, storage, drawers, tidyDryRun: settings.tidyDryRun, isOwner: c.var.viewer.isOwner }));
   });
+  // The menu's two badges, counted like the page counts them, without loading the whole page.
+  app.get("/api/technique/badges", async (c) => {
+    if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
+    const [operations, notes] = await Promise.all([factOperationLog(deps.db, { limit: 300 }), notebook(deps.db)]);
+    return c.json({ notes: notes.filter((n) => n.status === "open").length, tidy: operations.filter((o) => o.status === "planned").length });
+  });
   app.post("/api/technique/operations/:id", async (c) => {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
     const body = z.object({ action: z.enum(["apply", "dismiss"]) }).safeParse(await c.req.json().catch(() => null));
