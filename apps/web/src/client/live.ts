@@ -22,6 +22,9 @@ export const REFRESH: Record<string, string[]> = {
   ai_usage: ["journal", "waiting"],
   bot_state: ["waiting"],
   follow_ups: ["dossier"],
+  // Only the count moves: the Royaume page asks again for its numbers.
+  messages: ["royaume"],
+  members: ["royaume"],
 };
 
 /**

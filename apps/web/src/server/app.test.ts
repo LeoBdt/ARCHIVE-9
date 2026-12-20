@@ -350,6 +350,15 @@ describe.skipIf(!url)("site server", () => {
     expect(await (await get(`/api/messages/${id}`, MEMBER)).json()).toMatchObject({ found: true, channelName: "général", messages: [{ content: "je joue à CS2", isTarget: true }] });
   });
 
+  it("shows the Royaume, and a public channel's sheet only", async () => {
+    await saveSetting(conn.db, "channelDirectory", [{ id: "c2", name: "général", category: null, isPublic: true }, { id: "c9", name: "secret", category: null, isPublic: false }], null);
+    const page = (await (await get("/api/royaume", MEMBER)).json()) as { bots: boolean; channels: { name: string }[] };
+    expect(page.bots).toBe(false);
+    expect(page.channels.map((c) => c.name)).toEqual(["général"]);
+    expect((await get("/api/royaume/salons/c2?bots=1", MEMBER)).status).toBe(200);
+    expect((await get("/api/royaume/salons/c9", MEMBER)).status).toBe(404);
+  });
+
   it("queues a skill taught from the site, and an admin's comment on its mind", async () => {
     const taught = await post("/api/skills", MEMBER, { text: "Réagis avec 🌧️ quand on parle de pluie." });
     expect(taught.status).toBe(200);

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { getJson, type DossierSummary, type ServerDossierLine } from "../api.ts";
+import { getJson, type DossierSummary } from "../api.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { Select } from "../components/Select.tsx";
 import { ago, formatCount } from "../format.ts";
@@ -38,7 +38,6 @@ export function Dossiers() {
   const [sort, setSort] = useState<Sort>("changed");
   const [kind, setKind] = useState<"all" | "human" | "bot">("all");
   const { data } = useQuery({ queryKey: ["dossiers"], queryFn: () => getJson<DossierSummary[]>("/api/dossiers") });
-  const { data: server } = useQuery({ queryKey: ["dossiers", "serveur"], queryFn: () => getJson<ServerDossierLine | null>("/api/dossiers/serveur") });
 
   const list = useMemo(() => {
     const needle = fold(q.trim());
@@ -106,24 +105,6 @@ export function Dossiers() {
             <span className="hide-s">messages</span>
             <span>affinité · confiance</span>
           </div>
-          {server && (
-            <Link to={`/dossiers/${server.id}`} className="dossier-row px-dim appear">
-              <Avatar id={server.id} name={server.name} hash={null} />
-              <span className="cell-main">
-                <strong>
-                  {server.name}
-                  <span className="badge" style={{ background: "var(--purple)", marginLeft: 8 }}>
-                    SERVEUR
-                  </span>
-                </strong>
-                <small>{server.tagline ?? "Ce que je sais du serveur lui-même."}</small>
-              </span>
-              <span className="cell">{server.changedAt ? ago(server.changedAt) : "jamais"}</span>
-              <span className="cell hide-s">{formatCount(server.facts)}</span>
-              <span className="cell hide-s" />
-              <span className="cell" />
-            </Link>
-          )}
           {list.map((d, i) => (
             <Link key={d.id} to={`/dossiers/${d.id}`} className="dossier-row px-dim appear" style={{ animationDelay: `${String(Math.min(i, 12) * 0.03)}s` }}>
               <Avatar id={d.id} name={d.name} hash={d.avatar} />

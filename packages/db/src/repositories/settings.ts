@@ -56,7 +56,7 @@ export interface BotSettings {
   /** Written by the bot at start-up, read by the site. */
   botVersion: { label: string; startedAt: string } | null;
   /** The server's text channels, published by the bot so the site can name them. */
-  channelDirectory: { id: string; name: string; category: string | null; isPublic?: boolean; voice?: boolean }[];
+  channelDirectory: { id: string; name: string; category: string | null; topic?: string | null; isPublic?: boolean; voice?: boolean }[];
   /** The tidy only proposes merges and deletions; an admin applies them from the site. */
   tidyDryRun: boolean;
   /** The face its Discord avatar shows now. */

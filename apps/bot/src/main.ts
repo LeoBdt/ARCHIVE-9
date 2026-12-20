@@ -19,7 +19,7 @@ import {
   type MemberInput,
 } from "@archive-9/db";
 import type { MoodIcon } from "@archive-9/core";
-import { Client, Events, GatewayIntentBits, Partials, PermissionFlagsBits, type Guild, type GuildMember, type PartialGuildMember } from "discord.js";
+import { Client, Events, GatewayIntentBits, Partials, PermissionFlagsBits, type DMChannel, type Guild, type GuildMember, type NonThreadGuildBasedChannel, type PartialGuildMember } from "discord.js";
 import { CatchUp } from "./catchup.ts";
 import { COMMANDS, handleInteraction } from "./commands.ts";
 import { parseEnv, routesFrom } from "./env.ts";
@@ -325,6 +325,8 @@ async function publishChannels(guild: Guild) {
       id: c?.id ?? "",
       name: c?.name ?? "",
       category: c?.parent?.name ?? null,
+      // The Discord topic, shown on the Royaume page.
+      topic: (c && "topic" in c ? c.topic : null) ?? null,
       // A voice channel's own text chat: listened like any channel, shown apart on the site.
       voice: c?.isVoiceBased() ?? false,
       // Only public channels show their messages on the site.
@@ -360,6 +362,16 @@ discord.on(Events.VoiceStateUpdate, (before, after) => {
 discord.on(Events.GuildCreate, (guild) => {
   if (guild.id === env.DISCORD_GUILD_ID) safely("command registration", () => registerCommands(guild));
 });
+
+// A channel renamed, created or given a new topic reaches the site's channel list.
+const channelsChanged = (channel: DMChannel | NonThreadGuildBasedChannel) => {
+  if (!channel.isDMBased() && channel.guild.id === env.DISCORD_GUILD_ID) safely("channel list", () => publishChannels(channel.guild));
+};
+discord.on(Events.ChannelCreate, channelsChanged);
+discord.on(Events.ChannelUpdate, (_old, channel) => {
+  channelsChanged(channel);
+});
+discord.on(Events.ChannelDelete, channelsChanged);
 
 discord.on(Events.MessageCreate, (message) => {
   safely("message", async () => {

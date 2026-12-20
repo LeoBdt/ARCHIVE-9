@@ -91,15 +91,6 @@ export interface DossierSummary {
   changedAt: string | null;
 }
 
-/** The line of the server's own dossier at the top of Dossiers. */
-export interface ServerDossierLine {
-  id: string;
-  name: string;
-  tagline: string | null;
-  facts: number;
-  changedAt: string | null;
-}
-
 export interface Fact {
   id: string;
   category: string;
