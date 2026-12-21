@@ -160,6 +160,13 @@ describe.skipIf(!url)("screen feed", () => {
     expect(relations[0]?.event).toMatchObject({ kind: "relation", delta: 3, affinity: 21 });
   });
 
+  it("updates a view left by an older bot: the role is ensured at every start", async () => {
+    // As an older bot left it, without member_id.
+    await owner.client.unsafe("drop view screen_tidy");
+    await owner.client.unsafe("create view screen_tidy as select id, op, status, created_at, decided_at, 0 as merged from fact_operations");
+    await expect(ensureScreenRole(owner.client, PASSWORD)).resolves.toBeUndefined();
+  });
+
   it("counts a tidy like the journal: a merge of 3 takes 2 away, never shows the text", async () => {
     await owner.client`insert into fact_operations (member_id, op, status, reason, details, run) values
       (${MIRA}, 'merge', 'done', 'doublons', ${JSON.stringify({ merged: [{ id: "a", ref: "AAAAAA", content: "secret" }, { id: "b", ref: "BBBBBB", content: "secret" }] })}::jsonb, 'nightly'),
