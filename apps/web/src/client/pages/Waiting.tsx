@@ -32,6 +32,7 @@ const inTime = (ms: number) => {
 };
 const k = (color: string) => ({ "--k": color }) as CSSProperties;
 const STEP: Record<string, string> = { purge: "le ménage", vecteurs: "l'index de recherche", résumés: "les rapports", réflexion: "ma réflexion", rangement: "le rangement des dossiers" };
+const STAGE = { rassembler: "je rassemble ma journée", enquête: "j'enquête sur mes difficultés", réfléchir: "je réfléchis", écrire: "j'écris ce que j'en retiens" } as const;
 const STEP_ICON: Record<PassStep, PixelIconName> = { purge: "bin", vecteurs: "find", résumés: "page", analyse: "scroll", réflexion: "bulb", rangement: "broom" };
 /** How each rule reads a conversation, and its colour. */
 const RULE: Record<WaitKind, [string, string]> = {
@@ -466,6 +467,7 @@ export function Waiting() {
   const packet = data.analysis?.packet ?? null;
   const reflecting = step === "réflexion";
   const reflectionNow = data.pass?.reflection ?? null;
+  const stage = data.pass?.reflectionStage ?? null;
   const settle = String(rules.settleMs / MIN);
   const stepName = step === "réflexion" && reflectionNow ? REFLECTION[reflectionNow].toLowerCase() : (step ?? "");
   const stepNo = step ? STEPS.findIndex(([s]) => s === step) + 1 : 0;
@@ -628,8 +630,24 @@ export function Waiting() {
         <div className="w-catch-h">
           <span className="w-badge">{reflectionNow ? REFLECTION[reflectionNow] : "RÉFLEXION"}</span>
           <b>{rereading(reflectionNow, data.pass?.reflectionReads)}</b>
-          <small>depuis {dur(now - stepSince)}</small>
+          <small>
+            {stage ? `étape ${String(stage.stages.indexOf(stage.stage) + 1)} sur ${String(stage.stages.length)} : ${STAGE[stage.stage]}, ` : ""}depuis {dur(now - stepSince)}
+          </small>
         </div>
+        {stage && bar(stage.stages.indexOf(stage.stage) / stage.stages.length, "Étapes de la réflexion")}
+      </div>
+    );
+  else if (step === "rangement" && data.pass?.tidy)
+    run = (
+      <div className="w-catch" style={k("var(--bronze)")}>
+        <div className="w-catch-h">
+          <span className="w-badge">RANGEMENT</span>
+          <b>Je range le dossier de {data.pass.tidy.name}</b>
+          <small>
+            dossier {data.pass.tidy.index} sur {data.pass.tidy.of}, depuis {dur(now - stepSince)}
+          </small>
+        </div>
+        {bar((data.pass.tidy.index - 1) / data.pass.tidy.of, "Dossiers rangés")}
       </div>
     );
   else if (step)

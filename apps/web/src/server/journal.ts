@@ -589,7 +589,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       const parts = ok.length > 1 ? ` en ${String(ok.length)} morceaux` : "";
       const waits = list.some((u) => noteOf(u.detail) === LEARNING_NOTES.tidyNextEvening);
       const tidyWhat = ok.length ? `Rangement : ${person}${parts}${waits ? ", une partie attend le prochain rangement" : ""}` : `Rangement : ${person}, ${LEARNING_NOTES.tidyNextEvening}`;
-      const done: JournalSection[] = ops.length ? [{ t: "list", h: "Ce que j'ai fait", items: ops.map((o) => opLine(o)) }, ...goneSections(ops)] : [];
+      const done: JournalSection[] = ops.length ? [{ t: "list", h: "Ce que j'ai fait", items: ops.map((o) => opLine(o)) }, ...fragmentChanges(ops)] : [];
       const steps = list.length > 1 || !ok.length ? pieceSteps(list, "fragment", (piece) => (piece.includes(", ") ? `Rangement, ${piece.slice(piece.indexOf(", ") + 2)}` : "Rangement")) : [mainStep("fragment", tidyWhat, [{ t: "p", h: "Tokens", text: tokens(main) }])];
       if (done.length) steps.push({ ...mainStep("fragment", "Ce que j'ai fait"), sections: done });
       affairs.push({ ...base, kind: ok.length ? "fragment" : "error", what: tidyWhat, source: "Rangement", steps });
@@ -686,13 +686,13 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     if (o.createdInSpan && !usedOps.has(o.id)) {
       units.set(`op:${o.id}`, o.run === "analysis" ? 2 : 3);
       const by = o.run === "analysis" ? "Analyse" : o.run === "site" ? "Après une correction" : "Rangement";
-      affairs.push(single(`op:${o.id}`, o.createdAt, "fragment", `${by}, dossier de ${who} : ${opLine(o)}`, `Dossier de ${who}`, [{ t: "p", h: "Raison", text: o.reason }, ...goneSections([o])], null, [["Statut", OP_STATUS[o.status] ?? o.status]]));
+      affairs.push(single(`op:${o.id}`, o.createdAt, "fragment", `${by}, dossier de ${who} : ${opLine(o)}`, `Dossier de ${who}`, [{ t: "p", h: "Raison", text: o.reason }, ...fragmentChanges([o])], null, [["Statut", OP_STATUS[o.status] ?? o.status]]));
     }
     // A merge or a removal that waited for an admin: the day it was decided is its own row.
     if (o.decidedAt && (o.status === "applied" || o.status === "dismissed") && o.decidedBy !== "expired" && o.decidedInSpan) {
       const by = o.decidedByName ?? "un admin";
       const what = o.status === "applied" ? `${by} a validé le rangement du dossier de ${who} : ${opLine(o)}` : `${by} a écarté le rangement du dossier de ${who} : ${opLine(o)}`;
-      affairs.push(single(`opd:${o.id}`, o.decidedAt, "fragment", what, `Dossier de ${who}`, [{ t: "p", h: "Raison", text: o.reason }, ...(o.status === "applied" ? goneSections([o]) : [])], null, [["Par", by]]));
+      affairs.push(single(`opd:${o.id}`, o.decidedAt, "fragment", what, `Dossier de ${who}`, [{ t: "p", h: "Raison", text: o.reason }, ...(o.status === "applied" ? fragmentChanges([o]) : [])], null, [["Par", by]]));
     }
   }
 
@@ -735,7 +735,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       private: null,
       steps: [...tidied]
         .sort((x, y) => x.at.localeCompare(y.at))
-        .map((t) => ({ kind: t.ok ? "fragment" : "error", at: t.at, what: t.what, costUsd: t.costUsd, model: null, durationMs: null, sections: [{ t: "p", h: "Bilan", text: tidyWords(tallyTidy(t.ops.map(tallied))) }] })),
+        .map((t) => ({ kind: t.ok ? "fragment" : "error", at: t.at, what: t.what, costUsd: t.costUsd, model: null, durationMs: null, sections: [{ t: "p", h: "Bilan", text: tidyWords(tallyTidy(t.ops.map(tallied))) }, ...fragmentChanges(t.ops)] })),
       hero: null,
       facts: [["Dossiers", String(tidied.length)]],
       calls: [],
@@ -815,16 +815,36 @@ function byHand(o: JournalRows["operations"][number]): boolean {
   return (o.op === "field_set" || o.op === "field_hide") && typeof o.details.field?.by === "string";
 }
 
-/** The fragments a merge or a deletion took away: their identifier, their text, and why. Waiting ones are not gone yet. */
-function goneSections(ops: JournalRows["operations"]): JournalSection[] {
-  const items: string[] = [];
+/** Each fragment an operation touched, in detail: what it said before, what it says now, and why. */
+function fragmentChanges(ops: JournalRows["operations"]): JournalSection[] {
+  const items: [string, string, string, string][] = [];
+  const quote = (t: string | undefined | null) => (t ? `« ${t} »` : "");
   for (const o of ops) {
-    if (o.status !== "done" && o.status !== "applied") continue;
-    const into = o.ref ? `#${o.ref}` : "un autre";
-    if (o.op === "merge") for (const m of o.details.merged ?? []) items.push(`#${m.ref} « ${m.content} » : fusionné dans ${into}. ${o.reason}`);
-    if (o.op === "delete") items.push(`${o.ref ? `#${o.ref} ` : ""}« ${o.details.before ?? ""} » : ${o.reason}`);
+    const d = o.details;
+    const id = o.ref ? `#${o.ref}` : "un fragment";
+    const wait = o.status === "planned" ? ", attend un admin" : "";
+    switch (o.op) {
+      case "rewrite":
+        items.push([`${id} réécrit${wait}`, quote(d.before), quote(d.after), o.reason]);
+        break;
+      case "merge": {
+        const gone = d.merged ?? [];
+        const names = gone.map((m) => `#${m.ref}`).join(", ");
+        items.push([`${names || "?"} fusionné${gone.length > 1 ? "s" : ""} dans ${id}${wait}`, [quote(d.before), ...gone.map((m) => quote(m.content))].filter(Boolean).join(" + "), quote(d.after), o.reason]);
+        break;
+      }
+      case "delete":
+        items.push([`${id} retiré${wait}`, quote(d.before), "retiré", o.reason]);
+        break;
+      case "move":
+        items.push([`${id} déplacé`, `${quote(o.content)} ${d.from ?? "?"}`.trim(), d.to ?? "?", o.reason]);
+        break;
+      case "drawer":
+        items.push([`tiroir ouvert : ${d.drawer?.label ?? ""}`, "rien", (d.merged ?? []).map((m) => `#${m.ref} ${quote(m.content)}`).join(" ; ") || "vide", o.reason]);
+        break;
+    }
   }
-  return items.length ? [{ t: "list", h: items.length > 1 ? "Fragments supprimés" : "Fragment supprimé", items }] : [];
+  return items.length ? [{ t: "changes", h: items.length > 1 ? "Les fragments, en détail" : "Le fragment, en détail", items }] : [];
 }
 
 function single(key: string, at: Date, kind: JournalKind, what: string, source: string, sections: JournalSection[], hero: JournalHero | null, facts: [string, string][] | null): Omit<JournalAffair, "unit"> {

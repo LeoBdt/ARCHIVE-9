@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { checkSkill, INITIAL_SELF_STATE, investigate, isBadOutput, reflect, type ReflectionOutcome, type SelfSkill } from "@archive-9/ai";
-import { applySelfStateChange, checkSkillDraft, groupConversations, LEARNING_NOTES, SELF_STATE_LIMITS, SKILL_LIMITS, tryNote, type ReflectionReads } from "@archive-9/core";
+import { applySelfStateChange, checkSkillDraft, groupConversations, LEARNING_NOTES, SELF_STATE_LIMITS, SKILL_LIMITS, tryNote, type ReflectionReads, type ReflectionStage } from "@archive-9/core";
 import {
   activeSkills,
   addNotes,
@@ -55,6 +55,8 @@ export interface ReflectionOptions {
   retryMs?: number;
   /** Told what it rereads, before the model starts: « En attente » shows it. */
   onRead?: (reads: ReflectionReads) => void;
+  /** Told each stage it enters, with the stages of this run. */
+  onStage?: (stage: ReflectionStage, stages: ReflectionStage[]) => void;
 }
 
 function reactionCount(conversation: StoredMessage[]): number {
@@ -93,6 +95,9 @@ type Mode = keyof typeof MODES;
 async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfState = false, options: ReflectionOptions = {}): Promise<boolean> {
   const { db, ai, log, selfId } = deps;
   const config = MODES[mode];
+  // The evening's inquiry only runs when the health report has something in it.
+  const stages: ReflectionStage[] = mode === "evening" ? ["rassembler", "enquête", "réfléchir", "écrire"] : ["rassembler", "réfléchir", "écrire"];
+  options.onStage?.("rassembler", stages);
   const messages = await messagesSince(db, selfId, since, 20_000);
   if (messages.length === 0) {
     log.info({ mode }, "nothing to reflect on");
@@ -115,6 +120,7 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
   const runId = randomUUID();
   const picked = pickConversations(messages, config.maxMessages, mode);
   options.onRead?.({ messages: picked.reduce((n, c) => n + c.length, 0), conversations: picked.length, facts: learned.length, feedback: mode === "evening" ? feedback.length : null });
+  if (health) options.onStage?.("enquête", stages);
   const findings = health ? await lookInto(deps, health, runId) : null;
   const people = new Set(picked.flat().flatMap((m) => [m.authorId, ...m.mentionedIds]));
   const input = {
@@ -138,7 +144,9 @@ async function reflectOn(deps: LearningDeps, mode: Mode, since: Date, keepSelfSt
     health,
     findings,
   };
+  options.onStage?.("réfléchir", stages);
   const outcome = await reflectWithTries(deps, mode, input, runId, options);
+  options.onStage?.("écrire", stages);
 
   if (server && outcome.serverFacts.length > 0) {
     await applyAnalysis(db, {

@@ -16,7 +16,7 @@ describe("fold", () => {
     id: `t${min}${op}`,
     at: at(min),
     // A merge here folds 2 fragments into the kept one.
-    event: { kind: "tidy", at: at(min).toISOString(), removed: op === "merge" ? 2 : op === "delete" ? 1 : 0, moved: op === "move" ? 1 : 0, rewritten: 0, drawers: 0 },
+    event: { kind: "tidy", at: at(min).toISOString(), removed: op === "merge" ? 2 : op === "delete" ? 1 : 0, moved: op === "move" ? 1 : 0, rewritten: 0, drawers: 0, members: [] },
   });
 
   it("makes one tidy out of an evening's operations, and keeps a later one apart", () => {
@@ -25,6 +25,12 @@ describe("fold", () => {
       { kind: "tidy", removed: 3, moved: 1 },
       { kind: "tidy", removed: 1, moved: 0 },
     ]);
+  });
+
+  it("names whose dossiers a tidy went through, each once", () => {
+    const named = (min: number, who: string): Item => ({ ...tidy(min, "move"), id: `n${String(min)}`, event: { ...tidy(min, "move").event, members: [who] } as Item["event"] });
+    const [one] = fold([named(0, "Mira"), named(1, "Kael"), named(2, "Mira")]);
+    expect(one?.event).toMatchObject({ kind: "tidy", moved: 3, members: ["Mira", "Kael"] });
   });
 
   it("makes one event of an analysis, with who got their first fragment", () => {
@@ -163,7 +169,7 @@ describe.skipIf(!url)("screen feed", () => {
       (${MIRA}, 'delete', 'planned', 'en attente', '{}'::jsonb, 'nightly')`;
     await expect(screen.client`select details from fact_operations`).rejects.toThrow(/permission denied/);
     const [tidy] = fold(await readSource(screen.client, "tidy", since));
-    expect(tidy?.event).toMatchObject({ kind: "tidy", removed: 3, moved: 1, rewritten: 1, drawers: 0 });
+    expect(tidy?.event).toMatchObject({ kind: "tidy", removed: 3, moved: 1, rewritten: 1, drawers: 0, members: ["Mira"] });
     await owner.client`delete from fact_operations`;
   });
 

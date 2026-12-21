@@ -16,7 +16,8 @@ export type ScreenEvent =
   | { kind: "relation"; at: string; member: string; delta: number; affinity: number; total?: number }
   | { kind: "reflection"; at: string; label: number; icon: string | null; mood: string | null; midday: boolean }
   /** Counted like the journal (`tallyTidy`): fragments really gone (a merge of 3 takes 2), moved, rewritten, drawers opened. */
-  | { kind: "tidy"; at: string; removed: number; moved: number; rewritten: number; drawers: number }
+  /** `members`: whose dossiers were tidied, first to last, each once. */
+  | { kind: "tidy"; at: string; removed: number; moved: number; rewritten: number; drawers: number; members: string[] }
   /** `lines`: what changed, three short lines for le direct, on the core's. */
   | { kind: "release"; at: string; target: "core" | "site"; label: string; previous: string | null; sha?: string; lines?: string[]; total?: number }
   /** Where a deployment stands, as the host's deploy script writes it. */

@@ -96,6 +96,11 @@ export interface WaitingContext {
 
 const iso = (t: number | null) => (t === null ? null : new Date(t).toISOString());
 
+/** The pass as published, with the name of the dossier the tidy is on. */
+function withTidyName({ tidy, ...pass }: PublishedPass, person: (id: string) => { name: string }) {
+  return tidy ? { ...pass, tidy: { index: tidy.index, of: tidy.of, since: tidy.since, name: person(tidy.memberId).name } } : pass;
+}
+
 /** Everything ARCHIVE-9 has lined up: the next pass, what runs now, messages waiting and when each is read, the other queues. */
 export async function waitingView(db: Database, ctx: WaitingContext): Promise<WaitingView> {
   const now = new Date();
@@ -151,6 +156,7 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
     ...pending.map((m) => m.authorId),
     ...redo.map((r) => r.memberId),
     ...tidyIds,
+    ...(jobs?.pass?.tidy ? [jobs.pass.tidy.memberId] : []),
     ...requests.map((r) => r.requesterId),
     ...(voice?.waiting.map((w) => w.memberId) ?? []),
     ...(catchup ? [catchup.requesterId] : []),
@@ -196,7 +202,7 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
     step: jobs?.step ?? null,
     stepSince: jobs?.stepSince ?? null,
     // A bot from before lot 26 doesn't publish its pass: the step's start stands for it.
-    pass: jobs?.step ? (jobs.pass ?? { startedAt: jobs.stepSince ?? now.toISOString(), reflection: null, steps: {} }) : null,
+    pass: jobs?.step ? withTidyName(jobs.pass ?? { startedAt: jobs.stepSince ?? now.toISOString(), reflection: null, steps: {} }, person) : null,
     lastPass: jobs?.lastPass ? { at: jobs.lastPass.startedAt, ms: jobs.lastPass.ms } : null,
     analysisDone,
     purgeAt: next !== null && jobs?.nextPurgeAt ? iso(passAfter(next, tickMs, new Date(jobs.nextPurgeAt).getTime())) : null,
