@@ -288,6 +288,9 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
           });
           delete current.tidy;
           log.info({ ...report, withoutReflection: failure !== null }, "evening tidy done");
+          await deps.onTidied?.(report).catch((err: unknown) => {
+            log.warn({ err }, "evening tidy not told");
+          });
           // The day's fragments and the tidy's changes, in one rewrite per dossier: still the tidy.
           const stale = await staleSummaries(db);
           const budgetUsd = config.analysisBudgetUsd() - (await aiCostSince(db, ["analysis"], new Date(Date.now() - DAY)));

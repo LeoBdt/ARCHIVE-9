@@ -76,6 +76,9 @@ import type { Logger } from "./logger.ts";
 import { newWebUses, webSourcesLine } from "./web-sources.ts";
 import type { SettingsStore } from "./settings.ts";
 import type { SourceCode } from "./source.ts";
+import type { UnitAccounts } from "./units/accounts.ts";
+import type { UnitDesk } from "./units/desk.ts";
+import type { Orders } from "./units/orders.ts";
 import type { WebAccess } from "./web.ts";
 import { createReplyTools } from "./tools/index.ts";
 import { describeFile, loadFile, type LoadedFile } from "./files.ts";
@@ -110,6 +113,8 @@ export interface PipelineDeps {
   embedding?: EmbeddingConfig;
   /** Tells the site who works right now. */
   atWork?: AtWork;
+  /** ARCHIVE-1 to 8 on Discord: what they answer and say themselves, their accounts, the orders they take. */
+  units?: { desk: UnitDesk; accounts: UnitAccounts; orders: Orders };
 }
 
 /** Why it answers, and what the triage said of it. */
@@ -160,7 +165,7 @@ const RECALLED = 6;
 /** Said once, in each person's first DM. */
 export const DM_NOTICE = "-# Nos MP sont archivés comme le reste : j'en tire des fragments, visibles sur mon site. `/mp-prives` pour les garder hors de ma mémoire.";
 
-interface Directory {
+export interface Directory {
   loadedAt: number;
   byId: Map<string, DirectoryMember>;
   names: Map<string, string>;
@@ -320,8 +325,21 @@ export class Pipeline {
   async handle(message: Message): Promise<void> {
     const { settings, selfId, knownAiBotIds } = this.deps;
     const isDm = message.guildId === null;
-    if (!message.author.bot) this.loopGuard.onHumanMessage(message.channelId);
+    const desk = this.deps.units?.desk;
+    // What its own units say is read in the thread, never answered.
+    if (desk?.isUnit(message.author.id)) return;
+    if (!message.author.bot) {
+      this.loopGuard.onHumanMessage(message.channelId);
+      desk?.humanSpoke(message.channelId);
+    }
     const exchange = this.lastExchange.get(message.channelId);
+    const unit = desk?.called(message);
+    if (desk && unit) {
+      // They turned to someone else: what they write next isn't a follow-up to it.
+      if (exchange) exchange.interrupted = true;
+      await desk.answer(message, unit, () => this.directory());
+      return;
+    }
     const continuesExchange =
       exchange !== undefined &&
       !exchange.interrupted &&
@@ -383,6 +401,7 @@ export class Pipeline {
       if (!check.allowed) {
         this.deps.log.info({ channelId: message.channelId, reason: check.reason }, "bot loop guard");
         this.decide({ messageId: message.id, channelId: message.channelId, channelName: channelName(message), guildId: message.guildId, authorId: message.author.id, outcome: "ignored", reason: "bot_loop", inAgents });
+        await desk?.closeDoor(message);
         return;
       }
     }
@@ -646,7 +665,11 @@ export class Pipeline {
       const participants = await this.participants(history, target, directory);
       const elsewhere = await this.elsewhere(target, history);
       const selfState = await currentSelfState(db, INITIAL_SELF_STATE);
-      const send: SendState = { sentMessageIds: [], reacted: false, silenced: false };
+      const desk = this.deps.units?.desk;
+      const send: SendState = { sentMessageIds: [], reacted: false, silenced: false, carried: desk?.speaksHere(6, target) ?? false };
+      // In AGENTS, 5 brings its sources itself instead of the line under the answer.
+      const ownSources = desk?.speaksHere(5, target) ?? false;
+      const sourcesUnder = (content: string) => (settings.value.showWebSources && !ownSources ? webSourcesLine(webUses, content) : null);
       // Shared by every model of the chain: a fallback doesn't get two more lookups.
       const webUses = newWebUses();
       const skills = selectSkills(await activeSkills(db), target.content, { channelId: target.channelId, parentId: parentIdOf(target), authorId: target.author.id });
@@ -683,6 +706,7 @@ export class Pipeline {
           })),
           version: { label: this.deps.version, since: this.deps.startedAt },
           siteUrl: this.deps.siteUrl,
+          team: desk?.team(),
           recalled,
           dmPrivate,
           followUps,
@@ -693,7 +717,7 @@ export class Pipeline {
             target,
             send,
             (content) =>
-              [settings.value.showWebSources ? webSourcesLine(webUses, content) : null, modelTag(ref, isFallback, settings.value), notice ? DM_NOTICE : ""].filter(Boolean).join("\n") || undefined,
+              [sourcesUnder(content), modelTag(ref, isFallback, settings.value), notice ? DM_NOTICE : ""].filter(Boolean).join("\n") || undefined,
             waiting,
             this.deps.timezone,
           ),
@@ -722,6 +746,8 @@ export class Pipeline {
             saveUsage: (usage, detail) => this.saveUsage(run.runId, usage, { detail }),
             embedding: this.deps.embedding,
             atWork: this.deps.atWork,
+            accounts: this.deps.units?.accounts,
+            orders: this.deps.units?.orders,
           }),
         }),
         // A model that spoke then failed ends the reply: the next one would answer a second time.
@@ -752,17 +778,33 @@ export class Pipeline {
       const strayText = outcome.result.text.trim();
       const straySent = run.addressed && strayText !== "" && send.sentMessageIds.length === 0 && !send.silenced;
       if (straySent) {
-        const tag = [settings.value.showWebSources ? webSourcesLine(webUses, strayText) : null, modelTag(outcome.ref, outcome.isFallback, settings.value), notice ? DM_NOTICE : ""].filter(Boolean).join("\n");
+        const tag = [sourcesUnder(strayText), modelTag(outcome.ref, outcome.isFallback, settings.value), notice ? DM_NOTICE : ""].filter(Boolean).join("\n");
         for (const [i, part] of splitWithTail(cleanOutgoing(strayText), tag || undefined).entries()) {
           const sent = i === 0 ? await target.reply(outgoing(part, send)) : await channel.send(outgoing(part));
           send.sentMessageIds.push(sent.id);
         }
       }
 
+      if (send.carried && send.files?.length && !send.silenced) {
+        const files = send.files;
+        const id = await desk?.drop(target, files);
+        if (id) {
+          files.splice(0);
+          send.sentMessageIds.push(id);
+        }
+        // 6 couldn't: ARCHIVE-9 sends them, right below.
+        send.carried = false;
+      }
       // A file made but not sent with a message (same step, or it forgot): it goes out on its own.
       if (send.files?.length && !send.silenced) {
         const sent = await target.reply(outgoing("", send));
         send.sentMessageIds.push(sent.id);
+      }
+
+      if (ownSources && settings.value.showWebSources && send.sentMessageIds.length > 0) {
+        const said = describeRun(outcome.result, { participants: [], authorId: target.author.id, skills: [], resolutions: [], mentionNote: null, fallback: null, freeOnly: false }).sent ?? strayText;
+        const line = webSourcesLine(webUses, said);
+        if (line && !(await desk?.sources(target.channelId, send.sentMessageIds[0], line))) await channel.send(outgoing(line));
       }
 
       const toolsCalled = outcome.result.steps.flatMap((step) => step.toolCalls.map((call) => call.toolName));
@@ -850,6 +892,8 @@ export class Pipeline {
     const first = /<@!?(\d+)>/.exec(target.content)?.[1];
     if (!first || first === this.deps.selfId || target.mentions.repliedUser?.id === this.deps.selfId) return null;
     if (!target.mentions.users.has(this.deps.selfId)) return null;
+    // One of its own units: called together, it answers for both.
+    if (this.deps.units?.desk.isUnit(first)) return "Le message cite aussi quelqu'un de ton équipe : c'est toi qui réponds, pour vous deux.";
     const name = directory.names.get(first) ?? target.mentions.users.get(first)?.username ?? "quelqu'un d'autre";
     return `Le message interpelle d'abord ${name} : la demande s'adresse à lui, toi tu es seulement cité. Ne réponds pas à sa place ; réagis à ce qui te concerne, ou tais-toi.`;
   }
@@ -952,7 +996,11 @@ export class Pipeline {
       loadedAt: Date.now(),
       byId: new Map(members.map((m) => [m.id, m])),
       // Its own tag reads « @ARCHIVE-9 (toi) », so it knows when it is the one named.
-      names: new Map([...members.map((m): [string, string] => [m.id, m.name]), [this.deps.selfId, "ARCHIVE-9 (toi)"]]),
+      names: new Map([
+        ...members.map((m): [string, string] => [m.id, m.name]),
+        ...(this.deps.units?.desk.team() ?? []).map((t): [string, string] => [t.userId, `ARCHIVE-${String(t.unit)}`]),
+        [this.deps.selfId, "ARCHIVE-9 (toi)"],
+      ]),
       find: createMemberFinder(members),
     };
     return this.cachedDirectory;
@@ -965,7 +1013,8 @@ export class Pipeline {
   private async participants(history: TranscriptMessage[], target: Message, directory: Directory): Promise<Participant[]> {
     const { selfId } = this.deps;
     const people = new Map<string, { name: string; isBot: boolean }>();
-    for (const m of history) if (!m.isSelf) people.set(m.authorId, { name: m.authorName, isBot: m.authorIsBot });
+    // Its units have no dossier: nothing to say of them here.
+    for (const m of history) if (!m.isSelf && !this.deps.units?.desk.isUnit(m.authorId)) people.set(m.authorId, { name: m.authorName, isBot: m.authorIsBot });
     people.set(target.author.id, { name: target.member?.displayName ?? target.author.username, isBot: target.author.bot });
     const mentioned = [
       ...target.mentions.users.keys(),

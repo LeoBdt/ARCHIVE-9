@@ -30,6 +30,8 @@ export interface WelcomeInput {
   previous: string[];
   /** Its last welcomes to this person. */
   toGuest: string[];
+  /** ARCHIVE-7 is the account in the channel, not ARCHIVE-9. */
+  throughCrier?: boolean;
 }
 
 export const WELCOME_RULES = `## En vocal (crucial)
@@ -168,7 +170,7 @@ export function buildWelcomePrompt(input: WelcomeInput, ideas: { text: string }[
   const shapes = ideas.length ? `\n\n## Pistes pour cette fois\n${ideas.map((i) => `- ${i.text}`).join("\n")}\nPrends-en une, mélange-les, ou fais mieux.` : "";
   return `## Contexte
 ${when}, salon vocal « ${input.channelName} ». ${input.present.length ? `Déjà là : ${input.present.join(", ")}.` : "Personne d'autre n'est là."}
-Ton humeur : ${input.mood}
+${input.throughCrier ? "Dans le salon, on voit et on entend ARCHIVE-7, Le Crieur, de ton équipe : tu parles par sa bouche. Si tu te nommes, c'est « ARCHIVE-7 » ou « le Crieur », jamais ARCHIVE-9.\n" : ""}Ton humeur : ${input.mood}
 ${previous}
 ## Qui arrive
 ${describeGuest(input.guest, input.now)}${describeVisits(input)}${toGuest}${shapes}`;

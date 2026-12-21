@@ -16,6 +16,10 @@ export interface VoiceDeps {
   settings: SettingsStore;
   guildId: string;
   selfId: string;
+  /** ARCHIVE-7's account when it is connected: it sits in voice, ARCHIVE-9 keeps watching who comes. */
+  crier?: () => { guild: Guild; userId: string } | null;
+  /** Told when it sits in a channel, or no longer. */
+  onSeat?: (seated: boolean) => void;
   timezone: string;
   version: string;
   speech: Speech;
@@ -59,8 +63,12 @@ export class VoicePresence {
   private client: Client | null = null;
   private connection: VoiceConnection | null = null;
   private current: string | null = null;
+  /** Who sits in voice: 7 when its account was connected as it joined, ARCHIVE-9 otherwise. */
+  private seatId: string;
   /** Whom it welcomes right now. */
   private speaking: string | null = null;
+  /** The server as that account sees it: its own link to Discord's voice. */
+  private seat: Guild | null = null;
   private moving = false;
   private failures = 0;
   private retryAt = 0;
@@ -69,6 +77,7 @@ export class VoicePresence {
 
   constructor(deps: VoiceDeps) {
     this.deps = deps;
+    this.seatId = deps.selfId;
     // An error event nobody listens to would bring the whole bot down.
     this.player.on("error", (err) => {
       deps.log.warn({ err }, "voice player error");
@@ -89,7 +98,7 @@ export class VoicePresence {
     if (after.guild.id !== this.deps.guildId) return;
     const id = after.id;
     const now = Date.now();
-    if (id === this.deps.selfId) {
+    if (id === this.seatId) {
       this.onSelf(after.channelId);
       return;
     }
@@ -176,7 +185,7 @@ export class VoicePresence {
   private lost(guild: Guild): boolean {
     const status = this.connection?.state.status;
     if (!status || status === VoiceConnectionStatus.Destroyed || status === VoiceConnectionStatus.Disconnected) return true;
-    return status === VoiceConnectionStatus.Ready && !guild.members.me?.voice.channelId;
+    return status === VoiceConnectionStatus.Ready && !guild.voiceStates.cache.get(this.seatId)?.channelId;
   }
 
   private async join(guild: Guild, channelId: string): Promise<void> {
@@ -188,7 +197,13 @@ export class VoicePresence {
     try {
       // A connection left over from before would swallow the new one.
       if (!this.connection) getVoiceConnection(guild.id)?.destroy();
-      const connection = joinVoiceChannel({ channelId, guildId: guild.id, adapterCreator: guild.voiceAdapterCreator, selfDeaf: true, selfMute: false });
+      if (!this.connection) {
+        // After a failed try, ARCHIVE-9 goes itself.
+        const crier = this.failures === 0 ? (this.deps.crier?.() ?? null) : null;
+        this.seatId = crier?.userId ?? this.deps.selfId;
+        this.seat = crier?.guild ?? guild;
+      }
+      const connection = joinVoiceChannel({ channelId, guildId: guild.id, adapterCreator: (this.seat ?? guild).voiceAdapterCreator, selfDeaf: true, selfMute: false });
       if (connection !== this.connection) {
         this.connection = connection;
         connection.subscribe(this.player);
@@ -264,6 +279,7 @@ export class VoicePresence {
 
   /** Where it sits and who waits for a welcome, for « En attente ». */
   private publish(): void {
+    this.deps.onSeat?.(this.current !== null);
     const channel = this.current ? this.guild()?.channels.cache.get(this.current) : undefined;
     const state = {
       channelId: this.current,
@@ -368,6 +384,7 @@ export class VoicePresence {
           visits: { lately: memory.lately, lastAt: memory.lastAt },
           previous: memory.recent,
           toGuest: memory.toGuest,
+          throughCrier: this.seatId !== this.deps.selfId,
         },
         { freeOnly: overBudget },
       );

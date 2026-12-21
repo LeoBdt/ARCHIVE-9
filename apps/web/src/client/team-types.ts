@@ -40,4 +40,6 @@ export interface TeamNow {
   /** On pause since then: replies, triage, web and voice stop, the rest goes on. */
   pausedSince: string | null;
   jobs: { unit: UnitId; what: string; since: string }[];
+  /** Those with their own Discord account connected; ARCHIVE-9 always. */
+  accounts: UnitId[];
 }

@@ -7,6 +7,8 @@ import type { SendState } from "../discord/send-tools.ts";
 import type { Logger } from "../logger.ts";
 import type { SettingsStore } from "../settings.ts";
 import type { SourceCode } from "../source.ts";
+import type { UnitAccounts } from "../units/accounts.ts";
+import type { Orders } from "../units/orders.ts";
 import type { WebAccess } from "../web.ts";
 
 /** Everything a reply's tools may touch, bound to one target message. */
@@ -44,6 +46,9 @@ export interface ToolContext {
   embedding?: EmbeddingConfig;
   /** Tells the site who works right now. */
   atWork?: AtWork;
+  /** ARCHIVE-1 to 8: their Discord accounts, and the orders some of them take. */
+  accounts?: Pick<UnitAccounts, "idOf">;
+  orders?: Pick<Orders, "give">;
 }
 
 export type ToolResult = Record<string, unknown>;

@@ -14,6 +14,8 @@ export interface MessageInput {
   mentionedIds: string[];
   createdAt: Date;
   reactions?: MessageReactions;
+  /** Set on arrival for what the analysis must never read (what ARCHIVE-1 to 8 say). */
+  analysedAt?: Date;
 }
 
 /** A stored message, ready for `formatTranscript`. */
@@ -240,6 +242,25 @@ export async function messagesSince(db: Database, selfId: string, since: Date, l
 export async function oldestPendingAt(db: Database): Promise<Date | null> {
   const [oldest] = await db.select({ at: min(messages.createdAt) }).from(messages).where(isNull(messages.analysedAt));
   return oldest?.at ?? null;
+}
+
+/** How many messages of a channel the analysis hasn't read yet. */
+export async function pendingInChannel(db: Database, channelId: string): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(messages).where(and(eq(messages.channelId, channelId), isNull(messages.analysedAt)));
+  return row?.n ?? 0;
+}
+
+/** The one of these channels where a human wrote last, or null. */
+export async function liveliestChannel(db: Database, channelIds: string[]): Promise<string | null> {
+  if (channelIds.length === 0) return null;
+  const [row] = await db
+    .select({ id: messages.channelId })
+    .from(messages)
+    .innerJoin(members, eq(members.id, messages.authorId))
+    .where(and(inArray(messages.channelId, channelIds), eq(members.isBot, false)))
+    .orderBy(desc(messages.createdAt))
+    .limit(1);
+  return row?.id ?? null;
 }
 
 export async function markAnalysed(db: Database, ids: string[]): Promise<void> {

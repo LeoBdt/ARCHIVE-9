@@ -32,6 +32,7 @@ import { during, type AtWork } from "../at-work.ts";
 import type { Logger } from "../logger.ts";
 import type { SourceCode } from "../source.ts";
 import { loadServerContext, type ServerSource } from "./server.ts";
+import type { TidyReport } from "./tidy.ts";
 
 export interface LearningDeps {
   db: Database;
@@ -45,6 +46,8 @@ export interface LearningDeps {
   tidyDryRun: () => boolean;
   /** Looks at the images and reads the files of these messages that it hasn't seen yet. */
   seeImages?: (messageIds: string[]) => Promise<void>;
+  /** The evening tidy is done: ARCHIVE-3 tells AGENTS. */
+  onTidied?: (report: TidyReport) => Promise<void>;
   /** Shows the face of its new mood on Discord. */
   onFace?: (face: MoodIcon, why?: string) => Promise<void>;
   /** Read-only SQL on its own views, for the evening investigation. */
@@ -193,7 +196,7 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
     const input = { selfId, timezone: deps.timezone, server, participants, conversations, categories };
     // Sent now, the message marked read only once the answer is applied: « En attente » shows the packet meanwhile.
     options.onPacket?.({ ...place, messages: batchIds.length, tokens: analysisInputTokens(input) });
-    const outcome = await analyse(ai, input);
+    const outcome = await (deps.atWork ? deps.atWork.hold(2, () => analyse(ai, input)) : analyse(ai, input));
     report.costUsd += costOf(outcome.usage);
     const foreign = outcome.result?.foreign ?? 0;
     const withheld = outcome.result?.withheld ?? [];

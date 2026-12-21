@@ -80,6 +80,15 @@ export async function aiCostSince(db: Database, tasks: AiTask[], since: Date): P
   return Number(row?.cost ?? 0);
 }
 
+/** Every call since then, without what was said: whose it is, how it went, what it cost. */
+export async function callsSince(db: Database, since: Date) {
+  return db
+    .select({ task: aiUsage.task, detail: aiUsage.detail, status: aiUsage.status, costUsd: aiUsage.costUsd, createdAt: aiUsage.createdAt })
+    .from(aiUsage)
+    .where(gte(aiUsage.createdAt, since))
+    .orderBy(aiUsage.createdAt);
+}
+
 /** How many of these tasks' calls the Token Pass answered since then. */
 export async function passCallsSince(db: Database, tasks: AiTask[], since: Date): Promise<number> {
   const [row] = await db

@@ -1,11 +1,15 @@
-import { SPRITE_COLORS, spriteRows, visorRows, type MoodIcon } from "@archive-9/core";
+import { SPRITE_COLORS, spriteRows, UNIT_COLORS, UNIT_SPRITES, visorRows, type MoodIcon, type UnitId } from "@archive-9/core";
 import { crc32, deflateSync } from "node:zlib";
 
 const BACKGROUND = "#0a0a0d";
 const SIZE = 512;
 
+/** Asked once per pixel, for a dozen colours: parsed once each. */
+const colors = new Map<string, [number, number, number]>();
 function rgb(hex: string): [number, number, number] {
-  return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+  let color = colors.get(hex);
+  if (!color) colors.set(hex, (color = [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)]));
+  return color;
 }
 
 function chunk(type: string, body: Buffer): Buffer {
@@ -22,7 +26,12 @@ export function png(width: number, height: number, pixel: (x: number, y: number)
   for (let y = 0; y < height; y++) {
     const line = y * (width * 3 + 1);
     raw[line] = 0;
-    for (let x = 0; x < width; x++) raw.set(pixel(x, y), line + 1 + x * 3);
+    for (let x = 0, at = line + 1; x < width; x++) {
+      const [r, g, b] = pixel(x, y);
+      raw[at++] = r;
+      raw[at++] = g;
+      raw[at++] = b;
+    }
   }
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
@@ -60,6 +69,37 @@ export function avatarPng(face: MoodIcon): Buffer {
   const rows = spriteRows(face);
   const cell = SIZE / 16;
   return png(SIZE, SIZE, (x, y) => rgb(SPRITE_COLORS[rows[Math.floor(y / cell)]?.[Math.floor(x / cell)] ?? "."] ?? BACKGROUND));
+}
+
+/** Raise it when the pictures below change without the sprites: the accounts get the new ones at the next start. */
+export const UNIT_LOOK = 1;
+
+/** 24 px cells, 22 across: some units hold something out to a corner, which Discord's round crop would cut. */
+const UNIT_AVATAR = { cell: 24, across: 22 };
+
+/** A unit's sprite, `cell` px per pixel, with its top left corner at (left, top). */
+const unitPixel = (unit: UnitId, x: number, y: number, left: number, top: number, cell: number) =>
+  UNIT_COLORS[UNIT_SPRITES[unit][Math.floor((y - top) / cell)]?.[Math.floor((x - left) / cell)] ?? "."];
+
+/** A unit whole, on the site's background, for its Discord avatar. */
+export function unitAvatarPng(unit: UnitId): Buffer {
+  const { cell, across } = UNIT_AVATAR;
+  const margin = ((across - 16) / 2) * cell;
+  return png(cell * across, cell * across, (x, y) => rgb(unitPixel(unit, x, y, margin, margin, cell) ?? BACKGROUND));
+}
+
+/** Its banner: the same sprite, big, on the right of the pixel grid ARCHIVE-9's banner has. */
+export function unitBannerPng(unit: UnitId): Buffer {
+  const { width, height } = BANNER;
+  const cell = 20;
+  const left = width - 16 * cell - 80;
+  const top = (height - 16 * cell) / 2;
+  const grid = rgb("#141419");
+  const bg = rgb(BACKGROUND);
+  return png(width, height, (x, y) => {
+    const color = unitPixel(unit, x, y, left, top, cell);
+    return color ? rgb(color) : x % 16 === 0 || y % 16 === 0 ? grid : bg;
+  });
 }
 
 /** Puts the face of this mood on its avatar and banner, when it changed. Discord limits how often. */

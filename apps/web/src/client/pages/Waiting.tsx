@@ -42,6 +42,7 @@ const RULE: Record<WaitKind, [string, string]> = {
   full: ["UN PAQUET PLEIN", "var(--bronze)"],
   reflection: ["AVANT LA RÉFLEXION", "var(--purple)"],
   catchup: ["RATTRAPAGE", "var(--bronze)"],
+  order: ["SUR DEMANDE", "var(--bronze)"],
 };
 const REFLECTION = { midday: "RÉFLEXION DE MIDI", evening: "RÉFLEXION DU SOIR" };
 

@@ -8,7 +8,7 @@ import { exchangesFor, recordAiUsage, runForMessage } from "./ai-usage.ts";
 import { budgetSpent, listEvents, noteBudgetReached } from "./events.ts";
 import { addFollowUps, dueFollowUps, expireFollowUps, markFollowUpsAsked, memberFollowUps } from "./follow-ups.ts";
 import { getMember, optedOutIds, upsertMember } from "./members.ts";
-import { deleteMessages, lastMessageAt, recentMessages, saveMessage, setMessageReactions, updateMessageContent } from "./messages.ts";
+import { deleteMessages, lastMessageAt, liveliestChannel, pendingInChannel, recentMessages, saveMessage, setMessageReactions, updateMessageContent } from "./messages.ts";
 import { forgetMember, optBackIn, profileOverview } from "./profiles.ts";
 import { memberContexts, recordInteraction } from "./relationships.ts";
 import { currentSelfState } from "./self-state.ts";
@@ -66,6 +66,22 @@ describe.skipIf(!url)("repositories", () => {
     await upsertMember(db, { ...bot, displayName: "cum slayer", isKnownAiBot: true });
     await upsertMember(db, { ...bot, displayName: "Nouveau nom", isKnownAiBot: false });
     expect(await getMember(db, bot.id)).toMatchObject({ isKnownAiBot: true, displayName: "Nouveau nom" });
+  });
+
+  it("keeps what a unit says out of the analysis, and finds where people talk", async () => {
+    await upsertMember(db, { id: "u1", username: "lou", displayName: "Lou", isBot: false, isKnownAiBot: false });
+    await upsertMember(db, { id: "u3", username: "ARCHIVE-3", displayName: null, isBot: true, isKnownAiBot: false });
+    const at = (min: number) => new Date(Date.UTC(2025, 5, 1, 10, min));
+    const base = { guildId: "g", replyToId: null, mentionedIds: [] };
+    await saveMessage(db, { ...base, id: "t1", channelId: "team-a", authorId: "u1", content: "yo", createdAt: at(0) });
+    await saveMessage(db, { ...base, id: "t2", channelId: "team-b", authorId: "u1", content: "yo", createdAt: at(1) });
+    await saveMessage(db, { ...base, id: "t3", channelId: "team-a", authorId: "u3", content: "Ménage fait.", createdAt: at(2), analysedAt: at(2) });
+    expect(await pendingInChannel(db, "team-a")).toBe(1);
+    // A bot's message doesn't count as life.
+    expect(await liveliestChannel(db, ["team-a", "team-b"])).toBe("team-b");
+    expect(await liveliestChannel(db, ["nowhere"])).toBeNull();
+    expect(await liveliestChannel(db, [])).toBeNull();
+    await deleteMessages(db, ["t1", "t2", "t3"]);
   });
 
   it("stores, edits, reacts and deletes messages", async () => {

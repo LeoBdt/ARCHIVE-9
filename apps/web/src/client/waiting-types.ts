@@ -19,7 +19,7 @@ export interface WaitingMessage {
   content: string;
 }
 
-export type WaitKind = "done" | "open" | "long" | "full" | "reflection" | "catchup";
+export type WaitKind = "done" | "open" | "long" | "full" | "reflection" | "catchup" | "order";
 
 export interface WaitingConversation {
   id: string;

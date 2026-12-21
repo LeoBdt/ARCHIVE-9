@@ -81,10 +81,10 @@ The bot stores what it decided about every message it sees (`decisions`): ignore
 
 ## L'équipe
 
-The bot's jobs as nine units, each in its own room. ARCHIVE-9 replies, reflects and decides; 1 sorts messages and checks skills, 2 analyses conversations, 3 tidies the dossiers, 4 writes their reports and cards, 5 goes on the web, 6 looks at images and files and makes documents, 7 speaks in voice, 8 follows failures and versions. They are names for the same code (`UNIT_NAMES` and `unitOfCall` in `packages/core/src/units.ts`), not separate bots.
+The bot's jobs as nine units, each in its own room. ARCHIVE-9 replies, reflects and decides; 1 sorts messages and checks skills, 2 analyses conversations, 3 tidies the dossiers, 4 writes their reports and cards, 5 goes on the web, 6 looks at images and files and makes documents, 7 speaks in voice, 8 follows failures and versions. They are parts of the same program (`UNIT_NAMES` and `unitOfCall` in `packages/core/src/units.ts`), and each can have its own [Discord account](bot.md#archive-1-to-8).
 
 - A room lights up while its unit works, with what it does (« Range le dossier de Lou, 5 sur 12 »), from the bot's state; it goes dark at rest, freezes when the bot is paused (triage, replies, web and voice) or offline, and closes when a cap that stops the work is spent, with the hour it frees up.
-- The sheet of the picked unit: four numbers and its works of the last 24 h (each opens in the journal), what it can and can't do, its model, its cap in OpenRouter credit and what it took from the Token Pass.
+- The sheet of the picked unit: four numbers and its works of the last 24 h (each opens in the journal), what it can and can't do, its model, its cap in OpenRouter credit, what it took from the Token Pass, and « Sur Discord » when its account is connected.
 - « Leurs dernières 24 h » counts each unit's works by half hour.
 - Privacy is the journal's: a DM or a private channel only shows that something happened. A job never carries what was said or searched.
 
