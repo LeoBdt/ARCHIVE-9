@@ -641,7 +641,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     const voice = d.messageId.startsWith("voice:");
     const link = { messageId: d.guildId && !voice ? d.messageId : null, discord: d.guildId ? `https://discord.com/channels/${d.guildId}/${d.channelId}${voice ? "" : `/${d.messageId}`}` : null };
     const hero: JournalHero | null = d.content ? { t: "convo", who: author, whoId: d.authorId, avatar: d.authorAvatar, where: where(d, ctx), at: d.askedAt ? iso(d.askedAt) : null, ask: d.content, sent: d.details?.sent ?? null } : null;
-    affairs.push({ ...base, ...link, kind: "reply", what: outcomeWhat(d, author, voice, false), source: `${where(d, ctx)} · ${author}`, steps: [step(`Envoyé dans ${where(d, ctx)}`)], hero });
+    affairs.push({ ...base, ...link, kind: "reply", what: outcomeWhat(d, author, voice, false), source: `${where(d, ctx)} · ${author}`, steps: [step(d.outcome === "silent" ? `Rien envoyé dans ${where(d, ctx)}` : `Envoyé dans ${where(d, ctx)}`)], hero });
   }
 
   // Fragments that came from elsewhere: corrections on the site or Discord, a tidy without a model.

@@ -24,8 +24,11 @@ import {
   createMemberFinder,
   createNameMatcher,
   decideIngress,
+  followUpDeclined,
   formatTranscript,
   selectSkills,
+  type TargetFacts,
+  targetNotes,
   type TranscriptFile,
   type TranscriptMessage,
 } from "@archive-9/core";
@@ -296,6 +299,8 @@ export class Pipeline {
   /** Messages addressed to it while it was answering in the channel, answered right after. */
   private readonly waiting = new Map<string, Message[]>();
   private readonly lastExchange = new Map<string, Exchange>();
+  /** Messages from the person just answered, with the seconds since that answer. */
+  private readonly followUps = new WeakMap<Message, number>();
   private readonly debouncer: KeyedDebouncer;
   private cachedDirectory: Directory | null = null;
 
@@ -322,6 +327,7 @@ export class Pipeline {
       !exchange.interrupted &&
       exchange.withAuthorId === message.author.id &&
       Date.now() - exchange.at < DIRECT_FOLLOW_UP_MS;
+    if (continuesExchange) this.followUps.set(message, Math.round((Date.now() - exchange.at) / 1000));
     if (exchange && message.author.id !== selfId) {
       if (message.author.id !== exchange.withAuthorId) exchange.interrupted = true;
       const name = `${message.member?.displayName ?? message.author.username}${message.author.bot ? " [bot]" : ""}`;
@@ -343,6 +349,7 @@ export class Pipeline {
         softNamesSelf: this.softNamesSelf(message.content),
         repliesToSelf: message.mentions.repliedUser?.id === selfId,
         repliesToOther: Boolean(message.mentions.repliedUser) && message.mentions.repliedUser?.id !== selfId,
+        mentionsOther: message.mentions.users.some((u) => u.id !== selfId),
         continuesExchange,
       },
       {
@@ -360,7 +367,13 @@ export class Pipeline {
       const level = message.mentions.users.has(selfId) && decision.reason !== "self" ? "info" : "trace";
       this.deps.log[level]({ messageId: message.id, channelId: message.channelId, reason: decision.reason }, "ignored");
       if (decision.reason !== "self") {
-        this.decide({ messageId: message.id, channelId: message.channelId, channelName: channelName(message), guildId: message.guildId, authorId: message.author.id, outcome: "ignored", reason: decision.reason, inAgents });
+        const skipped = { messageId: message.id, channelId: message.channelId, channelName: channelName(message), guildId: message.guildId, authorId: message.author.id, inAgents };
+        // The journal leaves ignored messages out; a silence right after an answer belongs in it.
+        if (continuesExchange && decision.reason === "trivial") {
+          this.decide({ ...skipped, outcome: "silent", reason: "suite de notre échange, simple réaction", content: message.content });
+        } else {
+          this.decide({ ...skipped, outcome: "ignored", reason: decision.reason });
+        }
       }
       return;
     }
@@ -382,9 +395,7 @@ export class Pipeline {
           ? "mention @ARCHIVE-9"
           : message.mentions.repliedUser?.id === selfId
             ? "réponse à un de mes messages"
-            : continuesExchange
-              ? "suite de notre échange"
-              : "mon nom dans le message";
+            : "mon nom dans le message";
       await this.respond(message, { addressed: true, runId: randomUUID(), triageReason: null, usage: [], trigger });
       return;
     }
@@ -483,7 +494,7 @@ export class Pipeline {
           runId,
           triageReason: decision.reason,
           usage: [],
-          trigger: `le tri : ${decision.reason}`,
+          trigger: this.followUps.has(answer) ? `suite de notre échange, confirmée par le tri : ${decision.reason}` : `le tri : ${decision.reason}`,
           triage: triageInfo,
           waiting: addressed.slice(0, -1),
         });
@@ -492,7 +503,9 @@ export class Pipeline {
       // Speaking up unprompted, it picks up on the last human, not on a bot that answered them.
       const target = burst.findLast((m) => !m.author.bot) ?? last;
       const level = this.deps.settings.value.spontaneity;
-      if (!this.ambientBudget.allows(channelId, level, decision.interest)) {
+      // The person just answered is talking to someone else: it doesn't jump back in.
+      const declined = this.followUps.has(target);
+      if (declined || !this.ambientBudget.allows(channelId, level, decision.interest)) {
         this.decide({
           runId,
           messageId: target.id,
@@ -501,7 +514,7 @@ export class Pipeline {
           guildId: target.guildId,
           authorId: target.author.id,
           outcome: "silent",
-          reason: decision.reason,
+          reason: declined ? followUpDeclined(this.targetFacts(target), decision.reason) : decision.reason,
           interest: decision.interest,
           inAgents: isInAgents(target.channel, this.deps.agentsCategoryId),
           content: target.content,
@@ -544,13 +557,18 @@ export class Pipeline {
       );
     }
     burst.forEach((m, i) => {
-      const replied = m.mentions.repliedUser;
-      if (replied && replied.id !== this.deps.selfId) {
-        notes.push(`La cible ${String(i + 1)} est une réponse Discord à ${replied.globalName ?? replied.username}, pas à ARCHIVE-9.`);
-      }
+      notes.push(...targetNotes(i + 1, this.targetFacts(m)));
       if (this.softNamesSelf(m.content)) notes.push(`Le mot « archive » apparaît dans la cible ${String(i + 1)} : son nom, ou un simple verbe ?`);
     });
     return notes.join(" ");
+  }
+
+  private targetFacts(m: Message): TargetFacts {
+    const { selfId } = this.deps;
+    const replied = m.mentions.repliedUser;
+    const repliesTo = replied && replied.id !== selfId ? (replied.globalName ?? replied.username) : null;
+    const mentions = m.mentions.users.has(selfId) ? [] : m.mentions.users.filter((u) => u.id !== replied?.id).map((u) => u.globalName ?? u.username);
+    return { followUpSeconds: this.followUps.get(m) ?? null, repliesTo, mentions };
   }
 
   private async respond(target: Message, run: Run): Promise<boolean> {

@@ -53,16 +53,17 @@ Messages from listened channels (and their threads) and DMs are stored. A voice 
 
 ### Addressed or not
 
-- In AGENTS, a message is **addressed** to ARCHIVE-9 without AI when it mentions it, contains a strong name (`BOT_ALIASES`, ignored after an apostrophe), replies to one of its messages, is a DM, or comes from the person it just answered within 2 minutes with nobody else speaking in between.
+- In AGENTS, a message is **addressed** to ARCHIVE-9 without AI when it mentions it, contains a strong name (`BOT_ALIASES`, ignored after an apostrophe), replies to one of its messages, or is a DM.
 - A weak name (`BOT_SOFT_ALIASES`, e.g. « archive », also a common verb) sends the message to triage instead.
-- A Discord reply to another member's message is for that member: it is no follow-up of an exchange, and a strong name in it goes to triage (even in observer mode), which sees whom it answers. An @mention still makes it addressed.
-- Messages that are empty or only emojis are ignored.
+- A message that replies to another member or @mentions someone else is turned to them: a strong name in it goes to triage (even in observer mode), which sees whom it speaks to. An @mention of ARCHIVE-9 still makes it addressed.
+- A message from the person it just answered, within 2 minutes with nobody else speaking in between, goes to triage too (even in observer mode): it may be the rest of their exchange, or meant for someone else. When triage finds it isn't for ARCHIVE-9, it stays silent, with no unprompted intervention.
+- Messages that are empty or only emojis are ignored; right after its answer, emojis alone are a silence shown in the journal, and a file or sticker without text goes to triage.
 - In observer mode (spontaneity 0), messages still go to triage for 3 minutes after ARCHIVE-9 spoke in the channel.
-- Messages bound for triage are debounced per channel: triage runs once the channel has been quiet for 8 s, on the whole burst (6 messages at most). Each one is marked `◀ cible 1`, `◀ cible 2`… and judged on its own: ARCHIVE-9 answers every one addressed to it, in a single run. When none is, an unprompted intervention picks up on the last human message.
+- Messages bound for triage are debounced per channel: triage runs once the channel has been quiet for 5 s, on the whole burst (6 messages at most). Each one is marked `◀ cible 1`, `◀ cible 2`… and judged on its own: ARCHIVE-9 answers every one addressed to it, in a single run. When none is, an unprompted intervention picks up on the last human message.
 
 ### Triage
 
-Triage gets the last 10 messages and a note computed by the code (whether ARCHIVE-9 is in the conversation, who it answered, who wrote since, who the message replies to, weak name match). It returns `{ addressed, interest, reason }`, validated with zod. `addressed` means the message is for ARCHIVE-9; `interest` (0–10) is the value of an unprompted intervention, checked against the [spontaneity](#spontaneity) level.
+Triage gets the last 10 messages and a note computed by the code (whether ARCHIVE-9 is in the conversation, who it answered, who wrote since, whether the message comes right after its answer to the same person, who it replies to or mentions, weak name match). It returns `{ addressed, interest, reason }`, validated with zod. `addressed` means the message is for ARCHIVE-9 (talking about it to someone else, or a mere reaction after its message, is not); `interest` (0–10) is the value of an unprompted intervention, checked against the [spontaneity](#spontaneity) level.
 
 ### Reply
 
