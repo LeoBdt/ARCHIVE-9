@@ -1,7 +1,7 @@
 import "../journal.css";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { getJson } from "../api.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { PixelIcon, type PixelIconName } from "../components/PixelIcon.tsx";
@@ -33,6 +33,9 @@ const K: Record<JournalKind, { l: string; c: string; g: string; err?: boolean }>
   access: { l: "ACCÈS", c: "var(--text)", g: "setting" },
   system: { l: "SYSTÈME", c: "#b9b9c3", g: "system" },
   fragment: { l: "FRAGMENT", c: "#5ad1c9", g: "fragment" },
+  order: { l: "ORDRE", c: "#e9a26b", g: "team" },
+  meeting: { l: "RÉUNION", c: "#e9a26b", g: "team" },
+  method: { l: "MÉTHODE", c: "#e9a26b", g: "team" },
   error: { l: "ERREUR", c: "var(--red)", g: "error", err: true },
 };
 const G: [string, string][] = [
@@ -45,6 +48,7 @@ const G: [string, string][] = [
   ["code", "Code"],
   ["web", "Web"],
   ["voice", "Vocal"],
+  ["team", "Équipe"],
   ["setting", "Réglages"],
   ["system", "Système"],
   ["error", "Erreurs"],
@@ -58,6 +62,7 @@ const GC: Record<string, string> = {
   code: "var(--bronze)",
   web: "var(--blue)",
   voice: "var(--yellow)",
+  team: "#e9a26b",
   setting: "var(--text)",
   system: "#b9b9c3",
   error: "var(--red)",
@@ -79,6 +84,9 @@ const KIND_ICON: Record<JournalKind, PixelIconName> = {
   access: "key",
   system: "power",
   fragment: "frag",
+  order: "arrow",
+  meeting: "people",
+  method: "wrench",
   error: "warn",
 };
 const HEAD_ICON: [RegExp, PixelIconName][] = [
@@ -104,6 +112,13 @@ const FACT_ICON: Record<string, PixelIconName> = {
   Modèle: "chip",
   Étapes: "list",
   Par: "person",
+  "Demandé par": "person",
+  "Décidé par": "people",
+  "Appelée par": "person",
+  "Ont parlé": "people",
+  Où: "pin",
+  "Du début à la fin": "hourglass",
+  "Ce que ça touche": "wrench",
   Pour: "person",
   Depuis: "screen",
   Avant: "clock",
@@ -423,6 +438,12 @@ function Affair({ affair, day, onSource }: { affair: JournalAffair; day: string;
             <PixelIcon name={affair.private ? "lock" : "pin"} />
             {affair.source}
           </span>
+          {affair.origin && (
+            <span>
+              <PixelIcon name={affair.origin.to ? "people" : "person"} />
+              {affair.origin.to ? <Link to={affair.origin.to}>{affair.origin.text}</Link> : affair.origin.text}
+            </span>
+          )}
         </div>
       </div>
       <Hero affair={affair} />
@@ -500,8 +521,13 @@ function Affair({ affair, day, onSource }: { affair: JournalAffair; day: string;
           </div>
         </details>
       )}
-      {!affair.private && (affair.messageId ?? affair.discord) && (
+      {!affair.private && (affair.messageId ?? affair.discord ?? affair.page) && (
         <div className="btns">
+          {affair.page && (
+            <Link className="btn red" to={affair.page.to}>
+              {affair.page.text}
+            </Link>
+          )}
           {affair.messageId && (
             <button type="button" className="btn red" onClick={() => { onSource(affair.messageId ?? ""); }}>
               Voir le message
@@ -687,7 +713,7 @@ export function Journal() {
   const rows = useMemo(() => data?.rows ?? [], [data]);
   const inGroup = (r: JournalRow, g: string) => g === "all" || r.kind === g || K[r.kind].g === g || r.steps.some((s) => K[s.kind].g === g);
   const needle = fold(q.trim());
-  const list = rows.filter((r) => inGroup(r, group) && (!needle || fold([r.what, r.source, ...r.steps.map((s) => s.what)].join(" ")).includes(needle)));
+  const list = rows.filter((r) => inGroup(r, group) && (!needle || fold([r.what, r.source, r.origin?.text ?? "", ...r.steps.map((s) => s.what)].join(" ")).includes(needle)));
   const page = list.slice(0, shown);
   const left = list.length - page.length;
   const older = day !== "" && today !== "" && between(day, today) >= SHORT;
@@ -775,6 +801,7 @@ export function Journal() {
                   <small>
                     <PixelIcon name={r.private ? "lock" : "pin"} />
                     {r.source}
+                    {r.origin && ` · ${r.origin.text}`}
                     {r.via && (
                       <>
                         {" · "}

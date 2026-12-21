@@ -1,32 +1,38 @@
 import { randomUUID } from "node:crypto";
-import { unitAnswer, type EmbeddingConfig, type UsageRecord } from "@archive-9/ai";
-import { cleanOutgoing, doorLine, fileLine, formatTranscript, sourcesLine, splitWithTail, tidyLine, unitCalled, unitDetail, type UnitId } from "@archive-9/core";
-import { budgetSpent, liveliestChannel, optedOutIds, recentMessages, recordAiUsage, recordDecision, type Database, type DecisionInput, type Introspector } from "@archive-9/db";
+import { unitAnswer, type AiRuntime, type EmbeddingConfig, type PassPause, type UsageRecord } from "@archive-9/ai";
+import { cleanOutgoing, doorLine, formatTranscript, healthLine, passLine, releaseLine, tidyLine, unitCalled, unitDetail, unitsTagged, type TranscriptMessage, type UnitId } from "@archive-9/core";
+import { budgetSpent, healthReport, optedOutIds, readBotStateKey, recentMessages, recordAiUsage, recordDecision, writeBotState, type Database, type DecisionInput, type Introspector, type UnitTask } from "@archive-9/db";
 import type { ToolSet } from "ai";
 import type { Client, Message } from "discord.js";
 import { during, type AtWork } from "../at-work.ts";
 import { createSendTools, type SendState } from "../discord/send-tools.ts";
 import { isInAgents } from "../discord/zone.ts";
-import type { AiRuntime } from "@archive-9/ai";
 import type { TidyReport } from "../learning/tidy.ts";
 import type { Logger } from "../logger.ts";
-import { describeRun, modelTag, type Directory } from "../pipeline.ts";
+import { describeRun, loadDirectory, modelTag, type Directory } from "../pipeline.ts";
 import type { SettingsStore } from "../settings.ts";
 import type { SourceCode } from "../source.ts";
-import type { ToolContext } from "../tools/context.ts";
+import type { ToolContext, Word } from "../tools/context.ts";
 import { createHealthTools } from "../tools/health.ts";
 import { createMemoryTools } from "../tools/memory.ts";
-import { createOrderTool, createTeamTools } from "../tools/team.ts";
+import { createColleagueTool, createOrderTool, createTeamTools } from "../tools/team.ts";
 import { createWebTools } from "../tools/web.ts";
 import { newWebUses, webSourcesLine } from "../web-sources.ts";
 import type { WebAccess } from "../web.ts";
 import type { UnitAccounts } from "./accounts.ts";
-import type { Orders } from "./orders.ts";
+import { mindOf } from "./minds.ts";
+import { agentsChannel, speak, unitLine, type Orders, type Situation } from "./orders.ts";
 
-/** What a unit reads of the channel before it answers: the triage's own window. */
-const WINDOW = 10;
+/**
+ * What a unit reads of the channel before it answers: ARCHIVE-9's own window, now that it holds a
+ * conversation too. An exchange is 11 messages at most (the human, the chief, the eight, the first
+ * one again): what was said before it still shows.
+ */
+const WINDOW = 20;
 /** Messages a unit keeps waiting while it answers; past that they go unanswered, as for ARCHIVE-9. */
 const MAX_WAITING = 5;
+const DAY_MS = 24 * 60 * 60_000;
+const PASS_KEY = "unit_pass_told";
 
 export interface UnitDeskDeps {
   db: Database;
@@ -47,10 +53,46 @@ export interface UnitDeskDeps {
   web: WebAccess;
   embedding?: EmbeddingConfig;
   atWork?: AtWork;
+  /** Units whose cap is spent: a colleague can't give them the word. */
+  out: () => ReadonlySet<UnitId>;
 }
 
-/** The tools of a unit's own job: they read, make a file or take an order. None of them acts on the server. */
+/** One human message and what follows from it between units. The next one to them in the channel ends it. */
+interface Exchange {
+  message: Message;
+  directory: () => Promise<Directory>;
+  /** Called alone, it may speak twice, the second time to conclude. Null when several were called together. */
+  first: UnitId | null;
+  spoke: UnitId[];
+  /** Those still to speak, in order. */
+  next: Turn[];
+  /** What was said here, which the archives may not hold yet. */
+  said: TranscriptMessage[];
+}
+
+interface Turn {
+  unit: UnitId;
+  /** The message it answers. */
+  replyTo: string;
+  calledBy: { unit: UnitId; what: string } | null;
+}
+
+export interface PassNews {
+  reason: PassPause;
+  until: Date;
+  /** The model that answers meanwhile. */
+  next: string | null;
+}
+
+/** The tools of a unit's own job: they read, make a file, take an order or give the word. None of them acts on the server. */
 export function unitTools(unit: UnitId, ctx: ToolContext, target: Message): ToolSet {
+  const tools = jobTools(unit, ctx, target);
+  // An order comes from a human: a colleague who gives the word can't pass one on.
+  if (!ctx.addressed) delete tools.takeOrder;
+  return ctx.word?.to.length ? { ...tools, ...createColleagueTool(ctx) } : tools;
+}
+
+function jobTools(unit: UnitId, ctx: ToolContext, target: Message): ToolSet {
   const { myTeam } = createTeamTools(ctx);
   switch (unit) {
     case 1:
@@ -62,7 +104,7 @@ export function unitTools(unit: UnitId, ctx: ToolContext, target: Message): Tool
     case 3:
       return { myTeam, ...createOrderTool(ctx, 3) };
     case 4:
-      return createOrderTool(ctx, 4);
+      return { searchArchives: createMemoryTools(ctx).searchArchives, ...createOrderTool(ctx, 4) };
     case 5:
       return createWebTools(ctx);
     case 6:
@@ -82,6 +124,10 @@ export class UnitDesk {
   private readonly queues = new Map<UnitId, { size: number; tail: Promise<void> }>();
   /** Channels where 1 already closed the door, until a human writes there. */
   private readonly closed = new Set<string>();
+  /** The exchange going on in each channel. */
+  private readonly exchanges = new Map<string, Exchange>();
+  /** One at a time: two models leaving the pass together are one piece of news. */
+  private passNews: Promise<unknown> = Promise.resolve();
 
   constructor(deps: UnitDeskDeps) {
     this.deps = deps;
@@ -113,118 +159,188 @@ export class UnitDesk {
     );
   }
 
-  /** One message at a time per unit, in order. */
+  /** A human speaks to a unit: it answers, then whoever it gives the word to. */
   async answer(message: Message, unit: UnitId, directory: () => Promise<Directory>): Promise<void> {
     const { settings, db } = this.deps;
-    const parentId = "parentId" in message.channel ? message.channel.parentId : null;
-    const queue = this.queues.get(unit) ?? { size: 0, tail: Promise.resolve() };
     const reason = message.author.bot
       ? "foreign_bot"
       : settings.value.paused
         ? "paused"
-        : !settings.isListened(message.channelId, parentId)
+        : !this.listened(message)
           ? "not_listened"
           : (await optedOutIds(db, [message.author.id])).has(message.author.id)
             ? "opted_out"
-            : queue.size >= MAX_WAITING
+            : this.queue(unit).size >= MAX_WAITING
               ? "unit_busy"
               : null;
     if (reason) {
       this.decide({ ...this.about(message), outcome: "ignored", reason });
       return;
     }
-    queue.size++;
-    queue.tail = queue.tail.then(async () => {
-      try {
-        await during(this.deps.atWork, { unit, kind: "reply", channelId: message.channelId, guildId: message.guildId, memberId: message.author.id }, () => this.answerNow(message, unit, directory));
-      } catch (err) {
-        this.deps.log.error({ err, unit, messageId: message.id }, "unit answer failed");
-      } finally {
-        queue.size--;
-      }
-    });
-    this.queues.set(unit, queue);
-    await queue.tail;
+    // Several @mentioned together: each answers, in order.
+    const tagged = unitsTagged(message.content, this.deps.accounts.directory());
+    const all = tagged.includes(unit) ? tagged : [unit];
+    await this.follow({ message, directory, first: all.length === 1 ? unit : null, spoke: [], next: all.map((u) => ({ unit: u, replyTo: message.id, calledBy: null })), said: [] });
   }
 
-  private async answerNow(message: Message, unit: UnitId, directory: () => Promise<Directory>): Promise<void> {
+  /** Those ARCHIVE-9 can give the word to, under this human's message. */
+  async callable(message: Message): Promise<UnitId[]> {
+    const optedOut = (await optedOutIds(this.deps.db, [message.author.id])).has(message.author.id);
+    return message.author.bot || optedOut || !this.freeSpeech(message) || !this.listened(message) ? [] : this.available();
+  }
+
+  /** Those an answer of ARCHIVE-9 gives the word to: the one it called with its tool, and those it @mentions. */
+  wordsIn(word: Word, text: string): { unit: UnitId; what: string }[] {
+    const tagged = unitsTagged(text, this.deps.accounts.directory()).filter((unit) => word.to.includes(unit) && unit !== word.given?.unit);
+    return [...(word.given ? [word.given] : []), ...tagged.map((unit) => ({ unit, what: "il t'appelle dans son message : réponds à ce qu'il te dit à toi, ou à ce qu'il demande à tout le monde" }))];
+  }
+
+  /** ARCHIVE-9 gave the word: they speak under its answer, or under the message when it said nothing. */
+  async giveWord(message: Message, words: { unit: UnitId; what: string }[], said: { id: string; text: string } | null, directory: () => Promise<Directory>): Promise<void> {
+    const [first] = words;
+    if (message.author.bot || !first) return;
+    const ex: Exchange = { message, directory, first: words.length === 1 ? first.unit : null, spoke: [], next: words.map(({ unit, what }) => ({ unit, replyTo: said?.id ?? message.id, calledBy: { unit: 9, what } })), said: [] };
+    if (said) ex.said.push({ id: said.id, authorId: this.deps.selfId, authorName: "ARCHIVE-9", authorIsBot: true, isSelf: false, content: said.text, replyToId: message.id, createdAt: new Date() });
+    await this.follow(ex);
+  }
+
+  private queue(unit: UnitId) {
+    const queue = this.queues.get(unit) ?? { size: 0, tail: Promise.resolve() };
+    this.queues.set(unit, queue);
+    return queue;
+  }
+
+  /** One turn after the other, each in its unit's own queue: a unit never waits for a colleague while it holds its place. */
+  private async follow(ex: Exchange): Promise<void> {
+    const { channelId, guildId, author } = ex.message;
+    this.exchanges.set(channelId, ex);
+    for (let now = ex.next.shift(); now; now = this.goesOn(ex) ? ex.next.shift() : undefined) {
+      const turn = now;
+      const queue = this.queue(turn.unit);
+      if (queue.size >= MAX_WAITING) continue;
+      queue.size++;
+      queue.tail = queue.tail.then(async () => {
+        try {
+          // Its turn may come late: the human moved on, or the pause fell.
+          if (turn.calledBy && !this.goesOn(ex)) return;
+          const called = await during(this.deps.atWork, { unit: turn.unit, kind: "reply", channelId, guildId, memberId: author.id }, () => this.takeTurn(ex, turn));
+          // Whoever was just spoken to answers before those already waiting.
+          ex.next.unshift(...called);
+        } catch (err) {
+          this.deps.log.error({ err, unit: turn.unit, messageId: turn.replyTo }, "unit answer failed");
+        } finally {
+          queue.size--;
+        }
+      });
+      await queue.tail;
+    }
+    if (this.exchanges.get(channelId) === ex) this.exchanges.delete(channelId);
+  }
+
+  private goesOn(ex: Exchange): boolean {
+    return this.exchanges.get(ex.message.channelId) === ex && !this.deps.settings.value.paused;
+  }
+
+  /** Connected, and not capped. */
+  private available(): UnitId[] {
+    const out = this.deps.out();
+    return this.deps.accounts.connected().filter((unit) => !out.has(unit));
+  }
+
+  /** Each speaks once in an exchange; the first one may come back, once and last. */
+  private colleagues(ex: Exchange, speaker: UnitId): UnitId[] {
+    if (!this.freeSpeech(ex.message) || ex.spoke.includes(speaker)) return [];
+    return this.available().filter((unit) => unit !== speaker && !ex.next.some((t) => t.unit === unit) && (unit === ex.first || !ex.spoke.includes(unit)));
+  }
+
+  /** One unit says one thing. Returns those it gives the word to. */
+  private async takeTurn(ex: Exchange, turn: Turn): Promise<Turn[]> {
     const { db, ai, log, settings, accounts, timezone } = this.deps;
+    const { message } = ex;
+    const { unit, calledBy } = turn;
     const own = accounts.idOf(unit);
-    if (!own || !message.channel.isSendable()) return;
-    // 4 never writes: no « écrit… » either.
-    const stopTyping = unit === 4 ? () => undefined : accounts.typing(unit, message.channelId);
+    if (!own || !message.channel.isSendable()) return [];
+    const stopTyping = accounts.typing(unit, message.channelId);
     const runId = randomUUID();
     const authorName = message.member?.displayName ?? message.author.globalName ?? message.author.username;
+    const answered = Promise.withResolvers<boolean>();
+    let sentId: string | null = null;
     try {
-      const known = await directory();
+      const known = await ex.directory();
       const names = new Map([...known.names, [this.deps.selfId, "ARCHIVE-9"], [own, `ARCHIVE-${String(unit)} (toi)`]]);
-      const history = await recentMessages(db, message.channelId, own, WINDOW);
-      const transcript = formatTranscript(history, { targetId: message.id, maxContentLength: 1_500, timeZone: timezone, names, selfLabel: `ARCHIVE-${String(unit)} (toi)` });
+      const history: TranscriptMessage[] = await recentMessages(db, message.channelId, own, WINDOW);
+      for (const m of ex.said) if (!history.some((h) => h.id === m.id)) history.push({ ...m, isSelf: m.authorId === own });
+      const transcript = formatTranscript(history, { targetId: turn.replyTo, maxContentLength: 1_500, timeZone: timezone, names, selfLabel: `ARCHIVE-${String(unit)} (toi)` });
       const send: SendState = { sentMessageIds: [], reacted: false, silenced: false };
-      const webUses = newWebUses();
-      const ctx: ToolContext = {
-        db,
-        ai,
-        log,
-        settings,
-        target: message,
-        channel: message.channel,
-        send,
-        selfId: this.deps.selfId,
-        guildId: this.deps.guildId,
-        agentsCategoryId: this.deps.agentsCategoryId,
-        addressed: true,
-        siteOwnerId: this.deps.siteOwnerId,
-        introspector: this.deps.introspector,
-        source: this.deps.source,
-        web: this.deps.web,
-        webUses,
-        timezone,
-        names,
-        directory: known.byId,
-        findMembers: known.find,
-        saveUsage: (usage, detail) => this.saveUsage(runId, usage, detail),
-        embedding: this.deps.embedding,
-        atWork: this.deps.atWork,
-        accounts,
-        orders: this.deps.orders,
-      };
-      const freeOnly = await budgetSpent(db, "reply", settings.budgets().reply);
+      const word: Word = { to: this.colleagues(ex, unit), given: null };
+      const ctx = this.toolContext({ target: message, channel: message.channel, send, addressed: !calledBy, names, known, runId, unit, answered: answered.promise, word });
+      const [freeOnly, mind] = await Promise.all([budgetSpent(db, "reply", settings.budgets().reply), mindOf({ db, timezone, accounts }, unit, { id: message.author.id, name: authorName, channelId: message.channelId })]);
       const outcome = await unitAnswer(
         ai,
-        { unit, now: new Date(), timezone, channelName: "name" in message.channel ? message.channel.name : null, targetId: message.id, authorName, transcript },
+        { unit, now: new Date(), timezone, channelName: "name" in message.channel ? message.channel.name : null, targetId: turn.replyTo, authorName, transcript, mind, colleagues: [...word.to], calledBy },
         unitTools(unit, ctx, message),
         { freeOnly },
       );
-      await this.saveUsage(runId, outcome.usage, unitDetail(unit, "réponse"));
-      const base = { ...this.about(message), runId, outcome: "unit" as const, addressed: true, content: message.content, reason: `s'adresse à ARCHIVE-${String(unit)}` };
+      await this.saveUsage(runId, outcome.usage, unitDetail(unit, calledBy ? "réponse à un collègue" : "réponse"));
+      const heard = calledBy ? ex.said.find((m) => m.id === turn.replyTo) : undefined;
+      const base = {
+        ...this.about(message),
+        ...(heard ? { messageId: heard.id, authorId: heard.authorId } : {}),
+        runId,
+        outcome: "unit" as const,
+        addressed: true,
+        content: heard?.content ?? message.content,
+        reason: calledBy ? `ARCHIVE-${String(calledBy.unit)} lui donne la parole : ${calledBy.what}` : `s'adresse à ARCHIVE-${String(unit)}`,
+      };
       if (!outcome.ok) {
-        await accounts.react(unit, message.channelId, message.id, "💤");
-        this.decide({ ...base, reason: "aucun modèle disponible", details: { unit, context: outcome.usage.map((u) => `${u.model} : ${(u.error ?? u.status).slice(0, 160)}`) } });
-        return;
+        // A human waits for it, ARCHIVE-9 having left it the answer or not; under a colleague's message, nobody does.
+        if (turn.replyTo === message.id) await accounts.react(unit, message.channelId, message.id, "💤");
+        this.decide({ ...base, reason: `${base.reason} · aucun modèle disponible`, details: { unit, context: outcome.usage.map((u) => `${u.model} : ${(u.error ?? u.status).slice(0, 160)}`) } });
+        return [];
       }
       const { steps, reasoning } = describeRun(outcome.result, { participants: [], authorId: message.author.id, skills: [], resolutions: [], mentionNote: null, fallback: null, freeOnly });
-      if (unit === 4) {
-        const ordered = steps.find((s) => s.tool === "takeOrder")?.output as { ok?: boolean } | undefined;
-        // An order taken already got its 🫡.
-        if (!ordered?.ok) await accounts.react(4, message.channelId, message.id, ordered ? "🙅" : "👀");
-        this.decide({ ...base, details: { unit, steps, reasoning } });
-        return;
-      }
       const text = cleanOutgoing(outcome.result.text);
-      const tail = [settings.value.showWebSources ? webSourcesLine(webUses, text) : null, modelTag(outcome.ref, outcome.isFallback, settings.value)].filter(Boolean).join("\n");
-      const parts = splitWithTail(text, tail || undefined);
-      let sent = false;
-      for (const [i, content] of parts.entries()) {
-        const id = await accounts.say(unit, { channelId: message.channelId, content, ...(i === 0 ? { replyTo: message.id, files: send.files } : {}) });
-        if (!id) break;
-        sent = true;
-      }
-      this.decide({ ...base, details: { unit, steps, reasoning, sent: sent ? text : null } });
-      log.info({ unit, channelId: message.channelId, model: outcome.ref.id, sent }, "unit answered");
+      const tail = [settings.value.showWebSources && ctx.webUses ? webSourcesLine(ctx.webUses, text) : null, modelTag(outcome.ref, outcome.isFallback, settings.value)].filter(Boolean).join("\n");
+      sentId = await speak(accounts, unit, { channelId: message.channelId, text, tail: tail || undefined, replyTo: turn.replyTo, files: send.files });
+      this.decide({ ...base, details: { unit, steps, reasoning, sent: sentId ? text : null } });
+      log.info({ unit, channelId: message.channelId, model: outcome.ref.id, sent: sentId !== null, calledBy: calledBy?.unit ?? null }, "unit answered");
+      if (!sentId) return [];
+      const replyTo: string = sentId;
+      ex.spoke.push(unit);
+      ex.said.push({ id: sentId, authorId: own, authorName: `ARCHIVE-${String(unit)}`, authorIsBot: true, isSelf: false, content: text, replyToId: turn.replyTo, createdAt: new Date() });
+      return this.wordsIn(word, text).map((w) => ({ unit: w.unit, replyTo, calledBy: { unit, what: w.what } }));
     } finally {
+      answered.resolve(sentId !== null);
       stopTyping();
     }
+  }
+
+  private toolContext(given: Pick<ToolContext, "target" | "channel" | "send" | "addressed" | "names" | "unit" | "answered" | "word"> & { known: Directory; runId: string }): ToolContext {
+    const { db, ai, log, settings, selfId, guildId, agentsCategoryId, siteOwnerId, introspector, source, web, timezone, embedding, atWork, accounts, orders } = this.deps;
+    const { known, runId, ...own } = given;
+    return {
+      ...own,
+      db,
+      ai,
+      log,
+      settings,
+      selfId,
+      guildId,
+      agentsCategoryId,
+      siteOwnerId,
+      introspector,
+      source,
+      web,
+      webUses: newWebUses(),
+      timezone,
+      directory: known.byId,
+      findMembers: known.find,
+      saveUsage: (usage, detail) => this.saveUsage(runId, usage, detail),
+      embedding,
+      atWork,
+      accounts,
+      orders,
+    };
   }
 
   /** A human wrote: 1 may close that channel again. */
@@ -234,18 +350,161 @@ export class UnitDesk {
 
   /** Too many answers in a row between bots: 1 says so once, in AGENTS. */
   async closeDoor(message: Message): Promise<void> {
-    if (this.closed.has(message.channelId) || this.deps.settings.value.paused || !this.freeSpeech(message)) return;
-    this.closed.add(message.channelId);
-    await this.deps.accounts.say(1, { channelId: message.channelId, content: doorLine(message.member?.displayName ?? message.author.username) });
+    const { channelId } = message;
+    if (this.closed.has(channelId) || this.deps.settings.value.paused || !this.speaksHere(1, message)) return;
+    this.closed.add(channelId);
+    const bot = message.member?.displayName ?? message.author.username;
+    const { text } = await this.line(1, {
+      situation: `ARCHIVE-9 et ${bot}, un autre bot, se répondent en boucle. Tu fermes la porte entre eux jusqu'à ce qu'un humain écrive ici. ${bot} n'a rien fait de mal, c'est la règle de la maison.`,
+      facts: [`le bot : ${bot}`, "la porte rouvre au prochain message d'un humain"],
+      fallback: doorLine(bot),
+      runId: randomUUID(),
+      what: "porte fermée",
+    });
+    // A human wrote while it was finding its words: the door is open again.
+    if (this.closed.has(channelId)) await speak(this.deps.accounts, 1, { channelId, text });
   }
 
-  /** 3's report of the evening, where people talk in AGENTS. */
+  /** 3's report of the evening, where people talk in AGENTS: its usual round, on nobody's order. */
   async tidied(report: TidyReport): Promise<void> {
-    const { discord, settings, accounts, agentsCategoryId, guildId, db } = this.deps;
-    if (report.dossiers === 0 || settings.value.paused || !agentsCategoryId || !accounts.has(3)) return;
-    const channels = [...(discord.guilds.cache.get(guildId)?.channels.cache.values() ?? [])].filter((c) => c.parentId === agentsCategoryId && c.isTextBased() && settings.isListened(c.id, c.parentId));
-    const channelId = await liveliestChannel(db, channels.map((c) => c.id));
-    if (channelId) await accounts.say(3, { channelId, content: tidyLine(report) });
+    if (report.dossiers === 0) return;
+    const { dossiers, done, planned } = report;
+    await this.announce(3, {
+      situation:
+        "Tu viens de finir ton tour habituel du soir, celui que tu fais tous les soirs sur tous les dossiers qui ont changé, plus quelques anciens. Personne ne te l'a demandé, ce n'est la réponse à aucun ordre : dis-le clairement, pour que personne ne croie que c'était sa demande.",
+      facts: ["tour habituel du soir, fait sans ordre de personne", `dossiers relus : ${String(dossiers)}`, done ? `changements faits, tous dossiers confondus : ${String(done)}` : "aucun changement à faire", ...(planned ? [`propositions qui attendent un admin : ${String(planned)}`] : [])],
+      fallback: tidyLine(report),
+      what: "tour du soir",
+    });
+  }
+
+  /** 8 tells a new version, once its notes are written. */
+  async released(release: { label: string; items: string[] }): Promise<void> {
+    if (release.items.length === 0) return;
+    await this.announce(8, {
+      situation: "Une nouvelle version d'ARCHIVE-9 vient de démarrer, tu l'as vue passer dans le moteur. Annonce-la, avec ce qu'elle change de plus parlant pour les gens du serveur.",
+      facts: [`version : ${release.label}`, ...release.items],
+      fallback: releaseLine(release.label, release.items),
+      what: "nouvelle version",
+    });
+  }
+
+  /** 8 tells that the Token Pass gave out. Every model of the pass notices it, a restart too: one message until it comes back. */
+  passGone(news: PassNews): Promise<void> {
+    const told = this.passNews.then(() => this.tellPass(news));
+    this.passNews = told.catch(() => undefined);
+    return told;
+  }
+
+  private async tellPass(news: PassNews): Promise<void> {
+    const { db, timezone } = this.deps;
+    const told = await readBotStateKey<{ reason: PassPause; until: string }>(db, PASS_KEY);
+    if (told?.reason === news.reason && new Date(told.until) > new Date()) return;
+    await writeBotState(db, PASS_KEY, { reason: news.reason, until: news.until.toISOString() });
+    const month = news.reason === "pass_month";
+    const until = month
+      ? `jusqu'au ${news.until.toLocaleDateString("fr-FR", { timeZone: timezone, day: "numeric", month: "long" })}`
+      : `jusqu'à ${news.until.toLocaleTimeString("fr-FR", { timeZone: timezone, hour: "2-digit", minute: "2-digit" })}`;
+    const fallback = passLine(month, news.next, until);
+    await this.announce(8, {
+      situation: "Le Token Pass, le forfait qui fait tourner les modèles principaux, vient de se vider : un autre modèle prend le relais. ARCHIVE-9 répond toujours, peut-être un peu autrement. Explique-le simplement.",
+      facts: [fallback],
+      fallback,
+      what: "Token Pass vidé",
+    });
+  }
+
+  /** What a planned task has to say, on the task's own run. Not ok: why it stays quiet. */
+  async compose(task: UnitTask, channelId: string): Promise<{ ok: boolean; text: string; tail?: string }> {
+    return during(this.deps.atWork, { unit: task.unit, kind: "reply", channelId, guildId: this.deps.guildId }, () => {
+      if (task.kind === "web_search") return this.composeSearch(task, channelId);
+      return task.kind === "health_check" ? this.composeHealth(task) : this.composeTalk(task);
+    });
+  }
+
+  private async composeTalk(task: UnitTask): Promise<{ ok: boolean; text: string }> {
+    const about = task.target.about ?? "";
+    if (!about) return { ok: false, text: "Rien à dire : le plan ne donne pas de sujet." };
+    const line = await this.line(task.unit, {
+      situation: "À la dernière réunion, il a été prévu que tu parles de ça dans le salon, maintenant. Lance le sujet à ta façon, pour qu'on ait envie de te répondre.",
+      facts: [`le sujet : ${about}`, ...(task.why ? [`pourquoi : ${task.why}`] : [])],
+      fallback: about,
+      runId: task.id,
+      what: "message prévu",
+    });
+    // The subject alone isn't a message.
+    return line.written ? { ok: true, text: line.text } : { ok: false, text: "Aucun modèle n'a trouvé quoi dire." };
+  }
+
+  private async composeHealth(task: UnitTask): Promise<{ ok: boolean; text: string }> {
+    const report = await healthReport(this.deps.db, new Date(Date.now() - DAY_MS));
+    const sum = (key: "calls" | "errors" | "fallbacks") => report.byTask.reduce((n, t) => n + t[key], 0);
+    const resting = this.deps.ai.cooling();
+    const fallback = healthLine({ calls: sum("calls"), failed: sum("errors"), resting: resting.length, pending: report.pendingMessages });
+    const { text } = await this.line(8, {
+      situation: "Tu viens de faire le contrôle des machines prévu au plan. Dis dans le salon comment elles vont, simplement, pour des gens qui n'y connaissent rien.",
+      facts: [
+        fallback,
+        `appels passés par un modèle de secours : ${String(sum("fallbacks"))}`,
+        ...resting.map((c) => `au repos : ${c.id}`),
+        ...report.errors.map((e) => `erreur vue ${String(e.count)} fois sur ${e.model} (${e.recovered ? "un secours a répondu" : "sans secours"}) : ${e.error.slice(0, 160)}`),
+        ...(task.why ? [`pourquoi ce contrôle : ${task.why}`] : []),
+      ],
+      fallback,
+      runId: task.id,
+      what: "contrôle des machines",
+    });
+    return { ok: true, text };
+  }
+
+  /** 5 goes out with its own tools; nothing is posted unless it really looked. */
+  private async composeSearch(task: UnitTask, channelId: string): Promise<{ ok: boolean; text: string; tail?: string }> {
+    const { db, ai, discord, guildId, settings, accounts, timezone, selfId } = this.deps;
+    const about = task.target.about ?? "";
+    const channel = discord.channels.cache.get(channelId);
+    if (!about || !channel?.isSendable()) return { ok: false, text: "Rien à chercher : le plan ne donne pas de sujet." };
+    const known = await loadDirectory(db, selfId, this.team());
+    const own = accounts.idOf(task.unit);
+    // Nobody wrote: its tools see ARCHIVE-9 as the author, whose names a search may never hold are the members'.
+    const target = { id: task.id, author: discord.user, member: null, reference: null, content: about, channel, channelId, guildId, client: discord } as unknown as Message;
+    const ctx = this.toolContext({ target, channel, send: { sentMessageIds: [], reacted: false, silenced: false }, addressed: false, names: known.names, known, runId: task.id, unit: task.unit });
+    const [history, mind, freeOnly] = await Promise.all([recentMessages(db, channelId, own ?? "", WINDOW), mindOf({ db, timezone, accounts }, task.unit, null), budgetSpent(db, "reply", settings.budgets().reply)]);
+    const outcome = await unitAnswer(
+      ai,
+      {
+        unit: task.unit,
+        now: new Date(),
+        timezone,
+        channelName: "name" in channel ? channel.name : null,
+        targetId: history.at(-1)?.id ?? task.id,
+        authorName: "ARCHIVE-9",
+        transcript: formatTranscript(history, { maxContentLength: 400, timeZone: timezone, names: known.names }),
+        mind,
+        colleagues: [],
+        calledBy: { unit: 9, what: `C'est l'heure de la recherche prévue à la réunion : ${about}. Cherche avec searchWeb, puis raconte ici ce que tu as trouvé, avec le nom du site. Personne ne vient de te parler.` },
+      },
+      unitTools(task.unit, ctx, target),
+      { freeOnly },
+    );
+    await this.saveUsage(task.id, outcome.usage, unitDetail(task.unit, "recherche prévue"));
+    if (!outcome.ok) return { ok: false, text: "Aucun modèle disponible pour chercher." };
+    if (!ctx.webUses || ctx.webUses.results.length + ctx.webUses.pages.length === 0) return { ok: false, text: "Rien trouvé sur le web, ou le web n'était pas disponible." };
+    const text = cleanOutgoing(outcome.result.text);
+    return { ok: true, text, tail: settings.value.showWebSources ? (webSourcesLine(ctx.webUses, text) ?? undefined) : undefined };
+  }
+
+  /** Something a unit says of itself, where people talk in AGENTS. */
+  private async announce(unit: UnitId, say: Omit<Situation, "runId">): Promise<void> {
+    const { settings, accounts } = this.deps;
+    if (settings.value.paused || !accounts.has(unit)) return;
+    const channelId = await agentsChannel(this.deps);
+    if (!channelId) return;
+    const { text } = await this.line(unit, { ...say, runId: randomUUID() });
+    await speak(accounts, unit, { channelId, text });
+  }
+
+  private line(unit: UnitId, say: Situation): Promise<{ text: string; written: boolean }> {
+    return unitLine(this.deps, unit, say);
   }
 
   /** Whether this unit speaks for itself here: AGENTS only, with its account connected. */
@@ -253,14 +512,8 @@ export class UnitDesk {
     return this.freeSpeech(message) && this.deps.accounts.has(unit);
   }
 
-  /** 5 posts what it found, under ARCHIVE-9's answer. */
-  sources(channelId: string, replyTo: string | undefined, line: string): Promise<string | null> {
-    return this.deps.accounts.say(5, { channelId, content: sourcesLine(line), replyTo });
-  }
-
-  /** 6 drops the files itself, for whoever asked. */
-  drop(message: Message, files: NonNullable<SendState["files"]>): Promise<string | null> {
-    return this.deps.accounts.say(6, { channelId: message.channelId, content: fileLine(files.map((f) => f.name)), replyTo: message.id, files });
+  private listened(message: Message): boolean {
+    return this.deps.settings.isListened(message.channelId, "parentId" in message.channel ? message.channel.parentId : null);
   }
 
   private freeSpeech(message: Message): boolean {

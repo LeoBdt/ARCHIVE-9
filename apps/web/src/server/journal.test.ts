@@ -1,6 +1,7 @@
-import type { JournalRows } from "@archive-9/db";
+import type { JournalRows, UnitMeeting, UnitTask } from "@archive-9/db";
 import { describe, expect, it } from "vitest";
 import { buildJournal, type JournalContext } from "./journal.ts";
+import type { JournalLife } from "./unit-life.ts";
 
 type Usage = JournalRows["usage"][number];
 type Decision = JournalRows["decisions"][number];
@@ -330,5 +331,80 @@ describe("buildJournal", () => {
     expect(secours?.facts).toContainEqual(["Pourquoi le secours", "Fenêtre de 5 h du pass pleine, retour à 23:00"]);
     expect(secours?.calls[0]).toMatchObject({ model: "DeepSeek V4.1 Flash · OpenRouter (Deepinfra)", fallback: "secours : fenêtre du pass pleine" });
   });
-});
 
+  describe("the work of a task", () => {
+    const TASK = "10000000-0000-4000-8000-000000000001";
+    const HELD = "20000000-0000-4000-8000-000000000001";
+    const later = (minutes: number) => new Date(at.getTime() + minutes * 60_000);
+    const task = (over: Partial<UnitTask> = {}): UnitTask => ({
+      id: TASK, unit: 3, kind: "tidy_dossier", target: { memberId: "400000000000000001" }, origin: "order", why: null, askedBy: "400000000000000001", channelId: "200000000000000001", messageId: "300000000000000001", private: false, meetingId: null,
+      status: "done", dueAt: at, startedAt: later(1), endedAt: later(4), result: "Dossier de Nico : 2 changements.", createdAt: at, ...over,
+    });
+    const meeting: UnitMeeting = { id: HELD, calledBy: null, days: [], turns: [], plan: [], status: "done", startedAt: new Date("2026-12-11T21:00:00Z"), endedAt: new Date("2026-12-11T21:10:00Z") };
+    const life = (tasks: UnitTask[], meetings: UnitMeeting[] = []): JournalLife => ({ from: new Date("2026-12-11T23:00:00Z"), to: new Date("2026-12-12T23:00:00Z"), serverId: "1", tasks: new Map(tasks.map((t) => [t.id, t])), meetings: new Map(meetings.map((m) => [m.id, m])), notes: [] });
+    const names = new Map([["400000000000000001", "Nico"]]);
+    const seenBy = (who: JournalContext, tasks: UnitTask[], meetings?: UnitMeeting[]) => ({ ...who, names, channelNames: new Map([["200000000000000001", "archive-3"]]), life: life(tasks, meetings) });
+    const tidy = (detail = "rangement Nico") => usage(TASK, "analysis", { id: `u-${detail}`, detail, createdAt: later(2) });
+    const order = (over: Partial<JournalRows["events"][number]> = {}) => ({ id: "ev1", kind: "unit_order", memberId: "400000000000000001", memberName: "Nico", summary: "Ordre : ranger un dossier", data: { unit: 3, targetId: "400000000000000001", taskId: TASK }, adminOnly: false, private: false, createdAt: at, ...over });
+
+    it("is one affair: the order, its start, the tidy and its result", () => {
+      const { affairs, rawStep } = buildJournal(rows({ usage: [tidy()], events: [order()] }), seenBy(admin, [task()]));
+      expect(affairs).toHaveLength(1);
+      expect(affairs[0]).toMatchObject({ key: `run:${TASK}`, kind: "fragment", unit: 3, what: "Rangement : Nico", origin: { text: "Demandé par Nico" }, messageId: "300000000000000001" });
+      expect(affairs[0]?.steps.map((s) => s.what)).toEqual(["Demandé par Nico dans #archive-3 : Rangement du dossier de Nico", "Commencé", "Rangement : Nico", "Terminé"]);
+      expect(affairs[0]?.steps.at(-1)?.sections).toContainEqual({ t: "p", h: "Résultat", text: "Dossier de Nico : 2 changements." });
+      expect(affairs[0]?.facts?.slice(0, 3)).toEqual([["Demandé par", "Nico"], ["Où", "#archive-3"], ["Du début à la fin", "3 min 0 s"]]);
+      // What the model received goes with the tidy, not with the end.
+      expect(rawStep.get(`run:${TASK}`)).toBe(2);
+    });
+
+    it("keeps together the jobs of one run", () => {
+      const read = task({ unit: 2, kind: "read_channel", target: { channelId: "200000000000000001" }, result: "12 messages lus." });
+      const { affairs } = buildJournal(rows({ usage: [tidy("12 messages"), tidy("dossier 400000000000000001"), usage(TASK, "reply", { detail: "unité 2 · bilan", createdAt: later(3) })] }), seenBy(admin, [read]));
+      expect(affairs).toHaveLength(1);
+      expect(affairs[0]).toMatchObject({ kind: "analysis", unit: 2, what: "Analyse de 12 messages" });
+      expect(affairs[0]?.calls).toHaveLength(3);
+      expect(affairs[0]?.steps.map((s) => s.what)).toEqual(expect.arrayContaining(["Résumé du dossier de Nico refait", "Bilan"]));
+    });
+
+    it("leads to the meeting that planned it, and leaves the evening's round alone", () => {
+      const planned = task({ origin: "meeting", askedBy: null, messageId: null, channelId: null, meetingId: HELD, why: "Trop de doublons." });
+      const { affairs } = buildJournal(rows({ usage: [tidy(), usage("n1", "analysis", { detail: "rangement Tom" })] }), seenBy(member, [planned], [meeting]));
+      expect(affairs.map((a) => [a.what, a.origin])).toEqual([
+        ["Rangement : Nico", { text: "Plan de la réunion du 11/12", to: `/equipe?reunion=${HELD}` }],
+        ["Rangement : Tom", { text: "Tour du soir" }],
+      ]);
+      expect(affairs[0]?.steps[0]).toMatchObject({ kind: "meeting", sections: [{ h: "Pourquoi", text: "Trop de doublons." }] });
+    });
+
+    it("says where a task stands before any work shows", () => {
+      const say = (over: Partial<UnitTask>) => buildJournal(rows({}), seenBy(member, [task({ endedAt: null, result: null, ...over })])).affairs[0]?.what;
+      expect(say({ status: "waiting", startedAt: null })).toBe("Rangement du dossier de Nico, en attente");
+      expect(say({ status: "running" })).toBe("Rangement du dossier de Nico, en cours");
+      expect(say({ status: "failed", endedAt: later(2) })).toBe("Rangement du dossier de Nico, raté");
+    });
+
+    it("keeps an order given in DM to who gave it, admins included", () => {
+      const secret = task({ private: true, channelId: "300", unit: 5, kind: "web_search", target: { about: "un cadeau" }, result: "Trois idées de cadeau." });
+      const told = { usage: [usage(TASK, "reply", { detail: "unité 5 · recherche" })], events: [order({ private: true })] };
+      const [stub, ...none] = buildJournal(rows(told), seenBy(admin, [secret])).affairs;
+      expect(none).toEqual([]);
+      expect(stub).toMatchObject({ what: "Travail demandé en MP", private: "dm" });
+      expect(JSON.stringify(stub)).not.toMatch(/cadeau|Nico/);
+      expect(buildJournal(rows(told), seenBy(admin, [secret])).rawAllowed.size).toBe(0);
+      const self = ctx({ id: "400000000000000001", isAdmin: false });
+      expect(buildJournal(rows(told), seenBy(self, [secret])).affairs[0]).toMatchObject({ what: "Recherche sur le web (un cadeau)", private: null });
+      // Work on what everyone reads shows as it always did, without saying someone asked.
+      const [shown] = buildJournal(rows({ usage: [tidy()], events: [order({ private: true })] }), seenBy(admin, [task({ private: true })])).affairs;
+      expect(shown?.what).toBe("Rangement : Nico");
+      expect(shown?.origin).toBeUndefined();
+      expect(JSON.stringify(shown)).not.toContain("Demandé");
+    });
+
+    it("still shows an order from before tasks as its own row, and doesn't call its tidy the evening's", () => {
+      const old = order({ data: { unit: 3, targetId: "400000000000000001" } });
+      const { affairs } = buildJournal(rows({ usage: [usage("o1", "analysis", { detail: "rangement Nico", createdAt: later(1) })], events: [old] }), seenBy(member, []));
+      expect(affairs.map((a) => [a.what, a.kind, a.origin])).toEqual([["Rangement : Nico", "fragment", undefined], ["Ordre : ranger un dossier", "system", undefined]]);
+    });
+  });
+});

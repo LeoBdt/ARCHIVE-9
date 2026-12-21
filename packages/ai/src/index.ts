@@ -19,6 +19,7 @@ export * from "./files.ts";
 export * from "./embeddings.ts";
 export * from "./investigate.ts";
 export * from "./unit.ts";
+export * from "./unit-meeting.ts";
 export * from "./welcome.ts";
 export * from "./generations.ts";
 export * from "./openrouter-account.ts";

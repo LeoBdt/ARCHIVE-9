@@ -3,6 +3,7 @@ import { aiCostSince, blockedBots, journalRows, memberCards, namesFor, readBotSt
 import type { TeamNow, TeamUnit, TeamView, TeamWork } from "../client/team-types.ts";
 import { buildJournal, canRead, modelOf, namedInRows, unitIn, type JournalContext } from "./journal.ts";
 import type { ModelsState } from "./pass.ts";
+import { heldMeeting, journalLife, namedInLife } from "./unit-life.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
 const HALF_HOUR = 30 * 60_000;
@@ -40,7 +41,7 @@ export function freeAt(calls: { createdAt: Date; costUsd: number | null }[], cap
 
 /** What each unit did, from the journal's rows. Same rule as the journal: a conversation the viewer can't read only shows its outcome. */
 export function teamUnits(rows: JournalRows, blocked: Awaited<ReturnType<typeof blockedBots>>, ctx: JournalContext, extra: { summaries: { total: number; stale: number }; version: string | null }): Pick<TeamUnit, "id" | "works" | "figures" | "model" | "passUsd">[] {
-  const { affairs, tidied } = buildJournal(rows, ctx);
+  const { affairs, tidied, taskOf } = buildJournal(rows, ctx);
   const works = Object.fromEntries(UNIT_IDS.map((id) => [id, [] as Works])) as Record<UnitId, Works>;
   const add = (unit: UnitId, at: Date | string, what: string, key: string | null, bad = false) => works[unit].push({ at: typeof at === "string" ? at : at.toISOString(), what, key, ...(bad ? { bad } : {}) });
   const place = (d: Pick<Decision, "guildId" | "channelId"> & { channelName?: string | null }) => (d.guildId === null ? "en MP" : `dans ${d.channelName?.startsWith("🔊") ? d.channelName : `#${d.channelName ?? ctx.channelNames.get(d.channelId) ?? "salon"}`}`);
@@ -88,7 +89,9 @@ export function teamUnits(rows: JournalRows, blocked: Awaited<ReturnType<typeof 
     const unit = unitIn(d);
     if (unit) {
       const said = Boolean(d.details?.sent);
-      add(unit, d.createdAt, `${said ? "Réponse" : unit === 4 ? "Réaction" : "Pas de réponse"} ${open ? `à ${who} ${place(d)}` : hidden(d)}`, key, !said && unit !== 4);
+      // Before 4 could talk, it only reacted: nothing sent, and nothing about it.
+      const reacted = unit === 4 && d.details?.sent === undefined && d.reason !== "aucun modèle disponible";
+      add(unit, d.createdAt, `${said ? "Réponse" : reacted ? "Réaction" : "Pas de réponse"} ${open ? `à ${who} ${place(d)}` : hidden(d)}`, key, !said && !reacted);
     } else if (d.outcome !== "ignored" && answered(d)) {
       const silence = steps.find((x) => x.tool === "staySilent")?.summary ?? d.reason;
       if (!open) add(9, d.createdAt, `${d.outcome === "silent" ? "Silence" : d.outcome === "reacted" ? "Réaction" : "Réponse"} ${hidden(d)}`, key);
@@ -121,6 +124,24 @@ export function teamUnits(rows: JournalRows, blocked: Awaited<ReturnType<typeof 
   for (const a of affairs) {
     const list = runs.get(a.key.slice(4));
     const bad = a.kind === "error";
+    const task = taskOf.get(a.key);
+    if (task && a.unit !== null) {
+      // An order, or the plan's: told once it started, with where it comes from.
+      if (!task.startedAt && task.status === "waiting") continue;
+      const calls = list?.filter((u) => u.task === "web") ?? [];
+      searches += calls.filter((u) => u.detail === "searchWeb").length;
+      pages += calls.filter((u) => u.detail === "readPage" && u.status === "ok").length;
+      fruitless += calls.filter((u) => u.status !== "ok").length;
+      const words = a.private || bad ? undefined : tidied.get(a.key);
+      const from = a.origin ? `, ${a.origin.text.charAt(0).toLowerCase()}${a.origin.text.slice(1)}` : "";
+      add(a.unit, a.at, `${words ? `${a.what.replace("Rangement : ", "Dossier de ")} : ${words}` : a.what}${from}`, a.key, bad);
+      continue;
+    }
+    // A meeting, a method, or a unit's own words outside a conversation.
+    if (a.unit !== null && (a.kind === "meeting" || a.kind === "method" || (a.source === "L'équipe" && a.key.startsWith("run:")))) {
+      add(a.unit, a.at, a.what, a.key, bad);
+      continue;
+    }
     if (a.unit === null || a.key.startsWith("dec:") || (list && decisionByRun.has(a.key.slice(4)))) continue;
     if (a.unit === 6) {
       const detail = list?.[0]?.detail ?? "";
@@ -182,7 +203,7 @@ export function teamUnits(rows: JournalRows, blocked: Awaited<ReturnType<typeof 
 const dayIn = (at: string, timezone = "Europe/Paris") => new Date(at).toLocaleDateString("sv-SE", { timeZone: timezone });
 
 /** « L'équipe »: what each of the nine did in the last 48 half hours. */
-export async function teamView(db: Database, ctx: Omit<JournalContext, "names">, caps: Budgets, version: string | null): Promise<TeamView> {
+export async function teamView(db: Database, ctx: Omit<JournalContext, "names">, caps: Budgets, version: string | null): Promise<Omit<TeamView, "units"> & { units: Omit<TeamUnit, "life">[] }> {
   const now = Date.now();
   // Whole half hours, the running one included.
   const from = new Date((Math.floor(now / HALF_HOUR) - 47) * HALF_HOUR);
@@ -194,8 +215,9 @@ export async function teamView(db: Database, ctx: Omit<JournalContext, "names">,
     readBotStateKey<ModelsState>(db, "models"),
     Promise.all(keys.map(async (k) => [k, await aiCostSince(db, BUDGET_TASKS[k], new Date(now - DAY_MS))] as const)).then((list) => new Map(list)),
   ]);
-  const names = await namesFor(db, namedInRows(rows));
-  const units = teamUnits(rows, blocked, { ...ctx, names }, { summaries, version });
+  const life = await journalLife(db, rows, from, new Date(now + 60_000));
+  const names = await namesFor(db, [...namedInRows(rows), ...namedInLife(life)]);
+  const units = teamUnits(rows, blocked, { ...ctx, names, life }, { summaries, version });
   const tidySpent = rows.usage.filter((u) => u.detail?.startsWith("rangement ")).reduce((sum, u) => sum + (u.costUsd ?? 0), 0);
   return {
     from: from.toISOString(),
@@ -226,11 +248,11 @@ interface Published {
 /** Who works on what right now, in words. A place the viewer can't read stays unnamed, and so does whoever wrote there. */
 export async function teamNow(db: Database, ctx: Omit<JournalContext, "names">, paused: boolean): Promise<TeamNow> {
   const now = new Date();
-  const [state, pause] = await Promise.all([readBotState(db), paused ? settingBefore(db, "paused", now) : null]);
+  const [state, pause, meeting] = await Promise.all([readBotState(db), paused ? settingBefore(db, "paused", now) : null, heldMeeting(db)]);
   const of = <K extends keyof Published>(key: K) => (state[key]?.value ?? undefined) as Published[K];
   const seen = state.jobs?.updatedAt ?? null;
   const base = { now: now.toISOString(), pausedSince: paused ? (pause?.createdAt ?? now).toISOString() : null };
-  if (seen && seen.getTime() < now.getTime() - OFFLINE_MS) return { ...base, offlineSince: seen.toISOString(), jobs: [], accounts: [] };
+  if (seen && seen.getTime() < now.getTime() - OFFLINE_MS) return { ...base, offlineSince: seen.toISOString(), jobs: [], accounts: [], meeting: null };
 
   const published = of("units")?.jobs ?? [];
   const cards = await memberCards(db, [...new Set(published.flatMap((j) => j.memberId ?? []))]);
@@ -251,7 +273,12 @@ export async function teamNow(db: Database, ctx: Omit<JournalContext, "names">, 
     const open = ctx.open.has(voice.channelId) || ctx.viewer.isAdmin;
     jobs.push({ unit: 7, since: state.voice?.updatedAt.toISOString() ?? base.now, what: open && voice.channel ? `En vocal, « ${voice.channel} »${voice.people ? `, ${count(voice.people, "personne")}` : ""}` : "En vocal" });
   }
-  return { ...base, offlineSince: null, jobs: jobs.sort((a, b) => b.since.localeCompare(a.since)), accounts: [9, ...(of("units")?.accounts ?? [])] };
+  // All nine sit at it; one that also works shows its work.
+  if (meeting) {
+    const busy = new Set(jobs.map((j) => j.unit));
+    for (const unit of UNIT_IDS) if (!busy.has(unit)) jobs.push({ unit, since: meeting.startedAt.toISOString(), what: unit === 9 ? "Mène la réunion" : "En réunion" });
+  }
+  return { ...base, offlineSince: null, jobs: jobs.sort((a, b) => b.since.localeCompare(a.since)), accounts: [9, ...(of("units")?.accounts ?? [])], meeting: meeting?.id ?? null };
 }
 
 function wordsOf(j: UnitJob, ctx: Omit<JournalContext, "names">, name: (id: string) => string): string {

@@ -48,4 +48,20 @@ describe("AtWork", () => {
     expect(await make().during({ unit: 9, kind: "reply" }, () => Promise.resolve(1))).toBe(1);
     expect(await during(undefined, { unit: 9, kind: "reply" }, () => Promise.resolve(2))).toBe(2);
   });
+
+  it("says what one unit does, what it holds, and the last job it finished", async () => {
+    const atWork = make();
+    let finish: () => void = () => undefined;
+    const tidy = atWork.during({ unit: 3, kind: "tidy", memberId: "1" }, () => new Promise<void>((resolve) => (finish = resolve)));
+    atWork.mark(3, "meeting:3", true, { kind: "meeting" });
+    expect(atWork.doing(3)).toMatchObject({ jobs: [{ kind: "tidy", memberId: "1" }], held: [{ kind: "meeting" }], last: null });
+    expect(atWork.doing(2)).toEqual({ jobs: [], held: [], last: null });
+    finish();
+    await tidy;
+    await vi.advanceTimersByTimeAsync(SHOWN_MS + 100);
+    atWork.mark(3, "meeting:3", false);
+    expect(atWork.doing(3)).toMatchObject({ jobs: [], held: [], last: { kind: "tidy" } });
+    await expect(atWork.hold(2, () => Promise.reject(new Error("no")), { kind: "read", channelIds: ["c1"] })).rejects.toThrow("no");
+    expect(atWork.working().size).toBe(0);
+  });
 });

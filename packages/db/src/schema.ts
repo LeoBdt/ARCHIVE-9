@@ -974,14 +974,11 @@ export const unitNotes = pgTable(
   (t) => [index().on(t.unit, t.status), index().on(t.memberId)],
 );
 
-/** The team's evening meetings, whole: who said what, what the chief decided. */
+/** The team's evening meetings, held here and read on the site: who said what, what the chief decided. */
 export const unitMeetings = pgTable(
   "unit_meetings",
   {
     id: uuid().primaryKey().defaultRandom(),
-    channelId: text().notNull(),
-    /** The Discord thread it took place in. */
-    threadId: text(),
     /** The member who called it; null for the evening's. */
     calledBy: text(),
     days: jsonb().$type<UnitDay[]>().notNull().default([]),

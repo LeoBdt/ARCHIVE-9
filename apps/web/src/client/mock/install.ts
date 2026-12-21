@@ -1,6 +1,8 @@
 // Swaps the network for the fake server in data.ts. Only the mock build loads this file.
+import type { UnitId } from "@archive-9/core";
 import * as data from "./data.ts";
 import { hubMessage, relMessage } from "./hub.ts";
+import { changes, figures, meetings, meetingWhole, pastNotes } from "./life.ts";
 import { royaume, royaumeRoom } from "./royaume.ts";
 import { team, teamNow } from "./team.ts";
 
@@ -21,6 +23,11 @@ const routes: [RegExp, (m: RegExpMatchArray, url: URL) => unknown][] = [
   [/^\/api\/waiting$/, () => data.waiting()],
   [/^\/api\/equipe$/, () => team()],
   [/^\/api\/equipe\/maintenant$/, () => teamNow()],
+  [/^\/api\/equipe\/reunions$/, (_m, url) => meetings(url.searchParams.get("avant"))],
+  [/^\/api\/equipe\/reunions\/([^/]+)$/, (m) => meetingWhole(m[1] ?? "")],
+  [/^\/api\/equipe\/([1-8])\/anciennes$/, (m, url) => pastNotes(Number(m[1]) as UnitId, url.searchParams.get("genre") ?? "")],
+  [/^\/api\/equipe\/([1-8])\/changements$/, (m) => changes(Number(m[1]) as UnitId)],
+  [/^\/api\/equipe\/[1-8]\/chiffres$/, () => figures()],
   [/^\/api\/versions$/, () => data.versions()],
   [/^\/api\/systeme$/, () => data.system()],
   [/^\/api\/pass-alerts$/, () => ({ alerts: [{ kind: "window", share: 0.82, usedUsd: 0.82, limitUsd: 1, endsAt: new Date(Date.now() + 3_600_000).toISOString() }, { kind: "version", version: "deepseek/deepseek-v4.1-flash-0215", pinned: "deepseek/deepseek-v4.1-flash-1214", seenAt: new Date().toISOString() }], chains: data.system().chains.chains })],

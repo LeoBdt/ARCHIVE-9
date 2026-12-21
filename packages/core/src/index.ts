@@ -32,3 +32,6 @@ export * from "./waiting.ts";
 export * from "./tidy.ts";
 export * from "./profile.ts";
 export * from "./model-names.ts";
+export { HALL_W, paintFace, paintRoom, paintSheetBanner, ROOM_H, ROOM_W, type RoomState } from "./rooms.ts";
+export type { Pen } from "./pixels.ts";
+export { BANNER_H, BANNER_W, paintUnitBanner } from "./unit-banners.ts";

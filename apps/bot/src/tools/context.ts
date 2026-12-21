@@ -1,4 +1,5 @@
 import type { AiRuntime, EmbeddingConfig, UsageRecord } from "@archive-9/ai";
+import type { UnitId } from "@archive-9/core";
 import type { AtWork } from "../at-work.ts";
 import type { WebUses } from "../web-sources.ts";
 import type { Database, DirectoryMember, Introspector } from "@archive-9/db";
@@ -8,8 +9,16 @@ import type { Logger } from "../logger.ts";
 import type { SettingsStore } from "../settings.ts";
 import type { SourceCode } from "../source.ts";
 import type { UnitAccounts } from "../units/accounts.ts";
+import type { Meetings } from "../units/meeting.ts";
 import type { Orders } from "../units/orders.ts";
 import type { WebAccess } from "../web.ts";
+
+/** Giving the word to one of ARCHIVE-1 to 8, in AGENTS: it speaks once the answer that called it is out. */
+export interface Word {
+  /** Those who can take it now. */
+  to: readonly UnitId[];
+  given: { unit: UnitId; what: string } | null;
+}
 
 /** Everything a reply's tools may touch, bound to one target message. */
 export interface ToolContext {
@@ -48,7 +57,16 @@ export interface ToolContext {
   atWork?: AtWork;
   /** ARCHIVE-1 to 8: their Discord accounts, and the orders some of them take. */
   accounts?: Pick<UnitAccounts, "idOf">;
-  orders?: Pick<Orders, "give">;
+  orders?: Pick<Orders, "give" | "words" | "isAdmin">;
+  meetings?: Pick<Meetings, "hold">;
+  /** Where a meeting is followed live. */
+  siteUrl?: string | null;
+  /** Whose tools these are: ARCHIVE-9's, unless one of its units answers. */
+  unit?: UnitId;
+  /** This answer is out, and said something (true) or not. */
+  answered?: Promise<boolean>;
+  /** Outside AGENTS, nobody can be given the word. */
+  word?: Word;
 }
 
 export type ToolResult = Record<string, unknown>;

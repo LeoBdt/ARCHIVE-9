@@ -28,8 +28,11 @@ export interface UnitTaskTarget {
   about?: string;
 }
 
-/** memory: what it remembers of people and of its days; method: how it works, read by its real job too. */
-export const UNIT_NOTE_KINDS = ["memory", "method"] as const;
+/**
+ * memory: what it remembers of people and of its days; self: who it is becoming (tastes, opinions, mood,
+ * friends and quarrels in the team), on top of a character that stays; method: how it works, read by its real job too.
+ */
+export const UNIT_NOTE_KINDS = ["memory", "self", "method"] as const;
 export type UnitNoteKind = (typeof UNIT_NOTE_KINDS)[number];
 
 /** proposed: a method that waits for an admin; dropped: by the unit, an admin, or replaced by another. */
@@ -54,17 +57,18 @@ export const METHOD_SCOPE: Record<Exclude<UnitId, 9>, { reaches: string; admin: 
 
 /** Its memory is read whole at each answer: about as long as its own rules, so who it is still weighs more. */
 export const UNIT_MEMORY_CHARS = 2_500;
+/** Who it is becoming: five ideas, next to a character sheet about as long. It only changes how it talks. */
+export const UNIT_SELF_CHARS = 1_000;
 /** Its method is added to a job's prompt at every call: a short paragraph next to that job's rules. */
 export const UNIT_METHOD_CHARS = 600;
-/** One note is one idea: ten fit in its memory, three in its method. */
+/** One note is one idea: twelve fit in its memory, five in its self, three in its method. */
 export const UNIT_NOTE_CHARS = 200;
 
+export const UNIT_NOTE_ROOM: Record<UnitNoteKind, number> = { memory: UNIT_MEMORY_CHARS, self: UNIT_SELF_CHARS, method: UNIT_METHOD_CHARS };
+
 export interface MeetingTurn {
-  /** One of the nine, or null for a member who joined in. */
-  unit: UnitId | null;
-  memberId?: string;
+  unit: UnitId;
   text: string;
-  messageId: string | null;
   at: string;
 }
 

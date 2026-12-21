@@ -26,6 +26,7 @@ import { CATEGORIES } from "../archive.ts";
 import type { JournalAffair, JournalDay, JournalRow } from "../journal-types.ts";
 import type { WaitingView } from "../waiting-types.ts";
 import { hubDossier } from "./hub.ts";
+import { LIFE_AFFAIRS } from "./life.ts";
 
 const NOW = Date.now();
 const min = (n: number) => new Date(NOW - n * 60_000).toISOString();
@@ -626,6 +627,7 @@ export function direct(): DirectView {
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString("fr-CA", { timeZone: "Europe/Paris" });
 
 const AFFAIRS: JournalAffair[] = [
+  ...LIFE_AFFAIRS,
   {
     key: "run-1",
     at: min(12),
@@ -730,13 +732,16 @@ const rowOf = (a: JournalAffair): JournalRow => ({
   private: a.private,
   messageId: a.messageId,
   discord: a.discord,
+  ...(a.origin ? { origin: a.origin } : {}),
   steps: a.steps.map((s) => ({ kind: s.kind, what: s.what })),
 });
 
 export function journal(day: string | null): JournalDay {
   const today = dayOf(min(0));
   const asked = day ?? today;
-  return { day: asked, today, first: dayOf(days(40)), rows: asked === today ? AFFAIRS.map(rowOf) : AFFAIRS.slice(1, 3).map(rowOf) };
+  const own = AFFAIRS.filter((a) => dayOf(a.at) === asked).sort((a, b) => b.at.localeCompare(a.at));
+  // The older days all look the same.
+  return { day: asked, today, first: dayOf(days(40)), rows: (own.length ? own : AFFAIRS.filter((a) => a.key === "run-2" || a.key === "run-3")).map(rowOf) };
 }
 
 export const journalAffair = (key: string): JournalAffair | null => AFFAIRS.find((a) => a.key === key) ?? null;

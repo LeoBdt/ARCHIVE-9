@@ -22,6 +22,8 @@ import {
   rewriteFact,
   semanticPairs,
   serverLines,
+  factCounts,
+  unitMethod,
   vectorStoreReady,
   type FactOpRun,
 } from "@archive-9/db";
@@ -29,10 +31,41 @@ import { during } from "../at-work.ts";
 import type { LearningDeps } from "./analyse.ts";
 
 export interface TidyReport {
+  /** Those really read: one no model could plan isn't counted. */
   dossiers: number;
   done: number;
   planned: number;
   costUsd: number;
+}
+
+interface OneTidy {
+  /** False when no model gave a usable plan for any part: it stays on the list. */
+  read: boolean;
+  done: number;
+  planned: number;
+  costUsd: number;
+}
+
+/** Dossiers being tidied now: the evening round, a member's order and the site's big tidy can want the same one. */
+const underway = new Map<string, Promise<unknown>>();
+
+/** One tidy at a time per dossier. Whoever comes second waits, and has nothing left to do unless something came in since. */
+export async function tidyDossier(deps: LearningDeps, memberId: string, run: FactOpRun, runId: string = randomUUID()): Promise<OneTidy> {
+  let waited = false;
+  while (underway.has(memberId)) {
+    waited = true;
+    await underway.get(memberId)?.catch(() => undefined);
+  }
+  const work = (async () => {
+    if (waited && !(await factCounts(deps.db, [memberId])).get(memberId)?.changed) return { read: true, done: 0, planned: 0, costUsd: 0 };
+    return tidyNow(deps, memberId, run, runId);
+  })();
+  underway.set(memberId, work);
+  try {
+    return await work;
+  } finally {
+    underway.delete(memberId);
+  }
 }
 
 /**
@@ -42,16 +75,16 @@ export interface TidyReport {
  *
  * A big dossier goes in parts, one after the other: each part is planned on the dossier as the
  * previous ones left it. A part with no usable answer is cut in two and each half tried once;
- * one that still fails waits for the next evening. All the calls share a run ID: one affair
- * in the journal.
+ * one that still fails waits for the next evening. All the calls share a run ID, its task's
+ * when it was asked for: one affair in the journal.
  */
-export async function tidyDossier(deps: LearningDeps, memberId: string, run: FactOpRun): Promise<{ done: number; planned: number; costUsd: number }> {
+async function tidyNow(deps: LearningDeps, memberId: string, run: FactOpRun, runId: string): Promise<OneTidy> {
   const { db, ai, log } = deps;
   const initial = await dossierFacts(db, memberId);
-  const report = { done: 0, planned: 0, costUsd: 0 };
+  const report: OneTidy = { read: false, done: 0, planned: 0, costUsd: 0 };
   if (initial.length < 2) {
     await markTidied(db, memberId);
-    return report;
+    return { ...report, read: true };
   }
   const [[person], drawers, lexical, reporterNames, names] = await Promise.all([
     participantProfiles(db, [memberId], 0),
@@ -70,7 +103,7 @@ export async function tidyDossier(deps: LearningDeps, memberId: string, run: Fac
 
   const dryRun = deps.tidyDryRun();
   const op = (input: Parameters<typeof recordFactOperation>[1]) => recordFactOperation(db, input);
-  const runId = randomUUID();
+  const method = await unitMethod(db, 3);
   const chunks = tidyChunks(initial, pairs);
   const queue = chunks.map((part, i) => ({ refs: new Set(part.map((f) => f.ref)), label: chunks.length > 1 ? `morceau ${String(i + 1)}/${String(chunks.length)}` : "", retry: true }));
   let room = Math.max(0, MAX_PERSONAL_CATEGORIES - drawers.filter((d) => d.memberId !== null).length);
@@ -111,6 +144,7 @@ export async function tidyDossier(deps: LearningDeps, memberId: string, run: Fac
       fields: card.filter((r) => !r.extra).map((r) => ({ label: r.label, value: r.value?.value ?? null })),
       lines: card.filter((r) => r.extra).map((r) => ({ key: r.key, label: r.label, value: r.value?.value ?? null })),
       serverLines: names.map((n) => ({ label: n.label, people: n.people })),
+      method,
     });
     report.costUsd += outcome.usage.reduce((sum, u) => sum + (u.costUsd ?? 0), 0);
     const halves = !outcome.plan && outcome.badOutput && item.retry && part.length >= 2 ? [part.slice(0, Math.ceil(part.length / 2)), part.slice(Math.ceil(part.length / 2))] : null;
@@ -125,6 +159,7 @@ export async function tidyDossier(deps: LearningDeps, memberId: string, run: Fac
       continue;
     }
     if (!outcome.plan) continue;
+    report.read = true;
 
     const byId = new Map(facts.map((f) => [f.id, f]));
     const label = (id: string) => {
@@ -190,29 +225,38 @@ export async function tidyDossier(deps: LearningDeps, memberId: string, run: Fac
       else report.done += 1;
     }
   }
-  await markTidied(db, memberId);
+  if (report.read) await markTidied(db, memberId);
+  else log.warn({ memberId, parts: chunks.length }, "dossier not tidied: no usable plan");
   if (report.done || report.planned) {
     log.info({ memberId, done: report.done, planned: report.planned, first: initial[0]?.ref ?? null }, "dossier tidied");
   }
   return report;
 }
 
-/** Tidies several dossiers one after the other, within a budget. */
-export async function tidyDossiers(deps: LearningDeps, memberIds: string[], run: FactOpRun, budgetUsd: number, onDossier?: (done: number, total: number) => Promise<void>, onStart?: (index: number, total: number, memberId: string) => void): Promise<TidyReport> {
+/** Tidies several dossiers one after the other, within a budget. `runId`: the task that asked for it; without one, each dossier has its own. */
+export async function tidyDossiers(
+  deps: LearningDeps,
+  memberIds: string[],
+  run: FactOpRun,
+  budgetUsd: number,
+  onDossier?: (done: number, total: number) => Promise<void>,
+  runId?: string,
+  onStart?: (index: number, total: number, memberId: string) => void,
+): Promise<TidyReport> {
   const report: TidyReport = { dossiers: 0, done: 0, planned: 0, costUsd: 0 };
   for (const [i, memberId] of memberIds.entries()) {
     if (report.costUsd >= budgetUsd) break;
     onStart?.(i + 1, memberIds.length, memberId);
     try {
-      const one = await during(deps.atWork, { unit: 3, kind: "tidy", memberId, index: i + 1, of: memberIds.length }, () => tidyDossier(deps, memberId, run));
-      report.dossiers += 1;
+      const one = await during(deps.atWork, { unit: 3, kind: "tidy", memberId, index: i + 1, of: memberIds.length }, () => tidyDossier(deps, memberId, run, runId));
+      if (one.read) report.dossiers += 1;
       report.done += one.done;
       report.planned += one.planned;
       report.costUsd += one.costUsd;
     } catch (err) {
       deps.log.warn({ err, memberId }, "dossier tidy failed");
     }
-    await onDossier?.(report.dossiers, memberIds.length);
+    await onDossier?.(i + 1, memberIds.length);
   }
   if (report.done || report.planned) await notify(deps.db, { type: "learned" });
   return report;

@@ -1,5 +1,5 @@
 import { DEFAULT_BUDGET_CHOICES, messageTokens } from "@archive-9/core";
-import { applyAnalysis, createDb, createScreenKey, currentFacts, ensureWebRole, grantSiteAdmin, readSettings, recordDecision, saveMessage, saveSetting, syncGuildMembers, WEB_DB_ROLE, writeBotState } from "@archive-9/db";
+import { addUnitTask, applyAnalysis, createDb, createScreenKey, currentFacts, ensureWebRole, endUnitTask, grantSiteAdmin, openMeeting, readSettings, recordAiUsage, recordDecision, recordEvent, saveMeeting, saveMessage, saveSetting, syncGuildMembers, takeDueTask, WEB_DB_ROLE, writeBotState, writeUnitNote } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp, ROBOTS_TXT, type AuthPort } from "./app.ts";
 import type { WaitingView } from "../client/waiting-types.ts";
-import type { TeamNow, TeamView } from "../client/team-types.ts";
+import type { JournalAffair, JournalDay } from "../client/journal-types.ts";
+import type { TeamChanges, TeamMeeting, TeamMeetingPage, TeamNow, TeamPastNotes, TeamView } from "../client/team-types.ts";
 import { createDrain } from "./drain.ts";
 import { startLive } from "./live.ts";
 
@@ -349,6 +350,139 @@ describe.skipIf(!url)("site server", () => {
     expect(now.accounts).toEqual([9, 3, 5]);
     expect(now.jobs.map((j) => j.what).sort()).toEqual(["Regarde 2 images ou fichiers", "Répond en MP"]);
     expect((await get("/api/equipe")).status).toBe(401);
+  });
+
+  const MAX = "100000000000000004";
+  const lifeOf = async (viewer: string, unit: number) => ((await (await get("/api/equipe", viewer)).json()) as TeamView).units.find((u) => u.id === unit)?.life;
+
+  it("lets admins settle a unit's method, and a member take away what's kept of them", async () => {
+    const write = async (input: Parameters<typeof writeUnitNote>[1]) => {
+      const saved = await writeUnitNote(conn.db, input);
+      if (!saved.ok) throw new Error(saved.reason);
+      return saved.note.id;
+    };
+    const method = await write({ unit: 3, kind: "method", content: "Garder les dates.", reason: "une fusion les a perdues" });
+    const about = await write({ unit: 3, kind: "memory", content: "Max dit merci.", reason: "deux soirs de suite", memberId: MAX });
+    const other = await write({ unit: 3, kind: "memory", content: "Le lundi est calme.", reason: "rien à ranger" });
+
+    const forMax = await lifeOf(MAX, 3);
+    expect(forMax).toMatchObject({ canDecide: false, method: [], proposed: [{ content: "Garder les dates.", canRemove: false }] });
+    expect(forMax?.memory.map((n) => [n.content, n.about?.name ?? null, n.canRemove])).toEqual([["Le lundi est calme.", null, false], ["Max dit merci.", "max", true]]);
+    expect(await lifeOf(MAX, 9)).toBeNull();
+
+    const decide = (id: string, user: string, verdict: string) => post(`/api/equipe/notes/${id}`, user, { verdict });
+    expect((await decide(method, MAX, "accept")).status).toBe(403);
+    expect((await decide(other, MAX, "remove")).status).toBe(403);
+    expect((await decide(about, MAX, "refuse")).status).toBe(403);
+    expect((await decide(method, OWNER, "burn")).status).toBe(400);
+    expect((await decide("not-an-id", OWNER, "accept")).status).toBe(404);
+    expect((await post(`/api/equipe/notes/${method}`, OWNER, { verdict: "accept" }, "https://evil.example")).status).toBe(403);
+    expect((await decide(about, MAX, "remove")).status).toBe(200);
+    expect((await decide(method, OWNER, "accept")).status).toBe(200);
+    // Its numbers now, to set beside those it started from.
+    expect(((await (await get("/api/equipe/3/chiffres", MAX)).json()) as { label: string }[]).length).toBeGreaterThan(0);
+    // Already settled.
+    expect((await decide(method, OWNER, "accept")).status).toBe(404);
+    expect(await lifeOf(OWNER, 3)).toMatchObject({ canDecide: true, proposed: [], method: [{ content: "Garder les dates.", decidedBy: "leo", canRemove: true }], memory: [{ content: "Le lundi est calme." }], past: { method: 0, self: 0 } });
+    expect((await decide(method, OWNER, "remove")).status).toBe(200);
+    expect((await lifeOf(MAX, 3))?.past.method).toBe(1);
+    const past = (await (await get("/api/equipe/3/anciennes?genre=method", MAX)).json()) as TeamPastNotes;
+    expect(past).toMatchObject({ more: false, rows: [{ content: "Garder les dates.", status: "dropped", canRemove: false }] });
+    expect((await get("/api/equipe/3/anciennes?genre=method&avant=hier", MAX)).status).toBe(400);
+    expect((await get("/api/equipe/9/anciennes?genre=method", MAX)).status).toBe(404);
+
+    // Who it is becoming: free, and each change keeps the text it had.
+    const calm = await write({ unit: 3, kind: "self", content: "Il aime le lundi.", reason: "c'est calme" });
+    await write({ unit: 3, kind: "self", content: "Il aime le mardi.", reason: "le lundi a changé", replaces: calm });
+    expect(await lifeOf(MAX, 3)).toMatchObject({ self: [{ content: "Il aime le mardi.", before: "Il aime le lundi.", canRemove: false }], past: { method: 1, self: 1 } });
+    const { rows: changed } = (await (await get("/api/equipe/3/changements", MAX)).json()) as TeamChanges;
+    expect(changed.map((x) => [x.kind, x.before, x.after, x.by])).toEqual([
+      ["self", "Il aime le lundi.", "Il aime le mardi.", null],
+      ["self", null, "Il aime le lundi.", null],
+      ["method", "Garder les dates.", null, "leo"],
+      ["method", null, "Garder les dates.", null],
+    ]);
+
+    const { rows } = (await (await get("/api/journal", MAX)).json()) as JournalDay;
+    expect(rows.filter((r) => r.kind === "method").map((r) => [r.unit, r.what]).sort()).toEqual([
+      [3, "ARCHIVE-3 propose une méthode, un admin doit dire oui"],
+      [3, "leo a accepté une méthode d'ARCHIVE-3"],
+      [3, "leo a retiré une méthode d'ARCHIVE-3"],
+      [3, "max a retiré un souvenir d'ARCHIVE-3"],
+    ]);
+  });
+
+  it("shows a private order to who gave it, and only that there is one to admins", async () => {
+    await addUnitTask(conn.db, { unit: 5, kind: "web_search", target: { about: "un cadeau pour Tom" }, origin: "order", askedBy: MAX, private: true });
+    expect((await lifeOf(MAX, 5))?.tasks).toMatchObject([{ what: "Recherche sur le web (un cadeau pour Tom)", by: { name: "max" }, hidden: null }]);
+    const forOwner = await lifeOf(OWNER, 5);
+    expect(forOwner?.tasks).toMatchObject([{ what: "Recherche sur le web", by: null, hidden: "dm" }]);
+    expect(JSON.stringify(forOwner)).not.toMatch(/cadeau|max/);
+    // Someone who is neither.
+    await syncGuildMembers(conn.db, [OWNER, MEMBER, MAX, "100000000000000005"].map((id, i) => ({ id, username: ["leo", "tom", "max", "zoe"][i] ?? "", displayName: null, isBot: false, isKnownAiBot: false })));
+    expect((await lifeOf("100000000000000005", 5))?.tasks).toEqual([]);
+    const orders = async (viewer: string) => ((await (await get("/api/journal", viewer)).json()) as JournalDay).rows.filter((r) => r.unit === 5);
+    expect(await orders(MAX)).toMatchObject([{ what: "Recherche sur le web (un cadeau pour Tom), en attente", origin: { text: "Demandé par max" } }]);
+    expect(await orders(OWNER)).toEqual([]);
+  });
+
+  it("pages the meetings, and gives one whole with its plan and what came of it", async () => {
+    const meeting = await openMeeting(conn.db, { calledBy: null, days: [] });
+    const at = new Date().toISOString();
+    const given = await addUnitTask(conn.db, { unit: 3, kind: "tidy_dossier", target: { memberId: MAX }, origin: "meeting", why: "Il a trop de doublons.", meetingId: meeting.id });
+    await saveMeeting(conn.db, meeting.id, {
+      turns: [{ unit: 9, text: "On commence.", at }, { unit: 3, text: "Prêt.", at }],
+      plan: [{ unit: 3, kind: "tidy_dossier", target: { memberId: MAX }, why: "Il a trop de doublons.", dueAt: at, taskId: given.id }],
+    });
+    await writeUnitNote(conn.db, { unit: 5, kind: "memory", content: "Max a des doublons.", reason: "le Concierge l'a dit", memberId: MAX, meetingId: meeting.id });
+    await writeBotState(conn.db, "meeting", { id: meeting.id, next: 5 });
+    await writeBotState(conn.db, "units", { jobs: [], accounts: [] });
+
+    const list = (await (await get("/api/equipe/reunions", MAX)).json()) as TeamMeetingPage;
+    expect(list).toMatchObject({ more: false, rows: [{ id: meeting.id, status: "running", units: [9, 3], messages: 2 }] });
+    expect((await get("/api/equipe/reunions?avant=demain", MAX)).status).toBe(400);
+    expect(((await (await get(`/api/equipe/reunions?avant=${encodeURIComponent(meeting.startedAt.toISOString())}`, MAX)).json()) as TeamMeetingPage).rows).toEqual([]);
+    const path = `/api/equipe/reunions/${meeting.id}`;
+    expect((await get("/api/equipe/reunions/nope", MAX)).status).toBe(404);
+    // While it runs: who is about to speak, and the page's top knows it is on.
+    expect(await (await get(path, MAX)).json()).toMatchObject({ next: 5 });
+    expect(await (await get("/api/equipe/maintenant", MAX)).json()).toMatchObject({ meeting: meeting.id, jobs: expect.arrayContaining([expect.objectContaining({ unit: 3, what: "En réunion" }), expect.objectContaining({ unit: 9, what: "Mène la réunion" })]) as unknown });
+
+    // Its work, as the bot runs it: every call carries the task's ID.
+    const running = await takeDueTask(conn.db, new Date(Date.now() + 1_000));
+    expect(running?.id).toBeDefined();
+    let due = running;
+    while (due && due.id !== given.id) due = await takeDueTask(conn.db, new Date(Date.now() + 1_000));
+    expect(due?.id).toBe(given.id);
+    const call = { task: "analysis" as const, provider: "openrouter", model: "m", inputTokens: 10, outputTokens: 5, durationMs: 900, status: "ok" as const, costUsd: 0.001 };
+    await recordAiUsage(conn.db, [{ ...call, runId: given.id, detail: "rangement max" } as unknown as Parameters<typeof recordAiUsage>[1][number]]);
+    await endUnitTask(conn.db, given.id, "done", "Dossier de max : 2 changements.");
+    await recordEvent(conn.db, { kind: "unit_meeting", summary: "Réunion finie", data: { meetingId: meeting.id } });
+    await saveMeeting(conn.db, meeting.id, { status: "done" });
+
+    const whole = (await (await get(path, MAX)).json()) as TeamMeeting;
+    expect(whole).toMatchObject({
+      status: "done",
+      next: null,
+      turns: [{ unit: 9, text: "On commence." }, { unit: 3, text: "Prêt." }],
+      plan: [{ unit: 3, what: "Rangement du dossier de max", task: { status: "done", result: "Dossier de max : 2 changements." } }],
+      notes: [{ unit: 5, content: "Max a des doublons.", about: { name: "max" } }],
+    });
+
+    const day = (await (await get("/api/journal", MAX)).json()) as JournalDay;
+    const tidy = day.rows.filter((r) => r.key === `run:${given.id}`);
+    expect(tidy).toHaveLength(1);
+    expect(tidy[0]).toMatchObject({ unit: 3, kind: "fragment", what: "Rangement : max", origin: { to: `/equipe?reunion=${meeting.id}` } });
+    expect(tidy[0]?.origin?.text).toMatch(/^Plan de la réunion du \d\d\/\d\d$/);
+    expect(day.rows.filter((r) => r.kind === "meeting").map((r) => [r.unit, r.what])).toEqual([[9, "Réunion de l'équipe : 2 messages, 1 tâche au plan"]]);
+    const affair = (await (await get(`/api/journal/affair?day=${day.day}&key=${encodeURIComponent(`run:${given.id}`)}`, MAX)).json()) as JournalAffair;
+    expect(affair.steps.at(-1)).toMatchObject({ what: "Terminé" });
+    expect(affair.facts?.[0]?.[0]).toBe("Décidé par");
+
+    // Calling one is for admins; the bot takes it from there.
+    expect((await post("/api/equipe/reunions", MAX, {})).status).toBe(403);
+    const { requestId } = (await (await post("/api/equipe/reunions", OWNER, {})).json()) as { requestId: string };
+    expect(await (await get(`/api/requests/${requestId}`, OWNER)).json()).toMatchObject({ kind: "unit_meeting", status: "pending" });
   });
 
   it("says 404 for a file of another build, and fails its health check while it stops", async () => {

@@ -1,5 +1,5 @@
 {
-  "id": "d04db6cc-ca50-4bf9-98e4-e7607f836aa5",
+  "id": "a142a685-6c4e-4473-84f9-54c4ded8b713",
   "prevId": "0edda4f5-e0b8-47fa-9f75-13c54b8e83ec",
   "version": "7",
   "dialect": "postgresql",
@@ -3857,18 +3857,6 @@
           "primaryKey": true,
           "notNull": true,
           "default": "gen_random_uuid()"
-        },
-        "channel_id": {
-          "name": "channel_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "thread_id": {
-          "name": "thread_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "called_by": {
           "name": "called_by",

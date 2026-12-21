@@ -39,9 +39,9 @@ async function commitsBetween(repo: string, from: string | null, to: string): Pr
 /**
  * Writes the changelog of the version that just started, once: what changed in the bot
  * and, when the site moved too, its new number. GitHub is only read here; the site reads
- * the result from the database.
+ * the result from the database. `onRelease` hears of it once, when the notes are written.
  */
-export async function recordRelease(deps: { db: Database; ai: AiRuntime; log: Logger; repo: string; sha: string; atWork?: AtWork }): Promise<void> {
+export async function recordRelease(deps: { db: Database; ai: AiRuntime; log: Logger; repo: string; sha: string; atWork?: AtWork; onRelease?: (release: { label: string; items: string[] }) => Promise<void> }): Promise<void> {
   const { db, ai, log, repo, sha } = deps;
   if (!/^[0-9a-f]{40}$/i.test(sha)) return;
   const [core] = await latestReleases(db, "core", 1);
@@ -108,8 +108,10 @@ export async function recordRelease(deps: { db: Database; ai: AiRuntime; log: Lo
   // The site goes first: when the model gives no lines, the core's fall back on both changelogs.
   const siteItems = withSite ? await save("site", siteLabel, siteCommits, siteLog) : [];
   const directItems = withDirect ? await save("screen", directLabel, directCommits, directLog) : [];
-  await save("core", coreLabel, coreCommits, coreLog, (items) =>
+  const coreItems = await save("core", coreLabel, coreCommits, coreLog, (items) =>
     screen.value?.length ? screen.value : [...(coreCommits.length ? items : []), ...(siteCommits.length ? siteItems : []), ...(directCommits.length ? directItems : [])].map((i) => screenLine(i.text)).filter(Boolean).slice(0, 3),
   );
   log.info({ core: coreCommits.length, site: siteCommits.length, screen: directCommits.length }, "release recorded");
+  const items = [...(coreCommits.length ? coreItems : []), ...(siteCommits.length ? siteItems : []), ...(directCommits.length ? directItems : [])].map((i) => i.text);
+  await deps.onRelease?.({ label: coreLabel, items });
 }

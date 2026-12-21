@@ -105,12 +105,12 @@ export const INTROSPECT_VIEWS: Record<string, { about: string; select: string }>
     select: `select id, unit, kind, target, origin, why, asked_by, status, due_at, started_at, ended_at, result, created_at from public.unit_tasks where not private`,
   },
   unit_notes: {
-    about: "la mémoire (memory) et la méthode de travail (method) de chaque agent, versions passées comprises",
+    about: "la mémoire (memory), la personnalité qui évolue (self) et la méthode de travail (method) de chaque agent, versions passées comprises",
     select: `select id, unit, kind, content, reason, member_id, status, replaces, decided_at, decided_by, ended_at, created_at from public.unit_notes`,
   },
   unit_meetings: {
     about: "les réunions du soir de ton équipe : qui a dit quoi, et le plan",
-    select: `select id, thread_id, called_by, turns, plan, status, started_at, ended_at from public.unit_meetings`,
+    select: `select id, called_by, turns, plan, status, started_at, ended_at from public.unit_meetings`,
   },
   releases: { about: "tes versions et leurs changelogs", select: `select id, kind, label, sha, comment, items, created_at from public.releases` },
   images: {

@@ -15,6 +15,7 @@ import {
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { ANALYSIS_SYSTEM } from "./prompts/analysis.ts";
+import { methodBlock } from "./prompts/method.ts";
 import type { ModelRef } from "./routes.ts";
 import type { AiRuntime } from "./runtime.ts";
 import { readStructured, structuredProblem } from "./structured.ts";
@@ -70,6 +71,8 @@ export interface AnalysisInput {
   conversations: AnalysisConversation[];
   /** The drawers facts can go in; the starting ones when absent. A personal drawer only takes its member's facts. */
   categories?: Drawer[];
+  /** What ARCHIVE-2 learned to do on top of the rules. */
+  method?: string | null;
 }
 
 /** A drawer; a personal one only takes its member's facts. */
@@ -245,7 +248,7 @@ ${context}${formatTranscript(c.messages, options)}
   const drawers = (input.categories ?? BASE_CATEGORIES)
     .map((c) => `- ${c.key} : ${c.label}${c.memberId ? ` (tiroir perso de ${names.get(c.memberId) ?? c.memberId}, seulement pour ses fragments)` : ""}`)
     .join("\n");
-  return `ARCHIVE-9 a l'ID ${input.selfId}.
+  return `${methodBlock(input.method)}ARCHIVE-9 a l'ID ${input.selfId}.
 ${input.server ? `\n## Le serveur\n${describeServer(input.server)}\n` : ""}
 ## Les tiroirs (category : la clé à gauche)
 ${drawers}

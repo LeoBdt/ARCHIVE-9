@@ -1,5 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { describeRun, toolSummary } from "./pipeline.ts";
+import { createDb } from "@archive-9/db";
+import { createTestDatabase } from "@archive-9/db/test-utils";
+import type { Message } from "discord.js";
+import { pino } from "pino";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const reply = vi.hoisted(() => vi.fn());
+vi.mock("@archive-9/ai", async (original) => ({ ...(await original<object>()), reply }));
+
+const { describeRun, Pipeline, toolSummary } = await import("./pipeline.ts");
 
 describe("describeRun", () => {
   it("tells what it had in mind, what it did and what it sent", () => {
@@ -58,5 +66,109 @@ describe("toolSummary", () => {
     expect(toolSummary("readChannel", { ok: true, channel: "🦆・coin-coin", asked: "coin coin", foundByName: true, search: "Max" })).toBe("« coin coin » → #🦆・coin-coin, cherché : « Max »");
     expect(toolSummary("readChannel", { ok: true, channel: "général" })).toBe("#général");
     expect(toolSummary("readChannel", { ok: false, refused: "je n'archive pas #x" })).toBeNull();
+  });
+});
+
+const url = process.env.TEST_DATABASE_URL;
+
+describe.skipIf(!url)("Pipeline and its units", () => {
+  let conn: ReturnType<typeof createDb>;
+  let drop: () => Promise<void>;
+  const events: string[] = [];
+  const give = vi.fn();
+  const desk = {
+    isUnit: (id: string) => id === "505",
+    humanSpoke: () => undefined,
+    called: () => null,
+    callable: () => Promise.resolve([5]),
+    team: () => [],
+    speaksHere: () => false,
+    wordsIn: (word: { given: { unit: number } | null }) => (word.given ? [word.given] : []),
+    giveWord: vi.fn((_m: unknown, words: { unit: number }[], said: { id: string } | null) => (events.push(`word to ${words.map((w) => String(w.unit)).join(", ")} under ${said?.id ?? "nothing"}`), Promise.resolve())),
+  };
+  const make = () =>
+    new Pipeline({
+      db: conn.db,
+      ai: {},
+      settings: { value: { paused: false, debounceMs: 1, botLoopMax: 3, showWebSources: true, channelDirectory: [] }, budgets: () => ({ reply: 1 }), isListened: () => true },
+      log: pino({ level: "silent" }),
+      selfId: "909",
+      knownAiBotIds: new Set(),
+      aliases: ["archive-9"],
+      softAliases: [],
+      timezone: "Europe/Paris",
+      server: { id: "g" },
+      agentsCategoryId: "500",
+      version: "test",
+      startedAt: new Date(),
+      siteUrl: null,
+      vision: {},
+      units: { desk, accounts: {}, orders: { give }, meetings: {} },
+    } as unknown as ConstructorParameters<typeof Pipeline>[0]);
+  function message(o: { from?: string; agents?: boolean } = {}): Message {
+    const channel = { id: "c1", name: "labo", parentId: (o.agents ?? true) ? "500" : null, isDMBased: () => false, isThread: () => false, isSendable: () => true, sendTyping: () => Promise.resolve() };
+    const users = Object.assign(new Map([["909", { id: "909" }]]), { some: (f: (u: { id: string }) => boolean) => f({ id: "909" }), filter: () => [] });
+    return {
+      id: "m1", content: "<@909> range mon dossier", createdAt: new Date(), author: { id: o.from ?? "100000000000000001", username: "lou", globalName: null, bot: false }, member: { displayName: "Lou" },
+      channel, channelId: "c1", guildId: "g", attachments: new Map(), embeds: [], reference: null, mentions: { users, repliedUser: null }, client: { channels: { cache: new Map() } },
+      reply: (m: { content: string }) => (events.push(`says ${m.content}`), Promise.resolve({ id: "r1" })),
+    } as unknown as Message;
+  }
+  type Tools = Record<string, { execute: (input: unknown, o: unknown) => Promise<unknown> }>;
+  /** A model that calls these tools, then nothing more. */
+  const model = (calls: [string, unknown][]) => {
+    reply.mockImplementationOnce(async (_ai: unknown, _input: unknown, build: (ref: object, fallback: boolean) => Tools) => {
+      const tools = build({ id: "m", provider: "openrouter", model: "m" }, false);
+      for (const [name, input] of calls) await tools[name]?.execute(input, {});
+      return { ok: true, usage: [], ref: { id: "m", provider: "openrouter", model: "m" }, isFallback: false, result: { text: "", steps: [{ toolCalls: calls.map(([toolName, input]) => ({ toolName, input })) }] } };
+    });
+  };
+
+  beforeAll(async () => {
+    const test = await createTestDatabase(url ?? "");
+    drop = test.drop;
+    conn = createDb(test.url, { max: 3 });
+  });
+  afterAll(async () => {
+    // The decisions are written on the side.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await conn.close();
+    await drop();
+  });
+  beforeEach(() => {
+    events.length = 0;
+    vi.clearAllMocks();
+  });
+
+  it("gives the word once its own answer is out, in AGENTS only", async () => {
+    model([["callUnit", { unit: 5, what: "la météo ?" }], ["sendReply", { content: "Je lui passe la parole." }]]);
+    await make().handle(message());
+    expect(events).toEqual(["says Je lui passe la parole.", "word to 5 under r1"]);
+    model([["callUnit", { unit: 5, what: "la météo ?" }], ["sendReply", { content: "Pas ici." }]]);
+    await make().handle(message({ agents: false }));
+    expect(desk.giveWord).toHaveBeenCalledOnce();
+  });
+
+  it("tells an order when the answer that took it is out, and whether it said something", async () => {
+    let answered: Promise<boolean> | undefined;
+    give.mockImplementation((_o: unknown, _m: unknown, taker: { answered: Promise<boolean> }) => {
+      answered = taker.answered.then((spoke) => (events.push(`answered ${String(spoke)}`), spoke));
+      return Promise.resolve({ ok: true, state: "starts", behind: null, taskId: "t", facts: [], announces: true });
+    });
+    model([["askUnit", { unit: "concierge", member: "serveur" }], ["sendReply", { content: "Transmis." }]]);
+    await make().handle(message());
+    expect(await answered).toBe(true);
+    expect(events).toEqual(["says Transmis.", "answered true"]);
+    reply.mockImplementationOnce(async (_ai: unknown, _input: unknown, build: (ref: object, fallback: boolean) => Tools) => {
+      await build({ id: "m", provider: "openrouter", model: "m" }, false).askUnit?.execute({ unit: "concierge", member: "serveur" }, {});
+      throw new Error("boom");
+    });
+    await make().handle(message());
+    expect(await answered).toBe(false);
+  });
+
+  it("never answers its units", async () => {
+    await make().handle(message({ from: "505" }));
+    expect(reply).not.toHaveBeenCalled();
   });
 });

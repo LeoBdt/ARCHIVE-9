@@ -23,7 +23,7 @@ export const UNIT_ROLES: Record<UnitId, string> = {
   1: "trie chaque message (à qui il s'adresse), coupe les boucles entre bots, vérifie les skills proposées",
   2: "lit les conversations finies et en tire les fragments, chacun avec sa source",
   3: "range les dossiers chaque soir : doublons fusionnés, bruit jeté, phrases reformulées",
-  4: "écrit le rapport et la carte de chaque dossier, sans jamais parler",
+  4: "écrit le rapport et la carte de chaque dossier",
   5: "cherche sur le web et lit les pages",
   6: "regarde les images, lit les fichiers, fait les PDF et les CSV",
   7: "accueille à voix haute ceux qui arrivent en vocal",
@@ -83,6 +83,11 @@ export interface UnitCall {
 
 // « ARCHIVE-5, … » or « hé archive 5 : … ». With a space, only what can't be a sentence: « archive 5 messages » is an order to file.
 const CALLED = /^\s*(?:(?:hé|hey|eh|salut|yo|ok|dis|coucou|bonjour|bonsoir|merci)[\s,]+)?archive(?:-?([1-8])(?![\d-])|\s([1-8])(?=\s*(?:$|[,:;!?.])|\s+t(?:u\b|['’])))/i;
+
+/** The units whose @mention is in a text, in order, each once. */
+export function unitsTagged(content: string, accounts: ReadonlyMap<string, UnitId>): UnitId[] {
+  return [...new Set([...content.matchAll(/<@!?(\d+)>/g)].flatMap((m) => accounts.get(m[1] ?? "") ?? []))];
+}
 
 /** The unit a message speaks to, among the connected accounts. ARCHIVE-9 answers when it is @mentioned too. */
 export function unitCalled(call: UnitCall, accounts: ReadonlyMap<string, UnitId>, selfId: string): UnitId | null {

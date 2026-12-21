@@ -68,8 +68,8 @@ describe("freeAt", () => {
 });
 
 describe("statusOf", () => {
-  const unit = (over: Partial<TeamUnit> = {}): TeamUnit => ({ id: 5, works: [], figures: [], model: null, passUsd: 0, cap: { label: "Web", spentUsd: 0.1, capUsd: 0.1, stops: true, freeAt: at.toISOString() }, ...over });
-  const now = (over: Partial<TeamNow> = {}): TeamNow => ({ now: at.toISOString(), offlineSince: null, pausedSince: null, jobs: [], accounts: [9], ...over });
+  const unit = (over: Partial<TeamUnit> = {}): TeamUnit => ({ id: 5, works: [], figures: [], model: null, passUsd: 0, life: null, cap: { label: "Web", spentUsd: 0.1, capUsd: 0.1, stops: true, freeAt: at.toISOString() }, ...over });
+  const now = (over: Partial<TeamNow> = {}): TeamNow => ({ now: at.toISOString(), offlineSince: null, pausedSince: null, jobs: [], accounts: [9], meeting: null, ...over });
   const say = (u: TeamUnit, n: TeamNow) => statusOf(u, n, () => "21:00", (v) => `${String(v)} $`);
   it("puts offline first, then the work, the pause and the cap", () => {
     const job = { unit: 5 as const, what: "Lit une page", since: at.toISOString() };

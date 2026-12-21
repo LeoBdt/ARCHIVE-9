@@ -68,9 +68,9 @@ describe.skipIf(!base)("the units' tasks, notes and meetings", () => {
     const { db } = conn;
     await writeUnitNote(db, { unit: 4, kind: "memory", content: "Louna aime les portraits de profil.", reason: "elle l'a dit", memberId: "1" });
     await writeUnitNote(db, { unit: 4, kind: "memory", content: "Le dimanche est calme.", reason: "trois fois" });
-    const meeting = await openMeeting(db, { channelId: "9", threadId: null, calledBy: null, days: [{ unit: 3, figures: [], signals: ["Le dossier de Louna est rangé.", "Rien d'autre."] }] });
+    const meeting = await openMeeting(db, { calledBy: null, days: [{ unit: 3, figures: [], signals: ["Le dossier de Louna est rangé.", "Rien d'autre."] }] });
     const at = new Date().toISOString();
-    await saveMeeting(db, meeting.id, { turns: [{ unit: 3, text: "J'ai rangé Louna.", messageId: null, at }, { unit: 9, text: "Merci.", messageId: null, at }] });
+    await saveMeeting(db, meeting.id, { turns: [{ unit: 3, text: "J'ai rangé Louna.", at }, { unit: 9, text: "Merci.", at }] });
     expect(await closeStaleMeetings(db)).toBe(1);
     await forgetMember(db, "1");
     expect((await activeUnitNotes(db, 4)).map((n) => n.content)).toEqual(["Le dimanche est calme."]);

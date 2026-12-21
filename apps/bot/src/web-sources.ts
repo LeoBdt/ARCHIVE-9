@@ -23,7 +23,8 @@ const host = (url: string): string | null => {
 
 /**
  * The `-# sources` line: the pages it read, and the search results whose site the reply
- * names. A search it doesn't cite gives the query instead. Links don't unfold into previews.
+ * names. A site it already links to isn't said twice. A search it doesn't cite gives the query
+ * instead. Links don't unfold into previews.
  */
 export function webSourcesLine(uses: WebUses, text: string): string | null {
   const lower = text.toLowerCase();
@@ -33,6 +34,10 @@ export function webSourcesLine(uses: WebUses, text: string): string | null {
     const h = host(r.url);
     if (h && !picked.has(r.url) && (lower.includes(h) || lower.includes(r.url.toLowerCase()))) picked.set(r.url, h);
   }
+  const linked = new Set((text.match(/https?:\/\/[^\s<>()[\]]+/gi) ?? []).map(host));
+  const said = [...picked].filter(([url]) => linked.has(host(url)));
+  for (const [url] of said) picked.delete(url);
+  if (picked.size === 0 && said.length > 0) return null;
   if (picked.size === 0) return uses.queries.length ? `-# recherche web : ${uses.queries.map((q) => `« ${q} »`).join(", ")}` : null;
   const links = [...picked].slice(0, MAX_SOURCES).map(([url, label]) => `[${label}](<${url}>)`);
   const more = picked.size - links.length;

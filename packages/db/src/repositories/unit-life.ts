@@ -1,4 +1,4 @@
-import { METHOD_SCOPE, UNIT_MEMORY_CHARS, UNIT_METHOD_CHARS, UNIT_NOTE_CHARS, type MeetingPlanItem, type MeetingTurn, type UnitDay, type UnitId, type UnitNoteKind } from "@archive-9/core";
+import { METHOD_SCOPE, UNIT_NOTE_CHARS, UNIT_NOTE_ROOM, type MeetingPlanItem, type MeetingTurn, type UnitDay, type UnitId, type UnitNoteKind } from "@archive-9/core";
 import { and, asc, desc, eq, inArray, lte, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { unitMeetings, unitNotes, unitTasks } from "../schema.ts";
@@ -101,7 +101,7 @@ export async function writeUnitNote(db: Database, input: UnitNoteInput): Promise
     if (same.some((n) => n.content.toLowerCase() === content.toLowerCase())) return { ok: false, reason: "déjà noté" };
     const old = input.replaces ? same.find((n) => n.id === input.replaces && n.status === "active") : undefined;
     if (input.replaces && !old) return { ok: false, reason: "la note à remplacer n'existe plus" };
-    const room = input.kind === "method" ? UNIT_METHOD_CHARS : UNIT_MEMORY_CHARS;
+    const room = UNIT_NOTE_ROOM[input.kind];
     const used = same.filter((n) => n.id !== old?.id).reduce((sum, n) => sum + n.content.length, 0);
     if (used + content.length > room) return { ok: false, reason: `plus de place (${String(used)} caractères sur ${String(room)}) : remplace ou retire une note` };
     if (old && !waits) await tx.update(unitNotes).set({ status: "dropped", endedAt: sql`now()` }).where(eq(unitNotes.id, old.id));
@@ -137,7 +137,7 @@ export async function dropUnitNote(db: Database, unit: UnitId, id: string): Prom
   return rows.length > 0;
 }
 
-/** An admin accepts or refuses a proposed method, or takes any note in force away. Null when it is already settled. */
+/** An admin accepts or refuses a proposed method, or takes any note in force away, as may whoever it is about. Null when it is already settled. */
 export async function decideUnitNote(db: Database, id: string, verdict: "accept" | "refuse" | "remove", adminId: string): Promise<UnitNote | null> {
   return db.transaction(async (tx) => {
     const [note] = await tx.select().from(unitNotes).where(eq(unitNotes.id, id)).for("update");
@@ -149,14 +149,14 @@ export async function decideUnitNote(db: Database, id: string, verdict: "accept"
       .set({ status, decidedAt: sql`now()`, decidedBy: adminId, ...(verdict === "accept" ? {} : { endedAt: sql`now()` }) })
       .where(eq(unitNotes.id, id))
       .returning();
-    const what = note.kind === "method" ? "Méthode" : "Souvenir";
+    const what = note.kind === "method" ? "Méthode" : note.kind === "self" ? "Trait" : "Souvenir";
     const done = verdict === "accept" ? "acceptée" : verdict === "refuse" ? "refusée" : note.kind === "method" ? "retirée" : "retiré";
-    await recordEvent(tx, { kind: "unit_note", summary: `${what} ${done} par un admin`, memberId: adminId, data: { unit: note.unit, noteId: id, content: note.content, status } });
+    await recordEvent(tx, { kind: "unit_note", summary: `${what} ${done} par ${verdict === "remove" && note.memberId === adminId ? "la personne concernée" : "un admin"}`, memberId: adminId, data: { unit: note.unit, noteId: id, content: note.content, status } });
     return row ?? null;
   });
 }
 
-export async function openMeeting(db: Database, input: { channelId: string; threadId: string | null; calledBy: string | null; days: UnitDay[] }): Promise<UnitMeeting> {
+export async function openMeeting(db: Database, input: { calledBy: string | null; days: UnitDay[] }): Promise<UnitMeeting> {
   const [row] = await db.insert(unitMeetings).values(input).returning();
   if (!row) throw new Error("meeting not saved");
   return row;

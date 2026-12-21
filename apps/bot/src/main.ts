@@ -39,8 +39,9 @@ import { SettingsStore } from "./settings.ts";
 import { SourceCode } from "./source.ts";
 import { PageReader, pickEngine } from "./web.ts";
 import { showFace } from "./discord/avatar.ts";
-import { UnitAccounts } from "./units/accounts.ts";
+import { statusText, UnitAccounts } from "./units/accounts.ts";
 import { UnitDesk } from "./units/desk.ts";
+import { Meetings } from "./units/meeting.ts";
 import { Orders } from "./units/orders.ts";
 import { describePending } from "./vision.ts";
 import { VoicePresence } from "./voice/presence.ts";
@@ -140,12 +141,13 @@ const ai = new AiRuntime(
     onPassPause: (id, reason, until, message) => {
       const chain = Object.values(routes).find((refs) => refs.some((r) => r.id === id)) ?? [];
       const next = chain[chain.findIndex((r) => r.id === id) + 1];
+      const instead = next ? `${modelLabel(next.model)} chez ${PROVIDER_LABELS[next.provider] ?? next.provider}` : null;
       const tasks = Object.entries(routes).filter(([task, refs]) => task !== "embedding" && task !== "voice" && refs.some((r) => r.id === id)).map(([task]) => task);
       const reading = tokenPass.reading;
       safely("token pass pause", async () => {
         await recordEvent(db, {
           kind: "costs",
-          summary: passPauseWords(reason, until, next ? `${modelLabel(next.model)} chez ${PROVIDER_LABELS[next.provider] ?? next.provider}` : null, env.BOT_TIMEZONE),
+          summary: passPauseWords(reason, until, instead, env.BOT_TIMEZONE),
           data: {
             pass: reason,
             model: id,
@@ -157,6 +159,7 @@ const ai = new AiRuntime(
           },
         });
         await publishModels();
+        await team?.desk.passGone({ reason, until, next: instead });
       });
     },
   }),
@@ -205,7 +208,14 @@ const accounts: UnitAccounts = new UnitAccounts({
 let out = new Set<UnitId>();
 const showUnits = () => {
   const working = atWork.working();
-  for (const unit of accounts.connected()) accounts.show(unit, working.has(unit) ? "work" : out.has(unit) ? "out" : "free");
+  const names = {
+    memberName: (id: string) => discord.guilds.cache.get(env.DISCORD_GUILD_ID)?.members.cache.get(id)?.displayName ?? null,
+    channelName: (id: string) => settings.value.channelDirectory.find((c) => c.id === id && c.isPublic)?.name ?? null,
+  };
+  for (const unit of accounts.connected()) {
+    const status = working.has(unit) ? "work" : out.has(unit) ? "out" : "free";
+    accounts.show(unit, status, statusText(status, { ...atWork.doing(unit), ...names, line: accounts.line(unit) }));
+  }
 };
 atWork.onChange(showUnits);
 /** Triage, the web and voice only work when it answers. */
@@ -228,6 +238,8 @@ const ingest = new Ingest({ db, settings, knownAiBotIds, agentsCategoryId: env.A
 const presence = new Presence({ db, ai, log, settings, timezone: env.BOT_TIMEZONE, version });
 const server = { id: env.DISCORD_GUILD_ID };
 let pipeline: Pipeline | undefined;
+/** What ARCHIVE-1 to 8 say and do, once connected to Discord. */
+let team: { desk: UnitDesk; orders: Orders } | undefined;
 let voice: VoicePresence | undefined;
 let stopJobs: (() => void) | undefined;
 let stopRequests: (() => void) | undefined;
@@ -264,12 +276,27 @@ discord.once(Events.ClientReady, (client) => {
     },
     onFace: (icon, why) => face(icon, why),
     onTidied: (report) => desk.tidied(report),
+    onEveningDone: async () => {
+      orders.kick();
+      const held = await meetings.hold(null);
+      if (!held.ok) log.info({ reason: held.reason }, "no evening meeting");
+    },
     introspector,
     source,
     atWork,
   };
-  const orders = new Orders({ learning, client: sqlClient, settings, accounts, guildId: env.DISCORD_GUILD_ID, siteOwnerId: env.SITE_OWNER_ID ?? null });
-  const desk = new UnitDesk({
+  const orders: Orders = new Orders({
+    learning,
+    client: sqlClient,
+    settings,
+    accounts,
+    discord: client,
+    guildId: env.DISCORD_GUILD_ID,
+    agentsCategoryId: env.AGENTS_CATEGORY_ID ?? null,
+    siteOwnerId: env.SITE_OWNER_ID ?? null,
+    compose: (task, channelId) => desk.compose(task, channelId),
+  });
+  const desk: UnitDesk = new UnitDesk({
     db,
     ai,
     log,
@@ -288,7 +315,25 @@ discord.once(Events.ClientReady, (client) => {
     web,
     embedding,
     atWork,
+    out: () => out,
   });
+  const meetings = new Meetings({
+    db,
+    ai,
+    log,
+    settings,
+    accounts,
+    discord: client,
+    selfId: client.user.id,
+    guildId: env.DISCORD_GUILD_ID,
+    timezone: env.BOT_TIMEZONE,
+    version,
+    plan: (input) => orders.plan(input),
+    atWork,
+  });
+  team = { desk, orders };
+  // The accounts connected, or this long gone by: nobody waits for one that can't.
+  const unitsSeated = Promise.race([unitsReady, new Promise<void>((resolve) => setTimeout(resolve, UNITS_WAIT_MS))]);
   pipeline = new Pipeline({
     db,
     ai,
@@ -311,7 +356,7 @@ discord.once(Events.ClientReady, (client) => {
     vision,
     embedding,
     atWork,
-    units: { desk, accounts, orders },
+    units: { desk, accounts, orders, meetings },
   });
   presence.start(client);
   if (env.SPEECH_MODEL) {
@@ -331,7 +376,7 @@ discord.once(Events.ClientReady, (client) => {
       speech: new Speech({ apiKey: env.OPENROUTER_API_KEY, model: env.SPEECH_MODEL, voice: env.SPEECH_VOICE }),
     });
     // 7 takes the mic if its account connects; ARCHIVE-9 doesn't wait for it longer than that.
-    void Promise.race([unitsReady, new Promise((resolve) => setTimeout(resolve, UNITS_WAIT_MS))]).then(() => voice?.start(client));
+    void unitsSeated.then(() => voice?.start(client));
   }
   safely("bio", async () => {
     const bio = buildBio(version, env.SITE_URL);
@@ -360,8 +405,10 @@ discord.once(Events.ClientReady, (client) => {
     retentionDays: env.MESSAGE_RETENTION_DAYS,
     embedding,
   });
+  // Tasks speak through the units: once they are there.
+  void unitsSeated.then(() => orders.start());
   catchUp ??= new CatchUp({ learning, client: sqlClient, discord: client, ingest, settings });
-  stopRequests ??= startRequestWorker({ ...learning, client: sqlClient, settings, catchUp });
+  stopRequests ??= startRequestWorker({ ...learning, client: sqlClient, settings, catchUp, holdMeeting: (by) => meetings.hold(by) });
   stopCosts ??= startCostChecks({
     db,
     log,
@@ -375,7 +422,7 @@ discord.once(Events.ClientReady, (client) => {
     },
   });
   safely("models state", publishModels);
-  safely("release", () => recordRelease({ db, ai, log, atWork, repo: env.GITHUB_REPO, sha: env.GIT_SHA }));
+  safely("release", () => recordRelease({ db, ai, log, atWork, repo: env.GITHUB_REPO, sha: env.GIT_SHA, onRelease: (release) => unitsSeated.then(() => desk.released(release)) }));
   safely("command registration", async () => {
     await registerCommands(await client.guilds.fetch(env.DISCORD_GUILD_ID));
   });
@@ -413,8 +460,12 @@ async function publishChannels(guild: Guild) {
 }
 
 // Settings changed from the site reach the running bot within 30 seconds.
+let wasPaused = settings.value.paused;
 setInterval(() => {
   void settings.reload().then(() => {
+    // Tasks held by the pause start again with it over.
+    if (wasPaused && !settings.value.paused) team?.orders.kick();
+    wasPaused = settings.value.paused;
     presence.show();
     voice?.refresh();
   });
@@ -488,6 +539,7 @@ await discord.login(env.DISCORD_TOKEN);
 async function shutdown(signal: string) {
   log.info({ signal }, "shutting down");
   pipeline?.stop();
+  team?.orders.stop();
   voice?.stop();
   presence.stop();
   stopJobs?.();
