@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { embedTexts, type EmbeddingConfig } from "@archive-9/ai";
-import { doneSinceHour, dueReflection, LEARNING_NOTES, type PassStep, type PassStepDone, type PublishedPass, type PublishedRead, type Pull, type ReflectionReads, type ReflectionHours, TIDY_BUDGET_USD } from "@archive-9/core";
+import { doneSinceHour, dueReflection, LEARNING_NOTES, type PassStep, type PassStepDone, type PublishedPass, type PublishedRead, type Pull, type ReflectionReads, type ReflectionStage, type ReflectionHours, TIDY_BUDGET_USD } from "@archive-9/core";
 import {
   aiCostSince,
   cardsToFill,
@@ -263,6 +263,10 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
               current.reflectionReads = reads;
               void publish("réflexion");
             },
+            onStage: (stage: ReflectionStage, stages: ReflectionStage[]) => {
+              current.reflectionStage = { stage, stages };
+              void publish("réflexion");
+            },
           };
           done = due === "evening" ? await runReflection(deps, options) : await runMiddayReflection(deps, options);
           // Nothing happened: look again in an hour.
@@ -278,7 +282,11 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
         if (due === "evening" && (done || failure !== null) && !doneSinceHour(new Date(), await lastTidyAt(db), deps.timezone, config.reflectionHours().evening)) {
           await begin("rangement");
           const ids = await dossiersToTidy(db, OLD_DOSSIERS_PER_EVENING, selfId);
-          const report = await tidyDossiers(deps, ids, "nightly", TIDY_BUDGET_USD);
+          const report = await tidyDossiers(deps, ids, "nightly", TIDY_BUDGET_USD, undefined, (index, of, memberId) => {
+            current.tidy = { index, of, memberId, since: new Date().toISOString() };
+            void publish("rangement");
+          });
+          delete current.tidy;
           log.info({ ...report, withoutReflection: failure !== null }, "evening tidy done");
           await deps.onTidied?.(report).catch((err: unknown) => {
             log.warn({ err }, "evening tidy not told");

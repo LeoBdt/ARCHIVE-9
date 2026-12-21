@@ -152,6 +152,7 @@ export function busyDay(): JournalRows {
       memberName: who.name,
       factId: `f${String(operations.length)}`,
       ref: ref(5000 + operations.length),
+      content: "un fragment",
       op: "move",
       status: "done",
       reason: "mieux rangé",

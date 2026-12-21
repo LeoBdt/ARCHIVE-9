@@ -43,7 +43,7 @@ export async function ensureScreenRole(sql: SqlClient, password: string): Promis
   await sql.unsafe(`grant usage on schema public to ${SCREEN_DB_ROLE}`);
   await sql.unsafe(`create or replace view ${SCREEN_BUDGETS_VIEW} as select value from settings where key = 'budgets_in_force'`);
   await sql.unsafe(`create or replace view ${SCREEN_TIDY_VIEW} as
-    select id, op, status, created_at, decided_at,
+    select id, member_id, op, status, created_at, decided_at,
       case when op = 'merge' then coalesce(jsonb_array_length(details->'merged'), 0) else 0 end as merged
     from fact_operations where op not like 'field\\_%'`);
   // Start from nothing each time, so a column dropped from the list is really taken back.

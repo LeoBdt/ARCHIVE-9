@@ -153,6 +153,12 @@ function tidy(ev: Extract<ScreenEvent, { kind: "tidy" }>): Scene {
   const size = textW(tidyLine(ev), 2) <= W - 16 ? 2 : 1;
   const sep = textW(" · ", size);
   const lineW = textW(tidyLine(ev), size);
+  // Whose dossiers, as many names as fit the line, then « +N ».
+  const names = ev.members.map((m) => clean(m, 12));
+  let shown = names.length;
+  const line = (n: number) => `${names.slice(0, n).join(", ")}${n < names.length ? ` +${String(names.length - n)}` : ""}`;
+  while (shown > 1 && textW(line(shown), 1) > W - 16) shown--;
+  const whose = line(shown);
   const dur = 7;
   return {
     dur,
@@ -198,6 +204,7 @@ function tidy(ev: Extract<ScreenEvent, { kind: "tidy" }>): Scene {
           }
           x += (i > 0 ? sep : 0) + textW(p.text, size);
         });
+        if (tt > 3.2 && ev.members.length) text(whose, 140, 114, C.soft, 1, "c");
         if (tt > 4 && before && lost) {
           once("n", () => {
             const n = counts();

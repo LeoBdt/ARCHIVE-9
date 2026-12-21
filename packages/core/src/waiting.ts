@@ -74,6 +74,17 @@ export interface ReflectionReads {
   feedback: number | null;
 }
 
+/** What the reflection really goes through, in order; the evening one adds the inquiry only when there is something to look into. */
+export type ReflectionStage = "rassembler" | "enquête" | "réfléchir" | "écrire";
+
+/** The tidy's dossier in hand: « 3 sur 12 ». */
+export interface TidyProgress {
+  index: number;
+  of: number;
+  memberId: string;
+  since: string;
+}
+
 /** The pass running now, as the bot publishes it. */
 export interface PublishedPass {
   startedAt: string;
@@ -82,6 +93,10 @@ export interface PublishedPass {
   steps: Partial<Record<PassStep, PassStepDone>>;
   /** Once the reflection has read what it goes over. */
   reflectionReads?: ReflectionReads;
+  /** The stage the reflection is at, among the ones this run goes through. */
+  reflectionStage?: { stage: ReflectionStage; stages: ReflectionStage[] };
+  /** The dossier the evening tidy is on. */
+  tidy?: TidyProgress;
 }
 
 export interface ConversationPlan {

@@ -92,13 +92,15 @@ export async function readSource(sql: SqlClient, source: Source, since: Date, li
     }
     case "tidy": {
       // An admin's validation counts the day it was given, like in the journal.
-      const rows = await sql<{ id: string; op: string; status: string; merged: number; at: string }[]>`
-        select id, op, status, merged, coalesce(decided_at, created_at) as at from screen_tidy
-        where coalesce(decided_at, created_at) > ${since.toISOString()}::timestamptz and status in ('done', 'applied')
+      const rows = await sql<{ id: string; op: string; status: string; merged: number; at: string; member: string | null; is_server: boolean }[]>`
+        select t.id, t.op, t.status, t.merged, coalesce(t.decided_at, t.created_at) as at,
+          case when m.opted_out_at is null then coalesce(m.display_name, m.username) end as member, m.is_server
+        from screen_tidy t left join members m on m.id = t.member_id
+        where coalesce(t.decided_at, t.created_at) > ${since.toISOString()}::timestamptz and t.status in ('done', 'applied')
         order by 5 desc limit ${limit * 10}`;
       return rows.map((r) => {
         const t = tallyTidy([{ op: r.op, status: r.status, merged: r.merged }]);
-        return { id: r.id, at: new Date(r.at), event: { kind: "tidy", at: new Date(r.at).toISOString(), removed: t.removed, moved: t.moved, rewritten: t.rewritten, drawers: t.drawers } };
+        return { id: r.id, at: new Date(r.at), event: { kind: "tidy", at: new Date(r.at).toISOString(), removed: t.removed, moved: t.moved, rewritten: t.rewritten, drawers: t.drawers, members: r.member ? [r.is_server ? SERVER_NAME : r.member] : [] } };
       });
     }
     case "releases": {
@@ -219,7 +221,7 @@ export function fold(items: Item[]): Item[] {
     }
     if (close && last.event.kind === "tidy" && item.event.kind === "tidy") {
       const a = last.event, b = item.event;
-      last.event = { ...a, removed: a.removed + b.removed, moved: a.moved + b.moved, rewritten: a.rewritten + b.rewritten, drawers: a.drawers + b.drawers };
+      last.event = { ...a, removed: a.removed + b.removed, moved: a.moved + b.moved, rewritten: a.rewritten + b.rewritten, drawers: a.drawers + b.drawers, members: [...new Set([...a.members, ...b.members])] };
       continue;
     }
     if (close && item.event.kind === "fallback") continue;

@@ -198,10 +198,11 @@ export async function tidyDossier(deps: LearningDeps, memberId: string, run: Fac
 }
 
 /** Tidies several dossiers one after the other, within a budget. */
-export async function tidyDossiers(deps: LearningDeps, memberIds: string[], run: FactOpRun, budgetUsd: number, onDossier?: (done: number, total: number) => Promise<void>): Promise<TidyReport> {
+export async function tidyDossiers(deps: LearningDeps, memberIds: string[], run: FactOpRun, budgetUsd: number, onDossier?: (done: number, total: number) => Promise<void>, onStart?: (index: number, total: number, memberId: string) => void): Promise<TidyReport> {
   const report: TidyReport = { dossiers: 0, done: 0, planned: 0, costUsd: 0 };
   for (const [i, memberId] of memberIds.entries()) {
     if (report.costUsd >= budgetUsd) break;
+    onStart?.(i + 1, memberIds.length, memberId);
     try {
       const one = await during(deps.atWork, { unit: 3, kind: "tidy", memberId, index: i + 1, of: memberIds.length }, () => tidyDossier(deps, memberId, run));
       report.dossiers += 1;

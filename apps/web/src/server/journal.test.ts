@@ -207,6 +207,7 @@ describe("buildJournal", () => {
     memberName: "Nico",
     factId: "f0",
     ref: "K7QX3M",
+    content: null,
     op: "merge",
     status: "applied",
     reason: "Deux fragments disent la même chose.",
@@ -228,7 +229,17 @@ describe("buildJournal", () => {
 
   it("says which fragments a merge took away, with their text and why", () => {
     const [affair] = buildJournal(rows({ operations: [op()] }), member).affairs;
-    expect(affair?.steps[0]?.sections).toContainEqual({ t: "list", h: "Fragment supprimé", items: ["#K7QX3N « Joue à BG3. » : fusionné dans #K7QX3M. Deux fragments disent la même chose."] });
+    expect(affair?.steps[0]?.sections).toContainEqual({
+      t: "changes",
+      h: "Le fragment, en détail",
+      items: [["#K7QX3N fusionné dans #K7QX3M", "« Joue à BG3. »", "« Joue à Baldur's Gate 3 depuis sa sortie. »", "Deux fragments disent la même chose."]],
+    });
+  });
+
+  it("shows a moved fragment's text and its drawers", () => {
+    const moved = op({ op: "move", status: "done", createdInSpan: true, decidedAt: null, decidedBy: null, decidedInSpan: false, content: "Joue le soir.", details: { from: "jeux", to: "loisirs" }, reason: "mieux rangé" });
+    const [affair] = buildJournal(rows({ operations: [moved] }), member).affairs;
+    expect(affair?.steps[0]?.sections).toContainEqual({ t: "changes", h: "Le fragment, en détail", items: [["#K7QX3M déplacé", "« Joue le soir. » jeux", "loisirs", "mieux rangé"]] });
   });
 
   it("says what the analysis took back, with the fragment's identifier", () => {

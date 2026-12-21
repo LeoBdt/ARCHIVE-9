@@ -103,6 +103,10 @@ export interface WaitingView {
     steps: Partial<Record<PassStep, PassStepDone>>;
     /** What the running reflection rereads; avis (opinions on its caboche) only in the evening. */
     reflectionReads?: { messages: number; conversations: number; facts: number; feedback: number | null };
+    /** The stage the reflection is at, among the stages this run goes through. */
+    reflectionStage?: { stage: "rassembler" | "enquête" | "réfléchir" | "écrire"; stages: ("rassembler" | "enquête" | "réfléchir" | "écrire")[] };
+    /** The dossier the evening tidy is on. */
+    tidy?: { index: number; of: number; since: string; name: string };
   } | null;
   /** The pass before, for one line: the rest is in the Journal. */
   lastPass: { at: string; ms: number } | null;
