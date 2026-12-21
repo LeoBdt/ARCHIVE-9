@@ -1,6 +1,6 @@
-import { and, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, count, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
-import { aiExchanges, aiUsage, members, messages, profileFacts, profileSummaries, relationships, skills, factCorrections, feedback, memberPreferences, voiceWelcomes, decisions, botEvents, settingChanges, followUps } from "../schema.ts";
+import { aiExchanges, aiUsage, members, messages, profileFacts, profileSummaries, relationships, skills, factCorrections, feedback, memberPreferences, voiceWelcomes, decisions, botEvents, settingChanges, followUps, unitMeetings, unitNotes, unitTasks } from "../schema.ts";
 
 export async function profileOverview(db: Database, memberId: string) {
   const [[member], [facts], [msgs], [summary], [relation]] = await Promise.all([
@@ -55,6 +55,16 @@ export async function forgetMember(db: Database, memberId: string): Promise<void
         ...names.map((n) => sql`(${aiExchanges.request}::text ilike ${like(n)} or ${aiExchanges.steps}::text ilike ${like(n)})`),
       ),
     );
+    // The units forget them too: their notes and tasks go, and what a meeting said of them.
+    await tx.delete(unitNotes).where(or(eq(unitNotes.memberId, memberId), ...names.map((n) => ilike(unitNotes.content, like(n)))));
+    await tx.delete(unitTasks).where(or(eq(unitTasks.askedBy, memberId), sql`${unitTasks.target}->>'memberId' = ${memberId}`, ...names.map((n) => sql`${unitTasks.target}->>'about' ilike ${like(n)}`)));
+    await tx.delete(botEvents).where(and(eq(botEvents.kind, "unit_note"), or(...names.map((n) => sql`${botEvents.data}::text ilike ${like(n)}`))));
+    const said = await tx.select().from(unitMeetings).where(or(...names.map((n) => sql`(${unitMeetings.turns}::text ilike ${like(n)} or ${unitMeetings.plan}::text ilike ${like(n)} or ${unitMeetings.days}::text ilike ${like(n)})`)));
+    const named = (value: unknown) => names.some((n) => JSON.stringify(value).toLowerCase().includes(n.toLowerCase()));
+    for (const m of said) {
+      const days = m.days.map((d) => ({ ...d, signals: d.signals.filter((x) => !named(x)) }));
+      await tx.update(unitMeetings).set({ turns: m.turns.filter((t) => !named(t)), plan: m.plan.filter((i) => !named(i)), days }).where(eq(unitMeetings.id, m.id));
+    }
     // The journal keeps no trace of them: their decisions go, the events lose their name.
     await tx.delete(decisions).where(eq(decisions.authorId, memberId));
     await tx.update(botEvents).set({ memberId: null, data: {} }).where(eq(botEvents.memberId, memberId));

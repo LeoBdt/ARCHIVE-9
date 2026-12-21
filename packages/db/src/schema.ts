@@ -7,9 +7,19 @@ import {
   FACT_NATURES,
   SELF_STATE_SOURCES,
   SKILL_KINDS,
+  type MeetingPlanItem,
+  type MeetingTurn,
   type MessageReactions,
   type NameHistoryEntry,
   type SelfState,
+  type UnitDay,
+  type UnitId,
+  type UnitNoteKind,
+  type UnitNoteStatus,
+  type UnitTaskKind,
+  type UnitTaskOrigin,
+  type UnitTaskStatus,
+  type UnitTaskTarget,
 } from "@archive-9/core";
 import { sql } from "drizzle-orm";
 import {
@@ -906,4 +916,81 @@ export const followUps = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index().on(t.memberId, t.status), index().on(t.createdAt)],
+);
+
+/** What ARCHIVE-1 to 8 have to do: a member's order, or a line of the evening's plan. Kept once done. */
+export const unitTasks = pgTable(
+  "unit_tasks",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    unit: smallint().$type<UnitId>().notNull(),
+    kind: text().$type<UnitTaskKind>().notNull(),
+    target: jsonb().$type<UnitTaskTarget>().notNull().default({}),
+    origin: text().$type<UnitTaskOrigin>().notNull(),
+    /** Why, as the plan says it. */
+    why: text(),
+    /** The member who asked, and where: told there when it starts and when it ends. */
+    askedBy: text(),
+    channelId: text(),
+    messageId: text(),
+    /** Asked in DM: only they see it. */
+    private: boolean().notNull().default(false),
+    meetingId: uuid(),
+    status: text().$type<UnitTaskStatus>().notNull().default("waiting"),
+    dueAt: timestamptz().notNull().defaultNow(),
+    startedAt: timestamptz(),
+    endedAt: timestamptz(),
+    /** What came out of it, or why it failed. */
+    result: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.status, t.dueAt), index().on(t.unit, t.createdAt)],
+);
+
+/** What each unit remembers, and how it chose to work. A change makes a new note: the old one stays, dropped. */
+export const unitNotes = pgTable(
+  "unit_notes",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    unit: smallint().$type<UnitId>().notNull(),
+    kind: text().$type<UnitNoteKind>().notNull(),
+    content: text().notNull(),
+    /** What happened that made it write this. */
+    reason: text(),
+    /** Whom it is about, when someone: goes with /oublie-moi. */
+    memberId: text(),
+    status: text().$type<UnitNoteStatus>().notNull().default("active"),
+    /** The note this one takes the place of. */
+    replaces: uuid(),
+    meetingId: uuid(),
+    /** A method: its day when it was adopted, to compare. */
+    before: jsonb().$type<UnitDay>(),
+    decidedAt: timestamptz(),
+    /** A member ID (an admin), or null for the unit itself. */
+    decidedBy: text(),
+    endedAt: timestamptz(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.unit, t.status), index().on(t.memberId)],
+);
+
+/** The team's evening meetings, whole: who said what, what the chief decided. */
+export const unitMeetings = pgTable(
+  "unit_meetings",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    channelId: text().notNull(),
+    /** The Discord thread it took place in. */
+    threadId: text(),
+    /** The member who called it; null for the evening's. */
+    calledBy: text(),
+    days: jsonb().$type<UnitDay[]>().notNull().default([]),
+    turns: jsonb().$type<MeetingTurn[]>().notNull().default([]),
+    plan: jsonb().$type<MeetingPlanItem[]>().notNull().default([]),
+    /** running, done or stopped (a restart, no model left). */
+    status: text().notNull().default("running"),
+    startedAt: createdAt(),
+    endedAt: timestamptz(),
+  },
+  (t) => [index().on(t.startedAt)],
 );

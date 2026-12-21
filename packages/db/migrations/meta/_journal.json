@@ -253,6 +253,13 @@
       "when": 1797888851793,
       "tag": "0035_debounce_5s",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797894165098,
+      "tag": "0036_unit_life",
+      "breakpoints": true
     }
   ]
 }

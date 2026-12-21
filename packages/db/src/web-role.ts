@@ -7,7 +7,7 @@ const WRITABLE = ["web_user", "web_session", "web_account", "web_verification", 
 /**
  * What the site changes for members and admins: their own facts, the settings, a rollback of
  * the self state, the requests ARCHIVE-9 handles, closing a skill, applying a planned tidy
- * operation, answering its notebook, and correcting a field of a card.
+ * operation, answering its notebook, correcting a field of a card, and a unit's notes.
  */
 const APPENDABLE = [
   "profile_facts",
@@ -22,6 +22,7 @@ const APPENDABLE = [
   "profile_fields",
   "profile_field_keys",
   "member_extra_fields",
+  "unit_notes",
 ];
 /** Logs the site adds to: setting changes, logins, access changes. Never rewritten. */
 const LOGS = ["setting_changes", "bot_events"];
