@@ -120,7 +120,7 @@ ARCHIVE-9 can read its own database through views, for site admins who ask (`que
 | `ai_exchanges` | for each AI call, what the model received and what came back, step by step, or the provider's error |
 | `bot_events` | the journal's events: restarts, status, budget reached, catch-ups, access, commands, problems; some for admins only, some private to one member |
 | `setting_changes` | every change of a setting: before, after, who |
-| `bot_state` | what the bot is doing, for « En attente »: its jobs and next passes, the pass running step by step and the last one, the next purge, the packet being analysed, why the analysis is paused, the voice queue, a running catch-up and its progress |
+| `bot_state` | what the bot is doing, for « En attente »: its jobs and next passes, the pass running step by step and the last one, the next purge, the packet being analysed, why the analysis is paused, the voice queue, a running catch-up and its progress; and for « L'équipe », who works on what (where, for whom, how much, never what was said) |
 | `follow_ups` | dated things to ask someone about once the date has passed, noted by the analysis; private when noted from a DM |
 | `site_requests` | what the site asked ARCHIVE-9, with each step it took |
 | `releases` | versions of the core and the site, with their changelog and, for the core, three short lines for le direct |

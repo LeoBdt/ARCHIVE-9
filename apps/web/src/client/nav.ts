@@ -59,6 +59,7 @@ export const NAV: NavGroup[] = [
         subs: [
           { to: "/journal", label: "Journal", icon: "scroll" },
           { to: "/attente", label: "En attente", icon: "hourglass" },
+          { to: "/equipe", label: "L'équipe", icon: "people" },
           { to: "/systeme", label: "Coûts et tokens", icon: "coin" },
           { to: "/systeme/versions", label: "Versions", icon: "tag" },
         ],

@@ -1,4 +1,5 @@
 import type { AiRuntime, EmbeddingConfig, UsageRecord } from "@archive-9/ai";
+import type { AtWork } from "../at-work.ts";
 import type { WebUses } from "../web-sources.ts";
 import type { Database, DirectoryMember, Introspector } from "@archive-9/db";
 import { PermissionFlagsBits, type Guild, type GuildMember, type Message, type SendableChannels } from "discord.js";
@@ -41,6 +42,8 @@ export interface ToolContext {
   saveUsage: (usage: UsageRecord[], detail: string) => Promise<void>;
   /** Search by meaning; absent when there is no vector index. */
   embedding?: EmbeddingConfig;
+  /** Tells the site who works right now. */
+  atWork?: AtWork;
 }
 
 export type ToolResult = Record<string, unknown>;

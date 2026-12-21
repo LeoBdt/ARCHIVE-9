@@ -20,6 +20,7 @@ import {
 } from "@archive-9/db";
 import type { MoodIcon } from "@archive-9/core";
 import { Client, Events, GatewayIntentBits, Partials, PermissionFlagsBits, type DMChannel, type Guild, type GuildMember, type NonThreadGuildBasedChannel, type PartialGuildMember } from "discord.js";
+import { AtWork } from "./at-work.ts";
 import { CatchUp } from "./catchup.ts";
 import { COMMANDS, handleInteraction } from "./commands.ts";
 import { parseEnv, routesFrom } from "./env.ts";
@@ -166,7 +167,9 @@ async function publishModels() {
   });
 }
 
-const vision = { db, ai, log, budget: () => settings.budgets().vision };
+// Who works on what, for « L'équipe ».
+const atWork = new AtWork(db, log);
+const vision = { db, ai, log, atWork, budget: () => settings.budgets().vision };
 
 const discord = new Client({
   intents: [
@@ -220,6 +223,7 @@ discord.once(Events.ClientReady, (client) => {
     web,
     vision,
     embedding,
+    atWork,
   });
   presence.start(client);
   if (env.SPEECH_MODEL) {
@@ -271,6 +275,7 @@ discord.once(Events.ClientReady, (client) => {
     onFace: face,
     introspector,
     source,
+    atWork,
   };
   // The face on Discord follows the current mood, from the start.
   safely("avatar", async () => {
@@ -298,7 +303,7 @@ discord.once(Events.ClientReady, (client) => {
     },
   });
   safely("models state", publishModels);
-  safely("release", () => recordRelease({ db, ai, log, repo: env.GITHUB_REPO, sha: env.GIT_SHA }));
+  safely("release", () => recordRelease({ db, ai, log, atWork, repo: env.GITHUB_REPO, sha: env.GIT_SHA }));
   safely("command registration", async () => {
     await registerCommands(await client.guilds.fetch(env.DISCORD_GUILD_ID));
   });

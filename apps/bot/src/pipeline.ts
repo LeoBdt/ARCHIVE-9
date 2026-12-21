@@ -64,6 +64,7 @@ import {
   type Introspector,
 } from "@archive-9/db";
 import type { Message, SendableChannels } from "discord.js";
+import { during, type AtWork } from "./at-work.ts";
 import { createSendTools, outgoing, type SendState } from "./discord/send-tools.ts";
 import { keepTyping } from "./discord/typing.ts";
 import { isInAgents } from "./discord/zone.ts";
@@ -104,6 +105,20 @@ export interface PipelineDeps {
   web?: WebAccess | null;
   vision: VisionDeps;
   embedding?: EmbeddingConfig;
+  /** Tells the site who works right now. */
+  atWork?: AtWork;
+}
+
+/** Why it answers, and what the triage said of it. */
+interface Run {
+  addressed: boolean;
+  runId: string;
+  triageReason: string | null;
+  usage: UsageRecord[];
+  trigger?: string;
+  interest?: number;
+  triage?: TriageDetails;
+  waiting?: Message[];
 }
 
 type TriageDetails = NonNullable<DecisionDetails["triage"]>;
@@ -398,13 +413,14 @@ export class Pipeline {
       const history: TranscriptMessage[] = await recentMessages(db, channelId, selfId, TRIAGE_WINDOW);
       for (const m of burst) if (!history.some((h) => h.id === m.id)) history.push(toTranscript(m, selfId));
       const targetIds = burst.map((m) => m.id);
+      const note = await this.conversationNote(burst);
       const freeOnly = await budgetSpent(db, "triage", this.deps.settings.budgets().triage);
-      const outcome = await triage(ai, {
+      const outcome = await during(this.deps.atWork, { unit: 1, kind: "triage", channelId, guildId: last.guildId, memberId: last.author.id }, () => triage(ai, {
         transcript: formatTranscript(history, { targetIds, maxContentLength: 300, targetMaxContentLength: 1_500, timeZone: this.deps.timezone, names }),
         targetIds,
         channelName: "name" in last.channel ? last.channel.name : null,
-        conversationNote: await this.conversationNote(burst),
-      }, { freeOnly });
+        conversationNote: note,
+      }, { freeOnly }));
 
       const { decision } = outcome;
       const detail = decision
@@ -537,10 +553,13 @@ export class Pipeline {
     return notes.join(" ");
   }
 
-  private async respond(
-    target: Message,
-    run: { addressed: boolean; runId: string; triageReason: string | null; usage: UsageRecord[]; trigger?: string; interest?: number; triage?: TriageDetails; waiting?: Message[] },
-  ): Promise<boolean> {
+  private async respond(target: Message, run: Run): Promise<boolean> {
+    // Busy here already: it only takes its turn, nothing starts.
+    if (this.busyChannels.has(target.channelId)) return this.respondNow(target, run);
+    return during(this.deps.atWork, { unit: 9, kind: "reply", channelId: target.channelId, guildId: target.guildId, memberId: target.author.id }, () => this.respondNow(target, run));
+  }
+
+  private async respondNow(target: Message, run: Run): Promise<boolean> {
     const channel = channelOf(target);
     if (!channel) return false;
     if (this.busyChannels.has(target.channelId)) {
@@ -684,6 +703,7 @@ export class Pipeline {
             findMembers: directory.find,
             saveUsage: (usage, detail) => this.saveUsage(run.runId, usage, { detail }),
             embedding: this.deps.embedding,
+            atWork: this.deps.atWork,
           }),
         }),
         // A model that spoke then failed ends the reply: the next one would answer a second time.

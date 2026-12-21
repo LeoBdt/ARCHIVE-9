@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { embedTexts, type EmbeddingConfig } from "@archive-9/ai";
-import { doneSinceHour, dueReflection, LEARNING_NOTES, type PassStep, type PassStepDone, type PublishedPass, type PublishedRead, type Pull, type ReflectionReads, type ReflectionHours } from "@archive-9/core";
+import { doneSinceHour, dueReflection, LEARNING_NOTES, type PassStep, type PassStepDone, type PublishedPass, type PublishedRead, type Pull, type ReflectionReads, type ReflectionHours, TIDY_BUDGET_USD } from "@archive-9/core";
 import {
   aiCostSince,
   cardsToFill,
@@ -44,7 +44,6 @@ export interface JobsConfig {
 
 /** Old dossiers reread each evening, on top of those that changed: everything is reread in a couple of weeks. */
 const OLD_DOSSIERS_PER_EVENING = 5;
-const TIDY_BUDGET_USD = 0.05;
 const EMBED_BATCH = 64;
 
 /** Shared with the backfill script, so only one process analyses at a time. */

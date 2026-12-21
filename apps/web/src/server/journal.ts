@@ -1,4 +1,4 @@
-import { LEARNING_NOTES, modelLabel, READ_MARK, routeLabel, SPONTANEITY_LEVELS, tallyTidy, tidyWords, WITHHELD_MARK, type SelfState } from "@archive-9/core";
+import { LEARNING_NOTES, modelLabel, READ_MARK, routeLabel, SPONTANEITY_LEVELS, tallyTidy, tidyWords, WITHHELD_MARK, type SelfState, unitOfCall, type UnitId } from "@archive-9/core";
 import { exchangesFor, type Database, type JournalRows } from "@archive-9/db";
 import type { JournalAffair, JournalCall, JournalHero, JournalKind, JournalRow, JournalSection, JournalStep } from "../client/journal-types.ts";
 
@@ -60,12 +60,15 @@ const EVENT_KIND: Record<string, JournalKind> = {
   costs: "system",
 };
 
+/** Whose event it is, on top of what the model calls say. */
+const EVENT_UNIT: Record<string, UnitId> = { restart: 8, error: 8, budget: 8, costs: 8, voice: 7, tidy: 3, catch_up: 2, status: 9, bio: 9, avatar: 9 };
+
 const iso = (d: Date) => d.toISOString();
 const text = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value, null, 2));
 const PROVIDER_NAME: Record<string, string> = { openrouter: "OpenRouter", groq: "Groq", gateway: "Token Pass" };
 const capital = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 /** « DeepSeek V4.1 Flash -1214 · Token Pass », « DeepSeek V4.1 Flash · OpenRouter (Deepinfra) ». */
-function modelOf(u: Usage): string {
+export function modelOf(u: Usage): string {
   const host = u.provider === "openrouter" && u.upstreamProvider ? ` (${capital(u.upstreamProvider)})` : "";
   return `${modelLabel(u.servedModel ?? u.model)} · ${PROVIDER_NAME[u.provider] ?? u.provider}${host}`;
 }
@@ -164,7 +167,7 @@ function objectChanges(before: unknown, after: unknown): string[] {
 }
 
 /** May this viewer read this decision's conversation? */
-function canRead(d: Decision, ctx: JournalContext): boolean {
+export function canRead(d: Pick<Decision, "authorId" | "guildId" | "channelId" | "details">, ctx: JournalContext): boolean {
   if (d.authorId === ctx.viewer.id) return true;
   if (d.guildId === null) return ctx.viewer.isAdmin && d.details?.private !== true;
   return ctx.open.has(d.channelId) || ctx.viewer.isAdmin;
@@ -293,8 +296,18 @@ function pieceSteps(list: Usage[], kind: JournalKind, name: (piece: string) => s
   });
 }
 
-interface Build {
+/** The members named by their ID in the rows: their names are read once, before the journal is built. */
+export const namedInRows = (rows: JournalRows): string[] => [
+  ...new Set([
+    ...rows.usage.flatMap((u) => /^(?:dossier|relecture) (\d+)/.exec(u.detail ?? "")?.[1] ?? []),
+    ...rows.events.flatMap((e) => (typeof e.data.by === "string" ? [e.data.by] : [])),
+  ]),
+];
+
+export interface Build {
   affairs: JournalAffair[];
+  /** What each dossier's tidy did, in words, by affair. */
+  tidied: Map<string, string>;
   /** Usage IDs behind each affair, to fetch what the models received. */
   usageIds: Map<string, string[]>;
   /** Affairs whose model exchanges this viewer may read. */
@@ -303,7 +316,9 @@ interface Build {
 
 /** Puts a day of raw rows together into the journal's affairs, latest first. */
 export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
-  const affairs: JournalAffair[] = [];
+  const affairs: Omit<JournalAffair, "unit">[] = [];
+  /** Who did each affair, where its key alone doesn't say. */
+  const units = new Map<string, UnitId | null>();
   const usageIds = new Map<string, string[]>();
   const rawAllowed = new Set<string>();
   const runs = new Map<string, Usage[]>();
@@ -361,6 +376,8 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     } as const;
     const d = decisionByRun.get(runId);
     usageIds.set(base.key, list.map((u) => u.id));
+    // A message sorted and left there is the triage's; past that, the answer is ARCHIVE-9's.
+    units.set(base.key, d ? (d.messageId.startsWith("voice:") ? 7 : list.some((u) => u.task === "reply") ? 9 : 1) : unitOfCall(main.task, main.detail));
 
     if (d) {
       const readable = canRead(d, ctx);
@@ -613,6 +630,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
   for (const d of rows.decisions) {
     if (d.runId && runs.has(d.runId)) continue;
     const at = iso(d.createdAt);
+    units.set(`dec:${d.id}`, d.messageId.startsWith("voice:") ? 7 : 9);
     const base = { key: `dec:${d.id}`, at, costUsd: 0, passUsd: 0, via: null, calls: [] as JournalCall[], facts: null, hero: null, messageId: null, discord: null, private: null };
     const step = (what: string): JournalStep => ({ kind: "reply", at, what, costUsd: 0, model: null, durationMs: null, sections: d.reason ? [{ t: "p", h: "Raison", text: d.reason }] : [] });
     if (!canRead(d, ctx)) {
@@ -666,6 +684,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       continue;
     }
     if (o.createdInSpan && !usedOps.has(o.id)) {
+      units.set(`op:${o.id}`, o.run === "analysis" ? 2 : 3);
       const by = o.run === "analysis" ? "Analyse" : o.run === "site" ? "Après une correction" : "Rangement";
       affairs.push(single(`op:${o.id}`, o.createdAt, "fragment", `${by}, dossier de ${who} : ${opLine(o)}`, `Dossier de ${who}`, [{ t: "p", h: "Raison", text: o.reason }, ...goneSections([o])], null, [["Statut", OP_STATUS[o.status] ?? o.status]]));
     }
@@ -702,21 +721,21 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
   // The evening tidy runs once a day: one summary of its dossiers, each one a step, counted like everywhere else.
   if (tidied.length > 1) {
     const ops = tidied.flatMap((t) => t.ops);
-    const merged = (o: JournalRows["operations"][number]) => ({ op: o.op, status: o.status, merged: o.details.merged?.length ?? 0 });
     const at = tidied.reduce((m, t) => (t.at > m ? t.at : m), "");
+    units.set(`tidy:${tidied[0]?.key ?? at}`, 3);
     affairs.push({
       key: `tidy:${tidied[0]?.key ?? at}`,
       at,
       kind: "fragment",
       passUsd: 0,
       via: null,
-      what: `Bilan du rangement : ${String(tidied.length)} dossiers, ${tidyWords(tallyTidy(ops.map(merged)))}`,
+      what: `Bilan du rangement : ${String(tidied.length)} dossiers, ${tidyWords(tallyTidy(ops.map(tallied)))}`,
       source: "Rangement",
       costUsd: tidied.reduce((n, t) => n + t.costUsd, 0),
       private: null,
       steps: [...tidied]
         .sort((x, y) => x.at.localeCompare(y.at))
-        .map((t) => ({ kind: t.ok ? "fragment" : "error", at: t.at, what: t.what, costUsd: t.costUsd, model: null, durationMs: null, sections: [{ t: "p", h: "Bilan", text: tidyWords(tallyTidy(t.ops.map(merged))) }] })),
+        .map((t) => ({ kind: t.ok ? "fragment" : "error", at: t.at, what: t.what, costUsd: t.costUsd, model: null, durationMs: null, sections: [{ t: "p", h: "Bilan", text: tidyWords(tallyTidy(t.ops.map(tallied))) }] })),
       hero: null,
       facts: [["Dossiers", String(tidied.length)]],
       calls: [],
@@ -729,11 +748,17 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     if (usedEvents.has(e.id)) continue;
     if (e.adminOnly && !ctx.viewer.isAdmin) continue;
     if (e.private && e.memberId !== ctx.viewer.id) continue;
+    units.set(`ev:${e.id}`, EVENT_UNIT[e.kind] ?? null);
     affairs.push(eventAffair(e, ctx));
   }
 
   affairs.sort((a, b) => b.at.localeCompare(a.at));
-  return { affairs, usageIds, rawAllowed };
+  return {
+    affairs: affairs.map((a) => ({ ...a, unit: units.get(a.key) ?? null })),
+    tidied: new Map(tidied.map((t) => [t.key, tidyWords(tallyTidy(t.ops.map(tallied)))])),
+    usageIds,
+    rawAllowed,
+  };
 }
 
 const REQUEST_WHAT: Record<string, string> = {
@@ -745,6 +770,8 @@ const REQUEST_WHAT: Record<string, string> = {
   cleanup: "Grand ménage des dossiers",
 };
 const OP_STATUS: Record<string, string> = { done: "fait", planned: "en attente d'un admin", applied: "appliqué par un admin", dismissed: "écarté", failed: "raté" };
+
+const tallied = (o: JournalRows["operations"][number]) => ({ op: o.op, status: o.status, merged: o.details.merged?.length ?? 0 });
 
 /** One operation in words, with the identifiers of the fragments it touched. */
 function opLine(o: JournalRows["operations"][number]): string {
@@ -800,7 +827,7 @@ function goneSections(ops: JournalRows["operations"]): JournalSection[] {
   return items.length ? [{ t: "list", h: items.length > 1 ? "Fragments supprimés" : "Fragment supprimé", items }] : [];
 }
 
-function single(key: string, at: Date, kind: JournalKind, what: string, source: string, sections: JournalSection[], hero: JournalHero | null, facts: [string, string][] | null): JournalAffair {
+function single(key: string, at: Date, kind: JournalKind, what: string, source: string, sections: JournalSection[], hero: JournalHero | null, facts: [string, string][] | null): Omit<JournalAffair, "unit"> {
   return {
     key,
     at: iso(at),
@@ -820,7 +847,7 @@ function single(key: string, at: Date, kind: JournalKind, what: string, source: 
   };
 }
 
-function eventAffair(e: Event, ctx: JournalContext): JournalAffair {
+function eventAffair(e: Event, ctx: JournalContext): Omit<JournalAffair, "unit"> {
   const kind = EVENT_KIND[e.kind] ?? "system";
   const who = e.memberName;
   const data = e.data;
@@ -944,6 +971,7 @@ export function journalList(affairs: JournalAffair[]): JournalRow[] {
     key: a.key,
     at: a.at,
     kind: a.kind,
+    unit: a.unit,
     what: a.what,
     source: a.source,
     costUsd: a.costUsd,

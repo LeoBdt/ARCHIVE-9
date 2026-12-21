@@ -2,6 +2,7 @@
 import * as data from "./data.ts";
 import { hubMessage, relMessage } from "./hub.ts";
 import { royaume, royaumeRoom } from "./royaume.ts";
+import { team, teamNow } from "./team.ts";
 
 const routes: [RegExp, (m: RegExpMatchArray, url: URL) => unknown][] = [
   [/^\/api\/me$/, () => data.VIEWER],
@@ -18,6 +19,8 @@ const routes: [RegExp, (m: RegExpMatchArray, url: URL) => unknown][] = [
   [/^\/api\/journal\/affair$/, (_m, url) => data.journalAffair(url.searchParams.get("key") ?? "")],
   [/^\/api\/journal\/calendar$/, (_m, url) => data.journalCalendar(url.searchParams.get("month") ?? "")],
   [/^\/api\/waiting$/, () => data.waiting()],
+  [/^\/api\/equipe$/, () => team()],
+  [/^\/api\/equipe\/maintenant$/, () => teamNow()],
   [/^\/api\/versions$/, () => data.versions()],
   [/^\/api\/systeme$/, () => data.system()],
   [/^\/api\/pass-alerts$/, () => ({ alerts: [{ kind: "window", share: 0.82, usedUsd: 0.82, limitUsd: 1, endsAt: new Date(Date.now() + 3_600_000).toISOString() }, { kind: "version", version: "deepseek/deepseek-v4.1-flash-0215", pinned: "deepseek/deepseek-v4.1-flash-1214", seenAt: new Date().toISOString() }], chains: data.system().chains.chains })],

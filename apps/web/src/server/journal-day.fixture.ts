@@ -284,7 +284,7 @@ export function busyDay(): JournalRows {
   return { usage, decisions, events, settings, operations, facts, corrections, versions, verdicts, removed, passReadings };
 }
 
-/** Everything the journal makes of a busy day, for an admin and a member, in three timezones. */
+/** Everything the journal makes of a busy day, for an admin and a member, in three timezones. Without `unit`, added since. */
 export function printDay(build: typeof buildJournal, list: typeof journalList): string {
   const rows = busyDay();
   const prints = [];
@@ -294,5 +294,5 @@ export function printDay(build: typeof buildJournal, list: typeof journalList): 
       const b = build(rows, ctx);
       prints.push({ affairs: b.affairs, list: list(b.affairs), usageIds: [...b.usageIds], raw: [...b.rawAllowed] });
     }
-  return JSON.stringify(prints);
+  return JSON.stringify(prints, (key, value: unknown) => (key === "unit" ? undefined : value));
 }
