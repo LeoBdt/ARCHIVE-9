@@ -103,7 +103,7 @@ export const DEFAULT_SETTINGS: BotSettings = {
   showWebSources: true,
   botLoopMax: 10,
   listenedChannelIds: [],
-  debounceMs: 8_000,
+  debounceMs: 5_000,
   statusLines: [],
   statusAt: null,
   reflectionHours: DEFAULT_REFLECTION_HOURS,

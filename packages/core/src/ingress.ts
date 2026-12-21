@@ -14,6 +14,8 @@ export interface IncomingMessage {
   repliesToSelf: boolean;
   /** A Discord reply to someone else's message: it isn't speaking to ARCHIVE-9, even with its name in it. */
   repliesToOther: boolean;
+  /** It @mentions someone else. */
+  mentionsOther: boolean;
   /** Same person ARCHIVE-9 just answered, with nobody else speaking in between. */
   continuesExchange: boolean;
 }
@@ -62,11 +64,13 @@ export function decideIngress(msg: IncomingMessage, ctx: IngressContext): Ingres
   if (!msg.isDm && !ctx.inAgents) {
     return !fromBot && msg.mentionsSelf ? { action: "reply", fromBot } : { action: "ignore", reason: "outside_agents" };
   }
-  // A reply to another member is for them: only an @mention still makes it a request. Its name goes to triage.
-  const toOther = msg.repliesToOther && !msg.isDm;
-  const addressed = msg.isDm || msg.mentionsSelf || msg.repliesToSelf || (!toOther && (msg.namesSelf || msg.continuesExchange));
+  // Replying to or tagging someone else: only an @mention still makes it a request. Its name goes to triage.
+  const toOther = (msg.repliesToOther || msg.mentionsOther) && !msg.isDm;
+  const addressed = msg.isDm || msg.mentionsSelf || msg.repliesToSelf || (msg.namesSelf && !toOther);
   if (addressed) return { action: "reply", fromBot };
 
+  // Right after an answer it may still be talking to it, or not: the triage says. A file alone isn't a mere reaction.
+  if (msg.continuesExchange && (msg.content.trim() === "" || !isTrivialContent(msg.content))) return { action: "triage", fromBot };
   if (isTrivialContent(msg.content)) return { action: "ignore", reason: "trivial" };
   if (ctx.spontaneity === 0 && !ctx.inActiveConversation && !msg.softNamesSelf && !msg.namesSelf) {
     return { action: "ignore", reason: "observer_mode" };

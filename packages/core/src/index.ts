@@ -2,6 +2,7 @@ export * from "./actions.ts";
 export * from "./bot-loop.ts";
 export * from "./content.ts";
 export * from "./conversations.ts";
+export * from "./triage-notes.ts";
 export * from "./learning-notes.ts";
 export * from "./debounce.ts";
 export * from "./follow-ups.ts";

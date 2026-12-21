@@ -12,6 +12,7 @@ const msg = (over: Partial<IncomingMessage> = {}): IncomingMessage => ({
   softNamesSelf: false,
   repliesToSelf: false,
   repliesToOther: false,
+  mentionsOther: false,
   continuesExchange: false,
   ...over,
 });
@@ -44,7 +45,6 @@ describe("decideIngress", () => {
     ["strong name", msg({ namesSelf: true })],
     ["reply", msg({ repliesToSelf: true })],
     ["DM", msg({ isDm: true })],
-    ["direct follow-up", msg({ continuesExchange: true, content: "je suis ému" })],
     ["mention with emoji only", msg({ mentionsSelf: true, content: "<@1> 👋" })],
   ])("always replies when addressed: %s", (_label, m) => {
     expect(decideIngress(m, ctx({ spontaneity: 0 }))).toEqual({ action: "reply", fromBot: false });
@@ -92,6 +92,25 @@ describe("decideIngress", () => {
     });
   });
 
+  describe("right after its answer", () => {
+    const next = (over: Partial<IncomingMessage> = {}) => msg({ continuesExchange: true, ...over });
+
+    it("asks the triage, even in observer mode", () => {
+      expect(decideIngress(next({ content: "oui" }), ctx({ spontaneity: 0 }))).toEqual({ action: "triage", fromBot: false });
+    });
+
+    it("lets an emoji alone be, but not a file sent without a word", () => {
+      expect(decideIngress(next({ content: "😭😭" }), ctx())).toEqual({ action: "ignore", reason: "trivial" });
+      expect(decideIngress(next({ content: "" }), ctx())).toEqual({ action: "triage", fromBot: false });
+    });
+  });
+
+  it("leaves a message that tags someone else to the triage, name and all", () => {
+    const toBloop = msg({ mentionsOther: true, namesSelf: true, content: "<@2> dis bonjour à ARCHIVE-9" });
+    expect(decideIngress(toBloop, ctx())).toEqual({ action: "triage", fromBot: false });
+    expect(decideIngress({ ...toBloop, mentionsSelf: true }, ctx())).toEqual({ action: "reply", fromBot: false });
+  });
+
   it("flags known AI bots so the loop guard can run", () => {
     const fromAi = msg({ authorIsBot: true, authorIsKnownAiBot: true });
     expect(decideIngress(fromAi, ctx())).toEqual({ action: "triage", fromBot: true });
@@ -113,7 +132,6 @@ describe("decideIngress", () => {
     it("still answers an @mention, and a reply to one of its own messages", () => {
       expect(decideIngress(toLea({ mentionsSelf: true, continuesExchange: true }), ctx())).toEqual({ action: "reply", fromBot: false });
       expect(decideIngress(msg({ repliesToSelf: true }), ctx())).toEqual({ action: "reply", fromBot: false });
-      expect(decideIngress(msg({ continuesExchange: true }), ctx())).toEqual({ action: "reply", fromBot: false });
     });
 
     it("stays an @mention-only matter outside AGENTS", () => {
