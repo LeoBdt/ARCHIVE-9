@@ -171,9 +171,14 @@ services:
     command:
       - |
         while true; do
-          pg_dump -Fc -f "/backups/archive9-$$(date +%F).dump" \
-            && find /backups -name '*.dump' -mtime +$${BACKUP_KEEP_DAYS} -delete
-          sleep 86400
+          if pg_dump -Fc -f "/backups/archive9-$$(date +%F).dump"; then
+            find /backups -name '*.dump' -mtime +$${BACKUP_KEEP_DAYS} -delete
+            sleep 86400
+          else
+            # Postgres may still be starting (host reboot): try again soon, not tomorrow
+            echo "backup failed, next try in 60 s" >&2
+            sleep 60
+          fi
         done
     volumes:
       - backups:/backups
