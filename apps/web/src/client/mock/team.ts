@@ -146,6 +146,7 @@ export function teamNow(): TeamNow {
   return {
     now: iso(0),
     offlineSince: scn() === "eteint" ? iso(42) : null,
+    accounts: scn() === "eteint" ? [] : [9, 1, 2, 3, 4, 5, 6, 7, 8],
     pausedSince: scn() === "pause" ? iso(15) : null,
     jobs: (JOBS[scn()] ?? []).map(([unit, what], i) => ({ unit, what, since: iso(i / 2) })),
   };

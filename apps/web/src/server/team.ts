@@ -1,7 +1,7 @@
-import { BUDGET_TASKS, type BudgetKey, type Budgets, routeLabel, tallyTidy, TIDY_BUDGET_USD, UNIT_IDS, unitOfCall, WITHHELD_MARK, type PublishedRead, type UnitId, type UnitJob } from "@archive-9/core";
+import { BUDGET_TASKS, type Budgets, routeLabel, tallyTidy, TIDY_BUDGET_USD, UNIT_CAPS, UNIT_IDS, unitOfCall, WITHHELD_MARK, type PublishedRead, type UnitId, type UnitJob } from "@archive-9/core";
 import { aiCostSince, blockedBots, journalRows, memberCards, namesFor, readBotState, readBotStateKey, settingBefore, summaryCounts, type Database, type JournalRows } from "@archive-9/db";
 import type { TeamNow, TeamUnit, TeamView, TeamWork } from "../client/team-types.ts";
-import { buildJournal, canRead, modelOf, namedInRows, type JournalContext } from "./journal.ts";
+import { buildJournal, canRead, modelOf, namedInRows, unitIn, type JournalContext } from "./journal.ts";
 import type { ModelsState } from "./pass.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -22,16 +22,6 @@ const field = (value: unknown, key: string): string => {
 const host = (url: string) => URL.parse(url)?.hostname.replace(/^www\./, "") ?? url;
 const median = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? null;
 
-/** Each unit's cap: the budget it spends, and whether it stops once that's gone or goes on with free models. */
-const CAPS: Partial<Record<UnitId, { key: BudgetKey; label: string; stops: boolean }>> = {
-  1: { key: "triage", label: "Tri", stops: false },
-  2: { key: "analysis", label: "Analyse", stops: true },
-  4: { key: "analysis", label: "Avec l'analyse", stops: true },
-  5: { key: "web", label: "Web", stops: true },
-  6: { key: "vision", label: "Images et fichiers", stops: true },
-  7: { key: "voice", label: "Voix", stops: true },
-  9: { key: "reply", label: "Réponses", stops: false },
-};
 /** Whose chain says the model when nothing ran. */
 const CHAIN: Partial<Record<UnitId, string>> = { 1: "triage", 2: "analysis", 3: "analysis", 4: "analysis", 6: "vision", 9: "reply" };
 
@@ -95,7 +85,11 @@ export function teamUnits(rows: JournalRows, blocked: Awaited<ReturnType<typeof 
       else add(7, d.createdAt, `« ${room} » : ${d.reason ?? `${who} arrive, mais pas de voix`}`, key, true);
       continue;
     }
-    if (d.outcome !== "ignored" && answered(d)) {
+    const unit = unitIn(d);
+    if (unit) {
+      const said = Boolean(d.details?.sent);
+      add(unit, d.createdAt, `${said ? "Réponse" : unit === 4 ? "Réaction" : "Pas de réponse"} ${open ? `à ${who} ${place(d)}` : hidden(d)}`, key, !said && unit !== 4);
+    } else if (d.outcome !== "ignored" && answered(d)) {
       const silence = steps.find((x) => x.tool === "staySilent")?.summary ?? d.reason;
       if (!open) add(9, d.createdAt, `${d.outcome === "silent" ? "Silence" : d.outcome === "reacted" ? "Réaction" : "Réponse"} ${hidden(d)}`, key);
       else if (d.outcome === "replied") add(9, d.createdAt, `Réponse à ${who} ${place(d)}`, key);
@@ -192,7 +186,7 @@ export async function teamView(db: Database, ctx: Omit<JournalContext, "names">,
   const now = Date.now();
   // Whole half hours, the running one included.
   const from = new Date((Math.floor(now / HALF_HOUR) - 47) * HALF_HOUR);
-  const keys = [...new Set(Object.values(CAPS).map((c) => c.key))];
+  const keys = [...new Set(Object.values(UNIT_CAPS).map((c) => c.key))];
   const [rows, blocked, summaries, models, spent] = await Promise.all([
     journalRows(db, from, new Date(now + 60_000)),
     blockedBots(db, from),
@@ -206,7 +200,7 @@ export async function teamView(db: Database, ctx: Omit<JournalContext, "names">,
   return {
     from: from.toISOString(),
     units: units.map((u) => {
-      const cap = CAPS[u.id];
+      const cap = UNIT_CAPS[u.id];
       const spentUsd = cap ? (spent.get(cap.key) ?? 0) : 0;
       const chain = models?.chains.find((c) => c.task === CHAIN[u.id])?.models[0];
       return {
@@ -223,7 +217,7 @@ export async function teamView(db: Database, ctx: Omit<JournalContext, "names">,
 }
 
 interface Published {
-  units?: { jobs?: UnitJob[] };
+  units?: { jobs?: UnitJob[]; accounts?: UnitId[] };
   jobs?: { step: string | null; stepSince: string | null; reading?: PublishedRead[] | null };
   voice?: { channelId: string | null; channel: string | null; people?: number };
   catchup?: { phase: string; channel: string; analysed: number; total: number; analysingSince?: string | null; startedAt: string };
@@ -236,7 +230,7 @@ export async function teamNow(db: Database, ctx: Omit<JournalContext, "names">, 
   const of = <K extends keyof Published>(key: K) => (state[key]?.value ?? undefined) as Published[K];
   const seen = state.jobs?.updatedAt ?? null;
   const base = { now: now.toISOString(), pausedSince: paused ? (pause?.createdAt ?? now).toISOString() : null };
-  if (seen && seen.getTime() < now.getTime() - OFFLINE_MS) return { ...base, offlineSince: seen.toISOString(), jobs: [] };
+  if (seen && seen.getTime() < now.getTime() - OFFLINE_MS) return { ...base, offlineSince: seen.toISOString(), jobs: [], accounts: [] };
 
   const published = of("units")?.jobs ?? [];
   const cards = await memberCards(db, [...new Set(published.flatMap((j) => j.memberId ?? []))]);
@@ -257,7 +251,7 @@ export async function teamNow(db: Database, ctx: Omit<JournalContext, "names">, 
     const open = ctx.open.has(voice.channelId) || ctx.viewer.isAdmin;
     jobs.push({ unit: 7, since: state.voice?.updatedAt.toISOString() ?? base.now, what: open && voice.channel ? `En vocal, « ${voice.channel} »${voice.people ? `, ${count(voice.people, "personne")}` : ""}` : "En vocal" });
   }
-  return { ...base, offlineSince: null, jobs: jobs.sort((a, b) => b.since.localeCompare(a.since)) };
+  return { ...base, offlineSince: null, jobs: jobs.sort((a, b) => b.since.localeCompare(a.since)), accounts: [9, ...(of("units")?.accounts ?? [])] };
 }
 
 function wordsOf(j: UnitJob, ctx: Omit<JournalContext, "names">, name: (id: string) => string): string {

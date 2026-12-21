@@ -43,6 +43,17 @@ describe("teamUnits", () => {
     }
   });
 
+  it("credits an answer given in a unit's own name to that unit, not to ARCHIVE-9", () => {
+    const of = units({
+      usage: [usage("r", "reply", { detail: "unité 5 · réponse" }), usage("s", "reply", { detail: "unité 4 · réponse" })],
+      decisions: [decision("r", { outcome: "unit", details: { unit: 5, sent: "Six.", steps: [search] } as unknown as Decision["details"] }), decision("s", { outcome: "unit", details: { unit: 4, steps: [] } as unknown as Decision["details"] })],
+    });
+    expect(of(5).works.map((w) => w.what).sort()).toEqual(["Réponse à Nico dans #jeux", "« maladie rare » : 1 résultat"]);
+    expect(of(4).works.map((w) => w.what)).toEqual(["Réaction à Nico dans #jeux"]);
+    expect(of(9).works).toEqual([]);
+    expect(of(9).figures[0]).toEqual(["0", "réponse"]);
+  });
+
   it("counts the reports still to write", () => {
     expect(units({})(4).figures.slice(2)).toEqual([["2", "dossiers à jour"], ["1", "en retard"]]);
   });
@@ -58,7 +69,7 @@ describe("freeAt", () => {
 
 describe("statusOf", () => {
   const unit = (over: Partial<TeamUnit> = {}): TeamUnit => ({ id: 5, works: [], figures: [], model: null, passUsd: 0, cap: { label: "Web", spentUsd: 0.1, capUsd: 0.1, stops: true, freeAt: at.toISOString() }, ...over });
-  const now = (over: Partial<TeamNow> = {}): TeamNow => ({ now: at.toISOString(), offlineSince: null, pausedSince: null, jobs: [], ...over });
+  const now = (over: Partial<TeamNow> = {}): TeamNow => ({ now: at.toISOString(), offlineSince: null, pausedSince: null, jobs: [], accounts: [9], ...over });
   const say = (u: TeamUnit, n: TeamNow) => statusOf(u, n, () => "21:00", (v) => `${String(v)} $`);
   it("puts offline first, then the work, the pause and the cap", () => {
     const job = { unit: 5 as const, what: "Lit une page", since: at.toISOString() };

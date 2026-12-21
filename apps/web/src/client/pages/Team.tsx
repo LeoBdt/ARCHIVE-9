@@ -199,6 +199,12 @@ function Sheet({ unit, status, now, today }: { unit: TeamUnit; status: Status; n
           <dd>{about.does}</dd>
           <dt>NE PEUT PAS</dt>
           <dd>{about.not}</dd>
+          {now.accounts.includes(id) && (
+            <>
+              <dt>SUR DISCORD</dt>
+              <dd>{about.discord}</dd>
+            </>
+          )}
           <dt>MODÈLE</dt>
           <dd>{id === 5 ? "Aucun, il passe par Tavily" : (unit.model ?? "Aucun appel ces dernières 24 h")}</dd>
           {cap && (

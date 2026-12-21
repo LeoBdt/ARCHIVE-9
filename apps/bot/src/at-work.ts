@@ -1,4 +1,4 @@
-import type { UnitJob } from "@archive-9/core";
+import type { UnitId, UnitJob } from "@archive-9/core";
 import { writeBotState, type Database } from "@archive-9/db";
 import type { Logger } from "./logger.ts";
 
@@ -10,6 +10,10 @@ export class AtWork {
   private readonly jobs = new Set<UnitJob>();
   private writing = false;
   private changed = false;
+  /** Work the site already reads elsewhere (the analysis, voice): only the units' own Discord status needs it. */
+  private readonly held = new Map<unknown, UnitId>();
+  private accounts: UnitId[] = [];
+  private listener: (() => void) | null = null;
 
   private readonly db: Database;
   private readonly log: Logger;
@@ -19,6 +23,46 @@ export class AtWork {
     this.log = log;
     // What a stopped bot left there is over.
     this.publish();
+  }
+
+  /** What everyone does now, latest last. */
+  current(): readonly UnitJob[] {
+    return [...this.jobs];
+  }
+
+  /** The units at work, the ones held included. */
+  working(): Set<UnitId> {
+    return new Set([...[...this.jobs].map((j) => j.unit), ...this.held.values()]);
+  }
+
+  /** Told each time someone starts or stops. */
+  onChange(listener: () => void): void {
+    this.listener = listener;
+  }
+
+  /** The units with their own Discord account connected, for the site. */
+  setAccounts(units: UnitId[]): void {
+    this.accounts = units;
+    this.publish();
+  }
+
+  /** Marks a unit at work under `key`, or no longer. */
+  mark(unit: UnitId, key: unknown, on: boolean): void {
+    if (on === this.held.has(key)) return;
+    if (on) this.held.set(key, unit);
+    else this.held.delete(key);
+    this.listener?.();
+  }
+
+  /** Runs `task` with the unit marked at work. */
+  async hold<T>(unit: UnitId, task: () => Promise<T>): Promise<T> {
+    const key = {};
+    this.mark(unit, key, true);
+    try {
+      return await task();
+    } finally {
+      this.mark(unit, key, false);
+    }
   }
 
   /** Runs `task` with this job published meanwhile. */
@@ -42,13 +86,14 @@ export class AtWork {
 
   /** One write at a time: changes made meanwhile go together in the next one. */
   private publish(): void {
+    this.listener?.();
     this.changed = true;
     if (this.writing) return;
     this.writing = true;
     void (async () => {
       while (this.changed) {
         this.changed = false;
-        await writeBotState(this.db, "units", { jobs: [...this.jobs] }).catch((err: unknown) => {
+        await writeBotState(this.db, "units", { jobs: [...this.jobs], accounts: this.accounts }).catch((err: unknown) => {
           this.log.warn({ err }, "units state not published");
         });
       }

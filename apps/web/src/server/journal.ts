@@ -1,4 +1,4 @@
-import { LEARNING_NOTES, modelLabel, READ_MARK, routeLabel, SPONTANEITY_LEVELS, tallyTidy, tidyWords, WITHHELD_MARK, type SelfState, unitOfCall, type UnitId } from "@archive-9/core";
+import { LEARNING_NOTES, modelLabel, READ_MARK, routeLabel, SPONTANEITY_LEVELS, tallyTidy, tidyWords, WITHHELD_MARK, type SelfState, UNIT_IDS, UNIT_NAMES, unitOfCall, type UnitId } from "@archive-9/core";
 import { exchangesFor, type Database, type JournalRows } from "@archive-9/db";
 import type { JournalAffair, JournalCall, JournalHero, JournalKind, JournalRow, JournalSection, JournalStep } from "../client/journal-types.ts";
 
@@ -58,10 +58,15 @@ const EVENT_KIND: Record<string, JournalKind> = {
   catch_up: "system",
   tidy: "fragment",
   costs: "system",
+  unit_order: "system",
 };
 
 /** Whose event it is, on top of what the model calls say. */
 const EVENT_UNIT: Record<string, UnitId> = { restart: 8, error: 8, budget: 8, costs: 8, voice: 7, tidy: 3, catch_up: 2, status: 9, bio: 9, avatar: 9 };
+
+const unitOf = (value: unknown): UnitId | null => UNIT_IDS.find((id) => id === value) ?? null;
+/** The unit that answered in its own name, if one did. */
+export const unitIn = (d: Pick<Decision, "outcome" | "details">): UnitId | null => (d.outcome === "unit" ? unitOf(d.details?.unit) : null);
 
 const iso = (d: Date) => d.toISOString();
 const text = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value, null, 2));
@@ -248,6 +253,8 @@ function reflectionChanges(v: Version): { changes: [string, string, string, stri
 }
 
 function outcomeWhat(d: Decision, author: string, voice: boolean, fallback: boolean): string {
+  const unit = unitIn(d);
+  if (unit) return `ARCHIVE-${String(unit)} a répondu à ${author}`;
   if (d.outcome === "replied") return `${voice ? "Accueil de" : "Répondu à"} ${author}${fallback ? ", par le secours" : ""}`;
   if (d.outcome === "reacted") return `Réagi au message de ${author}`;
   if (d.outcome === "offline") return `Réponse toute faite à ${author} : modèles indisponibles`;
@@ -300,7 +307,7 @@ function pieceSteps(list: Usage[], kind: JournalKind, name: (piece: string) => s
 export const namedInRows = (rows: JournalRows): string[] => [
   ...new Set([
     ...rows.usage.flatMap((u) => /^(?:dossier|relecture) (\d+)/.exec(u.detail ?? "")?.[1] ?? []),
-    ...rows.events.flatMap((e) => (typeof e.data.by === "string" ? [e.data.by] : [])),
+    ...rows.events.flatMap((e) => ["by", "targetId"].flatMap((k) => (typeof e.data[k] === "string" ? [e.data[k]] : []))),
   ]),
 ];
 
@@ -377,7 +384,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     const d = decisionByRun.get(runId);
     usageIds.set(base.key, list.map((u) => u.id));
     // A message sorted and left there is the triage's; past that, the answer is ARCHIVE-9's.
-    units.set(base.key, d ? (d.messageId.startsWith("voice:") ? 7 : list.some((u) => u.task === "reply") ? 9 : 1) : unitOfCall(main.task, main.detail));
+    units.set(base.key, d ? (unitIn(d) ?? (d.messageId.startsWith("voice:") ? 7 : list.some((u) => u.task === "reply") ? 9 : 1)) : unitOfCall(main.task, main.detail));
 
     if (d) {
       const readable = canRead(d, ctx);
@@ -424,7 +431,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       if (tools.others.length) sections.push({ t: "list", h: "Outils", items: tools.others });
       if (d.reason && d.outcome !== "replied") sections.push({ t: "p", h: "Raison", text: d.reason });
       const what = outcomeWhat(d, author, voice, fallback);
-      steps.push({ kind: voice ? "voice" : "reply", at, what: voice ? what : `Envoyé dans ${where(d, ctx)}`, costUsd: cost(replyUse), model: replyUse[0] ? modelOf(replyUse.find((u) => u.status === "ok") ?? replyUse[0]) : null, durationMs: replyUse.length ? duration(replyUse) : null, sections });
+      steps.push({ kind: voice ? "voice" : "reply", at, what: voice ? what : `${unitIn(d) && !d.details?.sent ? "Rien écrit" : "Envoyé"} dans ${where(d, ctx)}`, costUsd: cost(replyUse), model: replyUse[0] ? modelOf(replyUse.find((u) => u.status === "ok") ?? replyUse[0]) : null, durationMs: replyUse.length ? duration(replyUse) : null, sections });
       const hero: JournalHero | null = d.content
         ? { t: "convo", who: author, whoId: d.authorId, avatar: d.authorAvatar, where: where(d, ctx), at: d.askedAt ? iso(d.askedAt) : null, ask: d.content, sent: d.details?.sent ?? null }
         : null;
@@ -630,7 +637,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
   for (const d of rows.decisions) {
     if (d.runId && runs.has(d.runId)) continue;
     const at = iso(d.createdAt);
-    units.set(`dec:${d.id}`, d.messageId.startsWith("voice:") ? 7 : 9);
+    units.set(`dec:${d.id}`, unitIn(d) ?? (d.messageId.startsWith("voice:") ? 7 : 9));
     const base = { key: `dec:${d.id}`, at, costUsd: 0, passUsd: 0, via: null, calls: [] as JournalCall[], facts: null, hero: null, messageId: null, discord: null, private: null };
     const step = (what: string): JournalStep => ({ kind: "reply", at, what, costUsd: 0, model: null, durationMs: null, sections: d.reason ? [{ t: "p", h: "Raison", text: d.reason }] : [] });
     if (!canRead(d, ctx)) {
@@ -748,7 +755,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     if (usedEvents.has(e.id)) continue;
     if (e.adminOnly && !ctx.viewer.isAdmin) continue;
     if (e.private && e.memberId !== ctx.viewer.id) continue;
-    units.set(`ev:${e.id}`, EVENT_UNIT[e.kind] ?? null);
+    units.set(`ev:${e.id}`, e.kind === "unit_order" ? unitOf(e.data.unit) : (EVENT_UNIT[e.kind] ?? null));
     affairs.push(eventAffair(e, ctx));
   }
 
@@ -882,6 +889,17 @@ function eventAffair(e: Event, ctx: JournalContext): Omit<JournalAffair, "unit">
       const list = Array.isArray(data.fragments) ? (data.fragments as { ref: string; content: string }[]) : [];
       sections.push({ t: "list", h: "Fragments gardés sans leur source", items: list.map((f) => `#${f.ref} « ${f.content} »`) });
       source = e.private ? "Message privé" : `#${ctx.channelNames.get(str("channelId") ?? "") ?? "salon"}${who ? ` · ${who}` : ""}`;
+      break;
+    }
+    case "unit_order": {
+      const unit = unitOf(data.unit);
+      if (unit) facts.push(["À", `ARCHIVE-${String(unit)}, ${UNIT_NAMES[unit]}`]);
+      if (who) facts.push(["Par", who]);
+      const about = str("targetId");
+      if (about) facts.push(["Dossier de", ctx.names.get(about) ?? "quelqu'un"]);
+      const room = str("channelId");
+      if (room) facts.push(["Salon", ctx.open.has(room) || ctx.viewer.isAdmin ? `#${ctx.channelNames.get(room) ?? "salon"}` : "un salon privé"]);
+      source = "L'équipe";
       break;
     }
     case "access":
