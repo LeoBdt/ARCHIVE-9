@@ -191,6 +191,6 @@ describe("unitSays", () => {
 
 describe("ARCHIVE-9's persona", () => {
   it("knows its team lives, and never announces an order before giving it", () => {
-    for (const part of ["`callUnit` (dans AGENTS seulement)", "`callMeeting`", "Appelle-le AVANT d'en parler", "je vais demander au Concierge", "les huit parlent", "une personnalité qui évolue", "page « L'équipe », pas sur Discord", "personne ne l'a demandé"]) expect(PERSONA).toContain(part);
+    for (const part of ["Une demande, une seule réponse", "`callUnit` lui passe la parole", "`callMeeting`", "Appelle-le AVANT d'en parler", "je vais demander au Concierge", "les huit parlent", "une personnalité qui évolue", "page « L'équipe », pas sur Discord", "personne ne l'a demandé"]) expect(PERSONA).toContain(part);
   });
 });

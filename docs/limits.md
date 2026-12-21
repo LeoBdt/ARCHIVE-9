@@ -116,10 +116,22 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 - **A skill's rule**: 400 characters. Guards context, picked by eye. A rule, not a novel. When reached: refused, to be shortened. (`packages/core/src/skills.ts`)
 - **Length of a temporary skill**: 7 days. Guards context, picked by eye. A running gag doesn't last a year. When reached: it turns itself off. (`packages/core/src/skills.ts`)
 
+## Limits: team
+
+- **Steps per answer**: 3. Guards time, worked out. Two tool rounds, like the two web lookups a reply may make, then one to write. When reached: the last round may only write. (`packages/ai/src/unit.ts`)
+- **Messages read before answering**: 20. Guards context, worked out. An exchange between them is 11 messages at most: what was said before still shows. When reached: older ones aren't read. (`apps/bot/src/units/desk.ts`)
+- **Notes of a unit: memory / self / method**: 2,500 characters / 1,000 characters / 600 characters. Guards context, worked out. Read whole at each answer: no longer than its own rules, so it stays itself. When reached: it has to drop a note before writing another. (`packages/core/src/unit-life.ts`)
+- **One note**: 200 characters. Guards context, worked out. One note, one idea: twelve fit in memory, three in the method. When reached: refused, it writes it again, shorter. (`packages/core/src/unit-life.ts`)
+- **Changes a day, of self and of method**: 1. Guards safety, worked out. It should show within days, without turning over in an hour. When reached: the next one waits for the next day's meeting. (`packages/ai/src/unit-meeting.ts`)
+- **Turns in a meeting, per unit**: 2. Guards cost, worked out. Its day, then one answer: the talk always ends. When reached: it isn't given the word again. (`apps/bot/src/units/meeting.ts`)
+- **Tokens written in a meeting: a turn / the plan or the notes**: 2,000 tokens / 4,000 tokens. Guards cost, worked out. As for a reply; twice that for a whole set of notes with their reasons. When reached: the call stops and the next model takes over. (`packages/ai/src/unit-meeting.ts`)
+- **Past exchanges read again, and how much of each message**: 5 / 1,500 characters. Guards context, worked out. As many as ARCHIVE-9's short memory: 10 messages. When reached: older ones stay in the archives. (`apps/bot/src/units/minds.ts`)
+- **An order waiting for the analysis: gap / tries**: 15 s / 40. Guards time, worked out. The evening round holds the analysis for a few minutes: the order waits instead of failing. When reached: the order fails and the unit says so. (`apps/bot/src/units/orders.ts`)
+- **Status / bio**: 128 characters / 400 characters. Guards Discord, imposed. Discord's limits. The bio keeps 100 characters for the site's address. When reached: a shorter line, or the one before. (`apps/bot/src/units/accounts.ts`)
+
 ## Limits: discord
 
 - **Message sent**: 2,000 characters. Guards Discord, imposed. Discord's limit. When reached: the rest goes in another message, split on a sentence. (`packages/core/src/content.ts`)
-- **Steps per answer of ARCHIVE-1 to 8**: 3. Guards time, worked out. Two tool rounds, like the two web lookups a reply may make, then one to write. When reached: the last round may only write. (`packages/ai/src/unit.ts`)
 - **Status dot of ARCHIVE-1 to 8**: 5 s. Guards Discord, imposed. Discord takes 5 status changes per 20 s and drops the connection past that. When reached: the last state asked for goes out once the wait is over. (`apps/bot/src/units/accounts.ts`)
 - **Poll**: 10 / 55 characters / 168 h. Guards Discord, imposed. Discord's poll limits. When reached: refused, and it says so. (`apps/bot/src/tools/actions.ts`)
 - **Nickname / channel name**: 32 characters / 100 characters. Guards Discord, imposed. Discord's limits. When reached: refused, and it says so. (`apps/bot/src/tools/actions.ts`)
