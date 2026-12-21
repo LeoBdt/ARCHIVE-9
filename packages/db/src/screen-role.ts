@@ -42,9 +42,11 @@ export async function ensureScreenRole(sql: SqlClient, password: string): Promis
   await sql.unsafe(`grant connect on database "${db?.name ?? ""}" to ${SCREEN_DB_ROLE}`);
   await sql.unsafe(`grant usage on schema public to ${SCREEN_DB_ROLE}`);
   await sql.unsafe(`create or replace view ${SCREEN_BUDGETS_VIEW} as select value from settings where key = 'budgets_in_force'`);
+  // New columns go last: `create or replace view` refuses to move or rename existing ones.
   await sql.unsafe(`create or replace view ${SCREEN_TIDY_VIEW} as
-    select id, member_id, op, status, created_at, decided_at,
-      case when op = 'merge' then coalesce(jsonb_array_length(details->'merged'), 0) else 0 end as merged
+    select id, op, status, created_at, decided_at,
+      case when op = 'merge' then coalesce(jsonb_array_length(details->'merged'), 0) else 0 end as merged,
+      member_id
     from fact_operations where op not like 'field\\_%'`);
   // Start from nothing each time, so a column dropped from the list is really taken back.
   await sql.unsafe(`revoke all on all tables in schema public from ${SCREEN_DB_ROLE}`);
