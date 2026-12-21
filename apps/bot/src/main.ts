@@ -1,6 +1,7 @@
 import { AiRuntime, buildBio, CooldownTracker, createModelResolver, INITIAL_SELF_STATE } from "@archive-9/ai";
-import { modelLabel, PROVIDER_LABELS, versionLabel } from "@archive-9/core";
+import { BUDGET_TASKS, modelLabel, PROVIDER_LABELS, UNIT_CAPS, UNIT_IDS, versionLabel, type UnitId } from "@archive-9/core";
 import {
+  aiCostSince,
   createDb,
   currentSelfState,
   ensureIntrospection,
@@ -23,9 +24,10 @@ import { Client, Events, GatewayIntentBits, Partials, PermissionFlagsBits, type 
 import { AtWork } from "./at-work.ts";
 import { CatchUp } from "./catchup.ts";
 import { COMMANDS, handleInteraction } from "./commands.ts";
-import { parseEnv, routesFrom } from "./env.ts";
+import { parseEnv, routesFrom, unitTokens } from "./env.ts";
 import { startHealthServer } from "./health.ts";
 import { Ingest } from "./ingest.ts";
+import type { LearningDeps } from "./learning/analyse.ts";
 import { startLearningJobs } from "./learning/jobs.ts";
 import { createLogger, setProblemSink } from "./logger.ts";
 import { Pipeline } from "./pipeline.ts";
@@ -37,6 +39,9 @@ import { SettingsStore } from "./settings.ts";
 import { SourceCode } from "./source.ts";
 import { PageReader, pickEngine } from "./web.ts";
 import { showFace } from "./discord/avatar.ts";
+import { UnitAccounts } from "./units/accounts.ts";
+import { UnitDesk } from "./units/desk.ts";
+import { Orders } from "./units/orders.ts";
 import { describePending } from "./vision.ts";
 import { VoicePresence } from "./voice/presence.ts";
 import { Speech } from "./voice/speech.ts";
@@ -185,7 +190,41 @@ const discord = new Client({
   allowedMentions: { parse: ["users"], repliedUser: true },
 });
 
-const ingest = new Ingest({ db, settings, knownAiBotIds, agentsCategoryId: env.AGENTS_CATEGORY_ID ?? null });
+// ARCHIVE-1 to 8's own accounts, those whose token is set.
+const accounts: UnitAccounts = new UnitAccounts({
+  db,
+  log,
+  tokens: unitTokens(env),
+  guildId: env.DISCORD_GUILD_ID,
+  siteUrl: env.SITE_URL ?? null,
+  onChange: () => {
+    atWork.setAccounts(accounts.connected());
+  },
+});
+/** Units that can't work now: their cap is spent, or the pause stops what they do. */
+let out = new Set<UnitId>();
+const showUnits = () => {
+  const working = atWork.working();
+  for (const unit of accounts.connected()) accounts.show(unit, working.has(unit) ? "work" : out.has(unit) ? "out" : "free");
+};
+atWork.onChange(showUnits);
+/** Triage, the web and voice only work when it answers. */
+const STOPPED_BY_PAUSE: UnitId[] = [1, 5, 7];
+async function checkUnits() {
+  if (accounts.connected().length === 0) return;
+  const since = new Date(Date.now() - 24 * 60 * 60_000);
+  const budgets = settings.budgets();
+  const spent = await Promise.all(
+    UNIT_IDS.map(async (unit) => {
+      const cap = UNIT_CAPS[unit];
+      return cap?.stops && (await aiCostSince(db, BUDGET_TASKS[cap.key], since)) >= budgets[cap.key] ? [unit] : [];
+    }),
+  );
+  out = new Set([...spent.flat(), ...(settings.value.paused ? STOPPED_BY_PAUSE : [])]);
+  showUnits();
+}
+
+const ingest = new Ingest({ db, settings, knownAiBotIds, agentsCategoryId: env.AGENTS_CATEGORY_ID ?? null, isUnit: (id) => accounts.unitOf(id) !== null });
 const presence = new Presence({ db, ai, log, settings, timezone: env.BOT_TIMEZONE, version });
 const server = { id: env.DISCORD_GUILD_ID };
 let pipeline: Pipeline | undefined;
@@ -201,7 +240,55 @@ const safely = (label: string, task: () => Promise<unknown>) => {
   });
 };
 
+/** A login takes a second or two; past this, voice goes on without 7. */
+const UNITS_WAIT_MS = 15_000;
+
 discord.once(Events.ClientReady, (client) => {
+  const unitsReady = accounts.start().catch((err: unknown) => {
+    log.error({ err }, "units not started");
+  });
+  const learning: LearningDeps = {
+    db,
+    ai,
+    log,
+    selfId: client.user.id,
+    timezone: env.BOT_TIMEZONE,
+    channelName: (id: string) => {
+      const channel = client.channels.cache.get(id);
+      return channel && "name" in channel ? channel.name : null;
+    },
+    server,
+    tidyDryRun: () => settings.value.tidyDryRun,
+    seeImages: async (messageIds: string[]) => {
+      await describePending(vision, await pendingImages(db, { messageIds }, 40));
+    },
+    onFace: (icon, why) => face(icon, why),
+    onTidied: (report) => desk.tidied(report),
+    introspector,
+    source,
+    atWork,
+  };
+  const orders = new Orders({ learning, client: sqlClient, settings, accounts, guildId: env.DISCORD_GUILD_ID, siteOwnerId: env.SITE_OWNER_ID ?? null });
+  const desk = new UnitDesk({
+    db,
+    ai,
+    log,
+    settings,
+    accounts,
+    orders,
+    discord: client,
+    selfId: client.user.id,
+    guildId: env.DISCORD_GUILD_ID,
+    agentsCategoryId: env.AGENTS_CATEGORY_ID ?? null,
+    siteOwnerId: env.SITE_OWNER_ID ?? null,
+    timezone: env.BOT_TIMEZONE,
+    version,
+    introspector,
+    source,
+    web,
+    embedding,
+    atWork,
+  });
   pipeline = new Pipeline({
     db,
     ai,
@@ -224,6 +311,7 @@ discord.once(Events.ClientReady, (client) => {
     vision,
     embedding,
     atWork,
+    units: { desk, accounts, orders },
   });
   presence.start(client);
   if (env.SPEECH_MODEL) {
@@ -236,9 +324,14 @@ discord.once(Events.ClientReady, (client) => {
       selfId: client.user.id,
       timezone: env.BOT_TIMEZONE,
       version,
+      crier: () => accounts.voiceSeat(),
+      onSeat: (seated) => {
+        atWork.mark(7, "voice", seated);
+      },
       speech: new Speech({ apiKey: env.OPENROUTER_API_KEY, model: env.SPEECH_MODEL, voice: env.SPEECH_VOICE }),
     });
-    voice.start(client);
+    // 7 takes the mic if its account connects; ARCHIVE-9 doesn't wait for it longer than that.
+    void Promise.race([unitsReady, new Promise((resolve) => setTimeout(resolve, UNITS_WAIT_MS))]).then(() => voice?.start(client));
   }
   safely("bio", async () => {
     const bio = buildBio(version, env.SITE_URL);
@@ -256,40 +349,19 @@ discord.once(Events.ClientReady, (client) => {
     await recordEvent(db, { kind: "avatar", summary: "Avatar et bannière changés", data: { before, after: icon, why: why ?? null } });
     log.info({ face: icon }, "avatar and banner updated");
   };
-  const learning = {
-    db,
-    client: sqlClient,
-    ai,
-    log,
-    selfId: client.user.id,
-    timezone: env.BOT_TIMEZONE,
-    channelName: (id: string) => {
-      const channel = client.channels.cache.get(id);
-      return channel && "name" in channel ? channel.name : null;
-    },
-    server,
-    tidyDryRun: () => settings.value.tidyDryRun,
-    seeImages: async (messageIds: string[]) => {
-      await describePending(vision, await pendingImages(db, { messageIds }, 40));
-    },
-    onFace: face,
-    introspector,
-    source,
-    atWork,
-  };
   // The face on Discord follows the current mood, from the start.
   safely("avatar", async () => {
     const icon = (await currentSelfState(db, INITIAL_SELF_STATE)).icon;
     if (icon) await face(icon);
   });
-  stopJobs ??= startLearningJobs(learning, {
+  stopJobs ??= startLearningJobs({ ...learning, client: sqlClient }, {
     analysisBudgetUsd: () => settings.budgets().analysis,
     reflectionHours: () => settings.value.reflectionHours,
     retentionDays: env.MESSAGE_RETENTION_DAYS,
     embedding,
   });
   catchUp ??= new CatchUp({ learning, client: sqlClient, discord: client, ingest, settings });
-  stopRequests ??= startRequestWorker({ ...learning, settings, catchUp });
+  stopRequests ??= startRequestWorker({ ...learning, client: sqlClient, settings, catchUp });
   stopCosts ??= startCostChecks({
     db,
     log,
@@ -346,6 +418,7 @@ setInterval(() => {
     presence.show();
     voice?.refresh();
   });
+  safely("units state", checkUnits);
 }, 30_000);
 
 function memberInput(m: GuildMember | PartialGuildMember): MemberInput {
@@ -421,6 +494,7 @@ async function shutdown(signal: string) {
   stopRequests?.();
   stopCosts?.();
   health.close();
+  await accounts.stop();
   await discord.destroy();
   await introspector?.close();
   await closeDb();

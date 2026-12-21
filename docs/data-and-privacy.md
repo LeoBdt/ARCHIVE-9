@@ -116,11 +116,11 @@ ARCHIVE-9 can read its own database through views, for site admins who ask (`que
 | `ai_usage` | AI calls: task, model (and the one a router really served), provider, tokens (cached input apart), cost and where it comes from, for a Token Pass call its value at the public price and what it took from the subscription, the generation ids (OpenRouter's or the gateway's), duration, error cause, triage reason or tools used, produced messages, version |
 | `openrouter_snapshots` | every hour, what the OpenRouter key has spent since it was made, and the account's credits bought and spent |
 | `token_pass_snapshots` | every 5 minutes, Vercel's count of the Token Pass: the month's allowance and what is left, the 5-hour window (cap, used, start, end) |
-| `decisions` | what ARCHIVE-9 decided about each message it saw, with the why of each reply and the run it belongs to |
+| `decisions` | what ARCHIVE-9 decided about each message it saw, or which of ARCHIVE-1 to 8 answered it, with the why of each reply and the run it belongs to |
 | `ai_exchanges` | for each AI call, what the model received and what came back, step by step, or the provider's error |
 | `bot_events` | the journal's events: restarts, status, budget reached, catch-ups, access, commands, problems; some for admins only, some private to one member |
 | `setting_changes` | every change of a setting: before, after, who |
-| `bot_state` | what the bot is doing, for « En attente »: its jobs and next passes, the pass running step by step and the last one, the next purge, the packet being analysed, why the analysis is paused, the voice queue, a running catch-up and its progress; and for « L'équipe », who works on what (where, for whom, how much, never what was said) |
+| `bot_state` | what the bot is doing, for « En attente »: its jobs and next passes, the pass running step by step and the last one, the next purge, the packet being analysed, why the analysis is paused, the voice queue, a running catch-up and its progress; and for « L'équipe », who works on what (where, for whom, how much, never what was said) and which accounts are connected; the version of each unit's Discord profile |
 | `follow_ups` | dated things to ask someone about once the date has passed, noted by the analysis; private when noted from a DM |
 | `site_requests` | what the site asked ARCHIVE-9, with each step it took |
 | `releases` | versions of the core and the site, with their changelog and, for the core, three short lines for le direct |

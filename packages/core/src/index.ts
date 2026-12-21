@@ -23,6 +23,7 @@ export * from "./fragments.ts";
 export * from "./search.ts";
 export * from "./sprite.ts";
 export * from "./units.ts";
+export * from "./unit-lines.ts";
 export * from "./voice.ts";
 export * from "./budgets.ts";
 export * from "./limits.ts";

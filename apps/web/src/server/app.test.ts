@@ -338,7 +338,7 @@ describe.skipIf(!url)("site server", () => {
 
   it("serves L'équipe to members: the nine, their day, and who works now", async () => {
     const at = new Date().toISOString();
-    await writeBotState(conn.db, "units", { jobs: [{ unit: 9, kind: "reply", since: at, guildId: null, channelId: "dm", memberId: MEMBER }, { unit: 6, kind: "look", since: at, count: 2 }] });
+    await writeBotState(conn.db, "units", { jobs: [{ unit: 9, kind: "reply", since: at, guildId: null, channelId: "dm", memberId: MEMBER }, { unit: 6, kind: "look", since: at, count: 2 }], accounts: [3, 5] });
     const view = await get("/api/equipe", MEMBER);
     expect(view.status).toBe(200);
     const { units } = (await view.json()) as TeamView;
@@ -346,6 +346,7 @@ describe.skipIf(!url)("site server", () => {
     expect(units.every((u) => u.figures.length === 4)).toBe(true);
     const now = (await (await get("/api/equipe/maintenant", MEMBER)).json()) as TeamNow;
     expect(now.offlineSince).toBeNull();
+    expect(now.accounts).toEqual([9, 3, 5]);
     expect(now.jobs.map((j) => j.what).sort()).toEqual(["Regarde 2 images ou fichiers", "Répond en MP"]);
     expect((await get("/api/equipe")).status).toBe(401);
   });

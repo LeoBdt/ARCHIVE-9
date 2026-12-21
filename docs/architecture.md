@@ -25,7 +25,7 @@ flowchart LR
 | Service | Image | `mem_limit` | Networks | Role |
 |---|---|---|---|---|
 | `postgres` | `archive-9-postgres:18`, built on the host from `docker/postgres.Dockerfile` (`postgres:18-alpine` with pgvector) | 1 GB | `db` | the database |
-| `bot` | `ghcr.io/<owner>/archive-9-bot` | 448 MB | `db`, `egress` | the Discord process, the learning jobs and the site's requests |
+| `bot` | `ghcr.io/<owner>/archive-9-bot` | 448 MB | `db`, `egress` | the Discord process (ARCHIVE-9 and the accounts of ARCHIVE-1 to 8), the learning jobs and the site's requests |
 | `web` | `ghcr.io/<owner>/archive-9-web` | 256 MB | `db`, `egress` | the site: API, login and the built client |
 | `screen` | `ghcr.io/<owner>/archive-9-screen` | 128 MB | `db` | le direct's server, relayed by the site at `/direct` |
 | `proxy` | `caddy`, pinned version | 64 MB | `egress` | relays to every running `web` container ([`docker/Caddyfile`](../docker/Caddyfile)), so an update starts the new one before stopping the old one |

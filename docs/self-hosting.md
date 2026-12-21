@@ -36,6 +36,7 @@ Optional variables that the compose file passes without a value are only sent to
 |---|---|---|---|
 | `DISCORD_TOKEN` | yes | | the bot's token |
 | `DISCORD_GUILD_ID` | yes | | the home server's ID, for the bot and the site |
+| `ARCHIVE_1_TOKEN` … `ARCHIVE_8_TOKEN` | no | none | the tokens of the bots of ARCHIVE-1 to 8 (see [ARCHIVE-1 to 8](bot.md#archive-1-to-8)). Each needs its own Discord application, invited to the server with the `bot` scope and allowed to see the channels, write, attach files and react (7: connect and speak in voice), no privileged intent. A missing one is skipped; the same token twice stops the bot at start-up |
 | `KNOWN_AI_BOT_IDS` | no | none | other AI bots on the server, comma separated |
 | `LISTENED_CHANNEL_IDS` | no | none | channels archived on first start; change them later with `/config ecoute` or in « Réglages » |
 | `AGENTS_CATEGORY_ID` | no | unset: no channel is free | the category where bots may speak freely (see [Where it speaks](bot.md#where-it-speaks)) |

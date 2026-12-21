@@ -22,6 +22,8 @@ export interface IngestDeps {
   settings: SettingsStore;
   knownAiBotIds: Set<string>;
   agentsCategoryId: string | null;
+  /** ARCHIVE-1 to 8: archived so ARCHIVE-9 sees them, but never analysed, and no dossier. */
+  isUnit?: (userId: string) => boolean;
 }
 
 /** Listened channels and their threads, plus direct messages. */
@@ -87,6 +89,7 @@ export class Ingest {
     const owner = dmOwner(message);
     if (owner && (await dmPrivateIds(db, [owner])).has(owner)) return;
 
+    const unit = this.deps.isUnit?.(message.author.id) ?? false;
     const member = {
       id: message.author.id,
       username: message.author.username,
@@ -94,7 +97,7 @@ export class Ingest {
       isBot: message.author.bot,
       avatar: message.author.avatar,
       // A bot that writes in AGENTS is an AI agent from then on (see upsertMember).
-      isKnownAiBot: knownAiBotIds.has(message.author.id) || (message.author.bot && isInAgents(message.channel, this.deps.agentsCategoryId)),
+      isKnownAiBot: !unit && (knownAiBotIds.has(message.author.id) || (message.author.bot && isInAgents(message.channel, this.deps.agentsCategoryId))),
     };
     // A DM carries no server nickname: don't overwrite the one we know.
     await (message.guildId === null ? ensureMember(db, member) : upsertMember(db, member));
@@ -107,8 +110,10 @@ export class Ingest {
       replyToId: message.reference?.messageId ?? null,
       mentionedIds: [...message.mentions.users.keys()],
       createdAt: message.createdAt,
+      ...(unit ? { analysedAt: new Date() } : {}),
     });
-    await saveImages(db, attachmentsOf(message));
+    // A file one of them made isn't something to look at again.
+    if (!unit) await saveImages(db, attachmentsOf(message));
   }
 
   async onUpdate(message: Message | PartialMessage): Promise<void> {

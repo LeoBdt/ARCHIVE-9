@@ -119,6 +119,8 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 ## Limits: discord
 
 - **Message sent**: 2,000 characters. Guards Discord, imposed. Discord's limit. When reached: the rest goes in another message, split on a sentence. (`packages/core/src/content.ts`)
+- **Steps per answer of ARCHIVE-1 to 8**: 3. Guards time, worked out. Two tool rounds, like the two web lookups a reply may make, then one to write. When reached: the last round may only write. (`packages/ai/src/unit.ts`)
+- **Status dot of ARCHIVE-1 to 8**: 5 s. Guards Discord, imposed. Discord takes 5 status changes per 20 s and drops the connection past that. When reached: the last state asked for goes out once the wait is over. (`apps/bot/src/units/accounts.ts`)
 - **Poll**: 10 / 55 characters / 168 h. Guards Discord, imposed. Discord's poll limits. When reached: refused, and it says so. (`apps/bot/src/tools/actions.ts`)
 - **Nickname / channel name**: 32 characters / 100 characters. Guards Discord, imposed. Discord's limits. When reached: refused, and it says so. (`apps/bot/src/tools/actions.ts`)
 - **File it posts**: 10 MB. Guards Discord, imposed. Discord's upload limit on a server without boosts, bots included. When reached: refused, and it says so. (`apps/bot/src/discord/send-tools.ts`)

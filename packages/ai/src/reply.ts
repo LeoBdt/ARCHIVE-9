@@ -1,4 +1,4 @@
-import { formatTranscript, type SelfState, type SkillKind, type TranscriptMessage } from "@archive-9/core";
+import { formatTranscript, UNIT_NAMES, type SelfState, type SkillKind, type TranscriptMessage, type UnitId } from "@archive-9/core";
 import { generateText, hasToolCall, stepCountIs, ToolChoiceViolationError, type ModelMessage, type ToolSet } from "ai";
 import { describeServer, type ServerContext } from "./analysis.ts";
 import { PERSONA, RULES } from "./prompts/persona.ts";
@@ -54,6 +54,8 @@ export interface ReplyInput {
   feedback?: { authorName: string; content: string }[];
   /** The deployment currently running, and since when. */
   version?: { label: string; since: Date };
+  /** The units with their own Discord account connected. */
+  team?: { unit: UnitId; userId: string }[];
   /** The site's public address, to give it as a full link. */
   siteUrl?: string | null;
   /** Fragments of the people here closest in meaning to the message, found by the vector index. */
@@ -147,7 +149,7 @@ ${input.recalled.map((f) => `- #${f.id} · ${f.who} · ${f.nature} · ${f.confid
     : "";
 
   return `## Contexte
-${when}, ${where}.${version}${input.siteUrl ? `\nTon site : ${input.siteUrl.replace(/\/$/, "")}` : ""}
+${when}, ${where}.${version}${input.siteUrl ? `\nTon site : ${input.siteUrl.replace(/\/$/, "")}` : ""}${input.team?.length ? `\nTon équipe connectée sur Discord : ${input.team.map((t) => `${UNIT_NAMES[t.unit]} <@${t.userId}>`).join(", ")}.` : ""}
 ${situation}
 ${input.mentionNote ? `${input.mentionNote}\n` : ""}${input.waiting ? `Pendant que tu répondais, ${input.waiting === 1 ? "un autre message t'a été adressé" : `${String(input.waiting)} autres messages t'ont été adressés`} (marqué${input.waiting === 1 ? "" : "s"} « ◀ t'attend aussi »). Personne ne doit rester sans réponse : réponds à chacun (sendReply avec son messageId), ou à tous en un seul message. Celui qui a déjà eu sa réponse plus haut dans le fil n'en attend pas d'autre.\n` : ""}${input.dmPrivate ? "Cette personne a rendu ses MP privés : rien de cette conversation ne sera archivé ni appris. Tu ne t'en souviendras que tant qu'elle reste sous tes yeux.\n" : ""}${firstContact ? "C'est ton premier échange avec l'auteur du message cible : présente-toi en une phrase, à ta façon, avant de répondre.\n" : ""}${input.server ? `\n## Le serveur\n${describeServer(input.server)}\n` : ""}
 ## Ton état actuel

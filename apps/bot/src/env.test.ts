@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseEnv, routesFrom } from "./env.ts";
+import { parseEnv, routesFrom, unitTokens } from "./env.ts";
 
 const base = {
   DATABASE_URL: "postgres://user:pass@localhost:5432/archive9",
@@ -72,5 +72,17 @@ describe("parseEnv", () => {
     expect(routesFrom(parseEnv({ ...base, ...route })).reply.map((r) => r.id)).toEqual(["openrouter:deepseek/deepseek-v4.1-flash"]);
     expect(routesFrom(parseEnv({ ...base, ...route, AI_GATEWAY_API_KEY: "vck" })).reply.map((r) => r.id)).toEqual(["gateway:zai/glm-5.3", "openrouter:deepseek/deepseek-v4.1-flash"]);
     expect(() => routesFrom(parseEnv({ ...base, AI_ROUTE_REFLECTION: "gateway:zai/glm-5.3" }))).toThrow(/reflection/);
+  });
+});
+
+describe("unitTokens", () => {
+  it("keeps the tokens that are set, each once", () => {
+    expect([...unitTokens(parseEnv({ ...base, ARCHIVE_1_TOKEN: "", ARCHIVE_5_TOKEN: " five " }))]).toEqual([[5, "five"]]);
+    expect(unitTokens(parseEnv(base)).size).toBe(0);
+  });
+
+  it("never connects the same bot twice", () => {
+    expect(() => unitTokens(parseEnv({ ...base, ARCHIVE_5_TOKEN: "token" }))).toThrow(/ARCHIVE_5_TOKEN/);
+    expect(() => unitTokens(parseEnv({ ...base, ARCHIVE_5_TOKEN: "x", ARCHIVE_6_TOKEN: "x" }))).toThrow(/ARCHIVE_6_TOKEN and ARCHIVE_5_TOKEN/);
   });
 });

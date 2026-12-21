@@ -11,6 +11,8 @@ interface About {
   role: string;
   does: string;
   not: string;
+  /** Where its own account speaks. */
+  discord: string;
   /** Its page of the journal. */
   journal: string;
   /** What the day counts, one and many. */
@@ -24,6 +26,7 @@ export const ABOUT: Record<UnitId, About> = {
     role: "Répond, réfléchit, change d'humeur, agit sur le serveur quand on le confirme. Le seul à avoir un « moi ».",
     does: "Parler partout où on l'appelle, agir avec confirmation, écrire dans son carnet.",
     not: "Bannir, expulser, supprimer, toucher aux permissions.",
+    discord: "@ARCHIVE-9 partout, et ses surnoms dans AGENTS.",
     journal: "reply",
     word: ["action", "actions"],
   },
@@ -31,6 +34,7 @@ export const ABOUT: Record<UnitId, About> = {
     role: "Décide à qui s'adresse chaque message, garde la porte entre bots, vérifie les skills proposées.",
     does: "Laisser passer un message, ou non. Couper une boucle entre bots.",
     not: "Répondre à la place d'ARCHIVE-9.",
+    discord: "Répond quand on lui parle. Dans AGENTS, prévient quand il ferme la porte aux bots.",
     journal: "triage",
     word: ["tri", "tris"],
   },
@@ -38,6 +42,7 @@ export const ABOUT: Record<UnitId, About> = {
     role: "Lit les conversations finies et en tire les fragments, chacun avec sa source.",
     does: "Ajouter un fragment, corriger ou retirer un des siens.",
     not: "Noter un mot de passe, une clé ou une info bancaire.",
+    discord: "Répond quand on lui parle : « d'où tu sais ça ? ». Un admin peut lui faire lire un salon.",
     journal: "analysis",
     word: ["analyse", "analyses"],
     next: "prochaine lecture",
@@ -46,6 +51,7 @@ export const ABOUT: Record<UnitId, About> = {
     role: "Chaque soir, relit des dossiers en entier : fusionne les doublons, jette le bruit, reformule, déplace.",
     does: "Fusionner, supprimer, déplacer, réécrire, ouvrir un tiroir perso.",
     not: "Fusionner ou supprimer sans accord quand le mode d'essai est allumé.",
+    discord: "Répond quand on lui parle, range un dossier sur demande. Dans AGENTS, un bilan par soir.",
     journal: "fragment",
     word: ["dossier", "dossiers"],
   },
@@ -53,6 +59,7 @@ export const ABOUT: Record<UnitId, About> = {
     role: "Écrit le rapport, la carte et l'accroche de chaque dossier.",
     does: "Réécrire un rapport, remplir une ligne de carte à partir des fragments.",
     not: "Écrire une valeur sans fragment derrière.",
+    discord: "Il ne parle pas : il réagit. On peut lui demander de réécrire son rapport.",
     journal: "analysis",
     word: ["rapport", "rapports"],
     next: "prochain rapport",
@@ -61,6 +68,7 @@ export const ABOUT: Record<UnitId, About> = {
     role: "Le seul qui sort : il cherche sur le web et lit des pages quand une réponse en a besoin.",
     does: "Deux sorties au plus par réponse.",
     not: "Chercher un membre ou le serveur : la requête est refusée.",
+    discord: "Répond quand on lui parle. Dans AGENTS, rapporte lui-même ses sources.",
     journal: "web",
     word: ["sortie", "sorties"],
     next: "prochaine sortie",
@@ -69,6 +77,7 @@ export const ABOUT: Record<UnitId, About> = {
     role: "Tire les PDF et les CSV, regarde les images et lit les pièces jointes.",
     does: "Décrire une image, résumer un fichier, tirer un document de 10 Mo au plus.",
     not: "Écouter un audio, regarder une vidéo.",
+    discord: "Répond quand on lui parle. Dans AGENTS, dépose le fichier lui-même.",
     journal: "analysis",
     word: ["pièce", "pièces"],
     next: "prochaine image",
@@ -77,6 +86,7 @@ export const ABOUT: Record<UnitId, About> = {
     role: "Accueille à voix haute ceux qui arrivent en vocal, avec un fragment de leur dossier.",
     does: "Lire un fragment que tout le vocal a le droit de connaître.",
     not: "Entendre ce qui se dit : il est en sourdine.",
+    discord: "En vocal, à la place d'ARCHIVE-9. À l'écrit, répond quand on lui parle.",
     journal: "voice",
     word: ["accueil", "accueils"],
     next: "prochain accueil",
@@ -85,6 +95,7 @@ export const ABOUT: Record<UnitId, About> = {
     role: "Suit les pannes, les secours et les versions, et explique pourquoi ARCHIVE-9 a fait quelque chose.",
     does: "Lire les journaux, écrire le texte d'une version.",
     not: "Redémarrer ou réparer quoi que ce soit.",
+    discord: "Répond quand on lui parle : « t'as bugué ? », « pourquoi t'as dit ça ? ».",
     journal: "system",
     word: ["contrôle", "contrôles"],
   },

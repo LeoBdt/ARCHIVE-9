@@ -38,13 +38,14 @@ export function withheldNote(kinds: readonly WithheldKind[]): string {
 
 /** The words every note of why the analysis read now starts with, so the journal finds it in a call's detail. */
 export const READ_MARK = "lu :";
-const READ_ORDER: ReadRule[] = ["done", "long", "full", "reflection", "catchup"];
+const READ_ORDER: ReadRule[] = ["done", "long", "full", "reflection", "catchup", "order"];
 const READ_WORDS: Record<ReadRule, [string, string]> = {
   done: ["finie", "finies"],
   long: ["en attente depuis 1 h", "en attente depuis 1 h"],
   full: ["qui remplit un paquet", "qui remplissent un paquet"],
   reflection: ["lue avant la réflexion", "lues avant la réflexion"],
   catchup: ["lue pendant un rattrapage", "lues pendant un rattrapage"],
+  order: ["lue sur demande", "lues sur demande"],
 };
 
 /** « lu : 2 conversations finies, 1 qui remplit un paquet », one rule per conversation of a packet. */

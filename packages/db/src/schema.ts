@@ -612,6 +612,8 @@ export interface DecisionDetails {
   memory?: { messages: number; places: string[]; mood: string };
   /** A DM of someone who made them private (/mp-prives): only they see it, admins included. */
   private?: boolean;
+  /** The unit (1 to 8) that answered in its own name. */
+  unit?: number;
 }
 
 /** Every message ARCHIVE-9 looked at, and what it decided. Kept forever. Feeds the journal. */
@@ -625,7 +627,7 @@ export const decisions = pgTable(
     channelName: text(),
     guildId: text(),
     authorId: text().notNull(),
-    /** ignored, silent, replied, reacted or offline. */
+    /** ignored, silent, replied, reacted, offline, or unit (one of ARCHIVE-1 to 8 answered). */
     outcome: text().notNull(),
     reason: text(),
     addressed: boolean().notNull().default(false),

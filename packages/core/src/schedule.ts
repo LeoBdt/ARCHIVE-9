@@ -32,13 +32,13 @@ export function messageTokens(message: { content: string }): number {
  * - done: nobody wrote for 15 minutes, read whole;
  * - long: its oldest pending message is an hour old, its settled part is read;
  * - full: it weighs a packet, its settled part is read;
- * - reflection, catchup: a reflection, or a catch-up of its channel, pulls in its settled part.
+ * - reflection, catchup, order: a reflection, a catch-up of its channel, or an admin's order to read it, pulls in its settled part.
  */
-export type ReadRule = "done" | "long" | "full" | "reflection" | "catchup";
+export type ReadRule = "done" | "long" | "full" | "reflection" | "catchup" | "order";
 
 /** Pulls in the settled part of ongoing conversations: all of them, or those of one channel. */
 export interface Pull {
-  rule: "reflection" | "catchup";
+  rule: "reflection" | "catchup" | "order";
   channelId?: string;
 }
 

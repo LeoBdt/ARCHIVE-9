@@ -1,4 +1,5 @@
 import { parseRoute, type ModelRef } from "@archive-9/ai";
+import { UNIT_IDS, type UnitId } from "@archive-9/core";
 import { z } from "zod";
 
 const snowflake = z.string().regex(/^\d{17,20}$/, "expected a Discord ID");
@@ -27,6 +28,8 @@ const route = (fallback: string) =>
 /** A daily cap in USD. Unset: the site's value or the default applies (see Réglages). */
 const budget = () => z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().nonnegative().optional());
 
+const secret = () => z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().optional());
+
 /** DeepSeek on Vercel's Token Pass, pinned to its 14 December snapshot: a new one changes nothing until a bench and a PR. */
 const PASS = "gateway:deepseek/deepseek-v4.1-flash-1214";
 const DEEPSEEK = "openrouter:deepseek/deepseek-v4.1-flash";
@@ -53,6 +56,15 @@ const schema = z.object({
 
   DISCORD_TOKEN: z.string().min(1),
   DISCORD_GUILD_ID: snowflake,
+  /** ARCHIVE-1 to 8's own bot accounts. Each is optional: without its token, ARCHIVE-9 speaks for that unit. */
+  ARCHIVE_1_TOKEN: secret(),
+  ARCHIVE_2_TOKEN: secret(),
+  ARCHIVE_3_TOKEN: secret(),
+  ARCHIVE_4_TOKEN: secret(),
+  ARCHIVE_5_TOKEN: secret(),
+  ARCHIVE_6_TOKEN: secret(),
+  ARCHIVE_7_TOKEN: secret(),
+  ARCHIVE_8_TOKEN: secret(),
   KNOWN_AI_BOT_IDS: idList,
   BOT_ALIASES: list.default(["ARCHIVE-9", "ARCHIVE9", "archive 9", "A9"]),
   BOT_SOFT_ALIASES: list.default(["archive"]),
@@ -127,6 +139,21 @@ export function routesFrom(env: Env) {
     // Kept for the cost history of the voice test; nothing uses it now.
     voice: reachable(env, "triage", env.AI_ROUTE_TRIAGE),
   };
+}
+
+/** The units' tokens that are set. The same token twice would connect one bot twice: refused at start. */
+export function unitTokens(env: Env): Map<UnitId, string> {
+  const tokens = new Map<UnitId, string>();
+  for (const unit of UNIT_IDS) {
+    if (unit === 9) continue;
+    const token = env[`ARCHIVE_${unit}_TOKEN`];
+    if (!token) continue;
+    if (token === env.DISCORD_TOKEN) throw new Error(`ARCHIVE_${String(unit)}_TOKEN is ARCHIVE-9's own token (DISCORD_TOKEN)`);
+    const twin = [...tokens].find(([, t]) => t === token);
+    if (twin) throw new Error(`ARCHIVE_${String(unit)}_TOKEN and ARCHIVE_${String(twin[0])}_TOKEN are the same token`);
+    tokens.set(unit, token);
+  }
+  return tokens;
 }
 
 export function parseEnv(source: Record<string, string | undefined> = process.env): Env {
