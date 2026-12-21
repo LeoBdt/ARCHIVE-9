@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { seeImage, type AiRuntime, type ImageFrame } from "@archive-9/ai";
 import { budgetSpent, recordAiUsage, saveImageDescription, type Database, type PendingImage } from "@archive-9/db";
 import { GifReader } from "omggif";
+import { during, type AtWork } from "./at-work.ts";
 import { png } from "./discord/avatar.ts";
 import { describeFile, type LoadedFile } from "./files.ts";
 import type { Logger } from "./logger.ts";
@@ -15,6 +16,8 @@ export interface VisionDeps {
   log: Logger;
   /** The cap over 24 h for images and files, as it stands now. */
   budget: () => number;
+  /** Tells the site who works right now. */
+  atWork?: AtWork;
 }
 
 /** Three moments of a GIF (start, middle, end), drawn over black, as PNGs. */
@@ -87,7 +90,10 @@ export async function describePending(deps: VisionDeps, images: PendingImage[], 
       deps.log.info({ left: images.length - i }, "vision budget spent for today");
       break;
     }
-    const batch = await Promise.all(images.slice(i, i + 3).map((image) => (image.kind === "file" ? describeFile(deps, image, true, loaded?.get(image.id)) : describeImage(deps, image))));
+    const three = images.slice(i, i + 3);
+    const batch = await during(deps.atWork, { unit: 6, kind: "look", count: three.length }, () =>
+      Promise.all(three.map((image) => (image.kind === "file" ? describeFile(deps, image, true, loaded?.get(image.id)) : describeImage(deps, image)))),
+    );
     seen += batch.filter(Boolean).length;
   }
   return seen;

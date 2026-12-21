@@ -10,6 +10,9 @@ export const PASS_ALERT_SHARE = 0.8;
 
 export const DEFAULT_BUDGETS: Budgets = { reply: 1, triage: 0.2, analysis: 0.1, vision: 0.1, voice: 0.5, web: 0.25 };
 
+/** What one evening tidy may spend, apart from the caps above. */
+export const TIDY_BUDGET_USD = 0.05;
+
 /** The AI calls each cap counts. */
 export const BUDGET_TASKS: Record<BudgetKey, AiTask[]> = {
   reply: ["reply"],

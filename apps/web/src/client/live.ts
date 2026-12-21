@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 /** Which pages to refresh for each kind of change. */
 export const REFRESH: Record<string, string[]> = {
-  decisions: ["journal", "home"],
+  decisions: ["journal", "home", "team"],
   actions_log: ["journal", "home"],
   profile_facts: ["home", "dossier", "dossiers", "journal", "search", "technique", "waiting"],
   fact_operations: ["technique", "dossier"],
@@ -13,14 +13,14 @@ export const REFRESH: Record<string, string[]> = {
   self_state_versions: ["esprit", "home", "journal"],
   self_state: ["esprit", "home", "journal"],
   skills: ["skills", "home", "journal"],
-  settings: ["home", "settings", "systeme", "esprit"],
+  settings: ["home", "settings", "systeme", "esprit", "team-now"],
   feedback: ["esprit", "technique"],
   site_requests: ["request", "waiting"],
   releases: ["systeme", "versions"],
-  bot_events: ["journal"],
+  bot_events: ["journal", "team"],
   setting_changes: ["journal"],
-  ai_usage: ["journal", "waiting"],
-  bot_state: ["waiting"],
+  ai_usage: ["journal", "waiting", "team"],
+  bot_state: ["waiting", "team-now"],
   follow_ups: ["dossier"],
   // Only the count moves: the Royaume page asks again for its numbers.
   messages: ["royaume"],

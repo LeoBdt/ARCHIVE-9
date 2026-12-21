@@ -159,7 +159,7 @@ deploy_step() {
 
 ## Backups
 
-The `backup` service runs `pg_dump -Fc` at start-up and then every 24 h into the `backups` volume, as `archive9-YYYY-MM-DD.dump`, and deletes dumps older than `BACKUP_KEEP_DAYS`. Copy that volume off the host regularly.
+The `backup` service runs `pg_dump -Fc` at start-up and then every 24 h into the `backups` volume, as `archive9-YYYY-MM-DD.dump`, and deletes dumps older than `BACKUP_KEEP_DAYS`. A dump that fails (Postgres still starting after a reboot) is tried again every 60 s. Copy that volume off the host regularly.
 
 To restore a dump, from the `backup` container, which has the volume and the connection settings:
 

@@ -73,7 +73,8 @@ import { join } from "node:path";
 import { hideNames, KIOSK_COOKIE, kioskKey, pageSettings, ScreenRegistry, screenSettings } from "./direct.ts";
 import { closeWhenDraining, type Drain } from "./drain.ts";
 import { screenRelay, type ScreenRelayDeps } from "./screen.ts";
-import { buildJournal, journalAffair, journalList } from "./journal.ts";
+import { buildJournal, journalAffair, journalList, namedInRows } from "./journal.ts";
+import { teamNow, teamView } from "./team.ts";
 import { serverTiming, step, timedJson, trackQueries } from "./timing.ts";
 import { waitingView } from "./waiting.ts";
 
@@ -599,8 +600,7 @@ export function createApp(deps: AppDeps) {
     const { rows, channelNames, open, names } = await step(c, "base", async () => {
       const [{ from, to }, { names: channelNames, open }] = await Promise.all([dayBounds(deps.db, day, timezone), channels()]);
       const rows = await journalRows(deps.db, from, to);
-      const ids = [...new Set(rows.usage.flatMap((u) => (u.detail?.startsWith("dossier ") ? [u.detail.slice(8)] : [])).concat(rows.events.flatMap((e) => (typeof e.data.by === "string" ? [e.data.by] : []))))];
-      return { rows, channelNames, open, names: await namesFor(deps.db, ids) };
+      return { rows, channelNames, open, names: await namesFor(deps.db, namedInRows(rows)) };
     });
     return step(c, "build", () => buildJournal(rows, { viewer: c.var.viewer, open, channelNames, names, timezone }));
   };
@@ -650,6 +650,16 @@ export function createApp(deps: AppDeps) {
     const [settings, { names: channelNames, open }] = await Promise.all([readSettings(deps.db), channels()]);
     const view = await waitingView(deps.db, { viewer: c.var.viewer, open, channelNames, reflectionHours: settings.reflectionHours, timezone, analysisCapUsd: inForce(settings).analysis });
     return c.json(await readable(view));
+  });
+
+  // « L'équipe »: what each unit did, and who works right now, asked for more often.
+  app.get("/api/equipe", async (c) => {
+    const [settings, { names: channelNames, open }] = await Promise.all([readSettings(deps.db), channels()]);
+    return c.json(await readable(await teamView(deps.db, { viewer: c.var.viewer, open, channelNames, timezone }, inForce(settings), settings.botVersion?.label ?? null)));
+  });
+  app.get("/api/equipe/maintenant", async (c) => {
+    const [settings, { names: channelNames, open }] = await Promise.all([readSettings(deps.db), channels()]);
+    return c.json(await teamNow(deps.db, { viewer: c.var.viewer, open, channelNames, timezone }, settings.paused));
   });
 
   app.get("/api/versions", async (c) => c.json(await allReleases(deps.db)));

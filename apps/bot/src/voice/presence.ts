@@ -59,6 +59,8 @@ export class VoicePresence {
   private client: Client | null = null;
   private connection: VoiceConnection | null = null;
   private current: string | null = null;
+  /** Whom it welcomes right now. */
+  private speaking: string | null = null;
   private moving = false;
   private failures = 0;
   private retryAt = 0;
@@ -98,6 +100,8 @@ export class VoicePresence {
     if (!was) this.connectedAt.set(id, now);
     if (!is) this.connectedAt.delete(id);
     if (was && was === this.current) this.queue.leave(id);
+    // The room's count changed; an arrival it plans for is published there.
+    if (this.current && (was === this.current || is === this.current)) this.publish();
     if (is && is === this.current && !this.moving) {
       this.queue.arrive(id, now);
       this.plan();
@@ -240,6 +244,7 @@ export class VoicePresence {
     const left = this.current;
     this.queue.clear();
     this.current = null;
+    this.speaking = null;
     this.player.stop(true);
     const connection = this.connection;
     this.connection = null;
@@ -258,12 +263,13 @@ export class VoicePresence {
   }
 
   /** Where it sits and who waits for a welcome, for « En attente ». */
-  private publish(speaking: string | null = null): void {
+  private publish(): void {
     const channel = this.current ? this.guild()?.channels.cache.get(this.current) : undefined;
     const state = {
       channelId: this.current,
       channel: channel && "name" in channel ? channel.name : null,
-      speaking,
+      people: channel?.type === ChannelType.GuildVoice ? channel.members.filter((m) => !m.user.bot).size : 0,
+      speaking: this.speaking,
       waiting: this.queue.snapshot().map((p) => ({ memberId: p.id, since: new Date(p.at).toISOString() })),
     };
     writeBotState(this.deps.db, "voice", state).catch((err: unknown) => {
@@ -291,8 +297,10 @@ export class VoicePresence {
       }, step.at - now);
       return;
     }
-    this.publish(step.guest);
+    this.speaking = step.guest;
+    this.publish();
     void this.welcome(step.guest).then(() => {
+      this.speaking = null;
       this.queue.done(Date.now());
       this.plan();
     });

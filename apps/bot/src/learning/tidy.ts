@@ -25,6 +25,7 @@ import {
   vectorStoreReady,
   type FactOpRun,
 } from "@archive-9/db";
+import { during } from "../at-work.ts";
 import type { LearningDeps } from "./analyse.ts";
 
 export interface TidyReport {
@@ -199,10 +200,10 @@ export async function tidyDossier(deps: LearningDeps, memberId: string, run: Fac
 /** Tidies several dossiers one after the other, within a budget. */
 export async function tidyDossiers(deps: LearningDeps, memberIds: string[], run: FactOpRun, budgetUsd: number, onDossier?: (done: number, total: number) => Promise<void>): Promise<TidyReport> {
   const report: TidyReport = { dossiers: 0, done: 0, planned: 0, costUsd: 0 };
-  for (const memberId of memberIds) {
+  for (const [i, memberId] of memberIds.entries()) {
     if (report.costUsd >= budgetUsd) break;
     try {
-      const one = await tidyDossier(deps, memberId, run);
+      const one = await during(deps.atWork, { unit: 3, kind: "tidy", memberId, index: i + 1, of: memberIds.length }, () => tidyDossier(deps, memberId, run));
       report.dossiers += 1;
       report.done += one.done;
       report.planned += one.planned;

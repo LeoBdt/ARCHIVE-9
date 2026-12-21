@@ -380,6 +380,12 @@ export async function staleSummaries(db: Database): Promise<string[]> {
   return rows.map((r) => r.memberId);
 }
 
+/** How many dossiers have a report, and how many of them learned something since it was written. */
+export async function summaryCounts(db: Database): Promise<{ total: number; stale: number }> {
+  const [[row], stale] = await Promise.all([db.select({ n: sql<number>`count(*)::int` }).from(profileSummaries), staleSummaries(db)]);
+  return { total: row?.n ?? 0, stale: stale.length };
+}
+
 export async function deleteSummary(db: Database, memberId: string): Promise<void> {
   await db.delete(profileSummaries).where(eq(profileSummaries.memberId, memberId));
 }

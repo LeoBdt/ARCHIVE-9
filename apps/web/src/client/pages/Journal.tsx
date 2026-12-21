@@ -5,6 +5,7 @@ import { useSearchParams } from "react-router";
 import { getJson } from "../api.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { PixelIcon, type PixelIconName } from "../components/PixelIcon.tsx";
+import { UnitFace } from "../components/UnitFace.tsx";
 import { SourceSheet } from "../components/Source.tsx";
 import { ms, TIME_ZONE, tokens } from "../format.ts";
 import type { JournalAffair, JournalDay, JournalKind, JournalRow, JournalSection, JournalStep } from "../journal-types.ts";
@@ -611,7 +612,7 @@ export function Journal() {
   const group = G.some(([g]) => g === params.get("g")) ? (params.get("g") ?? "all") : "all";
   const [q, setQ] = useState("");
   const [shown, setShown] = useState(PAGE);
-  const [open, setOpen] = useState<JournalRow | null>(null);
+  const [pulled, setPulled] = useState<JournalRow | null>(null);
   const [source, setSource] = useState<string | null>(null);
   const [calOpen, setCalOpen] = useState(false);
   const [month, setMonth] = useState("");
@@ -624,6 +625,9 @@ export function Journal() {
     refetchInterval: 60_000,
     placeholderData: keepPreviousData,
   });
+  // A link from « L'équipe » opens one affair.
+  const linked = params.get("affaire");
+  const open = pulled ?? (linked && !isPlaceholderData ? (data?.rows.find((r) => r.key === linked) ?? null) : null);
   const today = data?.today ?? "";
   const day = asked ?? (today || (data?.day ?? ""));
 
@@ -637,15 +641,25 @@ export function Journal() {
     setShown(PAGE);
   };
   const pickDay = (d: string) => {
-    set({ jour: d === today ? null : d });
+    set({ jour: d === today ? null : d, affaire: null });
     setCalOpen(false);
-    setOpen(null);
+    setPulled(null);
   };
+
+  const close = () => {
+    setPulled(null);
+    if (linked) set({ affaire: null });
+  };
+  // The key listener below lives as long as the page.
+  const closing = useRef(close);
+  useEffect(() => {
+    closing.current = close;
+  });
 
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") {
-        if (open) setOpen(null);
+        if (open) closing.current();
         else setCalOpen(false);
       }
       if (ev.key === "/" && !(ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement)) {
@@ -747,9 +761,10 @@ export function Journal() {
         <ol>
           {page.map((r) => (
             <li key={r.key}>
-              <button type="button" className={`row${r.private ? " priv" : ""}`} onClick={() => { setOpen(r); }}>
+              <button type="button" className={`row${r.private ? " priv" : ""}`} onClick={() => { setPulled(r); }}>
                 <time>{time(r.at)}</time>
                 <span className="k">
+                  {r.unit ? <UnitFace id={r.unit} named /> : <i className="nobody" />}
                   <Badge kind={r.kind} />
                 </span>
                 <span className="w">
@@ -802,9 +817,9 @@ export function Journal() {
         <Pulled
           day={day}
           row={open}
-          onClose={() => { setOpen(null); }}
+          onClose={close}
           onSource={(id) => {
-            setOpen(null);
+            close();
             setSource(id);
           }}
         />

@@ -27,6 +27,7 @@ import { Admin } from "./pages/Settings.tsx";
 import { Skills } from "./pages/Skills.tsx";
 import { Soon } from "./pages/Soon.tsx";
 import { System } from "./pages/System.tsx";
+import { Team } from "./pages/Team.tsx";
 import { Waiting } from "./pages/Waiting.tsx";
 
 /** The mock build runs on fake data, with the routes kept in memory. */
@@ -77,6 +78,7 @@ function SignedIn({ viewer }: { viewer: Viewer }) {
               <Route path="/journal/appris" element={<Navigate to="/journal?g=fragment" replace />} />
               <Route path="/journal/actions" element={<Navigate to="/journal?g=reply" replace />} />
               <Route path="/attente" element={<Waiting />} />
+              <Route path="/equipe" element={<Team />} />
               <Route path="/systeme" element={<System tab="costs" viewer={viewer} />} />
               <Route path="/systeme/tri" element={<Navigate to="/journal?g=triage" replace />} />
               <Route path="/systeme/erreurs" element={<Navigate to="/journal?g=error" replace />} />

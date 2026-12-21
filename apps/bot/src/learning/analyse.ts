@@ -28,6 +28,7 @@ import {
   mergedTarget,
   cardWrittenAt,
 } from "@archive-9/db";
+import { during, type AtWork } from "../at-work.ts";
 import type { Logger } from "../logger.ts";
 import type { SourceCode } from "../source.ts";
 import { loadServerContext, type ServerSource } from "./server.ts";
@@ -50,6 +51,8 @@ export interface LearningDeps {
   introspector?: Introspector | null;
   /** Its own code, also read during the evening investigation. */
   source?: SourceCode | null;
+  /** Tells the site who works right now. */
+  atWork?: AtWork;
 }
 
 export interface AnalysisOptions {
@@ -297,7 +300,7 @@ export async function refreshSummaries(deps: LearningDeps, memberIds: string[], 
       await deleteSummary(db, memberId);
       continue;
     }
-    const outcome = await summarise(ai, {
+    const outcome = await during(deps.atWork, { unit: 4, kind: "report", memberId }, () => summarise(ai, {
       name: person.name,
       isBot: person.isBot,
       isServer: person.isServer,
@@ -317,7 +320,7 @@ export async function refreshSummaries(deps: LearningDeps, memberIds: string[], 
             })),
           }
         : {}),
-    });
+    }));
     report.costUsd += costOf(outcome.usage);
     await saveUsage(db, randomUUID(), outcome.usage, `dossier ${memberId}`);
     if (!outcome.summary || !outcome.ref) continue;
@@ -352,7 +355,7 @@ export async function checkSummaries(deps: LearningDeps, memberIds: string[], re
       await markSummaryChecked(db, memberId);
       continue;
     }
-    const outcome = await checkSummary(ai, { name: people.get(memberId)?.name ?? memberId, ...current });
+    const outcome = await during(deps.atWork, { unit: 4, kind: "report", memberId }, () => checkSummary(ai, { name: people.get(memberId)?.name ?? memberId, ...current }));
     report.costUsd += costOf(outcome.usage);
     const verdict = !outcome.check ? "pas de réponse, réécrit" : outcome.check.rewrite ? "à refaire" : "gardé";
     await saveUsage(db, randomUUID(), outcome.usage, `relecture ${memberId} · ${verdict}${outcome.check?.why ? ` · ${outcome.check.why}` : ""}`);

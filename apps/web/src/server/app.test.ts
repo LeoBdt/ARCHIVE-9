@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp, ROBOTS_TXT, type AuthPort } from "./app.ts";
 import type { WaitingView } from "../client/waiting-types.ts";
+import type { TeamNow, TeamView } from "../client/team-types.ts";
 import { createDrain } from "./drain.ts";
 import { startLive } from "./live.ts";
 
@@ -333,6 +334,20 @@ describe.skipIf(!url)("site server", () => {
     expect(passing.purgeAt).toBe(new Date(tick + 120_000).toISOString());
     // Its two « salut », the setup's and this test's.
     expect(passing.conversations[0]).toMatchObject({ count: 2, tokens: 2 * messageTokens({ content: "salut" }) });
+  });
+
+  it("serves L'équipe to members: the nine, their day, and who works now", async () => {
+    const at = new Date().toISOString();
+    await writeBotState(conn.db, "units", { jobs: [{ unit: 9, kind: "reply", since: at, guildId: null, channelId: "dm", memberId: MEMBER }, { unit: 6, kind: "look", since: at, count: 2 }] });
+    const view = await get("/api/equipe", MEMBER);
+    expect(view.status).toBe(200);
+    const { units } = (await view.json()) as TeamView;
+    expect(units.map((u) => u.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(units.every((u) => u.figures.length === 4)).toBe(true);
+    const now = (await (await get("/api/equipe/maintenant", MEMBER)).json()) as TeamNow;
+    expect(now.offlineSince).toBeNull();
+    expect(now.jobs.map((j) => j.what).sort()).toEqual(["Regarde 2 images ou fichiers", "Répond en MP"]);
+    expect((await get("/api/equipe")).status).toBe(401);
   });
 
   it("says 404 for a file of another build, and fails its health check while it stops", async () => {

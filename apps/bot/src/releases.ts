@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { screenLine, writeChangelog, writeScreenLines, type AiRuntime, type UsageRecord } from "@archive-9/ai";
 import { checkItemType, commitPrefix, commitTouches, nextSiteVersion, VERSION_FLOOR, versionBelow, versionName, type ReleaseCommit, type ReleaseKind } from "@archive-9/core";
 import { latestReleases, recordAiUsage, saveRelease, type Database, type ReleaseItem } from "@archive-9/db";
+import { during, type AtWork } from "./at-work.ts";
 import type { Logger } from "./logger.ts";
 
 const MAX_COMMITS = 20;
@@ -40,7 +41,7 @@ async function commitsBetween(repo: string, from: string | null, to: string): Pr
  * and, when the site moved too, its new number. GitHub is only read here; the site reads
  * the result from the database.
  */
-export async function recordRelease(deps: { db: Database; ai: AiRuntime; log: Logger; repo: string; sha: string }): Promise<void> {
+export async function recordRelease(deps: { db: Database; ai: AiRuntime; log: Logger; repo: string; sha: string; atWork?: AtWork }): Promise<void> {
   const { db, ai, log, repo, sha } = deps;
   if (!/^[0-9a-f]{40}$/i.test(sha)) return;
   const [core] = await latestReleases(db, "core", 1);
@@ -81,7 +82,7 @@ export async function recordRelease(deps: { db: Database; ai: AiRuntime; log: Lo
     const coreLog = await changelog("core", coreLabel, coreCommits);
     return { siteLog, directLog, coreLog };
   })();
-  const [screen, { siteLog, coreLog, directLog }] = await Promise.all([commits.length ? writeScreenLines(ai, commits) : Promise.resolve(none), sides]);
+  const [screen, { siteLog, coreLog, directLog }] = await during(deps.atWork, { unit: 8, kind: "changelog" }, () => Promise.all([commits.length ? writeScreenLines(ai, commits) : Promise.resolve(none), sides]));
   const usage = (outcome: { usage: UsageRecord[] }, detail: string) =>
     recordAiUsage(db, outcome.usage.map((u) => ({ ...u, runId: randomUUID(), detail })));
   await usage(screen, `screen lines ${sha.slice(0, 7)}`);

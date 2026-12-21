@@ -260,6 +260,15 @@ export async function journalRows(db: Database, from: Date, to: Date) {
   return { usage, decisions: decisionRows, events, settings, operations, facts, corrections, versions, verdicts, removed, passReadings };
 }
 
+/** Messages of bots left without an answer since then: ARCHIVE-9 had already answered bots too many times in a row there. */
+export async function blockedBots(db: Database, since: Date) {
+  return db
+    .select({ id: decisions.id, channelId: decisions.channelId, guildId: decisions.guildId, authorId: decisions.authorId, authorName: nameOf(members), details: decisions.details, createdAt: decisions.createdAt })
+    .from(decisions)
+    .leftJoin(members, eq(members.id, decisions.authorId))
+    .where(and(eq(decisions.outcome, "ignored"), gte(decisions.createdAt, since), eq(decisions.reason, "bot_loop")));
+}
+
 export type JournalRows = Awaited<ReturnType<typeof journalRows>>;
 
 /** The last change of a setting before this one, to say since when it had that value. */

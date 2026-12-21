@@ -1,4 +1,5 @@
 // What the journal API sends. Shared by the server (which builds it) and the page.
+import type { UnitId } from "@archive-9/core";
 
 export const JOURNAL_KINDS = [
   "reply",
@@ -73,6 +74,8 @@ export interface JournalAffair {
   key: string;
   at: string;
   kind: JournalKind;
+  /** Which ARCHIVE did it; null when someone else did (a setting, a correction by hand). */
+  unit: UnitId | null;
   what: string;
   source: string;
   /** Real money. */
