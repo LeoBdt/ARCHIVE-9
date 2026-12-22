@@ -60,20 +60,30 @@ describe("orders given in a conversation", () => {
 });
 
 describe("giving the word", () => {
-  it("only to someone available, one at a time, in AGENTS", async () => {
-    const word: Word = { to: [5, 8], given: null };
+  it("only to someone available, several if need be, in AGENTS", async () => {
+    const word: Word = { to: [5, 8], given: [] };
     const tools = { ...createTeamTools(context({ word })), ...createColleagueTool(context({ word })) };
     expect(await run(tools.callUnit, { unit: 3, what: "le bazar ?" })).toMatchObject({ ok: false, refused: expect.stringContaining("5, 8") as string });
     expect(await run(tools.callUnit, { unit: 5, what: " la météo ? " })).toMatchObject({ ok: true });
-    expect(word.given).toEqual({ unit: 5, what: "la météo ?" });
-    expect(await run(tools.callColleague, { unit: 8, what: "et toi ?" })).toMatchObject({ ok: false });
+    expect(word.given).toEqual([{ unit: 5, what: "la météo ?" }]);
+    expect(await run(tools.callColleague, { unit: 8, what: "et toi ?" })).toMatchObject({ ok: true });
+    expect(word.given.map((w) => w.unit)).toEqual([5, 8]);
     expect(await run(createTeamTools(context()).callUnit, { unit: 5, what: "yo" })).toMatchObject({ ok: false, refused: expect.stringContaining("AGENTS") as string });
   });
 
+  it("under the message of whoever asked, when several people wait", async () => {
+    const word: Word = { to: [5], given: [] };
+    const other = { ...context().target, id: "77" } as unknown as Message;
+    const tools = createTeamTools(context({ word, waiting: [other] }));
+    expect(await run(tools.callUnit, { unit: 5, what: "la météo ?" })).toMatchObject({ ok: false, refused: expect.stringContaining("messageId") as string });
+    expect(await run(tools.callUnit, { unit: 5, what: "la météo ?", messageId: "#77" })).toMatchObject({ ok: true });
+    expect(word.given).toEqual([{ unit: 5, what: "la météo ?", message: other }]);
+  });
+
   it("never for work ARCHIVE-9 already did, so nothing is said twice", async () => {
-    const searched = context({ word: { to: [5, 6], given: null }, webUses: { count: 1, pages: [], results: [], queries: ["narbonne"] } });
+    const searched = context({ word: { to: [5, 6], given: [] }, webUses: { count: 1, pages: [], results: [], queries: ["narbonne"] } });
     expect(await run(createTeamTools(searched).callUnit, { unit: 5, what: "Narbonne" })).toMatchObject({ ok: false, refused: expect.stringContaining("réponds toi-même") as string });
-    const made = context({ word: { to: [5, 6], given: null }, send: { sentMessageIds: [], reacted: false, silenced: false, files: [{ name: "a.csv", data: Buffer.from("a") }] } });
+    const made = context({ word: { to: [5, 6], given: [] }, send: { sentMessageIds: [], reacted: false, silenced: false, files: [{ name: "a.csv", data: Buffer.from("a") }] } });
     expect(await run(createTeamTools(made).callUnit, { unit: 6, what: "un CSV" })).toMatchObject({ ok: false, refused: expect.stringContaining("envoie-le toi-même") as string });
   });
 });

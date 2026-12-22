@@ -2,17 +2,21 @@ import { chairTurn, meetingPlan, meetingTurn, planLine, unitReflect, type AiRunt
 import { doneSinceHour, localDayAndHour, taskWords, UNIT_NAMES, unitDetail, type MeetingPlanItem, type MeetingTurn, type UnitDay, type UnitId, type UnitNoteKind, type UnitTaskTarget } from "@archive-9/core";
 import {
   activeUnitNotes,
+  appendTurns,
   budgetSpent,
   closeStaleMeetings,
+  departedSince,
   dossierOwners,
   dropUnitNote,
   everyMemberName,
+  forgetInMeeting,
   lastEveningMeetingAt,
   openMeeting,
-  optedOutIds,
+  proposedUnitNotes,
   readBotStateKey,
   recordAiUsage,
   recordEvent,
+  savedMeeting,
   saveMeeting,
   staleSummaries,
   tidyQueue,
@@ -24,6 +28,7 @@ import {
   writeBotState,
   writeUnitNote,
   type Database,
+  type Departed,
   type UnitTask,
   type UnitTaskInput,
 } from "@archive-9/db";
@@ -35,8 +40,8 @@ import { memberNamesIn } from "../web.ts";
 import type { UnitAccounts } from "./accounts.ts";
 import { DAY_MS, dayLines, mindOf } from "./minds.ts";
 
-/** Its day, then a reaction or an answer: with that the talk always ends. */
-export const TURNS_PER_UNIT = 2;
+/** Its day, a reaction, an answer to what came back: with that the talk always ends, wherever the chief takes it. */
+export const TURNS_PER_UNIT = 3;
 const TEAM: readonly Member[] = [1, 2, 3, 4, 5, 6, 7, 8];
 
 export interface MeetingsDeps {
@@ -62,10 +67,14 @@ type Member = Exclude<UnitId, 9>;
 /** A meeting under way. */
 interface Live {
   id: string;
+  /** Taken before the days were read: who leaves the archive from here on must go from what is held here. */
+  since: Date;
   /** The evening's own, or one an admin called. */
   evening: boolean;
   days: UnitDay[];
   turns: MeetingTurn[];
+  /** Said, but the database didn't answer: they go with the next one. */
+  unsaved: MeetingTurn[];
   /** How many times each one spoke. */
   spoke: Map<Member, number>;
   /** Its model failed: it won't be asked again. */
@@ -155,15 +164,18 @@ export class Meetings {
     try {
       await this.ready;
       const reason = await this.refusal(calledBy);
+      const since = new Date();
       const days = reason ? [] : await unitDays(this.deps.db, new Date(Date.now() - DAY_MS));
       const problem = reason ?? (days.some((d) => dayLines(d).length > 0) ? null : "personne n'a rien à raconter aujourd'hui");
       if (problem) {
         this.busy = false;
         return { ok: false, reason: problem };
       }
+      // None is live: one whose end couldn't be saved would stay « en direct » until a restart.
+      await closeStaleMeetings(this.deps.db);
       const { id } = await openMeeting(this.deps.db, { calledBy, days });
       this.deps.log.info({ meetingId: id, evening: calledBy === null }, "meeting opened");
-      const live: Live = { id, evening: calledBy === null, days, turns: [], spoke: new Map(), silent: new Set(), next: null, chairDown: false };
+      const live: Live = { id, since, evening: calledBy === null, days, turns: [], unsaved: [], spoke: new Map(), silent: new Set(), next: null, chairDown: false };
       this.seat(true);
       this.ending = this.run(live)
         .catch(async (err: unknown) => {
@@ -172,6 +184,12 @@ export class Meetings {
           await saveMeeting(this.deps.db, id, { status: "stopped" });
         })
         .catch(() => undefined)
+        .then(async () => {
+          await forgetInMeeting(this.deps.db, id, await departedSince(this.deps.db, since));
+        })
+        .catch((err: unknown) => {
+          this.deps.log.error({ err, meetingId: id }, "meeting not cleared of who left");
+        })
         .finally(() => {
           this.seat(false);
           this.busy = false;
@@ -188,7 +206,6 @@ export class Meetings {
     const { db, settings, timezone } = this.deps;
     if (settings.value.paused) return "tout est en pause";
     if (calledBy === null && doneSinceHour(new Date(), await lastEveningMeetingAt(db), timezone, settings.value.reflectionHours.evening)) return "la réunion du soir a déjà eu lieu";
-    if (await this.capSpent()) return "le plafond des réponses du jour est atteint";
     return null;
   }
 
@@ -236,12 +253,13 @@ export class Meetings {
   private async chair(live: Live): Promise<Live["next"]> {
     const due = this.due(live);
     const able = this.able(live);
-    const opening = live.turns.length === 0;
-    // Everyone with something to say spoke.
-    const mustClose = due.length === 0;
+    const opening = live.turns.length === 0 && live.spoke.size + live.silent.size === 0;
+    // As long as someone can speak, the chief decides: press, put two face to face, or close.
+    const mustClose = able.length === 0;
     if (!live.chairDown) {
       await this.announce(live.id, 9);
       try {
+        await this.forget(live);
         const outcome = await chairTurn(
           this.deps.ai,
           { now: new Date(), timezone: this.deps.timezone, days: live.days, transcript: this.transcript(live), spoken: able.filter((u) => live.spoke.has(u)), left: able.filter((u) => !live.spoke.has(u)), mustClose, opening },
@@ -278,9 +296,10 @@ export class Meetings {
     await this.announce(live.id, unit);
     try {
       const mind = await mindOf({ db, timezone, accounts }, unit);
+      const gone = await this.forget(live);
       const outcome = await meetingTurn(
         ai,
-        { unit, mind, day: live.days.find((d) => d.unit === unit) ?? null, now: new Date(), timezone, transcript: this.transcript(live), asked, canAsk: this.able(live).filter((u) => u !== unit) },
+        { unit, mind, day: live.days.find((d) => d.unit === unit) ?? null, now: new Date(), timezone, transcript: this.transcript(live), asked: asked && gone.named(asked) ? null : asked, canAsk: this.able(live).filter((u) => u !== unit) },
         { freeOnly: await this.capSpent() },
       );
       await this.saveUsage(live.id, outcome.usage, unit);
@@ -325,6 +344,7 @@ export class Meetings {
     await this.announce(live.id, 9);
     try {
       const choices = await this.choices();
+      await this.forget(live);
       const outcome = await meetingPlan(ai, { now: new Date(), timezone, transcript: this.transcript(live), days: live.days, choices }, { freeOnly: await this.capSpent() });
       await this.saveUsage(live.id, outcome.usage, 9);
       if (!outcome.ok) {
@@ -332,6 +352,7 @@ export class Meetings {
         return [];
       }
       const names = await everyMemberName(db);
+      const gone = await this.forget(live);
       const now = new Date();
       const kept: PlanItem[] = [];
       let refusedSearch = false;
@@ -344,10 +365,13 @@ export class Meetings {
         }
         if (!choice && !item.about) continue;
         const target = choice?.target ?? { about: item.about ?? "" };
+        if (gone.named(`${target.memberId ?? ""} ${target.about ?? ""} ${item.why}`)) continue;
         const dueAt = planDate(item.at, now, timezone, live.evening ? settings.value.reflectionHours.evening : null);
         try {
           const task = await this.deps.plan({ unit: item.unit, kind: item.kind, target, origin: "meeting", why: item.why, meetingId: live.id, dueAt });
-          plan.push({ unit: item.unit, kind: item.kind, target, why: item.why, dueAt: dueAt.toISOString(), taskId: task?.id ?? null });
+          // Already waiting there: nothing new to announce, nor to follow here.
+          if (!task) continue;
+          plan.push({ unit: item.unit, kind: item.kind, target, why: item.why, dueAt: dueAt.toISOString(), taskId: task.id });
           kept.push(item);
         } catch (err) {
           log.warn({ err, meetingId: live.id, kind: item.kind }, "planned task not saved");
@@ -368,13 +392,16 @@ export class Meetings {
   private async reflect(live: Live, unit: Member): Promise<void> {
     const { db, ai, log, accounts, timezone } = this.deps;
     const now = new Date();
+    const readable = (d: Date) => d.toLocaleDateString("fr-FR", { timeZone: timezone, day: "2-digit", month: "2-digit" });
+    await this.forget(live);
     const day = live.days.find((d) => d.unit === unit) ?? null;
-    const [mind, notes, room, people, pace] = await Promise.all([
+    const [mind, notes, room, people, pace, pending] = await Promise.all([
       mindOf({ db, timezone, accounts }, unit),
       activeUnitNotes(db, unit),
       unitNoteRoom(db, unit),
       unitCompany(db, unit, new Date(now.getTime() - DAY_MS)),
       unitPace(db, unit),
+      proposedUnitNotes(db, unit),
     ]);
     const still = pace.self ?? pace.first;
     const outcome = await unitReflect(
@@ -386,9 +413,10 @@ export class Meetings {
         now,
         timezone,
         transcript: this.transcript(live),
-        notes: notes.map((n) => ({ id: n.id, kind: n.kind, content: n.content, since: n.createdAt.toLocaleDateString("fr-FR", { timeZone: timezone, day: "2-digit", month: "2-digit" }) })),
+        notes: notes.map((n) => ({ id: n.id, kind: n.kind, content: n.content, since: readable(n.createdAt) })),
         room,
         people,
+        pending: pending.map((n) => ({ content: n.content, since: readable(n.createdAt) })),
         selfStill: still ? daysBetween(still, now, timezone) : 0,
       },
       { freeOnly: await this.capSpent() },
@@ -402,25 +430,31 @@ export class Meetings {
     // First, so what comes after them fits.
     for (const id of outcome.drop) if (!settled.has(kindOf.get(id) ?? "memory")) await dropUnitNote(db, unit, id);
     // Someone may have asked to be forgotten since the meeting started.
-    const gone = await optedOutIds(db, kept.flatMap((n) => n.memberId ?? []));
+    const gone = await departedSince(db, live.since);
     for (const note of kept) {
-      if (note.memberId && gone.has(note.memberId)) continue;
-      const written = await writeUnitNote(db, { unit, ...note, meetingId: live.id, before: note.kind === "method" ? day : null });
+      if (gone.named(`${note.memberId ?? ""} ${note.content} ${note.reason}`)) continue;
+      // Its numbers are what the next days are compared with; its sentences could name someone long after they left.
+      const written = await writeUnitNote(db, { unit, ...note, meetingId: live.id, before: note.kind === "method" && day ? { ...day, signals: [] } : null });
       if (!written.ok) log.info({ unit, kind: note.kind, reason: written.reason }, "unit note refused");
     }
-    await accounts.setBio(unit, outcome.bio);
-    await accounts.setLine(unit, outcome.status);
+    if (!gone.named(outcome.bio)) await accounts.setBio(unit, outcome.bio);
+    if (!gone.named(outcome.status)) await accounts.setLine(unit, outcome.status);
   }
 
   private async finish(live: Live, status: "done" | "stopped", plan: MeetingPlanItem[]): Promise<void> {
     const { db, log } = this.deps;
     await this.announce(live.id, null);
-    await saveMeeting(db, live.id, { turns: live.turns, status, plan });
+    await this.forget(live, plan);
+    await this.saveTurns(live);
+    await saveMeeting(db, live.id, { status, plan });
     const turns = live.turns.length;
     await recordEvent(db, {
       kind: "unit_meeting",
       summary: `Réunion de l'équipe${status === "stopped" ? " arrêtée" : ""} : ${plural(turns, "prise de parole", "prises de parole")}, ${plan.length ? plural(plan.length, "tâche prévue", "tâches prévues") : "aucune tâche prévue"}`,
       data: { meetingId: live.id, turns, plan: plan.length, status },
+    }).catch((err: unknown) => {
+      // It took place all the same.
+      log.warn({ err, meetingId: live.id }, "meeting not told in the journal");
     });
     log.info({ meetingId: live.id, status, turns, plan: plan.length }, "meeting over");
   }
@@ -431,12 +465,36 @@ export class Meetings {
     return live.turns.map((t) => `${label(t.unit)} : ${t.text}`).join("\n");
   }
 
-  /** Saved at once: the site shows it live. The end writes them all again, should one save fail. */
+  /** Saved at once: the site shows it live. */
   private async add(live: Live, unit: UnitId, text: string): Promise<void> {
-    live.turns.push({ unit, text, at: new Date().toISOString() });
-    await saveMeeting(this.deps.db, live.id, { turns: live.turns }).catch((err: unknown) => {
+    try {
+      if ((await this.forget(live)).named(text)) return;
+      const turn = { unit, text, at: new Date().toISOString() };
+      live.turns.push(turn);
+      live.unsaved.push(turn);
+      await this.saveTurns(live);
+    } catch (err) {
       this.deps.log.warn({ err, meetingId: live.id }, "meeting turn not saved");
-    });
+    }
+  }
+
+  private async saveTurns(live: Live): Promise<void> {
+    if (live.unsaved.length === 0) return;
+    await appendTurns(this.deps.db, live.id, live.unsaved);
+    live.unsaved = [];
+  }
+
+  /** Someone used /oublie-moi since it opened: what is held here is read again without them. Before each prompt and each save. */
+  private async forget(live: Live, plan: MeetingPlanItem[] = []): Promise<Departed> {
+    const gone = await departedSince(this.deps.db, live.since);
+    if (gone.ids.length === 0) return gone;
+    const saved = await savedMeeting(this.deps.db, live.id);
+    live.unsaved = live.unsaved.filter((t) => !gone.named(t.text));
+    live.turns = [...(saved?.turns ?? []).filter((t) => !gone.named(t.text)), ...live.unsaved];
+    live.days = (saved?.days ?? []).map((d) => ({ ...d, signals: d.signals.filter((x) => !gone.named(x)) }));
+    const kept = plan.filter((i) => !gone.named(`${i.target.memberId ?? ""} ${i.target.about ?? ""} ${i.why}`));
+    plan.splice(0, plan.length, ...kept);
+    return gone;
   }
 
   /** Said before each model call: the site shows who is about to speak. */

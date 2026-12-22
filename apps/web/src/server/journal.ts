@@ -1,7 +1,7 @@
 import { LEARNING_NOTES, METHOD_SCOPE, modelLabel, READ_MARK, routeLabel, SPONTANEITY_LEVELS, tallyTidy, tidyWords, WITHHELD_MARK, type SelfState, UNIT_IDS, UNIT_NAMES, unitOfCall, type UnitId } from "@archive-9/core";
 import { exchangesFor, type Database, type JournalRows, type UnitMeeting, type UnitTask } from "@archive-9/db";
 import type { JournalAffair, JournalCall, JournalHero, JournalKind, JournalRow, JournalSection, JournalStep } from "../client/journal-types.ts";
-import { bareTitle, dayMonth, hiddenTask, planTitle, taskTitle, type JournalLife, type Words } from "./unit-life.ts";
+import { bareTitle, dayMonth, hiddenPlan, hiddenTask, planTitle, taskTitle, type JournalLife, type Words } from "./unit-life.ts";
 
 /** Who looks: members see public things, admins DMs too unless made private, everyone their own. */
 export interface JournalViewer {
@@ -889,10 +889,12 @@ function taskAffair(task: UnitTask, work: Draft[], life: JournalLife, ctx: Journ
 
   const words = wordsIn(life, ctx);
   const what = hidden ? bareTitle(task.kind) : taskTitle(task.kind, task.target, words);
-  const by = task.askedBy ? (ctx.names.get(task.askedBy) ?? "quelqu'un") : null;
-  const place = task.private ? "en MP" : !task.channelId ? null : ctx.open.has(task.channelId) || ctx.viewer.isAdmin || !hidden ? `dans #${ctx.channelNames.get(task.channelId) ?? "salon"}` : "dans un salon privé";
+  // Whoever can't see the channel only learns that the order came from one.
+  const secret = hidden !== null && task.origin === "order";
+  const by = task.askedBy && !hidden ? (ctx.names.get(task.askedBy) ?? "quelqu'un") : null;
+  const place = task.private ? "en MP" : task.channelId && !hidden ? `dans #${ctx.channelNames.get(task.channelId) ?? "salon"}` : null;
   const held = task.meetingId ? life.meetings.get(task.meetingId) : undefined;
-  const origin = task.origin === "meeting" ? { text: held ? `Plan de la réunion du ${dayMonth(held.startedAt, ctx.timezone)}` : "Plan de la réunion", ...(held ? { to: meetingPage(held.id) } : {}) } : { text: `Demandé par ${by ?? "quelqu'un"}` };
+  const origin = task.origin === "meeting" ? { text: held ? `Plan de la réunion du ${dayMonth(held.startedAt, ctx.timezone)}` : "Plan de la réunion", ...(held ? { to: meetingPage(held.id) } : {}) } : { text: secret ? "Demande d'un salon privé" : `Demandé par ${by ?? "quelqu'un"}` };
   const why: JournalSection[] = task.why && !hidden ? [{ t: "p", h: "Pourquoi", text: task.why }] : [];
   const steps: JournalStep[] = [plain(task.origin === "meeting" ? "meeting" : "order", task.createdAt, `${origin.text}${task.origin === "order" && place ? ` ${place}` : ""}${otherDay(task.createdAt, life, ctx)} : ${what}`, why)];
   const ended = seen(task.endedAt) ? task.endedAt : null;
@@ -905,7 +907,7 @@ function taskAffair(task: UnitTask, work: Draft[], life: JournalLife, ctx: Journ
   const state = !ended ? (seen(task.startedAt) ? "en cours" : "en attente") : failed ? "raté" : task.status === "cancelled" ? "annulé" : null;
   if (ended) steps.push(plain(failed ? "error" : "order", ended, failed ? "Raté" : task.status === "cancelled" ? "Annulé" : "Terminé", [...(lasted ? [{ t: "p" as const, h: "Durée", text: lasted }] : []), ...(task.result && !hidden ? [{ t: "p" as const, h: "Résultat", text: task.result }] : [])]));
 
-  const facts: [string, string][] = task.origin === "meeting" ? [["Décidé par", origin.text]] : [["Demandé par", by ?? "quelqu'un"], ...(place ? [["Où", place.replace(/^dans /, "")] as [string, string]] : [])];
+  const facts: [string, string][] = task.origin === "meeting" ? [["Décidé par", origin.text]] : secret ? [["Demandé dans", "un salon privé"]] : [["Demandé par", by ?? "quelqu'un"], ...(place ? [["Où", place.replace(/^dans /, "")] as [string, string]] : [])];
   if (lasted) facts.push(["Du début à la fin", lasted]);
   const model = workSteps.findLast((x) => x.model)?.model;
   facts.push(...(lead?.facts ?? [...(model ? [["Modèle", model] as [string, string]] : []), ...(sum.costUsd ? [["Coût", smallUsd(sum.costUsd)] as [string, string]] : [])]));
@@ -953,7 +955,7 @@ function meetingAffair(m: UnitMeeting, calls: Usage[], life: JournalLife, ctx: J
   const steps: JournalStep[] = [plain("meeting", m.startedAt, `${by ? `Appelée par ${by}` : "Réunion du soir"}${otherDay(m.startedAt, life, ctx)}`)];
   if (m.turns.length) steps.push(plain("meeting", new Date(m.turns.at(-1)?.at ?? m.startedAt), `La discussion : ${said.join("")}`, [{ t: "list", items: m.turns.map((t) => `${speaker(t)} : ${t.text}`) }]));
   if (m.plan.length)
-    steps.push(plain("meeting", new Date(m.turns.at(-1)?.at ?? m.startedAt), `Le plan : ${plural(m.plan.length, "tâche")}`, [{ t: "list", items: m.plan.map((p) => `ARCHIVE-${String(p.unit)}, le ${dayMonth(new Date(p.dueAt), tz)} à ${hhmm(new Date(p.dueAt), tz)} : ${planTitle(p, words)}. ${p.why}`) }]));
+    steps.push(plain("meeting", new Date(m.turns.at(-1)?.at ?? m.startedAt), `Le plan : ${plural(m.plan.length, "tâche")}`, [{ t: "list", items: m.plan.map((p) => `ARCHIVE-${String(p.unit)}, le ${dayMonth(new Date(p.dueAt), tz)} à ${hhmm(new Date(p.dueAt), tz)} : ${planTitle(p, words)}${hiddenPlan(p, words) ? "" : `. ${p.why}`}`) }]));
   if (notes.length)
     steps.push(plain("method", notes.at(-1)?.createdAt ?? m.startedAt, `Ce qu'ils en gardent : ${plural(notes.length, "note")}`, [{ t: "changes", items: notes.map((n) => [`ARCHIVE-${String(n.unit)}, ${n.kind === "memory" ? "mémoire" : n.kind === "self" ? "ce qu'il devient" : n.status === "proposed" ? "méthode proposée" : "méthode"}`, "", n.content, n.reason ?? ""]) }]));
   for (const u of calls.filter((x) => x.status !== "ok")) steps.push({ kind: "error", at: iso(u.createdAt), what: `${modelOf(u)} n'a pas répondu`, costUsd: u.costUsd ?? 0, model: modelOf(u), durationMs: u.durationMs, sections: [{ t: "code", h: "Erreur", text: u.error ?? u.status }] });
@@ -1144,7 +1146,8 @@ function eventAffair(e: Event, ctx: JournalContext): Omit<JournalAffair, "unit">
             : `${name} change de méthode`;
       const now = str("content") ?? "";
       const old = str("before");
-      hero = old ? { t: "diff", key: "Sa méthode", before: old, after: now } : { t: "text", h: kept ? "Ce qui est parti" : "La méthode", icon: "bulb", text: now };
+      // What someone took away stays away, older rows that still hold it included.
+      hero = kept || !now ? null : old ? { t: "diff", key: "Sa méthode", before: old, after: now } : { t: "text", h: "La méthode", icon: "bulb", text: now };
       if (who) facts.push(["Par", who]);
       if (!kept && unit && unit !== 9) facts.push(["Ce que ça touche", METHOD_SCOPE[unit].reaches]);
       if (str("reason")) sections.push({ t: "p", h: "Pourquoi", text: str("reason") ?? "" });

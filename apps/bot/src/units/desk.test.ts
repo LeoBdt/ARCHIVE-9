@@ -30,7 +30,6 @@ const accounts = new Map<string, UnitId>([["101", 1], ["303", 3], ["404", 4], ["
 const said: { unit: UnitId; content: string; channelId: string; replyTo?: string; files?: unknown[] }[] = [];
 const reacted: [UnitId, string][] = [];
 let paused = false;
-let out = new Set<UnitId>();
 let nextId = 0;
 
 function make() {
@@ -50,7 +49,6 @@ function make() {
       typing: () => () => undefined,
     },
     orders: null,
-    out: () => out,
     discord: { user: { id: "909", username: "ARCHIVE-9", globalName: null }, channels: { cache: new Map([["a2", channel("a2", true)]]) }, guilds: { cache: new Map([["g", { channels: { cache: new Map([["a1", channel("a1", true)], ["a2", channel("a2", true)], ["deaf", channel("deaf", true)], ["x", channel("x", false)]]) } }]]) } },
     selfId: "909",
     guildId: "g",
@@ -67,7 +65,7 @@ const channel = (id: string, agents: boolean) => ({ id, name: id, parentId: agen
 function message(content: string, o: { from?: string; bot?: boolean; agents?: boolean; channelId?: string; guildId?: string | null } = {}): Message {
   const ids = [...content.matchAll(/<@(\d+)>/g)].map((m) => m[1] ?? "");
   const channelId = o.channelId ?? "a1";
-  return { id: "msg", content, author: { id: o.from ?? "1", username: "lou", bot: o.bot ?? false }, member: { displayName: "Lou" }, channel: channel(channelId, o.agents ?? true), channelId, guildId: o.guildId === undefined ? "g" : o.guildId, mentions: { users: new Map(ids.map((id) => [id, { id }])), repliedUser: null } } as unknown as Message;
+  return { id: "msg", content, author: { id: o.from ?? "1", username: "lou", bot: o.bot ?? false }, member: { displayName: "Lou" }, channel: channel(channelId, o.agents ?? true), channelId, guildId: o.guildId === undefined ? "g" : o.guildId, reference: null, attachments: new Map(), mentions: { users: new Map(ids.map((id) => [id, { id }])), repliedUser: null } } as unknown as Message;
 }
 const directory = () => Promise.resolve({ loadedAt: 0, byId: new Map(), names: new Map(), find: () => [] });
 const answers = (text: string, steps: unknown[] = []) => ({ ok: true, result: { text, steps }, ref: { id: "m", provider: "openrouter", model: "m" }, isFallback: false, usage: [] });
@@ -78,7 +76,6 @@ describe("UnitDesk", () => {
     said.length = 0;
     reacted.length = 0;
     paused = false;
-    out = new Set();
     nextId = 0;
     state.clear();
     unitSays.mockImplementation((_ai: unknown, input: { fallback: string }) => Promise.resolve({ text: input.fallback, usage: [], written: false }));
@@ -158,8 +155,8 @@ describe("UnitDesk", () => {
       ["myTeam", "myHealth", "whyDidI"],
     ]);
     // Called by a colleague, it takes no order; in AGENTS it may give the word.
-    expect(Object.keys(unitTools(3, { ...ctx, addressed: false, word: { to: [5], given: null } }, message("yo")))).toEqual(["myTeam", "callColleague"]);
-    expect(Object.keys(unitTools(3, { ...ctx, word: { to: [], given: null } }, message("yo")))).not.toContain("callColleague");
+    expect(Object.keys(unitTools(3, { ...ctx, addressed: false, word: { to: [5], given: [] } }, message("yo")))).toEqual(["myTeam", "callColleague"]);
+    expect(Object.keys(unitTools(3, { ...ctx, word: { to: [], given: [] } }, message("yo")))).not.toContain("callColleague");
   });
 
   /** Each unit's answers, one after the other: what it says, and whom it gives the word to. */
@@ -174,28 +171,78 @@ describe("UnitDesk", () => {
   }
   const inputs = () => unitAnswer.mock.calls.map((c) => c[1] as { unit: UnitId; colleagues: UnitId[]; calledBy: { unit: UnitId; what: string } | null; targetId: string; transcript: string });
 
-  it("units answer each other in AGENTS: each once, the first one again to conclude", async () => {
+  it("units answer each other in AGENTS, as long as they give each other the word", async () => {
     script({ 3: [{ text: "Quel bazar.", to: 5 }, { text: "Bon, je range.", to: 1 }], 5: [{ text: "J'ai vu pire dehors.", to: 6 }], 6: [{ text: "Moi je tamponne.", to: 3 }] });
     await make().answer(message("<@303> ça va ?"), 3, directory);
     expect(said.map((s) => [s.unit, s.replyTo])).toEqual([[3, "msg"], [5, "s1"], [6, "s2"], [3, "s3"]]);
-    expect(inputs().map((i) => i.colleagues)).toEqual([[1, 4, 5, 6], [1, 3, 4, 6], [1, 3, 4], []]);
+    expect(inputs().map((i) => i.colleagues)).toEqual([[1, 4, 5, 6], [1, 3, 4, 6], [1, 3, 4, 5], [1, 4, 5, 6], [3, 4, 5, 6]]);
     expect(inputs()[1]).toMatchObject({ calledBy: { unit: 3, what: "et toi, le 5 ?" }, targetId: "s1" });
     // The archives may be late: what was just said is in the thread all the same.
     expect(inputs()[1]?.transcript).toContain("Quel bazar.");
-    expect(db.recordDecision).toHaveBeenLastCalledWith(null, expect.objectContaining({ messageId: "s3", authorId: "606", content: "Moi je tamponne.", reason: expect.stringContaining("ARCHIVE-6 lui donne la parole") as string }));
+    expect(db.recordDecision).toHaveBeenCalledWith(null, expect.objectContaining({ messageId: "s3", authorId: "606", content: "Moi je tamponne.", reason: expect.stringContaining("ARCHIVE-6 lui donne la parole") as string }));
   });
 
-  it("gives the word to nobody outside AGENTS, nor to a capped unit", async () => {
-    script({ 3: [{ text: "Ici je suis seul.", to: 5 }, { text: "Il dort.", to: 5 }] });
+  it("a talk that never ends stops once the human's message is out of sight", async () => {
+    const lines = (to: UnitId) => Array.from({ length: 40 }, () => ({ text: "Et toi ?", to }));
+    script({ 3: lines(5), 5: lines(3) });
+    await make().answer(message("<@303> parle avec le 5"), 3, directory);
+    expect(said).toHaveLength(20);
+    expect(inputs().at(-1)?.colleagues).toEqual([]);
+  });
+
+  it("gives the word to nobody outside AGENTS", async () => {
+    script({ 3: [{ text: "Ici je suis seul.", to: 5 }] });
+    await make().answer(message("<@303> yo", { agents: false }), 3, directory);
+    expect(inputs().map((i) => i.colleagues)).toEqual([[]]);
+    expect(said.map((s) => s.unit)).toEqual([3]);
+  });
+
+  it("whoever was asked by a human or by ARCHIVE-9 answers, whatever is said meanwhile", async () => {
     const desk = make();
-    await desk.answer(message("<@303> yo", { agents: false }), 3, directory);
-    out = new Set<UnitId>([5]);
-    await desk.answer(message("<@303> yo"), 3, directory);
-    expect(inputs().map((i) => i.colleagues)).toEqual([[], [1, 4, 6]]);
-    expect(said.map((s) => s.unit)).toEqual([3, 3]);
+    let second: Promise<void> | undefined;
+    script({
+      3: [{ text: "Présent.", before: () => { second = desk.answer(message("<@606> et toi ?", { from: "2" }), 6, directory); return Promise.resolve(); } }],
+      5: [{ text: "Présent aussi." }, { text: "Il fait beau." }],
+      6: [{ text: "Moi ça va." }],
+    });
+    await Promise.all([desk.answer(message("<@303> <@505> vous êtes là ?"), 3, directory), desk.giveWord(message("la météo ?"), [{ unit: 5, what: "la météo" }], null, directory)]);
+    await second;
+    expect(said.map((s) => s.unit).sort()).toEqual([3, 5, 5, 6]);
   });
 
-  it("a human who speaks to one of them ends the exchange going on, and so does the pause", async () => {
+  it("answers every message, however many wait", async () => {
+    const desk = make();
+    await Promise.all(Array.from({ length: 9 }, () => desk.answer(message("<@505> yo"), 5, directory)));
+    expect(said).toHaveLength(9);
+  });
+
+  it("whoever it just answered goes on without naming it, unless it isn't for it", async () => {
+    const desk = make();
+    expect(await desk.followUp(message("et demain ?"), directory)).toBe(false);
+    await desk.answer(message("<@505> le score ?"), 5, directory);
+    expect(await desk.followUp(message("et demain ?"), directory)).toBe(true);
+    expect(unitAnswer.mock.lastCall?.[1]).toMatchObject({ unit: 5, followUp: true });
+    expect(await desk.followUp(message("et demain ?", { from: "2" }), directory)).toBe(false);
+    expect(await desk.followUp(message("et demain ?", { agents: false }), directory)).toBe(false);
+    unitAnswer.mockResolvedValueOnce(answers("SILENCE."));
+    expect(await desk.followUp(message("bon Tom tu viens ?"), directory)).toBe(false);
+    expect(said).toHaveLength(2);
+    // Someone else wrote in between.
+    desk.heard(message("salut", { from: "2" }));
+    expect(await desk.followUp(message("et demain ?"), directory)).toBe(false);
+  });
+
+  it("reads the files it is given, and answers too when mentioned along with ARCHIVE-9", async () => {
+    const desk = make();
+    const see = vi.fn(() => Promise.resolve(new Map([["f", "ligne 1"]])));
+    db.recentMessages.mockResolvedValueOnce([{ id: "msg", authorId: "1", authorName: "Lou", authorIsBot: false, isSelf: false, content: "lis ça", replyToId: null, createdAt: new Date(), files: [{ id: "f", name: "a.txt", summary: "un texte", problem: null }] }] as never);
+    await desk.answer(message("<@606> lis ça"), 6, directory, see);
+    expect(inputs()[0]?.transcript).toContain("ligne 1");
+    expect((await desk.alsoCalled(message("<@909> <@303> <@505> ça va ?", { agents: false }))).map((w) => w.unit)).toEqual([3, 5]);
+    for (const m of [message("<@303>", { from: "gone" }), message("<@303>", { bot: true }), message("<@303>", { channelId: "deaf" })]) expect(await desk.alsoCalled(m)).toEqual([]);
+  });
+
+  it("a human who speaks to one of them ends their chatter, and so does the pause", async () => {
     const desk = make();
     let second: Promise<void> | undefined;
     script({
@@ -238,7 +285,7 @@ describe("UnitDesk", () => {
     const text = "Briefing : <@101>, <@303>, <@505> et <@404>, dites bonsoir à Lou.";
     // 1 throws the ball to 5, who was waiting its turn anyway; 3 has no model.
     script({ 1: [{ text: "Bonsoir. <@505> aussi ?" }], 4: [{ text: "Une soirée bleue." }], 5: [{ text: "Bonsoir, j'arrive !" }] });
-    const words = desk.wordsIn({ to: [1, 3, 4, 5], given: null }, text);
+    const words = desk.wordsIn({ to: [1, 3, 4, 5], given: [] }, text);
     expect(words.map((w) => w.unit)).toEqual([1, 3, 5, 4]);
     await desk.giveWord(message("parle à tous les autres"), words, { id: "nine", text }, directory);
     expect(said.map((s) => [s.unit, s.replyTo])).toEqual([[1, "nine"], [5, "nine"], [4, "nine"]]);

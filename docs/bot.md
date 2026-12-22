@@ -89,9 +89,9 @@ The prompt ends with a short reminder of tone and length (one or two sentences b
 The bot's own jobs are named as units ([L'équipe](site.md#léquipe)). Each can have its own Discord account (`ARCHIVE_1_TOKEN` to `ARCHIVE_8_TOKEN`), run by the same process (`apps/bot/src/units/`):
 
 - **Characters**: each has its own, some sharper than others, and a sheet of rules (`packages/ai/src/prompts/characters.ts`). On top of it, each answer reads what the unit has in mind (`units/minds.ts`): its memory, who it is becoming, its method, its day, its tasks, and the person it talks to (their report, their last exchanges with it).
-- **Answers**: a unit answers a human who @mentions it, or replies to it with the ping, in any listened channel of the server. In AGENTS, a reply without the ping counts too, and so does its name at the start of the message (« ARCHIVE-5, … »). Several mentioned: each answers in turn. Units never answer a bot, an opted-out member, a DM or while paused. The answer comes from the `reply` route, under its cap, with the tools of its job only (`unitTools`). Without a usable model, it reacts with 💤.
+- **Answers**: a unit answers a human who @mentions it, or replies to it with the ping, in any listened channel of the server. In AGENTS, a reply without the ping counts too, and so does its name at the start of the message (« ARCHIVE-5, … »). Several mentioned: each answers in turn, after ARCHIVE-9 when it is mentioned too. In AGENTS, whoever a unit just answered can go on for 2 minutes without naming it, as long as nobody else wrote; the unit leaves the message to ARCHIVE-9 when it isn't for it. It looks at the images and files of the message first. Units never answer a bot, an opted-out member, a DM or while paused. The answer comes from the `reply` route, under its cap, free models only once it is spent, with the tools of its job only (`unitTools`). Without a usable model, it reacts with 💤.
 - **One request, one answer**: in AGENTS, a request that is wholly one unit's job is answered by that unit: ARCHIVE-9 gives it the word (`callUnit`) and stays silent. ARCHIVE-9 answers what is said to it, a request that mixes jobs, and everything outside AGENTS. When its message in AGENTS mentions units, each of them answers it in turn.
-- **Between themselves**, in AGENTS: a unit may give a colleague the word (`callColleague`). Each speaks once per exchange, the first one may come back once to conclude, and a new human message ends the exchange.
+- **Between themselves**, in AGENTS: a unit may give a colleague the word (`callColleague`). They go on as long as they give each other the word and the human's message still shows in the 20 messages they read. A new human message to a unit ends this chatter, never an answer a human or ARCHIVE-9 asked for.
 - What they write is archived like the rest, so ARCHIVE-9 can follow, but never analysed; they have no dossier and no relation, and ARCHIVE-9 never answers them.
 
 ### ARCHIVE-1 to 8: orders and Discord
@@ -104,7 +104,7 @@ The bot's own jobs are named as units ([L'équipe](site.md#léquipe)). Each can 
 
 ### ARCHIVE-1 to 8: meeting and notes
 
-- **Meeting**: every evening after the tidy, and when an admin asks (the site's button, or `callMeeting`), ARCHIVE-9 and the eight talk on [L'équipe](site.md#léquipe), never on Discord. ARCHIVE-9 gives the word, each unit speaks from its own day (figures and events read from the database, private places counted but never named) and may question a colleague, two turns each at most. ARCHIVE-9 then plans tomorrow's tasks, picked from what can really be done. A planned web search never names a member.
+- **Meeting**: every evening after the tidy, and when an admin asks (the site's button, or `callMeeting`), ARCHIVE-9 and the eight talk on [L'équipe](site.md#léquipe), never on Discord. ARCHIVE-9 gives the word, each unit speaks from its own day (figures and events read from the database, private places counted but never named) and may question a colleague, three turns each at most. ARCHIVE-9 then plans tomorrow's tasks, picked from what can really be done. A planned web search never names a member.
 - **What they keep**: after the meeting, each unit writes its own notes (`unit_notes`): memory (people, its days), `self` (tastes, opinions, moods, friendships in the team) and method (how it works, which also goes into the prompt of its real job, under its fixed rules). At most one `self` and one method change per unit and per day. A new method for 1, 2 or 3 waits for an admin, since triage, analysis and tidy leave lasting traces; those of 4 to 8 apply at once and an admin can remove them. A note never changes tools, rights, caps or models.
 
 ### Bots
@@ -151,7 +151,7 @@ Every reply gets the same tool set, so the definitions stay identical and cachea
 
 ### Web
 
-`searchWeb` and `readPage` are its own tools, called by its code: two calls at most per reply, both counted together, wherever it already answers (DMs included).
+`searchWeb` and `readPage` are its own tools, called by its code: two calls at most per reply, both counted together (ARCHIVE-5 has no such count: its 6 rounds and the web cap hold it), wherever it already answers (DMs included).
 
 - **When**: the news, a price, a score, a release, a link it's sent, a question neither the thread nor its archives settle. Never about the members or the server, never to give an opinion. It names its source when it uses one.
 - **Search**: through Tavily or Exa (`WEB_SEARCH_ENGINE`, `TAVILY_API_KEY`, `EXA_API_KEY`), 5 results with a 400-character excerpt each. For the news, a score or a fresh release it can ask for dated articles of the last day, week or month only. The query leaves for a third party: the code refuses one that contains a member's name, current or former (whole words, any case or accents, 3 letters or more), or the requester's.

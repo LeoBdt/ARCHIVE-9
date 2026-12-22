@@ -95,7 +95,8 @@ The bot's jobs as nine units, each in its own room. ARCHIVE-9 replies, reflects 
   - Earlier versions stay behind a button, ten at a time.
 - « Leurs réunions »: the team's meetings, latest first, seven at a time. Opened, one shows the whole discussion, then the plan with what became of each task, then what each unit kept from it. The one being held is open by itself, marked « EN DIRECT »: each message appears as it is said, and the one about to speak is shown when the bot says who (`bot_state`, `meeting`). `/equipe?reunion=<id>` opens one. Admins have « Lancer une réunion », a site request the bot answers, with its reason when it says no.
 - « Leurs dernières 24 h » counts each unit's works by half hour.
-- Privacy is the journal's: a DM or a private channel only shows that something happened. A job never carries what was said or searched.
+- A memory or a trait someone took away is shown nowhere again, its earlier versions about the same member included; a method an admin removed stays in the history.
+- Privacy is the journal's: a DM or a private channel only shows that something happened. An order given in a private channel says « Demande d'un salon privé », without a name, to those who can't see it. A job never carries what was said or searched.
 
 ## En attente
 

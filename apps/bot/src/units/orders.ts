@@ -27,7 +27,7 @@ import {
   type UnitTask,
   type UnitTaskInput,
 } from "@archive-9/db";
-import type { Client, Message } from "discord.js";
+import { ChannelType, type Client, type Message } from "discord.js";
 import { during } from "../at-work.ts";
 import { outgoing } from "../discord/send-tools.ts";
 import { refreshSummaries, runAnalysis, type LearningDeps } from "../learning/analyse.ts";
@@ -173,6 +173,8 @@ export class Orders {
   private taking: Promise<unknown> = Promise.resolve();
   /** The answer each order was taken in, and whether it stands for the unit's « I'm starting ». */
   private readonly answers = new Map<string, { answered: Promise<boolean>; announces: boolean }>();
+  /** What each message's orders got, until its answer is out. */
+  private readonly given = new Map<string, Promise<Given>>();
   /** Tasks a restart cut short, with when they first started: their start was told already. */
   private readonly resumed = new Map<string, Date>();
 
@@ -239,8 +241,8 @@ export class Orders {
         await this.run(task);
         held = await this.heldBy();
       }
-      if (held === "round") wait = this.retryMs();
-      else if (!held) {
+      if (held) wait = this.retryMs();
+      else {
         const next = (await openUnitTasks(db)).filter((t) => t.status === "waiting").map((t) => t.dueAt.getTime());
         // Due since a moment ago: a second later, not in a loop.
         if (next.length) wait = Math.max(1_000, Math.min(...next) - Date.now());
@@ -278,8 +280,14 @@ export class Orders {
 
   /** Checks an order and puts it in the queue: it starts now, or waits behind something it names. */
   give(order: Order, message: Message, taker: OrderTaker = { by: 9 }): Promise<Given> {
+    // The same message asks again: a model failed after giving the order, and the next one took over the answer.
+    const key = [message.id, order.unit, order.unit === 2 ? order.channelId : order.memberId].join(":");
+    const before = this.given.get(key);
+    if (before) return before;
     const taken = this.taking.then(() => this.take(order, message, taker));
     this.taking = taken.catch(() => undefined);
+    this.given.set(key, taken);
+    void Promise.allSettled([taken, taker.answered]).then(() => this.given.delete(key));
     return taken;
   }
 
@@ -294,7 +302,7 @@ export class Orders {
     const target: UnitTaskTarget = order.unit === 2 ? { channelId: order.channelId } : { memberId: order.memberId };
     const open = await openUnitTasks(db);
     const twin = open.find((t) => sameTask(t, { kind, target }));
-    if (twin) return { ok: false, reason: `${await this.words({ ...twin, private: false }, message.channelId)} : ${this.when(twin)}` };
+    if (twin) return { ok: false, reason: `${await this.words({ ...twin, private: false, channelId: null }, message.channelId)} : ${this.when(twin)}` };
     if ((await this.budgetLeft()) <= 0) return { ok: false, reason: "le plafond d'analyse du jour est atteint : à redemander plus tard" };
     const look = await this.look(kind, target);
     if (!look.ok) return { ok: false, reason: look.reason };
@@ -342,16 +350,25 @@ export class Orders {
     return task;
   }
 
+  /** Asked in a DM or a channel not everyone sees. */
+  private discreet(task: Pick<UnitTask, "private" | "channelId">): boolean {
+    return task.private || (task.channelId !== null && !this.isPublic(task.channelId));
+  }
+
   /** A task as a noun, for whoever reads it in this channel: a private order or channel isn't named elsewhere. */
-  async words(task: Pick<UnitTask, "kind" | "target" | "private">, here: string | null): Promise<string> {
+  async words(task: Pick<UnitTask, "kind" | "target" | "private" | "channelId">, here: string | null): Promise<string> {
     if (task.private) return "une demande passée en message privé";
+    if (task.channelId !== here && this.discreet(task)) return "une demande passée dans un salon privé";
     const { channelId, memberId, about } = task.target;
     const open = channelId !== undefined && (channelId === here || this.isPublic(channelId));
     return taskWords(task.kind, { whose: memberId ? await this.whose(memberId) : undefined, channel: open ? this.deps.learning.channelName(channelId) : null, about });
   }
 
   private isPublic(channelId: string): boolean {
-    return this.deps.settings.value.channelDirectory.some((c) => c.id === channelId && c.isPublic);
+    const channel = this.deps.discord.channels.cache.get(channelId);
+    if (channel?.type === ChannelType.PrivateThread) return false;
+    const id = channel?.type === ChannelType.PublicThread ? channel.parentId : channelId;
+    return this.deps.settings.value.channelDirectory.some((c) => c.id === id && c.isPublic);
   }
 
   /** A private channel isn't named: the result is also on the site, and the plan's in AGENTS. */
@@ -455,9 +472,11 @@ export class Orders {
       outcome = await this.work(task, look.on, first ?? new Date());
     } else outcome = await this.already(task, look, first);
     if (this.over() && outcome.status === "failed") return;
-    await endUnitTask(db, task.id, outcome.status, outcome.result);
     // A planned task someone did in the meantime, or with nothing left to do: nobody waits to hear of it.
-    if ((task.origin === "meeting" && !look.ok) || (await this.forgotten(task))) return;
+    if ((task.origin === "meeting" && !look.ok) || (await this.forgotten(task))) {
+      await endUnitTask(db, task.id, outcome.status, outcome.result);
+      return;
+    }
     const line = await unitLine(this.voice(), unit, {
       situation: outcome.situation,
       facts: outcome.facts,
@@ -466,6 +485,9 @@ export class Orders {
       runId: task.id,
       what: "fin d'une tâche",
     });
+    // Only now: a restart while it was finding its words takes the task up again, and its end is still told.
+    if (this.over()) return;
+    await endUnitTask(db, task.id, outcome.status, outcome.result);
     await this.tell(task, line.text);
   }
 
@@ -491,8 +513,8 @@ export class Orders {
       const on = await this.nameOf(task);
       const work = await this.tidied(task, task.createdAt);
       const at = look.at.toLocaleTimeString("fr-FR", { timeZone: timezone, hour: "2-digit", minute: "2-digit" });
-      const result = `Mon tour du soir est passé dans le dossier ${on} à ${at}, pendant que la demande attendait : ${work.length ? work.join(", ") : "tout était déjà en ordre"}. Il n'y a plus rien à y faire.`;
-      return { status: "done", result, situation: "On t'avait demandé de ranger ce dossier. Pendant que la demande attendait son tour, ton tour habituel du soir est passé dedans : il est déjà rangé, tu n'as rien refait. Dis-le clairement.", facts: [result] };
+      const result = `Le dossier ${on} a été rangé à ${at}, pendant que la demande attendait : ${work.length ? work.join(", ") : "tout était déjà en ordre"}. Il n'y a plus rien à y faire.`;
+      return { status: "done", result, situation: "On t'avait demandé de ranger ce dossier. Pendant que la demande attendait son tour, il a été rangé avec les autres : tu n'as rien refait. Dis-le clairement.", facts: [result] };
     }
     if (look.done) {
       const result = `Déjà fait pendant que la demande attendait : ${look.reason}.`;
@@ -525,14 +547,13 @@ export class Orders {
     }
     const memberId = task.target.memberId ?? "";
     if (task.kind === "tidy_dossier") {
-      await during(learning.atWork, { unit: 3, kind: "tidy", memberId, index: 1, of: 1 }, () => tidyDossier(learning, memberId, "nightly", task.id));
+      const { read } = await during(learning.atWork, { unit: 3, kind: "tidy", ...(this.discreet(task) ? {} : { memberId }), index: 1, of: 1 }, () => tidyDossier(learning, memberId, "nightly", task.id));
       await notify(learning.db, { type: "learned" });
-      // Each part of a dossier goes on without its model: with no answer at all, « tout était en ordre » would be a lie.
-      const calls = await learning.db.query.aiUsage.findMany({ columns: { status: true, task: true }, where: (t, { eq }) => eq(t.runId, task.id) });
-      if (!calls.some((c) => c.task === "analysis" && c.status === "ok") && (await this.tidied(task, since)).length === 0) return failed(`Aucun modèle ne m'a répondu : le dossier ${on} n'a pas bougé.`);
+      // With no answer at all, « tout était en ordre » would be a lie.
+      if (!read && (await this.tidied(task, since)).length === 0) return failed(`Aucun modèle ne m'a répondu : le dossier ${on} n'a pas bougé.`);
       return this.finished(task, on, since, Date.now() - began);
     }
-    const written = await refreshSummaries(learning, [memberId], { costUsd: 0 }, { budgetUsd, runId: task.id });
+    const written = await refreshSummaries(learning, [memberId], { costUsd: 0 }, { budgetUsd, runId: task.id, discreet: this.discreet(task) });
     return written ? this.finished(task, on, since, Date.now() - began) : failed(`Le rapport ${on} n'a pas pu être réécrit : aucun modèle n'a rendu un texte correct.`);
   }
 

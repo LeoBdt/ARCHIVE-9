@@ -65,7 +65,7 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 
 ## Limits: web
 
-- **Web searches or reads**: 2. Guards cost, measured on a bench. On the lot 8b bench one search was nearly always enough; two to read a result in full. When reached: it answers with what it has. (`apps/bot/src/web.ts`)
+- **Web searches or reads**: 2. Guards cost, measured on a bench. On the lot 8b bench one search was nearly always enough; two to read a result in full. ARCHIVE-5 has no such count: it is its job. When reached: it answers with what it has. (`apps/bot/src/web.ts`)
 - **Source links under a reply**: 3. Guards Discord, picked by eye. The line stays short under the message. When reached: it says how many more. (`apps/bot/src/web-sources.ts`)
 - **Search results**: 5 results / 400 characters. Guards context, measured on a bench. On the lot 8b bench 5 were enough for a price, a score, a date. When reached: it reads the page in full. (`apps/bot/src/web.ts`)
 - **Search timeout**: 10 s. Guards time, picked by eye. The engine usually answers in 1 to 4 s. When reached: it says the search failed. (`apps/bot/src/web.ts`)
@@ -118,12 +118,12 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 
 ## Limits: team
 
-- **Steps per answer**: 3. Guards time, worked out. Two tool rounds, like the two web lookups a reply may make, then one to write. When reached: the last round may only write. (`packages/ai/src/unit.ts`)
-- **Messages read before answering**: 20. Guards context, worked out. An exchange between them is 11 messages at most: what was said before still shows. When reached: older ones aren't read. (`apps/bot/src/units/desk.ts`)
+- **Steps per answer**: 6. Guards time, worked out. As many as ARCHIVE-9: enough to search, read and search again before writing. When reached: the last round may only write. (`packages/ai/src/unit.ts`)
+- **Messages read before answering**: 20. Guards context, worked out. They talk among themselves as long as the person's message still shows in it. When reached: the last one concludes, without giving the word again. (`apps/bot/src/units/desk.ts`)
 - **Notes of a unit: memory / self / method**: 2,500 characters / 1,000 characters / 600 characters. Guards context, worked out. Read whole at each answer: no longer than its own rules, so it stays itself. When reached: it has to drop a note before writing another. (`packages/core/src/unit-life.ts`)
 - **One note**: 200 characters. Guards context, worked out. One note, one idea: twelve fit in memory, three in the method. When reached: refused, it writes it again, shorter. (`packages/core/src/unit-life.ts`)
 - **Changes a day, of self and of method**: 1. Guards safety, worked out. It should show within days, without turning over in an hour. When reached: the next one waits for the next day's meeting. (`packages/ai/src/unit-meeting.ts`)
-- **Turns in a meeting, per unit**: 2. Guards cost, worked out. Its day, then one answer: the talk always ends. When reached: it isn't given the word again. (`apps/bot/src/units/meeting.ts`)
+- **Turns in a meeting, per unit**: 3. Guards cost, worked out. Its day, a reaction, an answer to what came back: the talk always ends. When reached: it isn't given the word again. (`apps/bot/src/units/meeting.ts`)
 - **Tokens written in a meeting: a turn / the plan or the notes**: 2,000 tokens / 4,000 tokens. Guards cost, worked out. As for a reply; twice that for a whole set of notes with their reasons. When reached: the call stops and the next model takes over. (`packages/ai/src/unit-meeting.ts`)
 - **Past exchanges read again, and how much of each message**: 5 / 1,500 characters. Guards context, worked out. As many as ARCHIVE-9's short memory: 10 messages. When reached: older ones stay in the archives. (`apps/bot/src/units/minds.ts`)
 - **An order waiting for the analysis: gap / tries**: 15 s / 40. Guards time, worked out. The evening round holds the analysis for a few minutes: the order waits instead of failing. When reached: the order fails and the unit says so. (`apps/bot/src/units/orders.ts`)

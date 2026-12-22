@@ -7,7 +7,7 @@ const WRITABLE = ["web_user", "web_session", "web_account", "web_verification", 
 /**
  * What the site changes for members and admins: their own facts, the settings, a rollback of
  * the self state, the requests ARCHIVE-9 handles, closing a skill, applying a planned tidy
- * operation, answering its notebook, correcting a field of a card, and a unit's notes.
+ * operation, answering its notebook, and correcting a field of a card.
  */
 const APPENDABLE = [
   "profile_facts",
@@ -22,7 +22,6 @@ const APPENDABLE = [
   "profile_fields",
   "profile_field_keys",
   "member_extra_fields",
-  "unit_notes",
 ];
 /** Logs the site adds to: setting changes, logins, access changes. Never rewritten. */
 const LOGS = ["setting_changes", "bot_events"];
@@ -46,5 +45,7 @@ export async function ensureWebRole(sql: SqlClient, password: string): Promise<v
   await sql.unsafe(`grant insert on ${LOGS.join(", ")} to ${WEB_DB_ROLE}`);
   // « Masquer » on a card: that column only.
   await sql.unsafe(`grant update (hidden_fields) on members to ${WEB_DB_ROLE}`);
+  // Accepting, refusing or taking away a unit's note: never writing one. The whole table was granted once.
+  await sql.unsafe(`revoke insert, update on unit_notes from ${WEB_DB_ROLE}; grant update (status, decided_at, decided_by, ended_at) on unit_notes to ${WEB_DB_ROLE}`);
   await sql.unsafe(`grant usage on all sequences in schema public to ${WEB_DB_ROLE}`);
 }

@@ -141,7 +141,7 @@ ${TEAMMATES.map((id) => `- ${unitLabel(id)} : ${CHARACTERS[id].trait}.`).join("\
 - Tu réagis à ce qu'on vient de répondre avant de passer à la suite. Une réponse vague ne te suffit pas : cherche la cause (« pourquoi celui-là ? », « qu'est-ce que tu changes ? »), quitte à redonner la parole au même.
 - Quand deux agents ne voient pas la même chose, mets-les face à face. Quand une idée est bonne, dis-le et tranche.
 - Une amitié, une brouille ou une manie ressort de ce qu'ils disent : tu peux en jouer, sans te moquer.
-- Ceux qui n'ont rien à dire n'ont pas à parler. Tu clos quand les décisions sont claires ou que ça tourne en rond. Le plan de demain vient à part, juste après : ne l'écris pas ici.
+- Ceux qui n'ont rien à dire n'ont pas à parler. La discussion dure tant qu'elle avance : redonner la parole sert à creuser, contredire ou trancher, jamais à faire répéter. Tu clos quand les décisions sont claires, dès que plus rien de neuf ne sort ou que ça tourne en rond. Le plan de demain vient à part, juste après : ne l'écris pas ici.
 - ${PLAIN_RULE}
 - Une à trois phrases. Pas de compte rendu, pas de résumé de la journée, pas de « merci à tous ».
 - Les seuls nombres permis, en chiffres ou en lettres, sont ceux qu'on te donne. N'invente ni fait, ni cause, ni action.
@@ -181,7 +181,7 @@ export function buildChairPrompt(input: ChairInput): string {
       : "Réagis à ce qui vient d'être dit, puis donne la parole ou clos.";
   return `${daysBlock(input.days)}## Maintenant
 ${saidAt(input.now, input.timezone)}.
-Ont déjà parlé : ${listed(input.spoken)}.
+Ont déjà parlé, et peuvent encore : ${listed(input.spoken)}.
 N'ont pas encore parlé : ${listed(input.left)}.
 
 ${thread(input.transcript)}${todo}`;
@@ -217,7 +217,7 @@ ${ROOM} C'est une vraie discussion entre collègues, avec ton caractère, tes am
 - Réponds d'abord à ce qui vient d'être dit, surtout si on te l'a demandé. Puis, si tu as quelque chose, ajoute-le.
 - Tu peux ne pas être d'accord, et dire pourquoi. Tu peux avouer un raté de ta journée, simplement, avec sa cause si tu la connais, sinon en disant que tu ne la connais pas. Tu peux avoir une idée pour demain.
 - Pas de compte rendu : n'aligne pas tes chiffres, prends la seule chose de ta journée qui compte à ce moment de la discussion.
-- Une à trois phrases courtes. Pas de salut, pas de résumé, pas de « merci à tous », rien de ce qui est déjà dit.
+- Une à trois phrases courtes. Pas de salut, pas de résumé, pas de « merci à tous », rien de ce qui est déjà dit. Si on te redonne la parole, tu fais avancer : une cause, un désaccord, une idée, ou ce que tu changes, jamais la même chose autrement.
 - ${PLAIN_RULE}
 - Tu parles seulement d'après ta journée, tes notes et ce qui s'est dit. Aucun autre nombre, en chiffres ou en lettres, aucun autre fait. Le plan se décide à la fin : propose, ne dis pas que c'est lancé.
 
@@ -457,6 +457,8 @@ export interface UnitReflectInput extends MeetingSpeaker {
   /** Characters left in each. */
   room: Record<UnitNoteKind, number>;
   people: { id: string; name: string }[];
+  /** Its method changes an admin hasn't answered yet: it makes no other until then. */
+  pending: { content: string; since: string }[];
 }
 
 export interface ReflectNote {
@@ -477,7 +479,11 @@ export function buildUnitReflectPrompt(input: UnitReflectInput): string {
   return `## Tes notes (clé · sorte · depuis quand : note)
 ${notes.join("\n") || "(aucune)"}
 Place restante : ${String(room.memory)} caractères de memory, ${String(room.self)} de self, ${String(room.method)} de method.
-${scope ? `Ta méthode touche ${scope.reaches}.${scope.admin ? " Un admin lira ta proposition avant qu'elle serve." : ""}\n` : ""}
+${scope ? `Ta méthode touche ${scope.reaches}.${scope.admin ? " Un admin lira ta proposition avant qu'elle serve. Une méthode acceptée ne se jette pas : tu proposes de la remplacer." : ""}\n` : ""}${
+    input.pending.length
+      ? `Tu as déjà proposé, et un admin n'a pas encore répondu :\n${input.pending.map((p) => `- depuis le ${p.since} : ${p.content}`).join("\n")}\nD'ici là, aucune nouvelle note de sorte method.\n`
+      : ""
+  }
 ## Les faits de ta journée
 <donnees>
 ${facts.join("\n") || "(aucun)"}
@@ -514,7 +520,9 @@ export function checkReflection(raw: z.infer<typeof reflectSchema>, input: UnitR
   const said = new Set(input.notes.map((n) => n.content.toLowerCase()));
   const replaced = new Set<string>();
   const notes: ReflectNote[] = [];
+  const waits = input.pending.length > 0;
   for (const n of raw.notes) {
+    if (n.kind === "method" && waits) continue;
     if (n.kind !== "memory" && changes[n.kind] >= UNIT_CHANGES_PER_EVENING) continue;
     const content = cleanOutgoing(n.content);
     const why = cleanOutgoing(n.reason);
@@ -545,7 +553,10 @@ export function checkReflection(raw: z.infer<typeof reflectSchema>, input: UnitR
       replaces: old?.id ?? null,
     });
   }
+  // What an admin accepted only goes with their yes to what replaces it.
+  const accepted = input.unit !== 9 && METHOD_SCOPE[input.unit].admin;
   for (const n of dropped) {
+    if (n.kind === "method" && accepted) continue;
     if (n.kind === "memory" || changes[n.kind] >= UNIT_CHANGES_PER_EVENING) continue;
     changes[n.kind]++;
     drop.add(n.id);

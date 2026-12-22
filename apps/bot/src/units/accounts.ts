@@ -305,6 +305,20 @@ export class UnitAccounts {
     });
   }
 
+  /** Someone asked to be forgotten: a bio or a line that names them goes at once. */
+  async forget(names: readonly (string | null | undefined)[]): Promise<void> {
+    const wanted = names.flatMap((n) => (n && n.length >= 3 ? [n.toLowerCase()] : []));
+    const holds = (text: string | null) => text !== null && wanted.some((n) => text.toLowerCase().includes(n));
+    for (const unit of UNIT_IDS) {
+      const { bio, line } = await this.recall(unit);
+      if (holds(line)) {
+        await this.write(unit, { line: null });
+        if (this.accounts.get(unit)?.wanted.status === "free") this.show(unit, "free", null);
+      }
+      if (holds(bio)) await this.setBio(unit, "");
+    }
+  }
+
   private dress(unit: UnitId, client: Client<true>): Promise<void> {
     const next = (this.dressing.get(unit) ?? Promise.resolve()).then(() => this.dressNow(unit, client));
     this.dressing.set(

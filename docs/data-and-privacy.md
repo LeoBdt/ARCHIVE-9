@@ -35,7 +35,7 @@ The purge runs every 6 hours (see [Purge](memory.md#purge)).
 - their facts, and the facts they reported about others;
 - their summary, relationship, corrections, feedback, preferences, voice welcomes and follow-ups;
 - their decisions, and what the models read or wrote about them (the exchanges of their replies, and any exchange naming them); journal events lose their name and data, setting changes who made them;
-- the notes ARCHIVE-1 to 8 wrote about them, the orders they gave or that were about them, and what meetings said of them;
+- the notes ARCHIVE-1 to 8 wrote about them, the orders they gave or that were about them, and what meetings said of them; a method keeps its rule but loses a reason that names or quotes them, and a unit's bio or status line that names them goes at once;
 - their skills and their name history.
 
 They are then opted out: no more archiving, no more replies. Run again when opted out, `/oublie-moi` offers to come back, starting from zero. `/mondossier` also offers to opt back in.
@@ -74,7 +74,7 @@ The screen shows the kind of event, the member (with their Discord profile pictu
 | User | Used by | Rights |
 |---|---|---|
 | `POSTGRES_USER` | `bot`, `backup` | owns the schema; the bot runs the migrations and creates the users below |
-| `archive9_web` | `web` | reads every table; writes its login tables (`web_user`, `web_session`, `web_account`, `web_verification`), `site_admins` and `screen_keys`; inserts and updates `profile_facts`, `fact_corrections`, `settings`, `self_state_versions`, `site_requests`, `skills`, `fact_operations` and `capability_gaps` |
+| `archive9_web` | `web` | reads every table; writes its login tables (`web_user`, `web_session`, `web_account`, `web_verification`), `site_admins` and `screen_keys`; inserts and updates `profile_facts`, `fact_corrections`, `settings`, `self_state_versions`, `site_requests`, `skills`, `fact_operations` and `capability_gaps`; updates only the decision of `unit_notes` (`status`, `decided_at`, `decided_by`, `ended_at`) |
 | `archive9_introspect` | `bot` | reads only the views of the `introspect` schema, see [below](#introspection) |
 | `archive9_screen` | `screen` | reads only the columns listed in [`packages/db/src/screen-role.ts`](../packages/db/src/screen-role.ts) (no message, fragment, skill or notebook text), plus the `screen_budgets` and `screen_tidy` views (the caps in force; the tidy's operations with each merge's count), writes nothing |
 

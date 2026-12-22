@@ -1,7 +1,7 @@
-import { LEARNING_NOTES, normaliseName, ofWhom, tallyTidy, taskWords, UNIT_MEMORY_CHARS, UNIT_NOTE_ROOM, unitOfCall, WITHHELD_MARK, type UnitDay, type UnitId, type UnitNoteKind } from "@archive-9/core";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { LEARNING_NOTES, normaliseName, ofWhom, tallyTidy, taskWords, UNIT_MEMORY_CHARS, UNIT_NOTE_ROOM, unitOfCall, WITHHELD_MARK, type MeetingTurn, type UnitDay, type UnitId, type UnitNoteKind } from "@archive-9/core";
+import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../client.ts";
-import { aiUsage, botEvents, decisions, factCorrections, factOperations, feedback, members, messageImages, messages, profileFacts, releases, unitMeetings, unitNotes, type DecisionDetails } from "../schema.ts";
+import { aiExchanges, aiUsage, botEvents, decisions, factCorrections, factOperations, feedback, members, messageImages, messages, profileFacts, releases, unitMeetings, unitNotes, unitTasks, type DecisionDetails } from "../schema.ts";
 import { readSettings } from "./settings.ts";
 import { endedUnitTasks, type UnitTask } from "./unit-life.ts";
 
@@ -21,18 +21,20 @@ const quote = (words: string) => `« ${words.trim().replace(/\s+/g, " ")} »`;
 
 type Draft = Pick<UnitDay, "figures" | "signals">;
 
+/** The channels everyone sees, by name. A thread isn't among them, nor a private channel of AGENTS: what is said there only counts. */
+const publicChannels = async (db: Database) => new Map((await readSettings(db)).channelDirectory.filter((c) => c.isPublic).map((c) => [c.id, c.name]));
+
 /** What several units read, asked once. */
 function daySource(db: Database, since: Date) {
   const once = <T>(load: () => Promise<T>) => {
     let value: Promise<T> | undefined;
     return () => (value ??= load());
   };
-  const settings = once(async () => new Map((await readSettings(db)).channelDirectory.filter((c) => c.isPublic).map((c) => [c.id, c.name])));
+  const channels = once(() => publicChannels(db));
   return {
     db,
     since,
-    /** The channels everyone sees, by name. */
-    channels: settings,
+    channels,
     calls: once(() =>
       db
         .select({ runId: aiUsage.runId, task: aiUsage.task, model: aiUsage.model, status: aiUsage.status, detail: aiUsage.detail, createdAt: aiUsage.createdAt })
@@ -41,7 +43,7 @@ function daySource(db: Database, since: Date) {
         .orderBy(asc(aiUsage.createdAt)),
     ),
     decisions: once(async () => {
-      const open = await settings();
+      const open = await channels();
       const rows = await db
         .select({
           runId: decisions.runId,
@@ -64,7 +66,7 @@ function daySource(db: Database, since: Date) {
         .where(gte(decisions.createdAt, since))
         .orderBy(asc(decisions.createdAt));
       // Who and where are only told of places everyone in the meeting sees; the rest is counted.
-      return rows.map((d) => ({ ...d, open: d.guildId !== null && d.optedOutAt === null && (d.inAgents || open.has(d.channelId)) }));
+      return rows.map((d) => ({ ...d, open: d.guildId !== null && d.optedOutAt === null && open.has(d.channelId) }));
     }),
   };
 }
@@ -84,19 +86,21 @@ export async function dossierOwners(db: Database, ids: string[]): Promise<Map<st
   return new Map([...(await namesOf(db, ids))].map(([id, m]) => [id, whose(m)]));
 }
 
-/** True for a fragment with a source in a DM. */
-const fromDm = (sources: SQL) => sql<boolean>`exists (select 1 from messages m where m.id = any(${sources}) and m.guild_id is null)`;
+/** True when a fragment can be quoted in front of everyone: it has sources, all of them still there and in channels everyone sees. */
+const quotable = (sources: SQL, open: ReadonlyMap<string, string>) =>
+  sql<boolean>`(cardinality(${sources}) > 0 and not exists (select 1 from unnest(${sources}) as src(id) left join messages m on m.id = src.id
+    where m.guild_id is null or m.channel_id not in (select jsonb_array_elements_text(${JSON.stringify([...open.keys()])}::jsonb)))) is true`;
 
 // ---------------------------------------------------------------- one day per unit
 
-async function doorman({ db, since, calls, decisions: load }: Source): Promise<Draft> {
+async function doorman({ db, since, channels, calls, decisions: load }: Source): Promise<Draft> {
   const sorted = Map.groupBy((await calls()).filter((c) => c.task === "triage" && !c.detail?.startsWith("vérification de skill")), (c) => c.runId);
   const all = await load();
   const failed = [...sorted.values()].filter((list) => list.every((c) => c.status !== "ok")).length;
   const loops = all.filter((d) => d.reason === "bot_loop").length;
   const forMe = all.filter((d) => d.runId && sorted.has(d.runId) && d.addressed).length;
   const place = sql<string>`coalesce(${decisions.channelName}, 'salon')`;
-  const base = { channelId: decisions.channelId, inAgents: decisions.inAgents, place, who: nameOf, why: decisions.reason, triage: sql<string | null>`${decisions.details} #>> '{triage,reason}'` };
+  const base = { channelId: decisions.channelId, place, who: nameOf, why: decisions.reason, triage: sql<string | null>`${decisions.details} #>> '{triage,reason}'` };
   const human = and(gte(decisions.createdAt, since), isNotNull(decisions.guildId), eq(decisions.addressed, false), eq(members.isBot, false), isNull(members.optedOutAt), sql`${decisions.details} -> 'triage' is not null`);
   // Judged not for ARCHIVE-9, then its author had to call it by name.
   const missed = await db
@@ -129,15 +133,15 @@ async function doorman({ db, since, calls, decisions: load }: Source): Promise<D
       ),
     );
   const said = await db
-    .select({ content: feedback.content, who: nameOf })
+    .select({ content: feedback.content, who: nameOf, source: feedback.source, channelId: messages.channelId })
     .from(feedback)
     .innerJoin(members, eq(members.id, feedback.authorId))
     .leftJoin(messages, eq(messages.id, feedback.sourceMessageId))
-    // A message no longer there could have been a DM: left out.
-    .where(and(gte(feedback.createdAt, since), isNull(members.optedOutAt), or(eq(feedback.source, "site"), isNotNull(messages.guildId))))
+    .where(and(gte(feedback.createdAt, since), isNull(members.optedOutAt)))
     .orderBy(asc(feedback.createdAt));
-  const open = new Set(all.filter((d) => d.open).map((d) => d.channelId));
-  const seen = (d: { channelId: string }) => open.has(d.channelId);
+  const open = await channels();
+  // A message no longer there could have been private: left out.
+  const seen = (d: { channelId: string | null }) => d.channelId !== null && open.has(d.channelId);
   const why = (d: { triage: string | null; why: string | null }) => (d.triage ?? d.why ? ` Raison du tri : ${quote(d.triage ?? d.why ?? "")}.` : "");
   return {
     figures: [
@@ -151,7 +155,7 @@ async function doorman({ db, since, calls, decisions: load }: Source): Promise<D
     signals: [
       ...missed.filter(seen).map((d) => `Message de ${d.who} dans #${d.place} jugé pas pour ARCHIVE-9, et ${d.who} a dû l'appeler juste après.${why(d)}`),
       ...ignored.filter(seen).map((d) => `ARCHIVE-9 est intervenu dans #${d.place} : ni réaction, ni réponse.${why(d)}`),
-      ...said.filter((f) => ABOUT_SPEAKING.test(f.content)).map((f) => `Retour de ${f.who} : ${quote(f.content)}`),
+      ...said.filter((f) => (f.source === "site" || seen(f)) && ABOUT_SPEAKING.test(f.content)).map((f) => `Retour de ${f.who} : ${quote(f.content)}`),
       ...(failed ? [`${String(failed)} message${s(failed)} que personne n'a pu trier : aucun modèle ne répondait.`] : []),
     ],
   };
@@ -160,8 +164,9 @@ async function doorman({ db, since, calls, decisions: load }: Source): Promise<D
 /** Feedback about speaking up or staying silent, among the rest. */
 const ABOUT_SPEAKING = /parl|tais|tait\b|taire|silen|r[ée]pon[ds]|interv|incrust|spam|ignor|coup\w* la parole|la ramène/i;
 
-/** What members corrected or took off since then; a fragment learned in a DM only counts. */
-async function correctionsSince(db: Database, since: Date) {
+/** What members corrected or took off since then; a fragment not everyone could read the source of only counts. */
+async function correctionsSince({ db, since, channels }: Source) {
+  const open = await channels();
   return db
     .select({
       ref: profileFacts.ref,
@@ -171,7 +176,7 @@ async function correctionsSince(db: Database, since: Date) {
       before: factCorrections.content,
       after: factCorrections.newContent,
       reason: factCorrections.reason,
-      dm: fromDm(sql`${profileFacts.sourceMessageIds}`),
+      open: quotable(sql`${profileFacts.sourceMessageIds}`, open),
       // Its wording came from the tidy.
       tidied: sql<string | null>`(select o.op from fact_operations o where o.fact_id = ${profileFacts.id} and o.op in ('rewrite', 'merge') and o.status in ('done', 'applied') and o.run in ('nightly', 'cleanup') order by o.created_at desc limit 1)`,
     })
@@ -188,14 +193,15 @@ function correctionWords(c: Awaited<ReturnType<typeof correctionsSince>>[number]
   return `${c.ref ? `#${c.ref}` : "Un fragment"} de ${c.who} ${what} : ${quote(c.before)}${c.after !== null && c.after !== c.before ? ` devient ${quote(c.after)}` : ""}. Raison : ${quote(c.reason)}.`;
 }
 
-async function clerk({ db, since, calls }: Source): Promise<Draft> {
+async function clerk(source: Source): Promise<Draft> {
+  const { db, since, calls } = source;
   const own = (await calls()).filter((c) => unitOfCall(c.task, c.detail) === 2);
   const ok = own.filter((c) => c.status === "ok");
   const noted = (note: string) => own.filter((c) => c.status !== "ok" && c.detail?.includes(note)).length;
   const lost = noted(LEARNING_NOTES.pendingUntil) + noted(LEARNING_NOTES.pendingNextPass);
   const cut = noted(LEARNING_NOTES.cutInTwo);
   const withheld = ok.reduce((n, c) => n + (Number.parseInt(c.detail?.split(" · ").find((p) => p.includes(WITHHELD_MARK)) ?? "", 10) || 0), 0);
-  const corrections = await correctionsSince(db, since);
+  const corrections = await correctionsSince(source);
   const [facts] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(profileFacts)
@@ -210,7 +216,7 @@ async function clerk({ db, since, calls }: Source): Promise<Draft> {
       { label: "infos écartées pour sécurité", value: withheld },
     ],
     signals: [
-      ...corrections.filter((c) => !c.dm).map(correctionWords),
+      ...corrections.filter((c) => c.open).map(correctionWords),
       ...(lost ? [`${String(lost)} lecture${s(lost)} ratée${s(lost)} : les messages ont été remis en attente.`] : []),
       ...(cut ? [`${String(cut)} paquet${s(cut)} coupé${s(cut)} en deux : la réponse du modèle était inutilisable.`] : []),
     ],
@@ -219,21 +225,22 @@ async function clerk({ db, since, calls }: Source): Promise<Draft> {
 
 const OP_WORDS: Record<string, string> = { move: "déplacement", rewrite: "reformulation", merge: "fusion", delete: "suppression", drawer: "nouveau tiroir", field_add: "ligne de carte ajoutée", field_remove: "ligne de carte retirée" };
 
-async function janitor({ db, since, calls }: Source): Promise<Draft> {
+async function janitor(source: Source): Promise<Draft> {
+  const { db, since, calls, channels } = source;
   const tidy = inArray(factOperations.run, ["nightly", "cleanup"]);
   const done = await db
     .select({ op: factOperations.op, status: factOperations.status, merged: sql<number>`coalesce(jsonb_array_length(${factOperations.details} -> 'merged'), 0)::int` })
     .from(factOperations)
     .where(and(tidy, gte(factOperations.createdAt, since)));
   const settled = await db
-    .select({ op: factOperations.op, status: factOperations.status, reason: factOperations.reason, details: factOperations.details, who: nameOf, ref: profileFacts.ref, dm: fromDm(sql`${profileFacts.sourceMessageIds}`) })
+    .select({ op: factOperations.op, status: factOperations.status, reason: factOperations.reason, details: factOperations.details, who: nameOf, ref: profileFacts.ref, open: quotable(sql`${profileFacts.sourceMessageIds}`, await channels()) })
     .from(factOperations)
     .innerJoin(members, eq(members.id, factOperations.memberId))
     .leftJoin(profileFacts, eq(profileFacts.id, factOperations.factId))
     .where(and(tidy, gte(factOperations.decidedAt, since), inArray(factOperations.status, ["dismissed", "failed", "applied"]), ne(factOperations.decidedBy, "expired"), isNull(members.optedOutAt)));
   const refused = settled.filter((o) => o.status === "dismissed");
   const accepted = settled.filter((o) => o.status === "applied");
-  const redone = (await correctionsSince(db, since)).filter((c) => c.tidied !== null);
+  const redone = (await correctionsSince(source)).filter((c) => c.tidied !== null);
   const [read] = await db.select({ n: sql<number>`count(*)::int` }).from(members).where(gte(members.tidiedAt, since));
   const failed = (await calls()).filter((c) => c.status !== "ok" && c.detail?.startsWith("rangement ") && c.detail.includes(LEARNING_NOTES.tidyNextEvening)).length;
   const t = tallyTidy(done);
@@ -251,8 +258,8 @@ async function janitor({ db, since, calls }: Source): Promise<Draft> {
       { label: "morceaux ratés", value: failed },
     ],
     signals: [
-      ...refused.filter((o) => !o.dm).map((o) => `Refusé par un admin : ${OP_WORDS[o.op] ?? o.op}${o.ref ? ` de #${o.ref}` : ""}, dossier de ${o.who}${o.details.before ? `, ${quote(o.details.before)}` : ""}. Le motif du rangement était : ${quote(o.reason)}.`),
-      ...redone.filter((c) => !c.dm).map((c) => `${c.tidied === "merge" ? "Fusionné" : "Reformulé"} au rangement, puis repris : ${correctionWords(c)}`),
+      ...refused.filter((o) => o.open).map((o) => `Refusé par un admin : ${OP_WORDS[o.op] ?? o.op}${o.ref ? ` de #${o.ref}` : ""}, dossier de ${o.who}${o.details.before ? `, ${quote(o.details.before)}` : ""}. Le motif du rangement était : ${quote(o.reason)}.`),
+      ...redone.filter((c) => c.open).map((c) => `${c.tidied === "merge" ? "Fusionné" : "Reformulé"} au rangement, puis repris : ${correctionWords(c)}`),
       ...(failed ? [`${String(failed)} morceau${failed > 1 ? "x" : ""} de dossier raté${s(failed)}, à reprendre au prochain rangement.`] : []),
     ],
   };
@@ -398,14 +405,15 @@ const DAYS: Record<Unit, (source: Source) => Promise<Draft>> = { 1: doorman, 2: 
 
 // ---------------------------------------------------------------- tasks and talk
 
-/** Tasks in words, those asked in a DM or about someone who left the archive aside. A private channel isn't named. */
+/** Tasks in words, for everyone to read: those asked in or about a place not everyone sees are left out, and those of someone who left the archive. */
 export async function describeTasks(db: Database, tasks: UnitTask[]): Promise<{ task: UnitTask; what: string; askedBy: string | null }[]> {
   if (tasks.length === 0) return [];
-  const [names, channels] = await Promise.all([namesOf(db, tasks.flatMap((t) => [t.target.memberId, t.askedBy])), readSettings(db).then((v) => new Map(v.channelDirectory.filter((c) => c.isPublic).map((c) => [c.id, c.name])))]);
+  const [names, channels] = await Promise.all([namesOf(db, tasks.flatMap((t) => [t.target.memberId, t.askedBy])), publicChannels(db)]);
+  const hidden = (id: string | null | undefined) => Boolean(id) && !channels.has(id ?? "");
   return tasks.flatMap((task) => {
     const { memberId, channelId, about } = task.target;
-    if (task.private || (memberId && !names.has(memberId)) || (task.askedBy && !names.has(task.askedBy))) return [];
-    const what = taskWords(task.kind, { whose: memberId ? whose(names.get(memberId)) : undefined, channel: channelId ? (channels.get(channelId) ?? null) : null, about });
+    if (task.private || hidden(task.channelId) || hidden(channelId) || (memberId && !names.has(memberId)) || (task.askedBy && !names.has(task.askedBy))) return [];
+    const what = taskWords(task.kind, { whose: memberId ? whose(names.get(memberId)) : undefined, channel: channelId ? channels.get(channelId) : null, about });
     return [{ task, what, askedBy: task.askedBy ? (names.get(task.askedBy)?.name ?? null) : null }];
   });
 }
@@ -430,6 +438,15 @@ async function methodResults(db: Database, unit: UnitId, figures: UnitDay["figur
   });
 }
 
+/** Whether a text says one of these names, whole and whatever its case or accents. Under three letters, it would match half of French. */
+function namedAmong(names: readonly string[]): (text: string) => boolean {
+  const known = names.map(normaliseName).filter((n) => n.length >= 3);
+  return (text) => {
+    const words = ` ${normaliseName(text)} `;
+    return known.some((n) => words.includes(` ${n} `));
+  };
+}
+
 const ENDED: Partial<Record<UnitTask["status"], string>> = { done: "Tâche faite", failed: "Tâche ratée", cancelled: "Tâche annulée" };
 
 /** Whole lines only, the first ones first, up to what its memory weighs: its day never outweighs who it is. */
@@ -451,16 +468,12 @@ function fitting(signals: string[]): string[] {
  */
 export async function unitDays(db: Database, since: Date, units: readonly UnitId[] = UNITS): Promise<UnitDay[]> {
   const source = daySource(db, since);
-  const ended = await describeTasks(db, await endedUnitTasks(db, since));
+  const all = await endedUnitTasks(db, since);
+  const ended = await describeTasks(db, all);
   // Someone who left could still be named in a reason or an error.
   const gone = (await db.select({ username: members.username, displayName: members.displayName }).from(members).where(isNotNull(members.optedOutAt)))
-    .flatMap((m) => [m.username, m.displayName ?? ""])
-    .map(normaliseName)
-    .filter((n) => n.length >= 3);
-  const clean = (line: string) => {
-    const words = ` ${normaliseName(line)} `;
-    return !gone.some((n) => words.includes(` ${n} `));
-  };
+    .flatMap((m) => [m.username, m.displayName ?? ""]);
+  const named = namedAmong(gone);
   const result: UnitDay[] = [];
   for (const unit of UNITS.filter((u) => units.includes(u))) {
     const own = await DAYS[unit](source);
@@ -470,11 +483,13 @@ export async function unitDays(db: Database, since: Date, units: readonly UnitId
     const people = [...Map.groupBy(talks.filter((d) => d.open), (d) => d.authorName ?? "quelqu'un")].map(([who, list]) => `${who}${list.length > 1 ? ` (${String(list.length)} messages)` : ""}`);
     const tasks = ended.filter((t) => t.task.unit === unit);
     const order: UnitTask["status"][] = ["failed", "cancelled", "done"];
+    // The private ones count too, without a word about them.
+    const count = (status: UnitTask["status"]) => all.filter((t) => t.unit === unit && t.status === status).length;
     const figures = [
       ...own.figures,
       { label: "réponses données quand on lui parle", value: answered.length },
-      { label: "tâches faites", value: tasks.filter((t) => t.task.status === "done").length },
-      { label: "tâches ratées", value: tasks.filter((t) => t.task.status === "failed").length },
+      { label: "tâches faites", value: count("done") },
+      { label: "tâches ratées", value: count("failed") },
     ];
     result.push({
       unit,
@@ -486,7 +501,7 @@ export async function unitDays(db: Database, since: Date, units: readonly UnitId
           ...own.signals,
           ...(mute ? [`${String(mute)} message${s(mute)} resté${s(mute)} sans réponse de sa part : aucun modèle disponible.`] : []),
           ...(people.length ? [`On lui a parlé : ${people.join(", ")}.`] : []),
-        ].filter(clean),
+        ].filter((line) => !named(line)),
       ),
     });
   }
@@ -497,7 +512,7 @@ export async function unitDays(db: Database, since: Date, units: readonly UnitId
 
 /** The last times this person and this unit spoke, oldest first, where everyone sees it and out of `exceptChannelId`. */
 export async function exchangesWithUnit(db: Database, unit: UnitId, memberId: string, options: { exceptChannelId?: string | null; limit: number }): Promise<{ at: Date; said: string; answered: string | null }[]> {
-  const open = (await readSettings(db)).channelDirectory.filter((c) => c.isPublic).map((c) => c.id);
+  const open = [...(await publicChannels(db)).keys()];
   const rows = await db
     .select({ at: decisions.createdAt, said: decisions.content, answered: sql<string | null>`${decisions.details} ->> 'sent'` })
     .from(decisions)
@@ -507,7 +522,7 @@ export async function exchangesWithUnit(db: Database, unit: UnitId, memberId: st
         eq(decisions.outcome, "unit"),
         sql`${decisions.details} ->> 'unit' = ${String(unit)}`,
         isNotNull(decisions.guildId),
-        or(eq(decisions.inAgents, true), open.length ? inArray(decisions.channelId, open) : undefined),
+        inArray(decisions.channelId, open),
         options.exceptChannelId ? ne(decisions.channelId, options.exceptChannelId) : undefined,
       ),
     )
@@ -516,13 +531,13 @@ export async function exchangesWithUnit(db: Database, unit: UnitId, memberId: st
   return rows.reverse().map((r) => ({ at: r.at, said: r.said ?? "", answered: r.answered }));
 }
 
-/** Who spoke with this unit since then, the ones it may keep a note about. */
+/** Who spoke with this unit since then where everyone sees it: the ones it may keep a note about. */
 export async function unitCompany(db: Database, unit: UnitId, since: Date): Promise<{ id: string; name: string }[]> {
   return db
     .selectDistinct({ id: members.id, name: nameOf })
     .from(decisions)
     .innerJoin(members, eq(members.id, decisions.authorId))
-    .where(and(gte(decisions.createdAt, since), eq(decisions.outcome, "unit"), sql`${decisions.details} ->> 'unit' = ${String(unit)}`, isNotNull(decisions.guildId), isNull(members.optedOutAt), eq(members.isBot, false)));
+    .where(and(gte(decisions.createdAt, since), eq(decisions.outcome, "unit"), sql`${decisions.details} ->> 'unit' = ${String(unit)}`, isNotNull(decisions.guildId), inArray(decisions.channelId, [...(await publicChannels(db)).keys()]), isNull(members.optedOutAt), eq(members.isBot, false)));
 }
 
 /** Characters left in a unit's notes; a method that waits for an admin holds its place. */
@@ -534,6 +549,64 @@ export async function unitNoteRoom(db: Database, unit: UnitId): Promise<Record<U
     .groupBy(unitNotes.kind);
   const left = (kind: UnitNoteKind) => Math.max(0, UNIT_NOTE_ROOM[kind] - (rows.find((r) => r.kind === kind)?.used ?? 0));
   return { memory: left("memory"), self: left("self"), method: left("method") };
+}
+
+/** Who left the archive while something was going on, and whether a text names one of them. */
+export interface Departed {
+  ids: string[];
+  names: string[];
+  named: (text: string) => boolean;
+}
+
+export async function departedSince(db: Database, since: Date): Promise<Departed> {
+  const rows = await db.select({ id: members.id, username: members.username, displayName: members.displayName }).from(members).where(gte(members.optedOutAt, since));
+  const ids = rows.map((m) => m.id);
+  const names = rows.flatMap((m) => [m.username, m.displayName ?? ""]).filter((n) => n.length >= 3);
+  const byName = namedAmong(names);
+  return { ids, names, named: (text) => ids.some((id) => text.includes(id)) || byName(text) };
+}
+
+/** Adds what was just said after the rest, never writing the rest again: what /oublie-moi took out of it stays out. */
+export async function appendTurns(db: Database, meetingId: string, turns: MeetingTurn[]): Promise<void> {
+  await db.update(unitMeetings).set({ turns: sql`${unitMeetings.turns} || ${JSON.stringify(turns)}::jsonb` }).where(eq(unitMeetings.id, meetingId));
+}
+
+/** A meeting as it is saved now. */
+export async function savedMeeting(db: Database, meetingId: string): Promise<{ turns: MeetingTurn[]; days: UnitDay[] } | null> {
+  const [row] = await db.select({ turns: unitMeetings.turns, days: unitMeetings.days }).from(unitMeetings).where(eq(unitMeetings.id, meetingId));
+  return row ?? null;
+}
+
+/**
+ * Last pass over a meeting once nothing more is written: what was being written while someone left
+ * the archive goes too. After it, /oublie-moi finds everything by itself.
+ */
+export async function forgetInMeeting(db: Database, meetingId: string, { ids, names, named }: Departed): Promise<void> {
+  if (ids.length === 0) return;
+  await db.transaction(async (tx) => {
+    const [meeting] = await tx.select().from(unitMeetings).where(eq(unitMeetings.id, meetingId)).for("update");
+    if (meeting) {
+      await tx
+        .update(unitMeetings)
+        .set({
+          turns: meeting.turns.filter((t) => !named(t.text)),
+          plan: meeting.plan.filter((i) => !named(`${i.target.memberId ?? ""} ${i.target.about ?? ""} ${i.why}`)),
+          days: meeting.days.map((d) => ({ ...d, signals: d.signals.filter((x) => !named(x)) })),
+        })
+        .where(eq(unitMeetings.id, meetingId));
+    }
+    const notes = (await tx.select().from(unitNotes).where(eq(unitNotes.meetingId, meetingId))).filter((n) => named(`${n.memberId ?? ""} ${n.content} ${n.reason ?? ""}`));
+    for (const { id } of notes) {
+      await tx.delete(unitNotes).where(eq(unitNotes.id, id));
+      await tx.delete(botEvents).where(and(eq(botEvents.kind, "unit_note"), sql`${botEvents.data} ->> 'noteId' = ${id}`));
+    }
+    const tasks = (await tx.select().from(unitTasks).where(eq(unitTasks.meetingId, meetingId))).filter((t) => named(`${t.target.memberId ?? ""} ${t.target.about ?? ""} ${t.why ?? ""}`));
+    if (tasks.length > 0) await tx.delete(unitTasks).where(inArray(unitTasks.id, tasks.map((t) => t.id)));
+    // What the models read and answered, whole.
+    const like = (n: string) => `%${n.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const texts = [...ids, ...names].flatMap((n) => [ilike(sql`${aiExchanges.request}::text`, like(n)), ilike(sql`${aiExchanges.steps}::text`, like(n))]);
+    await tx.delete(aiExchanges).where(and(inArray(aiExchanges.usageId, tx.select({ id: aiUsage.id }).from(aiUsage).where(eq(aiUsage.runId, meetingId))), or(...texts)));
+  });
 }
 
 /**

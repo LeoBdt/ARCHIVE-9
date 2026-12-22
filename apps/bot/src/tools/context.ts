@@ -17,7 +17,8 @@ import type { WebAccess } from "../web.ts";
 export interface Word {
   /** Those who can take it now. */
   to: readonly UnitId[];
-  given: { unit: UnitId; what: string } | null;
+  /** `message`: whoever asked, when it isn't the author of the message being answered. */
+  given: { unit: UnitId; what: string; message?: Message }[];
 }
 
 /** Everything a reply's tools may touch, bound to one target message. */

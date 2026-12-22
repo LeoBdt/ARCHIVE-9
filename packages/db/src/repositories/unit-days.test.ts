@@ -2,7 +2,7 @@ import { UNIT_MEMORY_CHARS, UNIT_NOTE_ROOM } from "@archive-9/core";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "../client.ts";
-import { decisions, factCorrections, members, messages, profileFacts, unitMeetings } from "../schema.ts";
+import { decisions, factCorrections, feedback, members, messages, profileFacts, unitMeetings } from "../schema.ts";
 import { createTestDatabase } from "../test-utils.ts";
 import { recordAiUsage, type AiUsageInput } from "./ai-usage.ts";
 import { saveSetting } from "./settings.ts";
@@ -79,6 +79,36 @@ describe.skipIf(!base)("the units' day", () => {
     expect(two.signals).toEqual([`#${facts[0]?.ref ?? ""} de Lou retiré par Lou : « Joue à pub ». Raison : « c'était une blague ».`]);
   });
 
+  it("quotes nothing said in a private channel, one of AGENTS included, nor without a source", async () => {
+    const { db } = conn;
+    await db.insert(messages).values({ id: "staff", guildId: "g", channelId: "c2", authorId: "1", content: "x", createdAt: ago(60) });
+    const fact = { memberId: "1", category: "games", confidence: 0.8, nature: "fact" as const };
+    const facts = await db
+      .insert(profileFacts)
+      .values([{ ...fact, content: "Dit au staff", sourceMessageIds: ["staff"] }, { ...fact, content: "Dit aux deux", sourceMessageIds: ["pub", "staff"] }, { ...fact, content: "Source effacée", sourceMessageIds: ["pub", "nowhere"] }, { ...fact, content: "Sans source" }])
+      .returning();
+    const before = (await day(2)).signals.length;
+    await db.insert(factCorrections).values(facts.map((f) => ({ memberId: "1", factId: f.id, content: f.content, reason: "faux", source: "discord" })));
+    const two = await day(2);
+    expect(two.signals).toHaveLength(before);
+    expect(two.figure("fragments corrigés ou retirés par des membres")).toBe(6);
+    // Said about it when it spoke: in the open, then in the private channel, then on the site.
+    await db.insert(feedback).values([
+      { authorId: "1", content: "tu parles trop en public", sourceMessageId: "pub", source: "discord" },
+      { authorId: "1", content: "tu parles trop au staff", sourceMessageId: "staff", source: "discord" },
+      { authorId: "1", content: "tu parles trop sur le site", source: "site" },
+    ]);
+    const one = (await day(1)).signals.filter((l) => l.startsWith("Retour"));
+    expect(one).toEqual(["Retour de Lou : « tu parles trop en public »", "Retour de Lou : « tu parles trop sur le site »"]);
+    const talk = { guildId: "g", authorId: "3", outcome: "unit", inAgents: true, content: "salut", createdAt: ago(5) };
+    await db.insert(decisions).values({ ...talk, messageId: "agents", channelId: "c2", channelName: "staff", details: { unit: 6, sent: "salut" } });
+    expect(await unitCompany(db, 6, ago(60))).toEqual([]);
+    expect(await exchangesWithUnit(db, 6, "3", { limit: 5 })).toEqual([]);
+    const [six] = await unitDays(db, ago(60), [6]);
+    expect(six?.signals).toEqual([]);
+    expect(six?.figures.find((f) => f.label === "réponses données quand on lui parle")?.value).toBe(1);
+  });
+
   it("tells the tasks ended, not the private ones", async () => {
     const { db } = conn;
     const orders = [
@@ -91,10 +121,15 @@ describe.skipIf(!base)("the units' day", () => {
     expect(three.signals).toHaveLength(1);
     expect(three.signals[0]).toMatch(/^Tâche ratée, demandée par Lou : .*Max.*\. Le modèle ne répondait pas\.$/);
     expect(await describeTasks(db, await endedUnitTasks(db, ago(60)))).toHaveLength(1);
-    // A private channel keeps its name for itself.
-    const reading = await addUnitTask(db, { unit: 2, kind: "read_channel", target: { channelId: "c2" }, origin: "order", askedBy: "1" });
-    expect((await describeTasks(db, [reading]))[0]?.what).not.toContain("staff");
-    await endUnitTask(db, reading.id, "cancelled", "");
+    // They count all the same.
+    expect(three.figure("tâches ratées")).toBe(3);
+    // Nothing of a private channel, whether asked there or about it; a thread isn't in the directory either.
+    const order = { unit: 2, kind: "read_channel", origin: "order", askedBy: "1" } as const;
+    const closed = [await addUnitTask(db, { ...order, target: { channelId: "c2" }, channelId: "c1" }), await addUnitTask(db, { ...order, target: { channelId: "c1" }, channelId: "c2" }), await addUnitTask(db, { ...order, target: { channelId: "c1" }, channelId: "a-thread" })];
+    expect(await describeTasks(db, closed)).toEqual([]);
+    const open = await addUnitTask(db, { ...order, target: { channelId: "c1" }, channelId: "c1" });
+    expect(await describeTasks(db, [open])).toMatchObject([{ askedBy: "Lou", what: expect.stringContaining("#général") as unknown }]);
+    for (const { id } of [...closed, open]) await endUnitTask(db, id, "cancelled", "");
   });
 
   it("keeps whole lines within the size of a memory, and says how many are left", async () => {
@@ -157,7 +192,7 @@ describe.skipIf(!base)("the units' day", () => {
 
   it("gives the meeting what it chooses from", async () => {
     const { db } = conn;
-    expect(await unreadChannels(db)).toEqual([{ channelId: "c1", count: 1 }]);
+    expect(await unreadChannels(db)).toEqual(expect.arrayContaining([{ channelId: "c1", count: 1 }, { channelId: "c2", count: 1 }]));
     expect([...(await dossierOwners(db, ["1", "2"]))]).toEqual([["1", "de Lou"]]);
     // Those who left are never searched either.
     expect(await everyMemberName(db)).toEqual(expect.arrayContaining(["Lou", "Zélie", "partie"]));

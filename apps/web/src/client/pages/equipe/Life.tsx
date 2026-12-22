@@ -26,7 +26,7 @@ export function MeetingLink({ meeting, children }: { meeting: MeetingRef; childr
 
 /** Who asked for a task, or which meeting planned it. */
 export function From({ task }: { task: TeamTask }) {
-  if (task.hidden) return <>{task.hidden === "dm" ? "demande en MP" : "demande d'un salon privé"}</>;
+  if (task.hidden && !task.meeting) return <>{task.hidden === "dm" ? "demande en MP" : "demande d'un salon privé"}</>;
   if (task.by) return <>demandé par {task.by.name}</>;
   if (task.meeting)
     return (
@@ -53,7 +53,7 @@ function Tasks({ tasks }: { tasks: TeamTask[] }) {
               <b>{t.what}</b>
               <small>
                 <From task={t} />
-                {t.status === "running" ? `, depuis ${moment(t.startedAt ?? t.createdAt)}` : t.by || t.hidden ? `, ${moment(t.createdAt)}` : ""}
+                {t.status === "running" ? `, depuis ${moment(t.startedAt ?? t.createdAt)}` : t.by || (t.hidden && !t.meeting) ? `, ${moment(t.createdAt)}` : ""}
               </small>
               {t.why && <small>{t.why}</small>}
             </span>

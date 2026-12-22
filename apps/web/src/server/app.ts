@@ -60,6 +60,7 @@ import {
   type ScreenOverrides,
   royaumeRoom,
   royaumeStats,
+  schema,
 } from "@archive-9/db";
 import { chainsState, passAlerts } from "./pass.ts";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -684,10 +685,14 @@ export function createApp(deps: AppDeps) {
     const meeting = UUID.test(id) ? await teamMeeting(deps.db, await forViewer(c), id) : null;
     return meeting ? c.json(await readable(meeting)) : c.json({ error: "not_found" }, 404);
   });
-  // An admin calls one: the bot holds it, or says why not.
+  // An admin calls one, as often as they like: the day's requests don't count here. The bot holds it, or says why not.
   app.post("/api/equipe/reunions", async (c) => {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
-    return queue(c, "unit_meeting", null, {}, "Réunion demandée.");
+    const [asked] = await deps.db
+      .insert(schema.siteRequests)
+      .values({ kind: "unit_meeting" satisfies RequestKind, requesterId: c.var.viewer.id, payload: {}, steps: [{ at: new Date().toISOString(), kind: "step", text: "Réunion demandée." }] })
+      .returning({ id: schema.siteRequests.id });
+    return c.json({ ok: true, requestId: asked?.id });
   });
   app.get("/api/equipe/:unit{[1-8]}/anciennes", async (c) => {
     const before = pageStart.safeParse(c.req.query("avant"));

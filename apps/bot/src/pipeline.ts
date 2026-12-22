@@ -77,7 +77,7 @@ import { newWebUses, webSourcesLine } from "./web-sources.ts";
 import type { SettingsStore } from "./settings.ts";
 import type { SourceCode } from "./source.ts";
 import type { UnitAccounts } from "./units/accounts.ts";
-import type { UnitDesk } from "./units/desk.ts";
+import type { Called, UnitDesk } from "./units/desk.ts";
 import type { Meetings } from "./units/meeting.ts";
 import type { Orders } from "./units/orders.ts";
 import type { WebAccess } from "./web.ts";
@@ -346,12 +346,18 @@ export class Pipeline {
       this.loopGuard.onHumanMessage(message.channelId);
       desk?.humanSpoke(message.channelId);
     }
+    desk?.heard(message);
     const exchange = this.lastExchange.get(message.channelId);
     const unit = desk?.called(message);
+    const see = async () => (await this.see(message, false)).texts;
     if (desk && unit) {
       // They turned to someone else: what they write next isn't a follow-up to it.
       if (exchange) exchange.interrupted = true;
-      await desk.answer(message, unit, () => this.directory());
+      await desk.answer(message, unit, () => this.directory(), see);
+      return;
+    }
+    if (desk && !this.namesSelf(message.content) && !this.softNamesSelf(message.content) && (await desk.followUp(message, () => this.directory(), see))) {
+      if (exchange) exchange.interrupted = true;
       return;
     }
     const continuesExchange =
@@ -687,7 +693,7 @@ export class Pipeline {
       const sourcesUnder = (content: string) => (settings.value.showWebSources ? webSourcesLine(webUses, content) : null);
       // Shared by every model of the chain: a fallback doesn't get two more lookups.
       const webUses = newWebUses();
-      const word: Word | undefined = desk && inAgents && !target.author.bot ? { to: await desk.callable(target), given: null } : undefined;
+      const word: Word | undefined = desk && inAgents && !target.author.bot ? { to: await desk.callable(target), given: [] } : undefined;
       const skills = selectSkills(await activeSkills(db), target.content, { channelId: target.channelId, parentId: parentIdOf(target), authorId: target.author.id });
       const recalled = await this.recall(target, participants.map((p) => p.id), run.runId);
       // A date they told it about has passed: it asks how it went, when replying to them.
@@ -727,7 +733,10 @@ export class Pipeline {
           dmPrivate,
           followUps,
         },
-        (ref, isFallback) => ({
+        (ref, isFallback) => {
+          // Whom a model called before it failed doesn't speak: the next one answers, or calls again.
+          if (word) word.given = [];
+          return {
           ...createSendTools(
             channel,
             target,
@@ -769,13 +778,15 @@ export class Pipeline {
             answered: answered.promise,
             word,
           }),
-        }),
+          };
+        },
         // A model that spoke then failed ends the reply: the next one would answer a second time.
         { freeOnly: overBudget, spoke: () => send.sentMessageIds.length > 0 },
       );
 
       if (!outcome.ok) {
         spoke = send.sentMessageIds.length > 0;
+        await this.callUnits(target, waiting, undefined, null);
         if (run.addressed && !spoke) {
           const sent = await target.reply(outgoing(pickOfflineLine()));
           send.sentMessageIds.push(sent.id);
@@ -812,12 +823,9 @@ export class Pipeline {
       }
 
       spoke = send.sentMessageIds.length > 0;
-      if (word && desk) {
-        const said = describeRun(outcome.result, { participants: [], authorId: target.author.id, skills: [], resolutions: [], mentionNote: null, fallback: null, freeOnly: false }).sent ?? strayText;
-        const [firstId] = send.sentMessageIds;
-        const words = desk.wordsIn(word, firstId ? said : "");
-        if (words.length) void desk.giveWord(target, words, firstId ? { id: firstId, text: said } : null, () => this.directory());
-      }
+      const said = describeRun(outcome.result, { participants: [], authorId: target.author.id, skills: [], resolutions: [], mentionNote: null, fallback: null, freeOnly: false }).sent ?? strayText;
+      const [firstId] = send.sentMessageIds;
+      await this.callUnits(target, waiting, word, firstId ? { id: firstId, text: said } : null);
 
       const toolsCalled = outcome.result.steps.flatMap((step) => step.toolCalls.map((call) => call.toolName));
       // Every step must call a tool now: text sent outside them is a slip worth seeing in the journal.
@@ -897,6 +905,25 @@ export class Pipeline {
     });
   }
 
+  /** Its answer is out: those of its team it called speak, and those the messages @mentioned with it. */
+  private async callUnits(target: Message, waiting: readonly Message[], word: Word | undefined, said: { id: string; text: string } | null): Promise<void> {
+    const desk = this.deps.units?.desk;
+    if (!desk) return;
+    try {
+      const words = word ? desk.wordsIn(word, said?.text ?? "") : [];
+      const by = (w: Called) => w.message ?? target;
+      for (const m of [target, ...waiting]) {
+        for (const w of await desk.alsoCalled(m)) if (!words.some((given) => given.unit === w.unit && by(given) === m)) words.push({ ...w, message: m });
+      }
+      for (const asker of new Set(words.map(by))) {
+        const theirs = words.filter((w) => by(w) === asker);
+        void desk.giveWord(asker, theirs, asker === target ? said : null, () => this.directory(), async () => (await this.see(asker, false)).texts);
+      }
+    } catch (err) {
+      this.deps.log.error({ err, messageId: target.id }, "units not called");
+    }
+  }
+
   /**
    * « @Bot fais ceci avec @ARCHIVE-9 »: the request is for the first person tagged, and
    * ARCHIVE-9 is only named. The model is told, so it doesn't answer in their place.
@@ -906,7 +933,7 @@ export class Pipeline {
     if (!first || first === this.deps.selfId || target.mentions.repliedUser?.id === this.deps.selfId) return null;
     if (!target.mentions.users.has(this.deps.selfId)) return null;
     // One of its own units: called together, it answers for both.
-    if (this.deps.units?.desk.isUnit(first)) return "Le message cite aussi quelqu'un de ton équipe : c'est toi qui réponds, pour vous deux.";
+    if (this.deps.units?.desk.isUnit(first)) return "Le message cite aussi quelqu'un de ton équipe : tu réponds pour toi, et ceux qu'il mentionne répondront juste après, tout seuls.";
     const name = directory.names.get(first) ?? target.mentions.users.get(first)?.username ?? "quelqu'un d'autre";
     return `Le message interpelle d'abord ${name} : la demande s'adresse à lui, toi tu es seulement cité. Ne réponds pas à sa place ; réagis à ce qui te concerne, ou tais-toi.`;
   }

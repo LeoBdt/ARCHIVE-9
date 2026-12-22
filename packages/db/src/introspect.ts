@@ -106,7 +106,8 @@ export const INTROSPECT_VIEWS: Record<string, { about: string; select: string }>
   },
   unit_notes: {
     about: "la mémoire (memory), la personnalité qui évolue (self) et la méthode de travail (method) de chaque agent, versions passées comprises",
-    select: `select id, unit, kind, content, reason, member_id, status, replaces, decided_at, decided_by, ended_at, created_at from public.unit_notes`,
+    select: `select id, unit, kind, content, reason, member_id, status, replaces, decided_at, decided_by, ended_at, created_at from public.unit_notes
+      where not coalesce(status = 'dropped' and decided_at = ended_at and (kind <> 'method' or decided_by = member_id), false)`,
   },
   unit_meetings: {
     about: "les réunions du soir de ton équipe : qui a dit quoi, et le plan",

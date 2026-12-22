@@ -1,6 +1,7 @@
 import type { JournalRows, UnitMeeting, UnitTask } from "@archive-9/db";
 import { describe, expect, it } from "vitest";
 import { buildJournal, type JournalContext } from "./journal.ts";
+import { teamUnits } from "./team.ts";
 import type { JournalLife } from "./unit-life.ts";
 
 type Usage = JournalRows["usage"][number];
@@ -399,6 +400,25 @@ describe("buildJournal", () => {
       expect(shown?.what).toBe("Rangement : Nico");
       expect(shown?.origin).toBeUndefined();
       expect(JSON.stringify(shown)).not.toContain("Demandé");
+    });
+
+    it("doesn't say who gave an order in a private channel to those who can't see it", () => {
+      const told = { usage: [tidy()], events: [order()] };
+      const asked = task({ askedBy: "400000000000000002", why: "Tom le veut." });
+      const all = (who: JournalContext) => {
+        const seen = seenBy(who, [asked]);
+        return buildJournal(rows(told), { ...seen, open: new Set(), names: new Map([...names, ["400000000000000002", "Tom"]]) }).affairs;
+      };
+      const [shown, ...none] = all(member);
+      expect(none).toEqual([]);
+      expect(shown).toMatchObject({ what: "Rangement : Nico", origin: { text: "Demande d'un salon privé" }, messageId: null, discord: null });
+      expect(shown?.steps[0]?.what).toBe("Demande d'un salon privé : Rangement du dossier d'un membre");
+      expect(shown?.facts?.[0]).toEqual(["Demandé dans", "un salon privé"]);
+      expect(JSON.stringify(shown)).not.toMatch(/Tom|archive-3/);
+      expect(all(admin)[0]).toMatchObject({ origin: { text: "Demandé par Tom" } });
+      const works = teamUnits(rows(told), [], { ...seenBy(member, [asked]), open: new Set(), names: new Map([...names, ["400000000000000002", "Tom"]]) }, { summaries: { total: 0, stale: 0 }, version: null }).find((u) => u.id === 3)?.works;
+      expect(works?.[0]?.what).toMatch(/, demande d'un salon privé$/);
+      expect(JSON.stringify(works)).not.toContain("Tom");
     });
 
     it("still shows an order from before tasks as its own row, and doesn't call its tidy the evening's", () => {

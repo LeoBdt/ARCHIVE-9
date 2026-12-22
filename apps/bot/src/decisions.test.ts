@@ -79,11 +79,14 @@ describe.skipIf(!url)("Pipeline and its units", () => {
   const desk = {
     isUnit: (id: string) => id === "505",
     humanSpoke: () => undefined,
+    heard: () => undefined,
+    followUp: () => Promise.resolve(false),
+    alsoCalled: vi.fn(() => Promise.resolve([] as { unit: number }[])),
     called: () => null,
     callable: () => Promise.resolve([5]),
     team: () => [],
     speaksHere: () => false,
-    wordsIn: (word: { given: { unit: number } | null }) => (word.given ? [word.given] : []),
+    wordsIn: (word: { given: { unit: number }[] }) => (word.given),
     giveWord: vi.fn((_m: unknown, words: { unit: number }[], said: { id: string } | null) => (events.push(`word to ${words.map((w) => String(w.unit)).join(", ")} under ${said?.id ?? "nothing"}`), Promise.resolve())),
   };
   const make = () =>
@@ -147,6 +150,18 @@ describe.skipIf(!url)("Pipeline and its units", () => {
     model([["callUnit", { unit: 5, what: "la météo ?" }], ["sendReply", { content: "Pas ici." }]]);
     await make().handle(message({ agents: false }));
     expect(desk.giveWord).toHaveBeenCalledOnce();
+  });
+
+  it("lets those mentioned with it speak too, and forgets whom a failed model called", async () => {
+    desk.alsoCalled.mockResolvedValueOnce([{ unit: 3 }]);
+    reply.mockImplementationOnce(async (_ai: unknown, _input: unknown, build: (ref: object, fallback: boolean) => Tools) => {
+      const ref = { id: "m", provider: "openrouter", model: "m" };
+      await build(ref, false).callUnit?.execute({ unit: 5, what: "la météo ?" }, {});
+      await build(ref, true).sendReply?.execute({ content: "Il pleut." }, {});
+      return { ok: true, usage: [], ref, isFallback: true, result: { text: "", steps: [] } };
+    });
+    await make().handle(message());
+    expect(events).toEqual(["says Il pleut.", "word to 3 under r1"]);
   });
 
   it("tells an order when the answer that took it is out, and whether it said something", async () => {

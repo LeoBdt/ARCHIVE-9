@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { unitAnswer, type AiRuntime, type EmbeddingConfig, type PassPause, type UsageRecord } from "@archive-9/ai";
-import { cleanOutgoing, doorLine, formatTranscript, healthLine, passLine, releaseLine, tidyLine, unitCalled, unitDetail, unitsTagged, type TranscriptMessage, type UnitId } from "@archive-9/core";
+import { cleanOutgoing, doorLine, formatTranscript, healthLine, isTrivialContent, passLine, releaseLine, tidyLine, unitCalled, unitDetail, unitsTagged, type TranscriptMessage, type UnitId } from "@archive-9/core";
 import { budgetSpent, healthReport, optedOutIds, readBotStateKey, recentMessages, recordAiUsage, recordDecision, writeBotState, type Database, type DecisionInput, type Introspector, type UnitTask } from "@archive-9/db";
 import type { ToolSet } from "ai";
 import type { Client, Message } from "discord.js";
@@ -24,13 +24,14 @@ import { mindOf } from "./minds.ts";
 import { agentsChannel, speak, unitLine, type Orders, type Situation } from "./orders.ts";
 
 /**
- * What a unit reads of the channel before it answers: ARCHIVE-9's own window, now that it holds a
- * conversation too. An exchange is 11 messages at most (the human, the chief, the eight, the first
- * one again): what was said before it still shows.
+ * What a unit reads of the channel before it answers: ARCHIVE-9's own window. They may talk among
+ * themselves as long as the human's message still shows in it.
  */
 const WINDOW = 20;
-/** Messages a unit keeps waiting while it answers; past that they go unanswered, as for ARCHIVE-9. */
-const MAX_WAITING = 5;
+/** Whoever it just answered may go on without naming it: as long as for ARCHIVE-9. */
+const FOLLOW_UP_MS = 2 * 60_000;
+/** What it writes when a message that names nobody isn't for it. */
+const NOT_FOR_ME = /^\W*silence\W*$/i;
 const DAY_MS = 24 * 60 * 60_000;
 const PASS_KEY = "unit_pass_told";
 
@@ -53,17 +54,25 @@ export interface UnitDeskDeps {
   web: WebAccess;
   embedding?: EmbeddingConfig;
   atWork?: AtWork;
-  /** Units whose cap is spent: a colleague can't give them the word. */
-  out: () => ReadonlySet<UnitId>;
 }
 
-/** One human message and what follows from it between units. The next one to them in the channel ends it. */
+/** Looks at the images and files of a message; the whole text of each file, by attachment. */
+export type See = () => Promise<ReadonlyMap<string, string>>;
+/** Someone ARCHIVE-9 or a human wants to hear, and under whose message. */
+export interface Called {
+  unit: UnitId;
+  what: string;
+  /** Another person's message than the one being answered. */
+  message?: Message;
+}
+
+/** One human message and what follows from it between units. The next one to them in the channel ends their chatter. */
 interface Exchange {
   message: Message;
   directory: () => Promise<Directory>;
-  /** Called alone, it may speak twice, the second time to conclude. Null when several were called together. */
-  first: UnitId | null;
-  spoke: UnitId[];
+  see: See | undefined;
+  /** It wasn't for the unit after all. */
+  passed?: boolean;
   /** Those still to speak, in order. */
   next: Turn[];
   /** What was said here, which the archives may not hold yet. */
@@ -75,6 +84,10 @@ interface Turn {
   /** The message it answers. */
   replyTo: string;
   calledBy: { unit: UnitId; what: string } | null;
+  /** Asked by a human or by ARCHIVE-9, which left it the answer: said whatever comes meanwhile. Between units, not. */
+  owed: boolean;
+  /** The human went on without naming it. */
+  followUp?: boolean;
 }
 
 export interface PassNews {
@@ -121,7 +134,9 @@ function jobTools(unit: UnitId, ctx: ToolContext, target: Message): ToolSet {
 /** What ARCHIVE-1 to 8 say on Discord: their answers when spoken to, and a few lines of their own in AGENTS. */
 export class UnitDesk {
   private readonly deps: UnitDeskDeps;
-  private readonly queues = new Map<UnitId, { size: number; tail: Promise<void> }>();
+  private readonly queues = new Map<UnitId, Promise<void>>();
+  /** Who spoke last in each channel, and to whom. */
+  private readonly talks = new Map<string, { unit: UnitId; withId: string; at: number }>();
   /** Channels where 1 already closed the door, until a human writes there. */
   private readonly closed = new Set<string>();
   /** The exchange going on in each channel. */
@@ -160,7 +175,7 @@ export class UnitDesk {
   }
 
   /** A human speaks to a unit: it answers, then whoever it gives the word to. */
-  async answer(message: Message, unit: UnitId, directory: () => Promise<Directory>): Promise<void> {
+  async answer(message: Message, unit: UnitId, directory: () => Promise<Directory>, see?: See): Promise<void> {
     const { settings, db } = this.deps;
     const reason = message.author.bot
       ? "foreign_bot"
@@ -170,9 +185,7 @@ export class UnitDesk {
           ? "not_listened"
           : (await optedOutIds(db, [message.author.id])).has(message.author.id)
             ? "opted_out"
-            : this.queue(unit).size >= MAX_WAITING
-              ? "unit_busy"
-              : null;
+            : null;
     if (reason) {
       this.decide({ ...this.about(message), outcome: "ignored", reason });
       return;
@@ -180,77 +193,88 @@ export class UnitDesk {
     // Several @mentioned together: each answers, in order.
     const tagged = unitsTagged(message.content, this.deps.accounts.directory());
     const all = tagged.includes(unit) ? tagged : [unit];
-    await this.follow({ message, directory, first: all.length === 1 ? unit : null, spoke: [], next: all.map((u) => ({ unit: u, replyTo: message.id, calledBy: null })), said: [] });
+    await this.follow({ message, directory, see, next: all.map((u) => ({ unit: u, replyTo: message.id, calledBy: null, owed: true })), said: [] });
+  }
+
+  /** Someone else than the person a unit just answered wrote here: what comes next isn't a follow-up. */
+  heard(message: Message): void {
+    if (this.talks.get(message.channelId)?.withId !== message.author.id) this.talks.delete(message.channelId);
+  }
+
+  /** Whoever a unit just answered in AGENTS goes on without naming it: it answers, unless it sees it isn't for it. False then. */
+  async followUp(message: Message, directory: () => Promise<Directory>, see?: See): Promise<boolean> {
+    const last = this.talks.get(message.channelId);
+    if (last?.withId !== message.author.id || Date.now() - last.at > FOLLOW_UP_MS) return false;
+    if (message.mentions.users.size > 0 || message.reference || this.deps.settings.value.paused) return false;
+    if (isTrivialContent(message.content) && (message.content.trim() !== "" || message.attachments.size === 0)) return false;
+    if (!(await this.callable(message)).includes(last.unit)) return false;
+    const ex: Exchange = { message, directory, see, next: [{ unit: last.unit, replyTo: message.id, calledBy: null, owed: true, followUp: true }], said: [] };
+    await this.follow(ex);
+    return !ex.passed;
+  }
+
+  /** Units a human @mentioned together with ARCHIVE-9: they answer too, after it. */
+  async alsoCalled(message: Message): Promise<Called[]> {
+    const tagged = message.author.bot || message.guildId !== this.deps.guildId || !this.listened(message) ? [] : unitsTagged(message.content, this.deps.accounts.directory());
+    if (tagged.length === 0 || (await optedOutIds(this.deps.db, [message.author.id])).has(message.author.id)) return [];
+    return tagged.map((unit) => ({ unit, what: "la personne t'a mentionné avec lui dans son message : réponds à ce qui te concerne, sans redire ce qu'il a dit" }));
   }
 
   /** Those ARCHIVE-9 can give the word to, under this human's message. */
   async callable(message: Message): Promise<UnitId[]> {
     const optedOut = (await optedOutIds(this.deps.db, [message.author.id])).has(message.author.id);
-    return message.author.bot || optedOut || !this.freeSpeech(message) || !this.listened(message) ? [] : this.available();
+    return message.author.bot || optedOut || !this.freeSpeech(message) || !this.listened(message) ? [] : this.deps.accounts.connected();
   }
 
   /** Those an answer of ARCHIVE-9 gives the word to: the one it called with its tool, and those it @mentions. */
-  wordsIn(word: Word, text: string): { unit: UnitId; what: string }[] {
-    const tagged = unitsTagged(text, this.deps.accounts.directory()).filter((unit) => word.to.includes(unit) && unit !== word.given?.unit);
-    return [...(word.given ? [word.given] : []), ...tagged.map((unit) => ({ unit, what: "il t'appelle dans son message : réponds à ce qu'il te dit à toi, ou à ce qu'il demande à tout le monde" }))];
+  wordsIn(word: Word, text: string): Called[] {
+    const tagged = unitsTagged(text, this.deps.accounts.directory()).filter((unit) => word.to.includes(unit) && !word.given.some((w) => w.unit === unit));
+    return [...word.given, ...tagged.map((unit) => ({ unit, what: "il t'appelle dans son message : réponds à ce qu'il te dit à toi, ou à ce qu'il demande à tout le monde" }))];
   }
 
   /** ARCHIVE-9 gave the word: they speak under its answer, or under the message when it said nothing. */
-  async giveWord(message: Message, words: { unit: UnitId; what: string }[], said: { id: string; text: string } | null, directory: () => Promise<Directory>): Promise<void> {
-    const [first] = words;
-    if (message.author.bot || !first) return;
-    const ex: Exchange = { message, directory, first: words.length === 1 ? first.unit : null, spoke: [], next: words.map(({ unit, what }) => ({ unit, replyTo: said?.id ?? message.id, calledBy: { unit: 9, what } })), said: [] };
+  async giveWord(message: Message, words: readonly Called[], said: { id: string; text: string } | null, directory: () => Promise<Directory>, see?: See): Promise<void> {
+    if (message.author.bot || words.length === 0) return;
+    const ex: Exchange = { message, directory, see, next: words.map(({ unit, what }) => ({ unit, replyTo: said?.id ?? message.id, calledBy: { unit: 9, what }, owed: true })), said: [] };
     if (said) ex.said.push({ id: said.id, authorId: this.deps.selfId, authorName: "ARCHIVE-9", authorIsBot: true, isSelf: false, content: said.text, replyToId: message.id, createdAt: new Date() });
     await this.follow(ex);
-  }
-
-  private queue(unit: UnitId) {
-    const queue = this.queues.get(unit) ?? { size: 0, tail: Promise.resolve() };
-    this.queues.set(unit, queue);
-    return queue;
   }
 
   /** One turn after the other, each in its unit's own queue: a unit never waits for a colleague while it holds its place. */
   private async follow(ex: Exchange): Promise<void> {
     const { channelId, guildId, author } = ex.message;
     this.exchanges.set(channelId, ex);
-    for (let now = ex.next.shift(); now; now = this.goesOn(ex) ? ex.next.shift() : undefined) {
+    for (let now = ex.next.shift(); now; now = ex.next.shift()) {
       const turn = now;
-      const queue = this.queue(turn.unit);
-      if (queue.size >= MAX_WAITING) continue;
-      queue.size++;
-      queue.tail = queue.tail.then(async () => {
+      const said = (this.queues.get(turn.unit) ?? Promise.resolve()).then(async () => {
         try {
-          // Its turn may come late: the human moved on, or the pause fell.
-          if (turn.calledBy && !this.goesOn(ex)) return;
+          // Its turn may come late: the pause fell, or the human moved on.
+          if (this.deps.settings.value.paused) {
+            if (turn.owed) this.decide({ ...this.about(ex.message), outcome: "ignored", reason: "paused" });
+            return;
+          }
+          if (!turn.owed && !this.goesOn(ex)) return;
           const called = await during(this.deps.atWork, { unit: turn.unit, kind: "reply", channelId, guildId, memberId: author.id }, () => this.takeTurn(ex, turn));
           // Whoever was just spoken to answers before those already waiting.
           ex.next.unshift(...called);
         } catch (err) {
           this.deps.log.error({ err, unit: turn.unit, messageId: turn.replyTo }, "unit answer failed");
-        } finally {
-          queue.size--;
         }
       });
-      await queue.tail;
+      this.queues.set(turn.unit, said);
+      await said;
     }
     if (this.exchanges.get(channelId) === ex) this.exchanges.delete(channelId);
   }
 
   private goesOn(ex: Exchange): boolean {
-    return this.exchanges.get(ex.message.channelId) === ex && !this.deps.settings.value.paused;
+    return this.exchanges.get(ex.message.channelId) === ex;
   }
 
-  /** Connected, and not capped. */
-  private available(): UnitId[] {
-    const out = this.deps.out();
-    return this.deps.accounts.connected().filter((unit) => !out.has(unit));
-  }
-
-  /** Each speaks once in an exchange; the first one may come back, once and last. */
+  /** Whom it may give the word to: anyone who isn't about to speak, while the human's message still shows to the next one. */
   private colleagues(ex: Exchange, speaker: UnitId): UnitId[] {
-    if (!this.freeSpeech(ex.message) || ex.spoke.includes(speaker)) return [];
-    return this.available().filter((unit) => unit !== speaker && !ex.next.some((t) => t.unit === unit) && (unit === ex.first || !ex.spoke.includes(unit)));
+    if (!this.freeSpeech(ex.message) || !this.goesOn(ex) || ex.said.length + 2 > WINDOW) return [];
+    return this.deps.accounts.connected().filter((unit) => unit !== speaker && !ex.next.some((t) => t.unit === unit));
   }
 
   /** One unit says one thing. Returns those it gives the word to. */
@@ -260,26 +284,35 @@ export class UnitDesk {
     const { unit, calledBy } = turn;
     const own = accounts.idOf(unit);
     if (!own || !message.channel.isSendable()) return [];
-    const stopTyping = accounts.typing(unit, message.channelId);
+    // It may see that the message isn't for it: it doesn't show that it types.
+    const stopTyping = turn.followUp ? () => undefined : accounts.typing(unit, message.channelId);
     const runId = randomUUID();
     const authorName = message.member?.displayName ?? message.author.globalName ?? message.author.username;
     const answered = Promise.withResolvers<boolean>();
     let sentId: string | null = null;
     try {
-      const known = await ex.directory();
+      const [known, texts] = await Promise.all([ex.directory(), ex.see?.()]);
       const names = new Map([...known.names, [this.deps.selfId, "ARCHIVE-9"], [own, `ARCHIVE-${String(unit)} (toi)`]]);
       const history: TranscriptMessage[] = await recentMessages(db, message.channelId, own, WINDOW);
+      for (const f of history.find((m) => m.id === message.id)?.files ?? []) f.text = texts?.get(f.id) ?? f.text;
       for (const m of ex.said) if (!history.some((h) => h.id === m.id)) history.push({ ...m, isSelf: m.authorId === own });
       const transcript = formatTranscript(history, { targetId: turn.replyTo, maxContentLength: 1_500, timeZone: timezone, names, selfLabel: `ARCHIVE-${String(unit)} (toi)` });
       const send: SendState = { sentMessageIds: [], reacted: false, silenced: false };
-      const word: Word = { to: this.colleagues(ex, unit), given: null };
+      const word: Word = { to: this.colleagues(ex, unit), given: [] };
       const ctx = this.toolContext({ target: message, channel: message.channel, send, addressed: !calledBy, names, known, runId, unit, answered: answered.promise, word });
       const [freeOnly, mind] = await Promise.all([budgetSpent(db, "reply", settings.budgets().reply), mindOf({ db, timezone, accounts }, unit, { id: message.author.id, name: authorName, channelId: message.channelId })]);
       const outcome = await unitAnswer(
         ai,
-        { unit, now: new Date(), timezone, channelName: "name" in message.channel ? message.channel.name : null, targetId: turn.replyTo, authorName, transcript, mind, colleagues: [...word.to], calledBy },
+        { unit, now: new Date(), timezone, channelName: "name" in message.channel ? message.channel.name : null, targetId: turn.replyTo, authorName, transcript, mind, colleagues: [...word.to], calledBy, followUp: turn.followUp },
         unitTools(unit, ctx, message),
-        { freeOnly },
+        {
+          freeOnly,
+          // A model that failed midway leaves nothing to the next one: it would call someone twice, or send two files.
+          onTry: () => {
+            word.given = [];
+            send.files = undefined;
+          },
+        },
       );
       await this.saveUsage(runId, outcome.usage, unitDetail(unit, calledBy ? "réponse à un collègue" : "réponse"));
       const heard = calledBy ? ex.said.find((m) => m.id === turn.replyTo) : undefined;
@@ -290,8 +323,12 @@ export class UnitDesk {
         outcome: "unit" as const,
         addressed: true,
         content: heard?.content ?? message.content,
-        reason: calledBy ? `ARCHIVE-${String(calledBy.unit)} lui donne la parole : ${calledBy.what}` : `s'adresse à ARCHIVE-${String(unit)}`,
+        reason: calledBy ? `ARCHIVE-${String(calledBy.unit)} lui donne la parole : ${calledBy.what}` : turn.followUp ? `suite de l'échange avec ARCHIVE-${String(unit)}` : `s'adresse à ARCHIVE-${String(unit)}`,
       };
+      if (turn.followUp && (!outcome.ok || NOT_FOR_ME.test(outcome.result.text))) {
+        ex.passed = true;
+        return [];
+      }
       if (!outcome.ok) {
         // A human waits for it, ARCHIVE-9 having left it the answer or not; under a colleague's message, nobody does.
         if (turn.replyTo === message.id) await accounts.react(unit, message.channelId, message.id, "💤");
@@ -306,9 +343,9 @@ export class UnitDesk {
       log.info({ unit, channelId: message.channelId, model: outcome.ref.id, sent: sentId !== null, calledBy: calledBy?.unit ?? null }, "unit answered");
       if (!sentId) return [];
       const replyTo: string = sentId;
-      ex.spoke.push(unit);
+      this.talks.set(message.channelId, { unit, withId: message.author.id, at: Date.now() });
       ex.said.push({ id: sentId, authorId: own, authorName: `ARCHIVE-${String(unit)}`, authorIsBot: true, isSelf: false, content: text, replyToId: turn.replyTo, createdAt: new Date() });
-      return this.wordsIn(word, text).map((w) => ({ unit: w.unit, replyTo, calledBy: { unit, what: w.what } }));
+      return this.wordsIn(word, text).map((w) => ({ unit: w.unit, replyTo, calledBy: { unit, what: w.what }, owed: false }));
     } finally {
       answered.resolve(sentId !== null);
       stopTyping();

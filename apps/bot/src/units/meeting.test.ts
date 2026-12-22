@@ -1,14 +1,22 @@
 import { AiRuntime, CHAIR_SYSTEM, meetingSystem, parseRoute, PLAN_SYSTEM, reflectSystem, type Routes } from "@archive-9/ai";
 import { UNIT_IDS, type UnitId } from "@archive-9/core";
-import { activeUnitNotes, createDb, insertMessages, journalRows, listMeetings, readBotStateKey, recordDecision, recordEvent, saveSetting, upsertMember, writeUnitNote, type UnitTask, type UnitTaskInput } from "@archive-9/db";
+import { activeUnitNotes, createDb, decideUnitNote, forgetMember, insertMessages, journalRows, listMeetings, readBotStateKey, recordDecision, recordEvent, saveSetting, upsertMember, writeUnitNote, type UnitTask, type UnitTaskInput } from "@archive-9/db";
+import type * as Db from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { MockLanguageModelV4 } from "ai/test";
 import { pino } from "pino";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { daysBetween, localTime, MEETING_KEY, Meetings, planDate, type MeetingsDeps, type MeetingState } from "./meeting.ts";
 
+/** Writes the database refuses, by name. */
+const refused = vi.hoisted(() => new Set<string>());
+vi.mock("@archive-9/db", async (original) => {
+  const real = await original<typeof Db>();
+  const unless = <A extends unknown[], T>(name: string, write: (...args: A) => Promise<T>) => (...args: A) => (refused.has(name) ? Promise.reject(new Error("database down")) : write(...args));
+  return { ...real, saveMeeting: unless("saveMeeting", real.saveMeeting), appendTurns: unless("appendTurns", real.appendTurns), recordEvent: unless("recordEvent", real.recordEvent) };
+});
 const url = process.env.TEST_DATABASE_URL;
-const chain = parseRoute("openrouter:mock");
+const chain = parseRoute("openrouter:mock:free");
 const routes: Routes = { triage: chain, reply: chain, analysis: chain, reflection: chain, vision: chain, embedding: chain, voice: chain };
 const GUILD = "g";
 
@@ -49,6 +57,9 @@ describe.skipIf(!url)("a meeting", () => {
   let profile: [UnitId, string, string][] = [];
   let calls: { step: string; unit: UnitId; prompt: string }[] = [];
   let paused = false;
+  let replyCap = 1;
+  /** The same task already waits: nothing is added. */
+  let twin = false;
   /** Who the site showed as about to speak, at each call. */
   let shown: (UnitId | null | undefined)[] = [];
 
@@ -86,7 +97,7 @@ describe.skipIf(!url)("a meeting", () => {
           reflectionHours: { midday: 0, evening: 0 },
           channelDirectory: directory,
         },
-        budgets: () => ({ reply: 1 }),
+        budgets: () => ({ reply: replyCap }),
         isListened: (_id: string, category: string | null) => category === "cat",
       },
       accounts: {
@@ -99,7 +110,7 @@ describe.skipIf(!url)("a meeting", () => {
       guildId: GUILD,
       timezone: "Europe/Paris",
       version: "test",
-      plan: (input: UnitTaskInput) => (planned.push(input), Promise.resolve({ id: `00000000-0000-0000-0000-00000000000${String(planned.length)}` } as UnitTask)),
+      plan: (input: UnitTaskInput) => (planned.push(input), Promise.resolve(twin ? null : ({ id: `00000000-0000-0000-0000-00000000000${String(planned.length)}` } as UnitTask))),
     } as unknown as MeetingsDeps);
   const last = async () => {
     const [meeting] = await listMeetings(db(), 1);
@@ -119,6 +130,7 @@ describe.skipIf(!url)("a meeting", () => {
     conn = createDb(test.url, { max: 2 });
   });
   beforeEach(async () => {
+    refused.clear();
     await empty();
     await upsertMember(db(), { id: "1", username: "lou", displayName: "Lou", isBot: false, isKnownAiBot: false });
     await saveSetting(db(), "channelDirectory", directory, null);
@@ -131,6 +143,8 @@ describe.skipIf(!url)("a meeting", () => {
     calls = [];
     shown = [];
     paused = false;
+    replyCap = 1;
+    twin = false;
     const lines: Partial<Record<UnitId, string>> = { 5: "La piscine m'a résisté, je retente demain.", 8: "Le Journal a planté, je regarde pourquoi." };
     script = {
       chair: (_p, n) => (n === 1 ? { say: "On s'y met. Le Mécano, c'est quoi cette erreur ?", next: 8, close: false } : n === 2 ? { say: "L'Éclaireur, et la piscine ?", next: 5, close: false } : { say: "C'est clair, on clôt.", next: null, close: true }),
@@ -213,15 +227,27 @@ describe.skipIf(!url)("a meeting", () => {
     expect(await activeUnitNotes(db(), 5, "memory")).toHaveLength(2);
   });
 
-  it("lets nobody speak more than twice, and closes whatever the chief wants", async () => {
-    script.chair = (prompt) => (prompt.includes("C'est le moment de clore") ? { say: "Stop.", next: null, close: true } : { say: "Encore toi, le Mécano ?", next: 8, close: false });
-    script.turn = (unit) => ({ say: "Et toi, tu en dis quoi ?", to: unit === 5 ? 8 : 5 });
+  it("lets the chief press on once everyone spoke, three turns each at most, then closes", async () => {
+    script.chair = (prompt) => {
+      const next = /ARCHIVE-(\d)/.exec(prompt.slice(prompt.indexOf("Ont déjà parlé")))?.[1];
+      return prompt.includes("C'est le moment de clore") ? { say: "Stop.", next: null, close: true } : { say: "Et la cause ?", next: Number(next), close: false };
+    };
+    script.turn = () => ({ say: "Je creuse.", to: null });
     const meetings = make();
     await meetings.hold("1");
     await meetings.idle();
-    const { who } = await last();
-    // The other six have nothing in their day, and nobody asked them.
-    expect(who.filter((u) => u !== 9)).toEqual([8, 5, 8, 5]);
+    const { who, text } = await last();
+    const times = Map.groupBy(who.filter((u) => u !== 9), (u) => u);
+    expect([...times.values()].map((l) => l.length)).toEqual(Array.from({ length: 8 }, () => 3));
+    expect(text.at(-2)).toBe("Stop.");
+  });
+
+  it("goes on with the reply cap spent, on free models only", async () => {
+    replyCap = 0;
+    const meetings = make();
+    expect((await meetings.hold(null)).ok).toBe(true);
+    await meetings.idle();
+    expect(await last()).toMatchObject({ status: "done", who: [9, 8, 9, 5, 9, 9] });
   });
 
   it("doesn't let the chief close before those who have something spoke", async () => {
@@ -314,5 +340,127 @@ describe.skipIf(!url)("a meeting", () => {
     await meetings.idle();
     expect(calls.find((c) => c.step === "reflect" && c.unit === 5)?.prompt).toContain("depuis 9 jours");
     expect(calls.find((c) => c.step === "reflect" && c.unit === 8)?.prompt).not.toContain("Rien n'a bougé");
+  });
+
+  it("keeps nothing of someone who leaves the archive during the meeting", async () => {
+    await upsertMember(db(), { id: "2", username: "zelie", displayName: "Zélie", isBot: false, isKnownAiBot: false });
+    script.turn = async (unit) => {
+      if (unit === 8) return { say: "Zélie m'a dit que le Journal avait planté.", to: null };
+      // The turn being written when they leave still names them.
+      await forgetMember(db(), "2");
+      return { say: "Zelie cherchait la piscine, et moi aussi.", to: null };
+    };
+    script.plan = () => ({ say: "On rappelle Zélie.", items: [{ choice: null, unit: 5, kind: "talk", about: "la piscine de Zélie", why: "Elle attend.", at: "now" }] });
+    script.reflect = () => reflection([{ kind: "memory", content: "Zélie m'a fait rire." }, { kind: "memory", content: "La piscine ferme tôt." }]);
+    const meetings = make();
+    await meetings.hold("1");
+    await meetings.idle();
+    const meeting = await last();
+    expect(meeting.status).toBe("done");
+    expect(JSON.stringify(meeting)).not.toMatch(/z[ée]lie/i);
+    expect(planned).toEqual([]);
+    expect(calls.filter((c) => c.step === "plan" || c.step === "reflect").some((c) => /z[ée]lie/i.test(c.prompt))).toBe(false);
+    expect((await activeUnitNotes(db())).map((n) => n.content)).toEqual(["La piscine ferme tôt.", "La piscine ferme tôt."]);
+    const [kept] = await conn.client<{ n: number }[]>`select count(*)::int as n from ai_exchanges where (request::text || steps::text) ~* 'z(é|e)lie'`;
+    expect(kept?.n).toBe(0);
+  });
+
+  it("doesn't bring back what they said, quoted without their name", async () => {
+    await upsertMember(db(), { id: "2", username: "zelie", displayName: "Zélie", isBot: false, isKnownAiBot: false });
+    await conn.client`insert into feedback (author_id, content) values ('2', 'tu parles comme un vieux grille-pain')`;
+    script.turn = async (unit) => {
+      if (unit === 8) return { say: "On m'a dit : tu parles comme un vieux grille-pain.", to: null };
+      await forgetMember(db(), "2");
+      return { say: "La piscine m'a résisté.", to: null };
+    };
+    const meetings = make();
+    await meetings.hold("1");
+    await meetings.idle();
+    const { text } = await last();
+    expect(text.join(" ")).toContain("La piscine m'a résisté.");
+    expect(text.join(" ")).not.toContain("grille-pain");
+    expect(calls.findLast((c) => c.step === "chair")?.prompt).not.toContain("grille-pain");
+  });
+
+  it("saves with the next turn one the database missed", async () => {
+    script.turn = (unit) => {
+      if (unit === 8) refused.add("appendTurns");
+      else refused.clear();
+      return { say: unit === 8 ? "Le Journal a planté." : "La piscine m'a résisté.", to: null };
+    };
+    const meetings = make();
+    await meetings.hold("1");
+    await meetings.idle();
+    expect((await last()).who).toEqual([9, 8, 9, 5, 9, 9]);
+  });
+
+  it("clears what was written after they left, too", async () => {
+    await upsertMember(db(), { id: "2", username: "zelie", displayName: "Zélie", isBot: false, isKnownAiBot: false });
+    // The last reflection is under way: nothing of it can be checked before it answers.
+    script.reflect = async (unit) => {
+      if (unit === 5) await forgetMember(db(), "2");
+      return reflection([{ kind: "memory", content: unit === 5 ? "Zélie nage bien." : "Le moteur tient." }]);
+    };
+    const meetings = make();
+    await meetings.hold("1");
+    await meetings.idle();
+    expect((await activeUnitNotes(db())).map((n) => n.content)).toEqual(["Le moteur tient."]);
+  });
+
+  it("doesn't save nor announce a task that already waits", async () => {
+    twin = true;
+    script.plan = () => ({ say: "L'Éclaireur retente la piscine.", items: [{ choice: null, unit: 5, kind: "web_search", about: "horaires de la piscine", why: "Pas de réponse.", at: "now" }] });
+    const meetings = make();
+    await meetings.hold("1");
+    await meetings.idle();
+    const meeting = await last();
+    expect(planned).toHaveLength(1);
+    expect(meeting.plan).toEqual([]);
+    expect(meeting.text.at(-1)).toContain("Pas de plan particulier");
+  });
+
+  it("is over even when its end couldn't be saved, and done when only the Journal failed", async () => {
+    script.plan = () => {
+      refused.add("saveMeeting");
+      return { say: "On garde ça simple.", items: [] };
+    };
+    const meetings = make();
+    await meetings.hold("1");
+    await meetings.idle();
+    expect((await last()).status).toBe("running");
+    refused.clear();
+    script.plan = () => {
+      refused.add("recordEvent");
+      return { say: "On garde ça simple.", items: [] };
+    };
+    calls = [];
+    await meetings.hold("1");
+    await meetings.idle();
+    expect((await listMeetings(db(), 2)).map((m) => m.status)).toEqual(["done", "stopped"]);
+    expect(calls.filter((c) => c.step === "reflect")).toHaveLength(2);
+  });
+
+  it("keeps an accepted method until an admin says yes to what replaces it, one proposal at a time", async () => {
+    // 2 has something to tell: a reading that failed.
+    const accepted = await writeUnitNote(db(), { unit: 2, kind: "method", content: "Je note les surnoms.", reason: "r" });
+    if (!accepted.ok) throw new Error(accepted.reason);
+    await decideUnitNote(db(), accepted.note.id, "accept", "1");
+    await conn.client`update unit_notes set created_at = now() - interval '3 days', decided_at = now() - interval '3 days'`;
+    script.chair = (_p, n) => (n === 1 ? { say: "Le Greffier, à toi.", next: 2, close: false } : { say: "Fini.", next: null, close: true });
+    script.reflect = (unit) => (unit === 2 ? reflection([], ["n1"]) : reflection([]));
+    const meetings = make();
+    await meetings.hold("1");
+    await meetings.idle();
+    expect(await activeUnitNotes(db(), 2, "method")).toMatchObject([{ content: "Je note les surnoms." }]);
+
+    await writeUnitNote(db(), { unit: 2, kind: "method", content: "Je ne note plus les surnoms.", reason: "r", replaces: accepted.note.id });
+    await conn.client`update unit_notes set created_at = now() - interval '2 days' where status = 'proposed'`;
+    script.reflect = (unit) => (unit === 2 ? reflection([{ kind: "method", content: "Je demande avant.", fact: "f1", expects: "moins de corrections", replaces: "n1" }]) : reflection([]));
+    calls = [];
+    await meetings.hold("1");
+    await meetings.idle();
+    expect(calls.find((c) => c.step === "reflect" && c.unit === 2)?.prompt).toContain("Je ne note plus les surnoms.");
+    const [waiting] = await conn.client<{ n: number }[]>`select count(*)::int as n from unit_notes where status = 'proposed'`;
+    expect(waiting?.n).toBe(1);
   });
 });

@@ -315,7 +315,6 @@ discord.once(Events.ClientReady, (client) => {
     web,
     embedding,
     atWork,
-    out: () => out,
   });
   const meetings = new Meetings({
     db,
@@ -525,7 +524,7 @@ discord.on(Events.MessageReactionRemove, (reaction) => {
 });
 discord.on(Events.InteractionCreate, (interaction) => {
   if (!discord.user) return;
-  safely("interaction", () => handleInteraction(interaction, { db, settings, log, selfId: discord.user?.id ?? "", guildId: env.DISCORD_GUILD_ID, agentsCategoryId: env.AGENTS_CATEGORY_ID ?? null, version, presence, voice: voice ?? null, catchUp }));
+  safely("interaction", () => handleInteraction(interaction, { db, settings, log, selfId: discord.user?.id ?? "", guildId: env.DISCORD_GUILD_ID, agentsCategoryId: env.AGENTS_CATEGORY_ID ?? null, version, presence, voice: voice ?? null, catchUp, accounts }));
 });
 
 const health = startHealthServer(env.HEALTH_PORT, async () => {

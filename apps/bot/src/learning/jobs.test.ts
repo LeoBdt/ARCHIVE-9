@@ -126,5 +126,13 @@ describe.skipIf(!url)("the jobs' pass", () => {
       expect(again.told).toBe(1);
       expect(again.round?.endedAt).not.toBeNull();
     });
+
+    it("isn't lost when a restart fell just after the reflection, or when midnight has passed", async () => {
+      await writeBotState(conn.db, EVENING_KEY, { startedAt: yesterday(), endedAt: yesterday() } satisfies EveningRound);
+      expect((await evening()).told).toBe(1);
+      await writeBotState(conn.db, EVENING_KEY, { startedAt: yesterday(), endedAt: null } satisfies EveningRound);
+      expect((await evening()).told).toBe(1);
+      expect((await evening()).told).toBe(0);
+    });
   });
 });

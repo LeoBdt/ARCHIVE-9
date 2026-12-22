@@ -134,6 +134,14 @@ describe.skipIf(!url)("what a unit wrote about itself", () => {
     // Writing one keeps the other, in a bot that just started too.
     await make().setLine(3, "Compte les cartons.");
     expect(await readBotStateKey(conn.db, "unit_self_3")).toEqual({ bio: "Je range.", line: "Compte les cartons." });
+    // Whoever leaves goes from what it says of itself, and only them.
+    const last = make();
+    await last.setBio(4, "Je pense à Lou.");
+    await last.setLine(4, "Regarde la mer.");
+    await last.setLine(3, "Range chez LOU.");
+    await last.forget(["lou", null, "a"]);
+    expect(await readBotStateKey(conn.db, "unit_self_3")).toEqual({ bio: "Je range.", line: null });
+    expect(await readBotStateKey(conn.db, "unit_self_4")).toEqual({ bio: null, line: "Regarde la mer." });
     await conn.close();
     await test.drop();
   });

@@ -8,8 +8,8 @@ import { REPLY_TEMPERATURE } from "./reply.ts";
 import type { AiRuntime } from "./runtime.ts";
 import type { UsageRecord } from "./usage.ts";
 
-/** Two rounds of tools (the web allows two lookups per answer), then it answers. */
-export const MAX_UNIT_STEPS = 3;
+/** As many as ARCHIVE-9 for a reply: search, read, search again, then it answers. */
+export const MAX_UNIT_STEPS = 6;
 
 /** What moves in a unit, read again at each call. */
 export interface UnitMind {
@@ -153,6 +153,8 @@ export interface UnitAnswerInput {
   colleagues: UnitId[];
   /** A colleague or the chief gave it the word, and what for. */
   calledBy: { unit: UnitId; what: string } | null;
+  /** The person it just answered went on without naming it. */
+  followUp?: boolean;
 }
 
 export function buildUnitPrompt(input: UnitAnswerInput): string {
@@ -160,7 +162,7 @@ export function buildUnitPrompt(input: UnitAnswerInput): string {
   const others = colleagues.filter((id) => id !== unit);
   const table = others.length
     ? `## Donner la parole
-Avec \`callColleague\`, tu donnes la parole à un collègue : il répond juste après toi, dans ce salon. Fais-le quand la question est vraiment pour lui, ou quand l'envie de le taquiner ou de lui demander son avis vient toute seule. Pas à chaque fois : la plupart du temps, tu réponds et c'est tout. Appelle l'outil avant d'en parler, et ne réponds pas à sa place.
+Avec \`callColleague\`, tu donnes la parole à un collègue : il répond juste après toi, dans ce salon. Fais-le quand la question est vraiment pour lui, ou quand l'envie de le taquiner ou de lui demander son avis vient toute seule. Pas à chaque fois : la plupart du temps, tu réponds et c'est tout. Quand vous êtes lancés dans une vraie discussion, rends la parole tant qu'il reste quelque chose à dire, et arrête-toi dès que ça tourne en rond. Appelle l'outil avant d'en parler, et ne réponds pas à sa place.
 Ici, maintenant : ${others.map(unitLabel).join(" ; ")}.
 
 `
@@ -171,7 +173,9 @@ Ici, maintenant : ${others.map(unitLabel).join(" ; ")}.
 ${calledBy.what}
 </donnees>
 Tu prends la suite de ce qui vient d'être dit, devant tout le monde : réponds à ça, sans redire ce que l'autre a déjà dit.`
-    : `${input.authorName} s'adresse à toi.`;
+    : input.followUp
+      ? `${input.authorName} écrit juste après ton message, sans nommer personne : c'est sans doute la suite de votre conversation, réponds-lui. S'il est clair que ce n'est pas pour toi, écris seulement SILENCE.`
+      : `${input.authorName} s'adresse à toi.`;
   return `${mindBlocks(unit, input.mind)}${table}## Maintenant
 ${saidAt(input.now, input.timezone)}, salon #${input.channelName ?? "inconnu"}. ${who}
 
@@ -184,13 +188,14 @@ ${calledBy ? "Prends la parole." : "Réponds au message cible."}`;
 }
 
 /** One unit's answer, in plain text, on the reply route. */
-export async function unitAnswer(ai: AiRuntime, input: UnitAnswerInput, tools: ToolSet, options: { freeOnly?: boolean } = {}) {
+export async function unitAnswer(ai: AiRuntime, input: UnitAnswerInput, tools: ToolSet, options: { freeOnly?: boolean; /** Before each model's try. */ onTry?: () => void } = {}) {
   const system = unitAnswerSystem(input.unit, Object.keys(tools));
   const prompt = buildUnitPrompt(input);
   return ai.generate(
     "reply",
-    ({ model, providerOptions }) =>
-      generateText({
+    ({ model, providerOptions }) => {
+      options.onTry?.();
+      return generateText({
         model,
         instructions: system,
         prompt,
@@ -203,7 +208,8 @@ export async function unitAnswer(ai: AiRuntime, input: UnitAnswerInput, tools: T
         maxRetries: 0,
         // Its reasoning counts here too, as for a reply.
         maxOutputTokens: 2_000,
-      }),
+      });
+    },
     {
       estimatedTokens: Math.ceil((system.length + prompt.length) / 3) + 1_000,
       freeOnly: options.freeOnly,

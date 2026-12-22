@@ -60,7 +60,9 @@ describe("chairTurn", () => {
     expect(await chairTurn(scripted({ say: null, next: 3, close: false }).ai, { ...input, opening: false, mustClose: true })).toMatchObject({ ok: true, say: null, next: null, close: true });
     expect(await chairTurn(scripted({ say: "Et la cause ?", next: 3, close: false }).ai, { ...input, opening: false, spoken: [3], left: [] })).toMatchObject({ ok: true, next: 3 });
     expect(buildChairPrompt({ ...input, opening: false, mustClose: true })).toContain("C'est le moment de clore");
+    expect(buildChairPrompt({ ...input, opening: false, spoken: [3], left: [] })).toContain("Ont déjà parlé, et peuvent encore : ARCHIVE-3");
     expect(buildChairPrompt({ ...input, opening: false })).toContain("Réagis à ce qui vient d'être dit");
+    expect(CHAIR_SYSTEM).toContain("ça tourne en rond");
   });
 
   it("refuses a made-up number twice, and gives up when no model answers", async () => {
@@ -177,6 +179,7 @@ describe("unitReflect", () => {
     selfStill: 1,
     room: { memory: 300, self: 100, method: 100 },
     people: [{ id: "111", name: "Tom" }],
+    pending: [],
   };
   const note = { kind: "memory", content: "Tom a ri avec moi ce soir.", reason: "Ça m'a fait plaisir.", fact: null, expects: null, who: "p1", replaces: null };
   const method = { kind: "method", content: "Je relis les blagues avant de fusionner.", reason: "Je me suis trompé.", fact: "f2", expects: "Moins de fusions annulées.", who: null, replaces: "n2" };
@@ -197,6 +200,17 @@ describe("unitReflect", () => {
     });
     for (const part of ["n1 · memory · depuis le 19/12 : Tom me taquine", "f2 : Une fusion annulée", "p1 : Tom", "Un admin lira ta proposition", "le dossier de Lou"]) expect(asked()[0]).toContain(part);
     expect(asked()[0]).not.toContain("id-a");
+  });
+
+  it("can't throw away a method an admin accepted, nor propose another while one waits", async () => {
+    const dropping = { ...answer, notes: [], drop: ["n2"] };
+    expect(await unitReflect(scripted(dropping).ai, input)).toMatchObject({ ok: true, drop: [] });
+    // Those whose method only touches their own words are free to.
+    expect(await unitReflect(scripted(dropping).ai, { ...input, unit: 5 })).toMatchObject({ drop: ["id-b"] });
+    const { ai, asked } = scripted(answer);
+    expect(await unitReflect(ai, { ...input, pending: [{ content: "Je relis tout le soir.", since: "20/12" }] })).toMatchObject({ notes: [{ kind: "memory" }] });
+    expect(asked()[0]).toContain("- depuis le 20/12 : Je relis tout le soir.");
+    expect(buildUnitReflectPrompt(input)).not.toContain("Tu as déjà proposé");
   });
 
   describe("who it is becoming", () => {

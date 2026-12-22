@@ -113,7 +113,7 @@ describe.skipIf(!url)("Orders", () => {
       await op("merge", "planned");
       await usage(runId, "ok");
       await markTidied(conn.db, memberId);
-      return { done: 2, planned: 1, costUsd: 0 };
+      return { read: true, done: 2, planned: 1, costUsd: 0 };
     });
     work.refreshSummaries.mockResolvedValue(1);
     work.runAnalysis.mockResolvedValue({ messages: 4, facts: 2, failed: false });
@@ -175,6 +175,7 @@ describe.skipIf(!url)("Orders", () => {
       await gate.promise;
       await usage(runId, "ok");
       await markTidied(conn.db, id);
+      return { read: true };
     });
     await orders.start();
     const [first, second] = await Promise.all([orders.give(own, from(LOU)), orders.give(his, from(MAX))]);
@@ -203,7 +204,7 @@ describe.skipIf(!url)("Orders", () => {
     await over();
     expect(work.tidyDossier).not.toHaveBeenCalled();
     await until(() => said.length === 1);
-    expect(said[0]?.content).toMatch(/Mon tour du soir est passé dans le dossier de Lou à \d\d:\d\d, pendant que la demande attendait : 1 fragment supprimé/);
+    expect(said[0]?.content).toMatch(/Le dossier de Lou a été rangé à \d\d:\d\d, pendant que la demande attendait : 1 fragment supprimé/);
     expect((await tasks())[0]).toMatchObject({ status: "done" });
   });
 
@@ -279,12 +280,37 @@ describe.skipIf(!url)("Orders", () => {
     await over(1);
     await until(() => said.length === 2);
     expect(said[1]?.content).toContain("planté");
-    work.tidyDossier.mockImplementationOnce((_d: unknown, _id: string, _r: string, runId: string) => usage(runId, "error"));
+    work.tidyDossier.mockImplementationOnce(async (_d: unknown, _id: string, _r: string, runId: string) => {
+      await usage(runId, "error");
+      return { read: false };
+    });
     await orders.give(his, from(MAX));
     await over(2);
     await until(() => said.length === 4);
     expect(said[3]?.content).toContain("n'a pas bougé");
     expect((await tasks()).map((t) => t.status)).toEqual(["failed", "failed"]);
+  });
+
+  it("gives the same answer when another model takes over the reply that gave the order", async () => {
+    await orders.start();
+    const answered = Promise.withResolvers<boolean>();
+    const message = from(LOU);
+    const [first, again] = [await orders.give(own, message, { by: 9, answered: answered.promise }), await orders.give(own, message, { by: 9, answered: answered.promise })];
+    expect(first.ok).toBe(true);
+    expect(again).toEqual(first);
+    answered.resolve(true);
+    await over(1);
+    expect(await tasks()).toHaveLength(1);
+  });
+
+  it("starts again after a pause nobody saw end", async () => {
+    settings.paused = true;
+    await orders.start();
+    await addUnitTask(conn.db, { unit: 3, kind: "tidy_dossier", target: { memberId: LOU }, origin: "order", askedBy: LOU, channelId: "c1", messageId: "m1", dueAt: new Date() });
+    orders.kick();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    settings.paused = false;
+    await over(1);
   });
 
   it("holds everything during the pause, and speaks nowhere when the channel is gone", async () => {
@@ -304,6 +330,7 @@ describe.skipIf(!url)("Orders", () => {
   it("keeps quiet about someone who asked to be forgotten meanwhile", async () => {
     work.tidyDossier.mockImplementationOnce(async () => {
       await forgetMember(conn.db, LOU);
+      return { read: true };
     });
     await orders.start();
     await orders.give(own, from(LOU), { by: 3 });
@@ -347,12 +374,15 @@ describe.skipIf(!url)("Orders", () => {
   });
 
   it("names neither a private order nor a private channel elsewhere", async () => {
-    const task = { kind: "tidy_dossier", target: { memberId: LOU }, private: true } as Pick<UnitTask, "kind" | "target" | "private">;
+    const task = { kind: "tidy_dossier", target: { memberId: LOU }, private: true, channelId: "dm" } as Pick<UnitTask, "kind" | "target" | "private" | "channelId">;
     expect(await orders.words(task, "c1")).toBe("une demande passée en message privé");
-    const read = { kind: "read_channel", target: { channelId: "secret" }, private: false } as typeof task;
+    const read = { kind: "read_channel", target: { channelId: "secret" }, private: false, channelId: null } as typeof task;
     expect(await orders.words(read, "c1")).toBe("la lecture d'un salon privé");
     expect(await orders.words(read, "secret")).toBe("la lecture de #secret");
     expect(await orders.words({ ...read, target: { channelId: "c1" } }, null)).toBe("la lecture de #labo");
+    const tidy = { ...task, private: false, channelId: "secret" };
+    expect(await orders.words(tidy, "c1")).toBe("une demande passée dans un salon privé");
+    expect(await orders.words(tidy, "secret")).toContain("Lou");
     expect((await factCounts(conn.db, [LOU])).get(LOU)?.facts).toBe(3);
   });
 });

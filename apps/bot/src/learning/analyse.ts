@@ -287,7 +287,7 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
  * with it: each value cites its fragments, the code keeps only those the dossier backs.
  * Stops once `budgetUsd` is spent, when given. Returns how many were written.
  */
-export async function refreshSummaries(deps: LearningDeps, memberIds: string[], report: { costUsd: number }, options: { run?: FactOpRun; budgetUsd?: number; /** The task that asked for it; without one, each report has its own. */ runId?: string } = {}): Promise<number> {
+export async function refreshSummaries(deps: LearningDeps, memberIds: string[], report: { costUsd: number }, options: { run?: FactOpRun; budgetUsd?: number; /** The task that asked for it; without one, each report has its own. */ runId?: string; /** Asked in private: whose report it is isn't shown at work. */ discreet?: boolean } = {}): Promise<number> {
   const { db, ai } = deps;
   const method = await unitMethod(db, 4);
   const people = new Map((await participantProfiles(db, memberIds, 0)).map((p) => [p.id, p]));
@@ -311,7 +311,7 @@ export async function refreshSummaries(deps: LearningDeps, memberIds: string[], 
       await deleteSummary(db, memberId);
       continue;
     }
-    const outcome = await during(deps.atWork, { unit: 4, kind: "report", memberId }, () => summarise(ai, {
+    const outcome = await during(deps.atWork, { unit: 4, kind: "report", ...(options.discreet ? {} : { memberId }) }, () => summarise(ai, {
       name: person.name,
       isBot: person.isBot,
       isServer: person.isServer,

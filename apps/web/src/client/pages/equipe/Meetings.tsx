@@ -37,7 +37,7 @@ function Plan({ plan }: { plan: TeamMeeting["plan"] }) {
             <UnitFace id={p.unit} />
             <span>
               <b>{p.task?.day ? <Link to={`/journal?jour=${p.task.day}&affaire=${encodeURIComponent(`run:${p.task.id}`)}`}>{what}</Link> : what}</b>
-              <small>{p.why}</small>
+              {p.why && <small>{p.why}</small>}
               {p.task?.result && <small className={p.task.status === "failed" ? "bad" : undefined}>{p.task.result}</small>}
             </span>
             <span className="e-when">
@@ -210,7 +210,7 @@ function Call({ running }: { running: boolean }) {
     if (done) void client.invalidateQueries({ queryKey: ["team-meetings"] });
   }, [done, client]);
   const working = call.isPending || isWorking(request, asked);
-  const problem = call.error ? (call.error.message === "too_many" ? "Beaucoup de demandes aujourd'hui : réessaie demain." : "Envoi impossible.") : request?.status === "failed" ? refusal(request) : null;
+  const problem = call.error ? "Envoi impossible." : request?.status === "failed" ? refusal(request) : null;
   return (
     <>
       {!running && (

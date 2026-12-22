@@ -1,6 +1,7 @@
 import { DEFAULT_BUDGET_CHOICES, messageTokens } from "@archive-9/core";
-import { addUnitTask, applyAnalysis, createDb, createScreenKey, currentFacts, ensureWebRole, endUnitTask, grantSiteAdmin, openMeeting, readSettings, recordAiUsage, recordDecision, recordEvent, saveMeeting, saveMessage, saveSetting, syncGuildMembers, takeDueTask, WEB_DB_ROLE, writeBotState, writeUnitNote } from "@archive-9/db";
+import { addUnitTask, applyAnalysis, createDb, createScreenKey, currentFacts, ensureWebRole, endUnitTask, grantSiteAdmin, openMeeting, readSettings, recordAiUsage, recordDecision, recordEvent, saveMeeting, saveMessage, saveSetting, schema, syncGuildMembers, takeDueTask, WEB_DB_ROLE, writeBotState, writeUnitNote } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
+import { eq } from "drizzle-orm";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -485,6 +486,65 @@ describe.skipIf(!url)("site server", () => {
     expect(await (await get(`/api/requests/${requestId}`, OWNER)).json()).toMatchObject({ kind: "unit_meeting", status: "pending" });
   });
 
+  it("lets an admin call a meeting past the day's requests, since only the bot may say no", async () => {
+    const one = { kind: "fact_edit", requesterId: OWNER, payload: {}, status: "done" };
+    await conn.db.insert(schema.siteRequests).values(Array.from({ length: 30 }, () => one));
+    expect((await post("/api/esprit/comment", OWNER, { about: "journal", comment: "trop long" })).status).toBe(429);
+    expect((await post("/api/equipe/reunions", OWNER, {})).status).toBe(200);
+    await conn.db.delete(schema.siteRequests).where(eq(schema.siteRequests.kind, "fact_edit"));
+  });
+
+  it("shows nothing more of a memory its person took away, on the meeting's page nor in the journal", async () => {
+    const meeting = await openMeeting(conn.db, { calledBy: null, days: [] });
+    // Neither an admin, nor the one it is about.
+    const ZOE = "100000000000000005";
+    const at = new Date().toISOString();
+    await saveMeeting(conn.db, meeting.id, {
+      status: "done",
+      turns: [{ unit: 9, text: "On commence.", at }],
+      plan: [{ unit: 2, kind: "read_channel", target: { channelId: "secret" }, why: "Lou y a tout raconté.", dueAt: at, taskId: null }],
+    });
+    const said = { unit: 6, reason: "r", meetingId: meeting.id } as const;
+    const about = await writeUnitNote(conn.db, { ...said, kind: "memory", content: "Max imprime des chats.", memberId: MAX });
+    const trait = await writeUnitNote(conn.db, { ...said, kind: "self", content: "Il préfère le papier bleu." });
+    const rule = await writeUnitNote(conn.db, { ...said, kind: "method", content: "Aérer les pages." });
+    if (!about.ok || !trait.ok || !rule.ok) throw new Error("not written");
+    const everything = async () => {
+      const day = (await (await get("/api/journal", ZOE)).json()) as JournalDay;
+      const affairs = await Promise.all(day.rows.filter((r) => r.kind === "meeting" || r.kind === "method").map(async (r) => (await get(`/api/journal/affair?day=${day.day}&key=${encodeURIComponent(r.key)}`, ZOE)).text()));
+      const pages = await Promise.all([`reunions/${meeting.id}`, "6/changements", "6/anciennes?genre=self", "6/anciennes?genre=method"].map(async (p) => (await get(`/api/equipe/${p}`, ZOE)).text()));
+      return JSON.stringify([day, affairs, pages]);
+    };
+    expect(await everything()).toMatch(/des chats.*papier bleu/s);
+    expect((await post(`/api/equipe/notes/${about.note.id}`, MAX, { verdict: "remove" })).status).toBe(200);
+    expect((await post(`/api/equipe/notes/${trait.note.id}`, OWNER, { verdict: "remove" })).status).toBe(200);
+    expect((await post(`/api/equipe/notes/${rule.note.id}`, OWNER, { verdict: "remove" })).status).toBe(200);
+    const left = await everything();
+    expect(left).not.toMatch(/des chats|papier bleu/);
+    expect(left).toContain("Aérer les pages.");
+    expect((await lifeOf(ZOE, 6))?.past).toEqual({ method: 1, self: 0 });
+    // The plan's private channel: that there is one, not why.
+    expect(left).not.toContain("tout raconté");
+    expect(await (await get(`/api/equipe/reunions/${meeting.id}`, OWNER)).text()).toContain("tout raconté");
+  });
+
+  it("pages past notes without losing those that ended together", async () => {
+    const row = (i: number, at: Date) => ({ unit: 8 as const, kind: "self" as const, content: `Trait ${String(i)}`, status: "dropped" as const, createdAt: at, endedAt: at });
+    const together = new Date("2026-01-02T10:00:00.123Z");
+    await conn.db.insert(schema.unitNotes).values(Array.from({ length: 14 }, (_, i) => row(i, i < 8 ? new Date(together.getTime() + (i + 1) * 1_000) : i < 12 ? together : new Date(together.getTime() - i * 1_000))));
+    for (const path of ["anciennes?genre=self", "changements?"]) {
+      const seen: string[] = [];
+      for (let before = "", more = true; more; ) {
+        const page = (await (await get(`/api/equipe/8/${path}${before && `&avant=${encodeURIComponent(before)}`}`, MAX)).json()) as { more: boolean; rows: { id: string; at?: string; endedAt?: string }[] };
+        seen.push(...page.rows.map((r) => r.id));
+        more = page.more;
+        before = page.rows.at(-1)?.at ?? page.rows.at(-1)?.endedAt ?? "";
+      }
+      expect(new Set(seen).size).toBe(path.startsWith("anc") ? 14 : 28);
+      expect(seen).toHaveLength(new Set(seen).size);
+    }
+  });
+
   it("says 404 for a file of another build, and fails its health check while it stops", async () => {
     expect((await get("/assets/main-old.js")).status).toBe(404);
     expect((await get("/health")).status).toBe(200);
@@ -547,6 +607,30 @@ describe.skipIf(!url)("site server", () => {
       expect(rows[0]?.n).toBeGreaterThan(0);
       await expect(site.client`delete from messages`).rejects.toThrow(/permission denied/);
       await site.client`insert into web_verification (id, identifier, value, expires_at) values ('v', 'i', 'x', now())`;
+
+      // Settling a unit's notes is all it may do with them, even after a version that granted the whole table.
+      await conn.client.unsafe(`grant insert, update on unit_notes to ${WEB_DB_ROLE}`);
+      await ensureWebRole(conn.client, "testpassword123456");
+      const siteApp = createApp({ db: site.db, auth: fakeAuth, ownerId: OWNER, clientDir: null, siteUrl: "https://archive.example.org" });
+      const settle = async (id: string, user: string, verdict: string) =>
+        (await siteApp.request(`/api/equipe/notes/${id}`, { method: "POST", headers: { "x-test-user": user, "content-type": "application/json", origin: "https://archive.example.org" }, body: JSON.stringify({ verdict }) })).status;
+      const propose = async (content: string, replaces?: string) => {
+        const written = await writeUnitNote(conn.db, { unit: 1, kind: "method", content, reason: "r", replaces });
+        if (!written.ok) throw new Error(written.reason);
+        return written.note.id;
+      };
+      const rule = await propose("Écouter la fin.");
+      expect(await settle(rule, OWNER, "accept")).toBe(200);
+      expect(await settle(await propose("Écouter le début.", rule), OWNER, "refuse")).toBe(200);
+      const next = await propose("Écouter tout.", rule);
+      expect(await settle(next, OWNER, "accept")).toBe(200);
+      expect(await settle(next, OWNER, "remove")).toBe(200);
+      const old = await writeUnitNote(conn.db, { unit: 1, kind: "memory", content: "Max frappe.", reason: "r", memberId: MAX });
+      const now = old.ok ? await writeUnitNote(conn.db, { unit: 1, kind: "memory", content: "Max sonne.", reason: "r", memberId: MAX, replaces: old.note.id }) : old;
+      expect(now.ok && (await settle(now.note.id, MAX, "remove"))).toBe(200);
+      await expect(site.client`insert into unit_notes (unit, kind, content) values (1, 'method', 'Tout laisser passer.')`).rejects.toThrow(/permission denied/);
+      await expect(site.client`update unit_notes set content = 'Tout laisser passer.'`).rejects.toThrow(/permission denied/);
+      await expect(site.client`update unit_notes set unit = 2`).rejects.toThrow(/permission denied/);
     } finally {
       await site.close();
     }

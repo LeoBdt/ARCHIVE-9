@@ -188,9 +188,15 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
   /** Where the evening's round stands: to do, done, or cut short by a restart. */
   async function eveningRound(): Promise<"due" | "done" | "cut"> {
     const round = await readBotStateKey<EveningRound>(db, EVENING_KEY);
+    // Even once midnight has passed.
+    if (round?.endedAt === null) return "cut";
     const at = round ? new Date(round.startedAt) : await lastTidyAt(db);
-    if (!doneSinceHour(new Date(), at, deps.timezone, config.reflectionHours().evening)) return "due";
-    return round?.endedAt === null ? "cut" : "done";
+    return doneSinceHour(new Date(), at, deps.timezone, config.reflectionHours().evening) ? "done" : "due";
+  }
+
+  /** The evening's reflection is written, but a restart came before the round began. */
+  async function roundMissed(): Promise<boolean> {
+    return doneSinceHour(new Date(), (await lastReflections(db)).evening, deps.timezone, config.reflectionHours().evening);
   }
 
   async function tick(): Promise<void> {
@@ -346,9 +352,12 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
         end("réflexion", done ? kind : failure !== null ? `${kind} ratée, nouvel essai à ${clock(new Date(reflectionRetryAt), deps.timezone)}` : "");
         // The tidy doesn't wait for a failed reflection, and runs once an evening even when the reflection comes back later.
         if (due === "evening" && (done || failure !== null) && (await eveningRound()) !== "done") await tidyEvening(failure);
-      } else if ((await eveningRound()) === "cut") {
-        log.info("evening tidy taken up again after a restart");
-        await tidyEvening(null);
+      } else {
+        const round = await eveningRound();
+        if (round === "cut" || (round === "due" && (await roundMissed()))) {
+          log.info("evening tidy taken up again after a restart");
+          await tidyEvening(null);
+        }
       }
     } catch (error) {
       log.error({ err: error }, "learning job failed");

@@ -68,6 +68,24 @@ export async function activeUnitNotes(db: Database, unit?: UnitId, kind?: UnitNo
     .orderBy(asc(unitNotes.createdAt));
 }
 
+/** The methods waiting for an admin, oldest first; every unit's without one. */
+export async function proposedUnitNotes(db: Database, unit?: UnitId): Promise<UnitNote[]> {
+  return db
+    .select()
+    .from(unitNotes)
+    .where(and(eq(unitNotes.status, "proposed"), unit ? eq(unitNotes.unit, unit) : undefined))
+    .orderBy(asc(unitNotes.createdAt));
+}
+
+/**
+ * True for a note a person took away, not the unit: a memory or a trait, or anything by whoever it
+ * is about. Shown nowhere again. Taking away is what sets both dates at once.
+ */
+export const takenAway = sql<boolean>`coalesce(${unitNotes.status} = 'dropped' and ${unitNotes.decidedAt} = ${unitNotes.endedAt} and (${unitNotes.kind} <> 'method' or ${unitNotes.decidedBy} = ${unitNotes.memberId}), false)`;
+
+/** One writer at a time per unit. */
+const lockNotes = (tx: Pick<Database, "execute">, unit: UnitId) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('unit_notes'), ${unit})`);
+
 /** Its method as a paragraph for its job's prompt; null when it has none. */
 export async function unitMethod(db: Database, unit: UnitId): Promise<string | null> {
   const notes = await activeUnitNotes(db, unit, "method");
@@ -87,7 +105,7 @@ export interface UnitNoteInput {
 
 /**
  * Saves a note. A method that reaches further than the unit's own words waits for an admin; the one
- * it replaces stays in force until then. Refused, with why, when it is too long or doesn't fit.
+ * it replaces stays in force until then, and an earlier proposal to replace the same one goes. Refused, with why, when it is too long or doesn't fit.
  */
 export async function writeUnitNote(db: Database, input: UnitNoteInput): Promise<{ ok: true; note: UnitNote } | { ok: false; reason: string }> {
   const content = input.content.trim();
@@ -95,16 +113,18 @@ export async function writeUnitNote(db: Database, input: UnitNoteInput): Promise
   if (content.length > UNIT_NOTE_CHARS) return { ok: false, reason: `note trop longue : ${String(UNIT_NOTE_CHARS)} caractères au plus` };
   const waits = input.kind === "method" && METHOD_SCOPE[input.unit].admin;
   return db.transaction(async (tx) => {
-    // One writer at a time per unit: the room left is counted below.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('unit_notes'), ${input.unit})`);
+    // The room left is counted below.
+    await lockNotes(tx, input.unit);
     const same = await tx.select().from(unitNotes).where(and(eq(unitNotes.unit, input.unit), eq(unitNotes.kind, input.kind), inArray(unitNotes.status, ["active", "proposed"])));
     if (same.some((n) => n.content.toLowerCase() === content.toLowerCase())) return { ok: false, reason: "déjà noté" };
     const old = input.replaces ? same.find((n) => n.id === input.replaces && n.status === "active") : undefined;
     if (input.replaces && !old) return { ok: false, reason: "la note à remplacer n'existe plus" };
+    const outdated = old && waits ? same.filter((n) => n.status === "proposed" && n.replaces === old.id).map((n) => n.id) : [];
     const room = UNIT_NOTE_ROOM[input.kind];
-    const used = same.filter((n) => n.id !== old?.id).reduce((sum, n) => sum + n.content.length, 0);
+    const used = same.filter((n) => n.id !== old?.id && !outdated.includes(n.id)).reduce((sum, n) => sum + n.content.length, 0);
     if (used + content.length > room) return { ok: false, reason: `plus de place (${String(used)} caractères sur ${String(room)}) : remplace ou retire une note` };
-    if (old && !waits) await tx.update(unitNotes).set({ status: "dropped", endedAt: sql`now()` }).where(eq(unitNotes.id, old.id));
+    const gone = old && !waits ? [old.id] : outdated;
+    if (gone.length) await tx.update(unitNotes).set({ status: "dropped", endedAt: sql`now()` }).where(inArray(unitNotes.id, gone));
     const [note] = await tx
       .insert(unitNotes)
       .values({
@@ -140,9 +160,32 @@ export async function dropUnitNote(db: Database, unit: UnitId, id: string): Prom
 /** An admin accepts or refuses a proposed method, or takes any note in force away, as may whoever it is about. Null when it is already settled. */
 export async function decideUnitNote(db: Database, id: string, verdict: "accept" | "refuse" | "remove", adminId: string): Promise<UnitNote | null> {
   return db.transaction(async (tx) => {
+    const [found] = await tx.select({ unit: unitNotes.unit }).from(unitNotes).where(eq(unitNotes.id, id));
+    if (!found) return null;
+    await lockNotes(tx, found.unit);
     const [note] = await tx.select().from(unitNotes).where(eq(unitNotes.id, id)).for("update");
     if (note?.status !== (verdict === "remove" ? "active" : "proposed")) return null;
-    if (verdict === "accept" && note.replaces) await tx.update(unitNotes).set({ status: "dropped", endedAt: sql`now()` }).where(and(eq(unitNotes.id, note.replaces), eq(unitNotes.status, "active")));
+    if (note.replaces) {
+      const others = (await tx.select().from(unitNotes).where(and(eq(unitNotes.unit, note.unit), eq(unitNotes.kind, note.kind)))).filter((n) => n.id !== id);
+      if (verdict === "accept") {
+        // The one it replaces, and whatever took that one's place since.
+        const line = new Set([note.replaces]);
+        for (let size = 0; size < line.size; ) {
+          size = line.size;
+          for (const n of others) if (n.replaces && line.has(n.replaces)) line.add(n.id);
+        }
+        await tx.update(unitNotes).set({ status: "dropped", endedAt: sql`now()` }).where(and(inArray(unitNotes.id, [...line]), eq(unitNotes.status, "active")));
+      } else if (verdict === "remove" && note.memberId && (note.kind !== "method" || note.memberId === adminId)) {
+        // What it said of them before goes too, not only its last version.
+        const versions: string[] = [];
+        for (let from: string | null = note.replaces; from; ) {
+          const old = others.find((n) => n.id === from);
+          if (old?.memberId === note.memberId) versions.push(old.id);
+          from = old?.replaces ?? null;
+        }
+        if (versions.length) await tx.update(unitNotes).set({ decidedAt: sql`now()`, decidedBy: adminId, endedAt: sql`now()` }).where(and(inArray(unitNotes.id, versions), eq(unitNotes.status, "dropped")));
+      }
+    }
     const status = verdict === "accept" ? "active" : verdict === "refuse" ? "refused" : "dropped";
     const [row] = await tx
       .update(unitNotes)
@@ -151,7 +194,10 @@ export async function decideUnitNote(db: Database, id: string, verdict: "accept"
       .returning();
     const what = note.kind === "method" ? "Méthode" : note.kind === "self" ? "Trait" : "Souvenir";
     const done = verdict === "accept" ? "acceptée" : verdict === "refuse" ? "refusée" : note.kind === "method" ? "retirée" : "retiré";
-    await recordEvent(tx, { kind: "unit_note", summary: `${what} ${done} par ${verdict === "remove" && note.memberId === adminId ? "la personne concernée" : "un admin"}`, memberId: adminId, data: { unit: note.unit, noteId: id, content: note.content, status } });
+    const own = verdict === "remove" && note.memberId === adminId;
+    // What someone took away isn't written again in the journal.
+    const told = own || note.kind !== "method" ? {} : { content: note.content };
+    await recordEvent(tx, { kind: "unit_note", summary: `${what} ${done} par ${own ? "la personne concernée" : "un admin"}`, memberId: adminId, data: { unit: note.unit, noteId: id, ...told, status } });
     return row ?? null;
   });
 }
