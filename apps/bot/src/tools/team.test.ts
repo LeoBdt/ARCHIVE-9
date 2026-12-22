@@ -73,7 +73,7 @@ describe("giving the word", () => {
 
   it("under the message of whoever asked, when several people wait", async () => {
     const word: Word = { to: [5], given: [] };
-    const other = { ...context().target, id: "77" } as unknown as Message;
+    const other = { id: "77", author: { id: LOU, bot: false } } as unknown as Message;
     const tools = createTeamTools(context({ word, waiting: [other] }));
     expect(await run(tools.callUnit, { unit: 5, what: "la météo ?" })).toMatchObject({ ok: false, refused: expect.stringContaining("messageId") as string });
     expect(await run(tools.callUnit, { unit: 5, what: "la météo ?", messageId: "#77" })).toMatchObject({ ok: true });

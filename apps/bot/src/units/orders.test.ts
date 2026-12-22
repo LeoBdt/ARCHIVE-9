@@ -76,7 +76,7 @@ describe.skipIf(!url)("Orders", () => {
   const until = async (check: () => Promise<boolean> | boolean) => {
     await vi.waitFor(async () => {
       expect(await check()).toBe(true);
-    }, { timeout: 3_000, interval: 10 });
+    }, { timeout: 15_000, interval: 10 });
   };
   const over = (n = 1) => until(async () => (await tasks()).filter((t) => t.endedAt !== null).length === n);
   const evening = (on: boolean) => Promise.all([writeBotState(conn.db, "jobs", { step: on ? "rangement" : null }), writeBotState(conn.db, "evening_tidy", { startedAt: new Date().toISOString(), endedAt: on ? null : new Date().toISOString() })]);

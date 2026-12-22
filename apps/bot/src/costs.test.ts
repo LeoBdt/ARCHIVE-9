@@ -87,7 +87,7 @@ describe.skipIf(!url)("costs", () => {
     await db.insert(schema.openrouterSnapshots).values([
       { keyUsageUsd: 5, takenAt: new Date(yesterday + 0.1 * HOUR) },
       { keyUsageUsd: 5.3, takenAt: new Date(yesterday + 12 * HOUR) },
-      { keyUsageUsd: 5.5, takenAt: new Date(today + 0.1 * HOUR) },
+      { keyUsageUsd: 5.5, takenAt: new Date(today) },
     ]);
     await recordAiUsage(db, [call({ costUsd: 0.2, costSource: "exact" }), call({ costUsd: 0.25, costSource: "exact" }), call({}), call({ provider: "tavily", task: "web", costUsd: 0.008 })]);
     await db.update(schema.aiUsage).set({ createdAt: new Date(yesterday + 3 * HOUR) });
@@ -96,7 +96,7 @@ describe.skipIf(!url)("costs", () => {
     expect(dayWords(day ?? ({} as never))).toMatch(/^Comptes du \d\d\/\d\d : OpenRouter 0,500 \$, comptés 0,450 \$, écart \+0,050 \$, 1 appel sans coût connu$/);
 
     const usage = { value: 5.6 };
-    const deps = { db, log, apiKey: "k", fetch: openrouter({}, usage), now: () => today + 2 * HOUR };
+    const deps = { db, log, apiKey: "k", fetch: openrouter({}, usage), now: () => Math.max(Date.now(), today + HOUR) };
     expect(await snapshotAccount(deps)).toBe(true);
     expect(await snapshotAccount(deps)).toBe(false);
     expect(await reportYesterday(deps)).toBe(true);
