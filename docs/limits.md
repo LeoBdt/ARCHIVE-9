@@ -11,7 +11,6 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 - **Message it replies to**: 1,500 characters. Guards context, set after prod. Long messages were cut too early in prod: the target is read almost whole. When reached: the end is cut with "…". (`apps/bot/src/pipeline.ts`)
 - **Other messages in the thread**: 300 characters. Guards context, picked by eye. The thread stays readable without swelling the prompt. When reached: only the start of a long message is read. (`apps/bot/src/pipeline.ts`)
 - **Short memory of the thread**: 6 h. Guards context, picked by eye. Yesterday's conversation doesn't mix with today's. When reached: it searches its archives. (`apps/bot/src/pipeline.ts`)
-- **Follow-up without a mention**: 2 min. Guards context, picked by eye. Right after an answer, the same person's next message is probably for it (ARCHIVE-1 to 8 too). When reached: it has to be mentioned, named or replied to. (`apps/bot/src/units/desk.ts`)
 - **searchArchives results**: 12 results. Guards context, picked by eye. Enough to find, not enough to drown the prompt. When reached: it rephrases its search. (`apps/bot/src/tools/memory.ts`)
 - **Doc section read by howIWork**: 2,500 characters. Guards context, picked by eye. The whole doc doesn't fit in a reply. When reached: the end of the section is cut; it reads the code with myCode. (`apps/bot/src/tools/memory.ts`)
 - **Skills added to the prompt**: 10. Guards context, picked by eye. Past that, the rules step on each other. When reached: the others wait for another message. (`packages/core/src/skills.ts`)
@@ -21,6 +20,7 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 
 ## Limits: triage
 
+- **Follow-up without a mention**: 2 min. Guards context, picked by eye. Right after an answer, the same person's next message is probably for it (ARCHIVE-1 to 8 too). When reached: it has to be mentioned, named or replied to. (`apps/bot/src/units/desk.ts`)
 - **Tokens written by triage**: 2,000 tokens. Guards cost, picked by eye. Triage answers in a few lines. When reached: the pass fails and counts as an error. (`packages/ai/src/triage.ts`)
 
 ## Limits: analysis

@@ -113,9 +113,6 @@ export const LIMITS: Limit[] = [
   { id: "reply-short-memory", area: "reply", guards: "context", origin: "eye", value: [[6, "h"]], where: at("apps/bot/src/pipeline.ts", "SHORT_MEMORY_MS = 6 * 60 * 60_000"),
     fr: { name: "Mémoire courte du fil", detail: "messages repris d'avant", why: "Une conversation de la veille ne se mêle pas à celle du jour.", reached: "Il cherche dans ses archives." },
     en: { name: "Short memory of the thread", why: "Yesterday's conversation doesn't mix with today's.", reached: "It searches its archives." } },
-  { id: "reply-follow-up", area: "reply", guards: "context", origin: "eye", value: [[2, "min"]], where: at("apps/bot/src/units/desk.ts", "FOLLOW_UP_MS = 2 * 60_000"),
-    fr: { name: "Suite d'échange sans mention", detail: "le 9 et ARCHIVE-1 à 8, tant que personne d'autre n'écrit", why: "Juste après une réponse, le message suivant de la même personne est sans doute pour lui.", reached: "Il faut le mentionner, le nommer ou lui répondre." },
-    en: { name: "Follow-up without a mention", why: "Right after an answer, the same person's next message is probably for it (ARCHIVE-1 to 8 too).", reached: "It has to be mentioned, named or replied to." } },
   { id: "reply-archive-results", area: "reply", guards: "context", origin: "eye", value: [[12, "results"]], where: at("apps/bot/src/tools/memory.ts", "limit: 12"),
     fr: { name: "Résultats de searchArchives", detail: "par recherche", why: "Assez pour trouver, pas assez pour noyer le prompt.", reached: "Il reformule sa recherche." },
     en: { name: "searchArchives results", why: "Enough to find, not enough to drown the prompt.", reached: "It rephrases its search." } },
@@ -130,6 +127,9 @@ export const LIMITS: Limit[] = [
     en: { name: "Notebook notes a day", why: "The notebook stays readable for its creator.", reached: "It keeps the idea for the evening reflection." } },
 
   // Triage
+  { id: "triage-follow-up", area: "triage", guards: "context", origin: "eye", value: [[2, "min"]], where: at("apps/bot/src/units/desk.ts", "FOLLOW_UP_MS = 2 * 60_000"),
+    fr: { name: "Suite d'échange sans mention", detail: "le 9 et ARCHIVE-1 à 8, tant que personne d'autre n'écrit", why: "Juste après une réponse, le message suivant de la même personne est sans doute pour lui.", reached: "Il faut le mentionner, le nommer ou lui répondre." },
+    en: { name: "Follow-up without a mention", why: "Right after an answer, the same person's next message is probably for it (ARCHIVE-1 to 8 too).", reached: "It has to be mentioned, named or replied to." } },
   { id: "triage-tokens", area: "triage", guards: "cost", origin: "eye", value: [[2000, "tokens"]], where: at("packages/ai/src/triage.ts", "maxOutputTokens: 2_000"),
     fr: { name: "Tokens écrits par le tri", detail: "par passage", why: "Le tri répond en quelques lignes.", reached: "Le passage échoue et compte comme une erreur." },
     en: { name: "Tokens written by triage", why: "Triage answers in a few lines.", reached: "The pass fails and counts as an error." } },
