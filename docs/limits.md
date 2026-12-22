@@ -20,6 +20,7 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 
 ## Limits: triage
 
+- **Follow-up without a mention**: 2 min. Guards context, picked by eye. Right after an answer, the same person's next message is probably for it (ARCHIVE-1 to 8 too). When reached: it has to be mentioned, named or replied to. (`apps/bot/src/units/desk.ts`)
 - **Tokens written by triage**: 2,000 tokens. Guards cost, picked by eye. Triage answers in a few lines. When reached: the pass fails and counts as an error. (`packages/ai/src/triage.ts`)
 
 ## Limits: analysis
@@ -65,7 +66,7 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 
 ## Limits: web
 
-- **Web searches or reads**: 2. Guards cost, measured on a bench. On the lot 8b bench one search was nearly always enough; two to read a result in full. When reached: it answers with what it has. (`apps/bot/src/web.ts`)
+- **Web searches or reads**: 2. Guards cost, measured on a bench. On the lot 8b bench one search was nearly always enough; two to read a result in full. ARCHIVE-5 has no such count: it is its job. When reached: it answers with what it has. (`apps/bot/src/web.ts`)
 - **Source links under a reply**: 3. Guards Discord, picked by eye. The line stays short under the message. When reached: it says how many more. (`apps/bot/src/web-sources.ts`)
 - **Search results**: 5 results / 400 characters. Guards context, measured on a bench. On the lot 8b bench 5 were enough for a price, a score, a date. When reached: it reads the page in full. (`apps/bot/src/web.ts`)
 - **Search timeout**: 10 s. Guards time, picked by eye. The engine usually answers in 1 to 4 s. When reached: it says the search failed. (`apps/bot/src/web.ts`)
@@ -99,7 +100,7 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 
 ## Limits: budgets
 
-- **Reply budget**: 1 $. Guards cost, picked by eye. Set in Admin. When reached: it only answers humans who address it, with free models. (`packages/core/src/budgets.ts`)
+- **Reply budget**: 1 $. Guards cost, picked by eye. Set in Admin. Shared with ARCHIVE-1 to 8 and their meeting. When reached: it only answers humans who address it, with free models. The eight and the meeting go on, with those models. (`packages/core/src/budgets.ts`)
 - **Triage budget**: 0.2 $. Guards cost, picked by eye. Set in Admin. When reached: triage runs on free models. (`packages/core/src/budgets.ts`)
 - **Analysis budget**: 0.1 $. Guards cost, picked by eye. Set in Admin. When reached: conversations wait; it tries again every hour. (`packages/core/src/budgets.ts`)
 - **Images and files budget**: 0.1 $. Guards cost, picked by eye. Set in Admin. When reached: it stops looking at images and files. (`packages/core/src/budgets.ts`)
@@ -116,10 +117,22 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 - **A skill's rule**: 400 characters. Guards context, picked by eye. A rule, not a novel. When reached: refused, to be shortened. (`packages/core/src/skills.ts`)
 - **Length of a temporary skill**: 7 days. Guards context, picked by eye. A running gag doesn't last a year. When reached: it turns itself off. (`packages/core/src/skills.ts`)
 
+## Limits: team
+
+- **Steps per answer**: 6. Guards time, worked out. As many as ARCHIVE-9: enough to search, read and search again before writing. When reached: the last round may only write. (`packages/ai/src/unit.ts`)
+- **Messages read before answering**: 20. Guards context, worked out. They talk among themselves as long as the person's message still shows in it. When reached: the last one concludes, without giving the word again. (`apps/bot/src/units/desk.ts`)
+- **Notes of a unit: memory / self / method**: 2,500 characters / 1,000 characters / 600 characters. Guards context, worked out. Read whole at each answer: no longer than its own rules, so it stays itself. When reached: it has to drop a note before writing another. (`packages/core/src/unit-life.ts`)
+- **One note**: 200 characters. Guards context, worked out. One note, one idea: twelve fit in memory, three in the method. When reached: refused, it writes it again, shorter. (`packages/core/src/unit-life.ts`)
+- **Changes a day, of self and of method**: 1. Guards safety, worked out. It should show within days, without turning over in an hour. When reached: the next one waits for the next day's meeting. (`packages/ai/src/unit-meeting.ts`)
+- **Turns in a meeting, per unit**: 3. Guards cost, worked out. Its day, a reaction, an answer to what came back: the talk always ends. When reached: it isn't given the word again. (`apps/bot/src/units/meeting.ts`)
+- **Tokens written in a meeting: a turn / the plan or the notes**: 2,000 tokens / 4,000 tokens. Guards cost, worked out. As for a reply; twice that for a whole set of notes with their reasons. When reached: the call stops and the next model takes over. (`packages/ai/src/unit-meeting.ts`)
+- **Past exchanges read again, and how much of each message**: 5 / 1,500 characters. Guards context, worked out. As many as ARCHIVE-9's short memory: 10 messages. When reached: older ones stay in the archives. (`apps/bot/src/units/minds.ts`)
+- **An order waiting for the analysis: gap / tries**: 15 s / 40. Guards time, worked out. The evening round holds the analysis for a few minutes: the order waits instead of failing. When reached: the order fails and the unit says so. (`apps/bot/src/units/orders.ts`)
+- **Status / bio**: 128 characters / 400 characters. Guards Discord, imposed. Discord's limits. The bio keeps 100 characters for the site's address. When reached: a shorter line, or the one before. (`apps/bot/src/units/accounts.ts`)
+
 ## Limits: discord
 
 - **Message sent**: 2,000 characters. Guards Discord, imposed. Discord's limit. When reached: the rest goes in another message, split on a sentence. (`packages/core/src/content.ts`)
-- **Steps per answer of ARCHIVE-1 to 8**: 3. Guards time, worked out. Two tool rounds, like the two web lookups a reply may make, then one to write. When reached: the last round may only write. (`packages/ai/src/unit.ts`)
 - **Status dot of ARCHIVE-1 to 8**: 5 s. Guards Discord, imposed. Discord takes 5 status changes per 20 s and drops the connection past that. When reached: the last state asked for goes out once the wait is over. (`apps/bot/src/units/accounts.ts`)
 - **Poll**: 10 / 55 characters / 168 h. Guards Discord, imposed. Discord's poll limits. When reached: refused, and it says so. (`apps/bot/src/tools/actions.ts`)
 - **Nickname / channel name**: 32 characters / 100 characters. Guards Discord, imposed. Discord's limits. When reached: refused, and it says so. (`apps/bot/src/tools/actions.ts`)

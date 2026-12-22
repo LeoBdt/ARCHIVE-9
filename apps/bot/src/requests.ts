@@ -28,11 +28,14 @@ import { checkSummaries, refreshSummaries, type LearningDeps } from "./learning/
 import { tidyDossiers } from "./learning/tidy.ts";
 import { REFUSALS, type CatchUp } from "./catchup.ts";
 import type { SettingsStore } from "./settings.ts";
+import type { Meetings } from "./units/meeting.ts";
 
 export interface RequestDeps extends LearningDeps {
   client: SqlClient;
   settings: SettingsStore;
   catchUp: CatchUp;
+  /** Opens the team's meeting; it goes on alone. */
+  holdMeeting: Meetings["hold"];
 }
 
 const POLL_MS = 30_000;
@@ -114,6 +117,8 @@ async function handle(deps: RequestDeps, request: SiteRequest, refresh: Set<stri
       return planCatchUp(deps, request);
     case "catchup_start":
       return startCatchUp(deps, request);
+    case "unit_meeting":
+      return callMeeting(deps, request);
     default:
       await finishRequest(deps.db, request.id, "failed", { error: "unknown kind" }, 0);
   }
@@ -141,6 +146,13 @@ async function startCatchUp(deps: RequestDeps, request: SiteRequest): Promise<vo
   await finishRequest(deps.db, request.id, started ? "done" : "failed", { started }, 0);
 }
 
+/** « Lancer une réunion », an admin's button: answers once it is open, the page follows the talk itself. */
+async function callMeeting(deps: RequestDeps, request: SiteRequest): Promise<void> {
+  const held = await deps.holdMeeting(request.requesterId);
+  await addRequestStep(deps.db, request.id, "say", held.ok ? "La réunion commence, elle se lit en direct sur cette page." : `Pas de réunion : ${held.reason}.`);
+  await finishRequest(deps.db, request.id, held.ok ? "done" : "failed", held.ok ? { meetingId: held.meetingId } : { error: held.reason }, 0);
+}
+
 /** The one-shot big tidy, asked by an admin: every dossier, with the progress shown live. */
 const CLEANUP_BUDGET_USD = 0.5;
 
@@ -157,7 +169,7 @@ async function bigTidy(deps: RequestDeps, request: SiteRequest): Promise<void> {
     db,
     request.id,
     "say",
-    `Fini : ${String(report.dossiers)} dossiers relus, ${String(report.done)} changements faits${report.planned ? `, ${String(report.planned)} en attente de ton accord` : ""}.${left > 0 ? ` J'ai atteint mon budget : il en reste ${String(left)}, je les relirai les soirs suivants.` : ""}`,
+    `Fini : ${String(report.dossiers)} dossiers relus, ${String(report.done)} changements faits${report.planned ? `, ${String(report.planned)} en attente de ton accord` : ""}.${left > 0 ? ` ${report.costUsd >= CLEANUP_BUDGET_USD ? "J'ai atteint mon budget" : "Mes modèles ont calé par endroits"} : il en reste ${String(left)}, je les relirai les soirs suivants.` : ""}`,
   );
   await finishRequest(db, request.id, "done", { ...report }, report.costUsd);
 }

@@ -20,11 +20,14 @@ export const REFRESH: Record<string, string[]> = {
   bot_events: ["journal", "team"],
   setting_changes: ["journal"],
   ai_usage: ["journal", "waiting", "team"],
-  bot_state: ["waiting", "team-now"],
+  bot_state: ["waiting", "team-now", "team-meetings"],
   follow_ups: ["dossier"],
   // Only the count moves: the Royaume page asks again for its numbers.
   messages: ["royaume"],
   members: ["royaume"],
+  unit_tasks: ["team", "team-meetings", "journal"],
+  unit_notes: ["team", "team-meetings"],
+  unit_meetings: ["team-meetings", "team-now", "journal"],
 };
 
 /**

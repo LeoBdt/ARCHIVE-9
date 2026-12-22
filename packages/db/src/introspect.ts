@@ -100,6 +100,19 @@ export const INTROSPECT_VIEWS: Record<string, { about: string; select: string }>
     about: "ton carnet pour ton créateur : manques (gap), souhaits (wish), et ses réponses",
     select: `select id, kind, content, reason, label, source, status, answer, answered_at, created_at from public.capability_gaps`,
   },
+  unit_tasks: {
+    about: "ce que tes agents ont à faire ou ont fait : ordres des membres (order) et plan de la réunion du soir (meeting), avec le résultat",
+    select: `select id, unit, kind, target, origin, why, asked_by, status, due_at, started_at, ended_at, result, created_at from public.unit_tasks where not private`,
+  },
+  unit_notes: {
+    about: "la mémoire (memory), la personnalité qui évolue (self) et la méthode de travail (method) de chaque agent, versions passées comprises",
+    select: `select id, unit, kind, content, reason, member_id, status, replaces, decided_at, decided_by, ended_at, created_at from public.unit_notes
+      where not coalesce(status = 'dropped' and decided_at = ended_at and (kind <> 'method' or decided_by = member_id), false)`,
+  },
+  unit_meetings: {
+    about: "les réunions du soir de ton équipe : qui a dit quoi, et le plan",
+    select: `select id, called_by, turns, plan, status, started_at, ended_at from public.unit_meetings`,
+  },
   releases: { about: "tes versions et leurs changelogs", select: `select id, kind, label, sha, comment, items, created_at from public.releases` },
   images: {
     about: "les images vues et les fichiers lus (kind = file) : type, lu ou pas, modèle, erreur",

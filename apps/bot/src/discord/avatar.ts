@@ -1,4 +1,4 @@
-import { SPRITE_COLORS, spriteRows, UNIT_COLORS, UNIT_SPRITES, visorRows, type MoodIcon, type UnitId } from "@archive-9/core";
+import { BANNER_H, BANNER_W, paintUnitBanner, SPRITE_COLORS, spriteRows, UNIT_COLORS, UNIT_SPRITES, visorRows, type MoodIcon, type Pen, type UnitId } from "@archive-9/core";
 import { crc32, deflateSync } from "node:zlib";
 
 const BACKGROUND = "#0a0a0d";
@@ -21,6 +21,15 @@ function chunk(type: string, body: Buffer): Buffer {
   return Buffer.concat([head, typed, crc]);
 }
 
+/** The PNG of these RGB rows, each with its filter byte. */
+function encode(width: number, height: number, raw: Buffer): Buffer {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+
 export function png(width: number, height: number, pixel: (x: number, y: number) => [number, number, number]): Buffer {
   const raw = Buffer.alloc((width * 3 + 1) * height);
   for (let y = 0; y < height; y++) {
@@ -33,11 +42,7 @@ export function png(width: number, height: number, pixel: (x: number, y: number)
       raw[at++] = b;
     }
   }
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr.set([8, 2, 0, 0, 0], 8);
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+  return encode(width, height, raw);
 }
 
 const BANNER = { width: 960, height: 384, cell: 40 };
@@ -72,7 +77,7 @@ export function avatarPng(face: MoodIcon): Buffer {
 }
 
 /** Raise it when the pictures below change without the sprites: the accounts get the new ones at the next start. */
-export const UNIT_LOOK = 1;
+export const UNIT_LOOK = 2;
 
 /** 24 px cells, 22 across: some units hold something out to a corner, which Discord's round crop would cut. */
 const UNIT_AVATAR = { cell: 24, across: 22 };
@@ -88,18 +93,25 @@ export function unitAvatarPng(unit: UnitId): Buffer {
   return png(cell * across, cell * across, (x, y) => rgb(unitPixel(unit, x, y, margin, margin, cell) ?? BACKGROUND));
 }
 
-/** Its banner: the same sprite, big, on the right of the pixel grid ARCHIVE-9's banner has. */
-export function unitBannerPng(unit: UnitId): Buffer {
-  const { width, height } = BANNER;
-  const cell = 20;
-  const left = width - 16 * cell - 80;
-  const top = (height - 16 * cell) / 2;
-  const grid = rgb("#141419");
-  const bg = rgb(BACKGROUND);
-  return png(width, height, (x, y) => {
-    const color = unitPixel(unit, x, y, left, top, cell);
-    return color ? rgb(color) : x % 16 === 0 || y % 16 === 0 ? grid : bg;
+/** A `width` × `height` drawing by the shared pen, as a PNG `cell` px per pixel. What goes over the edge is cut. */
+export function drawnPng(width: number, height: number, cell: number, draw: (pen: Pen) => void): Buffer {
+  const line = width * cell * 3 + 1;
+  // One line of the file per row of the drawing, repeated at the end.
+  const rows = Array.from({ length: height }, () => Buffer.alloc(line));
+  draw((x, y, w, h, hex) => {
+    const from = Math.max(0, x);
+    const to = Math.min(width, x + w);
+    if (to <= from) return;
+    const color = Buffer.from(rgb(hex));
+    for (const row of rows.slice(Math.max(0, y), Math.max(0, y + h))) row.fill(color, 1 + from * cell * 3, 1 + to * cell * 3);
   });
+  return encode(width * cell, height * cell, Buffer.concat(rows.flatMap((row) => Array.from({ length: cell }, () => row))));
+}
+
+/** Its banner: its room of « L'équipe », wider, at twice the 680×240 Discord shows. */
+export function unitBannerPng(unit: UnitId): Buffer {
+  if (unit === 9) return bannerPng("neutral");
+  return drawnPng(BANNER_W, BANNER_H, 10, (pen) => { paintUnitBanner(pen, unit); });
 }
 
 /** Puts the face of this mood on its avatar and banner, when it changed. Discord limits how often. */

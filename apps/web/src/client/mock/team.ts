@@ -1,7 +1,8 @@
-// « L'équipe » on made-up data, in its situations, picked with ?scn= (calme, tour, soir, web, pause, eteint).
+// « L'équipe » on made-up data, in its situations, picked with ?scn= (calme, tour, soir, web, pause, eteint, reunion).
 import { UNIT_IDS, type UnitId } from "@archive-9/core";
 import type { TeamNow, TeamUnit, TeamView, TeamWork } from "../team-types.ts";
 import { journal } from "./data.ts";
+import { heldNow, life } from "./life.ts";
 
 const MIN = 60_000;
 const HALF = 30 * MIN;
@@ -127,6 +128,7 @@ export function team(): TeamView {
         figures: made.figures,
         model: made.model,
         passUsd: made.passUsd,
+        life: life(id),
         cap: made.cap ? { label: made.cap[0], spentUsd: spent, capUsd: made.cap[2], stops: made.cap[3], freeAt: spent >= made.cap[2] ? iso(-105) : null } : null,
       };
     }),
@@ -139,6 +141,7 @@ const JOBS: Record<string, [UnitId, string][]> = {
   tour: [[1, "Trie un message de Nico dans #général"], [2, "Lit 3 conversations, 125 messages"], [6, "Regarde une image ou un fichier"], VOICE],
   soir: [[3, "Range le dossier de Lou, 5 sur 12"], [7, "En vocal, « Ranked », 5 personnes"]],
   web: [[9, "Répond à Clara dans #général"]],
+  reunion: [[9, "Mène la réunion"], ...([1, 2, 3, 4, 5, 6, 7, 8] as const).map((u): [UnitId, string] => [u, "En réunion"])],
   pause: [[2, "Lit 1 conversation, 48 messages"]],
 };
 
@@ -147,6 +150,7 @@ export function teamNow(): TeamNow {
     now: iso(0),
     offlineSince: scn() === "eteint" ? iso(42) : null,
     accounts: scn() === "eteint" ? [] : [9, 1, 2, 3, 4, 5, 6, 7, 8],
+    meeting: heldNow(),
     pausedSince: scn() === "pause" ? iso(15) : null,
     jobs: (JOBS[scn()] ?? []).map(([unit, what], i) => ({ unit, what, since: iso(i / 2) })),
   };

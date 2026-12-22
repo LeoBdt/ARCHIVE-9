@@ -1,6 +1,7 @@
 import { hasCjk, speakable, type FactNature } from "@archive-9/core";
 import { generateText, Output } from "ai";
 import { z } from "zod";
+import { methodBlock } from "./prompts/method.ts";
 import { PERSONA } from "./prompts/persona.ts";
 import type { ModelRef } from "./routes.ts";
 import type { AiRuntime } from "./runtime.ts";
@@ -32,6 +33,8 @@ export interface WelcomeInput {
   toGuest: string[];
   /** ARCHIVE-7 is the account in the channel, not ARCHIVE-9. */
   throughCrier?: boolean;
+  /** What ARCHIVE-7 learned to do on top of the rules. */
+  method?: string | null;
 }
 
 export const WELCOME_RULES = `## En vocal (crucial)
@@ -168,7 +171,7 @@ export function buildWelcomePrompt(input: WelcomeInput, ideas: { text: string }[
   const previous = past.length ? `\nTes derniers accueils, dont tu ne reprends ni le début ni la fin :\n${quoted(past)}\n` : "";
   const toGuest = theirs.length ? `\nCe que tu lui as dit les dernières fois :\n${quoted(theirs)}` : "";
   const shapes = ideas.length ? `\n\n## Pistes pour cette fois\n${ideas.map((i) => `- ${i.text}`).join("\n")}\nPrends-en une, mélange-les, ou fais mieux.` : "";
-  return `## Contexte
+  return `${methodBlock(input.method)}## Contexte
 ${when}, salon vocal « ${input.channelName} ». ${input.present.length ? `Déjà là : ${input.present.join(", ")}.` : "Personne d'autre n'est là."}
 ${input.throughCrier ? "Dans le salon, on voit et on entend ARCHIVE-7, Le Crieur, de ton équipe : tu parles par sa bouche. Si tu te nommes, c'est « ARCHIVE-7 » ou « le Crieur », jamais ARCHIVE-9.\n" : ""}Ton humeur : ${input.mood}
 ${previous}

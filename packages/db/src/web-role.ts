@@ -45,5 +45,7 @@ export async function ensureWebRole(sql: SqlClient, password: string): Promise<v
   await sql.unsafe(`grant insert on ${LOGS.join(", ")} to ${WEB_DB_ROLE}`);
   // « Masquer » on a card: that column only.
   await sql.unsafe(`grant update (hidden_fields) on members to ${WEB_DB_ROLE}`);
+  // Accepting, refusing or taking away a unit's note: never writing one. The whole table was granted once.
+  await sql.unsafe(`revoke insert, update on unit_notes from ${WEB_DB_ROLE}; grant update (status, decided_at, decided_by, ended_at) on unit_notes to ${WEB_DB_ROLE}`);
   await sql.unsafe(`grant usage on all sequences in schema public to ${WEB_DB_ROLE}`);
 }

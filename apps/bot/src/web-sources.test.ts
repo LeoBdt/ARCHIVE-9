@@ -24,6 +24,13 @@ describe("webSourcesLine", () => {
     expect(webSourcesLine(uses, "D'après patchnotes.exemple.gg, le 16.")).toBe("-# source : [patchnotes.exemple.gg](<https://patchnotes.exemple.gg/3-2>)");
   });
 
+  it("doesn't say again a site the reply already links to", () => {
+    const results = [{ url: "https://lescarnetsdigor.fr/narbonne", title: "" }, { url: "https://www.nomads-travel-guide.com/narbonne", title: "" }];
+    const uses = { ...newWebUses(), count: 1, queries: ["narbonne"], results };
+    expect(webSourcesLine(uses, "En -118.\nsource : https://lescarnetsdigor.fr/ / https://nomads-travel-guide.com/")).toBeNull();
+    expect(webSourcesLine(uses, "En -118, d'après https://lescarnetsdigor.fr/ et nomads-travel-guide.com.")).toBe("-# source : [nomads-travel-guide.com](<https://www.nomads-travel-guide.com/narbonne>)");
+  });
+
   it("gives the query when no result is cited", () => {
     const uses = { ...newWebUses(), count: 1, queries: ["patch 3.2"], results: [{ url: "https://a.fr/x", title: "" }] };
     expect(webSourcesLine(uses, "Rien trouvé de sûr.")).toBe("-# recherche web : « patch 3.2 »");

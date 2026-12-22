@@ -19,6 +19,7 @@ Discord IDs are stored as `text`. Dates are `timestamptz`.
 | Images of a message | as long as the message |
 | Facts, summaries, relationships | until removed: by the member, an admin, the tidy, or `/oublie-moi` |
 | The journal: decisions, AI calls and what each model received and gave back, events, setting changes | until `/oublie-moi` erases its part of it |
+| Notes, tasks and meetings of ARCHIVE-1 to 8 | forever, earlier versions included, except what `/oublie-moi` erases |
 | Follow-ups | until asked, or 7 days after their date |
 | Planned tidy operations nobody looked at | dismissed after 30 days |
 | Site sessions | 7 days |
@@ -34,6 +35,7 @@ The purge runs every 6 hours (see [Purge](memory.md#purge)).
 - their facts, and the facts they reported about others;
 - their summary, relationship, corrections, feedback, preferences, voice welcomes and follow-ups;
 - their decisions, and what the models read or wrote about them (the exchanges of their replies, and any exchange naming them); journal events lose their name and data, setting changes who made them;
+- the notes ARCHIVE-1 to 8 wrote about them, the orders they gave or that were about them, and what meetings said of them; a method keeps its rule but loses a reason that names or quotes them, and a unit's bio or status line that names them goes at once;
 - their skills and their name history.
 
 They are then opted out: no more archiving, no more replies. Run again when opted out, `/oublie-moi` offers to come back, starting from zero. `/mondossier` also offers to opt back in.
@@ -72,7 +74,7 @@ The screen shows the kind of event, the member (with their Discord profile pictu
 | User | Used by | Rights |
 |---|---|---|
 | `POSTGRES_USER` | `bot`, `backup` | owns the schema; the bot runs the migrations and creates the users below |
-| `archive9_web` | `web` | reads every table; writes its login tables (`web_user`, `web_session`, `web_account`, `web_verification`), `site_admins` and `screen_keys`; inserts and updates `profile_facts`, `fact_corrections`, `settings`, `self_state_versions`, `site_requests`, `skills`, `fact_operations` and `capability_gaps` |
+| `archive9_web` | `web` | reads every table; writes its login tables (`web_user`, `web_session`, `web_account`, `web_verification`), `site_admins` and `screen_keys`; inserts and updates `profile_facts`, `fact_corrections`, `settings`, `self_state_versions`, `site_requests`, `skills`, `fact_operations` and `capability_gaps`; updates only the decision of `unit_notes` (`status`, `decided_at`, `decided_by`, `ended_at`) |
 | `archive9_introspect` | `bot` | reads only the views of the `introspect` schema, see [below](#introspection) |
 | `archive9_screen` | `screen` | reads only the columns listed in [`packages/db/src/screen-role.ts`](../packages/db/src/screen-role.ts) (no message, fragment, skill or notebook text), plus the `screen_budgets` and `screen_tidy` views (the caps in force; the tidy's operations with each merge's count), writes nothing |
 
@@ -120,7 +122,10 @@ ARCHIVE-9 can read its own database through views, for site admins who ask (`que
 | `ai_exchanges` | for each AI call, what the model received and what came back, step by step, or the provider's error |
 | `bot_events` | the journal's events: restarts, status, budget reached, catch-ups, access, commands, problems; some for admins only, some private to one member |
 | `setting_changes` | every change of a setting: before, after, who |
-| `bot_state` | what the bot is doing, for « En attente »: its jobs and next passes, the pass running step by step and the last one, the next purge, the packet being analysed, why the analysis is paused, the voice queue, a running catch-up and its progress; and for « L'équipe », who works on what (where, for whom, how much, never what was said) and which accounts are connected; the version of each unit's Discord profile |
+| `bot_state` | what the bot is doing, for « En attente »: its jobs and next passes, the pass running step by step and the last one, the next purge, the packet being analysed, why the analysis is paused, the voice queue, a running catch-up and its progress; and for « L'équipe », who works on what (where, for whom, how much, never what was said) and which accounts are connected; who speaks next in a meeting; the version of each unit's Discord profile, and the bio and line it wrote |
+| `unit_tasks` | orders given to ARCHIVE-1 to 8 and tasks their meeting planned: what, about whom or which channel, who asked, when, and the result; private when asked in a DM |
+| `unit_notes` | what each of them keeps: memory, who it is becoming, method, with the reason, the member it is about, who decided and the version it replaces |
+| `unit_meetings` | their meetings: each unit's day, every turn, the plan |
 | `follow_ups` | dated things to ask someone about once the date has passed, noted by the analysis; private when noted from a DM |
 | `site_requests` | what the site asked ARCHIVE-9, with each step it took |
 | `releases` | versions of the core and the site, with their changelog and, for the core, three short lines for le direct |

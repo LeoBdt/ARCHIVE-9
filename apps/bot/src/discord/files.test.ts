@@ -125,14 +125,14 @@ describe("PDF tables", () => {
 describe("PDF layout", () => {
   it("dates the document and numbers it from the date", () => {
     expect(pdfDate(new Date("2026-12-18T22:14:00Z"), "Europe/Paris")).toBe("18/12/2026 23:14");
-    expect(pdfRef("18/12/2026 23:14")).toBe("A9-1812262314");
+    expect(pdfRef("18/12/2026 23:14")).toBe("A6-1812262314");
   });
 
   it("puts the header, the footer and the signature on a one-page document", async () => {
     const pdf = toPdf({ ...base, sections: [{ text: "Max a bien commandé le coin coin." }, { title: "Les commandes", columns: ["Qui", "Prix"], rows: [["Max", "12,50 €"]], total: ["TOTAL", "12,50 €"] }, { title: "Ce qui reste flou", text: "Sam a dit « on verra » deux fois." }] });
     const [page, ...rest] = await pages(pdf);
     expect(rest).toEqual([]);
-    for (const part of ["ARCHIVE-9", "UNITE D'ARCHIVAGE N° 9", "DOCUMENT A9-1812262314", "18/12/2026 23:14", "#bouffe", "demandé par Guy", "Commandes du coin coin", "LES COMMANDES", "| TOTAL |", "« on verra »", "Pour servir et valoir ce que de droit.", "Fait sur le serveur, à la demande de Guy.", "ARCHIVÉ ET CERTIFIÉ CONFORME", "ARCHIVE-9 / A9-1812262314", "page 1 / 1"]) expect(page).toContain(part);
+    for (const part of ["ARCHIVE-6", "L'IMPRIMEUR", "DOCUMENT A6-1812262314", "18/12/2026 23:14", "#bouffe", "demandé par Guy", "Commandes du coin coin", "LES COMMANDES", "| TOTAL |", "« on verra »", "Pour servir et valoir ce que de droit.", "Fait sur le serveur, à la demande de Guy.", "ARCHIVÉ ET CERTIFIÉ CONFORME", "ARCHIVE-6 / A6-1812262314", "page 1 / 1"]) expect(page).toContain(part);
     expect(pdf.length).toBeLessThan(30 * 1024);
   });
 
@@ -145,7 +145,7 @@ describe("PDF layout", () => {
       expect(page.includes("| DATE | QUI | JEU | DURÉE |")).toBe(i < 3);
       expect(page.includes("ARCHIVÉ ET CERTIFIÉ CONFORME")).toBe(i === 3);
       expect(page.includes("Pour servir et valoir")).toBe(i === 3);
-      expect(page.includes("UNITE D'ARCHIVAGE")).toBe(i === 0);
+      expect(page.includes("L'IMPRIMEUR")).toBe(i === 0);
       if (i) expect(page).toContain("Sessions de jeu (suite)");
     });
     // Every row once, in order.

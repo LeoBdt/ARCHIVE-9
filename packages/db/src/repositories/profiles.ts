@@ -1,6 +1,6 @@
 import { and, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
-import { aiExchanges, aiUsage, members, messages, profileFacts, profileSummaries, relationships, skills, factCorrections, feedback, memberPreferences, voiceWelcomes, decisions, botEvents, settingChanges, followUps } from "../schema.ts";
+import { aiExchanges, aiUsage, members, messages, profileFacts, profileSummaries, relationships, skills, factCorrections, feedback, memberPreferences, voiceWelcomes, decisions, botEvents, settingChanges, followUps, unitMeetings, unitNotes, unitTasks } from "../schema.ts";
 
 export async function profileOverview(db: Database, memberId: string) {
   const [[member], [facts], [msgs], [summary], [relation]] = await Promise.all([
@@ -23,12 +23,31 @@ export async function profileOverview(db: Database, memberId: string) {
   };
 }
 
+/** Who did something, once they asked to be forgotten: no one's ID. Null would say the unit, or the evening, did it. */
+export const FORGOTTEN = "0";
+
+/** True for anything holding this ID, or one of these words, however deep. */
+function mentions(id: string, words: string[]): (value: unknown) => boolean {
+  const plain = (t: string) => t.trim().replace(/\s+/g, " ").toLowerCase();
+  const wanted = [...new Set(words.map(plain))].filter(Boolean);
+  const holds = (value: unknown): boolean => {
+    if (typeof value === "string") return value === id || wanted.some((w) => plain(value).includes(w));
+    return typeof value === "object" && value !== null && Object.values(value).some(holds);
+  };
+  return holds;
+}
+
 /**
  * Erases everything ARCHIVE-9 knows about a member, including facts they reported about
  * others, and flags them as opted out so nothing new is stored.
  */
 export async function forgetMember(db: Database, memberId: string): Promise<void> {
   await db.transaction(async (tx) => {
+    // Read before it goes: a unit may have quoted it word for word, without their name. A single word is no quote.
+    const facts = await tx.select({ content: profileFacts.content }).from(profileFacts).where(or(eq(profileFacts.memberId, memberId), eq(profileFacts.reportedBy, memberId)));
+    const fixes = await tx.select({ content: factCorrections.content, after: factCorrections.newContent, reason: factCorrections.reason }).from(factCorrections).where(eq(factCorrections.memberId, memberId));
+    const said = await tx.select({ content: feedback.content }).from(feedback).where(eq(feedback.authorId, memberId));
+    const quotes = [...facts.map((f) => f.content), ...fixes.flatMap((f) => [f.content, f.after ?? "", f.reason]), ...said.map((f) => f.content)].filter((q) => /\S\s+\S/.test(q));
     // Their DM channels go entirely, ARCHIVE-9's answers included.
     const dms = await tx
       .selectDistinct({ channelId: messages.channelId })
@@ -55,6 +74,36 @@ export async function forgetMember(db: Database, memberId: string): Promise<void
         ...names.map((n) => sql`(${aiExchanges.request}::text ilike ${like(n)} or ${aiExchanges.steps}::text ilike ${like(n)})`),
       ),
     );
+    // The units forget them too: notes and tasks about them go, the others lose the words that name or quote them.
+    const about = mentions(memberId, [...names, ...quotes]);
+    const goneNotes: string[] = [];
+    for (const n of await tx.select().from(unitNotes)) {
+      if (n.memberId === memberId || about(n.content)) goneNotes.push(n.id);
+      else if (about(n.reason) || about(n.before)) await tx.update(unitNotes).set({ reason: about(n.reason) ? null : n.reason, before: n.before && { ...n.before, signals: n.before.signals.filter((x) => !about(x)) } }).where(eq(unitNotes.id, n.id));
+    }
+    if (goneNotes.length) await tx.delete(unitNotes).where(inArray(unitNotes.id, goneNotes));
+    await tx.update(unitNotes).set({ decidedBy: FORGOTTEN }).where(eq(unitNotes.decidedBy, memberId));
+
+    const goneTasks: string[] = [];
+    for (const t of await tx.select().from(unitTasks)) {
+      if (t.askedBy === memberId || about(t.target)) goneTasks.push(t.id);
+      else if (about(t.why) || about(t.result)) await tx.update(unitTasks).set({ why: about(t.why) ? null : t.why, result: about(t.result) ? null : t.result }).where(eq(unitTasks.id, t.id));
+    }
+    if (goneTasks.length) await tx.delete(unitTasks).where(inArray(unitTasks.id, goneTasks));
+
+    for (const m of await tx.select().from(unitMeetings)) {
+      const called = m.calledBy === memberId;
+      if (!called && !about([m.turns, m.plan, m.days])) continue;
+      const days = m.days.map((d) => ({ ...d, signals: d.signals.filter((x) => !about(x)) }));
+      await tx.update(unitMeetings).set({ calledBy: called ? FORGOTTEN : m.calledBy, turns: m.turns.filter((t) => !about(t)), plan: m.plan.filter((i) => !about(i)), days }).where(eq(unitMeetings.id, m.id));
+    }
+
+    // Their rows in the journal: an order they gave, or someone else gave about them, goes with its task.
+    for (const e of await tx.select({ id: botEvents.id, data: botEvents.data }).from(botEvents).where(inArray(botEvents.kind, ["unit_note", "unit_order"]))) {
+      const { reason, ...rest } = e.data;
+      if (goneNotes.includes(String(rest.noteId)) || goneTasks.includes(String(rest.taskId)) || about(rest)) await tx.delete(botEvents).where(eq(botEvents.id, e.id));
+      else if (about(reason)) await tx.update(botEvents).set({ data: { ...rest, reason: null } }).where(eq(botEvents.id, e.id));
+    }
     // The journal keeps no trace of them: their decisions go, the events lose their name.
     await tx.delete(decisions).where(eq(decisions.authorId, memberId));
     await tx.update(botEvents).set({ memberId: null, data: {} }).where(eq(botEvents.memberId, memberId));

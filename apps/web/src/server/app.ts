@@ -1,4 +1,4 @@
-import { BUDGET_KEYS, BUDGET_TASKS, budgetsInForce, checkOwnFactText, DEFAULT_BUDGETS, FIELD_VALUE_MAX, forbiddenReason, isEmptySearch, limitsView, parseSearchQuery, type BudgetKey } from "@archive-9/core";
+import { BUDGET_KEYS, BUDGET_TASKS, budgetsInForce, checkOwnFactText, DEFAULT_BUDGETS, FIELD_VALUE_MAX, forbiddenReason, isEmptySearch, limitsView, parseSearchQuery, type BudgetKey, type UnitId } from "@archive-9/core";
 import {
   accessList,
   CATCHUP_MAX,
@@ -55,10 +55,12 @@ import {
   revokeScreenKey,
   screenKeyOwner,
   updateScreenKey,
+  decideUnitNote,
   type BotSettings,
   type ScreenOverrides,
   royaumeRoom,
   royaumeStats,
+  schema,
 } from "@archive-9/db";
 import { chainsState, passAlerts } from "./pass.ts";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -76,6 +78,7 @@ import { screenRelay, type ScreenRelayDeps } from "./screen.ts";
 import { buildJournal, journalAffair, journalList, namedInRows } from "./journal.ts";
 import { teamNow, teamView } from "./team.ts";
 import { serverTiming, step, timedJson, trackQueries } from "./timing.ts";
+import { canRemoveNote, journalLife, namedInLife, pastNotes, teamLife, teamMeeting, teamMeetings, unitChanges, unitFigures, unitNote } from "./unit-life.ts";
 import { waitingView } from "./waiting.ts";
 
 /** What the app needs from Better Auth, so tests can stand in for it. */
@@ -597,12 +600,13 @@ export function createApp(deps: AppDeps) {
   // Steps for Server-Timing: `span` the first day, `base` the day's rows, `build` the affairs,
   // `names` the pseudos swapped in, `json` the answer written out.
   const journalDay = async (c: Context<Env>, day: string) => {
-    const { rows, channelNames, open, names } = await step(c, "base", async () => {
+    const { rows, life, channelNames, open, names } = await step(c, "base", async () => {
       const [{ from, to }, { names: channelNames, open }] = await Promise.all([dayBounds(deps.db, day, timezone), channels()]);
       const rows = await journalRows(deps.db, from, to);
-      return { rows, channelNames, open, names: await namesFor(deps.db, namedInRows(rows)) };
+      const life = await journalLife(deps.db, rows, from, to);
+      return { rows, life, channelNames, open, names: await namesFor(deps.db, [...namedInRows(rows), ...namedInLife(life)]) };
     });
-    return step(c, "build", () => buildJournal(rows, { viewer: c.var.viewer, open, channelNames, names, timezone }));
+    return step(c, "build", () => buildJournal(rows, { viewer: c.var.viewer, open, channelNames, names, timezone, life }));
   };
   app.get("/api/journal", async (c) => {
     const span = await step(c, "span", () => journalSpan(deps.db, timezone));
@@ -655,11 +659,63 @@ export function createApp(deps: AppDeps) {
   // « L'équipe »: what each unit did, and who works right now, asked for more often.
   app.get("/api/equipe", async (c) => {
     const [settings, { names: channelNames, open }] = await Promise.all([readSettings(deps.db), channels()]);
-    return c.json(await readable(await teamView(deps.db, { viewer: c.var.viewer, open, channelNames, timezone }, inForce(settings), settings.botVersion?.label ?? null)));
+    const ctx = { viewer: c.var.viewer, open, channelNames, timezone };
+    const [view, life] = await Promise.all([teamView(deps.db, ctx, inForce(settings), settings.botVersion?.label ?? null), teamLife(deps.db, ctx)]);
+    return c.json(await readable({ ...view, units: view.units.map((u) => ({ ...u, life: life(u.id) })) }));
   });
   app.get("/api/equipe/maintenant", async (c) => {
     const [settings, { names: channelNames, open }] = await Promise.all([readSettings(deps.db), channels()]);
     return c.json(await teamNow(deps.db, { viewer: c.var.viewer, open, channelNames, timezone }, settings.paused));
+  });
+
+  // Their meetings a week at a time, and one whole. A date in the address is where the next page starts.
+  const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+  const pageStart = z.iso.datetime().optional();
+  const forViewer = async (c: Context<Env>) => {
+    const { names: channelNames, open } = await channels();
+    return { viewer: c.var.viewer, open, channelNames, timezone };
+  };
+  app.get("/api/equipe/reunions", async (c) => {
+    const before = pageStart.safeParse(c.req.query("avant"));
+    if (!before.success) return c.json({ error: "invalid" }, 400);
+    return c.json(await teamMeetings(deps.db, before.data ? new Date(before.data) : undefined));
+  });
+  app.get("/api/equipe/reunions/:id", async (c) => {
+    const id = c.req.param("id");
+    const meeting = UUID.test(id) ? await teamMeeting(deps.db, await forViewer(c), id) : null;
+    return meeting ? c.json(await readable(meeting)) : c.json({ error: "not_found" }, 404);
+  });
+  // An admin calls one, as often as they like: the day's requests don't count here. The bot holds it, or says why not.
+  app.post("/api/equipe/reunions", async (c) => {
+    if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
+    const [asked] = await deps.db
+      .insert(schema.siteRequests)
+      .values({ kind: "unit_meeting" satisfies RequestKind, requesterId: c.var.viewer.id, payload: {}, steps: [{ at: new Date().toISOString(), kind: "step", text: "Réunion demandée." }] })
+      .returning({ id: schema.siteRequests.id });
+    return c.json({ ok: true, requestId: asked?.id });
+  });
+  app.get("/api/equipe/:unit{[1-8]}/anciennes", async (c) => {
+    const before = pageStart.safeParse(c.req.query("avant"));
+    const kind = z.enum(["method", "self"]).safeParse(c.req.query("genre"));
+    if (!before.success || !kind.success) return c.json({ error: "invalid" }, 400);
+    return c.json(await readable(await pastNotes(deps.db, await forViewer(c), Number(c.req.param("unit")) as UnitId, kind.data, before.data ? new Date(before.data) : undefined)));
+  });
+  app.get("/api/equipe/:unit{[1-8]}/changements", async (c) => {
+    const before = pageStart.safeParse(c.req.query("avant"));
+    if (!before.success) return c.json({ error: "invalid" }, 400);
+    return c.json(await readable(await unitChanges(deps.db, Number(c.req.param("unit")) as UnitId, before.data ? new Date(before.data) : undefined)));
+  });
+  app.get("/api/equipe/:unit{[1-8]}/chiffres", async (c) => c.json(await unitFigures(deps.db, Number(c.req.param("unit")) as UnitId)));
+  // A method waits for an admin; a note about someone can also be taken away by that person.
+  app.post("/api/equipe/notes/:id", async (c) => {
+    const body = z.object({ verdict: z.enum(["accept", "refuse", "remove"]) }).safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "invalid" }, 400);
+    const id = c.req.param("id");
+    const note = UUID.test(id) ? await unitNote(deps.db, id) : null;
+    if (!note) return c.json({ error: "not_found" }, 404);
+    const viewer = c.var.viewer;
+    if (!(body.data.verdict === "remove" ? canRemoveNote(note, viewer) : viewer.isAdmin)) return c.json({ error: "forbidden" }, 403);
+    return (await decideUnitNote(deps.db, id, body.data.verdict, viewer.id)) ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404);
   });
 
   app.get("/api/versions", async (c) => c.json(await allReleases(deps.db)));

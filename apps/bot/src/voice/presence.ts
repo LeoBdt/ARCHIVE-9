@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { INITIAL_SELF_STATE, plainWelcome, writeWelcome, type AiRuntime, type UsageRecord, type WelcomeGuest } from "@archive-9/ai";
 import { FRESH_CONNECTION_MS, pickVoiceChannel, sampleFragments, speakable, spokenName, toDiscordPcm, WelcomeQueue, type VoiceChannelInfo } from "@archive-9/core";
-import { budgetSpent, currentSelfState, recordEvent, writeBotState, memberContexts, recordAiUsage, recordDecision, recordWelcomes, welcomeFragments, welcomeMemory, welcomeSkips, type Database } from "@archive-9/db";
+import { budgetSpent, currentSelfState, recordEvent, writeBotState, memberContexts, recordAiUsage, recordDecision, recordWelcomes, unitMethod, welcomeFragments, welcomeMemory, welcomeSkips, type Database } from "@archive-9/db";
 import { AudioPlayerStatus, createAudioPlayer, createAudioResource, entersState, getVoiceConnection, joinVoiceChannel, StreamType, VoiceConnectionStatus, type VoiceConnection } from "@discordjs/voice";
 import { ChannelType, PermissionFlagsBits, type Client, type Guild, type GuildMember, type VoiceChannel, type VoiceState } from "discord.js";
 import type { Logger } from "../logger.ts";
@@ -385,6 +385,7 @@ export class VoicePresence {
           previous: memory.recent,
           toGuest: memory.toGuest,
           throughCrier: this.seatId !== this.deps.selfId,
+          method: await unitMethod(db, 7),
         },
         { freeOnly: overBudget },
       );

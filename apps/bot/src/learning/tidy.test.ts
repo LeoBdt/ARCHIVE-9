@@ -1,11 +1,11 @@
 import { AiRuntime, parseRoute, type Routes } from "@archive-9/ai";
-import { applyAnalysis, cardRows, createDb, dossierFacts, factOperationLog, insertMessages, journalRows, upsertMember } from "@archive-9/db";
+import { applyAnalysis, cardRows, createDb, decideUnitNote, dossierFacts, factCounts, factOperationLog, insertMessages, journalRows, upsertMember, writeUnitNote } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { MockLanguageModelV4 } from "ai/test";
 import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { LearningDeps } from "./analyse.ts";
-import { tidyDossier } from "./tidy.ts";
+import { tidyDossier, tidyDossiers } from "./tidy.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 const usage = { inputTokens: { total: 1000, noCache: 1000, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 100, text: 100, reasoning: 0 } };
@@ -127,5 +127,67 @@ describe.skipIf(!url)("tidyDossier and the card", () => {
     expect(prompts.at(-1)).toContain("Sport (1)");
     expect((await cardRows(conn.db, ["3"])).get("3")?.some((r) => r.key === "sport")).toBe(false);
     expect((await factOperationLog(conn.db, { status: "planned" })).map((o) => o.op)).toEqual(["field_add"]);
+  });
+});
+
+describe.skipIf(!url)("tidyDossier, asked twice or unanswered", () => {
+  let conn: ReturnType<typeof createDb>;
+  let drop: () => Promise<void>;
+  let answer: "plan" | "nothing" = "plan";
+  const prompts: string[] = [];
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      prompts.push(JSON.stringify(options.prompt));
+      await new Promise((r) => setTimeout(r, 50));
+      return answer === "plan" ? reply(nothing) : { ...reply(nothing), content: [{ type: "text" as const, text: "je sèche" }] };
+    },
+  });
+  const chain = parseRoute("openrouter:mock");
+  const routes: Routes = { triage: chain, reply: chain, analysis: chain, reflection: chain, vision: chain, embedding: chain, voice: chain };
+  const deps = () => ({ db: conn.db, ai: new AiRuntime(routes, () => ({ model, providerOptions: {} })), log: pino({ level: "silent" }), selfId: "9", tidyDryRun: () => false, timezone: "Europe/Paris", channelName: () => null, server: { id: "x" } }) as LearningDeps;
+  const dossier = async (id: string, contents: string[]) => {
+    await upsertMember(conn.db, { id, username: id, displayName: `Membre ${id}`, isBot: false, isKnownAiBot: false });
+    await applyAnalysis(conn.db, { facts: contents.map((content) => ({ memberId: id, category: "games", nature: "fact" as const, confidence: 0.8, content, sourceMessageIds: [], reportedBy: null, replacesRef: null })), retractions: [], relationships: [], analysedIds: [], at: new Date() });
+  };
+  const state = async (id: string) => (await factCounts(conn.db, [id])).get(id);
+
+  beforeAll(async () => {
+    const test = await createTestDatabase(url ?? "");
+    drop = test.drop;
+    conn = createDb(test.url, { max: 2 });
+  });
+  afterAll(async () => {
+    await conn.close();
+    await drop();
+  });
+
+  it("stays on the list when no part got a usable plan, and is done once one did", async () => {
+    await dossier("4", ["Joue à Tetris.", "Nage le samedi."]);
+    answer = "nothing";
+    expect(await tidyDossiers(deps(), ["4"], "nightly", 1)).toMatchObject({ dossiers: 0, done: 0 });
+    expect(await state("4")).toMatchObject({ tidiedAt: null, changed: true });
+    answer = "plan";
+    expect(await tidyDossiers(deps(), ["4"], "nightly", 1)).toMatchObject({ dossiers: 1 });
+    expect(await state("4")).toMatchObject({ tidiedAt: expect.any(Date) as unknown, changed: false });
+    // Too thin to tidy: nothing to ask, done all the same.
+    await dossier("5", ["Joue aux échecs."]);
+    answer = "nothing";
+    expect(await tidyDossiers(deps(), ["5"], "nightly", 1)).toMatchObject({ dossiers: 1 });
+    expect((await state("5"))?.tidiedAt).not.toBeNull();
+  });
+
+  it("reads a dossier once when two ask for it together, under the task's run and with the unit's method", async () => {
+    answer = "plan";
+    await dossier("6", ["Joue à Doom.", "Court le mardi."]);
+    const note = await writeUnitNote(conn.db, { unit: 3, kind: "method", content: "Je garde les blagues.", reason: "r" });
+    if (!note.ok) throw new Error(note.reason);
+    await decideUnitNote(conn.db, note.note.id, "accept", "1");
+    prompts.length = 0;
+    const task = "11111111-1111-4111-8111-111111111111";
+    await Promise.all([tidyDossier(deps(), "6", "nightly", task), tidyDossier(deps(), "6", "nightly")]);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain("Je garde les blagues.");
+    const { usage: calls } = await journalRows(conn.db, new Date(Date.now() - 60_000), new Date(Date.now() + 60_000));
+    expect(calls.filter((c) => c.detail?.startsWith("rangement Membre 6")).map((c) => c.runId)).toEqual([task]);
   });
 });

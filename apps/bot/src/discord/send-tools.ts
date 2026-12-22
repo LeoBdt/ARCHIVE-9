@@ -14,14 +14,12 @@ export interface SendState {
   silenced: boolean;
   /** Made by `makeFile`, waiting for the next message to go out with it. */
   files?: { name: string; data: Buffer }[];
-  /** ARCHIVE-6 drops the files itself after the answer: they stay out of ARCHIVE-9's messages. */
-  carried?: boolean;
 }
 
 /** One message as Discord gets it: links without a preview card, the files waiting. */
 export function outgoing(content: string, state?: SendState): MessageCreateOptions & { content: string } {
   const flags = linkFlags(content);
-  const waiting = state?.carried ? [] : (state?.files?.splice(0) ?? []);
+  const waiting = state?.files?.splice(0) ?? [];
   const files = waiting.map((f) => new AttachmentBuilder(f.data, { name: f.name }));
   return { content, ...(flags ? { flags } : {}), ...(files.length ? { files } : {}) };
 }
@@ -120,9 +118,7 @@ export function createSendTools(channel: SendableChannels, target: Message, stat
           file: file.name,
           size: fileSize(data.length),
           where,
-          note: state.carried
-            ? "Fichier prêt : ARCHIVE-6 le dépose lui-même juste après ton message. Réponds maintenant avec sendReply ou sendMessage."
-            : "Fichier prêt : il part avec ton prochain message. Envoie-le maintenant avec sendReply ou sendMessage.",
+          note: "Fichier prêt : il part avec ton prochain message. Envoie-le maintenant avec sendReply ou sendMessage.",
         };
       },
     }),

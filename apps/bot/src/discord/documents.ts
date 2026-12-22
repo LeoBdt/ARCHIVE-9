@@ -1,4 +1,7 @@
-import { normaliseName } from "@archive-9/core";
+import { normaliseName, UNIT_NAMES, UNIT_SPRITES } from "@archive-9/core";
+
+/** Whoever ARCHIVE-9 or a member asks, it is 6 that prints: every document is its work, and says so. */
+const PRINTER = "ARCHIVE-6";
 
 export type Cell = string | number;
 
@@ -131,18 +134,12 @@ function pdfString(text: string): string {
 
 const text = (font: "F1" | "F2", size: number, x: number, y: number, t: string) => `BT /${font} ${String(size)} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td ${pdfString(t)} Tj ET`;
 
-// The 16×16 sprite from the site (apps/web Sprite.tsx), drawn in squares.
-const MAP = [
-  "................", ".......rr.......", ".......ww.......", "...wwwwwwwwww...", "..wkkkkkkkkkkw..", "..wkVVVVVVVVkw..",
-  "..wkVEEEEEEVkw..", "..wkVVVVVVVVkw..", "..wkkkkkkkkkkw..", "..wkgkgkgkgkkw..", "..wkkkkkkkkkkw..", "...wwwwwwwwww...",
-  "................", ".....dddddd.....", "......dddd......", "................",
-];
-// On paper the white parts become an ink outline; the rest keeps the site's colours.
-const INK: Record<string, string> = { r: "1 0.28 0.34", w: "0.16 0.16 0.2", k: "0.17 0.17 0.21", V: "0.09 0.09 0.11", E: "1 0.28 0.34", g: "0.42 0.42 0.47", d: "0.36 0.08 0.13" };
+// 6's sprite, in squares. On paper its white parts become an ink outline, and its own sheet stays pale; the rest keeps the site's colours.
+const INK: Record<string, string> = { r: "1 0.28 0.34", w: "0.16 0.16 0.2", k: "0.17 0.17 0.21", V: "0.09 0.09 0.11", E: "1 0.28 0.34", g: "0.42 0.42 0.47", d: "0.36 0.08 0.13", p: "0.91 0.89 0.84", i: "0.2 0.2 0.24" };
 
 function logo(x: number, y: number, px: number): string {
   const ops: string[] = [];
-  MAP.forEach((row, j) => {
+  UNIT_SPRITES[6].forEach((row, j) => {
     // The map is plain ASCII.
     // eslint-disable-next-line @typescript-eslint/no-misused-spread
     [...row].forEach((c, i) => {
@@ -247,13 +244,13 @@ const PDF_DATE = { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-d
 /** « 18/12/2026 23:14 », what the header and the stamp show. */
 export const pdfDate = (at: Date, timeZone: string) => at.toLocaleString("fr-FR", { ...PDF_DATE, timeZone });
 
-/** The document's number: A9- then the date and time, « 1812262314 ». */
+/** The document's number: A6- then the date and time, « 1812262314 ». */
 export const pdfRef = (when: string) => {
   const d = when.replace(/\D/g, "");
-  return `A9-${d.slice(0, 4)}${d.slice(6)}`;
+  return `A6-${d.slice(0, 4)}${d.slice(6)}`;
 };
 
-/** An A4 PDF in Courier with ARCHIVE-9's header, footer and signature. No library: the standard fonts need none. */
+/** An A4 PDF in Courier with ARCHIVE-6's header, footer and signature. No library: the standard fonts need none. */
 export function toPdf(input: PdfInput): Buffer {
   const title = pdfText(input.title).replace(/\s+/g, " ").trim();
   const when = pdfText(input.when).trim();
@@ -296,8 +293,8 @@ export function toPdf(input: PdfInput): Buffer {
     const ops: string[] = [];
     if (n === 0) {
       ops.push(logo(PAGE.margin, TOP + 6, 2.6));
-      ops.push(text("F2", 18, PAGE.margin + 50, TOP - 18, "ARCHIVE-9"));
-      ops.push(text("F1", 8, PAGE.margin + 50, TOP - 31, `UNITE D'ARCHIVAGE N° 9  -  DOCUMENT ${ref}`));
+      ops.push(text("F2", 18, PAGE.margin + 50, TOP - 18, PRINTER));
+      ops.push(text("F1", 8, PAGE.margin + 50, TOP - 31, `${UNIT_NAMES[6].toUpperCase()}  -  DOCUMENT ${ref}`));
       meta.forEach((t, i) => ops.push(text("F1", 9, RIGHT - t.length * 5.4, TOP - 10 - i * 11, t)));
       const shift = Math.max(0, meta.length - 4) * 11;
       ops.push(text("F1", SIZE, PAGE.margin, TOP - 52 - shift, "=".repeat(PER_LINE)));
@@ -305,7 +302,7 @@ export function toPdf(input: PdfInput): Buffer {
       ops.push(text("F1", SIZE, PAGE.margin, TOP - 90 - firstShift, "-".repeat(Math.min(PER_LINE, Math.max(...titleLines.map((t) => t.length)) + 4))));
     } else {
       ops.push(logo(PAGE.margin, TOP + 4, 1.3));
-      ops.push(text("F2", 10, PAGE.margin + 26, TOP - 12, "ARCHIVE-9"));
+      ops.push(text("F2", 10, PAGE.margin + 26, TOP - 12, PRINTER));
       suite.forEach((t, i) => ops.push(text("F1", 9, PAGE.margin + 90, TOP - 12 - i * 11, t)));
       ops.push(text("F1", SIZE, PAGE.margin, TOP - 26 - nextShift, "=".repeat(PER_LINE)));
     }
@@ -324,10 +321,10 @@ export function toPdf(input: PdfInput): Buffer {
       const sx = STAMP_X + 34;
       const sy = y - 14;
       ops.push(pulse(sx, sy));
-      ops.push(text("F2", 9, sx + 40, sy - 20, "ARCHIVE-9"));
+      ops.push(text("F2", 9, sx + 40, sy - 20, PRINTER));
     }
     ops.push(text("F1", 8, PAGE.margin, PAGE.margin - 16, "-".repeat(Math.floor((PAGE.width - 2 * PAGE.margin) / 4.8))));
-    ops.push(text("F1", 8, PAGE.margin, PAGE.margin - 28, `ARCHIVE-9  /  ${ref}`));
+    ops.push(text("F1", 8, PAGE.margin, PAGE.margin - 28, `${PRINTER}  /  ${ref}`));
     const pg = `page ${String(n + 1)} / ${String(pages.length)}`;
     ops.push(text("F1", 8, RIGHT - pg.length * 4.8, PAGE.margin - 28, pg));
     return ops.join("\n");

@@ -2,6 +2,7 @@ import { hasCjk, parseFragmentRef, type FactCategory, type FactNature } from "@a
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { SERVER_SUMMARY_SYSTEM, SUMMARY_CHECK_SYSTEM, SUMMARY_SYSTEM } from "./prompts/analysis.ts";
+import { methodBlock } from "./prompts/method.ts";
 import type { ModelRef } from "./routes.ts";
 import type { AiRuntime } from "./runtime.ts";
 import { readStructured, structuredProblem } from "./structured.ts";
@@ -47,6 +48,8 @@ export interface SummaryInput {
   card?: SummaryCardField[];
   /** The card was written before: only what changed comes back. False fills it whole. */
   cardFilled?: boolean;
+  /** What ARCHIVE-4 learned to do on top of the rules. */
+  method?: string | null;
 }
 
 export const summarySchema = z.object({
@@ -123,7 +126,7 @@ ${(input.card ?? [])
   .join("\n")}
 `
     : "";
-  return `${header}${card}
+  return `${methodBlock(input.method)}${header}${card}
 <donnees>
 ${facts.join("\n")}
 </donnees>`;

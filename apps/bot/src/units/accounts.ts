@@ -1,7 +1,8 @@
-import { UNIT_COLORS, UNIT_IDS, UNIT_NAMES, UNIT_ROLES, UNIT_SPRITES, type UnitId } from "@archive-9/core";
+import { UNIT_COLORS, UNIT_IDS, UNIT_NAMES, UNIT_ROLES, UNIT_SPRITES, type UnitId, type UnitJob } from "@archive-9/core";
 import { readBotStateKey, writeBotState, type Database } from "@archive-9/db";
 import { ActivityType, Client, DiscordjsErrorCodes, Events, GatewayIntentBits, Options, Routes, type Guild, type PresenceStatusData } from "discord.js";
 import { createHash } from "node:crypto";
+import type { Doing, HeldWork } from "../at-work.ts";
 import { UNIT_LOOK, unitAvatarPng, unitBannerPng } from "../discord/avatar.ts";
 import { linkFlags } from "../discord/links.ts";
 import type { Logger } from "../logger.ts";
@@ -77,6 +78,17 @@ const STATUS: Record<UnitStatus, PresenceStatusData> = { work: "dnd", free: "idl
 const STATUS_EVERY_MS = 5_000;
 const RETRY_MS = 5 * 60_000;
 const LOOKS_KEY = "unit_looks";
+const SELF_KEY = "unit_self";
+/** Discord's own limits: a custom status, and a bot's « About me ». */
+export const STATUS_MAX = 128;
+export const BIO_MAX = 400;
+
+/** What a unit wrote about itself after the last meeting. */
+interface UnitSelf {
+  bio: string | null;
+  line: string | null;
+}
+const NO_SELF: UnitSelf = { bio: null, line: null };
 
 export interface UnitMessage {
   channelId: string;
@@ -88,7 +100,8 @@ export interface UnitMessage {
 interface Account {
   client: Client;
   status: UnitStatus | null;
-  wanted: UnitStatus;
+  text: string | null;
+  wanted: { status: UnitStatus; text: string };
   changedAt: number;
   timer: ReturnType<typeof setTimeout> | null;
 }
@@ -103,9 +116,74 @@ export interface UnitAccountsDeps {
   onChange?: () => void;
 }
 
-export function unitBio(unit: UnitId, siteUrl: string | null): string {
-  const role = UNIT_ROLES[unit];
-  return `${UNIT_NAMES[unit]}, de l'équipe d'ARCHIVE-9. Son travail : ${role}.${siteUrl ? `\n${siteUrl.replace(/\/$/, "")}/equipe` : ""}`;
+/** Its « About me »: what it wrote after the last meeting, its role until then or when that doesn't fit, and the site's page. */
+export function unitBio(unit: UnitId, siteUrl: string | null, own: string | null = null): string {
+  const page = siteUrl ? `\n${siteUrl.replace(/\/$/, "")}/equipe` : "";
+  if (own && own.length + page.length <= BIO_MAX) return `${own}${page}`;
+  return `${UNIT_NAMES[unit]}, de l'équipe d'ARCHIVE-9. Son travail : ${UNIT_ROLES[unit]}.${page}`;
+}
+
+export interface StatusContext extends Doing {
+  /** Null for someone it can't name. */
+  memberName: (id: string) => string | null;
+  /** Null for a channel not everyone sees: said without the place. */
+  channelName: (id: string) => string | null;
+  /** The line it wrote for itself after the last meeting. */
+  line: string | null;
+}
+
+type Names = Pick<StatusContext, "memberName" | "channelName">;
+
+/** A job in words, the fullest first: the shorter ones are for names too long for a status. */
+function jobWords(job: UnitJob, names: Names, past: boolean): string[] {
+  const say = (now: string, done: string) => (past ? done : now);
+  // Nothing of a DM or a private channel: neither where, nor who.
+  const channel = job.guildId && job.channelId ? names.channelName(job.channelId) : null;
+  const place = channel ? ` dans #${channel}` : "";
+  const member = job.memberId ? names.memberName(job.memberId) : null;
+  switch (job.kind) {
+    case "triage":
+      return [`${say("trie", "a trié")} un message${place}`, `${say("trie", "a trié")} un message`];
+    case "reply": {
+      const who = channel && member ? member : "quelqu'un";
+      return [`${say("répond", "a répondu")} à ${who}${place}`, `${say("répond", "a répondu")} à ${who}`];
+    }
+    case "search":
+      return [say("cherche sur le web", "revient du web")];
+    case "page":
+      return [say("lit une page web", "a lu une page web")];
+    case "look":
+      return [`${say("regarde", "a regardé")} ${(job.count ?? 1) > 1 ? `${String(job.count)} images ou fichiers` : "une image ou un fichier"}`];
+    case "tidy":
+      return [`${say("range", "a rangé")} ${member ? `le dossier de ${member}` : "un dossier"}${!past && job.of && job.of > 1 ? `, ${String(job.index ?? 1)} sur ${String(job.of)}` : ""}`];
+    case "report":
+      return [`${say("reprend", "a repris")} ${member ? `le rapport de ${member}` : "un rapport"}`];
+    case "changelog":
+      return [say("écrit les notes de version", "a écrit les notes de version")];
+  }
+}
+
+function heldWords(held: HeldWork, names: Names): string[] {
+  if (held.kind === "voice") return ["en vocal"];
+  if (held.kind === "meeting") return ["en réunion"];
+  const channels = (held.channelIds ?? []).flatMap((id) => names.channelName(id) ?? []);
+  return [...(channels.length ? [`lit ${channels.map((c) => `#${c}`).join(", ")}`] : []), "lit des conversations"];
+}
+
+/**
+ * What a unit's status says: the work under way, else the line it wrote for itself, else the
+ * last thing it did. Null when there is nothing to say: it shows its name.
+ */
+export function statusText(status: UnitStatus, ctx: StatusContext): string | null {
+  const fits = (words: string[]) => words.find((w) => w.length <= STATUS_MAX) ?? null;
+  if (status === "work") {
+    const job = ctx.jobs.at(-1);
+    // The meeting lasts: what is done meanwhile says more.
+    const held = ctx.held.find((h) => h.kind !== "meeting") ?? ctx.held[0];
+    if (job) return fits(jobWords(job, ctx, false));
+    if (held) return fits(heldWords(held, ctx));
+  }
+  return ctx.line ?? (ctx.last ? fits(jobWords(ctx.last, ctx, true)) : null);
 }
 
 /**
@@ -116,6 +194,9 @@ export class UnitAccounts {
   private readonly deps: UnitAccountsDeps;
   private readonly accounts = new Map<UnitId, Account>();
   private readonly byUser = new Map<string, UnitId>();
+  private readonly selves = new Map<UnitId, UnitSelf>();
+  /** One change of profile at a time per unit. */
+  private readonly dressing = new Map<UnitId, Promise<unknown>>();
   private readonly retries = new Set<ReturnType<typeof setTimeout>>();
   private stopped = false;
 
@@ -140,6 +221,13 @@ export class UnitAccounts {
         this.deps.onChange?.();
       });
     }
+    // A new session starts without the status the last one had.
+    client.on(Events.ShardReady, () => {
+      const account = this.accounts.get(unit);
+      if (!account) return;
+      account.status = null;
+      this.show(unit, account.wanted.status, account.wanted.text);
+    });
     const ready = new Promise<void>((resolve) => {
       client.once(Events.ClientReady, () => {
         resolve();
@@ -169,9 +257,10 @@ export class UnitAccounts {
     if (!client.guilds.cache.has(guildId)) log.warn({ unit }, `${name} is not on the server: invite it`);
     // Two tokens swapped in the .env: the Éclaireur would speak through the Mécano's account.
     if (!client.user.username.replace(/\D/g, "").endsWith(String(unit))) log.warn({ unit, username: client.user.username }, `ARCHIVE_${String(unit)}_TOKEN is another bot's: check the .env`);
-    this.accounts.set(unit, { client, status: null, wanted: "free", changedAt: 0, timer: null });
+    await this.recall(unit);
+    this.accounts.set(unit, { client, status: null, text: null, wanted: { status: "free", text: UNIT_NAMES[unit] }, changedAt: 0, timer: null });
     this.byUser.set(client.user.id, unit);
-    this.show(unit, "free");
+    this.show(unit, "free", this.line(unit));
     log.info({ unit, user: client.user.tag }, "unit connected");
     this.deps.onChange?.();
     // Pictures take a few seconds to send: nobody waits for them.
@@ -180,18 +269,85 @@ export class UnitAccounts {
     });
   }
 
-  /** Avatar, banner and bio, sent once per drawing: Discord limits how often they change. */
-  private async dress(unit: UnitId, client: Client<true>): Promise<void> {
+  /** What it wrote about itself before a restart. */
+  private async recall(unit: UnitId): Promise<UnitSelf> {
+    const known = this.selves.get(unit) ?? (await readBotStateKey<UnitSelf>(this.deps.db, `${SELF_KEY}_${String(unit)}`).catch(() => null)) ?? NO_SELF;
+    this.selves.set(unit, known);
+    return known;
+  }
+
+  private async write(unit: UnitId, change: Partial<UnitSelf>): Promise<void> {
+    await this.recall(unit);
+    const next = { ...(this.selves.get(unit) ?? NO_SELF), ...change };
+    this.selves.set(unit, next);
+    await writeBotState(this.deps.db, `${SELF_KEY}_${String(unit)}`, next);
+  }
+
+  /** The line it wrote for its status at rest. */
+  line(unit: UnitId): string | null {
+    return this.selves.get(unit)?.line ?? null;
+  }
+
+  /** Its own line, shown when it rests. One that doesn't fit leaves the last. */
+  async setLine(unit: UnitId, text: string): Promise<void> {
+    if (!text || text.length > STATUS_MAX) return;
+    await this.write(unit, { line: text });
+    if (this.accounts.get(unit)?.wanted.status === "free") this.show(unit, "free", text);
+  }
+
+  /** Its « About me » in its own words; its role when they are empty or don't fit. Kept for the next connection too. */
+  async setBio(unit: UnitId, text: string): Promise<void> {
+    await this.write(unit, { bio: text || null });
+    const client = this.live(unit);
+    if (!client) return;
+    await this.dress(unit, client).catch((err: unknown) => {
+      this.deps.log.warn({ err, unit }, "unit bio not updated");
+    });
+  }
+
+  /** Someone asked to be forgotten: a bio or a line that names them goes at once. */
+  async forget(names: readonly (string | null | undefined)[]): Promise<void> {
+    const wanted = names.flatMap((n) => (n && n.length >= 3 ? [n.toLowerCase()] : []));
+    const holds = (text: string | null) => text !== null && wanted.some((n) => text.toLowerCase().includes(n));
+    for (const unit of UNIT_IDS) {
+      const { bio, line } = await this.recall(unit);
+      if (holds(line)) {
+        await this.write(unit, { line: null });
+        if (this.accounts.get(unit)?.wanted.status === "free") this.show(unit, "free", null);
+      }
+      if (holds(bio)) await this.setBio(unit, "");
+    }
+  }
+
+  private dress(unit: UnitId, client: Client<true>): Promise<void> {
+    const next = (this.dressing.get(unit) ?? Promise.resolve()).then(() => this.dressNow(unit, client));
+    this.dressing.set(
+      unit,
+      next.catch(() => undefined),
+    );
+    return next;
+  }
+
+  /** Bio, avatar and banner, each sent only when it changed: Discord limits how often they do. */
+  private async dressNow(unit: UnitId, client: Client<true>): Promise<void> {
     const { db, siteUrl, log } = this.deps;
-    const bio = unitBio(unit, siteUrl);
-    const look = createHash("sha256").update(client.user.id).update(JSON.stringify([UNIT_LOOK, UNIT_SPRITES[unit], UNIT_COLORS])).update(bio).digest("hex").slice(0, 16);
+    const hash = (value: unknown) => createHash("sha256").update(client.user.id).update(JSON.stringify(value)).digest("hex").slice(0, 16);
     const key = `${LOOKS_KEY}_${String(unit)}`;
-    if ((await readBotStateKey<{ look: string }>(db, key))?.look === look) return;
-    await client.application.edit({ description: bio });
-    await client.user.setAvatar(unitAvatarPng(unit));
-    await client.user.setBanner(unitBannerPng(unit));
-    await writeBotState(db, key, { look });
-    log.info({ unit }, "unit profile updated");
+    const text = unitBio(unit, siteUrl, this.selves.get(unit)?.bio);
+    const bio = hash(text);
+    const look = hash([UNIT_LOOK, UNIT_SPRITES[unit], UNIT_COLORS]);
+    let known = (await readBotStateKey<{ look?: string; bio?: string }>(db, key)) ?? {};
+    if (known.bio !== bio) {
+      await client.application.edit({ description: text });
+      known = { ...known, bio };
+      await writeBotState(db, key, known);
+    }
+    if (known.look !== look) {
+      await client.user.setAvatar(unitAvatarPng(unit));
+      await client.user.setBanner(unitBannerPng(unit));
+      await writeBotState(db, key, { ...known, look });
+      log.info({ unit }, "unit pictures updated");
+    }
   }
 
   private live(unit: UnitId): Client<true> | null {
@@ -273,18 +429,20 @@ export class UnitAccounts {
     return client && guild ? { guild, userId: client.user.id } : null;
   }
 
-  /** Its Discord status, sent at most every 5 s: the last one asked for wins. */
-  show(unit: UnitId, status: UnitStatus): void {
+  /** Its Discord status and what it says, sent at most every 5 s: the last ones asked for win. No text: its own line, or its name. */
+  show(unit: UnitId, status: UnitStatus, text: string | null): void {
     const account = this.accounts.get(unit);
     if (!account) return;
-    account.wanted = status;
-    if (account.timer || account.status === status) return;
+    account.wanted = { status, text: text ?? this.line(unit) ?? UNIT_NAMES[unit] };
+    const same = () => account.status === account.wanted.status && account.text === account.wanted.text;
+    if (account.timer || same()) return;
     const apply = () => {
       account.timer = null;
-      if (account.status === account.wanted || !account.client.isReady()) return;
-      account.status = account.wanted;
+      if (same() || !account.client.isReady()) return;
+      account.status = account.wanted.status;
+      account.text = account.wanted.text;
       account.changedAt = Date.now();
-      account.client.user.setPresence({ status: STATUS[account.wanted], activities: [{ type: ActivityType.Custom, name: "custom", state: UNIT_NAMES[unit] }] });
+      account.client.user.setPresence({ status: STATUS[account.status], activities: [{ type: ActivityType.Custom, name: "custom", state: account.text }] });
     };
     const wait = account.changedAt + STATUS_EVERY_MS - Date.now();
     if (wait <= 0) apply();

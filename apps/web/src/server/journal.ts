@@ -1,6 +1,7 @@
-import { LEARNING_NOTES, modelLabel, READ_MARK, routeLabel, SPONTANEITY_LEVELS, tallyTidy, tidyWords, WITHHELD_MARK, type SelfState, UNIT_IDS, UNIT_NAMES, unitOfCall, type UnitId } from "@archive-9/core";
-import { exchangesFor, type Database, type JournalRows } from "@archive-9/db";
+import { LEARNING_NOTES, METHOD_SCOPE, modelLabel, READ_MARK, routeLabel, SPONTANEITY_LEVELS, tallyTidy, tidyWords, WITHHELD_MARK, type SelfState, UNIT_IDS, UNIT_NAMES, unitOfCall, type UnitId } from "@archive-9/core";
+import { exchangesFor, type Database, type JournalRows, type UnitMeeting, type UnitTask } from "@archive-9/db";
 import type { JournalAffair, JournalCall, JournalHero, JournalKind, JournalRow, JournalSection, JournalStep } from "../client/journal-types.ts";
+import { bareTitle, dayMonth, hiddenPlan, hiddenTask, planTitle, taskTitle, type JournalLife, type Words } from "./unit-life.ts";
 
 /** Who looks: members see public things, admins DMs too unless made private, everyone their own. */
 export interface JournalViewer {
@@ -16,6 +17,8 @@ export interface JournalContext {
   names: ReadonlyMap<string, string>;
   /** For the hours said in the Token Pass's facts. Paris when unset. */
   timezone?: string;
+  /** The units' tasks and meetings behind the rows: without them, each run stands alone. */
+  life?: JournalLife;
 }
 
 type Usage = JournalRows["usage"][number];
@@ -59,10 +62,12 @@ const EVENT_KIND: Record<string, JournalKind> = {
   tidy: "fragment",
   costs: "system",
   unit_order: "system",
+  unit_meeting: "meeting",
+  unit_note: "method",
 };
 
 /** Whose event it is, on top of what the model calls say. */
-const EVENT_UNIT: Record<string, UnitId> = { restart: 8, error: 8, budget: 8, costs: 8, voice: 7, tidy: 3, catch_up: 2, status: 9, bio: 9, avatar: 9 };
+const EVENT_UNIT: Record<string, UnitId> = { restart: 8, error: 8, budget: 8, costs: 8, voice: 7, tidy: 3, catch_up: 2, status: 9, bio: 9, avatar: 9, unit_meeting: 9 };
 
 const unitOf = (value: unknown): UnitId | null => UNIT_IDS.find((id) => id === value) ?? null;
 /** The unit that answered in its own name, if one did. */
@@ -319,23 +324,50 @@ export interface Build {
   usageIds: Map<string, string[]>;
   /** Affairs whose model exchanges this viewer may read. */
   rawAllowed: Set<string>;
+  /** The step those exchanges go with, when it isn't the last one. */
+  rawStep: Map<string, number>;
+  /** The task behind an affair, for those a unit was given. */
+  taskOf: Map<string, UnitTask>;
+}
+
+/** An affair before its unit is known. */
+type Draft = Omit<JournalAffair, "unit">;
+
+/** A unit's own call, marked by `unitDetail`. */
+const OWN_CALL = /^unité ([1-9]) · /;
+/** What a call of a task was about: a dossier, the messages of a channel, or the unit's own words and lookups. */
+function subjectOf(u: Usage): string {
+  const piece = pieceOf(u.detail ?? "");
+  if (/^\d+ messages/.test(piece)) return "messages";
+  if (piece.startsWith("rangement ")) return piece.replace(/, (partie|morceau|moitié) .*$/, "");
+  return /^(?:dossier|relecture) /.test(piece) ? piece : "";
 }
 
 /** Puts a day of raw rows together into the journal's affairs, latest first. */
 export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
-  const affairs: Omit<JournalAffair, "unit">[] = [];
+  const affairs: Draft[] = [];
+  const life = ctx.life;
   /** Who did each affair, where its key alone doesn't say. */
   const units = new Map<string, UnitId | null>();
   const usageIds = new Map<string, string[]>();
   const rawAllowed = new Set<string>();
   const runs = new Map<string, Usage[]>();
+  const meetingCalls = new Map<string, Usage[]>();
+  /** The affairs a task is made of, put together at the end. */
+  const partOf = new Map<string, string>();
   for (const u of rows.usage) {
     if (u.task === "embedding") continue;
-    const list = runs.get(u.runId);
+    // A task's run can hold several jobs (a channel read, then a report): each is told on its own first.
+    const task = life?.tasks.has(u.runId) ? `${u.runId}#${subjectOf(u)}` : null;
+    if (task) partOf.set(`run:${task}`, u.runId);
+    const into = life?.meetings.has(u.runId) ? meetingCalls : runs;
+    const list = into.get(task ?? u.runId);
     if (list) list.push(u);
-    else runs.set(u.runId, [u]);
+    else into.set(task ?? u.runId, [u]);
   }
-  const decisionByRun = new Map(rows.decisions.flatMap((d) => (d.runId ? [[d.runId, d] as const] : [])));
+  /** The run a decision came with, under the name it has here. */
+  const runOf = (d: Decision) => (d.runId && life?.tasks.has(d.runId) ? `${d.runId}#` : d.runId);
+  const decisionByRun = new Map(rows.decisions.flatMap((d) => (runOf(d) ? [[runOf(d) ?? "", d] as const] : [])));
   const versionByRun = new Map(rows.versions.flatMap((v) => (v.details?.runId ? [[v.details.runId, v] as const] : [])));
   const statusByRun = new Map(rows.events.flatMap((e) => (e.kind === "status" && typeof e.data.runId === "string" ? [[e.data.runId, e] as const] : [])));
   const usedEvents = new Set<string>();
@@ -357,7 +389,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       }));
 
   // The dossiers of the day's tidy, for one summary of it.
-  const tidied: { key: string; at: string; what: string; ok: boolean; costUsd: number; ops: JournalRows["operations"] }[] = [];
+  const tidied: { key: string; at: string; what: string; ok: boolean; costUsd: number; ops: JournalRows["operations"]; run: string }[] = [];
   for (const [runId, list] of runs) {
     const ok = list.filter((u) => u.status === "ok");
     const last = list.at(-1) ?? list[0];
@@ -516,6 +548,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     let kind: JournalKind = "system";
     let what = detail.length ? detail : (TASK_LABEL[main.task] ?? main.task);
     let source = "Tâche de fond";
+    const before: JournalStep[] = [];
     const extra: JournalStep[] = [];
     const sections: JournalSection[] = [];
     if (main.task === "analysis" && /^\d+ messages/.test(detail)) {
@@ -599,9 +632,21 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       const done: JournalSection[] = ops.length ? [{ t: "list", h: "Ce que j'ai fait", items: ops.map((o) => opLine(o)) }, ...fragmentChanges(ops)] : [];
       const steps = list.length > 1 || !ok.length ? pieceSteps(list, "fragment", (piece) => (piece.includes(", ") ? `Rangement, ${piece.slice(piece.indexOf(", ") + 2)}` : "Rangement")) : [mainStep("fragment", tidyWhat, [{ t: "p", h: "Tokens", text: tokens(main) }])];
       if (done.length) steps.push({ ...mainStep("fragment", "Ce que j'ai fait"), sections: done });
-      affairs.push({ ...base, kind: ok.length ? "fragment" : "error", what: tidyWhat, source: "Rangement", steps });
-      tidied.push({ key: base.key, at: base.at, what: tidyWhat, ok: ok.length > 0, costUsd: base.costUsd, ops });
+      // The evening's round, a big clean asked on the site, or someone's order from before orders were tasks.
+      const run = ops[0]?.run ?? tidied.at(-1)?.run ?? "nightly";
+      const ordered = rows.events.some((e) => e.kind === "unit_order" && e.data.unit === 3 && ctx.names.get(String(e.data.targetId)) === person && e.createdAt.getTime() <= start);
+      const origin = partOf.has(base.key) || ordered ? {} : { origin: { text: run === "cleanup" ? "Grand ménage" : "Tour du soir" } };
+      affairs.push({ ...base, kind: ok.length ? "fragment" : "error", what: tidyWhat, source: "Rangement", steps, ...origin });
+      tidied.push({ key: base.key, at: base.at, what: tidyWhat, ok: ok.length > 0, costUsd: base.costUsd, ops, run });
       continue;
+    } else if (OWN_CALL.test(detail)) {
+      // A unit's own words, outside a conversation: what it says when it's done, a search it was sent on.
+      const own = pieceOf(detail.replace(OWN_CALL, ""));
+      kind = list.some((u) => u.task === "web") ? "search" : "reply";
+      what = capital(own);
+      source = "L'équipe";
+      for (const u of list.filter((x) => x.task === "web" && x.status === "ok"))
+        before.push({ kind: u.detail === "readPage" ? "page" : "search", at: iso(u.createdAt), what: u.detail === "readPage" ? "Page lue" : "Recherche sur le web", costUsd: u.costUsd ?? 0, model: null, durationMs: u.durationMs, sections: [] });
     } else if (detail.startsWith("vérification de skill")) {
       kind = "reflection";
       what = `Skill vérifiée : ${detail.replace("vérification de skill : ", "")}`;
@@ -630,12 +675,13 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
       affairs.push({ ...base, kind: "error", what: `${what} : aucun modèle n'a répondu`, source, steps: failedSteps(list) });
       continue;
     }
-    affairs.push({ ...base, kind, what, source, steps: [...failedSteps(list), mainStep(kind, what, sections), ...extra] });
+    affairs.push({ ...base, kind, what, source, steps: [...failedSteps(list), ...before, mainStep(kind, what, sections), ...extra] });
   }
 
   // Decisions no model call came with: paused, offline, a reaction picked by a rule.
   for (const d of rows.decisions) {
-    if (d.runId && runs.has(d.runId)) continue;
+    if (runs.has(runOf(d) ?? "")) continue;
+    if (d.runId && life?.tasks.has(d.runId)) partOf.set(`dec:${d.id}`, d.runId);
     const at = iso(d.createdAt);
     units.set(`dec:${d.id}`, unitIn(d) ?? (d.messageId.startsWith("voice:") ? 7 : 9));
     const base = { key: `dec:${d.id}`, at, costUsd: 0, passUsd: 0, via: null, calls: [] as JournalCall[], facts: null, hero: null, messageId: null, discord: null, private: null };
@@ -726,28 +772,30 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
   }
 
   // The evening tidy runs once a day: one summary of its dossiers, each one a step, counted like everywhere else.
-  if (tidied.length > 1) {
-    const ops = tidied.flatMap((t) => t.ops);
-    const at = tidied.reduce((m, t) => (t.at > m ? t.at : m), "");
-    units.set(`tidy:${tidied[0]?.key ?? at}`, 3);
+  const round = tidied.filter((t) => !partOf.has(t.key));
+  if (round.length > 1) {
+    const ops = round.flatMap((t) => t.ops);
+    const at = round.reduce((m, t) => (t.at > m ? t.at : m), "");
+    units.set(`tidy:${round[0]?.key ?? at}`, 3);
     affairs.push({
-      key: `tidy:${tidied[0]?.key ?? at}`,
+      key: `tidy:${round[0]?.key ?? at}`,
       at,
       kind: "fragment",
       passUsd: 0,
       via: null,
-      what: `Bilan du rangement : ${String(tidied.length)} dossiers, ${tidyWords(tallyTidy(ops.map(tallied)))}`,
+      what: `Bilan du rangement : ${String(round.length)} dossiers, ${tidyWords(tallyTidy(ops.map(tallied)))}`,
       source: "Rangement",
-      costUsd: tidied.reduce((n, t) => n + t.costUsd, 0),
+      costUsd: round.reduce((n, t) => n + t.costUsd, 0),
       private: null,
-      steps: [...tidied]
+      steps: [...round]
         .sort((x, y) => x.at.localeCompare(y.at))
         .map((t) => ({ kind: t.ok ? "fragment" : "error", at: t.at, what: t.what, costUsd: t.costUsd, model: null, durationMs: null, sections: [{ t: "p", h: "Bilan", text: tidyWords(tallyTidy(t.ops.map(tallied))) }, ...fragmentChanges(t.ops)] })),
       hero: null,
-      facts: [["Dossiers", String(tidied.length)]],
+      facts: [["Dossiers", String(round.length)]],
       calls: [],
       messageId: null,
       discord: null,
+      origin: { text: round.every((t) => t.run === "cleanup") ? "Grand ménage" : "Tour du soir" },
     });
   }
 
@@ -755,16 +803,177 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     if (usedEvents.has(e.id)) continue;
     if (e.adminOnly && !ctx.viewer.isAdmin) continue;
     if (e.private && e.memberId !== ctx.viewer.id) continue;
-    units.set(`ev:${e.id}`, e.kind === "unit_order" ? unitOf(e.data.unit) : (EVENT_UNIT[e.kind] ?? null));
+    // Told by the affair of the task, or of the meeting.
+    if ((e.kind === "unit_order" && life?.tasks.has(String(e.data.taskId))) || (e.kind === "unit_meeting" && life?.meetings.has(String(e.data.meetingId)))) continue;
+    units.set(`ev:${e.id}`, e.kind === "unit_order" || e.kind === "unit_note" ? unitOf(e.data.unit) : (EVENT_UNIT[e.kind] ?? null));
     affairs.push(eventAffair(e, ctx));
   }
 
-  affairs.sort((a, b) => b.at.localeCompare(a.at));
+  const rawStep = new Map<string, number>();
+  const taskOf = new Map<string, UnitTask>();
+  let list = affairs;
+  if (life) {
+    const parts = Map.groupBy(affairs, (a) => partOf.get(a.key) ?? null);
+    list = parts.get(null) ?? [];
+    for (const task of life.tasks.values()) {
+      const work = (parts.get(task.id) ?? []).sort((a, b) => a.at.localeCompare(b.at));
+      const made = taskAffair(task, work, life, ctx);
+      if (!made) continue;
+      const key = made.affair.key;
+      list.push(made.affair);
+      units.set(key, task.unit);
+      taskOf.set(key, task);
+      usageIds.set(key, work.flatMap((a) => usageIds.get(a.key) ?? []));
+      const readable = work.some((a) => rawAllowed.has(a.key));
+      for (const a of work) rawAllowed.delete(a.key);
+      if (made.raw !== null && readable) {
+        rawAllowed.add(key);
+        rawStep.set(key, made.raw);
+      }
+    }
+    for (const meeting of life.meetings.values()) {
+      const calls = meetingCalls.get(meeting.id) ?? [];
+      const affair = meetingAffair(meeting, calls, life, ctx);
+      if (!affair) continue;
+      list.push(affair);
+      units.set(affair.key, 9);
+      usageIds.set(affair.key, calls.map((u) => u.id));
+      if (ctx.viewer.isAdmin) rawAllowed.add(affair.key);
+    }
+  }
+  list.sort((a, b) => b.at.localeCompare(a.at));
   return {
-    affairs: affairs.map((a) => ({ ...a, unit: units.get(a.key) ?? null })),
-    tidied: new Map(tidied.map((t) => [t.key, tidyWords(tallyTidy(t.ops.map(tallied)))])),
+    affairs: list.map((a) => ({ ...a, unit: units.get(a.key) ?? null })),
+    tidied: new Map([...Map.groupBy(tidied, (t) => (partOf.has(t.key) ? `run:${partOf.get(t.key) ?? ""}` : t.key))].map(([key, done]) => [key, tidyWords(tallyTidy(done.flatMap((t) => t.ops).map(tallied)))])),
     usageIds,
     rawAllowed,
+    rawStep,
+    taskOf,
+  };
+}
+
+const wordsIn = (life: JournalLife, ctx: JournalContext): Words => ({ ...ctx, serverId: life.serverId });
+/** « le 21/12 » when it isn't the day shown. */
+const otherDay = (at: Date, life: JournalLife, ctx: JournalContext) => (at >= life.from && at < life.to ? "" : ` le ${dayMonth(at, ctx.timezone)}`);
+const plain = (kind: JournalKind, at: Date, what: string, sections: JournalSection[] = []): JournalStep => ({ kind, at: iso(at), what, costUsd: 0, model: null, durationMs: null, sections });
+const meetingPage = (id: string) => `/equipe?reunion=${id}`;
+const inWords = (n: number) => (n < 60_000 ? ms(n) : `${String(Math.floor(n / 60_000))} min ${String(Math.round((n % 60_000) / 1000))} s`);
+
+/** What each kind of task is filed under, before any work of it shows. */
+const TASK_KIND: Record<UnitTask["kind"], JournalKind> = { read_channel: "analysis", tidy_dossier: "fragment", rewrite_report: "summary", web_search: "search", health_check: "system", talk: "reply" };
+/** What these say comes from the conversation that asked: hidden with it. The others work on what everyone reads. */
+const OWN_WORDS = new Set<UnitTask["kind"]>(["web_search", "health_check", "talk"]);
+
+/** One affair per task: who asked or which meeting, its start, the work with all its details, how it ended. */
+function taskAffair(task: UnitTask, work: Draft[], life: JournalLife, ctx: JournalContext): { affair: Draft; raw: number | null } | null {
+  const hidden = hiddenTask(task, ctx);
+  const seen = (d: Date | null): d is Date => d !== null && d < life.to;
+  const key = `run:${task.id}`;
+  const lead = work.findLast((a) => a.kind === TASK_KIND[task.kind]) ?? work.at(-1);
+  const sum = {
+    costUsd: work.reduce((n, a) => n + a.costUsd, 0),
+    passUsd: work.reduce((n, a) => n + a.passUsd, 0),
+    via: lead?.via ?? null,
+    calls: work.flatMap((a) => a.calls),
+  };
+  const times = [task.createdAt, task.startedAt, task.endedAt].flatMap((d) => (seen(d) && d >= life.from ? [iso(d)] : []));
+  const at = [...times, ...work.map((a) => a.at)].sort().at(-1) ?? iso(life.from);
+  const none = { messageId: null, discord: null, hero: null, facts: null };
+  if (hidden && (OWN_WORDS.has(task.kind) || !lead)) {
+    if (hidden === "dm" && !lead) return null;
+    return { affair: { key, at, kind: TASK_KIND[task.kind], what: hidden === "dm" ? "Travail demandé en MP" : `${bareTitle(task.kind)}, demande d'un salon privé`, source: hidden === "dm" ? "Message privé" : "Salon privé", private: hidden, ...sum, ...none, steps: [plain(TASK_KIND[task.kind], new Date(at), "")] }, raw: null };
+  }
+  const workSteps = work.flatMap((a) => a.steps);
+  // Asked in DM: the work shows as it always did, not that someone asked for it.
+  if (hidden === "dm" && lead) return { affair: { ...lead, key, at, ...sum, steps: workSteps }, raw: workSteps.length - 1 };
+
+  const words = wordsIn(life, ctx);
+  const what = hidden ? bareTitle(task.kind) : taskTitle(task.kind, task.target, words);
+  // Whoever can't see the channel only learns that the order came from one.
+  const secret = hidden !== null && task.origin === "order";
+  const by = task.askedBy && !hidden ? (ctx.names.get(task.askedBy) ?? "quelqu'un") : null;
+  const place = task.private ? "en MP" : task.channelId && !hidden ? `dans #${ctx.channelNames.get(task.channelId) ?? "salon"}` : null;
+  const held = task.meetingId ? life.meetings.get(task.meetingId) : undefined;
+  const origin = task.origin === "meeting" ? { text: held ? `Plan de la réunion du ${dayMonth(held.startedAt, ctx.timezone)}` : "Plan de la réunion", ...(held ? { to: meetingPage(held.id) } : {}) } : { text: secret ? "Demande d'un salon privé" : `Demandé par ${by ?? "quelqu'un"}` };
+  const why: JournalSection[] = task.why && !hidden ? [{ t: "p", h: "Pourquoi", text: task.why }] : [];
+  const steps: JournalStep[] = [plain(task.origin === "meeting" ? "meeting" : "order", task.createdAt, `${origin.text}${task.origin === "order" && place ? ` ${place}` : ""}${otherDay(task.createdAt, life, ctx)} : ${what}`, why)];
+  const ended = seen(task.endedAt) ? task.endedAt : null;
+  if (seen(task.startedAt)) steps.push(plain("order", task.startedAt, `Commencé${otherDay(task.startedAt, life, ctx)}`));
+  else if (!ended) steps.push(plain("order", task.dueAt, `Prévu${otherDay(task.dueAt, life, ctx)} à ${hhmm(task.dueAt, ctx.timezone ?? "Europe/Paris")}`));
+  steps.push(...workSteps);
+  const raw = workSteps.length ? steps.length - 1 : null;
+  const lasted = ended && task.startedAt ? inWords(ended.getTime() - task.startedAt.getTime()) : null;
+  const failed = ended !== null && task.status === "failed";
+  const state = !ended ? (seen(task.startedAt) ? "en cours" : "en attente") : failed ? "raté" : task.status === "cancelled" ? "annulé" : null;
+  if (ended) steps.push(plain(failed ? "error" : "order", ended, failed ? "Raté" : task.status === "cancelled" ? "Annulé" : "Terminé", [...(lasted ? [{ t: "p" as const, h: "Durée", text: lasted }] : []), ...(task.result && !hidden ? [{ t: "p" as const, h: "Résultat", text: task.result }] : [])]));
+
+  const facts: [string, string][] = task.origin === "meeting" ? [["Décidé par", origin.text]] : secret ? [["Demandé dans", "un salon privé"]] : [["Demandé par", by ?? "quelqu'un"], ...(place ? [["Où", place.replace(/^dans /, "")] as [string, string]] : [])];
+  if (lasted) facts.push(["Du début à la fin", lasted]);
+  const model = workSteps.findLast((x) => x.model)?.model;
+  facts.push(...(lead?.facts ?? [...(model ? [["Modèle", model] as [string, string]] : []), ...(sum.costUsd ? [["Coût", smallUsd(sum.costUsd)] as [string, string]] : [])]));
+  // Its own words are no title: what it was sent for is.
+  const title = lead && !OWN_WORDS.has(task.kind) ? lead.what : what;
+  const asked = !task.private && task.messageId ? task.messageId : null;
+  return {
+    affair: {
+      key,
+      at,
+      kind: failed ? "error" : (lead?.kind ?? TASK_KIND[task.kind]),
+      what: state && !(state === "en cours" && lead) ? `${title}, ${state}` : title,
+      source: lead?.source ?? "L'équipe",
+      private: null,
+      ...sum,
+      steps,
+      hero: lead?.hero ?? (task.result && ended && !hidden ? { t: "text", h: failed ? "Ce qui a coincé" : "Le résultat", icon: "chat", text: task.result } : null),
+      facts,
+      messageId: hidden ? null : asked,
+      discord: asked && !hidden && task.channelId && life.serverId ? `https://discord.com/channels/${life.serverId}/${task.channelId}/${asked}` : null,
+      origin,
+    },
+    raw,
+  };
+}
+
+/** One affair per meeting: who called it, the discussion, the plan, what each took away, and what it cost. */
+function meetingAffair(m: UnitMeeting, calls: Usage[], life: JournalLife, ctx: JournalContext): Draft | null {
+  const inSpan = (d: Date | null) => d !== null && d >= life.from && d < life.to;
+  // Read for a task of its plan: its own day tells it.
+  if (!inSpan(m.startedAt) && !inSpan(m.endedAt) && calls.length === 0) return null;
+  const ended = m.endedAt && m.endedAt < life.to ? m.endedAt : null;
+  const at = [m.startedAt, ended].flatMap((d) => (d && inSpan(d) ? [iso(d)] : [])).concat(calls.map((u) => iso(u.createdAt))).sort().at(-1) ?? iso(m.startedAt);
+  const main = calls.findLast((u) => u.status === "ok") ?? calls.at(-1);
+  const base = { key: `run:${m.id}`, at, kind: "meeting" as const, costUsd: cost(calls), passUsd: calls.reduce((s, u) => s + (u.passDebitUsd ?? 0), 0), via: main ? viaOf(main) : null, calls: calls.map(callOf), messageId: null };
+  const page = { text: "Voir la réunion", to: meetingPage(m.id) };
+  const words = wordsIn(life, ctx);
+  const tz = ctx.timezone ?? "Europe/Paris";
+  const speaker = (t: UnitMeeting["turns"][number]) => `ARCHIVE-${String(t.unit)}`;
+  const plural = (n: number, one: string) => `${String(n)} ${one}${n > 1 ? "s" : ""}`;
+  const by = m.calledBy ? (ctx.names.get(m.calledBy) ?? "quelqu'un") : null;
+  const said = m.turns.length ? [plural(m.turns.length, "message")] : [];
+  const planned = m.plan.length ? [`${plural(m.plan.length, "tâche")} au plan`] : [];
+  const notes = life.notes.filter((n) => n.meetingId === m.id && n.createdAt < life.to);
+  const steps: JournalStep[] = [plain("meeting", m.startedAt, `${by ? `Appelée par ${by}` : "Réunion du soir"}${otherDay(m.startedAt, life, ctx)}`)];
+  if (m.turns.length) steps.push(plain("meeting", new Date(m.turns.at(-1)?.at ?? m.startedAt), `La discussion : ${said.join("")}`, [{ t: "list", items: m.turns.map((t) => `${speaker(t)} : ${t.text}`) }]));
+  if (m.plan.length)
+    steps.push(plain("meeting", new Date(m.turns.at(-1)?.at ?? m.startedAt), `Le plan : ${plural(m.plan.length, "tâche")}`, [{ t: "list", items: m.plan.map((p) => `ARCHIVE-${String(p.unit)}, le ${dayMonth(new Date(p.dueAt), tz)} à ${hhmm(new Date(p.dueAt), tz)} : ${planTitle(p, words)}${hiddenPlan(p, words) ? "" : `. ${p.why}`}`) }]));
+  if (notes.length)
+    steps.push(plain("method", notes.at(-1)?.createdAt ?? m.startedAt, `Ce qu'ils en gardent : ${plural(notes.length, "note")}`, [{ t: "changes", items: notes.map((n) => [`ARCHIVE-${String(n.unit)}, ${n.kind === "memory" ? "mémoire" : n.kind === "self" ? "ce qu'il devient" : n.status === "proposed" ? "méthode proposée" : "méthode"}`, "", n.content, n.reason ?? ""]) }]));
+  for (const u of calls.filter((x) => x.status !== "ok")) steps.push({ kind: "error", at: iso(u.createdAt), what: `${modelOf(u)} n'a pas répondu`, costUsd: u.costUsd ?? 0, model: modelOf(u), durationMs: u.durationMs, sections: [{ t: "code", h: "Erreur", text: u.error ?? u.status }] });
+  if (ended) steps.push(plain("meeting", ended, m.status === "stopped" ? "Arrêtée avant la fin" : "Terminée", [{ t: "p", h: "Durée", text: inWords(ended.getTime() - m.startedAt.getTime()) }]));
+  const state = m.status === "stopped" ? " interrompue" : ended ? "" : " en cours";
+  const facts: [string, string][] = [["Appelée par", by ?? "ARCHIVE-9, comme chaque soir"], ["Ont parlé", [...new Set(m.turns.map(speaker))].join(", ") || "personne"]];
+  if (main) facts.push(["Modèle", modelOf(main)]);
+  if (base.costUsd) facts.push(["Coût", smallUsd(base.costUsd)]);
+  return {
+    ...base,
+    what: `Réunion de l'équipe${state}${said.length ? ` : ${[...said, ...planned].join(", ")}` : ""}`,
+    source: "L'équipe",
+    private: null,
+    steps,
+    hero: null,
+    facts,
+    discord: null,
+    page,
   };
 }
 
@@ -922,6 +1131,33 @@ function eventAffair(e: Event, ctx: JournalContext): Omit<JournalAffair, "unit">
       source = "L'équipe";
       break;
     }
+    case "unit_note": {
+      // A method proposed or changed by the unit itself, then settled by someone; a memory taken away.
+      const unit = unitOf(data.unit);
+      const name = unit ? `ARCHIVE-${String(unit)}` : "une unité";
+      const kept = e.summary.startsWith("Souvenir") ? "un souvenir" : e.summary.startsWith("Trait") ? "un trait" : null;
+      const status = str("status");
+      what = kept
+        ? `${who ?? "Quelqu'un"} a retiré ${kept} d'${name}`
+        : e.memberId || who
+          ? `${who ?? "Quelqu'un"} a ${status === "active" ? "accepté" : status === "refused" ? "refusé" : "retiré"} une méthode d'${name}`
+          : status === "proposed"
+            ? `${name} propose une méthode, un admin doit dire oui`
+            : `${name} change de méthode`;
+      const now = str("content") ?? "";
+      const old = str("before");
+      // What someone took away stays away, older rows that still hold it included.
+      hero = kept || !now ? null : old ? { t: "diff", key: "Sa méthode", before: old, after: now } : { t: "text", h: "La méthode", icon: "bulb", text: now };
+      if (who) facts.push(["Par", who]);
+      if (!kept && unit && unit !== 9) facts.push(["Ce que ça touche", METHOD_SCOPE[unit].reaches]);
+      if (str("reason")) sections.push({ t: "p", h: "Pourquoi", text: str("reason") ?? "" });
+      source = "L'équipe";
+      break;
+    }
+    case "unit_meeting":
+      if (who) facts.push(["Appelée par", who]);
+      source = "L'équipe";
+      break;
     case "access":
     case "site_login":
       if (who) facts.push([e.kind === "access" && data.by ? "Pour" : "Par", who]);
@@ -1018,6 +1254,7 @@ export function journalList(affairs: JournalAffair[]): JournalRow[] {
     private: a.private,
     messageId: a.messageId,
     discord: a.discord,
+    ...(a.origin ? { origin: a.origin } : {}),
     steps: a.steps.map((s) => ({ kind: s.kind, what: s.what })),
   }));
 }
@@ -1039,7 +1276,8 @@ export async function journalAffair(db: Database, build: Build, key: string): Pr
     const reasoning = x.steps.map((s) => s.reasoning).filter(Boolean).join("\n\n");
     if (reasoning) raw.push({ t: "raw", h: "Ce que le modèle a pensé", text: reasoning });
   }
-  // The raw blocks go with the main step, last.
-  const steps = affair.steps.map((s, i) => (i === affair.steps.length - 1 ? { ...s, sections: [...s.sections, ...raw] } : s));
+  // The raw blocks go with the main step, last but for a task, which ends after it.
+  const main = build.rawStep.get(key) ?? affair.steps.length - 1;
+  const steps = affair.steps.map((s, i) => (i === main ? { ...s, sections: [...s.sections, ...raw] } : s));
   return { ...affair, steps };
 }

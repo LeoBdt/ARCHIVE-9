@@ -5,13 +5,27 @@ import type { Logger } from "./logger.ts";
 /** A job stays published this long at least: a triage takes under a second, less than an open page needs to ask again. */
 export const SHOWN_MS = 3_000;
 
+/** Work the site reads elsewhere (the analysis, voice, a meeting): only the units' own Discord status needs it. */
+export interface HeldWork {
+  kind: "read" | "voice" | "meeting";
+  /** The server channels read, never a DM. */
+  channelIds?: string[];
+}
+
+/** What one unit does now, and the last job it finished. */
+export interface Doing {
+  jobs: UnitJob[];
+  held: HeldWork[];
+  last: UnitJob | null;
+}
+
 /** Who works on what right now, for « L'équipe ». Publishing never holds the work back, nor breaks it. */
 export class AtWork {
   private readonly jobs = new Set<UnitJob>();
   private writing = false;
   private changed = false;
-  /** Work the site already reads elsewhere (the analysis, voice): only the units' own Discord status needs it. */
-  private readonly held = new Map<unknown, UnitId>();
+  private readonly held = new Map<unknown, HeldWork & { unit: UnitId }>();
+  private readonly last = new Map<UnitId, UnitJob>();
   private accounts: UnitId[] = [];
   private listener: (() => void) | null = null;
 
@@ -32,7 +46,11 @@ export class AtWork {
 
   /** The units at work, the ones held included. */
   working(): Set<UnitId> {
-    return new Set([...[...this.jobs].map((j) => j.unit), ...this.held.values()]);
+    return new Set([...[...this.jobs].map((j) => j.unit), ...[...this.held.values()].map((h) => h.unit)]);
+  }
+
+  doing(unit: UnitId): Doing {
+    return { jobs: this.current().filter((j) => j.unit === unit), held: [...this.held.values()].filter((h) => h.unit === unit), last: this.last.get(unit) ?? null };
   }
 
   /** Told each time someone starts or stops. */
@@ -47,17 +65,17 @@ export class AtWork {
   }
 
   /** Marks a unit at work under `key`, or no longer. */
-  mark(unit: UnitId, key: unknown, on: boolean): void {
+  mark(unit: UnitId, key: unknown, on: boolean, work: HeldWork = { kind: unit === 7 ? "voice" : "read" }): void {
     if (on === this.held.has(key)) return;
-    if (on) this.held.set(key, unit);
+    if (on) this.held.set(key, { unit, ...work });
     else this.held.delete(key);
     this.listener?.();
   }
 
   /** Runs `task` with the unit marked at work. */
-  async hold<T>(unit: UnitId, task: () => Promise<T>): Promise<T> {
+  async hold<T>(unit: UnitId, task: () => Promise<T>, work?: HeldWork): Promise<T> {
     const key = {};
-    this.mark(unit, key, true);
+    this.mark(unit, key, true, work);
     try {
       return await task();
     } finally {
@@ -76,6 +94,7 @@ export class AtWork {
     } finally {
       const remove = () => {
         this.jobs.delete(entry);
+        this.last.set(entry.unit, entry);
         this.publish();
       };
       const left = SHOWN_MS - (Date.now() - started);

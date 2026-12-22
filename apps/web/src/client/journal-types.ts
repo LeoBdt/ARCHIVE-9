@@ -18,6 +18,9 @@ export const JOURNAL_KINDS = [
   "access",
   "system",
   "fragment",
+  "order",
+  "meeting",
+  "method",
   "error",
 ] as const;
 export type JournalKind = (typeof JOURNAL_KINDS)[number];
@@ -93,9 +96,13 @@ export interface JournalAffair {
   /** The message it answered, on the site and on Discord. */
   messageId: string | null;
   discord: string | null;
+  /** Where the work comes from: « Demandé par Lou », « Plan de la réunion du 22/12 », « Tour du soir ». */
+  origin?: { text: string; to?: string };
+  /** A meeting's own page. */
+  page?: { text: string; to: string };
 }
 
-export type JournalRow = Omit<JournalAffair, "steps" | "hero" | "facts" | "calls"> & { steps: { kind: JournalKind; what: string; source?: string }[] };
+export type JournalRow = Omit<JournalAffair, "steps" | "hero" | "facts" | "calls" | "page"> & { steps: { kind: JournalKind; what: string; source?: string }[] };
 
 export interface JournalDay {
   day: string;

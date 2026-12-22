@@ -23,6 +23,8 @@ export const BOT_EVENT_KINDS = [
   "tidy",
   "costs",
   "unit_order",
+  "unit_meeting",
+  "unit_note",
 ] as const;
 
 export type BotEventKind = (typeof BOT_EVENT_KINDS)[number];
@@ -39,7 +41,7 @@ export interface BotEventInput {
   at?: Date;
 }
 
-export async function recordEvent(db: Database, input: BotEventInput): Promise<void> {
+export async function recordEvent(db: Pick<Database, "insert">, input: BotEventInput): Promise<void> {
   await db.insert(botEvents).values({
     kind: input.kind,
     summary: input.summary,

@@ -1,6 +1,7 @@
 import { BASE_FIELDS, DRAWER_LABEL_MAX, FIELD_LABEL_MAX, isBaseField, fieldKey, parseFragmentRef, sameFieldLabel, type FactNature } from "@archive-9/core";
 import { generateText, Output } from "ai";
 import { z } from "zod";
+import { methodBlock } from "./prompts/method.ts";
 import type { AiRuntime } from "./runtime.ts";
 import { readStructured, structuredProblem } from "./structured.ts";
 import { isBadOutput, type UsageRecord } from "./usage.ts";
@@ -44,6 +45,8 @@ export interface DossierTidyInput {
   fields?: { label: string; value: string | null }[];
   /** Every line created on the server, and how many people have it: a name is reused before a new one is made. */
   serverLines?: { label: string; people: number }[];
+  /** What ARCHIVE-3 learned to do on top of the rules. */
+  method?: string | null;
 }
 
 /** What one pass may do; the rest waits for the next pass. Said in the prompt, so the answer stays short enough to finish. */
@@ -200,7 +203,7 @@ export function buildDossierTidyPrompt(input: DossierTidyInput): string {
   const code = new Map([...input.facts, ...others].map((f) => [f.id, `#${f.ref}`]));
   const day = (d: Date) => d.toLocaleDateString("fr-FR", { timeZone: input.timezone, day: "numeric", month: "short" });
   const pairs = input.lookalikes.flatMap(([a, b]) => (code.get(a) && code.get(b) ? [`${code.get(a) ?? ""} ~ ${code.get(b) ?? ""}`] : []));
-  const head = `## Dossier : ${input.name}${input.isServer ? " (le serveur lui-même)" : ""}
+  const head = `${methodBlock(input.method)}## Dossier : ${input.name}${input.isServer ? " (le serveur lui-même)" : ""}
 ${input.summary ? `Résumé actuel : ${input.summary}\n` : ""}
 ## Tiroirs possibles (clé : nom, fragments de ce dossier)
 ${input.drawers.map((d) => `- ${d.key} : ${d.label}${d.personal ? " (perso)" : ""}, ${String(d.count)}`).join("\n")}

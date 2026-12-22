@@ -1,10 +1,10 @@
-import { AiRuntime, parseRoute, type Routes } from "@archive-9/ai";
-import { createDb, insertMessages, readBotState, upsertMember } from "@archive-9/db";
+import { AiRuntime, INITIAL_SELF_STATE, parseRoute, type Routes } from "@archive-9/ai";
+import { applyAnalysis, createDb, insertMessages, markTidied, readBotState, readBotStateKey, saveSelfState, upsertMember, writeBotState } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { MockLanguageModelV4 } from "ai/test";
 import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { startLearningJobs, type JobsState } from "./jobs.ts";
+import { EVENING_KEY, startLearningJobs, type EveningRound, type JobsState } from "./jobs.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 const SELF = "900000000000000000";
@@ -69,5 +69,70 @@ describe.skipIf(!url)("the jobs' pass", () => {
     expect(state?.lastPass?.steps.analyse).toMatchObject({ endedAt: expect.any(String) as unknown, read: { messages: 1, facts: 0, failed: false } });
     // The purge ran in this first pass: the next one is 6 hours on.
     expect(Date.parse(state?.nextPurgeAt ?? "") - Date.parse(state?.lastPass?.startedAt ?? "")).toBeGreaterThanOrEqual(6 * 60 * 60_000 - 1_000);
+  });
+
+  // Each waits for whole passes, a few seconds on a busy machine.
+  describe("the evening round", { timeout: 20_000 }, () => {
+    /** One pass with every hour reached, until it is over. Says how many times the evening's end was told. */
+    const evening = async () => {
+      let told = 0;
+      const before = ((await readBotState(conn.db)).jobs?.value as JobsState | undefined)?.lastPass?.startedAt;
+      const stop = startLearningJobs(
+        {
+          db: conn.db,
+          client: conn.client,
+          ai: new AiRuntime(routes, () => ({ model, providerOptions: {} })),
+          log: pino({ level: "silent" }),
+          selfId: SELF,
+          tidyDryRun: () => true,
+          timezone: "Europe/Paris",
+          channelName: () => "général",
+          server: { id: "500000000000000000" },
+          // A meeting that never ends: the pass must not wait for it.
+          onEveningDone: () => {
+            told += 1;
+            return new Promise(() => undefined);
+          },
+        },
+        { analysisBudgetUsd: () => 1, reflectionHours: () => ({ midday: 0, evening: 0 }), retentionDays: undefined, firstPassMs: 0 },
+      );
+      const started = Date.now();
+      let state: JobsState | null = null;
+      while ((!state?.lastPass || state.lastPass.startedAt === before) && Date.now() - started < 8_000) {
+        await new Promise((r) => setTimeout(r, 50));
+        state = ((await readBotState(conn.db)).jobs?.value ?? null) as JobsState | null;
+      }
+      stop();
+      return { told, steps: Object.keys(state?.lastPass?.steps ?? {}), round: await readBotStateKey<EveningRound>(conn.db, EVENING_KEY) };
+    };
+    const yesterday = () => new Date(Date.now() - 24 * 60 * 60_000).toISOString();
+
+    it("isn't cancelled by a dossier someone had tidied since the evening hour", async () => {
+      await applyAnalysis(conn.db, { facts: ["Joue à Tetris.", "Nage le samedi."].map((content) => ({ memberId: "1", category: "games", nature: "fact" as const, confidence: 0.8, content, sourceMessageIds: [], reportedBy: null, replacesRef: null })), retractions: [], relationships: [], analysedIds: [], at: new Date() });
+      await writeBotState(conn.db, EVENING_KEY, { startedAt: yesterday(), endedAt: yesterday() } satisfies EveningRound);
+      await markTidied(conn.db, "1");
+      const { told, steps, round } = await evening();
+      expect(steps).toContain("rangement");
+      expect(told).toBe(1);
+      expect(Date.now() - Date.parse(round?.endedAt ?? "")).toBeLessThan(60_000);
+    });
+
+    it("takes place once, and is taken up again when a restart cut it", async () => {
+      // The evening's reflection is done.
+      await saveSelfState(conn.db, INITIAL_SELF_STATE, "reflection", null);
+      expect(await evening()).toMatchObject({ told: 0 });
+      await writeBotState(conn.db, EVENING_KEY, { startedAt: new Date().toISOString(), endedAt: null } satisfies EveningRound);
+      const again = await evening();
+      expect(again.told).toBe(1);
+      expect(again.round?.endedAt).not.toBeNull();
+    });
+
+    it("isn't lost when a restart fell just after the reflection, or when midnight has passed", async () => {
+      await writeBotState(conn.db, EVENING_KEY, { startedAt: yesterday(), endedAt: yesterday() } satisfies EveningRound);
+      expect((await evening()).told).toBe(1);
+      await writeBotState(conn.db, EVENING_KEY, { startedAt: yesterday(), endedAt: null } satisfies EveningRound);
+      expect((await evening()).told).toBe(1);
+      expect((await evening()).told).toBe(0);
+    });
   });
 });

@@ -43,6 +43,7 @@ import { SKILL_LIMITS, SPONTANEITY_LEVELS, spontaneity } from "@archive-9/core";
 import { CATCHUP_MAX, REFUSALS, type CatchUp } from "./catchup.ts";
 import type { Logger } from "./logger.ts";
 import type { SettingsStore } from "./settings.ts";
+import type { UnitAccounts } from "./units/accounts.ts";
 import { handleConfirmation } from "./tools/confirm.ts";
 import { SKILL_CHECK_DETAIL } from "./tools/skills.ts";
 import { undoAction } from "./tools/undo.ts";
@@ -141,6 +142,7 @@ export interface CommandDeps {
   voice: { refresh: () => void } | null;
   /** Null until Discord is ready. */
   catchUp: CatchUp | null;
+  accounts: Pick<UnitAccounts, "forget">;
 }
 
 const usd = (n: number) => `${n.toFixed(2).replace(".", ",")} $`;
@@ -514,6 +516,9 @@ async function onButton(i: ButtonInteraction, deps: CommandDeps) {
   }
   if (action === "forget") {
     await forgetMember(deps.db, i.user.id);
+    await deps.accounts.forget([i.user.username, i.user.globalName, i.guild?.members.cache.get(i.user.id)?.displayName]).catch((err: unknown) => {
+      deps.log.warn({ err }, "units still name someone forgotten");
+    });
     deps.log.info({ memberId: i.user.id }, "member forgotten");
     await i.update({ content: "C'est fait. Tu n'existes plus dans mes archives, et je ne te réponds plus. Si tu changes d'avis : `/oublie-moi`, et on repart de zéro.", components: [] });
   } else if (action === "dmprivate" || action === "dmerase") {

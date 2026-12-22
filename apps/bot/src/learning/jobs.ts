@@ -15,6 +15,7 @@ import {
   oldestPendingAt,
   purgeDeploySteps,
   purgeMessages,
+  readBotStateKey,
   recordAiUsage,
   recordEvent,
   saveEmbeddings,
@@ -86,6 +87,13 @@ export interface JobsState {
   /** The purge runs at the first pass from then. */
   nextPurgeAt: string;
   purgeEveryMs: number;
+}
+
+/** The evening round, apart from the dossiers' own dates: a member's order tidies one too. No end: a restart cut it short. */
+export const EVENING_KEY = "evening_tidy";
+export interface EveningRound {
+  startedAt: string;
+  endedAt: string | null;
 }
 
 const plural = (n: number, word: string) => `${String(n)} ${word}${n > 1 ? "s" : ""}`;
@@ -177,6 +185,20 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
     return lock.value;
   }
 
+  /** Where the evening's round stands: to do, done, or cut short by a restart. */
+  async function eveningRound(): Promise<"due" | "done" | "cut"> {
+    const round = await readBotStateKey<EveningRound>(db, EVENING_KEY);
+    // Even once midnight has passed.
+    if (round?.endedAt === null) return "cut";
+    const at = round ? new Date(round.startedAt) : await lastTidyAt(db);
+    return doneSinceHour(new Date(), at, deps.timezone, config.reflectionHours().evening) ? "done" : "due";
+  }
+
+  /** The evening's reflection is written, but a restart came before the round began. */
+  async function roundMissed(): Promise<boolean> {
+    return doneSinceHour(new Date(), (await lastReflections(db)).evening, deps.timezone, config.reflectionHours().evening);
+  }
+
   async function tick(): Promise<void> {
     // The interval fires every 5 minutes from the start, the first tick a minute in.
     nextTickAt = startedAt + Math.ceil((Date.now() - startedAt + 1) / TICK_MS) * TICK_MS;
@@ -195,6 +217,56 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
       const before = current.steps[step];
       current.steps[step] = { ms: (before?.ms ?? 0) + Date.now() - since, note: [before?.note, note].filter(Boolean).join(", "), ...(held ? { held } : {}), ...(read ? { read } : {}), endedAt: new Date().toISOString() };
     };
+    /** Every dossier that needs it, then the reports, then the team's meeting. */
+    async function tidyEvening(failure: unknown): Promise<void> {
+      const startedAt = new Date().toISOString();
+      await writeBotState(db, EVENING_KEY, { startedAt, endedAt: null } satisfies EveningRound);
+      try {
+        await begin("rangement");
+        const ids = await dossiersToTidy(db, OLD_DOSSIERS_PER_EVENING, selfId);
+        const report = await tidyDossiers(deps, ids, "nightly", TIDY_BUDGET_USD, undefined, undefined, (index, of, memberId) => {
+          current.tidy = { index, of, memberId, since: new Date().toISOString() };
+          void publish("rangement");
+        });
+        delete current.tidy;
+        log.info({ ...report, withoutReflection: failure !== null }, "evening tidy done");
+        await deps.onTidied?.(report).catch((err: unknown) => {
+          log.warn({ err }, "evening tidy not told");
+        });
+        // The day's fragments and the tidy's changes, in one rewrite per dossier: still the tidy.
+        const stale = await staleSummaries(db);
+        const budgetUsd = config.analysisBudgetUsd() - (await aiCostSince(db, ["analysis"], new Date(Date.now() - DAY)));
+        let rewritten = 0;
+        if (stale.length > 0 && budgetUsd > 0) {
+          rewritten = await refreshSummaries(deps, stale, { costUsd: 0 }, { budgetUsd });
+          log.info({ members: stale.length, rewritten }, "evening summaries rewritten");
+        }
+        end("rangement", `${plural(report.dossiers, "dossier")} rangé${report.dossiers > 1 ? "s" : ""}${rewritten ? `, ${plural(rewritten, "rapport")} réécrit${rewritten > 1 ? "s" : ""}` : ""}`);
+        if (failure !== null) {
+          const n = report.dossiers;
+          await recordEvent(db, {
+            kind: "tidy",
+            summary: `${LEARNING_NOTES.tidyWithoutReflection} : ${String(n)} dossier${n > 1 ? "s" : ""} rangé${n > 1 ? "s" : ""}, la réflexion reprend à ${clock(new Date(reflectionRetryAt), deps.timezone)}`,
+            data: { dossiers: n, of: ids.length, error: failure instanceof Error ? failure.message : JSON.stringify(failure), reflectionRetryAt: new Date(reflectionRetryAt).toISOString() },
+          });
+        }
+        // Stopped by its budget: the journal says how far it got; the rest stay on the list for the next one.
+        if (report.dossiers < ids.length && report.costUsd >= TIDY_BUDGET_USD) {
+          const left = ids.length - report.dossiers;
+          await recordEvent(db, {
+            kind: "budget",
+            summary: `Rangement arrêté par son budget : ${String(report.dossiers)} dossiers sur ${String(ids.length)}, ${left > 1 ? `les ${String(left)} autres` : "le dernier"} au prochain rangement`,
+            data: { task: "tidy", dossiers: report.dossiers, of: ids.length, spent: report.costUsd, cap: TIDY_BUDGET_USD },
+          });
+        }
+      } finally {
+        await writeBotState(db, EVENING_KEY, { startedAt, endedAt: new Date().toISOString() } satisfies EveningRound);
+        // Even after a round that failed. Several minutes of talk: the next pass doesn't wait for it.
+        void deps.onEveningDone?.().catch((err: unknown) => {
+          log.warn({ err }, "evening meeting not held");
+        });
+      }
+    }
     try {
       current.reflection = now.getTime() >= reflectionRetryAt ? dueReflection(now, await lastReflections(db), deps.timezone, config.reflectionHours()) : null;
       const due = current.reflection;
@@ -279,44 +351,12 @@ export function startLearningJobs(deps: LearningDeps & { client: SqlClient }, co
         const kind = due === "evening" ? "réflexion du soir" : "réflexion de midi";
         end("réflexion", done ? kind : failure !== null ? `${kind} ratée, nouvel essai à ${clock(new Date(reflectionRetryAt), deps.timezone)}` : "");
         // The tidy doesn't wait for a failed reflection, and runs once an evening even when the reflection comes back later.
-        if (due === "evening" && (done || failure !== null) && !doneSinceHour(new Date(), await lastTidyAt(db), deps.timezone, config.reflectionHours().evening)) {
-          await begin("rangement");
-          const ids = await dossiersToTidy(db, OLD_DOSSIERS_PER_EVENING, selfId);
-          const report = await tidyDossiers(deps, ids, "nightly", TIDY_BUDGET_USD, undefined, (index, of, memberId) => {
-            current.tidy = { index, of, memberId, since: new Date().toISOString() };
-            void publish("rangement");
-          });
-          delete current.tidy;
-          log.info({ ...report, withoutReflection: failure !== null }, "evening tidy done");
-          await deps.onTidied?.(report).catch((err: unknown) => {
-            log.warn({ err }, "evening tidy not told");
-          });
-          // The day's fragments and the tidy's changes, in one rewrite per dossier: still the tidy.
-          const stale = await staleSummaries(db);
-          const budgetUsd = config.analysisBudgetUsd() - (await aiCostSince(db, ["analysis"], new Date(Date.now() - DAY)));
-          let rewritten = 0;
-          if (stale.length > 0 && budgetUsd > 0) {
-            rewritten = await refreshSummaries(deps, stale, { costUsd: 0 }, { budgetUsd });
-            log.info({ members: stale.length, rewritten }, "evening summaries rewritten");
-          }
-          end("rangement", `${plural(report.dossiers, "dossier")} rangé${report.dossiers > 1 ? "s" : ""}${rewritten ? `, ${plural(rewritten, "rapport")} réécrit${rewritten > 1 ? "s" : ""}` : ""}`);
-          if (failure !== null) {
-            const n = report.dossiers;
-            await recordEvent(db, {
-              kind: "tidy",
-              summary: `${LEARNING_NOTES.tidyWithoutReflection} : ${String(n)} dossier${n > 1 ? "s" : ""} rangé${n > 1 ? "s" : ""}, la réflexion reprend à ${clock(new Date(reflectionRetryAt), deps.timezone)}`,
-              data: { dossiers: n, of: ids.length, error: failure instanceof Error ? failure.message : JSON.stringify(failure), reflectionRetryAt: new Date(reflectionRetryAt).toISOString() },
-            });
-          }
-          // Stopped by its budget: the journal says how far it got; the rest stay on the list for the next one.
-          if (report.dossiers < ids.length && report.costUsd >= TIDY_BUDGET_USD) {
-            const left = ids.length - report.dossiers;
-            await recordEvent(db, {
-              kind: "budget",
-              summary: `Rangement arrêté par son budget : ${String(report.dossiers)} dossiers sur ${String(ids.length)}, ${left > 1 ? `les ${String(left)} autres` : "le dernier"} au prochain rangement`,
-              data: { task: "tidy", dossiers: report.dossiers, of: ids.length, spent: report.costUsd, cap: TIDY_BUDGET_USD },
-            });
-          }
+        if (due === "evening" && (done || failure !== null) && (await eveningRound()) !== "done") await tidyEvening(failure);
+      } else {
+        const round = await eveningRound();
+        if (round === "cut" || (round === "due" && (await roundMissed()))) {
+          log.info("evening tidy taken up again after a restart");
+          await tidyEvening(null);
         }
       }
     } catch (error) {

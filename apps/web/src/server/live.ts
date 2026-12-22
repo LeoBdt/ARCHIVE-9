@@ -24,6 +24,9 @@ export const LIVE_TYPES = new Set([
   "follow_ups",
   "messages",
   "members",
+  "unit_tasks",
+  "unit_notes",
+  "unit_meetings",
 ]);
 
 export interface Live {

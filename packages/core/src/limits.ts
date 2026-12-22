@@ -1,7 +1,7 @@
 // Every limit in the code, in one place: what it is, what it guards and where the number comes from.
 // Each entry names the line that sets it; a test checks that line is still there.
 
-export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "discord"] as const;
+export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "team", "discord"] as const;
 export type LimitArea = (typeof LIMIT_AREAS)[number];
 
 export const LIMIT_GUARDS = ["cost", "time", "context", "safety", "discord"] as const;
@@ -45,6 +45,7 @@ export const LIMIT_LABELS = {
     pace: ["Cadence", "Pace"],
     budgets: ["Budgets", "Budgets"],
     skills: ["Skills", "Skills"],
+    team: ["Équipe", "Team"],
     discord: ["Discord", "Discord"],
   },
   guards: {
@@ -126,6 +127,9 @@ export const LIMITS: Limit[] = [
     en: { name: "Notebook notes a day", why: "The notebook stays readable for its creator.", reached: "It keeps the idea for the evening reflection." } },
 
   // Triage
+  { id: "triage-follow-up", area: "triage", guards: "context", origin: "eye", value: [[2, "min"]], where: at("apps/bot/src/units/desk.ts", "FOLLOW_UP_MS = 2 * 60_000"),
+    fr: { name: "Suite d'échange sans mention", detail: "le 9 et ARCHIVE-1 à 8, tant que personne d'autre n'écrit", why: "Juste après une réponse, le message suivant de la même personne est sans doute pour lui.", reached: "Il faut le mentionner, le nommer ou lui répondre." },
+    en: { name: "Follow-up without a mention", why: "Right after an answer, the same person's next message is probably for it (ARCHIVE-1 to 8 too).", reached: "It has to be mentioned, named or replied to." } },
   { id: "triage-tokens", area: "triage", guards: "cost", origin: "eye", value: [[2000, "tokens"]], where: at("packages/ai/src/triage.ts", "maxOutputTokens: 2_000"),
     fr: { name: "Tokens écrits par le tri", detail: "par passage", why: "Le tri répond en quelques lignes.", reached: "Le passage échoue et compte comme une erreur." },
     en: { name: "Tokens written by triage", why: "Triage answers in a few lines.", reached: "The pass fails and counts as an error." } },
@@ -239,8 +243,8 @@ export const LIMITS: Limit[] = [
 
   // Web
   { id: "web-per-reply", area: "web", guards: "cost", origin: "bench", value: [[2, ""]], where: at("apps/bot/src/web.ts", "perReply: 2"),
-    fr: { name: "Recherches ou lectures web", detail: "par réponse, ensemble", why: "Au banc du lot 8b, une recherche suffit presque toujours ; deux pour lire un résultat en entier.", reached: "Il répond avec ce qu'il a." },
-    en: { name: "Web searches or reads", why: "On the lot 8b bench one search was nearly always enough; two to read a result in full.", reached: "It answers with what it has." } },
+    fr: { name: "Recherches ou lectures web", detail: "par réponse, ensemble", why: "Au banc du lot 8b, une recherche suffit presque toujours ; deux pour lire un résultat en entier. ARCHIVE-5 n'a pas ce compte : c'est son travail.", reached: "Il répond avec ce qu'il a." },
+    en: { name: "Web searches or reads", why: "On the lot 8b bench one search was nearly always enough; two to read a result in full. ARCHIVE-5 has no such count: it is its job.", reached: "It answers with what it has." } },
   { id: "web-sources", area: "web", guards: "discord", origin: "eye", value: [[3, ""]], where: at("apps/bot/src/web-sources.ts", "MAX_SOURCES = 3"),
     fr: { name: "Liens de sources sous une réponse", detail: "réglable dans Admin", why: "La ligne reste courte sous le message.", reached: "Elle dit combien d'autres." },
     en: { name: "Source links under a reply", why: "The line stays short under the message.", reached: "It says how many more." } },
@@ -308,8 +312,8 @@ export const LIMITS: Limit[] = [
     en: { name: "Same problem in the journal", why: "A repeating failure mustn't flood the journal.", reached: "Repeats aren't written down." } },
   // Budgets (defaults; the owner sets them in Admin)
   { id: "budget-reply", area: "budgets", guards: "cost", origin: "eye", value: [[1, "usd"]], where: at("packages/core/src/budgets.ts", "reply: 1, triage: 0.2"),
-    fr: { name: "Budget des réponses", detail: "par défaut, sur 24 h", why: "Réglable dans Admin.", reached: "Il ne répond plus qu'aux humains qui lui parlent, avec des modèles gratuits." },
-    en: { name: "Reply budget", why: "Set in Admin.", reached: "It only answers humans who address it, with free models." } },
+    fr: { name: "Budget des réponses", detail: "par défaut, sur 24 h", why: "Réglable dans Admin. Commun à ARCHIVE-1 à 8 et à leur réunion.", reached: "Il ne répond plus qu'aux humains qui lui parlent, avec des modèles gratuits. Les huit et la réunion continuent, avec ces modèles-là." },
+    en: { name: "Reply budget", why: "Set in Admin. Shared with ARCHIVE-1 to 8 and their meeting.", reached: "It only answers humans who address it, with free models. The eight and the meeting go on, with those models." } },
   { id: "budget-triage", area: "budgets", guards: "cost", origin: "eye", value: [[0.2, "usd"]], where: at("packages/core/src/budgets.ts", "triage: 0.2, analysis: 0.1"),
     fr: { name: "Budget du tri", detail: "par défaut, sur 24 h", why: "Réglable dans Admin.", reached: "Le tri passe sur des modèles gratuits." },
     en: { name: "Triage budget", why: "Set in Admin.", reached: "Triage runs on free models." } },
@@ -352,13 +356,42 @@ export const LIMITS: Limit[] = [
     fr: { name: "Durée d'une skill temporaire", detail: "au plus", why: "Une blague du moment ne dure pas un an.", reached: "Elle s'éteint seule." },
     en: { name: "Length of a temporary skill", why: "A running gag doesn't last a year.", reached: "It turns itself off." } },
 
+  // Team (ARCHIVE-1 to 8)
+  { id: "unit-steps", area: "team", guards: "time", origin: "computed", value: [[6, ""]], where: at("packages/ai/src/unit.ts", "MAX_UNIT_STEPS = 6"),
+    fr: { name: "Étapes par réponse", detail: "tours de modèle", why: "Autant que pour ARCHIVE-9 : de quoi chercher, lire et chercher encore avant d'écrire.", reached: "Le dernier tour ne peut plus qu'écrire." },
+    en: { name: "Steps per answer", why: "As many as ARCHIVE-9: enough to search, read and search again before writing.", reached: "The last round may only write." } },
+  { id: "unit-window", area: "team", guards: "context", origin: "computed", value: [[20, ""]], where: at("apps/bot/src/units/desk.ts", "WINDOW = 20"),
+    fr: { name: "Messages lus avant de répondre", detail: "dans le salon", why: "Ils se parlent tant que le message de la personne se voit encore dedans.", reached: "Le dernier conclut, sans redonner la parole." },
+    en: { name: "Messages read before answering", why: "They talk among themselves as long as the person's message still shows in it.", reached: "The last one concludes, without giving the word again." } },
+  { id: "unit-notes", area: "team", guards: "context", origin: "computed", value: [[2500, "chars"], [1000, "chars"], [600, "chars"]], where: at("packages/core/src/unit-life.ts", "UNIT_MEMORY_CHARS = 2_500"),
+    fr: { name: "Carnet d'une unité", detail: "mémoire / personnalité / méthode", why: "Relu en entier à chaque réponse : pas plus long que ses propres règles, pour qu'elle reste elle-même.", reached: "Elle doit retirer une note avant d'en écrire une autre." },
+    en: { name: "Notes of a unit: memory / self / method", why: "Read whole at each answer: no longer than its own rules, so it stays itself.", reached: "It has to drop a note before writing another." } },
+  { id: "unit-note", area: "team", guards: "context", origin: "computed", value: [[200, "chars"]], where: at("packages/core/src/unit-life.ts", "UNIT_NOTE_CHARS = 200"),
+    fr: { name: "Une note", detail: "longueur", why: "Une note, une idée : douze tiennent en mémoire, trois dans la méthode.", reached: "Refusée, elle la réécrit plus court." },
+    en: { name: "One note", why: "One note, one idea: twelve fit in memory, three in the method.", reached: "Refused, it writes it again, shorter." } },
+  { id: "unit-changes", area: "team", guards: "safety", origin: "computed", value: [[1, ""]], where: at("packages/ai/src/unit-meeting.ts", "UNIT_CHANGES_PER_EVENING = 1"),
+    fr: { name: "Changements par jour", detail: "un de personnalité, un de méthode", why: "Ça doit se voir en quelques jours, sans tourner en une heure.", reached: "Le suivant attend la réunion du lendemain." },
+    en: { name: "Changes a day, of self and of method", why: "It should show within days, without turning over in an hour.", reached: "The next one waits for the next day's meeting." } },
+  { id: "unit-turns", area: "team", guards: "cost", origin: "computed", value: [[3, ""]], where: at("apps/bot/src/units/meeting.ts", "TURNS_PER_UNIT = 3"),
+    fr: { name: "Prises de parole en réunion", detail: "par unité", why: "Sa journée, une réaction, une réponse à ce qui revient : la discussion finit toujours.", reached: "On ne lui redonne pas la parole." },
+    en: { name: "Turns in a meeting, per unit", why: "Its day, a reaction, an answer to what came back: the talk always ends.", reached: "It isn't given the word again." } },
+  { id: "unit-turn-tokens", area: "team", guards: "cost", origin: "computed", value: [[2000, "tokens"], [4000, "tokens"]], where: at("packages/ai/src/unit-meeting.ts", "NOTES_TOKENS = 4_000"),
+    fr: { name: "Tokens écrits en réunion", detail: "une prise de parole / le plan ou les notes", why: "Comme une réponse ; le double pour tout un carnet réécrit avec ses raisons.", reached: "L'appel s'arrête et le modèle suivant prend le relais." },
+    en: { name: "Tokens written in a meeting: a turn / the plan or the notes", why: "As for a reply; twice that for a whole set of notes with their reasons.", reached: "The call stops and the next model takes over." } },
+  { id: "unit-exchanges", area: "team", guards: "context", origin: "computed", value: [[5, ""], [1500, "chars"]], where: at("apps/bot/src/units/minds.ts", "EXCHANGES = 5"),
+    fr: { name: "Échanges passés relus", detail: "avec la personne / par message", why: "Autant que la mémoire courte d'ARCHIVE-9 : 10 messages.", reached: "Les plus anciens restent dans les archives." },
+    en: { name: "Past exchanges read again, and how much of each message", why: "As many as ARCHIVE-9's short memory: 10 messages.", reached: "Older ones stay in the archives." } },
+  { id: "unit-order-wait", area: "team", guards: "time", origin: "computed", value: [[15, "s"], [40, ""]], where: at("apps/bot/src/units/orders.ts", "LOCK_TRIES = 40"),
+    fr: { name: "Attente d'un ordre", detail: "écart / essais", why: "Le tour du soir tient l'analyse quelques minutes : l'ordre l'attend au lieu d'échouer.", reached: "L'ordre échoue et l'unité le dit." },
+    en: { name: "An order waiting for the analysis: gap / tries", why: "The evening round holds the analysis for a few minutes: the order waits instead of failing.", reached: "The order fails and the unit says so." } },
+  { id: "unit-profile", area: "team", guards: "discord", origin: "imposed", value: [[128, "chars"], [400, "chars"]], where: at("apps/bot/src/units/accounts.ts", "BIO_MAX = 400"),
+    fr: { name: "Statut / bio", detail: "longueur", why: "Les limites de Discord. La bio garde 100 caractères pour l'adresse du site.", reached: "Une phrase plus courte, ou la précédente." },
+    en: { name: "Status / bio", why: "Discord's limits. The bio keeps 100 characters for the site's address.", reached: "A shorter line, or the one before." } },
+
   // Discord
   { id: "discord-message", area: "discord", guards: "discord", origin: "imposed", value: [[2000, "chars"]], where: at("packages/core/src/content.ts", "DISCORD_MAX = 2_000"),
     fr: { name: "Message envoyé", detail: "longueur", why: "La limite de Discord.", reached: "La suite part dans un autre message, coupée sur une phrase." },
     en: { name: "Message sent", why: "Discord's limit.", reached: "The rest goes in another message, split on a sentence." } },
-  { id: "unit-steps", area: "discord", guards: "time", origin: "computed", value: [[3, ""]], where: at("packages/ai/src/unit.ts", "MAX_UNIT_STEPS = 3"),
-    fr: { name: "Étapes par réponse d'ARCHIVE-1 à 8", detail: "tours de modèle", why: "Deux tours d'outils, comme les deux sorties web permises par réponse, puis un pour écrire.", reached: "Le dernier tour ne peut plus qu'écrire." },
-    en: { name: "Steps per answer of ARCHIVE-1 to 8", why: "Two tool rounds, like the two web lookups a reply may make, then one to write.", reached: "The last round may only write." } },
   { id: "discord-status", area: "discord", guards: "discord", origin: "imposed", value: [[5, "s"]], where: at("apps/bot/src/units/accounts.ts", "STATUS_EVERY_MS = 5_000"),
     fr: { name: "Pastille d'ARCHIVE-1 à 8", detail: "écart entre deux changements", why: "Discord accepte 5 changements de statut par 20 s et coupe la connexion au-delà.", reached: "Le dernier état demandé part à la fin de l'attente." },
     en: { name: "Status dot of ARCHIVE-1 to 8", why: "Discord takes 5 status changes per 20 s and drops the connection past that.", reached: "The last state asked for goes out once the wait is over." } },

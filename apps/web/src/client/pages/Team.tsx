@@ -8,6 +8,8 @@ import { TIME_ZONE } from "../format.ts";
 import type { TeamNow, TeamUnit, TeamView } from "../team-types.ts";
 import "../team.css";
 import { drawBanner, drawRoom, HALL_W, ROOM_H, ROOM_W } from "./equipe/draw.ts";
+import { Life } from "./equipe/Life.tsx";
+import { Meetings } from "./equipe/Meetings.tsx";
 import { ABOUT, BIN_MS, binsOf, ORDER, statusOf, type RoomState, type Status } from "./equipe/units.ts";
 
 /** Works shown at first, then this many more at a time. */
@@ -194,6 +196,7 @@ function Sheet({ unit, status, now, today }: { unit: TeamUnit; status: Status; n
             </button>
           )}
         </div>
+        <Life unit={id} life={unit.life} />
         <dl className="e-dl">
           <dt>PEUT</dt>
           <dd>{about.does}</dd>
@@ -335,6 +338,11 @@ export function Team() {
             EN DIRECT <small>{hm(time)}</small>
           </span>
         )}
+        {now.meeting && (
+          <button type="button" className="button-ghost small" onClick={() => { document.getElementById("reunions")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }}>
+            Suivre leur réunion
+          </button>
+        )}
       </div>
       <div className="e-duo">
         <House states={states} day={isDay(time)} pick={pick} onPick={(id) => { choose(id, false); }} />
@@ -346,6 +354,7 @@ export function Team() {
         <h2 id="h-day">Leurs dernières 24 h</h2>
         <Day view={view.data} pick={pick} onPick={(id) => { choose(id, true); }} />
       </section>
+      <Meetings />
     </main>
   );
 }

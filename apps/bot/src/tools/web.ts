@@ -16,10 +16,10 @@ function memberNames(ctx: ToolContext): string[] {
   return [...names, author.username, author.globalName ?? "", ctx.target.member?.displayName ?? ""].filter(Boolean);
 }
 
-/** The two lookups of a reply, then the day's budget. */
+/** The two lookups of a reply, then the day's budget. Looking is ARCHIVE-5's whole job: only its rounds and the budget hold it. */
 async function allowed(ctx: ToolContext, paid: boolean): Promise<string | null> {
   const uses = ctx.webUses ?? newWebUses();
-  if (uses.count >= WEB_LIMITS.perReply) return `déjà ${String(WEB_LIMITS.perReply)} recherches ou lectures dans cette réponse : réponds avec ce que tu as`;
+  if (ctx.unit !== 5 && uses.count >= WEB_LIMITS.perReply) return `déjà ${String(WEB_LIMITS.perReply)} recherches ou lectures dans cette réponse : réponds avec ce que tu as`;
   if (paid && (await budgetSpent(ctx.db, "web", ctx.settings.budgets().web))) return "budget web du jour atteint : dis-le simplement";
   uses.count++;
   return null;

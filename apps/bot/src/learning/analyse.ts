@@ -27,6 +27,7 @@ import {
   type StoredMessage,
   mergedTarget,
   cardWrittenAt,
+  unitMethod,
 } from "@archive-9/db";
 import { during, type AtWork } from "../at-work.ts";
 import type { Logger } from "../logger.ts";
@@ -48,6 +49,8 @@ export interface LearningDeps {
   seeImages?: (messageIds: string[]) => Promise<void>;
   /** The evening tidy is done: ARCHIVE-3 tells AGENTS. */
   onTidied?: (report: TidyReport) => Promise<void>;
+  /** The evening round and its reports are over: time for the team's meeting. The jobs don't wait for it. */
+  onEveningDone?: () => Promise<void>;
   /** Shows the face of its new mood on Discord. */
   onFace?: (face: MoodIcon, why?: string) => Promise<void>;
   /** Read-only SQL on its own views, for the evening investigation. */
@@ -65,6 +68,8 @@ export interface AnalysisOptions {
   pull?: Pull | null;
   /** When the jobs try again after a failure; left out, the next pass does. Said in the journal. */
   retryMs?: number;
+  /** The task that asked for it: all its calls carry it. A normal pass draws its own. */
+  runId?: string;
   /** Called after each batch, e.g. to print progress. */
   onBatch?: (progress: { messages: number; facts: number; costUsd: number }) => void;
   /** Called with what each round reads, conversation by conversation, for « En attente ». */
@@ -153,7 +158,8 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
   const touched = new Set<string>();
   const server = await loadServerContext(db, deps.server);
   const drawers = await listCategories(db, "all");
-  const runId = randomUUID();
+  const runId = options.runId ?? randomUUID();
+  const method = await unitMethod(db, 2);
   /** The rule that reads each message of this round, for the journal. */
   let ruleOf = new Map<string, ReadRule>();
 
@@ -193,10 +199,11 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
     const participants = (await participantProfiles(db, ids, FACTS_IN_PROMPT)).filter((p) => !p.isBot || p.isKnownAiBot);
     const present = new Set(participants.map((p) => p.id));
     const categories = drawers.filter((d) => d.memberId === null || present.has(d.memberId)).map(({ key, label, color, memberId }) => ({ key, label, color, memberId }));
-    const input = { selfId, timezone: deps.timezone, server, participants, conversations, categories };
+    const input = { selfId, timezone: deps.timezone, server, participants, conversations, categories, method };
     // Sent now, the message marked read only once the answer is applied: « En attente » shows the packet meanwhile.
     options.onPacket?.({ ...place, messages: batchIds.length, tokens: analysisInputTokens(input) });
-    const outcome = await (deps.atWork ? deps.atWork.hold(2, () => analyse(ai, input)) : analyse(ai, input));
+    const read = { kind: "read" as const, channelIds: [...new Set(batch.flat().flatMap((m) => (m.guildId === null ? [] : [m.channelId])))] };
+    const outcome = await (deps.atWork ? deps.atWork.hold(2, () => analyse(ai, input), read) : analyse(ai, input));
     report.costUsd += costOf(outcome.usage);
     const foreign = outcome.result?.foreign ?? 0;
     const withheld = outcome.result?.withheld ?? [];
@@ -234,7 +241,7 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
     }
     report.batches += 1;
     if (report.batches % SUMMARIES_EVERY === 0) {
-      report.summaries += await refreshSummaries(deps, await urgentSummaries(db, [...touched]), report);
+      report.summaries += await refreshSummaries(deps, await urgentSummaries(db, [...touched]), report, { runId: options.runId });
       touched.clear();
     }
     report.messages += batchIds.length;
@@ -269,7 +276,7 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
   }
 
   // Only what can't wait: the other dossiers are rewritten once, after the evening tidy.
-  report.summaries += await refreshSummaries(deps, await urgentSummaries(db, [...touched]), report);
+  report.summaries += await refreshSummaries(deps, await urgentSummaries(db, [...touched]), report, { runId: options.runId });
   if (report.batches > 0) await notify(db, { type: "learned" });
   if (report.batches > 0 || report.failed) log.info(report, "analysis done");
   return report;
@@ -280,8 +287,9 @@ export async function runAnalysis(deps: LearningDeps, options: AnalysisOptions):
  * with it: each value cites its fragments, the code keeps only those the dossier backs.
  * Stops once `budgetUsd` is spent, when given. Returns how many were written.
  */
-export async function refreshSummaries(deps: LearningDeps, memberIds: string[], report: { costUsd: number }, options: { run?: FactOpRun; budgetUsd?: number } = {}): Promise<number> {
+export async function refreshSummaries(deps: LearningDeps, memberIds: string[], report: { costUsd: number }, options: { run?: FactOpRun; budgetUsd?: number; /** The task that asked for it; without one, each report has its own. */ runId?: string; /** Asked in private: whose report it is isn't shown at work. */ discreet?: boolean } = {}): Promise<number> {
   const { db, ai } = deps;
+  const method = await unitMethod(db, 4);
   const people = new Map((await participantProfiles(db, memberIds, 0)).map((p) => [p.id, p]));
   const relations = await memberContexts(db, memberIds);
   const cards = await cardRows(db, memberIds);
@@ -303,12 +311,13 @@ export async function refreshSummaries(deps: LearningDeps, memberIds: string[], 
       await deleteSummary(db, memberId);
       continue;
     }
-    const outcome = await during(deps.atWork, { unit: 4, kind: "report", memberId }, () => summarise(ai, {
+    const outcome = await during(deps.atWork, { unit: 4, kind: "report", ...(options.discreet ? {} : { memberId }) }, () => summarise(ai, {
       name: person.name,
       isBot: person.isBot,
       isServer: person.isServer,
       feeling: relations.get(memberId)?.feeling ?? null,
       facts,
+      method,
       ...(card
         ? {
             cardFilled: since !== null,
@@ -325,7 +334,7 @@ export async function refreshSummaries(deps: LearningDeps, memberIds: string[], 
         : {}),
     }));
     report.costUsd += costOf(outcome.usage);
-    await saveUsage(db, randomUUID(), outcome.usage, `dossier ${memberId}`);
+    await saveUsage(db, options.runId ?? randomUUID(), outcome.usage, `dossier ${memberId}`);
     if (!outcome.summary || !outcome.ref) continue;
     const values = outcome.summary.card;
     await saveSummary(db, { memberId, summary: outcome.summary.summary, tagline: outcome.summary.tagline, factCount: facts.length, model: outcome.ref.model, withFields: values !== undefined });
