@@ -116,6 +116,11 @@ export function Dossiers() {
                       BOT
                     </span>
                   )}
+                  {d.isWebhook && (
+                    <span className="badge" style={{ background: "var(--red)", marginLeft: 8 }}>
+                      WEBHOOK
+                    </span>
+                  )}
                 </strong>
                 <small>{d.tagline ?? "Dossier en cours de rédaction."}</small>
               </span>

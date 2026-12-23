@@ -36,6 +36,7 @@ import { runAwakening } from "./learning/reflect.ts";
 import { estimateAnalysisCost } from "./learning/estimate.ts";
 import { ANALYSIS_LOCK } from "./learning/jobs.ts";
 import { createLogger } from "./logger.ts";
+import { isWebhookPost } from "./webhooks.ts";
 
 const { values: args } = parseArgs({
   options: {
@@ -98,6 +99,7 @@ async function fetchHistory(channelId: string): Promise<APIMessage[]> {
 function isArchivable(message: APIMessage): boolean {
   if (message.type !== MessageType.Default && message.type !== MessageType.Reply) return false;
   // Same rule as live ingestion: command answers are system text.
+  if (isWebhookPost(message.webhook_id, message.application_id)) return false;
   return !message.interaction_metadata && ((message.flags ?? 0) & MessageFlags.Ephemeral) === 0;
 }
 

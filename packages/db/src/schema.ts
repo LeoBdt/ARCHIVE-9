@@ -78,6 +78,8 @@ export const members = pgTable("members", {
   hiddenFields: text().array().notNull().default(sql`'{}'::text[]`),
   firstSeenAt: createdAt(),
   lastSeenAt: createdAt(),
+  /** Discord has no account behind this ID (Unknown User): a webhook posting as someone. Set by the bot, last column on purpose. */
+  isWebhook: boolean().notNull().default(false),
 });
 
 export const messages = pgTable(

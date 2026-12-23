@@ -13,6 +13,7 @@ import { busiestHours, drawersOf, fieldsAt, itemsAt, LAST_VISIT, type FieldView,
 import { Nous } from "./dossier/Nous.tsx";
 import { Pulled, type Open } from "./dossier/Pulled.tsx";
 import { Activity, Composition, Entourage, Identity, Rapport } from "./dossier/Sections.tsx";
+import { WebhookDelete } from "./dossier/WebhookDelete.tsx";
 import { dayKey, DAY, dmy, norm } from "./dossier/util.tsx";
 
 type Tab = "hub" | "frag" | "nous";
@@ -297,6 +298,7 @@ function DossierPage({ id }: { id: string }) {
           {stats?.lastAt ? `dernier message ${ago(stats.lastAt)}` : "aucun message sur le serveur"}
         </p>
         {data.tagline && <p className="h-tagline">« {data.tagline} »</p>}
+        {data.erase && <WebhookDelete id={data.id} erase={data.erase} />}
         {data.isMine && <p className="h-mine-note">C'est ton dossier : ouvre une ligne pour la corriger, la renseigner ou la masquer.</p>}
       </div>
       <div className="h-kpis">

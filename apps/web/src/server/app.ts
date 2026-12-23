@@ -27,6 +27,7 @@ import {
   grantSiteAdmin,
   homeOverview,
   listDossiers,
+  webhookDossierWeight,
   memoryOverview,
   messageContext,
   namesFor,
@@ -413,7 +414,19 @@ export function createApp(deps: AppDeps) {
     const [card, past, stats] = profile.isServer
       ? [[], [], null]
       : await Promise.all([siteCard(deps.db, id, canEdit), dossierPast(deps.db, id), dossierStats(deps.db, id, { timezone: deps.timezone ?? "Europe/Paris", publicChannels: open, channelNames: names })]);
-    return c.json({ ...profile, card, past, stats, isMine: id === c.var.viewer.id, canEdit });
+    // Only the owner sees what deleting a webhook's dossier would take away.
+    const erase = profile.isWebhook && c.var.viewer.isOwner ? await webhookDossierWeight(deps.db, id) : null;
+    return c.json({ ...profile, card, past, stats, isMine: id === c.var.viewer.id, canEdit, erase: erase && { messages: erase.messages, facts: erase.facts, elsewhere: erase.elsewhere } });
+  });
+
+  // The owner deletes a webhook's dossier: the bot runs it, after asking Discord again.
+  app.post("/api/dossiers/:id/supprimer", async (c) => {
+    if (!c.var.viewer.isOwner) return c.json({ error: "forbidden" }, 403);
+    const id = c.req.param("id");
+    if (!/^\d{17,20}$/.test(id)) return c.json({ error: "not_found" }, 404);
+    const profile = await dossier(deps.db, id);
+    if (!profile?.isWebhook) return c.json({ error: "not_a_webhook" }, 400);
+    return queue(c, "webhook_delete", id, {}, "Suppression demandée.");
   });
 
   // A field of the card, corrected or hidden on the site by its person or an admin: no model, at once.

@@ -4,6 +4,7 @@
 
 - Messages from listened channels (and their threads) and DMs, with reaction counts. Edits update the stored text; a message deleted on Discord is deleted here too.
 - Command answers are not stored, and neither is anything from an opted-out member.
+- Messages posted through a webhook are never stored: a webhook is no one, and can borrow anyone's name.
 - Images, GIFs and files of those messages, at most 4 images and 4 files per message, with what ARCHIVE-9 understood of each: a description, or a summary of a text or PDF file. The files themselves are not kept (see [Images and files](bot.md#images-and-files)).
 - What it learns: facts, summaries, relationships, its own state (see [Memory](memory.md)). Any subject can become a fact (health, orientation, religion, politics, origins, an address, a phone number); only passwords, keys (API, licences, access codes) and bank details are never noted, nor copied from a file's summary. Who may see a fact depends on where it was learned, never on its subject.
 - What it decided about each message, every AI call with its cost, and every controlled action.
@@ -39,6 +40,8 @@ The purge runs every 6 hours (see [Purge](memory.md#purge)).
 - their skills and their name history.
 
 They are then opted out: no more archiving, no more replies. Run again when opted out, `/oublie-moi` offers to come back, starting from zero. `/mondossier` also offers to opt back in.
+
+A webhook that posted before it was ignored may have left a dossier. At each start the bot asks Discord about its unchecked bots: an ID that answers « Unknown User » (code 10013) is no account, and its dossier is marked `members.is_webhook` (any other failure marks nothing). The owner can delete a marked dossier from the site: the bot asks Discord again, then erases the same things as `/oublie-moi`, including what the webhook made others' dossiers say, and removes the member row.
 
 Deleting a member row cascades to their messages, facts, summary and relationship.
 

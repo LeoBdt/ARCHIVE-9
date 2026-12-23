@@ -16,6 +16,7 @@ import { MessageFlags, type Message, type MessageReaction, type PartialMessage, 
 import { isInAgents } from "./discord/zone.ts";
 import { fileFormat, unreadable } from "./files.ts";
 import type { SettingsStore } from "./settings.ts";
+import { isWebhookPost } from "./webhooks.ts";
 
 export interface IngestDeps {
   db: Database;
@@ -85,6 +86,8 @@ export class Ingest {
     if (!isArchived(settings, message)) return;
     // Command answers (/mondossier…) are system text, sometimes private to one member.
     if (message.flags.has(MessageFlags.Ephemeral) || message.interactionMetadata) return;
+    // A webhook is nobody: it would get a dossier of its own, or pass for a member.
+    if (isWebhookPost(message.webhookId, message.applicationId)) return;
     if ((await optedOutIds(db, [message.author.id])).has(message.author.id)) return;
     const owner = dmOwner(message);
     if (owner && (await dmPrivateIds(db, [owner])).has(owner)) return;

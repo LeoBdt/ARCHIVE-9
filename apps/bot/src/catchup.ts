@@ -6,6 +6,7 @@ import { runAnalysis, type LearningDeps } from "./learning/analyse.ts";
 import { estimateAnalysisCost } from "./learning/estimate.ts";
 import { ANALYSIS_LOCK } from "./learning/jobs.ts";
 import type { SettingsStore } from "./settings.ts";
+import { isWebhookPost } from "./webhooks.ts";
 
 export { CATCHUP_MAX };
 /** A plan waits this long for its confirmation. */
@@ -78,7 +79,7 @@ export const REFUSALS: Record<PlanRefusal, string> = {
 };
 
 function archivable(message: Message): boolean {
-  return (message.type === MessageType.Default || message.type === MessageType.Reply) && !message.interactionMetadata;
+  return (message.type === MessageType.Default || message.type === MessageType.Reply) && !message.interactionMetadata && !isWebhookPost(message.webhookId, message.applicationId);
 }
 
 /** Reads back the history of a channel just opened to ARCHIVE-9: estimate, confirmation, then analysis. */
