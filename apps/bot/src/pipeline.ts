@@ -86,6 +86,7 @@ import { createReplyTools } from "./tools/index.ts";
 import { describeFile, loadFile, type LoadedFile } from "./files.ts";
 import { attachmentsOf } from "./ingest.ts";
 import { describeImage, describePending, visionAllowed, type VisionDeps } from "./vision.ts";
+import { isWebhookPost } from "./webhooks.ts";
 
 export interface PipelineDeps {
   db: Database;
@@ -337,6 +338,8 @@ export class Pipeline {
   }
 
   async handle(message: Message): Promise<void> {
+    // Webhooks are not read at all: no answer, no triage, nothing kept.
+    if (isWebhookPost(message.webhookId, message.applicationId)) return;
     const { settings, selfId, knownAiBotIds } = this.deps;
     const isDm = message.guildId === null;
     const desk = this.deps.units?.desk;
