@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseRoute } from "./routes.ts";
 import { AiRuntime, type Routes } from "./runtime.ts";
 import { httpError, mockModel, mockResolver, mockResult, text } from "./test-utils.ts";
-import { buildWelcomePrompt, milestone, plainWelcome, rememberedWelcomes, WELCOME_SYSTEM, welcomeIdeas, writeWelcome, type WelcomeInput } from "./welcome.ts";
+import { buildWelcomePrompt, milestone, plainWelcome, rememberedWelcomes, statedHours, WELCOME_SYSTEM, welcomeIdeas, writeWelcome, wrongHour, type WelcomeInput } from "./welcome.ts";
 
 const chain = parseRoute("groq:main,openrouter:paid/model");
 const routes: Routes = { triage: chain, reply: chain, analysis: chain, reflection: chain, vision: chain, embedding: chain, voice: chain };
@@ -31,7 +31,7 @@ const input: WelcomeInput = {
 describe("buildWelcomePrompt", () => {
   it("describes who arrives with the fragments it may read, in the data zone", () => {
     const prompt = buildWelcomePrompt(input, [{ text: "le témoin : tu prends le salon à partie" }]);
-    expect(prompt).toContain("salon vocal « Général ». Déjà là : Tom.");
+    expect(prompt).toContain("On est dimanche, il est 21:00. Salon vocal « Général ». Déjà là : Tom.");
     expect(prompt).toContain("Léo (affinité 12 de -50 à 50, ressenti : il me fait rire), fragments que tu peux lire :\n<donnees>\n#K7QX3M · blague probable · 0.6 : Prétend avoir battu un pigeon aux échecs.\n#B2CD3E · rapporté par Tom · 0.8 · déjà lu il y a 10 jours : Mange");
     expect(prompt).toContain("15e passage en 12 h, le dernier il y a 20 min.");
     expect(prompt).toContain("dont tu ne reprends ni le début ni la fin :\n- « Salut Tom, toujours en retard. »");
@@ -64,6 +64,7 @@ describe("buildWelcomePrompt", () => {
 
   it("forgets its welcomes that counted visits, so it doesn't keep counting", () => {
     expect(rememberedWelcomes(["Léo, 27e fois ce soir.", "La vingt-huitième, Léo ?", "Trois fois en une heure, 3 fois !", "Léo ! Encore les pigeons ?"])).toEqual(["Léo ! Encore les pigeons ?"]);
+    expect(rememberedWelcomes(["Léo. Deux heures du matin, le salon vide.", "Léo ! Encore les pigeons ?"])).toEqual(["Léo ! Encore les pigeons ?"]);
     const prompt = buildWelcomePrompt({ ...input, visits: { lately: 26, lastAt: new Date("2026-12-06T19:40:00Z") }, previous: ["Léo, 27e fois ce soir."], toGuest: ["Léo, 27e fois ce soir."] }, []);
     expect(prompt).not.toContain("27e");
     expect(prompt).not.toContain("passage");
@@ -76,6 +77,34 @@ describe("buildWelcomePrompt", () => {
       expect(prompt).not.toContain("De retour");
       expect(welcomeIdeas({ ...input, visits }, () => 0.5, 20).map((i) => i.name)).not.toContain("revenant");
     }
+  });
+});
+
+describe("wrongHour", () => {
+  const at = (iso: string) => new Date(iso);
+  // 23:52 in Paris.
+  const late = at("2026-12-23T22:52:00Z");
+
+  it("catches an hour that isn't the one it is", () => {
+    expect(wrongHour("Léo. Deux heures du matin, le salon vide, et tu viens quand même.", late, "Europe/Paris")).toBe(true);
+    expect(wrongHour("Il est 15h, Léo.", late, "Europe/Paris")).toBe(true);
+    expect(wrongHour("Léo, 02:00 et tu traînes ici.", late, "Europe/Paris")).toBe(true);
+    expect(wrongHour("Il est midi, Léo !", late, "Europe/Paris")).toBe(true);
+  });
+
+  it("lets the right hour through, rounded or not", () => {
+    expect(wrongHour("Léo, il est presque minuit.", late, "Europe/Paris")).toBe(false);
+    expect(wrongHour("Onze heures du soir, Léo.", late, "Europe/Paris")).toBe(false);
+    expect(wrongHour("23h52, Léo. Précis.", late, "Europe/Paris")).toBe(false);
+    expect(wrongHour("Il est onze heures, Léo.", late, "Europe/Paris")).toBe(false);
+    expect(wrongHour("Deux heures du mat, Léo.", at("2026-12-23T00:40:00Z"), "Europe/Paris")).toBe(false);
+  });
+
+  it("leaves durations and plain welcomes alone", () => {
+    expect(statedHours("Léo, ça fait deux heures qu'on t'attend.")).toEqual([]);
+    expect(statedHours("Léo ! Encore les pigeons cet après-midi ?")).toEqual([]);
+    expect(statedHours("Dix-sept heures du soir")).toEqual([[17]]);
+    expect(statedHours("il est déjà 9 h")).toEqual([[9, 21]]);
   });
 });
 
@@ -118,6 +147,27 @@ describe("writeWelcome", () => {
     expect(outcome.ref?.id).toBe("groq:main");
     expect(outcome.usage[0]?.task).toBe("reply");
     expect(outcome.ideas).toHaveLength(3);
+  });
+
+  it("tries the next model when the welcome states the wrong hour", async () => {
+    const ai = new AiRuntime(
+      routes,
+      mockResolver({
+        "groq:main": mockModel(mockResult(text(JSON.stringify({ said: "Léo. Deux heures du matin, et tu viens quand même.", refs: [] })))),
+        "openrouter:paid/model": mockModel(mockResult(text(JSON.stringify({ said: "Léo, neuf heures du soir, pile.", refs: [] })))),
+      }),
+    );
+    const outcome = await writeWelcome(ai, input);
+    expect(outcome.said).toBe("Léo, neuf heures du soir, pile.");
+    expect(outcome.usage[0]?.error).toContain("dit une heure qui n'est pas la bonne");
+  });
+
+  it("reads a welcome the model wrapped in its own JSON again", async () => {
+    const inner = JSON.stringify({ said: "Léo. Le salon vide, et tu viens quand même.", refs: ["#K7QX3M"] });
+    const ai = new AiRuntime(routes, mockResolver({ "groq:main": mockModel(mockResult(text(JSON.stringify({ said: inner, refs: [] })))) }));
+    const outcome = await writeWelcome(ai, input);
+    expect(outcome.said).toBe("Léo. Le salon vide, et tu viens quand même.");
+    expect(outcome.refs).toEqual(["K7QX3M"]);
   });
 
   it("tries the next model on an empty answer, and skips paid ones past the budget", async () => {

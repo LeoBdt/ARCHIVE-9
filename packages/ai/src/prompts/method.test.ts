@@ -22,7 +22,7 @@ const JOBS: [string, (method?: string | null) => string, string][] = [
         { now, timezone: "Europe/Paris", channelName: "Général", guest: { id: "1", name: "Tom", affinity: null, feeling: null, fragments: [] }, present: [], mood: "curieux", visits: { lately: 0, lastAt: now }, previous: [], toGuest: [], method },
         [],
       ),
-    "## Contexte\nmardi",
+    "## Contexte\nOn est mardi",
   ],
 ];
 
