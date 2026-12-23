@@ -4,7 +4,7 @@ import { INITIAL_SELF_STATE, plainWelcome, writeWelcome, type AiRuntime, type Us
 import { FRESH_CONNECTION_MS, pickVoiceChannel, sampleFragments, speakable, spokenName, toDiscordPcm, WelcomeQueue, type VoiceChannelInfo } from "@archive-9/core";
 import { budgetSpent, currentSelfState, recordEvent, writeBotState, memberContexts, recordAiUsage, recordDecision, recordWelcomes, unitMethod, welcomeFragments, welcomeMemory, welcomeSkips, type Database } from "@archive-9/db";
 import { AudioPlayerStatus, createAudioPlayer, createAudioResource, entersState, getVoiceConnection, joinVoiceChannel, StreamType, VoiceConnectionStatus, type VoiceConnection } from "@discordjs/voice";
-import { ChannelType, PermissionFlagsBits, type Client, type Guild, type GuildMember, type VoiceChannel, type VoiceState } from "discord.js";
+import { ChannelType, GatewayOpcodes, PermissionFlagsBits, type Client, type Guild, type GuildMember, type VoiceChannel, type VoiceState } from "discord.js";
 import type { Logger } from "../logger.ts";
 import type { SettingsStore } from "../settings.ts";
 import type { Speech } from "./speech.ts";
@@ -167,6 +167,7 @@ export class VoicePresence {
       this.deps.log.warn({ channelId: this.current, status: this.connection?.state.status ?? null }, "voice connection lost, rejoining");
       this.leave("connection lost");
     }
+    this.clearStrays(guild);
     const target = this.enabled() ? pickVoiceChannel(voiceChannels(guild), this.current) : null;
     if (target === this.current) return;
     if (!target) {
@@ -179,6 +180,21 @@ export class VoicePresence {
       return;
     }
     await this.join(guild, target);
+  }
+
+  /**
+   * A restart cut short, or a connection that died, leaves an account shown in voice with
+   * nothing behind it, sometimes alone with other bots: that account leaves.
+   */
+  private clearStrays(guild: Guild): void {
+    const crier = this.deps.crier?.() ?? null;
+    for (const seat of [{ guild, userId: this.deps.selfId }, ...(crier ? [crier] : [])]) {
+      if (this.current && seat.userId === this.seatId) continue;
+      const channelId = guild.voiceStates.cache.get(seat.userId)?.channelId;
+      if (!channelId) continue;
+      seat.guild.shard.send({ op: GatewayOpcodes.VoiceStateUpdate, d: { guild_id: guild.id, channel_id: null, self_mute: false, self_deaf: false } });
+      this.deps.log.info({ channelId, userId: seat.userId }, "left in voice with no connection, taken out");
+    }
   }
 
   /** Its connection died, or Discord no longer has it in voice. */

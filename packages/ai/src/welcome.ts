@@ -44,7 +44,7 @@ Tu es dans un salon vocal du serveur, en sourdine : tu n'entends rien de ce qui 
 - Un fragment au plus, choisi parmi ceux qu'on te donne, lu à ta façon puis commenté. Une blague probable reste une blague ; un fragment rapporté se dit comme tel (« d'après Tom »). Un fragment déjà lu ne se relit pas comme neuf : tu y reviens pour demander la suite. N'invente rien sur la personne au-delà des fragments et des faits donnés.
 - Les pistes sont des idées pour changer de forme : prends-en une, mélange-les ou fais mieux. Un salon vide ou l'heure peuvent se relever, ou pas. Ses passages en vocal, tu n'en parles que quand on te les signale ici, jamais de toi-même : ne compte pas ses passages, ne les devine pas.
 - Ne reprends ni le début ni la fin de tes derniers accueils : « installe-toi », « pose-toi » ou « bienvenue » restent permis, jamais deux fois de suite. Varie la longueur : parfois trois mots, parfois deux phrases.
-- L'heure peut t'amuser, mais tu ne dis jamais à quelqu'un d'aller dormir.
+- L'heure peut t'amuser, mais tu ne dis jamais à quelqu'un d'aller dormir. Si tu dis l'heure, c'est celle du contexte, jamais celle d'un ancien accueil.
 - Si aucun fragment ne se prête à un accueil, n'en lis aucun et accueille sans. Pareil quand on ne te donne pas de fragment.
 - Ne dis jamais que tu n'as rien sur quelqu'un, que son dossier est vide ou que tu ne connais pas la personne.
 - C'est de l'oral : deux phrases courtes au plus, 250 caractères au plus. Appelle la personne par le prénom donné. Pas de markdown, d'emoji, de lien, d'identifiant (#K7QX3M), d'ID ni de tiret cadratin.
@@ -159,20 +159,66 @@ const quoted = (lines: string[]) => lines.map((p) => `- « ${p} »`).join("\n");
 /** A count of visits (« 27e fois », « vingt-septième », « 3 fois »). */
 const COUNTED = /\d+\s*(?:e|è|ème|eme)\b|i[eè]mes?\b|\d+\s*fois\b/i;
 
-/** Its past welcomes, minus those that counted visits: seeing them, it would keep counting. */
+const HOUR_WORDS = ["zéro", "une", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf", "vingt", "vingt et une", "vingt-deux", "vingt-trois"];
+// Longest first, so « dix-sept » isn't read as « dix ».
+const HOUR = `(\\d{1,2}|${[...HOUR_WORDS].sort((a, b) => b.length - a.length).join("|").replaceAll(" ", "[ -]")})`;
+const PART = "(du mat(?:in)?\\b|de l['’]apr[eè]s-midi|de l['’]apr[eè]m\\b|du soir)";
+/** « deux heures du matin », « 2 h du mat », « il est presque 23 heures », « il est minuit », « 23h52 », « 02:00 ». « Ça fait deux heures » is a duration, not an hour. */
+const CLOCK = new RegExp(`\\b${HOUR}\\s*(?:heures?|h)\\b[^.!?,;]{0,12}?${PART}|\\bil est\\s+(?:\\p{L}+\\s+){0,2}?(?:${HOUR}\\s*(?:heures?|h)\\b|(minuit|midi))|\\b(\\d{1,2})\\s?[h:]\\s?[0-5]\\d\\b`, "giu");
+
+const hourOf = (said: string) => (/^\d/.test(said) ? Number(said) : HOUR_WORDS.indexOf(said.toLowerCase().replace(/\s/g, " ").replace("vingt-et-une", "vingt et une")));
+
+/** The hours of the day a line states, 0 to 23; both readings when it doesn't say morning or evening. */
+export function statedHours(line: string): number[][] {
+  return [...line.matchAll(CLOCK)].flatMap(([, withPart, part, bare, named, digits]) => {
+    if (named) return [[named.toLowerCase() === "midi" ? 12 : 0]];
+    const hour = hourOf(withPart ?? bare ?? digits ?? "");
+    if (hour < 0 || hour > 24) return [];
+    if (part) return [[/mat/i.test(part) ? hour % 12 : hour < 12 ? hour + 12 : hour % 24]];
+    return [bare && hour <= 12 ? [hour % 12, hour % 12 + 12] : [hour % 24]];
+  });
+}
+
+/** An hour said within this of the real one is right: rounded to the hour, or « minuit passé » at one. */
+const HOUR_SLACK_MIN = 90;
+
+/** It states an hour that isn't the one it is: « deux heures du matin » at 23:52. */
+export function wrongHour(line: string, now: Date, timezone: string): boolean {
+  const [h = 0, m = 0] = now.toLocaleTimeString("fr-FR", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).split(":").map(Number);
+  const minutes = h * 60 + m;
+  const far = (hour: number) => {
+    const gap = Math.abs(hour * 60 - minutes);
+    return Math.min(gap, 24 * 60 - gap) > HOUR_SLACK_MIN;
+  };
+  return statedHours(line).some((readings) => readings.every(far));
+}
+
+/** Its past welcomes, minus those that counted visits or told the hour: seeing them, it would keep counting, or say that hour again. */
 export function rememberedWelcomes(lines: string[]): string[] {
-  return lines.filter((line) => !COUNTED.test(line));
+  return lines.filter((line) => !COUNTED.test(line) && statedHours(line).length === 0);
+}
+
+/** A model that wrote its whole JSON answer again inside \`said\`: what it meant to say is in there. */
+function unwrap(raw: { said: string; refs: string[] }): { said: string; refs: string[] } {
+  if (!raw.said.trim().startsWith("{")) return raw;
+  try {
+    const inner = welcomeSchema.safeParse(JSON.parse(raw.said));
+    return inner.success ? unwrap(inner.data) : raw;
+  } catch {
+    return raw;
+  }
 }
 
 export function buildWelcomePrompt(input: WelcomeInput, ideas: { text: string }[]): string {
-  const when = input.now.toLocaleString("fr-FR", { timeZone: input.timezone, weekday: "long", hour: "2-digit", minute: "2-digit" });
+  const day = input.now.toLocaleDateString("fr-FR", { timeZone: input.timezone, weekday: "long" });
+  const hour = input.now.toLocaleTimeString("fr-FR", { timeZone: input.timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const past = rememberedWelcomes(input.previous);
   const theirs = rememberedWelcomes(input.toGuest);
   const previous = past.length ? `\nTes derniers accueils, dont tu ne reprends ni le début ni la fin :\n${quoted(past)}\n` : "";
   const toGuest = theirs.length ? `\nCe que tu lui as dit les dernières fois :\n${quoted(theirs)}` : "";
   const shapes = ideas.length ? `\n\n## Pistes pour cette fois\n${ideas.map((i) => `- ${i.text}`).join("\n")}\nPrends-en une, mélange-les, ou fais mieux.` : "";
   return `${methodBlock(input.method)}## Contexte
-${when}, salon vocal « ${input.channelName} ». ${input.present.length ? `Déjà là : ${input.present.join(", ")}.` : "Personne d'autre n'est là."}
+On est ${day}, il est ${hour}. Salon vocal « ${input.channelName} ». ${input.present.length ? `Déjà là : ${input.present.join(", ")}.` : "Personne d'autre n'est là."}
 ${input.throughCrier ? "Dans le salon, on voit et on entend ARCHIVE-7, Le Crieur, de ton équipe : tu parles par sa bouche. Si tu te nommes, c'est « ARCHIVE-7 » ou « le Crieur », jamais ARCHIVE-9.\n" : ""}Ton humeur : ${input.mood}
 ${previous}
 ## Qui arrive
@@ -189,6 +235,11 @@ export interface WelcomeOutcome {
   /** The shapes it was offered. */
   ideas: string[];
 }
+
+const read = (result: unknown) => {
+  const raw = readStructured(result, welcomeSchema);
+  return raw && unwrap(raw);
+};
 
 /** Writes the welcome on the reply route; null when no model could. */
 export async function writeWelcome(ai: AiRuntime, input: WelcomeInput, options: { freeOnly?: boolean; random?: () => number } = {}): Promise<WelcomeOutcome> {
@@ -212,15 +263,19 @@ export async function writeWelcome(ai: AiRuntime, input: WelcomeInput, options: 
       estimatedTokens: Math.ceil((WELCOME_SYSTEM.length + prompt.length) / 3) + 600,
       freeOnly: options.freeOnly,
       accept: (result) => {
-        const raw = readStructured(result, welcomeSchema);
-        return raw !== null && speakable(raw.said) !== "" && !hasCjk(raw.said);
+        const raw = read(result);
+        return raw !== null && speakable(raw.said) !== "" && !hasCjk(raw.said) && !wrongHour(raw.said, input.now, input.timezone);
       },
-      explain: (result) => (readStructured(result, welcomeSchema) ? "vide ou en chinois" : structuredProblem(result, welcomeSchema)),
+      explain: (result) => {
+        const raw = read(result);
+        if (!raw) return structuredProblem(result, welcomeSchema);
+        return wrongHour(raw.said, input.now, input.timezone) ? "dit une heure qui n'est pas la bonne" : "vide ou en chinois";
+      },
     },
   );
   const names = ideas.map((i) => i.name);
   if (!outcome.ok) return { said: null, refs: [], ref: null, isFallback: false, usage: outcome.usage, skipped: outcome.skipped, ideas: names };
-  const raw = readStructured(outcome.result, welcomeSchema);
+  const raw = read(outcome.result);
   const offered = new Set(input.guest.fragments.map((f) => f.ref));
   return {
     said: raw ? speakable(raw.said) : null,
