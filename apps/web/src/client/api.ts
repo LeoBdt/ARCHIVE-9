@@ -147,6 +147,7 @@ export interface DossierSummary {
   name: string;
   aliases: string[];
   isBot: boolean;
+  isWebhook: boolean;
   avatar: string | null;
   tagline: string | null;
   affinity: number | null;
@@ -189,6 +190,10 @@ export interface Dossier {
   name: string;
   aliases: string[];
   isBot: boolean;
+  /** Discord has no account behind this ID: a webhook posting as someone. */
+  isWebhook: boolean;
+  /** What deleting it takes away; only the owner gets it, only for a webhook. */
+  erase: { messages: number; facts: number; elsewhere: number } | null;
   /** The server's own dossier: no relationship, no messages of its own. */
   isServer: boolean;
   avatar: string | null;

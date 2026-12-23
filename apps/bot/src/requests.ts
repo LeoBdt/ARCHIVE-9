@@ -29,6 +29,7 @@ import { tidyDossiers } from "./learning/tidy.ts";
 import { REFUSALS, type CatchUp } from "./catchup.ts";
 import type { SettingsStore } from "./settings.ts";
 import type { Meetings } from "./units/meeting.ts";
+import { deleteWebhookDossier, type WebhookDeps } from "./webhook-dossiers.ts";
 
 export interface RequestDeps extends LearningDeps {
   client: SqlClient;
@@ -36,6 +37,8 @@ export interface RequestDeps extends LearningDeps {
   catchUp: CatchUp;
   /** Opens the team's meeting; it goes on alone. */
   holdMeeting: Meetings["hold"];
+  /** Discord check and unit memory for deleting a webhook's dossier. */
+  webhooks: Omit<WebhookDeps, "db" | "log" | "selfId">;
 }
 
 const POLL_MS = 30_000;
@@ -119,6 +122,8 @@ async function handle(deps: RequestDeps, request: SiteRequest, refresh: Set<stri
       return startCatchUp(deps, request);
     case "unit_meeting":
       return callMeeting(deps, request);
+    case "webhook_delete":
+      return dropWebhook(deps, request);
     default:
       await finishRequest(deps.db, request.id, "failed", { error: "unknown kind" }, 0);
   }
@@ -151,6 +156,16 @@ async function callMeeting(deps: RequestDeps, request: SiteRequest): Promise<voi
   const held = await deps.holdMeeting(request.requesterId);
   await addRequestStep(deps.db, request.id, "say", held.ok ? "La réunion commence, elle se lit en direct sur cette page." : `Pas de réunion : ${held.reason}.`);
   await finishRequest(deps.db, request.id, held.ok ? "done" : "failed", held.ok ? { meetingId: held.meetingId } : { error: held.reason }, 0);
+}
+
+/** The owner's « Supprimer ce dossier » on a webhook's dossier: the bot checks again before it erases anything. */
+async function dropWebhook(deps: RequestDeps, request: SiteRequest): Promise<void> {
+  const memberId = text(request.targetId);
+  const who = (await memberNames(deps.db, [request.requesterId])).get(request.requesterId);
+  await addRequestStep(deps.db, request.id, "step", "Je vérifie auprès de Discord que c'est bien un webhook.");
+  const done = await deleteWebhookDossier({ ...deps.webhooks, db: deps.db, log: deps.log, selfId: deps.selfId }, memberId, request.requesterId, who ?? "le propriétaire");
+  await addRequestStep(deps.db, request.id, "say", done.ok ? `Dossier supprimé : ${String(done.messages)} messages et ${String(done.facts)} fragments effacés.` : `Rien n'a été supprimé : ${done.reason}.`);
+  await finishRequest(deps.db, request.id, done.ok ? "done" : "failed", done.ok ? { messages: done.messages, facts: done.facts, elsewhere: done.elsewhere } : { error: done.reason }, 0);
 }
 
 /** The one-shot big tidy, asked by an admin: every dossier, with the progress shown live. */

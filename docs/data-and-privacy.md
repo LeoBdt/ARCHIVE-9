@@ -41,6 +41,8 @@ The purge runs every 6 hours (see [Purge](memory.md#purge)).
 
 They are then opted out: no more archiving, no more replies. Run again when opted out, `/oublie-moi` offers to come back, starting from zero. `/mondossier` also offers to opt back in.
 
+A webhook that posted before it was ignored may have left a dossier. At each start the bot asks Discord about its unchecked bots: an ID that answers « Unknown User » (code 10013) is no account, and its dossier is marked `members.is_webhook` (any other failure marks nothing). The owner can delete a marked dossier from the site: the bot asks Discord again, then erases the same things as `/oublie-moi`, including what the webhook made others' dossiers say, and removes the member row.
+
 Deleting a member row cascades to their messages, facts, summary and relationship.
 
 ## Private DMs

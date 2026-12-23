@@ -41,7 +41,7 @@ function mentions(id: string, words: string[]): (value: unknown) => boolean {
  * Erases everything ARCHIVE-9 knows about a member, including facts they reported about
  * others, and flags them as opted out so nothing new is stored.
  */
-export async function forgetMember(db: Database, memberId: string): Promise<void> {
+export async function forgetMember(db: Database, memberId: string, how: { webhook?: boolean } = {}): Promise<void> {
   await db.transaction(async (tx) => {
     // Read before it goes: a unit may have quoted it word for word, without their name. A single word is no quote.
     const facts = await tx.select({ content: profileFacts.content }).from(profileFacts).where(or(eq(profileFacts.memberId, memberId), eq(profileFacts.reportedBy, memberId)));
@@ -108,16 +108,44 @@ export async function forgetMember(db: Database, memberId: string): Promise<void
     await tx.delete(decisions).where(eq(decisions.authorId, memberId));
     await tx.update(botEvents).set({ memberId: null, data: {} }).where(eq(botEvents.memberId, memberId));
     await tx.update(settingChanges).set({ changedBy: null }).where(eq(settingChanges.changedBy, memberId));
-    await tx.insert(botEvents).values({ kind: "access", summary: "Quelqu'un a utilisé /oublie-moi : son dossier est effacé." });
+    // A webhook's dossier is deleted by the owner from the site, who journals it themselves.
+    if (!how.webhook) await tx.insert(botEvents).values({ kind: "access", summary: "Quelqu'un a utilisé /oublie-moi : son dossier est effacé." });
     await tx
       .update(skills)
       .set({ deletedAt: sql`now()`, deletedBy: memberId })
       .where(and(eq(skills.authorId, memberId), isNull(skills.deletedAt)));
-    await tx
-      .update(members)
-      .set({ optedOutAt: sql`now()`, nameHistory: [] })
-      .where(eq(members.id, memberId));
+    if (how.webhook) await tx.delete(members).where(eq(members.id, memberId));
+    else await tx.update(members).set({ optedOutAt: sql`now()`, nameHistory: [] }).where(eq(members.id, memberId));
   });
+}
+
+/** What deleting a webhook's dossier takes with it, for the confirmation and the journal line. */
+export async function webhookDossierWeight(db: Database, memberId: string): Promise<{ messages: number; facts: number; elsewhere: number; username: string | null; displayName: string | null }> {
+  const [row] = await db
+    .select({
+      username: sql<string | null>`(select username from members where id = ${memberId})`,
+      displayName: sql<string | null>`(select display_name from members where id = ${memberId})`,
+      messages: sql<number>`(select count(*)::int from messages where author_id = ${memberId})`,
+      facts: sql<number>`(select count(*)::int from profile_facts where member_id = ${memberId} or reported_by = ${memberId})`,
+      elsewhere: sql<number>`(select count(*)::int from profile_facts where reported_by = ${memberId} and member_id <> ${memberId})`,
+    })
+    .from(sql`(select 1) one`);
+  return row ?? { messages: 0, facts: 0, elsewhere: 0, username: null, displayName: null };
+}
+
+/** Candidates for the webhook check: bots the site lists that were never checked. Units and the bot itself are left to the caller. */
+export async function unverifiedBots(db: Database): Promise<string[]> {
+  const rows = await db.select({ id: members.id }).from(members).where(and(eq(members.isBot, true), eq(members.isWebhook, false), eq(members.isServer, false)));
+  return rows.map((r) => r.id);
+}
+
+export async function markWebhook(db: Database, memberId: string): Promise<void> {
+  await db.update(members).set({ isWebhook: true }).where(eq(members.id, memberId));
+}
+
+export async function isWebhookDossier(db: Database, memberId: string): Promise<boolean> {
+  const [m] = await db.select({ w: members.isWebhook }).from(members).where(eq(members.id, memberId));
+  return m?.w === true;
 }
 
 export async function optBackIn(db: Database, memberId: string): Promise<void> {

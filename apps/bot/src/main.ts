@@ -34,6 +34,7 @@ import { Pipeline } from "./pipeline.ts";
 import { Presence } from "./presence.ts";
 import { recordRelease } from "./releases.ts";
 import { startRequestWorker } from "./requests.ts";
+import { markWebhookDossiers, type WebhookDeps } from "./webhook-dossiers.ts";
 import { passPauseWords, startCostChecks, TokenPassWatch } from "./costs.ts";
 import { SettingsStore } from "./settings.ts";
 import { SourceCode } from "./source.ts";
@@ -407,7 +408,18 @@ discord.once(Events.ClientReady, (client) => {
   // Tasks speak through the units: once they are there.
   void unitsSeated.then(() => orders.start());
   catchUp ??= new CatchUp({ learning, client: sqlClient, discord: client, ingest, settings });
-  stopRequests ??= startRequestWorker({ ...learning, client: sqlClient, settings, catchUp, holdMeeting: (by) => meetings.hold(by) });
+  const webhookDeps: WebhookDeps = {
+    db,
+    log,
+    selfId: client.user.id,
+    fetchUser: (id) => client.users.fetch(id, { force: true }),
+    isUnit: (id) => accounts.unitOf(id) !== null,
+    forgetNames: (names) => accounts.forget(names),
+  };
+  void markWebhookDossiers(webhookDeps).catch((err: unknown) => {
+    log.warn({ err }, "webhook check failed");
+  });
+  stopRequests ??= startRequestWorker({ ...learning, client: sqlClient, settings, catchUp, holdMeeting: (by) => meetings.hold(by), webhooks: webhookDeps });
   stopCosts ??= startCostChecks({
     db,
     log,

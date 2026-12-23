@@ -115,6 +115,7 @@ What waits, refreshed live from the bot's state (`bot_state`, written by the bot
 - Same-origin only: any request other than `GET` must come from the site's own origin.
 - Settings saved there reach the bot within 30 s.
 - What needs ARCHIVE-9's work (corrections, comments on its mind, skills, the big tidy) goes through [site requests](memory.md#site-requests).
+- The owner can delete the dossier of a webhook (« Supprimer ce dossier », after a confirmation that counts what goes). Dossiers of webhooks carry a WEBHOOK mark in Dossiers; real members never get the button, they have `/oublie-moi`. The bot runs it as a site request (`webhook_delete`), asks Discord again first, and the Journal gets one line without content.
 - The site's database user writes only a few tables (see [Database users](data-and-privacy.md#database-users)). The site never migrates.
 
 ## Security

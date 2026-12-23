@@ -1,0 +1,1 @@
+ALTER TABLE "members" ADD COLUMN "is_webhook" boolean DEFAULT false NOT NULL;
