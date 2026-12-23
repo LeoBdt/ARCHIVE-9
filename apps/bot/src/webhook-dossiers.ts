@@ -7,10 +7,10 @@ export interface WebhookDeps {
   db: Database;
   log: Logger;
   selfId: string;
+  /** The only person who may delete; nobody when unset. */
+  ownerId: string | null;
   fetchUser: (id: string) => Promise<unknown>;
   isUnit: (id: string) => boolean;
-  /** The units forget the names too, as for /oublie-moi. */
-  forgetNames: (names: (string | null | undefined)[]) => Promise<void>;
 }
 
 /** Marks the dossiers whose ID Discord does not know as an account, once per start. Returns how many. */
@@ -31,15 +31,14 @@ export type WebhookDeleteResult = { ok: true; messages: number; facts: number; e
 
 /** Deletes a webhook's dossier. It asks Discord again first, so a real account is never erased this way. */
 export async function deleteWebhookDossier(deps: WebhookDeps, memberId: string, requesterId: string, requesterName: string): Promise<WebhookDeleteResult> {
+  // Checked here too, not only by the site: the request is just a database row.
+  if (requesterId !== deps.ownerId) return { ok: false, reason: "seul le propriétaire du site peut le faire" };
   if (!(await isWebhookDossier(deps.db, memberId))) return { ok: false, reason: "ce dossier n'est pas celui d'un webhook" };
   if (memberId === deps.selfId || deps.isUnit(memberId)) return { ok: false, reason: "ce dossier n'est pas celui d'un webhook" };
   if ((await isWebhookId(deps.fetchUser, memberId)) !== true) return { ok: false, reason: "Discord ne confirme pas que c'est un webhook" };
-  const { username, displayName, ...weight } = await webhookDossierWeight(deps.db, memberId);
+  const { name: known, ...weight } = await webhookDossierWeight(deps.db, memberId);
   await forgetMember(deps.db, memberId, { webhook: true });
-  await deps.forgetNames([username, displayName]).catch((err: unknown) => {
-    deps.log.warn({ err }, "units still name a deleted webhook dossier");
-  });
-  const name = displayName ?? username ?? "un webhook";
+  const name = known ?? "un webhook";
   await recordEvent(deps.db, {
     kind: "access",
     summary: `Dossier de ${name} supprimé par ${requesterName} : c'était un webhook, ${String(weight.messages)} messages et ${String(weight.facts)} fragments effacés${weight.elsewhere ? ` (dont ${String(weight.elsewhere)} écrits dans d'autres dossiers)` : ""}.`,

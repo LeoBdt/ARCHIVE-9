@@ -414,7 +414,7 @@ discord.once(Events.ClientReady, (client) => {
     selfId: client.user.id,
     fetchUser: (id) => client.users.fetch(id, { force: true }),
     isUnit: (id) => accounts.unitOf(id) !== null,
-    forgetNames: (names) => accounts.forget(names),
+    ownerId: env.SITE_OWNER_ID ?? null,
   };
   void markWebhookDossiers(webhookDeps).catch((err: unknown) => {
     log.warn({ err }, "webhook check failed");

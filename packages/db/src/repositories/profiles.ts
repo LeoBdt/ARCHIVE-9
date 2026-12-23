@@ -65,7 +65,8 @@ export async function forgetMember(db: Database, memberId: string, how: { webhoo
     await tx.delete(followUps).where(eq(followUps.memberId, memberId));
     // What the models read or wrote about them goes too: their replies' calls, and any exchange naming them.
     const [who] = await tx.select({ username: members.username, displayName: members.displayName }).from(members).where(eq(members.id, memberId));
-    const names = [memberId, who?.username, who?.displayName].filter((n): n is string => typeof n === "string" && n.length >= 3);
+    // A webhook wears a real member's name: only its ID points at it, or their data would go with it.
+    const names = (how.webhook ? [memberId] : [memberId, who?.username, who?.displayName]).filter((n): n is string => typeof n === "string" && n.length >= 3);
     const like = (n: string) => `%${n.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     const theirRuns = tx.select({ runId: decisions.runId }).from(decisions).where(eq(decisions.authorId, memberId));
     await tx.delete(aiExchanges).where(
@@ -120,17 +121,16 @@ export async function forgetMember(db: Database, memberId: string, how: { webhoo
 }
 
 /** What deleting a webhook's dossier takes with it, for the confirmation and the journal line. */
-export async function webhookDossierWeight(db: Database, memberId: string): Promise<{ messages: number; facts: number; elsewhere: number; username: string | null; displayName: string | null }> {
+export async function webhookDossierWeight(db: Database, memberId: string): Promise<{ messages: number; facts: number; elsewhere: number; name: string | null }> {
   const [row] = await db
     .select({
-      username: sql<string | null>`(select username from members where id = ${memberId})`,
-      displayName: sql<string | null>`(select display_name from members where id = ${memberId})`,
+      name: sql<string | null>`(select coalesce(display_name, username) from members where id = ${memberId})`,
       messages: sql<number>`(select count(*)::int from messages where author_id = ${memberId})`,
       facts: sql<number>`(select count(*)::int from profile_facts where member_id = ${memberId} or reported_by = ${memberId})`,
       elsewhere: sql<number>`(select count(*)::int from profile_facts where reported_by = ${memberId} and member_id <> ${memberId})`,
     })
     .from(sql`(select 1) one`);
-  return row ?? { messages: 0, facts: 0, elsewhere: 0, username: null, displayName: null };
+  return row ?? { messages: 0, facts: 0, elsewhere: 0, name: null };
 }
 
 /** Candidates for the webhook check: bots the site lists that were never checked. Units and the bot itself are left to the caller. */

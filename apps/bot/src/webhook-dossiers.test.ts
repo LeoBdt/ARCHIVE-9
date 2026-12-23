@@ -15,17 +15,13 @@ const unknownUser = Object.assign(new Error("Unknown User"), { code: 10013 });
 describe.skipIf(!url)("webhook dossiers", () => {
   let conn: ReturnType<typeof createDb>;
   let drop: () => Promise<void>;
-  let forgotten: (string | null | undefined)[] = [];
   const deps = (fetchUser: WebhookDeps["fetchUser"]): WebhookDeps => ({
     db: conn.db,
     log: silent,
     selfId: SELF,
     fetchUser,
     isUnit: () => false,
-    forgetNames: (names) => {
-      forgotten = names;
-      return Promise.resolve();
-    },
+    ownerId: TOM,
   });
   const accounts: WebhookDeps["fetchUser"] = (id) => (id === HOOK ? Promise.reject(unknownUser) : Promise.resolve({ id }));
 
@@ -34,7 +30,7 @@ describe.skipIf(!url)("webhook dossiers", () => {
     drop = test.drop;
     conn = createDb(test.url, { max: 2 });
     const { db } = conn;
-    for (const [id, name, isBot] of [[SELF, "ARCHIVE-9", true], [HOOK, "Tomtom", true], [REAL_BOT, "RealBot", true], [TOM, "tom", false]] as const) {
+    for (const [id, name, isBot] of [[SELF, "ARCHIVE-9", true], [HOOK, "Tomtom", true], [REAL_BOT, "RealBot", true], [TOM, "Tomtom", false]] as const) {
       await upsertMember(db, { id, username: name, displayName: name, isBot, isKnownAiBot: isBot && id !== SELF, avatar: null });
     }
     const base = { guildId: "g", channelId: "c1", replyToId: null, mentionedIds: [], createdAt: new Date() };
@@ -67,7 +63,13 @@ describe.skipIf(!url)("webhook dossiers", () => {
     expect((await conn.db.select().from(schema.messages)).filter((m) => m.authorId === HOOK)).toHaveLength(1);
   });
 
+  it("refuses anyone but the owner", async () => {
+    expect(await deleteWebhookDossier(deps(accounts), HOOK, REAL_BOT, "x")).toMatchObject({ ok: false });
+    expect(await deleteWebhookDossier({ ...deps(accounts), ownerId: null }, HOOK, TOM, "x")).toMatchObject({ ok: false });
+  });
+
   it("deletes the dossier, what it wrote elsewhere, and journals a line without content", async () => {
+    await conn.db.insert(schema.unitNotes).values({ unit: 1, kind: "self", content: "Tomtom aime le café." });
     const done = await deleteWebhookDossier(deps(accounts), HOOK, TOM, "Léo");
     expect(done).toEqual({ ok: true, messages: 1, facts: 2, elsewhere: 1 });
     const { db } = conn;
@@ -75,7 +77,8 @@ describe.skipIf(!url)("webhook dossiers", () => {
     expect((await db.select().from(schema.messages)).map((m) => m.authorId)).toEqual([TOM]);
     const facts = await db.select({ c: schema.profileFacts.content }).from(schema.profileFacts);
     expect(facts.map((f) => f.c)).toEqual(["Aime le café."]);
-    expect(forgotten).toContain("Tomtom");
+    // What names the real member stays: the webhook only borrowed the name.
+    expect(await db.select().from(schema.unitNotes)).toHaveLength(1);
     const [line] = await listEvents(db, { kinds: ["access"], limit: 5 });
     expect(line?.summary).toBe("Dossier de Tomtom supprimé par Léo : c'était un webhook, 1 messages et 2 fragments effacés (dont 1 écrits dans d'autres dossiers).");
   });
