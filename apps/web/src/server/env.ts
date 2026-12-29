@@ -19,6 +19,8 @@ const schema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32),
   /** The screen's server on the internal network, relayed at /direct. */
   SCREEN_URL: z.url().default("http://screen:8090"),
+  /** Shared with the game's server. Empty: the site has no game. */
+  GAME_SECRET: z.union([z.literal("").transform(() => undefined), z.string().min(32)]).optional(),
 });
 
 export type WebEnv = z.infer<typeof schema>;

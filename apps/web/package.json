@@ -12,6 +12,7 @@
   "dependencies": {
     "@archive-9/core": "workspace:*",
     "@archive-9/db": "workspace:*",
+    "@archive-9/game-protocol": "workspace:*",
     "@hono/node-server": "2.1.11",
     "better-auth": "1.7.28",
     "drizzle-orm": "^0.45.4",

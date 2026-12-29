@@ -1,0 +1,138 @@
+import { CLOSE, PROTOCOL_VERSION, SUBPROTOCOL, TICK_MS } from "@archive-9/game-protocol/protocol";
+import { readClientMessage } from "@archive-9/game-protocol/client-message";
+import { readTicket, UsedTickets } from "@archive-9/game-protocol/ticket";
+import type { IncomingMessage, Server } from "node:http";
+import type { Duplex } from "node:stream";
+import { WebSocketServer, type WebSocket } from "ws";
+import { World, type Player } from "./world.ts";
+
+export const SOCKET_PATH = "/jeu/ws";
+/** The longest message is a ticket, around 350 bytes. */
+export const MESSAGE_MAX_BYTES = 1_024;
+/** A page sends 10 moves a second, and a few words. */
+export const MESSAGES_PER_S = 20;
+/** What a stalled network may deliver at once: 10 s of messages. */
+export const MESSAGES_BURST = 200;
+/** A page that no longer reads: past this, its connection is cut rather than kept in memory. */
+export const BACKLOG_MAX_BYTES = 256 * 1024;
+/** A connection silent for a whole one of these is dead. Under the 100 s Cloudflare allows. */
+export const HEARTBEAT_MS = 15_000;
+export const PLAYERS_MAX = 60;
+
+export interface SocketDeps {
+  /** Shared with the site, which signs the tickets. */
+  secret: string;
+  /** The site's address: no other page may connect. */
+  origin: string;
+  /** Milliseconds that never go back. */
+  now?: () => number;
+}
+
+export interface GameSocket {
+  readonly world: World;
+  /** Tells every page the server stops: they reconnect to the next one. */
+  stop: () => void;
+  /** Cuts the ones that didn't leave. */
+  cut: () => void;
+}
+
+/**
+ * Lets people in at /jeu/ws, a ticket in hand. Any refusal is a plain 404, which the proxy
+ * replaces with the site's own answer: from outside, the address doesn't exist.
+ */
+export function attachSocket(server: Server, { secret, origin, now = () => Math.round(performance.timeOrigin + performance.now()) }: SocketDeps): GameSocket {
+  const world = new World();
+  const used = new UsedTickets();
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: MESSAGE_MAX_BYTES, perMessageDeflate: false, handleProtocols: () => SUBPROTOCOL });
+  const alive = new WeakSet<WebSocket>();
+
+  const enter = (request: IncomingMessage) => {
+    const [path, query] = (request.url ?? "").split("?");
+    if (path !== SOCKET_PATH || request.headers.origin !== origin) return null;
+    const [name, raw = ""] = (request.headers["sec-websocket-protocol"] ?? "").split(",").map((part) => part.trim());
+    const ticket = name === SUBPROTOCOL ? readTicket(secret, raw) : null;
+    if (!ticket || !used.use(ticket)) return null;
+    return { ticket, version: new URLSearchParams(query).get("v") };
+  };
+
+  server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    const entry = enter(request);
+    if (!entry) {
+      socket.on("error", () => undefined);
+      // A request that goes on sending a body would otherwise keep the connection open.
+      socket.once("finish", () => socket.destroy());
+      socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+      return;
+    }
+    sockets.handleUpgrade(request, socket, head, (ws) => {
+      ws.on("error", () => undefined);
+      if (entry.version !== String(PROTOCOL_VERSION)) {
+        ws.close(CLOSE.outdated);
+        return;
+      }
+      // Full, unless this window takes the place of another one.
+      if (world.size >= PLAYERS_MAX && (entry.ticket.manyWindows || !world.has(entry.ticket.memberId))) {
+        ws.close(CLOSE.full);
+        return;
+      }
+      const link = {
+        send: (text: string) => {
+          if (ws.bufferedAmount > BACKLOG_MAX_BYTES) ws.terminate();
+          else ws.send(text);
+        },
+        close: (code: number) => {
+          ws.close(code);
+        },
+      };
+      const player = world.enter(entry.ticket, link, now());
+      alive.add(ws);
+      ws.on("pong", () => alive.add(ws));
+      ws.on("close", () => {
+        world.leave(player, now());
+      });
+      listen(ws, player);
+    });
+  });
+
+  function listen(ws: WebSocket, player: Player) {
+    let left = MESSAGES_BURST;
+    let at = now();
+    ws.on("message", (data: Buffer, isBinary) => {
+      if (ws.readyState !== ws.OPEN) return;
+      const time = now();
+      left = Math.min(MESSAGES_BURST, left + ((time - at) / 1000) * MESSAGES_PER_S) - 1;
+      at = time;
+      const message = isBinary || left < 0 ? null : readClientMessage(data.toString());
+      if (!message) {
+        ws.close(CLOSE.misbehaved);
+        return;
+      }
+      if (message.t !== "renew") {
+        world.receive(player, message, time);
+        return;
+      }
+      const ticket = readTicket(secret, message.ticket);
+      if (ticket?.memberId === player.memberId && used.use(ticket)) world.renew(player, time);
+    });
+  }
+
+  const ticking = setInterval(() => {
+    world.tick(now());
+  }, TICK_MS);
+  const beating = setInterval(() => {
+    for (const ws of sockets.clients) {
+      if (!alive.delete(ws)) ws.terminate();
+      else ws.ping();
+    }
+  }, HEARTBEAT_MS);
+
+  const stop = () => {
+    clearInterval(ticking);
+    clearInterval(beating);
+    for (const ws of sockets.clients) ws.close(1001);
+  };
+  const cut = () => {
+    for (const ws of sockets.clients) ws.terminate();
+  };
+  return { world, stop, cut };
+}

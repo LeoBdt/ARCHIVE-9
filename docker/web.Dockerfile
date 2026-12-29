@@ -6,8 +6,8 @@ WORKDIR /app
 COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm fetch
 COPY . .
-RUN pnpm install --offline --frozen-lockfile --filter @archive-9/web...
-RUN pnpm --filter @archive-9/web build
+RUN pnpm install --offline --frozen-lockfile --filter @archive-9/web... --filter @archive-9/game...
+RUN pnpm --filter @archive-9/web --filter @archive-9/game build
 
 FROM node:26-alpine AS deps
 RUN npm install -g pnpm@12.21.0
@@ -25,6 +25,8 @@ COPY --from=deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=deps --chown=node:node /app/packages ./packages
 COPY --from=deps --chown=node:node /app/apps/web ./apps/web
 COPY --from=build --chown=node:node /app/apps/web/dist ./apps/web/dist
+# The game's page, apart from the site's files: the server gives it to those who may play
+COPY --from=build --chown=node:node /app/apps/game/dist/client ./apps/web/dist/jeu
 USER node
 WORKDIR /app/apps/web
 EXPOSE 3000

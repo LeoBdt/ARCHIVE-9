@@ -22,8 +22,23 @@ export default tseslint.config(
     },
   },
   {
-    files: ["apps/web/src/client/**", "apps/screen/src/client/**"],
+    files: ["apps/web/src/client/**", "apps/screen/src/client/**", "apps/game/src/client/**"],
     languageOptions: { globals: globals.browser },
+  },
+  {
+    // Names and messages come from members: they reach the game's page through ui/html.ts, which escapes them.
+    files: ["apps/game/src/client/**"],
+    ignores: ["apps/game/src/client/ui/html.ts", "**/*.test.ts"],
+    rules: {
+      "no-restricted-properties": [
+        "error",
+        ...["innerHTML", "outerHTML", "insertAdjacentHTML", "setHTMLUnsafe", "createContextualFragment", "parseFromString", "srcdoc", "write", "writeln"].map((property) => ({
+          property,
+          message: "Use html and put (ui/html.ts).",
+        })),
+      ],
+      "no-restricted-syntax": ["error", { selector: "NewExpression[callee.name='Html']", message: "Only html (ui/html.ts) makes markup." }],
+    },
   },
   {
     files: ["**/*.js"],

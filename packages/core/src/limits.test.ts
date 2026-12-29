@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { LIMITS, limitsMarkdown, limitValue } from "./limits.ts";
+import { LIMITS, limitsMarkdown, limitsView, limitValue } from "./limits.ts";
 
 const ROOT = new URL("../../../", import.meta.url);
 const DOC = new URL("docs/limits.md", ROOT);
@@ -25,6 +25,10 @@ describe("limits", () => {
     expect(limitValue(code, "fr")).toBe("200\u00a0lignes / 12\u00a0000\u00a0car.");
     expect(limitValue(code, "en")).toBe("200\u00a0lines / 12,000\u00a0characters");
     expect(limitValue(byId("budget-web"), "fr")).toBe("0,25\u00a0$");
+  });
+
+  it("keeps the game out of the site while it is closed", () => {
+    expect(JSON.stringify(limitsView())).not.toMatch(/"game|Jeu"/);
   });
 
   // UPDATE_LIMITS_DOC=1 pnpm test limits rewrites the page after a change.

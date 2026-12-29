@@ -75,6 +75,7 @@ import type { Live } from "./live.ts";
 import { join } from "node:path";
 import { hideNames, KIOSK_COOKIE, kioskKey, pageSettings, ScreenRegistry, screenSettings } from "./direct.ts";
 import { closeWhenDraining, type Drain } from "./drain.ts";
+import { gamePages, gameTicket, type GameDeps } from "./game.ts";
 import { screenRelay, type ScreenRelayDeps } from "./screen.ts";
 import { buildJournal, journalAffair, journalList, namedInRows } from "./journal.ts";
 import { teamNow, teamView } from "./team.ts";
@@ -101,6 +102,8 @@ export interface AppDeps {
   live?: Live;
   /** Where le direct comes from; without it, /api/screen answers 404. */
   screen?: ScreenRelayDeps;
+  /** The game, open to the owner only; without it, nothing of it exists. */
+  game?: GameDeps;
   /** The server's timezone, for the journal's days. */
   timezone?: string;
   /** Set when the site shuts down: open streams close, the health check fails. */
@@ -921,6 +924,18 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true });
   });
 
+  // What lets someone into the game's server. The refusal is the one of an unknown address.
+  const { game } = deps;
+  if (game) {
+    app.post("/api/jeu/ticket", async (c, next) => {
+      if (!c.var.viewer.isOwner) {
+        await next();
+        return;
+      }
+      return c.json(gameTicket(game, c.var.viewer));
+    });
+  }
+
   app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
 
   if (deps.clientDir) {
@@ -941,6 +956,17 @@ export function createApp(deps: AppDeps) {
       c.header("Cache-Control", "no-store");
       return c.html(direct);
     });
+    if (game?.dir) {
+      gamePages(app, game.dir, async (c) => {
+        // When the database is away too: an address that doesn't exist never fails.
+        try {
+          const id = await deps.auth.discordId(c.req.raw.headers);
+          return id === deps.ownerId && (await siteViewer(deps.db, id))?.inGuild === true;
+        } catch {
+          return false;
+        }
+      });
+    }
     // Built files carry a hash in their name: they never change.
     app.use("/assets/*", async (c, next) => {
       await next();

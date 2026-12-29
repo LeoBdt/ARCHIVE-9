@@ -52,14 +52,15 @@ describe("the game's server", () => {
     // Until its first bytes are read, the server takes it for an idle connection and closes it cleanly.
     await vi.waitFor(() => { expect(seen.bytesRead).toBeGreaterThan(0); });
     const closed = once(socket, "close");
-    expect(await closeGameServer(server, 50)).toBe(false);
+    expect(await closeGameServer(server, undefined, 50)).toBe(false);
     await closed;
   }, 5_000);
 });
 
 describe("the game's environment", () => {
-  it("needs nothing to start, and refuses a bad port", () => {
-    expect(parseGameEnv({})).toMatchObject({ GAME_PORT: 8091, LOG_LEVEL: "info" });
-    expect(() => parseGameEnv({ GAME_PORT: "http" })).toThrow("Invalid environment");
+  it("needs the site's address and their shared secret", () => {
+    const env = { SITE_URL: "https://archive.example.org/", GAME_SECRET: "s".repeat(32) };
+    expect(parseGameEnv(env)).toMatchObject({ GAME_PORT: 8091, LOG_LEVEL: "info", SITE_URL: "https://archive.example.org" });
+    for (const bad of [{}, { ...env, GAME_SECRET: "" }, { ...env, SITE_URL: "archive" }, { ...env, GAME_PORT: "http" }]) expect(() => parseGameEnv(bad)).toThrow("Invalid environment");
   });
 });

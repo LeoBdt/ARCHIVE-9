@@ -1,10 +1,12 @@
 import pino from "pino";
 import { parseGameEnv } from "./env.ts";
 import { closeGameServer, createGameServer } from "./server.ts";
+import { attachSocket } from "./socket.ts";
 
 const env = parseGameEnv();
 const log = pino({ level: env.LOG_LEVEL, base: { service: "game" } });
 const server = createGameServer();
+const socket = attachSocket(server, { secret: env.GAME_SECRET, origin: env.SITE_URL });
 
 server.on("error", (err) => {
   log.fatal({ err }, "server failed");
@@ -19,7 +21,7 @@ function shutdown(signal: string) {
   if (stopping) return;
   stopping = true;
   log.info({ signal }, "shutting down");
-  void closeGameServer(server).then((clean) => {
+  void closeGameServer(server, socket).then((clean) => {
     if (!clean) log.warn("connections still open after the grace period, cut");
     process.exit(0);
   });

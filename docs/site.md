@@ -138,6 +138,21 @@ No published port. The `tunnel` service (`cloudflared`) reaches `proxy:80`, a Ca
 
 Every `/api/*` answer carries a `Server-Timing` header: `total` (the whole request, sign-in check included), and `sql`, the time with at least one database query running (parallel queries count once), with the number of queries. `/api/journal` adds its steps: `span` (first and current day), `base` (the day's rows and names), `build` (the affairs), `names` (mentions turned into pseudos) and `json` (the answer written out); `/api/journal/affair` has `base`, `build`, `names` and `json`. Chrome shows them under Network → the request → Timing. Streams (`/api/live`) carry it too, measured until the stream opens.
 
+## The game
+
+`/jeu` is open to the owner only (`SITE_OWNER_ID`, on the server), and only when `GAME_SECRET` is set. For anyone else, admins included, its page, its files and its routes answer exactly what an address that doesn't exist answers; a test compares the two.
+
+- Its files are built into `dist/jeu`, apart from the site's `dist/client`, and sent with `Cache-Control: private`, so Cloudflare keeps no copy.
+- `POST /api/jeu/ticket` gives a ticket for the game's server: the member's Discord ID and name, signed, valid 30 s and once.
+
+The page then connects to `/jeu/ws`, which the proxy hands to the game's server. The ticket travels in the WebSocket's subprotocol, not in the address, so no log keeps it. Without a good one, from another site's page or while the game is off, the proxy gives the site's own answer: that address doesn't seem to exist either.
+
+- **Positions**: the page moves its own character at once and sends where it stands 10 times a second, only when that changed. The server checks the speed and the edges, puts back anyone who cheats, and tells everyone who moved. Others are drawn 250 ms late, so their walk stays smooth.
+- **Why 10 a second, in JSON**: with 60 people all running, the worst case, the server uses 8 % of a core (M2) and sends 6.3 Mbit/s. 20 a second doubles both; compression takes five times the processor.
+- **One window per account**: the last one opened plays; the other says « Tu joues dans une autre fenêtre » and can take over again. The owner's windows all play, to test alone.
+- **Who may still play**: the server asks for a new ticket every minute. Someone who left the Discord server gets none and is out within two minutes.
+- **Cuts**: the page reconnects by itself, 1 s then up to 10 s apart, and resumes where it stood for 5 min. After an update that changes the messages, it asks to reload.
+
 ## Shutdown
 
 On `SIGTERM` the site stops taking connections, lets the requests in flight finish for up to 30 s ([`site-shutdown-grace`](limits.md)), and closes its open streams (`/api/live`, `/api/screen/events`) at once: the pages reconnect through the proxy to the other container. While it stops, `/health` answers 503 and every response carries `Connection: close`. Then it closes its database connections and exits. Compose gives it 40 s (`stop_grace_period`) before killing it. A request still running when it is killed loses its transaction, which Postgres rolls back whole.
