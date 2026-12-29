@@ -1,0 +1,28 @@
+import pino from "pino";
+import { parseGameEnv } from "./env.ts";
+import { closeGameServer, createGameServer } from "./server.ts";
+
+const env = parseGameEnv();
+const log = pino({ level: env.LOG_LEVEL, base: { service: "game" } });
+const server = createGameServer();
+
+server.on("error", (err) => {
+  log.fatal({ err }, "server failed");
+  process.exit(1);
+});
+server.listen(env.GAME_PORT, () => {
+  log.info({ port: env.GAME_PORT, version: process.env.GIT_SHA ?? "dev" }, "game listening");
+});
+
+let stopping = false;
+function shutdown(signal: string) {
+  if (stopping) return;
+  stopping = true;
+  log.info({ signal }, "shutting down");
+  void closeGameServer(server).then((clean) => {
+    if (!clean) log.warn("connections still open after the grace period, cut");
+    process.exit(0);
+  });
+}
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);

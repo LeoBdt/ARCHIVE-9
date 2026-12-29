@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { screenLine, writeChangelog, writeScreenLines, type AiRuntime, type UsageRecord } from "@archive-9/ai";
-import { checkItemType, commitPrefix, commitTouches, nextSiteVersion, VERSION_FLOOR, versionBelow, versionName, type ReleaseCommit, type ReleaseKind } from "@archive-9/core";
+import { checkItemType, commitPrefix, commitTouches, isHiddenCommit, nextSiteVersion, VERSION_FLOOR, versionBelow, versionName, type ReleaseCommit, type ReleaseKind } from "@archive-9/core";
 import { latestReleases, recordAiUsage, saveRelease, type Database, type ReleaseItem } from "@archive-9/db";
 import { during, type AtWork } from "./at-work.ts";
 import type { Logger } from "./logger.ts";
@@ -48,7 +48,7 @@ export async function recordRelease(deps: { db: Database; ai: AiRuntime; log: Lo
   if (core?.sha === sha) return;
   const [site] = await latestReleases(db, "site", 1);
   const [screenRelease] = await latestReleases(db, "screen", 1);
-  const commits = await commitsBetween(repo, core?.sha ?? null, sha);
+  const commits = (await commitsBetween(repo, core?.sha ?? null, sha)).filter((c) => !isHiddenCommit(c.title));
 
   const coreCommits = commits.filter((c) => commitTouches(c.files).has("core"));
   const siteCommits = commits.filter((c) => commitTouches(c.files).has("site"));

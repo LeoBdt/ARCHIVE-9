@@ -7,12 +7,13 @@ apps/
   bot/        Discord process, learning jobs, history backfill
   web/        the site: Hono server and React client
   screen/     le direct: Hono server and canvas page
+  game/       the game's server
 packages/
   core/       domain types and rules, no I/O
   ai/         AI providers, tasks and prompts
   db/         Drizzle schema, migrations, database access
   config/     shared tsconfig and ESLint
-docker/       Dockerfiles: bot, web, screen, and Postgres with pgvector
+docker/       Dockerfiles: bot, web, screen, game, and Postgres with pgvector
 docs/         this documentation
 ```
 
@@ -46,6 +47,7 @@ TypeScript runs directly on Node, with no build step. Only the two browser clien
 | `pnpm dev:bot` | the bot, restarted on change |
 | `pnpm dev:web` | the site's server (API); `pnpm --filter @archive-9/web dev:client` serves the client with Vite |
 | `pnpm dev:screen` | le direct's server; `pnpm --filter @archive-9/screen dev:client` serves its page with Vite |
+| `pnpm dev:game` | the game's server, on port 8091 (`GAME_PORT`) |
 | `pnpm --filter @archive-9/web exec vite --mode mock` | the site's client on made-up data, without a database (open `/mock.html`) |
 | `pnpm backfill --days 30 --dry-run` | count and price the history of the listened channels (`--max-cost <usd>` to analyse it) |
 
@@ -90,10 +92,10 @@ Run `pnpm dev:screen` and `pnpm --filter @archive-9/screen dev:client`, or go th
 |---|---|---|
 | `check` | PRs and pushes to `main` | install, lint, typecheck, tests with coverage against Postgres 18 |
 | `secrets` | PRs and pushes to `main` | gitleaks over the full history |
-| `images` | after `check` and `secrets` | for `bot`, `web` and `screen`: `linux/amd64` build, a smoke test, then pushed to GHCR (`latest` and SHA) from `main` only |
+| `images` | after `check` and `secrets` | for `bot`, `web`, `screen` and `game`: `linux/amd64` build, a smoke test, then pushed to GHCR (`latest` and SHA) from `main` only |
 | `image` | after `images` | green only when every image built and passed its smoke test |
 
-The smoke test starts the image without any variable: it must fail on environment validation, which only runs once every import has resolved, so a missing package fails in CI instead of in production.
+The smoke test starts the image without any variable: it must fail on environment validation, which only runs once every import has resolved, so a missing package fails in CI instead of in production. The game needs no variable: its image must start, answer its health check and stop cleanly.
 
 Dependabot opens weekly updates for npm packages, GitHub Actions and the Dockerfiles.
 
@@ -102,5 +104,6 @@ Dependabot opens weekly updates for npm packages, GitHub Actions and the Dockerf
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/).
 - `main` is protected: changes go through a PR, with the `check`, `secrets` and `image` jobs passing.
 - PRs are squashed, and the bot writes each version's changelog from those commits, title and body (see [Version and status](bot.md#version-and-status)). Write the PR text for that reader: say what is new and what only moved or changed name. A `feat` commit that touches the site bumps its minor version.
+- A title whose scope is `game` (`feat(game): …`) stays out of the changelogs and of le direct, as long as the game isn't open to members.
 - Code, comments and docs are in English. What members read (the bot's messages, the site, le direct) is in French.
 - The bot reads these pages through its `howIWork` tool, and they ship in its image: keep them true to the code, and update them in the PR that changes the behaviour. It also reads its own code with `myCode`, so comments are read by it too.

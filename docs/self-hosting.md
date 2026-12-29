@@ -84,6 +84,13 @@ Each cap can also be set in Réglages on the site, by the owner only, who picks 
 |---|---|---|---|
 | `SCREEN_DB_PASSWORD` | yes | | password of le direct's read-only database user, created by the bot: 16 or more letters and digits (`openssl rand -hex 24`) |
 
+### Game variables
+
+| Variable | Required | Default | What it is |
+|---|---|---|---|
+| `COMPOSE_PROFILES` | no | | `game` turns the game's server on; without it, the service doesn't exist |
+| `GAME_IMAGE` | no | `ghcr.io/leobdt/archive-9-game:latest` | the image it runs |
+
 ### Voice variables
 
 | Variable | Required | Default | What it is |
@@ -125,7 +132,7 @@ The `tunnel` service runs `cloudflared` and only reaches `proxy`, a Caddy that r
 
 The CI publishes each image on every push to `main`, tagged `latest` and `sha-<short commit>`. The reference install deploys from a job on the host that checks `main` every minute: updates are pulled, never pushed to the host. `postgres` and `backup` are updated by hand.
 
-The CI pushes the three images one by one, as each build ends: the job deploys only once `bot`, `web` and `screen` all carry the same commit in their `org.opencontainers.image.revision` label, so it never starts on half a version.
+The CI pushes the images one by one, as each build ends: the job deploys only once `bot`, `web` and `screen` all carry the same commit in their `org.opencontainers.image.revision` label, so it never starts on half a version.
 
 The site stays up during an update: the new `web` container starts next to the old one, behind `proxy`, and the old one stops only once the new one is healthy. The bot and le direct restart as before. In order:
 
@@ -147,6 +154,15 @@ docker compose up -d --no-deps --remove-orphans proxy tunnel
 - The old one gets `SIGTERM` and has 40 s: see [Shutdown](site.md#shutdown). For the few seconds both run, migrations and the API only add: see [Database migrations](development.md#database-migrations).
 - A plain `docker compose up -d` afterwards leaves the remaining `web` container alone.
 - A change to `docker/Caddyfile` needs `docker compose restart proxy`, a cut of a second.
+
+The game's server is apart, so it never holds an update back. When the `game` profile is on, the job looks at it once everything else is up to date, and a failure there is only logged:
+
+```sh
+docker compose pull game                               # deployed only if it carries the commit of main
+docker compose up -d --no-deps --wait game
+```
+
+When the profile is off, the job removes the container if there is one: taking `COMPOSE_PROFILES` out of `.env` stops the game within a minute.
 
 For le direct to play [the update](direct.md#the-update) as it happens, the job writes each step in `deploy_steps` when it deploys: `pulled` after the pull, `restarting` just before restarting the bot, then `up` or `failed` (a new site that never gets healthy is `failed`, and the old one stays). The commit is the one in the bot image's `org.opencontainers.image.revision` label. It goes through the `postgres` container, so no password sits in the script, and a step that fails to write never stops the deployment:
 
