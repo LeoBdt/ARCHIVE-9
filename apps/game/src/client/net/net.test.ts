@@ -40,7 +40,13 @@ describe("someone else's track", () => {
     const track = new Track(at(0), 0);
     track.add(at(1), TICK_MS);
     expect(track.at(DELAY_MS + 2 * TICK_MS).motion).toBe("walk");
-    expect(track.at(DELAY_MS + 5 * TICK_MS)).toMatchObject({ x: 1, motion: "still" });
+    expect(track.at(DELAY_MS + 6 * TICK_MS)).toMatchObject({ x: 1, motion: "still" });
+  });
+
+  it("keeps walking through a position that comes late", () => {
+    const track = new Track(at(0), 0);
+    track.add(at(3), 3 * TICK_MS);
+    expect(track.at(DELAY_MS + 1.5 * TICK_MS).x).toBeCloseTo(1.5);
   });
 
   it("turns the short way and jumps far", () => {
