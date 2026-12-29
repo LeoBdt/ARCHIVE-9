@@ -9,10 +9,10 @@ import { World, type Player } from "./world.ts";
 export const SOCKET_PATH = "/jeu/ws";
 /** The longest message is a ticket, around 350 bytes. */
 export const MESSAGE_MAX_BYTES = 1_024;
-/** A page sends 10 moves a second, and a few words. */
-export const MESSAGES_PER_S = 20;
+/** A page sends 20 moves a second, and a few words. */
+export const MESSAGES_PER_S = 40;
 /** What a stalled network may deliver at once: 10 s of messages. */
-export const MESSAGES_BURST = 200;
+export const MESSAGES_BURST = 400;
 /** A page that no longer reads: past this, its connection is cut rather than kept in memory. */
 export const BACKLOG_MAX_BYTES = 256 * 1024;
 /** A connection silent for a whole one of these is dead. Under the 100 s Cloudflare allows. */

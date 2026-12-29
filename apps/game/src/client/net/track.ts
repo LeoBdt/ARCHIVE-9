@@ -1,7 +1,7 @@
 import { TICK_MS, type Pose } from "@archive-9/game-protocol/protocol";
 
-/** Others are shown this late, so there is always a next position to walk towards, even when one comes late. */
-export const DELAY_MS = 2.5 * TICK_MS;
+/** Others are shown this late, so there is always a next position to walk towards, even when one comes a tick late. */
+export const DELAY_MS = 2 * TICK_MS;
 /** Further than this in one tick isn't a walk: they appear there. */
 const JUMP_M = 6;
 
