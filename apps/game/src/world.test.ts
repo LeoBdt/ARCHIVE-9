@@ -25,9 +25,9 @@ describe("the game's world", () => {
     expect(leo.last("join")?.player).toMatchObject({ id: second.id, name: "name of 2" });
     expect(ada.last("welcome")).toMatchObject({ id: second.id, players: [{ id: first.id, name: "name of 1" }] });
 
-    world.receive(first, { t: "move", n: 0, pose: toWire(at(1, 2)) }, 100);
+    world.receive(first, { t: "move", n: 0, at: 90, pose: toWire(at(1, 2)) }, 100);
     world.tick(100);
-    expect(ada.last("moves")).toEqual({ t: "moves", now: 100, moves: [[first.id, 100, 0, 200, 0, 1]] });
+    expect(ada.last("moves")).toEqual({ t: "moves", now: 100, moves: [[first.id, 10, 100, 0, 200, 0, 1]] });
 
     // Nobody moved: nothing leaves.
     const before = ada.got.length;
@@ -38,11 +38,23 @@ describe("the game's world", () => {
     expect(ada.last("leave")?.id).toBe(first.id);
   });
 
+  it("believes a page's clock only within reason", () => {
+    const world = new World();
+    const [leo, ada] = [page(), page()];
+    const first = world.enter(ticket("1"), leo.link, 0);
+    world.enter(ticket("2"), ada.link, 0);
+    for (const [stamp, ago] of [[9_990, 10], [10_500, 0], [1_000, 0]] as const) {
+      world.receive(first, { t: "move", n: 0, at: stamp, pose: toWire(at(0, stamp / 10_000)) }, 10_000);
+      world.tick(10_000);
+      expect(ada.last("moves")?.moves[0]?.[1]).toBe(ago);
+    }
+  });
+
   it("keeps one window per account, the last one, where the other stood", () => {
     const world = new World();
     const [old, next] = [page(), page()];
     const player = world.enter(ticket("1"), old.link, 0);
-    world.receive(player, { t: "move", n: 0, pose: toWire(at(5, 5)) }, 100);
+    world.receive(player, { t: "move", n: 0, at: 0, pose: toWire(at(5, 5)) }, 100);
     world.enter(ticket("1"), next.link, 200);
     expect(old.closed).toEqual([CLOSE.elsewhere]);
     expect(world.size).toBe(1);
@@ -61,7 +73,7 @@ describe("the game's world", () => {
   it("resumes on the spot after a cut, for a while", () => {
     const world = new World();
     const player = world.enter(ticket("1"), page().link, 0);
-    world.receive(player, { t: "move", n: 0, pose: toWire(at(5, 5)) }, 100);
+    world.receive(player, { t: "move", n: 0, at: 0, pose: toWire(at(5, 5)) }, 100);
     world.leave(player, 1_000);
     const back = page();
     world.leave(world.enter(ticket("1"), back.link, 2_000), 2_000);
@@ -75,11 +87,11 @@ describe("the game's world", () => {
     const world = new World();
     const most = RUN_SPEED * SPEED_SLACK_S;
     let player = world.enter(ticket("1"), page().link, 0);
-    world.receive(player, { t: "move", n: 0, pose: toWire(at(most - 1, 0)) }, 0);
+    world.receive(player, { t: "move", n: 0, at: 0, pose: toWire(at(most - 1, 0)) }, 0);
     world.leave(player, 10);
     const back = page();
     player = world.enter(ticket("1"), back.link, 20);
-    world.receive(player, { t: "move", n: 0, pose: toWire(at(most + 20, 0)) }, 30);
+    world.receive(player, { t: "move", n: 0, at: 0, pose: toWire(at(most + 20, 0)) }, 30);
     expect(back.last("back")).toBeDefined();
   });
 
@@ -89,7 +101,7 @@ describe("the game's world", () => {
     const player = world.enter(ticket("1"), me.link, 0);
     for (let s = 0; s < 120; s += 0.1) {
       const angle = (s * RUN_SPEED) / 50;
-      world.receive(player, { t: "move", n: 0, pose: toWire(at(Math.sin(angle) * 50, Math.cos(angle) * 50 - 47)) }, s * 1000);
+      world.receive(player, { t: "move", n: 0, at: 0, pose: toWire(at(Math.sin(angle) * 50, Math.cos(angle) * 50 - 47)) }, s * 1000);
     }
     expect(me.last("back")).toBeUndefined();
   });
@@ -99,13 +111,13 @@ describe("the game's world", () => {
     const me = page();
     const player = world.enter(ticket("1"), me.link, 0);
     const start = toWire(player.pose);
-    world.receive(player, { t: "move", n: 0, pose: toWire(at(player.pose.x, player.pose.z + RUN_SPEED * SPEED_SLACK_S + 1)) }, 0);
+    world.receive(player, { t: "move", n: 0, at: 0, pose: toWire(at(player.pose.x, player.pose.z + RUN_SPEED * SPEED_SLACK_S + 1)) }, 0);
     expect(me.last("back")).toEqual({ t: "back", n: 1, pose: start });
-    world.receive(player, { t: "move", n: 0, pose: toWire(at(1, 1)) }, 10);
+    world.receive(player, { t: "move", n: 0, at: 0, pose: toWire(at(1, 1)) }, 10);
     expect(toWire(player.pose)).toEqual(start);
-    world.receive(player, { t: "move", n: 1, pose: toWire(at(1, 1)) }, 20);
+    world.receive(player, { t: "move", n: 1, at: 0, pose: toWire(at(1, 1)) }, 20);
     expect(player.pose).toMatchObject({ x: 1, z: 1 });
-    for (const pose of [at(1, 1, WORLD.height + 1), at(1, 1, -1)]) world.receive(player, { t: "move", n: player.back, pose: toWire(pose) }, 30);
+    for (const pose of [at(1, 1, WORLD.height + 1), at(1, 1, -1)]) world.receive(player, { t: "move", n: player.back, at: 0, pose: toWire(pose) }, 30);
     expect(player.back).toBe(3);
   });
 

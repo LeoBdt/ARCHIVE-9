@@ -102,7 +102,7 @@ describe("the game's door", () => {
   });
 
   it("closes on a message that isn't one, and on a flood", async () => {
-    for (const bad of ["{", '{"t":"fly"}', '{"t":"ping","at":1,"more":2}', '{"t":"move","n":0,"pose":[0,0,0.5,0,0]}', Buffer.from([1, 2])]) {
+    for (const bad of ["{", '{"t":"fly"}', '{"t":"ping","at":1,"more":2}', '{"t":"move","n":0,"at":0,"pose":[0,0,0.5,0,0]}', '{"t":"move","n":0,"pose":[0,0,0,0,0]}', Buffer.from([1, 2])]) {
       const { ws } = open(signTicket(SECRET, LEO));
       await door(ws);
       ws.send(bad);

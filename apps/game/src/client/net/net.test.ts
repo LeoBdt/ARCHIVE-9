@@ -170,7 +170,7 @@ describe("the connection", () => {
     expect(last().sent.at(-1)).toEqual({ t: "renew", ticket: "ticket" });
     last().bufferedAmount = 10;
     const { length } = last().sent;
-    expect(connection.send({ t: "move", n: 0, pose: [0, 0, 0, 0, 0] })).toBe(false);
+    expect(connection.send({ t: "move", n: 0, at: 0, pose: [0, 0, 0, 0, 0] })).toBe(false);
     expect(last().sent).toHaveLength(length);
   });
 });

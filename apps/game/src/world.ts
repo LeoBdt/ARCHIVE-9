@@ -22,8 +22,9 @@ export interface Player {
   readonly name: string;
   readonly link: Link;
   pose: Pose;
-  /** Moved since the last tick. */
+  /** Moved since the last tick, and when, as their page says. */
   moved: boolean;
+  movedAt: number;
   /** Metres they may still cover, refilled as time passes. */
   reach: number;
   reachAt: number;
@@ -63,7 +64,7 @@ export class World {
     const pose = resumed?.pose ?? arrival(id);
     // Coming back doesn't refill the run: reconnecting in a loop would be a way to fly across.
     const reach = resumed?.reach ?? RUN_SPEED * SPEED_SLACK_S;
-    const player: Player = { id, memberId: ticket.memberId, name: ticket.name, link, pose, moved: false, reach, reachAt: resumed?.reachAt ?? now, back: 0, checkedAt: now, asked: false };
+    const player: Player = { id, memberId: ticket.memberId, name: ticket.name, link, pose, moved: false, movedAt: now, reach, reachAt: resumed?.reachAt ?? now, back: 0, checkedAt: now, asked: false };
     send(player, { t: "welcome", id, now, pose: toWire(pose), players: [...this.#players.values()].map(wirePlayer) });
     this.#tell({ t: "join", player: wirePlayer(player) });
     this.#players.set(id, player);
@@ -97,6 +98,8 @@ export class World {
     player.reach -= distance;
     player.pose = pose;
     player.moved = true;
+    // A page's reading of our clock is believed within what a slow network explains; past that, the move is from now.
+    player.movedAt = message.at <= now && now - message.at <= SPEED_SLACK_S * 1000 ? message.at : now;
   }
 
   /** The site vouched for them again. */
@@ -109,7 +112,7 @@ export class World {
   tick(now: number): void {
     const moves: Extract<ServerMessage, { t: "moves" }>["moves"] = [];
     for (const player of this.#players.values()) {
-      if (player.moved) moves.push([player.id, ...toWire(player.pose)]);
+      if (player.moved) moves.push([player.id, Math.max(0, now - player.movedAt), ...toWire(player.pose)]);
       player.moved = false;
       if (now - player.checkedAt > 2 * RENEW_MS) {
         this.leave(player, now);

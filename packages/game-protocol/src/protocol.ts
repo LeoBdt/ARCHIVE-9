@@ -1,5 +1,5 @@
 /** Raised with every change an open page wouldn't understand: it is then asked to reload. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** The subprotocol both sides name; the ticket travels next to it, so nobody connects without one. */
 export const SUBPROTOCOL = "a9-jeu";
@@ -34,8 +34,8 @@ export type ServerMessage =
   | { t: "welcome"; id: number; now: number; pose: WirePose; players: WirePlayer[] }
   | { t: "join"; player: WirePlayer }
   | { t: "leave"; id: number }
-  /** Everyone who moved since the last tick, at the server's time. */
-  | { t: "moves"; now: number; moves: [id: number, ...WirePose][] }
+  /** Everyone who moved since the last tick. `ago`: how long before `now` they stood there, by their own page's reading of the server's clock. */
+  | { t: "moves"; now: number; moves: [id: number, ago: number, ...WirePose][] }
   /** That move was refused: stand here, and number the next ones `n`. */
   | { t: "back"; n: number; pose: WirePose }
   /** Ask the site for a new ticket: this one ends soon. */

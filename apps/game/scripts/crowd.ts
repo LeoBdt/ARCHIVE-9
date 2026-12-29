@@ -46,7 +46,7 @@ async function run(players: number) {
         setInterval(() => {
           const angle = i + ((performance.now() - start) / 1000) * (14 / radius);
           const pose = toWire({ x: Math.sin(angle) * radius, y: 0, z: Math.cos(angle) * radius, heading: angle, motion: "run" });
-          ws.send(JSON.stringify({ t: "move", n, pose }));
+          ws.send(JSON.stringify({ t: "move", n, at: Date.now(), pose }));
         }, TICK_MS),
         setInterval(() => {
           ws.send(JSON.stringify({ t: "ping", at: performance.now() }));

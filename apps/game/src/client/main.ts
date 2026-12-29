@@ -51,7 +51,7 @@ function receive(message: ServerMessage) {
       others.delete(message.id);
       break;
     case "moves":
-      for (const [id, ...pose] of message.moves) others.get(id)?.add(fromWire(pose), message.now);
+      for (const [id, ago, ...pose] of message.moves) others.get(id)?.add(fromWire(pose), message.now - ago);
       break;
     case "back":
       if (me) me.back = message.n;
@@ -66,13 +66,15 @@ function receive(message: ServerMessage) {
 }
 
 let sent = "";
-setInterval(() => {
-  if (!me || !playing) return;
+let sentAt = 0;
+/** Where we stand, stamped with the moment it was true: sent right after the step that made it. */
+function tell(local: number) {
+  if (!me || !playing || local - sentAt < TICK_MS - 1) return;
   const pose = toWire(me.walker.pose);
   const now = `${me.id} ${pose.join()}`;
   if (now === sent) return;
-  if (connection.send({ t: "move", n: me.back, pose })) sent = now;
-}, TICK_MS);
+  if (connection.send({ t: "move", n: me.back, at: Math.round(clock.now(local)), pose })) [sent, sentAt] = [now, local];
+}
 
 let last = performance.now();
 function frame(time: number) {
@@ -80,6 +82,7 @@ function frame(time: number) {
   last = time;
   if (me) {
     if (playing) me.walker.step(wish(), world.yaw, dt);
+    tell(performance.now());
     world.place(me.id, me.walker.pose, time / 1000);
     const now = clock.now(performance.now());
     for (const [id, track] of others) world.place(id, track.at(now), time / 1000);
