@@ -1,0 +1,141 @@
+import { CLOSE, PROTOCOL_VERSION, SUBPROTOCOL, type ServerMessage } from "@archive-9/game-protocol/protocol";
+import type { ClientMessage } from "@archive-9/game-protocol/client-message";
+
+export type Status =
+  | "connecting"
+  | "playing"
+  /** Cut: it tries again by itself. */
+  | "lost"
+  /** The account plays in another window. */
+  | "elsewhere"
+  /** This page is older than the server. */
+  | "outdated"
+  | "full"
+  /** The site gives no ticket. */
+  | "refused";
+
+const PING_MS = 5_000;
+const RETRY_MAX_MS = 10_000;
+
+export interface ConnectionDeps {
+  onStatus: (status: Status) => void;
+  onMessage: (message: ServerMessage) => void;
+  /** The site's ticket, or null when it refuses. Throws when the site can't be reached. */
+  askTicket?: () => Promise<string | null>;
+  openSocket?: (ticket: string) => WebSocket;
+}
+
+async function siteTicket(): Promise<string | null> {
+  const response = await fetch("/api/jeu/ticket", { method: "POST" });
+  if (response.status === 401 || response.status === 403 || response.status === 404) return null;
+  if (!response.ok) throw new Error(`ticket: ${response.status}`);
+  return ((await response.json()) as { ticket: string }).ticket;
+}
+
+function siteSocket(ticket: string): WebSocket {
+  const url = new URL(`/jeu/ws?v=${PROTOCOL_VERSION}`, location.href);
+  url.protocol = url.protocol.replace("http", "ws");
+  return new WebSocket(url, [SUBPROTOCOL, ticket]);
+}
+
+/** Keeps the page in the game: gets a ticket, connects, and starts again when the connection drops. */
+export class Connection {
+  readonly #deps: Required<ConnectionDeps>;
+  #socket: WebSocket | null = null;
+  #tries = 0;
+  #unanswered = false;
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  #pings: ReturnType<typeof setInterval> | undefined;
+
+  constructor(deps: ConnectionDeps) {
+    this.#deps = { askTicket: siteTicket, openSocket: siteSocket, ...deps };
+  }
+
+  /** Also what « Reprendre ici » does: the last window to connect takes over. */
+  start(): void {
+    clearTimeout(this.#timer);
+    this.#deps.onStatus("connecting");
+    void this.#connect();
+  }
+
+  /** False when it didn't leave. Moves don't queue behind others: the next one replaces them. */
+  send(message: ClientMessage): boolean {
+    if (this.#socket?.readyState !== 1 || (message.t === "move" && this.#socket.bufferedAmount > 0)) return false;
+    this.#socket.send(JSON.stringify(message));
+    return true;
+  }
+
+  async #connect(): Promise<void> {
+    let ticket: string | null;
+    try {
+      ticket = await this.#deps.askTicket();
+    } catch {
+      this.#retry();
+      return;
+    }
+    if (!ticket) {
+      this.#deps.onStatus("refused");
+      return;
+    }
+    const socket = this.#deps.openSocket(ticket);
+    this.#socket = socket;
+    socket.onmessage = (event) => {
+      this.#receive(JSON.parse(String(event.data)) as ServerMessage);
+    };
+    socket.onclose = (event) => {
+      this.#closed(socket, event.code);
+    };
+  }
+
+  #receive(message: ServerMessage): void {
+    if (message.t === "welcome") {
+      this.#tries = 0;
+      this.#deps.onStatus("playing");
+      this.#ping();
+      this.#pings = setInterval(() => {
+        this.#ping();
+      }, PING_MS);
+    }
+    if (message.t === "pong") this.#unanswered = false;
+    if (message.t === "renew") void this.#renew();
+    this.#deps.onMessage(message);
+  }
+
+  /** The last ping never came back: the network went away without closing anything. */
+  #ping(): void {
+    const socket = this.#socket;
+    if (!socket) return;
+    if (this.#unanswered) {
+      // close() waits for the other side, which is gone.
+      this.#closed(socket, 1006);
+      socket.close();
+      return;
+    }
+    this.#unanswered = true;
+    this.send({ t: "ping", at: performance.now() });
+  }
+
+  async #renew(): Promise<void> {
+    const ticket = await this.#deps.askTicket().catch(() => null);
+    // Without one, the server cuts in a minute and #connect says why.
+    if (ticket) this.send({ t: "renew", ticket });
+  }
+
+  #closed(socket: WebSocket, code: number): void {
+    if (socket !== this.#socket) return;
+    this.#socket = null;
+    this.#unanswered = false;
+    clearInterval(this.#pings);
+    if (code === CLOSE.elsewhere) this.#deps.onStatus("elsewhere");
+    else if (code === CLOSE.outdated) this.#deps.onStatus("outdated");
+    else if (code === CLOSE.full) this.#deps.onStatus("full");
+    else this.#retry();
+  }
+
+  /** 1 s, 2 s, 4 s… up to 10 s, spread out so a restart doesn't bring everyone back at once. */
+  #retry(): void {
+    this.#deps.onStatus("lost");
+    const delay = Math.min(RETRY_MAX_MS, 1_000 * 2 ** this.#tries++);
+    this.#timer = setTimeout(() => void this.#connect(), delay * (0.5 + Math.random() / 2));
+  }
+}

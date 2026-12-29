@@ -4,6 +4,10 @@ const schema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
   GAME_PORT: z.coerce.number().int().positive().default(8091),
+  /** The only address whose pages may connect. */
+  SITE_URL: z.url().transform((url) => new URL(url).origin),
+  /** Shared with the site, which signs the tickets. */
+  GAME_SECRET: z.string().min(32),
 });
 
 export type GameEnv = z.infer<typeof schema>;

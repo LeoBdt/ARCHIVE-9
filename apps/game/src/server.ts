@@ -1,4 +1,5 @@
 import { createServer, type Server } from "node:http";
+import type { GameSocket } from "./socket.ts";
 
 /** What a shutdown waits for before cutting what is still open. Docker kills the container after 10 s. */
 export const SHUTDOWN_GRACE_MS = 5_000;
@@ -13,16 +14,18 @@ export function createGameServer(): Server {
 }
 
 /** Stops taking connections and lets the ones in flight end. Resolves false if some had to be cut. */
-export function closeGameServer(server: Server, graceMs = SHUTDOWN_GRACE_MS): Promise<boolean> {
+export function closeGameServer(server: Server, socket?: GameSocket, graceMs = SHUTDOWN_GRACE_MS): Promise<boolean> {
   return new Promise((resolve) => {
     let clean = true;
     const timer = setTimeout(() => {
       clean = false;
+      socket?.cut();
       server.closeAllConnections();
     }, graceMs);
     server.close(() => {
       clearTimeout(timer);
       resolve(clean);
     });
+    socket?.stop();
   });
 }

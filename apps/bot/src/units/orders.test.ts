@@ -249,6 +249,8 @@ describe.skipIf(!url)("Orders", () => {
     await until(() => said.length === 1);
     expect(said[0]?.content).toContain("Dossier de Lou rangé");
     // Cut after the work, before its end was written: it isn't done again, nor blamed on the evening round.
+    // The first one is gone by then: still running, it could take the task before it is marked as started.
+    orders.stop();
     said.length = 0;
     work.tidyDossier.mockClear();
     const late = await addUnitTask(conn.db, { unit: 3, kind: "tidy_dossier", target: { memberId: MAX }, origin: "order", askedBy: MAX, channelId: "c1", messageId: "m2", dueAt: new Date() });

@@ -1,7 +1,7 @@
 // Every limit in the code, in one place: what it is, what it guards and where the number comes from.
 // Each entry names the line that sets it; a test checks that line is still there.
 
-export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "team", "discord"] as const;
+export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "team", "game", "discord"] as const;
 export type LimitArea = (typeof LIMIT_AREAS)[number];
 
 export const LIMIT_GUARDS = ["cost", "time", "context", "safety", "discord"] as const;
@@ -46,6 +46,7 @@ export const LIMIT_LABELS = {
     budgets: ["Budgets", "Budgets"],
     skills: ["Skills", "Skills"],
     team: ["Équipe", "Team"],
+    game: ["Jeu", "Game"],
     discord: ["Discord", "Discord"],
   },
   guards: {
@@ -388,6 +389,26 @@ export const LIMITS: Limit[] = [
     fr: { name: "Statut / bio", detail: "longueur", why: "Les limites de Discord. La bio garde 100 caractères pour l'adresse du site.", reached: "Une phrase plus courte, ou la précédente." },
     en: { name: "Status / bio", why: "Discord's limits. The bio keeps 100 characters for the site's address.", reached: "A shorter line, or the one before." } },
 
+  // The game
+  { id: "game-messages", area: "game", guards: "safety", origin: "computed", value: [[20, ""], [200, ""], [1, "KB"]], where: at("apps/game/src/socket.ts", "MESSAGES_PER_S = 20"),
+    fr: { name: "Messages d'un joueur", detail: "par seconde / d'un coup / taille", why: "Le double de ce qu'une page envoie ; un réseau bloqué peut livrer 10 s d'un coup. Le plus long, un ticket, fait 350 octets.", reached: "La connexion est coupée, la page revient seule." },
+    en: { name: "A player's messages: per second / at once / size", why: "Twice what a page sends; a stalled network may deliver 10 s at once. The longest, a ticket, is 350 bytes.", reached: "The connection is cut and the page comes back by itself." } },
+  { id: "game-players", area: "game", guards: "safety", origin: "bench", value: [[60, ""]], where: at("apps/game/src/socket.ts", "PLAYERS_MAX = 60"),
+    fr: { name: "Joueurs en même temps", detail: "nombre", why: "Le plus grand nombre mesuré : 8 % d'un cœur, 6 Mbit/s si tous courent.", reached: "« Le jeu est plein »." },
+    en: { name: "Players at once", why: "The most that was measured: 8 % of a core, 6 Mbit/s when all run.", reached: "The page says the game is full." } },
+  { id: "game-backlog", area: "game", guards: "safety", origin: "computed", value: [[256, "KB"]], where: at("apps/game/src/socket.ts", "BACKLOG_MAX_BYTES = 256 * 1024"),
+    fr: { name: "Retard d'un joueur", detail: "données en attente", why: "Environ 20 s de positions à 60 joueurs : au-delà, la page ne lit plus rien.", reached: "La connexion est coupée au lieu de remplir la mémoire." },
+    en: { name: "A player's backlog", why: "About 20 s of positions with 60 players: past that, the page no longer reads.", reached: "The connection is cut instead of filling the memory." } },
+  { id: "game-silence", area: "game", guards: "time", origin: "imposed", value: [[15, "s"]], where: at("apps/game/src/socket.ts", "HEARTBEAT_MS = 15_000"),
+    fr: { name: "Joueur silencieux", detail: "écart entre deux signes de vie", why: "Cloudflare coupe une connexion muette après 100 s ; un joueur perdu ne doit pas rester planté là.", reached: "Sans réponse au suivant, la connexion est coupée." },
+    en: { name: "A silent player", why: "Cloudflare cuts a silent connection after 100 s, and someone gone shouldn't be left standing there.", reached: "No answer by the next one: the connection is cut." } },
+  { id: "game-renew", area: "game", guards: "safety", origin: "computed", value: [[1, "min"]], where: at("apps/game/src/world.ts", "RENEW_MS = 60_000"),
+    fr: { name: "Droit de jouer revérifié", detail: "écart", why: "Une petite requête au site par joueur et par minute, et un départ du serveur compte en 2 min au plus.", reached: "Sans nouveau ticket à la 2e minute, la connexion est coupée." },
+    en: { name: "The right to play, checked again", why: "One small request to the site per player and per minute, and leaving the server counts within 2 min.", reached: "No new ticket by the 2nd minute: the connection is cut." } },
+  { id: "game-speed", area: "game", guards: "safety", origin: "computed", value: [[2, "s"]], where: at("apps/game/src/world.ts", "SPEED_SLACK_S = 2"),
+    fr: { name: "Avance de course", detail: "secondes de course d'un coup", why: "Un réseau lent livre plusieurs positions ensemble ; plus, ce serait se téléporter.", reached: "Le joueur est remis où il était." },
+    en: { name: "Running ahead", why: "A slow network delivers several positions together; more would be teleporting.", reached: "The player is put back where they were." } },
+
   // Discord
   { id: "discord-message", area: "discord", guards: "discord", origin: "imposed", value: [[2000, "chars"]], where: at("packages/core/src/content.ts", "DISCORD_MAX = 2_000"),
     fr: { name: "Message envoyé", detail: "longueur", why: "La limite de Discord.", reached: "La suite part dans un autre message, coupée sur une phrase." },
@@ -406,11 +427,11 @@ export const LIMITS: Limit[] = [
     en: { name: "File it posts", why: "Discord's upload limit on a server without boosts, bots included.", reached: "Refused, and it says so." } },
 ];
 
-/** The list in French, with its labels, as the site shows it. */
+/** The list in French, with its labels, as the site shows it. The game isn't in it until members can play. */
 export function limitsView() {
   return {
-    items: LIMITS.map((l) => ({ id: l.id, area: l.area, guards: l.guards, origin: l.origin, value: limitValue(l, "fr"), file: l.where.file, name: l.fr.name, detail: l.fr.detail, why: l.fr.why, reached: l.fr.reached })),
-    areas: LIMIT_AREAS.map((k): [string, string] => [k, LIMIT_LABELS.area[k][0]]),
+    items: LIMITS.filter((l) => l.area !== "game").map((l) => ({ id: l.id, area: l.area, guards: l.guards, origin: l.origin, value: limitValue(l, "fr"), file: l.where.file, name: l.fr.name, detail: l.fr.detail, why: l.fr.why, reached: l.fr.reached })),
+    areas: LIMIT_AREAS.filter((k) => k !== "game").map((k): [string, string] => [k, LIMIT_LABELS.area[k][0]]),
     guards: LIMIT_GUARDS.map((k): [string, string] => [k, LIMIT_LABELS.guards[k][0]]),
     origins: LIMIT_ORIGINS.map((k): [string, string] => [k, LIMIT_LABELS.origin[k][0]]),
   };

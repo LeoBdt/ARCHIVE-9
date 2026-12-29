@@ -5,7 +5,7 @@
 	auto_https off
 }
 
-:80 {
+(site) {
 	reverse_proxy {
 		# Both containers while an update runs; looked up again every second.
 		# Caddy runs no active health check on upstreams found this way: the deploy job
@@ -22,6 +22,39 @@
 		# a live one connects in well under a millisecond.
 		transport http {
 			dial_timeout 1s
+		}
+	}
+}
+
+:80 {
+	# The game's connections go straight to its server. When it turns one away, is stopped
+	# or doesn't exist, the site answers, as it does for any address it doesn't know.
+	@game {
+		path /jeu/ws
+		header Connection *pgrade*
+		header Upgrade websocket
+	}
+	handle @game {
+		reverse_proxy game:8091 {
+			transport http {
+				dial_timeout 1s
+			}
+			@refused status 404
+			handle_response @refused {
+				import site
+			}
+		}
+	}
+	handle {
+		import site
+	}
+	handle_errors {
+		@unanswered path /jeu/ws
+		handle @unanswered {
+			import site
+		}
+		handle {
+			respond {err.status_code}
 		}
 	}
 }
