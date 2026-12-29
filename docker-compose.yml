@@ -111,6 +111,8 @@ services:
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
       BOT_TIMEZONE: ${BOT_TIMEZONE:-Europe/Paris}
+      # Empty: the site has no game
+      GAME_SECRET: ${GAME_SECRET:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     # The image's check, every 2 s while it starts so an update switches over quickly,
     # then every 10 s: a version that never gets healthy is given up within a minute.
