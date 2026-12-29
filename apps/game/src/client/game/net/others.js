@@ -2,12 +2,12 @@
 // animated by the code that does it for you. They join `visitors`, so the lamps, the map, the steps and the shows count them in.
 import { RUN_SPEED, WALK_SPEED } from "@archive-9/game-protocol/rules";
 import { $ } from "../engine/boot.js";
-import { S, add, dispose, dyn } from "../engine/three-setup.js";
+import { S, add, dispose } from "../engine/three-setup.js";
 import { label } from "../engine/labels.js";
 import { grainOf } from "../actors/figures-grain.js";
 import { wearFigure } from "../actors/wear-figure.js";
 import { WEAR_SAVE, wearReskin } from "../actors/wear-player.js";
-import { bodies, player, stride, visitors } from "../actors/people.js";
+import { player, stride, visitors } from "../actors/people.js";
 import { giveLantern, stroll } from "../actors/villagers.js";
 import { PH, surfaceAt } from "../actors/physics.js";
 import { SIT, seatPlaces, sitPose, standUp } from "../actors/seats.js";
@@ -45,14 +45,13 @@ export const stand = () => standUp();
 /* --- the others --- */
 export function dress(id, name, look) {
   const o = others.get(id); if (o) { wearReskin(o.g, look); return; }
-  const g = wearFigure(look), q = [0, 0, 0, 0, 0, 0]; g.userData.name = name;
+  const g = wearFigure(look); g.userData.name = name;
   // they answer an emote by themselves, on their own page: here nobody makes them (emoFree, emotes.js)
   g.userData.busy = true;
   grainOf(g); giveLantern(g); add(g); visitors.push(g);
-  // in your way like anyone who walks (people.js)
-  dyn.push(q); bodies.push([g, q]);
+  // players walk through each other: nobody can block a door
   const l = label(name, null, "who", () => !S.st, 45); l.obj = g; l.dy = 2.5;
-  others.set(id, { g, q, l, ph: 0, place: null, pet: null, heel: null, moving: false, fast: false }); count();
+  others.set(id, { g, l, ph: 0, place: null, pet: null, heel: null, moving: false, fast: false }); count();
 }
 export function place(id, pose, dt) {
   const o = others.get(id), g = o.g; o.moving = pose.motion === "walk" || pose.motion === "run"; o.fast = pose.motion === "run";
@@ -87,7 +86,7 @@ export function emote(id, name, late, joined) {
 }
 export function drop(id) {
   const o = others.get(id); if (!o) return; others.delete(id); sitFree(o); emoEnd(o.g); petBury(o.pet); o.l.kill();
-  visitors.splice(visitors.indexOf(o.g), 1); bodies.splice(bodies.findIndex(([g]) => g === o.g), 1); dyn.splice(dyn.indexOf(o.q), 1);
+  visitors.splice(visitors.indexOf(o.g), 1);
   dispose(o.g); count();
 }
 const sitFree = (o) => { if (o.place?.who === o.g) o.place.who = null; };
