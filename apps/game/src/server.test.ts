@@ -50,7 +50,7 @@ describe("the game's server", () => {
     const [seen] = (await arrived) as [Socket];
     socket.write("GET /health HTTP/1.1\r\n");
     // Until its first bytes are read, the server takes it for an idle connection and closes it cleanly.
-    await vi.waitFor(() => expect(seen.bytesRead).toBeGreaterThan(0));
+    await vi.waitFor(() => { expect(seen.bytesRead).toBeGreaterThan(0); });
     const closed = once(socket, "close");
     expect(await closeGameServer(server, 50)).toBe(false);
     await closed;
