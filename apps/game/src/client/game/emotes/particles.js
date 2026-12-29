@@ -143,7 +143,7 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }` });
-  const pts = (FXP.pts = new T.Points(geo, mat)); pts.frustumCulled = false; pts.raycast = () => {}; pts.renderOrder = 9; pts.visible = false; add(pts);
+  const pts = (FXP.pts = new T.Points(geo, mat)); pts.frustumCulled = false; pts.raycast = () => { /* the pointer goes through */ }; pts.renderOrder = 9; pts.visible = false; add(pts);
 }
 FX_SZ = new T.Vector2();
 FXP.until = 0;

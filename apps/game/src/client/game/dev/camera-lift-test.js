@@ -77,11 +77,11 @@ function c7walkTo(to, each, v = 8) { c7step.idle = 0; while (c7step(to, v)) { fr
 // the share of a room's floor (a 1 m grid) that is in the picture
 function c7floorSeen(b) { const q = roomOf(b)?.box; if (!q) return 0; let n = 0, ok = 0; cam.updateMatrixWorld(); for (let x = q[0] + 0.5; x < q[3]; x++) for (let z = q[2] + 0.5; z < q[5]; z++) { n++; tmp.set(x, q[1] + 0.05, z).project(cam); if (tmp.z < 1 && Math.abs(tmp.x) < 1 && Math.abs(tmp.y) < 1) ok++; } return n ? ok / n : 0; }
 function stWalk(only) {
-  const out = {}, near = [];
+  const out = {};
   c7run(() => {
     for (const b of buildings) {
       if (b.closed || !b.leaf || !b.stations?.length || (only && !only.some((o) => b.name.includes(o)))) continue;
-      const g = roomOf(b).gates[0], inner = V(b.door.x, 0, b.door.z).addScaledVector(b.out, -1), half = (b.out.x ? b.w : b.d) / 2, p1 = b.mid.clone().addScaledVector(b.out, Math.max(0, half - 5.5));
+      const inner = V(b.door.x, 0, b.door.z).addScaledVector(b.out, -1), half = (b.out.x ? b.w : b.d) / 2, p1 = b.mid.clone().addScaledVector(b.out, Math.max(0, half - 5.5));
       for (const st of b.stations) {
         if (!(st.on?.() ?? true)) continue;
         const up = typeof KUP !== "undefined" && KUP.list?.includes(st), dir = tmp2.subVectors(st.cam, st.look).setY(0); if (dir.lengthSq() < 0.01) dir.copy(b.out); dir.normalize();

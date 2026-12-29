@@ -1,5 +1,5 @@
 import { T, V } from "../engine/boot.js";
-import { SKY_DISC, SUN_DIR, UNIT, cam } from "../engine/three-setup.js";
+import { SKY_DISC, UNIT, cam } from "../engine/three-setup.js";
 import { ear } from "../sound/sound.js";
 import { visitors } from "../actors/people.js";
 import { walkers } from "../actors/villagers.js";
@@ -11,6 +11,7 @@ import { eEase } from "./emotes.js";
 import { FXF, FXG, FX_EMBER, FX_GOLD, FX_SMOKE, FX_WHITE, fxBirds, fxComet, fxPut, fxRing, fxRnd, fxSpark } from "./particles.js";
 import { PREM_EYE, T10, pC, pIn, pK, pOut, premMat } from "./premium.js";
 import { ZC_, ZM_F, ZM_SCALE, ZS, zmDeep, zmDef, zmDisc, zmDiscs, zmFlash, zmFolk, zmGlow, zmGy, zmLights, zmLit, zmReact, zmShake, zmTrail, zmWave, zs } from "./zone.js";
+import { drgBuild, drgDraw } from "./map-dragon.js";
 
 /* ---------- map emotes: the wheel's fourth page. Three events for the whole kingdom (machinery: 85-emotes3-zone.js) ---------- */
 // Each one is a show in three movements (a build-up the whole land feels, a peak, an ending): a night of its own (FXSKY, the finales' sky), things as big as
@@ -26,7 +27,7 @@ export const mapSky = (k, phase) => { FXSKY.k = k; FXSKY.phase = phase; FXSKY.ha
 const mapPose = (r, t) => { const k = eEase(t / 0.5) * (1 - eEase(pK(t, 2.4, 2.95))); r.arm.rotation.x = r.lamp.rotation.x = -3 * k; r.torso.rotation.x = -0.25 * k; r.head.rotation.x = -0.6 * k; r.rig.position.y = 0.3 * k * Math.abs(Math.sin(t * 3)); r.flare = k; };
 // rotY(a)·rotZ(b)·scale, written straight into an instance's matrix
 export function mapMat(M, o, x, y, z, a, b, sx, sy, sz) { const c = Math.cos(a), s = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b); M[o] = c * cb * sx; M[o + 1] = sb * sx; M[o + 2] = -s * cb * sx; M[o + 3] = 0; M[o + 4] = -c * sb * sy; M[o + 5] = cb * sy; M[o + 6] = s * sb * sy; M[o + 7] = 0; M[o + 8] = s * sz; M[o + 9] = 0; M[o + 10] = c * sz; M[o + 11] = 0; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1; }
-export const mapInst = (s, n, mat) => { const m = new T.InstancedMesh(UNIT, mat, n); m.frustumCulled = false; m.raycast = () => {}; s.g.add(m); return m; };
+export const mapInst = (s, n, mat) => { const m = new T.InstancedMesh(UNIT, mat, n); m.frustumCulled = false; m.raycast = () => { /* the pointer goes through */ }; s.g.add(m); return m; };
 // every lamp that burns outdoors and every room's lamp, by its distance to the keep: a wave from the keep lights them in turn
 const mapLamps = () => SRC.filter((q) => (!q.b || q.room) && q.p.y > -1).map((q) => ({ q, d: Math.hypot(q.p.x - MAP_KEEP[0], q.p.z - MAP_KEEP[1]) })).sort((a, b) => a.d - b.d);
 // anywhere on the land, into ZS
@@ -51,7 +52,7 @@ function colBuild(s) {
     for (let q = 0; q < 4; q++) { const qx = q % 2, qy = q >> 1, rim = !at(r, c + (qx ? 1 : -1)) || !at(r + (qy ? 1 : -1), c); px.push((c - 6) * COL_U + (qx - 0.5) * COL_U * 0.5, (COL_PIX.length - 1 - r + 0.5) * COL_U - (qy - 0.5) * COL_U * 0.5, Math.random(), kind, r); cols.push(kind === 2 ? (rim ? "#ff8a94" : "#ff4757") : kind === 1 ? (rim ? "#ffffff" : qy ? "#c9c6bb" : "#f3f0e7") : rim ? "#9fc0ff" : qy ? "#3f5a86" : "#5f7fb0"); } }));
   s.px = new Float32Array(px); s.pn = px.length / 5; s.col = mapInst(s, s.pn, new T.MeshBasicMaterial({ transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false, fog: false }));
   for (let i = 0; i < s.pn; i++) s.col.setColorAt(i, pC(cols[i]));
-  const g = new T.CylinderGeometry(1, 1, 1, 6, 1, true).translate(0, 0.5, 0); s.beam = new T.Mesh(g, premMat("#ff4757", 0.5, true)); s.beam.userData.own = true; s.core = new T.Mesh(g, premMat("#ffd0d4", 0.8, true)); for (const m of [s.beam, s.core]) { m.visible = false; m.frustumCulled = false; m.raycast = () => {}; s.g.add(m); }
+  const g = new T.CylinderGeometry(1, 1, 1, 6, 1, true).translate(0, 0.5, 0); s.beam = new T.Mesh(g, premMat("#ff4757", 0.5, true)); s.beam.userData.own = true; s.core = new T.Mesh(g, premMat("#ffd0d4", 0.8, true)); for (const m of [s.beam, s.core]) { m.visible = false; m.frustumCulled = false; m.raycast = () => { /* the pointer goes through */ }; s.g.add(m); }
   s.hit = [0, 0, 0];
 }
 function colDraw(s, t, T_) {
@@ -76,31 +77,6 @@ export function drgAt(t, back, T_) {
   DRG_P[1] = 80 + 14 * Math.sin(a * 3) + Math.sin(t * 4 - back * 0.11) * 2.5 + 140 * (1 - eEase(pK(tb, T_.come - 1, T_.lap))) + 260 * pIn(pK(tb, T_.away, T_.dur));
   return DRG_P;
 }
-// 0-29 the body, 30-31 the wings' inner panels, 32-33 eyes, 34-35 horns, 36-45 spikes, 46-47 outer panels, 48-49 wing tips, 50 the lower jaw, 51 the snout, 52 the tail's spade, 53-67 the belly
-export function drgBuild(s) {
-  s.body = mapInst(s, DRG_ALL, new T.MeshBasicMaterial({ fog: false })); const C = ["#c8283a", "#9a1a2a"];
-  for (let i = 0; i < DRG_ALL; i++) s.body.setColorAt(i, pC(i === 0 ? "#ff4757" : i < DRG_N ? C[i % 2] : i < 32 ? "#8a1626" : i < 34 ? "#fff1c9" : i < 46 ? "#f5d76e" : i < 48 ? "#a82030" : i < 50 ? "#c8283a" : i < 52 ? "#ff4757" : i < 53 ? "#f5d76e" : "#f5b46e"));
-  s.shade = new T.InstancedMesh(DRG_SHADE, new T.MeshBasicMaterial({ color: "#05060c", transparent: true, opacity: 0.32, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 }), 9); s.shade.frustumCulled = false; s.shade.raycast = () => {}; s.g.add(s.shade);
-  s.head = [0, 200, -DRG_R, 0]; s.jaw = 0; s.fa = 0;
-}
-export function drgDraw(s, t, T_) {
-  const M = s.body.instanceMatrix.array, H = s.shade.instanceMatrix.array, big = 1 - pK(t, T_.away + 2, T_.dur - 0.3), flap = Math.sin(t * 4.8) * 0.55, sd = MAP_V.copy(SUN_DIR).normalize(); let nh = 0;
-  for (let i = 0; i < DRG_N; i++) {
-    const p = drgAt(t, i * DRG_GAP, T_), w = (i === 0 ? 9 : 7 * (1 - i / DRG_N) ** 0.7 + 1.2) * big, c = Math.cos(p[3]), n = Math.sin(p[3]); mapMat(M, i * 16, p[0], p[1], p[2], p[3], 0, w, w * 0.8, (i === 0 ? 11 : 6) * big);
-    if (i === 0) { s.head[0] = p[0]; s.head[1] = p[1]; s.head[2] = p[2]; s.head[3] = p[3];
-      for (let e = 0; e < 2; e++) { const sx = e ? 1 : -1; mapMat(M, (32 + e) * 16, p[0] + c * sx * 3.2 + n * 4.2, p[1] + 1.6, p[2] - n * sx * 3.2 + c * 4.2, p[3], 0, 1.6 * big, 1.6 * big, 1.6 * big); mapMat(M, (34 + e) * 16, p[0] + c * sx * 2.6 - n * 3, p[1] + 5, p[2] - n * sx * 2.6 - c * 3, p[3], sx * -0.4, 1.2 * big, 5 * big, 1.2 * big); }
-      // the snout, and the lower jaw that drops when it breathes
-      mapMat(M, 51 * 16, p[0] + n * 8.5, p[1] + 0.6, p[2] + c * 8.5, p[3], 0, 6 * big, 3.4 * big, 7 * big); mapMat(M, 50 * 16, p[0] + n * 8, p[1] - 2.6 - 2.6 * s.jaw, p[2] + c * 8, p[3], 0, 5.4 * big, 1.6 * big, 7 * big); }
-    // a wing: three panels hinged one on the other, each flapping a little more and a little later than the one before; hinged on the fifth block
-    if (i === 5) for (let e = 0; e < 2; e++) { const sg = e ? -1 : 1; let ox = 0, oy = 2; [[30, 13, 0, 30 + e], [22, 11, 0.5, 46 + e], [12, 7, 1, 48 + e]].forEach(([len, deep, late, at]) => { const b = Math.sin(t * 4.8 - late * 0.7) * (0.55 + late * 0.35), bb = e ? -b : b, cx = ox + (Math.cos(b) * len) / 2, cy = oy + (Math.sin(b) * len) / 2; mapMat(M, at * 16, p[0] + sg * c * cx - n * late * 4, p[1] + cy, p[2] - sg * n * cx - c * late * 4, p[3], bb, len * big, 0.8, deep * big); ox += Math.cos(b) * len; oy += Math.sin(b) * len; }); }
-    if (i % 3 === 1) mapMat(M, (36 + (i - 1) / 3) * 16, p[0], p[1] + w * 0.6, p[2], p[3], 0, 1 * big, 3.4 * big, 2.4 * big);
-    if (i % 2 === 1) mapMat(M, (53 + (i - 1) / 2) * 16, p[0], p[1] - w * 0.36, p[2], p[3], 0, w * 0.7, w * 0.2, 5 * big);
-    if (i === DRG_N - 1) mapMat(M, 52 * 16, p[0] - n * 4, p[1], p[2] - c * 4, p[3], 0, 6 * big, 0.8, 5 * big);
-    // its shadow: where the sun's ray through it meets the ground
-    if (i % 4 === 1 || i === 5) { const k = sd.y > 0.05 ? p[1] / sd.y : 0, x = p[0] - sd.x * k, z = p[2] - sd.z * k, r = (i === 5 ? 17 : w * 1.1) * big, o = nh * 16; H[o] = r; H[o + 5] = 1; H[o + 10] = r; H[o + 12] = x; H[o + 13] = zmGy(x, z) + 0.2; H[o + 14] = z; H[o + 15] = 1; nh++; }
-  }
-  s.body.instanceMatrix.needsUpdate = true; s.shade.count = nh; s.shade.instanceMatrix.needsUpdate = true; s.body.visible = s.shade.visible = t >= T_.come - 1;
-}
 // the breath: a stream of fire from the mouth along (fx, up, fz), let go every frame. A white core, a body of the breath's colour, a rim that ends dark, and
 // smoke painted over it; each point starts hot, shrinks a texel at a time, and rises as it dies. All of it is light added to the night: where the points
 // crowd, near the mouth, it burns white; it reddens as it spreads
@@ -120,11 +96,6 @@ const ECL_COR = 280;
 const eclAt = (s, r, a, d = 598) => MAP_W.copy(cam.position).addScaledVector(s.dir, d).addScaledVector(s.side, Math.cos(a) * r).addScaledVector(s.up, Math.sin(a) * r);
 export let MAP_EM;
 let T_ECL;
-
-// Assigned from other files.
-export const set_drgBuild = (v) => (drgBuild = v);
-export const set_drgDraw = (v) => (drgDraw = v);
-
 
 export function init() {
 /* ---------- map emotes: the wheel's fourth page. Three events for the whole kingdom (machinery: 85-emotes3-zone.js) ---------- */
@@ -151,7 +122,7 @@ MAP_EM = [
         s.moon = new T.Mesh(UNIT, new T.MeshBasicMaterial({ color: "#05060c", fog: false })); s.moon.scale.setScalar(47); // a little wider than the sun's 44: nothing of it shows at the full
         s.cor = new T.Sprite(new T.SpriteMaterial({ map: haloTex, color: "#fff1c9", transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, fog: false }));
         { s.orb = new T.Mesh(UNIT, new T.MeshBasicMaterial({ color: skyCur.up ? "#fff1c9" : skyCur.orb, fog: false })); s.orb.scale.setScalar(skyCur.up ? 44 : 40); s.g.add(s.orb); } // the eclipse brings its own disc: at night there is none, and a veiled day hides the sky's (a black square alone in a pale sky, seen on a picture)
-        for (const m of [s.moon, s.cor]) { m.raycast = () => {}; m.frustumCulled = false; s.g.add(m); }
+        for (const m of [s.moon, s.cor]) { m.raycast = () => { /* the pointer goes through */ }; m.frustumCulled = false; s.g.add(m); }
         zs(s, "horn"); zmFolk(s, "ciel", T_.total - 0.2);
       }
       if (i === T10(T_.bite)) { zs(s, "drone"); zs(s, "wind"); }
@@ -244,7 +215,7 @@ MAP_EM = [
   zmDef("dragon", "Dragon", ["...........", ".##.....##.", "####...####", "#####.#####", "###########", ".#########.", "...#####...", "....###....", "...##.##...", "..##...##..", "..........."], { map: true, pose: mapPose,
     tick(s, i, t, T_) {
       if (i === 0) { drgBuild(s); zmDiscs(s, 96); zmLights(s, 2); s.ld = 2.5; zs(s, "horn"); zs(s, "wind"); }
-      const [hx, hy, hz, ha] = s.head, live = t >= T_.come && t < T_.away + 3;
+      const [hx, , hz] = s.head, live = t >= T_.come && t < T_.away + 3;
       if (i === 8) fxBirds(0, 0, MAP_R, 160, s);
       if (i === T10(T_.come)) { zs(s, "roar", hx, hz, 0.85); zmFolk(s, "ciel", T_.away - T_.come); }
       if (i === T10(T_.lap)) zs(s, "hit");

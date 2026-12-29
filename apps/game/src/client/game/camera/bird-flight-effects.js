@@ -30,7 +30,7 @@ Object.assign(AUDIO.mean, { vol_whistle: -14.4, vol_cry1: -25.7, vol_cry2: -26.7
   function build() {
     if (VOL2.g) return; const g = (VOL2.g = new T.Group());
     VOL2.cloud = new T.InstancedMesh(UNIT, cloudMat, 64); VOL2.bits = new T.InstancedMesh(UNIT, new T.MeshLambertMaterial({ transparent: true, opacity: 1 }), NB);
-    for (const m of [VOL2.cloud, VOL2.bits]) { m.frustumCulled = false; m.raycast = () => {}; g.add(m); }
+    for (const m of [VOL2.cloud, VOL2.bits]) { m.frustumCulled = false; m.raycast = () => { /* the pointer goes through */ }; g.add(m); }
     for (let i = 0; i < NB; i++) VOL2.bits.setColorAt(i, col.set(i < FE[1] ? (i % 3 ? "#e9e9ee" : "#bdbdc8") : i < DU[1] ? (i % 2 ? "#d8d0ba" : "#c4b99c") : "#ffffff"));
     g.visible = false; add(g);
   }
@@ -45,7 +45,7 @@ Object.assign(AUDIO.mean, { vol_whistle: -14.4, vol_cry1: -25.7, vol_cry2: -26.7
       let top = -1e9; for (let gx = -20; gx <= 20; gx += 10) for (let gz = -20; gz <= 20; gz += 10) top = Math.max(top, MAP3.topAt(c.x + gx, c.z + gz)); c.y = Math.max(c.y, top + 5); // over every roof and tree within 20 m (its own half-width and as much again): a bank between two houses read as a white slab
       for (let k = 0; k < 4; k++) { const w = 5 + 7 * rnd(i * 4 + k, 27), h = 1.5 + 1.5 * rnd(i * 4 + k, 29), d = 4 + 5 * rnd(i * 4 + k, 31); boxes.push([c.x + (rnd(i * 4 + k, 33) - 0.5) * 7, c.y + rnd(i * 4 + k, 35) * 2, c.z + (rnd(i * 4 + k, 37) - 0.5) * 7, w, h, d]); }
       const near = (q) => boxes.some(([x, y, z, w, h, d]) => Math.max(Math.abs(q.x - x) - w / 2, Math.abs(q.y - y) - h / 2, Math.abs(q.z - z) - d / 2) < 3);
-      if (cams.some(near) || boxes.some(([x, y, z, w, h, d]) => y - h / 2 < MAP3.topAt(x, z) + 3)) continue;
+      if (cams.some(near) || boxes.some(([x, y, z, , h]) => y - h / 2 < MAP3.topAt(x, z) + 3)) continue;
       for (const [x, y, z, w, h, d] of boxes) { dummy.position.set(x, y, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(w, h, d); dummy.updateMatrix(); M.setMatrixAt(n++, dummy.matrix); VOL2.puffs.push([x, y, z, w, h, d]); }
     }
     M.count = n; M.instanceMatrix.needsUpdate = true; VOL2.n.cloud = n / 4;

@@ -204,9 +204,9 @@ export function wearPaint(parts, u, G) {
   for (const c of all) {
     if (c.id || c.gone) continue; c.id = 1;
     if (c.col === sk || c.tag === "neck" || c.tag === "unit" || c.tag === "glasses") continue;
-    if (WEAR_STEEL.has(c.col)) for (const k of SIDES) { const S = grid(c, k), { W, H } = S; if (W < 3 || H < 3) { delete c.g[k]; continue; } S.row(0, 0, W - 1, sh(c.col, 0.7)).row(H - 1, 0, W - 1, sh(c.col, 1.2)); if (W >= 6 && H >= 6) for (const [i, j] of [[1, 1], [W - 2, 1], [1, H - 2], [W - 2, H - 2]]) S.p(i, j, sh(c.col, 0.55)); }
-    else if (WEAR_HIDE.has(c.col)) for (const k of SIDES) { const S = grid(c, k), { W, H } = S; if (W < 3 || H < 2) { delete c.g[k]; continue; } for (let i = 0; i < W; i += 2) S.p(i, H - 1, sh(c.col, 1.7)); if (H >= 6) for (let i = 1; i < W; i += 2) S.p(i, 0, sh(c.col, 0.62)); }
-    else if (c.pid === "straw" && c.col !== o.accent) for (const k of [...SIDES, "t"]) { const S = grid(c, k), { W, H } = S; if (W < 4 || H < 2) { delete c.g[k]; continue; } for (let j = 0; j < H; j += 2) for (let i = (j >> 1) % 2; i < W; i += 2) S.p(i, j, sh(c.col, 0.8)); }
+    if (WEAR_STEEL.has(c.col)) for (const k of SIDES) { const S = grid(c, k), { W, H } = S; if (W < 3 || H < 3) { Reflect.deleteProperty(c.g, k); continue; } S.row(0, 0, W - 1, sh(c.col, 0.7)).row(H - 1, 0, W - 1, sh(c.col, 1.2)); if (W >= 6 && H >= 6) for (const [i, j] of [[1, 1], [W - 2, 1], [1, H - 2], [W - 2, H - 2]]) S.p(i, j, sh(c.col, 0.55)); }
+    else if (WEAR_HIDE.has(c.col)) for (const k of SIDES) { const S = grid(c, k), { W, H } = S; if (W < 3 || H < 2) { Reflect.deleteProperty(c.g, k); continue; } for (let i = 0; i < W; i += 2) S.p(i, H - 1, sh(c.col, 1.7)); if (H >= 6) for (let i = 1; i < W; i += 2) S.p(i, 0, sh(c.col, 0.62)); }
+    else if (c.pid === "straw" && c.col !== o.accent) for (const k of [...SIDES, "t"]) { const S = grid(c, k), { W, H } = S; if (W < 4 || H < 2) { Reflect.deleteProperty(c.g, k); continue; } for (let j = 0; j < H; j += 2) for (let i = (j >> 1) % 2; i < W; i += 2) S.p(i, j, sh(c.col, 0.8)); }
     else if (c.col === BRASS) { const S = grid(c, "f"); if (S.W >= 2 && S.H >= 2) S.p(0, S.H - 1, sh(BRASS, 1.3)).p(S.W - 1, 0, sh(BRASS, 0.6)); else delete c.g.f; }
     else G.plainOn(c);
   }

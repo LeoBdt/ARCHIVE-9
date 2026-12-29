@@ -3,18 +3,20 @@ import { HASH, S, add, cv, hv } from "../engine/three-setup.js";
 import { AC, BUF, BUS, ear, earR, roomAt, snd } from "../sound/sound.js";
 import { after, movers, player, visitors } from "../actors/people.js";
 import { walkers } from "../actors/villagers.js";
-import { drag, mapOpen, setHover, showTip, set_drag } from "../camera/views.js";
+import { mapOpen, setHover, showTip, set_drag } from "../camera/views.js";
 import { AUDIO, MU, gainFor, nowS } from "../sound/audio.js";
 import { CINE } from "../ui/announce-queue.js";
 import { bookOpen } from "../world/places.js";
 import { HAND, LPOOL, haloTex } from "../world/lights.js";
 import { FXF, FXG, FXP, FX_TX, fxDust, fxPut, fxRnd, fxTick, fxWhere } from "./particles.js";
 import { PREMIUM, PREM_RE, emoAcc, emoLocked, emoPage, emoPages, pC, pK, premDraw, premEnd, premFlip, premHold, premOpts, premPage, premTick } from "./premium.js";
-import { ZM_RE, ZONE_EM, zmLine } from "./zone.js";
+import { ZM_RE, ZONE_EM, zmLine, zmPlay } from "./zone.js";
 import { MAP_EM } from "./map.js";
 import { PH } from "../actors/physics.js";
 import { SIT } from "../actors/seats.js";
 import { pnOn } from "../admin/panel-additions.js";
+import { LANT } from "./emotes-lantern.js";
+import { emoShop, roy } from "../shop/shop.js";
 
 /* ---------- emotes: hold B, the wheel opens, the mouse's direction picks, letting go plays ---------- */
 // Four dances (they last until you move) and four gestures (they end by themselves). Every sound and its level: AUDIO.emotes (72-audio.js).
@@ -91,7 +93,7 @@ export const EMOTES = [
   { id: "salut", name: "Salut", bpm: 120, dur: 2.2,
     icon: ["....#.#....", "..#.#.#....", "..#.#.#.#..", "..#.#.#.#..", "..#######..", "..#######..", "#.#######..", "##.######..", ".########..", "..######...", "...####...."],
     // up on his toes, the hand waves from the wrist, the head tilts to the side he waves on
-    pose(r, b, t) { const w = eSin(b, 0.5); r.arm.rotation.z = -2.6 + w * 0.38; r.arm.rotation.x = -0.15; r.torso.rotation.z = -0.08; r.head.rotation.z = -0.22 + w * 0.05; r.head.rotation.x = -0.1; r.rig.position.y = 0.08 * Math.abs(eSin(b)); r.lamp.rotation.z = 0.2; },
+    pose(r, b) { const w = eSin(b, 0.5); r.arm.rotation.z = -2.6 + w * 0.38; r.arm.rotation.x = -0.15; r.torso.rotation.z = -0.08; r.head.rotation.z = -0.22 + w * 0.05; r.head.rotation.x = -0.1; r.rig.position.y = 0.08 * Math.abs(eSin(b)); r.lamp.rotation.z = 0.2; },
     beat(p, n) { if (n < 4) for (const x of [-0.3, 0, 0.3]) emoFx(p, [-0.85 + x, 2.3, 0], [x * 2.5, 0.9, 0], n % 2 ? "#f5d76e" : "#f3f0e7", "#d9b84a", { g: x ? FXG.dot : FXG.star, life: 0.5, drag: 1.5, f: FXF.hot | FXF.dot }); } },
   { id: "hourra", name: "Hourra", bpm: 120, dur: 2.6,
     icon: ["#....#....#", ".#...#...#.", "..#.....#..", ".....#.....", "....###....", "###.###.###", "....###....", ".....#.....", "..#.....#..", ".#...#...#.", "#....#....#"],
@@ -164,11 +166,13 @@ export function emoRig(p) {
   // the pelvis stays with the legs and turns with the torso's twist only (32-wear-2-figure.js)
   if (p.userData.pelvis) rig.add(p.userData.pelvis);
   // the lantern's glow, for those who hold one (giveLantern, 52-villagers.js)
-  let halo = null; if (p === player || visitors.includes(p)) { halo = new T.Sprite(new T.SpriteMaterial({ map: haloTex, color: "#ffc46b", transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false })); halo.position.y = -1.03; halo.visible = false; halo.raycast = () => {}; L[3].add(halo); }
+  let halo = null; if (p === player || visitors.includes(p)) { halo = new T.Sprite(new T.SpriteMaterial({ map: haloTex, color: "#ffc46b", transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false })); halo.position.y = -1.03; halo.visible = false; halo.raycast = () => { /* the pointer goes through */ }; L[3].add(halo); }
   return (p.userData.rig = { rig, torso, head, arm: L[2], lamp: L[3], l0: L[0], l1: L[1], halo, flare: 0, own: p });
 }
 export function emoPelvis(r) { const pv = r.own.userData.pelvis; if (pv) pv.rotation.y = r.torso.rotation.y; }
-export function emoRest(r) { for (const o of [r.rig, r.torso, r.head, r.arm, r.lamp, r.l0, r.l1]) o.rotation.set(0, 0, 0); emoPelvis(r); r.rig.position.set(0, 0, 0); r.rig.scale.set(1, 1, 1); r.flare = 0; if (r.halo) r.halo.visible = false; }
+export function emoRest(r) { for (const o of [r.rig, r.torso, r.head, r.arm, r.lamp, r.l0, r.l1]) o.rotation.set(0, 0, 0); emoPelvis(r); r.rig.position.set(0, 0, 0); r.rig.scale.set(1, 1, 1); r.flare = 0; if (r.halo) r.halo.visible = false;
+  if (r.warm) { r.halo.material.color.copy(LANT.pale); r.warm = false; } // every pose starts from rest: after the lantern's own, the glow is pale again
+}
 
 /* --- what flies: drawn points (85-emotes0-fx.js). EMW.fx keeps one small record per point let go here: { i: its number, die, own, tied, orb } --- */
 export let emoV;
@@ -199,6 +203,7 @@ const emoStop = () => !!(S.st || S.tp || S.intro || CINE.cur || SIT.q || !PH.gro
 const emoCan = () => !emoStop() && !S.follow && !mapOpen() && !bookOpen() && $("#veil").style.display !== "flex";
 // o: { answer: he answers someone, dur: seconds (a dance has none of its own), to: who he turns to }
 export function emoPlay(p, id, o = {}) {
+  if (!zmPlay(p, id)) return null;
   const d = emoDef(id), r = d && emoRig(p); if (!r) return null; emoEnd(p);
   const e = { p, d, r, t: 0, s: 0, n: -1, dur: o.dur ?? d.dur ?? Infinity, to: o.to ?? null, answer: !!o.answer, lead: null, held: null, src: null };
   // someone near already dances it: you take his beat, and his music is yours
@@ -256,17 +261,17 @@ export function emoTick(dt) {
 // opened, so its place on the screen does not choose for you; nothing picked while it stays in the middle disc
 export const EW = { n: 240, r0: 36, r1: 118 };
 export let emoEl;
+// the ring alone on the canvas (the icons are with their names, window-looks-late.js); the middle says what letting go will do
 export function emoDraw() {
-  const { n, r0, r1 } = EW, seg = (Math.PI * 2) / emoPage().length, c = emoEl.querySelector("canvas").getContext("2d"), im = c.createImageData(n, n), h = n / 2, put = (x, y, hex) => { const k = (y * n + x) * 4, v = parseInt(hex.slice(1), 16); im.data[k] = v >> 16; im.data[k + 1] = (v >> 8) & 255; im.data[k + 2] = v & 255; im.data[k + 3] = 255; };
+  const LK = emoPage().map(emoLocked), { n, r0, r1 } = EW, N = emoPage().length, seg = (Math.PI * 2) / N, c = emoEl.querySelector("canvas").getContext("2d"), im = c.createImageData(n, n), h = n / 2, put = (x, y, hex) => { const k = (y * n + x) * 4, v = parseInt(hex.slice(1), 16); im.data[k] = v >> 16; im.data[k + 1] = (v >> 8) & 255; im.data[k + 2] = v & 255; im.data[k + 3] = 255; };
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const dx = x + 0.5 - h, dy = y + 0.5 - h, r = Math.hypot(dx, dy); if (r > r1) continue;
     if (r < r0 - 3) { put(x, y, r > r0 - 4 ? (EMW.pick < 0 ? emoAcc() : "#e9e9ee") : "#0d0d12"); continue; }
-    const a = (Math.atan2(dx, -dy) + Math.PI * 2 + seg / 2) % seg, i = Math.floor(((Math.atan2(dx, -dy) + Math.PI * 2 + seg / 2) % (Math.PI * 2)) / seg), side = r * Math.sin(Math.min(a, seg - a, Math.PI / 2)); // a page has as many slices as emotes
+    const t = (Math.atan2(dx, -dy) + Math.PI * 2 + seg / 2) % (Math.PI * 2), a = t % seg, i = Math.floor(t / seg), side = r * Math.sin(Math.min(a, seg - a, Math.PI / 2));
     if (r < r0 || side < 1.5) continue; // the gap between two slices
-    put(x, y, r > r1 - 1.2 || r < r0 + 1.2 || side < 2.7 ? "#e9e9ee" : i === EMW.pick ? emoAcc() : "#0d0d12");
+    put(x, y, r > r1 - 1.2 || r < r0 + 1.2 || side < 2.7 ? (LK[i] && i !== EMW.pick ? "#55555f" : "#e9e9ee") : i === EMW.pick ? (LK[i] ? "#33333b" : emoAcc()) : LK[i] ? "#1c1c22" : "#0d0d12");
   }
-  emoPage().forEach((d, i) => { const a = i * seg, R_ = r0 + (r1 - r0) * 0.55, x0 = Math.round(h + Math.sin(a) * R_ - 5.5), y0 = Math.round(h - Math.cos(a) * R_ - 13); d.icon.forEach((row, y) => [...row].forEach((ch, x) => ch === "#" && put(x0 + x, y0 + y, i === EMW.pick ? (EMW.page ? "#0d0d12" : "#ffffff") : "#f5d76e"))); });
-  c.putImageData(im, 0, 0); emoEl.querySelector("p").textContent = EMW.pick < 0 ? "Annuler" : emoPage()[EMW.pick].name; premDraw();
+  c.putImageData(im, 0, 0); emoEl.querySelector("p").innerHTML = EMW.pick < 0 ? `<strong>Annuler</strong>` : LK[EMW.pick] ? `<small>Bloquée</small><strong>${emoPage()[EMW.pick].name}</strong><small class="pr">${roy(emoShop(emoPage()[EMW.pick].id).price)}<br>à la boutique</small>` : `<small>Jouer</small><strong>${emoPage()[EMW.pick].name}</strong>`; premDraw();
 }
 export function emoOpen() {
   if (!emoPages().length) return; // every emote switched off (admin panel): no wheel
@@ -293,12 +298,6 @@ export function emoKeyUp(k) { if (k === EMO_KEY) emoClose(true); }
 export const emoLine = () => (EMW.open ? "<kbd>Souris</kbd> ou <kbd>1</kbd>" + (emoPage().length > 1 ? ` à <kbd>${emoPage().length}</kbd>` : "") + " choisir" + (emoPages().length > 1 ? " <kbd>A</kbd> <kbd>E</kbd> ou <kbd>Molette</kbd> changer de page" : "") + " <kbd>Échap</kbd> annuler" : zmLine() ? zmLine() : EMW.on.has(player) && !S.follow ? "<kbd>ZQSD</kbd> arrêter <kbd>B</kbd> une autre émote" : null);
 export const emoOpts = () => `<h3>Émotes</h3><div class="emol"><span><kbd>B</kbd>maintenu, puis</span>${EMOTES.filter((d) => pnOn("emote", d.id)).map((d, i) => `<span><kbd>${i + 1}</kbd>${d.name}</span>`).join("")}</div>${premOpts()}`;
 export function emoBeside() { visitors.forEach((v, i) => { const at = player.position.clone().add(V(i ? 2.3 : -2.3, 0, i ? -0.6 : 0.4)); v.position.copy(at); for (const m of movers) if (m.o === v && m.curve) { m.curve = new T.CatmullRomCurve3([at, m.curve.getPointAt(1)]); m.len = m.curve.getLength(); m.s = 0; } }); }
-
-// Assigned from other files.
-export const set_emoRest = (v) => (emoRest = v);
-export const set_emoPlay = (v) => (emoPlay = v);
-export const set_emoDraw = (v) => (emoDraw = v);
-
 
 export function init() {
  // m: where snd() has lost half of a sound. Nearer than that you are « with » someone: he may answer, two same dances share one beat

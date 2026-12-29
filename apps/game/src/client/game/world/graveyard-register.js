@@ -6,7 +6,7 @@ import { fiche } from "../ui/info-sheet.js";
 import { station } from "./buildings.js";
 import { OUT_ST } from "./castle.js";
 import { GRAVES, GY, GY_MONTH, GY_RUN, GY_STATUS, GY_T1, GY_WHY, gyAt, gyBox, gyDates, gyDay, gyHot, gyMock, gyS, gySolid, gyStone } from "./graveyard.js";
-import { drawPanel, panelHtml, set_panelHtml } from "../camera/views.js";
+import { drawPanel, set_panelHtml } from "../camera/views.js";
 import { overflows } from "../ui/pointing.js";
 import { talkHm } from "../data/replies.js";
 import { pEsc } from "../data/piles.js";

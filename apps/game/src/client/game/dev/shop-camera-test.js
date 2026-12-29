@@ -46,7 +46,7 @@ function shopCamTest(only) {
     // the way from a to c round the furniture: breadth first on the grid, then the corners that can be cut are cut
     const way = (a, c) => {
       if (sight(a, c)) return [c]; const [i0, j0] = cell(...a), [i1, j1] = cell(...c), prev = new Map([[i0 * 1000 + j0, -1]]), Q = [[i0, j0]];
-      for (let h = 0; h < Q.length; h++) { const [i, j] = Q[h]; if (i === i1 && j === j1) break; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = i + di, v = j + dj, k = u * 1000 + v; if (u < 0 || v < 0 || u > nx || v > nz || prev.has(k) || !free(...at(u, v))) continue; prev.set(k, i * 1000 + j); Q.push([u, v]); } }
+      for (const [i, j] of Q) { if (i === i1 && j === j1) break; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = i + di, v = j + dj, k = u * 1000 + v; if (u < 0 || v < 0 || u > nx || v > nz || prev.has(k) || !free(...at(u, v))) continue; prev.set(k, i * 1000 + j); Q.push([u, v]); } }
       if (!prev.has(i1 * 1000 + j1)) return [c]; const pts = []; for (let k = i1 * 1000 + j1; k !== -1; k = prev.get(k)) pts.push(at(Math.floor(k / 1000), k % 1000)); pts.reverse();
       const cut = [a]; for (let i = 1; i < pts.length; ) { let j = pts.length - 1; while (j > i && !sight(cut[cut.length - 1], pts[j])) j--; cut.push(pts[j]); i = j + 1; } return cut.slice(1);
     };
@@ -65,7 +65,7 @@ function shopCamTest(only) {
       const yaw = Math.atan2(o.x, o.z);
       reset(); player.position.set(start[0], groundAt(start[0], start[1]), start[1]); Object.assign(S, { yaw, pitch: 0.4, dist: zoom, cy: yaw, cp: 0.4, cd: zoom });
       for (let i = 0; i < 90; i++) frame();
-      const last = new T.Vector3(), lastP = new T.Vector3(); var cutsAt = [], inF = 0; let m, camM, yawD, distM, cuts, flips, d0, dir, ext, n, hid, lastA, lastD;
+      const last = new T.Vector3(), lastP = new T.Vector3(); var cutsAt = [], inF = 0; let m, camM, yawD, distM, cuts, flips, dir, ext, n, hid, lastA, lastD;
       const head = () => Math.atan2(cam.position.x - camTarget.x, cam.position.z - camTarget.z), zero = () => { m = camM = yawD = distM = cuts = flips = n = hid = inF = 0; dir = 0; last.copy(cam.position); lastP.copy(player.position); lastA = head(); lastD = ext = cam.position.distanceTo(camTarget); };
       const tick = () => {
         frame(); n++; const cp = cam.position, mv = cp.distanceTo(last), d = cp.distanceTo(camTarget), a = head(); let da = a - lastA; da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da)));
@@ -74,8 +74,7 @@ function shopCamTest(only) {
         if (!dir) { if (Math.abs(d - ext) > 0.05) { dir = Math.sign(d - ext); ext = d; } } else if ((d - ext) * dir > 0) ext = d; else if ((ext - d) * dir > 0.05) { flips++; dir = -dir; ext = d; }
         if (GHOSTS.on) hid++; if (b === SHOP_B && SHOPW.furn.some((f) => cp.x > f[0] && cp.x < f[2] && cp.z > f[1] && cp.z < f[3] && cp.y < SHOPW.F + f[4])) inF++; last.copy(cp); lastP.copy(player.position); lastA = a; lastD = d;
       };
-      const walk = (to) => { const p = player.position; for (let f = 0; f < 1200; f++) { const dx = to[0] - p.x, dz = to[1] - p.z, l = Math.hypot(dx, dz); if (l < 0.2) return; const bx = p.x, bz = p.z, s = Math.min(l, 8 * DT); moveP((dx / l) * s, (dz / l) * s); player.rotation.y = Math.atan2(dx, dz); if (Math.hypot(p.x - bx, p.z - bz) < s * 0.2) { p.x = bx + (dx / l) * s; p.z = bz + (dz / l) * s; forced++; } tick(); } };
-      let forced = 0; zero(); cutsAt.length = 0; const see0 = SEE.turns ?? 0, rf0 = RF.sum; let fix = 0, lastT = CAM.turn, rfD = 0, lastRf = RF.sum;
+      let forced = 0; zero(); cutsAt.length = 0; const see0 = SEE.turns ?? 0; let fix = 0, lastT = CAM.turn, rfD = 0, lastRf = RF.sum;
       const tick0 = tick, tickW = () => { tick0(); fix += Math.abs(CAM.turn - lastT); lastT = CAM.turn; rfD += Math.abs(RF.sum - lastRf); lastRf = RF.sum; };
       { const p = player.position; let from = [p.x, p.z]; const legs = [near(door), ...stops.slice(1)]; walkAll: for (const s of [door, ...legs, start]) { const inRoom = free(...from) && free(...s); for (const w of inRoom ? way(from, s) : [s]) { const p0 = n; walk2(w); if (n - p0 >= 1200) break walkAll; } from = s; } function walk2(to) { const pp = player.position; for (let f = 0; f < 1200; f++) { const dx = to[0] - pp.x, dz = to[1] - pp.z, l = Math.hypot(dx, dz); if (l < 0.2) return; const bx = pp.x, bz = pp.z, s = Math.min(l, 8 * DT); moveP((dx / l) * s, (dz / l) * s); player.rotation.y = Math.atan2(dx, dz); if (Math.hypot(pp.x - bx, pp.z - bz) < s * 0.2) { pp.x = bx + (dx / l) * s; pp.z = bz + (dz / l) * s; forced++; } tickW(); } } }
       const f2 = (v) => +v.toFixed(2);

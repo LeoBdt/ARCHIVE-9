@@ -56,7 +56,7 @@ FOLIAGE = { cell: 4, reach: 1.2, fade: 0.7, amp: 0.0625, grid: new Map(), n: 0, 
   }
   // a leaf let go from p: it flutters down for 1.6 s
   function leaf(p, hex, needle, k) {
-    if (!R.mesh) { R.mesh = new T.InstancedMesh(UNIT, new T.MeshLambertMaterial(), 24); R.mesh.frustumCulled = false; R.mesh.raycast = () => {}; for (let i = 0; i < 24; i++) { R.mesh.setMatrixAt(i, ZERO); R.mesh.setColorAt(i, col.set("#ffffff")); } add(R.mesh); }
+    if (!R.mesh) { R.mesh = new T.InstancedMesh(UNIT, new T.MeshLambertMaterial(), 24); R.mesh.frustumCulled = false; R.mesh.raycast = () => { /* the pointer goes through */ }; for (let i = 0; i < 24; i++) { R.mesh.setMatrixAt(i, ZERO); R.mesh.setColorAt(i, col.set("#ffffff")); } add(R.mesh); }
     const i = R.stat.leaf++ % 24, a = k * 2.4 + simT * 7; R.live[i] = { t0: simT, x: p.x + Math.cos(a) * 0.3, y: p.y + 0.2 * Math.sin(a * 1.7), z: p.z + Math.sin(a) * 0.3, a, needle };
     R.mesh.setColorAt(i, col.set(hex).multiplyScalar(0.9 + 0.2 * ((k * 7) % 3) / 2)); R.mesh.instanceColor.needsUpdate = true;
   }

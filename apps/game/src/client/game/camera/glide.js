@@ -129,7 +129,7 @@ export function glideFree(h, g, x, y, z, keep) {
 // early (1 - (1 - w)²), its way in comes late (w²); in the doorway it is under the lintel whatever the two ends ask
 export function glideAt(g, O, I, w, out) {
   const e1 = 1 - (1 - w) ** 2, e2 = w * w, uO = ((g.ax ? O.z : O.x) - g.in) * g.sg, uI = ((g.ax ? I.z : I.x) - g.in) * g.sg, vO = g.ax ? O.x : O.z, vI = g.ax ? I.x : I.z, mid = (g.a0 + g.a1) / 2, half = Math.max(0, (g.a1 - g.a0) / 2 - GLIDE_JAMB);
-  const u = uO + (uI - uO) * e2, vIn = Math.min(mid + half, Math.max(mid - half, vI)), lid = g.y1 - GLIDE_GAP - 0.05;
+  const u = uO + (uI - uO) * e2, lid = g.y1 - GLIDE_GAP - 0.05;
   // how much the doorway holds the camera there: whole in the wall, none 2 m before it and none where the room's camera stands (let go all the
   // way from the wall to there, GLIDE.wide: let go within CAM_GAP of the wall, the camera stepped 1.5 m aside in a frame, roomtest « jit, enter »;
   // where that slant is not free air, a shelf by the door, it lets go within CAM_GAP as before)
@@ -137,8 +137,8 @@ export function glideAt(g, O, I, w, out) {
   let v = vO + (vI - vO) * e1, y = O.y + (I.y - O.y) * e1; v += (Math.min(mid + half, Math.max(mid - half, v)) - v) * hold; y += (Math.min(lid, y) - y) * hold;
   return out.set(g.ax ? v : g.in + u * g.sg, y, g.ax ? g.in + u * g.sg : v);
 }
-// called by the loop once the camera's place is known (pos, look): while a glide is on, it is on its way there
-export function camGlide(pos, look, dt) {
+// called by camGlide (glide-sweep.js) once the camera's place is known (pos, look): while a straight glide is on, it is on its way there
+export function straightGlide(pos, look, dt) {
   const G = GLIDE;
   if (G.on) {
     const g = roomOf(G.b).gates[0], t = Math.min(1, (simT - G.t0 + dt) / CAM_GLIDE), s = t * t * (3 - 2 * t), O = G.inw ? G.A : pos, I = G.inw ? pos : G.A;
@@ -172,7 +172,6 @@ export function camGlide(pos, look, dt) {
 
 // Assigned from other files.
 export const set_camGliding = (v) => (camGliding = v);
-export const set_camGlide = (v) => (camGlide = v);
 
 
 export function init() {

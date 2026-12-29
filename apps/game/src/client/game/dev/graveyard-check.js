@@ -6,7 +6,7 @@ import { OUT_ST } from "../world/castle.js";
 import { GRAVES, GY, gyAt, gySync } from "../world/graveyard.js";
 import { GR, grAt, grTree } from "../world/graveyard-register.js";
 import { player } from "../actors/people.js";
-import { BOX, drawPanel, enterSt, leaveSt, panelHtml, stBox, set_panelHtml } from "../camera/views.js";
+import { BOX, drawPanel, enterSt, leaveSt, stBox, set_panelHtml } from "../camera/views.js";
 import { hk, overflows } from "../ui/pointing.js";
 import { keeperOf } from "../ui/portraits.js";
 

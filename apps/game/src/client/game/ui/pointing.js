@@ -5,11 +5,9 @@ import { snd } from "../sound/sound.js";
 import { bubbleHtml, fiche } from "./info-sheet.js";
 import { MARK, buildings, stations } from "../world/buildings.js";
 import { gateCheck } from "../world/square.js";
-import { showVeil, set_showVeil } from "../world/chronicles-crypt.js";
 import { after, player } from "../actors/people.js";
-import { FOLLOW, HALO, PANEL, drawPanel, enterSt, flowTip, follow, leaveSt, ndc, panelHtml, partsOf, pickList, pickRay, ray, shown, tipEl, wholeOf, set_panelHtml } from "../camera/views.js";
+import { FOLLOW, HALO, PANEL, drawPanel, enterSt, flowTip, follow, leaveSt, ndc, partsOf, pickList, pickRay, ray, shown, tipEl, wholeOf, set_panelHtml } from "../camera/views.js";
 import { hitT } from "../actors/physics.js";
-import { setLine, set_setLine } from "../engine/loop.js";
 
 /* ---------- what can be clicked, and how it says so: one outline, one cursor, one tip with its verb ---------- */
 // One rule everywhere (the kingdom, a room, a « poste »): what answers a click lights up under the mouse with a crisp pixel outline in ONE
@@ -56,7 +54,7 @@ function olIndex() {
   const walk = (o) => {
     if (roots.has(o) || o.isLight) return;
     if (o.userData.bx) { seen.add(o); const r = OLX.recs.get(o); if (r && moved(r)) { r.dead = true; OLX.live -= r.n; OLX.dead += r.n; OLX.recs.delete(o); } if (!OLX.recs.has(o)) olAdd(o); }
-    else if (o.isMesh && !o.userData.key && !o.isInstancedMesh && o.material !== HIT && o.material !== MARK && !o.userData.hot) { o.geometry.boundingBox ?? o.geometry.computeBoundingBox(); OL_BB.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld); OLX.direct.push({ m: o, w: [OL_BB.min.x, OL_BB.min.y, OL_BB.min.z, OL_BB.max.x, OL_BB.max.y, OL_BB.max.z], straight: o.geometry === UNIT || o.geometry.type === "BoxGeometry" ? olStraight(o.matrixWorld.elements) : false }); }
+    else if (o.isMesh && !o.userData.key && !o.isInstancedMesh && o.material !== HIT && o.material !== MARK && !o.userData.hot) { if (o.geometry.boundingBox == null) o.geometry.computeBoundingBox(); OL_BB.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld); OLX.direct.push({ m: o, w: [OL_BB.min.x, OL_BB.min.y, OL_BB.min.z, OL_BB.max.x, OL_BB.max.y, OL_BB.max.z], straight: o.geometry === UNIT || o.geometry.type === "BoxGeometry" ? olStraight(o.matrixWorld.elements) : false }); }
     for (const c of o.children) walk(c);
   };
   walk(scene);
@@ -331,10 +329,6 @@ OL_PASS = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
   transparent: true, depthTest: false, depthWrite: false,
 }));
 OL_PASS.frustumCulled = false; OL_PS = new T.Scene(); OL_PS.add(OL_PASS); OL_PC = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-// the bottom line always ends with the key that shows what can be clicked
-{ const line0 = setLine; set_setLine((html) => line0(S.tp || S.intro ? html : `${html ? html + " " : ""}<kbd>Alt</kbd> ce qui se clique`)); }
-// cards: same rule (a card that pages itself, 68-piles.js, is already measured)
-{ const veil0 = showVeil; set_showVeil((html, wire) => { veil0(html, wire); const c = $("#veil .card"); if (!c || c.classList.contains("fit")) return; c.classList.remove("wide"); if (overflows(c)) c.classList.add("wide"); }); }
 /* --- test hooks: #hoverat=x,y (the mouse rests there), #aid (as if Alt were held), #icheck (body[data-icheck]: what can be clicked without
    saying so, what says something without a click) --- */
 { const at = hv("hoverat"); if (at) { const [x, y] = at.split(",").map(Number); setInterval(() => { cv.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y, bubbles: true })); document.body.dataset.hover = tipEl.textContent; }, 200); } }

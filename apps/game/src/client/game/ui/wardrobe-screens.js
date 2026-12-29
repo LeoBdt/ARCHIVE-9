@@ -23,7 +23,7 @@ export function init() {
    and the model's answer is the canned one of that avatar. Prices are the page's (WRAR): shown, never charged.
    The 3D comes from 87-garde-1-vues.js; who opens these screens, and when: 87-garde-3-jeu.js. */
 GARDE_UI = (() => {
-  const { DPR, cvs, v3, VIEWS } = GARDE_VUES, WSLOTS = GARDE_SLOTS;
+  const { cvs, v3 } = GARDE_VUES, WSLOTS = GARDE_SLOTS;
   const TOP_STYLES = ["waistcoat", "tunic", "braces"];
   const WRAR = { commun: { name: "Commun", price: 300, color: "#8a8272" }, peu: { name: "Peu commun", price: 800, color: "#3f9a3a" }, rare: { name: "Rare", price: 2000, color: "#2f7fd6" }, epique: { name: "Épique", price: 6000, color: "#9a4fe0" }, legendaire: { name: "Légendaire", price: 16000, color: "#d99a00" } };
   // the test avatar that stands for the player's profile picture (#ava=N: another of the eleven); the wardrobe's layout
@@ -127,17 +127,6 @@ function analyse(cvs, m, hint = {}) {
     notes.push("Peau, cheveux tirés de l'identifiant");
   }
   return { skin: s, notes, face };
-}
-
-// (b) the model's answer turned into a skin: what it left null is drawn from the id
-function fromModel(mo, m) {
-  const s = drawn(m.id), person = mo.face !== "none";
-  s.from = { avatar: m.avatar, by: "model" };
-  s.skin = mo.skin ?? s.skin; s.hair = { color: mo.hair?.color ?? s.hair.color, shape: mo.hair?.shape ?? "short", part: s.hair.part };
-  s.glasses = !!mo.glasses; s.beard = !!mo.beard; s.top.color = mo.top ?? s.top.color; s.trousers = mo.trousers ? hexOf(dim(rgbOf(mo.trousers))) : s.trousers;
-  // a hat is on the picture or not at all; what goes on the body is not on a portrait: it stays drawn from the id
-  s.head = mo.head ?? "none"; s.extra = s.head !== "none" ? "none" : !person && mo.accent ? "scarf" : s.extra; s.accent = mo.accent ?? s.accent;
-  return s;
 }
 
 // (c) the code's colours, the model's shapes. The model answers words only (no colour): subject, face, hair shape, head, glasses, beard
@@ -253,9 +242,8 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const getp = (o, p) => p.split(".").reduce((x, k) => x[k], o);
 const setp = (o, p, v) => { const ks = p.split("."), last = ks.pop(); ks.reduce((x, k) => x[k], o)[last] = v; };
 // two skins are the same when everything but « from » is
-const bare = (s) => { const { from, ...r } = s; return JSON.stringify(r); };
+const bare = (s) => JSON.stringify({ ...s, from: undefined });
 const same = (a, b) => bare(a) === bare(b);
-const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const kc = (t, cls = "") => `<kbd class="kc ${cls}">${t}</kbd>`;
 const FR = { short: "courts", long: "longs", curly: "en touffe", spiky: "en pointes", bald: "crâne nu", waistcoat: "gilet", tunic: "tunique", braces: "bretelles", none: "rien", hat: "chapeau", cap: "casquette", hood: "capuche", scarf: "écharpe", apron: "tablier", satchel: "sacoche", single: "une", double: "deux", "-1": "à gauche", 1: "à droite", true: "oui", false: "non" };
 const DIS = 'aria-disabled="true"';
@@ -313,7 +301,6 @@ const ESLOTS = [{ id: "skin", name: "Peau", p: null, col: "skin", cam: "head" },
 // the game's leathers (20-figure.js LEATHER, the shoe, the hat's browns) and its ink
 const SHOE_COLS = ["#2a2018", "#3a2a1c", "#5a3a1e", "#6b5a36", "#16161c"];
 const WCOL = Object.assign({ skin: SKINS, "hair.color": HAIRS, "top.color": TOPS, trousers: TROUSERS, accent: SCARF, accent2: SCARF, shoeColor: SHOE_COLS, beardColor: HAIRS });
-const COLNAME = { skin: "Teinte de peau", "hair.color": "Couleur des cheveux", beardColor: "Couleur de la barbe", "top.color": "Couleur du haut", trousers: "Couleur du bas", shoeColor: "Couleur des chaussures", accent: "Couleur du couvre-chef", accent2: "Couleur de l'accessoire et du dos" };
 const BACKYAW = Math.PI - 0.5, FRONTYAW = 0.4;
 const roy = (n) => n.toLocaleString("fr-FR").replace(/\s/g, " ") + " ROY";
 // the beard takes the hair's colour until it is given its own (Léo, 27/12)
@@ -400,7 +387,7 @@ function wbar(E) {
 }
 // the big character on its lit booth; a back piece is shown from behind
 const booth = (w, h) => `<div class="booth" style="width:${w}px;height:${h}px">${cvs("main", w, h)}<span class="turn">${kc("Glisser")}tourner</span></div>`;
-function boothView(host, E, api) {
+function boothView(host, E) {
   const sl = slotOf(E.slot), v = v3(host, "main", [{ s: E.cur, a: E.a }], { plinth: "ground", drag: true, cam: "body" });
   if (v && sl.back) v.yaw = BACKYAW;
   return v;
@@ -413,7 +400,7 @@ function editorOf(layout) {
     const E = edNew(o); let main;
     const api = { E, draw: () => keepFocus(host, draw), refresh: () => main?.set([{ s: E.cur, a: E.a }]), act: (n, g, el) => edAct(E, n, el, api), key: (e) => edKey(E, e, api) };
     host.__comp = api;
-    function draw() { host.innerHTML = layout(E); main = boothView(host, E, api); }
+    function draw() { host.innerHTML = layout(E); main = boothView(host, E); }
     edFree(host, E, api); draw(); return api;
   };
 }
@@ -491,8 +478,6 @@ function onbState(ctx) {
 // why the model is not asked at all
 const why = (st) => (!st.a.avatar ? "default" : st.ex === "plafond" ? "cap" : null);
 const onbSkin = (st) => ({ mine: st.mine, edit: st.edit, model: st.a.redo, code: st.a.code })[st.use] ?? st.a.code;
-const onbBy = (st) => ({ mine: "Retouché par toi", edit: "Retouché par toi", model: "Refait par l'IA", code: st.res === "ok" ? "Fait par le code, validé par l'IA" : "Fait par le code" })[st.use];
-const sentTxt = (st) => { const w = why(st); return w === "default" ? "Pas de photo de profil, rien à envoyer" : st.consent === "yes" ? (st.res === "down" ? "Envoyée, l'IA n'a pas répondu" : "Envoyée une fois à l'IA") : w === "cap" ? "Pas envoyée, plafond du jour atteint" : "Pas envoyée"; };
 // the characters the member can keep
 function onbOpts(st) {
   const o = [];

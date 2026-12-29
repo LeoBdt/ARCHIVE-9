@@ -58,7 +58,7 @@ pnSection("ajouts", pnAjouts, {
   lv(el) {
     const key = el.dataset.k, to = +el.dataset.v, was = pnLv(key); if (to === was) return;
     const name = pnAjoutList(key.split(":")[0]).find((x) => x.key === key).name, have = PN.players.filter((p) => p.own.includes(key)).length;
-    const run = () => { if (to === 1) delete PN.s.sw[key]; else PN.s.sw[key] = to; pnLog("ajouts", `${PN_KIND.find((k) => k[0] === key.split(":")[0])[1].replace(/s$/, "")} ${name}`, pnLvName(was), pnLvName(to)); pnSwApply(); };
+    const run = () => { if (to === 1) Reflect.deleteProperty(PN.s.sw, key); else PN.s.sw[key] = to; pnLog("ajouts", `${PN_KIND.find((k) => k[0] === key.split(":")[0])[1].replace(/s$/, "")} ${name}`, pnLvName(was), pnLvName(to)); pnSwApply(); };
     // taking something away from people who have it is the one case that asks first
     if (to > was && have) pnAsk(`${name} : ${pnLvName(to).toLowerCase()} ?`, [`${fr(have)} ${have > 1 ? "joueurs l'ont" : "joueur l'a"}. Ils ne le voient plus, ils le gardent.`, "Aucun ROY n'est rendu."], "Appliquer", run); else { run(); pnDraw(); }
   },

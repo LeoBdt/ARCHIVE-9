@@ -54,7 +54,7 @@ export function posteRegs() {
   const bb = new T.Box3(), one = new T.Box3(); POSTE.regN = stations.length; POSTE.regAt = simT;
   return (POSTE.regs = stations.map((st) => { bb.makeEmpty(); for (const m of st.hots) if (m.scale.x) bb.union(one.setFromObject(m)); if (bb.isEmpty()) bb.setFromCenterAndSize(st.look, V(2, 2, 2));
     // what answers the mouse there, part by part: a box that is one of them is a datum (a share, a count), never dressed as furniture
-    const data = []; for (const m of st.hots) { if (!m.scale.x) continue; data.push(hotBox(m)); try { for (const pt of partsOf(m.userData.hot?.item ?? {})) if (pt.box) data.push([pt.box[0], pt.box[1], pt.box[2], pt.box[0] + pt.box[3], pt.box[1] + pt.box[4], pt.box[2] + pt.box[5]]); } catch {} }
+    const data = []; for (const m of st.hots) { if (!m.scale.x) continue; data.push(hotBox(m)); try { for (const pt of partsOf(m.userData.hot?.item ?? {})) if (pt.box) data.push([pt.box[0], pt.box[1], pt.box[2], pt.box[0] + pt.box[3], pt.box[1] + pt.box[4], pt.box[2] + pt.box[5]]); } catch { /* parts that can't be read are left out */ } }
     return { st, data, q: [bb.min.x - 0.6, bb.min.y - 1.4, bb.min.z - 0.6, bb.max.x + 0.6, bb.max.y + 0.6, bb.max.z + 0.6] }; }));
 }
 // is a box (world) one of the data of the « postes »: it shares more than half of itself and of a hot part
@@ -201,7 +201,7 @@ function posteStick(o, q) {
 function posteSheet(o, q, c, free, i) {
   const [x0, y0, z0, x1, y1, z1] = q, w = x1 - x0, h = y1 - y0, d = z1 - z0; if (!free(x0 + 0.06, y1 + 0.001, z0 + 0.06, x1 - 0.06, y1 + 0.06, z1 - 0.06, i)) return false;
   const alongX = w >= d, L = alongX ? w : d, A = alongX ? d : w, ink = sh(c, 0.5), t = A < 0.45 ? 0.02 : 0.03; o.surf = false;
-  [0.7, 0.5, 0.62, 0.36].slice(0, A < 0.34 ? 3 : 4).forEach((k, j, all) => { const a = A * (0.2 + (0.6 * j) / (all.length - 1)) - t / 2, len = figQ(L * 0.72 * k) || 0.0625; alongX ? o.box(x0 + L * 0.14, y1, z0 + a, len, 0.004, t, ink, false, P_UP) : o.box(x0 + a, y1, z0 + L * 0.14, t, 0.004, len, ink, false, P_UP); });
+  [0.7, 0.5, 0.62, 0.36].slice(0, A < 0.34 ? 3 : 4).forEach((k, j, all) => { const a = A * (0.2 + (0.6 * j) / (all.length - 1)) - t / 2, len = figQ(L * 0.72 * k) || 0.0625; if (alongX) o.box(x0 + L * 0.14, y1, z0 + a, len, 0.004, t, ink, false, P_UP); else o.box(x0 + a, y1, z0 + L * 0.14, t, 0.004, len, ink, false, P_UP); });
   if (h < 0.09) return true;
   for (let k = 1, n = Math.min(4, Math.floor(h / 0.06)); k <= n; k++) o.box(x0 - 0.006, y0 + (k * h) / (n + 1) - 0.008, z0 - 0.006, w + 0.012, 0.016, d + 0.012, sh(c, 0.8), false, P_SIDES);
   o.box(x1 - 0.004, y0 + h * 0.5, z0 + d * 0.3, 0.0625, 0.03, 0.125, ["#ff4757", "#f5d76e", "#4aa3ff"][Math.floor(figH(x0, z0, 3) * 3)], false, P_NOFOOT);
@@ -238,7 +238,7 @@ function posteDetail({ g, bx }) {
   }
   if (!cand.length) return;
   const free = posteFree(bx), o = posteVox(), count = (k, n = 1) => { if (n) POSTE.n[k] = (POSTE.n[k] ?? 0) + n; };
-  const log = POSTE.keep ? (c) => (POSTE.log ??= []).push([c.kind, c.st.name ?? "", ...c.q.slice(0, 6).map((n, k) => +(n + [ox, oy, oz][k % 3]).toFixed(2)), c.hex]) : () => {};
+  const log = POSTE.keep ? (c) => (POSTE.log ??= []).push([c.kind, c.st.name ?? "", ...c.q.slice(0, 6).map((n, k) => +(n + [ox, oy, oz][k % 3]).toFixed(2)), c.hex]) : () => { /* nothing keeps the log */ };
   // what stands on what: the legs under a top, the top or the cabinet under a post
   const tops = cand.filter((c) => c.kind === "top" || c.kind === "cab"), on = (c, t) => Math.abs(t.q[4] - c.q[1]) < 0.03 && (c.q[0] + c.q[3]) / 2 > t.q[0] && (c.q[0] + c.q[3]) / 2 < t.q[3] && (c.q[2] + c.q[5]) / 2 > t.q[2] && (c.q[2] + c.q[5]) / 2 < t.q[5];
   const under = (c, t) => Math.abs(c.q[4] - t.q[1]) < 0.03 && (c.q[0] + c.q[3]) / 2 > t.q[0] && (c.q[0] + c.q[3]) / 2 < t.q[3] && (c.q[2] + c.q[5]) / 2 > t.q[2] && (c.q[2] + c.q[5]) / 2 < t.q[5];
@@ -311,7 +311,7 @@ export function posteBookcase(v, x, z, len, along, face, h) {
     }
   }
   v.surf = was;
-  X ? posteMark("bookcase", x - 0.05, 0, z - 0.05, x + len + 0.05, F + h + 0.3, z + D + 0.05) : posteMark("bookcase", x - 0.05, 0, z - 0.05, x + D + 0.05, F + h + 0.3, z + len + 0.05);
+  if (X) posteMark("bookcase", x - 0.05, 0, z - 0.05, x + len + 0.05, F + h + 0.3, z + D + 0.05); else posteMark("bookcase", x - 0.05, 0, z - 0.05, x + D + 0.05, F + h + 0.3, z + len + 0.05);
 }
 // a lamp post, « Lanterne fleurie »: a foot in two steps, the shaft and its two rings, a tray, four uprights round the glass and a bar across
 // the panes, a roof in two steps with its finial, a rest for the lamplighter's ladder and an arm with a hanging basket of flowers (the side it

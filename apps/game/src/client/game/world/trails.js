@@ -2,7 +2,7 @@ import { T, V } from "../engine/boot.js";
 import { MAT, Vox, add, h2, nearSolids, solid } from "../engine/three-setup.js";
 import { g4In } from "../engine/grain-named.js";
 import { MAIN_W, ROADS, STREET_W, onStreet } from "./town.js";
-import { plainAt } from "./relief.js";
+import { plainAt, RL, reliefAt } from "./relief.js";
 import { TRAILS, deco, flora, inField, lantern, lanterns, onTrail } from "./land.js";
 import { posteLamp } from "./stations.js";
 import { boat, far, tipBox } from "./surroundings.js";
@@ -32,6 +32,11 @@ const lampAt = (x, y, z) => { posteLamp((...a) => far.box(...a), x, y, z); solid
 // All the arms are one mesh and all the names one picture: two draws for the whole land. Point at a post to read it from afar.
 export const SIGNS = { p: [], n: [], c: [], tp: [], tn: [], tu: [], rows: [], W: 160, H: 16 };
 export function signpost(x, z, arms) {
+  // one thing: its post, its arms (built apart, turned) and the names painted on them go up together on the relief
+  const n = SIGNS.tp.length, up = reliefAt(x, z); RL.scope = up; try { signBuild(x, z, arms); } finally { RL.scope = null; }
+  for (let i = n + 1; i < SIGNS.tp.length; i += 3) SIGNS.tp[i] += up;
+}
+function signBuild(x, z, arms) {
   deco.box(x - 0.14, 0, z - 0.14, 0.28, 1.6 + arms.length * 0.56, 0.28, "#4a2f18").box(x - 0.24, 0, z - 0.24, 0.48, 0.25, 0.48, "#3a3a44"); far.box(x - 0.2, 1.6 + arms.length * 0.56, z - 0.2, 0.4, 0.12, 0.4, "#3a3a44");
   arms.forEach(([name, by], k) => {
     const a = Math.atan2(by[1] - z, by[0] - x), c = Math.cos(a), s = Math.sin(a), y = 1.62 + (arms.length - 1 - k) * 0.56, v = new Vox(), X = (l, t) => x + l * c - t * s, Z = (l, t) => z + l * s + t * c;
@@ -42,10 +47,6 @@ export function signpost(x, z, arms) {
   });
   tipBox(x - 0.5, 0, z - 0.5, 1, 1.7 + arms.length * 0.56, 1, () => `<b>Par ici</b><br>${arms.map(([name, , at]) => (at ? `${name}, ${Math.round(Math.hypot(at[0] - x, at[1] - z) / 5) * 5} m` : name)).join("<br>")}`);
 }
-
-// Assigned from other files.
-export const set_signpost = (v) => (signpost = v);
-
 
 export function init() {
 {
@@ -68,7 +69,7 @@ export function init() {
   // the names, painted once the pixel font is there
   const { W, H, rows } = SIGNS, cvs = document.createElement("canvas"); cvs.width = W; cvs.height = H * rows.length; const tex = new T.CanvasTexture(cvs); tex.magFilter = T.NearestFilter; tex.minFilter = T.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = T.SRGBColorSpace;
   const paint = () => { const g = cvs.getContext("2d"); g.fillStyle = "#3a2a18"; g.fillRect(0, 0, W, cvs.height); g.fillStyle = "#f3f0e7"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = PIXFONT(16); rows.forEach((t, i) => { const w = g.measureText(t.toUpperCase()).width; g.save(); g.translate(W / 2, i * H + H / 2); g.scale(Math.min(1, (W - 6) / w), 1); g.fillText(t.toUpperCase(), 0, 0); g.restore(); }); tex.needsUpdate = true; };
-  paint(); document.fonts?.load?.(PIXFONT(16)).then(paint, () => {}); document.fonts?.ready.then(paint);
+  paint(); document.fonts?.load?.(PIXFONT(16)).then(paint, () => { /* the fallback font stays */ }); document.fonts?.ready.then(paint);
   const geo = (p, n, extra, k, size) => { const q = new T.BufferGeometry(); q.setAttribute("position", new T.Float32BufferAttribute(p, 3)); q.setAttribute("normal", new T.Float32BufferAttribute(n, 3)); q.setAttribute(k, new T.Float32BufferAttribute(extra, size)); return q; };
   const m = add(new T.Mesh(geo(SIGNS.p, SIGNS.n, SIGNS.c, "color", 3), MAT)); m.castShadow = m.receiveShadow = true;
   for (let i = 1; i < SIGNS.tu.length; i += 2) SIGNS.tu[i] = 1 - SIGNS.tu[i] / rows.length;

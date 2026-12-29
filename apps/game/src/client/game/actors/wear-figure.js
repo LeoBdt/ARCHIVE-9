@@ -131,7 +131,7 @@ export function wearRecipe(o) {
   const limb = (i, f) => { for (const q of f(i % 2 ? 1 : -1)) { limbs[i].q.push([...q.slice(0, 7), q[7] ?? false, c.tag, c.pid, 63]); cells.push([q[0] + WEAR_PIV[i][0], q[1] + WEAR_PIV[i][1], q[2], q[3], q[4], q[5], q[6] + (q[7] ? "*" : ""), c.tag]); } };
   c.leg = (f) => { limb(0, f); limb(1, f); };
   // the arms: a sleeve (len: how far down it goes), the hand, a cuff, and whatever the top adds
-  const LW = 0.24, AW = 0.18, seg = (w, y0, h, col, grow = 0, toe = 0, glow = false) => [-w / 2 - grow, y0, -0.12 - grow, w + 2 * grow, h, 0.24 + 2 * grow + toe, col, glow];
+  const AW = 0.18, seg = (w, y0, h, col, grow = 0, toe = 0, glow = false) => [-w / 2 - grow, y0, -0.12 - grow, w + 2 * grow, h, 0.24 + 2 * grow + toe, col, glow];
   c.arms = (col, a = {}) => { for (const i of [2, 3]) limb(i, (sd) => { const k = typeof col === "function" ? col(sd) : col, len = a.len ?? 0.5, q = [seg(AW, -len, len, k), seg(AW, -0.62, 0.12, a.hand ?? c.skin)];
     if (len < 0.5) q.push(seg(AW, -0.5, 0.5 - len, c.skin));
     if (a.old) q.push(seg(AW, -0.5, 0.0625, sh(k, 0.7), 0.005, 0.04)); else if (a.cuff) q.push(seg(AW, -0.5, 0.0625, a.cuff, 0.008));

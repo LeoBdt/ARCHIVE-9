@@ -4,8 +4,9 @@ import { snd } from "../sound/sound.js";
 import { reliefAt } from "./relief.js";
 import { KEEP, deco, flora } from "./land.js";
 import { SECRETS, critters, far } from "./surroundings.js";
-import { flapWings, fly, mkBird } from "../data/flows.js";
+import { flapWings, fly } from "../data/flows.js";
 import { PLACES } from "../ui/map.js";
+import { mkBird } from "./built-details.js";
 
 /* ---------- the forgotten dovecote: the bird that carries you from the map lives here until someone finds it ---------- */
 // In the rust woods, 50 m from any trail: nothing on the way leads to it. Built before scatter(), so the trees keep off and close round it.

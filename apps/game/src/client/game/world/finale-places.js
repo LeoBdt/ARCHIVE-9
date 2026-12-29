@@ -11,6 +11,7 @@ import { BN_CROWNW, BN_WAX, EMBLEMS, bnDate, bnEmblem, bnEsc, bnLetters, bnWax, 
 import { FXSKY, FX_SHOWS, fxClamp, fxMat, fxMesh, fxOut, fxRun, fxSmooth } from "./finale-secrets.js";
 import { floorAt } from "../actors/physics.js";
 import { base } from "../engine/loop.js";
+import { u2Pl, u2Sign } from "../ui/banners-big-moments.js";
 
 /* ---------- every place discovered: the cartographer's finale. The kingdom becomes its own map ---------- */
 // The camera climbs straight over the Royaume until it lies flat like a chart (north up, as on the map), the light turns to paper,
@@ -37,7 +38,7 @@ export const placesDate = () => bnDate([...Object.values(PROGRESS.zones), ...Obj
 function roseBuild() {
   if (LX.rose) return;
   // slabs 6 cm thick, each layer 4 cm over the one below (y = the slab's middle): no two faces share a plane, from near or from the sky
-  const g = new T.Group(), flat = (w, d, color, y = 0, glow = false) => { const m = new T.Mesh(UNIT, glow ? new T.MeshBasicMaterial({ color }) : new T.MeshLambertMaterial({ color })); m.scale.set(w, 0.06, d); m.position.y = y + 0.03; m.receiveShadow = !glow; m.raycast = () => {}; return m; };
+  const g = new T.Group(), flat = (w, d, color, y = 0, glow = false) => { const m = new T.Mesh(UNIT, glow ? new T.MeshBasicMaterial({ color }) : new T.MeshLambertMaterial({ color })); m.scale.set(w, 0.06, d); m.position.y = y + 0.03; m.receiveShadow = !glow; m.raycast = () => { /* the pointer goes through */ }; return m; };
   // a ring of dark stones, then one point per land (long and short in turn), its tip lighter; my eye in the middle
   const ring = 24; for (let i = 0; i < ring; i++) { const a = (i / ring) * Math.PI * 2, m = flat(0.95, 0.5, i % 2 ? "#3a3a44" : "#2b2b35"); m.position.set(Math.sin(a) * (ROSE_R + 0.35), 0.07, -Math.cos(a) * (ROSE_R + 0.35)); m.rotation.y = -a; g.add(m); }
   g.add(flat(ROSE_R * 2, ROSE_R * 2, "#8d8d98", 0));
@@ -63,9 +64,9 @@ export function bookPlaces() { return placesAll() ? `<div class="allsec"><i></i>
 const lxPix = (id) => { const rows = EMBLEMS[id] ?? EMBLEMS.diamond, c = document.createElement("canvas"); c.width = rows[0].length; c.height = rows.length; const g = c.getContext("2d"); rows.forEach((r, y) => [...r].forEach((ch, x) => { if (BN_WAX[ch]) { g.fillStyle = BN_WAX[ch]; g.fillRect(x, y, 1, 1); } })); const t = new T.CanvasTexture(c); t.magFilter = T.NearestFilter; t.colorSpace = T.SRGBColorSpace; return t; };
 // a land's seal, 34 m across: an octagon of wax (three boxes), the land's emblem pressed on top, the ring of dust it raises
 function lxSeal(z) {
-  const g = new T.Group(), r = LX_SEAL_R, wax = (w, d, color, y) => { const m = new T.Mesh(UNIT, new T.MeshBasicMaterial({ color, fog: false })); m.scale.set(w, 3, d); m.position.y = y; m.raycast = () => {}; return m; };
+  const g = new T.Group(), r = LX_SEAL_R, wax = (w, d, color, y) => { const m = new T.Mesh(UNIT, new T.MeshBasicMaterial({ color, fog: false })); m.scale.set(w, 3, d); m.position.y = y; m.raycast = () => { /* the pointer goes through */ }; return m; };
   g.add(wax(2 * r, 0.83 * r, "#8a1f2b", 0), wax(0.83 * r, 2 * r, "#8a1f2b", 0), wax(1.42 * r, 1.42 * r, "#8a1f2b", 0), wax(1.7 * r, 0.7 * r, "#b3202f", 0.4), wax(0.7 * r, 1.7 * r, "#b3202f", 0.4), wax(1.2 * r, 1.2 * r, "#b3202f", 0.4));
-  const em = new T.Mesh(new T.PlaneGeometry(1.15 * r, 1.15 * r), new T.MeshBasicMaterial({ map: lxPix(z.id), transparent: true, fog: false, depthWrite: false })); em.rotation.x = -Math.PI / 2; em.position.y = 2; em.raycast = () => {}; em.renderOrder = 21; g.add(em);
+  const em = new T.Mesh(new T.PlaneGeometry(1.15 * r, 1.15 * r), new T.MeshBasicMaterial({ map: lxPix(z.id), transparent: true, fog: false, depthWrite: false })); em.rotation.x = -Math.PI / 2; em.position.y = 2; em.raycast = () => { /* the pointer goes through */ }; em.renderOrder = 21; g.add(em);
   const dust = fxMesh(fxMat("#fffbe0", 0)); dust.userData.dust = true; g.add(dust);
   // it hovers over what stands there (trees, roofs; the keep for the castle's), where the land writes its name on the map
   const [x, zz] = z.at; g.userData = { z, y: (z.id === "castle" ? keep.h + 14 : Math.max(0, mountAt(x, zz)) + 16), dust }; g.position.set(x, g.userData.y, zz); g.visible = false; return add(g);
@@ -87,6 +88,9 @@ export function lxScreen() {
     + ZONES.map((z, i) => `<div class="lab" data-i="${i}"><b>${bnEsc(z.name)}</b>${z.subs.length ? `<span>${z.subs.length} ${z.subs.length > 1 ? "lieux" : "lieu"}</span>` : ""}</div>`).join("")
     + `<div class="bn bn-lxs wl" style="--d:${(T_.dive - T_.sign + 0.5 + 0.4) * 1000}ms"><div class="wc" style="--st:${step}ms;--after:${1100 + LX_TITLE.length * step}ms"><div class="gs">${bnWax(bnEmblem("diamond", BN_CROWNW), true)}</div><div class="charter"><div class="k">${ZONES.length} contrées sur ${ZONES.length}, ${SUBS.length} lieux sur ${SUBS.length}</div><h2>${bnLetters(LX_TITLE)}</h2><div class="n">Le ${date}</div><div class="n">J'ai posé une rose des vents au col du Sud.</div></div></div></div>`;
   LX.labels = [...LX.el.querySelectorAll(".lab")]; LX.sign = LX.el.querySelector(".bn-lxs"); LX.sign.style.display = "none";
+  const Z = ZONES.length, P = SUBS.length;
+  // shown from half a second before the signing to 0.4 s into the dive (lxDraw): it lifts just before
+  LX.sign = u2Sign(LX.sign, { title: LX_TITLE, counts: [[`${Z} / ${Z}`, u2Pl(Z, "contrée", "contrées")], [`${P} / ${P}`, u2Pl(P, "lieu", "lieux")]], date: `Le ${placesDate()}`, say: "J'ai posé une rose des vents au col du Sud.", cine: true }, (T_.dive - T_.sign + 0.9) * 1000);
 }
 let lxV;
 export function lxDraw(t) {
@@ -139,12 +143,8 @@ function lieuxShow(freeze = null) {
   // reduced motion: nothing moves; the rose is there, the notebook says it, the music of the signing plays
   if (REDUCED && freeze == null) { cue("lieux-close"); roseSync(); if (LX.rose) LX.rose.visible = true; return 2000; }
   lxBuild(); Object.assign(LX, { on: true, t0: performance.now(), t: freeze ?? 0, frozen: freeze, done: {}, quiet: 0, T: T_, keys: lxCam(T_) }); lxScreen();
-  cineStart(LX); musicDuck(T_.end); FX_SHOWS.includes(lxStep) || FX_SHOWS.push(lxStep); fxRun(); return ms;
+  cineStart(LX); musicDuck(T_.end); if (!FX_SHOWS.includes(lxStep)) FX_SHOWS.push(lxStep); fxRun(); return ms;
 }
-
-// Assigned from other files.
-export const set_lxScreen = (v) => (lxScreen = v);
-
 
 export function init() {
 ROSE_AT = V(0, 0, 188);

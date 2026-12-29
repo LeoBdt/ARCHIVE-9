@@ -148,10 +148,14 @@ Every `/api/*` answer carries a `Server-Timing` header: `total` (the whole reque
 The page then connects to `/jeu/ws`, which the proxy hands to the game's server. The ticket travels in the WebSocket's subprotocol, not in the address, so no log keeps it. Without a good one, from another site's page or while the game is off, the proxy gives the site's own answer: that address doesn't seem to exist either.
 
 - **Positions**: the page moves its own character at once and sends where it stands 60 times a second, only when that changed. The server checks the speed and the edges, puts back anyone who cheats, and tells everyone who moved. Each position carries the moment it was true on the server's clock, and others are drawn from it 50 ms late: their walk and their jumps stay smooth when a position comes late.
-- **Why 60 a second, in JSON**: someone else's move shows about 70 ms after it was made, plus the network; at 10 a second it was a third of a second. With 60 people all running, the worst case, the server uses 23 % of a core (M2) and sends 37.5 Mbit/s, 80 KB/s to each page. Compression takes five times the processor.
+- **Doors, the map, the arrival**: when the game itself moves you, the page says so (`warp`) and the speed isn't checked, once a second at most and inside the world. On connecting, the page tells where the game put you.
+- **Look, pet, bench and emotes** are sent when they change, from closed lists, and the server keeps them for whoever comes in later. It doesn't check yet that you own what you wear or play. A bench place goes to the first who asks.
+- **Shows** over a region or the whole kingdom are seen by everyone, but only their author's camera moves: the others are offered to watch. Someone who comes in halfway through doesn't see it; a dance is joined on its beat.
+- **Not shared**: villagers, visitors of the scenery and what they do run in each page by itself. During the bird's flight, the others see you where you left, then where you land.
+- **Why 60 a second, in JSON**: someone else's move shows about 70 ms after it was made, plus the network; at 10 a second it was a third of a second. With 60 people all running, the worst case, the server uses 23 % of a core (M2) and sends 42 Mbit/s, 89 KB/s to each page. Compression takes five times the processor.
 - **One window per account**: the last one opened plays; the other says « Tu joues dans une autre fenêtre » and can take over again. The owner's windows all play, to test alone.
 - **Who may still play**: the server asks for a new ticket every minute. Someone who left the Discord server gets none and is out within two minutes.
-- **Cuts**: the page reconnects by itself, 1 s then up to 10 s apart, and resumes where it stood for 5 min. After an update that changes the messages, it asks to reload.
+- **Cuts**: the page reconnects by itself, 1 s then up to 10 s apart, and resumes where it stood for 5 min. Going to another page leaves the game at once; coming back joins it again. After an update that changes the messages, it asks to reload.
 
 ## Shutdown
 

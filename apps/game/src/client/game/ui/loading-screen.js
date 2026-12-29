@@ -36,7 +36,7 @@ export function preloadSounds() {
   loadSet("sounds", "now", `0 sur ${names.length}`);
   PRELOAD.all = Promise.all(names.map((name) => {
     PRELOAD.pending.add(name);
-    return soundBytes(name).then((bytes) => ctx.decodeAudioData(bytes)).then((b) => { BUF[name] ??= b; }).catch(() => {}).finally(() => { PRELOAD.pending.delete(name); one(); });
+    return soundBytes(name).then((bytes) => ctx.decodeAudioData(bytes)).then((b) => { BUF[name] ??= b; }).catch(() => { /* a sound that can't load stays silent */ }).finally(() => { PRELOAD.pending.delete(name); one(); });
   }));
 }
 // While it loads and while the arrival plays, keys and clicks go to the screen in front, never to the game behind it.

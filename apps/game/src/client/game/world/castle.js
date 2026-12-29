@@ -195,7 +195,7 @@ export function init() {
     const v = piece([x - 0.5, 0, z - 0.5, x + w + 0.5, h + 2, z + d + 0.5]); solid(x, 0, z, w, h + 1, d); stone(v, x, 0, z, w, h, d, st, x + z);
     FM.later.push((fv, free) => fmWall(fv, free, x, z, w, d, h, st)); // its foot, its cordon (47-zz-formes.js)
     // (none inside a corner tower, where the wall ends: its side lay in the tower's own face and the two flickered)
-    for (let k = 0; k < Math.max(w, d); k += 2) if (Math.abs((w > d ? x : z) + k + 0.5) < (w > d ? CX : CZ) - 4) w > d ? v.box(x + k, h, z + (z > 0 ? 1 : 0), 1, 1, 1, st2) : v.box(x + (x > 0 ? 1 : 0), h, z + k, 1, 1, 1, st2);
+    for (let k = 0; k < Math.max(w, d); k += 2) if (Math.abs((w > d ? x : z) + k + 0.5) < (w > d ? CX : CZ) - 4) { if (w > d) v.box(x + k, h, z + (z > 0 ? 1 : 0), 1, 1, 1, st2); else v.box(x + (x > 0 ? 1 : 0), h, z + k, 1, 1, 1, st2); }
   };
   wall(-CX, -CZ, 2 * CX, 2); wall(-CX, CZ - 2, 42, 2); wall(10, CZ - 2, 42, 2); wall(-CX, -CZ + 2, 2, 2 * CZ - 4); wall(CX - 2, -CZ + 2, 2, 2 * CZ - 4);
   const tower = (x, z, h, roofed) => {
@@ -314,7 +314,7 @@ keep = (() => {
   // the table of orders (east wall): the tools he used today
   table(7.6, -28.4, 1.8, 8.4);
   b.orders = station(b, "La table des ordres", V(4.4, 3.8, -24.2), V(8.6, 0.9, -24.2), { mark: V(8.5, 2.9, -24.2), line: "" });
-  TOOLS.forEach(([name, n], i) => {
+  TOOLS.forEach(([name], i) => {
     const z = -27.9 + i * 1.32, c = ["#1d4f7a", "#1f6a45", "#7a5400", "#3d2a4f", "#b3202f", "#26404f"][i];
     deco.box(8.05, F + 0.9, z, 0.9, 0.22, 0.5, "#e9e4d6").box(8.0, F + 0.9, z - 0.03, 0.12, 0.26, 0.56, c).box(8.88, F + 0.9, z - 0.03, 0.12, 0.26, 0.56, c).box(8.38, F + 1.12, z + 0.17, 0.24, 0.05, 0.16, "#b3202f");
     hot(b.orders, 7.9, 0.9, z - 0.1, 1.2, 0.6, 0.7, { tip: () => fiche(name, ["fois aujourd'hui", TOOLS[i][1]]) });
@@ -462,7 +462,7 @@ archives = (() => {
   b.tip = () => fiche("Les archives", [`fragments dans ${DOSSIERS.length} dossiers`, fr(DOSSIERS.reduce((s, x) => s + x.items.length, 0))]);
   finish(b, base, top);
   rug(cx - 1.1, rows1 + 0.2, 2.2, zs - 1.2 - rows1, "#26404f");
-  const nfrag = (n) => `${n} fragment${n > 1 ? "s" : ""}`, title = (ds) => (ds.name === "Le Royaume" ? "Dossier du Royaume" : `Dossier de ${ds.name}`);
+  const title = (ds) => (ds.name === "Le Royaume" ? "Dossier du Royaume" : `Dossier de ${ds.name}`);
   const frames = new Vox();
   places.forEach(({ ds, span, aisle, north, east, j }, i) => {
     // p: the shelf's left end and the line its scrolls lie on; f: +1 it faces south, -1 north; az: the middle of its aisle

@@ -14,7 +14,7 @@ export function init() {
     if (low) v.box(x, 0, z, w, top - 0.07, d, stoneC[k % 2]); else v.box(x, top - 0.2, z, w, 0.13, d, dark);
     v.box(x, top - 0.07, z, w, 0.07, d, low ? "#b4b4be" : k % 2 ? "#7a5a3a" : "#74552f"); solid(x, y0, z, w, top - y0, d);
   };
-  const rail = (x, y, z, w, d) => { const X = w > d; v.box(x, y + 0.86, z, w, 0.1, d, w2); X ? v.box(x + w / 2 - 0.05, y, z, 0.1, 0.86, d, wood) : v.box(x, y, z + d / 2 - 0.05, w, 0.86, 0.1, wood); solid(x, y, z, w, 7, d); };
+  const rail = (x, y, z, w, d) => { const X = w > d; v.box(x, y + 0.86, z, w, 0.1, d, w2); if (X) v.box(x + w / 2 - 0.05, y, z, 0.1, 0.86, d, wood); else v.box(x, y, z + d / 2 - 0.05, w, 0.86, 0.1, wood); solid(x, y, z, w, 7, d); };
 
   /* the lookout: 36 rises of 0.35 along the inside of the east wall, z 30 to 44, up to the tower's floor (12.6) */
   { const x0 = 48.4, w = 1.6, n = 36, r = 12.6 / n, t = 0.4, zEnd = 44;

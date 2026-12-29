@@ -3,9 +3,65 @@ import "@fontsource/silkscreen/700.css";
 import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/700.css";
 import "./style.css";
+import { Connection } from "./net/connection.ts";
+import { Session } from "./net/session.ts";
+import { showNotice } from "./notice.ts";
 
 // The tests and tools exist in development only: the page sent to players never asks for them.
 const dev = import.meta.env.DEV ? (await import("./game/dev/index.js")).dev : undefined;
+const askTicket = import.meta.env.DEV ? (await import("./dev/account.ts")).devTicket() : undefined;
 const { start } = await import("./game/main.js");
-await start(dev);
+const { LOAD } = await import("./game/ui/loading-screen.js");
+const stage = await import("./game/net/others.js");
+
+/** Joins the others. Resolves once the server answered, whatever it said. */
+function join(): Promise<void> {
+  return new Promise((resolve) => {
+    let playing = false;
+    let answered = false;
+    // Playing, or about to: the page takes its place again when you come back to it.
+    let wanted = true;
+    const connection = new Connection({
+      ...(askTicket ? { askTicket } : {}),
+      onStatus: (status) => {
+        playing = status === "playing";
+        wanted = playing || status === "connecting" || status === "lost";
+        stage.NET.frozen = !playing;
+        // The first time, the loading screen is still up and says it all.
+        if (status === "connecting" && !answered) return;
+        answered = true;
+        resolve();
+        showNotice(status, () => {
+          connection.start();
+        });
+      },
+      onMessage: (message) => {
+        session.receive(message, performance.now());
+      },
+    });
+    const session = new Session(stage, (message) => connection.send(message));
+    stage.NET.tick = (dt: number) => {
+      session.frame(performance.now(), dt, playing);
+    };
+    // Going to another page keeps this one asleep in the browser, connection open: the others would see you stand there for minutes.
+    addEventListener("pagehide", () => {
+      connection.stop();
+    });
+    addEventListener("pageshow", (event) => {
+      if (event.persisted && wanted) connection.start();
+    });
+    connection.start();
+  });
+}
+
+const world = start(dev);
+// null: a page in development without an account, which plays alone.
+if (askTicket !== null) {
+  // The way in opens once the server is there too (loadDone, camera/arrival.js).
+  let arrived: (() => void) | undefined;
+  (LOAD.waits as Promise<void>[]).push(new Promise<void>((resolve) => (arrived = resolve)));
+  await world;
+  await join();
+  arrived?.();
+} else await world;
 if (import.meta.env.DEV) document.body.dataset.up = "1";

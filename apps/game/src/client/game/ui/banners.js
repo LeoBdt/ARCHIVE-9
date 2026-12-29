@@ -12,6 +12,7 @@ import { meetCtx, meetShow } from "../world/finale-archives.js";
 import { portrait } from "./portraits.js";
 import { ME } from "../world/waiting-room-spell-tower.js";
 import { arrivalReplay } from "../camera/arrival.js";
+import { U2, ecWorld } from "./banners-big-moments.js";
 
 /* ---------- discovery announcements: the look of each moment. All decided (Léo, 21/12): one look per moment, of one family, the wax seal ---------- */
 // moments: zone (a land, the first time: the great seal), sub (a place inside it, the first time: the « cachet »), known (a land or a place you
@@ -163,8 +164,9 @@ export function secretShow(s, n, tried = false, freeze = null) {
   if (!tried) { ANN.owed++; carnet?.(); }
   announce("secret", () => {
     const ms = bannerPlay(look, c, BSE); cue("secret"); secretWorld(s);
-    if (!tried) burst(player.position.clone().add(V(0, 2, 0)), "#f5d76e", 16, 3.4);
-    setTimeout(() => { if (!tried) ANN.owed--; carnet?.(); bookBump(!tried); }, REDUCED ? 0 : SECRET_T.land * 1000);
+    setTimeout(ecWorld, SECRET_T.burst * 1000);
+    const land = () => { U2.land = null; if (!tried) ANN.owed--; carnet?.(); bookBump(!tried); };
+    U2.land = { fn: land, timer: setTimeout(land, REDUCED ? 0 : SECRET_T.land * 1000) };
     if (n === SECRETS.length && !tried) finaleOwed("secrets");
     return ms;
   });
@@ -222,7 +224,6 @@ function bannerBoard() {
 
 // Assigned from other files.
 export const set_bnHold = (v) => (bnHold = v);
-export const set_secretShow = (v) => (secretShow = v);
 
 
 export function init() {

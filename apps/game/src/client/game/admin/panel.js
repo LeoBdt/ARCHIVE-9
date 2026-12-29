@@ -92,7 +92,7 @@ function pnDraw1() {
 <nav class="pn-nav" aria-label="Sections">${PN_NAV.map(([id, l]) => pnH`<button data-a="sec" data-id="${id}" data-f="nav-${id}" aria-pressed="${PN.sec === id}">${l}${pnBadge(id)}</button>`)}<span class="pn-esc"><kbd class="kc rd">Échap</kbd>fermer</span></nav>
 <div class="pn-main" tabindex="-1">${a ? pnH`<div class="pn-ask" role="alertdialog" aria-label="${a.title}"><h3>${a.title}</h3><ul>${a.lines.map((l) => pnH`<li>${l}</li>`)}</ul><div class="pn-acts"><button class="pn-b2" data-a="askno">Annuler</button><button class="pn-b1" data-a="askok">${a.ok}</button></div></div>` : ""}${body}</div></div>`);
   const m = PN.el.querySelector(".pn-main"); m.scrollTop = top;
-  if (fk && document.activeElement?.dataset?.f !== fk) { const x = PN.el.querySelector(`[data-f="${CSS.escape(fk)}"]`); if (x) { x.focus({ preventScroll: true }); if (sel && x.setSelectionRange) try { x.setSelectionRange(...sel); } catch {} } }
+  if (fk && document.activeElement?.dataset?.f !== fk) { const x = PN.el.querySelector(`[data-f="${CSS.escape(fk)}"]`); if (x) { x.focus({ preventScroll: true }); if (sel && x.setSelectionRange) try { x.setSelectionRange(...sel); } catch { /* this kind of field has no selection */ } } }
 }
 const pnBadge = (id) => { const n = PN.badge[id]?.() ?? 0; return n ? pnH`<b class="pn-n">${n}</b>` : ""; };
 

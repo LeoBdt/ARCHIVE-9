@@ -1,5 +1,4 @@
-import { T } from "../engine/boot.js";
-import { Vox, add, solid } from "../engine/three-setup.js";
+import { add, solid } from "../engine/three-setup.js";
 import { fiche } from "../ui/info-sheet.js";
 import { figUnit } from "./figures.js";
 
@@ -21,26 +20,7 @@ export const UNITS = {
 export const unitTip = (n, ...parts) => fiche(`ARCHIVE-${n}${n < 9 ? " · " + UNITS[n][0] : ""}`, UNITS[n][1], ...parts, { n }); // parts: as in fiche() (29-fiche.js); its figures are the big numbers of its « poste »
 export const units = [];
 export function unit(n, px = 0.13) {
-  { const u = figUnit(n, px); units.push(u); return u; } // drawn detail: 31-figures.js
-  const g = new T.Group(), body = new T.Group(), v = new Vox(), ev = new Vox();
-  v.surf = false; // a unit is not a wall: no grain on it (12-surfaces.js)
-  SPR[n].forEach((row, r) => {
-    if (r >= 13 && !row.includes("p")) return; // the sprite's drawn shadow: the sun does it here
-    for (let c = 0; c < 16;) {
-      const ch = row[c]; let e = c; while (e < 16 && row[e] === ch) e++;
-      const x = (c - 8) * px, w = (e - c) * px, y = (15 - r) * px; c = e;
-      if (ch === ".") continue;
-      if (ch === "E") { v.box(x, y, -3 * px, w, px, 5.6 * px, SPC.k); ev.box(x, y, 2.6 * px, w, px, 0.5 * px, SPC.E, true); }
-      else if (ch === "V" || ch === "g") v.box(x, y, -3 * px, w, px, 5.6 * px, SPC.k).box(x, y, 2.6 * px, w, px, 0.45 * px, SPC[ch]);
-      else if (ch === "r") v.box(x, y, -px, w, px, 2 * px, SPC.r, true);
-      else if (ch === "p") v.box(x, y, 2 * px, w, px, px, SPC.p);
-      else if (ch === "i") v.box(x, y, 2 * px, w, px, px, SPC.p).box(x, y, 3 * px, w, px, 0.2 * px, SPC.i);
-      else if (r < 3) v.box(x, y, -px, w, px, 2 * px, SPC[ch]);
-      else v.box(x, y, -3 * px, w, px, 6 * px, SPC[ch]);
-    }
-  });
-  const eyes = ev.build(); body.add(v.build(), eyes); g.add(body);
-  g.userData = { unit: n, body, eyes, px, ph: n * 1.7 }; units.push(g); return g;
+  const u = figUnit(n, px); units.push(u); return u; // drawn detail: 31-figures.js
 }
 // a unit put somewhere, looking along `rot`
 export const post = (n, x, y, z, rot = 0, px) => { const u = unit(n, px); u.position.set(x, y, z); u.rotation.y = rot; if (n !== 2 && n !== 3 && n !== 9) solid(x - 0.7, y, z - 0.45, 1.4, 2, 0.9); return add(u); };

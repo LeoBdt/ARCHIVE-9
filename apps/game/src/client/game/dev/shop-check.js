@@ -52,8 +52,8 @@ async function shopCheck() {
   // --- the areas
   { const r = (out.areas = { reach: 0, through: 0, own: {} }), q = SHOP_B.cam.box, F = [...W.furn, ...SHOP_AREA.cols], hard = (x, z, m) => F.find((f) => x > f[0] - m && x < f[2] + m && z > f[1] - m && z < f[3] + m);
     for (let z = q[2]; z < q[5]; z += 0.25) for (let x = q[0]; x < q[3]; x += 0.25) { if (hard(x, z, 0.3)) continue; const s = SHOP_AREA.at(x, z); if (!s) continue; r[s.id] = (r[s.id] ?? 0) + 1;
-      const a = SHOP_AREA.areas.find((k) => k.s === s); let best = null, bd = 9; for (const [t] of a.things) { const d = Math.hypot(Math.max(t[0] - x, 0, x - t[2]), Math.max(t[1] - z, 0, z - t[3])); if (d < bd) { bd = d; best = t; } }
-      r.reach = Math.max(r.reach, +bd.toFixed(2)); const nx = Math.min(best[2], Math.max(best[0], x)), nz = Math.min(best[3], Math.max(best[1], z)); let thr = true; /* through unless one of its things is reached freely */
+      const a = SHOP_AREA.areas.find((k) => k.s === s); let bd = 9; for (const [t] of a.things) { const d = Math.hypot(Math.max(t[0] - x, 0, x - t[2]), Math.max(t[1] - z, 0, z - t[3])); bd = Math.min(bd, d); }
+      r.reach = Math.max(r.reach, +bd.toFixed(2)); let thr = true; /* through unless one of its things is reached freely */
       for (const [t] of a.things) { const tx = Math.min(t[2], Math.max(t[0], x)), tz = Math.min(t[3], Math.max(t[1], z)), n = Math.ceil(Math.hypot(tx - x, tz - z) / 0.05); let free = true; for (let i = 1; i < n; i++) { const h = hard(x + ((tx - x) * i) / n, z + ((tz - z) * i) / n, 0); if (h && h !== t) { free = false; break; } } if (free) { thr = false; break; } } if (thr) r.through++; }
     for (const s of W.sec) r.own[s.id] = SHOP_AREA.at(s.at[0], s.at[1]) === s; }
   // --- the pet

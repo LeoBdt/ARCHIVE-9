@@ -57,13 +57,13 @@ function roomTest(only) {
     for (const q of nearSolids(c.x, c.z)) if (q[4] - q[1] >= 2 && Math.min(q[3] - q[0], q[5] - q[2]) >= 1 && inBox(q, c, 0.05)) return "a big thing";
     return null;
   };
-  const flips = (log, i) => { let n = 0, d = 0, ext = log[0][i]; for (const r of log) { const v = r[i]; if (!d) { if (Math.abs(v - ext) > 0.05) (d = Math.sign(v - ext)), (ext = v); } else if ((v - ext) * d > 0) ext = v; else if ((ext - v) * d > 0.05) { n++; d = -d; ext = v; } } return +(n / (log.length * DT)).toFixed(2); };
+  const flips = (log, i) => { let n = 0, d = 0, ext = log[0][i]; for (const r of log) { const v = r[i]; if (!d) { if (Math.abs(v - ext) > 0.05) { d = Math.sign(v - ext); ext = v; } } else if ((v - ext) * d > 0) ext = v; else if ((ext - v) * d > 0.05) { n++; d = -d; ext = v; } } return +(n / (log.length * DT)).toFixed(2); };
   const TR = hv("roomtrace")?.split(",").map(Number), trace = [];
   // the nearest place to stand around a point: nothing to walk into within 0.7 m (the middle of a room is often a table)
   const clear = (x, z, y) => { for (const [dx, dz] of [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]]) if (blocked(x + dx, z + dz, y)) return false; return true; };
   const spot = ([x, z], q) => { const y = q[1]; for (let r = 0; r <= 5; r += 0.5) for (let k = 0; k < (r ? 12 : 1); k++) { const px = x + Math.cos(k * 0.5236) * r, pz = z + Math.sin(k * 0.5236) * r; if (px > q[0] + 1 && px < q[3] - 1 && pz > q[2] + 1 && pz < q[5] - 1 && clear(px, pz, y)) return [px, pz]; } return [x, z]; };
   // jitter: direction changes (of more than 5 cm) that come less than a quarter of a second after the one before
-  const jits = (log, i, at = {}, noCut = false) => { let n = 0, d = 0, ext = log[0][i], lastAt = -99; log.forEach((r, f) => { const v = r[i]; if (noCut && r[3]) { d = 0; ext = v; return; } if (!d) { if (Math.abs(v - ext) > 0.05) (d = Math.sign(v - ext)), (ext = v); } else if ((v - ext) * d > 0) ext = v; else if ((ext - v) * d > 0.05) { if (f - lastAt < 15) { n++; if (r[2] && !noCut) at[`jit, ${r[2]}`] = (at[`jit, ${r[2]}`] ?? 0) + 1; } lastAt = f; d = -d; ext = v; } }); return n; };
+  const jits = (log, i, at = {}, noCut = false) => { let n = 0, d = 0, ext = log[0][i], lastAt = -99; log.forEach((r, f) => { const v = r[i]; if (noCut && r[3]) { d = 0; ext = v; return; } if (!d) { if (Math.abs(v - ext) > 0.05) { d = Math.sign(v - ext); ext = v; } } else if ((v - ext) * d > 0) ext = v; else if ((ext - v) * d > 0.05) { if (f - lastAt < 15) { n++; if (r[2] && !noCut) at[`jit, ${r[2]}`] = (at[`jit, ${r[2]}`] ?? 0) + 1; } lastAt = f; d = -d; ext = v; } }); return n; };
   if (typeof arrivalEnd === "function" && S.intro) arrivalEnd();
   frame.noDraw = true; clk.getDelta = () => DT;
   const reset = () => { if (S.st) leaveSt(false); unfollow(); S.keys.clear(); S.tp = null; PH.vy = 0; PH.ground = true; };

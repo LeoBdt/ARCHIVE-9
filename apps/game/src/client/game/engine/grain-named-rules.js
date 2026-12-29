@@ -2,11 +2,8 @@ import { T, rng } from "./boot.js";
 import { HANDS, HASH, LAMPS, R } from "./three-setup.js";
 import { G4 } from "./grain-named.js";
 import { MTILE_DEF, MTILE_IDX } from "./tiles.js";
-import { SURF, surfGuess, surfOf, surfShade, set_surfOf, set_surfShade } from "./surfaces.js";
-import { G3 } from "./grain-fitted.js";
-import { g4Bird } from "../world/built-details.js";
+import { SURF, surfGuess } from "./surfaces.js";
 import { NS_M } from "./surfaces-nature.js";
-import { mkBird, set_mkBird } from "../data/flows.js";
 
 /* ---------- grain4: what is laid where, one name each (10-zz-grain4.js). All off: nothing here runs and the world is the one of grain3 ----------
    No geometry: tiles on the boxes that are there, drawings fitted to one box (the attribute g3, 12-zz-grain3.js), and the painted textures
@@ -62,36 +59,34 @@ export function g4Slate(g, W, H, px) {
   g.drawImage(cv, 0, 0);
 }
 
+// the number of a box whose tile is named, null when none is
+export function g4Surf(v, hex, w, h, d) {
+  let r = null; if (G4.cx) { const t = G4.cx.rule(hex, w, h, d); if (t === false) return 0; if (t) r = [G4.cx.name, t]; }
+  r ??= g4Any(v, hex, w, h, d); if (!r) return null;
+  // (hammered iron has no grain: one axis for all of it, or two bars that cross would differ where they share a plane)
+  SURF.tint = null; G4.n[r[0]] = (G4.n[r[0]] ?? 0) + 1;
+  const run = MTILE_DEF[MTILE_IDX[r[1]]].run; return 1 + MTILE_IDX[r[1]] * 6 + (r[1] === "iron3" || (w >= d) === (run !== "slope") ? 0 : 2) + (run === "slope" ? 3 : 0);
+}
+// what surfShade() adds for the books and the pumpkins
+export function g4Shade(s) {
+  s.fragmentShader = s.fragmentShader.replace("} else { // a bench:", `} else if (kk == 4) { // a book's back: rounded (its two edges in the shade, a lit line), a cap at head and foot, two raised bands
+      float side = min(t.x, e.x), foot = min(t.y, e.y), a = floor(abs(p.y - sz.y * 0.3) * 32.0), b = floor(abs(p.y - sz.y * 0.86) * 32.0);
+      bool back = sz.x < 0.3; // the two covers are 0.3125 deep: they only get the cap and the grain
+      k = (back ? (side < 1.0 ? 0.8 : t.x == 1.0 ? 1.12 : 1.0) : 1.0) * (0.96 + 0.08 * tlHash(vec3(t, floor(sz.y * 64.0))));
+      if (foot < 1.0) k *= 0.82; if (back) { if (a < 1.0 || b < 1.0) k *= 1.22; else if (p.y < sz.y * 0.5 ? a < 2.0 && p.y < sz.y * 0.3 : b < 2.0 && p.y < sz.y * 0.86) k *= 0.84; }
+    } else if (kk == 5) { // a pumpkin: ribs down the sides, that meet at the stalk on top
+      vec2 c = floor(p * 32.0) + 0.5 - sz * 16.0; float rib = mk == 1 ? abs(fract(atan(c.y, c.x) * 1.2732 + 0.5) - 0.5) * 2.0 : abs(fract(p.x / sz.x * 4.0 + 0.5) - 0.5) * 2.0;
+      k = rib < 0.22 ? 0.74 : rib > 0.75 ? 1.12 : 1.0; if (mk == 1 && length(c) < 3.0) k = 0.7; if (mk == 0) k *= t.y < 2.0 ? 0.8 : e.y < 1.0 ? 1.08 : 1.0; k *= 0.96 + 0.08 * tlHash(vec3(t, 3.0));
+    } else { // a bench:`);
+}
+
 export function init() {
 {
-  const surfOf1 = surfOf;
-  set_surfOf(function (v, hex, w, h, d, x, y, z) {
-    if (G3.fit) return surfOf1(v, hex, w, h, d, x, y, z);
-    let r = null; if (G4.cx) { const t = G4.cx.rule(hex, w, h, d); if (t === false) return 0; if (t) r = [G4.cx.name, t]; }
-    r ??= g4Any(v, hex, w, h, d); if (!r) return surfOf1(v, hex, w, h, d, x, y, z);
-    // (hammered iron has no grain: one axis for all of it, or two bars that cross would differ where they share a plane)
-    SURF.tint = null; G4.n[r[0]] = (G4.n[r[0]] ?? 0) + 1;
-    const run = MTILE_DEF[MTILE_IDX[r[1]]].run; return 1 + MTILE_IDX[r[1]] * 6 + (r[1] === "iron3" || (w >= d) === (run !== "slope") ? 0 : 2) + (run === "slope" ? 3 : 0);
-  });
-  const surfShade1 = surfShade;
-  set_surfShade(function (s) {
-    surfShade1(s);
-    s.fragmentShader = s.fragmentShader.replace("} else { // a bench:", `} else if (kk == 4) { // a book's back: rounded (its two edges in the shade, a lit line), a cap at head and foot, two raised bands
-        float side = min(t.x, e.x), foot = min(t.y, e.y), a = floor(abs(p.y - sz.y * 0.3) * 32.0), b = floor(abs(p.y - sz.y * 0.86) * 32.0);
-        bool back = sz.x < 0.3; // the two covers are 0.3125 deep: they only get the cap and the grain
-        k = (back ? (side < 1.0 ? 0.8 : t.x == 1.0 ? 1.12 : 1.0) : 1.0) * (0.96 + 0.08 * tlHash(vec3(t, floor(sz.y * 64.0))));
-        if (foot < 1.0) k *= 0.82; if (back) { if (a < 1.0 || b < 1.0) k *= 1.22; else if (p.y < sz.y * 0.5 ? a < 2.0 && p.y < sz.y * 0.3 : b < 2.0 && p.y < sz.y * 0.86) k *= 0.84; }
-      } else if (kk == 5) { // a pumpkin: ribs down the sides, that meet at the stalk on top
-        vec2 c = floor(p * 32.0) + 0.5 - sz * 16.0; float rib = mk == 1 ? abs(fract(atan(c.y, c.x) * 1.2732 + 0.5) - 0.5) * 2.0 : abs(fract(p.x / sz.x * 4.0 + 0.5) - 0.5) * 2.0;
-        k = rib < 0.22 ? 0.74 : rib > 0.75 ? 1.12 : 1.0; if (mk == 1 && length(c) < 3.0) k = 0.7; if (mk == 0) k *= t.y < 2.0 ? 0.8 : e.y < 1.0 ? 1.08 : 1.0; k *= 0.96 + 0.08 * tlHash(vec3(t, 3.0));
-      } else { // a bench:`);
-  });
   // the lantern in the hand: the street lamps' glass, for a glass of 0.3 m: a thinner frame, and the lead across is drawn (theirs is an iron bar)
   HANDS.onBeforeCompile = (s) => {
     LAMPS.onBeforeCompile(s);
     s.fragmentShader = s.fragmentShader.replace("vG3.z > 0.3 && vG3.w > 0.3", "vG3.z > 0.2 && vG3.w > 0.2").replace("if (side == 2.0 || foot == 1.0) k *= 0.86;", "").replace("if (mid < 1.0 || side < 2.0 || foot < 1.0)", "if (t.x == floor(sz.x * 16.0) || t.y == floor(sz.y * 16.0) || side < 1.0 || foot < 1.0)");
   };
-  set_mkBird(g4Bird);
 }
 // what each flag laid (body[data-g4]): with #g4stat
 if (HASH.includes("g4stat")) setTimeout(() => { document.body.dataset.g4 = JSON.stringify(G4.n); }, 5000);

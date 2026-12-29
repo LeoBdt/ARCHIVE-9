@@ -16,9 +16,10 @@ import { SETTINGS, TECH } from "./chronicles-crypt.js";
 import { memberOf } from "../actors/member-looks.js";
 import { after, player } from "../actors/people.js";
 import { AWAKE_MIN, vclock } from "../actors/villagers.js";
-import { flapWings, fly, mkBird } from "../data/flows.js";
+import { flapWings, fly } from "../data/flows.js";
 import { PIN, pinItem } from "../ui/pointing.js";
 import { pEsc } from "../data/piles.js";
+import { mkBird } from "./built-details.js";
 
 /* ---------- the graveyard of fragments: what the tidying took out of the dossiers for good (fact_operations: delete, merge) ----------
    WHAT RESTS HERE (the Journal's own rows: date, pass, dossier, reason, status; never a fragment's text)
@@ -37,18 +38,18 @@ import { pEsc } from "../data/piles.js";
      with more months, the first niche holds every older one.
    - the caveau has GY_VAULTS vaults and the corner GY_PITS pits: the newest, and the last one says how many more (smallFit, as everywhere).
    So the triangles do not grow with the numbers: about 14 000 at most, whatever was removed (body[data-gy] says how many now).
-   RELIEF: everything here is placed from GY (x, z: the north-west corner) through gyY(x, z), the ground's height (GY.y0 today). Raise the
+   RELIEF: everything here is placed from GY (x, z: the north-west corner) through gyY(), the ground's height (GY.y0 today). Raise the
    place or terrace it there, nowhere else.
    Hashes: tombes=N (removals), fusions=N (merges), fosses=N (pits waiting). */
 export const GY = { x: 103, z: -122, w: 30, d: 23, y0: 0, lights: [], key: null, mesh: [], solids: [], graves: [], vaults: [], pits: [], months: [], n: {} };
-export const gyY = (x, z) => GY.y0 + reliefAt(GY.x + GY.w / 2, GY.z + GY.d / 2); // one height for the whole yard: its pad on the knoll (24-relief.js), 0 with #relief=off
+export const gyY = () => GY.y0 + reliefAt(GY.x + GY.w / 2, GY.z + GY.d / 2); // one height for the whole yard: its pad on the knoll (24-relief.js), 0 with #relief=off
 // local metres (x east, z south, from the north-west corner) to the world
-export const gyBox = (v, x, y, z, w, h, d, c, glow, faces) => v.box(GY.x + x, gyY(GY.x + x + w / 2, GY.z + z + d / 2) + y, GY.z + z, w, h, d, c, glow, faces);
+export const gyBox = (v, x, y, z, w, h, d, c, glow, faces) => v.box(GY.x + x, gyY() + y, GY.z + z, w, h, d, c, glow, faces);
 const gyTop = (v, x, y, z, w, d, c) => gyBox(v, x, y, z, w, 0, d, c, false, 4);
-export const gyStone = (v, x, y, z, w, h, d, c, seed) => stone(v, GY.x + x, gyY(GY.x + x + w / 2, GY.z + z + d / 2) + y, GY.z + z, w, h, d, c, seed);
-export const gySolid = (x, y, z, w, h, d) => solid(GY.x + x, gyY(GY.x + x + w / 2, GY.z + z + d / 2) + y, GY.z + z, w, h, d);
-export const gyAt = (x, y, z) => V(GY.x + x, gyY(GY.x + x, GY.z + z) + y, GY.z + z);
-const gyPart = (x, y, z, w, h, d) => [GY.x + x, gyY(GY.x + x + w / 2, GY.z + z + d / 2) + y, GY.z + z, w, h, d];
+export const gyStone = (v, x, y, z, w, h, d, c, seed) => stone(v, GY.x + x, gyY() + y, GY.z + z, w, h, d, c, seed);
+export const gySolid = (x, y, z, w, h, d) => solid(GY.x + x, gyY() + y, GY.z + z, w, h, d);
+export const gyAt = (x, y, z) => V(GY.x + x, gyY() + y, GY.z + z);
+const gyPart = (x, y, z, w, h, d) => [GY.x + x, gyY() + y, GY.z + z, w, h, d];
 export const gyHot = (st, x, y, z, w, h, d, item) => { const [a, b, c] = gyPart(x, y, z, w, h, d); return hot(st, a, b, c, w, h, d, item); };
 const gyUnsolid = (q) => { const i = solids.indexOf(q); if (i >= 0) solids.splice(i, 1); for (const a of GRID.values()) { const j = a.indexOf(q); if (j >= 0) a.splice(j, 1); } }; // nothing grows in the yard, nor before the gate (you see it from the trail)
 
@@ -220,14 +221,14 @@ gyP = new Vox(); gyP.surf = false; // gyP: earth and plants, no built surface (1
   gyBox(gyV, 9.7, 3.6, 0.6, 10.6, 0.3, 2.7, "#8d8d98"); gyBox(gyV, 10.5, 3.9, 0.9, 9, 0.4, 2.25, ST2); gyBox(gyV, 12, 4.3, 1.1, 6, 0.4, 1.9, ST2); gyBox(gyV, 13.8, 4.7, 1.3, 2.4, 0.3, 1.5, "#8d8d98");
   gyBox(gyV, 13.9, 3.96, 3.15, 2.2, 0.28, 0.04, "#8a7a4a"); for (const x of [14.1, 14.9, 15.5]) gyBox(gyV, x, 4.07, 3.19, 0.45, 0.06, 0.01, "#3a2f1a");
   gyBox(gyV, 14.86, 5, 1.9, 0.28, 0.2, 0.28, IRON); gyBox(gyV, 14.8, 5.2, 1.84, 0.4, 0.5, 0.4, "#7dffb0", "lamp"); gyBox(gyV, 14.76, 5.7, 1.8, 0.48, 0.1, 0.48, IRON);
-  GY.lights.push([GY.x + 15, gyY(GY.x + 15, GY.z + 3.6) + 4.6, GY.z + 3.6, "#5dffa0", 20, 15]);
+  GY.lights.push([GY.x + 15, gyY() + 4.6, GY.z + 3.6, "#5dffa0", 20, 15]);
   // THE OSSUARY: a base, a dark back, piers between the niches, a lintel
   gyStone(gyV, 0.6, 0, 0.6, 8.8, 0.5, 1.1, ST, 13); gyBox(gyV, 0.6, 0.5, 0.6, 8.8, 1.7, 0.35, "#33333b"); gySolid(0.6, 0, 0.6, 8.8, 2.72, 1.1);
   for (let i = 0; i <= GY_NICHES; i++) gyBox(gyV, 0.6 + i * 1.075, 0.5, 0.95, 0.2, 1.7, 0.75, i % 2 ? ST : sh(ST, 0.93));
   gyBox(gyV, 0.6, 2.2, 0.6, 8.8, 0.4, 1.15, ST2); gyBox(gyV, 0.55, 2.6, 0.55, 8.9, 0.12, 1.25, "#8d8d98");
   // two lamp posts where the alleys cross, a stone bench before the ossuary and one under the old tree
   for (const [x, z] of [[12.95, 10.55], [16.8, 12.75]]) { posteLamp((...q) => gyBox(gyV, ...q), x, 0, z); gySolid(x, 0, z, 0.25, 3.2, 0.25); lanterns.push(gyAt(x + 0.12, 2.9, z + 0.12)); }
-  for (const [x, z, yaw] of [[5, 3.7, Math.PI], [22.6, 4, 0]]) { gyBox(gyV, x - 1, 0.38, z - 0.3, 2, 0.14, 0.6, "#8d8d98"); gyBox(gyV, x - 0.85, 0, z - 0.22, 0.3, 0.38, 0.44, ST); gyBox(gyV, x + 0.55, 0, z - 0.22, 0.3, 0.38, 0.44, ST); gySolid(x - 1, 0, z - 0.3, 2, 0.52, 0.6); SEATS.push({ x: GY.x + x, y: gyY(GY.x + x, GY.z + z) + 0.52, z: GY.z + z, yaw, w: 2 }); }
+  for (const [x, z, yaw] of [[5, 3.7, Math.PI], [22.6, 4, 0]]) { gyBox(gyV, x - 1, 0.38, z - 0.3, 2, 0.14, 0.6, "#8d8d98"); gyBox(gyV, x - 0.85, 0, z - 0.22, 0.3, 0.38, 0.44, ST); gyBox(gyV, x + 0.55, 0, z - 0.22, 0.3, 0.38, 0.44, ST); gySolid(x - 1, 0, z - 0.3, 2, 0.52, 0.6); SEATS.push({ x: GY.x + x, y: gyY() + 0.52, z: GY.z + z, yaw, w: 2 }); }
   // THE OLD TREE, dead and bare, in the north-east corner
   { const T1 = "#3d3029", T2 = "#4a3a2e", x = 25, z = 2.9;
     gyP.surf = false; for (const [a, b, c, w, h, d, col] of [[-0.55, 0, -0.55, 1.1, 2.6, 1.1, T1], [-0.8, 0, -0.3, 0.3, 0.5, 0.6, T1], [0.5, 0, -0.1, 0.35, 0.4, 0.5, T1], [-0.2, 0, 0.5, 0.5, 0.35, 0.3, T1], [-0.4, 2.6, -0.4, 0.8, 1.8, 0.8, T2], [-0.25, 4.4, -0.25, 0.5, 1.5, 0.5, T2], [0.4, 3, -0.15, 1.7, 0.26, 0.3, T2], [1.9, 3, -0.15, 0.26, 1.1, 0.26, T2], [-1.9, 3.9, -0.1, 1.5, 0.24, 0.26, T2], [-1.9, 3.9, -0.1, 0.22, 0.9, 0.22, T2], [-0.1, 3.5, 0.4, 0.24, 0.24, 1.3, T2], [-0.1, 3.5, 1.5, 0.2, 0.8, 0.2, T2], [-0.12, 4.9, -1.4, 0.22, 0.22, 1.2, T2], [0.25, 5.5, -0.1, 0.9, 0.18, 0.2, T2], [-0.1, 5.9, -0.1, 0.2, 0.7, 0.2, T2]]) gyBox(gyP, x + a, b, z + c, w, h, d, col);
@@ -258,18 +259,18 @@ gyHot(OUT_ST.digger, 28.3, 1.1, 20.9, 0.55, 0.85, 0.75, { tip: () => fiche("La l
 gyHot(OUT_ST.digger, 23.4, 0, 20.6, 2.2, 0.8, 0.9, { tip: () => fiche("La brouette", "Aujourd'hui", [`tombe${gyS(GY.n.today)} fraîche${gyS(GY.n.today)}`, fr(GY.n.today)], [`fusion${gyS(GY.n.mergedToday)} au caveau`, fr(GY.n.mergedToday)]) });
 gyHots = { graves: gyParts(OUT_ST.graves, () => GY.graves), vaults: gyParts(OUT_ST.vaults, () => GY.vaults), pits: gyParts(OUT_ST.digger, () => GY.pits) }; // the niches' painted plates, made once
 gyFlame = mesh(0.16, 0.22, 0.16, "#ffc46b", true); gyFlame.position.copy(gyAt(28.57, 1.39, 21.17)); gyFlame.userData.key = "flame"; add(gyFlame);
-GY.lights.push([GY.x + 28.57, gyY(GY.x + 28.57, GY.z + 21.17) + 1.5, GY.z + 21.17, "#ffb45a", 10, 9, () => (S.isNight && gyDry() ? 1 : 0)]);
-GY.lights.push([GY.x + 26, gyY(GY.x + 26, GY.z + 17.6) + 1.8, GY.z + 17.6, "#5dffa0", 14, 12, () => (S.isNight && GY.pits.some((p) => p.o) ? 1 : 0)]);
+GY.lights.push([GY.x + 28.57, gyY() + 1.5, GY.z + 21.17, "#ffb45a", 10, 9, () => (S.isNight && gyDry() ? 1 : 0)]);
+GY.lights.push([GY.x + 26, gyY() + 1.8, GY.z + 17.6, "#5dffa0", 14, 12, () => (S.isNight && GY.pits.some((p) => p.o) ? 1 : 0)]);
 document.fonts?.ready.then(() => (GY.key = null)); // the plates again, once the pixel font is there
 
 /* --- the small lives: wisps over the open pits, mist on the ground at night, two crows on the old tree, an owl at its top --- */
 {
   const wisps = Array.from({ length: GY_PITS }, (_, k) => { const m = mesh(0.22, 0.22, 0.22, "#9fffd0", true); m.position.copy(gyAt(24 + (k % 3) * 1.9, 1.5, (k < 3 ? 15.5 : 18) + 0.95)); m.userData.key = "wisp"; m.visible = false; nightOnly.push(m); return add(m); });
-  const mist = [[7, 9, 11, 5], [22, 8, 12, 4.5], [8, 18, 12, 5], [20, 15, 9, 4], [15, 3.4, 12, 3]].map(([x, z, w, d], k) => { const m = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshBasicMaterial({ color: "#bff0d0", transparent: true, opacity: 0.1, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.copy(gyAt(x, 0.42 + k * 0.05, z)); m.userData = { key: "mist", x: m.position.x }; m.raycast = () => {}; m.visible = false; nightOnly.push(m); return add(m); });
+  const mist = [[7, 9, 11, 5], [22, 8, 12, 4.5], [8, 18, 12, 5], [20, 15, 9, 4], [15, 3.4, 12, 3]].map(([x, z, w, d], k) => { const m = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshBasicMaterial({ color: "#bff0d0", transparent: true, opacity: 0.1, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.copy(gyAt(x, 0.42 + k * 0.05, z)); m.userData = { key: "mist", x: m.position.x }; m.raycast = () => { /* the pointer goes through */ }; m.visible = false; nightOnly.push(m); return add(m); });
   let at = -9;
   critters.push({ tick: () => {
     if (simT - at >= 0.5 || simT < at) { at = simT; gySync(); gyFlame.visible = gyDry(); }
-    wisps.forEach((m, k) => { m.visible = !!S.isNight && !!GY.pits[k]?.o; m.position.y = gyY(m.position.x, m.position.z) + 1.4 + Math.sin(simT * 1.3 + k * 1.7) * 0.4; });
+    wisps.forEach((m, k) => { m.visible = !!S.isNight && !!GY.pits[k]?.o; m.position.y = gyY() + 1.4 + Math.sin(simT * 1.3 + k * 1.7) * 0.4; });
     if (S.isNight) mist.forEach((m, k) => { m.position.x = m.userData.x + Math.sin(simT * 0.07 + k * 2.1) * 1.6; m.material.opacity = 0.08 + 0.03 * Math.sin(simT * 0.21 + k); });
   } });
   // the crows leave when you come, and come back

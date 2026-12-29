@@ -1,9 +1,7 @@
-import { Vox, h2, hv, sh, solid, vnoise, set_solid } from "../engine/three-setup.js";
-import { natOff, natOn } from "../engine/surfaces-nature.js";
+import { Vox, hv, vnoise } from "../engine/three-setup.js";
 import { ROADS, ROAD_X, SLOTS, STREET_ENDS, STREET_W } from "./town.js";
 import { BROOK, FIELDS, MX, MZ, groundAt, inWater, lineDist, mountAt, nearSewer } from "./land.js";
-import { tipBox, set_tipBox } from "./surroundings.js";
-import { SIGNS, signpost, set_signpost } from "./trails.js";
+import { slopesStat } from "./relief-slopes.js";
 
 /* ---------- relief: the countryside has height; the castle and the town stay flat ----------
    ONE function says how high the open land is: reliefAt(x, z), a lookup in a grid of 1 m cells filled once (reliefLay, called by 25-land.js once
@@ -18,7 +16,7 @@ import { SIGNS, signpost, set_signpost } from "./trails.js";
    the board beyond); the south pass; the water and its shores; the waterfall's glade; the graveyard's clearing; the standing stones.
    PADS: what is placed by hand outside those (the mill, a field, a haystack, the dovecote) stands on a levelled pad: one height under all of it,
    never more than the flat ground around allows (a town that grows next to a field lowers it by itself).
-   WHAT STANDS ON THE GROUND FOLLOWS IT, with no line changed where it is built: Vox.box and solid() are wrapped here. A box whose foot is at
+   WHAT STANDS ON THE GROUND FOLLOWS IT, with no line changed where it is built: Vox.box is wrapped here, solid() asks reliefLift(). A box whose foot is at
    ground level (y under 0.3) is lifted by the ground under its middle, and the boxes above it within 4 m (the widest crown reaches 3.5 m from
    its trunk) take the same lift: a tree, a lantern, a mill go up in one piece. A flat tile wider than a cell is cut along the steps.
    RL.manual: boxes where nothing is lifted (the belvedere's stairs: they start at 0 and must end on the ledge at 12; the ground of the bay
@@ -99,32 +97,11 @@ export function reliefLay() {
   for (let j = 1; j < N; j++) for (let i = 1; i < N - 1; i++) { const k = i + j * N; if (kind[k] === 1) continue; max = Math.max(max, g[k]); if (g[k]) up++; if (kind[k] === 2 && g[k]) { RL.bad++; (RL.why ??= []).push(`flat ${i + O},${j + O}`); } for (const n of [k - 1, k - N, k - N - 1, k - N + 1]) if (kind[n] !== 1 && Math.abs(g[k] - g[n]) > 1) { RL.bad++; (RL.why ??= []).push(`step ${i + O},${j + O} ${g[k]} ${g[n]}`); } }
   for (const p of RL.pads) cells(p.box, (k) => { if (kind[k] !== 1 && g[k] * RL_S !== p.y) { RL.bad++; (RL.why ??= []).push(`sunk ${p.name}`); } });
   RL.g = g; RL.kind = kind; RL.rocky = rocky; RL.stat = { step: RL_S, max: max * RL_S, raised: up, bad: RL.bad, why: (RL.why ?? []).slice(0, 8), pads: Object.fromEntries(RL.pads.map((p) => [p.name, p.y])) };
+  slopesStat();
 }
 // does the ground keep one height under a rectangle
 function reliefEven(x, z, w, d) {
   const h = reliefAt(x + 0.001, z + 0.001); for (let a = Math.floor(x); a < x + w; a++) for (let b = Math.floor(z); b < z + d; b++) if (reliefAt(a + 0.5, b + 0.5) !== h) return false; return true;
-}
-// the ground of a tile (4 × 4, or one cell near water): a top per run of cells at one height, the benches paler the higher and the banks darker (so the relief reads from
-// straight above, on the map), and a side wherever the neighbour is lower: earth, or rock on the foothills. Never the grass's material on a side:
-// its texture is laid by x and z only. gr: the grass (or the cave's floor), v: everything else
-export function reliefGround(gr, v, x, z, w, c) {
-  if (!RL.g) return gr.top(x, 0, z, w, w, c);
-  RL.raw++;
-  const N = RL_N, g = RL.g, at = (a, b) => { const i = a - RL_O, j = b - RL_O; return i < 0 || j < 0 || i >= N || j >= N ? 0 : RL.kind[i + j * N] === 1 ? 99 : g[i + j * N]; }, tone = (s) => (s ? sh(c, (1 + 0.04 * Math.floor(s / 4)) * (s % 4 ? 0.9 : 1)) : c); // a bench: 4 % paler per metre up · a step of a bank: 10 % darker (the grass's own low tone)
-  if (w === 1 || reliefEven(x, z, w, w)) gr.top(x, at(x, z) * RL_S, z, w, w, tone(at(x, z)));
-  else {
-    // strips along z or along x, whichever needs fewer (a bank that runs east-west is four strips one way, sixteen the other)
-    const runs = (along) => { const out = []; for (let a = 0; a < w; a++) for (let b = 0, from = 0; b < w; b++) { const h = along ? at(x + from, z + a) : at(x + a, z + from); if (b === w - 1 || (along ? at(x + b + 1, z + a) : at(x + a, z + b + 1)) !== h) { out.push(along ? [x + from, z + a, b + 1 - from, 1, h] : [x + a, z + from, 1, b + 1 - from, h]); from = b + 1; } } return out; };
-    const A = runs(false), B = runs(true); for (const [px, pz, pw, pd, s] of A.length <= B.length ? A : B) gr.top(px, s * RL_S, pz, pw, pd, tone(s));
-  }
-  // the sides: one box face per run of cells with the same two heights
-  for (const [dx, dz, bit] of [[1, 0, 1], [-1, 0, 2], [0, 1, 16], [0, -1, 32]]) for (let a = 0; a < w; a++) for (let b = 0, from = 0; b < w; b++) {
-    const cx = (t) => (dx ? x + a : x + t), cz = (t) => (dx ? z + t : z + a), h = at(cx(from), cz(from)), n = at(cx(from) + dx, cz(from) + dz);
-    if (b < w - 1 && at(cx(b + 1), cz(b + 1)) === h && at(cx(b + 1) + dx, cz(b + 1) + dz) === n) continue;
-    if (n < h) { const rk = RL.rocky[cx(from) - RL_O + (cz(from) - RL_O) * N], len = b + 1 - from, k = h2(cx(from), cz(from)) < 0.5 ? 0 : 1; natOn(rk ? "stone" : "earth"); v.box(cx(from), n * RL_S, cz(from), dx ? 1 : len, (h - n) * RL_S, dx ? len : 1, rk ? ["#8d8d98", "#7d7d8c"][k] : ["#8a7350", "#7d6848"][k], false, bit); natOff(); }
-    from = b + 1;
-  }
-  RL.raw--;
 }
 // how much a box of w × d built around (cx, cz) with its foot at y goes up. Under the ground level (a bed, a pit): nothing.
 // Wider than a cell on uneven ground: the lowest ground under it, so it is set into the bank and never floats
@@ -139,16 +116,11 @@ export function reliefLift(cx, y, cz, w = 0, d = 0) {
   return Math.abs(cx - RL.ax) < 4 && Math.abs(cz - RL.az) < 4 ? RL.al : reliefAt(cx, cz);
 }
 // a thing with its foot on the ground and wider than a cell: counted when the ground under it is not level within two steps (it is set into the bank by more than that on one side)
-function reliefFoot(x, y, z, w, d, what) {
+export function reliefFoot(x, y, z, w, d, what) {
   if (y < -0.35 || y >= 0.3 || (w <= 1 && d <= 1) || w * d > 4096 || RL.scope !== null) return;
   let lo = 99, hi = -99; for (let a = Math.floor(x); a < x + w; a++) for (let b = Math.floor(z); b < z + d; b++) { if (RL.kind[a - RL_O + (b - RL_O) * RL_N] === 1) continue; const h = reliefAt(a + 0.5, b + 0.5); lo = Math.min(lo, h); hi = Math.max(hi, h); }
   if (hi - lo > 2 * RL_S && !RL.manual.some(([a, b, c, e]) => x + w / 2 > a && x + w / 2 < c && z + d / 2 > b && z + d / 2 < e)) RL.off.push([what, Math.round(x), Math.round(z), +w.toFixed(1), +d.toFixed(1), hi - lo]);
 }
-
-// Assigned from other files.
-export const set_reliefLay = (v) => (reliefLay = v);
-export const set_reliefGround = (v) => (reliefGround = v);
-
 
 export function init() {
 /* ---------- relief: the countryside has height; the castle and the town stay flat ----------
@@ -164,7 +136,7 @@ export function init() {
    the board beyond); the south pass; the water and its shores; the waterfall's glade; the graveyard's clearing; the standing stones.
    PADS: what is placed by hand outside those (the mill, a field, a haystack, the dovecote) stands on a levelled pad: one height under all of it,
    never more than the flat ground around allows (a town that grows next to a field lowers it by itself).
-   WHAT STANDS ON THE GROUND FOLLOWS IT, with no line changed where it is built: Vox.box and solid() are wrapped here. A box whose foot is at
+   WHAT STANDS ON THE GROUND FOLLOWS IT, with no line changed where it is built: Vox.box is wrapped here, solid() asks reliefLift(). A box whose foot is at
    ground level (y under 0.3) is lifted by the ground under its middle, and the boxes above it within 4 m (the widest crown reaches 3.5 m from
    its trunk) take the same lift: a tree, a lantern, a mill go up in one piece. A flat tile wider than a cell is cut along the steps.
    RL.manual: boxes where nothing is lifted (the belvedere's stairs: they start at 0 and must end on the ledge at 12; the ground of the bay
@@ -173,7 +145,7 @@ export function init() {
    #relief=off: none of this, the flat world as it was. Options → « Relief de la campagne ». #terrain and #reach: the checks (98-terraincheck.js). */
 RELIEF_ON = (() => { const h = hv("relief"); if (h) return h !== "off"; try { return JSON.parse(localStorage.getItem("a9-opts") ?? "{}").relief !== false; } catch { return true; } })();
 if (RELIEF_ON) {
-  const box0 = Vox.prototype.box, solid0 = solid, tip0 = tipBox, sign0 = signpost;
+  const box0 = Vox.prototype.box;
   Vox.prototype.box = function (x, y, z, w, h, d, hex, glow, faces) {
     if (!RL.g || RL.raw) return box0.call(this, x, y, z, w, h, d, hex, glow, faces);
     // a flat tile on uneven ground (the shade under a tree, a path's slab): one piece per run of cells, each on its own step
@@ -192,10 +164,5 @@ if (RELIEF_ON) {
     if (up) { const p = v.q[key][0]; for (let i = from + 1; i < p.length; i += 3) p[i] += up; if ((v.bx?.length ?? 0) > nb) { const b = v.bx[v.bx.length - 1]; b[1] += up; b[4] += up; } }
     return v;
   };
-  // a collision box asked by hand follows the same rule (the ones a Vox makes by itself take their box's lift)
-  set_solid(function (x, y, z, w, h, d) { if (!RL.g) return solid0(x, y, z, w, h, d); if (RL.busy) return solid0(x, y + RL.up, z, w, h, d); reliefFoot(x, y, z, w, d, "solid"); return solid0(x, y + reliefLift(x + w / 2, y, z + d / 2, w, d), z, w, h, d); });
-  set_tipBox(function (x, y, z, w, h, d, tip) { return tip0(x, y + (RL.g ? reliefLift(x + w / 2, y, z + d / 2, w, d) : 0), z, w, h, d, tip); });
-  // a signpost is one thing: its post, its arms (built apart, turned) and the names painted on them go up together
-  set_signpost(function (x, z, arms) { const n = SIGNS.tp.length, up = reliefAt(x, z); RL.scope = up; try { sign0(x, z, arms); } finally { RL.scope = null; } for (let i = n + 1; i < SIGNS.tp.length; i += 3) SIGNS.tp[i] += up; });
 }
 }

@@ -10,7 +10,7 @@ import { showVeil } from "../world/chronicles-crypt.js";
 import { after } from "../actors/people.js";
 import { salons } from "../data/flows.js";
 import { closeCard, fragInfo, today } from "./fragment-card.js";
-import { drawPanel, follow, panelHtml, setCap, set_panelHtml } from "../camera/views.js";
+import { drawPanel, follow, setCap, set_panelHtml } from "../camera/views.js";
 import { overflows } from "./pointing.js";
 import { MSGS, restOf, talkHm } from "../data/replies.js";
 import { pEsc, pileFace } from "../data/piles.js";

@@ -11,7 +11,7 @@ import { SIGNS, lampFar } from "../world/trails.js";
 import { salons, toTri } from "../data/flows.js";
 import { locate } from "../world/places.js";
 import { PLACES } from "../ui/map.js";
-import { blocked, floorAt, inNow, inRock, set_inNow, set_inRock } from "../actors/physics.js";
+import { blocked, floorAt, set_inNow, set_inRock } from "../actors/physics.js";
 
 /* ---------- the relief, measured (24-relief.js). In #terrain: its numbers. #reach: who can be reached on foot (body[data-reach]) ---------- */
 // bad: steps of more than one, flat cells that rose, pads that sank (0 wanted) · uneven: things wider than a cell whose ground is not level within

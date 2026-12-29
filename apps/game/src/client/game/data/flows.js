@@ -22,14 +22,9 @@ import { kBead, kMoveNew, kReflect } from "../world/keep-rooms.js";
 import { drawBooks } from "../world/waiting-room-spell-tower.js";
 import { ledDecision, ledFragment, ledPacket, ledReflection, ledSummary, ledTidy, ledTool, ledVoice, lgCall } from "../ui/day-ledger.js";
 import { deployAuto } from "../world/deployment.js";
+import { mkBird } from "../world/built-details.js";
 
 /* ---------- moving things: letters, tickets, scrolls, coins ---------- */
-// a bird whose two wings really beat (the scout's pigeon, the one that carries you, the flocks)
-export function mkBird(c = "#e9e9ee", c2 = "#bdbdc8") {
-  const g = new T.Group(), v = new Vox(); v.box(-0.2, 0, -0.35, 0.4, 0.35, 0.7, c).box(-0.15, 0.3, 0.2, 0.3, 0.3, 0.3, c).box(-0.05, 0.4, 0.5, 0.1, 0.08, 0.15, "#ff9b3d").box(-0.12, 0.1, -0.62, 0.24, 0.08, 0.3, c2); g.add(v.build(false));
-  g.userData.wings = [-1, 1].map((s) => { const pv = new T.Group(), w = new Vox(); w.box(s > 0 ? 0 : -0.75, 0, -0.22, 0.75, 0.06, 0.46, c2); pv.add(w.build(false)); pv.position.set(s * 0.2, 0.28, 0); g.add(pv); return pv; });
-  return g;
-}
 export const flapWings = (b, a) => { b.userData.wings[0].rotation.z = -a; b.userData.wings[1].rotation.z = a; };
 let GEO;
 export function thing(kind, at, info) {
@@ -148,7 +143,7 @@ function decide(L) {
       const t2 = thing("wad", tri.desk.clone(), { spin: true }); t2.userData.tip = () => "Un message ignoré, froissé";
       t2.userData.cap = () => "Un message <span class=k>ignoré</span> : froissé, il part aux égouts";
       const tw = trace(t2, "ignored", "Décision « ignoré », froissée", about); stage(tw, "tri", `« ${reason} »`); stage(tw, "chute"); made(tr, "Suivre la décision froissée", { thing: t2 });
-      walk(t2, [P(36, 31, 1), P(43.5, 33.5)], 7, () => fly(t2, V(43.5, -1.5, 33.5), 0.4, 0, () => { stage(tw, "sewer", "par le gros tuyau"); t2.position.set(64.3, -1.2, 28); snd("handleSmallLeather2", t2.position, 0.5); fly(t2, V(67.5 + Math.random() * 9, -2.4, 24 + Math.random() * 8), 1, 1, () => { gone(t2, "Tombé aux égouts"); DEC.ignored % 4 || drawHeap(); }); }));
+      walk(t2, [P(36, 31, 1), P(43.5, 33.5)], 7, () => fly(t2, V(43.5, -1.5, 33.5), 0.4, 0, () => { stage(tw, "sewer", "par le gros tuyau"); t2.position.set(64.3, -1.2, 28); snd("handleSmallLeather2", t2.position, 0.5); fly(t2, V(67.5 + Math.random() * 9, -2.4, 24 + Math.random() * 8), 1, 1, () => { gone(t2, "Tombé aux égouts"); if (!(DEC.ignored % 4)) drawHeap(); }); }));
     }
     if (out === "reacted" && b.c) { const e = label("👍", b.door.clone().setY(5), "ev", () => !S.st, 90); after(3, () => e.kill()); }
     if (out === "replied") {
@@ -392,7 +387,7 @@ export function events() {
   } else if (r < 0.76) { // gap or wish: a coin in the well
     const wish = Math.random() < 0.4, c = thing("coin", V(0, 6, -13), {}); c.userData.tip = () => (wish ? "Un vœu" : "Une chose qu'il n'a pas su faire"); c.userData.cap = () => (wish ? "Un vœu noté, il tombe au puits" : "Une chose qu'il n'a pas su faire, notée au puits");
     const tr = trace(c, "well", wish ? "Un vœu" : "Une chose qu'il n'a pas su faire", [["Nature", wish ? "vœu d'un membre" : "manque constaté"]]); stage(tr, "note"); stage(tr, "well", "il tombe vers le puits"); made(tr, "Voir le puits", { st: OUT_ST.well });
-    fly(c, V(0, 0.4, 12), 2.2, 6, () => { wish ? WELL.wish++ : WELL.gap++; burst(c.position, "#9fd0f0", 6); snd("metalPot2", c.position, 0.8); gone(c, wish ? `Au puits : ${WELL.wish} vœux` : `Au puits : ${WELL.gap} manques`); }); feed(wish ? "Un vœu noté au puits" : "Il n'a pas su faire quelque chose : noté au puits");
+    fly(c, V(0, 0.4, 12), 2.2, 6, () => { if (wish) WELL.wish++; else WELL.gap++; burst(c.position, "#9fd0f0", 6); snd("metalPot2", c.position, 0.8); gone(c, wish ? `Au puits : ${WELL.wish} vœux` : `Au puits : ${WELL.gap} manques`); }); feed(wish ? "Un vœu noté au puits" : "Il n'a pas su faire quelque chose : noté au puits");
   } else if (r < 0.84) { // release: a new version only comes with a deployment (88-deploy.js; #autodeploy plays one now and then)
     deployAuto();
   } else if (r < 0.92) { // voice: someone joins, ARCHIVE-7 greets them from the balcony
@@ -409,10 +404,6 @@ export function events() {
     SERVER.members++; SERVER.last = [n, new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "Europe/Paris" })];
   }
 }
-
-// Assigned from other files.
-export const set_mkBird = (v) => (mkBird = v);
-
 
 export function init() {
 GEO = {

@@ -11,7 +11,6 @@ export function init() {
    Sources: 10-core.js, 30-scene.js, 31-tiles.js, 40-communs.js, 41-rares.js, 42-epiques.js, 43-legendaires.js, 44-donnes.js, 45-chevaux.js, 46-serveur.js, 47-roy.js, 90-sheet.js, 50-echoppe.js */
 SHOPLIB = (() => {
 /* ---------- familiars: three.js, the voxel grid, the particles, and the contract every familiar follows (see BRIEF.md) ---------- */
-const showErr = (s) => { document.title = "ERR " + s; const e = document.getElementById("err"); e.hidden = false; e.textContent = s; };
 const hk = () => null;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a)); return k * k * (3 - 2 * k); };
@@ -122,10 +121,9 @@ class Props {
     return out.sort((a, b) => a.d - b.d);
   }
   handle(q, root, who) {
-    const P = this;
     return { kind: q.kind, w: q.w, fixed: q.fixed, hang: q.hang, hinge: q.hinge, c: q.c, h: q.h, r: q.r, x: 0, y: 0, z: 0, d: 0,
-      move(dx = 0, dy = 0, dz = 0, rx = 0, ry = 0, rz = 0, k = 1) { if (q.by && q.by !== who) return; q.by = who; P.held.add(q); P.put(q, root, dx, dy, dz, rx, ry, rz, k); },
-      home() { if (q.by === who) P.back(q); } };
+      move: (dx = 0, dy = 0, dz = 0, rx = 0, ry = 0, rz = 0, k = 1) => { if (q.by && q.by !== who) return; q.by = who; this.held.add(q); this.put(q, root, dx, dy, dz, rx, ry, rz, k); },
+      home: () => { if (q.by === who) this.back(q); } };
   }
   put(q, root, dx, dy, dz, rx, ry, rz, k) {
     const { Q, Qi, E, O, M, M2, S, EU, V } = Props.t; q.away = dx || dy || dz || k !== 1 ? 2 : rx || ry || rz ? 1 : 0; if (!q.away) return this.rest(q);
@@ -815,14 +813,14 @@ function tileKit(seed) {
   const foliage = (K, cell, lv, rim, shade) => { const f = K.blotch(cell, lv), at = (x, y) => f[(((y % PW) + PW) % PW) * PW + (((x % PW) + PW) % PW)]; for (let y = 0; y < PW; y++) for (let x = 0; x < PW; x++) { const a = at(x, y); if (a > at(x, y + 1)) K.m(x, y, rim); else if (a > at(x, y - 1)) K.m(x, y - 1, shade); else if (a > at(x - 1, y) && (x + y) % 3) K.m(x, y, (rim + 1) / 2); } return f; };
   // fade: what must stay readable is a bough (3 texels high), a leaf (2)
   tileDef("needle3", 37, { t: 0.0625, amp: 0.07, blk: 0.3, fade: 3, draw: (K) => { K.rect(0, 0, PW, PW, 0.91); K.scatter(6.5, (x, y) => { K.block(Math.max(0, x - 4), Math.max(0, y - 3), 9, 5); bough(K, x, y, 3 + K.R(4) * 2, 1.13, 0.8); }); K.scatter(5, (x, y) => { K.m(x, y, 1.1); K.m(x, y - 1, 0.88); }, 4000); } });
-  tileDef("leaf3", 40, { t: 0.0625, fade: 2, draw: (K) => { foliage(K, 8, [0.86, 0.95, 1.02, 1.08], 1.12, 0.84); K.scatter(4.4, (x, y) => { const v = K.r() < 0.5 ? 0.9 : 1.09; K.m(x, y, v); K.r() < 0.5 ? K.m(x + 1, y, v) : K.m(x, y + 1, v); }, 6000); } });
+  tileDef("leaf3", 40, { t: 0.0625, fade: 2, draw: (K) => { foliage(K, 8, [0.86, 0.95, 1.02, 1.08], 1.12, 0.84); K.scatter(4.4, (x, y) => { const v = K.r() < 0.5 ? 0.9 : 1.09; K.m(x, y, v); if (K.r() < 0.5) K.m(x + 1, y, v); else K.m(x, y + 1, v); }, 6000); } });
   tileDef("bark2", 42, { t: 0.0625, run: "grain", draw: (K) => { K.runs(5, 14, [0.86, 0.96, 1, 1.04, 1.1]); for (let i = 0; i < 500; i++) K.p(K.R(PW), K.R(PW), 0.78); K.scatter(40, (x, y) => knot(K, x, y), 300); } });
 }
   return { W: MTILE_W, DEF: MTILE_DEF, IDX: MTILE_IDX, kit: tileKit };
 }
 
 function sc_parts(E) {
-  const { Vox, sh, rng, h2, solid, deco, far, SPILLS } = E, F = 0.04, SEATS = [], POSTE = { n: {} }, posteMark = () => {}, APPLE = [];
+  const { Vox, sh, rng, h2, solid, deco, far, SPILLS } = E, F = 0.04, SEATS = [], POSTE = { n: {} }, posteMark = () => { /* nothing is noted here */ }, APPLE = [];
   const TREE_STAT = { fir: 0, larch: 0, leafy: 0, birch: 0, bush: 0 }; let TREE_C = null;
   // the set's own versions of what surrounds these shapes in the game: stone() and roofOn() as 12-surfaces.js wraps them, a tree's boxes straight into the Vox
   function stone(v, x, y, z, w, h, d, hex) { const was = v.surf; v.surf = "stone"; for (let k = 0; k < h; k++) { const last = h - k <= 1.25; v.box(x, y + k, z, w, last ? h - k : 1, d, hex); if (last) break; } v.surf = was; }
@@ -832,9 +830,9 @@ function sc_parts(E) {
   function treeSolid(x, y, z, w, h, d) { if (y < 1) solid(x, y, z, w, h, d); }
   function treeClose() { TREE_C.v.surf = TREE_C.was; TREE_C = null; }
 
-const FIG_BRASS = "#d9b84a", FIG_LEATHER = "#3a2a1c", FIG_PAPER = "#f3f0e7", FIG_PAPER2 = "#d9d4c4", FIG_INK = "#33333b", FIG_SEAL = "#b3202f";
-const figH = (a, b = 0, c = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7 + 1.3) * 43758.5453; return s - Math.floor(s); }, figQ = (n) => Math.round(n * 16) / 16;
-const P_E = 0.03125, P_BRASS = "#d9b84a", P_IRON = "#2b2b35", P_IRON2 = "#3a3a44", P_RIVET = "#6b6b78", P_NAIL = "#2a1a0e";
+const FIG_PAPER = "#f3f0e7", FIG_INK = "#33333b";
+const figH = (a, b = 0, c = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7 + 1.3) * 43758.5453; return s - Math.floor(s); };
+const P_IRON = "#2b2b35", P_IRON2 = "#3a3a44";
 const P_NOFOOT = 63 & ~8, P_SIDES = 63 & ~4 & ~8, P_UP = 4;
 function hall({ x0, z0, w, d, h, wall, roof, door = "s", low = 3, roofKind = "gable", floor = "planks", tex = "stone", beams = null, lit = 99, DH = 2.6, DW = 3, wins = [], roofFlat = 0.3 }) {
   const base = new Vox(true), top = new Vox(), dark = sh(wall, 0.78); hall.dr = null; hall.floor = floor === "planks" ? "wood" : "stone";
@@ -854,7 +852,7 @@ function hall({ x0, z0, w, d, h, wall, roof, door = "s", low = 3, roofKind = "ga
     const X = ww > dd, hs = holes[s], ys = [...new Set([low, h, ...hs.flatMap((o) => [o[1], o[1] + o[3]])])].sort((p, q) => p - q), end = X ? x + ww : z + dd;
     for (let i = 0; i < ys.length - 1; i++) {
       const ya = ys[i], yb = ys[i + 1]; let a = X ? x : z;
-      for (const o of [...hs.filter((o) => o[1] <= ya && o[1] + o[3] >= yb).sort((p, q) => p[0] - q[0]), [end, 0, 0]]) { if (o[0] - a > 0.01) X ? put(top, a, ya, z, o[0] - a, yb - ya, dd, seed + i) : put(top, x, ya, a, ww, yb - ya, o[0] - a, seed + i); a = Math.max(a, o[0] + o[2]); }
+      for (const o of [...hs.filter((o) => o[1] <= ya && o[1] + o[3] >= yb).sort((p, q) => p[0] - q[0]), [end, 0, 0]]) { if (o[0] - a > 0.01) { if (X) put(top, a, ya, z, o[0] - a, yb - ya, dd, seed + i); else put(top, x, ya, a, ww, yb - ya, o[0] - a, seed + i); } a = Math.max(a, o[0] + o[2]); }
     }
   };
   const seg = (x, z, ww, dd, s, sd) => { put(base, x, 0, z, ww, low, dd, s); upper(sd, x, z, ww, dd, s + 9); solid(x, 0, z, ww, h, dd); };
@@ -907,7 +905,7 @@ function hall({ x0, z0, w, d, h, wall, roof, door = "s", low = 3, roofKind = "ga
 function roofOn0(v, kind, x0, z0, w, d, h, roof, wall, { flat = 0.3 } = {}) {
   const r2 = sh(roof, 0.85), ax = w >= d, span = ax ? d : w, len = ax ? w : d, tint = (i) => (i % 2 ? roof : r2);
   // one course of a ridge roof: `s` across, `L` along (from `off`), at height y
-  const course = (y, s, t, c, L = len + 1.6, off = -0.8, glow = false) => { const a = (span - s) / 2; ax ? v.box(x0 + off, y, z0 + a, L, t, s, c, glow) : v.box(x0 + a, y, z0 + off, s, t, L, c, glow); };
+  const course = (y, s, t, c, L = len + 1.6, off = -0.8, glow = false) => { const a = (span - s) / 2; if (ax) v.box(x0 + off, y, z0 + a, L, t, s, c, glow); else v.box(x0 + a, y, z0 + off, s, t, L, c, glow); };
   if (kind === "gable") { let i = 0; for (; span + 1.6 - i * 1.8 > 0.3; i++) course(h + i * 0.7, span + 1.6 - i * 1.8, 0.7, tint(i)); return i * 0.7; }
   if (kind === "hip") { let i = 0; for (; span + 1.6 - i * 1.8 > flat; i++) v.box(x0 - 0.8 + i * 0.9, h + i * 0.7, z0 - 0.8 + i * 0.9, w + 1.6 - i * 1.8, 0.7, d + 1.6 - i * 1.8, tint(i)); return i * 0.7; }
   if (kind === "gambrel") { let y = h, s = span + 1.6, i = 0; for (; i < 3; i++, y += 0.9, s -= 1) course(y, s, 0.9, tint(i)); for (; s > 0.3; i++, y += 0.5, s -= 2.4) course(y, s, 0.5, tint(i)); return y - h; }
@@ -918,7 +916,7 @@ function roofOn0(v, kind, x0, z0, w, d, h, roof, wall, { flat = 0.3 } = {}) {
   }
   if (kind === "sawtooth") {
     const n = Math.max(2, Math.round(len / 5.5)), L = (len + 1) / n, bx = (a, y, la, hh, c, glow) => (ax ? v.box(x0 - 0.5 + a, y, z0 - 0.5, la, hh, d + 1, c, glow) : v.box(x0 - 0.5, y, z0 - 0.5 + a, w + 1, hh, la, c, glow));
-    for (let t = 0; t < n; t++) { for (let k = 0; k < 4; k++) bx(t * L + (k * L) / 4, h, L / 4, 0.6 * (4 - k), tint(k)); ax ? v.box(x0 - 0.56 + t * L, h + 0.8, z0 + 0.4, 0.06, 1.4, d - 0.8, "#ffffff", "lit") : v.box(x0 + 0.4, h + 0.8, z0 - 0.56 + t * L, w - 0.8, 1.4, 0.06, "#ffffff", "lit"); }
+    for (let t = 0; t < n; t++) { for (let k = 0; k < 4; k++) bx(t * L + (k * L) / 4, h, L / 4, 0.6 * (4 - k), tint(k)); if (ax) v.box(x0 - 0.56 + t * L, h + 0.8, z0 + 0.4, 0.06, 1.4, d - 0.8, "#ffffff", "lit"); else v.box(x0 + 0.4, h + 0.8, z0 - 0.56 + t * L, w - 0.8, 1.4, 0.06, "#ffffff", "lit"); }
     return 2.4;
   }
   if (kind === "spire") { let i = 0; for (; w + 1.2 - 2 * i > 0.3; i++) v.box(x0 - 0.6 + i, h + i * 1.5, z0 - 0.6 + i, w + 1.2 - 2 * i, 1.5, d + 1.2 - 2 * i, tint(i)); return i * 1.5; }
@@ -1141,7 +1139,6 @@ const c_decal = (B, rows, x0, y1, pal, into) => {
   return into ?? B;
 };
 // three tones by height
-const c_tone = (hi, mid, lo, y0, y1) => (x, y) => (y >= y1 ? hi : y >= y0 ? mid : lo);
 // 0..1 eyelid: a blink now and then, never on a beat
 const c_blink = (t, seed = 0, every = 3.3, len = 0.16) => { if (LIDS !== null) return LIDS; const n = Math.floor(t / every), at = 0.2 + h3(n, seed, 7) * (every - len - 0.4), f = t - n * every - at; return f > 0 && f < len ? Math.sin((f / len) * Math.PI) : 0; };
 // -1..1 that holds a value, then eases to another: a head that looks somewhere, then elsewhere
@@ -1368,7 +1365,7 @@ const c_big = (pet, k) => {
       const tail = []; for (let i = 0, p = root; i < 5; i++) { p = c_at(p, [0, 2, -6 - i * 3], (q) => q.box(i < 2 ? -1 : 0, 2, -9 - i * 3, i < 2 ? 2 : 1, 1, 3, PK)); tail.push(p); }
       // the paper it reads: two rods, the sheet between them stretches as it unrolls
       const paper = c_at(root, [0, 5, 5]), sheet = c_at(paper, [0, 5, 5], (q) => q.box(-3, -2, 5, 6, 7, 1, (x, y) => (((y + 8) % 2 === 0) && y < 4 && x > -3 && x < 2 - (((y + 8) % 3) ? 0 : 1) ? INK : PA)));
-      const rodA = c_at(paper, [0, 5, 5], (q) => q.box(-4, 5, 5, 8, 1, 2, "#d9cfb4")), rodB = c_at(paper, [0, 5, 5], (q) => q.box(-4, 4, 5, 8, 1, 2, "#d9cfb4")); paper.visible = false; sheet.position.z = 0.5 * c_u;
+      c_at(paper, [0, 5, 5], (q) => q.box(-4, 5, 5, 8, 1, 2, "#d9cfb4")); const rodB = c_at(paper, [0, 5, 5], (q) => q.box(-4, 4, 5, 8, 1, 2, "#d9cfb4")); paper.visible = false; sheet.position.z = 0.5 * c_u;
       return c_big({ g, update(s) {
         const t = s.t, a = s.act, mv = s.move, still = 1 - mv, sn = c_now(t, 3, 5, 1.6), sniff = a < 0 && sn >= 0 ? bell(0, 0.2, 0.75, 1, sn) * still * (1 - s.sit) : 0;
         const up = a >= 0 ? bell(0.02, 0.14, 0.88, 0.98, a) : Math.max(sniff * 0.55, s.sit * still * 0.75), open = a >= 0 ? bell(0.18, 0.3, 0.74, 0.86, a) : 0, read = a >= 0 ? clamp((a - 0.3) / 0.42) : 0;
@@ -1551,7 +1548,7 @@ const c_big = (pet, k) => {
       });
       const plane = c_at(root, [0, 2, 0], (q) => {
         for (let z = -7; z <= 7; z++) { const w = Math.ceil((7 - z) / 2.2); for (let x = -w; x < w; x++) q.set(x, 2, z, (x === -w || x === w - 1) ? SH : (z === -3 || z === -5) && Math.abs(x + 0.5) > 1 && Math.abs(x + 0.5) < w - 1 ? INK : PA); }
-        q.box(-1, 0, -7, 2, 2, 12, (x, y, z) => (y ? SH : ED)); q.box(-1, 3, -2, 2, 1, 2, RED);
+        q.box(-1, 0, -7, 2, 2, 12, (x, y) => (y ? SH : ED)); q.box(-1, 3, -2, 2, 1, 2, RED);
       });
       boat.visible = plane.visible = false;
       const st = { n: 0, was: -1 };
@@ -1821,7 +1818,6 @@ const e_at = (g, node, x = 0, y = 0, z = 0) => { const r = g.parent ?? g; node.u
 // keyframes: e_key(v, t0, a, t1, b, ...) eases from one value to the next
 const e_key = (v, ...k) => { if (v <= k[0]) return k[1]; for (let i = 2; i < k.length; i += 2) if (v < k[i]) return lerp(k[i - 1], k[i + 1], smooth(k[i - 2], k[i], v)); return k[k.length - 1]; };
 const e_back = (k) => { k = clamp(k) - 1; return 1 + 2.7 * k * k * k + 1.7 * k * k; }; // eases out past 1 and comes back
-const e_wrap0 = (a) => a - TAU * Math.round(a / TAU);
 const e_r = (a = 1) => (Math.random() * 2 - 1) * a;
 // 1 while the eyes are shut; never quite regular
 const e_blink = (t, seed = 0) => LIDS ?? ((t + seed * 7.3 + wob(t * 0.21, seed) * 0.9) % 3.7 < 0.13 ? 1 : 0);
@@ -1989,7 +1985,7 @@ const e_boxes = (u, glow = false) => {
           const boo = on ? bell(0.4, 0.44, 0.6, 0.72, a) : 0, pop = on && a > 0.4 ? e_back((a - 0.4) / 0.07) * (1 - smooth(0.6, 0.75, a)) : 0, shiver = on ? bell(0, 0.03, 0.1, 0.16, a) : 0;
           const hov = 0.2 + Math.sin(t * 1.7) * 0.04 + wob(t * 0.7, 3) * 0.02 - s.sit * 0.1 + mv * 0.05;
           b.position.set((on ? st.px * away : 0) + shiver * Math.sin(t * 40) * 0.012, hov + boo * 0.18 - gone * 0.08 * (a < 0.4 ? 1 : 0), on ? st.pz * away : 0);
-          const face = on && away > 0.02 ? e_wrap0(Math.atan2(st.ox - st.px, st.oz - st.pz)) * 0.3 : 0; // on the far side: towards the front, a little to the player b.rotation.y = face * smooth(0, 0.6, away) + wob(t * 0.5, 1) * 0.2 * (1 - mv) * (on ? 0 : 1);
+          // (it does not turn its body: the mockup's line for it sat inside a comment and never ran)
           const sc = 1 - shiver * 0.1 + pop * 0.45; b.scale.set(sc, sc * (1 + Math.sin(t * 2.4) * 0.025 + s.sit * -0.06), sc);
           b.rotation.x = mv * 0.22 + boo * -0.15; b.rotation.z = wob(t * 0.9, 5) * 0.06 + boo * Math.sin(t * 13) * 0.07;
           fade(1 - gone); g.visible = gone < 0.985;
@@ -2214,7 +2210,7 @@ const e_wrap = (a) => a - TAU * Math.round(a / TAU), e_ang = (a, b, k) => a + e_
       // the burnt ground under the fire
       const sg = new Grid(u); for (let x = -6; x <= 5; x++) for (let z = -6; z <= 5; z++) { const d = Math.hypot(x + 0.5, z + 0.5), r = h3(x, 7, z); if (d < 6 && r < 1.1 - d / 6) sg.set(x, 0, z, d < 2.5 ? "!#fff0a0" : r < 0.3 ? "!#ffb52e" : "!#ff6a1f"); }
       const scorch = joint(g, 0, 0, 0, sg.mesh({ pivot: [0, 0.8, 0] })); scorch.visible = false;
-      const st = { was: -1, ox: -0.9, oz: 0.5, ring: false, y: 0, heat: 0 }, P = new T.Vector3();
+      const st = { was: -1, ox: -0.9, oz: 0.5, ring: false, y: 0, heat: 0 };
       return {
         g, lamp: 0,
         update(s) {
@@ -2455,7 +2451,7 @@ function e_water() {
       /* The scenery around (s.props). What it holds during its scene is in PR, by class: 0 light (bends, is torn off, turns in the disc, one in three is swallowed),
          1 medium (shakes, slides, then turns overhead), 2 heavy but loose (rises a little), 3 fixed (leans, loses pixels; what hangs swings).
          Everything is an offset from the thing's own place, so the end of each path is that place, and home() makes it exact. */
-      const PR = [], po = [0, 0, 0], p0 = [0, 0, 0]; let amb = new Set(), amb2 = new Set();
+      const PR = [], po = [0, 0, 0]; let amb = new Set(), amb2 = new Set();
       const letGo = () => { for (const q of PR) q.h.home(); PR.length = 0; };
       // outside its scene: small things within a metre lean towards it and tremble, what hangs swings a little, a crate shivers
       const idle = (h, t, k0) => {
@@ -2553,7 +2549,7 @@ function e_water() {
           stand.visible = on && st.mine; if (stand.visible) stand.scale.setScalar(e_back(a / 0.05) * (1 - smooth(0.95, 1, a)) + 0.001);
           const h = st.hat;
           if (h && h.parent && a >= 0.48) { // before that the hat is not touched at all
-            const inn = clamp((a - 0.5) / 0.14), lift = bell(0.48, 0.53, 0.58, 0.64, a), back = a > 0.74 ? 1 - smooth(0.74, 0.88, a) : 1, fall = a > 0.74 ? (a - 0.74) / 0.14 : 0;
+            const inn = clamp((a - 0.5) / 0.14), lift = bell(0.48, 0.53, 0.58, 0.64, a), fall = a > 0.74 ? (a - 0.74) / 0.14 : 0;
             h.parent.updateWorldMatrix(true, false); b.updateWorldMatrix(true, false); hw.copy(st.pos); h.parent.localToWorld(hw); b.getWorldPosition(cw);
             if (a < 0.74) { const e = inn ** 1.4, an = e * 9, dx = hw.x - cw.x, dz = hw.z - cw.z, c = Math.cos(an), sn = Math.sin(an), r = 1 - e; hw.set(cw.x + (dx * c - dz * sn) * r, lerp(hw.y + lift * 0.3 + Math.sin(t * 30) * 0.01 * lift, cw.y, smooth(0.15, 1, inn)), cw.z + (dx * sn + dz * c) * r); }
             else { const k = clamp(fall); hw.lerpVectors(cw, hw, smooth(0, 1, k)); hw.y += 4 * (s.small ? 0.5 : 0.9) * k * (1 - k) + (fall > 1 ? Math.abs(Math.sin((fall - 1) * 14)) * 0.05 * Math.max(0, 1 - (fall - 1) * 3) : 0); }
@@ -2654,7 +2650,7 @@ function e_water() {
       bod.add(sh.mesh());
       const vis = {}; for (const k in VIS) { vis[k] = e_px(new Grid(p), 0, 3, 0, VIS[k], { "#": RED }).mesh(); vis[k].position.set(-2.5 * u, 3 * u, 2 * u); bod.add(vis[k]); }
       const btn = new Grid(p); for (const x of [1, 4, 7]) btn.box(x, 0, 0, 2, 2, 1, "#6d7078"); const btnM = btn.mesh(); btnM.position.set(-2.5 * u, 1.5 * u, 2 * u); bod.add(btnM);
-      const bOn = new Grid(u).box(-1, 0, -1, 2, 2, 2, RED).mesh(), bOff = new Grid(u).box(-1, 0, -1, 2, 2, 2, "#8a1f2c").mesh(), beacon = joint(bod, 0, 9 * u, 0, bOn, bOff);
+      const bOn = new Grid(u).box(-1, 0, -1, 2, 2, 2, RED).mesh(), bOff = new Grid(u).box(-1, 0, -1, 2, 2, 2, "#8a1f2c").mesh(); joint(bod, 0, 9 * u, 0, bOn, bOff);
       const legG = () => new Grid(u).box(-1, -2, -1, 2, 2, 2, WHD).box(-1, -2, -1, 2, 1, 3, "#2a2c33");
       const legL = joint(g, 2 * u, 2 * u, 0, legG().mesh()), legR = joint(g, -2 * u, 2 * u, 0, legG().mesh());
       // the cape: three strips hinged one under the other, clasped at the shoulders
@@ -2789,7 +2785,7 @@ function e_water() {
         eye: (y, front, z) => (y === 5 && z === 3 ? "!#ffffff" : "#17141a"),
         up: (i, y) => (i === 3 && y > 3 ? BR : W), lo: () => W,
       });
-      const { g, base, neck, head, ears, legs, tail } = o; g.scale.setScalar(K);
+      const { g, base, neck, head, ears, tail } = o; g.scale.setScalar(K);
       // mane: the stepped crest down the neck, a tuft between the ears and a fringe on the forehead
       const mg = new Grid(u); for (let j = -1; j < 6; j++) { mg.box(-1, j, o.nz(j) - 3, 2, 1, 1, BR); if (j % 2) mg.box(-1, j, o.nz(j) - 4, 2, 1, 1, BD); }
       const mane = joint(neck, 0, 0, 0, mg.mesh());
@@ -2858,7 +2854,7 @@ function e_water() {
       const K = 1.04, S0 = "#3b3e50", SL = "#555a72", SD = "#272936", Y = "!#ffd23a", YD = "!#f0a31a", Y3 = "!#ffe88a", HOOF = "#121116", NOSE = "#676c83", SPK = ["#ffd23a", "#fff3a6", "#ffffff", "#ffb52e"];
       const o = h_build({
         L1: 7, L2: 7, by: 8, z0: -10, z1: 8, zf: 6, zh: -7, n: 8, lean: 0.55, nw: 4, nd: 3, mz: 3, my: -2, mh: 6, eh: 2, ex: 2.5, hoof: HOOF, ear: S0, earIn: SD, skin: S0, lid: Y,
-        coat: (x, y, z) => (y >= 4 ? SL : y < 0 ? SD : S0),
+        coat: (x, y) => (y >= 4 ? SL : y < 0 ? SD : S0),
         // a racer's tucked belly, a full chest, and a bolt branded on each hip
         dress(B) {
           B.each((x, y, z) => ((y === -2 && z < 3) || (y === -1 && z < -2 && z > -9) ? null : undefined));
@@ -2902,7 +2898,7 @@ function e_water() {
       rg.box(-3, -11, 0, 2, 7, 2, "#e0343a").box(1, -10, 0, 2, 6, 2, "#b81f2c").del(-3, -11, 0).del(-3, -11, 1).del(2, -10, 0).del(2, -10, 1);
       const ros = joint(base, 0, 0, 0, rg.mesh({ pivot: [0, 0, 1] }));
       // flat, so it always shows its face to whoever looks (turned round the vertical only)
-      { const M = new T.Matrix4(), Pp = new T.Vector3(), Q = new T.Quaternion(), Sc = new T.Vector3(), E = new T.Vector3(), UP = new T.Vector3(0, 1, 0);
+      { const Pp = new T.Vector3(), Q = new T.Quaternion(), Sc = new T.Vector3(), E = new T.Vector3(), UP = new T.Vector3(0, 1, 0);
         for (const me of ros.children[0].children) { me.castShadow = false; me.onBeforeRender = (r, sc, cam) => { me.matrixWorld.decompose(Pp, Q, Sc); E.setFromMatrixPosition(cam.matrixWorld); Q.setFromAxisAngle(UP, Math.atan2(E.x - Pp.x, E.z - Pp.z) + Math.sin(st.sway) * 0.5); me.matrixWorld.compose(Pp, Q, Sc); }; } }
       const hide = () => { for (const p of [gate, ros, bolt]) { p.visible = false; p.scale.setScalar(0.001); } }; hide();
       const st = { rest: 0, gk: 0, ph: 0, was: -1, cx: -0.5, cz: 0.3, R: 0.6, f0: 0, dir: 1, y0: 0, zap: 0, sway: 0 };
@@ -3252,7 +3248,7 @@ function e_water() {
   // pixel rows (top row first) -> a slab centred on its origin, `depth` voxels thick along z. The back shows the same picture the right way round.
   // rim(i, j, colour) -> [[z0, z1, colour], ...] bands of the edge, in voxels from the back; even: one shade all round (a part that rolls)
   // merge: one quad per run of a row (cheap, for small things). -> { m, paint(i, j, colour) }
-  const slab = (rows, pal, u, { depth = 1, rim = null, back = true, merge = false, glow = false, even = false, geo = null } = {}) => {
+  const slab = (rows, pal, u, { depth = 1, rim = null, back = true, merge = false, glow = false, even = false} = {}) => {
     const h = rows.length, w = rows[0].length, at = (i, j) => (j < 0 || j >= h || i < 0 || i >= w ? null : pal[rows[j][i]] ?? null);
     const o = acc(), z1 = (depth * u) / 2, z0 = -z1, X = (i) => (i - w / 2) * u, Y = (j) => (h / 2 - j) * u, idx = new Map(), kf = glow ? 1 : SH.pz, ks = (v) => (glow ? 1 : even ? 0.84 : v);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
@@ -3612,7 +3608,7 @@ if (hk("sheet") === "lids") {
 }
 
 /* ---------- the shop ("l'échoppe"): a brick house on the square, north side of the street, its door to the south. One walks in.
-   makeShop(scene, renderer, world) -> { g, sections, stalls, show, clerk, solids, walk, door, inside(x, z), camIn, music, bell, onBell, update({ t, dt, night, rain, near, player }) }
+   makeShop(scene, renderer) -> { g, sections, stalls, show, clerk, solids, walk, door, inside(x, z), camIn, music, bell, onBell, update({ t, dt, night, rain, near, player }) }
    Built with the game's builder and tiles (sc_base, sc_parts). Local frame: the room is x 0..16.4, z -12..0 (z = 0: the inner face of the front
    wall), floor at SHOP.f; the world is local + (SHOP.x, 0, SHOP.z). Four meshes: the shell (floor, three walls, the room), the front (door wall),
    the top (ceiling, roof, gable, chimney) and the cut (dark edges). Player in: front and top are not drawn, the cut is. Player out: whole house.
@@ -3651,9 +3647,9 @@ const SHOP_COIN = [
 ];
 const SHOP_MINI = ["....KKKK....", "..KKJHHHKK..", ".KJHFFFFHHK.", ".KHFFFFFFHK.", "KHFKFKKFKFHK", "KHFKKIGKKFHK", "KGFKIGGEKFGK", "KGFKKKKKKFGK", ".KEFFFFFFEK.", ".KEHFFFFHEK.", "..KKEEEEKK..", "....KKKK...."];
 
-function makeShop(scene, renderer, world) {
+function makeShop(scene, renderer) {
   const B = sc_base(renderer), { Vox, sh, rng, mats } = B, F0 = SHOP.f, RW = SHOP.w, RD = SHOP.d, H = SHOP.h, DX = RW / 2, g = new T.Group(); g.position.set(SHOP.x, 0, SHOP.z); scene.add(g);
-  const P = sc_parts({ Vox, sh, rng, h2: B.h2, solid: () => {}, deco: null, far: null, SPILLS: [], surfRoof: B.surfRoof });
+  const P = sc_parts({ Vox, sh, rng, h2: B.h2, solid: () => { /* no collisions here */ }, deco: null, far: null, SPILLS: [], surfRoof: B.surfRoof });
   // this shop's own materials: each section's light (ek0..3), the fire, the panes one sees through, the day through the windows on the floor
   const SEC = ["familiers", "comptoir", "tenues", "emotes"]; SEC.forEach((_, i) => (mats["ek" + i] = new T.MeshBasicMaterial({ vertexColors: true })));
   mats.efire = new T.MeshBasicMaterial({ vertexColors: true });
@@ -3685,7 +3681,6 @@ function makeShop(scene, renderer, world) {
       const at = [x0 + i * ux, yTop - (j + 1) * u, z, (i1 - i) * ux, u, h], col = c === "K" && !field(i, j) ? "#a8690c" : SHOP_PAL[c]; v.box(...at, col, "g", PZ); v.box(...at, sh(col, 0.62), false, PX | NX | TOP | BOT); i = i1; }
   };
   // what f() draws, moved afterwards (the game's barrel only stands at y = 0)
-  const moved = (v, dx, dy, dz, f) => { const n0 = {}; for (const k in v.q) n0[k] = v.q[k][0].length; f(); for (const k in v.q) { const p = v.q[k][0]; for (let i = n0[k] ?? 0; i < p.length; i += 3) { p[i] += dx; p[i + 1] += dy; p[i + 2] += dz; } } };
   /* ===== relief: nothing is one flat box. Things are drawn facing +z, then set down turned by quarter turns (turn) or freely (piece) ===== */
   const FR = 63 & ~NZ, ROT = [[PX, NX, PZ, NZ], [NZ, PZ, PX, NX], [NX, PX, NZ, PZ], [PZ, NZ, NX, PX]];
   const turn = (k, ox, oz, q = 0, oy = 0) => {
@@ -3987,7 +3982,7 @@ function makeShop(scene, renderer, world) {
     for (const a of [-0.016, 0.008]) k.n(x + a, y + 0.125, z + 0.1, 0.006, 0.83, 0.004, CREAM, false, FR); };
   lute(turn(s, 0, -11.45, 1), 0, 1.5, 0.02); s.n(0.02, 2.62, -11.47, 0.06, 0.03, 0.04, BRASS, false, 63 & ~NX);
   armchair(turn(s, 0.72, -10.35, 1, F0), "#2f5d3a", "#3f7a4a"); piece((k) => armchair(k, "#2f5d3a", "#3f7a4a"), 2.95, -9.7, Math.PI + 0.42);
-  { const cx = 1.875, cz = -10.47; disc(s.c, cx, F0, cz, 1, 0.012, "#26404f"); [[0.875, GOLD, 0.008], [0.75, "#8a1826", 0.005], [0.5, GOLD, 0.008], [0.375, "#26404f", 0.005], [0.125, GOLD, 0.009]].forEach(([R, c, h], i) => disc(s.c, cx, F0 + 0.012, cz, R, 0.004 + i * 0.002, c, { faces: TOP }));
+  { const cx = 1.875, cz = -10.47; disc(s.c, cx, F0, cz, 1, 0.012, "#26404f"); [[0.875, GOLD, 0.008], [0.75, "#8a1826", 0.005], [0.5, GOLD, 0.008], [0.375, "#26404f", 0.005], [0.125, GOLD, 0.009]].forEach(([R, c], i) => disc(s.c, cx, F0 + 0.012, cz, R, 0.004 + i * 0.002, c, { faces: TOP }));
     // a small table between the chairs: a cup, a tambourine
     const tx = 1.8, tz = -9.6; disc(s.w, tx, F0, tz, 0.1875, 0.03, DARKW, { q: 0.0625 }); s.t(tx - 0.03, F0 + 0.03, tz - 0.03, 0.06, 0.42, 0.06, DARKW, false, SIDES).n(tx - 0.04, F0 + 0.24, tz - 0.04, 0.08, 0.03, 0.08, BRASS); disc(s.w, tx, F0 + 0.45, tz, 0.25, 0.035, LIGHT, { q: 0.0625, faces: 63 }); disc(s.n, tx, F0 + 0.455, tz, 0.25, 0.02, DARKW, { q: 0.0625, faces: SIDES, grow: 0.008 });
     s.n(tx - 0.14, 0.715, tz - 0.06, 0.07, 0.06, 0.07, PAPER, false, NOB).n(tx - 0.13, 0.775, tz - 0.05, 0.05, 0.003, 0.05, "#8a5a2a", false, TOP).n(tx - 0.07, 0.735, tz - 0.035, 0.025, 0.03, 0.02, PAPER).n(tx - 0.155, 0.715, tz - 0.075, 0.1, 0.008, 0.1, "#d9d4c4", false, SIDES | TOP);
@@ -4095,7 +4090,7 @@ function makeShop(scene, renderer, world) {
   }
 
   /* ===== section 3, tenues: the tailor's corner on the east wall. A round podium before a three-panel mirror, forms dressed, a rail, a sewing table ===== */
-  const KE = turn(s, RW, 0, 3);
+  turn(s, RW, 0, 3);
   // a dress form, facing +z: a foot, a post, the linen bust in four steps and its seams; what it wears goes over (0 tunic, 1 gown, 2 cape, 3 none)
   const form = (k, wear, c = RED, c2 = GOLD) => { const LIN = "#d9c9a0", L0 = sh(LIN, 0.72);
     k.t(-0.22, 0, -0.03, 0.44, 0.04, 0.06, DARKW, false, NOB).t(-0.03, 0, -0.22, 0.06, 0.035, 0.44, DARKW, false, NOB).t(-0.03, 0.04, -0.03, 0.06, 0.72, 0.06, WOOD, false, SIDES).n(-0.045, 0.4, -0.045, 0.09, 0.03, 0.09, BRASS); for (const [a, b] of [[-0.24, -0.04], [0.18, -0.04], [-0.04, -0.24], [-0.04, 0.18]]) k.n(a, 0, b, a === -0.04 ? 0.08 : 0.06, 0.05, a === -0.04 ? 0.06 : 0.08, BRASS, false, NOB);
@@ -4138,7 +4133,7 @@ function makeShop(scene, renderer, world) {
     K.n(-0.5, 0.92, 0.6, 0.5, 0.006, 0.03, "#f5d76e", false, NOB).n(-0.02, 0.55, 0.904, 0.03, 0.36, 0.006, "#f5d76e", false, FR); for (let i = 0; i < 9; i++) K.n(-0.48 + i * 0.05, 0.926, 0.6, 0.006, 0.002, 0.015, INK, false, TOP);
     // a shelf of bolts over it, more standing in the corner; each its core, its loose end, a band
     shelf(K, -0.65, 1.9, 1.3, 0.36);
-    const roll = (k, x, y, z, l, c, up) => { const t = 0.15; up ? k.c(x, y, z, t, l, t, c, false, NOB).n(x + 0.045, y + l, z + 0.045, 0.06, 0.05, 0.06, PALE, false, NOB).c(x + t, y + l * 0.2, z + 0.02, 0.012, l * 0.7, t - 0.02, sh(c, 0.78), false, 63 & ~NX).n(x - 0.004, y + l * 0.6, z - 0.004, t + 0.008, 0.03, t + 0.008, CREAM, false, SIDES) : k.c(x, y, z, l, t, t, c).n(x - 0.012, y + 0.045, z + 0.045, l + 0.024, 0.06, 0.06, PALE, false, PX | NX).c(x + l * 0.1, y + 0.02, z + t, l * 0.8, t - 0.04, 0.012, sh(c, 0.78), false, FR).n(x + l * 0.6, y - 0.004, z - 0.004, 0.03, t + 0.008, t + 0.008, CREAM, false, 63); };
+    const roll = (k, x, y, z, l, c, up) => { const t = 0.15; if (up) k.c(x, y, z, t, l, t, c, false, NOB).n(x + 0.045, y + l, z + 0.045, 0.06, 0.05, 0.06, PALE, false, NOB).c(x + t, y + l * 0.2, z + 0.02, 0.012, l * 0.7, t - 0.02, sh(c, 0.78), false, 63 & ~NX).n(x - 0.004, y + l * 0.6, z - 0.004, t + 0.008, 0.03, t + 0.008, CREAM, false, SIDES); else k.c(x, y, z, l, t, t, c).n(x - 0.012, y + 0.045, z + 0.045, l + 0.024, 0.06, 0.06, PALE, false, PX | NX).c(x + l * 0.1, y + 0.02, z + t, l * 0.8, t - 0.04, 0.012, sh(c, 0.78), false, FR).n(x + l * 0.6, y - 0.004, z - 0.004, 0.03, t + 0.008, t + 0.008, CREAM, false, 63); };
     roll(K, -0.6, 1.95, 0.04, 1.0, "#2f5d3a"); roll(K, -0.5, 1.95, 0.2, 1.06, GOLD); roll(K, -0.56, 2.1, 0.11, 0.96, "#8a1826");
     [[-0.94, 0.06, 1.34, "#2f5d3a"], [-0.78, 0.04, 1.56, RED], [-0.98, 0.22, 1.12, "#c9a36a"], [-0.8, 0.2, 1.4, PURPLE]].forEach(([a, b, h, c]) => roll(K, a, F0, b, h, c, true));
     // the easel beside the table: the new tunic being drawn
@@ -4300,7 +4295,7 @@ function makeShop(scene, renderer, world) {
       for (let k = 0; k < NF; k++) { const a = pt(k), b = pt(k + 1), dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dx, dy, dz);
         o3.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); o3.rotation.set(0, Math.atan2(-dz, dx), 0); o3.rotateZ(Math.asin(dy / l)); o3.scale.set(l + 0.01, 0.025, 0.025); o3.updateMatrix(); bun.setMatrixAt(n, o3.matrix); bun.setColorAt(n++, C3.set("#6b4f32"));
         flags.push({ p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 0.012, (a[2] + b[2]) / 2 + 0.02], i: n, s: flags.length }); for (let j = 0; j < 2; j++) bun.setColorAt(n++, C3.set(FLAGC[flags.length % FLAGC.length])); } }
-    o3.rotation.set(0, 0, 0); o3.scale.setScalar(1); fr.v; }
+    o3.rotation.set(0, 0, 0); o3.scale.setScalar(1); }
   const NM = 70, ND = 50, NG = 12, NS = 12, NK = 10, NN = 6, NB = NM + ND + NG + NS + NK + NN;
   const bits = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }), NB); bits.frustumCulled = false; bits.renderOrder = 3; g.add(bits);
   const rb = rng(808), motes = Array.from({ length: NM }, (_, i) => (i < 44 ? [(i % 2 ? 10.3 : 1.1) + rb() * 4.2, 0.4 + rb() * 2.6, -3.4 + rb() * 3.1, rb() * 9] : [0.6 + rb() * 15.2, 0.6 + rb() * 3.4, -11.4 + rb() * 8, rb() * 9]));
@@ -4369,7 +4364,7 @@ function makeShop(scene, renderer, world) {
 }
 // the gate (set dressing, world coordinates): two towers, the arch between them, its portcullis raised, the wall going off both ways
 function shopGate(scene, renderer) {
-  const B = sc_base(renderer), { Vox, sh, rng } = B, v = new Vox(), P = sc_parts({ Vox, sh, rng, h2: B.h2, solid: () => {}, deco: v, far: v, SPILLS: [], surfRoof: B.surfRoof });
+  const B = sc_base(renderer), { Vox, sh, rng } = B, v = new Vox(), P = sc_parts({ Vox, sh, rng, h2: B.h2, solid: () => { /* no collisions here */ }, deco: v, far: v, SPILLS: [], surfRoof: B.surfRoof });
   const W = "#6b6b75", W2 = "#7d7d8c", x = SHOP_GATE.x, IR = "#2b2b35";
   for (const z of [-5.8, 4.4]) { P.stone(v, x, -2, z, 3.6, 12, 3.6, W2); P.roofOn(v, "crenels", x, z, 3.6, 3.6, 10, "#9e1726", W2); v.box(x - 0.08, 0, z - 0.08, 3.76, 0.5, 3.76, W); v.box(x - 0.05, 3.2, z + 1.5, 0.1, 1.2, 0.6, "#1c1c22"); }
   P.stone(v, x + 0.6, 5.4, -2.2, 2.4, 3, 6.6, W); P.roofOn(v, "crenels", x + 0.6, -2.2, 2.4, 6.6, 8.4, "#9e1726", W);
@@ -4389,7 +4384,7 @@ function shopGate(scene, renderer) {
 if (hk("echoppe") !== null) setTimeout(() => {
   document.body.innerHTML = '<canvas id="sc" style="position:fixed;inset:0;width:100vw;height:100vh;display:block"></canvas><div id="err" hidden></div>';
   const R = new T.WebGLRenderer({ canvas: document.getElementById("sc"), antialias: true, preserveDrawingBuffer: true }); R.setPixelRatio(1); R.setSize(innerWidth, innerHeight, false);
-  const sc = new T.Scene(), cam = new T.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 500), W = makeWorld(sc, R, SHOP_OPTS), O = makeOwner(), shop = makeShop(sc, R, W); sc.add(O.g);
+  const sc = new T.Scene(), cam = new T.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 500), W = makeWorld(sc, R, SHOP_OPTS), O = makeOwner(), shop = makeShop(sc, R); sc.add(O.g);
   const night = hk("night") !== null ? 1 : 0, rainK = hk("rain") !== null ? 1 : 0, fix = hk("cam")?.split(",").map(Number), T0 = +(hk("t") ?? 3), sec = shop.sections.find((q) => q.id === hk("sec")), tall = hk("tall") !== null;
   const pl = sec && sec.show && hk("on") !== null ? { x: sec.show.p[0], z: sec.show.p[1 + 1], yaw: sec.show.yaw, y: sec.show.p[1] } : sec ? { x: sec.at[0], z: sec.at[1], yaw: sec.yaw } : hk("in") !== null ? { x: shop.walk.at(-1)[0], z: shop.walk.at(-1)[1], yaw: Math.PI } : hk("door") !== null ? { x: shop.walk.at(-3)[0], z: shop.walk.at(-3)[1], yaw: Math.PI } : { x: shop.walk[0][0], z: shop.walk[0][1], yaw: -Math.PI / 2 };
   O.g.position.set(pl.x, pl.y ?? W.ground(pl.x, pl.z) ?? 0, pl.z); O.g.rotation.y = pl.yaw; if (sec) sec.mark(true);
@@ -4406,8 +4401,8 @@ if (hk("echoppe") !== null) setTimeout(() => {
   { let tri = 0; shop.g.traverse((m) => { if (m.isMesh) tri += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); }); document.body.dataset.shoptris = Math.round(tri); { let n = 0; shop.g.traverse((m) => { if (m.isMesh) n++; }); document.body.dataset.shopmeshes = n; } document.body.dataset.stalls = shop.stalls.length;
     document.body.dataset.free = [...shop.sections.map((q) => q.at), ...shop.walk].every(([x, z]) => { const q = W.hit(x, z, 0.35); return Math.hypot(q[0] - x, q[1] - z) < 1e-6; }); }
   if (hk("clash") !== null) {
-    const V = () => new T.Vector3(), quads = [], cells = new Map(), nm = new T.Matrix3(), EPS = 0.0012, CELL = 0.25; let id = 0; shop.clerk.g.traverse((m) => m.rotation.set(0, 0, 0)); shop.g.updateMatrixWorld(true);
-    shop.g.traverse((m) => { let vis = true; for (let q = m; q; q = q.parent) if (!q.visible) vis = false; if (!m.isMesh || !vis || m.isInstancedMesh || !m.geometry.attributes.color || m.material === B_SPILL()) return; id++; const Pp = m.geometry.attributes.position, N = m.geometry.attributes.normal, C = m.geometry.attributes.color; nm.getNormalMatrix(m.matrixWorld);
+    const V = () => new T.Vector3(), quads = [], cells = new Map(), nm = new T.Matrix3(), EPS = 0.0012; shop.clerk.g.traverse((m) => m.rotation.set(0, 0, 0)); shop.g.updateMatrixWorld(true);
+    shop.g.traverse((m) => { let vis = true; for (let q = m; q; q = q.parent) if (!q.visible) vis = false; if (!m.isMesh || !vis || m.isInstancedMesh || !m.geometry.attributes.color || m.material === B_SPILL()) return; const Pp = m.geometry.attributes.position, N = m.geometry.attributes.normal, C = m.geometry.attributes.color; nm.getNormalMatrix(m.matrixWorld);
       for (let i = 0; i < Pp.count; i += 6) { const p = [0, 1, 2, 5].map((k) => V().fromBufferAttribute(Pp, i + k).applyMatrix4(m.matrixWorld)), n = V().fromBufferAttribute(N, i).applyMatrix3(nm).normalize(), q = { p, n, d: n.dot(p[0]), c: [C.getX(i), C.getY(i), C.getZ(i)], m: V().addVectors(p[0], p[2]).multiplyScalar(0.5), tex: m.material.map ? m.material.map.id : 0 }; quads.push(q);
         const lo = V().copy(p[0]).min(p[1]).min(p[2]).min(p[3]), hi = V().copy(p[0]).max(p[1]).max(p[2]).max(p[3]); q.lo = lo; q.hi = hi; const ax = Math.abs(n.x) > 0.9999 ? 0 : Math.abs(n.y) > 0.9999 ? 1 : Math.abs(n.z) > 0.9999 ? 2 : -1; q.ax = ax; if (ax < 0) continue; const key = ax + ":" + Math.sign(n.getComponent(ax)) + ":" + Math.round(q.d / EPS / 2); (cells.get(key) ?? cells.set(key, []).get(key)).push(q); } });
     const found = []; let n = 0;

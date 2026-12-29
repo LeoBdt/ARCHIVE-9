@@ -2,7 +2,7 @@ import { T, V, fr, hash, rng, short } from "../engine/boot.js";
 import { CH, PRIVATE } from "../data/server-data.js";
 import { HIT, S, SPILLS, UNIT, Vox, add, dyn, mesh, sh, solid, stone } from "../engine/three-setup.js";
 import { g4In } from "../engine/grain-named.js";
-import { SURF } from "../engine/surfaces.js";
+import { SURF, SURF_ROOM, surfAs, surfGuess, surfRoof } from "../engine/surfaces.js";
 import { g4Slate } from "../engine/grain-named-rules.js";
 import { g4Window } from "./built-details.js";
 import { label } from "../engine/labels.js";
@@ -11,13 +11,22 @@ import { EARTH, KEEP, cobble, deco, lantern } from "./land.js";
 import { fiche } from "../ui/info-sheet.js";
 import { posteBookcase, posteCandle, posteChest } from "./stations.js";
 import { layPlaza } from "./square-paving.js";
+import { FM, fmRoof } from "./shapes.js";
 
 /* ---------- buildings ---------- */
 // Each building: base (floor, low walls, door) and top (upper walls, ceiling, roof). Nothing is ever hidden: inside, the camera is inside (86-camera.js).
 export const buildings = [], stations = [], outdoor = []; // from here on everything is built: a box's colour says its surface (12-surfaces.js)
 export const F = 0.04; // floor level inside: rugs and furniture start here, nothing shares a face with the ground
 const DIRS = { s: [0, 1], n: [0, -1], e: [1, 0], w: [-1, 0] };
-export function hall({ x0, z0, w, d, h, wall, roof, door = "s", low = 3, roofKind = "gable", floor = "planks", tex = "stone", beams = null, lit = 99, DH = 2.6, DW = 3, wins = [], roofFlat = 0.3 }) {
+export function hall(o) {
+  FM.hall = { x0: o.x0, z0: o.z0, w: o.w, wall: o.wall, door: o.door === undefined ? "s" : o.door, DW: o.DW ?? 3, DH: o.DH ?? 2.6 }; // kept on the building by finish()
+  // its walls are a room inside (not a shed's planks), its floor boards, or flagstones where it was bare stone
+  const g = surfGuess(o.wall);
+  SURF.hall = { x0: o.x0, z0: o.z0, x1: o.x0 + o.w, z1: o.z0 + o.d, wall: o.wall, floor: o.floor === "stone" ? "flag" : "wood", room: g === "wood" || o.door === null ? 0 : g === "plaster" ? SURF_ROOM + 1 : SURF_ROOM };
+  // (a tiled floor is boards now: it sounds like boards under the feet, b.floorKind)
+  try { const r = hallBuild(o); if (o.floor === "tiles") hall.floor = "wood"; return r; } finally { SURF.hall = null; }
+}
+function hallBuild({ x0, z0, w, d, h, wall, roof, door = "s", low = 3, roofKind = "gable", floor = "planks", tex = "stone", beams = null, lit = 99, DH = 2.6, DW = 3, wins = [], roofFlat = 0.3 }) {
   const base = new Vox(true), top = new Vox(), dark = sh(wall, 0.78); hall.dr = null; hall.floor = floor === "planks" ? "wood" : "stone";
   const put = (v, x, y, z, ww, hh, dd, s) => (tex === "stone" ? stone(v, x, y, z, ww, hh, dd, wall, s) : v.box(x, y, z, ww, hh, dd, wall));
   const fx = x0 + 1, fz = z0 + 1, fw = w - 2, fd = d - 2;
@@ -35,7 +44,7 @@ export function hall({ x0, z0, w, d, h, wall, roof, door = "s", low = 3, roofKin
     const X = ww > dd, hs = holes[s], ys = [...new Set([low, h, ...hs.flatMap((o) => [o[1], o[1] + o[3]])])].sort((p, q) => p - q), end = X ? x + ww : z + dd;
     for (let i = 0; i < ys.length - 1; i++) {
       const ya = ys[i], yb = ys[i + 1]; let a = X ? x : z;
-      for (const o of [...hs.filter((o) => o[1] <= ya && o[1] + o[3] >= yb).sort((p, q) => p[0] - q[0]), [end, 0, 0]]) { if (o[0] - a > 0.01) X ? put(top, a, ya, z, o[0] - a, yb - ya, dd, seed + i) : put(top, x, ya, a, ww, yb - ya, o[0] - a, seed + i); a = Math.max(a, o[0] + o[2]); }
+      for (const o of [...hs.filter((o) => o[1] <= ya && o[1] + o[3] >= yb).sort((p, q) => p[0] - q[0]), [end, 0, 0]]) { if (o[0] - a > 0.01) { if (X) put(top, a, ya, z, o[0] - a, yb - ya, dd, seed + i); else put(top, x, ya, a, ww, yb - ya, o[0] - a, seed + i); } a = Math.max(a, o[0] + o[2]); }
     }
   };
   const seg = (x, z, ww, dd, s, sd) => { put(base, x, 0, z, ww, low, dd, s); upper(sd, x, z, ww, dd, s + 9); solid(x, 0, z, ww, h, dd); };
@@ -88,10 +97,17 @@ export function hall({ x0, z0, w, d, h, wall, roof, door = "s", low = 3, roofKin
 // roofs, all made of courses of boxes: each kind gives a building its own outline. Returns the roof's height.
 // gable: a ridge along the long side · hip: four slopes (`flat`: it stops as a terrace once that narrow) · gambrel: steep, then shallow
 // monitor: a gable under a glazed lantern · sawtooth: factory sheds, a pane of glass (towards -x or -z: the yard) then a slope · spire · crenels
-export function roofOn(v, kind, x0, z0, w, d, h, roof, wall, { flat = 0.3 } = {}) {
+// Tiles, slates or thatch (the crenels and the lantern's walls stay what their colour says): thatch keeps its two tints, one per layer; tiles and slates are one colour
+export function roofOn(v, kind, x0, z0, w, d, h, roof, ...a) {
+  const n0 = v.bx?.length ?? 0, fam = surfRoof(roof), r2 = sh(roof, 0.85);
+  const rh = surfAs(v, (hex) => { if (kind === "crenels" || (hex !== roof && hex !== r2)) return undefined; if (fam !== "thatch" && hex === r2) SURF.tint = roof; return fam; }, () => roofBuild(v, kind, x0, z0, w, d, h, roof, ...a));
+  if (kind === "gable" || kind === "gambrel" || kind === "hip") fmRoof(v, n0, kind, roof);
+  return rh;
+}
+function roofBuild(v, kind, x0, z0, w, d, h, roof, wall, { flat = 0.3 } = {}) {
   const r2 = sh(roof, 0.85), ax = w >= d, span = ax ? d : w, len = ax ? w : d, tint = (i) => (i % 2 ? roof : r2);
   // one course of a ridge roof: `s` across, `L` along (from `off`), at height y
-  const course = (y, s, t, c, L = len + 1.6, off = -0.8, glow = false) => { const a = (span - s) / 2; ax ? v.box(x0 + off, y, z0 + a, L, t, s, c, glow) : v.box(x0 + a, y, z0 + off, s, t, L, c, glow); };
+  const course = (y, s, t, c, L = len + 1.6, off = -0.8, glow = false) => { const a = (span - s) / 2; if (ax) v.box(x0 + off, y, z0 + a, L, t, s, c, glow); else v.box(x0 + a, y, z0 + off, s, t, L, c, glow); };
   if (kind === "gable") { let i = 0; for (; span + 1.6 - i * 1.8 > 0.3; i++) course(h + i * 0.7, span + 1.6 - i * 1.8, 0.7, tint(i)); return i * 0.7; }
   if (kind === "hip") { let i = 0; for (; span + 1.6 - i * 1.8 > flat; i++) v.box(x0 - 0.8 + i * 0.9, h + i * 0.7, z0 - 0.8 + i * 0.9, w + 1.6 - i * 1.8, 0.7, d + 1.6 - i * 1.8, tint(i)); return i * 0.7; }
   if (kind === "gambrel") { let y = h, s = span + 1.6, i = 0; for (; i < 3; i++, y += 0.9, s -= 1) course(y, s, 0.9, tint(i)); for (; s > 0.3; i++, y += 0.5, s -= 2.4) course(y, s, 0.5, tint(i)); return y - h; }
@@ -102,7 +118,7 @@ export function roofOn(v, kind, x0, z0, w, d, h, roof, wall, { flat = 0.3 } = {}
   }
   if (kind === "sawtooth") {
     const n = Math.max(2, Math.round(len / 5.5)), L = (len + 1) / n, bx = (a, y, la, hh, c, glow) => (ax ? v.box(x0 - 0.5 + a, y, z0 - 0.5, la, hh, d + 1, c, glow) : v.box(x0 - 0.5, y, z0 - 0.5 + a, w + 1, hh, la, c, glow));
-    for (let t = 0; t < n; t++) { for (let k = 0; k < 4; k++) bx(t * L + (k * L) / 4, h, L / 4, 0.6 * (4 - k), tint(k)); ax ? v.box(x0 - 0.56 + t * L, h + 0.8, z0 + 0.4, 0.06, 1.4, d - 0.8, "#ffffff", "lit") : v.box(x0 + 0.4, h + 0.8, z0 - 0.56 + t * L, w - 0.8, 1.4, 0.06, "#ffffff", "lit"); }
+    for (let t = 0; t < n; t++) { for (let k = 0; k < 4; k++) bx(t * L + (k * L) / 4, h, L / 4, 0.6 * (4 - k), tint(k)); if (ax) v.box(x0 - 0.56 + t * L, h + 0.8, z0 + 0.4, 0.06, 1.4, d - 0.8, "#ffffff", "lit"); else v.box(x0 + 0.4, h + 0.8, z0 - 0.56 + t * L, w - 0.8, 1.4, 0.06, "#ffffff", "lit"); }
     return 2.4;
   }
   if (kind === "spire") { let i = 0; const m = Math.min(w, d) + 1.2, kx = (w + 1.2) / m, kz = (d + 1.2) / m; /* (a shaft longer than wide: both sides reach the tip together) */ for (; m - 2 * i > 0.3; i++) v.box(x0 - 0.6 + i * kx, h + i * 1.5, z0 - 0.6 + i * kz, w + 1.2 - 2 * i * kx, 1.5, d + 1.2 - 2 * i * kz, tint(i)); return i * 1.5; }
@@ -150,6 +166,8 @@ export function finish(b, base, top) {
   b.yaw = Math.atan2(ox, oz); b.stations = [];
   if (hall.dr) { b.leaf = doorLeaf(hall.dr); hall.dr = null; }
   b.floorKind = hall.floor ?? "grass"; hall.floor = null; b.litN = hall.litN ?? 0; hall.litN = 0; b.wins = hall.wins ?? []; hall.wins = null;
+  // what hall() was asked: the rooms' walls are dressed from it (shapes-rooms.js)
+  b.fmHall = FM.hall && FM.hall.x0 === b.x0 && FM.hall.z0 === b.z0 && FM.hall.w === b.w ? FM.hall : null; FM.hall = null;
   return b;
 }
 // a « poste »: something to look at closely. Same mechanics everywhere: click it, the camera goes there, its objects answer the mouse.
@@ -249,12 +267,6 @@ export const TALK_MIN = 15;
 export let WORLD_DECO;
 // one seat every 0.9 around the table (a person is 0.7 wide), on the three sides away from the door's lane
 export const SEAT_PITCH = 0.9, SEAT_ARC = 2.1;
-
-// Assigned from other files.
-export const set_hall = (v) => (hall = v);
-export const set_roofOn = (v) => (roofOn = v);
-export const set_finish = (v) => (finish = v);
-
 
 export function init() {
 SURF.auto = true;

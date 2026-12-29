@@ -10,7 +10,6 @@ import { PACKET_TOKENS, drawGauges, mmss, pass, spells, waiting } from "./castle
 import { critters } from "./surroundings.js";
 import { after } from "../actors/people.js";
 import { burst, fly } from "../data/flows.js";
-import { skyTick, set_skyTick } from "./sky.js";
 import { KEEPER_AT } from "../ui/portraits.js";
 
 /* ---------- waiting room: the board of appointments, the hourglass of the pass, the Greffier's desk (when a conversation is read); spell tower: the shelves and the apprentice's lectern ---------- */
@@ -159,7 +158,7 @@ export function hourSand(done) {
 }
 // the board is repainted twice a second, only when a number changed
 let boardAt = -1;
-function boardTick() { if (simT - boardAt > 0.5) { boardAt = simT; drawBoardCanvas(false); } }
+export function boardTick() { if (simT - boardAt > 0.5) { boardAt = simT; drawBoardCanvas(false); } }
 
 /* ===== the spell tower: shelves that follow the number of skills, the lectern ===== */
 // Shelves: the west case (13 books a level, as before), then a case on the north wall and one on the south wall (11 a level). Four levels hold 140;
@@ -195,7 +194,7 @@ function drawSkillFrame() {
   // the west case already stands (four levels): it only gets taller. The two others are new, built to the same pattern.
   const post_ = (x, z, ww, dd, y0) => v.box(x, y0, z, ww, top - y0, dd, wood);
   if (L > SK.levels) { const y0 = F + 2.9; post_(-44.9, 24.3, 0.7, 0.1, y0); post_(-44.9, 31.6, 0.7, 0.1, y0); for (let k = SK.levels; k < L; k++) v.box(-44.8, F + 0.1 + k * SK.step, 24.4, 0.6, 0.08, 7.2, shelf); v.box(-44.8, top, 24.4, 0.6, 0.08, 7.2, shelf); post_(-44.9, 24.4, 0.1, 7.2, y0); }
-  for (const [x, z, along] of [[-44.2, 24.04, "x"], [-44.2, 31.4, "x"]]) {
+  for (const [x, z] of [[-44.2, 24.04], [-44.2, 31.4]]) {
     const len = 6.3; // from the west case to the candle's corner
     v.box(x + 0.1, F, z + (z < 28 ? 0 : 0.56), len - 0.2, top - F, 0.1, wood); v.box(x, F, z, 0.1, top - F, z < 28 ? 0.56 : 0.66, wood); v.box(x + len - 0.1, F, z, 0.1, top - F, z < 28 ? 0.56 : 0.66, wood);
     for (let k = 0; k <= L; k++) v.box(x + 0.1, F + 0.1 + k * SK.step, z + 0.02, len - 0.2, 0.08, 0.52, shelf);
@@ -405,8 +404,6 @@ $("#panel").addEventListener("keydown", (e) => { if (e.target.id === "teach" && 
 $("#panel").addEventListener("keyup", (e) => { if (e.target.id === "teach") e.stopPropagation(); });
 $("#panel").addEventListener("input", (e) => { if (e.target.id !== "teach") return; LECT.text = e.target.value; const b = $("#panel .lect-go"); if (b) b.disabled = LECT.text.trim().length < 5; });
 $("#panel").addEventListener("click", (e) => { if (e.target.closest(".lect-go")) { lectSend(); snd("metalClick", null, 0.5); } else if (e.target.closest(".lect-again")) { if (LECT.state === "done") LECT.text = ""; LECT.state = "idle"; LECT.steps = []; snd("metalClick", null, 0.5); } });
-// the board is repainted from the frame loop
-{ const _t = skyTick; set_skyTick((dt) => { boardTick(); _t(dt); }); }
 // test hook: lect=<text> sends that text from the lectern at load (the book then flies to the shelf)
 if (hv("lect")) { LECT.text = hv("lect"); lectSend(); }
 }

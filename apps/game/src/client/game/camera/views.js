@@ -2,7 +2,7 @@ import { $, REDUCED, T, V } from "../engine/boot.js";
 import { S, UNIT, add, cam, cv, hv, nearSolids, resize, scene, simT } from "../engine/three-setup.js";
 import { LOG, tmp } from "../engine/labels.js";
 import { audioOn, master, snd } from "../sound/sound.js";
-import { groundAt } from "../world/land.js";
+import { groundAt, CRYPT } from "../world/land.js";
 import { Fiche, bubbleHtml, fiche, ficheBody, ficheKind, ficheOf, kc } from "../ui/info-sheet.js";
 import { UNITS } from "../actors/units.js";
 import { buildings } from "../world/buildings.js";
@@ -25,6 +25,8 @@ import { CAM_FLOOR, CAM_GAP, CAM_TALL, CAM_THICK, rockAt } from "./camera.js";
 import { CAM_THRESH, camStation, roomAnchor, roomOf, roomRay } from "./camera-rooms.js";
 import { SW_OUTOLD, doorKey } from "./glide-sweep.js";
 import { SHOPUI } from "../shop/shop.js";
+import { archiveAt, metArchive } from "../world/finale-archives.js";
+import { vault } from "../world/chronicles-crypt.js";
 
 /* ---------- views: the kingdom, a room, a « poste » ---------- */
 export let ray;
@@ -338,10 +340,15 @@ export function enterSt(st) {
   if (S.st) leaveSt(false); unfollow(); S.st = st; PIN.item = PIN.part = PIN.hit = PIN.t = null; PANEL.from = 0; S.tr = 0.9; drawPanel();
   { const v = stView(st); Object.assign(S, { sc: v.c ?? st.look, sd: v.sd ?? 0, sd0: v.sd ?? 0, sy: v.sy, sp: v.sp, sy0: v.sy, sp0: v.sp, fov: v.fov ?? FOV, so: V(0, 0, 0) }); }
   st.enter?.(); player.visible = false; document.body.classList.add("st"); document.body.classList.toggle("scope", st.view === "scope"); $("#tip").style.display = "none"; snd("bookOpen", null, 0.6); crumb();
+  const k = archiveAt(st); if (k) metArchive(k);
 }
 export function leaveSt(sound = true) { const st = S.st; if (!st) return; st.leave?.(); S.st = null; PIN.item = PIN.part = PIN.hit = PIN.t = null; S.hot = null; setHover(null); S.tr = 0.9; player.visible = true; document.body.classList.remove("st", "scope"); $("#tip").style.display = "none"; if (sound) snd("bookClose", null, 0.6); crumb(); drawPanel(); }
 // you land far enough from the door wall for the camera to stand behind you in the room (86-camera.js): CAM_MIN + CAM_GAP + the wall, and a step
-export function enterRoom(b) { doorKey(b, true); player.position.copy(b.mid).addScaledVector(b.out, Math.max(0, (b.out.x ? b.w : b.d) / 2 - 5.5)); player.rotation.y = Math.atan2(-b.out.x, -b.out.z); unfollow(); const d = b.yaw - S.yaw; S.yaw += Math.atan2(Math.sin(d), Math.cos(d)); }
+export function enterRoom(b) {
+  // the crypt: from the map or the E key, at the foot of its stair, inside, facing the room
+  if (b === vault) { player.position.set(CRYPT.x1 - 2.4, CRYPT.y, -31.5); player.rotation.y = -Math.PI / 2; unfollow(); const d = Math.PI / 2 - S.yaw; S.yaw += Math.atan2(Math.sin(d), Math.cos(d)); return; }
+  doorKey(b, true); player.position.copy(b.mid).addScaledVector(b.out, Math.max(0, (b.out.x ? b.w : b.d) / 2 - 5.5)); player.rotation.y = Math.atan2(-b.out.x, -b.out.z); unfollow(); const d = b.yaw - S.yaw; S.yaw += Math.atan2(Math.sin(d), Math.cos(d));
+}
 export function exitRoom() { const b = S.room; if (!b) return; doorKey(b, false); player.position.copy(b.door).addScaledVector(b.out, SW_OUTOLD ? 1.6 : CAM_THRESH - 1 /* where the camera has its room behind you */); player.rotation.y = Math.atan2(b.out.x, b.out.z); }
 export let drag = null;
 export let tipEl;
@@ -363,8 +370,6 @@ const PIXELS = [1, 1.5, 2], pixLabel = () => ($("#pix span").textContent = `Pixe
 
 // Assigned from other files.
 export const set_panelHtml = (v) => (panelHtml = v);
-export const set_enterSt = (v) => (enterSt = v);
-export const set_enterRoom = (v) => (enterRoom = v);
 export const set_drag = (v) => (drag = v);
 
 

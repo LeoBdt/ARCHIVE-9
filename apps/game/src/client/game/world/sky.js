@@ -1,7 +1,10 @@
 import { $, T, rng } from "../engine/boot.js";
 import { S, SKY_DISC, SPILL, SUN_DIR, SUN_LEN, UNIT, WIN_DARK, WIN_LIT, add, cam, hemi, hv, pixTex, scene, simT, sun } from "../engine/three-setup.js";
 import { nightOnly } from "./surroundings.js";
-import { lampPick } from "./lights.js";
+import { lampPick, lightTick } from "./lights.js";
+import { wxState, wxTick } from "./weather.js";
+import { fallTick } from "./weather-fall.js";
+import { boardTick } from "./waiting-room-spell-tower.js";
 
 /* ---------- sky: the hour of Paris picks the light (nine moments from night to dusk), a dithered dome, clouds, sun or moon ---------- */
 // The nine looks of the sky. Each is reached at one moment of the real day in Paris (`at`) and the sky glides between two of them.
@@ -64,7 +67,7 @@ export function mixLook(out, a, b, k) {
 // east → south → west: f = 0 at rising, 1 at setting; `min` keeps the light off the ground
 const arc = (v, f, top, min = -90) => { const a = Math.PI * f, el = Math.max(min, top * Math.sin(a)) * RAD; return v.set(Math.cos(el) * Math.cos(a), Math.sin(el), Math.cos(el) * Math.sin(a)); };
 function skyAt(out, h, H) {
-  const ids = PHASES.map((p) => p.id), n = ids.length; let i = n - 1, k = 0;
+  const ids = PHASES.map((p) => p.id), n = ids.length; let i, k;
   // before the first moment and after the last one it is plain night
   if (h >= H.at.night && h < H.nightStart) { for (i = 0; i < n - 1 && h >= H.at[ids[i + 1]]; i++); const t0 = H.at[ids[i]], t1 = i === n - 1 ? H.nightStart : H.at[ids[i + 1]]; k = (h - t0) / (t1 - t0); } else { i = 0; k = 0; }
   const a = LOOKS[ids[i]], b = LOOKS[ids[(i + 1) % n]];
@@ -104,7 +107,8 @@ let UNLIT;
 let POLLEN;
 let FIREFLY;
 // puts a look on the scene (every value is written into what already exists: nothing is created here)
-export function applySky(l) {
+// added to by weather.js, window-glass.js then lights.js: it is first called before they are ready
+export let applySky = function (l) {
   paintDome(l); scene.background.copy(l.sky[2]); scene.fog.color.copy(l.fog); scene.fog.near = l.fogN; scene.fog.far = l.fogF;
   hemi.intensity = l.hemiI; hemi.color.copy(l.hemiC); hemi.groundColor.copy(l.hemiG);
   sun.intensity = l.sunI; sun.color.copy(l.sunC); sun.shadow.intensity = l.shadow; SUN_DIR.copy(l.dir).multiplyScalar(SUN_LEN); SKY_DISC.copy(l.disc);
@@ -114,7 +118,7 @@ export function applySky(l) {
   stars.visible = l.stars > 0.02; stars.material.opacity = l.stars; if (night !== was) nightOnly.forEach((m) => (m.visible = night));
   orbMat.color.copy(l.orb); sunDisc.scale.setScalar(l.discS); sunDisc.visible = l.up; cloudMat.color.copy(l.cloud);
   motes.material.color.lerpColors(POLLEN, FIREFLY, l.lamp); motes.material.size = night ? 3 : 2; motes.material.opacity = 0.6 + 0.4 * l.lamp;
-}
+};
 // which sky is wanted: the hour of Paris, or the phase picked with the « Ciel » button (seen at its own hour of today)
 export function sky() {
   const H = phaseHours(), h = SKYV.mode ? (SKYV.mode === "night" ? H.nightStart + 2 : H.at[SKYV.mode]) : utcHour();
@@ -127,14 +131,15 @@ export function sky() {
 export function nextSky() { const ids = PHASES.map((p) => p.id), i = ids.indexOf(SKYV.mode); SKYV.mode = SKYV.mode === null ? ids[1] : i === 0 ? null : ids[(i + 1) % ids.length]; sky(); }
 // every frame: the dome, the stars and the disc stay around the camera; the look glides to the wanted one (asked again every 30 s)
 export function skyTick(dt) {
+  boardTick(); wxTick(dt);
   if (simT - SKYV.at > 30) sky();
   if (SKYV.settle > 0) { SKYV.settle -= dt; const done = SKYV.settle <= 0; mixLook(skyCur, skyCur, skyTo, done ? 1 : 1 - Math.exp(-dt * 3)); skyCur.up = skyTo.up; applySky(skyCur); }
   dome.position.copy(cam.position); stars.position.copy(cam.position); sunDisc.position.copy(cam.position).addScaledVector(SKY_DISC, 620); sunDisc.lookAt(cam.position);
+  fallTick(dt); wxState(); lightTick(dt);
 }
 
 // Assigned from other files.
 export const set_applySky = (v) => (applySky = v);
-export const set_skyTick = (v) => (skyTick = v);
 
 
 export function init() {
@@ -144,7 +149,7 @@ SKYV = { mode: hv("phase") && PHASE[hv("phase")] ? hv("phase") : S.night === tru
 LOOKS = Object.fromEntries(PHASES.map((p) => { const l = mkLook(); p.sky.forEach((c, i) => l.sky[i].set(c)); l.fog.set(p.fog[0]); l.fogN = p.fog[1]; l.fogF = p.fog[2]; l.hemiC.set(p.hemi[0]); l.hemiG.set(p.hemi[1]); l.hemiI = p.hemi[2]; l.sunC.set(p.sun[0]); l.sunI = p.sun[1]; l.shadow = p.shadow; l.cloud.set(p.cloud); l.orb.set(p.orb); l.stars = p.stars; l.lamp = p.lamp; return [p.id, l]; }));
 skyCur = mkLook();
 skyTo = mkLook();
-domeTex = pixTex(64, 64, () => {});
+domeTex = pixTex(64, 64, () => { /* blank, painted later */ });
 bandC = new T.Color();
 dome = add(new T.Mesh(new T.SphereGeometry(760, 24, 12), new T.MeshBasicMaterial({ side: T.BackSide, fog: false, depthWrite: false, map: domeTex })));
 stars = (() => { const g = new T.BufferGeometry(), p = []; const r = rng(77); for (let i = 0; i < 600; i++) { const a = r() * 6.28, e = 0.12 + r() * 1.3, d = 700; p.push(Math.cos(a) * Math.cos(e) * d, Math.sin(e) * d, Math.sin(a) * Math.cos(e) * d); } g.setAttribute("position", new T.Float32BufferAttribute(p, 3)); return add(new T.Points(g, new T.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false, transparent: true, depthWrite: false }))); })();

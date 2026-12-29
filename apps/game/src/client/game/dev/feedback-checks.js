@@ -132,7 +132,7 @@ setTimeout(() => {
 // line offers; then the key E is pressed: is it found, and what the queue announced
 setTimeout(async () => {
   if (hv("secretkey") == null) return;
-  const s = SECRETS[(+hv("secretkey") || 1) - 1], wait = (ms) => new Promise((r) => setTimeout(r, ms)), t0 = performance.now();
+  const s = SECRETS[(+hv("secretkey") || 1) - 1], wait = (ms) => new Promise((r) => setTimeout(r, ms));
   ZN.dry = true; await wait(1200); spin(0.3); player.position.copy(s.at); spin(1.5);
   const out = { secret: s.name, standing: { found: s.found, line: $("#line")?.textContent ?? document.querySelector(".bc")?.textContent ?? "" } };
   dispatchEvent(new KeyboardEvent("keydown", { key: "e", code: "KeyE", bubbles: true })); dispatchEvent(new KeyboardEvent("keyup", { key: "e", code: "KeyE", bubbles: true }));

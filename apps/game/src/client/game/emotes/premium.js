@@ -10,7 +10,7 @@ import { AUDIO, MU, PREM_T, gainFor, nowS } from "../sound/audio.js";
 import { LPOOL, L_, globalLight, lampPick } from "../world/lights.js";
 import { EMOTES, EMO_HEAR, EMW, EW, eEase, eR, emoAnswers, emoBit, emoDef, emoDraw, emoEl, emoEnd, emoFree, emoPlay, emoPuff, emoRig, emoV } from "./emotes.js";
 import { FXF, FXG, FXP, FX_TX, FX_WHITE, fxBall, fxComet, fxCut, fxDust, fxGo, fxHold, fxPut, fxRing } from "./particles.js";
-import { ZONE_EM } from "./zone.js";
+import { ZONE_EM, ZM_OLD, zmDome, zmKill, zmTick } from "./zone.js";
 import { MAP_EM } from "./map.js";
 import { PH, over } from "../actors/physics.js";
 import { SIT } from "../actors/seats.js";
@@ -18,6 +18,9 @@ import { CAM_CEIL } from "../camera/camera-rooms.js";
 import { ROY } from "../shop/shop.js";
 import { pnOn } from "../admin/panel-additions.js";
 import { clk, puff } from "../engine/loop.js";
+import { wheelNames } from "../ui/window-looks-late.js";
+import { zcTick } from "./zone-camera.js";
+import { OPT } from "../ui/options.js";
 
 /* ---------- premium emotes: the wheel's second page (A, E, Tab or the mouse wheel while it is open) ---------- */
 // Eight shows: a ball, a giant, a whale in the sky, an organ, the time stopped, the fireworks, a black hole, a flock of birds. Same law as the first
@@ -70,7 +73,7 @@ function premDust(e, n, sp) { if (REDUCED || e.p.position.distanceTo(ear) > 48) 
 // a ring on the ground, drawn: the cells of a 40 × 40 grid that the circle crosses (a stepped circle, not a smooth one)
 let PREM_RING;
 export const premMat = (color, opacity = 1, glow = false) => new T.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false, side: T.DoubleSide, blending: glow ? T.AdditiveBlending : T.NormalBlending });
-function premObj(e, m, life, upd, done = null) { if (REDUCED) return null; m.traverse((o) => (o.raycast = () => {})); EMW.box.add(m); const o = { e, m, t: 0, life, upd, done }; PREM.objs.add(o); upd(0, 0, o); return o; }
+function premObj(e, m, life, upd, done = null) { if (REDUCED) return null; m.traverse((o) => (o.raycast = () => { /* the pointer goes through */ })); EMW.box.add(m); const o = { e, m, t: 0, life, upd, done }; PREM.objs.add(o); upd(0, 0, o); return o; }
 function premKill(o) { PREM.objs.delete(o); o.m.removeFromParent(); o.m.traverse((x) => { if (x.userData.key) x.geometry.dispose(); else x.material?.dispose(); if (x.isInstancedMesh) x.dispose?.(); }); } // a drawn part (Vox) shares the world's materials: only its geometry is its own
 // a ring that runs along the ground from a place of his: drawn points, a star in two, that open at one speed and stop R away
 function premRing(e, at, color, R, life = 0.6) {
@@ -84,9 +87,9 @@ export const PREM_EYE = ["....#####....", "..##.....##..", ".#...###...#.", "#..
    The camera itself is never touched. None of it with « reduce motion ». --- */
 let premFx;
 let premVig;
-export function premFlash(e, v, tint) { const k = v * premNear(e.p); if (REDUCED || k < 0.02) return; if (k >= PREM.flash) PREM.tint = tint; PREM.flash = Math.max(PREM.flash, k); PREM.glow = Math.max(PREM.glow, k); }
+export function premFlash(e, v, tint) { if (!OPT.emoFlash) return; const k = v * premNear(e.p); if (REDUCED || k < 0.02) return; if (k >= PREM.flash) PREM.tint = tint; PREM.flash = Math.max(PREM.flash, k); PREM.glow = Math.max(PREM.glow, k); }
 function premDim(e, v) { if (!REDUCED) PREM.dim = Math.max(PREM.dim, v * premNear(e.p)); }
-export function premShake(e, v) { if (!REDUCED) PREM.shake = Math.max(PREM.shake, v * premNear(e.p)); }
+export function premShake(e, v) { if (OPT.emoFlash && !REDUCED) PREM.shake = Math.max(PREM.shake, v * premNear(e.p)); }
 // those standing near hop when the ground is struck, the further the later (the wave runs 14 m/s)
 function premHop(p, R, amp) {
   for (const q of [...visitors, ...walkers.values(), player]) {
@@ -104,7 +107,11 @@ function premCheer(e) { if (e.answer || e.cheered) return; e.cheered = true; if 
 export function premHold(p, id, sure) { const e = EMW.on.get(p); if (!emoDef(id)?.prem) return false; if (e) e.sure = sure; return true; }
 // cut short or over: his things go with him, and from the air he falls back to his feet
 export function premEnd(e) {
-  if (!e.d.prem) return; const y = e.r.rig.position.y; premRestore(e);
+  if (e.d.prem) premLetGo(e);
+  if (ZM_OLD && e.show && !e.d.map) zmKill(e.show, e.show.t < e.d.span - 0.2);
+}
+function premLetGo(e) {
+  const y = e.r.rig.position.y; premRestore(e);
   for (const o of [...PREM.objs]) if (o.e === e) premKill(o);
   for (const h of EMW.fx) if (h.own === e && h.orb) h.die = Math.min(h.die, FXP.t + 0.3);
   if (y > 0.3) PREM.fall.set(e.p, { r: e.r, y, v: 0 });
@@ -115,6 +122,7 @@ export function premEnd(e) {
 // A zone or map show opens the bound by how much of it reaches the one who watches (PREM.wide: zmSky, 85-emotes3-zone.js).
 export const PROX_SKY = [0.73, 1.37, 0.55];
 export function premTick(dt) {
+  zmTick(dt); zmDome(dt);
   if (PREM.todo.length) for (const fn of PREM.todo.splice(0)) fn();
   for (const [p, f] of PREM.fall) {
     if (EMW.on.has(p) || !p.parent) { PREM.fall.delete(p); continue; }
@@ -141,6 +149,7 @@ export function premTick(dt) {
   PREM.deep *= Math.exp(-dt * 3); if (PREM.deep < 0.01) PREM.deep = 0;
   PREM.flash *= Math.exp(-dt * 6); PREM.glow *= Math.exp(-dt * 5); PREM.dim *= Math.exp(-dt * 3); PREM.shake *= Math.exp(-dt * 7);
   if (PREM.flash < 0.01) PREM.flash = 0; if (PREM.glow < 0.01) PREM.glow = 0; if (PREM.dim < 0.01) PREM.dim = 0;
+  zcTick(dt);
 }
 
 
@@ -188,7 +197,7 @@ export const PREM_MODE = {
   fige(r) { r.head.rotation.y = 0.5; r.head.rotation.x = -0.15; r.l0.rotation.x = 0.6; r.l1.rotation.x = -0.6; r.arm.rotation.x = -0.55; r.lamp.rotation.x = 0.45; r.torso.rotation.x = 0.1; r.rig.position.y = 0.1; }, // caught mid-step
   tire(r, t) { const k = eEase(t / 0.4); r.torso.rotation.x = 0.5 * k; r.head.rotation.x = -0.5 * k; r.arm.rotation.x = r.lamp.rotation.x = -1.5 * k; r.rig.rotation.z = Math.sin(t * 23) * 0.06 * k; r.l0.rotation.x = -0.4 * k; r.l1.rotation.x = 0.5 * k; },
 };
-export const PREM_RE = [{ id: "r_voir", re: true, bpm: 60, beat() {}, pose(r, b, t, e) {
+export const PREM_RE = [{ id: "r_voir", re: true, bpm: 60, beat() { /* no beat of its own */ }, pose(r, b, t, e) {
   const s = e.show, m = s && EMW.on.get(s.p) === s && s.t < s.modeEnd && PREM_MODE[s.mode]; if (!m) { r.torso.rotation.x = -0.06; r.head.rotation.x = -0.12; return; }
   m(r, s.t - s.modeAt); const o = eEase((s.modeEnd - s.t) / 0.25); if (o < 1) { for (const x of [r.rig, r.torso, r.head, r.arm, r.lamp, r.l0, r.l1]) x.rotation.set(x.rotation.x * o, x.rotation.y * o, x.rotation.z * o); r.rig.position.y *= o; }
 } }];
@@ -385,6 +394,7 @@ export function premPage(n) {
   EMW.page = n = Math.min(n, emoPages().length - 1); emoEl.classList.toggle("prem", !!emoAt().k); emoEl.dataset.pg = emoAt().k; const N = emoPage().length, R_ = EW.r0 + (EW.r1 - EW.r0) * 0.55;
   emoEl.querySelectorAll("b").forEach((el, i) => { el.style.display = i < N ? "" : "none"; if (i >= N) return; const a = (i * Math.PI * 2) / N; el.style.left = Math.round((EW.n / 2 + Math.sin(a) * R_) * 2) + "px"; el.style.top = Math.round((EW.n / 2 - Math.cos(a) * R_ + 3) * 2) + "px"; el.innerHTML = `<kbd>${i + 1}</kbd><br>${emoPage()[i].name}`; });
   emoEl.querySelectorAll("em s").forEach((el, i) => el.classList.toggle("on", i === n)); emoEl.querySelector("em span").textContent = emoAt().name;
+  wheelNames();
 }
 // the mouse wheel turns one page a gesture: a trackpad sends dozens of events for one swipe (0.3 s: longer than a swipe's tail of events is felt)
 export function premFlip(dir, wheel = false) {
@@ -394,14 +404,6 @@ export function premFlip(dir, wheel = false) {
 export function premDraw() { emoEl.querySelectorAll("b").forEach((el, i) => el.classList.toggle("on", i === EMW.pick)); }
 // Options: the pages of the wheel after the first one, with the keys they have there
 export const premOpts = () => emoPages().slice(1).map((p, i) => `<h3>${p.k === 1 ? "Émotes premium" : p.k === 2 ? "Émotes de zone" : "Émotes de carte"}</h3><div class="emol"><span><kbd>B</kbd>maintenu, page ${i + 2}${p.k > 1 ? ", dehors" : ""}, puis</span>${p.list.map((d, j) => (emoLocked(d) ? `<span class="lk">${EMO_LOCK}${d.name}</span>` : `<span><kbd>${j + 1}</kbd>${d.name}</span>`)).join("")}</div>`).join("");
-
-// Assigned from other files.
-export const set_premFlash = (v) => (premFlash = v);
-export const set_premShake = (v) => (premShake = v);
-export const set_premEnd = (v) => (premEnd = v);
-export const set_premTick = (v) => (premTick = v);
-export const set_premPage = (v) => (premPage = v);
-
 
 export function init() {
 /* --- the bigger things (a ring that runs along the ground; each show's own are further down). Each lives `life` seconds, upd(k 0..1, dt, o) --- */

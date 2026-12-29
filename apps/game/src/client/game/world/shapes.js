@@ -4,7 +4,6 @@ import { g4In } from "../engine/grain-named.js";
 import { surfAs, surfRoof } from "../engine/surfaces.js";
 import { NS_FAM, NS_M, set_NS_M } from "../engine/surfaces-nature.js";
 import { RL } from "./relief.js";
-import { finish, hall, roofOn, set_roofOn, set_hall, set_finish } from "./buildings.js";
 
 /* ---------- the shapes of the chosen proposals (choix/textures.html): what a material alone cannot draw ----------
    The materials came first (11-tiles.js, 12-surfaces.js, 13-nature-surfaces.js). Each chosen proposal was shapes too; they are built here and in
@@ -58,11 +57,11 @@ export function fmPatchTile(x, z, w, pal, k) {
 function fmSpars(v, ax, a, mid, top) {
   for (let i = 0; i < 4; i++) for (const s of [1, -1]) {
     const u = a + (s > 0 ? 0 : 0.0625), t = mid + s * (-0.4375 + i * 0.21875) - 0.0625, y = top - 0.125 + i * 0.1875;
-    ax ? v.box(u, y, t, 0.0625, 0.25, 0.125, "#5a3a1e") : v.box(t, y, u, 0.125, 0.25, 0.0625, "#5a3a1e");
+    if (ax) v.box(u, y, t, 0.0625, 0.25, 0.125, "#5a3a1e"); else v.box(t, y, u, 0.125, 0.25, 0.0625, "#5a3a1e");
   }
   fmCount("spars");
 }
-function fmRoof(v, n0, kind, roof) {
+export function fmRoof(v, n0, kind, roof) {
   const B = (v.bx ?? []).slice(n0).filter((q) => q[6] === "a"); if (!B.length) return;
   const fam = surfRoof(roof), top = B.reduce((m, q) => (q[4] > m[4] ? q : m)), eave = B.reduce((m, q) => (q[1] < m[1] ? q : m));
   const ax = top[3] - top[0] >= top[5] - top[2], s = ax ? top[5] - top[2] : top[3] - top[0], len = ax ? top[3] - top[0] : top[5] - top[2], a0 = ax ? top[0] : top[2], mid = ax ? (top[2] + top[5]) / 2 : (top[0] + top[3]) / 2, y = top[4];
@@ -87,18 +86,4 @@ FM.patch = fmQuiet(() => new T.DataTexture(new Uint8Array(FM_PN * FM_PN * 4).fil
   FM.patch.magFilter = T.NearestFilter; FM.patch.minFilter = T.LinearMipmapLinearFilter; FM.patch.generateMipmaps = true;
 fmLin = new T.Color();
 fmLin2 = new T.Color();
-{
-  const roofOn1 = roofOn;
-  set_roofOn(function (v, kind, x0, z0, w, d, h, roof, ...a) {
-    const n0 = v.bx?.length ?? 0, rh = roofOn1(v, kind, x0, z0, w, d, h, roof, ...a);
-    if (kind === "gable" || kind === "gambrel" || kind === "hip") fmRoof(v, n0, kind, roof);
-    return rh;
-  });
-}
-// what hall() was asked, kept on the building it became (finish()): the rooms' walls are dressed from it (84-zz-formes-rooms.js)
-{
-  const hall1 = hall, finish1 = finish;
-  set_hall(function (o) { FM.hall = { x0: o.x0, z0: o.z0, w: o.w, wall: o.wall, door: o.door === undefined ? "s" : o.door, DW: o.DW ?? 3, DH: o.DH ?? 2.6 }; return hall1(o); });
-  set_finish(function (b, base, top) { const r = finish1(b, base, top); b.fmHall = FM.hall && FM.hall.x0 === b.x0 && FM.hall.z0 === b.z0 && FM.hall.w === b.w ? FM.hall : null; FM.hall = null; return r; });
-}
 }

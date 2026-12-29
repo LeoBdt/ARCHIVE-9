@@ -85,7 +85,7 @@ export function g4Pumpkin(v, x, z, s) {
 }
 // lavender: a grey tuft, four stalks, a spike on each, dark at its foot and pale at its tip
 // a bird, same places as before: its wings still turn on their two pivots
-export function g4Bird(c = "#e9e9ee", c2 = "#bdbdc8") {
+export function mkBird(c = "#e9e9ee", c2 = "#bdbdc8") {
   const g = new T.Group(), v = new Vox(), dk = sh(c2, 0.72), nk = c === "#1a1a20" ? "#33334a" : "#6f8f8a", tl = { [c]: "soft3", [c2]: "feath3", [dk]: "feath3", [nk]: "soft3" };
   g4Mat("betes", tl, () => {
     v.box(-0.17, 0.04, -0.36, 0.34, 0.3, 0.6, c).box(-0.14, 0.02, 0.24, 0.28, 0.27, 0.1, c).box(-0.12, 0, -0.26, 0.24, 0.04, 0.44, c2); // body, breast, belly

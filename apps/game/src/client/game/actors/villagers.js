@@ -60,7 +60,7 @@ let placedOnce = false;
 export const walkers = new Map();
 export let tentFolk;
 export function placeAll() {
-  for (const c of CH) { for (const n of Object.keys(c.at)) { const ago = (vclock() - c.at[n]) / 60000; if (ago >= HERE_MIN) { delete c.at[n]; delete c.ago[n]; } else c.ago[n] = ago; } c.here = Object.keys(c.at).sort((a, b) => c.at[b] - c.at[a]); }
+  for (const c of CH) { for (const n of Object.keys(c.at)) { const ago = (vclock() - c.at[n]) / 60000; if (ago >= HERE_MIN) { Reflect.deleteProperty(c.at, n); Reflect.deleteProperty(c.ago, n); } else c.ago[n] = ago; } c.here = Object.keys(c.at).sort((a, b) => c.at[b] - c.at[a]); }
   const want = new Map(MEMBERS.map((m) => [m, placeOf(m)]));
   const followed = S.follow?.userData.villager ? S.follow.userData.name : null;
   for (const b of SALONS) {
@@ -69,7 +69,7 @@ export function placeAll() {
       // whoever leaves gets up from where he sat (strollOut), the others keep their seats (seatSalon, 50-people.js)
       const left = (b.guests ?? []).filter((n) => !g.some((m) => m.name === n)).map((n) => [n, b.folk.find((p) => p.userData.name === n)?.position.clone()]);
       b.vkey = key; b.guests = g.map((m) => m.name); seatSalon(b); g.forEach((m) => (m.arrived = null));
-      for (const [n, at] of left) { const m = memberOf.get(n), p = want.get(m); if (at && (p === "walk" || p.startsWith("seat:"))) { const f = walker(m, at.setY(0)); f.userData.busy = true; walk(f, houseWay(b, at).reverse(), GO_SPEED, () => { f.userData.busy = false; f.userData.inb ? goIn(f, f.userData.inb) : stroll(f); }); } }
+      for (const [n, at] of left) { const m = memberOf.get(n), p = want.get(m); if (at && (p === "walk" || p.startsWith("seat:"))) { const f = walker(m, at.setY(0)); f.userData.busy = true; walk(f, houseWay(b, at).reverse(), GO_SPEED, () => { f.userData.busy = false; if (f.userData.inb) goIn(f, f.userData.inb); else stroll(f); }); } }
     }
   }
   VOICE.forEach(([, who], i) => {
@@ -182,11 +182,11 @@ function goIn(f, b) {
 }
 // those who may write in b from outside: they stroll, wrote there last, and the site still counts them there (45 min)
 export const strollersOf = (b) => [...walkers].filter(([n]) => { const L = memberOf.get(n).last; return L?.b === b && vclock() - L.at < HERE_MIN * 60000; }).map(([n]) => n);
-function stroll(p) {
+export function stroll(p) {
   if (p.userData.gone || p.userData.busy || p.userData.inb) return; for (const mv of movers) if (mv.o === p) return; seatFree(p); p.position.y = 0;
   const r = Math.random, k = r();
   // a bench now and then: he sits a while (villagerSit, 85-seats.js), if a place is free
-  if (r() < 0.3) { const q = freeBench(p); if (q) { q.who = p; p.userData.seatTo = q; const pre = V(q.out.x, 0, q.out.z); return walk(p, [...roadWay(p, pre, q.road), q.out.clone()], 1.9 + (hash(p.userData.name) % 5) * 0.15, () => { if (p.userData.gone) return; villagerSit(p, q); after(25 + r() * 60, () => { if (p.userData.seat === q) stroll(p); }); }); } }
+  if (r() < 0.3) { const q = freeBench(p); if (q) { q.who = p; p.userData.seatTo = q; const pre = V(q.out.x, 0, q.out.z); return walk(p, [...roadWay(p, pre, q.road), q.out.clone()], 1.9 + (hash(p.userData.name) % 5) * 0.15, () => { if (p.userData.gone) return; if (q.who !== p) return stroll(p); /* another player took it meanwhile */ villagerSit(p, q); after(25 + r() * 60, () => { if (p.userData.seat === q) stroll(p); }); }); } }
   // a salon's door, the square, or somewhere along a road
   let to, door = null;
   if (k < 0.45) { const b = pick(SALONS); door = b; to = b.door.clone().addScaledVector(b.out, 1.4); }
@@ -200,7 +200,7 @@ function stroll(p) {
 /* --- players: a lantern in the hand, the name over the head (players only), the card of their game --- */
 // One sign, the lantern: a crown would say rank (owner, admin), an outline is lost at the game's low resolution and costs a second pass;
 // a lantern says « a traveller », lights up at night, is one glowing box, and you carry one too: you learn the sign on yourself.
-function giveLantern(p) {
+export function giveLantern(p) {
   const L = p.userData.limbs; if (!L) return; const v = new Vox();
   v.box(-0.02, -0.8, -0.02, 0.04, 0.16, 0.04, "#2b2b35").box(-0.18, -0.86, -0.18, 0.36, 0.06, 0.36, "#2b2b35").box(-0.15, -1.2, -0.15, 0.3, 0.34, 0.3, "#ffc46b", "hand").box(-0.18, -1.26, -0.18, 0.36, 0.06, 0.36, "#2b2b35");
   L[3].add(v.build(false));

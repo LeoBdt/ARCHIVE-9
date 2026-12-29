@@ -10,7 +10,7 @@ import { hk } from "../ui/pointing.js";
 import { PROGRESS } from "../world/places.js";
 import { ARCH_HOME, archWhere } from "../world/finale-archives.js";
 import { keeperOf } from "../ui/portraits.js";
-import { PH, blocked, floorAt, hitsBody, inBox, inNow, inRock, set_inNow, set_inRock } from "../actors/physics.js";
+import { PH, blocked, floorAt, hitsBody, inBox, set_inNow, set_inRock } from "../actors/physics.js";
 import { CAM, CAM_TALL, CAM_THICK } from "../camera/camera.js";
 import { clk, frame } from "../engine/loop.js";
 

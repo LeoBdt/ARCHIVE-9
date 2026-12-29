@@ -17,7 +17,7 @@ import { base } from "../engine/loop.js";
    on to the crest of the mountains, banners unroll, the night falls, fireworks, and a star is lit over the keep. The camera flies round it all. */
 // Nothing here is built before it is needed, and none of it can be pointed at.
 export const fxMat = (color, opacity) => new T.MeshBasicMaterial({ color, transparent: true, opacity, fog: false, depthWrite: false, blending: T.AdditiveBlending });
-export const fxMesh = (mat) => { const m = new T.Mesh(UNIT, mat); m.raycast = () => {}; m.renderOrder = 20; return m; };
+export const fxMesh = (mat) => { const m = new T.Mesh(UNIT, mat); m.raycast = () => { /* the pointer goes through */ }; m.renderOrder = 20; return m; };
 let FX_UP;
 let fxD;
 let fxP;
@@ -82,7 +82,7 @@ const finCamAt = (t, pos) => { const [a, r, y, ly] = trackAt(FIN_CAM, t), rad = 
 // one beacon: the flame of the braziers (fireAt, 40-castle.js) grown to its size, a halo, a short column of light over it
 function finBeacon(x, y, z, size) {
   const g = new T.Group(), f = flameAt(0, 0, 0, size, 4), halo = fxMesh(fxMat("#ff9b3d", 0.3)), col = fxMesh(fxMat("#ffd27a", 0.22));
-  f.removeFromParent(); f.traverse((m) => (m.raycast = () => {})); halo.scale.setScalar(size * 2.6); halo.position.y = size * 0.5; col.scale.set(size * 0.5, size * 9, size * 0.5); col.position.y = size * 5;
+  f.removeFromParent(); f.traverse((m) => (m.raycast = () => { /* the pointer goes through */ })); halo.scale.setScalar(size * 2.6); halo.position.y = size * 0.5; col.scale.set(size * 0.5, size * 9, size * 0.5); col.position.y = size * 5;
   g.add(f, halo, col); g.position.set(x, y, z); g.visible = false; g.userData = { f, halo, col, d: Math.hypot(x, z + 27) }; return add(g);
 }
 // one banner: red cloth hung from its top, a gold hem, my eye in gold on it
@@ -94,7 +94,7 @@ export function finBanner([x, top, z, w, len, side]) {
   g.add(cloth, hem, box, eye); g.position.set(x, top, z); g.userData = { len }; g.visible = false; return add(g);
 }
 // cloth that shows at night as by day: it is not lit
-export const fxSolid = (color) => { const m = new T.Mesh(UNIT, new T.MeshBasicMaterial({ color, fog: false })); m.raycast = () => {}; return m; };
+export const fxSolid = (color) => { const m = new T.Mesh(UNIT, new T.MeshBasicMaterial({ color, fog: false })); m.raycast = () => { /* the pointer goes through */ }; return m; };
 const FIN_CUT = 0.2; // the cut to that camera and back: a dip to black, 0.2 s each side, like the arrival's
 function finaleBuild() {
   if (FW.pts) return;
@@ -125,7 +125,7 @@ function finaleBuild() {
   const geo = new T.BufferGeometry(), col = new Float32Array(N * per * 3);
   FW.rockets.forEach((k, j) => { for (let i = 0; i < per; i++) (i ? k.col : new T.Color("#fffbe0")).toArray(col, (j * per + i) * 3); });
   geo.setAttribute("position", new T.Float32BufferAttribute(new Float32Array(N * per * 3).fill(-9999), 3)); geo.setAttribute("color", new T.Float32BufferAttribute(col, 3));
-  FW.pts = add(new T.Points(geo, new T.PointsMaterial({ size: 6, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false }))); FW.pts.frustumCulled = false; FW.pts.raycast = () => {}; FW.pts.visible = false;
+  FW.pts = add(new T.Points(geo, new T.PointsMaterial({ size: 6, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false }))); FW.pts.frustumCulled = false; FW.pts.raycast = () => { /* the pointer goes through */ }; FW.pts.visible = false;
 }
 // once in a show: sounds and other things that are not a function of t
 function finOnce(key, t, at, fn) { if (t >= at && !FW.done[key]) { FW.done[key] = true; if (FW.frozen == null && !FW.mute?.(key)) fn(); } }

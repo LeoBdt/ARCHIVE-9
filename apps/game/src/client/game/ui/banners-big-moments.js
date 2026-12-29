@@ -1,19 +1,17 @@
 import { spin } from "../engine/loop.js";
-import { $, REDUCED, V } from "../engine/boot.js";
+import { $, V } from "../engine/boot.js";
 import { HASH, S, hv } from "../engine/three-setup.js";
 import { UNITS } from "../actors/units.js";
-import { SECRETS, carnet, found, secretNear } from "../world/surroundings.js";
+import { SECRETS, found, secretNear } from "../world/surroundings.js";
 import { player } from "../actors/people.js";
 import { burst } from "../data/flows.js";
 import { mapOpen } from "../camera/views.js";
 import { CHOICES, OPT, saveOpt } from "./options.js";
-import { AUDIO, SECRET_T, WELCOME_T, cue } from "../sound/audio.js";
-import { ANN, CINE, annCut, announce, finaleOwed } from "./announce-queue.js";
+import { AUDIO, SECRET_T, WELCOME_T } from "../sound/audio.js";
+import { ANN, CINE, annCut } from "./announce-queue.js";
 import { PROGRESS, SUBS, ZN, ZONES, bookOpen, secretId } from "../world/places.js";
-import { BN_LOOKS, BSE, FIN, FIN_TITLE, SECRET_MS, bannerPlay, bnDate, bnEsc, bnGem, bnHold, bnN, bnStage, bookBump, lookOf, secretCtx, secretFly, secretShow, set_secretShow, set_bnHold } from "./banners.js";
-import { FW, secretWorld } from "../world/finale-secrets.js";
-import { LX, LX_TITLE, lxScreen, placesDate, set_lxScreen } from "../world/finale-places.js";
-import { ARCH_N, AX, AX_T, AX_TITLE, archDate, axScreen, set_axScreen } from "../world/finale-archives.js";
+import { BN_LOOKS, BSE, FIN, FIN_TITLE, SECRET_MS, bnDate, bnEsc, bnGem, bnN, bnStage, secretFly, secretShow, set_bnHold } from "./banners.js";
+import { FW } from "../world/finale-secrets.js";
 import { portrait } from "./portraits.js";
 
 /* ---------- the rare big moments and the secrets, as chosen on 25/12 (choix/interfaces.html) ----------
@@ -22,7 +20,7 @@ import { portrait } from "./portraits.js";
    Everything here is added on top of 76-banners.js, 77-finale.js, 77-lieux.js and 78-archives.js: their clocks, queue and skip paths are kept.
    Rule of the looks: what must be read rests in its final state by plain CSS. Animations only come FROM a hidden state (no last keyframe,
    no fill forwards to hold a text), so a text can never stay half shown. Only decorations (.fx) and exits rest hidden. */
-const U2 = { land: null };
+export const U2 = { land: null };
 const u2css = (s) => document.head.appendChild(Object.assign(document.createElement("style"), { textContent: s }));
 // its own stage for the titles of the finales that live in #lx and #ax: over the black bars and the cut to black (#cine is 4), over every panel (6)
 let U2S;
@@ -36,7 +34,7 @@ function u2Banner(d, at = "0s") {
     + `${d.todo ? `<p class="td">${bnEsc(d.todo)}</p>` : ""}${nine}${d.date ? `<p class="td">${bnEsc(d.date)}</p>` : ""}${d.say ? `<p class="sg">${bnEsc(d.say)}</p>` : ""}</div></div>`
     + `${d.cine ? "" : `<span class="u2go"><kbd class="u2k">Entrée</kbd>continuer</span>`}${u2Sparks("l", 6, 90)}${u2Sparks("r", 6, 90)}${u2Sparks("m", 8, 220)}</div></div></div>`;
 }
-const u2Pl = (n, one, many) => (n > 1 ? many : one);
+export const u2Pl = (n, one, many) => (n > 1 ? many : one);
 // the welcome: what there is to find the first time, what you found when you come back (the numbers are the world's own)
 function u2Welcome(c) {
   const Z = ZONES.length, P = SUBS.length, K = SECRETS.length, lab = [u2Pl(Z, "contrée", "contrées"), u2Pl(P, "lieu", "lieux"), u2Pl(K, "secret", "secrets")];
@@ -46,7 +44,7 @@ function u2Welcome(c) {
   return { k: c.k, title: c.name, counts: [[`${zn} / ${Z}`, lab[0]], [`${sn} / ${P}`, lab[1]], [`${kn} / ${K}`, lab[2]]], date: last ? `Dernière découverte le ${bnDate(last)}` : "" };
 }
 // every place, the nine ARCHIVE: their title is an element those shows turn on and off themselves (LX.sign, AX.sign); it becomes the banner, on its own stage
-function u2Sign(old, d, ms) {
+export function u2Sign(old, d, ms) {
   old.remove(); const el = document.createElement("div"); el.className = "bn u2b"; el.style.setProperty("--d", ms + "ms"); el.style.display = "none"; el.innerHTML = u2Banner(d);
   U2S.replaceChildren(el); return el;
 }
@@ -60,7 +58,7 @@ const EC_ROW_MAX = 23;
 // where the gem rests on screen: the block is 540 px tall at most (two lines of name, four of text), centred, never higher than 8 % of the window
 const ecTop = () => Math.max(innerHeight * 0.08, innerHeight / 2 - 270);
 // sparks in the world around you when the gem shines: six small bursts on a ring of 1.6 m and one over your head (about 70 cubes that live under a second)
-function ecWorld() {
+export function ecWorld() {
   const p = player.position;
   for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3; burst(V(p.x + Math.cos(a) * 1.6, p.y + 0.4, p.z + Math.sin(a) * 1.6), i % 2 ? "#f5d76e" : "#fffbe0", 8, 3.2); }
   burst(V(p.x, p.y + 2.2, p.z), "#f5d76e", 22, 4.5);
@@ -138,20 +136,6 @@ BN_LOOKS.welcome[0] = { id: "rb", label: "Bannière rouge", ms: (c) => (c.back ?
     const b = document.createElement("template"); b.innerHTML = u2Banner({ title: FIN_TITLE, counts: [[`${c.of} / ${c.of}`, u2Pl(c.of, "secret", "secrets")]], date: `Le ${c.date}`, say: "Tu connais maintenant toute mon histoire." }, `${(FIN.lock - 0.36).toFixed(2)}s`);
     t.content.querySelector(".fwrap")?.replaceWith(b.content); return t.innerHTML;
   };
-}
-{
-  const lx0 = lxScreen, ax0 = axScreen;
-  set_lxScreen(() => {
-    lx0(); const T_ = LX.T, Z = ZONES.length, P = SUBS.length;
-    // shown from half a second before the signing to 0.4 s into the dive (lxDraw): it lifts just before
-    LX.sign = u2Sign(LX.sign, { title: LX_TITLE, counts: [[`${Z} / ${Z}`, u2Pl(Z, "contrée", "contrées")], [`${P} / ${P}`, u2Pl(P, "lieu", "lieux")]], date: `Le ${placesDate()}`, say: "J'ai posé une rose des vents au col du Sud.", cine: true }, (T_.dive - T_.sign + 0.9) * 1000);
-  });
-  set_axScreen(() => {
-    ax0(); const T_ = AX_T;
-    // shown from the chord; gone 0.25 s before the cut to black that brings you back (the dip starts 0.2 s before it).
-    // The nine faces are not drawn on it: the row along the bottom already names them, and the banner must stay clear of ARCHIVE-9 on its throne
-    AX.sign = u2Sign(AX.sign, { title: AX_TITLE, counts: [[`${ARCH_N} / ${ARCH_N}`, "ARCHIVE"]], cine: true, date: `Le ${archDate()}`, say: "Tu connais toute mon équipe." }, (T_.back - T_.chord - 0.25) * 1000);
-  });
 }
 
 /* --- a secret: the prompt, then the « écrin » --- */
@@ -237,20 +221,6 @@ BN_LOOKS.secret[0] = { id: "ecrin", label: "Écrin", ms: SECRET_MS, peak: 4600,
     + `</div><div class="ecmd"><span>Secret</span><b>${c.n}</b><span>sur ${c.of}</span></div><h2>${bnEsc(c.name)}</h2><div class="ectx">${bnEsc(c.text)}</div>`
     + `${c.of <= EC_ROW_MAX ? `<div class="ecsl">${SECRETS.map((s, i) => `<i class="${s === c.s ? "new" : s.found ? "ok" : ""}" style="--i:${i}"></i>`).join("")}</div>` : `<div class="ecsl"></div>`}`
     + `<span class="ecgo"><kbd class="u2k">Entrée</kbd>ranger dans le carnet</span></div></div>` };
-// same contract as before (76-banners.js): found() calls it once the secret is counted; the notebook counts the gem when its spark lands
-set_secretShow(function (s, n, tried = false, freeze = null) {
-  const look = lookOf("secret"), c = secretCtx(s, n);
-  if (freeze != null) return bannerPlay(look, c, BSE, freeze);
-  if (!tried) { ANN.owed++; carnet?.(); }
-  announce("secret", () => {
-    const ms = bannerPlay(look, c, BSE); cue("secret"); secretWorld(s);
-    setTimeout(ecWorld, SECRET_T.burst * 1000);
-    const land = () => { U2.land = null; if (!tried) ANN.owed--; carnet?.(); bookBump(!tried); };
-    U2.land = { fn: land, timer: setTimeout(land, REDUCED ? 0 : SECRET_T.land * 1000) };
-    if (n === SECRETS.length && !tried) finaleOwed("secrets");
-    return ms;
-  });
-});
 // the prompt where a secret lies, the only one (Léo, 27/12: a second one in the bottom line stood in for it while a place was announced):
 // the key E, or a click on it. It gives way to the map, the notebook, and the reveal of another secret
 {
@@ -274,7 +244,7 @@ AUDIO.sounds.arch_minor = [["arch_minor", 0, 0.15]];
   // Options > Découvertes > « Secret : son »: the new one comes first and becomes the choice once; the two before stay offered
   const ch = CHOICES.find((x) => x[1] === "secret");
   if (ch && Array.isArray(ch[2]) && !ch[2].some(([v]) => v === "secret_gem")) ch[2].unshift(["secret_gem", "Arbre à cloches"]);
-  let saved = null; try { saved = JSON.parse(localStorage.getItem("a9-opts") ?? "{}").secret; } catch {}
+  let saved = null; try { saved = JSON.parse(localStorage.getItem("a9-opts") ?? "{}").secret; } catch { /* no readable save */ }
   if (OPT.u2snd !== 1 || saved === "secret_gem") { OPT.secret = "secret_gem"; if (OPT.u2snd !== 1) { OPT.u2snd = 1; saveOpt(); } }
 }
 

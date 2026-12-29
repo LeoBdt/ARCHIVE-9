@@ -72,7 +72,7 @@ function doorTest(only) {
     frame(); const c = cam.position, d = c.distanceTo(camTarget), el = Math.asin(Math.max(-1, Math.min(1, (c.y - camTarget.y) / Math.max(0.01, d)))), pd = Math.hypot(c.x - P.x, c.y - P.y - 1.5, c.z - P.z);
     M.n++; M.dMin = Math.min(M.dMin, d); M.pMin = Math.min(M.pMin, pd); M.elMax = Math.max(M.elMax, el);
     if (d < DT_NEAR - 0.01) { M.close++; note(`close, ${tag}`); } if (el > S.pitch + DT_STEEP) { M.steep++; note(`steep, ${tag}`); }
-    const w = bad(); if (w) { w.startsWith("wrong") ? M.wrong++ : M.solid++; note(`${w}, ${tag}`); }
+    const w = bad(); if (w) { if (w.startsWith("wrong")) M.wrong++; else M.solid++; note(`${w}, ${tag}`); }
     const q = clip(); if (q && !CAM.b && !(name.startsWith("stair") && P.x > q[0] - 6 && P.x < q[3] + 6 && P.z > q[2] - 6 && P.z < q[5] + 6)) M.thin++; else if (q) { M.clip++; note(`clip, ${tag}`); if (TRN) note(`clip ${q.slice(0, 6).map((n) => +n.toFixed(1))}`); }
     const mv = c.distanceTo(last) - P.distanceTo(lastP); if (mv > 3) { M.cuts++; note(`cut, ${tag}`); }
     // in the open, nearer than DT_TIGHT with a zoom that asks for more: your back to a wall, the camera on your head
@@ -136,7 +136,7 @@ function doorTest(only) {
     }
   }
   // --- walls: 0.9 m from one, the camera turned all the way round at three zooms
-  const turns = (nm, pitch = 0.4) => { begin(nm); for (const z of [27, 12, 6]) { S.dist = z; hold(0.7, `zoom ${z}`); hold(5, `turning, zoom ${z}`, () => { S.yaw += (Math.PI * 2) / 300; }); } S.dist = 27; done(); };
+  const turns = (nm) => { begin(nm); for (const z of [27, 12, 6]) { S.dist = z; hold(0.7, `zoom ${z}`); hold(5, `turning, zoom ${z}`, () => { S.yaw += (Math.PI * 2) / 300; }); } S.dist = 27; done(); };
   // walk from a point towards a wall until it stops you, then a step back
   const toWall = (x, z, dx, dz, y = null) => { put(x, z, y === null ? null : floorAt(x, z, y + 0.4)); settle(5); for (let i = 0; i < 600; i++) { const bx = P.x, bz = P.z; moveP(dx * 0.1, dz * 0.1); if (Math.hypot(P.x - bx, P.z - bz) < 0.02) break; } moveP(-dx * 0.55, -dz * 0.55); };
   for (const b of buildings) {

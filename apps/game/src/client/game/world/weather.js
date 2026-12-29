@@ -2,8 +2,7 @@ import { $, DBG, REDUCED, T, V } from "../engine/boot.js";
 import { S, add, cam, hemi, hv, simT } from "../engine/three-setup.js";
 import { earR, snd } from "../sound/sound.js";
 import { groundAt } from "./land.js";
-import { SKYV, applySky, mixLook, mkLook, skyCur, skyTick, set_applySky, set_skyTick } from "./sky.js";
-import { fallTick } from "./weather-fall.js";
+import { SKYV, applySky, mixLook, mkLook, skyCur, set_applySky } from "./sky.js";
 import { wxGust, wxThunder } from "../sound/weather-audio.js";
 import { L_, globalLight } from "./lights.js";
 import { camTarget } from "../engine/loop.js";
@@ -38,7 +37,7 @@ export const SOUND_MS = 340; // metres a second: what puts the thunder after the
 const FLASH_S = 0.75;
 function flashOf(t) { if (t < 0 || t >= FLASH_S) return 0; if (REDUCED) return 0.35 * (1 - t / FLASH_S); return t < 0.06 ? 1 : t < 0.18 ? 0.25 : t < 0.26 ? 0.85 : 0.7 * ((FLASH_S - t) / (FLASH_S - 0.26)) ** 2; }
 // the bolt: a jagged ribbon and its branches, wide enough to hold three pixels at its distance, in a wider pale one
-const BOLT_MAX = 60, boltMesh = (color, opacity) => { const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(BOLT_MAX * 18), 3)); const m = add(new T.Mesh(g, new T.MeshBasicMaterial({ color, transparent: true, opacity, fog: false, depthWrite: false, side: T.DoubleSide }))); m.frustumCulled = false; m.visible = false; m.raycast = () => {}; m.renderOrder = 4; return m; };
+const BOLT_MAX = 60, boltMesh = (color, opacity) => { const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(BOLT_MAX * 18), 3)); const m = add(new T.Mesh(g, new T.MeshBasicMaterial({ color, transparent: true, opacity, fog: false, depthWrite: false, side: T.DoubleSide }))); m.frustumCulled = false; m.visible = false; m.raycast = () => { /* the pointer goes through */ }; m.renderOrder = 4; return m; };
 export let boltHalo;
 export let bolt;
 // where one falls: in front of you two times out of three, on the first rock or open land past the towns (150 m from the keep and more), never on a house
@@ -91,29 +90,14 @@ function wxLook(l) {
 }
 // it glides from one weather to the next (about 3 s) and the day's look is put on again while anything moves
 let _applySky;
-let _skyTick;
 
 // the « Météo » button: it follows the mood; a click picks each weather in turn, then goes back to the mood
 let bWx;
 export function syncWxButton() { const t = wxTarget(); bWx.querySelector("span").textContent = WXS.hand ? `Météo : ${t.name.toLowerCase()}` : `Météo : humeur (${t.name.toLowerCase()})`; }
 function nextWeather() { const ids = WX.map((w) => w.id), i = ids.indexOf(WXS.hand); WXS.hand = i === ids.length - 1 ? null : ids[i + 1]; syncWxButton(); }
 
-export function init() {
-WXI = Object.fromEntries(WX.map((w) => [w.id, w]));
-// strike: the lightning under way (null = none, and then no light of it is left anywhere) · thunder: what is still to be heard, [when, metres, pan]
-// wet: the ground, slower than the rain both ways · gust: 0..1, on top of the weather's own wind
-WXS = { hand: hv("meteo") && WXI[hv("meteo")] ? hv("meteo") : null, face: null, cur: { ...WX[0] }, wet: 0, gust: 0, gustAt: -9, nextGust: 6, flash: 0, strike: null, thunder: [], nextBolt: 4, last: "", room: null, tp: false };
-boltHalo = boltMesh("#a99cff", 0.45);
-bolt = boltMesh("#fbf8ff", 1);
-document.addEventListener("visibilitychange", () => { if (document.hidden) stormOff(true); });
-
-wxTmp = mkLook();
-wxC = new T.Color();
-WHITE = new T.Color("#ffffff");
-// it glides from one weather to the next (about 3 s) and the day's look is put on again while anything moves
-_applySky = applySky; set_applySky((l) => _applySky(wxLook(l)));
-_skyTick = skyTick;
-set_skyTick((dt) => {
+// every frame, before the sky's own (skyTick)
+export function wxTick(dt) {
   const to = wxTarget(), w = WXS.cur, k = 1 - Math.exp(-dt * 1.2); let moving = false;
   for (const n of WX_KEYS) { const d = to[n] - w[n]; if (Math.abs(d) > 0.002) { w[n] += d * k; moving = true; } else w[n] = to[n]; }
   // the weather turns, you go in or out, you take off or land: what was flashing is over
@@ -134,9 +118,26 @@ set_skyTick((dt) => {
   // the ground is soaked in 4 s and dries in 15
   { const r = Math.min(1, w.rain * 1.6); WXS.wet += (r - WXS.wet) * (1 - Math.exp(-dt / (r > WXS.wet ? 4 : 15))); if (Math.abs(r - WXS.wet) < 0.004) WXS.wet = r; }
   if (moving) SKYV.settle = Math.max(SKYV.settle, 0.1);
-  _skyTick(dt); fallTick(dt);
-  if (DBG) document.body.dataset.wx = JSON.stringify({ id: to.id, flash: +WXS.flash.toFixed(2), bolt: bolt.visible, light: +L_.ext.k.toFixed(2), thunder: WXS.thunder.length, wet: +WXS.wet.toFixed(2), rain: +w.rain.toFixed(2), hemi: +hemi.intensity.toFixed(2) });
-});
+}
+// body[data-wx], with #dbg
+export function wxState() {
+  if (DBG) document.body.dataset.wx = JSON.stringify({ id: WXS.last, flash: +WXS.flash.toFixed(2), bolt: bolt.visible, light: +L_.ext.k.toFixed(2), thunder: WXS.thunder.length, wet: +WXS.wet.toFixed(2), rain: +WXS.cur.rain.toFixed(2), hemi: +hemi.intensity.toFixed(2) });
+}
+
+export function init() {
+WXI = Object.fromEntries(WX.map((w) => [w.id, w]));
+// strike: the lightning under way (null = none, and then no light of it is left anywhere) · thunder: what is still to be heard, [when, metres, pan]
+// wet: the ground, slower than the rain both ways · gust: 0..1, on top of the weather's own wind
+WXS = { hand: hv("meteo") && WXI[hv("meteo")] ? hv("meteo") : null, face: null, cur: { ...WX[0] }, wet: 0, gust: 0, gustAt: -9, nextGust: 6, flash: 0, strike: null, thunder: [], nextBolt: 4, last: "", room: null, tp: false };
+boltHalo = boltMesh("#a99cff", 0.45);
+bolt = boltMesh("#fbf8ff", 1);
+document.addEventListener("visibilitychange", () => { if (document.hidden) stormOff(true); });
+
+wxTmp = mkLook();
+wxC = new T.Color();
+WHITE = new T.Color("#ffffff");
+// it glides from one weather to the next (about 3 s) and the day's look is put on again while anything moves
+_applySky = applySky; set_applySky((l) => _applySky(wxLook(l)));
 
 // the « Météo » button: it follows the mood; a click picks each weather in turn, then goes back to the mood
 bWx = document.createElement("button"); bWx.id = "bmeteo"; bWx.innerHTML = '<i class="ic sky"></i><span>Météo</span>';

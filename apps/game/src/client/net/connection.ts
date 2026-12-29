@@ -45,6 +45,8 @@ export class Connection {
   #socket: WebSocket | null = null;
   #tries = 0;
   #unanswered = false;
+  /** Goes up at each start and stop: a ticket asked for before that is no longer wanted. */
+  #attempt = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #pings: ReturnType<typeof setInterval> | undefined;
 
@@ -55,8 +57,20 @@ export class Connection {
   /** Also what « Reprendre ici » does: the last window to connect takes over. */
   start(): void {
     clearTimeout(this.#timer);
+    this.#attempt++;
     this.#deps.onStatus("connecting");
     void this.#connect();
+  }
+
+  /** Leaves, without trying again until start(). */
+  stop(): void {
+    clearTimeout(this.#timer);
+    clearInterval(this.#pings);
+    this.#attempt++;
+    this.#unanswered = false;
+    const socket = this.#socket;
+    this.#socket = null;
+    socket?.close();
   }
 
   /** False when it didn't leave. Moves don't queue behind others: the next one replaces them. */
@@ -67,13 +81,15 @@ export class Connection {
   }
 
   async #connect(): Promise<void> {
+    const attempt = this.#attempt;
     let ticket: string | null;
     try {
       ticket = await this.#deps.askTicket();
     } catch {
-      this.#retry();
+      if (attempt === this.#attempt) this.#retry();
       return;
     }
+    if (attempt !== this.#attempt) return;
     if (!ticket) {
       this.#deps.onStatus("refused");
       return;
@@ -81,7 +97,7 @@ export class Connection {
     const socket = this.#deps.openSocket(ticket);
     this.#socket = socket;
     socket.onmessage = (event) => {
-      this.#receive(JSON.parse(String(event.data)) as ServerMessage);
+      if (socket === this.#socket) this.#receive(JSON.parse(String(event.data)) as ServerMessage);
     };
     socket.onclose = (event) => {
       this.#closed(socket, event.code);

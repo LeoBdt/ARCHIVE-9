@@ -75,7 +75,7 @@ if (HASH.includes("emoaudit")) { const go = setInterval(() => {
             const own = CORES.map((a) => CORES.map((c) => (a[0] === c[0] ? 0 : depth(parts, parts[a[0]][0], a.slice(1), c))));
             mine.forEach(([g, b, host], n) => CORES.forEach((c, ci) => { if (c[0] === host || (host === 0 && c[0] === 1) || (host === 1 && c[0] === 0)) return;
               const x = depth(parts, g, b, c) - Math.max(rest[n][ci], own[host][ci]); if (x > worst) { worst = x; what = ["torse", "tête", "jambe g", "jambe d", "bras g", "bras d"][c[0]] + " t=" + t.toFixed(1); } })); }
-        } catch (err) { if (!failed.includes(d.id)) failed.push(d.id); continue; }
+        } catch { if (!failed.includes(d.id)) failed.push(d.id); continue; }
         pairs++; perEmote[d.id] = Math.max(perEmote[d.id] ?? 0, +worst.toFixed(3));
         if (worst > 0.03) bad.push([+worst.toFixed(3), `${sl.id}:${it.id} ${d.id} ${what}`]);
       }
@@ -154,7 +154,7 @@ if (HASH.includes("hipaudit")) { const go = setInterval(() => {
         } }
       return top;
     };
-    for (const d of defs) { try { const len = Math.min(d.len ?? d.dur ?? 4, 30); for (let k = 0; k < 12; k++) { const t = 0.3 + ((len - 0.4) * k) / 11; emoPoseAt(fig, d, t); turn = Math.max(turn, Math.abs(L[0].rotation.x), Math.abs(L[1].rotation.x)); look(d.id + " t=" + t.toFixed(1)); } } catch {} }
+    for (const d of defs) { try { const len = Math.min(d.len ?? d.dur ?? 4, 30); for (let k = 0; k < 12; k++) { const t = 0.3 + ((len - 0.4) * k) / 11; emoPoseAt(fig, d, t); turn = Math.max(turn, Math.abs(L[0].rotation.x), Math.abs(L[1].rotation.x)); look(d.id + " t=" + t.toFixed(1)); } } catch { /* an emote that can't be posed alone is left out */ } }
     emoRest(r);
     for (const [name, a, b] of [["marche", 0.8, -0.8], ["marche", -0.8, 0.8], ["saut", 0.6, -0.3], ["assis", -1.45, -1.45]]) { L[0].rotation.x = a; L[1].rotation.x = b; look(name); }
     L[0].rotation.x = L[1].rotation.x = 0;

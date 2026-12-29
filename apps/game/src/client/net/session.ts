@@ -1,0 +1,198 @@
+import { Allowance } from "@archive-9/game-protocol/allowance";
+import type { ClientMessage } from "@archive-9/game-protocol/client-message";
+import { toLook, type Emote, type Look, type Pet } from "@archive-9/game-protocol/look";
+import { fromWire, TICK_MS, toWire, type PlayedEmote, type Pose, type ServerMessage, type WirePlayer } from "@archive-9/game-protocol/protocol";
+import { SIGNS_PER_S, WARP_MS } from "@archive-9/game-protocol/rules";
+import { ServerClock } from "./clock.ts";
+import { Track } from "./track.ts";
+
+/** Your own character, as the game holds it at this frame. */
+export interface Mine {
+  /** Carried by the bird, or on the shop's stage: the others still see you where you were. */
+  away: boolean;
+  pose: Pose;
+  /** The skin you wear: another object once it changes. */
+  skin: unknown;
+  pet: Pet | null;
+  seat: number | null;
+  /** Another object for each emote you play; `since` on the page's clock. */
+  emote: { id: Emote; since: number } | null;
+}
+
+/** The game, seen from the network: game/net/others.js. */
+export interface Stage {
+  mine: () => Mine;
+  /** Stand here: the server says so. */
+  put: (pose: Pose) => void;
+  /** Get up: someone else had that place. */
+  stand: () => void;
+  /** Someone else, by their number. `dress` makes their figure the first time. */
+  dress: (id: number, name: string, look: Look) => void;
+  place: (id: number, pose: Pose, dt: number) => void;
+  pet: (id: number, pet: Pet | null) => void;
+  sit: (id: number, seat: number | null) => void;
+  /** `late`: seconds since it began. `joined`: it was under way when you came in. */
+  emote: (id: number, emote: Emote | null, late: number, joined: boolean) => void;
+  drop: (id: number) => void;
+}
+
+interface Other {
+  name: string;
+  track: Track;
+  look: Look | null;
+  pet: Pet | null;
+  seat: number | null;
+  emote: PlayedEmote | null;
+  /** The emote they were playing when we came in. */
+  joined: PlayedEmote | null;
+  /** What their figure shows now. */
+  shown: { look: Look | null; pet: Pet | null; seat: number | null; emote: PlayedEmote | null };
+}
+
+/** A frame moves you 1.5 m at most (a run, and frames count for 0.1 s at most). More is the game moving you: a door, a map, a skipped arrival. */
+const STEP_MAX_M = 2;
+/** A little more than the server asks: two warps never arrive too close. */
+const WARP_GAP_MS = WARP_MS * 1.2;
+/** Half of what the server lets through at once: the rest is for what the network holds back. */
+const SIGNS_AT_ONCE = 5 * SIGNS_PER_S;
+
+const samePlace = (a: Pose, b: Pose) => Math.hypot(a.x - b.x, a.z - b.z) <= STEP_MAX_M;
+
+/** Tells the server what you do and shows what the others do, once a frame. */
+export class Session {
+  readonly #stage: Stage;
+  readonly #send: (message: ClientMessage) => boolean;
+  readonly #clock = new ServerClock();
+  readonly #others = new Map<number, Other>();
+  #me: { id: number; back: number } | null = null;
+  #told: { skin: unknown; pet: Pet | null; seat: number | null; emote: Mine["emote"] } = { skin: null, pet: null, seat: null, emote: null };
+  #signs = new Allowance(SIGNS_PER_S, SIGNS_AT_ONCE, 0);
+  #was: Pose | null = null;
+  #warpDue = false;
+  #warpAt = -Infinity;
+  #sent = "";
+  #sentAt = 0;
+
+  constructor(stage: Stage, send: (message: ClientMessage) => boolean) {
+    this.#stage = stage;
+    this.#send = send;
+  }
+
+  /** The others here, for the page's own count and the tests. */
+  get size() {
+    return this.#others.size;
+  }
+
+  receive(message: ServerMessage, local: number): void {
+    const other = "id" in message ? this.#others.get(message.id) : undefined;
+    switch (message.t) {
+      case "welcome":
+        for (const id of [...this.#others.keys()]) this.#drop(id);
+        this.#clock.start(message.now, local);
+        this.#me = { id: message.id, back: 0 };
+        for (const player of message.players) this.#join(player, message.now);
+        // A new connection knows nothing of us: where the game put us, not where the server thinks, then the rest.
+        this.#told = { skin: null, pet: null, seat: null, emote: null };
+        this.#signs = new Allowance(SIGNS_PER_S, SIGNS_AT_ONCE, local);
+        this.#warpDue = true;
+        break;
+      case "join":
+        this.#join(message.player, this.#clock.now(local));
+        break;
+      case "leave":
+        this.#drop(message.id);
+        break;
+      case "moves":
+        for (const [id, ago, ...pose] of message.moves) this.#others.get(id)?.track.add(fromWire(pose), message.now - ago);
+        break;
+      case "look":
+        if (other) other.look = message.look;
+        break;
+      case "pet":
+        if (other) other.pet = message.pet;
+        break;
+      case "emote":
+        if (other) other.emote = message.emote;
+        break;
+      case "sit":
+        if (other) other.seat = message.seat;
+        else if (message.id === this.#me?.id && message.seat === null) this.#stage.stand();
+        break;
+      case "back":
+        if (!this.#me) break;
+        this.#me.back = message.n;
+        this.#was = fromWire(message.pose);
+        this.#warpDue = false;
+        this.#stage.put(this.#was);
+        break;
+      case "pong":
+        this.#clock.add(message.at, message.now, local);
+        break;
+      case "renew":
+        break;
+    }
+  }
+
+  /** After the game moved you, before it draws. `playing`: connected, and heard. */
+  frame(local: number, dt: number, playing: boolean): void {
+    if (playing && this.#me) this.#tell(this.#me, this.#stage.mine(), local);
+    const now = this.#clock.now(local);
+    for (const [id, other] of this.#others) this.#show(id, other, now, dt);
+  }
+
+  #join({ id, name, pose, look, pet, seat, emote }: WirePlayer, now: number): void {
+    this.#others.set(id, { name, track: new Track(fromWire(pose), now), look, pet, seat, emote, joined: emote, shown: { look: null, pet: null, seat: null, emote: null } });
+  }
+
+  #drop(id: number): void {
+    if (this.#others.get(id)?.shown.look) this.#stage.drop(id);
+    this.#others.delete(id);
+  }
+
+  #tell(me: { id: number; back: number }, mine: Mine, local: number): void {
+    const at = Math.max(0, Math.round(this.#clock.now(local)));
+    if (!mine.away) this.#walk(me, mine.pose, local, at);
+    const told = this.#told;
+    const say = (message: ClientMessage) => this.#signs.take(local) && this.#send(message);
+    if (mine.skin !== told.skin && say({ t: "look", look: toLook(mine.skin) })) told.skin = mine.skin;
+    if (mine.pet !== told.pet && say({ t: "pet", pet: mine.pet })) told.pet = mine.pet;
+    if (mine.seat !== told.seat && say({ t: "sit", seat: mine.seat })) told.seat = mine.seat;
+    if (mine.emote !== told.emote) {
+      const emote = mine.emote && { id: mine.emote.id, at: Math.max(0, Math.round(this.#clock.now(mine.emote.since))) };
+      if (say({ t: "emote", emote })) told.emote = mine.emote;
+    }
+  }
+
+  /** Where we stand, stamped with the moment it was true. */
+  #walk(me: { id: number; back: number }, here: Pose, local: number, at: number): void {
+    if (this.#was && !samePlace(this.#was, here)) this.#warpDue = true;
+    this.#was = here;
+    const pose = toWire(here);
+    const now = `${me.id} ${pose.join()}`;
+    if (this.#warpDue) {
+      if (local - this.#warpAt < WARP_GAP_MS || !this.#send({ t: "warp", n: me.back, at, pose })) return;
+      this.#warpDue = false;
+      this.#warpAt = local;
+    } else {
+      if (now === this.#sent || local - this.#sentAt < TICK_MS - 1) return;
+      if (!this.#send({ t: "move", n: me.back, at, pose })) return;
+    }
+    this.#sent = now;
+    this.#sentAt = local;
+  }
+
+  #show(id: number, other: Other, now: number, dt: number): void {
+    const { look, shown } = other;
+    if (!look) return;
+    if (look !== shown.look) this.#stage.dress(id, other.name, look);
+    shown.look = look;
+    if (other.seat !== shown.seat) this.#stage.sit(id, other.seat);
+    shown.seat = other.seat;
+    this.#stage.place(id, other.track.at(now), dt);
+    if (other.pet !== shown.pet) this.#stage.pet(id, other.pet);
+    shown.pet = other.pet;
+    const { emote } = other;
+    if (emote !== shown.emote) this.#stage.emote(id, emote?.id ?? null, emote ? Math.max(0, now - emote.at) / 1000 : 0, emote === other.joined);
+    shown.emote = emote;
+  }
+}

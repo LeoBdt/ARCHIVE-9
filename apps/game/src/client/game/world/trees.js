@@ -74,7 +74,7 @@ function treeClose() {
   for (const q of B) { q[0] += dx; q[1] += dy; q[2] += dz; }
   // (in the pine wood no place of the 256 is clear of every neighbour: what still lies in a neighbour's face grows by the same 4 mm)
   if (others.length) B.forEach((D, i) => { const q = o.q[i]; for (let t = 0, k; t < 6 && (k = others.reduce((m, p) => (m < 0 ? treeClash(D, p, true) : m), -1)) >= 0; t++) { if (k < 3) { D[k] -= 0.004; q[k + 2] -= 0.004; } D[(k % 3) + 3] += 0.004; q[(k % 3) + 5] += 0.004; } });
-  const me = { b, B, at: o.at }; for (const k of cells) { const a = TREE_NEAR.get(k); a ? a.push(me) : TREE_NEAR.set(k, [me]); }
+  const me = { b, B, at: o.at }; for (const k of cells) { const a = TREE_NEAR.get(k); if (a) a.push(me); else TREE_NEAR.set(k, [me]); }
   for (const [det, fam, x, y, z, w, h, d, hex, faces] of o.q) {
     const v = det === 1 ? o.det : det ? o.mid : o.main, nb = v.bx?.length ?? 0;
     set_NS_M(TREE_FAM[fam] ?? null); v.box(x + dx, o.y0 + y + dy, z + dz, w, h, d, hex, false, faces);
@@ -281,7 +281,7 @@ TREE_SHIFT = (() => { const a = []; for (let y = 0; y < 4; y++) for (let x = 0; 
 TREE_SNOW = { line: 18, all: hv("snow") === "all", asked: 0, kept: 0 };
 {
   const build0 = Vox.prototype.build;
-  Vox.prototype.build = function (shadow) { const g = build0.call(this, shadow); let last = false; try { last = this === deco; } catch {} if (last) treesBuild(); return g; };
+  Vox.prototype.build = function (shadow) { const g = build0.call(this, shadow); let last = false; try { last = this === deco; } catch { /* deco isn't made yet */ } if (last) treesBuild(); return g; };
   NS_STAT.tree = TREE_STAT;
 }
 }

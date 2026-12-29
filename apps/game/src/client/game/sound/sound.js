@@ -5,6 +5,7 @@ import { S } from "../engine/three-setup.js";
 import { buildings } from "../world/buildings.js";
 import { OPT, applyOpt } from "../ui/options.js";
 import { audioTick } from "./audio.js";
+import { PN } from "../admin/panel.js";
 
 /* ---------- sound: real CC0 samples (Kenney, OpenGameArt: see sons/README.md), nothing before the first click ---------- */
 export let SND;
@@ -15,14 +16,18 @@ export const BUSES = [["main", "Général"], ["music", "Musique"], ["amb", "Ambi
 // world are raw takes, and one fader for both could not put them in order. Their code sends to BUS.world (85-emotes*.js, 88-zz-vol2-fx.js): that
 // node is their fader's now. What has a place and names no bus (a letter, a coin, a door) goes to BUS.fx, under the fader « Effets du monde » as before
 export const BUS_NODE = { world: "fx", emo: "world" };
-export function applyMix() { if (!AC) return; for (const [k] of BUSES) { const n = BUS[BUS_NODE[k] ?? k]; if (n) n.gain.setTargetAtTime(OPT.mix[k] ?? 1, AC.currentTime, 0.05); } }
+export function applyMix() {
+  if (!AC) return; for (const [k] of BUSES) { const n = BUS[BUS_NODE[k] ?? k]; if (n) n.gain.setTargetAtTime(OPT.mix[k] ?? 1, AC.currentTime, 0.05); }
+  // the base level of a family of sounds (admin/panel-world.js), times the player's own fader
+  if (!PN?.s?.mix) return; for (const [k] of BUSES) { const w = PN.s.mix[k] ?? 1, n = BUS[BUS_NODE[k] ?? k]; if (w !== 1 && n) n.gain.setTargetAtTime((OPT.mix[k] ?? 1) * w, AC.currentTime, 0.05); }
+}
 export let ear;
 export function audioOn() {
   if (AC || !Object.keys(SND).length) return;
   AC = new AudioContext(); master = AC.createGain(); master.gain.value = S.mute ? 0 : 0.8; master.connect(AC.destination);
   for (const [k] of BUSES) if (k !== "music") { const n = BUS_NODE[k] ?? k; BUS[n] = AC.createGain(); BUS[n].connect(n === "main" ? master : BUS.main); }
   applyMix(); setInterval(audioTick, 50);
-  for (const name of Object.keys(SND)) { if (BUF[name] || PRELOAD.pending.has(name)) continue; soundBytes(name).then((bytes) => AC.decodeAudioData(bytes)).then((b) => (BUF[name] = b)).catch(() => {}); }
+  for (const name of Object.keys(SND)) { if (BUF[name] || PRELOAD.pending.has(name)) continue; soundBytes(name).then((bytes) => AC.decodeAudioData(bytes)).then((b) => (BUF[name] = b)).catch(() => { /* a sound that can't load stays silent */ }); }
   applyOpt("start");
 }
 // at = where it happens in the world: quieter with distance, panned left or right of the camera, muffled through a wall.
@@ -56,10 +61,6 @@ export function cueHush() {
   for (const [src, g] of CUE_LIVE) { g.gain.setTargetAtTime(0, AC.currentTime, 0.03); src.stop(AC.currentTime + 0.2); } CUE_LIVE.clear();
 }
 export const SFX = { open: ["doorOpen_1", "doorOpen_2"], close: ["doorClose_1", "doorClose_2", "doorClose_4"], paper: ["dropLeather", "handleSmallLeather", "handleSmallLeather2"], coin: ["handleCoins", "handleCoins2"], shelf: ["bookPlace2", "bookFlip1"], quill: ["drawKnife1", "drawKnife2"], lamp: ["creak1", "creak3"] };
-
-// Assigned from other files.
-export const set_applyMix = (v) => (applyMix = v);
-
 
 export function init() {
 /* ---------- sound: real CC0 samples (Kenney, OpenGameArt: see sons/README.md), nothing before the first click ---------- */

@@ -10,10 +10,11 @@ import { GY } from "./graveyard.js";
 import { CRYPT_LIGHTS } from "./chronicles-crypt.js";
 import { player, visitors } from "../actors/people.js";
 import { sparks } from "../data/flows.js";
-import { applySky, clouds, dome, motes, skyCur, skyTick, sunDisc, set_applySky, set_skyTick } from "./sky.js";
+import { applySky, clouds, dome, motes, skyCur, sunDisc, set_applySky } from "./sky.js";
 import { OPT, drawOpts, optTab, saveOpt } from "../ui/options.js";
 import { locate, resolve } from "./places.js";
 import { camTarget, puffs, wantLook } from "../engine/loop.js";
+import { FALL_U } from "./weather-fall.js";
 
 /* ---------- light: what each place does to it (one table), and the lamps, shared out between everything that burns ---------- */
 // THE TABLE. id: a sub-zone or a zone of 75-places.js, or the kind of a building (every channel's house is "salon").
@@ -120,7 +121,7 @@ export function lightApply(c = L_.cur, fogged = true) {
   if (fogged && scene.fog) { scene.fog.color.copy(B.fog).multiply(c.c).multiply(X.tint).multiplyScalar(X.k); scene.fog.near = B.fogN * c.haze; scene.fog.far = B.fogF * (0.5 + 0.5 * c.haze); }
 }
 const PLACE_S = 0.7, CUT_S = 0.12; // a place's light comes in 0.7 s (6 m at a walk = the margin of a zone); when the camera cuts, in a tenth of a second: still no pop, never the old room's light on the new one
-function lightTick(dt) {
+export function lightTick(dt) {
   if ((L_.acc += dt) >= 0.1) { L_.acc = 0; L_.place = lumPlace(); if (L_.place !== L_.was) { L_.was = L_.place; L_.settle = 3; lampPick(); lumHere?.(); } }
   const to = aim(L_.place ?? "meadows"); if (!L_.cur) L_.cur = to;
   if (cam.position.distanceToSquared(L_.cam) > 36) L_.quick = 0.5; L_.cam.copy(cam.position); L_.quick -= dt;
@@ -145,7 +146,6 @@ function lightTick(dt) {
   }
   groundTick();
 }
-let _skyTick82;
 
 /* ---------- light on the ground: a half-metre grid of tiles laid on what is really there ---------- */
 const CELL = 0.5, GEL_Y = 0.13; // over the paving and the door steps (0.12)
@@ -162,7 +162,7 @@ function tiles(list, mat, tint) {
   const p = [], c = [], n = []; col.set(tint);
   for (const [x, z, y, k] of list) for (const [a, b] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) { p.push(x + a * CELL, y + GEL_Y, z + b * CELL); c.push(col.r * k, col.g * k, col.b * k); n.push(0, 1, 0); }
   const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(p, 3)); g.setAttribute("color", new T.Float32BufferAttribute(c, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(n, 3));
-  const m = new T.Mesh(g, mat); m.renderOrder = 2; m.raycast = () => {}; m.userData.key = "spill"; return add(m);
+  const m = new T.Mesh(g, mat); m.renderOrder = 2; m.raycast = () => { /* the pointer goes through */ }; m.userData.key = "spill"; return add(m);
 }
 // lamp posts: a round pool each, that stops at walls; it gives way to the real light when that one stands here
 let PMAT;
@@ -171,7 +171,7 @@ let posts;
 let pools;
 // a soft square glow around every flame that stands outdoors, and around the lanterns people hold
 export let haloTex;
-const mkHalos = (n, size) => { const a = new T.BufferAttribute(new Float32Array(n * 3).fill(-999), 3), m = add(new T.Points(new T.BufferGeometry().setAttribute("position", a), new T.PointsMaterial({ map: haloTex, color: "#ffb45a", size, transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false }))); m.frustumCulled = false; m.renderOrder = 3; m.raycast = () => {}; return { m, a }; };
+const mkHalos = (n, size) => { const a = new T.BufferAttribute(new Float32Array(n * 3).fill(-999), 3), m = add(new T.Points(new T.BufferGeometry().setAttribute("position", a), new T.PointsMaterial({ map: haloTex, color: "#ffb45a", size, transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false }))); m.frustumCulled = false; m.renderOrder = 3; m.raycast = () => { /* the pointer goes through */ }; return { m, a }; };
 export let haloSrc;
 let haloAt;
 export let halos;
@@ -192,11 +192,13 @@ let LV;
 // away with the fog, the sky, the fireflies, the rain, smoke, sparks, halos, red diamonds, people (the map has its own marks for them);
 // and the light is the hour's, not the one of the place you open the map from
 export function mapClean() {
+  const U = FALL_U, wet = [U.uWet.value, U.uShade.value, U.uGrey.value]; // the photo is of the land, not of its weather: dry, without cloud shadows
   const fog = scene.fog, off = [], hide = (o) => { if (o.visible) { o.visible = false; off.push(o); } };
   [player, ...visitors, ...clouds, dome, sunDisc, ...puffs, ...sparks, ...nightOnly, ...stations.map((s) => s.marker)].forEach(hide);
   scene.traverse((o) => { if (o.isPoints || o.isSprite || o.isLineSegments) hide(o); });
   const was = LPOOL[0].intensity; LPOOL[0].intensity = 0; scene.fog = null; lightApply(aim("meadows"), false);
-  return () => { off.forEach((o) => (o.visible = true)); LPOOL[0].intensity = was; scene.fog = fog; lightApply(); };
+  U.uWet.value = U.uShade.value = U.uGrey.value = 0;
+  return () => { [U.uWet.value, U.uShade.value, U.uGrey.value] = wet; off.forEach((o) => (o.visible = true)); LPOOL[0].intensity = was; scene.fog = fog; lightApply(); };
 }
 
 /* ---------- Options, « Lumières » ---------- */
@@ -221,10 +223,6 @@ export function lumWire(el) {
   $("#lucopy").onclick = (e) => { const b = e.currentTarget, ids = Object.keys(LUM).filter(lumChanged), t = JSON.stringify(Object.fromEntries((ids.length ? ids : Object.keys(LUM)).map((k) => [k, Object.fromEntries(LUM_KEYS.map((q) => [q, LUM[k][q]]))]))); (navigator.clipboard?.writeText(t) ?? Promise.reject()).then(() => (b.textContent = "Copié"), () => prompt("Réglages", t)); };
 }
 const lumHere = () => { if (optTab === "lum" && $("#opts").style.display === "block" && !$("#opts").contains(document.activeElement)) drawOpts(); };
-
-// Assigned from other files.
-export const set_mapClean = (v) => (mapClean = v);
-
 
 export function init() {
 LUM0 = JSON.parse(JSON.stringify(LUM));
@@ -258,7 +256,6 @@ LW = new T.Color();
 // the hour's look goes on first (60-sky.js, the weather over it), the place over that
 _applySky62 = applySky;
 set_applySky((l) => { _applySky62(l); const B = L_.base; B.hemiC.copy(hemi.color); B.hemiG.copy(hemi.groundColor); B.hemiI = hemi.intensity; B.sunC.copy(sun.color); B.sunI = sun.intensity; if (scene.fog) { B.fog.copy(scene.fog.color); B.fogN = scene.fog.near; B.fogF = scene.fog.far; } L_.lamp = l.lamp; if (L_.cur) lightApply(); });
-_skyTick82 = skyTick; set_skyTick((dt) => { _skyTick82(dt); lightTick(dt); });
 // windows: from each lit one the light walks away from the wall and stops at the first thing in its way (a hole, a wall, water).
 // A high window lights farther and weaker; four steps of strength, like the bands of the sky
 {

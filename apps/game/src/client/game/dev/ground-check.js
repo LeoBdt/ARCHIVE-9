@@ -26,7 +26,7 @@ if (hk("sitcheck")) onceIn(() => {
   scene.updateMatrixWorld(); const D = [], bb = new T.Box3();
   scene.traverse((g) => { if (g.userData.bx && shown(g)) for (const q of g.userData.bx) { if ([1, 2, 16, 32].includes(q[9])) continue; bb.min.set(q[0], q[1], q[2]); bb.max.set(q[3], q[4], q[5]); bb.applyMatrix4(g.matrixWorld); D.push([...bb.min.toArray(), ...bb.max.toArray()]); } });
   const G = new Map(), key = (x, z) => Math.floor(x / 2) + "," + Math.floor(z / 2), out = { boxes: D.length, judged: 0, floating: 0, buried: 0, list: [] };
-  for (const q of D) if ((q[3] - q[0]) * (q[5] - q[2]) < 400) for (let i = Math.floor(q[0] / 2); i <= Math.floor(q[3] / 2); i++) for (let j = Math.floor(q[2] / 2); j <= Math.floor(q[5] / 2); j++) { const k = i + "," + j; G.has(k) ? G.get(k).push(q) : G.set(k, [q]); }
+  for (const q of D) if ((q[3] - q[0]) * (q[5] - q[2]) < 400) for (let i = Math.floor(q[0] / 2); i <= Math.floor(q[3] / 2); i++) for (let j = Math.floor(q[2] / 2); j <= Math.floor(q[5] / 2); j++) { const k = i + "," + j; if (G.has(k)) G.get(k).push(q); else G.set(k, [q]); }
   const land = (x, z) => { const i = Math.floor(x) - RL_O, j = Math.floor(z) - RL_O; return RL.kind && i >= 0 && j >= 0 && i < RL_N && j < RL_N && RL.kind[i + j * RL_N] === 0 && plainAt(x, z) && !RL.manual.some(([a, b, c, e]) => x > a && x < c && z > b && z < e); };
   for (const p of D) {
     const cx = (p[0] + p[3]) / 2, cz = (p[2] + p[5]) / 2, w = p[3] - p[0], d = p[5] - p[2]; if (w * d >= 400 || !land(cx, cz) || Math.abs(p[1] - reliefAt(cx, cz)) > 0.6) continue;

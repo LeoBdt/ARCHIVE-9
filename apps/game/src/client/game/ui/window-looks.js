@@ -1,7 +1,7 @@
 import { groundPoint } from "../world/land.js";
 import { kc } from "./info-sheet.js";
-import { drawOpts, toggleOpts, set_drawOpts } from "./options.js";
-import { BOOK, ZONES, drawBook, locate, set_drawBook } from "../world/places.js";
+import { toggleOpts } from "./options.js";
+import { BOOK, ZONES, locate } from "../world/places.js";
 import { birdFound, mapLine } from "./map.js";
 
 /* ---------- the chosen looks of the interface (Léo's picks of 25/12), laid over what each window already builds ---------- */
@@ -16,7 +16,7 @@ function menuSync() {
     if (b.dataset.l !== l) b.dataset.l = l; if (b.dataset.v !== v) b.dataset.v = v;
   }
 }
-function optsLayout() {
+export function optsLayout() {
   const el = document.querySelector("#opts"), tabs = el.querySelector(".tabs"); if (!tabs) return;
   const left = document.createElement("div"), main = document.createElement("div"), esc = document.createElement("button");
   left.className = "ot"; left.innerHTML = "<h2>Options</h2>"; left.append(...tabs.children); tabs.remove();
@@ -35,7 +35,7 @@ function optsLayout() {
 const optsFill = (x) => x.style.setProperty("--v", `${((+x.value - +x.min) / (+x.max - +x.min)) * 100}%`);
 // one segment a thing while a segment keeps 6 px (the tab is 204 wide, 2 px between two: 25 at most); past that, a plain bar
 const bookBar = (n, of) => (of <= 25 ? `<u>${Array.from({ length: of }, (_, i) => `<i class="${i < n ? "ok" : ""}"></i>`).join("")}</u>` : `<u class="one"><i class="ok" style="flex:0 0 ${(n / of) * 100}%"></i><i></i></u>`);
-function bookLayout() {
+export function bookLayout() {
   const el = document.querySelector("#book .in"), tabs = el.querySelector(".tabs"), act = el.querySelector(".act"); if (!tabs || !act) return;
   const left = document.createElement("div"), right = document.createElement("div"), top = document.createElement("div"), h3 = [...el.querySelectorAll("h3")];
   left.className = "bl"; left.append(el.querySelector("h2"));
@@ -49,8 +49,8 @@ function bookLayout() {
 }
 
 /* --- the map: beside it, the place under the mouse (its land, what a click does), then the lands --- */
-// pl: a place of the map (80-map.js) or null; zone: the land under the mouse when the zones are shown; knock: a click without the bird
-export function mapSay(pl, zone = "", knock = false) {
+// pl: a place of the map (80-map.js) or null; knock: a click without the bird
+export function mapSay(pl, knock = false) {
   const hv = document.querySelector("#maphv"), lg = document.querySelector("#maplg"), bird = birdFound();
   if (!lg.innerHTML) lg.innerHTML = `<h4>Contrées</h4>${ZONES.map((z) => `<div><i style="background:${z.color}"></i>${z.name}<b>${z.subs.length}</b></div>`).join("")}`;
   if (!pl) { hv.innerHTML = bird ? `<span>${mapLine(null)}</span>` : `<p class="no">${mapLine(null)}</p>`; return; }
@@ -62,10 +62,8 @@ export function init() {
 new MutationObserver(menuSync).observe(document.querySelector(".hud.tr"), { subtree: true, childList: true, characterData: true }); menuSync();
 
 /* --- options: a wide window, its tabs on the left, each choice a row of boxes to tick --- */
-{ const draw0 = drawOpts; set_drawOpts(() => { draw0(); optsLayout(); }); }
 document.querySelector("#opts").addEventListener("input", (e) => { if (e.target.type === "range") optsFill(e.target); });
 document.querySelector("#opts").addEventListener("click", (e) => { if (e.target.id === "opts") toggleOpts(); }); // a click on the veil closes it
 
 /* --- the notebook: a double page, how far you are on the left (one tab a page, its count, its bar), the list on the right --- */
-{ const draw0 = drawBook; set_drawBook(() => { draw0(); bookLayout(); }); }
 }

@@ -80,7 +80,7 @@ function camTest(only) {
     const [x, a, b] = w.at, z = b ?? a, y = b === undefined ? groundAt(x, z) : a; player.position.set(x, floorAt(x, z, y + 0.4), z); PH.vy = 0; PH.ground = true;
     Object.assign(S, { yaw: w.yaw, pitch: w.pitch, dist: w.dist, cy: w.yaw, cp: w.pitch, cd: w.dist });
     for (let i = 0; i < 90; i++) frame();
-    const log = [], where = {}, big = {}, bares = {}; let cuts = 0, hidRun = 0, hidLong = 0; const see0 = SEE.turns + SEE.cuts, see1 = [SEE.blocked, SEE.snaps, SEE.cuts], lastC = cam.position.clone(), lastP = player.position.clone(); let camStep = 0, hidden = 0, bare = 0, ghostFree = 0, solidN = 0, tight = 0, samples = 0, stuck = 0, t = 0, jumpAt = 0;
+    const log = [], where = {}, big = {}, bares = {}; let hidRun = 0, hidLong = 0; const see0 = SEE.turns + SEE.cuts, see1 = [SEE.blocked, SEE.snaps, SEE.cuts], lastC = cam.position.clone(), lastP = player.position.clone(); let camStep = 0, hidden = 0, bare = 0, ghostFree = 0, solidN = 0, tight = 0, stuck = 0, t = 0, jumpAt = 0;
     for (const leg of w.legs) {
       const p = player.position, y0 = S.yaw, p0 = S.pitch, d0 = S.dist, v = leg.v ?? 8, len = leg.to ? Math.hypot(leg.to[0] - p.x, leg.to[1] - p.z) : 0, dur = leg.to ? len / v : leg.hold; let lt = 0, idle = 0; const sum0 = SEE.sum;
       for (; ; lt += DT, t += DT) {
@@ -95,11 +95,11 @@ function camTest(only) {
         if (!CAM.b && !CAM.vol && GHOSTS.n >= GHOST_ON) { if (++hidRun > SEE_WAIT * 60) hidLong++; } else hidRun = 0;
         const sol = inSolid(); if (sol) { solidN++; where[sol] = (where[sol] ?? 0) + 1; }
         if (!CAM.b && !CAM.vol && S.dist >= 5 && d < 4) tight++;
-        if (log.length % 6 === 0) { const h = hiddenPts(); samples++; if (h >= 2) { hidden++; if (!ghostOn()) { bare++; const o = rc.intersectObjects(targets, false)[0]?.object; let nm = "?"; for (let q = o; q; q = q.parent) if (q.userData.b || q.name) { nm = q.userData.b?.name ?? q.name; break; } const kk = `${nm} ${o ? o.type + (o.userData.key ?? "") + (still(o) ? "" : " moved") : ""}`; bares[kk] = (bares[kk] ?? 0) + 1; } } else if (h === 0 && ghostOn()) ghostFree++; }
+        if (log.length % 6 === 0) { const h = hiddenPts(); if (h >= 2) { hidden++; if (!ghostOn()) { bare++; const o = rc.intersectObjects(targets, false)[0]?.object; let nm = "?"; for (let q = o; q; q = q.parent) if (q.userData.b || q.name) { nm = q.userData.b?.name ?? q.name; break; } const kk = `${nm} ${o ? o.type + (o.userData.key ?? "") + (still(o) ? "" : " moved") : ""}`; bares[kk] = (bares[kk] ?? 0) + 1; } } else if (h === 0 && ghostOn()) ghostFree++; }
       }
     }
     // direction changes: a turn only counts once the value has come back by more than 0.05 (5 cm, or 0.05 rad)
-    const flips = (i) => { let n = 0, dir = 0, ext = log[0][i]; for (const r of log) { const v = r[i]; if (!dir) { if (Math.abs(v - ext) > 0.05) dir = Math.sign(v - ext), ext = v; } else if ((v - ext) * dir > 0) ext = v; else if ((ext - v) * dir > 0.05) { n++; dir = -dir; ext = v; } } return +(n / (log.length * DT)).toFixed(2); };
+    const flips = (i) => { let n = 0, dir = 0, ext = log[0][i]; for (const r of log) { const v = r[i]; if (!dir) { if (Math.abs(v - ext) > 0.05) { dir = Math.sign(v - ext); ext = v; } } else if ((v - ext) * dir > 0) ext = v; else if ((ext - v) * dir > 0.05) { n++; dir = -dir; ext = v; } } return +(n / (log.length * DT)).toFixed(2); };
     const step = (i) => +Math.max(0, ...log.slice(1).map((r, f) => Math.abs(r[i] - log[f][i]))).toFixed(2);
     out[name] = { n: log.length, s: +(log.length * DT).toFixed(1), dFlip: flips(0), hFlip: flips(1), pFlip: flips(2), dStep: step(0), hStep: step(1), hidden: hidden * 6, bare: bare * 6, ghostFree: ghostFree * 6, inSolid: solidN, tight, hidLong, turns: SEE.turns + SEE.cuts - see0, perMin: +(((SEE.turns + SEE.cuts - see0) / (log.length * DT)) * 60).toFixed(1), camStep: +camStep.toFixed(2), blocked: SEE.blocked - see1[0], snaps: SEE.snaps - see1[1], seeCuts: SEE.cuts - see1[2], cuts: log.slice(1).filter((r, f) => Math.abs(r[0] - log[f][0]) > 3).length, where: { ...where, ...bares }, stuck, big };
   }

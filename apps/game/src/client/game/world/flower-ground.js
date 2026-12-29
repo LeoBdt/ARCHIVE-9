@@ -25,7 +25,7 @@ export function fleurTile(v, x, y, z, w, h, d) {
   if (v.soft || (col.g > FLEUR_GREEN * col.r && col.g > FLEUR_GREEN * col.b) || w <= 0 || d <= 0) return;
   const t = [x, z, x + w, z + d, y + h], G = FLEUR_G, i0 = Math.floor(x / G), i1 = Math.floor((x + w) / G), j0 = Math.floor(z / G), j1 = Math.floor((z + d) / G); FLEURS.n++;
   if ((i1 - i0 + 1) * (j1 - j0 + 1) > 64) return void FLEURS.big.push(t);
-  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i * 4096 + j, a = FLEURS.grid.get(k); a ? a.push(t) : FLEURS.grid.set(k, [t]); }
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i * 4096 + j, a = FLEURS.grid.get(k); if (a) a.push(t); else FLEURS.grid.set(k, [t]); }
 }
 // is the ground hard under a flower's foot: the mountain's rock, or a noted thing whose top is at the ground or up to a flower's height over it. On a height, also what was
 // laid at the flat land's level: the shapes of a way are laid flat and lifted with the ground afterwards (47-relief-after.js)

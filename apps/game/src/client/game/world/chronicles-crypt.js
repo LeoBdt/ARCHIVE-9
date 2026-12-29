@@ -13,10 +13,11 @@ import { IPAL, fireAt, fires, keep, signs } from "./castle.js";
 import { critters, far, scatter, tipBox } from "./surroundings.js";
 import { player, timers } from "../actors/people.js";
 import { closeCard } from "../ui/fragment-card.js";
-import { enterRoom, leaveSt, unfollow, set_enterRoom } from "../camera/views.js";
+import { leaveSt } from "../camera/views.js";
 import { SUBS, ZN, settle, subById, zoneById } from "./places.js";
 import { camRoom } from "../camera/camera.js";
 import { camTarget, wantLook } from "../engine/loop.js";
+import { overflows } from "../ui/pointing.js";
 
 /* ---------- the house of chronicles (every release and its notes) and the sealed chamber (what the site keeps for its admins) ---------- */
 // The hanging sign of a building outside the courtyard (same sign as the courtyard's, see 40-castle.js)
@@ -34,6 +35,8 @@ export function showVeil(html, wire) {
   const veil = $("#veil");
   veil.innerHTML = `<div class="card rel">${html}<button class="x"><kbd>Échap</kbd>Fermer</button></div>`; veil.style.display = "flex"; $("#tip").style.display = "none"; snd("bookFlip2", null, 0.5);
   veil.querySelector(".x").onclick = closeCard; veil.onclick = (e) => e.target === veil && closeCard(); wire?.(veil);
+  // same rule as the panels (a card that pages itself, 68-piles.js, is already measured)
+  const c = $("#veil .card"); if (!c || c.classList.contains("fit")) return; c.classList.remove("wide"); if (overflows(c)) c.classList.add("wide");
 }
 
 /* --- La maison des chroniques: the site's « Versions » page as a place --- */
@@ -342,12 +345,13 @@ function clearVault() {
   for (const q of b.dyn) dyn.splice(dyn.indexOf(q), 1); b.dyn.length = 0;
   for (const st of b.stations) { st.hots.forEach((m) => m.removeFromParent()); st.hots.length = 0; }
 }
-export function fillVault() {
+// added to by stations-extra.js: the vault is first filled before that file is ready
+export let fillVault = function () {
   clearVault(); if (!ADMIN.level) return;
   const v = new Vox(), Y = CRYPT.y + F, block = (x, y, z, w, h, d) => { const q = [x, y, z, x + w, y + h, z + d]; dyn.push(q); vault.dyn.push(q); };
   fillLevers(v, Y, block); fillBourg(v, Y, block); fillCellar(v, Y, block); fillDesk(v, Y, block); fillScreens(v, Y, block); fillCage(v, Y, block);
   vault.inside = add(v.build());
-}
+};
 // 31. the console along the north wall: eight units of 1.3 m, as many as the page Réglages has (the caps are the owner's, in the cage)
 function fillLevers(v, Y, block) {
   const st = vault.levers, s = SETTINGS, z0 = -37.5, top = Y + 1, iron = "#2b2b35";
@@ -491,7 +495,8 @@ function fillCage(v, Y, block) {
 }
 
 // who you are for the site: called when the option changes (prototype) or when /api/me answers (production)
-export function setAccess(level) {
+// added to by admin/panel.js: the access is first set before the panel exists
+export let setAccess = function (level) {
   const n = { "": 0, admin: 1, owner: 2 }[ACCESS_FORCED ?? level ?? ""] ?? 0; if (n === ADMIN.level && vault.ready) return;
   const was = ADMIN.level; ADMIN.level = n; ADMIN.me = n > 1 ? "Kurt" : n ? "Nico" : ""; vault.ready = ADMIN.ready = true;
   if ($("#veil").querySelector(".adm")) closeCard();
@@ -504,11 +509,11 @@ export function setAccess(level) {
   vault.gateQ[1] = n ? 2.5 : 0; if (REDUCED) { ADMIN.k = n ? 1 : 0; vault.gate.position.y = ADMIN.k * 2.55; vault.gate.visible = !n; }
   if (!!was !== !!n && typeof AC !== "undefined" && AC) snd(n ? SFX.open : SFX.close, V(15.8, 1.5, -20), 0.9, 0.6);
   timers.push({ t: simT, fn: cryptZone });
-}
+};
 // the crypt is a sub-zone of the castle for admins only (a visitor's list of places does not count it); it wins over the keep, underground
 function cryptZone() {
   const cur = SUBS.find((s) => s.b === vault); if (cur?.under && ADMIN.level) return;
-  if (cur) { SUBS.splice(SUBS.indexOf(cur), 1); cur.zone.subs.splice(cur.zone.subs.indexOf(cur), 1); delete subById[cur.id]; if (ZN.sub === cur) settle("sub", null); }
+  if (cur) { SUBS.splice(SUBS.indexOf(cur), 1); cur.zone.subs.splice(cur.zone.subs.indexOf(cur), 1); Reflect.deleteProperty(subById, cur.id); if (ZN.sub === cur) settle("sub", null); }
   if (!ADMIN.level) return;
   const s = { id: "crypt", name: vault.name, b: vault, zone: zoneById.castle, under: true, shape: (p) => p.y < CRYPT.top && underCrypt(p.x, p.z) };
   SUBS.unshift(s); s.zone.subs.push(s); subById.crypt = s; ADMIN.zoned = true;
@@ -517,7 +522,6 @@ function cryptZone() {
 export let CRYPT_LIGHTS;
 
 // Assigned from other files.
-export const set_showVeil = (v) => (showVeil = v);
 export const set_fillVault = (v) => (fillVault = v);
 export const set_setAccess = (v) => (setAccess = v);
 
@@ -717,8 +721,6 @@ vault = (() => {
   b.cage = station(b, "Le coffre du propriétaire", V(-2.2, -1.6, -22.6), V(-8, -4, -16.6), { on, fit: false, mark: V(-7.6, -1.6, -16.8), log: "crypt", line: "", detail: () => (ADMIN.level > 1 ? "Ouverte pour le propriétaire." : "Fermée : seul le propriétaire l'ouvre.") });
   return b;
 })();
-// the entry from the map or the E key puts you at the foot of the stair, inside, facing the room
-{ const enterOther = enterRoom; set_enterRoom((b) => { if (b !== vault) return enterOther(b); player.position.set(CRYPT.x1 - 2.4, CRYPT.y, -31.5); player.rotation.y = -Math.PI / 2; unfollow(); const d = Math.PI / 2 - S.yaw; S.yaw += Math.atan2(Math.sin(d), Math.cos(d)); }); }
 critters.push({ tick(dt) { const to = ADMIN.level ? 1 : 0; if (ADMIN.k === to) return; ADMIN.k += Math.sign(to - ADMIN.k) * Math.min(Math.abs(to - ADMIN.k), dt * 0.9); vault.gate.position.y = ADMIN.k * 2.55; vault.gate.visible = ADMIN.k < 1; } });
 // two lamps that only burn when you are down there, the lantern to catch up blinking
 CRYPT_LIGHTS = [-31, -20].map((z) => { const l = new T.PointLight(0xffb45a, 0, 22, 1.2); l.position.set(0, CRYPT.top - 1, z); return l; }); // not in the scene: 62-lights.js shares its lamps out and reads these

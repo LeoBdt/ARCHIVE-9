@@ -10,7 +10,7 @@ import { natArrival, natOff, natOn } from "../engine/surfaces-nature.js";
 import { lavField } from "./lavender.js";
 import { feed } from "../engine/labels.js";
 import { ROADS, ROAD_X, inTownClear } from "./town.js";
-import { plainAt } from "./relief.js";
+import { plainAt, RL, reliefLift } from "./relief.js";
 import { APPLE, AUTUMN, BLOSSOM, BROOK, DARKPINE, KEEP, MX, MZ, POND, WILLOW, banner, barrel, biome, birch, bush, crate, dead, deco, fence, flora, inWater, nearSewer, oak, onBrook, onTrail, pine } from "./land.js";
 import { fiche } from "../ui/info-sheet.js";
 import { SPR } from "../actors/units.js";
@@ -30,7 +30,7 @@ export let far;
 export const nightOnly = [];
 export const critters = [];
 // a thing outdoors that answers the mouse: a line when you point at it, the same line at the bottom when you click it
-export function tipBox(x, y, z, w, h, d, tip) { const g = new T.Group(); g.position.set(x + w / 2, y + h / 2, z + d / 2); const m = new T.Mesh(UNIT, HIT); m.scale.set(w, h, d); m.userData.thing = g; g.add(m); g.userData = { tip, cap: () => tip().replace("<b>", "<span class=k>").replace("</b><br>", "</span> : ").replaceAll("<br>", " · ") }; return add(g); }
+export function tipBox(x, y, z, w, h, d, tip) { if (RL.g) y += reliefLift(x + w / 2, y, z + d / 2, w, d); const g = new T.Group(); g.position.set(x + w / 2, y + h / 2, z + d / 2); const m = new T.Mesh(UNIT, HIT); m.scale.set(w, h, d); m.userData.thing = g; g.add(m); g.userData = { tip, cap: () => tip().replace("<b>", "<span class=k>").replace("</b><br>", "</span> : ").replaceAll("<br>", " · ") }; return add(g); }
 // the south pass: the road leaves the kingdom through a gate in the mountains, new members come in by its wicket
 // GATE: the opening between the two towers (its wooden leaves are in 88-arrival.js: they open when you arrive), zero = the zero stone's z
 export const GATE = { x: -5, z: 206.6, w: 10, h: 5.6, d: 0.3, zero: 195.4 };
@@ -67,7 +67,7 @@ export function scatter() {
   // willows by the water, then what the land grows: oaks and pines, maples in the east, dark pines in the north-east, blossom and birches in the west, apple trees in the south
   // under a crown the ground is darker, with what the tree drops: three flat patches, two triangles each
   const shade = (x, z) => { const c = ["#2f5a2a", "#6b5a26", "#1f3f28", "#3a6e3a", "#3f6a2e"][biome(x, z)]; for (let k = 0; k < 3; k++) { const w = 2 + r() * 1.8, d = 2 + r() * 1.8, a = x - w / 2 + (r() - 0.5) * 1.6, b = z - d / 2 + (r() - 0.5) * 1.6; flora.top(a, 0.012 + k * 0.004, b, w, d, sh(c, 0.94 + k * 0.06)); } };
-  const tree = (x, z) => { shade(x, z); const b = biome(x, z), n = vnoise(x / 40, z / 40); if ([[5, 0], [-5, 0], [0, 5], [0, -5]].some(([a, c]) => inWater(x + a, z + c))) oak(x, z, r, deco, WILLOW); else if (b === 1) oak(x, z, r, deco, pick(AUTUMN, r)); else if (b === 2) (r() < 0.12 ? dead : pine)(x, z, r, deco, DARKPINE); else if (b === 3) n > 0.5 ? oak(x, z, r, deco, BLOSSOM) : birch(x, z, r); else if (b === 4) oak(x, z, r, deco, APPLE); else (n > 0.5 ? pine : oak)(x, z, r); };
+  const tree = (x, z) => { shade(x, z); const b = biome(x, z), n = vnoise(x / 40, z / 40); if ([[5, 0], [-5, 0], [0, 5], [0, -5]].some(([a, c]) => inWater(x + a, z + c))) oak(x, z, r, deco, WILLOW); else if (b === 1) oak(x, z, r, deco, pick(AUTUMN, r)); else if (b === 2) (r() < 0.12 ? dead : pine)(x, z, r, deco, DARKPINE); else if (b === 3) { if (n > 0.5) oak(x, z, r, deco, BLOSSOM); else birch(x, z, r); } else if (b === 4) oak(x, z, r, deco, APPLE); else (n > 0.5 ? pine : oak)(x, z, r); };
   // woods and clearings: trees gather where a slow noise says so
   for (let i = 0; i < 1500; i++) { const x = (r() - 0.5) * 420, z = (r() - 0.5) * 420; if (vnoise(x / 55 + 3, z / 55 + 8) > 0.4 && treeOk(x, z) && (biome(x, z) !== 4 || r() < 0.5)) tree(x, z); }
   for (let i = 0; i < 260; i++) { const x = 20 + r() * 190, z = -70 - r() * 140; if (biome(x, z) === 2 && treeOk(x, z)) tree(x, z); }
@@ -100,7 +100,7 @@ export function scatter() {
     for (let i = 0; i < n; i++) { const a = r() * 6.283, x = cx + Math.cos(a) * (rx + 1.2), z = cz + Math.sin(a) * (rz + 1.2); if (!wild(x, z, 0.2)) continue; flora.box(x, 0, z, 0.15, 1 + r(), 0.15, "#6f8a3a", false, 55).box(x - 0.05, 1 + r() * 0.5, z - 0.05, 0.25, 0.4, 0.25, "#5a3a1e"); }
     for (let i = 0; i < n / 3; i++) { const a = r() * 6.283, d = 0.3 + r() * 0.55, x = cx + Math.cos(a) * rx * d, z = cz + Math.sin(a) * rz * d; if (Math.hypot(x + 126, z + 18) < 5 || (x > -112 && z > -20 && z < -12)) continue; flora.top(x, -0.47, z, 0.9, 0.8, "#3f8a4a"); if (r() < 0.35) flora.box(x + 0.3, -0.47, z + 0.25, 0.3, 0.16, 0.3, "#f2a7c3"); }
   }
-  for (let i = 0; i < 46; i++) { const t = r() * (BROOK.length - 1) * 0.999, k = Math.floor(t), f = t - k, s = r() < 0.5 ? -1 : 1, x = BROOK[k][0] + (BROOK[k + 1][0] - BROOK[k][0]) * f + s * 2.6, z = BROOK[k][1] + (BROOK[k + 1][1] - BROOK[k][1]) * f; if (!plainAt(x, z) || !clearOf(x, z, 0.2)) continue; r() < 0.6 ? flora.box(x, 0, z, 0.15, 0.8 + r() * 0.6, 0.15, "#6f8a3a", false, 55) : flora.box(x, 0, z, 0.5, 0.16, 0.4, "#8d8d98"); }
+  for (let i = 0; i < 46; i++) { const t = r() * (BROOK.length - 1) * 0.999, k = Math.floor(t), f = t - k, s = r() < 0.5 ? -1 : 1, x = BROOK[k][0] + (BROOK[k + 1][0] - BROOK[k][0]) * f + s * 2.6, z = BROOK[k][1] + (BROOK[k + 1][1] - BROOK[k][1]) * f; if (!plainAt(x, z) || !clearOf(x, z, 0.2)) continue; if (r() < 0.6) flora.box(x, 0, z, 0.15, 0.8 + r() * 0.6, 0.15, "#6f8a3a", false, 55); else flora.box(x, 0, z, 0.5, 0.16, 0.4, "#8d8d98"); }
   natOff();
   SURF.auto = true;
 }
@@ -109,7 +109,6 @@ let heap = null;
 export function drawHeap() { if (heap) dispose(heap); const v = new Vox(), n = DEC.ignored, r = rng(3); const k = Math.min(300, Math.round(n / 3.5)); for (let i = 0; i < k; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 4.4; (posteWad)(v, 70.5 + Math.cos(a) * d * 1.4, -2.44 + (4.4 - d) * 0.22 * r(), 28 + Math.sin(a) * d, i); } heap = add(v.build()); }
 
 // Assigned from other files.
-export const set_tipBox = (v) => (tipBox = v);
 export const set_carnet = (v) => (carnet = v);
 
 

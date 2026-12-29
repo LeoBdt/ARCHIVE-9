@@ -12,7 +12,7 @@ import { SHOPW } from "./shop-building.js";
 import { player } from "../actors/people.js";
 import { WXS } from "../world/weather.js";
 import { mapOpen } from "../camera/views.js";
-import { OPT, drawOpts, set_drawOpts } from "../ui/options.js";
+import { OPT } from "../ui/options.js";
 import { AUDIO, dbGain, earAt } from "../sound/audio.js";
 import { PROGRESS, PROGRESS_KEY, bookOpen, saveProgress } from "../world/places.js";
 import { PLACES, front_ } from "../ui/map.js";
@@ -102,9 +102,9 @@ const picSet = (id, url) => { for (const im of document.querySelectorAll(`img[da
 export let PETS;
 // a pet's light is one of the game's shared lamps (a real one of its own would recompile every material): one for yours, one for the stand
 let PET_L;
-function petAlive(def, p, yaw, k = 1, lit = false) {
+export function petAlive(def, p, yaw, k = 1, lit = false) {
   const fx = new SHOPLIB.Fx(scene, lit ? 260 : 50), o = SHOPLIB.spawn(scene, { ...def, light: null }, fx), s = SHOPLIB.newState(fx), v = new T.Vector3(); s.small = true; s.t = Math.random() * 20;
-  fx.im.raycast = () => {}; o.root.traverse((m) => { m.raycast = () => {}; }); if (o.pet.out) o.pet.out.traverse((m) => { m.raycast = () => {}; });
+  fx.im.raycast = () => { /* the pointer goes through */ }; o.root.traverse((m) => { m.raycast = () => { /* the pointer goes through */ }; }); if (o.pet.out) o.pet.out.traverse((m) => { m.raycast = () => { /* the pointer goes through */ }; });
   o.root.position.set(...p); o.root.rotation.y = yaw; o.root.scale.setScalar(k);
   // the ground around it, in its own frame: what you would walk on there (a floor, a step, the water's face), never under its own feet
   s.ground = (x, z) => { v.set(x, 0, z).applyMatrix4(o.root.matrixWorld); return Math.max(0, petFloor(v.x, v.z, o.root.position.y + 0.5) - o.root.position.y) / (o.root.scale.y || 1); };
@@ -113,13 +113,13 @@ function petAlive(def, p, yaw, k = 1, lit = false) {
 }
 // water is a pet's ground at its face (the moat, the lake: the ground under them is 0.9 to 1.1 lower)
 export const petFloor = (x, z, y) => { const f = floorAt(x, z, y); return f < -0.5 && (inMoat(x, z) || inWater(x, z)) ? -0.3 : f; };
-function petBury(a) { if (!a) return; a.s.act = -1; a.s.dt = 1 / 60; a.o.pet.update(a.s); scene.remove(a.o.root, a.fx.im); if (a.o.pet.out) scene.remove(a.o.pet.out); a.o.root.traverse((m) => m.geometry?.dispose()); a.fx.im.dispose(); }
+export function petBury(a) { if (!a) return; a.s.act = -1; a.s.dt = 1 / 60; a.o.pet.update(a.s); scene.remove(a.o.root, a.fx.im); if (a.o.pet.out) scene.remove(a.o.pet.out); a.o.root.traverse((m) => m.geometry?.dispose()); a.fx.im.dispose(); }
 export const petPuff = (x, y, z, n = 14, c = "#f3f0e7", c2 = "#d8cfb6") => { if (!REDUCED) fxDust(x, y + 0.2, z, n, 1.1, pC(c), pC(c2)); };
-function petLive(a, dt, move = 0, speed = 0) {
+function petLive(a, dt, move = 0, speed = 0, who = player) {
   const s = a.s; s.t += dt; s.dt = dt; s.speed = speed; s.move += (move - s.move) * (1 - Math.exp(-10 * dt)); s.ph += dt * (5 + speed * 1.7) * s.move; s.night = L_.lamp; s.rain = S.room ? 0 : WXS.cur.rain ?? 0;
   if (s.act >= 0 && (s.act += dt / (a.def.act ?? 4)) >= 1) s.act = -1;
   if (s.secret >= 0 && (s.secret += dt) > 3.2) s.secret = -1;
-  a.o.root.updateMatrixWorld(); s.owner.copy(player.position); a.o.root.worldToLocal(s.owner); a.o.step(s);
+  a.o.root.updateMatrixWorld(); s.owner.copy(who.position); a.o.root.worldToLocal(s.owner); a.o.step(s);
 }
 function petLamp(i, a) { const L = PET_L[i], l = a?.def.light; if (!l) { L.k = 0; return; } const at = a.o.pet.lampAt ?? l.at ?? [0, 0.6, 0]; L.p.set(at[0], at[1], at[2]); a.o.root.localToWorld(L.p); L.col.set(l.color); L.i = (l.power ?? 3) * 3; L.d = (l.dist ?? 4) * 2; L.b = roomAt(L.p); L.k = a.o.root.visible ? a.o.pet.lamp ?? 1 : 0; }
 // who waits in the shop: one per place, the biggest that fits, every rarity in turn (the mockup's rule), never the one on the stand nor what is yours
@@ -194,23 +194,27 @@ function petTick(dt) {
   // the short arc, a cutscene: it waits out of sight, and is back at your heels after
   const gone = !!S.tp || !!S.intro; if (gone) PETS.away = 1;
   const show = !gone && player.visible; if (m.o.root.visible !== show) m.o.root.visible = m.fx.im.visible = show; if (gone) { petLamp(0, null); return; }
-  const rest = !S.keys.size || !!SIT.q, sn = Math.sin(player.rotation.y), cs = Math.cos(player.rotation.y), at = (r, f) => [p.x + cs * r + sn * f, p.z - sn * r + cs * f];
-  PETS.rest = rest ? (PETS.rest ?? 0) + dt : 0;
-  const [tx, tz] = PETS.rest > 0.25 ? at(-1.05, -0.15) : at(-0.75, -0.95); let dx = tx - m.x, dz = tz - m.z, d = Math.hypot(dx, dz);
-  if (PETS.away || d > PET_FAR || Math.abs(p.y - m.y) > 6) { PETS.away = 0; m.x = tx; m.z = tz; m.y = petFloor(tx, tz, p.y + 0.5); m.v = 0; m.yaw = player.rotation.y; dx = dz = d = 0; petPuff(m.x, m.y, m.z); }
-  const want = d < 0.12 || m.s.act >= 0 ? 0 : Math.min(d * 3.2, PET_RUN * (S.keys.has("shift") ? 1.6 : 1));
+  { const n = Object.keys(PROGRESS.secrets).length; if (n > PETS.secretN) m.s.secret = 0; PETS.secretN = n; } // you find a secret, it knows
+  petHeel(m, PETS, player, dt, !S.keys.size || !!SIT.q, S.keys.has("shift")); petLamp(0, m);
+}
+// a pet at the heels of its owner: you, or another player (net/others.js). F: what it remembers (away, rest, emo); idle: the owner stands, fast: they run
+export function petHeel(m, F, who, dt, idle, fast) {
+  const p = who.position, sn = Math.sin(who.rotation.y), cs = Math.cos(who.rotation.y), at = (r, f) => [p.x + cs * r + sn * f, p.z - sn * r + cs * f];
+  F.rest = idle ? (F.rest ?? 0) + dt : 0;
+  const [tx, tz] = F.rest > 0.25 ? at(-1.05, -0.15) : at(-0.75, -0.95); let dx = tx - m.x, dz = tz - m.z, d = Math.hypot(dx, dz);
+  if (F.away || d > PET_FAR || Math.abs(p.y - m.y) > 6) { F.away = 0; m.x = tx; m.z = tz; m.y = petFloor(tx, tz, p.y + 0.5); m.v = 0; m.yaw = who.rotation.y; dx = dz = d = 0; petPuff(m.x, m.y, m.z); }
+  const want = d < 0.12 || m.s.act >= 0 ? 0 : Math.min(d * 3.2, PET_RUN * (fast ? 1.6 : 1));
   m.v += (want - m.v) * (1 - Math.exp(-10 * dt)); if (d > 0.001) { const st = Math.min(d, m.v * dt); m.x += (dx / d) * st; m.z += (dz / d) * st; }
   { const qx = m.x - p.x, qz = m.z - p.z, l = Math.hypot(qx, qz) || 1; if (l < 0.62) { m.x = p.x + (qx / l) * 0.62; m.z = p.z + (qz / l) * 0.62; } }
   // its feet: the floor a walker would have there, from your own height (a stair, a slope's steps, a room's floor, the water's face)
   const gy = petFloor(m.x, m.z, Math.max(m.y, p.y) + 0.4); m.y += (gy - m.y) * (1 - Math.exp(-(gy > m.y ? 16 : 9) * dt));
-  const to = m.v > 0.5 ? Math.atan2(dx, dz) : player.rotation.y + 2.2; m.yaw += Math.atan2(Math.sin(to - m.yaw), Math.cos(to - m.yaw)) * (1 - Math.exp(-7 * dt));
-  m.s.sit += ((PETS.rest > 1.5 && m.s.act < 0 && m.v < 0.4 ? 1 : 0) - m.s.sit) * (1 - Math.exp(-3 * dt));
-  // you dance, it plays its own gesture once; you find a secret, it knows
-  const emo = EMW.on.has(player); if (emo && !PETS.emo && m.s.act < 0) m.s.act = 0; PETS.emo = emo;
-  { const n = Object.keys(PROGRESS.secrets).length; if (n > PETS.secretN) m.s.secret = 0; PETS.secretN = n; }
+  const to = m.v > 0.5 ? Math.atan2(dx, dz) : who.rotation.y + 2.2; m.yaw += Math.atan2(Math.sin(to - m.yaw), Math.cos(to - m.yaw)) * (1 - Math.exp(-7 * dt));
+  m.s.sit += ((F.rest > 1.5 && m.s.act < 0 && m.v < 0.4 ? 1 : 0) - m.s.sit) * (1 - Math.exp(-3 * dt));
+  // its owner dances, it plays its own gesture once
+  const emo = EMW.on.has(who); if (emo && !F.emo && m.s.act < 0) m.s.act = 0; F.emo = emo;
   m.o.root.position.set(m.x, m.y, m.z); m.o.root.rotation.y = m.yaw;
   // its legs keep the pace of a pet's own run (5.2 m/s in the mockup) when it runs after you faster
-  petLive(m, dt, Math.min(1, Math.max(0, (m.v - 0.15) / 1.05)), Math.min(m.v, 5.2)); petLamp(0, m);
+  petLive(m, dt, Math.min(1, Math.max(0, (m.v - 0.15) / 1.05)), Math.min(m.v, 5.2), who);
 }
 const SHOPLIB_wob = (t, seed = 0) => (Math.sin(t * 1.7 + seed * 5.1) + Math.sin(t * 2.9 + seed * 1.3) + Math.sin(t * 0.83 + seed * 9.7)) / 3;
 // the tiles' pictures: each pet at rest, drawn once on cream, the first time the paper opens (PIC_PX: a tile is 84 px wide at most, twice for a dense screen)
@@ -325,7 +329,7 @@ const STAGE_H = { fig: 0, up: 1.22, k: 1 }; // fig: your height at rest, read of
 const stageRoom = () => (shopSec("emotes").show?.max ?? 4.5) - 0.3;
 function stageDef(e) {
   if (!STAGE_H.fig) { emoRest(emoRig(player)); player.updateMatrixWorld(true); STAGE_H.fig = new T.Box3().setFromObject(player).max.y - player.position.y; }
-  return { ...e.d, len: 0, beat() {}, pose(r, b, t, x) { const k = [PREM.flash, PREM.glow, PREM.dim, PREM.deep, PREM.shake]; e.d.pose(r, b, t, x); [PREM.flash, PREM.glow, PREM.dim, PREM.deep, PREM.shake] = k; PREM.filt = "";
+  return { ...e.d, len: 0, beat() { /* the preview makes no sound of its own */ }, pose(r, b, t, x) { const k = [PREM.flash, PREM.glow, PREM.dim, PREM.deep, PREM.shake]; e.d.pose(r, b, t, x); [PREM.flash, PREM.glow, PREM.dim, PREM.deep, PREM.shake] = k; PREM.filt = "";
     r.rig.position.y = Math.max(0, Math.min(r.rig.position.y, stageRoom() - STAGE_H.fig * STAGE_H.up * r.rig.scale.y));
     // nor step off the stage (« Arrêt » walks 4 m away): 0.65 m, half your width with an arm out, inside its rim
     const q = r.rig.position, h = Math.hypot(q.x, q.z), R = (shopSec("emotes").show?.r ?? 1.25) - 0.65; if (h > R) { q.x *= R / h; q.z *= R / h; }
@@ -391,7 +395,7 @@ function shopMusic() {
   // from the street it is muffled (M.cut), and opens up as the door does: the whole band through an open door
   { const f = inside ? 20000 : Math.round(M.cut * (20000 / M.cut) ** SHOPW.open); if (Math.abs(f - (M.f ?? 0)) > (M.f ?? 0) * 0.03 || inside !== M.in) { M.f = f; M.in = inside; M.lp.frequency.setTargetAtTime(f, AC.currentTime, 0.1); } }
   // far away for a while: it stops, and starts from its first bar next time
-  M.idle = want > 0 ? 0 : (M.idle ?? 0) + 1; if (M.idle > 600) { try { M.src.stop(); } catch {} M.src.disconnect(); M.src = null; M.k = 0; }
+  M.idle = want > 0 ? 0 : (M.idle ?? 0) + 1; if (M.idle > 600) { try { M.src.stop(); } catch { /* already stopped */ } M.src.disconnect(); M.src = null; M.k = 0; }
 }
 
 /* --- every frame (90-loop.js, after the camera) --- */
@@ -404,7 +408,7 @@ export function shopTick(dt) {
   if (U.open === "emotes" && U.view && !EMW.on.has(player)) still();
   // the gesture of the emote picked, again and again, a second of rest between two
   if (U.open === "emotes" && U.view) { player.position.y = U.view.f[1]; PH.vy = 0; PH.ground = true; if (!EMW.on.has(player)) { U.prev = null; if ((U.rest -= dt) <= 0) { U.rest = 1; shopPreview(U.pick.emotes); } } }
-  shopRealTick(dt);
+  shopRealTick();
   if (U.open && U.open !== "bourse" && U.open !== "mes" && !U.real && S.room !== SHOP_B) shopLeave();
   if (S.sign === SHOP_B) signLb.pos.copy(SHOP_B.signAt);
   petTick(dt); prepTick(); shopMusic(); shopPurse(); petPickTick(); shopLampTick();
@@ -416,6 +420,11 @@ export function shopTick(dt) {
 /* --- Options, Dev: the shop back to its first day (the purchases, the pet out, the test balance) --- */
 // (the pieces bought go back too: the wardrobe has no way to give one back, so its list is emptied here; what you wear stays on you)
 function shopReset() { petFollow(null); ROY.reset(); WEAR_OWNED.clear(); wearKeep(); PETS.disp = null; petStock(false); petStock(!!PETS.near); shopDraw(false); }
+
+// Options: the row that gives the purchases back
+export function optsShop() {
+  const row = $("#opts .dev .row"); if (!row) return; const b = document.createElement("button"); b.id = "devshop"; b.textContent = "Remettre la boutique à zéro"; b.onclick = () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Rendre les achats et les 24\u202f650 ROY ?"; return; } shopReset(); snd("metalLatch", null, 0.5); b.textContent = "Boutique à zéro"; delete b.dataset.sure; }; row.append(b);
+}
 
 export function init() {
 /* ---------- the shop, lived in: the wallet (ROY), the sections and their papers, the pets that follow you, its music ----------
@@ -435,7 +444,7 @@ ROY_PRICE = {
 ROY = {
   // a test balance or purchase from the address (#solde= #achat= #avec=) is never saved
   sim: /[#&](solde|achat|avec)=/.test(HASH), st: royFresh(), down: false,
-  load() { let p = null; try { p = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? "null")?.shop; } catch {} if (p && !this.sim) { const f = royFresh(); this.st = { ...f, ...p, own: { ...f.own, ...p.own } }; } if (!this.sim) PROGRESS.shop = this.st; },
+  load() { let p = null; try { p = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? "null")?.shop; } catch { /* no readable save: a fresh purse */ } if (p && !this.sim) { const f = royFresh(); this.st = { ...f, ...p, own: { ...f.own, ...p.own } }; } if (!this.sim) PROGRESS.shop = this.st; },
   save() { if (!this.sim) saveProgress(); },
   get balance() { return this.st.bal; },
   // an outfit is "slot:id"
@@ -515,5 +524,4 @@ addEventListener("keydown", (e) => {
 AUDIO.mean.shop_bell = -20;
 if (ROY.st.pet && petOf(ROY.st.pet) && petMine(petOf(ROY.st.pet))) petFollow(ROY.st.pet); else ROY.st.pet = null;
 shopPurse();
-{ const draw0 = drawOpts; set_drawOpts(() => { draw0(); const row = $("#opts .dev .row"); if (!row) return; const b = document.createElement("button"); b.id = "devshop"; b.textContent = "Remettre la boutique à zéro"; b.onclick = () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Rendre les achats et les 24\u202f650 ROY ?"; return; } shopReset(); snd("metalLatch", null, 0.5); b.textContent = "Boutique à zéro"; delete b.dataset.sure; }; row.append(b); }); }
 }

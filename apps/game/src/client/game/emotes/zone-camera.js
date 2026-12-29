@@ -9,7 +9,6 @@ import { CHOICES, OPT } from "../ui/options.js";
 import { CINE } from "../ui/announce-queue.js";
 import { bookOpen } from "../world/places.js";
 import { EMO_WALK, EMW, eEase, emoPlay } from "./emotes.js";
-import { premFlash, premShake, premTick, set_premFlash, set_premShake, set_premTick } from "./premium.js";
 import { ZM, zmCine, zmIn } from "./zone.js";
 import { MAP_UP } from "./map.js";
 import { SIT, seatNear } from "../actors/seats.js";
@@ -60,7 +59,7 @@ function zcFrame(s) {
 // the share of the volume's corners in the picture now
 export function zcSeen() { const P = ZCAM.pts; let n = 0; for (let j = 0; j < P.length; j += 3) { ZC_P.set(P[j], P[j + 1], P[j + 2]).project(cam); if (Math.abs(ZC_P.x) <= 1 && Math.abs(ZC_P.y) <= 1 && ZC_P.z < 1) n++; } return P.length ? n / (P.length / 3) : 0; }
 const zcFree = () => !REDUCED && !S.st && !S.tp && !S.follow && !S.intro && !S.room && !CINE.cur && CAM.pitch0 == null;
-function zcTick(dt) {
+export function zcTick(dt) {
   const Z = ZCAM, own = zwOwn(), mine = own && !own.d.map ? own : null;
   if (Z.watch && (!ZM.shows.has(Z.watch) || Z.watch.t > Z.watch.d.span - 1)) Z.watch = null; if (Z.offer && !ZM.shows.has(Z.offer)) Z.offer = null;
   const s = Z.watch ?? mine;
@@ -77,7 +76,6 @@ function zcTick(dt) {
   const far = Z.k > 0 ? ZC_FAR : Z.far0; if (cam.far !== far) { cam.far = far; cam.updateProjectionMatrix(); }
   if (Z.log && Z.s) document.body.dataset.emocam = JSON.stringify({ id: Z.s.d.id, k: +Z.k.toFixed(2), at: cam.position.toArray().map((x) => Math.round(x)), seen: +zcSeen().toFixed(2), pitch: Math.round((Z.pitch * 180) / Math.PI), watch: !!Z.watch });
 }
-let _premTick5;
 
 /* --- the others: a key to watch someone else's show --- */
 // called when a show starts (zmStart): offered to you if it is not yours, and, for a zone show, if you stand outdoors in its region
@@ -99,8 +97,6 @@ ZCAM = { s: null, k: 0, to: 0, pos: new T.Vector3(), q: new T.Quaternion(), pts:
 OPT.zoneCam ??= true; if (hv("emocam") === "off") OPT.zoneCam = false; OPT.emoFlash ??= true;
 CHOICES.push(["Lever la caméra pendant une émote de zone", "zoneCam", [[true, "Oui"], [false, "Non"]]]);
 CHOICES.push(["Flashs et secousses des émotes", "emoFlash", [[true, "Oui"], [false, "Non"]]]);
-// the screen's accents obey the option (the premium page's own, 85-emotes2-premium.js)
-{ const f = premFlash, sh = premShake; set_premFlash((e, v, tint) => { if (OPT.emoFlash) f(e, v, tint); }); set_premShake((e, v) => { if (OPT.emoFlash) sh(e, v); }); }
 ZC_D = new T.Vector3();
 ZC_R = new T.Vector3();
 ZC_U = new T.Vector3();
@@ -112,8 +108,6 @@ ZC_M = new T.Matrix4();
 { let n0 = 0, f0 = 0, on = false; const b = scene.onBeforeRender, a = scene.onAfterRender;
   scene.onBeforeRender = function (...x) { b.apply(this, x); if (ZCAM.k > 0 && scene.fog) { on = true; n0 = scene.fog.near; f0 = scene.fog.far; const k = eEase(ZCAM.k) * (ZCAM.D ?? 0); scene.fog.near = n0 + k; scene.fog.far = f0 + k * 2; } };
   scene.onAfterRender = function (...x) { if (on) { on = false; scene.fog.near = n0; scene.fog.far = f0; } a.apply(this, x); }; }
-_premTick5 = premTick;
-set_premTick((dt) => { _premTick5(dt); zcTick(dt); });
 addEventListener("keydown", (e) => { if (e.repeat && ZW_DOWN.has(e.key.toLowerCase())) e.stopImmediatePropagation(); else ZW_DOWN.delete(e.key.toLowerCase()); }, true);
 addEventListener("keyup", (e) => ZW_DOWN.delete(e.key.toLowerCase()), true);
 addEventListener("keydown", (e) => { if (e.key.toLowerCase() !== "r" || e.repeat || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")) return; zwWatch(); });

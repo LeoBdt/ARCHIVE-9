@@ -4,7 +4,7 @@ import { audioOn } from "../sound/sound.js";
 import { kc } from "../ui/info-sheet.js";
 import { player } from "../actors/people.js";
 import { mapOpen } from "../camera/views.js";
-import { drawOpts, optTab, set_drawOpts } from "../ui/options.js";
+import { optTab } from "../ui/options.js";
 import { ANN, CINE } from "../ui/announce-queue.js";
 import { PROGRESS, PROGRESS_KEY, bookOpen, saveProgress } from "../world/places.js";
 import { PETS, PIC_BLANK, ROY, SHOPUI, SHOP_DEEP, SHOP_FAM, SHOP_RAR, petFloor, petFollow, petMine, petOf, petPics, petPuff, royFresh, shopEnter, shopEsc, shopHead, shopLeave, shopTile } from "./shop.js";
@@ -49,6 +49,11 @@ function petHintTick() {
   const r = SHOPUI.petBtn.getBoundingClientRect(), w = petHint.offsetWidth, x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)); petHint.style.left = Math.round(x) + "px"; petHint.style.top = Math.round(r.bottom + 12) + "px"; petHint.style.setProperty("--a", Math.round(Math.max(10, Math.min(w - 22, r.left + r.width / 2 - x - 6))) + "px");
 }
 
+// Options, beside the emotes' keys: the same one
+export function optsPets() {
+  if (optTab !== "choix" || !petOwned().length) return; const at = $("#gwear")?.closest(".row")?.previousElementSibling ?? $("#opts .dev"); at?.insertAdjacentHTML("beforebegin", `<h3>Familiers</h3><div class="emol"><span>${kc(PET_KEY.toUpperCase())} appeler ou ranger un familier</span></div>`);
+}
+
 export function init() {
 PET_ICON = (() => { const M = ["............", "...HH..HH...", "...HH..HH...", ".HH.H..H.HH.", ".HH......HH.", ".H..HHHH..H.", "...HHHHHH...", "..HHHHHHHH..", "..HHHHHHHH..", "..HHH..HHH..", "............", "............"]; const c = document.createElement("canvas"); c.width = c.height = 12; const g = c.getContext("2d"); g.fillStyle = "#e9e9ee"; M.forEach((r, j) => [...r].forEach((k, i) => { if (k === "H") g.fillRect(i, j, 1, 1); })); return c.toDataURL(); })();
 SHOPUI.pick.mes = null;
@@ -67,8 +72,6 @@ SHOPUI.pick.mes = null;
   }, true);
 } // seconds on screen, read time: a dozen words at 4 a second, and the clerk's own five seconds and a half (shopBuy) that start with it
 petHint = document.createElement("div"); petHint.id = "pethint"; petHint.hidden = true; document.body.append(petHint);
-try { PROGRESS.petKey = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? "null")?.petKey; } catch {}
-// Options, beside the emotes' keys: the same one
-{ const draw0 = drawOpts; set_drawOpts(() => { draw0(); if (optTab !== "choix" || !petOwned().length) return; const at = $("#gwear")?.closest(".row")?.previousElementSibling ?? $("#opts .dev"); at?.insertAdjacentHTML("beforebegin", `<h3>Familiers</h3><div class="emol"><span>${kc(PET_KEY.toUpperCase())} appeler ou ranger un familier</span></div>`); }); }
+try { PROGRESS.petKey = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? "null")?.petKey; } catch { /* no readable save: the default key */ }
 if (/[#&]pethint/.test(HASH)) { ROY.sim = true; ROY.st = { ...royFresh(), own: { pet: ["renard"], emote: [] }, pet: "renard" }; delete PROGRESS.petKey; }
 }

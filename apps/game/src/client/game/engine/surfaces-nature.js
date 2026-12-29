@@ -266,7 +266,7 @@ NS_tr = rng(4242);
       if (any) m.geometry.setAttribute("nsFam", new T.BufferAttribute(a, 1));
     }
     // the tufts go up with the trees (deco is the last big build: 47-chronicles-admin.js)
-    let last = false; try { last = this === deco; } catch {}
+    let last = false; try { last = this === deco; } catch { /* deco isn't made yet */ }
     if (last && NS_tufts.q.a) { NS_STAT.tuftTris = NS_tufts.q.a[0].length / 9; NS_tufts.bx = null; add(NS_tufts.build()); }
     return g;
   };

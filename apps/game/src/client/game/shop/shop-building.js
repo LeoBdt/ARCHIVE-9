@@ -55,7 +55,7 @@ SHOPW = (() => {
   const L = SHOPLIB.SHOP, hx = SHOP_X + L.z, hz = SHOP_Z - L.x, hold = new T.Group(); hold.position.set(hx, 0, hz); hold.rotation.y = SHOP_TH;
   // mockup's ground (x, z) <-> the game's
   const to = (x, z) => [hx - z, hz + x], from = (x, z) => [z - hz, hx - x], rect = ([a, b, c, d]) => [hx - d, hz + a, hx - b, hz + c];
-  const shop = SHOPLIB.makeShop(hold, R, null);
+  const shop = SHOPLIB.makeShop(hold, R);
   // the mockup adds its own street gate next to the shop: the game has its gate
   for (const c of [...hold.children]) if (c !== shop.g) { hold.remove(c); c.traverse((m) => m.geometry?.dispose()); }
   // its three lights are real three.js lights: here the lamps are shared out (82-lights.js). Taken off, their places kept for src() (89-shop.js)
@@ -69,7 +69,7 @@ SHOPW = (() => {
   // the building, as the game knows one: its outer walls (0.4 thick), the room's height, the door's side
   const F = L.f, WT = 0.4, x0 = SHOP_X - WT, z0 = SHOP_Z - WT, w = L.d + 2 * WT, d = L.w + 2 * WT;
   // the door: read from the mockup's own solids (the two pieces of the front wall leave it free)
-  const front = L.solids.map((r, i) => [r[0] - L.x, r[1] - L.z, r[2] - L.x, r[3] - L.z]).filter((r) => Math.abs(r[1]) < 0.01 && Math.abs(r[3] - WT) < 0.01).sort((a, b) => a[0] - b[0]);
+  const front = L.solids.map((r) => [r[0] - L.x, r[1] - L.z, r[2] - L.x, r[3] - L.z]).filter((r) => Math.abs(r[1]) < 0.01 && Math.abs(r[3] - WT) < 0.01).sort((a, b) => a[0] - b[0]);
   const dz0 = SHOP_Z + front[0][2], dz1 = SHOP_Z + front.at(-1)[0], DH = 2.6;
   const b = { name: "Boutique du bourg", kind: "shop", x0, z0, w, d, h: F + L.h, roofH: 6.4, side: "w", group: hold, top: new T.Group(), stations: [], floorKind: "wood", litN: 1, wins: [], role: () => "familiers, émotes et tenues", shop: true };
   hold.add(b.top); b.out = V(-1, 0, 0); b.mid = V(x0 + w / 2, 0, z0 + d / 2); b.door = V(x0 - 1, 0, (dz0 + dz1) / 2); b.yaw = Math.atan2(-1, 0);
@@ -98,7 +98,7 @@ SHOPW = (() => {
     const [y, h] = !inRoom(r) ? (r[1] >= WT - 0.01 ? [0, 3.4] : [0, F + L.h + 0.6]) : [F, L.h];
     solid(g[0], y, g[1], g[2] - g[0], h, g[3] - g[1]);
   }
-  hold.traverse((m) => { m.raycast = () => {}; }); // nothing of it answers the pointer (66-point.js reads the game's own parts)
+  hold.traverse((m) => { m.raycast = () => { /* the pointer goes through */ }; }); // nothing of it answers the pointer (66-point.js reads the game's own parts)
   // the floor (a step of 0.23: you walk up it), the paved step before the door
   solid(x0, 0, z0, w, F, d); { const g = rect([L.x + 6.9, L.z + 0.5, L.x + 9.5, L.z + 1.2]); solid(g[0], 0, g[1], g[2] - g[0], 0.12, g[3] - g[1]); }
   // what hides you from a camera in the street: the four walls (the door's gap left open) and the ceiling

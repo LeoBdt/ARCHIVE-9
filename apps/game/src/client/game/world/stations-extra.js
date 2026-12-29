@@ -37,14 +37,14 @@ function p3Hang(v, parent = null) {
     P3.boxes += v.bx.length; g.traverse((m) => { if (m.isMesh) P3.tris += m.geometry.attributes.position.count / 3; });
     if (POSTE.keep) for (const q of v.bx) POSTE.marks.push([q[0], q[1], q[2], q[3], q[4], q[5], "p3"]); else { delete g.userData.bx; delete g.userData.vox; }
     if (POSTE.keep) POSTE.hand.set("p3 " + v.c3 + " " + P3.boxes, v); // (#postecheck looks for faces that fight in it)
-    parent ? parent.add(g) : add(g); return g;
+    if (parent) parent.add(g); else add(g); return g;
   });
 }
 // a row of stones along x or z: lengths of 0.4 to 0.6 m, a joint of one texel between two, one in three a texel higher, tones around `hex`
 function p3Stones(v, X, x, y, z, len, h, dep, hex, seed, faces = 63) {
   for (let a = 0, i = 0; a < len - 0.01; i++) {
     const l = Math.min(len - a, 0.40625 + Math.round(p3r(seed, i) * 6) * P3_U), up = p3r(seed + 3, i) < 0.33 ? P3_U : 0, c = sh(hex, 0.92 + p3r(seed + 5, i) * 0.2), w = Math.max(P3_U, l - P3_U);
-    X ? v.box(x + a, y, z, w, h + up, dep, c, false, faces) : v.box(x, y, z + a, dep, h + up, w, c, false, faces); a += l;
+    if (X) v.box(x + a, y, z, w, h + up, dep, c, false, faces); else v.box(x, y, z + a, dep, h + up, w, c, false, faces); a += l;
   }
 }
 // tufts of moss on a standing face (f: 0 +x, 1 -x, 2 +z, 3 -z), n of them between a0 and a1 along it, up to `top`
@@ -103,7 +103,7 @@ function p3Well() {
 
 /* --- 2 to 4. the graveyard (46-graveyard.js, its own metres from the north-west corner): what never changes there --- */
 function p3Graveyard() {
-  const { w: W, d: D } = GY, y0 = gyY(GY.x, GY.z), X = GY.x, Z = GY.z, ST = "#6b6b75", ST2 = "#7d7d8c", PALE = "#8d8d98";
+  const { w: W, d: D } = GY, y0 = gyY(), X = GY.x, Z = GY.z, ST = "#6b6b75", ST2 = "#7d7d8c", PALE = "#8d8d98";
   // 2. the yard: caps on the pillars, urns on the gate's, a ridge on the walls, spear heads on the railing, kerbs along the alleys
   { const v = p3Vox("Le cimetière des fragments"), b = (x, y, z, w, h, d, c, glow, faces) => v.box(X + x, y0 + y, Z + z, w, h, d, c, glow, faces);
     p3m(v, "stone", () => {
@@ -177,7 +177,7 @@ function p3Graveyard() {
 
 /* --- 5 and 6. the kingdom's panel and its back, the guest book (46-square.js: one board, two painted faces) --- */
 function p3Board() {
-  const { c, w, h, y } = GATE_BOARD, x0 = c.x - w / 2, WD = "#5a3a1e", PO = "#4a2f18", R = "#8a2a33";
+  const { c, w, h, y } = GATE_BOARD, x0 = c.x - w / 2, WD = "#5a3a1e", R = "#8a2a33";
   for (const [name, s] of [["Le panneau du Royaume", 1], ["Le livre d'or", -1]]) {
     const v = p3Vox(name), zf = c.z + s * 0.1, NB = 63 & ~(s > 0 ? 32 : 16), on = (x, yy, ww, hh, e, col, glow = false) => v.box(x, yy, s > 0 ? zf : zf - e, ww, hh, e, col, glow, NB);
     p3m(v, false, () => {
@@ -430,7 +430,7 @@ function p3Sewers() {
 
 /* --- 14. the register of removals (46-zz-graves.js): a stepped foot, collars on the shaft, brackets under the desk, a chain to the book, a lantern on an arm --- */
 function p3Register() {
-  const v = p3Vox("Le registre des retraits"), X = GY.x, Z = GY.z, y0 = gyY(GY.x + 8.4, GY.z + 2.75), b = (x, y, z, w, h, d, c, glow, faces) => v.box(X + x, y0 + y, Z + z, w, h, d, c, glow, faces);
+  const v = p3Vox("Le registre des retraits"), X = GY.x, Z = GY.z, y0 = gyY(), b = (x, y, z, w, h, d, c, glow, faces) => v.box(X + x, y0 + y, Z + z, w, h, d, c, glow, faces);
   p3m(v, "stone", () => { b(7.95, 0, 2.35, 0.9, 0.07, 0.8, "#5d5d68", false, P_NOFOOT); });
   p3m(v, false, () => {
     b(8.25, 0.14, 2.6, 0.3, 0.08, 0.3, "#6b6b75", false, P_NOFOOT); b(8.26, 0.5, 2.61, 0.28, 0.05, 0.28, "#3a4048", false, 63); b(8.25, 0.94, 2.6, 0.3, 0.1, 0.3, "#6b6b75", false, 63 & ~4);

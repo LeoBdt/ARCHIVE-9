@@ -1,6 +1,7 @@
-import { $, T, DEVTOOLS, rng } from "./boot.js";
+import { $, T, DEVTOOLS } from "./boot.js";
 import { FLEUR_LOW, FLEUR_TALL, fleurTile } from "../world/flower-ground.js";
-import { SURF, surfOf } from "./surfaces.js";
+import { SURF, surfOf, surfAs } from "./surfaces.js";
+import { RL, reliefFoot, reliefLift } from "../world/relief.js";
 
 /* ---------- three ---------- */
 export let HASH;
@@ -103,24 +104,17 @@ export function onTop(b, v) { const g = v.build(); g.traverse((m) => (m.userData
 // dyn: the few boxes that move (door leaves, the units and visitors who walk)
 export const solids = [], GRID = new Map(), GC = 8, NONE = [], dyn = [];
 export function solid(x, y, z, w, h, d) {
+  // on the countryside it goes up with the ground under it, or with the box of the Vox that asks for it (world/relief.js)
+  if (RL.g && RL.busy) y += RL.up; else if (RL.g) { reliefFoot(x, y, z, w, d, "solid"); y += reliefLift(x + w / 2, y, z + d / 2, w, d); }
   const q = [x, y, z, x + w, y + h, z + d]; solids.push(q);
-  for (let i = Math.floor((q[0] - 0.5) / GC); i <= Math.floor((q[3] + 0.5) / GC); i++) for (let j = Math.floor((q[2] - 0.5) / GC); j <= Math.floor((q[5] + 0.5) / GC); j++) { const k = (i + 512) * 1024 + j + 512, a = GRID.get(k); a ? a.push(q) : GRID.set(k, [q]); }
+  for (let i = Math.floor((q[0] - 0.5) / GC); i <= Math.floor((q[3] + 0.5) / GC); i++) for (let j = Math.floor((q[2] - 0.5) / GC); j <= Math.floor((q[5] + 0.5) / GC); j++) { const k = (i + 512) * 1024 + j + 512, a = GRID.get(k); if (a) a.push(q); else GRID.set(k, [q]); }
   return q;
 }
 export const nearSolids = (x, z) => GRID.get((Math.floor(x / GC) + 512) * 1024 + Math.floor(z / GC) + 512) ?? NONE;
 export const dispose = (o) => { if (!o) return; o.traverse((m) => m.geometry !== UNIT && m.geometry?.dispose()); o.removeFromParent(); };
 export const mesh = (w, h, d, color, glow) => { const m = new T.Mesh(UNIT, glow ? new T.MeshBasicMaterial({ color }) : new T.MeshLambertMaterial({ color })); m.scale.set(w, h, d); if (!glow) m.castShadow = true; return m; };
-// stone: courses of two shades and a few stones standing proud of the wall
-export function stone(v, x, y, z, w, h, d, hex, seed = 1) {
-  for (let k = 0; k < h; k++) v.box(x, y + k, z, w, Math.min(1, h - k), d, k % 2 ? sh(hex, 0.93) : hex);
-  const r = rng(seed * 7919 + Math.round(x * 31 + z * 17) + 99991), n = Math.floor(((w + d) * h) / 9);
-  for (let i = 0; i < n; i++) {
-    const s = Math.floor(r() * 4), yy = y + Math.floor(r() * Math.max(1, h - 1)) + 0.2, c = sh(hex, r() < 0.5 ? 1.08 : 0.84), L = s < 2 ? w : d; if (L < 2.4) continue;
-    const a = r() * (L - 1.6) + 0.2;
-    if (s === 0) v.box(x + a, yy, z - 0.07, 1.2, 0.6, 0.07, c); else if (s === 1) v.box(x + a, yy, z + d, 1.2, 0.6, 0.07, c);
-    else if (s === 2) v.box(x - 0.07, yy, z + a, 0.07, 0.6, 1.2, c); else v.box(x + w, yy, z + a, 0.07, 0.6, 1.2, c);
-  }
-}
+// stone: a course a metre (collisions and what hides you go by course), one colour: the tile draws the stones, each its tone
+export function stone(v, x, y, z, w, h, d, hex) { return surfAs(v, "stone", () => { for (let k = 0; k < h; k++) { const last = h - k <= 1.25; v.box(x, y + k, z, w, last ? h - k : 1, d, hex); if (last) break; } }); }
 // small value noise, for grass patches
 export const h2 = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
 export const vnoise = (x, z) => { const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, a = h2(ix, iz), b = h2(ix + 1, iz), c = h2(ix, iz + 1), d = h2(ix + 1, iz + 1); return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz; };
@@ -129,8 +123,6 @@ export function pixTex(w, h, draw) { const c = document.createElement("canvas");
 
 // Assigned from other files.
 export const set_simT = (v) => (simT = v);
-export const set_solid = (v) => (solid = v);
-export const set_stone = (v) => (stone = v);
 
 
 export function init() {

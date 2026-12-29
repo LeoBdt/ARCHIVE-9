@@ -5,11 +5,11 @@ import { player } from "../actors/people.js";
 import { hk } from "../ui/pointing.js";
 import { CAM, CAM_GAP, CAM_MIN, CAM_ZOOM, GHOSTS } from "./camera.js";
 import { CAM_THRESH, gateU, roomOf } from "./camera-rooms.js";
-import { CAM_GLIDE, GLIDE, GLIDE_FAST, GLIDE_GAP, GLIDE_STEP, camGlide, camGliding, glideAt, glideFree, set_camGliding, set_camGlide } from "./glide.js";
+import { CAM_GLIDE, GLIDE, GLIDE_FAST, GLIDE_GAP, GLIDE_STEP, camGliding, glideAt, glideFree, set_camGliding, straightGlide } from "./glide.js";
 import { camTarget, curLook } from "../engine/loop.js";
 
 /* ---------- a door's glide from anywhere (rule 4 of 86-camera.js): round the building or over its roof, then through the doorway; and the way out ----------
-   camGlide (88-follow-glide.js) goes straight: from the side of a door or from behind its building that way is not free air, and the camera cut
+   straightGlide (glide.js) goes straight: from the side of a door or from behind its building that way is not free air, and the camera cut
    (36 entries of 60). It now SWEEPS: it turns round the doorway to its axis, coming closer, rises over what is in the way (a roof, the houses across
    the street), comes down before the door and goes in under the lintel behind you. Every point of the way is checked before it leaves (glideFree:
    the same free air as the straight glide); the shortest free one of SW_WAYS is taken; none: the cut, with its heading.
@@ -56,7 +56,7 @@ function swPlan(h, O, I, inw) {
 }
 // from the share of the way gone to s: even in metres
 function swS(w, k) { const d = k * w.len, A = w.at; let i = 1; while (i < SW_N && A[i] < d) i++; return (i - 1 + Math.min(1, (d - A[i - 1]) / Math.max(1e-6, A[i] - A[i - 1]))) / SW_N; }
-// is the straight glide free between these two places (camGlide's own check, asked before the threshold)
+// is the straight glide free between these two places (straightGlide's own check, asked before the threshold)
 function swStraight(h, O, I) {
   const g = roomOf(h).gates[0], N = Math.round(CAM_GLIDE * 60), most = Math.max(GLIDE_STEP, (GLIDE_FAST * O.distanceTo(I)) / N), was = GLIDE.wide; let ok = false;
   for (const wide of [true, false]) { GLIDE.wide = wide; DGL.Q.copy(O); ok = true; for (let i = 1; i < N && ok; i++) { glideAt(g, O, I, swSs(i / N), DGL.P); ok = swFree(h, g, DGL.P) && DGL.P.distanceTo(DGL.Q) <= most; DGL.Q.copy(DGL.P); } if (ok) break; }
@@ -74,31 +74,11 @@ function swAgain(h, inw, from, pos) {
 }
 const swBusy = () => S.st || S.tp || S.follow || S.intro;
 let _camGliding8;
-let _camGlide8;
 
-export function init() {
-/* ---------- a door's glide from anywhere (rule 4 of 86-camera.js): round the building or over its roof, then through the doorway; and the way out ----------
-   camGlide (88-follow-glide.js) goes straight: from the side of a door or from behind its building that way is not free air, and the camera cut
-   (36 entries of 60). It now SWEEPS: it turns round the doorway to its axis, coming closer, rises over what is in the way (a roof, the houses across
-   the street), comes down before the door and goes in under the lintel behind you. Every point of the way is checked before it leaves (glideFree:
-   the same free air as the straight glide); the shortest free one of SW_WAYS is taken; none: the cut, with its heading.
-   - Pace: that of the straight glide you know, the whole 27 m of the street's camera in CAM_GLIDE (SW_PACE); never shorter than CAM_GLIDE.
-   - A long way starts before the threshold, so that it ends CAM_GLIDE after it like the short one; not before you stand in the doorway
-     itself (u < its depth): walking past a door, or up to it, moves nothing. You step back out: it goes back along the same way.
-   - It never passes through you: while you stand in the doorway it waits SW_KEEP behind.
-   THE WAY OUT: the room's camera, behind you (rule 10), follows you through the doorway to the street's, which stands behind you on the door's
-   axis, before the wall you left (camCut, CAM.out): you look where you walk. It backs off as you leave the wall.
-   E « entrer » and Échap « sortir » take the same ways (doorKey), the door opens for the camera.
-   #camnosweep: the straight glide or the cut, #camoutold: the way out as it was, both to compare.
-   #glidelog: body[data-glidelog] = every threshold: [building, in | out, straight | sweep | cut, s, m, ° off the axis] */
-SW_PACE = CAM_ZOOM / CAM_GLIDE;
-SW_OUTOLD = hk("camoutold"); for (const up of [0, 3, 6, 10, 15]) for (const p of [1, 1.6, 2.4]) SW_WAYS.push([p, up]);
-DGL = { on: false, off: hk("camnosweep"), h: null, inw: true, t: 0, T: 0, w: null, O: new T.Vector3(), I: new T.Vector3(), P: new T.Vector3(), Q: new T.Vector3(), last: new T.Vector3(), err: new T.Vector3(), look: new T.Vector3(), crossed: false, plan: null, key: null, u: null, log: [], swept: 0, cut: 0, broke: 0 };
-_camGliding8 = camGliding; set_camGliding(() => DGL.on || _camGliding8());
-_camGlide8 = camGlide;
-set_camGlide((pos, look, dt) => {
+// called by the loop once the camera's place is known (pos, look): a door's way in or out, straight when that is free air, else the sweep
+export function camGlide(pos, look, dt) {
   const Z = DGL, P = player.position, key = Z.key; Z.key = null;
-  if (swBusy()) { Z.on = false; Z.plan = null; Z.u = null; return _camGlide8(pos, look, dt); }
+  if (swBusy()) { Z.on = false; Z.plan = null; Z.u = null; return straightGlide(pos, look, dt); }
   if (key && simT - key.at < 0.3) {
     // (a key's hop is a cut for the camera of the walk; from where it stood, the way through the door)
     const h = key.b, L = h.leaf, A = cam.position, w = key.inw === (CAM.b === h) ? swPlan(h, key.inw ? A : pos, key.inw ? pos : A, key.inw) : null; GLIDE.on = false;
@@ -116,7 +96,7 @@ set_camGlide((pos, look, dt) => {
   }
   const G = GLIDE, n0 = G.n, was = G.on && G.fresh, gone = [G.b, G.inw];
   if (!Z.on) {
-    const broke = G.broke; _camGlide8(pos, look, dt);
+    const broke = G.broke; straightGlide(pos, look, dt);
     // the threshold itself: the straight glide has just been asked for; refused, the sweep from here
     if (was && G.n === n0 && !G.on) { const [h, inw] = gone, w = swPlan(h, inw ? G.A : pos, inw ? pos : G.A, inw); if (w) { (inw ? Z.O : Z.I).copy(G.A); swGo(h, w, inw, true); G.cuts--; Z.again = 0; Z.swept++; swLog(h, inw, "sweep, late", w.a); } else { Z.cut++; swLog(h, inw, "cut"); } }
     else if (was && G.n > n0) { Z.T = 0; Z.w = null; Z.again = 0; swLog(gone[0], gone[1], "straight"); }
@@ -140,5 +120,25 @@ set_camGlide((pos, look, dt) => {
   if (over || (t < 1 && t > 0 && !swFree(Z.h, g, Z.P) && Z.P.distanceTo(O) > 2 && Z.P.distanceTo(I) > 2) || Z.wait > 1) { if (!over) { Z.broke++; swLog(Z.h, Z.inw, "broke at " + t.toFixed(2)); } const go = !over && (Z.crossed || !Z.inw) && Z.wait <= 1; Z.on = false; Z.back = false; Z.plan = null; Z.wait = 0; if (go && swAgain(Z.h, Z.inw, Z.last, pos)) { pos.copy(Z.last); look.copy(Z.look); } return; }
   pos.copy(Z.P); Z.last.copy(Z.P); Z.look.lerp(look, 1 - Math.exp(-dt * 12)); look.copy(Z.look);
   if (simT - (Z.since ?? -9) < CAM_GLIDE) GHOSTS.since = simT; // (as for the straight glide: no silhouette for the half second the wall is in between)
-});
+}
+
+export function init() {
+/* ---------- a door's glide from anywhere (rule 4 of 86-camera.js): round the building or over its roof, then through the doorway; and the way out ----------
+   straightGlide (glide.js) goes straight: from the side of a door or from behind its building that way is not free air, and the camera cut
+   (36 entries of 60). It now SWEEPS: it turns round the doorway to its axis, coming closer, rises over what is in the way (a roof, the houses across
+   the street), comes down before the door and goes in under the lintel behind you. Every point of the way is checked before it leaves (glideFree:
+   the same free air as the straight glide); the shortest free one of SW_WAYS is taken; none: the cut, with its heading.
+   - Pace: that of the straight glide you know, the whole 27 m of the street's camera in CAM_GLIDE (SW_PACE); never shorter than CAM_GLIDE.
+   - A long way starts before the threshold, so that it ends CAM_GLIDE after it like the short one; not before you stand in the doorway
+     itself (u < its depth): walking past a door, or up to it, moves nothing. You step back out: it goes back along the same way.
+   - It never passes through you: while you stand in the doorway it waits SW_KEEP behind.
+   THE WAY OUT: the room's camera, behind you (rule 10), follows you through the doorway to the street's, which stands behind you on the door's
+   axis, before the wall you left (camCut, CAM.out): you look where you walk. It backs off as you leave the wall.
+   E « entrer » and Échap « sortir » take the same ways (doorKey), the door opens for the camera.
+   #camnosweep: the straight glide or the cut, #camoutold: the way out as it was, both to compare.
+   #glidelog: body[data-glidelog] = every threshold: [building, in | out, straight | sweep | cut, s, m, ° off the axis] */
+SW_PACE = CAM_ZOOM / CAM_GLIDE;
+SW_OUTOLD = hk("camoutold"); for (const up of [0, 3, 6, 10, 15]) for (const p of [1, 1.6, 2.4]) SW_WAYS.push([p, up]);
+DGL = { on: false, off: hk("camnosweep"), h: null, inw: true, t: 0, T: 0, w: null, O: new T.Vector3(), I: new T.Vector3(), P: new T.Vector3(), Q: new T.Vector3(), last: new T.Vector3(), err: new T.Vector3(), look: new T.Vector3(), crossed: false, plan: null, key: null, u: null, log: [], swept: 0, cut: 0, broke: 0 };
+_camGliding8 = camGliding; set_camGliding(() => DGL.on || _camGliding8());
 }

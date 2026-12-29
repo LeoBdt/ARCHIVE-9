@@ -67,7 +67,7 @@ export function init() {
     ["long", "Longs", null, { top: hShort, fall: (c) => c.b.box(-0.27, 1.15, -0.27, 0.54, 0.35, 0.12, c.h).box(-0.28, 1.25, -0.15, 0.04, 0.32, 0.27, c.h).box(0.24, 1.25, -0.15, 0.04, 0.32, 0.27, c.h) }],
     ["curly", "En touffe", null, { r: 0.31, top: (c) => c.b.box(-0.31, 1.74, -0.31, 0.62, 0.27, 0.62, c.h).box(-0.31, 1.45, -0.31, 0.62, 0.29, 0.16, c.h).box(-0.31, 1.55, -0.15, 0.06, 0.19, 0.3, c.h).box(0.25, 1.55, -0.15, 0.06, 0.19, 0.3, c.h).box(-0.2, 2.01, -0.2, 0.25, 0.02, 0.3, sh(c.h, 1.35)) }],
     ["spiky", "En pointes", null, { top: (c) => { hCap(c); hBack(c); hFringe(c); hTemples(c); c.b.box(-0.2, 1.95, -0.12, 0.1, 0.1, 0.1, c.h).box(-0.04, 1.95, 0.05, 0.1, 0.14, 0.1, c.h).box(0.12, 1.95, -0.14, 0.1, 0.09, 0.1, c.h).box(-0.02, 1.95, -0.2, 0.09, 0.07, 0.09, c.h); } }],
-    ["bald", "Crâne nu", null, { r: 0.25, top: () => {}, under: () => {} }],
+    ["bald", "Crâne nu", null, { r: 0.25, top: () => { /* no hair */ }, under: () => { /* no hair */ } }],
     // a bob: straight fringe, thick sides down to the jaw
     ["bob", "Carré", null, { r: 0.29, top: (c) => { c.b.box(-0.29, 1.8, -0.29, 0.58, 0.15, 0.58, c.h).box(-0.27, 1.7, 0.25, 0.54, 0.1, 0.035, c.h); hShine(c); }, under: hLight,
       fall: (c) => c.b.box(-0.29, 1.42, -0.29, 0.58, 0.38, 0.1, c.h).box(-0.29, 1.42, -0.19, 0.045, 0.38, 0.4, c.h).box(0.245, 1.42, -0.19, 0.045, 0.38, 0.4, c.h) }],
@@ -99,7 +99,7 @@ export function init() {
   /* ----- beard: its own colour (beardColor), the hair's when none is set ----- */
   const bFull = (c) => c.b.box(-0.26, 1.39, 0.06, 0.52, 0.065, 0.205, c.bh).box(-0.26, 1.455, 0.06, 0.03, 0.11, 0.205, c.bh).box(0.23, 1.455, 0.06, 0.03, 0.11, 0.205, c.bh);
   const BEARD = [
-    ["none", "Rien", null, () => {}],
+    ["none", "Rien", null, () => { /* nothing to draw */ }],
     ["full", "Barbe", null, bFull],
     ["moustache", "Moustache", null, (c) => c.b.box(-0.11, 1.5, 0.25, 0.22, 0.03, 0.025, c.bh).box(-0.135, 1.455, 0.25, 0.035, 0.065, 0.022, c.bh).box(0.1, 1.455, 0.25, 0.035, 0.065, 0.022, c.bh)],
     ["goatee", "Bouc", null, (c) => c.b.box(-0.09, 1.365, 0.19, 0.18, 0.1, 0.09, c.bh).box(-0.08, 1.5, 0.25, 0.16, 0.03, 0.025, c.bh)],
@@ -114,7 +114,7 @@ export function init() {
   const GZ = 0.272, GT = 0.025, GD = 0.012, GX = [-0.215, 0.04], STRAP = [-0.26, 0, -0.26, 0.52, 0, 0.535];
   const gRound = (c, x, col) => c.b.box(x + GT, 1.68, GZ, 0.125, GT, GD, col).box(x + GT, 1.535, GZ, 0.125, GT, GD, col).box(x, 1.56, GZ, GT, 0.12, GD, col).box(x + 0.15, 1.56, GZ, GT, 0.12, GD, col);
   const GLASSES = [
-    ["none", "Rien", null, () => {}],
+    ["none", "Rien", null, () => { /* nothing to draw */ }],
     ["square", "Lunettes", null, (c) => { c.b.box(-0.215, 1.69, GZ, 0.43, GT, GD, INK); for (const x of GX) c.b.box(x, 1.535, GZ, 0.175, GT, GD, INK).box(x, 1.535, GZ, GT, 0.17, GD, INK).box(x + 0.15, 1.535, GZ, GT, 0.17, GD, INK); }],
     ["round", "Rondes", null, (c) => { for (const x of GX) gRound(c, x, BRASS); c.b.box(-0.04, 1.63, GZ, 0.08, GT, GD, BRASS); }],
     ["halfrim", "Demi-lunes", null, (c) => { for (const x of GX) c.b.box(x, 1.525, GZ, 0.175, GT, GD, STEELD).box(x, 1.55, GZ, GT, 0.065, GD, STEELD).box(x + 0.15, 1.55, GZ, GT, 0.065, GD, STEELD); c.b.box(-0.04, 1.59, GZ, 0.08, GT, GD, STEELD); }],
@@ -216,7 +216,7 @@ export function init() {
   ];
 
   /* ----- legs, in the trousers' colour. A skirt or a robe is cut in two halves that follow the legs, with a fixed panel between them ----- */
-  const robe = (c, hem) => (sd) => [seg(LW, -0.69, 0.09, sh(c.pants, 0.6)), seg(LW, -0.6, 0.6, c.pants, 0.025), seg(LW, -0.6, 0.05, hem, 0.035)];
+  const robe = (c, hem) => () => [seg(LW, -0.69, 0.09, sh(c.pants, 0.6)), seg(LW, -0.6, 0.6, c.pants, 0.025), seg(LW, -0.6, 0.05, hem, 0.035)];
   const LEGS = [
     ["trousers", "Pantalon", null, (c) => c.leg(() => [seg(LW, -0.69, 0.69, c.pants), seg(LW, -0.4, 0.0625, sh(c.pants, 0.8), 0.005, 0.04)])],
     ["shorts", "Culotte courte", null, (c) => c.leg(() => [seg(LW, -0.69, 0.37, c.skin), seg(LW, -0.32, 0.32, c.pants), seg(LW, -0.32, 0.05, sh(c.pants, 0.75), 0.01)])],
@@ -264,7 +264,7 @@ export function init() {
   /* ----- on the body, in the second accent. They lie a little in front of the top (z 0.23 and more) ----- */
   const strapUp = (c, col, n = 5) => { for (let i = 0; i < n; i++) c.b.box(0.175 - i * 0.125, 1.3 - i * 0.11, ZF, 0.125, 0.0625, 0.03, col); };
   const EXTRA = [
-    ["none", "Rien", null, () => {}],
+    ["none", "Rien", null, () => { /* nothing to draw */ }],
     // its end sways (32-wear-5-anim.js)
     ["scarf", "Écharpe", null, (c) => { c.b.box(-0.275, 1.3425, -0.275, 0.55, 0.1075, 0.55, c.a2); c.anim("scarf", [0.12, 1.345, ZF], () => c.b.box(0.05, 1.05, ZF, 0.14, 0.3, 0.04, c.a2).box(0.05, 1, ZF, 0.14, 0.05, 0.04, sh(c.a2, 1.3))); }],
     ["apron", "Tablier", null, { tint: false, draw: (c) => c.b.box(-0.22, 0.72, 0.205, 0.44, 0.5, 0.035, "#d8d2c2").box(-0.22, 1.2, 0.205, 0.0625, 0.2, 0.025, "#d8d2c2").box(0.1575, 1.2, 0.205, 0.0625, 0.2, 0.025, "#d8d2c2").box(-0.125, 0.85, 0.24, 0.25, 0.125, 0.01, "#bdb7a6") }],
@@ -314,7 +314,7 @@ export function init() {
   // overlap, each centred on the wing's plane (zc), so its relief is the same on both faces. Each wing hangs from the spine and flaps (32-wear-5-anim.js)
   const wing = (c, tiles, zc = -0.36) => both((sd) => c.anim("wing", [sd * 0.04, 1.3, zc], () => { c.raw = true; for (const [d, y, w, hh, t, col, glow] of tiles) c.b.box(sx(sd, d, w), y, zc - t / 2, w, hh, t, col, glow); c.raw = false; }, sd));
   const BACK = [
-    ["none", "Rien", null, () => {}],
+    ["none", "Rien", null, () => { /* nothing to draw */ }],
     ["backpack", "Sac à dos", null, (c) => c.b.box(-0.22, 0.9, -0.42, 0.44, 0.4, 0.22, HIDE).box(-0.23, 1.18, -0.43, 0.46, 0.14, 0.235, c.a2).box(-0.13, 0.93, -0.455, 0.26, 0.17, 0.035, HIDED).box(-0.03, 1.15, -0.44, 0.06, 0.08, 0.01, BRASS).box(-0.3, 0.95, ZF, 0.06, 0.45, 0.035, HIDED).box(0.24, 0.95, ZF, 0.06, 0.45, 0.035, HIDED)],
     // the cloth hangs from the yoke and lifts in the wind and with the stride (32-wear-5-anim.js)
     ["cape", "Cape courte", null, (c) => { yoke(c); c.anim("cape", [0, 1.3, -0.33], () => c.b.box(-0.35, 0.86, -0.33, 0.7, 0.44, 0.03, c.a2).box(-0.35, 0.8, -0.335, 0.7, 0.06, 0.03, sh(c.a2, 0.75))); }],

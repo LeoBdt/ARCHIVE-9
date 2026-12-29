@@ -20,7 +20,7 @@ const q16 = (v) => Math.round(v * 16) / 16;
 // s: the size (1 = a flame 0.9 m wide), n: columns across (6 near you, 4 for the beacons of a finale seen from far)
 export function flameAt(x, y, z, s = 1, n = 6) {
   const c = Math.max(1, Math.round(((0.9 * s) / n) * 16)) / 16, max = n * n * 14 + 24, im = new T.InstancedMesh(FLAME_GEO, FLAME_MAT, max);
-  im.position.set(x, y, z); im.count = 0; im.raycast = () => {}; im.userData.flame = { n, c, s, salt: x * 1.7 + z * 0.3, sparks: [], last: -1, max };
+  im.position.set(x, y, z); im.count = 0; im.raycast = () => { /* the pointer goes through */ }; im.userData.flame = { n, c, s, salt: x * 1.7 + z * 0.3, sparks: [], last: -1, max };
   // the flame's own body (not its sparks): where its light's halo sits, and what is tested against the camera's view
   const w = (n * c) / 2; im.boundingBox = new T.Box3(new T.Vector3(-w, 0, -w), new T.Vector3(w, 5 * c, w)); im.boundingSphere = new T.Sphere(new T.Vector3(0, 6 * c, 0), 14 * c);
   FLAMES.push(im); flameDraw(im, 0); return add(im);
@@ -44,7 +44,7 @@ function flameDraw(im, fr) {
   im.count = i; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
 }
 // every frame (90-loop.js): the flames you can see are redrawn when their turn comes
-export function flamesTick(dt) {
+export function flamesTick() {
   const fr = Math.floor(simT * FLAME_FPS);
   for (const im of FLAMES) {
     const F = im.userData.flame; if (F.last === fr || !im.parent) continue;

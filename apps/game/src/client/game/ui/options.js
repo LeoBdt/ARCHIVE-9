@@ -9,6 +9,10 @@ import { bannerTry } from "./banners.js";
 import { lumOpts, lumWire } from "../world/lights.js";
 import { emoOpts } from "../emotes/emotes.js";
 import { gardeOpts, gardeOptsWire } from "./wardrobe-game.js";
+import { optsLayout } from "./window-looks.js";
+import { optsReplay } from "./announce-queue.js";
+import { optsShop } from "../shop/shop.js";
+import { optsPets } from "../shop/pets-panel.js";
 
 /* ---------- options: looks and sounds to try, and the mixing desk (kept on this browser; with the Discord account in the real game) ---------- */
 export const OPT = { devFly: false, bots: false, music: "*", musicRate: "normal", amb: true, relief: true, smooth: true, admin: "", secret: "secret_heal", mix: {}, beds: {}, v: 4 };
@@ -27,7 +31,7 @@ const OPT_OLD = ["discover", "sub", "known", "secret", "finale", "grave", "bnZon
 // - the interface: its loudest take (a book shut, -23) was over most of the world's. At 45 % (-7 dB) it is at -30, 6 dB under the world's loudest.
 // Set in dB by the tables and already in order, left at 100 %: ambience, weather, discoveries, emotes and the bird's journey (their own fader now)
 const MIX_DEF = { music: 0.2, steps: 0.5, world: 0.35, ui: 0.45 }, MIX_WAS = { music: 0.2 };
-export const saveOpt = () => { try { localStorage.setItem("a9-opts", JSON.stringify(OPT)); } catch {} };
+export const saveOpt = () => { try { localStorage.setItem("a9-opts", JSON.stringify(OPT)); } catch { /* storage refused: kept for this visit only */ } };
 export const CHOICES = [
   ["Musique", "music", [["", "Aucune"], ["*", "Toutes, tour à tour"], ["town-theme", "Town Theme"], ["the-old-tower-inn", "The Old Tower Inn"], ["minstrel-dance", "Minstrel Dance"], ["the-bards-tale", "The Bard's Tale"], ["exploration", "Exploration"], ["harvest-season", "Harvest Season"], ["market-day", "Market Day"], ["rejoicing", "Rejoicing"], ["kings-feast", "King's Feast"], ["lament-for-a-warriors-soul", "Lament for a Warrior's Soul"], ["rising-moon", "Rising Moon"], ["a-new-town", "A New Town"]]],
   ["Silences entre deux morceaux", "musicRate", [["rare", "Longs"], ["normal", "Moyens"], ["often", "Courts"]]],
@@ -55,7 +59,8 @@ export function applyOpt(key) {
 }
 export let optTab; // « Découvertes » and « Lumières » moved to the admin panel (89-zzz-panneau-*.js) // test hooks: #opts=mix opens the mixing desk, #opts=dec the discoveries
 export const pct = (v) => Math.round(v * 100) + " %";
-export function drawOpts() {
+// replaced by dev/shop-money.js, which adds a row to it
+export let drawOpts = function () {
   const el = $("#opts"), slider = (grp, k, label) => `<label>${label}</label><input type="range" min="0" max="150" step="5" value="${Math.round((OPT[grp][k] ?? 1) * 100)}" data-g="${grp}" data-k="${k}"><b>${pct(OPT[grp][k] ?? 1)}</b>`;
   el.innerHTML = `<div class="tabs"><button data-tab="choix" aria-pressed="${optTab === "choix"}">Choix</button><button data-tab="mix" aria-pressed="${optTab === "mix"}">Mixage</button></div>`
     + (optTab === "lum" ? lumOpts() : optTab !== "mix"
@@ -73,7 +78,9 @@ export function drawOpts() {
   if ($("#devreset")) $("#devreset").onclick = (e) => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Tout effacer pour de bon ?"; return; } resetProgress(); snd("metalLatch", null, 0.5); b.textContent = "Progression à zéro"; delete b.dataset.sure; };
   // the numbers as text, to send them back once tuned by ear
   if ($("#mxcopy")) $("#mxcopy").onclick = (e) => { const t = JSON.stringify(OPT); const b = e.currentTarget; (navigator.clipboard?.writeText(t) ?? Promise.reject()).then(() => (b.textContent = "Copié"), () => prompt("Réglages", t)); };
-}
+  // what the other files add to it, in this order
+  optsLayout(); if (optTab === "dec") optsReplay(); optsShop(); optsPets();
+};
 export function toggleOpts() { const el = $("#opts"), on = el.style.display !== "block"; el.style.display = on ? "block" : "none"; if (on) drawOpts(); snd("metalClick", null, 0.5); }
 
 // Assigned from other files.
@@ -81,7 +88,7 @@ export const set_drawOpts = (v) => (drawOpts = v);
 
 
 export function init() {
-try { const saved = JSON.parse(localStorage.getItem("a9-opts") ?? "{}"); if (!("musicRate" in saved)) delete saved.music; if (saved.v !== 4) for (const k of OPT_OLD) delete saved[k]; delete saved.ui; Object.assign(OPT, saved, { v: 4 }); } catch {}
+try { const saved = JSON.parse(localStorage.getItem("a9-opts") ?? "{}"); if (!("musicRate" in saved)) delete saved.music; if (saved.v !== 4) for (const k of OPT_OLD) Reflect.deleteProperty(saved, k); delete saved.ui; Object.assign(OPT, saved, { v: 4 }); } catch { /* no readable save: the defaults */ }
 // a save whose faders were never moved (all at 100 %, or at the default of before 28/12) takes the new default once; one that was moved is the player's: it stays
 { const still = (def) => BUSES.every(([k]) => !(k in OPT.mix) || OPT.mix[k] === (def[k] ?? 1)); if (OPT.mixV !== 2 && (still({}) || still(MIX_WAS))) OPT.mix = {}; }
 OPT.mixV = 2;

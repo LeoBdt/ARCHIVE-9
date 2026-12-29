@@ -1,5 +1,6 @@
-import { CLOSE, fromWire, toWire, type Pose, type ServerMessage, type WirePlayer } from "@archive-9/game-protocol/protocol";
-import { RUN_SPEED, WORLD } from "@archive-9/game-protocol/rules";
+import type { Look, Pet } from "@archive-9/game-protocol/look";
+import { CLOSE, fromWire, toWire, type PlayedEmote, type Pose, type ServerMessage, type WirePlayer } from "@archive-9/game-protocol/protocol";
+import { ARRIVAL, RUN_SPEED, WARP_MS, WORLD } from "@archive-9/game-protocol/rules";
 import type { ClientMessage } from "@archive-9/game-protocol/client-message";
 import type { Ticket } from "@archive-9/game-protocol/ticket";
 
@@ -28,6 +29,12 @@ export interface Player {
   /** Metres they may still cover, refilled as time passes. */
   reach: number;
   reachAt: number;
+  /** When the game last moved them by itself. */
+  warpAt: number;
+  look: Look | null;
+  pet: Pet | null;
+  seat: number | null;
+  emote: PlayedEmote | null;
   /** The last correction sent. */
   back: number;
   /** When their ticket was last checked. */
@@ -38,7 +45,7 @@ export interface Player {
 /** Who is in the game and where, on the server's clock. Knows nothing of the network. */
 export class World {
   readonly #players = new Map<number, Player>();
-  readonly #left = new Map<string, { pose: Pose; reach: number; reachAt: number; until: number }>();
+  readonly #left = new Map<string, Pick<Player, "pose" | "reach" | "reachAt" | "warpAt"> & { until: number }>();
   #nextId = 1;
 
   get size() {
@@ -61,10 +68,28 @@ export class World {
     const seen = this.#left.get(ticket.memberId);
     this.#left.delete(ticket.memberId);
     const resumed = seen && seen.until > now ? seen : null;
-    const pose = resumed?.pose ?? arrival(id);
-    // Coming back doesn't refill the run: reconnecting in a loop would be a way to fly across.
+    const pose = resumed?.pose ?? { ...ARRIVAL, heading: Math.PI, motion: "still" };
+    // Coming back doesn't refill the run, nor the warp: reconnecting in a loop would be a way to fly across.
     const reach = resumed?.reach ?? RUN_SPEED * SPEED_SLACK_S;
-    const player: Player = { id, memberId: ticket.memberId, name: ticket.name, link, pose, moved: false, movedAt: now, reach, reachAt: resumed?.reachAt ?? now, back: 0, checkedAt: now, asked: false };
+    const player: Player = {
+      id,
+      memberId: ticket.memberId,
+      name: ticket.name,
+      link,
+      pose,
+      moved: false,
+      movedAt: now,
+      reach,
+      reachAt: resumed?.reachAt ?? now,
+      warpAt: resumed?.warpAt ?? -Infinity,
+      look: null,
+      pet: null,
+      seat: null,
+      emote: null,
+      back: 0,
+      checkedAt: now,
+      asked: false,
+    };
     send(player, { t: "welcome", id, now, pose: toWire(pose), players: [...this.#players.values()].map(wirePlayer) });
     this.#tell({ t: "join", player: wirePlayer(player) });
     this.#players.set(id, player);
@@ -73,15 +98,41 @@ export class World {
 
   leave(player: Player, now: number): void {
     if (!this.#players.delete(player.id)) return;
-    this.#left.set(player.memberId, { pose: { ...player.pose, motion: "still" }, reach: player.reach, reachAt: player.reachAt, until: now + RESUME_MS });
+    this.#left.set(player.memberId, { pose: { ...player.pose, motion: "still" }, reach: player.reach, reachAt: player.reachAt, warpAt: player.warpAt, until: now + RESUME_MS });
     this.#tell({ t: "leave", id: player.id });
   }
 
   receive(player: Player, message: Exclude<ClientMessage, { t: "renew" }>, now: number): void {
-    if (message.t === "ping") {
-      send(player, { t: "pong", at: message.at, now });
-      return;
+    switch (message.t) {
+      case "ping":
+        send(player, { t: "pong", at: message.at, now });
+        break;
+      case "move":
+      case "warp":
+        this.#move(player, message, now);
+        break;
+      // Whether they own what they wear, play or bring along isn't known here yet: any piece, emote or pet of the game's lists
+      // goes through. The check comes with the discoveries (plan step 4) and the purse (plan step 6).
+      case "look":
+        player.look = message.look;
+        this.#tell({ t: "look", id: player.id, look: message.look }, player);
+        break;
+      case "pet":
+        player.pet = message.pet;
+        this.#tell({ t: "pet", id: player.id, pet: message.pet }, player);
+        break;
+      case "emote":
+        // The others work out how far it is from this: never in their future.
+        player.emote = message.emote && { id: message.emote.id, at: Math.min(message.emote.at, now) };
+        this.#tell({ t: "emote", id: player.id, emote: player.emote }, player);
+        break;
+      case "sit":
+        this.#sit(player, message.seat);
+        break;
     }
+  }
+
+  #move(player: Player, message: Extract<ClientMessage, { t: "move" | "warp" }>, now: number): void {
     // Sent before the correction reached the page.
     if (message.n !== player.back) return;
     const pose = fromWire(message.pose);
@@ -89,17 +140,30 @@ export class World {
     player.reach = Math.min(most, player.reach + ((now - player.reachAt) / 1000) * RUN_SPEED);
     player.reachAt = now;
     const distance = Math.hypot(pose.x - player.pose.x, pose.z - player.pose.z);
-    const outside = Math.hypot(pose.x, pose.z) > WORLD.radius || pose.y < 0 || pose.y > WORLD.height;
-    if (outside || distance > player.reach) {
+    // A centimetre more than the edge: positions are rounded to it.
+    const outside = Math.hypot(pose.x, pose.z) > WORLD.radius + 0.01 || pose.y < WORLD.bottom || pose.y > WORLD.top;
+    // A warp goes anywhere in the world, once a second. When the server knows the places (plan step 4), only to one of them.
+    const refused = message.t === "warp" ? now - player.warpAt < WARP_MS : distance > player.reach;
+    if (outside || refused) {
       player.back++;
       send(player, { t: "back", n: player.back, pose: toWire(player.pose) });
       return;
     }
-    player.reach -= distance;
+    if (message.t === "warp") player.warpAt = now;
+    else player.reach -= distance;
     player.pose = pose;
     player.moved = true;
     // A page's reading of our clock is believed within what a slow network explains; past that, the move is from now.
     player.movedAt = message.at <= now && now - message.at <= SPEED_SLACK_S * 1000 ? message.at : now;
+  }
+
+  /** The first to ask for a place has it. */
+  #sit(player: Player, seat: number | null): void {
+    const taken = seat !== null && [...this.#players.values()].some((p) => p !== player && p.seat === seat);
+    player.seat = taken ? null : seat;
+    const message: ServerMessage = { t: "sit", id: player.id, seat: player.seat };
+    this.#tell(message, player);
+    if (taken) send(player, message);
   }
 
   /** The site vouched for them again. */
@@ -126,9 +190,9 @@ export class World {
     for (const [memberId, { until }] of this.#left) if (until <= now) this.#left.delete(memberId);
   }
 
-  #tell(message: ServerMessage): void {
+  #tell(message: ServerMessage, except?: Player): void {
     const text = JSON.stringify(message);
-    for (const player of this.#players.values()) player.link.send(text);
+    for (const player of this.#players.values()) if (player !== except) player.link.send(text);
   }
 }
 
@@ -136,10 +200,4 @@ function send(player: Player, message: ServerMessage): void {
   player.link.send(JSON.stringify(message));
 }
 
-const wirePlayer = (player: Player): WirePlayer => ({ id: player.id, name: player.name, pose: toWire(player.pose) });
-
-/** Newcomers stand in a circle, so two of them never overlap. */
-function arrival(id: number): Pose {
-  const angle = (id % 8) * (Math.PI / 4);
-  return { x: Math.sin(angle) * 3, y: 0, z: Math.cos(angle) * 3, heading: angle, motion: "still" };
-}
+const wirePlayer = ({ id, name, pose, look, pet, seat, emote }: Player): WirePlayer => ({ id, name, pose: toWire(pose), look, pet, seat, emote });

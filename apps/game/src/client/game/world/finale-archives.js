@@ -5,7 +5,6 @@ import { UNITS, unit, units } from "../actors/units.js";
 import { buildings } from "./buildings.js";
 import { carnet, critters } from "./surroundings.js";
 import { burst } from "../data/flows.js";
-import { enterSt, set_enterSt } from "../camera/views.js";
 import { cue, musicDuck } from "../sound/audio.js";
 import { CINE_CUT, FINALES, annCut, announce, cineDip, cineEnd, cineStart, finaleOwed, trackAt } from "../ui/announce-queue.js";
 import { PROGRESS, saveProgress } from "./places.js";
@@ -13,6 +12,7 @@ import { bannerPlay, bnDate, bnEsc, bnLetters, lookOf, strikeStep } from "../ui/
 import { FX_SHOWS, beamSet, fxClamp, fxMat, fxMesh, fxOut, fxRun, fxSmooth, lightBeam } from "./finale-secrets.js";
 import { keeperOf, portrait } from "../ui/portraits.js";
 import { base } from "../engine/loop.js";
+import { u2Sign } from "../ui/banners-big-moments.js";
 
 /* ---------- the nine ARCHIVE: who you have met, and the finale when the ninth is ---------- */
 // ONE RULE FOR ALL NINE: you have met a unit once you opened a « poste » it keeps, where it stands (it speaks to you there, 78-say.js).
@@ -27,9 +27,9 @@ export const archCount = () => Object.keys(PROGRESS.archives).filter((k) => UNIT
 const archAll = () => archCount() >= ARCH_N;
 export const archDate = () => bnDate(Object.values(PROGRESS.archives).sort().pop());
 // the unit a « poste » makes you meet, or null
-function archiveAt(st) { const k = keeperOf(st), home = ARCH_HOME[k]; return st.name === home || st.b?.kind === home ? k : null; }
+export function archiveAt(st) { const k = keeperOf(st), home = ARCH_HOME[k]; return st.name === home || st.b?.kind === home ? k : null; }
 // quiet: counted without its announcement (a test hook). Returns true if it is a new meeting
-function metArchive(k, quiet = false) {
+export function metArchive(k, quiet = false) {
   k = +k; if (!UNITS[k] || PROGRESS.archives[k]) return false;
   PROGRESS.archives[k] = new Date().toISOString(); saveProgress(); carnet?.();
   if (quiet) return true;
@@ -70,7 +70,7 @@ function lampsBuild() {
   const g = new T.Group();
   for (let i = 0; i < ARCH_N; i++) {
     const x = (i - (ARCH_N - 1) / 2) * 1.5, base = new T.Mesh(UNIT, new T.MeshLambertMaterial({ color: "#2b2b35" })), fl = new T.Mesh(UNIT, new T.MeshBasicMaterial({ color: i === (ARCH_N - 1) / 2 ? "#ff4757" : "#ffb45a" }));
-    base.scale.set(0.34, 0.16, 0.34); base.position.set(x, 0.38, -33.2); fl.scale.set(0.2, 0.3, 0.2); fl.position.set(x, 0.61, -33.2); fl.userData.i = i; base.raycast = fl.raycast = () => {}; g.add(base, fl);
+    base.scale.set(0.34, 0.16, 0.34); base.position.set(x, 0.38, -33.2); fl.scale.set(0.2, 0.3, 0.2); fl.position.set(x, 0.61, -33.2); fl.userData.i = i; base.raycast = fl.raycast = () => { /* the pointer goes through */ }; g.add(base, fl);
   }
   g.visible = false; AX.lamps = add(g);
   critters.push({ tick: () => { if (g.visible && !AX.on) for (const m of g.children) if (m.userData.i != null) m.scale.y = 0.3 + Math.sin(simT * 9 + m.userData.i * 2.3) * 0.05; } });
@@ -80,7 +80,7 @@ function axBuild() {
   lampsBuild(); if (AX.el) return;
   // the eight as they stand at their posts, built again for the hall (not counted among the units of the world), each with its shaft of light
   for (let k = 1; k < ARCH_N; k++) {
-    const u = unit(k); units.pop(); u.traverse((m) => (m.raycast = () => {})); const beam = lightBeam(); beam.userData.halo.material = fxMat("#ff4757", 0.35); beam.userData.core.material = fxMat("#fffbe0", 0.9);
+    const u = unit(k); units.pop(); u.traverse((m) => (m.raycast = () => { /* the pointer goes through */ })); const beam = lightBeam(); beam.userData.halo.material = fxMat("#ff4757", 0.35); beam.userData.core.material = fxMat("#fffbe0", 0.9);
     u.visible = false; AX.us.push({ k, u: add(u), beam, at: AX_SPOTS[(k - 1) % AX_SPOTS.length] });
   }
   AX.light = add(new T.PointLight(0xffd9a0, 0, 40, 1.1)); AX.light.position.set(0, 7, -24);
@@ -97,6 +97,9 @@ export function axScreen() {
   AX.el.innerHTML = `<div class="row">${Object.keys(UNITS).map((k) => `<div class="p" data-k="${k}"><img src="${portrait(+k)}" alt=""><b>${k < 9 ? "A" + k : "A9"}</b><span>${bnEsc(UNITS[k][0])}</span></div>`).join("")}</div>`
     + `<div class="bn bn-axs" style="--d:${(T_.back - T_.chord + 0.5) * 1000}ms;--st:${step}ms"><div class="fin"><b>${bnLetters(AX_TITLE)}</b><div class="n">${ARCH_N} sur ${ARCH_N}, le ${archDate()}</div><p>Tu connais toute mon équipe.</p></div></div>`;
   AX.ps = [...AX.el.querySelectorAll(".p")]; AX.sign = AX.el.querySelector(".bn-axs"); AX.sign.style.display = "none";
+  // shown from the chord; gone 0.25 s before the cut to black that brings you back (the dip starts 0.2 s before it).
+  // The nine faces are not drawn on it: the row along the bottom already names them, and the banner must stay clear of ARCHIVE-9 on its throne
+  AX.sign = u2Sign(AX.sign, { title: AX_TITLE, counts: [[`${ARCH_N} / ${ARCH_N}`, "ARCHIVE"]], cine: true, date: `Le ${archDate()}`, say: "Tu connais toute mon équipe." }, (T_.back - T_.chord - 0.25) * 1000);
 }
 let axA;
 let axB;
@@ -144,12 +147,8 @@ function archivesShow(freeze = null) {
   // reduced motion: nothing moves; the night-lights are lit, the notebook says it, the chord plays
   if (REDUCED && freeze == null) { cue("arch-chord"); lampsSync(); if (AX.lamps) AX.lamps.visible = true; return 2000; }
   axBuild(); Object.assign(AX, { on: true, t0: performance.now(), t: freeze ?? 0, frozen: freeze, done: {}, quiet: 0, kx: Math.min(1, cam.aspect / 1.6) }); axScreen();
-  cineStart(AX); musicDuck(AX_T.end); FX_SHOWS.includes(axStep) || FX_SHOWS.push(axStep); fxRun(); return AX_T.end * 1000;
+  cineStart(AX); musicDuck(AX_T.end); if (!FX_SHOWS.includes(axStep)) FX_SHOWS.push(axStep); fxRun(); return AX_T.end * 1000;
 }
-
-// Assigned from other files.
-export const set_axScreen = (v) => (axScreen = v);
-
 
 export function init() {
 /* ---------- the nine ARCHIVE: who you have met, and the finale when the ninth is ---------- */
@@ -157,7 +156,6 @@ export function init() {
 // ARCH_HOME says where each one stands: the kind of its building, or the name of its own « poste » when it shares a hall or stands outdoors.
 // metArchive(k) is the one way in: anything else that should count as a meeting (a ladder climbed, a unit clicked) calls it with the unit's number.
 ARCH_N = Object.keys(UNITS).length;
-{ const enter0 = enterSt; set_enterSt((st) => { enter0(st); const k = archiveAt(st); if (k) metArchive(k); }); }
 // one unit every 0.5 s from 0.6 s; they bow (turn); the roll starts 0.9 s before the chord (arch_chord.mp3: its chord is at 0.9 s)
 AX_T = (() => { const first = 0.6, turn = first + (ARCH_N - 1) * AX_STEP + 0.3, chord = turn + 1.5; return { first, turn, roll: chord - 0.9, chord, back: chord + 5.2, end: chord + 5.5 }; })();
 AX_THRONE = V(0, 3.2, -36.3);

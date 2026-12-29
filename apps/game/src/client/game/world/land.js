@@ -11,9 +11,9 @@ import { FM, fmPatchTile } from "./shapes.js";
 import { treeBush, treeFir, treeLarch, treeLeafy } from "./trees.js";
 import { snd } from "../sound/sound.js";
 import { MAIN_W, PLAZA, ROADS, ROAD_X, SHOP_PATH, SHOP_PLOT, SLOTS, STREET_W, TOWN_CLEAR, TRAIL_W, onStreet, townLay } from "./town.js";
-import { plainAt, reliefAt, reliefGround, reliefLay } from "./relief.js";
+import { plainAt, reliefAt, reliefLay } from "./relief.js";
 import { passCarve } from "./pass-carve.js";
-import { rl2Dip } from "./relief-slopes.js";
+import { rl2Dip, reliefGround } from "./relief-slopes.js";
 import { posteBarrel, posteCrate, posteLamp } from "./stations.js";
 import { player } from "../actors/people.js";
 
@@ -97,7 +97,7 @@ export const lanterns = [];
 export const bush = (x, z, s = 1, v = deco, c = "#2f6b34") => { return treeBush(x, z, s, v, c);  };
 export const lantern = (x, z, v = deco) => { posteLamp((...a) => v.box(...a), x, 0, z); solid(x, 0, z, 0.25, 3.2, 0.25); lanterns.push(V(x + 0.12, 2.9, z + 0.12)); };
 export const planter = (x, z, w, d, v = deco) => { v.box(x, 0, z, w, 0.5, d, "#7d7d8c").box(x + 0.2, 0.5, z + 0.2, w - 0.4, 0.05, d - 0.4, "#4a3a26"); solid(x, 0, z, w, 0.5, d); const r = rng(Math.round(x * 13 + z * 7) + 500); for (let i = 0; i < w * d * 1.6; i++) { const fx = x + 0.3 + r() * (w - 0.8), fz = z + 0.3 + r() * (d - 0.8); v.box(fx, 0.55, fz, 0.12, 0.3, 0.12, "#2f6b34").box(fx - 0.06, 0.85, fz - 0.06, 0.24, 0.2, 0.24, pick(["#b3202f", "#f5d76e", "#e9e9ee", "#c4a0ff"], r)); } };
-export const banner = (x, y, z, along, c, v = deco, len = 4) => surfAs(v, (hex) => (hex === c ? "cloth" : undefined), () => { along === "x" ? v.box(x, y - len, z, 1.4, len, 0.12, c).box(x, y - len - 0.4, z, 0.5, 0.4, 0.12, c).box(x + 0.9, y - len - 0.4, z, 0.5, 0.4, 0.12, c).box(x - 0.15, y, z - 0.05, 1.7, 0.18, 0.22, "#5a3a1e") : v.box(x, y - len, z, 0.12, len, 1.4, c).box(x, y - len - 0.4, z, 0.12, 0.4, 0.5, c).box(x, y - len - 0.4, z + 0.9, 0.12, 0.4, 0.5, c).box(x - 0.05, y, z - 0.15, 0.22, 0.18, 1.7, "#5a3a1e"); });
+export const banner = (x, y, z, along, c, v = deco, len = 4) => surfAs(v, (hex) => (hex === c ? "cloth" : undefined), () => { if (along === "x") v.box(x, y - len, z, 1.4, len, 0.12, c).box(x, y - len - 0.4, z, 0.5, 0.4, 0.12, c).box(x + 0.9, y - len - 0.4, z, 0.5, 0.4, 0.12, c).box(x - 0.15, y, z - 0.05, 1.7, 0.18, 0.22, "#5a3a1e"); else v.box(x, y - len, z, 0.12, len, 1.4, c).box(x, y - len - 0.4, z, 0.12, 0.4, 0.5, c).box(x, y - len - 0.4, z + 0.9, 0.12, 0.4, 0.5, c).box(x - 0.05, y, z - 0.15, 0.22, 0.18, 1.7, "#5a3a1e"); });
 // trees: [trunk, leaves, lighter, darker, top]. Oaks in the meadows, maples in the east, cherry blossom and birches in the west, apple trees in the south
 export const OAK = ["#5a3a1e", "#2f6b34", "#3a7a3a", "#285c30", "#4a8a44"], BLOSSOM = ["#4a2f2a", "#e58fb1", "#f2a7c3", "#cc7a9c", "#f9c4d8"], APPLE = ["#5a3a1e", "#3a7a3a", "#4a8a44", "#2f6b34", "#58994e"], WILLOW = ["#5a4a2e", "#7aad42", "#8fbf4a", "#6a9a3a", "#a4cc5a"];
 export const AUTUMN = [["#5a3a1e", "#c8622a", "#d9772b", "#a84a22", "#e0913a"], ["#5a3a1e", "#b3402a", "#c4502e", "#8f3222", "#d9652f"], ["#5a3a1e", "#d9a53a", "#e0b83a", "#b8862e", "#edd05a"]], DARKPINE = ["#16483a", "#123c30"];
@@ -105,7 +105,7 @@ export const oak = (x, z, r, v = deco, C = OAK) => { return treeLeafy(x, z, r, v
 export const pine = (x, z, r, v = deco, C = ["#1f6a45", "#1a5a3a"]) => { return treeFir(x, z, r(), v, C);  };
 export const birch = (x, z, r, v = deco) => { return treeLeafy(x, z, r, v, null, 1);  };
 export const dead = (x, z, r, v = deco) => { natOn("dead"); const s = 0.9 + r() * 0.5; v.box(x - 0.25, 0, z - 0.25, 0.5, 3.4 * s, 0.5, "#4a3a2e").box(x + 0.25, 2 * s, z - 0.1, 1.1 * s, 0.2, 0.2, "#4a3a2e").box(x + 1.1 * s, 2 * s, z - 0.1, 0.2, 0.9 * s, 0.2, "#4a3a2e").box(x - 1.2 * s, 2.7 * s, z - 0.1, 1 * s, 0.2, 0.2, "#4a3a2e").box(x - 0.1, 3 * s, z + 0.25, 0.2, 0.2, 0.9 * s, "#4a3a2e"); natOff(); };
-export const fence = (x0, z0, x1, z1, v = deco) => g3Built(() => { x0 === x1 ? solid(x0 - 0.15, 0, Math.min(z0, z1), 0.3, 1.1, Math.abs(z1 - z0)) : solid(Math.min(x0, x1), 0, z0 - 0.15, Math.abs(x1 - x0), 1.1, 0.3); const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / 2); for (let i = 0; i <= n; i++) { const x = x0 + ((x1 - x0) * i) / n, z = z0 + ((z1 - z0) * i) / n; v.box(x - 0.12, 0, z - 0.12, 0.24, 1.1, 0.24, "#5a3a1e"); } x0 === x1 ? v.box(x0 - 0.06, 0.45, Math.min(z0, z1), 0.12, 0.14, Math.abs(z1 - z0), "#6b4527").box(x0 - 0.06, 0.85, Math.min(z0, z1), 0.12, 0.14, Math.abs(z1 - z0), "#6b4527") : v.box(Math.min(x0, x1), 0.45, z0 - 0.06, Math.abs(x1 - x0), 0.14, 0.12, "#6b4527").box(Math.min(x0, x1), 0.85, z0 - 0.06, Math.abs(x1 - x0), 0.14, 0.12, "#6b4527"); });
+export const fence = (x0, z0, x1, z1, v = deco) => g3Built(() => { if (x0 === x1) solid(x0 - 0.15, 0, Math.min(z0, z1), 0.3, 1.1, Math.abs(z1 - z0)); else solid(Math.min(x0, x1), 0, z0 - 0.15, Math.abs(x1 - x0), 1.1, 0.3); const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / 2); for (let i = 0; i <= n; i++) { const x = x0 + ((x1 - x0) * i) / n, z = z0 + ((z1 - z0) * i) / n; v.box(x - 0.12, 0, z - 0.12, 0.24, 1.1, 0.24, "#5a3a1e"); } if (x0 === x1) v.box(x0 - 0.06, 0.45, Math.min(z0, z1), 0.12, 0.14, Math.abs(z1 - z0), "#6b4527").box(x0 - 0.06, 0.85, Math.min(z0, z1), 0.12, 0.14, Math.abs(z1 - z0), "#6b4527"); else v.box(Math.min(x0, x1), 0.45, z0 - 0.06, Math.abs(x1 - x0), 0.14, 0.12, "#6b4527").box(Math.min(x0, x1), 0.85, z0 - 0.06, Math.abs(x1 - x0), 0.14, 0.12, "#6b4527"); });
 // (the tile draws the setts, each its tone: a whole metre in the way's mean colour. The ruts run along the streets, x, and along the main road, z)
 export const cobble = (x, z, v = deco, pal = COBBLE.main) => {  SURF.run = pal === COBBLE.street ? 0 : 2; v.top(x, 0.08, z, 1, 1, surfMean(pal)); SURF.run = null; return v; };
 // the ways by rank, the paler the higher: the main road, the streets, the frame and the heart of a crossing, the kerbs; a trail and its verge
@@ -225,7 +225,6 @@ grassMat = (() => {
   // courtyard paving: 2 × 2 slabs, darker flagstones on the lanes
   for (let x = -CX; x < CX; x += 2) for (let z = -CZ; z < CZ; z += 2) {
     if (x >= CRYPT_WELL[0] && x < CRYPT_WELL[2] && z >= CRYPT_WELL[1] && z < CRYPT_WELL[3]) continue;
-    const k = h2(x * 0.5, z * 0.5);
     // one tone for the yard and one for the lanes: the tile draws the flagstones, each its own tone (a slab of 2 m in its own colour under them was a grid)
     v.top(x, 0, z, 2, 2, (inLane(x, z) ? "#958c77" : "#b6ac94"));
   }
@@ -300,7 +299,7 @@ grassMat = (() => {
       if (!cv && h >= 6 && h <= 26 && n > 0.72 && !bare(x + 2, z + 2)) treeLarch(x + 1 + h2(i * 0.91, j * 0.53) * 2, z + 1 + h2(i * 0.47, j * 0.83) * 2, pv, h, 1, pk !== 16);
     }
     // they stand for good (the camera goes over them): only the rock around the cave opens, while you are in it
-    parts.forEach((P, k) => { if (P.box[0] > 1e8) return; const g = add(P.v.build(false)); });
+    parts.forEach((P) => { if (P.box[0] > 1e8) return; add(P.v.build(false)); });
     // under the mountains: bare rock, so a piece that fades leaves a floor and not a hole (one strip per run of cells)
     for (let j = 0; j < MN; j++) for (let i = 0, a = -1; i <= MN; i++) { const on = i < MN && MH[i + j * MN] > 0 && !out(MO + i * MC + 2, MO + j * MC + 2) && partAt(MO + i * MC + 2, MO + j * MC + 2) !== 16; if (on && a < 0) a = i; if (!on && a >= 0) { v.top(MO + a * MC, 0, MO + j * MC, (i - a) * MC, MC, j % 2 ? "#343842" : "#3a3e48"); a = -1; } }
     natOff();

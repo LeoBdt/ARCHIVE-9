@@ -141,7 +141,7 @@ export function clearDist(t, dx, dy, dz, want, over = CAM_OVER, min = CAM_MIN) {
   const flat = Math.hypot(dx, dz), hit = (s) => { const x = t.x + dx * s, y = t.y + dy * s, z = t.z + dz * s, m = Math.min(CAM_SIDE, flat * s * 0.5), ov = over * Math.min(1, s / CAM_MIN), lo = over * Math.min(1, s / CAM_HILL); return rockAt(x, y, z, ov, lo) || rockAt(x + m, y, z, ov, lo) || rockAt(x - m, y, z, ov, lo) || rockAt(x, y, z + m, ov, lo) || rockAt(x, y, z - m, ov, lo); };
   let ok = 0;
   for (let s = Math.min(want, min); ; s = Math.min(want, s + 1)) {
-    if (hit(s)) { if (!ok) return 0; let a = ok, b = s; for (let i = 0; i < 8; i++) { const m = (a + b) / 2; hit(m) ? (b = m) : (a = m); } return a; }
+    if (hit(s)) { if (!ok) return 0; let a = ok, b = s; for (let i = 0; i < 8; i++) { const m = (a + b) / 2; if (hit(m)) b = m; else a = m; } return a; }
     ok = s; if (s >= want) return want;
   }
 }
@@ -223,7 +223,7 @@ export const camDir = (yaw, p) => { const c = Math.cos(p); return [Math.sin(yaw)
 // the one place: from what you asked (yaw, pitch, distance) to where the camera stands. Returns [direction, distance] from CAM.at
 // (what it looks at, kept CAM_GAP off the walls in a room)
 export function camSolve(t, yaw, pitch, dist, dt) {
-  const vol = CAM.vol; if (CAM.cap === null) { CAM.cap = dist; CAM.was = dist; } camOutTick(t, yaw);
+  const vol = CAM.vol; if (CAM.cap === null) { CAM.cap = dist; CAM.was = dist; } camOutTick(t);
   CAM.at.copy(t); camSpeed(t, yaw, dt);
   // in a room, or on the way through its doorway (87-rooms.js)
   const sol = roomSolve(t, yaw, pitch, dist, dt); if (sol) return sol;
@@ -240,7 +240,7 @@ export function camSolve(t, yaw, pitch, dist, dt) {
     let best = 0.01; const reach = (p) => Math.min(dist, clearDist(t, ...camDir(yaw, p), dist + CAM_AHEAD, CAM_OVER + CAM_AHEAD / 2));
     for (let l = 0; l <= CAM_OVERLIFT + 0.001; l += CAM_STEP) { const p = Math.min(CAM_TOP, pitch + l), d = reach(p); if (d > best + 0.01) { best = d; lift = p - pitch; } if (d >= dist || p >= CAM_TOP) break; }
     // (the exact lift, not the next CAM_STEP: a step is 2 m of camera at 27 m)
-    if (lift > 0 && best >= dist) { let a = Math.max(0, lift - CAM_STEP), b = lift; for (let i = 0; i < 5; i++) { const m = (a + b) / 2; reach(pitch + m) >= dist ? (b = m) : (a = m); } lift = b; }
+    if (lift > 0 && best >= dist) { let a = Math.max(0, lift - CAM_STEP), b = lift; for (let i = 0; i < 5; i++) { const m = (a + b) / 2; if (reach(pitch + m) >= dist) b = m; else a = m; } lift = b; }
     // over the hills it is kept for CAM_KEEP seconds, then given back slowly: it does not go down between two bumps
     const H = CAM.hill ??= { l: 0, at: -9 }; if (CAM.cutAt === simT) H.l = 0; if (lift >= H.l) { H.l = lift; if (lift > 0) H.at = simT; } else if (simT - H.at > CAM_KEEP) H.l += (lift - H.l) * (1 - Math.exp(-dt * 0.6)); lift = H.l;
   }
@@ -327,7 +327,7 @@ function camOutStart(p, was) {
   const d = was.yaw + Math.PI - S.yaw, a = Math.atan2(Math.sin(d), Math.cos(d)); S.yaw += a; SEE.sum += a; if (SEE.yaw != null) SEE.yaw += a; /* (the camera's own turn, not your hand's) */ CAM.walk = 0; if (!doorAir(g, p)) return; // (you stopped in the doorway, CAM_LINGER: no room behind you, rule 2 finds it)
   CAM.out = { g, yaw: S.yaw }; CAM.cap = CAM.was = CAM_MIN; CAM.free = false;
 }
-function camOutTick(t, yaw) { const o = CAM.out; if (o && (CAM.b || S.tp || S.st || S.follow || S.yaw !== o.yaw || gateU(o.g, t) > o.g.depth + CAM_GAP + CAM_EASY || gateV(o.g, t) > CAM_EASY)) CAM.out = null; }
+function camOutTick(t) { const o = CAM.out; if (o && (CAM.b || S.tp || S.st || S.follow || S.yaw !== o.yaw || gateU(o.g, t) > o.g.depth + CAM_GAP + CAM_EASY || gateV(o.g, t) > CAM_EASY)) CAM.out = null; }
 // the heading of the keys (rule 9): « forward » is away from the camera as the screen shows it now (the camera's own matrix: its slide along a wall,
 // its place before a door and its glides are in it). A key pressed starts from there. While the same direction keys stay down, your heading
 // only turns by what the camera's yaw turns (not by the matrix: before a door the camera turns around the doorway, not around you, and a walk
@@ -370,7 +370,7 @@ function occAdd(q, G = OCC) {
   const s = [q[3] - q[0], q[4] - q[1], q[5] - q[2]].sort((a, b) => b - a); if (s[1] < OCC_MIN || (q[6] !== "a" && q[6] !== "g")) return;
   const e = { q, seen: 0 }, i0 = Math.floor(q[0] / GC), i1 = Math.floor(q[3] / GC), j0 = Math.floor(q[2] / GC), j1 = Math.floor(q[5] / GC); OCC.n++;
   if ((i1 - i0 + 1) * (j1 - j0 + 1) > OCC_BIG * OCC_BIG) return G.big.push(e);
-  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = (i + 512) * 1024 + j + 512, a = G.grid.get(k); a ? a.push(e) : G.grid.set(k, [e]); }
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = (i + 512) * 1024 + j + 512, a = G.grid.get(k); if (a) a.push(e); else G.grid.set(k, [e]); }
 }
 export const still = (o) => { for (let p = o; p && p !== scene; p = p.parent) if (p.position.lengthSq() > 1e-9 || p.rotation.x || p.rotation.y || p.rotation.z || p.scale.x !== 1) return false; return true; };
 export function occInit() {

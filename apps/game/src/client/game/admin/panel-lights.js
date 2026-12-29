@@ -36,7 +36,7 @@ Object.assign(PN_ACT, {
   ho(el) { PN.ui.ho = PN.ui.ho === el.dataset.id ? "" : el.dataset.id; pnDraw(); },
   hsee() { SKYV.mode = SKYV.mode === PN.ui.ho ? null : PN.ui.ho; sky(); pnDraw(); },
   hparis() { SKYV.mode = null; sky(); pnDraw(); },
-  h0() { const id = PN.ui.ho; for (const [k, l] of PN_HK) if (LOOKS[id][k] !== PN.hours0[id][k]) { pnLog("monde", PN_SLIDE.hour.name(id + "." + k), pnNum2(LOOKS[id][k]), pnNum2(PN.hours0[id][k])); LOOKS[id][k] = PN.hours0[id][k]; } sky(); pnDraw(); },
+  h0() { const id = PN.ui.ho; for (const [k] of PN_HK) if (LOOKS[id][k] !== PN.hours0[id][k]) { pnLog("monde", PN_SLIDE.hour.name(id + "." + k), pnNum2(LOOKS[id][k]), pnNum2(PN.hours0[id][k])); LOOKS[id][k] = PN.hours0[id][k]; } sky(); pnDraw(); },
   lo(el) { PN.ui.lo = PN.ui.lo === el.dataset.id ? "" : el.dataset.id; L_.force = null; pnDraw(); },
   ltry() { L_.force = L_.force === PN.ui.lo ? null : PN.ui.lo; pnDraw(); },
   l0() { const id = PN.ui.lo, was = pnLumTxt(id); Object.assign(LUM[id], LUM0[id]); lumSave(); pnLog("monde", `Lumière, ${LUM[id].name}`, was, pnLumTxt(id)); pnDraw(); },

@@ -95,7 +95,7 @@ GRAIN = (() => {
      Own rules: the face, the hair (locks, hairline, parting on the side figPerson chose), the three clothes (waistcoat, buttoned tunic, braces),
      the belt and its buckle, sleeves, cuffs, hands, trousers, knees, shoes and soles, the four accessories (hat, scarf, apron, satchel).
      A box no rule knows gets the plain ones (plainOn: a hem, a seam): none today (#graincheck counts them). */
-  function plainOn(c) { for (const k of SIDES) { const S = grid(c, k); if (S.W < 4 || S.H < 4) { delete c.g[k]; continue; } S.row(0, 0, S.W - 1, sh(c.col, 0.74)); if (S.W >= 8) S.colm(S.W >> 1, 1, S.H - 1, sh(c.col, 0.84)); } }
+  function plainOn(c) { for (const k of SIDES) { const S = grid(c, k); if (S.W < 4 || S.H < 4) { Reflect.deleteProperty(c.g, k); continue; } S.row(0, 0, S.W - 1, sh(c.col, 0.74)); if (S.W >= 8) S.colm(S.W >> 1, 1, S.H - 1, sh(c.col, 0.84)); } }
   function paintPerson(P, fig) {
     const M = P[0], is = (c, w, h, d) => near(c.w, w) && near(c.h, h) && (d === undefined || near(c.d, d)), take = (list, f) => { const c = list.find((x) => x.solid && !x.id && f(x)); if (c) c.id = 1; return c; }, takeAll = (list, f) => list.filter((x) => x.solid && !x.id && f(x)).map((c) => ((c.id = 1), c));
     const head = take(M, (c) => is(c, 0.5, 0.5, 0.5) && near(c.y, 1.4)), torso = take(M, (c) => is(c, 0.7, 0.575, 0.4)), belt = take(M, (c) => is(c, 0.72, 0.125, 0.42)), cap = take(M, (c) => is(c, 0.54, 0.15, 0.54) && near(c.y, 1.8));
@@ -367,7 +367,7 @@ GRAIN = (() => {
         for (const k of Object.keys(c.g)) {
           const G = c.g[k]; let n = 0;
           if (c.solid && !c.gone && c.faces & (1 << FK.indexOf(k))) G.px = G.px.map((col, i) => (col === null || col === c.col || cover(all, G, i % G.W, (i / G.W) | 0) ? null : (n++, col)));
-          if (n) points += n; else delete c.g[k];
+          if (n) points += n; else Reflect.deleteProperty(c.g, k);
         }
       }
     }
@@ -448,7 +448,7 @@ GRAIN = (() => {
       if (!pos.length) continue;
       const geo = new T.BufferGeometry();
       geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); geo.setAttribute("normal", new T.Float32BufferAttribute(nor, 3)); geo.setAttribute("color", new T.Float32BufferAttribute(colr, 3));
-      const m = new T.Mesh(geo, MAT); m.receiveShadow = true; m.raycast = () => {}; m.userData.grainD = true; m.visible = false; P.grp.add(m); P.det = m; f.trisD += pos.length / 9;
+      const m = new T.Mesh(geo, MAT); m.receiveShadow = true; m.raycast = () => { /* the pointer goes through */ }; m.userData.grainD = true; m.visible = false; P.grp.add(m); P.det = m; f.trisD += pos.length / 9;
     }
     return (f.D = true);
   }
@@ -483,7 +483,8 @@ GRAIN = (() => {
        pixel and a half wide cannot be told from its print. A figure changes side 5 % before or after N (10 % in all), so one standing at N
        does not flip at every step of the camera. 1200 pixels high at 50°: 26.8 m. */
     const N = (lastN = ((1 / PPM) * (R.domElement.height / 2)) / (1.5 * Math.tan((camera.fov * Math.PI) / 360)));
-    for (let i = fresh.length - 1; i >= 0; i--) { const f = fresh[i]; if (state(f.g)) { live.add(f); fresh.splice(i, 1); } else if (++f.wait > 120) fresh.splice(i, 1); }
+    // (one dressed again before it was ever drawn is dropped: printing the same body twice whitens it)
+    for (let i = fresh.length - 1; i >= 0; i--) { const f = fresh[i]; if (f.g.userData.grain !== f) fresh.splice(i, 1); else if (state(f.g)) { live.add(f); fresh.splice(i, 1); } else if (++f.wait > 120) fresh.splice(i, 1); }
     for (const f of live) {
       const st = state(f.g);
       if (!st) { free(f, true); live.delete(f); continue; }

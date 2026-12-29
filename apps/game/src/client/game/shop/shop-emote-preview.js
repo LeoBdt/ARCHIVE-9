@@ -32,7 +32,7 @@ export function shopReal(id) {
   // out: facing the camera, your lantern back in your hand
   p.set(x, groundAt(x, z), z); PH.vy = 0; PH.ground = true; player.rotation.y = SHOP_REAL_YAW; S.yaw = SHOP_REAL_YAW; S.pitch = 0.4; S.dist = SHOP_REAL_DIST; shopLantern(true); OPT.zoneCam = true;
 }
-export function shopRealTick(dt) {
+export function shopRealTick() {
   const R_ = SHOPUI.real; if (!R_ || R_.over) return;
   PH.ground = true; // (emoStop: nothing in the air)
   if (!R_.began) { if (S.room) return; R_.began = true; R_.e = emoPlay(player, R_.id); if (!R_.e) { const why = ZM.msg; R_.over = true; setTimeout(() => { shopRealEnd(); if (why) shopSay(why + "."); }, 0); } return; }

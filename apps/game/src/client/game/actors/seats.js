@@ -24,7 +24,7 @@ export function seatPlaces() {
     return Array.from({ length: n }, (_, i) => old.find((q) => q.bench === bench && q.i === i) ?? (() => { const a = (i - (n - 1) / 2) * step, x = s.x + fz * a, z = s.z - fx * a; return { bench, i, x, z, y: s.y, yaw: s.yaw, out: V(x + fx * 0.85, 0, z + fz * 0.85), who: null, road: undefined }; })());
   }); PLACES_ON.n = SEATS.length; return PLACES_ON;
 }
-function sitPose(p, q) { p.position.set(q.x, q.y - SEAT_HIP + wearHip(p), q.z); p.rotation.y = q.yaw; const L = p.userData.limbs; if (L) { L[0].rotation.x = L[1].rotation.x = -1.45; L[2].rotation.x = L[3].rotation.x = -0.5; } }
+export function sitPose(p, q) { p.position.set(q.x, q.y - SEAT_HIP + wearHip(p), q.z); p.rotation.y = q.yaw; const L = p.userData.limbs; if (L) { L[0].rotation.x = L[1].rotation.x = -1.45; L[2].rotation.x = L[3].rotation.x = -0.5; } }
 // the free place at arm's length of you, or null
 export function seatNear() {
   if (S.st || S.follow || S.tp || S.intro || SIT.q || !PH.ground) return null; let best = null, bd = SEAT_REACH; const p = player.position;

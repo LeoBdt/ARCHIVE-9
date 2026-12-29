@@ -1,10 +1,8 @@
 import { T } from "./boot.js";
 import { FACES, HASH, LAMPS, R, Vox, scene } from "./three-setup.js";
 import { MTILE, MTILE_DEF, MTILE_IDX } from "./tiles.js";
-import { SURF, SURF_FAMS, SURF_STAT, SURF_TILE, surfAs, surfGuess, surfOf, surfRoof, surfShade, set_surfOf, set_surfShade } from "./surfaces.js";
+import { SURF, SURF_FAMS, SURF_STAT, SURF_TILE, surfAs, surfGuess, surfRoof } from "./surfaces.js";
 import { NS_M } from "./surfaces-nature.js";
-import { deco } from "../world/land.js";
-import { bench, fountain, set_bench, set_fountain } from "../world/square-paving.js";
 
 /* ---------- grain3: a material on what was still flat colour (pennants, tents' canvas, benches, lamps' glass, the fountain's water, thin wood, roofs, rugs) ----------
    Two ways, neither adds a triangle:
@@ -22,38 +20,63 @@ export function g3Fit(kind, fn) { if ((!kind)) return fn(); const was = G3.fit; 
 export function g3Built(fn) { const was = SURF.auto; if (NS_M) return fn(); SURF.auto = true; try { return fn(); } finally { SURF.auto = was; } }
 export const g3Cloth = (v, fn) => (surfAs(v, "cloth", fn));
 
+/* --- the boxes the rules of 12-surfaces.js leave flat and that have an obvious tile. By colour and shape, for what is built only --- */
+// brown but not wood: books, copper, skin, hair (P_NOTWOOD, 32-zz-poste.js, which comes later)
+const NOTWOOD = new Set(["#7a5400", "#b87333", "#5c3a24", "#2b1d14", "#a8642b", "#8d5a3b", "#b8862e", "#c68863", "#4a3520", "#d9b84a"]);
+const RUGS = new Set(["#d9b84a", "#8a1f2b", "#26404f", "#3d2a4f", "#5a2a2a", "#1f4a40"]), PATHS = new Set(["#b59c6c", "#a98f60", "#bfa779", "#b8a274", "#ad976a", "#c0ab7e"]), ROOFS = new Set(["#8a2a33", "#75232b", "#1d4f7a", "#19446a", "#26404f", "#233b49", "#3d2a4f", "#342443"]);
+let lastRoof = null, thin = -1; // thin: the axis of the timber just laid by the rule
+const g3Rule = (v, hex, w, h, d) => {
+  const big = Math.max(w, h, d), lo = Math.min(w, h, d), mid = w + h + d - big - lo;
+  if (h === 0) return mid < 0.5 ? null : RUGS.has(hex) ? "weave" : PATHS.has(hex) ? "earth" : null;
+  // a roof laid by hand, layer by layer (the ones roofOn() lays have theirs)
+  // its narrow top layers follow the wide ones under them
+  if (ROOFS.has(hex) && h >= 0.2 && h < 2 && ((Math.min(w, d) >= 0.8 && big >= 2) || (v === lastRoof && Math.min(w, d) >= 0.25))) { lastRoof = v; return surfRoof(hex); }
+  lastRoof = null;
+  if (hex === "#8a2a33" && h >= 4 && mid > 4) return "wood"; // the barn's boards
+  // wood under 0.25 m: posts, rails, a door's boards. Two points of the grain at least (0.125 m), half a metre long
+  if (mid >= 0.12 && big >= 0.5 && surfGuess(hex) === "wood" && !NOTWOOD.has(hex)) return "timber";
+  return null;
+};
+// the number of a box that surfOf() leaves flat: 0 when it stays so
+export function g3Surf(v, hex, w, h, d) {
+  if (v.surf === false || SURF.auto !== true || NS_M) return 0;
+  const f = g3Rule(v, hex, w, h, d); if (!f) return 0;
+  const run = MTILE_DEF[MTILE_IDX[SURF_TILE[f]]].run, big = Math.max(w, h, d);
+  const ax = run === "grain" ? (f === "wood" ? 1 : big === h ? 1 : big === w ? 0 : 2) : w >= d ? 0 : 2;
+  if (f === "timber") thin = ax;
+  G3.n[f] = (G3.n[f] ?? 0) + 1; if (SURF_STAT) SURF.n[f] = (SURF.n[f] ?? 0) + 1;
+  return 1 + MTILE_IDX[SURF_TILE[f]] * 6 + ax;
+}
+const PARS = "varying vec4 vG3;\n", VERT = "\n vG3 = g3 / 512.0;", L = (n) => MTILE_IDX[n];
+const lin = (hex) => { const c = new T.Color(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
+// what surfShade() adds for them
+export function g3Shade(s) {
+  s.vertexShader = "attribute vec4 g3; " + PARS + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>" + VERT);
+  // t: the texel from the left and the foot, e: from the right and the top. near: a detail of two texels, faded like a tile's (11-tiles.js)
+  s.fragmentShader = PARS + s.fragmentShader.replace("if (vSurf.z > -0.5) {", `if (vSurf.z > 39.5) {
+    int c = int(vSurf.z + 0.5) - 40, kk = c / 16, mk = c - kk * 16; vec2 p = vG3.xy, sz = vG3.zw, gx = dFdx(p), gy = dFdy(p), t = floor(p * 32.0), e = floor((sz - p) * 32.0);
+    float la = length(gx), lb = length(gy), near = smoothstep(0.75, 1.5, 0.0625 / max(max(min(la, lb), max(la, lb) * 0.25), 1e-6)), m = 1.0, k = 1.0;
+    if (kk < 2) { // cloth. Hem: two texels, the fold's shade above it, a stitch one texel in two
+      m = tile(kk == 0 ? ${L("cloth3")} : ${L("cloth2")}, p, gx, gy);
+      bool joined = mk == 11 && abs(p.x - sz.x * 0.5) < sz.x * 0.25; // the tip hangs from the middle half of the cloth
+      float dx = min(t.x, e.x), dy = joined ? 99.0 : min(t.y, mk == 15 ? e.y : 99.0), h = min(dx, dy);
+      k = h < 1.0 ? 0.68 : h < 2.0 ? 0.82 : h < 3.0 ? (mod(dx < dy ? t.y : t.x, 3.0) < 1.5 ? 1.16 : 0.92) : 1.0;
+      if (mk == 11 && e.y < 1.0) k = 0.72; // the turn over the rope
+      // a canvas is sewn from widths of about a metre: the overlap (three texels), a stitch on each side
+      if (kk == 1) { float n = max(1.0, floor(sz.x / 1.04 + 0.5)), a = fract(p.x / sz.x * n) * sz.x / n, q = floor(min(a, sz.x / n - a) * 32.0); if (min(p.x, sz.x - p.x) > 0.3 && q < 3.0) k *= q < 1.0 ? 0.78 : q < 2.0 ? 0.9 : mod(t.y, 4.0) < 2.0 ? 1.14 : 0.94; }
+    } else { // a bench: planks of about 0.19 m (the wood tile's), each its own grain; their end grain on the ends
+      float cut = kk == 2 ? sz.y : sz.x, v = kk == 2 ? p.y : p.x, n = max(1.0, floor(cut / 0.19 + 0.5)), w = cut / n, b = min(floor(v / w), n - 1.0), a = floor((v - b * w) * 32.0), z = floor(((b + 1.0) * w - v) * 32.0);
+      if (kk == 2) { m = tile(${L("tim3")}, p + vec2(b * 1.71875, b * 0.90625 + 0.5), gx, gy) * (1.0 + (mod(b, 3.0) - 1.0) * 0.05);
+        if (n > 1.5) k = b > 0.5 && a < 1.0 ? 0.6 : a < 2.0 && b > 0.5 ? 1.08 : z < 1.0 && b < n - 1.5 ? 0.9 : 1.0;
+        if (sz.x > 1.0 && w > 0.15 && abs(a - z) < 1.5 && min(t.x, e.x) >= 5.0 && min(t.x, e.x) < 7.0) k = 0.6; } // a peg at each end
+      else { vec2 q = vec2(p.x - (b + 0.5) * w, p.y + 0.06) * 32.0; k = (n > 1.5 && b > 0.5 && a < 1.0) ? 0.6 : mod(floor(length(floor(q) + 0.5)), 3.0) < 1.0 ? 0.8 : 1.1; } }
+    diffuseColor.rgb *= m * mix(1.0, k, near);
+  } else if (vSurf.z > -0.5) {`);
+}
+
 export function init() {
 {
   for (const [name, t] of [["weave", "cloth3"], ["water", "water3"], ["earth", "earth3"]]) { SURF_TILE[name] = t; SURF_FAMS.push(name); SURF.stat[name] = { tile: t, ...MTILE.stat[t] }; }
-  /* --- the boxes the rules of 12-surfaces.js leave flat and that have an obvious tile. By colour and shape, for what is built only --- */
-  // brown but not wood: books, copper, skin, hair (P_NOTWOOD, 32-zz-poste.js, which comes later)
-  const NOTWOOD = new Set(["#7a5400", "#b87333", "#5c3a24", "#2b1d14", "#a8642b", "#8d5a3b", "#b8862e", "#c68863", "#4a3520", "#d9b84a"]);
-  const RUGS = new Set(["#d9b84a", "#8a1f2b", "#26404f", "#3d2a4f", "#5a2a2a", "#1f4a40"]), PATHS = new Set(["#b59c6c", "#a98f60", "#bfa779", "#b8a274", "#ad976a", "#c0ab7e"]), ROOFS = new Set(["#8a2a33", "#75232b", "#1d4f7a", "#19446a", "#26404f", "#233b49", "#3d2a4f", "#342443"]);
-  let lastRoof = null, thin = -1; // thin: the axis of the timber just laid by the rule
-  const g3Rule = (v, hex, w, h, d) => {
-    const big = Math.max(w, h, d), lo = Math.min(w, h, d), mid = w + h + d - big - lo;
-    if (h === 0) return mid < 0.5 ? null : RUGS.has(hex) ? "weave" : PATHS.has(hex) ? "earth" : null;
-    // a roof laid by hand, layer by layer (the ones roofOn() lays have theirs)
-    // its narrow top layers follow the wide ones under them
-    if (ROOFS.has(hex) && h >= 0.2 && h < 2 && ((Math.min(w, d) >= 0.8 && big >= 2) || (v === lastRoof && Math.min(w, d) >= 0.25))) { lastRoof = v; return surfRoof(hex); }
-    lastRoof = null;
-    if (hex === "#8a2a33" && h >= 4 && mid > 4) return "wood"; // the barn's boards
-    // wood under 0.25 m: posts, rails, a door's boards. Two points of the grain at least (0.125 m), half a metre long
-    if (mid >= 0.12 && big >= 0.5 && surfGuess(hex) === "wood" && !NOTWOOD.has(hex)) return "timber";
-    return null;
-  };
-  const surfOf0 = surfOf;
-  set_surfOf(function (v, hex, w, h, d, x, y, z) {
-    if (G3.fit) return 0; // fitted below
-    const s = surfOf0(v, hex, w, h, d, x, y, z);
-    if (s || v.surf === false || SURF.auto !== true || NS_M) return s;
-    const f = g3Rule(v, hex, w, h, d); if (!f) return s;
-    const run = MTILE_DEF[MTILE_IDX[SURF_TILE[f]]].run, big = Math.max(w, h, d);
-    const ax = run === "grain" ? (f === "wood" ? 1 : big === h ? 1 : big === w ? 0 : 2) : w >= d ? 0 : 2;
-    if (f === "timber") thin = ax;
-    G3.n[f] = (G3.n[f] ?? 0) + 1; if (SURF_STAT) SURF.n[f] = (SURF.n[f] ?? 0) + 1;
-    return 1 + MTILE_IDX[SURF_TILE[f]] * 6 + ax;
-  });
   /* --- the fitted ones --- */
   const box0 = Vox.prototype.box, build0 = Vox.prototype.build;
   Vox.prototype.box = function (x, y, z, w, h, d, hex, glow = false, faces = 63) {
@@ -92,33 +115,6 @@ export function init() {
     }
     return g;
   };
-  const PARS = "varying vec4 vG3;\n", VERT = "\n vG3 = g3 / 512.0;", L = (n) => MTILE_IDX[n];
-  const lin = (hex) => { const c = new T.Color(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
-  const surfShade0 = surfShade;
-  set_surfShade(function (s) {
-    surfShade0(s);
-    s.vertexShader = "attribute vec4 g3; " + PARS + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>" + VERT);
-    // t: the texel from the left and the foot, e: from the right and the top. near: a detail of two texels, faded like a tile's (11-tiles.js)
-    s.fragmentShader = PARS + s.fragmentShader.replace("if (vSurf.z > -0.5) {", `if (vSurf.z > 39.5) {
-      int c = int(vSurf.z + 0.5) - 40, kk = c / 16, mk = c - kk * 16; vec2 p = vG3.xy, sz = vG3.zw, gx = dFdx(p), gy = dFdy(p), t = floor(p * 32.0), e = floor((sz - p) * 32.0);
-      float la = length(gx), lb = length(gy), near = smoothstep(0.75, 1.5, 0.0625 / max(max(min(la, lb), max(la, lb) * 0.25), 1e-6)), m = 1.0, k = 1.0;
-      if (kk < 2) { // cloth. Hem: two texels, the fold's shade above it, a stitch one texel in two
-        m = tile(kk == 0 ? ${L("cloth3")} : ${L("cloth2")}, p, gx, gy);
-        bool joined = mk == 11 && abs(p.x - sz.x * 0.5) < sz.x * 0.25; // the tip hangs from the middle half of the cloth
-        float dx = min(t.x, e.x), dy = joined ? 99.0 : min(t.y, mk == 15 ? e.y : 99.0), h = min(dx, dy);
-        k = h < 1.0 ? 0.68 : h < 2.0 ? 0.82 : h < 3.0 ? (mod(dx < dy ? t.y : t.x, 3.0) < 1.5 ? 1.16 : 0.92) : 1.0;
-        if (mk == 11 && e.y < 1.0) k = 0.72; // the turn over the rope
-        // a canvas is sewn from widths of about a metre: the overlap (three texels), a stitch on each side
-        if (kk == 1) { float n = max(1.0, floor(sz.x / 1.04 + 0.5)), a = fract(p.x / sz.x * n) * sz.x / n, q = floor(min(a, sz.x / n - a) * 32.0); if (min(p.x, sz.x - p.x) > 0.3 && q < 3.0) k *= q < 1.0 ? 0.78 : q < 2.0 ? 0.9 : mod(t.y, 4.0) < 2.0 ? 1.14 : 0.94; }
-      } else { // a bench: planks of about 0.19 m (the wood tile's), each its own grain; their end grain on the ends
-        float cut = kk == 2 ? sz.y : sz.x, v = kk == 2 ? p.y : p.x, n = max(1.0, floor(cut / 0.19 + 0.5)), w = cut / n, b = min(floor(v / w), n - 1.0), a = floor((v - b * w) * 32.0), z = floor(((b + 1.0) * w - v) * 32.0);
-        if (kk == 2) { m = tile(${L("tim3")}, p + vec2(b * 1.71875, b * 0.90625 + 0.5), gx, gy) * (1.0 + (mod(b, 3.0) - 1.0) * 0.05);
-          if (n > 1.5) k = b > 0.5 && a < 1.0 ? 0.6 : a < 2.0 && b > 0.5 ? 1.08 : z < 1.0 && b < n - 1.5 ? 0.9 : 1.0;
-          if (sz.x > 1.0 && w > 0.15 && abs(a - z) < 1.5 && min(t.x, e.x) >= 5.0 && min(t.x, e.x) < 7.0) k = 0.6; } // a peg at each end
-        else { vec2 q = vec2(p.x - (b + 0.5) * w, p.y + 0.06) * 32.0; k = (n > 1.5 && b > 0.5 && a < 1.0) ? 0.6 : mod(floor(length(floor(q) + 0.5)), 3.0) < 1.0 ? 0.8 : 1.1; } }
-      diffuseColor.rgb *= m * mix(1.0, k, near);
-    } else if (vSurf.z > -0.5) {`);
-  });
   /* --- the lamps' glass: a frame of lead, one lead upright (the iron bar across is a box: four panes), each pane bevelled, paler round the flame. Still
      the lamps' own material: nothing lights it, the hour does (82-lights.js), and the glass's mean stays its colour --- */
   LAMPS.onBeforeCompile = (s) => {
@@ -134,11 +130,7 @@ export function init() {
         if (mid < 1.0 || side < 2.0 || foot < 1.0) diffuseColor.rgb = mix(diffuseColor.rgb, ${lin("#2b2b35")} * 0.9, near);
       }`);
   };
-  /* --- what is built by a function of its own file --- */
-  const bench0 = bench, fountain0 = fountain;
-  set_bench(function (...a) { return g3Fit("bench", () => bench0(...a)); });
-  // the basin and the bowl; the column is stone like the rim (a standing post under 0.75 m is left flat by the colour's guess)
-  set_fountain(function (...a) { return surfAs(deco, (hex) => (hex === "#3f86b8" || hex === "#9fd0f0" ? "water" : hex === "#8d8d98" ? "stone" : undefined), () => fountain0(...a)); });
+
 }
 // #grain3stat: every box built, by who builds it: with a material, or flat (body[data-g3]). tools/grain3.sh prints it
 if (HASH.includes("grain3stat")) {
@@ -151,7 +143,7 @@ if (HASH.includes("grain3stat")) {
     if (!tiled && !nat) { if (mid < 0.125) r.tiny++; else { r.flat++; r.area += a; r.cols[hex] = (r.cols[hex] ?? 0) + 1; if (a > r.big) { r.big = a; r.ex = [x, y, z, w, h, d].map((q) => +q.toFixed(2)); } } }
     return this;
   };
-  setTimeout(() => { let still = 0, people = 0; scene.traverse((m) => { if (!m.isMesh || !m.geometry.attributes.position) return; let who = m; while (who && !who.userData.name) who = who.parent; const t = (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); m.parent?.userData.vox && !who ? (still += t) : (people += t); });
+  setTimeout(() => { let still = 0, people = 0; scene.traverse((m) => { if (!m.isMesh || !m.geometry.attributes.position) return; let who = m; while (who && !who.userData.name) who = who.parent; const t = (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); if (m.parent?.userData.vox && !who) still += t; else people += t; });
     document.body.dataset.g3sum = JSON.stringify({ still, others: people, laid: G3.n, bytes: G3.bytes ?? 0, drawn: R.info.render.triangles }); document.body.dataset.g3 = JSON.stringify([...N].filter(([, r]) => r.flat).map(([k, r]) => [k, r])); }, 5000);
 }
 }

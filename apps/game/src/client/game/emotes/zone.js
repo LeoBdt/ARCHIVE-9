@@ -14,9 +14,9 @@ import { HOLD } from "../ui/hold-to-skip.js";
 import { landAt, locate } from "../world/places.js";
 import { FXSKY } from "../world/finale-secrets.js";
 import { LPOOL, L_, SRC, haloTex, lampPick } from "../world/lights.js";
-import { EMOTES, EMO_WALK, EMW, eEase, eR, emoEnd, emoFree, emoPlay, set_emoPlay } from "./emotes.js";
+import { EMOTES, EMO_WALK, EMW, eEase, eR, emoEnd, emoFree, emoPlay } from "./emotes.js";
 import { FXF, FXG, FX_EMBER, FX_GOLD, FX_GOLD2, FX_N, FX_WHITE, fxBirds, fxComet, fxCount, fxCutOwn, fxDust, fxPut, fxRing, fxRnd, fxSpark, fxWhere } from "./particles.js";
-import { PREM, PREM_LIGHTS, PREM_MODE, T10, pC, pIn, pK, pSq, premDo, premEnd, premTick, set_premEnd, set_premTick } from "./premium.js";
+import { PREM, PREM_LIGHTS, PREM_MODE, T10, pC, pIn, pK, pSq, premDo } from "./premium.js";
 import { MAP_EM } from "./map.js";
 import { ZCAM, zwCast, zwLine } from "./zone-camera.js";
 import { PH } from "../actors/physics.js";
@@ -70,7 +70,7 @@ export let ZM_F;
 // the older call (a cube of `size` metres): a star of that size
 // patches of light laid on the ground (a show's own instanced mesh, the lamps' halo as its picture): a ring buffer, the oldest gives way
 export function zmDiscs(s, cap) {
-  const m = new T.InstancedMesh(ZM_HALO, new T.MeshBasicMaterial({ map: haloTex, transparent: true, opacity: 0.6, blending: T.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 }), cap); m.frustumCulled = false; m.raycast = () => {}; m.setColorAt(0, pC("#ffffff")); m.count = 0; s.g.add(m);
+  const m = new T.InstancedMesh(ZM_HALO, new T.MeshBasicMaterial({ map: haloTex, transparent: true, opacity: 0.6, blending: T.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 }), cap); m.frustumCulled = false; m.raycast = () => { /* the pointer goes through */ }; m.setColorAt(0, pC("#ffffff")); m.count = 0; s.g.add(m);
   s.D = { m, cap, i: 0, d: new Float32Array(cap * 6), c: new Array(cap).fill(null) };
 }
 export function zmDisc(s, x, z, r, col, life, y = null) { const D = s.D, i = D.i, j = i * 6; D.i = (i + 1) % D.cap; D.d[j] = x; D.d[j + 1] = (y ?? groundAt(x, z)) + 0.15; D.d[j + 2] = z; D.d[j + 3] = r; D.d[j + 4] = s.t; D.d[j + 5] = life; D.c[i] = col; }
@@ -103,10 +103,10 @@ export const zs = (s, key, x = null, z = 0, rate = 1, wait = 0) => { const c = A
 export const ZM_SCALE = [1, 1.122, 1.26, 1.498, 1.682, 2]; // a chime's notes: the major scale without its fourth and seventh, no two of them clash
 
 /* --- the villagers and the other players of the region (of the kingdom, for a map emote), outdoors: they look up, are afraid, cheer --- */
-export const ZM_RE = [{ id: "z_voir", re: true, bpm: 60, beat() {}, pose(r, b, t, e) { if (e.zmode === "bravo") EMOTES[5].pose(r, t * 2); else PREM_MODE[e.zmode]?.(r, t); } }];
+export const ZM_RE = [{ id: "z_voir", re: true, bpm: 60, beat() { /* no beat of its own */ }, pose(r, b, t, e) { if (e.zmode === "bravo") EMOTES[5].pose(r, t * 2); else PREM_MODE[e.zmode]?.(r, t); } }];
 export function zmReact(s, q, mode, dur) {
   const cur = EMW.on.get(q); if (cur?.d.id === "z_voir") { if (cur.zmode === mode) return false; emoEnd(q); }
-  if (q === s.by || !emoFree(q) || roomAt(q.position) || q.position.y < -1) return false; const x = _emoPlay3(q, "z_voir", { answer: true, dur }); if (!x) return false; x.zmode = mode; s.folk.add(q); return true;
+  if (q === s.by || !emoFree(q) || roomAt(q.position) || q.position.y < -1) return false; const x = emoPlay(q, "z_voir", { answer: true, dur }); if (!x) return false; x.zmode = mode; s.folk.add(q); return true;
 }
 export const zmIn = (s, q) => !s.area || Math.hypot(q.position.x - s.area.cx, q.position.z - s.area.cz) < s.area.r;
 export function zmFolk(s, mode, dur) { let n = 0; for (const q of visitors) if (zmIn(s, q) && zmReact(s, q, mode, dur)) n++; for (const q of walkers.values()) if (zmIn(s, q) && zmReact(s, q, mode, dur)) n++; return n; }
@@ -128,7 +128,6 @@ export function zmRefuse(p, d) {
   if (d.map && ZM.map) return `${ZM.map.d.name} est en cours, une seule émote de carte à la fois`;
   return null;
 }
-let _emoPlay3;
 function zmStart(d, p) {
   const s = { d, by: p, t: 0, n: -1, at: p.position.clone(), area: d.map ? null : zmArea(p), g: new T.Group(), snds: [], folk: new Set(), lights: null, li: [0, 0, 0, 0], ld: 3, ph: {}, fall: d.map ? 250 : 60, cine: false, D: null };
   ZM.box.add(s.g); ZM.shows.add(s); if (d.map) ZM.map = s; zwCast(s); return s;
@@ -139,7 +138,7 @@ export function zmKill(s, cut = false) {
   zmCineEnd(s, cut); s.d.end?.(s);
   s.g.removeFromParent(); s.g.traverse((o) => { o.material?.dispose(); if (o.userData.own) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
   if (s.lights) { for (const l of s.lights) { l.userData.prem = null; l.intensity = 0; } s.lights = null; lampPick(); }
-  if (cut && AC) for (let i = 0; i < s.snds.length; i += 2) { s.snds[i + 1].gain.setTargetAtTime(0, AC.currentTime, 0.08); try { s.snds[i].stop(AC.currentTime + 0.6); } catch {} }
+  if (cut && AC) for (let i = 0; i < s.snds.length; i += 2) { s.snds[i + 1].gain.setTargetAtTime(0, AC.currentTime, 0.08); try { s.snds[i].stop(AC.currentTime + 0.6); } catch { /* already stopped */ } }
   s.snds.length = 0;
   for (const q of s.folk) if (EMW.on.get(q)?.d.id === "z_voir" && (cut || EMW.on.get(q).zmode !== "bravo")) emoEnd(q); s.folk.clear();
   fxCutOwn(s, cut ? 0.3 : 1.5); // over: what still flies (a bird, a shard) has a second and a half left
@@ -149,9 +148,8 @@ export function zmKill(s, cut = false) {
 // 28/12 (Léo: moving must not cancel it): once launched, a zone show runs to its end like a map show. Its author walks, jumps, sits, goes in, opens a
 // panel, plays another gesture: only the gesture stops. What ends it early: another show of his (one at a time each), the page hidden, his leaving,
 // a finale. #emoend: it goes with the gesture, as before, to compare
-let _premEnd3;
-let ZM_OLD;
-function zmTick(dt) {
+export let ZM_OLD;
+export function zmTick(dt) {
   if (!ZM.shows.size) return;
   ZM.box.visible = !S.room && !mapOpen() && cam.position.y > -1; // under a roof or under the ground the sky's shows are not seen
   for (const s of ZM.shows) {
@@ -176,12 +174,11 @@ function zmTick(dt) {
 // and its clouds go dark with the zone's light and take its tint (the haze on the mountains has it too), for those in the zone only (zmSky), and come back with it. ZM_DOME: with a show's own 0.5 the dome keeps 0.3 of its light,
 // under a third of a spark's own. A map emote has the finales' night (FXSKY) and does not need it.
 const ZM_DOME = 1.2; // with a show's 0.7 the dome keeps 0.16 of its light: a night, for sparks that are light added to it
-function zmDome(dt) {
+export function zmDome(dt) {
   let to = 0; for (const s of ZM.shows) if (s.area) to = Math.max(to, s.dome ?? 0); if (!to && !ZM.dome) return;
   ZM.dome = (ZM.dome ?? 0) + (to - (ZM.dome ?? 0)) * (1 - Math.exp(-dt * 3)); if (!to && ZM.dome < 0.005) ZM.dome = 0;
   const f = Math.max(0, 1 - ZM_DOME * ZM.dome); if (ZM.dome) dome.material.color.copy(L_.ext.tint).multiplyScalar(f); else dome.material.color.setScalar(1); cloudMat.color.copy((FXSKY.on ? FXSKY.b : skyCur).cloud).multiplyScalar(f);
 }
-let _premTick3;
 // an emote of these pages: a gesture of its author's (pose), and the show it starts (tick ten times a second, frame every frame, shot: the wide shot)
 export const zmDef = (id, name, icon, o) => ({ id, name, icon, prem: true, stop: true, bpm: 600, T: ZM_T[id], span: ZM_T[id].dur, dur: o.map ? 3 : ZM_T[id].dur + 0.3, ...o,
   pose(r, b, t, e) { o.pose(r, t, e, ZM_T[id]); },
@@ -201,7 +198,7 @@ function zmHop(s, q, amp) { if (!q.userData.limbs || !q.parent || !q.visible || 
 // sparks (points raised along its front, a second), hit(R, w): called at each frame with how far it has run
 export function zmWave(s, x, z, color, o = {}) {
   const g = new T.BufferGeometry(), ix = []; for (let j = 0; j < ZW_SEG; j++) ix.push(j * 2, j * 2 + 1, j * 2 + 2, j * 2 + 1, j * 2 + 3, j * 2 + 2); g.setAttribute("position", new T.BufferAttribute(new Float32Array((ZW_SEG + 1) * 6), 3)); g.setIndex(ix);
-  const m = new T.Mesh(g, new T.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, fog: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })); m.visible = false; m.frustumCulled = false; m.userData.own = true; m.raycast = () => {}; s.g.add(m);
+  const m = new T.Mesh(g, new T.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, fog: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })); m.visible = false; m.frustumCulled = false; m.userData.own = true; m.raycast = () => { /* the pointer goes through */ }; s.g.add(m);
   const w = { m, x, z, t0: s.t, col: pC(color), speed: o.speed ?? 40, far: o.far ?? 200, w: o.w ?? ONDE_W, hop: o.hop ?? 0, sparks: o.sparks ?? 0, hit: o.hit ?? null, R: 0, who: null, wp: 0, acc: 0, done: false };
   if (w.hop) w.who = [...visitors, ...walkers.values(), player].filter((q) => q !== s.by).map((q) => ({ q, d: Math.hypot(q.position.x - x, q.position.z - z) })).sort((a, b) => a.d - b.d);
   (s.waves ??= []).push(w); return w;
@@ -268,6 +265,14 @@ const ETO_C = ["#fff1c9", "#6fd3ff", "#ff9bd0"], ETO_FALL = 1.4, ETO_N = 240, ET
 const AUR_C = ["#3dffa8", "#6fd3ff", "#c4a0ff", "#3dffa8", "#b9ffd0"], AUR_H = 30, AUR_TOP = 46 + 18 + 3 + AUR_H * 1.8; // the highest curtain's base, its wave, and its height at the surge
 const ONDE_C = ["#6fd3ff", "#f5d76e", "#ff4757"];
 
+// asked by emoPlay before anything moves: false when a zone or map emote is refused here (the bottom line says why)
+export function zmPlay(p, id) {
+  const d = ZONE_EM.find((x) => x.id === id) ?? MAP_EM.find((x) => x.id === id), no = d && zmRefuse(p, d);
+  if (no) { if (p === player) { ZM.msg = no; ZM.msgTo = nowS() + 4; snd("known_tick", null, 0.3); } return false; }
+  if (d) for (const s of [...ZM.shows]) if (s.by === p && !s.d.map) zmKill(s, true); // his new show takes the place of the one before
+  return true;
+}
+
 export function init() {
 /* ---------- zone and map emotes: the wheel's third and fourth pages ---------- */
 // A zone emote is a show as big as the region its author stands in (the part of it within ZM_REACH of him); a map emote (85-emotes4-map.js) is one for the
@@ -288,22 +293,11 @@ ZM_HALO = new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
    0.3 to 2 m: a star of three texels is 5 to 20 px from the raised camera (150 to 300 m, 1200 px high), and never under 2 px a texel from further --- */
 ZM_F = FXF.sky | FXF.hot | FXF.dot;
 for (const d of ZM_RE) AUDIO.emotes[d.id] = [];
-_emoPlay3 = emoPlay;
-set_emoPlay((p, id, o = {}) => {
-  const d = ZONE_EM.find((x) => x.id === id) ?? MAP_EM.find((x) => x.id === id), no = d && zmRefuse(p, d);
-  if (no) { if (p === player) { ZM.msg = no; ZM.msgTo = nowS() + 4; snd("known_tick", null, 0.3); } return null; }
-  if (d) for (const s of [...ZM.shows]) if (s.by === p && !s.d.map) zmKill(s, true); // his new show takes the place of the one before
-  return _emoPlay3(p, id, o);
-});
 // 28/12 (Léo: moving must not cancel it): once launched, a zone show runs to its end like a map show. Its author walks, jumps, sits, goes in, opens a
 // panel, plays another gesture: only the gesture stops. What ends it early: another show of his (one at a time each), the page hidden, his leaving,
 // a finale. #emoend: it goes with the gesture, as before, to compare
-_premEnd3 = premEnd;
 ZM_OLD = HASH.includes("emoend");
-set_premEnd((e) => { _premEnd3(e); if (ZM_OLD && e.show && !e.d.map) zmKill(e.show, e.show.t < e.d.span - 0.2); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) for (const s of [...ZM.shows]) zmKill(s, true); });
-_premTick3 = premTick;
-set_premTick((dt) => { zmTick(dt); zmDome(dt); _premTick3(dt); });
 ZONE_EM = [
   // a drum roll and the first comets; a line of balls, a ring of rings over eight fountains, three tiers of weeping willows; the barrage; the giant with
   // ARCHIVE-9's red at its heart and its crown; then gold that rains on the whole region while the crowd cheers
@@ -315,7 +309,7 @@ ZONE_EM = [
       const A = s.area;
       if (i === 0) { s.q = feuPlan(s, T_); s.qi = s.bi = 0; zmDiscs(s, 40); zmLights(s, 2); s.ld = 2.2; zmFolk(s, "ciel", T_.big + 0.5); zs(s, "roll", A.cx, A.cz); zmStars(s, 160, T_.dur); }
       // each shell goes up as a comet, from a flash and a kick of dust on the ground
-      for (; s.qi < s.q.length && s.q[s.qi][0] - FEU_FLY <= t; s.qi++) { const [, x, z, h, ci, kind] = s.q[s.qi], y = zmGy(x, z);
+      for (; s.qi < s.q.length && s.q[s.qi][0] - FEU_FLY <= t; s.qi++) { const [, x, z, h, , kind] = s.q[s.qi], y = zmGy(x, z);
         fxComet(x, y + 1, z, x, y + h, z, FEU_FLY, FX_GOLD, kind === 4 ? 0.8 : 0.45, { fl: FXF.sky, add: 1, min: 2, own: s, rate: 20, wide: 1.6 }); fxDust(x, y + 0.3, z, 8, 5, FX_GOLD, FX_EMBER, 0.3, { fl: FXF.sky, add: 1, min: 2, own: s }); zmDisc(s, x, z, 6, FX_GOLD, 0.5, y);
         if (s.qi % 3 === 0 || kind === 4) zs(s, "launch", x, z, kind === 4 ? 0.6 : 0.9 + Math.random() * 0.3); }
       for (; s.bi < s.q.length && s.q[s.bi][0] <= t; s.bi++) { feuBurst(s, s.q[s.bi], s.bi); if (s.bi === 0) fxBirds(A.cx, A.cz, A.r, 40, s); }
@@ -340,7 +334,7 @@ ZONE_EM = [
         const a = Math.random() * 3.14, SEG = 64; s.ax = Math.cos(a); s.az = Math.sin(a); s.rib = []; zmDiscs(s, 48); zmLights(s, 1); s.ld = 0; zmFolk(s, "ciel", T_.fade); zmStars(s, 320, T_.dur); zs(s, "wind", A.cx, A.cz);
         for (let k = 0; k < 5; k++) {
           const g = new T.PlaneGeometry(1, 1, SEG, 1), f = new Float32Array(SEG + 1); for (let j = 0; j <= SEG; j++) f[j] = Math.random(); g.setAttribute("color", new T.BufferAttribute(new Float32Array((SEG + 1) * 6), 3));
-          const m = new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, fog: false, side: T.DoubleSide })); m.frustumCulled = false; m.userData.own = true; m.raycast = () => {}; s.g.add(m);
+          const m = new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, fog: false, side: T.DoubleSide })); m.frustumCulled = false; m.userData.own = true; m.raycast = () => { /* the pointer goes through */ }; s.g.add(m);
           s.rib.push({ m, f, c0: pC(AUR_C[k]), c1: pC("#7a3cff"), off: (k - 2) * A.r * 0.34, y: 46 + (k % 3) * 9, h: AUR_H - (k % 3) * 4, ph: k * 2.1, SEG });
         }
       }

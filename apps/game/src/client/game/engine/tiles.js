@@ -209,12 +209,12 @@ export function init() {
   const foliage = (K, cell, lv, rim, shade) => { const f = K.blotch(cell, lv), at = (x, y) => f[(((y % PW) + PW) % PW) * PW + (((x % PW) + PW) % PW)]; for (let y = 0; y < PW; y++) for (let x = 0; x < PW; x++) { const a = at(x, y); if (a > at(x, y + 1)) K.m(x, y, rim); else if (a > at(x, y - 1)) K.m(x, y - 1, shade); else if (a > at(x - 1, y) && (x + y) % 3) K.m(x, y, (rim + 1) / 2); } return f; };
   // fade: what must stay readable is a bough (3 texels high), a leaf (2)
   tileDef("needle3", 37, { t: 0.0625, amp: 0.07, blk: 0.3, fade: 3, draw: (K) => { K.rect(0, 0, PW, PW, 0.91); K.scatter(6.5, (x, y) => { K.block(Math.max(0, x - 4), Math.max(0, y - 3), 9, 5); bough(K, x, y, 3 + K.R(4) * 2, 1.13, 0.8); }); K.scatter(5, (x, y) => { K.m(x, y, 1.1); K.m(x, y - 1, 0.88); }, 4000); } });
-  tileDef("leaf3", 40, { t: 0.0625, fade: 2, draw: (K) => { foliage(K, 8, [0.86, 0.95, 1.02, 1.08], 1.12, 0.84); K.scatter(4.4, (x, y) => { const v = K.r() < 0.5 ? 0.9 : 1.09; K.m(x, y, v); K.r() < 0.5 ? K.m(x + 1, y, v) : K.m(x, y + 1, v); }, 6000); } });
+  tileDef("leaf3", 40, { t: 0.0625, fade: 2, draw: (K) => { foliage(K, 8, [0.86, 0.95, 1.02, 1.08], 1.12, 0.84); K.scatter(4.4, (x, y) => { const v = K.r() < 0.5 ? 0.9 : 1.09; K.m(x, y, v); if (K.r() < 0.5) K.m(x + 1, y, v); else K.m(x, y + 1, v); }, 6000); } });
   tileDef("bark2", 42, { t: 0.0625, run: "grain", draw: (K) => { K.runs(5, 14, [0.86, 0.96, 1, 1.04, 1.1]); for (let i = 0; i < 500; i++) K.p(K.R(PW), K.R(PW), 0.78); K.scatter(40, (x, y) => knot(K, x, y), 300); } });
   // grain3 (12-zz-grain3.js). A finer cloth for pennants, flags and rugs: threads over and under two by two, a thicker thread here and there
   tileDef("cloth3", 50, { t: 0.03125, fade: 2, draw: (K) => {
     for (let y = 0; y < PW; y++) for (let x = 0; x < PW; x++) K.p(x, y, ((x >> 1) + (y >> 1)) % 2 ? (y % 2 ? 1.03 : 1) : x % 2 ? 0.955 : 0.98);
-    for (let i = 0; i < 90; i++) { const x = K.R(PW), y = K.R(PW), l = 6 + K.R(20), up = K.r() < 0.5, v = K.pk([0.95, 1.04]); for (let k = 0; k < l; k++) up ? K.m(x, y + k, v) : K.m(x + k, y, v); }
+    for (let i = 0; i < 90; i++) { const x = K.R(PW), y = K.R(PW), l = 6 + K.R(20), up = K.r() < 0.5, v = K.pk([0.95, 1.04]); for (let k = 0; k < l; k++) { if (up) K.m(x, y + k, v); else K.m(x + k, y, v); } }
   } });
   // still water: the moat's drawing (strokes along x, darker, paler, a few glints: 25-land.js) at 32 points a metre instead of 4
   tileDef("water3", 51, { t: 0.03125, fade: 2, draw: (K) => {

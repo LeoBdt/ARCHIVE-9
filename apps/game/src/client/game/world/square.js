@@ -4,7 +4,7 @@ import { HASH, S, Vox, add, dispose, hv, mesh, sh, simT, solid, solids, stone } 
 import { SURF } from "../engine/surfaces.js";
 import { g3Cloth, g3Fit } from "../engine/grain-fitted.js";
 import { g4Slate } from "../engine/grain-named-rules.js";
-import { g4Rope } from "./built-details.js";
+import { g4Rope, mkBird } from "./built-details.js";
 import { snd } from "../sound/sound.js";
 import { MAIN_W, ROADS } from "./town.js";
 import { KEEP, barrel, crate, deco, groundAt, lantern, oak } from "./land.js";
@@ -17,7 +17,7 @@ import { RELEASE_LOG } from "./chronicles-crypt.js";
 import { MEMBERS, dayFr, looks } from "../actors/member-looks.js";
 import { after, player } from "../actors/people.js";
 import { guestBook, placeAll } from "../actors/villagers.js";
-import { burst, flapWings, fly, mkBird } from "../data/flows.js";
+import { burst, flapWings, fly } from "../data/flows.js";
 
 /* ---------- three objects of the server and of ARCHIVE-9 (proposals 10 + 38, 11 + 14, 24 + 25), one each ---------- */
 // The rule of what goes where: in the castle, what ARCHIVE-9 is and does (his sorting, memory, costs, versions, milestones, age);

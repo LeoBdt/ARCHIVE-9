@@ -1,5 +1,5 @@
 import { $, DBG, REDUCED, T, DEVTOOLS, V, pick } from "./boot.js";
-import { GATEKEEP, loadPaint, loadStep } from "../ui/loading-screen.js";
+import { loadPaint, loadStep } from "../ui/loading-screen.js";
 import { OUT } from "../data/server-data.js";
 import { HASH, R, S, SUN_DIR, UNIT, VIGNETTE, add, cam, dyn, ghost, hv, mesh, nearSolids, scene, simT, solids, sun, set_simT } from "./three-setup.js";
 import { lavTickBees } from "../world/lavender.js";
@@ -32,11 +32,13 @@ import { FOND, fondTick } from "../ui/wardrobe-backdrop.js";
 import { FOV_IN, camGlideFree, camStation } from "../camera/camera-rooms.js";
 import { ARRIVE, arrivalCam, arrivalSetup, arrivalTick, loadDone } from "../camera/arrival.js";
 import { deployTick } from "../world/deployment.js";
-import { camGlide, camGliding, roomFollow } from "../camera/glide.js";
+import { camGliding, roomFollow } from "../camera/glide.js";
 import { doorFor } from "../world/doors.js";
 import { shopCam, shopLine, shopTick } from "../shop/shop.js";
 import { lifeStart } from "../world/town-life.js";
 import { petKeyNew, petLine } from "../shop/pets-panel.js";
+import { NET } from "../net/others.js";
+import { camGlide } from "../camera/glide-sweep.js";
 
 /* ---------- loop ---------- */
 export let clk;
@@ -51,7 +53,11 @@ let puffMat;
 export function puff(p, color = null, s = 0.8) { const m = new T.Mesh(UNIT, puffMat.clone()); if (color) m.material.color.set(color); m.scale.setScalar(s); m.position.copy(p); add(m); puffs.add(m); }
 // orb glow of AGENTS towers livelier than usual
 export let orbMeshes; // the houses' own life: sites, new names, shutters (89-town-life.js)
-export function setLine(html, alt) { if (html === lineHtml?.src && alt === lineHtml?.alt) return; lineHtml = { src: html, alt }; const el = $("#line"), h = keyLineHtml(html, alt); el.style.display = h ? "flex" : "none"; el.innerHTML = h; } // one pastille a key (29-fiche.js); alt: « Alt » is offered
+export function setLine(text) {
+  // it always ends with the key that shows what can be clicked
+  const html = S.tp || S.intro ? text : `${text ? text + " " : ""}<kbd>Alt</kbd> ce qui se clique`;
+  if (html === lineHtml) return; lineHtml = html; const el = $("#line"), h = keyLineHtml(html); el.style.display = h ? "flex" : "none"; el.innerHTML = h; // one pastille a key (29-fiche.js)
+}
 export function frame() {
   if (frame.hold) { frame.held = true; return; } // the entry is up, on black: the world waits (87-garde-3-jeu.js starts it again)
   // the entry is up over the pass: a picture every frame.slow ms (87-garde-4-fond.js)
@@ -70,7 +76,7 @@ export function frame() {
   const sd0 = (k.has("d") || k.has("arrowright") ? 1 : 0) - (k.has("q") || k.has("a") || k.has("arrowleft") ? 1 : 0), sd = sd0;
   if (S.tp) tpTick(dt);
   else if (S.intro) arrivalTick(dt);
-  else if (!S.st && !mapOpen() && !seatTick(f || sd || k.has(" "))) {
+  else if (!S.st && !mapOpen() && !NET.frozen && !seatTick(f || sd || k.has(" "))) {
     const yaw = camWalk(f || sd, f * 3 + sd, dt), before = player.position.clone();
     if (f || sd) {
       unfollow(); S.moved = true;
@@ -88,6 +94,7 @@ export function frame() {
     { const foot = Math.floor(S.ph / Math.PI); if (moving && PH.ground && foot !== PH.foot && before.distanceTo(player.position) > 0.001) { stepSnd(player.position, null, 0.2); if (wet && !REDUCED) puff(player.position.clone().setY(groundAt(player.position.x, player.position.z) < -2 ? -2.4 : -0.5), "#9fd0f0", 0.3); } PH.foot = foot; }
     for (const v of visitors) { const u = v.userData; u.last ??= v.position.clone(); if ((u.walked = (u.walked ?? 0) + u.last.distanceTo(v.position)) > 1.7) { u.walked = 0; stepSnd(v.position, v.position, 0.3); } u.last.copy(v.position); }
   }
+  NET.tick?.(dt); // the other players: where they are, and where you are for them (net/others.js)
   // a followed thing that reached its end keeps the camera where it ended, with its last word on the panel, until you leave
   followTick(dt);
   if (S.follow?.parent) setCap(S.follow.userData.cap?.() ?? "");
@@ -170,7 +177,7 @@ export function frame() {
   base.set(Math.round(base.x), 0, Math.round(base.z)); sun.position.copy(base).add(SUN_DIR); sun.target.position.copy(base);
   skyTick(dt);
   // one line at the bottom: what you follow, or what you can do right here
-  setLine(S.tp ? "" : shopLine() ? shopLine() : emoLine() ? emoLine() : S.follow ? `${S.follow.userData.tr ? "" : `<span>${S.cap ?? ""}</span>`}<kbd>Glisser</kbd> tourner <kbd>Molette</kbd> zoomer <kbd>Échap</kbd> revenir à moi` : S.st?.view === "scope" ? `<kbd>Glisser</kbd> regarder <kbd>Molette</kbd> zoomer <kbd>Échap</kbd> revenir` : S.st ? `<kbd>Glisser</kbd> tourner <kbd>Molette</kbd> zoomer <kbd>ZQSD</kbd> glisser${S.st.b && mates(S.st).length > 1 ? " <kbd>Tab</kbd> poste suivant" : ""} <kbd>Échap</kbd> revenir` : seatLine() ? seatLine() : S.room ? `<span class=k>${S.room.name}</span>${S.room.kind === "salon" ? ` : ${S.room.role()}` : ""} <kbd>Clic</kbd> un losange rouge <kbd>B</kbd> émotes${petLine()} <kbd>Échap</kbd> sortir` : S.near ? `<kbd>E</kbd> entrer : ${S.near.name}` : !S.moved ? `<kbd>ZQSD</kbd> marcher <kbd>Glisser</kbd> tourner <kbd>Clic</kbd> suivre ce qui bouge <kbd>M</kbd> la carte <kbd>B</kbd> émotes${petLine()}` : petKeyNew() ? petLine() : "", !S.tp && !GATEKEEP.on);
+  setLine(S.tp ? "" : shopLine() ? shopLine() : emoLine() ? emoLine() : S.follow ? `${S.follow.userData.tr ? "" : `<span>${S.cap ?? ""}</span>`}<kbd>Glisser</kbd> tourner <kbd>Molette</kbd> zoomer <kbd>Échap</kbd> revenir à moi` : S.st?.view === "scope" ? `<kbd>Glisser</kbd> regarder <kbd>Molette</kbd> zoomer <kbd>Échap</kbd> revenir` : S.st ? `<kbd>Glisser</kbd> tourner <kbd>Molette</kbd> zoomer <kbd>ZQSD</kbd> glisser${S.st.b && mates(S.st).length > 1 ? " <kbd>Tab</kbd> poste suivant" : ""} <kbd>Échap</kbd> revenir` : seatLine() ? seatLine() : S.room ? `<span class=k>${S.room.name}</span>${S.room.kind === "salon" ? ` : ${S.room.role()}` : ""} <kbd>Clic</kbd> un losange rouge <kbd>B</kbd> émotes${petLine()} <kbd>Échap</kbd> sortir` : S.near ? `<kbd>E</kbd> entrer : ${S.near.name}` : !S.moved ? `<kbd>ZQSD</kbd> marcher <kbd>Glisser</kbd> tourner <kbd>Clic</kbd> suivre ce qui bouge <kbd>M</kbd> la carte <kbd>B</kbd> émotes${petLine()}` : petKeyNew() ? petLine() : "");
   // little life
   const anim = !REDUCED;
   for (const u of units) { const d = u.userData, busy = simT - (d.busyAt ?? -9) < 1.6; d.body.position.y = anim ? Math.sin(simT * (busy ? 9 : 2) + d.ph) * d.px * (busy ? 1.2 : 0.7) : 0; d.eyes.visible = !anim || Math.sin(simT * 1.3 + d.ph * 3) > -0.96; }
@@ -191,7 +198,7 @@ export function frame() {
     EXT.orb.position.y = spells.h + spells.roofH + 1.4 + Math.sin(simT * 1.7) * 0.25; EXT.orb.rotation.y = simT * 1.2; EXT.orb.scale.setScalar(0.9 * (1 + 0.9 * Math.max(0, 1 - (simT - (spells.newAt ?? -9)) / 1.2)));
     if (pass.step && Math.random() < dt * 3) puff(V(-31, atelier.h + atelier.roofH, -4));
     treasury.wheel.rotation.x = simT * 0.8; spells.orb.position.y = 1.75 + Math.sin(simT * 2) * 0.12; spells.orb.rotation.y = simT;
-    flamesTick(dt);
+    flamesTick();
     flags.forEach((f, i) => (f.rotation.y = Math.sin(simT * 2.2 + i) * 0.3));
     keep.moodFlags.forEach((m, i) => (m.rotation.z = Math.sin(simT * 1.4 + i) * 0.02));
     orbMeshes.forEach((m, i) => { m.rotation.y = simT * 0.8; if (m.userData.lively) m.position.y += Math.sin(simT * 2 + i) * 0.004; });
@@ -227,7 +234,6 @@ export function frame() {
 // Assigned from other files.
 export const set_msgAcc = (v) => (msgAcc = v);
 export const set_evAcc = (v) => (evAcc = v);
-export const set_setLine = (v) => (setLine = v);
 // headless Chrome draws very few frames while its clock runs ahead: a check runs the game's own frames itself, without drawing (as #introt does)
 export function spin(seconds) { const real = clk.getDelta, was = frame.noDraw; clk.getDelta = () => 0.05; frame.noDraw = true; for (let i = 0; i < seconds * 20; i++) frame(); clk.getDelta = real; frame.noDraw = was; }
 
@@ -249,7 +255,7 @@ occInit(); ghost(player);
 // follow=FLOW follows the newest moving thing of that flow (message, reply, fragment, cost, tidy, file, web, tool, skill, link, well, member, ignored, analysis)
 // stcheck lists the camera of every « poste » in body[data-stcheck]
 // test hooks in the hash, joined by &: jour nuit sim=N go=K tp=K at=x,z[,y] probe=dx,dz room=K st=J ost=J keys=z yaw= pitch= dist= map vignette dbg dev reset book opts zone=Nom[&first] (keys are whole words: dist= is not st=)
-if (VIGNETTE) Object.assign(S, { yaw: 0.5, pitch: 0.5, dist: 100 }), player.position.set(0, 0, 40);
+if (VIGNETTE) { Object.assign(S, { yaw: 0.5, pitch: 0.5, dist: 100 }); player.position.set(0, 0, 40); }
 { const g = hv("go"); if (g) player.position.copy(PLACES[+g][1]); const a = hv("at"); if (a) { const [x, z, y] = a.split(",").map(Number); player.position.set(x, y ?? groundAt(x, z), z); } const t = hv("tp"); if (t) teleport(PLACES[+t][1]); const r = hv("room"); if (r) enterRoom(PLACES[+r][2]); }
 { const k = hv("keys"); if (k) [...k].forEach((c) => S.keys.add(c)); for (const n of ["yaw", "pitch", "dist"]) { const v = hv(n); if (v) S[n] = +v; } S.cd = S.dist; S.cy = S.yaw; S.cp = S.pitch; }
 { const m = hv("sim"); if (m) { const real = clk.getDelta; for (let i = 0; i < +m * 20; i++) { clk.getDelta = () => 0.05; frame.noDraw = true; frame(); } clk.getDelta = real; frame.noDraw = false; } }

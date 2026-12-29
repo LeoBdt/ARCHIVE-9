@@ -26,7 +26,7 @@ function seeDrawn() {
   let n = 0; for (const dy of [1.75, 1.0, 0.25]) { R.to.copy(player.position).y += dy; R.dir.subVectors(R.to, cam.position); const len = R.dir.length(); R.rc.set(cam.position, R.dir.divideScalar(len)); R.rc.far = len - 0.45; if (R.rc.intersectObjects(L, false).length) n++; } return n;
 }
 function seeStand(x, z, yaw, pitch, dist, secs, rows = null, b = null) {
-  const DT = 1 / 60, p = player.position, last = new T.Vector3(); let jumps = 0, big = 0, bigOwn = 0, hid = 0, moved = 0, end = 0, seen0 = null, drawn0 = 0, drawnEnd = 0; const at = [];
+  const p = player.position, last = new T.Vector3(); let jumps = 0, big = 0, bigOwn = 0, hid = 0, end = 0, seen0 = null, drawnEnd = 0; const at = [];
   if (S.st) leaveSt(false); unfollow(); S.keys.clear(); S.tp = null; if (b) { enterRoom(b); frame(); p.set(x, floorAt(x, z, p.y + 0.4), z); } else p.set(x, floorAt(x, z, groundAt(x, z) + 0.4), z); PH.vy = 0; PH.ground = true;
   Object.assign(S, { yaw, pitch, dist, cy: yaw, cp: pitch, cd: dist });
   // (the cut that brings the camera there, then 6 frames: the silhouette's count needs one)
@@ -36,7 +36,7 @@ function seeStand(x, z, yaw, pitch, dist, secs, rows = null, b = null) {
     last.copy(cam.position); const n1 = seeCount(), own0 = SEE.own; frame(); const d = cam.position.distanceTo(last), cut = CAM.cutAt === simT;
     if (seeCount() > n1) { if (first < 0) first = f; at.push(f); }
     if (f === secs * 60 - 1) { cam.updateMatrixWorld(); drawnEnd = seeDrawn(); }
-    if (!cut) big = Math.max(big, d); if (own0 || SEE.own) bigOwn = Math.max(bigOwn, d); if (d > SEE_JUMP) jumps++; if (d > 0.002) { moved++; lastMove = f; } if (GHOSTS.n >= GHOST_ON) hid++;
+    if (!cut) big = Math.max(big, d); if (own0 || SEE.own) bigOwn = Math.max(bigOwn, d); if (d > SEE_JUMP) jumps++; if (d > 0.002) lastMove = f; if (GHOSTS.n >= GHOST_ON) hid++;
     if (f >= secs * 60 - 60) end += d;
     // (in a room: seen after a second, nothing to wait for)
     if (b && f === 60 && !hid) return null;
@@ -84,7 +84,7 @@ if (hk("seetest")) onceIn(() => seeRun(() => { const only = hv("seetest")?.split
 if (hv("seeair")) onceIn(() => seeRun(() => { const [x, z, yaw, pitch = 0.4, dist = 27] = hv("seeair").split(",").map(Number), rows = []; seeStand(x, z, yaw, pitch, dist, 0.2);
   const r = CAM.b ? CAM.b.cam : null, o = r ? roomAnchor(r, camTarget, null).clone() : camTarget;
   for (let k = -SEE_STEPS; k <= SEE_STEPS; k++) { const a = k * ROOM_TURN, A = seeAir(o, r, yaw + a, pitch, dist, null), s = []; for (let i = 0; i < A.length; i += 2) s.push(`${A[i].toFixed(1)}-${A[i + 1].toFixed(1)}${seeSeen(o, r, yaw + a, pitch, Math.min(A[i + 1], dist)) ? "*" : ""}`); rows.push(`${a.toFixed(2)} | ${s.join(" ")}`); }
-  { const P = player.position, c = new T.Vector3(), q = new T.Vector3(), ray = camDir(yaw + Math.PI, pitch); c.set(o.x + ray[0] * dist, o.y + ray[1] * dist, o.z + ray[2] * dist); rows.push(`you ${P.toArray().map((n) => n.toFixed(1))} room ${S.room?.name} tgt ${o.toArray().map((n) => n.toFixed(1))} from behind ${c.toArray().map((n) => n.toFixed(1))} floor ${camFloor(c.x, c.z).toFixed(1)}: ${GHOSTS.pts.map(([h, sd]) => (occluded(c, q.set(P.x, P.y + h, P.z)) ? 1 : 0)).join("")}`); }
+  { const P = player.position, c = new T.Vector3(), q = new T.Vector3(), ray = camDir(yaw + Math.PI, pitch); c.set(o.x + ray[0] * dist, o.y + ray[1] * dist, o.z + ray[2] * dist); rows.push(`you ${P.toArray().map((n) => n.toFixed(1))} room ${S.room?.name} tgt ${o.toArray().map((n) => n.toFixed(1))} from behind ${c.toArray().map((n) => n.toFixed(1))} floor ${camFloor(c.x, c.z).toFixed(1)}: ${GHOSTS.pts.map(([h]) => (occluded(c, q.set(P.x, P.y + h, P.z)) ? 1 : 0)).join("")}`); }
   document.body.dataset.seeair = rows.join(" ;; "); }));
 /* #seerooms[=names]: the same in the rooms: every 3 m of a room, 4 ways to look, standing still 8 s where most of you is hidden after the first
    second (a press, a pillar, a storey between you and the camera). body[data-seerooms], per room: stands · hidden: of them · moved: where rule 8

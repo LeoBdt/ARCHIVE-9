@@ -15,6 +15,8 @@ import { bannerShow, bnVal, lookOf, momentOf } from "../ui/banners.js";
 import { bookFinale } from "./finale-secrets.js";
 import { bookPlaces } from "./finale-places.js";
 import { ARCH_N, archCount, bookArchives } from "./finale-archives.js";
+import { landingBanner } from "../ui/map-landing-banner.js";
+import { bookLayout } from "../ui/window-looks.js";
 
 /* ---------- places: the lands of the kingdom (zones) and the smaller places inside them (sub-zones) ---------- */
 // A shape is a test on a point { x, y, z }.
@@ -60,7 +62,7 @@ export const freshProgress = () => ({ v: 1, zones: {}, subs: {}, secrets: {}, ar
 // test hooks that make up a progress (lastsecret, lastplace, met=, metall, annq): nothing of it is saved
 let PROGRESS_SIM;
 export let PROGRESS;
-export function saveProgress() { if (ZN.dry || PROGRESS_SIM) return; try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(PROGRESS)); } catch {} }
+export function saveProgress() { if (ZN.dry || PROGRESS_SIM) return; try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(PROGRESS)); } catch { /* storage refused: kept for this visit only */ } }
 function loadProgress() {
   const stamp = new Date().toISOString();
   try {
@@ -71,7 +73,7 @@ function loadProgress() {
     if (Array.isArray(oldZ)) for (const n of oldZ) { const z = ZONES.find((x) => x.name === n) ?? (n === "La cour du château" ? zoneById.castle : null), s = SUBS.find((x) => x.name === n); if (z) PROGRESS.zones[z.id] ??= stamp; if (s) { PROGRESS.subs[s.id] ??= stamp; PROGRESS.zones[s.zone.id] ??= stamp; } }
     if (Array.isArray(oldS)) for (const n of oldS) { const s = SECRETS.find((x) => x.name === n); if (s) PROGRESS.secrets[secretId(s)] ??= stamp; }
     if (oldZ || oldS) { localStorage.removeItem("a9-zones"); localStorage.removeItem("a9-secrets"); saveProgress(); }
-  } catch {}
+  } catch { /* no readable save: a fresh start */ }
   for (const s of SECRETS) s.found = !!PROGRESS.secrets[secretId(s)];
 }
 // the one reset (« Tout oublier »): everything PROGRESS holds, what waits in the queue, and what the finales left in the world
@@ -104,6 +106,7 @@ export function showBanner(kind, place, force = false, also = null) {
 }
 // What settle() owes goes to the queue: the land first, then the place. A discovery is always announced; a place you know only if you are still there.
 export function pumpBanners() {
+  if (landingBanner()) return;
   const w = ZN.wait; if (ZN.dry && simT < ZN.until) return;
   if (w.zone) {
     const { place, first } = w.zone; w.zone = null;
@@ -174,12 +177,10 @@ export function drawBook() {
     if (!e.currentTarget.dataset.sure) { e.currentTarget.dataset.sure = 1; e.currentTarget.textContent = "Oublier pour de bon ?"; return; }
     forgetProgress(); carnet();
   };
+  bookLayout();
 }
 export function toggleBook() { const el = $("#book"), on = !bookOpen(); el.style.display = on ? "flex" : "none"; if (on) drawBook(); snd(on ? "bookOpen" : "bookClose", null, 0.6); }
 
-// Assigned from other files.
-export const set_pumpBanners = (v) => (pumpBanners = v);
-export const set_drawBook = (v) => (drawBook = v);
 // the one way back to the first day: places, secrets, the map's bird, time played and metres walked are all in PROGRESS (75-places.js)
 export function resetProgress() { forgetProgress(); carnet(); if (mapOpen()) drawMap(); }
 

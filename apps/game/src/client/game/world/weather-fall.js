@@ -10,7 +10,7 @@ import { bodies, movers, player, visitors } from "../actors/people.js";
 import { sparks } from "../data/flows.js";
 import { MOTES, clouds, dome, motes, skyCur, sunDisc } from "./sky.js";
 import { WHITE, WXS, bolt, boltHalo } from "./weather.js";
-import { LPOOL, mapClean, set_mapClean } from "./lights.js";
+import { LPOOL } from "./lights.js";
 import { camTarget, puffs } from "../engine/loop.js";
 
 /* ---------- what the weather does to the world: rain, splashes, drips, wet ground and puddles, cloud shadows, mist ----------
@@ -18,7 +18,7 @@ import { camTarget, puffs } from "../engine/loop.js";
    every half metre). A drop is drawn above that height only, so it never rains in a room, a cave or under an awning, and through a window
    you see it fall outside. The camera's rules (86-camera.js) have nothing to do here: nothing below is solid. */
 const TOP = { N: 1024, W: 512, H: null, tex: { value: null }, low: { value: null }, done: false };
-let FALL_U;
+export let FALL_U;
 // the prevailing wind: from the west, a little to the south (the flags' cloth already points east)
 let WIND;
 const topAt = (x, z) => { const { N, W, H } = TOP, i = Math.floor(((x + W / 2) / W) * N), j = Math.floor(((z + W / 2) / W) * N); return !H || i < 0 || j < 0 || i >= N || j >= N ? 0 : H[(j * N + i) * 2]; };
@@ -59,7 +59,7 @@ let FALL_ROOT;
 const QUAD = [-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 0, 0, 1, 1, 0, -1, 1, 0];
 function fallMesh(n, attrs, vertexShader, fragmentShader, extra = {}) {
   const g = new T.InstancedBufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(QUAD, 3)); for (const [k, size, data] of attrs) g.setAttribute(k, new T.InstancedBufferAttribute(new Float32Array(data), size)); g.instanceCount = n;
-  const m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: FALL_U, transparent: true, depthWrite: false, side: T.DoubleSide, vertexShader: WX_GLSL + vertexShader, fragmentShader, ...extra })); m.frustumCulled = false; m.raycast = () => {}; m.renderOrder = 13; FALL_ROOT.add(m); return m;
+  const m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: FALL_U, transparent: true, depthWrite: false, side: T.DoubleSide, vertexShader: WX_GLSL + vertexShader, fragmentShader, ...extra })); m.frustumCulled = false; m.raycast = () => { /* the pointer goes through */ }; m.renderOrder = 13; FALL_ROOT.add(m); return m;
 }
 const seeds = (n, k, s0) => { const r = rng(s0); return Array.from({ length: n * k }, () => r()); };
 // a streak between two points of the world, `px` pixels of the game's own low resolution wide: never less than one, so it never flickers out.
@@ -122,8 +122,6 @@ export function fallTick(dt) {
   if (!REDUCED) flags.forEach((f, i) => { if (f.parent && f.parent !== scene) f.parent.rotation.y = blow * (Math.sin(simT * 8.5 + i * 1.7) * 0.22 + Math.sin(simT * 13 + i) * 0.1); });
   if (blow > 0.05) for (const p of puffs) if (p.position.y > 4) { p.position.x += WIND.x * blow * 3.5 * dt; p.position.z += WIND.y * blow * 3.5 * dt; }
 }
-// the map's photo is of the land, not of its weather: dry, without cloud shadows
-let _mapClean;
 
 export function init() {
 FALL_U = { uTop: TOP.tex, uLow: TOP.low, uT: { value: 0 }, uWet: { value: 0 }, uShade: { value: 0 }, uGrey: { value: 0 }, uSky: { value: new T.Color() }, uMist: { value: 0 }, uFog: { value: new T.Color() },
@@ -182,7 +180,7 @@ for (const m of [WIN_LIT, WIN_DARK]) {
 }
 
 /* --- what falls. An empty line object holds it: the map's photo hides every line (mapClean), so it hides the rain --- */
-FALL_ROOT = add(new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial())); FALL_ROOT.frustumCulled = false; FALL_ROOT.raycast = () => {};
+FALL_ROOT = add(new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial())); FALL_ROOT.frustumCulled = false; FALL_ROOT.raycast = () => { /* the pointer goes through */ };
 rain = fallMesh(RAIN_N, [["aS", 4, seeds(RAIN_N, 4, 300)]], STREAK + `attribute vec4 aS; uniform vec3 uC, uCam; uniform float uFell, uSpeed, uRain; uniform vec2 uBlown, uWind; varying vec4 vC; varying float vK;
   void main() {
     float k = 0.85 + aS.w * 0.3, W = ${RAIN_W}.0, H = ${RAIN_H}.0; vec3 lo = uC - vec3(W, 20.0, W) * 0.5;
@@ -227,11 +225,9 @@ mists = [-0.2, 0.4, 1].map((y, i) => {
       gl_FragColor = vec4(uFog, a);
       #include <colorspace_fragment>
     }` }));
-  m.position.y = y; m.renderOrder = 3 + i; m.frustumCulled = false; m.raycast = () => {}; FALL_ROOT.add(m); return m;
+  m.position.y = y; m.renderOrder = 3 + i; m.frustumCulled = false; m.raycast = () => { /* the pointer goes through */ }; FALL_ROOT.add(m); return m;
 });
 
 /* --- every frame (called by the sky, 61-weather.js) --- */
 FALL_D = new T.Vector3();
-// the map's photo is of the land, not of its weather: dry, without cloud shadows
-_mapClean = mapClean; set_mapClean(() => { const U = FALL_U, was = [U.uWet.value, U.uShade.value, U.uGrey.value], back = _mapClean(); U.uWet.value = U.uShade.value = U.uGrey.value = 0; return () => { [U.uWet.value, U.uShade.value, U.uGrey.value] = was; back(); }; });
 }

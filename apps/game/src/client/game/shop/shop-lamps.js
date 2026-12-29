@@ -39,6 +39,6 @@ export function init() {
     pos.push(...(ax ? [w, c.y, c.z] : [c.x, c.y, w]), ...P(a0), ...P(a1)); colr.push(C.r, C.g, C.b, 0, 0, 0, 0, 0, 0); } }
   const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); geo.setAttribute("color", new T.Float32BufferAttribute(colr, 3));
   SHOP_LAMP.mat = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, side: T.DoubleSide, blending: T.CustomBlending, blendSrc: T.DstColorFactor, blendDst: T.OneFactor });
-  const m = new T.Mesh(geo, SHOP_LAMP.mat); m.renderOrder = 2; m.raycast = () => {}; add(m); SHOP_LAMP.pool = m; SHOP_LAMP.on = on; SHOP_LAMP.lans = lans.length; SHOP_LAMP.walls = onWall.length;
+  const m = new T.Mesh(geo, SHOP_LAMP.mat); m.renderOrder = 2; m.raycast = () => { /* the pointer goes through */ }; add(m); SHOP_LAMP.pool = m; SHOP_LAMP.on = on; SHOP_LAMP.lans = lans.length; SHOP_LAMP.walls = onWall.length;
 }
 }

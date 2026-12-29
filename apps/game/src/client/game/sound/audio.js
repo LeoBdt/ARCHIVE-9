@@ -80,7 +80,7 @@ function nextTrack() {
 }
 function musicPlay() {
   MU.cur = nextTrack(); MU.state = "play"; MU.k = 0; MU.rise = AUDIO.music.fade.in; MU.held = false; MU.heard = true;
-  MUS.loop = false; MUS.volume = 0; MUS.muted = S.mute; MUS.src = musicFile(MU.cur[0]); MUS.play().catch(() => {});
+  MUS.loop = false; MUS.volume = 0; MUS.muted = S.mute; MUS.src = musicFile(MU.cur[0]); MUS.play().catch(() => { /* the browser may refuse to play */ });
 }
 function musicRest(len) { MU.state = "wait"; MU.k = 0; MU.at = nowS() + len * drawIn(AUDIO.music.gap[OPT.musicRate] ?? AUDIO.music.gap.normal); }
 // a cue is playing for `len` seconds: the music bows under it; a first piece still to come enters right after
@@ -90,7 +90,7 @@ function musicTick(dt) {
   const M = AUDIO.music, t = nowS(), mode = placeAmb().music ?? "play";
   if (MU.state === "wait") { if (t >= MU.at && t >= MU.duckUntil && mode !== "pause") musicPlay(); return; }
   const hold = mode === "pause";
-  if (hold !== MU.held) { MU.held = hold; if (!hold) { MU.rise = M.fade.back; MUS.play().catch(() => {}); } }
+  if (hold !== MU.held) { MU.held = hold; if (!hold) { MU.rise = M.fade.back; MUS.play().catch(() => { /* the browser may refuse to play */ }); } }
   const to = hold ? 0 : (mode === "low" ? dbGain(M.low) : 1) * (t < MU.duckUntil ? dbGain(M.duck) : 1) * wxMusic();
   const step = dt / (to > MU.k ? MU.rise : hold ? M.fade.hush : M.fade.move); MU.k += Math.max(-step, Math.min(step, to - MU.k));
   if (MU.k >= 1) MU.rise = M.fade.move;

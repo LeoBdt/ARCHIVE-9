@@ -1,13 +1,15 @@
 import { T } from "./boot.js";
-import { HASH, R, cam, scene, sh, stone, set_stone } from "./three-setup.js";
+import { HASH, R, cam, scene } from "./three-setup.js";
 import { MTILE, MTILE_DEF, MTILE_GLSL, MTILE_IDX } from "./tiles.js";
-import { F, hall, roofOn, set_roofOn, set_hall } from "../world/buildings.js";
+import { F } from "../world/buildings.js";
+import { G3, g3Shade, g3Surf } from "./grain-fitted.js";
+import { g4Shade, g4Surf } from "./grain-named-rules.js";
 
 /* ---------- surfaces: every material of what is built, as chosen on the choice page (the tiles: 11-tiles.js) ----------
    A tile drawn in code multiplies the box's own colour, its mean is 1 (every wall keeps its colour and brightness), it fades to the flat tone
    far away (no shimmer), and not one triangle more: no UVs either, the shader reads them off the box itself.
    - Every box of a Vox carries one number per vertex (`surf`): its material and the axis its courses or its grain run along. Vox.box asks
-     surfOf(); a box says nothing by itself. A material comes from the helper that built the box (stone(), roofOn(), hall(): wrapped below), from
+     surfOf(); a box says nothing by itself. A material comes from the helper that built the box (stone(), roofOn(), hall()), from
      `v.surf` when a builder sets it ("cloth", "cobble"…; false: never), else from the colour (greys: stone, browns: wood, pale: plaster).
    - The materials, one tile each: stone (ramparts, towers, gatehouse: fine dressed stone, 32 points a metre) · keep (drafted blocks) · flag (the
      yard's flagstones, and any stone slab on the ground) · cobble (setts and ruts) · plaster (it peels) · timber (beams: veined wood) · wood (planks:
@@ -23,7 +25,7 @@ import { F, hall, roofOn, set_roofOn, set_hall } from "../world/buildings.js";
 export const SURF_TILE = { stone: "wall3", keep: "keep3", flag: "flag2", cobble: "cob3", plaster: "plas3", timber: "tim3", wood: "wood3", roof: "rtile2", slate: "slate3", thatch: "thatch3", cloth: "cloth2" };
 export let SURF_FAMS;
 const SURF_MIN = [1, 0.25];
-const SURF_ROOM = 32; // SURF_ROOM: the first number that is not a tile (a room's wall, then a pale one)
+export const SURF_ROOM = 32; // SURF_ROOM: the first number that is not a tile (a room's wall, then a pale one)
 // auto: what a box with nothing said becomes. false: nothing (the land, the rock, the trees: 25-land.js) · true: its colour decides (from
 // 35-buildings.js on) · a material: that one (a stretch of code that lays cobbles, an awning)
 // stone: what stone() and a grey box are while a builder says so ("keep") · run: the axis the cobbles' ruts follow (0 x, 2 z) · hall: the hall being built
@@ -47,6 +49,11 @@ export const surfRoof = (hex) => { const { h, s, l } = new T.Color(hex).getHSL(s
 // the number a box's vertices carry: 0 none, else 1 + material × 6 + axis (0 x, 1 y, 2 z: where U runs; + 3: U runs up and down the slope).
 // A hall's wall answers six numbers, one per face: the room inside, the building's material outside
 export function surfOf(v, hex, w, h, d, x = 0, y = 0, z = 0) {
+  if (G3.fit) return 0; // a drawing is fitted to it (grain-fitted.js)
+  const named = g4Surf(v, hex, w, h, d); if (named !== null) return named;
+  return surfTile(v, hex, w, h, d, x, y, z) || g3Surf(v, hex, w, h, d);
+}
+function surfTile(v, hex, w, h, d, x, y, z) {
   SURF.tint = null;
   if ((v.surf === false)) return 0;
   const big = Math.max(w, h, d), mid = w + h + d - big - Math.min(w, h, d);
@@ -113,33 +120,13 @@ export function surfShade(s) {
       // the worn foot: two steps of shade, their height drawn per column of four texels
       if (A.w > 0.0 && hgt > -0.01) { float q = B.z, e = floor(B.x * (0.45 + 1.1 * tlHash(vec3(floor(p.x / (q * 4.0)), 7.0, 3.0))) / q) * q; m *= 1.0 - (step(hgt, e) + step(hgt, e * 0.4)) * 0.5 * A.w; }
       diffuseColor.rgb *= m; }`);
+  g3Shade(s); g4Shade(s); // the fitted drawings, then the books and the pumpkins
 }
-
-// Assigned from other files.
-export const set_surfOf = (v) => (surfOf = v);
-export const set_surfShade = (v) => (surfShade = v);
-
 
 export function init() {
 SURF_FAMS = [...Object.keys(SURF_TILE), "room"];
 for (const f in SURF_TILE) SURF.stat[f] = { tile: SURF_TILE[f], ...MTILE.stat[SURF_TILE[f]] };
 SURF_STAT = HASH.includes("surfstat") ? new Map() : null;
-// the helpers that know what they build say so here, so that their callers need not
-{
-  // stone(): the same boxes (a course a metre: collisions and what hides you are unchanged), one colour: the tile draws the stones, each its tone.
-  // The stones that stood proud of the wall are gone with the two-tone courses (they were the « brick »)
-  set_stone(function (v, x, y, z, w, h, d, hex) { return surfAs(v, "stone", () => { for (let k = 0; k < h; k++) { const last = h - k <= 1.25; v.box(x, y + k, z, w, last ? h - k : 1, d, hex); if (last) break; } }); });
-  // roofOn() lays tiles, slates or thatch (its crenels and its lantern's walls stay what their colour says). Thatch keeps its two tints, one
-  // per layer; tiles and slates are one colour, each tile its tone
-  const roofOn0 = roofOn; set_roofOn(function (v, kind, x0, z0, w, d, h, roof, ...a) { const fam = surfRoof(roof), r2 = sh(roof, 0.85); return surfAs(v, (hex) => { if (kind === "crenels" || (hex !== roof && hex !== r2)) return undefined; if (fam !== "thatch" && hex === r2) SURF.tint = roof; return fam; }, () => roofOn0(v, kind, x0, z0, w, d, h, roof, ...a)); });
-  // hall(): its walls are a room inside (not a shed's planks), its floor boards, or flagstones where it was bare stone
-  const hall0 = hall; set_hall(function (o) {
-    const g = surfGuess(o.wall);
-    SURF.hall = { x0: o.x0, z0: o.z0, x1: o.x0 + o.w, z1: o.z0 + o.d, wall: o.wall, floor: o.floor === "stone" ? "flag" : "wood", room: g === "wood" || o.door === null ? 0 : g === "plaster" ? SURF_ROOM + 1 : SURF_ROOM };
-    // (a tiled floor is boards now: it sounds like boards under the feet, b.floorKind)
-    try { const r = hall0(o); if (o.floor === "tiles") hall.floor = "wood"; return r; } finally { SURF.hall = null; }
-  });
-}
 // surfstat: how many boxes each material took, what the tiles measure, and what a frame costs (draw calls, triangles, the time of 5 renders)
 if (SURF_STAT) setTimeout(() => {
   const gl = R.getContext(), t0 = performance.now(); let calls = 0, tris = 0;

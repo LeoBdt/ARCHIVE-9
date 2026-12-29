@@ -68,7 +68,7 @@ export function volBird() {
     hip.userData.foot = foot; return hip;
   });
   Object.assign(g.userData, { vol2: true, head, tail, legs });
-  let n = 0; g.traverse((o) => { o.raycast = () => {}; if (o.geometry) n += o.geometry.attributes.position.count / 3; }); VOLB.tris = n;
+  let n = 0; g.traverse((o) => { o.raycast = () => { /* the pointer goes through */ }; if (o.geometry) n += o.geometry.attributes.position.count / 3; }); VOLB.tris = n;
   return g;
 }
 

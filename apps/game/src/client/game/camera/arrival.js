@@ -281,7 +281,7 @@ PASS_FX = (() => {
   const port = add(v.build()); port.position.set(0, 0, PASS.port);
   const glow = (x, y, z, sx, sy, sz) => { const m = fxSolid("#ff4757"); m.position.set(x, y, z); m.userData.s = [sx, sy, sz]; return add(m); };
   // the fires were made with the pass (45-around.js) so that they have their lamps; here: which lamp and which halo is whose
-  const fire = (f) => { f.traverse((m) => (m.raycast = () => {})); const src = SRC.find((s) => s.fl && Math.abs(s.p.x - f.position.x) < 0.1 && Math.abs(s.p.z - f.position.z) < 0.1) ?? null, hi = haloSrc.indexOf(src); return { f, z: f.position.z, lit: true, src, i0: src?.i ?? 0, hi, hy: hi >= 0 ? halos.a.getY(hi) : 0 }; };
+  const fire = (f) => { f.traverse((m) => (m.raycast = () => { /* the pointer goes through */ })); const src = SRC.find((s) => s.fl && Math.abs(s.p.x - f.position.x) < 0.1 && Math.abs(s.p.z - f.position.z) < 0.1) ?? null, hi = haloSrc.indexOf(src); return { f, z: f.position.z, lit: true, src, i0: src?.i ?? 0, hi, hy: hi >= 0 ? halos.a.getY(hi) : 0 }; };
   const braz = PASS.fires.map(fire), top = PASS.tops.map(fire);
   // a head's eyes are its sprite's row 6 (six pixels), its lamp the two red pixels of row 1; my eye on the lintel: the same slit
   const P = PASS, head = (s) => ({ lit: true, k: 1, at: V(s * P.cx, P.plinth + 5.5 * P.px, P.z0 + 5.6 * P.px), m: [glow(s * P.cx, P.plinth + 5.5 * P.px, P.z0 + 5.6 * P.px - 0.44, 6 * P.px, P.px, 0.16), glow(s * P.cx, P.plinth + 10.5 * P.px, P.z0 + P.px, 2 * P.px + 0.08, P.px + 0.08, 2 * P.px + 0.08)] });
@@ -301,7 +301,7 @@ PASS_FX = (() => {
     const tg = add(wt.build(false)); tg.position.set(s * W.xa, W.wy, W.z); weights.push(tg);
   }
   add(m.build(false));
-  const links = new T.InstancedMesh(UNIT, new T.MeshLambertMaterial({ color: "#3a3a44" }), ARR_LINKS); links.raycast = () => {}; links.frustumCulled = false; links.count = 0; add(links);
+  const links = new T.InstancedMesh(UNIT, new T.MeshLambertMaterial({ color: "#3a3a44" }), ARR_LINKS); links.raycast = () => { /* the pointer goes through */ }; links.frustumCulled = false; links.count = 0; add(links);
   // the light through the open leaves: three pale slabs on the court's flagstones, wider and fainter away from the gate, and the doorway itself
   const shaft = [[0, 0.07, 213, 9.4, 0.02, 9, 1], [0, 0.07, 222.5, 12, 0.02, 10, 0.6], [0, 0.07, 232, 15, 0.02, 9, 0.28], [0, 2.8, 206.9, 9.8, 5.6, 0.05, 0.7]].map(([x, y, z, sx, sy, sz, k]) => { const q = fxMesh(fxMat("#ffe9bd", 0)); q.position.set(x, y, z); q.scale.set(sx, sy, sz); q.userData.k = k; q.visible = false; return add(q); });
   return { port, braz, top, eyes, flags, flag: 1, wheels, weights, links, shaft, light: 0 };

@@ -17,7 +17,7 @@ import { hides } from "../camera/camera.js";
 /* --- every box of the world, read once: a shape is laid only where nothing else stands --- */
 export function fmIndex() {
   const G = 8, grid = new Map(), big = [], bb = new T.Box3();
-  const put = (b) => { const i0 = Math.floor(b[0] / G), i1 = Math.floor(b[3] / G), j0 = Math.floor(b[2] / G), j1 = Math.floor(b[5] / G); if ((i1 - i0 + 1) * (j1 - j0 + 1) > 400) return big.push(b); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i * 4096 + j, a = grid.get(k); a ? a.push(b) : grid.set(k, [b]); } };
+  const put = (b) => { const i0 = Math.floor(b[0] / G), i1 = Math.floor(b[3] / G), j0 = Math.floor(b[2] / G), j1 = Math.floor(b[5] / G); if ((i1 - i0 + 1) * (j1 - j0 + 1) > 400) return big.push(b); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i * 4096 + j, a = grid.get(k); if (a) a.push(b); else grid.set(k, [b]); } };
   scene.updateMatrixWorld(true);
   scene.traverse((o) => {
     const e = o.matrixWorld.elements;
@@ -166,7 +166,7 @@ function fmHouse(b, free) {
 /* --- the streets: a gutter of darker setts down the middle (the choice page: 0.375 m wide, 16 % darker) --- */
 function fmGutters(v) {
   const clear = (x, z) => !nearSolids(x, z).some((q) => q[1] < 0.3 && q[4] > 0.1 && x > q[0] - 0.3 && x < q[3] + 0.3 && z > q[2] - 0.3 && z < q[5] + 0.3);
-  const lay = (X, a0, a1, mid, hex) => { let from = null; for (let a = a0; a <= a1; a++) { const ok = a < a1 && (X ? clear(a + 0.5, mid) : clear(mid, a + 0.5)); if (ok && from === null) from = a; if (!ok && from !== null) { X ? v.top(from, 0.09, mid - 0.1875, a - from, 0.375, hex) : v.top(mid - 0.1875, 0.09, from, 0.375, a - from, hex); fmCount("gutter m", a - from); from = null; } } };
+  const lay = (X, a0, a1, mid, hex) => { let from = null; for (let a = a0; a <= a1; a++) { const ok = a < a1 && (X ? clear(a + 0.5, mid) : clear(mid, a + 0.5)); if (ok && from === null) from = a; if (!ok && from !== null) { if (X) v.top(from, 0.09, mid - 0.1875, a - from, 0.375, hex); else v.top(mid - 0.1875, 0.09, from, 0.375, a - from, hex); fmCount("gutter m", a - from); from = null; } } };
   fmRaw(() => surfAs(v, "cobble", () => {
     SURF.run = 0; for (const rz of ROADS) { const c = sh(surfMean(COBBLE.street), 0.68); lay(true, Math.floor(ROAD_X[rz][0]), -MAIN_W, rz, c); lay(true, MAIN_W, Math.floor(ROAD_X[rz][1]), rz, c); }
     // the main road, from the moat to the pass, but for the crossings (framed in dark stone, 25-land.js)

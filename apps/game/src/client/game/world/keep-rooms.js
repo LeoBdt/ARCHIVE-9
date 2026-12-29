@@ -229,7 +229,8 @@ function kPawn(v, p, x, y, z) {
   v.box(x - 0.085, y, z - 0.085, 0.17, 0.05, 0.17, sh(c.shirt, 0.8)).box(x - 0.06, y + 0.05, z - 0.06, 0.12, 0.16, 0.12, c.shirt).box(x - 0.055, y + 0.21, z - 0.055, 0.11, 0.11, 0.11, c.skin).box(x - 0.06, y + 0.31, z - 0.06, 0.12, 0.04, 0.12, c.hair);
 }
 const kWho = (p) => [["affinité", kSigned(p.affinity)], ["confiance", p.trust]];
-export function kDrawTable() {
+// added to by keep-rooms-axes.js: the table is drawn once before it
+export let kDrawTable = function () {
   kDrop(KB.mesh); kDrop(KB.wall); kUnhot(KB.hots); const v = new Vox(), w = new Vox(), M = kMap(), P = K_RELATIONS.people, top = KY + 0.88;
   // the squares every 5 (every 10 past 40 wide), the two axes of the site in red: affinity 0, trust 25. The axes are 6 cm wide and glow
   // (14 screen pixels from the station at Pixels ×1; they were 3 cm of dull red on cream); their names and ends: 79-keep-zz-axes.js
@@ -248,7 +249,7 @@ export function kDrawTable() {
   }
   // the corners of the board, under the pawns: their name and who stands there
   const M0x = Math.min(KB.x1, Math.max(KB.x0, M.x(25))), M0z = Math.min(KB.z1, Math.max(KB.z0, M.z(0)));
-  for (const [n, test, c, list] of kQuads()) {
+  for (const [n, , c, list] of kQuads()) {
     const hiT = n === "Proches" || n === "Respectés à distance", hiA = n === "Proches" || n === "Sympas, pas fiables", x0 = hiT ? M0x : KB.x0, x1 = hiT ? KB.x1 : M0x, z0 = hiA ? M0z : KB.z0, z1 = hiA ? KB.z1 : M0z;
     if (x1 - x0 > 0.02 && z1 - z0 > 0.02) { v.box(hiT ? x1 - 0.1 : x0 + 0.02, top, hiA ? z1 - 0.1 : z0 + 0.02, 0.08, 0.008, 0.08, c, true); parts.push({ box: [x0, top - 0.04, z0, x1 - x0, 0.04, z1 - z0], tip: () => fiche(`${n} · ${list.length}`, list.length ? list.slice(0, 6).map((p) => kEsc(p.name)).join(", ") + (list.length > 6 ? `, et ${list.length - 6} autres` : "") : "") }); }
   }
@@ -279,7 +280,7 @@ export function kDrawTable() {
   const M7 = K_RELATIONS.moves, up = M7.filter((m) => m.affinityDelta + m.trustDelta > 0).length;
   kHot(KB.hots, KUP.table, 9.6, KY + 0.55, -24.7, 0.4, 1.2, 7.3, { parts: bparts, tip: () => fiche(`Cette semaine · ${M7.length} changement${M7.length > 1 ? "s" : ""}`, M7.length ? [["en hausse", up], ["en baisse", M7.length - up]] : "Rien n'a bougé"), click: (h) => (h.part?.m ? kMove(h.part.m) : kWeek()) });
   KB.mesh = kOwn(KFLOOR, v); KB.wall = kOwn(null, w, "e");
-}
+};
 const kBeadCol = (m) => { const s = m.affinityDelta + m.trustDelta; return s > 0 ? "#3ddc84" : s < 0 ? "#b3202f" : "#f5d76e"; };
 const kStamps = (m) => [["affinité", m.affinityDelta], ["confiance", m.trustDelta]].filter(([, d]) => d).map(([n, d]) => `${n} ${kSigned(d)}`).join(" · ");
 const kMoveTip = (m, ...more) => fiche(kEsc(m.name), kWhen(m.createdAt), [["affinité", m.affinityDelta], ["confiance", m.trustDelta]].filter(([, d]) => d).map(([n, d]) => [n, kSigned(d)]), `« ${kEsc(m.reason)} »`, ...more);

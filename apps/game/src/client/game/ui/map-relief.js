@@ -142,7 +142,7 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
       }
       const o = i + j * n;
       H[o] = Math.round(h * 4) / 4;
-      if (wb && zk) { const b = buildings[wb - 1], rh = b.roofH ?? 0; wallTop[o] = b.h * 0.9; wallCol[o] = hex(WALLS[b.kind === "salon" || b.kind === "private" ? b.kind : b.kind === "keep" ? "keep" : "def"]); if (b.kind === "salon" && rh < 1) wallCol[o] = null, wallTop[o] = 0; }
+      if (wb && zk) { const b = buildings[wb - 1], rh = b.roofH ?? 0; wallTop[o] = b.h * 0.9; wallCol[o] = hex(WALLS[b.kind === "salon" || b.kind === "private" ? b.kind : b.kind === "keep" ? "keep" : "def"]); if (b.kind === "salon" && rh < 1) { wallCol[o] = null; wallTop[o] = 0; } }
     }
     return { n, cell, H, wallTop, wallCol };
   }
@@ -230,7 +230,7 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
     for (const p of P) { const [x, z] = p.pin, list = []; M3.heads[p.i] = A.pin(list, x, top(x, z), z, p, placeKnown(p)); scene.add((M3.pins[p.i] = boxes(list))); }
     for (const s of SECRETS) if (s.found) { const m = boxes([[0, 0, 0, 3.4, 3.4, 3.4, "#e0a81c"]]); m.position.set(s.at.x, top(s.at.x, s.at.z) + 7, s.at.z); m.userData.y = m.position.y; scene.add(m); M3.spin.push(m); }
     // the other visitors and you move: placed every frame
-    M3.vis = visitors.map(() => { const l = []; A.visitor(l, 0, 0, 0); const m = boxes(l); scene.add(m); return m; });
+    M3.visitor = () => { const l = []; A.visitor(l, 0, 0, 0); const m = boxes(l); scene.add(m); return m; }; M3.vis = visitors.map(M3.visitor);
     M3.you = boxes(A.you()); scene.add(M3.you);
     M3.hi = boxes(A.hi()); M3.hi.visible = false; scene.add(M3.hi);
     M3.route = new T.InstancedMesh(new T.BoxGeometry(2, 2, 2), new T.MeshBasicMaterial({ color: 0x5ef1ff }), 22); M3.route.frustumCulled = false; scene.add(M3.route);
@@ -275,7 +275,7 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
     for (const m of M3.spin) { m.rotation.y = t * 1.5; m.position.y = m.userData.y + Math.sin(t * 3 + m.position.x) * 0.6; }
     M3.clouds.position.x = Math.sin(t * 0.25) * 2.5;
     const me = player.position, you = M3.you; you.position.set(me.x, top(me.x, me.z), me.z); you.rotation.y = player.rotation.y;
-    visitors.forEach((v, i) => { const m = M3.vis[i]; if (m) m.position.set(v.position.x, top(v.position.x, v.position.z), v.position.z); });
+    visitors.forEach((v, i) => { const m = (M3.vis[i] ??= M3.visitor()); m.visible = true; m.position.set(v.position.x, top(v.position.x, v.position.z), v.position.z); }); for (let i = visitors.length; i < M3.vis.length; i++) M3.vis[i].visible = false; // (players come and go)
     const h = tg && M3.heads[tg.i]; M3.hi.visible = !!h; if (h) M3.hi.position.set(h[0], h[1] + 1.5 + Math.abs(Math.sin(t * 4)) * 2.5, h[2]);
     // the way the bird would take: a line of dots from you to the place under the mouse
     const fly = !!h && birdFound() && birdKnows(tg.zone, tg.sub); M3.route.visible = fly;
@@ -312,7 +312,7 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
   const pickAt = (x, y) => { const g = boxAt(x, y); return g?.l.length === 1 ? g.l[0] : null; };
   const mpos = (e) => { const r = box.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * MS, ((e.clientY - r.top) / r.height) * MS]; };
   const setHover = (p, knock = false) => { if (p !== M3.hover || knock) { M3.hover = p; panel(knock); } };
-  box.onpointerdown = (e) => { const [x, y] = mpos(e); M3.drag = { x, y, moved: 0, yaw: M3.yaw, pitch: M3.pitch }; try { box.setPointerCapture(e.pointerId); } catch {} };
+  box.onpointerdown = (e) => { const [x, y] = mpos(e); M3.drag = { x, y, moved: 0, yaw: M3.yaw, pitch: M3.pitch }; try { box.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ } };
   box.onpointermove = (e) => {
     const [x, y] = mpos(e), d = M3.drag;
     // a drag turns the model

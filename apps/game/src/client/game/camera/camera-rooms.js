@@ -146,7 +146,7 @@ export function roomAnchor(r, t, g) {
   const ax = g.ax, u = ((ax ? t.z : t.x) - g.in) * g.sg, Y = g.yard;
   if (u <= -m) return A;
   A.copy(t);
-  if (u <= g.depth + m) { const v = clampN(ax ? t.x : t.z, g.a0 + m, g.a1 - m); ax ? (A.x = v) : (A.z = v); A.y = Math.min(t.y, g.y1 - m); }
+  if (u <= g.depth + m) { const v = clampN(ax ? t.x : t.z, g.a0 + m, g.a1 - m); if (ax) A.x = v; else A.z = v; A.y = Math.min(t.y, g.y1 - m); }
   else if (Y) { A.x = clampN(t.x, Y[0] + m, Y[3] - m); A.z = clampN(t.z, Y[2] + m, Y[5] - m); }
   return A;
 }
@@ -157,7 +157,7 @@ export function roomRay(r, a, ray, want, g) {
   let s0 = 0; while (!free(s0)) { if ((s0 += 0.15) > 1.2) return 0; }
   for (let ok = s0, s = s0 + ROOM_STEP; ; s += ROOM_STEP) {
     const e = Math.min(s, want); if (e <= ok) return ok;
-    if (!free(e)) { let hi = e; for (let i = 0; i < 6; i++) { const mid = (ok + hi) / 2; free(mid) ? (ok = mid) : (hi = mid); } return ok; }
+    if (!free(e)) { let hi = e; for (let i = 0; i < 6; i++) { const mid = (ok + hi) / 2; if (free(mid)) ok = mid; else hi = mid; } return ok; }
     ok = e; if (s >= want) return want;
   }
 }
@@ -193,7 +193,7 @@ export function camFix(free, yaw, pitch, need, rises = ROOM_RISE) {
     const d = free(yaw + tu, pitch + up);
     if (d >= need) { cost = c; FIX[0] = tu; FIX[1] = up; FIX[2] = d; bk = k; bs = sgn; } else if (cost === 1e9 && d > FIX[2] + 0.05) { FIX[0] = tu; FIX[1] = up; FIX[2] = d; }
   }
-  if (cost < 1e9 && bk) { let lo = (bk - 1) * ROOM_TURN, hi = bk * ROOM_TURN; for (let i = 0; i < 4; i++) { const m = (lo + hi) / 2; free(yaw + bs * m, pitch + FIX[1]) >= need ? (hi = m) : (lo = m); } FIX[0] = bs * hi; }
+  if (cost < 1e9 && bk) { let lo = (bk - 1) * ROOM_TURN, hi = bk * ROOM_TURN; for (let i = 0; i < 4; i++) { const m = (lo + hi) / 2; if (free(yaw + bs * m, pitch + FIX[1]) >= need) hi = m; else lo = m; } FIX[0] = bs * hi; }
   return FIX;
 }
 // under the lintel: the highest pitch at which the line from the subject to the camera passes through the doorway, as far as its far end

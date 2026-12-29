@@ -4,7 +4,7 @@ import { HASH, S, hv } from "../engine/three-setup.js";
 import { cueHush } from "../sound/sound.js";
 import { SECRETS } from "../world/surroundings.js";
 import { leaveSt, mapOpen, unfollow } from "../camera/views.js";
-import { drawOpts, optTab, toggleOpts, set_drawOpts } from "./options.js";
+import { toggleOpts } from "./options.js";
 import { AMB, MU, nowS } from "../sound/audio.js";
 import { holdLabel, holdOff } from "./hold-to-skip.js";
 import { PROGRESS, SUBS, bookOpen, saveProgress, showBanner, subById, toggleBook, zoneById } from "../world/places.js";
@@ -97,16 +97,13 @@ export function annMany(fin = false, hook = false) {
 /* --- Options > Découvertes: one row to see the three finales and the arrival again (nothing is counted) --- */
 export const REPLAY_BIG = [["secrets", "Tous les secrets"], ["places", "Tous les lieux"], ["archives", "Les neuf ARCHIVE"], ["arrival", "L'arrivée"], ["arrivalback", "L'arrivée, version courte"]];
 
+export function optsReplay() {
+  const box = $("#opts .body") ?? $("#opts"), h = document.createElement("h3"), row = document.createElement("div");
+  h.textContent = "Rejouer"; row.className = "row";
+  for (const [id, label] of REPLAY_BIG) { const b = document.createElement("button"); b.textContent = label; b.onclick = () => bannerTry(id); row.append(b); }
+  box.append(h, row);
+}
+
 export function init() {
 setTimeout(() => { if (HASH.includes("annq")) annMany(hv("annq") === "fin", true); }, 500);
-{
-  const draw0 = drawOpts;
-  set_drawOpts(() => {
-    draw0(); if (optTab !== "dec") return;
-    const box = $("#opts .body") ?? $("#opts"), h = document.createElement("h3"), row = document.createElement("div");
-    h.textContent = "Rejouer"; row.className = "row";
-    for (const [id, label] of REPLAY_BIG) { const b = document.createElement("button"); b.textContent = label; b.onclick = () => bannerTry(id); row.append(b); }
-    box.append(h, row);
-  });
-}
 }

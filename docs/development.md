@@ -91,7 +91,8 @@ Run `pnpm dev:screen` and `pnpm --filter @archive-9/screen dev:client`, or go th
 ## The game in development
 
 - **Text from members** (names, messages) reaches the page through `html` and `put` (`apps/game/src/client/ui/html.ts`): whatever is inserted is escaped. The lint refuses `innerHTML` and the like everywhere else in the game's page.
-- **Development tools** live in `apps/game/src/client/dev/`, loaded behind `import.meta.env.DEV`. A test builds the page and fails if one of them, or an option read from the address, is in it.
+- **Several players on one machine**: with `GAME_SECRET=only-for-the-game-on-your-own-machine SITE_URL=http://localhost:5173 pnpm --filter @archive-9/game dev` and `dev:client`, no site is needed. `http://localhost:5173/jeu/?as=1` is the owner (several windows), `?as=2` to `?as=99` are other people. Without `?as`, the page plays alone. Vite signs these tickets itself, in development only.
+- **Development tools** live in `apps/game/src/client/dev/` and `apps/game/src/client/game/dev/`, loaded behind `import.meta.env.DEV`. A test builds the page and fails if one of them, or an option read from the address, is in it.
 
 ## CI
 

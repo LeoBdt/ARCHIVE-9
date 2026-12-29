@@ -1,5 +1,5 @@
 import { S } from "../engine/three-setup.js";
-import { AC, BUS, BUSES, BUS_NODE, applyMix, set_applyMix } from "../sound/sound.js";
+import { BUSES, applyMix } from "../sound/sound.js";
 import { MOOD_FACE, WX, WXI, WXS, syncWxButton, weatherOfFace } from "../world/weather.js";
 import { OPT, REPLAY, pct, saveOpt } from "../ui/options.js";
 import { AUDIO } from "../sound/audio.js";
@@ -36,8 +36,6 @@ export function init() {
    Prod: one document of world settings, sent to every player with the world's snapshot and again when it changes. A player's own volumes
    (Options › Mixage) multiply the base mix; nobody but the owner tunes the beds, the weather's sounds or the lights.
    Mockup: all of it acts at once on this page. The beds and the lights are kept where they were (OPT.beds, OPT.lum). */
-// the base level of a family of sounds, times the player's own fader (20-sound.js)
-{ const a0 = applyMix; set_applyMix(() => { a0(); if (!AC || !PN?.s?.mix) return; for (const [k] of BUSES) { const w = PN.s.mix[k] ?? 1, n = BUS[BUS_NODE[k] ?? k]; if (w !== 1 && n) n.gain.setTargetAtTime((OPT.mix[k] ?? 1) * w, AC.currentTime, 0.05); } }); }
 PN_SLIDE = {
   bus: { get: (k) => PN.s.mix[k] ?? 1, set: (k, v) => { PN.s.mix[k] = v; applyMix(); }, txt: pct, name: (k) => "Niveau de base, " + BUSES.find((b) => b[0] === k)[1].toLowerCase() },
   bed: { get: (k) => OPT.beds[k] ?? 1, set: (k, v) => { OPT.beds[k] = v; applyMix(); saveOpt(); }, txt: pct, name: (k) => "Niveau, " + ({ ...AUDIO.beds, ...AUDIO.weather.beds, ...AUDIO.weather.shots }[k] ?? k).toLowerCase() },
@@ -53,7 +51,7 @@ pnSection("monde", pnMonde, {
   slide(el, type) {
     const T_ = PN_SLIDE[el.dataset.g], k = el.dataset.k, v = +el.value / 100, id = el.dataset.g + ":" + k; PN.ui.s0 ??= {}; PN.ui.s0[id] ??= T_.get(k);
     T_.set(k, v); el.nextElementSibling.textContent = T_.txt(v, k);
-    if (type === "change") { const was = PN.ui.s0[id]; delete PN.ui.s0[id]; if (was !== v) pnLog("monde", T_.name(k), T_.txt(was, k), T_.txt(v, k)); T_.done?.(k); }
+    if (type === "change") { const was = PN.ui.s0[id]; Reflect.deleteProperty(PN.ui.s0, id); if (was !== v) pnLog("monde", T_.name(k), T_.txt(was, k), T_.txt(v, k)); T_.done?.(k); }
   },
 });
 }
