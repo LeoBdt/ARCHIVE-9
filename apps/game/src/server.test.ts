@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import type { Server } from "node:http";
-import { connect, type AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { connect, type AddressInfo, type Socket } from "node:net";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseGameEnv } from "./env.ts";
 import { closeGameServer, createGameServer } from "./server.ts";
 
@@ -30,6 +30,12 @@ describe("the game's server", () => {
     expect((await fetch(`${url}/health`, { method: "POST" })).status).toBe(404);
   });
 
+  it("stands an address that isn't one", async () => {
+    const url = `http://127.0.0.1:${await start()}`;
+    expect((await fetch(`${url}//`)).status).toBe(404);
+    expect((await fetch(`${url}/health`)).status).toBe(200);
+  });
+
   it("stops at once when nothing is open", async () => {
     await start();
     expect(await closeGameServer(server)).toBe(true);
@@ -41,8 +47,10 @@ describe("the game's server", () => {
     const socket = connect(port, "127.0.0.1");
     // The server cuts it: the client may see a reset.
     socket.on("error", () => undefined);
-    await arrived;
+    const [seen] = (await arrived) as [Socket];
     socket.write("GET /health HTTP/1.1\r\n");
+    // Until its first bytes are read, the server takes it for an idle connection and closes it cleanly.
+    await vi.waitFor(() => expect(seen.bytesRead).toBeGreaterThan(0));
     const closed = once(socket, "close");
     expect(await closeGameServer(server, 50)).toBe(false);
     await closed;

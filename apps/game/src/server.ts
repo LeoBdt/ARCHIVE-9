@@ -5,8 +5,9 @@ export const SHUTDOWN_GRACE_MS = 5_000;
 
 export function createGameServer(): Server {
   return createServer((request, response) => {
-    const { pathname } = new URL(request.url ?? "/", "http://game");
-    const found = request.method === "GET" && pathname === "/health";
+    // Not new URL(): it throws on "//", and that would take the whole server down.
+    const [path] = (request.url ?? "/").split("?");
+    const found = request.method === "GET" && path === "/health";
     response.writeHead(found ? 200 : 404, { "Content-Type": "text/plain" }).end(found ? "ok" : "not found");
   });
 }
