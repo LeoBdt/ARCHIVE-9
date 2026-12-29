@@ -34,7 +34,11 @@ export function gamePages<E extends Env>(app: Hono<E>, dir: string, mayPlay: (c:
       return;
     }
     const file = await files(c, () => Promise.resolve());
-    if (!file) return c.notFound();
+    if (!file) {
+      // The other container while an update runs: never kept, the file is there a moment later.
+      c.header("Cache-Control", "no-store");
+      return c.notFound();
+    }
     // `private`: Cloudflare keeps no copy it could give to someone else.
     file.headers.set("Cache-Control", "private, max-age=31536000, immutable");
     return file;

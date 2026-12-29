@@ -546,7 +546,9 @@ describe.skipIf(!url)("site server", () => {
   });
 
   it("says 404 for a file of another build, and fails its health check while it stops", async () => {
-    expect((await get("/assets/main-old.js")).status).toBe(404);
+    const old = await get("/assets/main-old.js");
+    expect(old.status).toBe(404);
+    expect(old.headers.get("cache-control")).toBe("no-store");
     expect((await get("/health")).status).toBe(200);
     const drain = createDrain();
     const stopping = createApp({ db: conn.db, auth: fakeAuth, ownerId: OWNER, clientDir: null, siteUrl: "https://archive.example.org", drain });

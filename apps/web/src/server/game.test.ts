@@ -69,7 +69,9 @@ describe.skipIf(!url)("the game, while only the owner may play", () => {
     expect(await file.text()).toBe("play()");
     expect(file.headers.get("content-type")).toContain("javascript");
     expect(file.headers.get("cache-control")).toMatch(/^private,/);
-    expect((await ask("/jeu/assets/old.js", { "x-test-user": OWNER })).status).toBe(404);
+    const old = await ask("/jeu/assets/old.js", { "x-test-user": OWNER });
+    expect(old.status).toBe(404);
+    expect(old.headers.get("cache-control")).toBe("no-store");
     expect(await (await ask("/jeu/assets/..%2f..%2fclient/index.html", { "x-test-user": OWNER })).text()).not.toContain("ARCHIVE-9");
   });
 
