@@ -5,7 +5,7 @@ export const PROTOCOL_VERSION = 1;
 export const SUBPROTOCOL = "a9-jeu";
 
 /** How often positions leave, from the page and from the server. */
-export const TICK_MS = 100;
+export const TICK_MS = 50;
 
 /** What someone is doing, for the others' screens. */
 export const MOTIONS = ["still", "walk", "run", "air"] as const;
