@@ -154,6 +154,17 @@ services:
     mem_limit: 128m
     networks: [db]
 
+  # The game's server. Off unless COMPOSE_PROFILES=game is in .env; nothing else waits for it,
+  # so the site and le direct never depend on it. No published port, no internet.
+  game:
+    image: ${GAME_IMAGE:-ghcr.io/leobdt/archive-9-game:latest}
+    profiles: [game]
+    restart: unless-stopped
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    mem_limit: 128m
+    networks: [game]
+
   tunnel:
     image: cloudflare/cloudflared:2026.11.1
     restart: unless-stopped
@@ -202,3 +213,5 @@ networks:
   db:
     internal: true
   egress:
+  game:
+    internal: true

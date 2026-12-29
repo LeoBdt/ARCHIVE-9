@@ -1,0 +1,57 @@
+import { once } from "node:events";
+import type { Server } from "node:http";
+import { connect, type AddressInfo } from "node:net";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { parseGameEnv } from "./env.ts";
+import { closeGameServer, createGameServer } from "./server.ts";
+
+let server: Server;
+
+async function start() {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return (server.address() as AddressInfo).port;
+}
+
+beforeEach(() => {
+  server = createGameServer();
+});
+afterEach(() => {
+  server.closeAllConnections();
+  server.close();
+});
+
+describe("the game's server", () => {
+  it("answers its health check and nothing else", async () => {
+    const url = `http://127.0.0.1:${await start()}`;
+    const health = await fetch(`${url}/health?from=docker`);
+    expect([health.status, await health.text()]).toEqual([200, "ok"]);
+    expect((await fetch(`${url}/`)).status).toBe(404);
+    expect((await fetch(`${url}/health`, { method: "POST" })).status).toBe(404);
+  });
+
+  it("stops at once when nothing is open", async () => {
+    await start();
+    expect(await closeGameServer(server)).toBe(true);
+  });
+
+  it("cuts a connection that never ends", async () => {
+    const port = await start();
+    const arrived = once(server, "connection");
+    const socket = connect(port, "127.0.0.1");
+    // The server cuts it: the client may see a reset.
+    socket.on("error", () => undefined);
+    await arrived;
+    socket.write("GET /health HTTP/1.1\r\n");
+    const closed = once(socket, "close");
+    expect(await closeGameServer(server, 50)).toBe(false);
+    await closed;
+  }, 5_000);
+});
+
+describe("the game's environment", () => {
+  it("needs nothing to start, and refuses a bad port", () => {
+    expect(parseGameEnv({})).toMatchObject({ GAME_PORT: 8091, LOG_LEVEL: "info" });
+    expect(() => parseGameEnv({ GAME_PORT: "http" })).toThrow("Invalid environment");
+  });
+});

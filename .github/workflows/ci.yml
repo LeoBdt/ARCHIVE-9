@@ -58,7 +58,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        app: [bot, web, screen]
+        app: [bot, web, screen, game]
     permissions:
       contents: read
       packages: write
@@ -91,10 +91,21 @@ jobs:
       # Starting without any variable must fail on env validation, which only runs once
       # every import has resolved: a missing package fails here instead of in production.
       - name: Smoke test the image
+        if: matrix.app != 'game'
         run: |
           out=$(docker run --rm archive-9-${{ matrix.app }}:ci 2>&1 || true)
           echo "$out" | tail -5
           echo "$out" | grep -q "Invalid environment"
+      # The game needs no variable: it must start and answer.
+      - name: Smoke test the game
+        if: matrix.app == 'game'
+        run: |
+          docker run -d --name smoke archive-9-game:ci
+          for _ in $(seq 20); do docker exec smoke wget -qO- http://127.0.0.1:8091/health && ok=1 && break; sleep 1; done
+          docker logs smoke
+          test "${ok:-}" = 1
+          docker stop smoke
+          test "$(docker inspect --format '{{.State.ExitCode}}' smoke)" = 0
       - uses: docker/build-push-action@v7
         if: github.event_name == 'push'
         with:

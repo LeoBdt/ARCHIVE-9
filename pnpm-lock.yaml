@@ -234,6 +234,15 @@ importers:
         specifier: ^1.0.5
         version: 1.0.5
 
+  apps/game:
+    dependencies:
+      pino:
+        specifier: ^10.4.0
+        version: 10.4.0
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   apps/screen:
     dependencies:
       '@archive-9/core':
