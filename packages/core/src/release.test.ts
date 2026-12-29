@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkItemType, commitPrefix, commitTouches, nextSiteVersion, versionBelow } from "./release.ts";
+import { checkItemType, commitPrefix, commitTouches, isHiddenCommit, nextSiteVersion, versionBelow } from "./release.ts";
 
 describe("commitTouches", () => {
   it("sorts files between the bot, the site and le direct", () => {
@@ -9,6 +9,13 @@ describe("commitTouches", () => {
     expect([...commitTouches(["packages/db/src/repositories/site-pages.ts"])]).toEqual(["site"]);
     expect([...commitTouches(["packages/db/src/repositories/learning.ts"])]).toEqual(["core"]);
     expect([...commitTouches(["README.md", ".github/workflows/ci.yml"])]).toEqual([]);
+  });
+});
+
+describe("isHiddenCommit", () => {
+  it("keeps the game's commits quiet, and only them", () => {
+    for (const title of ["feat(game): x", "fix(game)!: y", 'Revert "feat(game): x"', "revert: feat(game): x"]) expect(isHiddenCommit(title)).toBe(true);
+    for (const title of ["feat(web): the game", "feat: game", "game", "fix(games): x"]) expect(isHiddenCommit(title)).toBe(false);
   });
 });
 

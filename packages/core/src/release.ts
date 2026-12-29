@@ -36,6 +36,11 @@ export function commitPrefix(title: string): string | null {
   return /^([a-z]+)(\([^)]*\))?!?:/i.exec(title)?.[1]?.toLowerCase() ?? null;
 }
 
+/** The game isn't open yet: what is written under its name stays out of the changelogs and of le direct. */
+export function isHiddenCommit(title: string): boolean {
+  return /^(?:revert:?\s+"?)?[a-z]+\(game\)!?:/i.test(title);
+}
+
 /**
  * The type the code accepts for a line, given the commit it comes from: a fix is never new,
  * a revert or a refactor never either. The model's choice stands otherwise.

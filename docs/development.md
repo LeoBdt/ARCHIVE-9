@@ -104,5 +104,6 @@ Dependabot opens weekly updates for npm packages, GitHub Actions and the Dockerf
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/).
 - `main` is protected: changes go through a PR, with the `check`, `secrets` and `image` jobs passing.
 - PRs are squashed, and the bot writes each version's changelog from those commits, title and body (see [Version and status](bot.md#version-and-status)). Write the PR text for that reader: say what is new and what only moved or changed name. A `feat` commit that touches the site bumps its minor version.
+- A title whose scope is `game` (`feat(game): …`) stays out of the changelogs and of le direct, as long as the game isn't open to members.
 - Code, comments and docs are in English. What members read (the bot's messages, the site, le direct) is in French.
 - The bot reads these pages through its `howIWork` tool, and they ship in its image: keep them true to the code, and update them in the PR that changes the behaviour. It also reads its own code with `myCode`, so comments are read by it too.
