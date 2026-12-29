@@ -37,7 +37,7 @@ export interface Player {
 /** Who is in the game and where, on the server's clock. Knows nothing of the network. */
 export class World {
   readonly #players = new Map<number, Player>();
-  readonly #left = new Map<string, { pose: Pose; until: number }>();
+  readonly #left = new Map<string, { pose: Pose; reach: number; reachAt: number; until: number }>();
   #nextId = 1;
 
   get size() {
@@ -59,8 +59,11 @@ export class World {
     const id = this.#nextId++;
     const seen = this.#left.get(ticket.memberId);
     this.#left.delete(ticket.memberId);
-    const pose = seen && seen.until > now ? seen.pose : arrival(id);
-    const player: Player = { id, memberId: ticket.memberId, name: ticket.name, link, pose, moved: false, reach: RUN_SPEED * SPEED_SLACK_S, reachAt: now, back: 0, checkedAt: now, asked: false };
+    const resumed = seen && seen.until > now ? seen : null;
+    const pose = resumed?.pose ?? arrival(id);
+    // Coming back doesn't refill the run: reconnecting in a loop would be a way to fly across.
+    const reach = resumed?.reach ?? RUN_SPEED * SPEED_SLACK_S;
+    const player: Player = { id, memberId: ticket.memberId, name: ticket.name, link, pose, moved: false, reach, reachAt: resumed?.reachAt ?? now, back: 0, checkedAt: now, asked: false };
     send(player, { t: "welcome", id, now, pose: toWire(pose), players: [...this.#players.values()].map(wirePlayer) });
     this.#tell({ t: "join", player: wirePlayer(player) });
     this.#players.set(id, player);
@@ -69,7 +72,7 @@ export class World {
 
   leave(player: Player, now: number): void {
     if (!this.#players.delete(player.id)) return;
-    this.#left.set(player.memberId, { pose: { ...player.pose, motion: "still" }, until: now + RESUME_MS });
+    this.#left.set(player.memberId, { pose: { ...player.pose, motion: "still" }, reach: player.reach, reachAt: player.reachAt, until: now + RESUME_MS });
     this.#tell({ t: "leave", id: player.id });
   }
 

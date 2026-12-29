@@ -71,6 +71,18 @@ describe("the game's world", () => {
     expect(late.last("welcome")?.pose.slice(0, 3)).not.toEqual([500, 0, 500]);
   });
 
+  it("gives no new run to someone who reconnects", () => {
+    const world = new World();
+    const most = RUN_SPEED * SPEED_SLACK_S;
+    let player = world.enter(ticket("1"), page().link, 0);
+    world.receive(player, { t: "move", n: 0, pose: toWire(at(most - 1, 0)) }, 0);
+    world.leave(player, 10);
+    const back = page();
+    player = world.enter(ticket("1"), back.link, 20);
+    world.receive(player, { t: "move", n: 0, pose: toWire(at(most + 20, 0)) }, 30);
+    expect(back.last("back")).toBeDefined();
+  });
+
   it("lets someone run for as long as they like", () => {
     const world = new World();
     const me = page();

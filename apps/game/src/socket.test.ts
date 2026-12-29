@@ -2,7 +2,7 @@ import { CLOSE, PROTOCOL_VERSION, SUBPROTOCOL, type ServerMessage } from "@archi
 import { signTicket } from "@archive-9/game-protocol/ticket";
 import { once } from "node:events";
 import type { Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { connect, type AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { closeGameServer, createGameServer } from "./server.ts";
@@ -75,6 +75,17 @@ describe("the game's door", () => {
     ];
     expect(await Promise.all(refused.map(({ ws }) => door(ws)))).toEqual(refused.map(() => 404));
     expect(socket.world.size).toBe(0);
+  });
+
+  it("hangs up on a refused request that goes on sending", async () => {
+    const client = connect(port, "127.0.0.1");
+    await once(client, "connect");
+    client.write(`POST ${SOCKET_PATH} HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nContent-Length: 200000\r\n\r\n`);
+    client.write(Buffer.alloc(100_000));
+    client.resume();
+    await once(client, "close");
+    const open = await new Promise<number>((resolve) => server.getConnections((_, count) => { resolve(count); }));
+    expect(open).toBe(0);
   });
 
   it("tells an old page to reload", async () => {

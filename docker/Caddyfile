@@ -3,6 +3,8 @@
 {
 	admin off
 	auto_https off
+	# Open pages hold a stream each: without this, stopping waits for them until Docker kills it.
+	grace_period 1s
 }
 
 (site) {
@@ -29,7 +31,11 @@
 :80 {
 	# The game's connections go straight to its server. When it turns one away, is stopped
 	# or doesn't exist, the site answers, as it does for any address it doesn't know.
+	# Only a bare request to connect: one with a body couldn't be handed to the site afterwards.
 	@game {
+		method GET
+		header !Content-Length
+		header !Transfer-Encoding
 		path /jeu/ws
 		header Connection *pgrade*
 		header Upgrade websocket
@@ -54,7 +60,7 @@
 			import site
 		}
 		handle {
-			respond {err.status_code}
+			respond "" {err.status_code}
 		}
 	}
 }

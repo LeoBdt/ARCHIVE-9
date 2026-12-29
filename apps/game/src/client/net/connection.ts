@@ -16,6 +16,7 @@ export type Status =
 
 const PING_MS = 5_000;
 const RETRY_MAX_MS = 10_000;
+const RENEW_RETRY_MS = 5_000;
 
 export interface ConnectionDeps {
   onStatus: (status: Status) => void;
@@ -115,10 +116,18 @@ export class Connection {
     this.send({ t: "ping", at: performance.now() });
   }
 
+  /** Tries until the site answers: the server waits a minute. When the site refuses, the server cuts and #connect says why. */
   async #renew(): Promise<void> {
-    const ticket = await this.#deps.askTicket().catch(() => null);
-    // Without one, the server cuts in a minute and #connect says why.
-    if (ticket) this.send({ t: "renew", ticket });
+    const socket = this.#socket;
+    while (socket && socket === this.#socket) {
+      try {
+        const ticket = await this.#deps.askTicket();
+        if (ticket && socket === this.#socket) this.send({ t: "renew", ticket });
+        return;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, RENEW_RETRY_MS));
+      }
+    }
   }
 
   #closed(socket: WebSocket, code: number): void {

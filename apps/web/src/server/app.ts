@@ -958,8 +958,13 @@ export function createApp(deps: AppDeps) {
     });
     if (game?.dir) {
       gamePages(app, game.dir, async (c) => {
-        const id = await deps.auth.discordId(c.req.raw.headers);
-        return id === deps.ownerId && (await siteViewer(deps.db, id))?.inGuild === true;
+        // When the database is away too: an address that doesn't exist never fails.
+        try {
+          const id = await deps.auth.discordId(c.req.raw.headers);
+          return id === deps.ownerId && (await siteViewer(deps.db, id))?.inGuild === true;
+        } catch {
+          return false;
+        }
       });
     }
     // Built files carry a hash in their name: they never change.

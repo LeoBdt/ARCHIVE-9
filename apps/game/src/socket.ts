@@ -59,6 +59,8 @@ export function attachSocket(server: Server, { secret, origin, now = () => Math.
     const entry = enter(request);
     if (!entry) {
       socket.on("error", () => undefined);
+      // A request that goes on sending a body would otherwise keep the connection open.
+      socket.once("finish", () => socket.destroy());
       socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
       return;
     }
@@ -68,7 +70,8 @@ export function attachSocket(server: Server, { secret, origin, now = () => Math.
         ws.close(CLOSE.outdated);
         return;
       }
-      if (world.size >= PLAYERS_MAX && !world.has(entry.ticket.memberId)) {
+      // Full, unless this window takes the place of another one.
+      if (world.size >= PLAYERS_MAX && (entry.ticket.manyWindows || !world.has(entry.ticket.memberId))) {
         ws.close(CLOSE.full);
         return;
       }
