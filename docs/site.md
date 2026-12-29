@@ -138,6 +138,13 @@ No published port. The `tunnel` service (`cloudflared`) reaches `proxy:80`, a Ca
 
 Every `/api/*` answer carries a `Server-Timing` header: `total` (the whole request, sign-in check included), and `sql`, the time with at least one database query running (parallel queries count once), with the number of queries. `/api/journal` adds its steps: `span` (first and current day), `base` (the day's rows and names), `build` (the affairs), `names` (mentions turned into pseudos) and `json` (the answer written out); `/api/journal/affair` has `base`, `build`, `names` and `json`. Chrome shows them under Network → the request → Timing. Streams (`/api/live`) carry it too, measured until the stream opens.
 
+## The game
+
+`/jeu` is open to the owner only (`SITE_OWNER_ID`, on the server), and only when `GAME_SECRET` is set. For anyone else, admins included, its page, its files and its routes answer exactly what an address that doesn't exist answers; a test compares the two.
+
+- Its files are built into `dist/jeu`, apart from the site's `dist/client`, and sent with `Cache-Control: private`, so Cloudflare keeps no copy.
+- `POST /api/jeu/ticket` gives a ticket for the game's server: the member's Discord ID and name, signed, valid 30 s and once.
+
 ## Shutdown
 
 On `SIGTERM` the site stops taking connections, lets the requests in flight finish for up to 30 s ([`site-shutdown-grace`](limits.md)), and closes its open streams (`/api/live`, `/api/screen/events`) at once: the pages reconnect through the proxy to the other container. While it stops, `/health` answers 503 and every response carries `Connection: close`. Then it closes its database connections and exits. Compose gives it 40 s (`stop_grace_period`) before killing it. A request still running when it is killed loses its transaction, which Postgres rolls back whole.

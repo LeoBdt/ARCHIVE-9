@@ -7,11 +7,12 @@ apps/
   bot/        Discord process, learning jobs, history backfill
   web/        the site: Hono server and React client
   screen/     le direct: Hono server and canvas page
-  game/       the game's server
+  game/       the game: Node server and its page
 packages/
   core/       domain types and rules, no I/O
   ai/         AI providers, tasks and prompts
   db/         Drizzle schema, migrations, database access
+  game-protocol/  what the site and the game's server share
   config/     shared tsconfig and ESLint
 docker/       Dockerfiles: bot, web, screen, game, and Postgres with pgvector
 docs/         this documentation
@@ -33,7 +34,7 @@ pnpm dev:bot
 
 The `dev` scripts read `.env` at the root. `postgres:18-alpine` has no pgvector, so search stays by words; build `docker/postgres.Dockerfile` and run that image instead for search by meaning.
 
-TypeScript runs directly on Node, with no build step. Only the two browser clients go through Vite.
+TypeScript runs directly on Node, with no build step. Only the browser clients go through Vite.
 
 ## Scripts
 
@@ -47,7 +48,7 @@ TypeScript runs directly on Node, with no build step. Only the two browser clien
 | `pnpm dev:bot` | the bot, restarted on change |
 | `pnpm dev:web` | the site's server (API); `pnpm --filter @archive-9/web dev:client` serves the client with Vite |
 | `pnpm dev:screen` | le direct's server; `pnpm --filter @archive-9/screen dev:client` serves its page with Vite |
-| `pnpm dev:game` | the game's server, on port 8091 (`GAME_PORT`) |
+| `pnpm dev:game` | the game's server, on port 8091 (`GAME_PORT`); `pnpm --filter @archive-9/game dev:client` serves its page with Vite at `/jeu/`, on the site's port: run it instead of the site's |
 | `pnpm --filter @archive-9/web exec vite --mode mock` | the site's client on made-up data, without a database (open `/mock.html`) |
 | `pnpm backfill --days 30 --dry-run` | count and price the history of the listened channels (`--max-cost <usd>` to analyse it) |
 

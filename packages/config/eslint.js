@@ -22,7 +22,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["apps/web/src/client/**", "apps/screen/src/client/**"],
+    files: ["apps/web/src/client/**", "apps/screen/src/client/**", "apps/game/src/client/**"],
     languageOptions: { globals: globals.browser },
   },
   {

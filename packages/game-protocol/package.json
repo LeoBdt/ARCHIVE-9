@@ -1,0 +1,14 @@
+{
+  "name": "@archive-9/game-protocol",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./ticket": "./src/ticket.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}
