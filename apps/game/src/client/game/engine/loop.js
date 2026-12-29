@@ -39,6 +39,7 @@ import { lifeStart } from "../world/town-life.js";
 import { petKeyNew, petLine } from "../shop/pets-panel.js";
 import { NET } from "../net/others.js";
 import { camGlide } from "../camera/glide-sweep.js";
+import { html, put, update } from "../../ui/html.ts";
 
 /* ---------- loop ---------- */
 export let clk;
@@ -55,8 +56,8 @@ export function puff(p, color = null, s = 0.8) { const m = new T.Mesh(UNIT, puff
 export let orbMeshes; // the houses' own life: sites, new names, shutters (89-town-life.js)
 export function setLine(text) {
   // it always ends with the key that shows what can be clicked
-  const html = S.tp || S.intro ? text : `${text ? text + " " : ""}<kbd>Alt</kbd> ce qui se clique`;
-  if (html === lineHtml) return; lineHtml = html; const el = $("#line"), h = keyLineHtml(html); el.style.display = h ? "flex" : "none"; el.innerHTML = h; // one pastille a key (29-fiche.js)
+  const line = S.tp || S.intro ? text : html`${text}${text ? " " : ""}<kbd>Alt</kbd> ce qui se clique`;
+  if (String(line) === lineHtml) return; lineHtml = String(line); const el = $("#line"), h = keyLineHtml(line); el.style.display = h ? "flex" : "none"; put(el, h); // one pastille a key (29-fiche.js)
 }
 export function frame() {
   if (frame.hold) { frame.held = true; return; } // the entry is up, on black: the world waits (87-garde-3-jeu.js starts it again)
@@ -104,7 +105,7 @@ export function frame() {
   if (inside !== S.room) {
     S.room = inside; crumb();
   }
-  S.sign = null; if (!S.room) { let bd = 26; for (const b of buildings) { const d = Math.hypot(b.door.x - player.position.x, b.door.z - player.position.z); if (d < bd) { bd = d; S.sign = b; } } if (S.sign) { signLb.pos.copy(S.sign.door).setY(Math.min(S.sign.h, 7) + 1.2); { const h = `<b>${S.sign.name}</b><span>${S.sign.role()}</span>`; if (signLb.el.innerHTML !== h) signLb.el.innerHTML = h; } } }
+  S.sign = null; if (!S.room) { let bd = 26; for (const b of buildings) { const d = Math.hypot(b.door.x - player.position.x, b.door.z - player.position.z); if (d < bd) { bd = d; S.sign = b; } } if (S.sign) { signLb.pos.copy(S.sign.door).setY(Math.min(S.sign.h, 7) + 1.2); update(signLb.el, html`<b>${S.sign.name}</b><span>${S.sign.role()}</span>`); } }
   S.near = S.room ? null : buildings.find((b) => !b.closed && Math.hypot(b.door.x - player.position.x, b.door.z - player.position.z) < 4.5) ?? null;
   // camera: a « poste » up close, or around you; in a room it stays in the room (never inside a wall)
   S.tr = Math.max(0, (S.tr ?? 0) - dt);
@@ -177,7 +178,7 @@ export function frame() {
   base.set(Math.round(base.x), 0, Math.round(base.z)); sun.position.copy(base).add(SUN_DIR); sun.target.position.copy(base);
   skyTick(dt);
   // one line at the bottom: what you follow, or what you can do right here
-  setLine(S.tp ? "" : shopLine() ? shopLine() : emoLine() ? emoLine() : S.follow ? `${S.follow.userData.tr ? "" : `<span>${S.cap ?? ""}</span>`}<kbd>Glisser</kbd> tourner <kbd>Molette</kbd> zoomer <kbd>Échap</kbd> revenir à moi` : S.st?.view === "scope" ? `<kbd>Glisser</kbd> regarder <kbd>Molette</kbd> zoomer <kbd>Échap</kbd> revenir` : S.st ? `<kbd>Glisser</kbd> tourner <kbd>Molette</kbd> zoomer <kbd>ZQSD</kbd> glisser${S.st.b && mates(S.st).length > 1 ? " <kbd>Tab</kbd> poste suivant" : ""} <kbd>Échap</kbd> revenir` : seatLine() ? seatLine() : S.room ? `<span class=k>${S.room.name}</span>${S.room.kind === "salon" ? ` : ${S.room.role()}` : ""} <kbd>Clic</kbd> un losange rouge <kbd>B</kbd> émotes${petLine()} <kbd>Échap</kbd> sortir` : S.near ? `<kbd>E</kbd> entrer : ${S.near.name}` : !S.moved ? `<kbd>ZQSD</kbd> marcher <kbd>Glisser</kbd> tourner <kbd>Clic</kbd> suivre ce qui bouge <kbd>M</kbd> la carte <kbd>B</kbd> émotes${petLine()}` : petKeyNew() ? petLine() : "");
+  setLine(S.tp ? "" : shopLine() ? shopLine() : emoLine() ? emoLine() : S.follow ? html`${S.follow.userData.tr ? "" : html`<span>${S.cap ?? ""}</span>`}<kbd>Glisser</kbd> tourner <kbd>Molette</kbd> zoomer <kbd>Échap</kbd> revenir à moi` : S.st?.view === "scope" ? html`<kbd>Glisser</kbd> regarder <kbd>Molette</kbd> zoomer <kbd>Échap</kbd> revenir` : S.st ? html`<kbd>Glisser</kbd> tourner <kbd>Molette</kbd> zoomer <kbd>ZQSD</kbd> glisser${S.st.b && mates(S.st).length > 1 ? html` <kbd>Tab</kbd> poste suivant` : ""} <kbd>Échap</kbd> revenir` : seatLine() ? seatLine() : S.room ? html`<span class=k>${S.room.name}</span>${S.room.kind === "salon" ? ` : ${S.room.role()}` : ""} <kbd>Clic</kbd> un losange rouge <kbd>B</kbd> émotes${petLine()} <kbd>Échap</kbd> sortir` : S.near ? html`<kbd>E</kbd> entrer : ${S.near.name}` : !S.moved ? html`<kbd>ZQSD</kbd> marcher <kbd>Glisser</kbd> tourner <kbd>Clic</kbd> suivre ce qui bouge <kbd>M</kbd> la carte <kbd>B</kbd> émotes${petLine()}` : petKeyNew() ? petLine() : "");
   // little life
   const anim = !REDUCED;
   for (const u of units) { const d = u.userData, busy = simT - (d.busyAt ?? -9) < 1.6; d.body.position.y = anim ? Math.sin(simT * (busy ? 9 : 2) + d.ph) * d.px * (busy ? 1.2 : 0.7) : 0; d.eyes.visible = !anim || Math.sin(simT * 1.3 + d.ph * 3) > -0.96; }
@@ -275,5 +276,4 @@ arrivalSetup(); loadStep("image"); await loadPaint();
 // (#warm: as for a player, with test hooks)
 { const warm = ARRIVE.plays || /[#&]warm/.test(HASH); if (warm) MAP3.warm.send(); frame(); if (warm) { await loadPaint(); MAP3.warm.make(); } }
 loadStep(null); loadDone();
-if (!DEVTOOLS.fault && !DBG) document.title = "ARCHIVE-9 · Le jeu (prototype v3)";
 }

@@ -16,6 +16,7 @@ import { PROGRESS, SUBS, ZONES, landAt, locate } from "../world/places.js";
 import { BIRD_NO, MAP, PLACES, birdFound, birdKnows, mapLine, mapc, teleport, toggleMap } from "./map.js";
 import { mapClean } from "../world/lights.js";
 import { VOL } from "../camera/bird-flight.js";
+import { add as addHtml, html, put } from "../../ui/html.ts";
 
 /* ---------- the map, proposal A « Maquette en relief » (chosen 27/12): the kingdom as a relief model seen from above, pins as boxes ----------
    Two shots from straight above when it opens (colours, like the old map; then the height of whatever is on top), one mesh, one texture,
@@ -36,7 +37,7 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
   const h2 = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   const hex = (s) => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
-  const fr = (v, d = 1) => v.toFixed(d).replace(".", ","), esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const fr = (v, d = 1) => v.toFixed(d).replace(".", ",");
   const wk = (x, z) => clamp(Math.floor(x) - WO, 0, WN - 1) + clamp(Math.floor(z) - WO, 0, WN - 1) * WN;
 
   /* --- the world as grids of 1 m cells: ground, top, colour, which building, rock; the land of each 2 m cell --- */
@@ -187,7 +188,7 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
   const tripLen = (p) => Math.hypot(p.to.x - player.position.x, p.to.z - player.position.z);
 
   /* --- the frame's map box: the model's canvas, and a sheet above it for the names (crisp text) --- */
-  const box = document.createElement("div"); box.id = "map3box"; box.innerHTML = '<canvas id="map3gl"></canvas><canvas id="map3ov"></canvas>'; mapc.before(box);
+  const box = document.createElement("div"); box.id = "map3box"; put(box, html`<canvas id="map3gl"></canvas><canvas id="map3ov"></canvas>`); mapc.before(box);
   const glc = box.firstChild, ov = box.lastChild; ov.width = ov.height = MS * 2; const oc = ov.getContext("2d"); oc.scale(2, 2);
   /* Packed pins (Léo, 28/12: « une règle quand c'est serré »). A head is 8 px on the page at least: a castle head's own size in the map as it opens.
      Two heads closer than 16 px (less than one head between them) become one box with their number; a click on it brings the model nearer until the
@@ -294,18 +295,17 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
   /* --- beside the map: the place under the mouse, what a click does, then the lands and what you know of each --- */
   function panel(knock = false) {
     const p = M3.hover, g = Z3.hover, hvEl = $("#maphv"), bird = birdFound(), goes = bird && (!p || birdKnows(p.zone, p.sub));
-    if (g) hvEl.innerHTML = `<small>${g.l.length} lieux</small><span>${g.l.map((x) => esc(placeName(x))).join(", ")}</span><div class="do">${kc("Clic", "dk")}s'approcher</div>`;
-    else if (!p) hvEl.innerHTML = bird ? `<span>${mapLine(null)}</span>` : `<p class="no">${mapLine(null)}</p>`;
+    if (g) put(hvEl, html`<small>${g.l.length} lieux</small><span>${g.l.map((x) => placeName(x)).join(", ")}</span><div class="do">${kc("Clic", "dk")}s'approcher</div>`);
+    else if (!p) put(hvEl, bird ? html`<span>${mapLine(null)}</span>` : html`<p class="no">${mapLine(null)}</p>`);
     else {
       const d = tripLen(p);
-      hvEl.innerHTML = `<small>Lieu</small><b>${esc(placeName(p))}</b><span>${esc(zoneName(p.zone))}</span><span>${Math.round(d)} m${goes ? ` · ${fr(VOL.dur(d).total)} s de vol` : ""}</span>`
-        + (goes ? `<div class="do">${kc("Clic", "dk")}y voler</div>` : bird ? `<p class="no">${BIRD_NO}</p>` : `<p class="no">Il manque l'oiseau pour y voler${knock ? ". Il est caché quelque part dans le Royaume" : ""}</p>`);
+      put(hvEl, html`${[html`<small>Lieu</small><b>${placeName(p)}</b><span>${zoneName(p.zone)}</span><span>${Math.round(d)} m${goes ? ` · ${fr(VOL.dur(d).total)} s de vol` : ""}</span>`,
+        goes ? html`<div class="do">${kc("Clic", "dk")}y voler</div>` : bird ? html`<p class="no">${BIRD_NO}</p>` : html`<p class="no">Il manque l'oiseau pour y voler${knock ? ". Il est caché quelque part dans le Royaume" : ""}</p>`]}`);
     }
-    if (Z3.to > 1) { hvEl.insertAdjacentHTML("beforeend", `<button id="mapall">Voir toute la carte</button>`); $("#mapall").onclick = wholeMap; }
-    if (OPT.devFly) hvEl.insertAdjacentHTML("beforeend", `<p class="no">Voyage de dev activé dans les options : l'oiseau va partout</p>`);
-    $("#maplg").innerHTML = `<h4>Contrées</h4>` + ZONES.map((z) => { const got = z.subs.filter((s) => all() || PROGRESS.subs[s.id]).length, ok = zoneKnown(z); return `<div class="${p && p.zone === z ? "on" : ""}"><i style="background:${ok ? z.color : "#0a0a0d"}"></i>${ok ? esc(z.name) : "? ? ?"}<b>${got}/${z.subs.length}</b></div>`; }).join("")
-      // the channels the town has no house left for (46-unhoused.js)
-      + (CH.length > SLOTS.length ? `<div class="more"><i style="background:#5a3a1e"></i>Salons au panneau<b>${CH.length - SLOTS.length}</b></div>` : "");
+    if (Z3.to > 1) { addHtml(hvEl, html`<button id="mapall">Voir toute la carte</button>`); $("#mapall").onclick = wholeMap; }
+    if (OPT.devFly) addHtml(hvEl, html`<p class="no">Voyage de dev activé dans les options : l'oiseau va partout</p>`);
+    put($("#maplg"), html`${[html`<h4>Contrées</h4>${ZONES.map((z) => { const got = z.subs.filter((s) => all() || PROGRESS.subs[s.id]).length, ok = zoneKnown(z); return html`<div class="${p && p.zone === z ? "on" : ""}"><i data-css="background:${ok ? z.color : "#0a0a0d"}"></i>${ok ? z.name : "? ? ?"}<b>${got}/${z.subs.length}</b></div>`; })}`,
+      CH.length > SLOTS.length ? html`<div class="more"><i data-css="background:#5a3a1e"></i>Salons au panneau<b>${CH.length - SLOTS.length}</b></div>` : ""]}`);
   }
   // the box of packed pins, or the pin alone, under the mouse: the nearest within 16 px
   function boxAt(x, y) { let best = null, bd = 16 / onPage(); for (const g of Z3.groups) { const d = Math.hypot(g.s[0] - x, g.s[1] - y); if (d < bd) { bd = d; best = g; } } return best; }

@@ -23,6 +23,7 @@ import { PH } from "../actors/physics.js";
 import { SIT } from "../actors/seats.js";
 import { SHOPUI } from "../shop/shop.js";
 import { base, clk } from "../engine/loop.js";
+import { html } from "../../ui/html.ts";
 
 /* ---------- zone and map emotes: the wheel's third and fourth pages ---------- */
 // A zone emote is a show as big as the region its author stands in (the part of it within ZM_REACH of him); a map emote (85-emotes4-map.js) is one for the
@@ -41,7 +42,7 @@ export let ZM;
 export const ZS = [0, 0];
 let ZM_HALO;
 // the walk's camera looks down at you: a zone emote's sky is seen by tilting it up. It does so by itself (85-emotes5-zonecam.js); a drag takes it back and does not stop the emote
-export const zmLine = () => (nowS() < ZM.msgTo ? ZM.msg : ZM.map?.cine ? null /* (its button says it) */ : zwLine() ?? (EMW.on.get(player)?.show && !EMW.on.get(player).d.map && !S.follow ? `<kbd>Glisser</kbd> ${ZCAM.k > 0.5 ? "reprendre la caméra" : "tourner"} <kbd>ZQSD</kbd> arrêter` : null));
+export const zmLine = () => (nowS() < ZM.msgTo ? ZM.msg : ZM.map?.cine ? null /* (its button says it) */ : zwLine() ?? (EMW.on.get(player)?.show && !EMW.on.get(player).d.map && !S.follow ? html`<kbd>Glisser</kbd> ${ZCAM.k > 0.5 ? "reprendre la caméra" : "tourner"} <kbd>ZQSD</kbd> arrêter` : null));
 
 /* --- the region: the cells (8 m) of the author's zone within reach of him, their middle and how far they go --- */
 function zmGrid() { if (ZM.grid) return ZM.grid; const G = [], p = { x: 0, y: 0, z: 0 }; for (let x = -216; x <= 216; x += 8) for (let z = -216; z <= 216; z += 8) { if (Math.hypot(x, z) > 226) continue; p.x = x; p.z = z; p.y = groundAt(x, z); G.push([x, z, landAt(p)]); } return (ZM.grid = G); }

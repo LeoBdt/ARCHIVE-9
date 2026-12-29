@@ -24,6 +24,7 @@ import { enterSt, lbWidth } from "../camera/views.js";
 import { talkHm } from "../data/replies.js";
 import { drawRack, pileCard, rackGauges } from "../data/piles.js";
 import { bookAtSlot, hourSand } from "./waiting-room-spell-tower.js";
+import { html } from "../../ui/html.ts";
 
 /* --- the castle: walls, towers, gate, courtyard --- */
 export const torches = [];
@@ -257,7 +258,7 @@ OUT_ST.crier = station(null, "Le balcon du Crieur", V(0, 8.2, 60), V(0, 6.8, 50.
 hot(OUT_ST.crier, -1.2, 5.5, 50.2, 2.4, 2.6, 1.4, { tip: () => unitTip(7, ["accueils en vocal aujourd'hui", SEEN.voice]) });
 { const xs = TENTS.slice(0, 2).map((t) => t.x), cx = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : TENT_AT[0][0], cz = TENT_AT[0][1]; // the two of the west half; the others are on the other side of the square
   OUT_ST.tents = station(null, "Les tentes des vocaux", V(cx, 5.4, cz + 8.6), V(cx, 1.6, cz - 0.6), { mark: V(cx, 6.6, cz - 0.6), on: () => VOICE.length > 0 }); }
-VOICE.forEach((_, i) => { const t = TENTS[i], last = i >= TENT_AT.length - 1; hot(OUT_ST.tents, t.x - 2.6, 0, t.z - 2.6, 5.2, 5, 5.2, { tip: () => ((L) => fiche(L[0][0], ...L.flatMap(([name, who], k) => [k ? `<b>${name}</b>` : "", who.length ? who.join(", ") : "personne en ce moment"])))(last ? VOICE.slice(TENT_AT.length - 1) : [VOICE[i]]) }); });
+VOICE.forEach((_, i) => { const t = TENTS[i], last = i >= TENT_AT.length - 1; hot(OUT_ST.tents, t.x - 2.6, 0, t.z - 2.6, 5.2, 5, 5.2, { tip: () => ((L) => fiche(L[0][0], ...L.flatMap(([name, who], k) => [k ? html`<b>${name}</b>` : "", who.length ? who.join(", ") : "personne en ce moment"])))(last ? VOICE.slice(TENT_AT.length - 1) : [VOICE[i]]) }); });
 A9[5] = post(5, 52, 12.6, 48, 0.7);
 OUT_ST.scout = station(null, "Le mirador de l'Éclaireur", V(54, 16, 57), V(52, 13.8, 48), { mark: V(52, 19.4, 48) });
 hot(OUT_ST.scout, 50.8, 12.6, 47, 2.4, 2.6, 2, { tip: () => unitTip(5, ["recherches sur le web aujourd'hui", SEEN.web]) });
@@ -436,7 +437,7 @@ atelier = (() => {
     const lamp = mesh(0.4, 0.4, 0.4, "#3a3a44", true); lamp.position.set(bx + 3.25, y + 0.5, bz + 0.7); add(lamp); deco.box(bx + 3.17, y, bz + 0.62, 0.16, 0.3, 0.16, "#2b2b35");
     const bench = { st, lamp, state: "off", p: V(bx + 1.6, 1.2, bz + 0.7), lbl: stLabel(i < 3 ? b.all : b.all2, st, V(bx + 1.6, 2.7, bz + 0.7)) };
     b.benches.push(bench);
-    hot(i < 3 ? b.all : b.all2, bx, 0, bz, 3.6, 2.6, 1.4, { tip: () => fiche(`${i + 1}. ${st}`, ["Fait par", WHO[i]], `<em>${{ off: "en attente", on: "en cours", done: "fini", idle: "rien à faire cette fois" }[bench.state]}</em>`) });
+    hot(i < 3 ? b.all : b.all2, bx, 0, bz, 3.6, 2.6, 1.4, { tip: () => fiche(`${i + 1}. ${st}`, ["Fait par", WHO[i]], html`<em>${{ off: "en attente", on: "en cours", done: "fini", idle: "rien à faire cette fois" }[bench.state]}</em>`) });
   });
   A9[2] = post(2, -43.7, 0, 5.7); b.home = V(-43.7, 0, 5.7);
   hot(b.greffe, -44.7, 0, 4.8, 2, 2.6, 1.8, { tip: () => unitTip(2, pass.packet ? `Paquet ${pass.packet[0]} sur ${pass.packet[1]} en cours` : ["Prochaine analyse dans", mmss(pass.next - simT)]) });

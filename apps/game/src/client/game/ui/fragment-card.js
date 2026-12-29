@@ -4,6 +4,7 @@ import { UNIT, add } from "../engine/three-setup.js";
 import { snd } from "../sound/sound.js";
 import { fiche } from "./info-sheet.js";
 import { archives, shelfSlots } from "../world/castle.js";
+import { html, put } from "../../ui/html.ts";
 
 /* ---------- a fragment's card (the site's index card) ---------- */
 const NATURE = [["FAIT", ""], ["SELON", "who"], ["POUR RIRE", ""], ["DÉDUIT ?", "dashed"]];
@@ -27,7 +28,7 @@ export function fragInfo(s, k, dr) {
 const natOf = (f) => (f.nat[0] === "SELON" ? `SELON ${f.selon.toUpperCase()}` : f.nat[0]);
 function openCard(s, k, dr) {
   const f = fragInfo(s, k, dr), veil = $("#veil");
-  veil.innerHTML = `<div class="card"><span class="ref">#${f.ref}</span><span class="dr" style="background:${DRAWERS[dr][1]}">${DRAWERS[dr][0]}</span><span class="stamp ${f.nat[1] === "dashed" ? "dashed" : ""}">${natOf(f)}</span><p>${f.text}</p><div class="meta">Dossier ${s.ds.name === "Le Royaume" ? "du Royaume" : "de " + s.ds.name} · fiabilité <span class="conf">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= f.conf ? "on" : ""}"></i>`).join("")}</span></div><div class="meta">${f.when} · dans ${f.where} · <button>Voir le message</button></div><button class="x">Fermer</button></div>`;
+  put(veil, html`<div class="card"><span class="ref">#${f.ref}</span><span class="dr" data-css="background:${DRAWERS[dr][1]}">${DRAWERS[dr][0]}</span><span class="stamp ${f.nat[1] === "dashed" ? "dashed" : ""}">${natOf(f)}</span><p>${f.text}</p><div class="meta">Dossier ${s.ds.name === "Le Royaume" ? "du Royaume" : "de " + s.ds.name} · fiabilité <span class="conf">${[1, 2, 3, 4, 5].map((i) => html`<i class="${i <= f.conf ? "on" : ""}"></i>`)}</span></div><div class="meta">${f.when} · dans ${f.where} · <button>Voir le message</button></div><button class="x">Fermer</button></div>`);
   veil.style.display = "flex"; $("#tip").style.display = "none"; snd("bookFlip2", null, 0.5);
   veil.querySelector(".x").onclick = closeCard; veil.onclick = (e) => e.target === veil && closeCard();
 }

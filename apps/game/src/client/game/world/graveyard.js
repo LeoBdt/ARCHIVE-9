@@ -18,7 +18,6 @@ import { after, player } from "../actors/people.js";
 import { AWAKE_MIN, vclock } from "../actors/villagers.js";
 import { flapWings, fly } from "../data/flows.js";
 import { PIN, pinItem } from "../ui/pointing.js";
-import { pEsc } from "../data/piles.js";
 import { mkBird } from "./built-details.js";
 
 /* ---------- the graveyard of fragments: what the tidying took out of the dossiers for good (fact_operations: delete, merge) ----------
@@ -97,7 +96,7 @@ export const gyS = (n) => (n > 1 ? "s" : ""), gyDay = (t) => { const d = new Dat
 const gyDry = () => GY.planned ? true : SETTINGS.tidyDryRun, gySame = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 // its person wrote in the last 24 hours (52-villagers.js: the same rule shows or hides a villager)
 const gyAwake = (who) => { const m = memberOf.get(who); return !!m?.last && m.last.at > vclock() - AWAKE_MIN * 60000; };
-const gyEpitaph = (o, word, ...more) => fiche(`#${o.ref}`, [word, "", `le ${gyDay(o.at)}`], GY_RUN[o.run] ?? GY_RUN.nightly, ["dossier de", pEsc(o.who)], o.drawer && ["Tiroir", pEsc(o.drawer)], o.merged.length ? ["Absorbe", `#${o.merged.join(", #")}`] : null, `Raison : ${pEsc(o.why)}`, ["Statut", GY_STATUS[o.status]], ...more);
+const gyEpitaph = (o, word, ...more) => fiche(`#${o.ref}`, [word, "", `le ${gyDay(o.at)}`], GY_RUN[o.run] ?? GY_RUN.nightly, ["dossier de", o.who], o.drawer && ["Tiroir", o.drawer], o.merged.length ? ["Absorbe", `#${o.merged.join(", #")}`] : null, `Raison : ${o.why}`, ["Statut", GY_STATUS[o.status]], ...more);
 // the small parts of each « poste » (one part = one row), redrawn when the rows change, as in 83-small-parts.js
 const gyParts = (st, list) => { const item = { quiet: true, parts: list, tip: () => st.name, verb: () => (PIN.item === item ? "Détacher" : "Épingler"), click: (h) => pinItem(h) }, m = hot(st, 0, 0, 0, 1, 1, 1, item); m.scale.setScalar(0); return m; };
 let gyHots;
@@ -125,7 +124,7 @@ export function gySync() {
     if (week) { E(x + 0.86, 0.1, z + 0.42, 0.1, 0.26, 0.1, "#e9e4d6"); gyBox(e, x + 0.88, 0.36, z + 0.44, 0.06, 0.1, 0.06, "#ffc46b", "lamp"); }
     if (awake) for (const [a, c, col] of [[0.08, 1.5, "#f5d76e"], [0.3, 1.62, "#e9e9ee"], [0.52, 1.52, "#c4a0ff"]]) { E(x + a + 0.05, 0.1, z + c + 0.05, 0.05, 0.26, 0.05, "#2f6b34"); E(x + a, 0.34, z + c, 0.16, 0.13, 0.16, col); }
     GY.solids.push(gySolid(x + 0.1, 0, z, 0.9, 1.2, 0.3));
-    return { o, box: gyPart(x - 0.05, 0, z - 0.1, 1.2, 1.6, 2), tip: () => gyEpitaph(o, "Retiré", ["Pierre", GY_SHAPE[o.run] ?? GY_SHAPE.nightly], awake && `Fleurie : ${pEsc(o.who)} a écrit depuis moins de 24 h`) };
+    return { o, box: gyPart(x - 0.05, 0, z - 0.1, 1.2, 1.6, 2), tip: () => gyEpitaph(o, "Retiré", ["Pierre", GY_SHAPE[o.run] ?? GY_SHAPE.nightly], awake && `Fleurie : ${o.who} a écrit depuis moins de 24 h`) };
   });
   for (const [x, z] of GY_PLOTS.slice(yard.length)) { gyTop(e, x, 0.02, z + 0.3, 1.1, 1.5, "#2f5230"); E(x + 0.45, 0, z, 0.2, 0.16, 0.2, "#8d8d98"); }
   // THE OSSUARY: a niche per month of what no longer lies in the yard; with more months than niches, the first holds the older ones

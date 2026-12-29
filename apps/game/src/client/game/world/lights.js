@@ -15,6 +15,7 @@ import { OPT, drawOpts, optTab, saveOpt } from "../ui/options.js";
 import { locate, resolve } from "./places.js";
 import { camTarget, puffs, wantLook } from "../engine/loop.js";
 import { FALL_U } from "./weather-fall.js";
+import { html } from "../../ui/html.ts";
 
 /* ---------- light: what each place does to it (one table), and the lamps, shared out between everything that burns ---------- */
 // THE TABLE. id: a sub-zone or a zone of 75-places.js, or the kind of a building (every channel's house is "salon").
@@ -207,8 +208,8 @@ export const LUM_SL = [["dose", "Force", 0, 100, (v) => `${Math.round(v * 100)} 
 export const lumChanged = (id) => LUM_KEYS.some((k) => LUM[id][k] !== LUM0[id][k]);
 export function lumOpts() {
   const here = L_.force ?? L_.place, open = (LUM_UI.open ??= here);
-  const row = (id) => { const p = LUM[id]; return `<div class="lu${id === open ? " on" : ""}"><button data-lum="${id}" aria-expanded="${id === open}"><i style="background:${p.col}"></i>${p.name}${lumChanged(id) ? "<em>modifié</em>" : ""}${id === here ? "<b>ici</b>" : ""}</button>${id === open ? `<div class="mx"><label>Couleur</label><input type="color" value="${p.col}"><b>${p.col}</b>${LUM_SL.map(([k, l, a, z, f]) => `<label>${l}</label><input type="range" class="lus" min="${a}" max="${z}" step="5" value="${Math.round(p[k] * 100)}" data-l="${k}"><b>${f(p[k])}</b>`).join("")}</div><div class="row"><button id="lutry" aria-pressed="${L_.force === id}">Essayer là où je suis</button><button id="lureset">Valeurs d'origine</button></div>` : ""}</div>`; };
-  return `<h3>Lumière de chaque lieu</h3><div class="lum">${Object.keys(LUM).map(row).join("")}</div><div class="row act"><button id="luall">Tout remettre d'origine</button><button id="lucopy">Copier les réglages</button></div>`;
+  const row = (id) => { const p = LUM[id]; return html`<div class="lu${id === open ? " on" : ""}"><button data-lum="${id}" aria-expanded="${String(id === open)}"><i data-css="background:${p.col}"></i>${p.name}${lumChanged(id) ? html`<em>modifié</em>` : ""}${id === here ? html`<b>ici</b>` : ""}</button>${id === open ? html`<div class="mx"><label>Couleur</label><input type="color" value="${p.col}"><b>${p.col}</b>${LUM_SL.map(([k, l, a, z, f]) => html`<label>${l}</label><input type="range" class="lus" min="${a}" max="${z}" step="5" value="${Math.round(p[k] * 100)}" data-l="${k}"><b>${f(p[k])}</b>`)}</div><div class="row"><button id="lutry" aria-pressed="${String(L_.force === id)}">Essayer là où je suis</button><button id="lureset">Valeurs d'origine</button></div>` : ""}</div>`; };
+  return html`<h3>Lumière de chaque lieu</h3><div class="lum">${Object.keys(LUM).map(row)}</div><div class="row act"><button id="luall">Tout remettre d'origine</button><button id="lucopy">Copier les réglages</button></div>`;
 }
 export function lumSave() { OPT.lum = {}; for (const id in LUM) if (lumChanged(id)) OPT.lum[id] = Object.fromEntries(LUM_KEYS.map((k) => [k, LUM[id][k]])); saveOpt(); }
 export function lumWire(el) {

@@ -12,7 +12,7 @@ import { feed } from "../engine/labels.js";
 import { ROADS, ROAD_X, inTownClear } from "./town.js";
 import { plainAt, RL, reliefLift } from "./relief.js";
 import { APPLE, AUTUMN, BLOSSOM, BROOK, DARKPINE, KEEP, MX, MZ, POND, WILLOW, banner, barrel, biome, birch, bush, crate, dead, deco, fence, flora, inWater, nearSewer, oak, onBrook, onTrail, pine } from "./land.js";
-import { fiche } from "../ui/info-sheet.js";
+import { Fiche, fiche, partLine } from "../ui/info-sheet.js";
 import { SPR } from "../actors/units.js";
 import { posteWad } from "./stations.js";
 import { brazierAt, flameAt, torchAt } from "./flames.js";
@@ -23,14 +23,16 @@ import { player } from "../actors/people.js";
 import { PROGRESS, saveProgress, secretId, zoneSettled } from "./places.js";
 import { secretShow } from "../ui/banners.js";
 import { surfaceAt } from "../actors/physics.js";
+import { html } from "../../ui/html.ts";
 
 /* ---------- the land around: the south pass, the belvedere, the waterfall and its cave, the graveyard, the mill, the farm, the standing stones ---------- */
 // far: what you never bump into (too high or too thin); nightOnly: what only shows at night; critters: the small lives, one tick each
 export let far;
 export const nightOnly = [];
 export const critters = [];
+const tipCap = (f) => (f instanceof Fiche ? html`<span class=k>${f.t}</span>${f.body.map((x, i) => [i ? " · " : " : ", partLine(x)])}` : f);
 // a thing outdoors that answers the mouse: a line when you point at it, the same line at the bottom when you click it
-export function tipBox(x, y, z, w, h, d, tip) { if (RL.g) y += reliefLift(x + w / 2, y, z + d / 2, w, d); const g = new T.Group(); g.position.set(x + w / 2, y + h / 2, z + d / 2); const m = new T.Mesh(UNIT, HIT); m.scale.set(w, h, d); m.userData.thing = g; g.add(m); g.userData = { tip, cap: () => tip().replace("<b>", "<span class=k>").replace("</b><br>", "</span> : ").replaceAll("<br>", " · ") }; return add(g); }
+export function tipBox(x, y, z, w, h, d, tip) { if (RL.g) y += reliefLift(x + w / 2, y, z + d / 2, w, d); const g = new T.Group(); g.position.set(x + w / 2, y + h / 2, z + d / 2); const m = new T.Mesh(UNIT, HIT); m.scale.set(w, h, d); m.userData.thing = g; g.add(m); g.userData = { tip, cap: () => tipCap(tip()) }; return add(g); }
 // the south pass: the road leaves the kingdom through a gate in the mountains, new members come in by its wicket
 // GATE: the opening between the two towers (its wooden leaves are in 88-arrival.js: they open when you arrive), zero = the zero stone's z
 export const GATE = { x: -5, z: 206.6, w: 10, h: 5.6, d: 0.3, zero: 195.4 };

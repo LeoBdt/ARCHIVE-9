@@ -3,7 +3,7 @@ import { SKILLS, SKILL_NAMES } from "../data/server-data.js";
 import { S, UNIT, Vox, add, dispose, hv, mesh, simT, solid } from "../engine/three-setup.js";
 import { feed, note } from "../engine/labels.js";
 import { snd } from "../sound/sound.js";
-import { fiche } from "../ui/info-sheet.js";
+import { fiche, partLine } from "../ui/info-sheet.js";
 import { SPC, SPR, unitTip } from "../actors/units.js";
 import { F, hot, station } from "./buildings.js";
 import { PACKET_TOKENS, drawGauges, mmss, pass, spells, waiting } from "./castle.js";
@@ -11,6 +11,7 @@ import { critters } from "./surroundings.js";
 import { after } from "../actors/people.js";
 import { burst, fly } from "../data/flows.js";
 import { KEEPER_AT } from "../ui/portraits.js";
+import { html } from "../../ui/html.ts";
 
 /* ---------- waiting room: the board of appointments, the hourglass of the pass, the Greffier's desk (when a conversation is read); spell tower: the shelves and the apprentice's lectern ---------- */
 // Everything here mirrors what the site really has: GET /api/waiting (reflection, tidy, redo, vectors, requests, cooling, rules)
@@ -63,11 +64,11 @@ function boardNow() {
   const nextTour = pass.next - simT;
   const leaves = [
     { color: PURPLE, title: refName, canvasTitle: ref.kind === "midday" ? ["RÉFLEXION", "DE MIDI"] : ["RÉFLEXION", "DU SOIR"], value: reflecting ? "EN COURS" : inTimeMs(ref.at - now).toUpperCase(), foot: `à ${hmOf(ref.at)}`, on: reflecting,
-      html: fiche(refName, `<em>${reflecting ? "en cours" : "dans " + inTimeMs(ref.at - now)}</em>`, ["À", reflText], `Avant : je lis d'abord tout ce qui a plus de ${WRULES.settleMs / 60e3} min`) },
+      html: fiche(refName, html`<em>${reflecting ? "en cours" : "dans " + inTimeMs(ref.at - now)}</em>`, ["À", reflText], `Avant : je lis d'abord tout ce qui a plus de ${WRULES.settleMs / 60e3} min`) },
     { color: TIDY_COLOR, title: "Rangement", canvasTitle: ["RANGEMENT", ""], value: tidying ? "EN COURS" : "APRÈS", value2: tidying ? "" : "LA RÉFLEXION", foot: pl(tidyN, "dossier"), on: tidying,
-      html: fiche("Rangement", `<em>${tidying ? "en cours" : "après la réflexion"}</em>`, ["À", ref.kind === "evening" && reflecting ? "dès la fin de cette réflexion" : `juste après la réflexion du soir de ${hmOf(ref.eveningAt)}`], ["Rangera", queue]) },
+      html: fiche("Rangement", html`<em>${tidying ? "en cours" : "après la réflexion"}</em>`, ["À", ref.kind === "evening" && reflecting ? "dès la fin de cette réflexion" : `juste après la réflexion du soir de ${hmOf(ref.eveningAt)}`], ["Rangera", queue]) },
     { color: BLUE, title: "Dossiers à jour", canvasTitle: ["DOSSIERS", "À JOUR"], value: refreshing ? "EN COURS" : mmss(nextTour), foot: "à chaque tour", on: refreshing,
-      html: fiche("Dossiers à jour", `<em>${refreshing ? "en cours" : "dans " + mmss(nextTour)}</em>`, ["À", "à chaque tour"], `Rapports : ${WAIT.redo.length ? `${pl(WAIT.redo.length, "dossier")} corrigé${WAIT.redo.length > 1 ? "s" : ""} : je relis ${WAIT.redo.length > 1 ? "leur" : "son"} rapport` : "tous à jour"}`, `Recherche : ${vecText}`) },
+      html: fiche("Dossiers à jour", html`<em>${refreshing ? "en cours" : "dans " + mmss(nextTour)}</em>`, ["À", "à chaque tour"], `Rapports : ${WAIT.redo.length ? `${pl(WAIT.redo.length, "dossier")} corrigé${WAIT.redo.length > 1 ? "s" : ""} : je relis ${WAIT.redo.length > 1 ? "leur" : "son"} rapport` : "tous à jour"}`, `Recherche : ${vecText}`) },
   ];
   // the site's tiles, same labels, same line (text · side · why)
   const evening = hmOf(ref.eveningAt), nextHm = hmOf(pass.next ? now + nextTour * 1000 : now);
@@ -225,12 +226,12 @@ const FORBIDDEN = [[/@(everyone|here)\b/i, "pas de mention de tout le serveur"],
 const DANGER = /mot de passe|password|\btoken\b|cl[ée] api|carte bancaire|\biban\b|code secret/i; // stands for the safety model's verdict
 export const LECT = { state: "idle", text: "", steps: [], sentToday: 0 };
 const lectHtml = () => {
-  const st = LECT.state, esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const steps = LECT.steps.map((s) => `<span class="rl ${s.kind}"><i>${s.kind === "error" ? "✗" : s.kind === "say" ? "»" : "✓"}</i>${s.kind === "say" ? "« " + esc(s.text) + " »" : esc(s.text)}</span>`).join("");
-  const wait = st === "working" ? `<span class="rl wait"><i>▌</i>Je réfléchis…</span>` : "";
-  const again = st === "done" || st === "failed" ? `<button type="button" class="lect-again">${st === "done" ? "Lui apprendre autre chose" : "Réessayer"}</button>` : "";
-  const form = st === "idle" ? `<label class="lect-l" for="teach">Ce que tu veux m'apprendre</label><textarea id="teach" rows="4" maxlength="600" placeholder="ex. : quand quelqu'un parle de la météo, réagis avec l'emoji qui va">${esc(LECT.text)}</textarea><button type="button" class="lect-go"${LECT.text.trim().length < 5 ? " disabled" : ""}>Lui apprendre</button>` : `<span class="rl"><b>Ta demande</b> ${esc(LECT.text)}</span>`;
-  return form + steps + wait + again;
+  const st = LECT.state;
+  const steps = LECT.steps.map((s) => html`<span class="rl ${s.kind}"><i>${s.kind === "error" ? "✗" : s.kind === "say" ? "»" : "✓"}</i>${s.kind === "say" ? "« " + s.text + " »" : s.text}</span>`);
+  const wait = st === "working" ? html`<span class="rl wait"><i>▌</i>Je réfléchis…</span>` : "";
+  const again = st === "done" || st === "failed" ? html`<button type="button" class="lect-again">${st === "done" ? "Lui apprendre autre chose" : "Réessayer"}</button>` : "";
+  const form = st === "idle" ? html`<label class="lect-l" for="teach">Ce que tu veux m'apprendre</label><textarea id="teach" rows="4" maxlength="600" placeholder="ex. : quand quelqu'un parle de la météo, réagis avec l'emoji qui va">${LECT.text}</textarea><button type="button" class="lect-go"${LECT.text.trim().length < 5 ? " disabled" : ""}>Lui apprendre</button>` : html`<span class="rl"><b>Ta demande</b> ${LECT.text}</span>`;
+  return html`${form}${steps}${wait}${again}`;
 };
 const lectStep = (kind, text) => { LECT.steps.push({ kind, text }); };
 const lectEnd = (state) => { LECT.state = state; removeRequest(); };
@@ -316,8 +317,8 @@ waiting.agenda = station(waiting, "Le tableau des rendez-vous", V(40.6, 8.9, bw.
 // the panel: the three appointments, then the five hooks (a click opens one: the site's tile, its first TILE items and « et N autres »)
 waiting.agenda.detail = () => {
   const B = boardNow();
-  return B.leaves.map((l) => `<span class="rl">${l.html}</span>`).join("")
-    + B.hooks.map((h, i) => `<button type="button" class="hk${hookOpen === i ? " on" : ""}${h.n ? "" : " zero"}" data-hook="${i}"><b>${h.label}</b><em>${h.n}</em></button>${hookOpen === i ? `<span class="rl sub">${h.html.split("<br>").slice(2).join("<br>")}</span>` : ""}`).join("");
+  return html`${[B.leaves.map((l) => html`<span class="rl">${l.html}</span>`),
+    B.hooks.map((h, i) => html`<button type="button" class="hk${hookOpen === i ? " on" : ""}${h.n ? "" : " zero"}" data-hook="${i}"><b>${h.label}</b><em>${h.n}</em></button>${hookOpen === i ? html`<span class="rl sub">${h.html.body.slice(1).map((x, k) => html`${k ? html`<br>` : ""}${partLine(x)}`)}</span>` : ""}`)]}`;
 };
 $("#panel").addEventListener("click", (e) => { const h = e.target.closest("[data-hook]"); if (h) openHook(+h.dataset.hook); }); // read from the room: the first case on the left
 {
@@ -382,8 +383,8 @@ if (hv("skills")) SKILLS.n = Math.max(0, Math.min(400, +hv("skills") || 0));
 // the shelves' panel: a count, the newest three (a long list never goes in a panel; each book answers the mouse on its own)
 spells.books.detail = () => {
   const n = SKILLS.n, perm = Array.from({ length: n }, (_, k) => skillOf(k)).filter((s) => s.kind === "permanent").length;
-  const last = Array.from({ length: Math.min(3, n) }, (_, i) => skillOf(n - 1 - i)).map((s) => `<span class="rl"><b>« ${s.name} »</b> ${s.author}, ${dayOf(s.at)}</span>`).join("");
-  return `<span class="rl"><b>${n} skills</b> ${perm} toujours actives, ${n - perm} à déclencheur. Le serveur en garde 200 au plus.</span>${last}`;
+  const last = Array.from({ length: Math.min(3, n) }, (_, i) => skillOf(n - 1 - i)).map((s) => html`<span class="rl"><b>« ${s.name} »</b> ${s.author}, ${dayOf(s.at)}</span>`);
+  return html`<span class="rl"><b>${n} skills</b> ${perm} toujours actives, ${n - perm} à déclencheur. Le serveur en garde 200 au plus.</span>${last}`;
 };
 hot(spells.books, -44.9, 0, 24.3, 0.7, 3, 7.4, { tip: () => fiche("Les grimoires", [`skills sur ${skLevels(SKILLS.n)} étagères`, SKILLS.n]) });
 drawBooks();

@@ -13,8 +13,9 @@ import { closeCard, fragInfo, today } from "./fragment-card.js";
 import { drawPanel, follow, setCap, set_panelHtml } from "../camera/views.js";
 import { overflows } from "./pointing.js";
 import { MSGS, restOf, talkHm } from "../data/replies.js";
-import { pEsc, pileFace } from "../data/piles.js";
+import { pileFace } from "../data/piles.js";
 import { K_ESPRIT } from "../world/keep-rooms.js";
+import { add as addHtml, html, put } from "../../ui/html.ts";
 
 /* ---------- le registre du jour (the keep, at the right hand of the throne): the site's « Journal » page as an open book on a lectern ---------- */
 // Source: GET /api/journal (JournalRow[] of a day) and GET /api/journal/affair?day=&key= (one JournalAffair whole), apps/web/src/client/journal-types.ts.
@@ -120,28 +121,29 @@ function lgRefresh() { LG.at = simT; LG.view = LG.all.slice(); LG.v++; lgPaint()
 // same rule as Journal.tsx (inGroup): an affair is under a filter when it, or one of its steps, is of that group
 const lgIn = (a, g) => g === "all" || LG_KIND[a.kind][2] === g || a.steps.some((s) => LG_KIND[s.kind][2] === g);
 const lgList = () => LG.view.filter((a) => lgIn(a, LG.tab));
-const lgBadge = (k) => `<span class="lg-k" style="background:${LG_KIND[k][1]}">${LG_KIND[k][0]}</span>`;
-export const lgCost = (a) => (a.passUsd ? `${lgUsd(a.costUsd) || "0 $"}<br>+ ${lgUsd(a.passUsd)} du pass` : lgUsd(a.costUsd));
+const lgBadge = (k) => html`<span class="lg-k" data-css="background:${LG_KIND[k][1]}">${LG_KIND[k][0]}</span>`;
+export const lgCosts = (a) => (a.passUsd ? [lgUsd(a.costUsd) || "0 $", `+ ${lgUsd(a.passUsd)} du pass`] : [lgUsd(a.costUsd)].filter(Boolean));
+const lgCost = (a) => lgCosts(a).map((c, i) => html`${i ? html`<br>` : ""}${c}`);
 
 /* --- a line opened: the whole case, on a card that turns its pages when it is too long --- */
-const lgSect = (s) => `<div class="lg-s"><em>${s.h}</em>${s.t === "list" ? `<ul>${s.items.map((x) => `<li>${pEsc(x)}</li>`).join("")}</ul>` : `<p>${pEsc(s.text)}</p>`}</div>`;
+const lgSect = (s) => html`<div class="lg-s"><em>${s.h}</em>${s.t === "list" ? html`<ul>${s.items.map((x) => html`<li>${x}</li>`)}</ul>` : html`<p>${s.text}</p>`}</div>`;
 function lgBody(a) {
-  const rows = [], sent = a.msg?.kids.find((k) => k.bot), line = (who, at, text, bot) => `<div class="lg-m">${pileFace({ bot, who })}<div><b>${pEsc(who)}</b> <time>${talkHm(at)}</time><p>${pEsc(text)}</p></div></div>`;
-  if (a.private) rows.push("<p>Salon privé : je ne montre que l'issue. La personne et les admins voient le détail depuis leur propre journal.</p>");
-  if (a.msg?.text) rows.push(line(a.msg.who, a.msg.at, a.msg.text, false) + (sent?.text ? line("ARCHIVE-9", sent.at, sent.text, true) : ""));
+  const rows = [], sent = a.msg?.kids.find((k) => k.bot), line = (who, at, text, bot) => html`<div class="lg-m">${pileFace({ bot, who })}<div><b>${who}</b> <time>${talkHm(at)}</time><p>${text}</p></div></div>`;
+  if (a.private) rows.push(html`<p>Salon privé : je ne montre que l'issue. La personne et les admins voient le détail depuis leur propre journal.</p>`);
+  if (a.msg?.text) rows.push(html`${line(a.msg.who, a.msg.at, a.msg.text, false)}${sent?.text ? line("ARCHIVE-9", sent.at, sent.text, true) : ""}`);
   if (a.hero) rows.push(lgSect({ h: a.hero[0], t: "p", text: a.hero[1] }));
-  if (a.steps.length > 1) a.steps.forEach((s, i) => rows.push(`${i ? "" : "<h4>ÉTAPES</h4>"}<div class="lg-st"><i>${i + 1}</i>${lgBadge(s.kind)}<b>${pEsc(s.what || a.what)}</b><span class="c">${talkHm(s.at)}${s.costUsd ? `<br>${lgUsd(s.costUsd)}` : ""}</span>${s.sections.map(lgSect).join("")}</div>`));
+  if (a.steps.length > 1) a.steps.forEach((s, i) => rows.push(html`${i ? "" : html`<h4>ÉTAPES</h4>`}<div class="lg-st"><i>${i + 1}</i>${lgBadge(s.kind)}<b>${s.what || a.what}</b><span class="c">${talkHm(s.at)}${s.costUsd ? html`<br>${lgUsd(s.costUsd)}` : ""}</span>${s.sections.map(lgSect)}</div>`));
   else (a.steps[0]?.sections ?? []).forEach((s) => rows.push(lgSect(s)));
-  a.calls.forEach((c, i) => rows.push(`${i ? "" : "<h4>APPELS ET COÛT</h4>"}<div class="lg-c"><b>${pEsc(c.task)}</b><span>${pEsc(c.model)}<br>${lgMs(c.durationMs)}${c.fallback ? `, ${c.fallback}` : ""}</span><span>${lgTok(c.inputTokens)} tokens lus<br>${lgTok(c.outputTokens)} écrits</span><span class="c">${lgUsd(c.costUsd) || "0 $"}${c.passUsd !== null ? `<br>${lgUsd(c.passUsd)} du pass` : `<br>${LG_SRC[c.costSource] ?? "gratuit"}`}</span></div>`));
-  if (a.calls.length) rows.push(`<div class="lg-c tot"><b>Total</b><span>${a.calls.length} appel${lgS(a.calls.length)}</span><span></span><span class="c">${lgUsd(a.costUsd) || "0 $"}${a.passUsd ? `<br>${lgUsd(a.passUsd)} du pass` : ""}</span></div>`);
-  if (a.msg) rows.push(`<button class="lg-f">Suivre le message</button>`);
+  a.calls.forEach((c, i) => rows.push(html`${i ? "" : html`<h4>APPELS ET COÛT</h4>`}<div class="lg-c"><b>${c.task}</b><span>${c.model}<br>${lgMs(c.durationMs)}${c.fallback ? `, ${c.fallback}` : ""}</span><span>${lgTok(c.inputTokens)} tokens lus<br>${lgTok(c.outputTokens)} écrits</span><span class="c">${lgUsd(c.costUsd) || "0 $"}${c.passUsd !== null ? html`<br>${lgUsd(c.passUsd)} du pass` : html`<br>${LG_SRC[c.costSource] ?? "gratuit"}`}</span></div>`));
+  if (a.calls.length) rows.push(html`<div class="lg-c tot"><b>Total</b><span>${a.calls.length} appel${lgS(a.calls.length)}</span><span></span><span class="c">${lgUsd(a.costUsd) || "0 $"}${a.passUsd ? html`<br>${lgUsd(a.passUsd)} du pass` : ""}</span></div>`);
+  if (a.msg) rows.push(html`<button class="lg-f">Suivre le message</button>`);
   return rows;
 }
 export function lgCase(a, from = 0, back = []) {
   const day = new Date(a.at).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" }), rows = lgBody(a);
-  showVeil(`${lgBadge(a.kind)}<h2>${pEsc(a.what)}</h2><div class="meta"><span>${day}, ${talkHm(a.at)}</span><span>${pEsc(a.source)}</span></div><div class="lg-b"></div><div class="nav"><button>‹ D'avant</button><button>La suite ›</button></div>`, (el) => {
+  showVeil(html`${lgBadge(a.kind)}<h2>${a.what}</h2><div class="meta"><span>${day}, ${talkHm(a.at)}</span><span>${a.source}</span></div><div class="lg-b"></div><div class="nav"><button>‹ D'avant</button><button>La suite ›</button></div>`, (el) => {
     const card = el.querySelector(".card"), box = el.querySelector(".lg-b"), nav = el.querySelector(".nav"), [prev, next] = nav.children; card.classList.add("fit", "lg-card");
-    let i = from; for (; i < rows.length; i++) { const d = document.createElement("div"); d.innerHTML = rows[i]; box.append(d); if (i > from && overflows(card)) { d.remove(); break; } }
+    let i = from; for (; i < rows.length; i++) { const d = document.createElement("div"); put(d, rows[i]); box.append(d); if (i > from && overflows(card)) { d.remove(); break; } }
     if (!from && i >= rows.length) nav.remove();
     prev.style.visibility = from ? "" : "hidden"; next.style.visibility = i < rows.length ? "" : "hidden";
     prev.onclick = () => lgCase(a, back.at(-1), back.slice(0, -1)); next.onclick = () => lgCase(a, i, [...back, from]);
@@ -238,17 +240,17 @@ keep.ledger = station(keep, "Le registre du jour", V(LG_AT.x, 4.9, LG_AT.z + 2.7
 hot(keep.ledger, LG_AT.x - 1.2, 0.9, LG_AT.z - 0.7, 2.4, 1.3, 1.4, { quiet: true, tip: () => fiche("Le registre du jour", LG.view.length ? [`affaire${lgS(LG.view.length)} aujourd'hui`, fr(LG.view.length)] : "Rien aujourd'hui") });
 keep.ledger.sheet = () => {
   if (!LG.open) { LG.open = true; lgRefresh(); }
-  return `<div class="lg" data-v="${LG.v} ${LG.tab} ${LG.from} ${innerWidth} ${innerHeight}"><div class="lg-tabs">${LG_TABS.map(([g, l]) => `<button type="button" data-tab="${g}" aria-pressed="${LG.tab === g}">${g === "all" ? "" : `<i style="background:${Object.values(LG_KIND).find((k) => k[2] === g)[1]}"></i>`}${l} <b>${fr(LG.view.filter((a) => lgIn(a, g)).length)}</b></button>`).join("")}</div><div class="lg-rows"></div><div class="lg-nav"></div></div>`;
+  return html`<div class="lg" data-v="${LG.v} ${LG.tab} ${LG.from} ${innerWidth} ${innerHeight}"><div class="lg-tabs">${LG_TABS.map(([g, l]) => html`<button type="button" data-tab="${g}" aria-pressed="${String(LG.tab === g)}">${g === "all" ? "" : html`<i data-css="background:${Object.values(LG_KIND).find((k) => k[2] === g)[1]}"></i>`}${l} <b>${fr(LG.view.filter((a) => lgIn(a, g)).length)}</b></button>`)}</div><div class="lg-rows"></div><div class="lg-nav"></div></div>`;
 };
 // a page is what the panel can hold in this window: lines are added until the next one would not fit (nothing scrolls, nothing is cut)
 keep.ledger.fill = (el) => {
   const box = el.querySelector(".lg-rows"), nav = el.querySelector(".lg-nav"), L = lgList();
-  if (!L.length) { nav.remove(); box.innerHTML = `<p class="lg-none">${LG.view.length ? "Rien avec ce filtre." : "Rien aujourd'hui."}</p>`; return; }
-  const say = (to) => { nav.innerHTML = `${LG.from ? `<button type="button" data-pg="back">Revenir</button>` : ""}<span>${fr(LG.from + 1)} à ${fr(to)} sur ${fr(L.length)}</span>${to < L.length ? `<button type="button" data-pg="more">Afficher plus</button>` : ""}`; };
+  if (!L.length) { nav.remove(); put(box, html`<p class="lg-none">${LG.view.length ? "Rien avec ce filtre." : "Rien aujourd'hui."}</p>`); return; }
+  const say = (to) => { put(nav, html`${LG.from ? html`<button type="button" data-pg="back">Revenir</button>` : ""}<span>${fr(LG.from + 1)} à ${fr(to)} sur ${fr(L.length)}</span>${to < L.length ? html`<button type="button" data-pg="more">Afficher plus</button>` : ""}`); };
   say(LG.from + 1); let i = LG.from;
   for (; i < L.length; i++) {
     const a = L[i];
-    box.insertAdjacentHTML("beforeend", `<button type="button" class="lg-row" data-a="${i}"><time>${talkHm(a.at)}</time>${lgBadge(a.kind)}<span class="w"><b>${pEsc(a.what)}</b><small>${pEsc(a.source)}${a.via ? ` · ${LG_VIA[a.via]}` : ""}</small></span><span class="c">${lgCost(a)}</span></button>`);
+    addHtml(box, html`<button type="button" class="lg-row" data-a="${i}"><time>${talkHm(a.at)}</time>${lgBadge(a.kind)}<span class="w"><b>${a.what}</b><small>${a.source}${a.via ? ` · ${LG_VIA[a.via]}` : ""}</small></span><span class="c">${lgCost(a)}</span></button>`);
     if (i > LG.from && overflows(el)) { box.lastElementChild.remove(); break; }
   }
   LG.to = i; say(i);

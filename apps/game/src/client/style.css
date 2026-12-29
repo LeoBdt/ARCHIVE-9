@@ -1523,6 +1523,53 @@ body.shopreal #shopdelta{display:none}
 #pn .pn-mv .pn-li{grid-template-columns:minmax(0,1fr) auto auto}#pn .pn-mv .pn-li>time,#pn .pn-mv .pn-li>b{grid-column:1/-1;text-align:left}}
 /* ---------- END the game's admin panel ---------- */
 
+/* the register of the graveyard, in its panel (graveyard-register.js) */
+#panel .gr-path{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;margin:0;padding:7px 13px 2px;font:12px "JetBrains Mono",monospace}
+#panel .gr-path button{background:none;border:0;padding:0;color:#ff6b78;text-decoration:underline;font:inherit;cursor:pointer}
+#panel .gr-h{display:flex;justify-content:space-between;gap:12px;align-items:baseline;margin:0;padding:5px 13px 7px;font:13px "JetBrains Mono",monospace}
+#panel .lg-row.gr-g{grid-template-columns:1fr auto}
+#panel .lg-row.gr-f{grid-template-columns:44px 1fr;cursor:default;box-sizing:border-box}
+#panel .lg-row.gr-f:hover{background:none;box-shadow:none}
+/* the red banner of the welcome and of the finales' titles (banners-big-moments.js) */
+#u2s,.bst:has(.u2w),.bst:has(.ecw){z-index:7}
+.bn.u2b,.bn:has(.u2w),.bn:has(.ecw){animation:none}
+.u2dim{position:absolute;inset:0;z-index:0;background:#0a0a0d;opacity:0;animation:u2dim var(--d) linear both}
+@keyframes u2dim{0%{opacity:0}6%,90%{opacity:.45}100%{opacity:0}}
+.u2w{position:absolute;z-index:1;left:0;right:0;top:0;display:flex;justify-content:center}
+.u2o{animation:u2up .45s steps(7) calc(var(--d) - .5s) forwards}
+@keyframes u2up{to{transform:translateY(-110%)}}
+.u2i{position:relative;display:flex;flex-direction:column;align-items:center;filter:drop-shadow(6px 6px 0 #0a0a0d99);animation:u2drop .5s linear var(--at,0s) backwards}
+@keyframes u2drop{0%{transform:translateY(-104%);animation-timing-function:cubic-bezier(.5,0,1,.6)}72%{transform:translateY(0)}84%{transform:translateY(-14px)}}
+.u2sw{transform-origin:50% 0;animation:u2sway 1.5s ease-in-out calc(var(--at,0s) + .45s) backwards}
+@keyframes u2sway{0%{transform:rotate(0)}22%{transform:rotate(1.1deg)}50%{transform:rotate(-.8deg)}78%{transform:rotate(.4deg)}}
+.u2cl{box-sizing:content-box;width:min(600px,calc(88vw - 60px));margin-top:-14px;padding:36px 30px 64px;background:#b3202f;box-shadow:inset 8px 0 0 #8a1f2b,inset -8px 0 0 #8a1f2b,inset 12px 0 0 #f5d76e,inset -12px 0 0 #f5d76e;clip-path:polygon(0 0,100% 0,100% 100%,50% calc(100% - 44px),0 100%);text-align:center;display:flex;flex-direction:column;align-items:center}
+.u2seal{position:relative;flex:none;width:84px;height:84px;--oct:polygon(30% 0,70% 0,70% 6%,85% 6%,85% 15%,94% 15%,94% 30%,100% 30%,100% 70%,94% 70%,94% 85%,85% 85%,85% 94%,70% 94%,70% 100%,30% 100%,30% 94%,15% 94%,15% 85%,6% 85%,6% 70%,0 70%,0 30%,6% 30%,6% 15%,15% 15%,15% 6%,30% 6%);animation:u2stamp .3s steps(5) calc(var(--at,0s) + .4s) backwards}
+@keyframes u2stamp{0%{transform:scale(2.3)}}
+.u2seal::before,.u2seal i{content:"";position:absolute;inset:0;background:#d9a520;clip-path:var(--oct)}
+.u2seal i{inset:8%;background:#b3202f;box-shadow:inset -4px -4px 0 #8a1f2b,inset 4px 4px 0 #d0404e}
+.u2seal u{position:absolute;left:25%;top:27%;width:50%;height:46%;background:#f3d9a0;clip-path:polygon(0 25%,25% 55%,50% 5%,75% 55%,100% 25%,100% 95%,0 95%)}
+.u2cl .k{margin-top:12px;font:700 12px "Silkscreen",monospace;letter-spacing:4px;color:#f5d76e}
+.u2cl h2{margin:10px 0 12px;font:700 28px/34px "Silkscreen",monospace;letter-spacing:3px;color:#fff;overflow-wrap:anywhere}
+.u2rb{display:flex;flex-wrap:wrap;justify-content:center;background:#e9e4d6;color:#33333b;border:3px solid #5a3a1e;margin:0 -50px;padding:0 20px;box-shadow:0 4px 0 #5e141d;animation:u2rb .3s steps(6) calc(var(--at,0s) + .55s) backwards}
+@keyframes u2rb{0%{transform:scaleX(.05)}}
+.u2rb div{padding:8px 18px 7px;border-left:2px dashed #5a3a1e;white-space:nowrap}
+.u2rb div:first-child{border-left:0}
+.u2rb b{font:700 22px "Silkscreen",monospace;color:#8a1f2b;margin-right:8px}
+.u2rb span{font:700 11px "Silkscreen",monospace;text-transform:uppercase;letter-spacing:1.5px}
+.u2cl .td{margin:12px 0 0;font:13px "JetBrains Mono",monospace;color:#fff}
+.u2cl .sg{margin:8px 0 0;font:700 15px "JetBrains Mono",monospace;color:#fff}
+.u2nn{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:12px 0 0}
+.u2nn div{text-align:center;font:700 10px "Silkscreen",monospace;color:#fff}
+.u2nn img{width:36px;height:36px;margin-bottom:3px;background:#2b2b35;box-shadow:inset 0 0 0 3px #16161c}
+.u2k{display:inline-block;font:400 10px "Silkscreen",monospace;text-transform:uppercase;padding:3px 7px 2px;background:#e9e9ee;color:#0a0a0d;box-shadow:0 3px 0 #8d8d98;white-space:nowrap;line-height:12px;vertical-align:middle}
+.u2k.gd{background:#f5d76e;box-shadow:0 4px 0 #a87a10;font-size:14px;padding:6px 11px 4px;line-height:16px}
+.u2go{display:inline-flex;align-items:center;gap:9px;margin-top:-26px;padding:6px 12px 7px 8px;background:#0d0d12;border:2px solid #e9e9ee;box-shadow:4px 4px 0 #0a0a0d99;font:12px "JetBrains Mono",monospace;color:#e9e9ee;white-space:nowrap;pointer-events:auto;cursor:pointer}
+.u2sp{position:absolute;bottom:22px}
+.u2sp.l{left:6px}.u2sp.r{right:6px}.u2sp.m{left:50%;bottom:64px}
+.u2sp u{position:absolute;width:6px;height:6px;margin:-3px;background:#f5d76e;box-shadow:2px 2px 0 #0a0a0d99;opacity:0;animation:u2spark .8s steps(10) calc(var(--at,0s) + .36s)}
+.u2sp u:nth-child(odd){background:#fffbe0}
+@keyframes u2spark{0%{opacity:1;transform:translate(0,0)}60%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y))}}
+
 /* Over everything while you aren't playing: connecting, cut, playing in another window. */
 #notice {
   position: fixed;

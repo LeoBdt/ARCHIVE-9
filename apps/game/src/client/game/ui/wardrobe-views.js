@@ -9,6 +9,7 @@ import { wearPlayerSkin } from "../actors/wear-player.js";
 import { stride } from "../actors/people.js";
 import { GARDE } from "./wardrobe-game.js";
 import { frame } from "../engine/loop.js";
+import { html } from "../../ui/html.ts";
 
 /* ---------- the entry and the wardrobe: their 3D (the lit character of a screen, the small pictures of the pieces) ----------
    As on the validated page (choix/onboarding2/50-base.js): a renderer of its own with a clear ground, drawn then copied to each view's canvas,
@@ -84,7 +85,7 @@ GARDE_VUES = (() => {
   const VIEWS = new Set();
   // the wave: the arm goes up beside the head, not out (Léo, 27/12)
   const WAVE = [2.05, 0.28];
-  const cvs = (name, w, h, cls = "") => `<canvas class="v3 ${cls}" data-v="${name}" width="${w * DPR}" height="${h * DPR}" style="width:${w}px;height:${h}px"></canvas>`;
+  const cvs = (name, w, h, cls = "") => html`<canvas class="v3 ${cls}" data-v="${name}" width="${w * DPR}" height="${h * DPR}" data-css="width:${w}px;height:${h}px"></canvas>`;
   // The character faces the player and sways a little. Drag turns it, double click lets it go.
   // a live view on the canvas data-v=name of host. figs: [{ s: skin, x }]. o: cam, plinth, drag, yaw (fixed), walk, wave, hop, spin
   function v3(host, name, figs, o = {}) {

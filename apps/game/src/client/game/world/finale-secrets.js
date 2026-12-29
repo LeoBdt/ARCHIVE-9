@@ -11,6 +11,7 @@ import { SECRET_T, cue, musicDuck } from "../sound/audio.js";
 import { FINALES, annCut, cineDip, cineEnd, cineStart, trackAt } from "../ui/announce-queue.js";
 import { BSE, FIN, FIN_TITLE, bannerPlay, finaleCtx, lookOf } from "../ui/banners.js";
 import { base } from "../engine/loop.js";
+import { html } from "../../ui/html.ts";
 
 /* ---------- light in the world: the column over a secret just found, and the finale when the last one is (its screen half is in 76-banners.js) ----------
    The finale: a beam rises from every secret, they lean together over the keep, a crown forms; fires then run from the keep to the ramparts and
@@ -230,7 +231,7 @@ function starBuild() {
 }
 function starSync() { if (finaleDone()) starBuild(); if (FW.star) FW.star.visible = finaleDone(); }
 // the notebook's line (75-places.js: drawBook)
-export function bookFinale() { return finaleDone() ? `<div class="allsec"><i></i><b>Tous les secrets trouvés le ${finaleCtx().date}</b><p>J'ai allumé une étoile au-dessus du donjon.</p></div>` : ""; }
+export function bookFinale() { return finaleDone() ? html`<div class="allsec"><i></i><b>Tous les secrets trouvés le ${finaleCtx().date}</b><p>J'ai allumé une étoile au-dessus du donjon.</p></div>` : ""; }
 
 export function init() {
 FX_UP = V(0, 1, 0);

@@ -2,12 +2,13 @@ import { $, T, V } from "../engine/boot.js";
 import { HASH, HIT, R, S, UNIT, VIGNETTE, add, cam, cv, hv, scene } from "../engine/three-setup.js";
 import { tmp } from "../engine/labels.js";
 import { snd } from "../sound/sound.js";
-import { bubbleHtml, fiche } from "./info-sheet.js";
+import { Fiche, bubbleHtml, fiche } from "./info-sheet.js";
 import { MARK, buildings, stations } from "../world/buildings.js";
 import { gateCheck } from "../world/square.js";
 import { after, player } from "../actors/people.js";
 import { FOLLOW, HALO, PANEL, drawPanel, enterSt, flowTip, follow, leaveSt, ndc, partsOf, pickList, pickRay, ray, shown, tipEl, wholeOf, set_panelHtml } from "../camera/views.js";
 import { hitT } from "../actors/physics.js";
+import { put } from "../../ui/html.ts";
 
 /* ---------- what can be clicked, and how it says so: one outline, one cursor, one tip with its verb ---------- */
 // One rule everywhere (the kingdom, a room, a « poste »): what answers a click lights up under the mouse with a crisp pixel outline in ONE
@@ -149,7 +150,7 @@ function olFaceHit(o, d, w, faces, max) {
   return false;
 }
 /* --- the verb a click has, and the tip that says it --- */
-export const nameOf = (html) => { const m = /<b>(.*?)<\/b>/.exec(html ?? ""); const d = document.createElement("div"); d.innerHTML = m ? m[1] : (html ?? "").split("<br>")[0]; return d.textContent.trim(); };
+export const nameOf = (x) => { const d = document.createElement("div"), f = x instanceof Fiche; put(d, f ? x.t : x); return ((!f && d.querySelector("b")) || d).textContent.trim(); };
 function verbOf(h) {
   if (!h) return "";
   if (h.thing) { const u = h.thing.userData; return u.verb ?? (u.tr || u.card || u.name ? "Suivre" : "Lire"); }

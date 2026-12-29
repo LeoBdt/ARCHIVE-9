@@ -8,6 +8,7 @@ import { SEAT_PITCH } from "../world/buildings.js";
 import { player, stride } from "./people.js";
 import { roadOf } from "./villagers.js";
 import { PH, blocked, floorAt, hitsBody } from "./physics.js";
+import { html } from "../../ui/html.ts";
 
 /* ---------- sitting: every bench of the world (SEATS, 11-seats.js), for you and for the villagers ---------- */
 // A bench is one record of SEATS: x, z the middle of its seat, y the top of the seat, yaw where you look once seated (0 = south, +z), w its length.
@@ -45,7 +46,7 @@ export function seatTick(moving) {
   if (!moving) SIT.held = false; else if (!SIT.held) { standUp(); return false; }
   sitPose(player, q); return true;
 }
-export const seatLine = () => (SIT.q ? "<kbd>ZQSD</kbd> se lever <kbd>Glisser</kbd> tourner" : seatNear() ? "<kbd>E</kbd> s'asseoir" : null);
+export const seatLine = () => (SIT.q ? html`<kbd>ZQSD</kbd> se lever <kbd>Glisser</kbd> tourner` : seatNear() ? html`<kbd>E</kbd> s'asseoir` : null);
 
 /* --- the villagers --- */
 export function villagerSit(p, q) { q.who = p; p.userData.seatTo = null; p.userData.seat = q; sitPose(p, q); }

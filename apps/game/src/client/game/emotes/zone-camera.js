@@ -13,6 +13,7 @@ import { ZM, zmCine, zmIn } from "./zone.js";
 import { MAP_UP } from "./map.js";
 import { SIT, seatNear } from "../actors/seats.js";
 import { CAM } from "../camera/camera.js";
+import { html } from "../../ui/html.ts";
 
 /* ---------- a zone emote's camera: it frames the whole show, wherever it is cast; the others get a key to watch it ---------- */
 // The walk's camera looks down at you from 27 m and stops at walls: between two houses it sees nothing of a show 100 m up. So while a zone show runs its
@@ -89,7 +90,7 @@ const zwCan = () => {
 // (pressed on the walk: you stop to watch; the move key still down counts again once let go)
 const ZW_DOWN = new Set();
 function zwWatch() { const s = zwCan(); if (!s) return false; for (const k of EMO_WALK) if (S.keys.delete(k)) ZW_DOWN.add(k); if (s.d.map) return zmCine(s, s.d.span - 1.5); ZCAM.watch = s; ZCAM.s = null; return true; }
-export const zwLine = () => { const s = zwCan(); if (s?.by === player) return S.near || seatNear() || secretNear() ? null /* (what is right here first; R works all the same) */ : `<kbd>R</kbd> revoir ${s.d.name}`; return s ? `<kbd>R</kbd> regarder ${s.d.name} de ${s.by.userData.name ?? "quelqu'un"}` : ZCAM.to ? "<kbd>Glisser</kbd> ou <kbd>ZQSD</kbd> reprendre la caméra" : null; };
+export const zwLine = () => { const s = zwCan(); if (s?.by === player) return S.near || seatNear() || secretNear() ? null /* (what is right here first; R works all the same) */ : html`<kbd>R</kbd> revoir ${s.d.name}`; return s ? html`<kbd>R</kbd> regarder ${s.d.name} de ${s.by.userData.name ?? "quelqu'un"}` : ZCAM.to ? html`<kbd>Glisser</kbd> ou <kbd>ZQSD</kbd> reprendre la caméra` : null; };
 
 export function init() {
  // m over the ground under it, and over any ground between it and the show's middle

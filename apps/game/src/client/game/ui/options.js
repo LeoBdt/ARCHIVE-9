@@ -13,6 +13,7 @@ import { optsLayout } from "./window-looks.js";
 import { optsReplay } from "./announce-queue.js";
 import { optsShop } from "../shop/shop.js";
 import { optsPets } from "../shop/pets-panel.js";
+import { html, put } from "../../ui/html.ts";
 
 /* ---------- options: looks and sounds to try, and the mixing desk (kept on this browser; with the Discord account in the real game) ---------- */
 export const OPT = { devFly: false, bots: false, music: "*", musicRate: "normal", amb: true, relief: true, smooth: true, admin: "", secret: "secret_heal", mix: {}, beds: {}, v: 4 };
@@ -61,11 +62,11 @@ export let optTab; // « Découvertes » and « Lumières » moved to the admin 
 export const pct = (v) => Math.round(v * 100) + " %";
 // replaced by dev/shop-money.js, which adds a row to it
 export let drawOpts = function () {
-  const el = $("#opts"), slider = (grp, k, label) => `<label>${label}</label><input type="range" min="0" max="150" step="5" value="${Math.round((OPT[grp][k] ?? 1) * 100)}" data-g="${grp}" data-k="${k}"><b>${pct(OPT[grp][k] ?? 1)}</b>`;
-  el.innerHTML = `<div class="tabs"><button data-tab="choix" aria-pressed="${optTab === "choix"}">Choix</button><button data-tab="mix" aria-pressed="${optTab === "mix"}">Mixage</button></div>`
-    + (optTab === "lum" ? lumOpts() : optTab !== "mix"
-      ? CHOICES.filter((c) => (c[3] ?? "choix") === optTab).map(([title, key, list]) => `<h3>${title}</h3><div class="row">${listOf(list).map(([v, l], i) => `<button data-k="${key}" data-i="${i}" aria-pressed="${OPT[key] === v}">${l}</button>`).join("")}</div>`).join("") + (optTab === "dec" ? `<h3>Revoir</h3><div class="row">${REPLAY.map(([k, l]) => `<button data-replay="${k}">${l}</button>`).join("")}</div>` : `${emoOpts()}${gardeOpts()}<div class="dev"><h3>Dev (maquette)</h3><div class="row"><button id="gentree">Rejouer l'entrée</button><button id="devfly" aria-pressed="${OPT.devFly}">Voyage rapide toujours actif</button><button id="devreset">Remettre la progression à zéro</button><button id="mxcopy">Copier les réglages</button></div>${CHOICES.filter((c) => c[3] === "dev").map(([title, key, list]) => `<h3>${title}</h3><div class="row">${listOf(list).map(([v, l], i) => `<button data-k="${key}" data-i="${i}" aria-pressed="${OPT[key] === v}">${l}</button>`).join("")}</div>`).join("")}</div>`)
-      : `<h3>Volumes</h3><div class="mx">${BUSES.map(([k, l]) => slider("mix", k, l)).join("")}</div><div class="row act"><button id="mxreset">Remettre le mixage d'origine</button></div>`);
+  const el = $("#opts"), slider = (grp, k, label) => html`<label>${label}</label><input type="range" min="0" max="150" step="5" value="${Math.round((OPT[grp][k] ?? 1) * 100)}" data-g="${grp}" data-k="${k}"><b>${pct(OPT[grp][k] ?? 1)}</b>`;
+  put(el, html`${[html`<div class="tabs"><button data-tab="choix" aria-pressed="${String(optTab === "choix")}">Choix</button><button data-tab="mix" aria-pressed="${String(optTab === "mix")}">Mixage</button></div>`,
+    optTab === "lum" ? lumOpts() : optTab !== "mix"
+      ? html`${CHOICES.filter((c) => (c[3] ?? "choix") === optTab).map(([title, key, list]) => html`<h3>${title}</h3><div class="row">${listOf(list).map(([v, l], i) => html`<button data-k="${key}" data-i="${i}" aria-pressed="${String(OPT[key] === v)}">${l}</button>`)}</div>`)}${optTab === "dec" ? html`<h3>Revoir</h3><div class="row">${REPLAY.map(([k, l]) => html`<button data-replay="${k}">${l}</button>`)}</div>` : html`${emoOpts()}${gardeOpts()}<div class="dev"><h3>Dev (maquette)</h3><div class="row"><button id="gentree">Rejouer l'entrée</button><button id="devfly" aria-pressed="${String(OPT.devFly)}">Voyage rapide toujours actif</button><button id="devreset">Remettre la progression à zéro</button><button id="mxcopy">Copier les réglages</button></div>${CHOICES.filter((c) => c[3] === "dev").map(([title, key, list]) => html`<h3>${title}</h3><div class="row">${listOf(list).map(([v, l], i) => html`<button data-k="${key}" data-i="${i}" aria-pressed="${String(OPT[key] === v)}">${l}</button>`)}</div>`)}</div>`}`
+      : html`<h3>Volumes</h3><div class="mx">${BUSES.map(([k, l]) => slider("mix", k, l))}</div><div class="row act"><button id="mxreset">Remettre le mixage d'origine</button></div>`]}`);
   el.querySelectorAll("[data-tab]").forEach((x) => (x.onclick = () => { optTab = x.dataset.tab; snd("metalClick", null, 0.4); drawOpts(); }));
   el.querySelectorAll("button[data-k]").forEach((x) => (x.onclick = () => { const [, key, list] = CHOICES.find((c) => c[1] === x.dataset.k); OPT[key] = listOf(list)[+x.dataset.i][0]; saveOpt(); if (!TRY[key]) snd("metalClick", null, 0.4); applyOpt(key); drawOpts(); }));
   el.querySelectorAll("[data-replay]").forEach((x) => (x.onclick = () => bannerTry(x.dataset.replay)));

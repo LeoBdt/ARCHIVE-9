@@ -212,8 +212,8 @@ export function createApp(deps: AppDeps) {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
         styleSrc: ["'self'"],
-        // Profile pictures come from Discord's CDN.
-        imgSrc: ["'self'", "data:", "https://cdn.discordapp.com"],
+        // Profile pictures come from Discord's CDN; the game draws its wardrobe thumbnails itself (blob:).
+        imgSrc: ["'self'", "data:", "blob:", "https://cdn.discordapp.com"],
         fontSrc: ["'self'"],
         connectSrc: ["'self'"],
         objectSrc: ["'none'"],

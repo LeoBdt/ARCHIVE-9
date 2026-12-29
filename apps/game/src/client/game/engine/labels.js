@@ -2,6 +2,7 @@ import { $, T } from "./boot.js";
 import { cam } from "./three-setup.js";
 import { snd } from "../sound/sound.js";
 import { olDraw } from "../ui/pointing.js";
+import { html, put } from "../../ui/html.ts";
 
 /* ---------- labels (DOM, crisp over the pixel scene): only where they matter ---------- */
 // a label shows when its `when()` is true: the station you look at, a visitor close by, an event
@@ -43,7 +44,7 @@ export function feed(text) {
   const d = document.createElement("div");
   const t = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
   const [kind, rest] = rollKind(text), ls = rollEl.querySelector(".ls");
-  d.className = "l"; d.innerHTML = `<time>${t}</time><span><small style="background:${ROLL_KIND[kind]}">${kind}</small></span>`; d.lastChild.append(rest.slice(0, 1).toUpperCase() + rest.slice(1));
+  d.className = "l"; put(d, html`<time>${t}</time><span><small data-css="background:${ROLL_KIND[kind]}">${kind}</small></span>`); d.lastChild.append(rest.slice(0, 1).toUpperCase() + rest.slice(1));
   ls.prepend(d);
   while (ls.children.length > 8) ls.lastChild.remove();
   rollMore();

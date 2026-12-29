@@ -10,6 +10,7 @@ import { bookOpen, toggleBook } from "../world/places.js";
 import { toggleMap } from "../ui/map.js";
 import { EMW, emoClose } from "../emotes/emotes.js";
 import { SHOPUI, shopLeave } from "../shop/shop.js";
+import { Html, nodesOf } from "../../ui/html.ts";
 
 /* ---------- the game's admin panel (« Panneau du jeu »): the owner runs the game from inside the game ----------
    Not the crypt (47-chronicles-admin.js): that one drives the BOT's settings. This one drives the GAME: who enters, players, additions, ROY,
@@ -18,14 +19,14 @@ import { SHOPUI, shopLeave } from "../shop/shop.js";
    (the wheel, the shop) before this line has run, and must find « nothing yet » rather than a dead zone. */
 export let PN;
 // THE ONE WAY TO WRITE HTML HERE: pnH`<b>${value}</b>` escapes every value; only what pnH itself made (or a list of it) goes in as markup.
-// pnSet is the one place that touches innerHTML, and it refuses anything else.
-export class PnSafe { constructor(s) { this.s = s; } toString() { return this.s; } }
+// pnSet is the one place that puts it in the panel, and it refuses anything else.
+export class PnSafe extends Html { constructor(s) { super(String(s)); this.s = String(s); } }
 const pnEsc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const pnVal = (v) => (v == null ? "" : v instanceof PnSafe ? v.s : Array.isArray(v) ? v.map(pnVal).join("") : pnEsc(v));
 export function pnH(str, ...vals) { let o = str[0]; vals.forEach((v, i) => { o += pnVal(v) + str[i + 1]; }); return new PnSafe(o); }
 export function pnSet(el, safe) {
   if (!(safe instanceof PnSafe)) throw new Error("pnSet: not made by pnH");
-  const t = document.createElement("template"); t.innerHTML = safe.s; pnMorph(el, t.content);
+  pnMorph(el, nodesOf(safe));
   // no style= in the markup (the site's CSP refuses it): a colour, a width, a slider's fill are data, set here
   for (const x of el.querySelectorAll("[data-col]")) x.style.setProperty("--c", x.dataset.col);
   for (const x of el.querySelectorAll("[data-w]")) x.style.width = Math.max(0, Math.min(100, +x.dataset.w)) + "%";

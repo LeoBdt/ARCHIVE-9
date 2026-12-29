@@ -14,12 +14,12 @@ import { closeCard } from "../ui/fragment-card.js";
 import { follow, setCap } from "../camera/views.js";
 import { MSGS, restOf, talkHm } from "./replies.js";
 import { portrait } from "../ui/portraits.js";
+import { add as addHtml, html } from "../../ui/html.ts";
 
 /* ---------- « En attente »: what the messages say, the piles at load, and a pile opened (every one of its messages) ---------- */
 // prod: GET /api/waiting conversations[] (apps/web/src/server/waiting.ts): where, hidden, people, firstAt, lastAt, count, tokens, plan, and
 // messages [{ id, at, authorId, name, avatar, content }] only where the site shows them (an open salon, or an admin; a private one never).
 // The route sends at most PENDING_READ = 1500 pending messages (then `more`): a pile lists what came, the prototype has them all.
-export const pEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 /* --- the text of a message (made up; prod: messages.content). A few long ones: they are what fills a packet --- */
 const CHAT = {
@@ -79,14 +79,14 @@ const PILE_KIND = { done: ["FINIE", "#1f6a45"], open: ["EN COURS", "#7a5400"], f
 const pileKind = (cv) => (cv.quiet() >= 1 ? "done" : cv.tokens >= PACKET_TOKENS ? "full" : "open");
 const pileWho = (m) => (m.bot ? "ARCHIVE-9" : m.who);
 const pilePeople = (cv) => [...new Set(cv.msgs.map(pileWho))];
-export function pileFace(m) { const u = m.bot ? portrait(9) : looks(m.who)?.url; return u ? `<img class="fc" src="${u}" alt="">` : `<i class="fc">${pEsc(pileWho(m)[0] ?? "?")}</i>`; }
+export function pileFace(m) { const u = m.bot ? portrait(9) : looks(m.who)?.url; return u ? html`<img class="fc" src="${u}" alt="">` : html`<i class="fc">${pileWho(m)[0] ?? "?"}</i>`; }
 // one card, paged by measure: head, then rows [start, end) of n; `again(end, ends)` opens another page (ends: the pages after it, for « d'après »)
 function pagedVeil({ head, n, noun, row, click, end, ends, again, back }) {
-  showVeil(`${back ? `<button class="back">${back[0]}</button>` : ""}${head}<div class="meta pg"><span>${noun} 0000 à 0000 sur 0000</span></div><div class="pl"></div><div class="nav"><button data-k="old">‹ D'avant</button><button data-k="new">D'après ›</button></div>`, (el) => {
+  showVeil(html`${back ? html`<button class="back">${back[0]}</button>` : ""}${head}<div class="meta pg"><span>${noun} 0000 à 0000 sur 0000</span></div><div class="pl"></div><div class="nav"><button data-k="old">‹ D'avant</button><button data-k="new">D'après ›</button></div>`, (el) => {
     const card = el.querySelector(".card"), list = el.querySelector(".pl"), nav = el.querySelector(".nav"); card.classList.add("fit");
     if (back) el.querySelector(".back").onclick = back[1];
     let start = end;
-    while (start > 0) { list.insertAdjacentHTML("afterbegin", row(start - 1)); if (card.scrollHeight > card.clientHeight + 1 && start < end) { list.firstElementChild.remove(); break; } start--; }
+    while (start > 0) { addHtml(list, row(start - 1), "afterbegin"); if (card.scrollHeight > card.clientHeight + 1 && start < end) { list.firstElementChild.remove(); break; } start--; }
     if (start === 0 && end === n) { nav.remove(); el.querySelector(".pg").remove(); }
     else {
       el.querySelector(".pg span").textContent = `${noun} ${fr(start + 1)} à ${fr(end)} sur ${fr(n)}`;
@@ -98,22 +98,22 @@ function pagedVeil({ head, n, noun, row, click, end, ends, again, back }) {
 }
 export function pileCard(cv, end = cv.msgs.length, ends = [], back = null) {
   const [chip, col] = PILE_KIND[pileKind(cv)], live = waiting.convs.has(cv.id), left = pass.step ? "en cours" : "dans " + mmss(pass.next - simT);
-  const head = `<span class="dr" style="background:${live ? col : "#33333b"}">${live ? chip : "ANALYSÉE"}</span><h2>${cv.hidden ? "Un salon privé" : pEsc(short(cv.where))}</h2>`
-    + (cv.hidden ? "" : `<div class="meta"><span>${pilePeople(cv).map(pEsc).join(", ")}</span></div>`)
-    + `<div class="meta"><span>${msgs(cv.n)}</span><span>${fr(cv.tokens)} / ${fr(PACKET_TOKENS)} tokens</span><span>${cv.firstAt === cv.lastAt ? `à ${talkHm(cv.firstAt)}` : `de ${talkHm(cv.firstAt)} à ${talkHm(cv.lastAt)}`}</span></div>`
-    + (live ? `<div class="meta"><span>silence ${Math.round(cv.quiet() * 15)} / 15 min</span><span>passe ${left}</span></div>` : "");
-  if (cv.hidden) return showVeil(`${back ? `<button class="back">${back[0]}</button>` : ""}${head}<p class="hid">${msgs(cv.n)} : je n'en montre que le nombre.</p>`, (el) => back && (el.querySelector(".back").onclick = back[1]));
+  const head = html`${[html`<span class="dr" data-css="background:${live ? col : "#33333b"}">${live ? chip : "ANALYSÉE"}</span><h2>${cv.hidden ? "Un salon privé" : short(cv.where)}</h2>`,
+    cv.hidden ? "" : html`<div class="meta"><span>${pilePeople(cv).join(", ")}</span></div>`,
+    html`<div class="meta"><span>${msgs(cv.n)}</span><span>${fr(cv.tokens)} / ${fr(PACKET_TOKENS)} tokens</span><span>${cv.firstAt === cv.lastAt ? `à ${talkHm(cv.firstAt)}` : `de ${talkHm(cv.firstAt)} à ${talkHm(cv.lastAt)}`}</span></div>`,
+    live ? html`<div class="meta"><span>silence ${Math.round(cv.quiet() * 15)} / 15 min</span><span>passe ${left}</span></div>` : ""]}`;
+  if (cv.hidden) return showVeil(html`${back ? html`<button class="back">${back[0]}</button>` : ""}${head}<p class="hid">${msgs(cv.n)} : je n'en montre que le nombre.</p>`, (el) => back && (el.querySelector(".back").onclick = back[1]));
   const L = cv.msgs;
   pagedVeil({ head, n: L.length, noun: "messages", end, ends, back,
-    row: (i) => { const m = L[i]; return `<button class="row pm" data-i="${i}"><time>${talkHm(m.at)}</time>${pileFace(m)}<span class="w"><b>${pEsc(pileWho(m))}</b>${m.text ? pEsc(m.text) : "(sans texte)"}</span><i class="go">Suivre</i></button>`; },
+    row: (i) => { const m = L[i]; return html`<button class="row pm" data-i="${i}"><time>${talkHm(m.at)}</time>${pileFace(m)}<span class="w"><b>${pileWho(m)}</b>${m.text ? m.text : "(sans texte)"}</span><i class="go">Suivre</i></button>`; },
     click: (i) => { closeCard(); snd("metalClick", null, 0.4); const o = restOf(L[i]); follow(o); setCap(o.userData.cap?.() ?? ""); },
     again: (e, es) => pileCard(cv, e, es, back) });
 }
 // the rack's plate: the list of what it holds, each one opens its pile
 function overCard(list, end = list.length, ends = []) {
   const all = list.reduce((s, c) => s + c.n, 0), me = () => overCard(list, end, ends);
-  pagedVeil({ head: `<h2>${list.length} conversation${list.length > 1 ? "s" : ""} au casier</h2><div class="meta"><span>${msgs(all)}</span><span>${fr(list.reduce((s, c) => s + c.tokens, 0))} tokens</span></div>`, n: list.length, noun: "conversations", end, ends,
-    row: (i) => { const c = list[i]; return `<button class="row" data-i="${i}"><b>${c.hidden ? "Un salon privé" : pEsc(short(c.where))}</b> · ${msgs(c.n)} · ${fr(c.tokens)} tokens<small>${c.firstAt === c.lastAt ? `à ${talkHm(c.firstAt)}` : `de ${talkHm(c.firstAt)} à ${talkHm(c.lastAt)}`}${c.hidden ? "" : " · " + pilePeople(c).map(pEsc).join(", ")}</small></button>`; },
+  pagedVeil({ head: html`<h2>${list.length} conversation${list.length > 1 ? "s" : ""} au casier</h2><div class="meta"><span>${msgs(all)}</span><span>${fr(list.reduce((s, c) => s + c.tokens, 0))} tokens</span></div>`, n: list.length, noun: "conversations", end, ends,
+    row: (i) => { const c = list[i]; return html`<button class="row" data-i="${i}"><b>${c.hidden ? "Un salon privé" : short(c.where)}</b> · ${msgs(c.n)} · ${fr(c.tokens)} tokens<small>${c.firstAt === c.lastAt ? `à ${talkHm(c.firstAt)}` : `de ${talkHm(c.firstAt)} à ${talkHm(c.lastAt)}`}${c.hidden ? "" : " · " + pilePeople(c).join(", ")}</small></button>`; },
     click: (i) => pileCard(list[i], undefined, [], ["Le casier", me]),
     again: (e, es) => overCard(list, e, es) });
 }

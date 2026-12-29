@@ -10,6 +10,7 @@ import { wearPaint } from "./wear-paint.js";
 import { SQUARE } from "../world/square.js";
 import { person, stride } from "./people.js";
 import { OPT } from "../ui/options.js";
+import { html, put } from "../../ui/html.ts";
 
 /* ---------- a finer grain on everyone: one drawing at 32 points a metre, shown two ways (Léo's pick of 27/12, choix/grain.html) ----------
    A figure stays what 31-figures.js builds (A: flat boxes on the 16 grid). Its boxes are read back from the Vox (userData.bx, the colours from
@@ -515,7 +516,7 @@ GRAIN = (() => {
     if (!el) { el = document.createElement("div"); el.id = "gfps"; el.className = "hud win"; document.body.append(el); t1 = now; n1 = 0; return; }
     if (++n1 && now - t1 < 1000) return;
     const c = count(), ms = (now - t1) / n1, fr = (v, d = 0) => v.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
-    el.innerHTML = `<span>Images par seconde</span><b>${fr(1000 / ms, ms > 100 ? 1 : 0)}</b><span>Millisecondes par image</span><b>${fr(ms, 1)}</b><span>Personnages affichés</span><b>${fr(c.seen)}</b><span>En relief</span><b>${fr(c.b)}</b><span>Triangles</span><b>${fr(c.tris)}</b><span>Relief jusqu'à</span><b>${fr(c.N, 1)} m</b>`;
+    put(el, html`<span>Images par seconde</span><b>${fr(1000 / ms, ms > 100 ? 1 : 0)}</b><span>Millisecondes par image</span><b>${fr(ms, 1)}</b><span>Personnages affichés</span><b>${fr(c.seen)}</b><span>En relief</span><b>${fr(c.b)}</b><span>Triangles</span><b>${fr(c.tris)}</b><span>Relief jusqu'à</span><b>${fr(c.N, 1)} m</b>`);
     t1 = now; n1 = 0;
   }
   function count() { let seen = 0, b = 0; for (const f of live) if (f.seen === frameNo) { seen++; if (f.near) b++; } return { mode: mode(), live: live.size, seen, b, tris: R.info.render.triangles, calls: R.info.render.calls, N: +lastN.toFixed(1), size: [R.domElement.width, R.domElement.height] }; }

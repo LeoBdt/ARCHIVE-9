@@ -17,6 +17,7 @@ import { bookPlaces } from "./finale-places.js";
 import { ARCH_N, archCount, bookArchives } from "./finale-archives.js";
 import { landingBanner } from "../ui/map-landing-banner.js";
 import { bookLayout } from "../ui/window-looks.js";
+import { html, put } from "../../ui/html.ts";
 
 /* ---------- places: the lands of the kingdom (zones) and the smaller places inside them (sub-zones) ---------- */
 // A shape is a test on a point { x, y, z }.
@@ -162,15 +163,15 @@ export function drawBook() {
   const n = SECRETS.filter((s) => s.found).length, zn = Object.keys(PROGRESS.zones).length, sn = SUBS.filter((s) => PROGRESS.subs[s.id]).length;
   const zone = (z) => {
     const ok = !!PROGRESS.zones[z.id], got = z.subs.filter((s) => PROGRESS.subs[s.id]), left = z.subs.length - got.length;
-    return `<div class="z${ok ? " ok" : ""}"><i></i><b>${ok ? z.name : "? ? ?"}</b>${z.subs.length ? `<em>${got.length} sur ${z.subs.length}</em>` : ""}<div class="zs">${got.map((s) => `<span>${s.name}</span>`).join("")}${ok && left > 0 ? `<span class="no">${left} à découvrir</span>` : ""}</div></div>`;
+    return html`<div class="z${ok ? " ok" : ""}"><i></i><b>${ok ? z.name : "? ? ?"}</b>${z.subs.length ? html`<em>${got.length} sur ${z.subs.length}</em>` : ""}<div class="zs">${got.map((s) => html`<span>${s.name}</span>`)}${ok && left > 0 ? html`<span class="no">${left} à découvrir</span>` : ""}</div></div>`;
   };
   // three pages: the secrets, the nine ARCHIVE (78-archives.js), the lands and their places
   const pages = {
-    sec: [`Secrets ${n}/${SECRETS.length}`, () => `<h3>Secrets : ${n} sur ${SECRETS.length}</h3>${bookFinale()}` + SECRETS.map((s) => `<div class="s${s.found ? " ok" : ""}"><i></i><b>${s.found ? s.name : "? ? ?"}</b><p>${s.found ? s.text() : s.hint}</p></div>`).join("")],
+    sec: [`Secrets ${n}/${SECRETS.length}`, () => html`<h3>Secrets : ${n} sur ${SECRETS.length}</h3>${bookFinale()}${SECRETS.map((s) => html`<div class="s${s.found ? " ok" : ""}"><i></i><b>${s.found ? s.name : "? ? ?"}</b><p>${s.found ? s.text() : s.hint}</p></div>`)}`],
     arch: [`ARCHIVE ${archCount()}/${ARCH_N}`, bookArchives],
-    lieux: [`Lieux ${sn}/${SUBS.length}`, () => `<h3>Contrées : ${zn} sur ${ZONES.length}</h3><h3 class="r">Lieux : ${sn} sur ${SUBS.length}</h3>${bookPlaces()}${ZONES.map(zone).join("")}`],
+    lieux: [`Lieux ${sn}/${SUBS.length}`, () => html`<h3>Contrées : ${zn} sur ${ZONES.length}</h3><h3 class="r">Lieux : ${sn} sur ${SUBS.length}</h3>${bookPlaces()}${ZONES.map(zone)}`],
   };
-  $("#book .in").innerHTML = `<h2>Carnet</h2><div class="tabs">${Object.entries(pages).map(([k, [l]]) => `<button data-pg="${k}" aria-pressed="${k === BOOK.page}">${l}</button>`).join("")}</div>${pages[BOOK.page][1]()}<div class="act"><button id="bforget">Tout oublier</button><button id="bclose">Fermer</button></div>`;
+  put($("#book .in"), html`<h2>Carnet</h2><div class="tabs">${Object.entries(pages).map(([k, [l]]) => html`<button data-pg="${k}" aria-pressed="${String(k === BOOK.page)}">${l}</button>`)}</div>${pages[BOOK.page][1]()}<div class="act"><button id="bforget">Tout oublier</button><button id="bclose">Fermer</button></div>`);
   $("#book .in").querySelectorAll("[data-pg]").forEach((x) => (x.onclick = () => { BOOK.page = x.dataset.pg; snd("bookFlip2", null, 0.5); drawBook(); }));
   $("#bclose").onclick = toggleBook;
   $("#bforget").onclick = (e) => {

@@ -10,6 +10,7 @@ import { tipBox } from "./surroundings.js";
 import { showVeil } from "./chronicles-crypt.js";
 import { PLACES } from "../ui/map.js";
 import { puff } from "../engine/loop.js";
+import { html } from "../../ui/html.ts";
 
 /* ---------- la salle des machines, round 2: what the room did not show yet (model chains, the Token Pass, who costs most, limits, the server, the caps) ---------- */
 // floor=K: how much floor of a room is left to walk on (read it in body[data-floor]); K = the room's index in PLACES (default: the machine room).
@@ -96,7 +97,7 @@ const pauseOf = (vl) => PASS_PAUSES.find((p) => p.id === vl.id && Date.parse(p.u
 const valveTip = (vl) => {
   const p = pauseOf(vl), t = vl.c.t.label;
   return fiche(vl.label, vl.k ? `Secours n° ${vl.k} pour « ${t} »` : `Le premier essayé pour « ${t} »`, ["appels en 30 jours", fr(vl.calls)], vl.fallbacks ? ["dont en secours", fr(vl.fallbacks)] : null,
-    vl.last && `Dernier secours à ${vl.last[0]} : ${vl.last[1]}`, p && `<em>En pause jusqu'à ${hm(p.until)} : ${p.reason === "pass_month" ? "le mois du pass est épuisé" : "la fenêtre du pass est pleine"}</em>`);
+    vl.last && `Dernier secours à ${vl.last[0]} : ${vl.last[1]}`, p && html`<em>En pause jusqu'à ${hm(p.until)} : ${p.reason === "pass_month" ? "le mois du pass est épuisé" : "la fenêtre du pass est pleine"}</em>`);
 }; // the chains: first line of the panel (the eight lines do not all fit on a laptop)
 // a call: which link answers it (prod: the ai_usage row says it). Made up here, in the order the bot really follows:
 // a link in pause is skipped; the day's cap spent, the paid links are skipped (packages/ai/src/runtime.ts, freeOnly); now and then a link fails and the next one answers.
@@ -127,19 +128,19 @@ const shares = () => { const w = openWindow(); return [w?.limitUsd ? Math.min(1,
 const TASK_FR = { reply: "Réponse", analysis: "Analyse, rangement, résumé", reflection: "Réflexion", vision: "Vision", triage: "Tri" };
 function openPass(shown = 4) {
   const w = openWindow(), [ws, ms] = shares(), list = TPASS.windows.slice(0, shown), left = TPASS.windows.length - list.length;
-  const row = (x) => { const s = x.limitUsd ? x.usedUsd / x.limitUsd : 0; return `<li><b>${dm(x.startedAt)} ${hm(x.startedAt)} → ${hm(x.endsAt)}</b> ${pc(s)} · ${fr(x.calls)} appels · ${x.fullAt ? `pleine à ${hm(x.fullAt)}, OpenRouter jusqu'à ${hm(x.endsAt)}${x.fallbacks ? ` (${fr(x.fallbacks)} appels)` : ""}` : x.open ? "en cours" : "normale"}</li>`; };
-  showVeil(`<span class="dr" style="background:#4aa3ff;color:#0a0a0d">TOKEN PASS</span><h2>${passUsd(TPASS.grantedUsd)} par mois</h2><div class="meta">relevé Vercel à ${hm(TPASS.takenAt)} · ${dm(TPASS.takenAt)}</div>`
-    + `<h4>La fenêtre de 5 h</h4><p>${w ? `Ouverte à ${hm(w.startedAt)} par mon premier appel, jusqu'à ${hm(w.endsAt)} : ${pc(ws)}, ${passUsd(w.usedUsd)} sur ${passUsd(w.limitUsd)}, ${fr(w.calls)} appels. Pleine, mes chaînes passent à OpenRouter jusqu'à sa fin.` : "Aucune fenêtre ouverte : la prochaine s'ouvre à mon prochain appel."}</p>`
-    + `<h4>Le mois</h4><p>Du ${dm(TPASS.monthStartsAt)} au ${dm(TPASS.monthEndsAt)} : ${pc(ms)}, ${passUsd(TPASS.usedUsd)} sur ${passUsd(TPASS.grantedUsd)}. Au rythme des 7 derniers jours, ≈ ${pc(TPASS.projectedShare)} à la fin du mois.</p>`
-    + `<h4>Les fenêtres des 7 derniers jours</h4><ul class="co">${list.map(row).join("")}</ul><div class="meta">${list.length} sur ${TPASS.windows.length}</div>${left > 0 ? `<button class="more">Afficher ${Math.min(left, 10)} de plus</button>` : ""}`
-    + `<h4>Par tâche, ce mois-ci</h4><ul class="co">${TPASS.byTask.map((t) => `<li><b>${TASK_FR[t.task] ?? t.task}</b> ${fr(t.passCalls)} appels par le pass (${passUsd(t.passUsd)}), ${fr(t.fallbacks)} en secours chez OpenRouter (${usd(t.costUsd)})</li>`).join("")}</ul>`
-    + `<h4>Le coffre d'OpenRouter</h4><p>${usd(OR_CREDIT.balanceUsd)} de crédit, relevé à ${hm(OR_CREDIT.takenAt)} : l'argent réel des pièces d'or.</p>`, (veil) => { const m = veil.querySelector(".more"); if (m) m.onclick = () => openPass(shown + 10); });
+  const row = (x) => { const s = x.limitUsd ? x.usedUsd / x.limitUsd : 0; return html`<li><b>${dm(x.startedAt)} ${hm(x.startedAt)} → ${hm(x.endsAt)}</b> ${pc(s)} · ${fr(x.calls)} appels · ${x.fullAt ? `pleine à ${hm(x.fullAt)}, OpenRouter jusqu'à ${hm(x.endsAt)}${x.fallbacks ? ` (${fr(x.fallbacks)} appels)` : ""}` : x.open ? "en cours" : "normale"}</li>`; };
+  showVeil(html`${[html`<span class="dr" data-css="background:#4aa3ff;color:#0a0a0d">TOKEN PASS</span><h2>${passUsd(TPASS.grantedUsd)} par mois</h2><div class="meta">relevé Vercel à ${hm(TPASS.takenAt)} · ${dm(TPASS.takenAt)}</div>`,
+    html`<h4>La fenêtre de 5 h</h4><p>${w ? `Ouverte à ${hm(w.startedAt)} par mon premier appel, jusqu'à ${hm(w.endsAt)} : ${pc(ws)}, ${passUsd(w.usedUsd)} sur ${passUsd(w.limitUsd)}, ${fr(w.calls)} appels. Pleine, mes chaînes passent à OpenRouter jusqu'à sa fin.` : "Aucune fenêtre ouverte : la prochaine s'ouvre à mon prochain appel."}</p>`,
+    html`<h4>Le mois</h4><p>Du ${dm(TPASS.monthStartsAt)} au ${dm(TPASS.monthEndsAt)} : ${pc(ms)}, ${passUsd(TPASS.usedUsd)} sur ${passUsd(TPASS.grantedUsd)}. Au rythme des 7 derniers jours, ≈ ${pc(TPASS.projectedShare)} à la fin du mois.</p>`,
+    html`<h4>Les fenêtres des 7 derniers jours</h4><ul class="co">${list.map(row)}</ul><div class="meta">${list.length} sur ${TPASS.windows.length}</div>${left > 0 ? html`<button class="more">Afficher ${Math.min(left, 10)} de plus</button>` : ""}`,
+    html`<h4>Par tâche, ce mois-ci</h4><ul class="co">${TPASS.byTask.map((t) => html`<li><b>${TASK_FR[t.task] ?? t.task}</b> ${fr(t.passCalls)} appels par le pass (${passUsd(t.passUsd)}), ${fr(t.fallbacks)} en secours chez OpenRouter (${usd(t.costUsd)})</li>`)}</ul>`,
+    html`<h4>Le coffre d'OpenRouter</h4><p>${usd(OR_CREDIT.balanceUsd)} de crédit, relevé à ${hm(OR_CREDIT.takenAt)} : l'argent réel des pièces d'or.</p>`]}`, (veil) => { const m = veil.querySelector(".more"); if (m) m.onclick = () => openPass(shown + 10); });
 }
 function openLimits(area = LIMIT_AREAS[0][0], shown = 10) {
   const list = LIMITS[area] ?? [], page = list.slice(0, shown), left = list.length - page.length, n = Object.values(LIMITS).reduce((s, l) => s + l.length, 0);
-  showVeil(`<span class="dr" style="background:#b8862e;color:#0a0a0d">LIMITES</span><h2>Ce qui me limite</h2><div class="meta">${n} limites, ${Object.values(LIMITS).flat().filter((l) => l[2] === "eye").length} à l'œil</div>`
-    + `<div class="chips">${LIMIT_AREAS.map(([k, l]) => `<button data-a="${k}" aria-pressed="${k === area}">${l} ${LIMITS[k]?.length ?? 0}</button>`).join("")}</div>`
-    + `<ul class="co">${page.map(([name, val, o]) => `<li><b>${val}</b> ${name} · <i>${LIMIT_ORIGINS[o]}</i></li>`).join("")}</ul>${left > 0 ? `<button class="more">Afficher ${Math.min(left, 10)} de plus</button>` : ""}`,
+  showVeil(html`${[html`<span class="dr" data-css="background:#b8862e;color:#0a0a0d">LIMITES</span><h2>Ce qui me limite</h2><div class="meta">${n} limites, ${Object.values(LIMITS).flat().filter((l) => l[2] === "eye").length} à l'œil</div>`,
+    html`<div class="chips">${LIMIT_AREAS.map(([k, l]) => html`<button data-a="${k}" aria-pressed="${String(k === area)}">${l} ${LIMITS[k]?.length ?? 0}</button>`)}</div>`,
+    html`<ul class="co">${page.map(([name, val, o]) => html`<li><b>${val}</b> ${name} · <i>${LIMIT_ORIGINS[o]}</i></li>`)}</ul>${left > 0 ? html`<button class="more">Afficher ${Math.min(left, 10)} de plus</button>` : ""}`]}`,
   (veil) => { veil.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => openLimits(b.dataset.a))); const m = veil.querySelector(".more"); if (m) m.onclick = () => openLimits(area, shown + 10); });
 }
 

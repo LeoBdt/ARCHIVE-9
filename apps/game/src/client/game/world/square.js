@@ -18,6 +18,7 @@ import { MEMBERS, dayFr, looks } from "../actors/member-looks.js";
 import { after, player } from "../actors/people.js";
 import { guestBook, placeAll } from "../actors/villagers.js";
 import { burst, flapWings, fly } from "../data/flows.js";
+import { html } from "../../ui/html.ts";
 
 /* ---------- three objects of the server and of ARCHIVE-9 (proposals 10 + 38, 11 + 14, 24 + 25), one each ---------- */
 // The rule of what goes where: in the castle, what ARCHIVE-9 is and does (his sorting, memory, costs, versions, milestones, age);
@@ -110,7 +111,7 @@ function milestones() {
   return L.sort((a, b) => a.at - b.at);
 }
 const mileLine = (m) => `${MILE_KIND[m.kind][0]} : ${fr(m.value)}, le ${dayFr(m.at)}`;
-const columnDetail = () => { const L = milestones(), last = L.slice(-6).reverse(); return L.length ? `Les derniers paliers :<br>${last.map(mileLine).join("<br>")}${L.length > 6 ? `<br>et ${L.length - 6} plus anciens` : ""}` : "Pas encore de palier."; };
+const columnDetail = () => { const L = milestones(), last = L.slice(-6).reverse(); return L.length ? html`Les derniers paliers :<br>${last.map((m, i) => html`${i ? html`<br>` : ""}${mileLine(m)}`)}${L.length > 6 ? html`<br>et ${L.length - 6} plus anciens` : ""}` : "Pas encore de palier."; };
 export function drawColumn() {
   const L = milestones(), a = age(), key = `${L.length}${a.candles}${DEC.replied >= MILESTONE.replies}`;
   COLUMN.day.visible = DEC.replied >= MILESTONE.replies;

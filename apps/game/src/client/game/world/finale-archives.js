@@ -8,11 +8,12 @@ import { burst } from "../data/flows.js";
 import { cue, musicDuck } from "../sound/audio.js";
 import { CINE_CUT, FINALES, annCut, announce, cineDip, cineEnd, cineStart, finaleOwed, trackAt } from "../ui/announce-queue.js";
 import { PROGRESS, saveProgress } from "./places.js";
-import { bannerPlay, bnDate, bnEsc, bnLetters, lookOf, strikeStep } from "../ui/banners.js";
+import { bannerPlay, bnDate, bnLetters, lookOf, strikeStep } from "../ui/banners.js";
 import { FX_SHOWS, beamSet, fxClamp, fxMat, fxMesh, fxOut, fxRun, fxSmooth, lightBeam } from "./finale-secrets.js";
 import { keeperOf, portrait } from "../ui/portraits.js";
 import { base } from "../engine/loop.js";
 import { u2Sign } from "../ui/banners-big-moments.js";
+import { html, put } from "../../ui/html.ts";
 
 /* ---------- the nine ARCHIVE: who you have met, and the finale when the ninth is ---------- */
 // ONE RULE FOR ALL NINE: you have met a unit once you opened a « poste » it keeps, where it stands (it speaks to you there, 78-say.js).
@@ -46,8 +47,8 @@ export function meetShow(k, tried = false) {
 
 /* --- the notebook's page: nine portraits, met or not, their names and what they do --- */
 export function bookArchives() {
-  const row = (k) => { const at = PROGRESS.archives[k]; return `<div class="au${at ? " ok" : ""}"><img src="${portrait(k)}" alt=""><b>${archName(k)}</b><em>${at ? `Rencontré le ${bnDate(at)}` : `Pas encore rencontré : ${archWhere(k)}`}</em><p>${UNITS[k][1]}</p></div>`; };
-  return `<h3>Les ARCHIVE : ${archCount()} sur ${ARCH_N}</h3>${archAll() ? `<div class="allsec"><i></i><b>Les neuf rencontrées le ${archDate()}</b><p>Neuf veilleuses brûlent au pied de mon trône.</p></div>` : ""}<div class="aus">${Object.keys(UNITS).map(row).join("")}</div>`;
+  const row = (k) => { const at = PROGRESS.archives[k]; return html`<div class="au${at ? " ok" : ""}"><img src="${portrait(k)}" alt=""><b>${archName(k)}</b><em>${at ? `Rencontré le ${bnDate(at)}` : `Pas encore rencontré : ${archWhere(k)}`}</em><p>${UNITS[k][1]}</p></div>`; };
+  return html`<h3>Les ARCHIVE : ${archCount()} sur ${ARCH_N}</h3>${archAll() ? html`<div class="allsec"><i></i><b>Les neuf rencontrées le ${archDate()}</b><p>Neuf veilleuses brûlent au pied de mon trône.</p></div>` : ""}<div class="aus">${Object.keys(UNITS).map(row)}</div>`;
 }
 
 /* --- the finale: the nine gather in the hall of the keep. The eight come down one by one in a shaft of light before the throne, each with its note;
@@ -94,8 +95,8 @@ let AX_CAM;
 const axOnce = (key, at, fn) => { if (AX.t >= at && !AX.done[key]) { AX.done[key] = true; if (AX.frozen == null && at >= AX.quiet) fn(); } };
 export function axScreen() {
   const step = strikeStep(AX_TITLE, 700), T_ = AX_T;
-  AX.el.innerHTML = `<div class="row">${Object.keys(UNITS).map((k) => `<div class="p" data-k="${k}"><img src="${portrait(+k)}" alt=""><b>${k < 9 ? "A" + k : "A9"}</b><span>${bnEsc(UNITS[k][0])}</span></div>`).join("")}</div>`
-    + `<div class="bn bn-axs" style="--d:${(T_.back - T_.chord + 0.5) * 1000}ms;--st:${step}ms"><div class="fin"><b>${bnLetters(AX_TITLE)}</b><div class="n">${ARCH_N} sur ${ARCH_N}, le ${archDate()}</div><p>Tu connais toute mon équipe.</p></div></div>`;
+  put(AX.el, html`${[html`<div class="row">${Object.keys(UNITS).map((k) => html`<div class="p" data-k="${k}"><img src="${portrait(+k)}" alt=""><b>${k < 9 ? "A" + k : "A9"}</b><span>${UNITS[k][0]}</span></div>`)}</div>`,
+    html`<div class="bn bn-axs" data-css="--d:${(T_.back - T_.chord + 0.5) * 1000}ms;--st:${step}ms"><div class="fin"><b>${bnLetters(AX_TITLE)}</b><div class="n">${ARCH_N} sur ${ARCH_N}, le ${archDate()}</div><p>Tu connais toute mon équipe.</p></div></div>`]}`);
   AX.ps = [...AX.el.querySelectorAll(".p")]; AX.sign = AX.el.querySelector(".bn-axs"); AX.sign.style.display = "none";
   // shown from the chord; gone 0.25 s before the cut to black that brings you back (the dip starts 0.2 s before it).
   // The nine faces are not drawn on it: the row along the bottom already names them, and the banner must stay clear of ARCHIVE-9 on its throne

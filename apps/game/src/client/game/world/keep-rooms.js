@@ -15,6 +15,7 @@ import { enterSt } from "../camera/views.js";
 import { SUBS, subById } from "./places.js";
 import { hitsBody } from "../actors/physics.js";
 import { storey } from "../camera/camera.js";
+import { html } from "../../ui/html.ts";
 
 /* ---------- the keep's upper floor: ARCHIVE-9's room (the site's « Caboche » page) and the table of bonds (« Relations ») ---------- */
 // Up a stone stair behind the throne (three steps east along the north wall, a landing in the corner, 21 steps south along the east wall)
@@ -64,7 +65,6 @@ const kDM = (d) => new Date(d).toLocaleDateString("fr-FR", { day: "2-digit", mon
 function kWhen(iso) { const d = new Date(iso); if (kDM(d) === kDM(Date.now())) return `aujourd'hui ${kTime(d)}`; if (kDM(d) === kDM(Date.now() - 864e5)) return `hier ${kTime(d)}`; return `le ${kDM(d)} à ${kTime(d)}`; }
 export const kSigned = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 const kLabel = (l) => String(l).replace(".", ",");
-const kEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const K_SRC = { initial: "première prise de conscience", reflection: "réflexion du soir", midday: "réflexion de midi", rollback: "retour en arrière" };
 const K_TAG = { initial: "première prise de conscience", reflection: "soir", midday: "midi", rollback: "retour en arrière" };
 const K_SRC_COL = { initial: "#7a5400", reflection: "#8a1f2b", midday: "#1d4f7a", rollback: "#4d545f" };
@@ -109,7 +109,7 @@ let KFLOOR;
 export const KUP = {};
 function kState() {
   const v = K_ESPRIT.history[0], h = K_ESPRIT.reflectionHours, hr = new Date().getHours(), next = hr < h.midday ? `aujourd'hui à ${h.midday}:00` : hr < h.evening ? `ce soir à ${h.evening}:00` : `demain à ${h.midday}:00`;
-  return v ? `<em>Mon humeur</em> ${kEsc(v.state.mood)}, réflexion ${v.source === "midday" ? "de midi" : "du soir"} ${kWhen(v.createdAt)}<br><em>Version</em> ${kLabel(v.label)} · prochaine réflexion ${next}` : `Pas encore de réflexion. Prochaine : ${next}`;
+  return v ? html`<em>Mon humeur</em> ${v.state.mood}, réflexion ${v.source === "midday" ? "de midi" : "du soir"} ${kWhen(v.createdAt)}<br><em>Version</em> ${kLabel(v.label)} · prochaine réflexion ${next}` : `Pas encore de réflexion. Prochaine : ${next}`;
 }
 
 /* --- his desk: the journal, the feedback, the masks --- */
@@ -130,7 +130,7 @@ function kDrawDesk() {
   const yP = kPile(v, -4, E.pending, () => "#b3202f"), yR = kPile(v, -3.1, E.reviewed, (f) => (f ? kVerd(f)[1] : "#33333b"));
   if (E.pending.length) v.box(-3.7, yP, -15.7, 0.2, 0.012, 0.14, "#b3202f");
   if (E.reviewed.length) v.box(-2.8, yR, -15.7, 0.24, 0.012, 0.16, kVerd(E.reviewed[0])[1]);
-  kHot(KD.hots, KUP.desk, -4, KY + 0.6, -16.05, 0.8, Math.max(0.5, yP - KY - 0.4), 0.8, { tip: () => fiche(`En attente · ${E.pending.length}`, E.pending.length ? [["Le plus ancien", `de ${kEsc(E.pending[0].author)}`, kWhen(E.pending[0].createdAt)], ["Je les relis ce soir", "", `à ${E.reflectionHours.evening}:00`]] : "Rien à relire"), click: () => kFeedback("pending") });
+  kHot(KD.hots, KUP.desk, -4, KY + 0.6, -16.05, 0.8, Math.max(0.5, yP - KY - 0.4), 0.8, { tip: () => fiche(`En attente · ${E.pending.length}`, E.pending.length ? [["Le plus ancien", `de ${E.pending[0].author}`, kWhen(E.pending[0].createdAt)], ["Je les relis ce soir", "", `à ${E.reflectionHours.evening}:00`]] : "Rien à relire"), click: () => kFeedback("pending") });
   kHot(KD.hots, KUP.desk, -3.12, KY + 0.6, -16.05, 0.8, Math.max(0.5, yR - KY - 0.4), 0.8, { tip: () => { const c = (k) => E.reviewed.filter((f) => (f.verdict ?? "none") === k).length; return fiche(`Relus · ${E.reviewed.length}`, E.reviewed.length ? [["adoptés", c("adopted")], ["en partie", c("partial")], ["ignorés", c("ignored")], ...(c("none") ? [["lus", c("none")]] : []), ["Le dernier relu", "", kWhen(E.reviewed[0].reviewedAt)]] : "Aucun pour l'instant"); }, click: () => kFeedback("reviewed") });
   KD.mesh = kOwn(KFLOOR, v);
 }
@@ -141,7 +141,7 @@ function kDrawMasks() {
     const j = n - 1 - k, xr = -3.25 - j * 0.8, top = KY + 3.02, face = kFace(ver.state.icon); // j: place from the left as you face the wall (east is on your left)
     face.forEach((row, r) => row.forEach((ch, c) => { if (ch !== ".") v.box(xr - (c + 1) * P, top - (r + 1) * P, -15.07, P, P, 0.06, SPC[ch] ?? "#ff4757", ch === "E" || ch === "r"); }));
     if (!k) v.box(xr - 0.66, top - 0.51, -15.04, 0.72, 0.04, 0.03, "#d9b84a").box(xr - 0.66, top + 0.02, -15.04, 0.72, 0.04, 0.03, "#d9b84a");
-    parts.push({ box: [xr - 0.62, top - 0.48, -15.2, 0.64, 0.5, 0.25], tip: () => fiche(kEsc(ver.state.mood), [K_TAG[ver.source], "", kDM(ver.createdAt)], k ? "" : "Mon humeur en ce moment") });
+    parts.push({ box: [xr - 0.62, top - 0.48, -15.2, 0.64, 0.5, 0.25], tip: () => fiche(ver.state.mood, [K_TAG[ver.source], "", kDM(ver.createdAt)], k ? "" : "Mon humeur en ce moment") });
   });
   if (n) kHot(KD.mhots, KUP.desk, -3.2 - n * 0.8, KY + 2.45, -15.25, n * 0.8, 0.65, 0.3, { parts, tip: () => fiche(`Mes dernières humeurs · ${n}`, list.map((x) => K_ICON[x.state.icon]).reverse().join(", ")) });
   KD.masks = kOwn(null, v, "s");
@@ -162,19 +162,19 @@ function kDrawWall() {
       if (!t) { v.box(X + 0.02, yb + 0.7, z0 + g.w / 2 - 0.03, 0.05, 0.06, 0.06, "#d9b84a"); continue; }
       if (kind === "res") { v.box(X, yb, z0, 0.03, 0.82, g.w, "#f3f0e7").box(X + 0.03, yb + 0.7, z0 + g.w / 2 - 0.04, 0.05, 0.08, 0.08, "#b3202f").box(X + 0.03, yb + 0.06, z0 + 0.06, 0.02, 0.1, 0.3, "#b3202f"); for (let i = 0; i < 3; i++) v.box(X + 0.03, yb + 0.52 - i * 0.13, z0 + 0.08, 0.02, 0.05, g.w - 0.16 - (i % 2) * 0.14, "#33333b"); }
       else { v.box(X - 0.03, yb, z0, 0.06, 0.82, g.w, "#d9b84a").box(X + 0.03, yb + 0.07, z0 + 0.07, 0.03, 0.68, g.w - 0.14, "#26404f"); for (let i = 0; i < 3; i++) v.box(X + 0.06, yb + 0.5 - i * 0.12, z0 + 0.13, 0.01, 0.05, g.w - 0.26 - (i % 2) * 0.1, "#e9e4d6"); }
-      parts.push({ box: [-10, yb, z0, 0.2, 0.82, g.w], tip: () => (kind === "res" ? fiche("PROMIS", `« ${kEsc(t)} »`, since(t)) : fiche(`« ${kEsc(t)} »`, since(t))) });
+      parts.push({ box: [-10, yb, z0, 0.2, 0.82, g.w], tip: () => (kind === "res" ? fiche("PROMIS", `« ${t} »`, since(t)) : fiche(`« ${t} »`, since(t))) });
     }
     const title = kind === "res" ? "Mes résolutions" : "Mes opinions", z0 = g.z1 - (g.cols - 1) * g.pitch - g.w;
-    kHot(KW.hots, KUP.wall, -10, KY + 0.9, z0 - 0.08, 0.3, 2.2, g.z1 - z0 + 0.16, { parts, tip: () => fiche(`${title} · ${items.length}`, items.length ? `« ${kEsc(items[0])} »` : "Rien pour l'instant"), click: () => kListVeil(key) });
+    kHot(KW.hots, KUP.wall, -10, KY + 0.9, z0 - 0.08, 0.3, 2.2, g.z1 - z0 + 0.16, { parts, tip: () => fiche(`${title} · ${items.length}`, items.length ? `« ${items[0]} »` : "Rien pour l'instant"), click: () => kListVeil(key) });
   }
   // the jokes: two garlands of five pennants
   const jokes = now.runningJokes, since = kSince("runningJokes"), parts = [];
   jokes.slice(0, KCAP.runningJokes).forEach((t, p) => {
     const z1 = -15.55 - (p % 5) * 0.56, yt = p < 5 ? KY + 3.15 : KY + 2.25, c = kJokeCol(t);
     for (let i = 0; i < 5; i++) v.box(X - 0.01, yt - (i + 1) * 0.1, z1 - 0.46 + i * 0.045, 0.03, 0.1, 0.46 - i * 0.09, i % 2 ? sh(c, 0.85) : c);
-    parts.push({ box: [-10, yt - 0.52, z1 - 0.48, 0.2, 0.55, 0.5], tip: () => fiche(`« ${kEsc(t)} »`, since(t)) });
+    parts.push({ box: [-10, yt - 0.52, z1 - 0.48, 0.2, 0.55, 0.5], tip: () => fiche(`« ${t} »`, since(t)) });
   });
-  kHot(KW.hots, KUP.wall, -10, KY + 1.65, -18.4, 0.3, 1.6, 3.05, { parts, tip: () => fiche(`Mes blagues récurrentes · ${jokes.length}`, jokes.length ? `« ${kEsc(jokes[0])} »` : "Rien pour l'instant"), click: () => kListVeil("runningJokes") });
+  kHot(KW.hots, KUP.wall, -10, KY + 1.65, -18.4, 0.3, 1.6, 3.05, { parts, tip: () => fiche(`Mes blagues récurrentes · ${jokes.length}`, jokes.length ? `« ${jokes[0]} »` : "Rien pour l'instant"), click: () => kListVeil("runningJokes") });
   KW.mesh = kOwn(null, v, "w");
 }
 
@@ -195,7 +195,7 @@ function kDrawTapestry() {
     kFace(ver.state.icon).forEach((row, r) => row.forEach((ch, cc) => { if (ch !== ".") v.box(X, yt - 0.34 - (r + 1) * P, z1 - 0.12 - (cc + 1) * P, 0.03, P, P, SPC[ch] ?? "#ff4757", ch === "E" || ch === "r"); }));
     const chips = d.first ? [] : [...d.res.map(() => "#f5d76e"), ...d.add.map(() => "#3ddc84"), ...d.del.map(() => "#b3202f")];
     chips.slice(0, 12).forEach((cc, k) => v.box(X, yt - 1.0 - Math.floor(k / 4) * 0.18, z1 - 0.18 - (k % 4) * 0.16 - 0.12, 0.03, 0.12, 0.12, cc, true));
-    parts.push({ box: [-10, yb - 0.15, z0, 0.2, yt - yb + 0.3, KT.w], tip: () => fiche(`Version ${kLabel(ver.label)}`, [K_SRC[ver.source], "", kWhen(ver.createdAt)], `« ${kEsc(ver.state.mood)} »`, kDiffLine(d)), i });
+    parts.push({ box: [-10, yb - 0.15, z0, 0.2, yt - yb + 0.3, KT.w], tip: () => fiche(`Version ${kLabel(ver.label)}`, [K_SRC[ver.source], "", kWhen(ver.createdAt)], `« ${ver.state.mood} »`, kDiffLine(d)), i });
   }
   // the roll: the older versions, wound up against the wall
   const R = Math.min(KT.RMAX, Math.sqrt(KT.R0 ** 2 + (rolled * KT.pitch * KT.CLOTH) / Math.PI)), cz = -15.25 - KT.RMAX, cx = -10 + R + 0.02;
@@ -245,13 +245,13 @@ export let kDrawTable = function () {
     c.list.sort((a, b) => kClose(b) - kClose(a)); const n = Math.min(KB.TOKENS, c.list.length - 1), cx = KB.x0 + (Math.floor((c.x - KB.x0) / KB.CELL) + 0.5) * KB.CELL, cz = KB.z0 + (Math.floor((c.z - KB.z0) / KB.CELL) + 0.5) * KB.CELL;
     for (let k = 0; k < n; k++) v.box(cx - 0.085, top + k * KB.TK, cz - 0.085, 0.17, KB.TK - 0.008, 0.17, k === n - 1 && c.list.length - 1 > KB.TOKENS ? "#f5d76e" : c.list[k + 1].isBot ? "#8d8d98" : kLook(c.list[k + 1].name).shirt, k === n - 1 && c.list.length - 1 > KB.TOKENS);
     kPawn(v, c.list[0], cx, top + n * KB.TK, cz);
-    parts.push({ box: [cx - KB.CELL / 2, top, cz - KB.CELL / 2, KB.CELL, n * KB.TK + KB.PH, KB.CELL], tip: () => fiche(kEsc(c.list[0].name), kWho(c.list[0]), ...c.list.slice(1).flatMap((p) => [`<b>${kEsc(p.name)}</b>`, ...kWho(p)])), who: c.list });
+    parts.push({ box: [cx - KB.CELL / 2, top, cz - KB.CELL / 2, KB.CELL, n * KB.TK + KB.PH, KB.CELL], tip: () => fiche(c.list[0].name, kWho(c.list[0]), ...c.list.slice(1).flatMap((p) => [html`<b>${p.name}</b>`, ...kWho(p)])), who: c.list });
   }
   // the corners of the board, under the pawns: their name and who stands there
   const M0x = Math.min(KB.x1, Math.max(KB.x0, M.x(25))), M0z = Math.min(KB.z1, Math.max(KB.z0, M.z(0)));
   for (const [n, , c, list] of kQuads()) {
     const hiT = n === "Proches" || n === "Respectés à distance", hiA = n === "Proches" || n === "Sympas, pas fiables", x0 = hiT ? M0x : KB.x0, x1 = hiT ? KB.x1 : M0x, z0 = hiA ? M0z : KB.z0, z1 = hiA ? KB.z1 : M0z;
-    if (x1 - x0 > 0.02 && z1 - z0 > 0.02) { v.box(hiT ? x1 - 0.1 : x0 + 0.02, top, hiA ? z1 - 0.1 : z0 + 0.02, 0.08, 0.008, 0.08, c, true); parts.push({ box: [x0, top - 0.04, z0, x1 - x0, 0.04, z1 - z0], tip: () => fiche(`${n} · ${list.length}`, list.length ? list.slice(0, 6).map((p) => kEsc(p.name)).join(", ") + (list.length > 6 ? `, et ${list.length - 6} autres` : "") : "") }); }
+    if (x1 - x0 > 0.02 && z1 - z0 > 0.02) { v.box(hiT ? x1 - 0.1 : x0 + 0.02, top, hiA ? z1 - 0.1 : z0 + 0.02, 0.08, 0.008, 0.08, c, true); parts.push({ box: [x0, top - 0.04, z0, x1 - x0, 0.04, z1 - z0], tip: () => fiche(`${n} · ${list.length}`, list.length ? list.slice(0, 6).map((p) => p.name).join(", ") + (list.length > 6 ? `, et ${list.length - 6} autres` : "") : "") }); }
   }
   kHot(KB.hots, KUP.table, KB.x0 - 0.1, KY + 0.76, KB.z0 - 0.1, KB.x1 - KB.x0 + 0.2, 0.5 + KB.PH + KB.TK * KB.TOKENS, KB.z1 - KB.z0 + 0.2, { parts, tip: () => fiche(`La carte · ${P.length} personne${P.length > 1 ? "s" : ""}`, P.length ? [["affinité", `de ${kSigned(M.aLo)} à ${kSigned(M.aHi)}`], ["confiance", `de ${M.tLo} à ${M.tHi}`]] : "Personne pour l'instant"), click: (h) => (h.part?.who ? (h.part.who.length === 1 ? kMember(h.part.who[0]) : kEveryone(10, h.part.who)) : kEveryone()) });
   // the three closest, framed on the wall: the first in the middle and higher, the second on its left, the third on its right
@@ -263,7 +263,7 @@ export let kDrawTable = function () {
       map.forEach((row, r) => [...row].forEach((ch, k) => { if (ch !== ".") w.box(X - 0.02, y + 1.12 - (r + 1) * Pp, z + 0.07 + k * Pp, 0.02, Pp, Pp, col[ch]); }));
     }
     w.box(9.84, y + 1.1, z - 0.08, 0.08, 0.26, 0.26, ["#f5d76e", "#d7dbe4", "#d08a4a"][rank], !!p);
-    kHot(KB.hots, KUP.table, 9.6, y, z, 0.4, 1.3, 1.1, { tip: () => (p ? fiche(`${["1ER", "2E", "3E"][rank]} · ${kEsc(p.name)}`, ["affinité", kSigned(p.affinity)], ["confiance", p.trust], p.feeling ? `« ${kEsc(p.feeling)} »` : "") : fiche(["1ER", "2E", "3E"][rank], "Personne pour l'instant")), click: () => p && kMember(p) });
+    kHot(KB.hots, KUP.table, 9.6, y, z, 0.4, 1.3, 1.1, { tip: () => (p ? fiche(`${["1ER", "2E", "3E"][rank]} · ${p.name}`, ["affinité", kSigned(p.affinity)], ["confiance", p.trust], p.feeling ? `« ${p.feeling} »` : "") : fiche(["1ER", "2E", "3E"][rank], "Personne pour l'instant")), click: () => p && kMember(p) });
   });
   // « Cette semaine »: one stretch of string per day (today on the right), a bead per change, hanging in four strands of four;
   // past 16 in a day each bead stands for more (the panel lists them all). 40 changes a week at most (the site's cap).
@@ -283,7 +283,7 @@ export let kDrawTable = function () {
 };
 const kBeadCol = (m) => { const s = m.affinityDelta + m.trustDelta; return s > 0 ? "#3ddc84" : s < 0 ? "#b3202f" : "#f5d76e"; };
 const kStamps = (m) => [["affinité", m.affinityDelta], ["confiance", m.trustDelta]].filter(([, d]) => d).map(([n, d]) => `${n} ${kSigned(d)}`).join(" · ");
-const kMoveTip = (m, ...more) => fiche(kEsc(m.name), kWhen(m.createdAt), [["affinité", m.affinityDelta], ["confiance", m.trustDelta]].filter(([, d]) => d).map(([n, d]) => [n, kSigned(d)]), `« ${kEsc(m.reason)} »`, ...more);
+const kMoveTip = (m, ...more) => fiche(m.name, kWhen(m.createdAt), [["affinité", m.affinityDelta], ["confiance", m.trustDelta]].filter(([, d]) => d).map(([n, d]) => [n, kSigned(d)]), `« ${m.reason} »`, ...more);
 // the moves of the last 7 days, by day (index 6 = today), oldest first within a day
 function kWeekDays() {
   const days = Array.from({ length: 7 }, () => []), d0 = new Date(); d0.setHours(0, 0, 0, 0);
@@ -294,50 +294,50 @@ function kWeekDays() {
 /* --- what opens on a click: the site's lists, as cards (same veil as the chronicles) --- */
 const K_PAGE = 10;
 function kJournal(i) {
-  const pages = kPages(), N = pages.length; if (!N) return showVeil("<h2>Mon journal</h2><p>Pas encore de page.</p>");
-  const R = pages[i], L = pages[i + 1], num = (p) => N - pages.indexOf(p), page = (p) => (p ? `<div class="pg"><div class="meta">${kWhen(p.createdAt)} · ${K_TAG[p.source]}</div><p>${kEsc(p.state.notes)}</p></div>` : `<div class="pg"></div>`);
-  showVeil(`<h2>Mon journal</h2><div class="meta">${L ? `pages ${num(L)} et ${num(R)} sur ${N}` : `page ${num(R)} sur ${N}`}</div><div class="pages">${page(L)}${page(R)}</div><div class="nav">${i + 2 < N ? `<button data-k="old">‹ Pages d'avant</button>` : "<span></span>"}${i > 0 ? `<button data-k="new">Pages d'après ›</button>` : ""}</div>`, (el) => {
+  const pages = kPages(), N = pages.length; if (!N) return showVeil(html`<h2>Mon journal</h2><p>Pas encore de page.</p>`);
+  const R = pages[i], L = pages[i + 1], num = (p) => N - pages.indexOf(p), page = (p) => (p ? html`<div class="pg"><div class="meta">${kWhen(p.createdAt)} · ${K_TAG[p.source]}</div><p>${p.state.notes}</p></div>` : html`<div class="pg"></div>`);
+  showVeil(html`<h2>Mon journal</h2><div class="meta">${L ? `pages ${num(L)} et ${num(R)} sur ${N}` : `page ${num(R)} sur ${N}`}</div><div class="pages">${page(L)}${page(R)}</div><div class="nav">${i + 2 < N ? html`<button data-k="old">‹ Pages d'avant</button>` : html`<span></span>`}${i > 0 ? html`<button data-k="new">Pages d'après ›</button>` : ""}</div>`, (el) => {
     el.querySelector('[data-k="old"]')?.addEventListener("click", () => kJournal(i + 2)); el.querySelector('[data-k="new"]')?.addEventListener("click", () => kJournal(Math.max(0, i - 2)));
   });
 }
 function kListVeil(key) {
   const [title, chip] = { resolutions: ["Mes résolutions", "LE SOIR"], opinions: ["Mes opinions", "LE SOIR"], runningJokes: ["Mes blagues récurrentes", "MIDI ET SOIR"] }[key], items = kNow()[key] ?? [], since = kSince(key);
-  showVeil(`<span class="dr" style="background:#33333b">${chip}</span><h2>${title}</h2><div class="meta">${items.length} sur ${KCAP[key]} au plus</div>${items.map((t) => `<div class="row">${key === "resolutions" ? `<span class="stp" style="color:#b3202f">PROMIS</span>` : ""}${kEsc(t)}<small>${since(t)}</small></div>`).join("") || "<p>Rien pour l'instant.</p>"}`);
+  showVeil(html`<span class="dr" data-css="background:#33333b">${chip}</span><h2>${title}</h2><div class="meta">${items.length} sur ${KCAP[key]} au plus</div>${items.length ? items.map((t) => html`<div class="row">${key === "resolutions" ? html`<span class="stp" data-css="color:#b3202f">PROMIS</span>` : ""}${t}<small>${since(t)}</small></div>`) : html`<p>Rien pour l'instant.</p>`}`);
 }
 function kFeedback(tab, shown = K_PAGE) {
   const E = K_ESPRIT, list = tab === "pending" ? E.pending : E.reviewed, page = list.slice(0, shown), left = list.length - page.length;
-  const row = (f) => { const [st, c] = tab === "pending" ? ["À LIRE", "#b3202f"] : kVerd(f); return `<div class="row"><span class="stp" style="color:${c}">${st}</span><b>${kEsc(f.author)}</b> · ${kWhen(f.createdAt)} · ${f.source === "site" ? "site" : "Discord"}${f.about ? `<small>sur « ${kEsc(f.about)} »</small>` : ""}<span class="w">${kEsc(f.content)}</span>${tab === "pending" ? `<small>je le relis ce soir à ${E.reflectionHours.evening}:00</small>` : `<small>↪ ${kEsc(f.verdictReason ?? "Lu avant que je note mes décisions.")}</small><small>relu ${kWhen(f.reviewedAt)} · version ${kLabel(f.reviewedLabel)}</small>`}</div>`; };
-  showVeil(`<h2>Les retours qu'on m'a faits</h2><div class="tabs"><button data-t="pending" class="${tab === "pending" ? "on" : ""}">en attente · ${E.pending.length}</button><button data-t="reviewed" class="${tab === "reviewed" ? "on" : ""}">relus · ${E.reviewed.length}</button></div>${page.map(row).join("") || `<p>${tab === "pending" ? "Rien à relire." : "Aucun retour relu."}</p>`}${left > 0 ? `<button class="more">Afficher ${Math.min(left, K_PAGE)} de plus</button>` : ""}`, (el) => {
+  const row = (f) => { const [st, c] = tab === "pending" ? ["À LIRE", "#b3202f"] : kVerd(f); return html`<div class="row"><span class="stp" data-css="color:${c}">${st}</span><b>${f.author}</b> · ${kWhen(f.createdAt)} · ${f.source === "site" ? "site" : "Discord"}${f.about ? html`<small>sur « ${f.about} »</small>` : ""}<span class="w">${f.content}</span>${tab === "pending" ? html`<small>je le relis ce soir à ${E.reflectionHours.evening}:00</small>` : html`<small>↪ ${f.verdictReason ?? "Lu avant que je note mes décisions."}</small><small>relu ${kWhen(f.reviewedAt)} · version ${kLabel(f.reviewedLabel)}</small>`}</div>`; };
+  showVeil(html`<h2>Les retours qu'on m'a faits</h2><div class="tabs"><button data-t="pending" class="${tab === "pending" ? "on" : ""}">en attente · ${E.pending.length}</button><button data-t="reviewed" class="${tab === "reviewed" ? "on" : ""}">relus · ${E.reviewed.length}</button></div>${page.length ? page.map(row) : html`<p>${tab === "pending" ? "Rien à relire." : "Aucun retour relu."}</p>`}${left > 0 ? html`<button class="more">Afficher ${Math.min(left, K_PAGE)} de plus</button>` : ""}`, (el) => {
     el.querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => kFeedback(b.dataset.t))); const m = el.querySelector(".more"); if (m) m.onclick = () => kFeedback(tab, shown + K_PAGE);
   });
 }
 function kVersion(i) {
-  const v = K_ESPRIT.history[i], d = kDiff(i), li = (t, l) => (l.length ? `<h4>${t}</h4><ul>${l.map((x) => `<li>${kEsc(Array.isArray(x) ? `${x[0]} : ${x[1]}` : x)}</li>`).join("")}</ul>` : "");
-  showVeil(`<button class="back">Toutes les versions</button><span class="dr" style="background:${K_SRC_COL[v.source]}">${K_SRC[v.source].toUpperCase()}</span><h2>Version ${kLabel(v.label)}</h2><div class="meta">${kWhen(v.createdAt)}</div><p class="cm">« ${kEsc(v.state.mood)} »</p>${d.first ? `<h4>CE QUE J'AVAIS EN TÊTE</h4><p>+ ${d.opinions} opinions, ${d.jokes} blagues</p>` : li("◆ NOUVELLES RÉSOLUTIONS", d.res) + li("+ AJOUTÉ", d.add) + li("− RETIRÉ", d.del) || "<p>Rien n'a changé dans mes listes.</p>"}`, (el) => (el.querySelector(".back").onclick = () => kVersions()));
+  const v = K_ESPRIT.history[i], d = kDiff(i), li = (t, l) => (l.length ? html`<h4>${t}</h4><ul>${l.map((x) => html`<li>${Array.isArray(x) ? `${x[0]} : ${x[1]}` : x}</li>`)}</ul>` : "");
+  showVeil(html`<button class="back">Toutes les versions</button><span class="dr" data-css="background:${K_SRC_COL[v.source]}">${K_SRC[v.source].toUpperCase()}</span><h2>Version ${kLabel(v.label)}</h2><div class="meta">${kWhen(v.createdAt)}</div><p class="cm">« ${v.state.mood} »</p>${d.first ? html`<h4>CE QUE J'AVAIS EN TÊTE</h4><p>+ ${d.opinions} opinions, ${d.jokes} blagues</p>` : d.res.length || d.add.length || d.del.length ? [li("◆ NOUVELLES RÉSOLUTIONS", d.res), li("+ AJOUTÉ", d.add), li("− RETIRÉ", d.del)] : html`<p>Rien n'a changé dans mes listes.</p>`}`, (el) => (el.querySelector(".back").onclick = () => kVersions()));
 }
 // the site's « Mon histoire »: six first, then all the older ones at once
 function kVersions(shown = 6) {
   const H = K_ESPRIT.history, page = H.slice(0, shown), left = H.length - page.length;
-  showVeil(`<h2>Mon histoire</h2><div class="meta">${H.length} version${H.length > 1 ? "s" : ""}</div>${page.map((v, i) => `<button class="row" data-i="${i}"><b>Version ${kLabel(v.label)}</b> · ${K_SRC[v.source]} · ${kWhen(v.createdAt)}<span class="w">« ${kEsc(v.state.mood)} »</span><small>${kDiffLine(kDiff(i))}</small></button>`).join("") || "<p>Pas encore de version.</p>"}${left > 0 ? `<button class="more">Afficher les ${left} versions plus anciennes</button>` : ""}`, (el) => {
+  showVeil(html`<h2>Mon histoire</h2><div class="meta">${H.length} version${H.length > 1 ? "s" : ""}</div>${page.length ? page.map((v, i) => html`<button class="row" data-i="${i}"><b>Version ${kLabel(v.label)}</b> · ${K_SRC[v.source]} · ${kWhen(v.createdAt)}<span class="w">« ${v.state.mood} »</span><small>${kDiffLine(kDiff(i))}</small></button>`) : html`<p>Pas encore de version.</p>`}${left > 0 ? html`<button class="more">Afficher les ${left} versions plus anciennes</button>` : ""}`, (el) => {
     el.querySelectorAll(".row").forEach((x) => (x.onclick = () => kVersion(+x.dataset.i))); const m = el.querySelector(".more"); if (m) m.onclick = () => kVersions(H.length);
   });
 }
 function kMember(p) {
   const rank = kRanked().indexOf(p), shelf = archives.shelves.find((s) => s.ds.name === p.name);
-  showVeil(`<button class="back">Tout le monde</button><h2>${kEsc(p.name)}</h2><div class="meta">${p.isBot ? "bot" : `${rank ? rank + 1 + "e" : "1er"} sur ${kRanked().length} · proximité ${kClose(p)}`}</div><div class="meta">affinité ${kSigned(p.affinity)} · confiance ${p.trust}</div><div class="meta">7 jours : ${p.week || p.weekTrust ? `affinité ${kSigned(p.week)}, confiance ${kSigned(p.weekTrust)}` : "rien n'a bougé"}</div>${p.feeling ? `<p class="cm">« ${kEsc(p.feeling)} »</p>` : ""}${shelf ? `<button class="more go">Aller à son étagère</button>` : ""}`, (el) => {
+  showVeil(html`<button class="back">Tout le monde</button><h2>${p.name}</h2><div class="meta">${p.isBot ? "bot" : `${rank ? rank + 1 + "e" : "1er"} sur ${kRanked().length} · proximité ${kClose(p)}`}</div><div class="meta">affinité ${kSigned(p.affinity)} · confiance ${p.trust}</div><div class="meta">7 jours : ${p.week || p.weekTrust ? `affinité ${kSigned(p.week)}, confiance ${kSigned(p.weekTrust)}` : "rien n'a bougé"}</div>${p.feeling ? html`<p class="cm">« ${p.feeling} »</p>` : ""}${shelf ? html`<button class="more go">Aller à son étagère</button>` : ""}`, (el) => {
     el.querySelector(".back").onclick = () => kEveryone(); const g = el.querySelector(".go"); if (g) g.onclick = () => { closeCard(); enterSt(shelf.st); };
   });
 }
 function kEveryone(shown = K_PAGE, only = null) {
   const all = [...(only ?? K_RELATIONS.people)].sort((a, b) => kClose(b) - kClose(a)), page = all.slice(0, shown), left = all.length - page.length, R = kRanked();
-  showVeil(`<h2>${only ? "Sur la même case" : "Tout le monde"}</h2><div class="meta">${all.length} personne${all.length > 1 ? "s" : ""}</div>${page.map((p, i) => `<button class="row" data-i="${i}"><b>${p.isBot ? "bot" : R.indexOf(p) + 1 + "."} ${kEsc(p.name)}</b> · affinité ${kSigned(p.affinity)} · confiance ${p.trust} · proximité ${kClose(p)}<small>7 jours : ${p.week || p.weekTrust ? `affinité ${kSigned(p.week)}, confiance ${kSigned(p.weekTrust)}` : "rien n'a bougé"}</small>${p.feeling ? `<span class="w">« ${kEsc(p.feeling)} »</span>` : ""}</button>`).join("") || "<p>Personne pour l'instant.</p>"}${left > 0 ? `<button class="more">Afficher ${Math.min(left, K_PAGE)} de plus</button>` : ""}`, (el) => {
+  showVeil(html`<h2>${only ? "Sur la même case" : "Tout le monde"}</h2><div class="meta">${all.length} personne${all.length > 1 ? "s" : ""}</div>${page.length ? page.map((p, i) => html`<button class="row" data-i="${i}"><b>${p.isBot ? "bot" : R.indexOf(p) + 1 + "."} ${p.name}</b> · affinité ${kSigned(p.affinity)} · confiance ${p.trust} · proximité ${kClose(p)}<small>7 jours : ${p.week || p.weekTrust ? `affinité ${kSigned(p.week)}, confiance ${kSigned(p.weekTrust)}` : "rien n'a bougé"}</small>${p.feeling ? html`<span class="w">« ${p.feeling} »</span>` : ""}</button>`) : html`<p>Personne pour l'instant.</p>`}${left > 0 ? html`<button class="more">Afficher ${Math.min(left, K_PAGE)} de plus</button>` : ""}`, (el) => {
     el.querySelectorAll(".row").forEach((x) => (x.onclick = () => kMember(page[+x.dataset.i]))); const m = el.querySelector(".more"); if (m) m.onclick = () => kEveryone(shown + K_PAGE, only);
   });
 }
-function kMove(m) { showVeil(`<button class="back">Cette semaine</button><h2>${kEsc(m.name)}</h2><div class="meta">${kWhen(m.createdAt)}</div><div class="meta">${[["affinité", m.affinityDelta], ["confiance", m.trustDelta]].filter(([, d]) => d).map(([n, d]) => `<span class="stp" style="color:${d > 0 ? "#1f6a45" : "#b3202f"}">${n} ${kSigned(d)}</span>`).join("")}</div><p>${kEsc(m.reason)}</p><div class="meta">${m.sourceMessageId ? "d'après un message sur Discord" : "sans message précis"}</div>`, (el) => (el.querySelector(".back").onclick = () => kWeek())); }
+function kMove(m) { showVeil(html`<button class="back">Cette semaine</button><h2>${m.name}</h2><div class="meta">${kWhen(m.createdAt)}</div><div class="meta">${[["affinité", m.affinityDelta], ["confiance", m.trustDelta]].filter(([, d]) => d).map(([n, d]) => html`<span class="stp" data-css="color:${d > 0 ? "#1f6a45" : "#b3202f"}">${n} ${kSigned(d)}</span>`)}</div><p>${m.reason}</p><div class="meta">${m.sourceMessageId ? "d'après un message sur Discord" : "sans message précis"}</div>`, (el) => (el.querySelector(".back").onclick = () => kWeek())); }
 function kWeek(shown = K_PAGE) {
   const M7 = K_RELATIONS.moves, page = M7.slice(0, shown), left = M7.length - page.length;
-  showVeil(`<h2>Cette semaine</h2><div class="meta">${M7.length} changement${M7.length > 1 ? "s" : ""} en 7 jours</div>${page.map((m, i) => `<button class="row" data-i="${i}"><b>${kEsc(m.name)}</b> · ${kWhen(m.createdAt)} · ${kStamps(m)}<span class="w">${kEsc(m.reason)}</span></button>`).join("") || "<p>Rien n'a bougé.</p>"}${left > 0 ? `<button class="more">Afficher ${Math.min(left, K_PAGE)} de plus</button>` : ""}`, (el) => {
+  showVeil(html`<h2>Cette semaine</h2><div class="meta">${M7.length} changement${M7.length > 1 ? "s" : ""} en 7 jours</div>${page.length ? page.map((m, i) => html`<button class="row" data-i="${i}"><b>${m.name}</b> · ${kWhen(m.createdAt)} · ${kStamps(m)}<span class="w">${m.reason}</span></button>`) : html`<p>Rien n'a bougé.</p>`}${left > 0 ? html`<button class="more">Afficher ${Math.min(left, K_PAGE)} de plus</button>` : ""}`, (el) => {
     el.querySelectorAll(".row").forEach((x) => (x.onclick = () => kMove(page[+x.dataset.i]))); const mm = el.querySelector(".more"); if (mm) mm.onclick = () => kWeek(shown + K_PAGE);
   });
 }

@@ -7,6 +7,7 @@ import { TRAILS, deco, flora, inField, lantern, lanterns, onTrail } from "./land
 import { posteLamp } from "./stations.js";
 import { boat, far, tipBox } from "./surroundings.js";
 import { PIXFONT } from "./square.js";
+import { fiche } from "../ui/info-sheet.js";
 
 /* ---------- the ways outside the town: signposts, border stones, lamps ---------- */
 // THE LAMPS. A post lights a pool of 5 m (POOLR, 82-lights.js). One every 20 m = two pools and as much dark between them: from under one you always
@@ -45,7 +46,7 @@ function signBuild(x, z, arms) {
     let r = SIGNS.rows.indexOf(name); if (r < 0) r = SIGNS.rows.push(name) - 1;
     for (const f of [1, -1]) for (const [u, w] of f > 0 ? [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]] : [[1, 0], [0, 0], [0, 1], [1, 0], [0, 1], [1, 1]]) { const l = 0.16 + u * 2.8; SIGNS.tp.push(X(l, f * 0.068), y + 0.07 + w * 0.32, Z(l, f * 0.068)); SIGNS.tn.push(-s * f, 0, c * f); SIGNS.tu.push(f > 0 ? u : 1 - u, r + 1 - w); }
   });
-  tipBox(x - 0.5, 0, z - 0.5, 1, 1.7 + arms.length * 0.56, 1, () => `<b>Par ici</b><br>${arms.map(([name, , at]) => (at ? `${name}, ${Math.round(Math.hypot(at[0] - x, at[1] - z) / 5) * 5} m` : name)).join("<br>")}`);
+  tipBox(x - 0.5, 0, z - 0.5, 1, 1.7 + arms.length * 0.56, 1, () => fiche("Par ici", ...arms.map(([name, , at]) => (at ? `${name}, ${Math.round(Math.hypot(at[0] - x, at[1] - z) / 5) * 5} m` : name))));
 }
 
 export function init() {

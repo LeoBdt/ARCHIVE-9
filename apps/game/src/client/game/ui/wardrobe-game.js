@@ -12,6 +12,7 @@ import { FOND, fondMode, fondOff, fondOn, fondWarm } from "./wardrobe-backdrop.j
 import { ARRIVE } from "../camera/arrival.js";
 import { pnPhotoCase } from "../admin/panel-characters.js";
 import { clk, frame } from "../engine/loop.js";
+import { addRules, html, put } from "../../ui/html.ts";
 
 /* ---------- the entry and the wardrobe in the game: when they open, what they do to the player, what they keep ----------
    The two screens are the validated page's (87-garde-2-ecrans.js, its stylesheet in 87-garde-0-css.js). They are mounted in a shadow root
@@ -44,7 +45,8 @@ function gardeMount(shade, noir) {
   const host = document.createElement("div"); host.id = "garde"; host.style.cssText = "position:fixed;inset:0;z-index:60" + (noir === "noir" ? ";background:#000" : "");
   if (noir === "noir") frame.hold = true; else if (noir === "col") fondOn();
   const root = host.attachShadow({ mode: "open" });
-  root.innerHTML = `<style>${GARDE_CSS}${GARDE_CSS_JEU}</style><div class="stage${noir === "col" ? " col" : ""}" tabindex="0"${noir === "col" && hv("voile") ? ` style="--voile:#0a0a0d${hv("voile")}"` : ""}><div class="scr">${shade ? `<div class="shade"></div>` : ""}<div class="flow"></div></div></div>`;
+  addRules(GARDE_CSS + GARDE_CSS_JEU, root);
+  put(root, html`<div class="stage${noir === "col" ? " col" : ""}" tabindex="0"${noir === "col" && hv("voile") ? html` data-css="--voile:#0a0a0d${hv("voile")}"` : ""}><div class="scr">${shade ? html`<div class="shade"></div>` : ""}<div class="flow"></div></div></div>`);
   document.body.append(host);
   Object.assign(GARDE, { host, root, stage: root.querySelector(".stage"), scr: root.querySelector(".scr"), flow: root.querySelector(".flow") });
   S.keys.clear(); GARDE_GATE.on = true; GARDE.stage.focus({ preventScroll: true });
@@ -81,7 +83,7 @@ function gardeOuvre() {
   U.EDITORS.A(GARDE.flow, { a, start: wearPlayerSkin(), model: mo ? a.redo : null, modelNote: !a.avatar ? "Pas de photo à envoyer" : WEAR_SAVE.ia !== "yes" ? "Photo non envoyée à l'IA" : "L'IA a validé celui du code", onSave: (s) => wearDress(s), onClose: gardeUnmount });
 }
 // Options (70-options.js): the wardrobe's line, and the temporary one that plays the entry again
-export function gardeOpts() { return `<h3>Mon personnage</h3><div class="row"><button id="gwear">Ouvrir la garde-robe</button></div>`; }
+export function gardeOpts() { return html`<h3>Mon personnage</h3><div class="row"><button id="gwear">Ouvrir la garde-robe</button></div>`; }
 export function gardeOptsWire(el) {
   const w = el.querySelector("#gwear"), r = el.querySelector("#gentree");
   GARDE_VUES.warm(); // the Options are open: the wardrobe may be next

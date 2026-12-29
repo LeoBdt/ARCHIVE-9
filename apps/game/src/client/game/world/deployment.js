@@ -13,6 +13,7 @@ import { SKYV, applySky, mixLook, mkLook, skyCur } from "./sky.js";
 import { optTab, toggleOpts } from "../ui/options.js";
 import { KEEPER_AT } from "../ui/portraits.js";
 import { evAcc, msgAcc, set_msgAcc, set_evAcc } from "../engine/loop.js";
+import { add as addHtml, html, put } from "../../ui/html.ts";
 
 const STARTS = ["No", "Ka", "Mi", "Ve", "Sy", "Lu", "Ny", "Sa", "Zé", "Ta", "Ri", "Ko", "Né", "Da", "Fi", "Ro"];
 const MIDDLES = ["va", "li", "ra", "lè", "ru", "ly", "na", "ma", "no", "se", "ta", "vo", "ri", "ze", "mé", "lo"];
@@ -120,7 +121,7 @@ function depCheck(ph) {
 // the register of the new version, carried from the throne to the chronicles; parked = kept halfway for #deploy=release
 function depCourier(parked = false) {
   const o = thing("book", parked ? V(0, 0.8, 44) : keep.mouth.clone(), {}); o.userData.spin = true;
-  o.userData.tip = () => `Le registre de ${DEP.name}`; o.userData.cap = () => `Le registre de <span class=k>${DEP.name}</span> part à la maison des chroniques`;
+  o.userData.tip = () => `Le registre de ${DEP.name}`; o.userData.cap = () => html`Le registre de <span class=k>${DEP.name}</span> part à la maison des chroniques`;
   const tr = trace(o, "release", `Registre de ${DEP.name}`, [["Version", DEP.label], ["Avant", DEP.from], ["Source", "releases, écrit par le bot à son démarrage"]], chronicles.name); stage(tr, "write"); stage(tr, "road");
   made(tr, "Voir les trois pupitres", { st: chronicles.now });
   const lbl = label(`Registre de ${DEP.name}`, o.position, "ev", () => !S.st, 160);
@@ -194,9 +195,9 @@ function depStrip(ph) {
   let retry = "";
   if (ph === "lost") { let at = 0; for (const s of RETRY) { if (at + s > d.t) { retry = `Nouvel essai dans ${Math.ceil(at + s - d.t)} s.`; break; } at += s; } retry ||= "Nouvel essai toutes les 30 s."; }
   const words = { ...d, since: d.times[d.steps[0][0]] ?? hms(), retry, backAt: d.times.back ?? hms() }, say = ph ? DEP_SAY[ph](words) : "";
-  const steps = d.steps.map(([id]) => `<li class="${id === ph ? (id === "failed" ? "bad" : "now") : d.times[id] ? "done" : ""}">${DEP_FR[id]}${d.times[id] ? `<i>${d.times[id]}</i>` : ""}</li>`).join("");
-  const h = `<h4>${d.mode === "outage" ? "Coupure" : `Mise à jour : ${d.label}`}</h4><ol>${steps}</ol><p>${say}</p>`;
-  if (h !== d.strip) { d.strip = h; el.innerHTML = h; }
+  const steps = d.steps.map(([id]) => html`<li class="${id === ph ? (id === "failed" ? "bad" : "now") : d.times[id] ? "done" : ""}">${DEP_FR[id]}${d.times[id] ? html`<i>${d.times[id]}</i>` : ""}</li>`);
+  const h = html`<h4>${d.mode === "outage" ? "Coupure" : `Mise à jour : ${d.label}`}</h4><ol>${steps}</ol><p>${say}</p>`;
+  if (String(h) !== d.strip) { d.strip = String(h); put(el, h); }
   el.classList.toggle("out", d.mode === "outage"); el.classList.add("on");
 }
 // the game's own « new version » event (55-flows.js) only comes with a deployment now: with #autodeploy, at most one every 10 minutes
@@ -239,7 +240,7 @@ DEP = { mode: null, held: new Set(), look: mkLook(), sk: 0, lastAt: -1e9, scafs:
 new MutationObserver(() => {
   const el = $("#opts"); if (optTab !== "choix" || el.querySelector("#majtest")) return;
   const h = [...el.querySelectorAll("h3")].find((x) => x.textContent === "Accès (maquette)"); if (!h) return;
-  h.nextElementSibling.insertAdjacentHTML("afterend", `<h3>Mise à jour (maquette)</h3><div class="row" id="majtest"><button data-dep="run">Tester une mise à jour</button><button data-dep="fail">Une mise à jour ratée</button><button data-dep="outage">Une coupure</button></div>`);
+  addHtml(h.nextElementSibling, html`<h3>Mise à jour (maquette)</h3><div class="row" id="majtest"><button data-dep="run">Tester une mise à jour</button><button data-dep="fail">Une mise à jour ratée</button><button data-dep="outage">Une coupure</button></div>`, "afterend");
   el.querySelectorAll("[data-dep]").forEach((b) => (b.onclick = () => { snd("metalClick", null, 0.4); toggleOpts(); deployStart(b.dataset.dep); }));
 }).observe($("#opts"), { childList: true });
 {

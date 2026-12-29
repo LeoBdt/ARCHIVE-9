@@ -17,6 +17,7 @@ import { SIT } from "../actors/seats.js";
 import { pnOn } from "../admin/panel-additions.js";
 import { LANT } from "./emotes-lantern.js";
 import { emoShop, roy } from "../shop/shop.js";
+import { html, put } from "../../ui/html.ts";
 
 /* ---------- emotes: hold B, the wheel opens, the mouse's direction picks, letting go plays ---------- */
 // Four dances (they last until you move) and four gestures (they end by themselves). Every sound and its level: AUDIO.emotes (72-audio.js).
@@ -263,15 +264,15 @@ export const EW = { n: 240, r0: 36, r1: 118 };
 export let emoEl;
 // the ring alone on the canvas (the icons are with their names, window-looks-late.js); the middle says what letting go will do
 export function emoDraw() {
-  const LK = emoPage().map(emoLocked), { n, r0, r1 } = EW, N = emoPage().length, seg = (Math.PI * 2) / N, c = emoEl.querySelector("canvas").getContext("2d"), im = c.createImageData(n, n), h = n / 2, put = (x, y, hex) => { const k = (y * n + x) * 4, v = parseInt(hex.slice(1), 16); im.data[k] = v >> 16; im.data[k + 1] = (v >> 8) & 255; im.data[k + 2] = v & 255; im.data[k + 3] = 255; };
+  const LK = emoPage().map(emoLocked), { n, r0, r1 } = EW, N = emoPage().length, seg = (Math.PI * 2) / N, c = emoEl.querySelector("canvas").getContext("2d"), im = c.createImageData(n, n), h = n / 2, dot = (x, y, hex) => { const k = (y * n + x) * 4, v = parseInt(hex.slice(1), 16); im.data[k] = v >> 16; im.data[k + 1] = (v >> 8) & 255; im.data[k + 2] = v & 255; im.data[k + 3] = 255; };
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const dx = x + 0.5 - h, dy = y + 0.5 - h, r = Math.hypot(dx, dy); if (r > r1) continue;
-    if (r < r0 - 3) { put(x, y, r > r0 - 4 ? (EMW.pick < 0 ? emoAcc() : "#e9e9ee") : "#0d0d12"); continue; }
+    if (r < r0 - 3) { dot(x, y, r > r0 - 4 ? (EMW.pick < 0 ? emoAcc() : "#e9e9ee") : "#0d0d12"); continue; }
     const t = (Math.atan2(dx, -dy) + Math.PI * 2 + seg / 2) % (Math.PI * 2), a = t % seg, i = Math.floor(t / seg), side = r * Math.sin(Math.min(a, seg - a, Math.PI / 2));
     if (r < r0 || side < 1.5) continue; // the gap between two slices
-    put(x, y, r > r1 - 1.2 || r < r0 + 1.2 || side < 2.7 ? (LK[i] && i !== EMW.pick ? "#55555f" : "#e9e9ee") : i === EMW.pick ? (LK[i] ? "#33333b" : emoAcc()) : LK[i] ? "#1c1c22" : "#0d0d12");
+    dot(x, y, r > r1 - 1.2 || r < r0 + 1.2 || side < 2.7 ? (LK[i] && i !== EMW.pick ? "#55555f" : "#e9e9ee") : i === EMW.pick ? (LK[i] ? "#33333b" : emoAcc()) : LK[i] ? "#1c1c22" : "#0d0d12");
   }
-  c.putImageData(im, 0, 0); emoEl.querySelector("p").innerHTML = EMW.pick < 0 ? `<strong>Annuler</strong>` : LK[EMW.pick] ? `<small>Bloquée</small><strong>${emoPage()[EMW.pick].name}</strong><small class="pr">${roy(emoShop(emoPage()[EMW.pick].id).price)}<br>à la boutique</small>` : `<small>Jouer</small><strong>${emoPage()[EMW.pick].name}</strong>`; premDraw();
+  c.putImageData(im, 0, 0); put(emoEl.querySelector("p"), EMW.pick < 0 ? html`<strong>Annuler</strong>` : LK[EMW.pick] ? html`<small>Bloquée</small><strong>${emoPage()[EMW.pick].name}</strong><small class="pr">${roy(emoShop(emoPage()[EMW.pick].id).price)}<br>à la boutique</small>` : html`<small>Jouer</small><strong>${emoPage()[EMW.pick].name}</strong>`); premDraw();
 }
 export function emoOpen() {
   if (!emoPages().length) return; // every emote switched off (admin panel): no wheel
@@ -295,8 +296,8 @@ export function emoKey(e, k) {
 }
 export function emoKeyUp(k) { if (k === EMO_KEY) emoClose(true); }
 // the line at the bottom, and the list in Options
-export const emoLine = () => (EMW.open ? "<kbd>Souris</kbd> ou <kbd>1</kbd>" + (emoPage().length > 1 ? ` à <kbd>${emoPage().length}</kbd>` : "") + " choisir" + (emoPages().length > 1 ? " <kbd>A</kbd> <kbd>E</kbd> ou <kbd>Molette</kbd> changer de page" : "") + " <kbd>Échap</kbd> annuler" : zmLine() ? zmLine() : EMW.on.has(player) && !S.follow ? "<kbd>ZQSD</kbd> arrêter <kbd>B</kbd> une autre émote" : null);
-export const emoOpts = () => `<h3>Émotes</h3><div class="emol"><span><kbd>B</kbd>maintenu, puis</span>${EMOTES.filter((d) => pnOn("emote", d.id)).map((d, i) => `<span><kbd>${i + 1}</kbd>${d.name}</span>`).join("")}</div>${premOpts()}`;
+export const emoLine = () => (EMW.open ? html`<kbd>Souris</kbd> ou <kbd>1</kbd>${emoPage().length > 1 ? html` à <kbd>${emoPage().length}</kbd>` : ""} choisir${emoPages().length > 1 ? html` <kbd>A</kbd> <kbd>E</kbd> ou <kbd>Molette</kbd> changer de page` : ""} <kbd>Échap</kbd> annuler` : zmLine() ? zmLine() : EMW.on.has(player) && !S.follow ? html`<kbd>ZQSD</kbd> arrêter <kbd>B</kbd> une autre émote` : null);
+export const emoOpts = () => html`<h3>Émotes</h3><div class="emol"><span><kbd>B</kbd>maintenu, puis</span>${EMOTES.filter((d) => pnOn("emote", d.id)).map((d, i) => html`<span><kbd>${i + 1}</kbd>${d.name}</span>`)}</div>${premOpts()}`;
 export function emoBeside() { visitors.forEach((v, i) => { const at = player.position.clone().add(V(i ? 2.3 : -2.3, 0, i ? -0.6 : 0.4)); v.position.copy(at); for (const m of movers) if (m.o === v && m.curve) { m.curve = new T.CatmullRomCurve3([at, m.curve.getPointAt(1)]); m.len = m.curve.getLength(); m.s = 0; } }); }
 
 export function init() {
@@ -306,7 +307,7 @@ EMW = { on: new Map(), open: false, page: 0, pick: -1, x: 0, y: 0, fx: new Set()
 /* --- what flies: drawn points (85-emotes0-fx.js). EMW.fx keeps one small record per point let go here: { i: its number, die, own, tied, orb } --- */
 emoV = new T.Vector3();
 emoEl = document.createElement("div"); emoEl.id = "emow";
-emoEl.innerHTML = `<div class="in"><canvas width="${EW.n}" height="${EW.n}"></canvas>${EMOTES.map((d, i) => { const a = (i * Math.PI) / 4, R_ = EW.r0 + (EW.r1 - EW.r0) * 0.55; return `<b style="left:${Math.round((EW.n / 2 + Math.sin(a) * R_) * 2)}px;top:${Math.round((EW.n / 2 - Math.cos(a) * R_ + 3) * 2)}px"><kbd>${i + 1}</kbd><br>${d.name}</b>`; }).join("")}<p>Annuler</p><i></i></div>`;
+put(emoEl, html`<div class="in"><canvas width="${EW.n}" height="${EW.n}"></canvas>${EMOTES.map((d, i) => { const a = (i * Math.PI) / 4, R_ = EW.r0 + (EW.r1 - EW.r0) * 0.55; return html`<b data-css="left:${Math.round((EW.n / 2 + Math.sin(a) * R_) * 2)}px;top:${Math.round((EW.n / 2 - Math.cos(a) * R_ + 3) * 2)}px"><kbd>${i + 1}</kbd><br>${d.name}</b>`; })}<p>Annuler</p><i></i></div>`);
 document.body.append(emoEl);
 addEventListener("blur", () => emoClose(false));
 // while it is open the mouse belongs to it: nothing reaches the world, the camera or the buttons

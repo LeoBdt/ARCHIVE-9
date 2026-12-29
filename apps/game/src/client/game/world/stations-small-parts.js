@@ -7,9 +7,8 @@ import { OUT_ST, PASS_EVERY, archives, keep, mmss, pass, printery, spells, tri, 
 import { critters } from "./surroundings.js";
 import { PIN, pinItem } from "../ui/pointing.js";
 import { talkHm } from "../data/replies.js";
-import { pEsc } from "../data/piles.js";
 import { HG, LECT, SKILL_LIMITS, TILE, skillOf } from "./waiting-room-spell-tower.js";
-import { LG, LG_AT, LG_PX, lgCase, lgCost, lgS } from "../ui/day-ledger.js";
+import { LG, LG_AT, LG_PX, lgCase, lgCosts, lgS } from "../ui/day-ledger.js";
 
 /* ---------- the small things of the « postes » that had none: each one is a row the site already has ----------
    Outside, a « poste » answers as a whole; once open, only its small parts do (wholeOf, 65-views.js). Ten had none. Their rows come from the day's
@@ -29,7 +28,7 @@ function smallParts(st, rows, draw, key = (l) => l.map((r) => r.a?.key ?? r.n).j
 }
 // n places: all the rows, or the newest and one place for the others
 const smallFit = (l, n) => (l.length <= n ? l : [...l.slice(0, n - 1), { n: l.length - n + 1, more: true }]);
-const smallTip = (r) => () => (r.more ? fiche(`Et ${fr(r.n)} autre${lgS(r.n)}`) : fiche(pEsc(r.t ?? r.a.what), [pEsc(r.t ? r.a.what : r.a.source), "", talkHm(r.a.at)], r.why ? pEsc(r.why) : "", r.cost && lgCost(r.a) ? lgCost(r.a).split("<br>").map((c) => ["", c]) : ""));
+const smallTip = (r) => () => (r.more ? fiche(`Et ${fr(r.n)} autre${lgS(r.n)}`) : fiche(r.t ?? r.a.what, [r.t ? r.a.what : r.a.source, "", talkHm(r.a.at)], r.why ? r.why : "", r.cost ? lgCosts(r.a).map((c) => ["", c]) : ""));
 const smallKind = (k) => () => LG.all.filter((a) => a.kind === k).map((a) => ({ a }));
 const PAPER = ["#f3f0e7", "#e9e4d6", "#e0d9c6"];
 
@@ -70,13 +69,13 @@ smallParts(OUT_ST.sewer, () => { const by = new Map(); for (const a of smallIgno
   // on the north ledge (17 m clear of the corners), as high as the salon's share: the biggest is as tall as you
   const x0 = 65.5, W = 17, p = Math.min(1.2, W / Math.max(1, l.length)), y = -2, z = 21.3, top = l[0]?.[1] ?? 1;
   if (!l.length) return [{ box: [64, -2.8, 23, 14, 0.4, 10], tip: () => fiche("Aucun message ignoré aujourd'hui") }];
-  return l.map(([name, n], i) => { const x = x0 + i * p, w = p * 0.8, h = 0.16 + 1.5 * (n / top); for (let k = 0, s = Math.max(1, Math.round(h / 0.16)); k < s; k++) v.box(x + (k % 2) * 0.03, y + (k * h) / s, z + (k % 3) * 0.02, w, h / s - 0.02, 0.6, ["#d8d0ba", "#c2baa4", "#b3ab96"][k % 3]); v.box(x + w / 2 - 0.02, y, z - 0.02, 0.07, h + 0.01, 0.68, "#8a2a33"); return { box: [x, y, z - 0.02, w + 0.03, h + 0.02, 0.7], tip: () => fiche(pEsc(name), [`message${lgS(n)} ignoré${lgS(n)} aujourd'hui`, fr(n)]) }; });
+  return l.map(([name, n], i) => { const x = x0 + i * p, w = p * 0.8, h = 0.16 + 1.5 * (n / top); for (let k = 0, s = Math.max(1, Math.round(h / 0.16)); k < s; k++) v.box(x + (k % 2) * 0.03, y + (k * h) / s, z + (k % 3) * 0.02, w, h / s - 0.02, 0.6, ["#d8d0ba", "#c2baa4", "#b3ab96"][k % 3]); v.box(x + w / 2 - 0.02, y, z - 0.02, 0.07, h + 0.01, 0.68, "#8a2a33"); return { box: [x, y, z - 0.02, w + 0.03, h + 0.02, 0.7], tip: () => fiche(name, [`message${lgS(n)} ignoré${lgS(n)} aujourd'hui`, fr(n)]) }; });
 }, (l) => l.join());
 solid(65.5, -2, 21.3, 17, 1.7, 0.66);
 smallParts(archives.desk, () => SMALL_OPS.map(([k, w, re, c]) => ({ n: TIDY[k], w, c, l: smallOps(re) })), (v, l) => {
   const max = Math.max(1, ...l.map((o) => o.n)), y = F + 0.9, z = smallZ(-26.36);
   return l.map((o, i) => { const x = -28.52 + i * 0.6, s = Math.ceil((o.n / max) * 8); v.box(x, y, z, 0.48, 0.04, 0.34, "#4a2f18"); for (let k = 0; k < s; k++) v.box(x + 0.03 + (k % 2) * 0.02, y + 0.04 + k * 0.05, z + 0.03, 0.4, 0.045, 0.27, PAPER[k % 3]); v.box(x + 0.14, y, z - 0.02, 0.2, 0.05 + s * 0.05, 0.03, o.c);
-    return { box: [x, y, z - 0.03, 0.48, 0.1 + s * 0.05, 0.38], tip: () => fiche(`${fr(o.n)} ${o.w}${lgS(o.n)} aujourd'hui`, ...o.l.slice(0, TILE).map((r) => pEsc(r.t)), o.l.length > TILE ? `et ${o.l.length - TILE} autre${lgS(o.l.length - TILE)}` : "") }; });
+    return { box: [x, y, z - 0.03, 0.48, 0.1 + s * 0.05, 0.38], tip: () => fiche(`${fr(o.n)} ${o.w}${lgS(o.n)} aujourd'hui`, ...o.l.slice(0, TILE).map((r) => r.t), o.l.length > TILE ? `et ${o.l.length - TILE} autre${lgS(o.l.length - TILE)}` : "") }; });
 }, (l) => l.map((o) => o.n + "/" + o.l.length).join());
 smallParts(archives.fire, () => smallOps(/ retiré/).map((r) => { const [t, ...w] = r.t.split(" : "); return { a: r.a, t, why: w.join(" : ") }; }), (v, l) => {
   const n = 12, y = F + 2.66, z0 = smallZ(-31.5); // the mantel is 6.2 long, a slip every 0.5

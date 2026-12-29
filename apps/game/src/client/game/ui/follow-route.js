@@ -4,6 +4,7 @@ import { IF_BRANCH, picto, unitName } from "../camera/views.js";
 import { chainHtml } from "../data/replies.js";
 import { portrait } from "./portraits.js";
 import { DEP } from "../world/deployment.js";
+import { html } from "../../ui/html.ts";
 
 /* ---------- the follow panel's route: one line of steps, read from top to bottom (Léo, 28/12: « on distingue mal les étapes ») ----------
    What is done (a green tick), the step going on (the yellow block, the only big one), what is left (hollow squares). Same colours as the
@@ -27,18 +28,18 @@ function routeOf(tr, live) {
 export function routeHtml(o, hid) {
   const tr = o.userData.tr, live = !!o.parent, { list, ci, over, maybe } = routeOf(tr, live), n = list.length, val = (id) => { const v = tr.r[id]; return (typeof v === "function" ? v() : v) ?? ""; };
   const held = over ? "" : heldWhy(), facts = hid ? [...tr.facts, hid] : tr.facts, place = (s) => s[2] ?? tr.where ?? "";
-  const who = (s) => (s[3] ? `<b>${unitName(s[3])}</b>` : ""), line = (x) => `<li class="${x.st}${x.if ? " if" : ""}">`;
+  const who = (s) => (s[3] ? html`<b>${unitName(s[3])}</b>` : ""), line = (x) => html`<li class="${x.st}${x.if ? " if" : ""}">`;
   const row = (x) => { const [id, label] = x.s, r = val(id);
-    if (x.st === "done" && !(over && list.indexOf(x) === ci)) return `${line(x)}<time>${tr.t[id] ?? ""}</time><b>${label}</b>${r ? `<p>${r}</p>` : ""}</li>`;
-    if (x.st === "next") return `${line(x)}<div class="nx"><b>${label}</b><span>${place(x.s)}</span></div>${x.if ? `<p><strong>Pas encore décidé</strong> : ${x.if}</p>` : ""}</li>`;
+    if (x.st === "done" && !(over && list.indexOf(x) === ci)) return html`${line(x)}<time>${tr.t[id] ?? ""}</time><b>${label}</b>${r ? html`<p>${r}</p>` : ""}</li>`;
+    if (x.st === "next") return html`${line(x)}<div class="nx"><b>${label}</b><span>${place(x.s)}</span></div>${x.if ? html`<p><strong>Pas encore décidé</strong> : ${x.if}</p>` : ""}</li>`;
     // (a result that keeps itself up to date, a pile that grows, says more than what was written when the letter was laid there)
     // the one big block: the step going on, or the last one once the way is over
-    return `<li class="now${over ? " fin" : held ? " held" : ""}"><div class="bar"><span>${over ? "Terminé" : held ? "À l'arrêt" : "Maintenant"}</span><time>${tr.t[id] ?? ""}</time></div><div class="in"><h3>${label}</h3>${held ? `<p class="why">${held}</p>` : ""}${r ? `<p>${r}</p>` : ""}${!live && tr.end && (over || (id === "wait" && typeof tr.r[id] !== "function")) ? `<p>${tr.end}</p>` : ""}<div class="u">${x.s[3] ? `<img src="${portrait(x.s[3])}" alt="">` : ""}<span>${place(x.s)}</span>${who(x.s)}</div></div></li>`; };
-  const cap = (t) => `<li class="cap">${t}</li>`, left = list.slice(ci + 1);
+    return html`<li class="now${over ? " fin" : held ? " held" : ""}"><div class="bar"><span>${over ? "Terminé" : held ? "À l'arrêt" : "Maintenant"}</span><time>${tr.t[id] ?? ""}</time></div><div class="in"><h3>${label}</h3>${held ? html`<p class="why">${held}</p>` : ""}${r ? html`<p>${r}</p>` : ""}${!live && tr.end && (over || (id === "wait" && typeof tr.r[id] !== "function")) ? html`<p>${tr.end}</p>` : ""}<div class="u">${x.s[3] ? html`<img src="${portrait(x.s[3])}" alt="">` : ""}<span>${place(x.s)}</span>${who(x.s)}</div></div></li>`; };
+  const cap = (t) => html`<li class="cap">${t}</li>`, left = list.slice(ci + 1);
   const made = tr.made.map((m, i) => [m, i]).filter(([m]) => (m.pile ? waiting.convs.has(m.pile.id) : m.thing ? m.thing.parent && m.thing !== o : (m.st.on?.() ?? true)));
-  return `<div class="tk-h" style="--c:${tr.def.col}"><img src="${picto(tr.def)}" alt=""><div><small>${tr.def.name}</small><h2>${tr.title}</h2></div></div>`
-    + (facts.length ? `<dl class="tk-d">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd${/en secours/.test(v) ? ` class="warn"` : ""}>${v}</dd></div>`).join("")}</dl>` : "")
-    + `<div class="tk-p"><div>${list.map((x) => `<i class="${x.st}${x.if ? " if" : ""}"></i>`).join("")}</div><span>${over ? `Terminé en ${n} étape${n > 1 ? "s" : ""}` : `Étape ${ci + 1} sur ${maybe ? `${n - maybe} ${maybe > 1 ? "à" : "ou"} ` : ""}${n}`}</span></div>`
-    + `<ol class="tk-s">${ci > 0 ? cap("Fait") : ""}${list.slice(0, ci).map(row).join("")}${row(list[ci])}${left.length ? cap("Ensuite") : ""}${left.map(row).join("")}</ol>`
-    + (made.length ? `<div class="tk-m made">${made.map(([m, i]) => `<button data-m="${i}">${kc("Clic", "cy")}${m.label}</button>`).join("")}</div>` : "") + chainHtml(o);
+  return html`${[html`<div class="tk-h" data-css="--c:${tr.def.col}"><img src="${picto(tr.def)}" alt=""><div><small>${tr.def.name}</small><h2>${tr.title}</h2></div></div>`,
+    facts.length ? html`<dl class="tk-d">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd${/en secours/.test(v) ? html` class="warn"` : ""}>${v}</dd></div>`)}</dl>` : "",
+    html`<div class="tk-p"><div>${list.map((x) => html`<i class="${x.st}${x.if ? " if" : ""}"></i>`)}</div><span>${over ? `Terminé en ${n} étape${n > 1 ? "s" : ""}` : `Étape ${ci + 1} sur ${maybe ? `${n - maybe} ${maybe > 1 ? "à" : "ou"} ` : ""}${n}`}</span></div>`,
+    html`<ol class="tk-s">${ci > 0 ? cap("Fait") : ""}${list.slice(0, ci).map(row)}${row(list[ci])}${left.length ? cap("Ensuite") : ""}${left.map(row)}</ol>`,
+    html`${made.length ? html`<div class="tk-m made">${made.map(([m, i]) => html`<button data-m="${i}">${kc("Clic", "cy")}${m.label}</button>`)}</div>` : ""}${chainHtml(o)}`]}`;
 }

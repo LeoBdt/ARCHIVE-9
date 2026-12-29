@@ -9,7 +9,8 @@ import { PREM, premTick } from "../emotes/premium.js";
 import { ZC, ZM, zmCineEnd, zmKill } from "../emotes/zone.js";
 import { ZCAM } from "../emotes/zone-camera.js";
 import { PH } from "../actors/physics.js";
-import { SHOPUI, emoShop, shopDraw, shopEsc, shopLantern, shopPreview, shopSay } from "./shop.js";
+import { SHOPUI, emoShop, shopDraw, shopLantern, shopPreview, shopSay } from "./shop.js";
+import { html, put } from "../../ui/html.ts";
 
 /* ---------- « Voir en vrai »: the emote picked in the shop, played for real, outside, then back to the stage as you left it (89-shop.js) ----------
    A cut to SHOP_REAL_AT, the real emote in full by your own character (emoPlay: the game's own, for the three kinds), under the emotes' own camera
@@ -28,7 +29,7 @@ export function shopReal(id) {
   const U = SHOPUI, e = emoShop(id); if (!e || U.real || U.open !== "emotes" || U.step) return;
   shopPreview(null); const p = player.position, [x, z] = SHOP_REAL_AT;
   U.real = { id, e: null, show: null, began: false, pos: p.clone(), rot: player.rotation.y, cam: [S.yaw, S.pitch, S.dist], view: U.view, zoneCam: OPT.zoneCam, vo: [VO.x, VO.y, VO.tx, VO.ty] };
-  U.view = null; U.ck = 0; VO.x = VO.y = VO.tx = VO.ty = 0; /* (the picture no longer makes room for the paper) */ U.el.hidden = true; U.sayEl.hidden = true; U.say = 0; U.realEl.innerHTML = `<b>${shopEsc(e.d.name)}</b><button>Revenir à la boutique</button>`; U.realEl.hidden = false; document.body.classList.add("shopreal");
+  U.view = null; U.ck = 0; VO.x = VO.y = VO.tx = VO.ty = 0; /* (the picture no longer makes room for the paper) */ U.el.hidden = true; U.sayEl.hidden = true; U.say = 0; put(U.realEl, html`<b>${e.d.name}</b><button>Revenir à la boutique</button>`); U.realEl.hidden = false; document.body.classList.add("shopreal");
   // out: facing the camera, your lantern back in your hand
   p.set(x, groundAt(x, z), z); PH.vy = 0; PH.ground = true; player.rotation.y = SHOP_REAL_YAW; S.yaw = SHOP_REAL_YAW; S.pitch = 0.4; S.dist = SHOP_REAL_DIST; shopLantern(true); OPT.zoneCam = true;
 }

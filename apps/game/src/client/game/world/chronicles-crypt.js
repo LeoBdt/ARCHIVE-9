@@ -18,6 +18,7 @@ import { SUBS, ZN, settle, subById, zoneById } from "./places.js";
 import { camRoom } from "../camera/camera.js";
 import { camTarget, wantLook } from "../engine/loop.js";
 import { overflows } from "../ui/pointing.js";
+import { html, put } from "../../ui/html.ts";
 
 /* ---------- the house of chronicles (every release and its notes) and the sealed chamber (what the site keeps for its admins) ---------- */
 // The hanging sign of a building outside the courtyard (same sign as the courtyard's, see 40-castle.js)
@@ -31,9 +32,9 @@ function hangSign(b, rows) {
   const sw = new T.Group(), g = new T.Group(); sw.add(v.build()); g.add(sw); g.position.copy(piv).setY(4.55); g.rotation.y = Math.atan2(b.out.x, b.out.z); add(g); signs.push(sw);
 }
 // a card over the game (the same veil as a fragment's card), closed by its button, a click beside it or Escape
-export function showVeil(html, wire) {
+export function showVeil(content, wire) {
   const veil = $("#veil");
-  veil.innerHTML = `<div class="card rel">${html}<button class="x"><kbd>Échap</kbd>Fermer</button></div>`; veil.style.display = "flex"; $("#tip").style.display = "none"; snd("bookFlip2", null, 0.5);
+  put(veil, html`<div class="card rel">${content}<button class="x"><kbd>Échap</kbd>Fermer</button></div>`); veil.style.display = "flex"; $("#tip").style.display = "none"; snd("bookFlip2", null, 0.5);
   veil.querySelector(".x").onclick = closeCard; veil.onclick = (e) => e.target === veil && closeCard(); wire?.(veil);
   // same rule as the panels (a card that pages itself, 68-piles.js, is already measured)
   const c = $("#veil .card"); if (!c || c.classList.contains("fit")) return; c.classList.remove("wide"); if (overflows(c)) c.classList.add("wide");
@@ -52,22 +53,22 @@ const relMonth = (r) => r.createdAt.slice(0, 7), monthName = (key) => new Date(k
 const relLatest = (kind) => RELEASE_LOG.find((r) => r.kind === kind);
 const relCount = (r) => `${r.items.length} changement${r.items.length > 1 ? "s" : ""} · ${r.commits.length} commit${r.commits.length > 1 ? "s" : ""}`;
 const relRows = (r) => [[`changement${r.items.length > 1 ? "s" : ""}`, r.items.length, relWhen(r.createdAt)], [`commit${r.commits.length > 1 ? "s" : ""}`, r.commits.length]]; // the same, as the figures of a fiche
-const relChip = (r) => `<span class="dr" style="background:${REL_KIND[r.kind][2]};color:#0a0a0d">${REL_KIND[r.kind][0]}</span>`;
+const relChip = (r) => html`<span class="dr" data-css="background:${REL_KIND[r.kind][2]};color:#0a0a0d">${REL_KIND[r.kind][0]}</span>`;
 // the whole notes of a release, as the site's page shows them: comment, lines under their label, the commits
 function relHtml(r) {
   const prev = RELEASE_LOG.slice(RELEASE_LOG.indexOf(r) + 1).find((x) => x.kind === r.kind);
-  const groups = [[undefined, "", ""], ...REL_TYPE].map(([k, l, c]) => { const its = r.items.filter((i) => i.type === k); return its.length ? `${l ? `<h4 style="color:${c}">${l}</h4>` : ""}<ul>${its.map((i) => `<li>${i.text}</li>`).join("")}</ul>` : ""; }).join("");
-  return `${relChip(r)}<h2>${r.label}</h2><div class="meta">${r.sha.slice(0, 7)} · ${relWhen(r.createdAt)}${prev ? ` · après ${prev.label}` : ""}</div>${r.comment ? `<p class="cm">« ${r.comment} »</p>` : ""}${groups}`
-    + `<h4>${r.commits.length > 1 ? `LES ${r.commits.length} COMMITS` : "LE COMMIT"}</h4><ul class="co">${r.commits.map((c) => `<li><b>${c.sha.slice(0, 7)}</b> ${c.title}</li>`).join("")}</ul>`;
+  const groups = [[undefined, "", ""], ...REL_TYPE].map(([k, l, c]) => { const its = r.items.filter((i) => i.type === k); return its.length ? html`${l ? html`<h4 data-css="color:${c}">${l}</h4>` : ""}<ul>${its.map((i) => html`<li>${i.text}</li>`)}</ul>` : ""; });
+  return html`${[html`${relChip(r)}<h2>${r.label}</h2><div class="meta">${r.sha.slice(0, 7)} · ${relWhen(r.createdAt)}${prev ? ` · après ${prev.label}` : ""}</div>${r.comment ? html`<p class="cm">« ${r.comment} »</p>` : ""}${groups}`,
+    html`<h4>${r.commits.length > 1 ? `LES ${r.commits.length} COMMITS` : "LE COMMIT"}</h4><ul class="co">${r.commits.map((c) => html`<li><b>${c.sha.slice(0, 7)}</b> ${c.title}</li>`)}</ul>`]}`;
 }
 function openRelease(r, backTo = null) {
-  showVeil((backTo ? `<button class="back">Revenir à ${monthName(backTo)}</button>` : "") + relHtml(r), (veil) => { const b = veil.querySelector(".back"); if (b) b.onclick = () => openMonth(backTo); });
+  showVeil(html`${backTo ? html`<button class="back">Revenir à ${monthName(backTo)}</button>` : ""}${relHtml(r)}`, (veil) => { const b = veil.querySelector(".back"); if (b) b.onclick = () => openMonth(backTo); });
 }
 // a month's register: one row per release, ten at a time like the site's list (PAGE in Versions.tsx)
 const REL_PAGE = 10;
 function openMonth(key, shown = REL_PAGE) {
   const list = RELEASE_LOG.filter((r) => relMonth(r) === key), page = list.slice(0, shown), left = list.length - page.length;
-  showVeil(`<h2>${monthName(key)}</h2><div class="meta">${list.length} version${list.length > 1 ? "s" : ""}</div><div style="margin-top:10px">${page.map((r, i) => `<button class="row" data-i="${i}"><time>${relWhen(r.createdAt)}</time>${relChip(r)}<b>${r.label}</b><span class="w">${r.comment ?? r.items[0]?.text ?? ""}</span><small>${relCount(r)}</small></button>`).join("")}</div>${left > 0 ? `<button class="more">Afficher ${Math.min(left, REL_PAGE)} de plus</button>` : ""}`, (veil) => {
+  showVeil(html`<h2>${monthName(key)}</h2><div class="meta">${list.length} version${list.length > 1 ? "s" : ""}</div><div data-css="margin-top:10px">${page.map((r, i) => html`<button class="row" data-i="${i}"><time>${relWhen(r.createdAt)}</time>${relChip(r)}<b>${r.label}</b><span class="w">${r.comment ?? r.items[0]?.text ?? ""}</span><small>${relCount(r)}</small></button>`)}</div>${left > 0 ? html`<button class="more">Afficher ${Math.min(left, REL_PAGE)} de plus</button>` : ""}`, (veil) => {
     veil.querySelectorAll(".row").forEach((x) => (x.onclick = () => openRelease(page[+x.dataset.i], key)));
     const m = veil.querySelector(".more"); if (m) m.onclick = () => openMonth(key, shown + REL_PAGE);
   });
@@ -139,7 +140,7 @@ const chLabel = (c) => (c.voice ? `le chat du vocal ${c.name}` : `#${c.name}`); 
 let CHANNELS;
 const UNHEARD = ["🗳️┃politique-2027", "📢┃annonces", "🎲┃jdr", "🔒┃modération", "Vocal 2"];
 const SPONT = [["observateur", "Il ne parle que quand on lui parle."], ["discret", "Au plus 2 interventions spontanées par heure et par salon."], ["normal", "Au plus 5 par heure et par salon."], ["bavard", "Au plus 12 par heure et par salon."]];
-const MODEL_TAG = [["Jamais", "Aucune mention du modèle sous ses messages.", "never"], ["En secours", "Ajoute « -# noyau-&lt;modèle&gt; » quand un modèle de secours répond.", "fallback"], ["Toujours", "Ajoute « -# noyau-&lt;modèle&gt; » sous chaque réponse, modèle principal compris.", "always"]];
+const MODEL_TAG = [["Jamais", "Aucune mention du modèle sous ses messages.", "never"], ["En secours", "Ajoute « -# noyau-<modèle> » quand un modèle de secours répond.", "fallback"], ["Toujours", "Ajoute « -# noyau-<modèle> » sous chaque réponse, modèle principal compris.", "always"]];
 const CAPS = [["reply", "Réponses"], ["triage", "Tri des messages"], ["analysis", "Analyse des dossiers"], ["vision", "Images et fichiers"], ["voice", "Voix des accueils"], ["web", "Recherche web"]];
 // GET /api/settings (SettingsView)
 export let SETTINGS;
@@ -161,7 +162,7 @@ const stored = (k) => (k === "budgets" ? SETTINGS.budgets.choices : SETTINGS[k])
 function journalOf(change) {
   return Object.entries(change).filter(([k, v]) => JSON.stringify(stored(k)) !== JSON.stringify(v)).map(([k, v]) => {
     const a = stored(k), lines = a && typeof a === "object" && !Array.isArray(a) ? [...new Set([...Object.keys(a), ...Object.keys(v)])].filter((x) => JSON.stringify(a[x]) !== JSON.stringify(v[x])).map((x) => `${x} : ${jValue(a[x])} → ${jValue(v[x])}`) : [];
-    return lines.length ? `<p>${SET_LABEL[k]} changés, par ${ADMIN.me}</p><ul>${lines.map((l) => `<li>${l}</li>`).join("")}</ul>` : `<p>${SET_LABEL[k]} : ${setValue(k, a)} → ${setValue(k, v)}, par ${ADMIN.me}</p>`;
+    return lines.length ? html`<p>${SET_LABEL[k]} changés, par ${ADMIN.me}</p><ul>${lines.map((l) => html`<li>${l}</li>`)}</ul>` : html`<p>${SET_LABEL[k]} : ${setValue(k, a)} → ${setValue(k, v)}, par ${ADMIN.me}</p>`;
   });
 }
 const tidyLine = (o) => { const d = o.details, id = o.ref ? `#${o.ref} ` : ""; return o.op === "move" ? `${id}déplacé de ${d.from ?? "?"} vers ${d.to ?? "?"}` : o.op === "merge" ? `${(d.merged ?? []).map((m) => `#${m.ref}`).join(", ") || "?"} fusionné${(d.merged?.length ?? 0) > 1 ? "s" : ""} dans ${id}: « ${d.after ?? ""} »` : o.op === "delete" ? `${id}retiré : « ${d.before ?? ""} »` : o.op; };
@@ -169,34 +170,36 @@ function applySettings(change) { for (const [k, v] of Object.entries(change)) { 
 
 // --- the cards: a change asked from the crypt shows the site's own question, the Journal row(s), the route; nothing happens before « Confirmer » ---
 const brief = (body) => JSON.stringify(body, (k, v) => (Array.isArray(v) && v.length > 3 ? `[${v.length} ids]` : v));
-const confirmHtml = (q, rows, route, body) => `<p class="q">${q}</p><h4>AU JOURNAL</h4><div class="jr">${rows.join("")}</div><p class="rt">${route}${body ? " " + brief(body) : ""}</p><div class="acts"><button class="ok">Confirmer</button><button class="no">Annuler</button></div>`;
-function admCard(html, wire) { showVeil(`<div class="adm">${html}</div>`, (veil) => { wire?.(veil); veil.querySelectorAll(".no").forEach((x) => (x.onclick = closeCard)); }); }
+const confirmHtml = (q, rows, route, body, ok = "Confirmer") => html`<p class="q">${q}</p><h4>AU JOURNAL</h4><div class="jr">${rows}</div><p class="rt">${route}${body ? " " + brief(body) : ""}</p><div class="acts"><button class="ok">${ok}</button><button class="no">Annuler</button></div>`;
+function admCard(content, wire) { showVeil(html`<div class="adm">${content}</div>`, (veil) => { wire?.(veil); veil.querySelectorAll(".no").forEach((x) => (x.onclick = closeCard)); }); }
 // « Confirmer »: the change is made (here in the made-up data), the room redrawn from it, the line noted under the « poste »
 function onOk(el, fn) { const ok = el.querySelector(".ok"); if (ok) ok.onclick = () => { fn(); closeCard(); fillVault(); snd("metalClick", null, 0.6); }; el.querySelectorAll(".no").forEach((x) => (x.onclick = closeCard)); }
-const pickRow = (opts) => `<div class="pk">${opts.map((o, i) => `<button data-p="${i}"${o.cur ? ' class="on" disabled' : ""}>${o.label}</button>`).join("")}</div>`;
+const pickRow = (opts) => html`<div class="pk">${opts.map((o, i) => html`<button data-p="${i}"${o.cur ? html` class="on" disabled` : ""}>${o.label}</button>`)}</div>`;
 const onPick = (veil, fn) => veil.querySelectorAll("[data-p]").forEach((x) => (x.onclick = () => { veil.querySelectorAll("[data-p]").forEach((y) => y.classList.toggle("sel", y === x)); fn(x.dataset.p); }));
 
 // 31. the eight units of the page Réglages, left to right as on the site; questions and small texts are the site's (Settings.tsx)
 export const LEVERS = [
-  { name: "Marche / arrêt", kind: "lever", up: (s) => !s.paused, lamp: (s) => (s.paused ? "#ff9b3d" : "#3ddc84"), state: (s) => `${s.paused ? "EN PAUSE" : "EN MARCHE"}<br>En pause, ARCHIVE-9 n'écrit plus rien, mais il écoute et archive toujours.`, options: (s) => [{ q: s.paused ? "Relancer ARCHIVE-9 ?" : "Mettre ARCHIVE-9 en pause ?", change: { paused: !s.paused } }] },
-  { name: "Spontanéité dans AGENTS", kind: "notch", n: 4, at: (s) => s.spontaneity, state: (s) => `« ${SPONT[s.spontaneity][0]} »<br>${SPONT[s.spontaneity][1]}`, options: (s) => SPONT.map(([name], i) => ({ label: name, cur: i === s.spontaneity, q: `Passer la spontanéité à « ${name} » ?`, change: { spontaneity: i } })) },
+  { name: "Marche / arrêt", kind: "lever", up: (s) => !s.paused, lamp: (s) => (s.paused ? "#ff9b3d" : "#3ddc84"), state: (s) => [s.paused ? "EN PAUSE" : "EN MARCHE", "En pause, ARCHIVE-9 n'écrit plus rien, mais il écoute et archive toujours."], options: (s) => [{ q: s.paused ? "Relancer ARCHIVE-9 ?" : "Mettre ARCHIVE-9 en pause ?", change: { paused: !s.paused } }] },
+  { name: "Spontanéité dans AGENTS", kind: "notch", n: 4, at: (s) => s.spontaneity, state: (s) => [`« ${SPONT[s.spontaneity][0]} »`, SPONT[s.spontaneity][1]], options: (s) => SPONT.map(([name], i) => ({ label: name, cur: i === s.spontaneity, q: `Passer la spontanéité à « ${name} » ?`, change: { spontaneity: i } })) },
   { name: "Réflexions", kind: "dials", state: (s) => `Midi : ${hh(s.reflectionHours.midday)} · Soir : ${hh(s.reflectionHours.evening)}`,
-    input: (s) => ["midday", "evening"].map((k, j) => `<label>${j ? "Soir" : "Midi"} <select data-k="${k}">${Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === s.reflectionHours[k] ? " selected" : ""}>${hh(h)}</option>`).join("")}</select></label>`).join(""),
+    input: (s) => ["midday", "evening"].map((k, j) => html`<label>${j ? "Soir" : "Midi"} <select data-k="${k}">${Array.from({ length: 24 }, (_, h) => html`<option value="${h}"${h === s.reflectionHours[k] ? " selected" : ""}>${hh(h)}</option>`)}</select></label>`),
     read: (veil, s) => { const r = { ...s.reflectionHours }; veil.querySelectorAll("select").forEach((x) => (r[x.dataset.k] = +x.value)); if (r.midday >= r.evening) return { bad: "Midi doit venir avant le soir." }; const k = r.midday !== s.reflectionHours.midday ? "midday" : r.evening !== s.reflectionHours.evening ? "evening" : null; return k && { q: `Réflexion ${k === "midday" ? "de midi" : "du soir"} à ${hh(r[k])} ?`, change: { reflectionHours: { ...s.reflectionHours, [k]: r[k] } } }; } },
   { name: "Noyau affiché", kind: "notch", n: 3, at: (s) => (s.showModelAlways ? 2 : s.showFallbackTag ? 1 : 0), state: (s) => MODEL_TAG[s.showModelAlways ? 2 : s.showFallbackTag ? 1 : 0][1], options: (s) => MODEL_TAG.map(([name, , v], i) => ({ label: name, cur: i === (s.showModelAlways ? 2 : s.showFallbackTag ? 1 : 0), q: `Afficher le noyau : « ${name} » ?`, change: { showModelAlways: v === "always", showFallbackTag: v !== "never" } })) },
   { name: "Sources web", kind: "lever", up: (s) => s.showWebSources, state: (s) => (s.showWebSources ? "Sous une réponse qui a utilisé le web : les pages lues, ou la recherche faite." : "Ses réponses ne disent pas d'où vient ce qu'il a trouvé sur le web."), options: (s) => [{ q: s.showWebSources ? "Ne plus afficher les sources web sous ses réponses ?" : "Afficher les sources web sous ses réponses ?", change: { showWebSources: !s.showWebSources } }] },
   { name: "Boucle entre bots", kind: "counter", state: (s) => `Après ${s.botLoopMax} réponse${s.botLoopMax > 1 ? "s" : ""} d'affilée à des bots dans un salon, il se tait jusqu'au prochain message d'un humain. Partout, AGENTS compris.`,
-    input: (s) => `<label>D'affilée <input type="number" min="1" max="100" value="${s.botLoopMax}"></label>`,
+    input: (s) => html`<label>D'affilée <input type="number" min="1" max="100" value="${s.botLoopMax}"></label>`,
     read: (veil, s) => { const n = +veil.querySelector(".pk input").value; if (!Number.isInteger(n) || n < 1 || n > 100) return { bad: "Entre 1 et 100." }; return n !== s.botLoopMax && { q: `Arrêter après ${n} réponse${n > 1 ? "s" : ""} d'affilée à un bot ?`, change: { botLoopMax: n } }; } },
   { name: "Rangement des dossiers", kind: "lever", up: (s) => s.tidyDryRun, lamp: (s) => (s.tidyDryRun ? "#f5d76e" : "#3ddc84"), state: (s) => (s.tidyDryRun ? "Mode d'essai : ses fusions et suppressions attendent l'accord d'un admin dans Rangement." : "Il fusionne et supprime seul."), options: (s) => [{ q: s.tidyDryRun ? "Laisser ARCHIVE-9 fusionner et supprimer seul ?" : "Repasser en mode d'essai ?", change: { tidyDryRun: !s.tidyDryRun } }] },
   { name: "Présence en vocal", kind: "lever", up: (s) => s.voicePresence, state: (s) => (!s.voicePresence ? "Il reste hors des salons vocaux." : s.spontaneity === 0 ? "En mode observateur, il reste hors du vocal." : "Il rejoint le salon vocal le plus peuplé, suit le monde et accueille à voix haute qui arrive avec un de ses fragments. Il n'entend rien de ce qui s'y dit."), options: (s) => [{ q: s.voicePresence ? "Garder ARCHIVE-9 hors du vocal ?" : "Laisser ARCHIVE-9 rejoindre le vocal ?", change: { voicePresence: !s.voicePresence } }] },
 ];
+// what a unit says of itself, one line or two
+const leverSays = (L, s) => [L.state(s)].flat();
 function leverCard(L) {
   const s = SETTINGS, opts = L.options?.(s) ?? [];
-  admCard(`<span class="dr tag">RÉGLAGES</span><h2>${L.name}</h2><p>${L.state(s)}</p>${L.input ? `<div class="pk">${L.input(s)}</div>` : opts.length > 1 ? pickRow(opts) : ""}<div class="cf"></div>`, (veil) => {
+  admCard(html`<span class="dr tag">RÉGLAGES</span><h2>${L.name}</h2><p>${leverSays(L, s).map((x, i) => html`${i ? html`<br>` : ""}${x}`)}</p>${L.input ? html`<div class="pk">${L.input(s)}</div>` : opts.length > 1 ? pickRow(opts) : ""}<div class="cf"></div>`, (veil) => {
     const cf = veil.querySelector(".cf"), show = (o) => {
-      cf.innerHTML = !o ? "" : o.bad ? `<p class="q">${o.bad}</p>` : confirmHtml(o.q, journalOf(o.change), "POST /api/settings", o.change);
-      if (o?.change) onOk(cf, () => { applySettings(o.change); note("crypt", `${L.name} : ${L.state(SETTINGS).split("<br>")[0]}`); });
+      put(cf, !o ? "" : o.bad ? html`<p class="q">${o.bad}</p>` : confirmHtml(o.q, journalOf(o.change), "POST /api/settings", o.change));
+      if (o?.change) onOk(cf, () => { applySettings(o.change); note("crypt", `${L.name} : ${leverSays(L, SETTINGS)[0]}`); });
     };
     if (L.input) veil.querySelectorAll(".pk input, .pk select").forEach((x) => (x.oninput = () => show(L.read(veil, s))));
     else if (opts.length === 1) show(opts[0]);
@@ -209,25 +212,25 @@ const heard = (c) => SETTINGS.listenedChannelIds.includes(c.id), ready = (c) => 
 function channelCard(c) {
   const s = SETTINGS, on = heard(c), L = chLabel(c);
   const opts = [{ label: on ? "Ne plus écouter" : "Écouter et archiver", q: on ? `Ne plus écouter ${L} ?` : `Écouter et archiver ${L} ?`, change: { listenedChannelIds: on ? s.listenedChannelIds.filter((x) => x !== c.id) : [...s.listenedChannelIds, c.id] } }, ...(ready(c) ? [{ label: "Rattraper", catchUp: true }] : [])];
-  admCard(`<span class="dr tag">SALONS</span><h2>${L}</h2><p>${c.category ?? "Sans catégorie"} · ${on ? "écouté et archivé" : "pas écouté"}${c.isPublic === false ? " · privé" : ""}</p>${ready(c) ? "<p>Ouvert il y a moins de 7 jours, jamais relu : il peut être rattrapé une fois.</p>" : ""}${pickRow(opts)}<div class="cf"></div>`, (veil) => {
+  admCard(html`<span class="dr tag">SALONS</span><h2>${L}</h2><p>${c.category ?? "Sans catégorie"} · ${on ? "écouté et archivé" : "pas écouté"}${c.isPublic === false ? " · privé" : ""}</p>${ready(c) ? html`<p>Ouvert il y a moins de 7 jours, jamais relu : il peut être rattrapé une fois.</p>` : ""}${pickRow(opts)}<div class="cf"></div>`, (veil) => {
     const cf = veil.querySelector(".cf");
-    onPick(veil, (i) => { const o = opts[+i]; if (o.catchUp) return catchUpForm(cf, c); cf.innerHTML = confirmHtml(o.q, journalOf(o.change), "POST /api/settings", o.change); onOk(cf, () => { applySettings(o.change); note("crypt", `${L} : ${on ? "plus écouté" : "écouté"}`); }); });
+    onPick(veil, (i) => { const o = opts[+i]; if (o.catchUp) return catchUpForm(cf, c); put(cf, confirmHtml(o.q, journalOf(o.change), "POST /api/settings", o.change)); onOk(cf, () => { applySettings(o.change); note("crypt", `${L} : ${on ? "plus écouté" : "écouté"}`); }); });
   });
 }
 function catchUpForm(cf, c) {
   const max = SETTINGS.catchUp.max, L = chLabel(c);
-  cf.innerHTML = `<div class="pk"><label>Messages à relire, ${max} au plus <input type="number" min="1" max="${max}" value="${Math.min(200, max)}"></label><button class="est">Estimer</button></div><p class="rt">POST /api/admin/catchup { channelId, count }</p><div class="cf2"></div>`;
+  put(cf, html`<div class="pk"><label>Messages à relire, ${max} au plus <input type="number" min="1" max="${max}" value="${Math.min(200, max)}"></label><button class="est">Estimer</button></div><p class="rt">POST /api/admin/catchup { channelId, count }</p><div class="cf2"></div>`);
   cf.querySelector(".est").onclick = () => {
-    const n = +cf.querySelector("input").value, box = cf.querySelector(".cf2"); if (!Number.isInteger(n) || n < 1 || n > max) { box.innerHTML = `<p class="q">Entre 1 et ${max}.</p>`; return; }
+    const n = +cf.querySelector("input").value, box = cf.querySelector(".cf2"); if (!Number.isInteger(n) || n < 1 || n > max) { put(box, html`<p class="q">Entre 1 et ${max}.</p>`); return; }
     // the bot answers the estimate (lowUsd, highUsd); made up here
-    box.innerHTML = confirmHtml(`Coût estimé : ${usd(n * 0.00004)} à ${usd(n * 0.00012)}`, [`<p>Rattrapage de ${L} : ${n} messages</p>`], "POST /api/admin/catchup/start", { planId: "…" }).replace(">Confirmer<", ">Lancer<");
+    put(box, confirmHtml(`Coût estimé : ${usd(n * 0.00004)} à ${usd(n * 0.00012)}`, [html`<p>Rattrapage de ${L} : ${n} messages</p>`], "POST /api/admin/catchup/start", { planId: "…" }, "Lancer"));
     onOk(box, () => { SETTINGS.catchUp.ready = SETTINGS.catchUp.ready.filter((x) => x !== c.id); note("crypt", `Rattrapage de ${L} : ${n} messages`); });
   };
 }
 const PAGE_N = 8; // rows a card shows before « Afficher plus » (the site's lists are bounded the same way)
 function channelsCard(cat, shown = PAGE_N) {
   const list = SETTINGS.channels.filter((c) => cat === undefined || (c.category ?? "") === cat), page = list.slice(0, shown), left = list.length - page.length;
-  admCard(`<span class="dr tag">SALONS</span><h2>${cat === undefined ? "Salons qu'il écoute" : cat || "Sans catégorie"}</h2><p>${list.filter(heard).length} sur ${list.length}</p>${page.map((c, i) => `<button class="row" data-i="${i}"><b>${chLabel(c)}</b><small>${heard(c) ? "écouté" : "pas écouté"}${ready(c) ? " · à rattraper" : ""}</small></button>`).join("")}${left > 0 ? `<button class="more">Afficher ${Math.min(left, PAGE_N)} de plus</button>` : ""}`, (veil) => {
+  admCard(html`<span class="dr tag">SALONS</span><h2>${cat === undefined ? "Salons qu'il écoute" : cat || "Sans catégorie"}</h2><p>${list.filter(heard).length} sur ${list.length}</p>${page.map((c, i) => html`<button class="row" data-i="${i}"><b>${chLabel(c)}</b><small>${heard(c) ? "écouté" : "pas écouté"}${ready(c) ? " · à rattraper" : ""}</small></button>`)}${left > 0 ? html`<button class="more">Afficher ${Math.min(left, PAGE_N)} de plus</button>` : ""}`, (veil) => {
     veil.querySelectorAll(".row").forEach((x) => (x.onclick = () => channelCard(page[+x.dataset.i])));
     const m = veil.querySelector(".more"); if (m) m.onclick = () => channelsCard(cat, shown + PAGE_N);
   });
@@ -239,19 +242,19 @@ const noteCount = (k) => { const all = TECH.notes.filter((n) => n.kind === k); r
 function notesCard(shown = { gap: 5, wish: 5 }) {
   const own = ADMIN.level > 1, group = ([k, title]) => {
     const all = TECH.notes.filter((n) => n.kind === k), page = all.slice(0, shown[k]), left = all.length - page.length;
-    return `<h4>${title.toUpperCase()} · ${all.length}</h4>` + page.map((n) => `<div class="ln"><b>${n.content}</b>${NOTE_STAMP[n.status] ? `<span class="st">${NOTE_STAMP[n.status]}</span>` : ""}${n.reason ? `<p>${n.reason}</p>` : ""}<p class="d">${onDay(n.createdAt)} · ${n.source === "reflection" ? "en réflexion" : "en conversation"}</p>${n.answer ? `<p>« ${n.answer} », le ${onDay(n.answeredAt)}</p>` : ""}${own ? `<button data-n="${n.id}">Répondre</button>` : ""}</div>`).join("")
-      + (left > 0 ? `<button class="more" data-k="${k}">Afficher ${Math.min(left, 5)} de plus</button>` : "");
+    return html`${[html`<h4>${title.toUpperCase()} · ${all.length}</h4>${page.map((n) => html`<div class="ln"><b>${n.content}</b>${NOTE_STAMP[n.status] ? html`<span class="st">${NOTE_STAMP[n.status]}</span>` : ""}${n.reason ? html`<p>${n.reason}</p>` : ""}<p class="d">${onDay(n.createdAt)} · ${n.source === "reflection" ? "en réflexion" : "en conversation"}</p>${n.answer ? html`<p>« ${n.answer} », le ${onDay(n.answeredAt)}</p>` : ""}${own ? html`<button data-n="${n.id}">Répondre</button>` : ""}</div>`)}`,
+      left > 0 ? html`<button class="more" data-k="${k}">Afficher ${Math.min(left, 5)} de plus</button>` : ""]}`;
   };
-  admCard(`<span class="dr tag">TECHNIQUE</span><h2>Mon carnet</h2>${own ? "" : "<p>Seul le propriétaire y répond.</p>"}${NOTE_KIND.map(group).join("")}`, (veil) => {
+  admCard(html`<span class="dr tag">TECHNIQUE</span><h2>Mon carnet</h2>${own ? "" : html`<p>Seul le propriétaire y répond.</p>`}${NOTE_KIND.map(group)}`, (veil) => {
     veil.querySelectorAll(".more").forEach((x) => (x.onclick = () => notesCard({ ...shown, [x.dataset.k]: shown[x.dataset.k] + 5 })));
     veil.querySelectorAll("[data-n]").forEach((x) => (x.onclick = () => noteCard(TECH.notes.find((n) => n.id === x.dataset.n))));
   });
 }
 function noteCard(n) {
   const opts = [["done", "Fait"], ["later", "Plus tard"], ["declined", "Refusé"], ["open", "Rouvrir"]].map(([v, label]) => ({ v, label, cur: n.status === v }));
-  admCard(`<span class="dr tag">MON CARNET</span><h2>${n.content}</h2>${n.reason ? `<p>${n.reason}</p>` : ""}${pickRow(opts)}<label class="ta">Un mot pour lui (optionnel)<textarea maxlength="500">${n.answer ?? ""}</textarea></label><div class="cf"></div>`, (veil) => {
+  admCard(html`<span class="dr tag">MON CARNET</span><h2>${n.content}</h2>${n.reason ? html`<p>${n.reason}</p>` : ""}${pickRow(opts)}<label class="ta">Un mot pour lui (optionnel)<textarea maxlength="500">${n.answer ?? ""}</textarea></label><div class="cf"></div>`, (veil) => {
     let status = null; const cf = veil.querySelector(".cf"), ta = veil.querySelector("textarea");
-    const show = () => { if (!status) return; const answer = ta.value.trim() || null; cf.innerHTML = confirmHtml("Envoyer cette réponse ?", [`<p>Réponse à une note du carnet, par ${ADMIN.me}</p>`], `POST /api/technique/notes/${n.id}`, { status, answer }); onOk(cf, () => { Object.assign(n, { status, answer, answeredAt: new Date().toISOString() }); note("crypt", `Carnet : « ${n.content} » ${NOTE_STAMP[status] ?? "rouvert"}`); }); };
+    const show = () => { if (!status) return; const answer = ta.value.trim() || null; put(cf, confirmHtml("Envoyer cette réponse ?", [html`<p>Réponse à une note du carnet, par ${ADMIN.me}</p>`], `POST /api/technique/notes/${n.id}`, { status, answer })); onOk(cf, () => { Object.assign(n, { status, answer, answeredAt: new Date().toISOString() }); note("crypt", `Carnet : « ${n.content} » ${NOTE_STAMP[status] ?? "rouvert"}`); }); };
     onPick(veil, (i) => { status = opts[+i].v; show(); }); ta.oninput = show;
   });
 }
@@ -260,20 +263,20 @@ const planned = () => TECH.operations.filter((o) => o.status === "planned");
 const tidyTip = () => { const p = planned(), n = (op) => p.filter((o) => o.op === op).length; return fiche("Rangement", p.length ? [["en attente d'un accord", p.length], ["fusions", n("merge")], ["retraits", n("delete")]] : "Rien n'attend d'accord", SETTINGS.tidyDryRun ? "Mode d'essai" : "Il fusionne et supprime seul"); };
 function tidyCard(shown = 5) {
   const p = planned(), page = p.slice(0, shown), left = p.length - page.length;
-  admCard(`<span class="dr tag">RANGEMENT</span><h2>En attente d'un accord</h2><p>${SETTINGS.tidyDryRun ? "Mode d'essai : ses fusions et suppressions attendent l'accord d'un admin dans Rangement." : "Il fusionne et supprime seul."}</p>`
-    + (p.length ? page.map((o) => `<div class="ln"><b>Dossier de ${o.memberName}</b><span class="st">${OP_NAME[o.op]}</span><p>${tidyLine(o)}</p><p class="d">${o.reason} · ${onDay(o.createdAt)}</p><button data-o="${o.id}" data-a="apply">Appliquer</button><button data-o="${o.id}" data-a="dismiss">Écarter</button></div>`).join("") : "<p>Rien n'attend d'accord.</p>")
-    + (left > 0 ? `<button class="more">Afficher ${Math.min(left, 5)} de plus</button>` : "") + `<div class="cf"></div>`, (veil) => {
+  admCard(html`${[html`<span class="dr tag">RANGEMENT</span><h2>En attente d'un accord</h2><p>${SETTINGS.tidyDryRun ? "Mode d'essai : ses fusions et suppressions attendent l'accord d'un admin dans Rangement." : "Il fusionne et supprime seul."}</p>`,
+    p.length ? page.map((o) => html`<div class="ln"><b>Dossier de ${o.memberName}</b><span class="st">${OP_NAME[o.op]}</span><p>${tidyLine(o)}</p><p class="d">${o.reason} · ${onDay(o.createdAt)}</p><button data-o="${o.id}" data-a="apply">Appliquer</button><button data-o="${o.id}" data-a="dismiss">Écarter</button></div>`) : html`<p>Rien n'attend d'accord.</p>`,
+    html`${left > 0 ? html`<button class="more">Afficher ${Math.min(left, 5)} de plus</button>` : ""}<div class="cf"></div>`]}`, (veil) => {
     const cf = veil.querySelector(".cf"), m = veil.querySelector(".more"); if (m) m.onclick = () => tidyCard(shown + 5);
     veil.querySelectorAll("[data-o]").forEach((x) => (x.onclick = () => {
       const o = TECH.operations.find((y) => y.id === x.dataset.o), apply = x.dataset.a === "apply";
-      cf.innerHTML = confirmHtml(apply ? "Appliquer ce rangement ?" : "Écarter ce rangement ?", [`<p>${ADMIN.me} a ${apply ? "validé" : "écarté"} le rangement du dossier de ${o.memberName} : ${tidyLine(o)}</p>`], `POST /api/technique/operations/${o.id}`, { action: x.dataset.a });
+      put(cf, confirmHtml(apply ? "Appliquer ce rangement ?" : "Écarter ce rangement ?", [html`<p>${ADMIN.me} a ${apply ? "validé" : "écarté"} le rangement du dossier de ${o.memberName} : ${tidyLine(o)}</p>`], `POST /api/technique/operations/${o.id}`, { action: x.dataset.a }));
       onOk(cf, () => { Object.assign(o, { status: apply ? "applied" : "dismissed", decidedAt: new Date().toISOString(), decidedBy: ADMIN.me }); note("crypt", `Rangement de ${o.memberName} : ${apply ? "validé" : "écarté"}`); }); cf.scrollIntoView({ block: "nearest" });
     }));
   });
 }
 function drawersCard(shown = PAGE_N) {
   const dw = TECH.drawers, page = dw.slice(0, shown), left = dw.length - page.length;
-  admCard(`<span class="dr tag">TIROIRS</span><h2>Les tiroirs que j'ai ouverts</h2>${page.map((d) => `<div class="ln"><b>${d.label}</b><small>${d.count} fragments · ${d.owner ? `perso, ${d.owner}` : "commun"} · ${onDay(d.created_at)}</small>${d.reason ? `<p>${d.reason}</p>` : ""}</div>`).join("")}${left > 0 ? `<button class="more">Afficher ${Math.min(left, PAGE_N)} de plus</button>` : ""}`, (veil) => { const m = veil.querySelector(".more"); if (m) m.onclick = () => drawersCard(shown + PAGE_N); });
+  admCard(html`<span class="dr tag">TIROIRS</span><h2>Les tiroirs que j'ai ouverts</h2>${page.map((d) => html`<div class="ln"><b>${d.label}</b><small>${d.count} fragments · ${d.owner ? `perso, ${d.owner}` : "commun"} · ${onDay(d.created_at)}</small>${d.reason ? html`<p>${d.reason}</p>` : ""}</div>`)}${left > 0 ? html`<button class="more">Afficher ${Math.min(left, PAGE_N)} de plus</button>` : ""}`, (veil) => { const m = veil.querySelector(".more"); if (m) m.onclick = () => drawersCard(shown + PAGE_N); });
 }
 
 // 35. the live: a screen's card (reload, test), all of them at once (id « all »), a key's card (revoke), the keys and a new one
@@ -281,53 +284,53 @@ const screenLine = (scr) => `${scr.kind === "kiosque" ? "Kiosque" : "Navigateur"
 function screenCard(scr) {
   const id = scr?.id ?? "all", who = scr ? `« ${scr.name} »` : "tous les écrans";
   const opts = [{ cmd: "reload", label: scr ? "Recharger" : "Recharger tous les écrans", q: `Recharger ${who} ?` }, { cmd: "test", label: "Envoyer un test", q: `Envoyer un test à ${who} ?` }];
-  admCard(`<span class="dr tag">LE DIRECT</span><h2>${scr ? scr.name : "Les écrans branchés"}</h2><p>${scr ? screenLine(scr) : `${DIRECT.screens.length} en ce moment`}</p>${pickRow(opts)}<div class="cf"></div>`, (veil) => {
+  admCard(html`<span class="dr tag">LE DIRECT</span><h2>${scr ? scr.name : "Les écrans branchés"}</h2><p>${scr ? screenLine(scr) : `${DIRECT.screens.length} en ce moment`}</p>${pickRow(opts)}<div class="cf"></div>`, (veil) => {
     const cf = veil.querySelector(".cf");
-    onPick(veil, (i) => { const o = opts[+i]; cf.innerHTML = confirmHtml(o.q, [`<p>Commande envoyée au direct : ${o.cmd}, par ${ADMIN.me}</p>`], `POST /api/direct/screens/${id}/${o.cmd}`); onOk(cf, () => note("crypt", `${scr ? scr.name : "Tous les écrans"} : ${o.cmd === "reload" ? "rechargé" : "test envoyé"}`)); });
+    onPick(veil, (i) => { const o = opts[+i]; put(cf, confirmHtml(o.q, [html`<p>Commande envoyée au direct : ${o.cmd}, par ${ADMIN.me}</p>`], `POST /api/direct/screens/${id}/${o.cmd}`)); onOk(cf, () => note("crypt", `${scr ? scr.name : "Tous les écrans"} : ${o.cmd === "reload" ? "rechargé" : "test envoyé"}`)); });
   });
 }
 function screensCard(shown = PAGE_N) {
   const list = DIRECT.screens, page = list.slice(0, shown), left = list.length - page.length;
-  admCard(`<span class="dr tag">LE DIRECT</span><h2>Les écrans branchés</h2><p>${list.length} en ce moment</p>${page.map((x, i) => `<button class="row" data-i="${i}"><b>${x.name}</b><small>${screenLine(x)}</small></button>`).join("")}${left > 0 ? `<button class="more">Afficher ${Math.min(left, PAGE_N)} de plus</button>` : ""}`, (veil) => {
+  admCard(html`<span class="dr tag">LE DIRECT</span><h2>Les écrans branchés</h2><p>${list.length} en ce moment</p>${page.map((x, i) => html`<button class="row" data-i="${i}"><b>${x.name}</b><small>${screenLine(x)}</small></button>`)}${left > 0 ? html`<button class="more">Afficher ${Math.min(left, PAGE_N)} de plus</button>` : ""}`, (veil) => {
     veil.querySelectorAll(".row").forEach((x) => (x.onclick = () => screenCard(page[+x.dataset.i]))); const m = veil.querySelector(".more"); if (m) m.onclick = () => screensCard(shown + PAGE_N);
   });
 }
 const keyLine = (k) => `À ${k.owner} · créée le ${onDay(k.createdAt)} · ${k.lastUsedAt ? `servie le ${onDay(k.lastUsedAt)} à ${atHour(k.lastUsedAt)}` : "jamais servie"}`;
 function keyCard(k) {
-  admCard(`<span class="dr tag">LE DIRECT</span><h2>Clé « ${k.name} »</h2><p>${keyLine(k)}</p>${pickRow([{ label: "Révoquer" }])}<div class="cf"></div>`, (veil) => {
+  admCard(html`<span class="dr tag">LE DIRECT</span><h2>Clé « ${k.name} »</h2><p>${keyLine(k)}</p>${pickRow([{ label: "Révoquer" }])}<div class="cf"></div>`, (veil) => {
     const cf = veil.querySelector(".cf");
-    onPick(veil, () => { cf.innerHTML = `<p>Les kiosques qui s'en servent se déconnectent dans la minute.</p>` + confirmHtml(`Révoquer la clé de ${k.name} ?`, [`<p>Clé d'écran retirée : ${k.name}</p><p class="d">Par ${ADMIN.me}</p>`], `POST /api/direct/keys/${k.id}/revoke`); onOk(cf, () => { DIRECT.keys = DIRECT.keys.filter((x) => x !== k); DIRECT.screens = DIRECT.screens.filter((x) => x.keyId !== k.id); note("crypt", `Clé « ${k.name} » retirée`); }); });
+    onPick(veil, () => { put(cf, html`<p>Les kiosques qui s'en servent se déconnectent dans la minute.</p>${confirmHtml(`Révoquer la clé de ${k.name} ?`, [html`<p>Clé d'écran retirée : ${k.name}</p><p class="d">Par ${ADMIN.me}</p>`], `POST /api/direct/keys/${k.id}/revoke`)}`); onOk(cf, () => { DIRECT.keys = DIRECT.keys.filter((x) => x !== k); DIRECT.screens = DIRECT.screens.filter((x) => x.keyId !== k.id); note("crypt", `Clé « ${k.name} » retirée`); }); });
   });
 }
 function keysCard(shown = PAGE_N) {
   const list = DIRECT.keys, page = list.slice(0, shown), left = list.length - page.length;
-  admCard(`<span class="dr tag">LE DIRECT</span><h2>Les clés</h2>${page.map((k, i) => `<button class="row" data-i="${i}"><b>${k.name}</b><small>${keyLine(k)}</small></button>`).join("")}${left > 0 ? `<button class="more">Afficher ${Math.min(left, PAGE_N)} de plus</button>` : ""}<div class="pk"><label>Nouvelle clé <input type="text" maxlength="40" value="${DIRECT.nextName}"></label><button class="mk">Créer</button></div><div class="cf"></div>`, (veil) => {
+  admCard(html`<span class="dr tag">LE DIRECT</span><h2>Les clés</h2>${page.map((k, i) => html`<button class="row" data-i="${i}"><b>${k.name}</b><small>${keyLine(k)}</small></button>`)}${left > 0 ? html`<button class="more">Afficher ${Math.min(left, PAGE_N)} de plus</button>` : ""}<div class="pk"><label>Nouvelle clé <input type="text" maxlength="40" value="${DIRECT.nextName}"></label><button class="mk">Créer</button></div><div class="cf"></div>`, (veil) => {
     veil.querySelectorAll(".row").forEach((x) => (x.onclick = () => keyCard(page[+x.dataset.i]))); const m = veil.querySelector(".more"); if (m) m.onclick = () => keysCard(shown + PAGE_N);
     const cf = veil.querySelector(".cf");
-    veil.querySelector(".mk").onclick = () => { const name = veil.querySelector(".pk input").value.trim(); if (!name) return; cf.innerHTML = confirmHtml(`Créer la clé « ${name} » ?`, [`<p>Clé d'écran créée : ${name}</p><p class="d">Par ${ADMIN.me}</p>`], "POST /api/direct/keys", { name }); onOk(cf, () => { DIRECT.keys.push({ id: `key-${DIRECT.keys.length + 9}`, name, owner: ADMIN.me, createdAt: new Date().toISOString(), lastUsedAt: null }); note("crypt", `Clé « ${name} » créée`); }); };
+    veil.querySelector(".mk").onclick = () => { const name = veil.querySelector(".pk input").value.trim(); if (!name) return; put(cf, confirmHtml(`Créer la clé « ${name} » ?`, [html`<p>Clé d'écran créée : ${name}</p><p class="d">Par ${ADMIN.me}</p>`], "POST /api/direct/keys", { name })); onOk(cf, () => { DIRECT.keys.push({ id: `key-${DIRECT.keys.length + 9}`, name, owner: ADMIN.me, createdAt: new Date().toISOString(), lastUsedAt: null }); note("crypt", `Clé « ${name} » créée`); }); };
   });
 }
 
 // 30. the second lock, the owner's alone: who holds a key (GET /api/access) and the daily caps (only the owner sets them, 403 otherwise)
 function accessCard(shown = PAGE_N) {
   const admins = ACCESS.filter((m) => m.isAdmin || m.isOwner), others = ACCESS.filter((m) => !m.isAdmin && !m.isOwner), page = others.slice(0, shown), left = others.length - page.length;
-  const row = (m, act) => `<div class="ln"><b>${m.name}</b>${m.isOwner ? `<span class="st">PROPRIÉTAIRE</span>` : m.isAdmin ? `<span class="st">ADMIN</span>` : ""}${act ? `<button data-m="${m.id}">${act}</button>` : ""}</div>`;
-  admCard(`<span class="dr tag">ACCÈS</span><h2>Qui peut régler ARCHIVE-9</h2>${admins.map((m) => row(m, m.isOwner ? "" : "Retirer le badge")).join("")}<h4>LES AUTRES MEMBRES · ${others.length}</h4>${page.map((m) => row(m, "Lui donner un badge")).join("")}${left > 0 ? `<button class="more">Afficher ${Math.min(left, PAGE_N)} de plus</button>` : ""}<div class="cf"></div>`, (veil) => {
+  const row = (m, act) => html`<div class="ln"><b>${m.name}</b>${m.isOwner ? html`<span class="st">PROPRIÉTAIRE</span>` : m.isAdmin ? html`<span class="st">ADMIN</span>` : ""}${act ? html`<button data-m="${m.id}">${act}</button>` : ""}</div>`;
+  admCard(html`<span class="dr tag">ACCÈS</span><h2>Qui peut régler ARCHIVE-9</h2>${admins.map((m) => row(m, m.isOwner ? "" : "Retirer le badge"))}<h4>LES AUTRES MEMBRES · ${others.length}</h4>${page.map((m) => row(m, "Lui donner un badge"))}${left > 0 ? html`<button class="more">Afficher ${Math.min(left, PAGE_N)} de plus</button>` : ""}<div class="cf"></div>`, (veil) => {
     const cf = veil.querySelector(".cf"), m = veil.querySelector(".more"); if (m) m.onclick = () => accessCard(shown + PAGE_N);
     veil.querySelectorAll("[data-m]").forEach((x) => (x.onclick = () => {
       const who = ACCESS.find((y) => y.id === x.dataset.m), admin = !who.isAdmin;
-      cf.innerHTML = confirmHtml(who.isAdmin ? `Retirer les droits d'admin à ${who.name} ?` : `Nommer ${who.name} admin ?`, [`<p>${admin ? "Devient admin du site" : "N'est plus admin du site"}</p><p class="d">Pour ${who.name} · Par ${ADMIN.me}</p>`], "POST /api/access", { memberId: who.id, admin });
+      put(cf, confirmHtml(who.isAdmin ? `Retirer les droits d'admin à ${who.name} ?` : `Nommer ${who.name} admin ?`, [html`<p>${admin ? "Devient admin du site" : "N'est plus admin du site"}</p><p class="d">Pour ${who.name} · Par ${ADMIN.me}</p>`], "POST /api/access", { memberId: who.id, admin }));
       onOk(cf, () => { who.isAdmin = admin; note("crypt", `${who.name} : ${admin ? "devient admin" : "n'est plus admin"}`); }); cf.scrollIntoView({ block: "nearest" });
     }));
   });
 }
 function capCard(key, label) {
   const b = SETTINGS.budgets, c = b.choices[key], env = b.env[key], def = b.defaults[key];
-  admCard(`<span class="dr tag">PLAFONDS</span><h2>${label}</h2><p>${usd(b.spent[key] ?? 0)} sur 24 h · plafond ${usd(capIn(key))}<br>.env : ${env === undefined ? `vide, ${usd(def)} par défaut` : usd(env)}</p><div class="pk"><button data-p="0"${c.source === "env" ? ' class="on" disabled' : ""}>Celui du .env</button><label>Celui du site <input type="number" min="0" step="0.05" value="${c.usd}"></label></div><div class="cf"></div>`, (veil) => {
+  admCard(html`<span class="dr tag">PLAFONDS</span><h2>${label}</h2><p>${usd(b.spent[key] ?? 0)} sur 24 h · plafond ${usd(capIn(key))}<br>.env : ${env === undefined ? `vide, ${usd(def)} par défaut` : usd(env)}</p><div class="pk"><button data-p="0"${c.source === "env" ? html` class="on" disabled` : ""}>Celui du .env</button><label>Celui du site <input type="number" min="0" step="0.05" value="${c.usd}"></label></div><div class="cf"></div>`, (veil) => {
     const cf = veil.querySelector(".cf"), show = (choice) => {
-      if (JSON.stringify(choice) === JSON.stringify(c)) { cf.innerHTML = ""; return; }
+      if (JSON.stringify(choice) === JSON.stringify(c)) { cf.replaceChildren(); return; }
       const change = { budgets: { ...b.choices, [key]: choice } }, now = choice.source === "site" ? choice.usd : env ?? def;
-      cf.innerHTML = confirmHtml(`${label} : plafond à ${usd(now)} par jour ?`, journalOf(change), "POST /api/settings", change);
+      put(cf, confirmHtml(`${label} : plafond à ${usd(now)} par jour ?`, journalOf(change), "POST /api/settings", change));
       onOk(cf, () => { applySettings(change); note("crypt", `${label} : plafond à ${usd(now)}`); });
     };
     onPick(veil, () => show({ source: "env", usd: c.usd })); veil.querySelector(".pk input").oninput = (e) => { const n = +e.target.value; if (e.target.value !== "" && n >= 0) show({ source: "site", usd: n }); };
@@ -364,7 +367,7 @@ function fillLevers(v, Y, block) {
     if (L.kind === "dials") [s.reflectionHours.midday, s.reflectionHours.evening].forEach((hr, j) => { const dx = x + 0.12 + j * 0.56, a = ((hr % 12) / 12) * Math.PI * 2; v.box(dx, top + 0.3, z0 + 0.22, 0.48, 0.48, 0.04, "#e9e4d6").box(dx + 0.21, top + 0.51, z0 + 0.26, 0.06, 0.06, 0.03, iron).box(dx + 0.21 + Math.sin(a) * 0.13, top + 0.51 + Math.cos(a) * 0.13, z0 + 0.26, 0.06, 0.06, 0.03, "#b3202f"); });
     if (L.kind === "counter") { const t = String(s.botLoopMax), px = 0.07; v.box(x + 0.2, top + 0.3, z0 + 0.22, 0.9, 0.5, 0.02, "#16161c"); [...t].forEach((ch, c) => { const m = GLYPH[ch]; for (let q = 0; q < 15; q++) if (m[q] === "1") v.box(cx - (t.length * 0.28) / 2 + c * 0.28 + (q % 3) * px, top + 0.68 - Math.floor(q / 3) * px, z0 + 0.245, px, px, 0.02, "#f5d76e", true); }); }
     const lamp = L.lamp?.(s) ?? (L.up?.(s) ? "#3ddc84" : null); v.box(x + 1.02, top + 0.8, z0 + 0.2, 0.18, 0.18, 0.05, lamp ?? "#3a3a44", !!lamp);
-    hot(st, x + 0.03, top, z0, 1.28, 1.4, 1.25, { tip: () => fiche(L.name, ...(L.kind === "dials" ? [["Midi", hh(s.reflectionHours.midday)], ["Soir", hh(s.reflectionHours.evening)]] : String(L.state(s)).split("<br>"))), verb: "Régler", click: () => leverCard(L) });
+    hot(st, x + 0.03, top, z0, 1.28, 1.4, 1.25, { tip: () => fiche(L.name, ...(L.kind === "dials" ? [["Midi", hh(s.reflectionHours.midday)], ["Soir", hh(s.reflectionHours.evening)]] : leverSays(L, s))), verb: "Régler", click: () => leverCard(L) });
   });
 }
 // 32. the bourg on a table of 9.2 × 3.6 m, at the scale where its box fits (about 1:20); one lantern per channel of the directory.

@@ -6,6 +6,7 @@ import { SKYV, applySky, mixLook, mkLook, skyCur, set_applySky } from "./sky.js"
 import { wxGust, wxThunder } from "../sound/weather-audio.js";
 import { L_, globalLight } from "./lights.js";
 import { camTarget } from "../engine/loop.js";
+import { html, put } from "../../ui/html.ts";
 
 /* ---------- weather: four skies (clair, voilé, pluie fine, orage) on top of the nine moments of the day ---------- */
 // ONE value drives it: the face of its last reflection (self.icon, the same one the kiosk's « Météo de l'humeur » reads).
@@ -140,7 +141,7 @@ WHITE = new T.Color("#ffffff");
 _applySky = applySky; set_applySky((l) => _applySky(wxLook(l)));
 
 // the « Météo » button: it follows the mood; a click picks each weather in turn, then goes back to the mood
-bWx = document.createElement("button"); bWx.id = "bmeteo"; bWx.innerHTML = '<i class="ic sky"></i><span>Météo</span>';
+bWx = document.createElement("button"); bWx.id = "bmeteo"; put(bWx, html`<i class="ic sky"></i><span>Météo</span>`);
 $("#night").after(bWx);
 bWx.onclick = () => { nextWeather(); snd("metalClick", null, 0.5); };
 // prod: the site calls this with self.icon when a reflection lands

@@ -3,6 +3,7 @@ import { kc } from "./info-sheet.js";
 import { toggleOpts } from "./options.js";
 import { BOOK, ZONES, locate } from "../world/places.js";
 import { birdFound, mapLine } from "./map.js";
+import { html, put } from "../../ui/html.ts";
 
 /* ---------- the chosen looks of the interface (Léo's picks of 25/12), laid over what each window already builds ---------- */
 // Each window keeps its own code and data (70-options.js, 75-places.js, 80-map.js…): what is here only lays out what it has just drawn,
@@ -19,8 +20,8 @@ function menuSync() {
 export function optsLayout() {
   const el = document.querySelector("#opts"), tabs = el.querySelector(".tabs"); if (!tabs) return;
   const left = document.createElement("div"), main = document.createElement("div"), esc = document.createElement("button");
-  left.className = "ot"; left.innerHTML = "<h2>Options</h2>"; left.append(...tabs.children); tabs.remove();
-  esc.className = "foot esc"; esc.innerHTML = `${kc("Échap", "rd")}fermer`; esc.onclick = toggleOpts; left.append(esc);
+  left.className = "ot"; put(left, html`<h2>Options</h2>`); left.append(...tabs.children); tabs.remove();
+  esc.className = "foot esc"; put(esc, html`${kc("Échap", "rd")}fermer`); esc.onclick = toggleOpts; left.append(esc);
   main.className = "om"; main.append(...el.childNodes); el.append(left, main); el.dataset.tab = left.querySelector("[aria-pressed=true]")?.dataset.tab ?? "";
   // a row of choices: boxes on three columns at most (the longest name, a music's, fills a third of the window); any other row: plain buttons
   for (const r of main.querySelectorAll(".row")) { const n = r.querySelectorAll("button[data-k]").length; if (n) { r.classList.add("rdo"); r.style.setProperty("--n", Math.min(3, n)); } else r.classList.add("btn"); }
@@ -34,15 +35,15 @@ export function optsLayout() {
 // a slider shows how full it is (--v), and where 100 % stands
 const optsFill = (x) => x.style.setProperty("--v", `${((+x.value - +x.min) / (+x.max - +x.min)) * 100}%`);
 // one segment a thing while a segment keeps 6 px (the tab is 204 wide, 2 px between two: 25 at most); past that, a plain bar
-const bookBar = (n, of) => (of <= 25 ? `<u>${Array.from({ length: of }, (_, i) => `<i class="${i < n ? "ok" : ""}"></i>`).join("")}</u>` : `<u class="one"><i class="ok" style="flex:0 0 ${(n / of) * 100}%"></i><i></i></u>`);
+const bookBar = (n, of) => (of <= 25 ? html`<u>${Array.from({ length: of }, (_, i) => html`<i class="${i < n ? "ok" : ""}"></i>`)}</u>` : html`<u class="one"><i class="ok" data-css="flex:0 0 ${(n / of) * 100}%"></i><i></i></u>`);
 export function bookLayout() {
   const el = document.querySelector("#book .in"), tabs = el.querySelector(".tabs"), act = el.querySelector(".act"); if (!tabs || !act) return;
   const left = document.createElement("div"), right = document.createElement("div"), top = document.createElement("div"), h3 = [...el.querySelectorAll("h3")];
   left.className = "bl"; left.append(el.querySelector("h2"));
-  for (const b of [...tabs.children]) { const m = /^(.*) (\d+)\/(\d+)$/.exec(b.textContent); if (m) b.innerHTML = `<small>${m[1]}</small><b>${m[2]} / ${m[3]}</b>${bookBar(+m[2], +m[3])}`; left.append(b); }
-  const forget = el.querySelector("#bforget"), close = el.querySelector("#bclose"); left.append(forget); close.innerHTML = `${kc("Échap", "dk")}fermer`;
+  for (const b of [...tabs.children]) { const m = /^(.*) (\d+)\/(\d+)$/.exec(b.textContent); if (m) put(b, html`<small>${m[1]}</small><b>${m[2]} / ${m[3]}</b>${bookBar(+m[2], +m[3])}`); left.append(b); }
+  const forget = el.querySelector("#bforget"), close = el.querySelector("#bclose"); left.append(forget); put(close, html`${kc("Échap", "dk")}fermer`);
   // the page's title: the lands' own count on the page of places (the tab counts the places), else the page's name
-  top.className = "top"; top.innerHTML = `<b>${{ sec: "Secrets", arch: "Les ARCHIVE" }[BOOK.page] ?? h3[0]?.textContent ?? ""}</b>`; top.append(close);
+  top.className = "top"; put(top, html`<b>${{ sec: "Secrets", arch: "Les ARCHIVE" }[BOOK.page] ?? h3[0]?.textContent ?? ""}</b>`); top.append(close);
   tabs.remove(); act.remove(); h3.forEach((h) => h.remove());
   right.className = "br"; right.append(top, ...el.childNodes); el.append(left, right);
   for (const b of right.querySelectorAll(".s:not(.ok) > b")) b.textContent = "Indice"; // a secret not found yet shows its hint, said as one
@@ -52,10 +53,10 @@ export function bookLayout() {
 // pl: a place of the map (80-map.js) or null; knock: a click without the bird
 export function mapSay(pl, knock = false) {
   const hv = document.querySelector("#maphv"), lg = document.querySelector("#maplg"), bird = birdFound();
-  if (!lg.innerHTML) lg.innerHTML = `<h4>Contrées</h4>${ZONES.map((z) => `<div><i style="background:${z.color}"></i>${z.name}<b>${z.subs.length}</b></div>`).join("")}`;
-  if (!pl) { hv.innerHTML = bird ? `<span>${mapLine(null)}</span>` : `<p class="no">${mapLine(null)}</p>`; return; }
+  if (!lg.hasChildNodes()) put(lg, html`<h4>Contrées</h4>${ZONES.map((z) => html`<div><i data-css="background:${z.color}"></i>${z.name}<b>${z.subs.length}</b></div>`)}`);
+  if (!pl) { put(hv, bird ? html`<span>${mapLine(null)}</span>` : html`<p class="no">${mapLine(null)}</p>`); return; }
   const q = pl[2]?.mid ?? pl[1], land = locate(groundPoint(q.x, q.z)).zone?.name ?? "";
-  hv.innerHTML = `<small>Lieu</small><b>${pl[0]}</b><span>${land}</span>` + (bird ? `<div class="do">${kc("Clic", "dk")}y voler</div>` : `<p class="no">Il manque l'oiseau pour y voler${knock ? ". Il est caché quelque part dans le Royaume" : ""}</p>`);
+  put(hv, html`<small>Lieu</small><b>${pl[0]}</b><span>${land}</span>${bird ? html`<div class="do">${kc("Clic", "dk")}y voler</div>` : html`<p class="no">Il manque l'oiseau pour y voler${knock ? ". Il est caché quelque part dans le Royaume" : ""}</p>`}`);
 }
 
 export function init() {

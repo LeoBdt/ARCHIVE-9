@@ -2,6 +2,7 @@ import { $, T, DEVTOOLS } from "./boot.js";
 import { FLEUR_LOW, FLEUR_TALL, fleurTile } from "../world/flower-ground.js";
 import { SURF, surfOf, surfAs } from "./surfaces.js";
 import { RL, reliefFoot, reliefLift } from "../world/relief.js";
+import { addRules } from "../../ui/html.ts";
 
 /* ---------- three ---------- */
 export let HASH;
@@ -129,7 +130,7 @@ export function init() {
 /* ---------- three ---------- */
 HASH = decodeURIComponent(DEVTOOLS.address);
 VIGNETTE = HASH.includes("vignette");
-if (VIGNETTE) document.head.insertAdjacentHTML("beforeend", "<style>.hud,#labels,#shade{display:none!important}</style>");
+if (VIGNETTE) addRules(".hud,#labels,#shade{display:none!important}");
 // px: Pixels ×1 is the setting a new player starts with (decided 25/12; the button of 65-views.js still goes to ×1.5 and ×2)
 S = { px: 1, bots: false, night: HASH.includes("nuit") ? true : HASH.includes("jour") ? false : null, follow: null, keys: new Set(), yaw: 0, pitch: 0.4, dist: 27, cy: 0, cp: 0.4, cd: 27, ray: [0, 1, 0], room: null, st: null, mood: 0, status: 0, mute: false, moved: false };
 cv = $("#c");

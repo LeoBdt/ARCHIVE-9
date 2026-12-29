@@ -12,6 +12,7 @@ import { fiche } from "../ui/info-sheet.js";
 import { posteBookcase, posteCandle, posteChest } from "./stations.js";
 import { layPlaza } from "./square-paving.js";
 import { FM, fmRoof } from "./shapes.js";
+import { html } from "../../ui/html.ts";
 
 /* ---------- buildings ---------- */
 // Each building: base (floor, low walls, door) and top (upper walls, ceiling, roof). Nothing is ever hidden: inside, the camera is inside (86-camera.js).
@@ -338,14 +339,14 @@ CH.forEach((c, i) => {
   } else for (let k = 0; k < 6; k++) { const sgn = k % 2 ? -1 : 1, p = V(b.mid.x + sgn * (w / 2 - 1.3 - Math.floor(k / 2) * SEAT_PITCH), 0, zAt(bt + 1.6 + Math.floor(k / 2) * 0.5)); b.seats.push({ p, sit: false, to: V(b.mid.x, 0, p.z) }); }
   b.inside = add(inner.build());
   const people = () => c.hp + (S.bots ? c.hb : 0), shown = () => (b.guests ?? c.here);
-  b.tip = () => fiche(c.name, ["messages", fr(c.n)], ["dans la dernière heure", people()], c.lively ? "<em>plus vivant que d'habitude</em>" : "", shown().join(", ") || "personne en ce moment");
+  b.tip = () => fiche(c.name, ["messages", fr(c.n)], ["dans la dernière heure", people()], c.lively ? html`<em>plus vivant que d'habitude</em>` : "", shown().join(", ") || "personne en ce moment");
   const cy = by + BH / 2, st = station(b, "Le tableau du jour", V(b.mid.x, cy + 0.9, face + oz * Math.min(6.2, d - 2.4 - bt - 0.2)), V(b.mid.x, cy, face), { mark: V(b.mid.x, by + BH + 0.9, face + oz * 0.3), line: "" });
   // one column, one part to point at: its hour, today's count, the usual one
   const cols = Array.from({ length: 24 }, (_, hI) => {
     const u = (BOARD.left + (hI + 0.5) * BOARD.col) / BOARD.W, cw = (BOARD.col / BOARD.W) * BW, x = (oz > 0 ? bx + u * BW : bx + BW - u * BW) - cw / 2;
     return { box: [x, by, oz > 0 ? face + 0.02 : face - 0.14, cw, BH, 0.12], tip: () => { const { cur, today, usual } = salonHours(c); return fiche(`${hI} h${hI === cur ? ", en cours" : ""}`, hI <= cur && msgsFig(today[hI]), ["habituel", oneDec(usual[hI])]); } };
   });
-  hot(st, bx, by, bz, BW, BH, 0.2, { parts: cols, bars: () => { const { cur, today, usual } = salonHours(c), m = Math.max(1, today[cur], usual[cur]); return [[today[cur] / m, "#ff4757"], [usual[cur] / m, "#e0d9c6"]]; }, tip: () => { const { cur, today, usual } = salonHours(c); return fiche(c.name, [`${cur} h`, msgs(today[cur])], ["habituel", oneDec(usual[cur])], ["Depuis minuit", msgs(today.slice(0, cur + 1).reduce((a, v) => a + v, 0))], c.lively ? "<em>Plus vivant que d'habitude</em>" : ""); } });
+  hot(st, bx, by, bz, BW, BH, 0.2, { parts: cols, bars: () => { const { cur, today, usual } = salonHours(c), m = Math.max(1, today[cur], usual[cur]); return [[today[cur] / m, "#ff4757"], [usual[cur] / m, "#e0d9c6"]]; }, tip: () => { const { cur, today, usual } = salonHours(c); return fiche(c.name, [`${cur} h`, msgs(today[cur])], ["habituel", oneDec(usual[cur])], ["Depuis minuit", msgs(today.slice(0, cur + 1).reduce((a, v) => a + v, 0))], c.lively ? html`<em>Plus vivant que d'habitude</em>` : ""); } });
   if (!stall) {
     hot(st, px_ - 0.1, 0, pz - 0.1, 1.4, 2.2, 1.2, { frame: false, tip: () => fiche("Tout ce qui s'est dit ici", ["messages depuis l'ouverture du salon", fr(c.n)]) });
     hot(st, tb.x, 0.6, tb.z, tb.w, 1, tb.d, { frame: false, tip: () => { const t = shown().filter((n) => c.ago[n] < TALK_MIN), o = shown().filter((n) => c.ago[n] >= TALK_MIN); return fiche("Ici en ce moment", t.length ? `À table : ${t.join(", ")}` : "Personne à table", o.length ? `Devant la porte : ${o.join(", ")}` : ""); } });

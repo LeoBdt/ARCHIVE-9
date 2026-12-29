@@ -7,7 +7,8 @@ import { mapOpen } from "../camera/views.js";
 import { optTab } from "../ui/options.js";
 import { ANN, CINE } from "../ui/announce-queue.js";
 import { PROGRESS, PROGRESS_KEY, bookOpen, saveProgress } from "../world/places.js";
-import { PETS, PIC_BLANK, ROY, SHOPUI, SHOP_DEEP, SHOP_FAM, SHOP_RAR, petFloor, petFollow, petMine, petOf, petPics, petPuff, royFresh, shopEnter, shopEsc, shopHead, shopLeave, shopTile } from "./shop.js";
+import { PETS, PIC_BLANK, ROY, SHOPUI, SHOP_DEEP, SHOP_FAM, SHOP_RAR, petFloor, petFollow, petMine, petOf, petPics, petPuff, royFresh, shopEnter, shopHead, shopLeave, shopTile } from "./shop.js";
+import { add as addHtml, html, put } from "../../ui/html.ts";
 
 /* ---------- your pets, away from the shop: a small paper to call one or put it away (89-shop.js) ----------
    Only for who owns one: with none, there is no key, no button and no word in the help line. */
@@ -15,13 +16,13 @@ import { PETS, PIC_BLANK, ROY, SHOPUI, SHOP_DEEP, SHOP_FAM, SHOP_RAR, petFloor, 
 //  (walking takes ZQSD, WASD and the arrows; the rest: B C E M R Tab Alt Enter Escape, the digits)
 export const PET_KEY = "p";
 export const petOwned = () => SHOP_FAM.filter(petMine);
-export const petLine = () => (petOwned().length ? ` <kbd>${PET_KEY.toUpperCase()}</kbd> familiers` : "");
+export const petLine = () => (petOwned().length ? html` <kbd>${PET_KEY.toUpperCase()}</kbd> familiers` : "");
 let PET_ICON;
 export function petPaper() {
   const L = petOwned(), out = ROY.st.pet; if (!L.some((d) => d.id === SHOPUI.pick.mes)) SHOPUI.pick.mes = out ?? L[0]?.id; const pk = SHOPUI.pick.mes, d = petOf(pk); if (!d) return shopHead("Mes familiers", false);
-  const tiles = L.map((f) => shopTile(f.id, `<img data-pic="${f.id}" src="${PETS.pics[f.id] ?? PIC_BLANK}" alt="">`, f.name, f.id === pk, out === f.id ? "Avec toi" : "")).join("");
-  return shopHead("Mes familiers", false) + `<div class="list"><div class="tiles">${tiles}</div></div><section class="det" style="--r:${SHOP_DEEP[d.rar][0]};--rk:${SHOP_DEEP[d.rar][1]}"><h3>${shopEsc(d.name)}<i>${SHOP_RAR[d.rar].name}</i></h3><div class="acts">`
-    + (out ? `<button class="b2" data-a="leave">Ranger${out === pk ? "" : " " + shopEsc(petOf(out).name)}</button>` : "") + (out === pk ? `<button class="b1" aria-disabled="true">Avec toi</button>` : `<button class="b1" data-a="call">Appeler</button>`) + `</div></section>`;
+  const tiles = L.map((f) => shopTile(f.id, html`<img data-pic="${f.id}" src="${PETS.pics[f.id] ?? PIC_BLANK}" alt="">`, f.name, f.id === pk, out === f.id ? "Avec toi" : ""));
+  return html`${[html`${shopHead("Mes familiers", false)}<div class="list"><div class="tiles">${tiles}</div></div><section class="det" data-css="--r:${SHOP_DEEP[d.rar][0]};--rk:${SHOP_DEEP[d.rar][1]}"><h3>${d.name}<i>${SHOP_RAR[d.rar].name}</i></h3><div class="acts">`,
+    html`${out ? html`<button class="b2" data-a="leave">Ranger${out === pk ? "" : " " + petOf(out).name}</button>` : ""}${out === pk ? html`<button class="b1" aria-disabled="true">Avec toi</button>` : html`<button class="b1" data-a="call">Appeler</button>`}</div></section>`]}`;
 }
 export const petPick = () => { audioOn(); petKeyKnown(); if (SHOPUI.open === "mes") shopLeave(); else if (!SHOPUI.open && !S.intro && !S.tp && petOwned().length) { petPics(); shopEnter("mes"); } };
 // (every frame, from shopTick)
@@ -43,7 +44,7 @@ function petHintTick() {
   // the shop's paper, a film, an announcement come first
   if (SHOPUI.open || SHOPUI.real || S.intro || S.tp || S.st || S.follow || CINE.cur || ANN.cur || ANN.q.length || mapOpen() || bookOpen() || SHOPUI.petBtn.hidden) return;
   const got = petOf(ROY.st.pet) ?? L.at(-1); PROGRESS.petKey = n; saveProgress(); petPics();
-  petHint.innerHTML = `<img src="${PETS.pics[got.id] ?? PET_ICON}" alt=""${PETS.pics[got.id] ? "" : ` style="filter:brightness(.2)"`}><div><b>${shopEsc(got.name)} est à toi</b><p>${kc(PET_KEY.toUpperCase(), "dk")}pour l'appeler ou le ranger</p></div>`;
+  put(petHint, html`<img src="${PETS.pics[got.id] ?? PET_ICON}" alt=""${PETS.pics[got.id] ? "" : html` data-css="filter:brightness(.2)"`}><div><b>${got.name} est à toi</b><p>${kc(PET_KEY.toUpperCase(), "dk")}pour l'appeler ou le ranger</p></div>`);
   petHint.hidden = false; petHint.until = performance.now() + PET_HINT_S * 1000;
   // under its button, inside the window
   const r = SHOPUI.petBtn.getBoundingClientRect(), w = petHint.offsetWidth, x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)); petHint.style.left = Math.round(x) + "px"; petHint.style.top = Math.round(r.bottom + 12) + "px"; petHint.style.setProperty("--a", Math.round(Math.max(10, Math.min(w - 22, r.left + r.width / 2 - x - 6))) + "px");
@@ -51,14 +52,14 @@ function petHintTick() {
 
 // Options, beside the emotes' keys: the same one
 export function optsPets() {
-  if (optTab !== "choix" || !petOwned().length) return; const at = $("#gwear")?.closest(".row")?.previousElementSibling ?? $("#opts .dev"); at?.insertAdjacentHTML("beforebegin", `<h3>Familiers</h3><div class="emol"><span>${kc(PET_KEY.toUpperCase())} appeler ou ranger un familier</span></div>`);
+  if (optTab !== "choix" || !petOwned().length) return; const at = $("#gwear")?.closest(".row")?.previousElementSibling ?? $("#opts .dev"); addHtml(at, html`<h3>Familiers</h3><div class="emol"><span>${kc(PET_KEY.toUpperCase())} appeler ou ranger un familier</span></div>`, "beforebegin");
 }
 
 export function init() {
 PET_ICON = (() => { const M = ["............", "...HH..HH...", "...HH..HH...", ".HH.H..H.HH.", ".HH......HH.", ".H..HHHH..H.", "...HHHHHH...", "..HHHHHHHH..", "..HHHHHHHH..", "..HHH..HHH..", "............", "............"]; const c = document.createElement("canvas"); c.width = c.height = 12; const g = c.getContext("2d"); g.fillStyle = "#e9e9ee"; M.forEach((r, j) => [...r].forEach((k, i) => { if (k === "H") g.fillRect(i, j, 1, 1); })); return c.toDataURL(); })();
 SHOPUI.pick.mes = null;
 {
-  const b = (SHOPUI.petBtn = document.createElement("button")); b.id = "bpet"; b.hidden = true; b.dataset.l = "Familiers"; b.innerHTML = `<img class="coin" src="${PET_ICON}" alt=""><span>Familiers</span><kbd>${PET_KEY.toUpperCase()}</kbd>`; SHOPUI.purse.before(b); b.onclick = petPick;
+  const b = (SHOPUI.petBtn = document.createElement("button")); b.id = "bpet"; b.hidden = true; b.dataset.l = "Familiers"; put(b, html`<img class="coin" src="${PET_ICON}" alt=""><span>Familiers</span><kbd>${PET_KEY.toUpperCase()}</kbd>`); SHOPUI.purse.before(b); b.onclick = petPick;
   // the one you call arrives beside you, on your left, in its puff; the paper closes so that you see it come
   SHOPUI.el.addEventListener("click", (e) => {
     if (SHOPUI.open !== "mes" || e.target.closest("[data-a]")?.dataset.a !== "call") return;

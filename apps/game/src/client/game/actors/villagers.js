@@ -15,6 +15,7 @@ import { newMessage, walk } from "../data/flows.js";
 import { enterSt, follow, unfollow } from "../camera/views.js";
 import { PROGRESS, SUBS, ZONES, freshProgress, secretId } from "../world/places.js";
 import { freeBench, seatFree, villagerSit } from "./seats.js";
+import { html } from "../../ui/html.ts";
 
 /* ---------- villagers: every member once, where the data puts him ---------- */
 // Where a member is: the first of these that holds.
@@ -111,7 +112,7 @@ export function dressVillager(p) {
   const t = dossierTop(n), L = p.userData.limbs;
   if (t && L) { const band = mesh(0.22, 0.12, 0.28, BOND[bondOf(t.affinity)][1]); band.position.y = -0.16; band.castShadow = false; L[2].add(band); }
   const hit = new T.Mesh(new T.BoxGeometry(0.9, 2, 0.9), HIT); hit.position.y = 1; hit.userData.thing = p; p.add(hit);
-  Object.assign(p.userData, { tip: () => fiche(n, whereNow(m)), cap: () => `<span class=k>${n}</span> : ${whereNow(m)}`, card: () => villagerCard(m) });
+  Object.assign(p.userData, { tip: () => fiche(n, whereNow(m)), cap: () => html`<span class=k>${n}</span> : ${whereNow(m)}`, card: () => villagerCard(m) });
 }
 const salonName = (c) => short(c.name);
 function whereNow(m) {
@@ -128,13 +129,13 @@ function lastLine(m) {
 }
 function villagerCard(m) {
   const n = m.name;
-  if (m.bot) return `<h2>${n}</h2><p>Un bot du serveur, ${whereNow(m)}.</p><dl><dt>Dernier message</dt><dd>${lastLine(m)}</dd></dl>`;
+  if (m.bot) return html`<h2>${n}</h2><p>Un bot du serveur, ${whereNow(m)}.</p><dl><dt>Dernier message</dt><dd>${lastLine(m)}</dd></dl>`;
   const t = dossierTop(n), lk = looks(n), [bl, bc] = BOND[bondOf(t.affinity)];
-  return `<div class="vc"><img src="${lk.url}" alt=""><div><h2>${n}</h2><p class="tag">« ${t.tagline} »</p></div></div>`
-    + `<p class="bond" style="--c:${bc}"><i></i>${bl}<span>affinité ${t.affinity > 0 ? "+" : ""}${t.affinity}</span></p>`
-    + `<dl><dt>Où</dt><dd>${whereNow(m)}</dd><dt>Dernier message</dt><dd>${lastLine(m)}</dd><dt>Fragments</dt><dd>${t.frag}</dd><dt>Messages</dt><dd>${fr(t.msgs)} archivés</dd><dt>Arrivé</dt><dd>le ${dayFr(t.since)}</dd></dl>`
-    + `<h3>Parle surtout avec</h3><p>${t.peers.map(([x, k]) => `${x} (${fr(k)})`).join(", ")}<br><em>réponses et mentions, 90 derniers jours</em></p>`
-    + (archives.shelves.some((s) => s.ds.name === n) ? `<div class="made"><button data-shelf="${n}">Aller à son étagère</button></div>` : "");
+  return html`${[html`<div class="vc"><img src="${lk.url}" alt=""><div><h2>${n}</h2><p class="tag">« ${t.tagline} »</p></div></div>`,
+    html`<p class="bond" data-css="--c:${bc}"><i></i>${bl}<span>affinité ${t.affinity > 0 ? "+" : ""}${t.affinity}</span></p>`,
+    html`<dl><dt>Où</dt><dd>${whereNow(m)}</dd><dt>Dernier message</dt><dd>${lastLine(m)}</dd><dt>Fragments</dt><dd>${t.frag}</dd><dt>Messages</dt><dd>${fr(t.msgs)} archivés</dd><dt>Arrivé</dt><dd>le ${dayFr(t.since)}</dd></dl>`,
+    html`<h3>Parle surtout avec</h3><p>${t.peers.map(([x, k]) => `${x} (${fr(k)})`).join(", ")}<br><em>réponses et mentions, 90 derniers jours</em></p>`,
+    archives.shelves.some((s) => s.ds.name === n) ? html`<div class="made"><button data-shelf="${n}">Aller à son étagère</button></div>` : ""]}`;
 }
 // his shelf in the archives, from the card (the same way a flow's « made » button opens a « poste »)
 function toShelf(n) { const s = archives.shelves.find((x) => x.ds.name === n); if (!s) return; snd("metalClick", null, 0.4); unfollow(); enterSt(s.st); }
@@ -219,8 +220,8 @@ function simProgress(n) {
 const agoHm = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}` : `${Math.floor(s / 60)} min`);
 function playerCard(n) {
   const p = simProgress(n), lk = looks(n), sn = Object.keys(p.subs).length, last = discoveries(n, p)[0];
-  return `<div class="vc">${lk ? `<img src="${lk.url}" alt="">` : ""}<div><h2>${n}</h2><p class="tag">joue en ce moment</p></div></div>`
-    + `<dl><dt>Contrées</dt><dd>${Object.keys(p.zones).length} sur ${ZONES.length}</dd><dt>Lieux</dt><dd>${sn} sur ${SUBS.length}</dd><dt>Secrets</dt><dd>${Object.keys(p.secrets).length} sur ${SECRETS.length}</dd><dt>Temps de jeu</dt><dd>${agoHm(p.playedS)}</dd><dt>À pied</dt><dd>${oneDec(p.walkedM / 1000)} km</dd>${last ? `<dt>Dernière découverte</dt><dd>${last.text}, ${whenFr(last.at)}</dd>` : ""}</dl>`;
+  return html`${[html`<div class="vc">${lk ? html`<img src="${lk.url}" alt="">` : ""}<div><h2>${n}</h2><p class="tag">joue en ce moment</p></div></div>`,
+    html`<dl><dt>Contrées</dt><dd>${Object.keys(p.zones).length} sur ${ZONES.length}</dd><dt>Lieux</dt><dd>${sn} sur ${SUBS.length}</dd><dt>Secrets</dt><dd>${Object.keys(p.secrets).length} sur ${SECRETS.length}</dd><dt>Temps de jeu</dt><dd>${agoHm(p.playedS)}</dd><dt>À pied</dt><dd>${oneDec(p.walkedM / 1000)} km</dd>${last ? html`<dt>Dernière découverte</dt><dd>${last.text}, ${whenFr(last.at)}</dd>` : ""}</dl>`]}`;
 }
 // every player's discoveries, newest first: what the guest book shows (a secret keeps its name to itself)
 function discoveries(who, p) {
@@ -285,7 +286,7 @@ $("#track").addEventListener("click", (e) => { const b = e.target.closest("[data
 H_ROADS = ROADS;
 V_ROAD = { x: 0, z0: MZ + 4, z1: ROADS[ROADS.length - 1] };
 [player, ...visitors].forEach(giveLantern);
-visitors.forEach((v) => { const n = v.userData.name, hit = new T.Mesh(new T.BoxGeometry(0.9, 2, 0.9), HIT); hit.position.y = 1; hit.userData.thing = v; v.add(hit); Object.assign(v.userData, { tip: () => fiche(n, "joue en ce moment"), cap: () => `<span class=k>${n}</span> joue en ce moment`, card: () => playerCard(n) }); });
+visitors.forEach((v) => { const n = v.userData.name, hit = new T.Mesh(new T.BoxGeometry(0.9, 2, 0.9), HIT); hit.position.y = 1; hit.userData.thing = v; v.add(hit); Object.assign(v.userData, { tip: () => fiche(n, "joue en ce moment"), cap: () => html`<span class=k>${n}</span> joue en ce moment`, card: () => playerCard(n) }); });
 
 // first placement, then every 2 s: who left a table, who left a door, who went home. The square, the column and the board follow.
 placeAll();

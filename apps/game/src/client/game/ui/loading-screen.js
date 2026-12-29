@@ -1,5 +1,6 @@
 import { soundBytes } from "../sound/files.js";
 import { BUF, SND } from "../sound/sound.js";
+import { html, put } from "../../ui/html.ts";
 
 /* ---------- the loading screen: what really loads, one line per step, then the way in (88-arrival.js) ---------- */
 // Every line is a real step with its measured time; nothing moves on its own. The page shows the first line before any script runs.
@@ -14,8 +15,8 @@ function loadSet(id, state, text) { const li = loadLi(id); if (!li) return; li.c
 // the bar: one block a step, the first one not over is named under it with its rank (the sounds decode beside the others: their count shows in the list)
 function loadBar() {
   const lis = [...document.querySelectorAll("#load li")], at = lis.findIndex((li) => li.className !== "done"), bar = document.querySelector("#load .bar"), nw = document.querySelector("#load .nw");
-  bar.innerHTML = lis.map((li, i) => `<i class="${li.className === "done" ? "done" : i === at ? "now" : ""}"></i>`).join("");
-  nw.style.display = at < 0 ? "none" : ""; if (at >= 0) nw.innerHTML = `<b>${lis[at].querySelector("b").textContent}</b><span>${at + 1} sur ${lis.length}</span>`;
+  put(bar, lis.map((li, i) => html`<i class="${li.className === "done" ? "done" : i === at ? "now" : ""}"></i>`));
+  nw.style.display = at < 0 ? "none" : ""; if (at >= 0) put(nw, html`<b>${lis[at].querySelector("b").textContent}</b><span>${at + 1} sur ${lis.length}</span>`);
 }
 // the current step is over (its time is written), `next` begins (null: the last one is over)
 export function loadStep(next) {

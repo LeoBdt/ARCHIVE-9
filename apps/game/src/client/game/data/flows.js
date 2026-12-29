@@ -23,6 +23,7 @@ import { drawBooks } from "../world/waiting-room-spell-tower.js";
 import { ledDecision, ledFragment, ledPacket, ledReflection, ledSummary, ledTidy, ledTool, ledVoice, lgCall } from "../ui/day-ledger.js";
 import { deployAuto } from "../world/deployment.js";
 import { mkBird } from "../world/built-details.js";
+import { html } from "../../ui/html.ts";
 
 /* ---------- moving things: letters, tickets, scrolls, coins ---------- */
 export const flapWings = (b, a) => { b.userData.wings[0].rotation.z = -a; b.userData.wings[1].rotation.z = a; };
@@ -110,7 +111,7 @@ export function newMessage(at = null, by = null) {
   const lead = priv ? [] : said(b, who);
   const L = thing(priv ? "sealed" : "letter", (lead[0] ?? b.door).clone().setY(lead[0]?.y ?? Y), { b, who, stage: "en route vers le Tri" });
   L.userData.tip = () => priv ? fiche("Lettre scellée d'un salon privé") : fiche(`Lettre de ${who}`, nm(b));
-  L.userData.cap = () => (priv ? "Lettre scellée d'un <span class=k>salon privé</span>" : `Lettre de <span class=k>${who}</span> dans ${nm(b)}`) + ` : ${L.userData.stage}`;
+  L.userData.cap = () => html`${priv ? html`Lettre scellée d'un <span class=k>salon privé</span>` : html`Lettre de <span class=k>${who}</span> dans ${nm(b)}`} : ${L.userData.stage}`;
   stage(trace(L, "message", priv ? "Lettre scellée" : `Lettre de ${who}`, priv ? [["Salon", "un salon privé"]] : [["Auteur", who], ["Salon", nm(b)]], nm(b)), "sent", "en route vers le Tri");
   if (!priv) { L.userData.msg = talkNew(b, who, L); L.userData.msg.text = chatLine(b, who); } // its links: what it answers, what will answer it (67-replies.js)
   walk(L, [...lead, ...toTri(b)], 12, () => decide(L));
@@ -141,7 +142,7 @@ function decide(L) {
     fly(ticket, tri.bins[out].p.clone().add(V(0.9, 1.8, 0.7)), 0.8, 1.2, () => { snd("bookFlip3", ticket.position, 0.5); gone(ticket, `Sur la pile « ${OUT[out].label} »`); });
     if (out === "ignored") {
       const t2 = thing("wad", tri.desk.clone(), { spin: true }); t2.userData.tip = () => "Un message ignoré, froissé";
-      t2.userData.cap = () => "Un message <span class=k>ignoré</span> : froissé, il part aux égouts";
+      t2.userData.cap = () => html`Un message <span class=k>ignoré</span> : froissé, il part aux égouts`;
       const tw = trace(t2, "ignored", "Décision « ignoré », froissée", about); stage(tw, "tri", `« ${reason} »`); stage(tw, "chute"); made(tr, "Suivre la décision froissée", { thing: t2 });
       walk(t2, [P(36, 31, 1), P(43.5, 33.5)], 7, () => fly(t2, V(43.5, -1.5, 33.5), 0.4, 0, () => { stage(tw, "sewer", "par le gros tuyau"); t2.position.set(64.3, -1.2, 28); snd("handleSmallLeather2", t2.position, 0.5); fly(t2, V(67.5 + Math.random() * 9, -2.4, 24 + Math.random() * 8), 1, 1, () => { gone(t2, "Tombé aux égouts"); if (!(DEC.ignored % 4)) drawHeap(); }); }));
     }
@@ -157,7 +158,7 @@ function decide(L) {
           ledDecision(L, "replied", reason, lgCall("reply", cost, link));
           const A = thing("reply", keep.mouth.clone(), { b }); burst(keep.mouth, "#ff4757", 6); snd(SFX.quill, keep.mouth, 0.8);
           A.userData.tip = () => `Réponse d'ARCHIVE-9 à ${L.userData.who}`;
-          A.userData.cap = () => `Réponse d'<span class=k>ARCHIVE-9</span> à ${L.userData.who}${fallback ? ", par le modèle de secours" : ""} : en route vers ${nm(b)}`;
+          A.userData.cap = () => html`Réponse d'<span class=k>ARCHIVE-9</span> à ${L.userData.who}${fallback ? ", par le modèle de secours" : ""} : en route vers ${nm(b)}`;
           const ta = trace(A, "reply", `Réponse à ${L.userData.who}`, [["Pour", L.userData.who], ["Salon", nm(b)], ["Modèle", fallback ? `${link.label}, en secours` : link.label], ["Coût", link.pass ? `${usd(link.debit)} du forfait` : usd(cost)]], nm(b)); stage(ta, "write"); stage(ta, "road");
           res(tr, "keep", `répondu${fallback ? " par le modèle de secours" : ""}, ${link.pass ? `${usd(link.debit)} du forfait` : usd(cost)}`);
           // a Discord reply to the letter (the panel's « Échange » links them), handed to whoever wrote it: at their place, or on the salon's table if they left
@@ -218,7 +219,7 @@ function spend(task, cost) {
   // the chain says who answers (43-engine-room.js): the pass gives a token, OpenRouter or Groq a coin
   const t = TASKS.find((x) => x.id === task), link = chainCall(task, cost), viaPass = link.pass, kind = viaPass ? "jeton" : "coin";
   const tip = () => (viaPass ? `Un appel (${t.label}) par le Token Pass : ${usd(link.debit)} du forfait` : `Un appel (${t.label}) : ${usd(cost)}`);
-  const cap = () => (viaPass ? `Jeton du Token Pass (${t.label}) : <span class=k>${usd(link.debit)}</span> du forfait` : `Pièce de <span class=k>${usd(cost)}</span> : un appel au modèle pour ${t.label}`);
+  const cap = () => (viaPass ? html`Jeton du Token Pass (${t.label}) : <span class=k>${usd(link.debit)}</span> du forfait` : html`Pièce de <span class=k>${usd(cost)}</span> : un appel au modèle pour ${t.label}`);
   const c = thing(kind, PAYER[t.at](), {}); Object.assign(c.userData, { spin: true, tip, cap });
   const tr = trace(c, "cost", viaPass ? "Jeton du Token Pass" : `Pièce de ${usd(cost)}`, [["Tâche", t.label], ["Modèle", link.k ? `${link.label}, en secours : ${link.reason}` : link.label], ["Coût", viaPass ? `${usd(link.debit)} du forfait (${usd(cost)} au prix public)` : usd(cost)], ...(t.cap ? [["Plafond du jour", `${usd(t.spent)} sur ${usd(t.cap)}`]] : [])], { tri, keep, atelier, printery }[t.at].name); stage(tr, "call", `pour ${t.label}`);
   fly(c, c.position.clone().add(V(0, 1.5, 0)), 1, 0.2, () => gone(c));
@@ -301,7 +302,7 @@ function carry(frs) {
     const s_ = Math.random() < 0.3 ? archives.shelves[0] : pick(archives.shelves.slice(1)), ref = newRef(), dr = Math.floor(Math.random() * 7);
     const s = thing("scroll", V(0, 2.35 + j * 0.27, 0), {}); u.add(s);
     s.userData.tip = () => fiche(`Fragment #${ref}`, DRAWERS[dr][0]);
-    s.userData.cap = () => `Fragment <span class=k>#${ref}</span>, né dans ${short(where)} : ARCHIVE-2 le porte au tiroir ${DRAWERS[dr][0]} du dossier de ${s_.ds.name}`;
+    s.userData.cap = () => html`Fragment <span class=k>#${ref}</span>, né dans ${short(where)} : ARCHIVE-2 le porte au tiroir ${DRAWERS[dr][0]} du dossier de ${s_.ds.name}`;
     const tr = trace(s, "fragment", `Fragment #${ref}`, [["Né dans", short(where)], ["Tiroir", DRAWERS[dr][0]], ["Dossier", s_.ds.name]]); stage(tr, "born"); stage(tr, "carry", "sur la pile du Greffier"); made(tr, "Voir son étagère", { st: s_.st });
     for (const t of cv.traces ?? []) made(t, `Suivre #${ref}`, { thing: s }); ledFragment(cv, ref, dr, s_.ds.name);
     return { s, s_, ref, dr };
@@ -360,28 +361,28 @@ export function events() {
     // the analysis' scale (79-keep-rooms.js): ±0.1 to ±0.5 on affinity, trust or both
     const mv = kMoveNew(), delta = mv.sum || 1;
     const sgn = mv.txt, bead = thing(delta > 0 ? "plus" : "minus", v.position.clone().setY(2.6), {}); bead.userData.spin = true;
-    bead.userData.tip = () => fiche(`Lien avec ${v.userData.name}`, ["variation", sgn]); { const tr = trace(bead, "link", `Lien avec ${v.userData.name}`, [["Membre", v.userData.name], ["Variation", sgn]]); tr.def = { ...tr.def, col: delta > 0 ? "#3ddc84" : "#b3202f" }; stage(tr, "seen"); stage(tr, "keep", "il monte vers l'œil du donjon"); } bead.userData.cap = () => `Le lien entre <span class=k>${v.userData.name}</span> et ARCHIVE-9 bouge : ${sgn}`;
+    bead.userData.tip = () => fiche(`Lien avec ${v.userData.name}`, ["variation", sgn]); { const tr = trace(bead, "link", `Lien avec ${v.userData.name}`, [["Membre", v.userData.name], ["Variation", sgn]]); tr.def = { ...tr.def, col: delta > 0 ? "#3ddc84" : "#b3202f" }; stage(tr, "seen"); stage(tr, "keep", "il monte vers l'œil du donjon"); } bead.userData.cap = () => html`Le lien entre <span class=k>${v.userData.name}</span> et ARCHIVE-9 bouge : ${sgn}`;
     fly(bead, V(0, 15.7, -13.2), 3.4, 14, () => { burst(bead.position, delta > 0 ? "#3ddc84" : "#b3202f", 8, 2.4); snd("handleSmallLeather", bead.position, 0.6); kBead(bead, v.userData.name, mv); });
     const l = label(`${sgn} ${v.userData.name}`, v.position.clone().setY(3.2), "ev", () => !S.st, 90);
     const pt = keep.portraits.find((x) => x.ds.name === v.userData.name); if (pt) { pt.glow.visible = true; after(5, () => (pt.glow.visible = false)); }
     feed(`Lien avec ${v.userData.name} : ${sgn}`); after(5, () => l.kill());
   } else if (r < 0.34) { // a file: ARCHIVE-6 prints it, it leaves for the salon
     const name = pick(FILES); printery.pressAt = simT; A9[6].userData.busyAt = simT; snd("metalPot1", V(39.5, 1, -21.5), 0.9); after(0.7, () => snd("creak2", V(39.5, 1, -21.5), 0.7));
-    after(1.2, () => { const f = thing("file", V(39.5, 1.2, -21.4), {}); f.userData.tip = () => `Fichier ${name}`; f.userData.cap = () => `<span class=k>${name}</span>, tiré par ARCHIVE-6, part vers ${sal.c.name}`; const tr = trace(f, "file", name, [["Fichier", name], ["Salon", sal.c.name], ["Outil", "makeFile"]], sal.c.name); stage(tr, "print"); stage(tr, "road"); walk(f, [P(36, -18, 1), P(30, -18, 1), ...OUT_WAY(sal)], 11, () => { stage(tr, "post"); gone(f, `${name} posé dans ${sal.c.name}`); }); });
+    after(1.2, () => { const f = thing("file", V(39.5, 1.2, -21.4), {}); f.userData.tip = () => `Fichier ${name}`; f.userData.cap = () => html`<span class=k>${name}</span>, tiré par ARCHIVE-6, part vers ${sal.c.name}`; const tr = trace(f, "file", name, [["Fichier", name], ["Salon", sal.c.name], ["Outil", "makeFile"]], sal.c.name); stage(tr, "print"); stage(tr, "road"); walk(f, [P(36, -18, 1), P(30, -18, 1), ...OUT_WAY(sal)], 11, () => { stage(tr, "post"); gone(f, `${name} posé dans ${sal.c.name}`); }); });
     TOOLS[0][1]++; ledTool("makeFile", name); feed(`Fichier tiré par ARCHIVE-6 : ${name}`);
   } else if (r < 0.46) { // a web search: ARCHIVE-5 sends a pigeon, it comes back to the keep
-    const pg = thing("pigeon", V(52, 14.5, 48), {}); pg.userData.tip = () => "Le pigeon d'ARCHIVE-5"; pg.userData.cap = () => "Recherche sur le web : le pigeon d'<span class=k>ARCHIVE-5</span>";
+    const pg = thing("pigeon", V(52, 14.5, 48), {}); pg.userData.tip = () => "Le pigeon d'ARCHIVE-5"; pg.userData.cap = () => html`Recherche sur le web : le pigeon d'<span class=k>ARCHIVE-5</span>`;
     const tr = trace(pg, "web", "Le pigeon de l'Éclaireur", [["Outil", "searchWeb"], ["Demandé par", "ARCHIVE-9"]]); stage(tr, "send"); stage(tr, "search");
     A9[5].userData.busyAt = simT; snd("cloth2", pg.position, 1.2); SEEN.web++; TOOLS[1][1]++; ledTool("searchWeb"); feed("Recherche sur le web par ARCHIVE-5");
     fly(pg, V(170, 60, 150), 4, 20, () => { stage(tr, "back", "il revient vers le donjon"); fly(pg, V(0, 27, -27), 5, 30, () => { burst(pg.position, "#e9e9ee", 6); gone(pg, "Le pigeon est rentré au donjon avec sa réponse"); }); });
   } else if (r < 0.56) { // another tool: an order leaves the throne for a salon
     const k = 2 + Math.floor(Math.random() * 4), tool = TOOLS[k][0]; TOOLS[k][1]++; ledTool(tool, short(sal.c.name));
-    const o = thing("order", keep.mouth.clone(), {}); o.userData.tip = () => `Ordre : ${tool}`; o.userData.cap = () => `Ordre d'<span class=k>ARCHIVE-9</span> : l'outil ${tool}, vers ${sal.c.name}`;
+    const o = thing("order", keep.mouth.clone(), {}); o.userData.tip = () => `Ordre : ${tool}`; o.userData.cap = () => html`Ordre d'<span class=k>ARCHIVE-9</span> : l'outil ${tool}, vers ${sal.c.name}`;
     const tr = trace(o, "tool", `Ordre : ${tool}`, [["Outil", tool], ["Salon", sal.c.name]], sal.c.name); stage(tr, "order"); stage(tr, "road");
     keep.readAt = simT; snd("knifeSlice", keep.mouth, 0.7); fly(o, P(0, -27), 0.7, 0.6, () => walk(o, fromKeep(sal), 12, () => { stage(tr, "use"); gone(o, `L'outil ${tool} a servi dans ${sal.c.name}`); })); feed(`Action : ${tool} dans ${short(sal.c.name)}`);
   } else if (r < 0.66) { // skill: a new book for the tower
     const name = pick(SKILL_NAMES), who = pick(["Lou", "Nico", "Sacha"]);
-    const bk = thing("book", keep.mouth.clone(), {}); bk.userData.tip = () => `Skill « ${name} »`; bk.userData.cap = () => `Nouveau skill <span class=k>« ${name} »</span> appris par ${who}`;
+    const bk = thing("book", keep.mouth.clone(), {}); bk.userData.tip = () => `Skill « ${name} »`; bk.userData.cap = () => html`Nouveau skill <span class=k>« ${name} »</span> appris par ${who}`;
     const tr = trace(bk, "skill", `Skill « ${name} »`, [["Skill", name], ["Appris par", who]]); stage(tr, "learn"); stage(tr, "road"); made(tr, "Voir les grimoires", { st: spells.books });
     walk(bk, [V(0, 2, -25), V(0, 2, -12), V(-8, 2, 10), V(-20, 2, 26), V(-36, 1.6, 28), V(-40, 1.6, 28), bookAt(SKILLS.n).add(V(0.4, 0.3, 0.2))], 9, () => { stage(tr, "shelf"); SKILLS.n++; spells.newAt = simT; drawBooks(); snd("bookPlace1", bk.position, 0.8); burst(bk.position, "#c4a0ff", 6); gone(bk, `Skill « ${name} » rangé dans la tour (${SKILLS.n} skills)`); }); feed(`Skill « ${name} » appris par ${who}`);
   } else if (r < 0.76) { // gap or wish: a coin in the well
@@ -396,7 +397,7 @@ export function events() {
   } else { // a new member walks in through the wicket of the south pass: never someone who already is one, each name once
     const n = NEWCOMERS.find((x) => !memberOf.has(x) && !NEWCOMERS.came.has(x)); if (!n) return; NEWCOMERS.came.add(n);
     const p = person(n); p.position.set(0, 0, 204); add(p); snd(SFX.open, p.position, 0.7);
-    Object.assign(p.userData, { tip: () => `${n}, nouveau venu`, cap: () => `<span class=k>${n}</span> arrive sur le serveur` });
+    Object.assign(p.userData, { tip: () => `${n}, nouveau venu`, cap: () => html`<span class=k>${n}</span> arrive sur le serveur` });
     const hit = new T.Mesh(new T.BoxGeometry(1.4, 2, 1.4), HIT); hit.userData.thing = p; p.add(hit);
     const tr = trace(p, "member", `${n}, nouveau venu`, [["Membre", n]]); stage(tr, "gate");
     walk(p, [V(0, 0, 90), V(1.5, 0, 60)], 6, () => { stage(tr, "town"); after(8, () => gone(p, `${n} a rejoint le serveur`)); }); feed(`${n} arrive sur le serveur`);

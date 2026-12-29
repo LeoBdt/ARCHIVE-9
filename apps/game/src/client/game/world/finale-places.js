@@ -7,11 +7,13 @@ import { clouds } from "./sky.js";
 import { cue, musicDuck } from "../sound/audio.js";
 import { CINE_CUT, FINALES, annCut, cineDip, cineEnd, cineStart, finaleOwed, trackAt } from "../ui/announce-queue.js";
 import { PROGRESS, SUBS, ZONES, showBanner, subById } from "./places.js";
-import { BN_CROWNW, BN_WAX, EMBLEMS, bnDate, bnEmblem, bnEsc, bnLetters, bnWax, strikeStep } from "../ui/banners.js";
+import { BN_CROWNW, BN_WAX, EMBLEMS, bnDate, bnEmblem, bnLetters, bnWax, strikeStep } from "../ui/banners.js";
 import { FXSKY, FX_SHOWS, fxClamp, fxMat, fxMesh, fxOut, fxRun, fxSmooth } from "./finale-secrets.js";
 import { floorAt } from "../actors/physics.js";
 import { base } from "../engine/loop.js";
 import { u2Pl, u2Sign } from "../ui/banners-big-moments.js";
+import { fiche } from "../ui/info-sheet.js";
+import { html, put } from "../../ui/html.ts";
 
 /* ---------- every place discovered: the cartographer's finale. The kingdom becomes its own map ---------- */
 // The camera climbs straight over the Royaume until it lies flat like a chart (north up, as on the map), the light turns to paper,
@@ -55,10 +57,10 @@ function roseSync() {
   const on = placesAll(); if (on) roseBuild(); if (!LX.rose) return;
   if (!LX.on) { LX.rose.visible = on; LX.rose.children.forEach((c) => (c.visible = true)); }
   // it can be pointed at once it is there
-  if (on && !LX.tip) LX.tip = tipBox(ROSE_AT.x - ROSE_R, 0, ROSE_AT.z - ROSE_R, ROSE_R * 2, 0.4, ROSE_R * 2, () => `<b>La rose des contrées</b><br>${ZONES.length} contrées et ${SUBS.length} lieux découverts, le ${placesDate()}.`);
+  if (on && !LX.tip) LX.tip = tipBox(ROSE_AT.x - ROSE_R, 0, ROSE_AT.z - ROSE_R, ROSE_R * 2, 0.4, ROSE_R * 2, () => fiche("La rose des contrées", `${ZONES.length} contrées et ${SUBS.length} lieux découverts, le ${placesDate()}.`));
   if (LX.tip) LX.tip.position.y = on ? ROSE_AT.y + 0.2 : -999;
 }
-export function bookPlaces() { return placesAll() ? `<div class="allsec"><i></i><b>Tous les lieux découverts le ${placesDate()}</b><p>J'ai posé une rose des vents au col du Sud.</p></div>` : ""; }
+export function bookPlaces() { return placesAll() ? html`<div class="allsec"><i></i><b>Tous les lieux découverts le ${placesDate()}</b><p>J'ai posé une rose des vents au col du Sud.</p></div>` : ""; }
 
 /* --- the show --- */
 const lxPix = (id) => { const rows = EMBLEMS[id] ?? EMBLEMS.diamond, c = document.createElement("canvas"); c.width = rows[0].length; c.height = rows.length; const g = c.getContext("2d"); rows.forEach((r, y) => [...r].forEach((ch, x) => { if (BN_WAX[ch]) { g.fillStyle = BN_WAX[ch]; g.fillRect(x, y, 1, 1); } })); const t = new T.CanvasTexture(c); t.magFilter = T.NearestFilter; t.colorSpace = T.SRGBColorSpace; return t; };
@@ -84,9 +86,9 @@ const lxOnce = (key, at, fn) => { if (LX.t >= at && !LX.done[key]) { LX.done[key
 // the screen's half: the paper over the picture, its frame and its title, one label per land, and at the end the chart's own seal
 export function lxScreen() {
   const T_ = LX.T, date = placesDate(), step = strikeStep(LX_TITLE, 700);
-  LX.el.innerHTML = `<div class="frame"><i></i><b class="cart">Carte du Royaume d'ARCHIVE-9</b><span class="north">N</span></div>`
-    + ZONES.map((z, i) => `<div class="lab" data-i="${i}"><b>${bnEsc(z.name)}</b>${z.subs.length ? `<span>${z.subs.length} ${z.subs.length > 1 ? "lieux" : "lieu"}</span>` : ""}</div>`).join("")
-    + `<div class="bn bn-lxs wl" style="--d:${(T_.dive - T_.sign + 0.5 + 0.4) * 1000}ms"><div class="wc" style="--st:${step}ms;--after:${1100 + LX_TITLE.length * step}ms"><div class="gs">${bnWax(bnEmblem("diamond", BN_CROWNW), true)}</div><div class="charter"><div class="k">${ZONES.length} contrées sur ${ZONES.length}, ${SUBS.length} lieux sur ${SUBS.length}</div><h2>${bnLetters(LX_TITLE)}</h2><div class="n">Le ${date}</div><div class="n">J'ai posé une rose des vents au col du Sud.</div></div></div></div>`;
+  put(LX.el, html`${[html`<div class="frame"><i></i><b class="cart">Carte du Royaume d'ARCHIVE-9</b><span class="north">N</span></div>`,
+    ZONES.map((z, i) => html`<div class="lab" data-i="${i}"><b>${z.name}</b>${z.subs.length ? html`<span>${z.subs.length} ${z.subs.length > 1 ? "lieux" : "lieu"}</span>` : ""}</div>`),
+    html`<div class="bn bn-lxs wl" data-css="--d:${(T_.dive - T_.sign + 0.5 + 0.4) * 1000}ms"><div class="wc" data-css="--st:${step}ms;--after:${1100 + LX_TITLE.length * step}ms"><div class="gs">${bnWax(bnEmblem("diamond", BN_CROWNW), true)}</div><div class="charter"><div class="k">${ZONES.length} contrées sur ${ZONES.length}, ${SUBS.length} lieux sur ${SUBS.length}</div><h2>${bnLetters(LX_TITLE)}</h2><div class="n">Le ${date}</div><div class="n">J'ai posé une rose des vents au col du Sud.</div></div></div></div>`]}`);
   LX.labels = [...LX.el.querySelectorAll(".lab")]; LX.sign = LX.el.querySelector(".bn-lxs"); LX.sign.style.display = "none";
   const Z = ZONES.length, P = SUBS.length;
   // shown from half a second before the signing to 0.4 s into the dive (lxDraw): it lifts just before

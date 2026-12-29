@@ -10,9 +10,10 @@ import { CHOICES, OPT, saveOpt } from "./options.js";
 import { AUDIO, SECRET_T, WELCOME_T } from "../sound/audio.js";
 import { ANN, CINE, annCut } from "./announce-queue.js";
 import { PROGRESS, SUBS, ZN, ZONES, bookOpen, secretId } from "../world/places.js";
-import { BN_LOOKS, BSE, FIN, FIN_TITLE, SECRET_MS, bnDate, bnEsc, bnGem, bnN, bnStage, secretFly, secretShow, set_bnHold } from "./banners.js";
+import { BN_LOOKS, BSE, FIN, FIN_TITLE, SECRET_MS, bnDate, bnGem, bnN, bnStage, secretFly, secretShow, set_bnHold } from "./banners.js";
 import { FW } from "../world/finale-secrets.js";
 import { portrait } from "./portraits.js";
+import { addRules, html, put } from "../../ui/html.ts";
 
 /* ---------- the rare big moments and the secrets, as chosen on 25/12 (choix/interfaces.html) ----------
    Red hanging banner: the welcome (first time, back) and the three finales' titles. Cream paper stays for what is found often (land, place).
@@ -21,18 +22,17 @@ import { portrait } from "./portraits.js";
    Rule of the looks: what must be read rests in its final state by plain CSS. Animations only come FROM a hidden state (no last keyframe,
    no fill forwards to hold a text), so a text can never stay half shown. Only decorations (.fx) and exits rest hidden. */
 export const U2 = { land: null };
-const u2css = (s) => document.head.appendChild(Object.assign(document.createElement("style"), { textContent: s }));
 // its own stage for the titles of the finales that live in #lx and #ax: over the black bars and the cut to black (#cine is 4), over every panel (6)
 let U2S;
-const u2Sparks = (cls, n, spread) => `<b class="u2sp fx ${cls}">${bnN(n, (i) => `<u style="--x:${Math.round((i / (n - 1) - 0.5) * spread)}px;--y:${28 + ((i * 37) % 46)}px"></u>`)}</b>`;
+const u2Sparks = (cls, n, spread) => html`<b class="u2sp fx ${cls}">${bnN(n, (i) => html`<u data-css="--x:${Math.round((i / (n - 1) - 0.5) * spread)}px;--y:${28 + ((i * 37) % 46)}px"></u>`)}</b>`;
 // d: { k, title, counts: [[value, label]], todo, date, say, nine: the nine faces, cine: no chip (the cutscene's own bar says which keys pass it) }.
 // at: when it drops, in CSS time from the start of its .bn
 function u2Banner(d, at = "0s") {
-  const nine = d.nine ? `<div class="u2nn">${Object.keys(UNITS).map((k) => `<div><img src="${portrait(+k)}" alt="">A${k}</div>`).join("")}</div>` : "";
-  return `<div class="u2w" style="--at:${at}"><div class="u2o"><div class="u2i"><div class="u2sw"><div class="u2cl"><div class="u2seal"><i></i><u></u></div>`
-    + `${d.k ? `<div class="k">${bnEsc(d.k)}</div>` : ""}<h2>${bnEsc(d.title)}</h2><div class="u2rb">${d.counts.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join("")}</div>`
-    + `${d.todo ? `<p class="td">${bnEsc(d.todo)}</p>` : ""}${nine}${d.date ? `<p class="td">${bnEsc(d.date)}</p>` : ""}${d.say ? `<p class="sg">${bnEsc(d.say)}</p>` : ""}</div></div>`
-    + `${d.cine ? "" : `<span class="u2go"><kbd class="u2k">Entrée</kbd>continuer</span>`}${u2Sparks("l", 6, 90)}${u2Sparks("r", 6, 90)}${u2Sparks("m", 8, 220)}</div></div></div>`;
+  const nine = d.nine ? html`<div class="u2nn">${Object.keys(UNITS).map((k) => html`<div><img src="${portrait(+k)}" alt="">A${k}</div>`)}</div>` : "";
+  return html`${[html`<div class="u2w" data-css="--at:${at}"><div class="u2o"><div class="u2i"><div class="u2sw"><div class="u2cl"><div class="u2seal"><i></i><u></u></div>`,
+    html`${d.k ? html`<div class="k">${d.k}</div>` : ""}<h2>${d.title}</h2><div class="u2rb">${d.counts.map(([v, l]) => html`<div><b>${v}</b><span>${l}</span></div>`)}</div>`,
+    html`${d.todo ? html`<p class="td">${d.todo}</p>` : ""}${nine}${d.date ? html`<p class="td">${d.date}</p>` : ""}${d.say ? html`<p class="sg">${d.say}</p>` : ""}</div></div>`,
+    html`${d.cine ? "" : html`<span class="u2go"><kbd class="u2k">Entrée</kbd>continuer</span>`}${u2Sparks("l", 6, 90)}${u2Sparks("r", 6, 90)}${u2Sparks("m", 8, 220)}</div></div></div>`]}`;
 }
 export const u2Pl = (n, one, many) => (n > 1 ? many : one);
 // the welcome: what there is to find the first time, what you found when you come back (the numbers are the world's own)
@@ -45,7 +45,7 @@ function u2Welcome(c) {
 }
 // every place, the nine ARCHIVE: their title is an element those shows turn on and off themselves (LX.sign, AX.sign); it becomes the banner, on its own stage
 export function u2Sign(old, d, ms) {
-  old.remove(); const el = document.createElement("div"); el.className = "bn u2b"; el.style.setProperty("--d", ms + "ms"); el.style.display = "none"; el.innerHTML = u2Banner(d);
+  old.remove(); const el = document.createElement("div"); el.className = "bn u2b"; el.style.setProperty("--d", ms + "ms"); el.style.display = "none"; put(el, u2Banner(d));
   U2S.replaceChildren(el); return el;
 }
 
@@ -85,57 +85,13 @@ export function init() {
 U2S = bnStage("u2s");
 
 /* --- the red banner --- */
-u2css(`
-#u2s,.bst:has(.u2w),.bst:has(.ecw){z-index:7}
-.bn.u2b,.bn:has(.u2w),.bn:has(.ecw){animation:none}
-.u2dim{position:absolute;inset:0;z-index:0;background:#0a0a0d;opacity:0;animation:u2dim var(--d) linear both}
-@keyframes u2dim{0%{opacity:0}6%,90%{opacity:.45}100%{opacity:0}}
-.u2w{position:absolute;z-index:1;left:0;right:0;top:0;display:flex;justify-content:center}
-.u2o{animation:u2up .45s steps(7) calc(var(--d) - .5s) forwards}
-@keyframes u2up{to{transform:translateY(-110%)}}
-.u2i{position:relative;display:flex;flex-direction:column;align-items:center;filter:drop-shadow(6px 6px 0 #0a0a0d99);animation:u2drop .5s linear var(--at,0s) backwards}
-@keyframes u2drop{0%{transform:translateY(-104%);animation-timing-function:cubic-bezier(.5,0,1,.6)}72%{transform:translateY(0)}84%{transform:translateY(-14px)}}
-.u2sw{transform-origin:50% 0;animation:u2sway 1.5s ease-in-out calc(var(--at,0s) + .45s) backwards}
-@keyframes u2sway{0%{transform:rotate(0)}22%{transform:rotate(1.1deg)}50%{transform:rotate(-.8deg)}78%{transform:rotate(.4deg)}}
-.u2cl{box-sizing:content-box;width:min(600px,calc(88vw - 60px));margin-top:-14px;padding:36px 30px 64px;background:#b3202f;box-shadow:inset 8px 0 0 #8a1f2b,inset -8px 0 0 #8a1f2b,inset 12px 0 0 #f5d76e,inset -12px 0 0 #f5d76e;clip-path:polygon(0 0,100% 0,100% 100%,50% calc(100% - 44px),0 100%);text-align:center;display:flex;flex-direction:column;align-items:center}
-.u2seal{position:relative;flex:none;width:84px;height:84px;--oct:polygon(30% 0,70% 0,70% 6%,85% 6%,85% 15%,94% 15%,94% 30%,100% 30%,100% 70%,94% 70%,94% 85%,85% 85%,85% 94%,70% 94%,70% 100%,30% 100%,30% 94%,15% 94%,15% 85%,6% 85%,6% 70%,0 70%,0 30%,6% 30%,6% 15%,15% 15%,15% 6%,30% 6%);animation:u2stamp .3s steps(5) calc(var(--at,0s) + .4s) backwards}
-@keyframes u2stamp{0%{transform:scale(2.3)}}
-.u2seal::before,.u2seal i{content:"";position:absolute;inset:0;background:#d9a520;clip-path:var(--oct)}
-.u2seal i{inset:8%;background:#b3202f;box-shadow:inset -4px -4px 0 #8a1f2b,inset 4px 4px 0 #d0404e}
-.u2seal u{position:absolute;left:25%;top:27%;width:50%;height:46%;background:#f3d9a0;clip-path:polygon(0 25%,25% 55%,50% 5%,75% 55%,100% 25%,100% 95%,0 95%)}
-.u2cl .k{margin-top:12px;font:700 12px "Silkscreen",monospace;letter-spacing:4px;color:#f5d76e}
-.u2cl h2{margin:10px 0 12px;font:700 28px/34px "Silkscreen",monospace;letter-spacing:3px;color:#fff;overflow-wrap:anywhere}
-.u2rb{display:flex;flex-wrap:wrap;justify-content:center;background:#e9e4d6;color:#33333b;border:3px solid #5a3a1e;margin:0 -50px;padding:0 20px;box-shadow:0 4px 0 #5e141d;animation:u2rb .3s steps(6) calc(var(--at,0s) + .55s) backwards}
-@keyframes u2rb{0%{transform:scaleX(.05)}}
-.u2rb div{padding:8px 18px 7px;border-left:2px dashed #5a3a1e;white-space:nowrap}
-.u2rb div:first-child{border-left:0}
-.u2rb b{font:700 22px "Silkscreen",monospace;color:#8a1f2b;margin-right:8px}
-.u2rb span{font:700 11px "Silkscreen",monospace;text-transform:uppercase;letter-spacing:1.5px}
-.u2cl .td{margin:12px 0 0;font:13px "JetBrains Mono",monospace;color:#fff}
-.u2cl .sg{margin:8px 0 0;font:700 15px "JetBrains Mono",monospace;color:#fff}
-.u2nn{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:12px 0 0}
-.u2nn div{text-align:center;font:700 10px "Silkscreen",monospace;color:#fff}
-.u2nn img{width:36px;height:36px;margin-bottom:3px;background:#2b2b35;box-shadow:inset 0 0 0 3px #16161c}
-.u2k{display:inline-block;font:400 10px "Silkscreen",monospace;text-transform:uppercase;padding:3px 7px 2px;background:#e9e9ee;color:#0a0a0d;box-shadow:0 3px 0 #8d8d98;white-space:nowrap;line-height:12px;vertical-align:middle}
-.u2k.gd{background:#f5d76e;box-shadow:0 4px 0 #a87a10;font-size:14px;padding:6px 11px 4px;line-height:16px}
-.u2go{display:inline-flex;align-items:center;gap:9px;margin-top:-26px;padding:6px 12px 7px 8px;background:#0d0d12;border:2px solid #e9e9ee;box-shadow:4px 4px 0 #0a0a0d99;font:12px "JetBrains Mono",monospace;color:#e9e9ee;white-space:nowrap;pointer-events:auto;cursor:pointer}
-.u2sp{position:absolute;bottom:22px}
-.u2sp.l{left:6px}.u2sp.r{right:6px}.u2sp.m{left:50%;bottom:64px}
-.u2sp u{position:absolute;width:6px;height:6px;margin:-3px;background:#f5d76e;box-shadow:2px 2px 0 #0a0a0d99;opacity:0;animation:u2spark .8s steps(10) calc(var(--at,0s) + .36s)}
-.u2sp u:nth-child(odd){background:#fffbe0}
-@keyframes u2spark{0%{opacity:1;transform:translate(0,0)}60%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y))}}
-`);
 // the banner lands on the stamp of its sound (WELCOME_T.stamp): the drop takes 0.36 s to touch
 BN_LOOKS.welcome[0] = { id: "rb", label: "Bannière rouge", ms: (c) => (c.back ? WELCOME_T.back : WELCOME_T.end) * 1000, peak: 4200,
-  html: (c) => `<div class="u2dim fx"></div>${u2Banner(u2Welcome(c), `${Math.max(0, WELCOME_T.stamp - 0.36).toFixed(2)}s`)}` };
+  html: (c) => html`<div class="u2dim fx"></div>${u2Banner(u2Welcome(c), `${Math.max(0, WELCOME_T.stamp - 0.36).toFixed(2)}s`)}` };
 // every secret: the banner takes the place of the great seal and its plate, and lands where the seal did (FIN.lock)
 {
   const L = BN_LOOKS.finale[0], html0 = L.html;
-  L.html = (c) => {
-    const t = document.createElement("template"); t.innerHTML = html0(c);
-    const b = document.createElement("template"); b.innerHTML = u2Banner({ title: FIN_TITLE, counts: [[`${c.of} / ${c.of}`, u2Pl(c.of, "secret", "secrets")]], date: `Le ${c.date}`, say: "Tu connais maintenant toute mon histoire." }, `${(FIN.lock - 0.36).toFixed(2)}s`);
-    t.content.querySelector(".fwrap")?.replaceWith(b.content); return t.innerHTML;
-  };
+  L.html = (c) => html0(c, u2Banner({ title: FIN_TITLE, counts: [[`${c.of} / ${c.of}`, u2Pl(c.of, "secret", "secrets")]], date: `Le ${c.date}`, say: "Tu connais maintenant toute mon histoire." }, `${(FIN.lock - 0.36).toFixed(2)}s`));
 }
 
 /* --- a secret: the prompt, then the « écrin » --- */
@@ -144,7 +100,7 @@ BN_LOOKS.welcome[0] = { id: "rb", label: "Bannière rouge", ms: (c) => (c.back ?
 EC = { open: 0.3, rise: 0.35, name: SECRET_T.count + 0.3, text: SECRET_T.count + 0.7, row: SECRET_T.count + 1.1, go: SECRET_T.count + 1.4 };
 {
   const B = SECRET_T.burst, C = SECRET_T.count, F = SECRET_T.fly, pc = (s) => ((s / SECRET_T.end) * 100).toFixed(1) + "%";
-  u2css(`
+  addRules(`
 #u2pr{position:fixed;z-index:4;left:50%;bottom:22%;transform:translateX(-50%);display:none;align-items:center;gap:12px;padding:9px 16px 10px 10px;border:3px solid #f5d76e;background:#0d0d12;box-shadow:4px 4px 0 #0a0a0d99;font:700 13px "Silkscreen",monospace;text-transform:uppercase;letter-spacing:1.5px;color:#f5d76e;white-space:nowrap;cursor:pointer}
 #u2pr.on{display:flex;animation:u2prin .25s steps(5)}
 #u2pr.on .u2k{animation:u2prk 1.2s steps(2) infinite}
@@ -212,19 +168,19 @@ EC = { open: 0.3, rise: 0.35, name: SECRET_T.count + 0.3, text: SECRET_T.count +
 }
 BN_LOOKS.secret[0] = { id: "ecrin", label: "Écrin", ms: SECRET_MS, peak: 4600,
   prep: (c) => { c.top = Math.round(ecTop()); secretFly(c, c.top + 96); },
-  html: (c) => `<div class="ecv fx"></div><div class="ecfl fx" style="--gy:${c.top + 96}px"></div><div class="ecw" style="--top:${c.top}px"><div class="eco"><div class="ectop">`
-    + `<div class="ecbm fx">${bnN(10, (i) => `<i style="--a:${i * 36 + 9}deg"></i>`)}</div><div class="ecrw"><div class="ecrays">${bnN(24, (i) => `<i style="--a:${i * 15}deg"></i>`)}</div></div><span class="ecsh fx"></span>`
-    + `<b class="eccf fx">${bnN(34, (i) => `<u style="--a:${Math.round(i * (360 / 34) + (i % 3) * 7)}deg;--r:${90 + ((i * 37) % 130)}px;--c:${["#f5d76e", "#fffbe0", "#b3202f", "#d9a520"][i % 4]};--w:${(i % 5) * 30}ms"></u>`)}</b>`
-    + `<b class="ecmt fx">${bnN(12, (i) => `<u style="--x:${Math.round((((i * 53) % 12) / 11 - 0.5) * 420)}px;--w:${((i * 7) % 12) * 230}ms"></u>`)}</b>`
-    + `<span class="ecgm"><span class="p">${bnGem}</span></span><div class="ecbox fx"><i class="co"></i><i class="in"></i><i class="li"></i><i class="ba"></i></div>`
-    + bnN(3, (i) => `<div class="ecfly fx" style="--fx:${c.fx}px;--fy:${c.fy}px;--w:${i * 70}ms;--g:${18 - i * 5}px">${bnGem}</div>`)
-    + `</div><div class="ecmd"><span>Secret</span><b>${c.n}</b><span>sur ${c.of}</span></div><h2>${bnEsc(c.name)}</h2><div class="ectx">${bnEsc(c.text)}</div>`
-    + `${c.of <= EC_ROW_MAX ? `<div class="ecsl">${SECRETS.map((s, i) => `<i class="${s === c.s ? "new" : s.found ? "ok" : ""}" style="--i:${i}"></i>`).join("")}</div>` : `<div class="ecsl"></div>`}`
-    + `<span class="ecgo"><kbd class="u2k">Entrée</kbd>ranger dans le carnet</span></div></div>` };
+  html: (c) => html`${[html`<div class="ecv fx"></div><div class="ecfl fx" data-css="--gy:${c.top + 96}px"></div><div class="ecw" data-css="--top:${c.top}px"><div class="eco"><div class="ectop">`,
+    html`<div class="ecbm fx">${bnN(10, (i) => html`<i data-css="--a:${i * 36 + 9}deg"></i>`)}</div><div class="ecrw"><div class="ecrays">${bnN(24, (i) => html`<i data-css="--a:${i * 15}deg"></i>`)}</div></div><span class="ecsh fx"></span>`,
+    html`<b class="eccf fx">${bnN(34, (i) => html`<u data-css="--a:${Math.round(i * (360 / 34) + (i % 3) * 7)}deg;--r:${90 + ((i * 37) % 130)}px;--c:${["#f5d76e", "#fffbe0", "#b3202f", "#d9a520"][i % 4]};--w:${(i % 5) * 30}ms"></u>`)}</b>`,
+    html`<b class="ecmt fx">${bnN(12, (i) => html`<u data-css="--x:${Math.round((((i * 53) % 12) / 11 - 0.5) * 420)}px;--w:${((i * 7) % 12) * 230}ms"></u>`)}</b>`,
+    html`<span class="ecgm"><span class="p">${bnGem}</span></span><div class="ecbox fx"><i class="co"></i><i class="in"></i><i class="li"></i><i class="ba"></i></div>`,
+    bnN(3, (i) => html`<div class="ecfly fx" data-css="--fx:${c.fx}px;--fy:${c.fy}px;--w:${i * 70}ms;--g:${18 - i * 5}px">${bnGem}</div>`),
+    html`</div><div class="ecmd"><span>Secret</span><b>${c.n}</b><span>sur ${c.of}</span></div><h2>${c.name}</h2><div class="ectx">${c.text}</div>`,
+    c.of <= EC_ROW_MAX ? html`<div class="ecsl">${SECRETS.map((s, i) => html`<i class="${s === c.s ? "new" : s.found ? "ok" : ""}" data-css="--i:${i}"></i>`)}</div>` : html`<div class="ecsl"></div>`,
+    html`<span class="ecgo"><kbd class="u2k">Entrée</kbd>ranger dans le carnet</span></div></div>`]}` };
 // the prompt where a secret lies, the only one (Léo, 27/12: a second one in the bottom line stood in for it while a place was announced):
 // the key E, or a click on it. It gives way to the map, the notebook, and the reveal of another secret
 {
-  const pr = document.createElement("div"); pr.id = "u2pr"; pr.innerHTML = `<kbd class="u2k gd">E</kbd>Dévoiler le secret`; document.body.append(pr);
+  const pr = document.createElement("div"); pr.id = "u2pr"; put(pr, html`<kbd class="u2k gd">E</kbd>Dévoiler le secret`); document.body.append(pr);
   pr.onclick = () => { const s = secretNear(); if (s && !mapOpen()) found(s); };
   // five times a second is enough for something you walk onto
   setInterval(() => pr.classList.toggle("on", !!secretNear() && !mapOpen() && !bookOpen() && !document.querySelector("#bsecret .bn")), 200);

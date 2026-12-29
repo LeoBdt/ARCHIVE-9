@@ -9,8 +9,8 @@ import { GRAVES, GY, GY_MONTH, GY_RUN, GY_STATUS, GY_T1, GY_WHY, gyAt, gyBox, gy
 import { drawPanel, set_panelHtml } from "../camera/views.js";
 import { overflows } from "../ui/pointing.js";
 import { talkHm } from "../data/replies.js";
-import { pEsc } from "../data/piles.js";
 import { KEEPER_AT } from "../ui/portraits.js";
+import { add as addHtml, html, put } from "../../ui/html.ts";
 
 export const GR = { path: [], from: 0, to: 0, back: [], v: 0, key: null, tree: [], yard: new Set() };
 // the months, the newest first; in each its days, the newest first; in each its fragments, the newest first
@@ -28,9 +28,9 @@ export function grAt() {
   if ((GR.path.length && !m) || (GR.path.length > 1 && !d)) { GR.path = []; GR.from = 0; GR.back = []; return { T, list: T, lvl: 0 }; }
   return d ? { T, m, d, list: d.list, lvl: 2 } : m ? { T, m, list: m.days, lvl: 1 } : { T, list: T, lvl: 0 };
 }
-const grRow = (x, i, lvl) => lvl === 0 ? `<button type="button" class="lg-row gr-g" data-gr-open="${x.k}"><b>${grMonth(x.k)}</b><span class="c">${grN(x.n)}</span></button>`
-  : lvl === 1 ? `<button type="button" class="lg-row gr-g" data-gr-open="${x.d}"><b>${gyDay(x.list[0].at)}</b><span class="c">${grN(x.list.length)}</span></button>`
-  : `<div class="lg-row gr-f" data-gr-f="${i}"><time>${talkHm(x.at)}</time><span class="w"><b>#${x.ref}</b><small>dossier de ${pEsc(x.who)}${x.drawer ? ` · ${pEsc(x.drawer)}` : ""}</small><small>Raison : ${pEsc(x.why)}</small><small>${GY_RUN[x.run] ?? GY_RUN.nightly} · ${GY_STATUS[x.status]} · ${GR.yard.has(x) ? "en terre" : "à l'ossuaire"}</small></span></div>`;
+const grRow = (x, i, lvl) => lvl === 0 ? html`<button type="button" class="lg-row gr-g" data-gr-open="${x.k}"><b>${grMonth(x.k)}</b><span class="c">${grN(x.n)}</span></button>`
+  : lvl === 1 ? html`<button type="button" class="lg-row gr-g" data-gr-open="${x.d}"><b>${gyDay(x.list[0].at)}</b><span class="c">${grN(x.list.length)}</span></button>`
+  : html`<div class="lg-row gr-f" data-gr-f="${i}"><time>${talkHm(x.at)}</time><span class="w"><b>#${x.ref}</b><small>dossier de ${x.who}${x.drawer ? ` · ${x.drawer}` : ""}</small><small>Raison : ${x.why}</small><small>${GY_RUN[x.run] ?? GY_RUN.nightly} · ${GY_STATUS[x.status]} · ${GR.yard.has(x) ? "en terre" : "à l'ossuaire"}</small></span></div>`;
 function grGo(open, up, pg) {
   if (open != null) { GR.path.push(open); GR.from = 0; GR.back = []; }
   else if (up != null) { GR.path.length = up; GR.from = 0; GR.back = []; }
@@ -79,24 +79,19 @@ export function init() {
 OUT_ST.register = station(null, "Le registre des retraits", gyAt(8.4, 2.7, 6.4), gyAt(8.4, 1.2, 2.75), { mark: gyAt(8.4, 2.5, 2.75), line: "", leave: () => Object.assign(GR, { path: [], from: 0, back: [] }) });
 gyHot(OUT_ST.register, 7.9, 0, 2.35, 1, 1.35, 0.8, { quiet: true, tip: () => fiche("Le registre des retraits", GRAVES.length ? [`fragment${gyS(GRAVES.length)} retiré${gyS(GRAVES.length)} depuis le début`, fr(GRAVES.length)] : "Aucun fragment retiré depuis le début") });
 setTimeout(() => { KEEPER_AT["Le registre des retraits"] = 3; }, 0); // ARCHIVE-3 keeps it, as the rest of the graveyard (78-say.js is read after this file)
-document.head.appendChild(Object.assign(document.createElement("style"), { textContent: `#panel .gr-path{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;margin:0;padding:7px 13px 2px;font:12px "JetBrains Mono",monospace}
-#panel .gr-path button{background:none;border:0;padding:0;color:#ff6b78;text-decoration:underline;font:inherit;cursor:pointer}
-#panel .gr-h{display:flex;justify-content:space-between;gap:12px;align-items:baseline;margin:0;padding:5px 13px 7px;font:13px "JetBrains Mono",monospace}
-#panel .lg-row.gr-g{grid-template-columns:1fr auto}
-#panel .lg-row.gr-f{grid-template-columns:44px 1fr;cursor:default;box-sizing:border-box}
-#panel .lg-row.gr-f:hover{background:none;box-shadow:none}` }));
+
 OUT_ST.register.sheet = () => {
   const { m, d, lvl } = grAt(), all = GRAVES.length;
-  const path = lvl ? `<div class="gr-path"><button type="button" data-gr-up="0">Tous les mois</button><span>›</span>${lvl > 1 ? `<button type="button" data-gr-up="1">${grMonth(m.k)}</button><span>›</span><b>${gyDay(d.list[0].at)}</b>` : `<b>${grMonth(m.k)}</b>`}</div>` : "";
-  const n = lvl === 2 ? d.list.length : lvl ? m.n : all, head = all ? `<div class="gr-h"><b>${lvl === 2 ? `Retirés le ${gyDay(d.list[0].at)}` : lvl ? `Retirés en ${grMonth(m.k).toLowerCase()}` : "Retirés depuis le début"}</b><span>${grN(n)}</span></div>` : "";
-  return `<div class="lg gr" data-v="${GR.v} ${GR.key} ${GR.path} ${GR.from} ${innerWidth} ${innerHeight}">${path}${head}<div class="lg-rows"></div><div class="lg-nav"></div></div>`;
+  const path = lvl ? html`<div class="gr-path"><button type="button" data-gr-up="0">Tous les mois</button><span>›</span>${lvl > 1 ? html`<button type="button" data-gr-up="1">${grMonth(m.k)}</button><span>›</span><b>${gyDay(d.list[0].at)}</b>` : html`<b>${grMonth(m.k)}</b>`}</div>` : "";
+  const n = lvl === 2 ? d.list.length : lvl ? m.n : all, head = all ? html`<div class="gr-h"><b>${lvl === 2 ? `Retirés le ${gyDay(d.list[0].at)}` : lvl ? `Retirés en ${grMonth(m.k).toLowerCase()}` : "Retirés depuis le début"}</b><span>${grN(n)}</span></div>` : "";
+  return html`<div class="lg gr" data-v="${GR.v} ${GR.key} ${GR.path.join(",")} ${GR.from} ${innerWidth} ${innerHeight}">${path}${head}<div class="lg-rows"></div><div class="lg-nav"></div></div>`;
 };
 OUT_ST.register.fill = (el) => {
   const box = el.querySelector(".lg-rows"), nav = el.querySelector(".lg-nav"), { list: L, lvl } = grAt();
-  if (!L.length) { nav.remove(); box.innerHTML = `<p class="lg-none">Aucun fragment retiré depuis le début.</p>`; return; }
-  const say = (to) => { nav.innerHTML = `${GR.from ? `<button type="button" data-pg="back">Revenir</button>` : ""}<span>${fr(GR.from + 1)} à ${fr(to)} sur ${fr(L.length)}</span>${to < L.length ? `<button type="button" data-pg="more">Afficher plus</button>` : ""}`; };
+  if (!L.length) { nav.remove(); put(box, html`<p class="lg-none">Aucun fragment retiré depuis le début.</p>`); return; }
+  const say = (to) => { put(nav, html`${GR.from ? html`<button type="button" data-pg="back">Revenir</button>` : ""}<span>${fr(GR.from + 1)} à ${fr(to)} sur ${fr(L.length)}</span>${to < L.length ? html`<button type="button" data-pg="more">Afficher plus</button>` : ""}`); };
   GR.from = Math.min(GR.from, L.length - 1); say(GR.from + 1); let i = GR.from;
-  for (; i < L.length; i++) { box.insertAdjacentHTML("beforeend", grRow(L[i], i, lvl)); if (i > GR.from && overflows(el)) { box.lastElementChild.remove(); break; } }
+  for (; i < L.length; i++) { addHtml(box, grRow(L[i], i, lvl)); if (i > GR.from && overflows(el)) { box.lastElementChild.remove(); break; } }
   GR.to = i; say(i);
 };
 $("#panel").addEventListener("click", (e) => {

@@ -9,6 +9,7 @@ import { waiting } from "../world/castle.js";
 import { after } from "../actors/people.js";
 import { Y, nm, pileAt, salons, trace } from "./flows.js";
 import { FOLLOW, follow, setCap } from "../camera/views.js";
+import { html } from "../../ui/html.ts";
 
 /* ---------- replies: what a letter answers, what answered it, and where it stands in its conversation ---------- */
 // What counts as a reply, with the real tables (prod reads them, the prototype makes them up with the same shapes):
@@ -50,7 +51,7 @@ export function restOf(m) {
   if (m.o) { g.userData = m.o.userData; return (m.o = g); }
   const out = OUT[m.dec ??= b.c.cat === "AGENTS" ? "ignored" : pick(["ignored", "ignored", "ignored", "silent", "reacted"])];
   const who = m.bot ? "ARCHIVE-9" : m.who;
-  g.userData = { kind: "letter", msg: m, tip: () => fiche(`Message de ${who}`, nm(b)), cap: () => `Message de <span class=k>${who}</span> dans ${nm(b)}, à ${talkHm(m.at)}` };
+  g.userData = { kind: "letter", msg: m, tip: () => fiche(`Message de ${who}`, nm(b)), cap: () => html`Message de <span class=k>${who}</span> dans ${nm(b)}, à ${talkHm(m.at)}` };
   const tr = trace(g, "message", `Message de ${who}`, [["Auteur", who], ["Salon", nm(b)], ...(m.bot ? [] : [["Décision", out.label]])], nm(b));
   tr.t.sent = tr.t.tri = talkHms(m.at); tr.r.sent = m.seed ? "écrit avant ton arrivée" : "écrit à " + talkHm(m.at); tr.r.tri = out.label; tr.branch = m.dec; tr.cur = "wait"; tr.r.wait = pile ? `pile de ${short(b.c.name)}, ${msgs(pile.n)}` : "pas encore analysé";
   // in its conversation's pile at the waiting room, else where it was written
@@ -63,12 +64,12 @@ const REPLIES_SHOWN = 3;
 export function chainHtml(o) {
   const m = o.userData.msg; if (!m) return "";
   const cv = m.cv, i = cv.list.indexOf(m), who = (x) => (x.bot ? "ARCHIVE-9" : x.who), at = (x) => `${who(x)} · ${talkHm(x.at)}`;
-  const link = (x, key) => `<button data-ln="${key}">${at(x)}</button>`, arrow = (x, key, t) => `<button class="ar" data-ln="${key}"${x ? ` title="${at(x)}"` : " disabled"}>${t}</button>`;
+  const link = (x, key) => html`<button data-ln="${key}">${at(x)}</button>`, arrow = (x, key, t) => html`<button class="ar" data-ln="${key}"${x ? html` title="${at(x)}"` : " disabled"}>${t}</button>`;
   const kids = m.kids.length > REPLIES_SHOWN && !m.all ? m.kids.slice(0, REPLIES_SHOWN - 1) : m.kids;
-  return `<div class="chain">`
-    + `<p class="cv">${arrow(cv.list[i - 1], "prev", "‹")}<span>Conversation de ${short(nm(m.b))}</span><b>${i + 1} sur ${cv.list.length}</b>${arrow(cv.list[i + 1], "next", "›")}</p>`
-    + `<p><span>Répond à</span><i>${m.reply ? link(m.reply, "up") : "<em>aucun message</em>"}</i></p>`
-    + `<p><span>${m.kids.length > 1 ? `Réponses (${m.kids.length})` : "Réponse"}</span><i>${m.kids.length ? kids.map((k) => link(k, "k" + m.kids.indexOf(k))).join("") + (kids.length < m.kids.length ? `<button data-ln="all">+ ${m.kids.length - kids.length}</button>` : "") : "<em>aucune pour l'instant</em>"}</i></p></div>`;
+  return html`${[html`<div class="chain">`,
+    html`<p class="cv">${arrow(cv.list[i - 1], "prev", "‹")}<span>Conversation de ${short(nm(m.b))}</span><b>${i + 1} sur ${cv.list.length}</b>${arrow(cv.list[i + 1], "next", "›")}</p>`,
+    html`<p><span>Répond à</span><i>${m.reply ? link(m.reply, "up") : html`<em>aucun message</em>`}</i></p>`,
+    html`<p><span>${m.kids.length > 1 ? `Réponses (${m.kids.length})` : "Réponse"}</span><i>${m.kids.length ? html`${kids.map((k) => link(k, "k" + m.kids.indexOf(k)))}${kids.length < m.kids.length ? html`<button data-ln="all">+ ${m.kids.length - kids.length}</button>` : ""}` : html`<em>aucune pour l'instant</em>`}</i></p></div>`]}`;
 }
 // where an answer is handed: to its author's place if they still sit in the salon (or stand by its door), else on the salon's table
 export function handTo(b, who) {

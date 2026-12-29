@@ -34,6 +34,7 @@ import { shopLampTick } from "./shop-lamps.js";
 import { shopReal, shopRealEnd, shopRealTick } from "./shop-emote-preview.js";
 import { PN } from "../admin/panel.js";
 import { pnOn, pnShut } from "../admin/panel-additions.js";
+import { html, put } from "../../ui/html.ts";
 
 /* ---------- the shop, lived in: the wallet (ROY), the sections and their papers, the pets that follow you, its music ----------
    The building is 46-zz-shop.js, the pets and their runtime 36-shop-lib.js (generated). Nothing here calls Royaume Games: ROY is the one
@@ -53,7 +54,6 @@ export let ROY_PRICE;
 export const royFresh = () => ({ bal: ROY_START, own: { pet: [], emote: [] }, pet: null, moves: [] });
 export let ROY;
 export const royNum = (n) => Math.abs(Math.round(n)).toLocaleString("fr-FR").replace(/\s/g, "\u202f"), roy = (n) => royNum(n) + "\u00a0ROY";
-export const shopEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 // the coin, 12 px (the mockup's own pixels)
 export let ROY_PIC;
 let royCoin;
@@ -244,47 +244,47 @@ const SHOP_LABEL = { familiers: "voir les familiers", comptoir: "ouvrir le porte
 const shopShut = (id) => (id === "tenues" && !(player.userData.wearParts && fitSlots().length)) || pnShut(id);
 export const shopPurse = () => { const v = ROY.down ? "indisponible" : royNum(ROY.balance); if (SHOPUI.purse.dataset.v !== v) { SHOPUI.purse.dataset.v = v; SHOPUI.purse.setAttribute("aria-label", "Porte-monnaie, " + (ROY.down ? "solde indisponible" : roy(ROY.balance))); } };
 export function shopSay(t, sec = 4) { SHOPUI.sayEl.textContent = t; SHOPUI.say = sec; SHOPW.shop.clerk?.greet?.(); }
-export const shopHead = (t, sold = true) => `<header><h2>${t}</h2>${sold ? `<span class="sold">${ROY.down ? "Solde indisponible" : royCoin + royNum(ROY.balance)}</span>` : ""}<button class="x" data-a="close" aria-label="Fermer">X</button></header>`;
+export const shopHead = (t, sold = true) => html`<header><h2>${t}</h2>${sold ? html`<span class="sold">${ROY.down ? "Solde indisponible" : [royCoin, royNum(ROY.balance)]}</span>` : ""}<button class="x" data-a="close" aria-label="Fermer">X</button></header>`;
 // what one thing for sale says and offers. Three weights on one row: b3 a look, b2 a way back, b1 the one that counts
 function shopDeal({ name, tag, tagCol, mine, price, given, lines, look, own }) {
-  const lack = price - ROY.balance, st = SHOPUI.step, b3 = look ? `<button class="b3" data-a="look">${look}</button>` : ""; let msg = "", acts;
-  if (mine) acts = b3 + (own ?? `<button class="b1" aria-disabled="true">À toi</button>`);
-  else if (!price) { msg = given ?? ""; acts = b3 + `<button class="b1" aria-disabled="true">Pas à vendre</button>`; }
-  else if (ROY.down) { msg = "Royaume Games ne répond pas. Les achats reprendront après."; acts = b3 + `<button class="b1" aria-disabled="true">${roy(price)}</button>`; }
-  else if (st === "pay") { msg = "Paiement en cours"; acts = `<button class="b1" aria-disabled="true">${roy(price)}</button>`; }
-  else if (st === "ask") { msg = `Il te restera ${roy(ROY.balance - price)}.`; acts = `<button class="b2" data-a="no">Annuler</button><button class="b1" data-a="pay">${royCoin}Payer ${roy(price)}</button>`; }
-  else if (lack > 0) { msg = `Il te manque ${roy(lack)}.`; acts = b3 + `<button class="b1" aria-disabled="true">${royCoin}${roy(price)}</button>`; }
-  else acts = b3 + `<button class="b1" data-a="ask">${royCoin}Acheter ${roy(price)}</button>`;
-  return `<section class="det" style="--r:${tagCol[0]};--rk:${tagCol[1]}"><h3>${shopEsc(name)}<i>${tag}</i>${mine ? `<i class="own">À toi</i>` : ""}</h3>${msg ? `<p class="msg" role="status">${msg}</p>` : ""}${st || !lines?.length ? "" : `<ul>${lines.map((x) => `<li>${shopEsc(x)}</li>`).join("")}</ul>`}<div class="acts">${acts}</div></section>`;
+  const lack = price - ROY.balance, st = SHOPUI.step, b3 = look ? html`<button class="b3" data-a="look">${look}</button>` : ""; let msg = "", acts;
+  if (mine) acts = html`${b3}${own ?? html`<button class="b1" aria-disabled="true">À toi</button>`}`;
+  else if (!price) { msg = given ?? ""; acts = html`${b3}<button class="b1" aria-disabled="true">Pas à vendre</button>`; }
+  else if (ROY.down) { msg = "Royaume Games ne répond pas. Les achats reprendront après."; acts = html`${b3}<button class="b1" aria-disabled="true">${roy(price)}</button>`; }
+  else if (st === "pay") { msg = "Paiement en cours"; acts = html`<button class="b1" aria-disabled="true">${roy(price)}</button>`; }
+  else if (st === "ask") { msg = `Il te restera ${roy(ROY.balance - price)}.`; acts = html`<button class="b2" data-a="no">Annuler</button><button class="b1" data-a="pay">${royCoin}Payer ${roy(price)}</button>`; }
+  else if (lack > 0) { msg = `Il te manque ${roy(lack)}.`; acts = html`${b3}<button class="b1" aria-disabled="true">${royCoin}${roy(price)}</button>`; }
+  else acts = html`${b3}<button class="b1" data-a="ask">${royCoin}Acheter ${roy(price)}</button>`;
+  return html`<section class="det" data-css="--r:${tagCol[0]};--rk:${tagCol[1]}"><h3>${name}<i>${tag}</i>${mine ? html`<i class="own">À toi</i>` : ""}</h3>${msg ? html`<p class="msg" role="status">${msg}</p>` : ""}${st || !lines?.length ? "" : html`<ul>${lines.map((x) => html`<li>${x}</li>`)}</ul>`}<div class="acts">${acts}</div></section>`;
 }
-export const shopTile = (id, pic, name, pressed, mark) => `<button class="tile" data-a="pick" data-id="${id}" aria-pressed="${pressed}">${pic}<span>${shopEsc(name)}</span>${mark ? `<em>${mark}</em>` : ""}</button>`;
+export const shopTile = (id, pic, name, pressed, mark) => html`<button class="tile" data-a="pick" data-id="${id}" aria-pressed="${String(pressed)}">${pic}<span>${name}</span>${mark ? html`<em>${mark}</em>` : ""}</button>`;
 function shopPets() {
   const pk = SHOPUI.pick.familiers, d = petOf(pk), out = ROY.st.pet;
-  const tiles = SHOP_ORDER.filter((r) => SHOP_FAM.some((f) => f.rar === r)).map((r) => `<div class="rar" style="--r:${SHOP_DEEP[r][0]}"><span>${SHOP_RAR[r].name}</span><span>${ROY_PRICE.pet[r] ? roy(ROY_PRICE.pet[r]) : ""}</span></div><div class="tiles">${SHOP_FAM.filter((f) => f.rar === r).map((f) => shopTile(f.id, `<img data-pic="${f.id}" src="${PETS.pics[f.id] ?? PIC_BLANK}" alt="">`, f.name, f.id === pk, out === f.id ? "Avec toi" : petMine(f) ? "À toi" : "")).join("")}</div>`).join("");
-  return shopHead("Familiers") + `<div class="list">${tiles}</div>` + shopDeal({ name: d.name, tag: SHOP_RAR[d.rar].name, tagCol: SHOP_DEEP[d.rar], mine: petMine(d), price: petPrice(d), given: SHOP_GIVEN[d.id]?.[0], lines: d.does.slice(0, 4), look: "Voir sa scène",
-    own: out === d.id ? `<button class="b1" data-a="leave">Le ranger</button>` : `<button class="b1" data-a="take">L'emmener</button>` });
+  const tiles = SHOP_ORDER.filter((r) => SHOP_FAM.some((f) => f.rar === r)).map((r) => html`<div class="rar" data-css="--r:${SHOP_DEEP[r][0]}"><span>${SHOP_RAR[r].name}</span><span>${ROY_PRICE.pet[r] ? roy(ROY_PRICE.pet[r]) : ""}</span></div><div class="tiles">${SHOP_FAM.filter((f) => f.rar === r).map((f) => shopTile(f.id, html`<img data-pic="${f.id}" src="${PETS.pics[f.id] ?? PIC_BLANK}" alt="">`, f.name, f.id === pk, out === f.id ? "Avec toi" : petMine(f) ? "À toi" : ""))}</div>`);
+  return html`${shopHead("Familiers")}<div class="list">${tiles}</div>${shopDeal({ name: d.name, tag: SHOP_RAR[d.rar].name, tagCol: SHOP_DEEP[d.rar], mine: petMine(d), price: petPrice(d), given: SHOP_GIVEN[d.id]?.[0], lines: d.does.slice(0, 4), look: "Voir sa scène",
+    own: out === d.id ? html`<button class="b1" data-a="leave">Le ranger</button>` : html`<button class="b1" data-a="take">L'emmener</button>` })}`;
 }
 function shopEmotes() {
   const pk = SHOPUI.pick.emotes, e = emoShop(pk);
-  const tiles = SHOP_EMO.map(([k, name, all, col]) => [k, name, all.filter((d) => pnOn("emote", d.id)), col]).filter((g) => g[2].length).map(([k, name, list, col]) => `<div class="rar" style="--r:${col}"><span>${name}</span><span>${roy(ROY_PRICE.emote[k])}</span></div><div class="tiles">${list.map((d) => shopTile(d.id, `<i class="ico">${emoIcon(d.icon)}</i>`, d.name, d.id === pk, ROY.owns("emote", d.id) ? "À toi" : "")).join("")}</div>`).join("");
-  return shopHead("Émotes") + `<div class="list">${tiles}</div>` + shopDeal({ name: e.d.name, tag: e.group, tagCol: [e.col, "#fff"], mine: ROY.owns("emote", pk), price: e.price, look: "Voir en vrai" });
+  const tiles = SHOP_EMO.map(([k, name, all, col]) => [k, name, all.filter((d) => pnOn("emote", d.id)), col]).filter((g) => g[2].length).map(([k, name, list, col]) => html`<div class="rar" data-css="--r:${col}"><span>${name}</span><span>${roy(ROY_PRICE.emote[k])}</span></div><div class="tiles">${list.map((d) => shopTile(d.id, html`<i class="ico">${emoIcon(d.icon)}</i>`, d.name, d.id === pk, ROY.owns("emote", d.id) ? "À toi" : ""))}</div>`);
+  return html`${shopHead("Émotes")}<div class="list">${tiles}</div>${shopDeal({ name: e.d.name, tag: e.group, tagCol: [e.col, "#fff"], mine: ROY.owns("emote", pk), price: e.price, look: "Voir en vrai" })}`;
 }
 function shopOutfits() {
   const SL = fitSlots(), sl = SL.find((x) => x.id === FIT.slot) ?? SL[0], f = fitOf(SHOPUI.pick.tenues), L = WITEMS[sl.id].filter((x) => x.rar), RARS = Object.keys(ROY_PRICE.outfit);
-  const tabs = `<nav class="slots">${SL.map((x) => `<button data-a="slot" data-id="${x.id}" aria-pressed="${x === sl}">${x.name}</button>`).join("")}</nav>`;
-  const tiles = RARS.filter((r) => L.some((x) => x.rar === r)).map((r) => `<div class="rar" style="--r:${SHOP_DEEP[r][0]}"><span>${SHOP_RAR[r].name}</span><span>${roy(ROY_PRICE.outfit[r])}</span></div><div class="tiles">${L.filter((x) => x.rar === r).map((x) => { const k = sl.id + ":" + x.id; return shopTile(k, `<img src="${fitPic(fitOf(k))}" alt="">`, x.name, k === f?.key, fitGet(FIT.base, sl) === x.id ? "Sur toi" : wearOwns(sl.id, x.id) ? "À toi" : ""); }).join("")}</div>`).join("");
-  return shopHead("Tenues") + tabs + `<div class="list">${tiles}</div>`
-    + (f ? shopDeal({ name: f.it.name, tag: SHOP_RAR[f.it.rar].name, tagCol: SHOP_DEEP[f.it.rar], mine: wearOwns(f.sl.id, f.it.id), price: f.price, own: fitGet(FIT.base, f.sl) === f.it.id ? `<button class="b1" aria-disabled="true">Sur toi</button>` : `<button class="b1" data-a="wear">Mettre</button>` }) : "");
+  const tabs = html`<nav class="slots">${SL.map((x) => html`<button data-a="slot" data-id="${x.id}" aria-pressed="${String(x === sl)}">${x.name}</button>`)}</nav>`;
+  const tiles = RARS.filter((r) => L.some((x) => x.rar === r)).map((r) => html`<div class="rar" data-css="--r:${SHOP_DEEP[r][0]}"><span>${SHOP_RAR[r].name}</span><span>${roy(ROY_PRICE.outfit[r])}</span></div><div class="tiles">${L.filter((x) => x.rar === r).map((x) => { const k = sl.id + ":" + x.id; return shopTile(k, html`<img src="${fitPic(fitOf(k))}" alt="">`, x.name, k === f?.key, fitGet(FIT.base, sl) === x.id ? "Sur toi" : wearOwns(sl.id, x.id) ? "À toi" : ""); })}</div>`);
+  return html`${[html`${shopHead("Tenues")}${tabs}<div class="list">${tiles}</div>`,
+    f ? shopDeal({ name: f.it.name, tag: SHOP_RAR[f.it.rar].name, tagCol: SHOP_DEEP[f.it.rar], mine: wearOwns(f.sl.id, f.it.id), price: f.price, own: fitGet(FIT.base, f.sl) === f.it.id ? html`<button class="b1" aria-disabled="true">Sur toi</button>` : html`<button class="b1" data-a="wear">Mettre</button>` }) : ""]}`;
 }
 const shopDay = (iso) => { const d = new Date(iso), z = (n) => String(n).padStart(2, "0"); return `${z(d.getDate())}/${z(d.getMonth() + 1)} à ${z(d.getHours())}:${z(d.getMinutes())}`; };
 function shopWallet() {
   const M = ROY.st.moves, L = M.slice(0, SHOPUI.shown), out = petOf(ROY.st.pet);
-  return `${shopHead("Porte-monnaie", false)}<div class="big">${royCoin}${ROY.down ? "Indisponible" : roy(ROY.balance)}</div><div class="list">${out ? `<div class="with"><b>${shopEsc(out.name)} est avec toi</b><button class="b2" data-a="leave">Le ranger</button></div>` : ""}<h4>Mouvements dans le jeu</h4>${L.length ? L.map((m) => `<div class="mv"><b>${shopEsc(m.t)}</b><b class="${m.n > 0 ? "in" : ""}">${m.n > 0 ? "+" : "−"}${royNum(m.n)}</b><small>${shopDay(m.at)}, ${shopEsc(m.s)}</small></div>`).join("") : `<p class="none">Aucun mouvement</p>`}${M.length > SHOPUI.shown ? `<button class="b2 more" data-a="more">Afficher plus</button>` : ""}</div>`;
+  return html`${shopHead("Porte-monnaie", false)}<div class="big">${royCoin}${ROY.down ? "Indisponible" : roy(ROY.balance)}</div><div class="list">${out ? html`<div class="with"><b>${out.name} est avec toi</b><button class="b2" data-a="leave">Le ranger</button></div>` : ""}<h4>Mouvements dans le jeu</h4>${L.length ? L.map((m) => html`<div class="mv"><b>${m.t}</b><b class="${m.n > 0 ? "in" : ""}">${m.n > 0 ? "+" : "−"}${royNum(m.n)}</b><small>${shopDay(m.at)}, ${m.s}</small></div>`) : html`<p class="none">Aucun mouvement</p>`}${M.length > SHOPUI.shown ? html`<button class="b2 more" data-a="more">Afficher plus</button>` : ""}</div>`;
 }
 export function shopDraw(full = true) {
   const p = SHOPUI.el, o = SHOPUI.open; document.body.classList.toggle("shopopen", !!o); shopPurse(); if (!o) { p.hidden = true; return; } p.hidden = !!SHOPUI.real;
   const top = p.querySelector(".list")?.scrollTop ?? 0, fk = document.activeElement?.dataset?.id;
-  p.innerHTML = o === "familiers" ? shopPets() : o === "emotes" ? shopEmotes() : o === "tenues" ? shopOutfits() : o === "mes" ? petPaper() : shopWallet(); p.classList.toggle("small", o === "mes"); const l = p.querySelector(".list"); if (l) l.scrollTop = top;
+  put(p, o === "familiers" ? shopPets() : o === "emotes" ? shopEmotes() : o === "tenues" ? shopOutfits() : o === "mes" ? petPaper() : shopWallet()); p.classList.toggle("small", o === "mes"); const l = p.querySelector(".list"); if (l) l.scrollTop = top;
   if (fk) p.querySelector(`[data-id="${fk}"]`)?.focus({ preventScroll: true }); if (full) p.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
 }
 // where the camera stands to look at what a section shows: before it, on the side you stand, inside the room (nothing opens)
@@ -375,7 +375,7 @@ const SHOP_REACH = 1.5, SHOP_KEEP = 0.3;
 export let SHOP_AREA;
 export function shopNear() { if (S.room !== SHOP_B || SHOPUI.open || S.st || S.follow || S.tp || SIT.q) return null; const p = player.position; return SHOP_AREA.at(p.x, p.z, SHOPUI.near); }
 // the line at the bottom (90-loop.js): the usual key pastille
-export const shopLine = () => (SHOPUI.real ? "<kbd>Échap</kbd> revenir à la boutique" : SHOPUI.open ? "<kbd>Échap</kbd> fermer" : SHOPUI.near ? (shopShut(SHOPUI.near.id) ? `<span class=k>${{ familiers: "Familiers", emotes: "Émotes" }[SHOPUI.near.id] ?? "Tenues"}</span> bientôt` : `<kbd>E</kbd> ${SHOP_LABEL[SHOPUI.near.id]}`) : null);
+export const shopLine = () => (SHOPUI.real ? html`<kbd>Échap</kbd> revenir à la boutique` : SHOPUI.open ? html`<kbd>Échap</kbd> fermer` : SHOPUI.near ? (shopShut(SHOPUI.near.id) ? html`<span class=k>${{ familiers: "Familiers", emotes: "Émotes" }[SHOPUI.near.id] ?? "Tenues"}</span> bientôt` : html`<kbd>E</kbd> ${SHOP_LABEL[SHOPUI.near.id]}`) : null);
 export function shopCam(wantPos, wantLook, dt) {
   const U = SHOPUI, v = U.view; U.ck += ((v ? 1 : 0) - U.ck) * (1 - Math.exp(-dt * 7)); if (v) { U.cp.set(...v.pos); U.cl.set(...v.look); }
   if (U.ck < 0.004) { U.ck = 0; return; } wantPos.lerp(U.cp, U.ck); wantLook.lerp(U.cl, U.ck);
@@ -457,7 +457,7 @@ ROY = {
 ROY.load();
 // the coin, 12 px (the mockup's own pixels)
 ROY_PIC = (() => { const M = ["....KKKK....", "..KKJHHHKK..", ".KJHFFFFHHK.", ".KHFFFFFFHK.", "KHFKFKKFKFHK", "KHFKKIGKKFHK", "KGFKIGGEKFGK", "KGFKKKKKKFGK", ".KEFFFFFFEK.", ".KEHFFFFHEK.", "..KKEEEEKK..", "....KKKK...."], P = { K: "#5a3300", J: "#fffef6", H: "#fff3a8", F: "#fdc828", G: "#f0ae14", I: "#fffef6", E: "#c98500" }; const c = document.createElement("canvas"); c.width = c.height = 12; const g = c.getContext("2d"); M.forEach((r, j) => [...r].forEach((k, i) => { if (P[k]) { g.fillStyle = P[k]; g.fillRect(i, j, 1, 1); } })); return c.toDataURL(); })();
-royCoin = `<img class="coin" src="${ROY_PIC}" alt="">`;
+royCoin = html`<img class="coin" src="${ROY_PIC}" alt="">`;
 
 /* --- the catalogue --- */
 SHOP_ORDER = Object.keys(SHOP_RAR); SHOP_FAM.sort((a, b) => SHOP_ORDER.indexOf(a.rar) - SHOP_ORDER.indexOf(b.rar));
@@ -482,7 +482,7 @@ SHOPUI = { open: null, el: null, step: null, pick: { familiers: "renard", emotes
   const delta = (SHOPUI.deltaEl = document.createElement("div")); delta.id = "shopdelta"; delta.hidden = true;
   document.body.append(el, say, delta);
   // the purse: with the other buttons of the top bar, everywhere in the game
-  const b = (SHOPUI.purse = document.createElement("button")); b.id = "broy"; b.dataset.l = "Porte-monnaie"; b.innerHTML = royCoin + "<span>Porte-monnaie</span>"; $(".hud.tr").prepend(b);
+  const b = (SHOPUI.purse = document.createElement("button")); b.id = "broy"; b.dataset.l = "Porte-monnaie"; put(b, html`${royCoin}<span>Porte-monnaie</span>`); $(".hud.tr").prepend(b);
   b.onclick = () => { audioOn(); if (SHOPUI.open === "bourse" || SHOPUI.open === "comptoir") shopLeave(); else if (!S.intro && !S.tp) shopEnter("bourse"); };
 }
 SHOPUI.el.addEventListener("click", (e) => {

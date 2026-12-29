@@ -27,6 +27,7 @@ import { SW_OUTOLD, doorKey } from "./glide-sweep.js";
 import { SHOPUI } from "../shop/shop.js";
 import { archiveAt, metArchive } from "../world/finale-archives.js";
 import { vault } from "../world/chronicles-crypt.js";
+import { Html, html, put, update } from "../../ui/html.ts";
 
 /* ---------- views: the kingdom, a room, a « poste » ---------- */
 export let ray;
@@ -99,17 +100,17 @@ function showRow() {
   const el = $("#panel"), want = new Map();
   for (const [it, part, hit] of [[PIN.item, PIN.part, PIN.hit], [HOV.item, HOV.part, HOV.hit]]) {
     const i = it ? PANEL.rows.get(it) : undefined; if (i === undefined) continue;
-    const exact = part ? part.tip() : hit ? it.tip(hit) : ""; want.set(i, exact && String(exact) !== PANEL.text[i] ? ptHtml(exact) : (want.get(i) ?? ""));
+    const exact = part ? part.tip() : hit ? it.tip(hit) : ""; want.set(i, exact && String(ficheOf(exact)) !== PANEL.text[i] ? ptHtml(exact) : (want.get(i) ?? ""));
   }
-  el.querySelectorAll(".it.hov").forEach((x) => { if (!want.has(+x.dataset.i)) { x.classList.remove("hov", "pin"); x.querySelector(".pt").innerHTML = ""; } });
-  for (const [i, html] of want) {
+  el.querySelectorAll(".it.hov").forEach((x) => { if (!want.has(+x.dataset.i)) { x.classList.remove("hov", "pin"); update(x.querySelector(".pt"), ""); } });
+  for (const [i, h] of want) {
     const row = el.querySelector(`.it[data-i="${i}"]`); if (!row) continue;
     row.classList.add("hov"); row.classList.toggle("pin", !!PIN.item && PANEL.rows.get(PIN.item) === i);
-    const pt = row.querySelector(".pt"); if (pt.innerHTML !== html) pt.innerHTML = html;
+    update(row.querySelector(".pt"), h);
   }
   return want.size > 0;
 }
-export function setCap(html) { S.cap = html; }
+export function setCap(cap) { S.cap = cap; }
 /* ---------- following a thing: the camera stays on it, the panel tells its whole way (past, now, next) ---------- */
 export let FOLLOW;
 // view offset (px): the subject sits in the middle of what the open panel leaves free
@@ -144,20 +145,20 @@ export const unitName = (n) => (n < 9 ? `ARCHIVE-${n} · ${UNITS[n][0]}` : "ARCH
 // until a message's outcome is known, the steps that depend on it say so
 export const IF_BRANCH = { replied: "seulement s'il répond" };
 function trackHtml(o) {
-  const tr = o.userData.tr, live = !!o.parent, foot = `<div class="tk-f"><button class="foot esc">${kc("Échap", "rd")}revenir à moi</button></div>`;
+  const tr = o.userData.tr, live = !!o.parent, foot = html`<div class="tk-f"><button class="foot esc">${kc("Échap", "rd")}revenir à moi</button></div>`;
   const hid = FOLLOW.behind && live ? [FOLLOW.behind.inside ? "Caché dans" : "Caché par", FOLLOW.behind.b.name] : null;
   // card(): what a thing without a way says about itself in the panel (a villager, a player); tip() stays the short line under the mouse.
   // A card with its own layout is shown as written; anything else is a fiche: its title on top, its parts under
   if (!tr) {
-    const c = (o.userData.card ?? o.userData.tip)?.() ?? "", own = !(c instanceof Fiche) && /<(div|p|h3|img|button)\b/.test(c), f = own ? null : ficheOf(c) ?? fiche("");
-    return (own ? `<div class="one">${c}</div>` : `<div class="tk-h">${f.n ? `<img class="pf" src="${portrait(f.n)}" alt="">` : f.col ? `<i class="chip" style="background:${f.col}"></i>` : ""}<div>${f.k ? `<small>${f.k}</small>` : ""}<h2>${f.t}</h2></div></div><div class="tk-b">${ficheBody(f)}</div>`)
-      + (hid ? `<p class="behind">${hid[0]} <b>${hid[1]}</b></p>` : "") + foot;
+    const c = (o.userData.card ?? o.userData.tip)?.() ?? "", own = c instanceof Html && !(c instanceof Fiche), f = own ? null : ficheOf(c) ?? fiche("");
+    return html`${[own ? html`<div class="one">${c}</div>` : html`<div class="tk-h">${f.n ? html`<img class="pf" src="${portrait(f.n)}" alt="">` : f.col ? html`<i class="chip" data-css="background:${f.col}"></i>` : ""}<div>${f.k ? html`<small>${f.k}</small>` : ""}<h2>${f.t}</h2></div></div><div class="tk-b">${ficheBody(f)}</div>`,
+      html`${hid ? html`<p class="behind">${hid[0]} <b>${hid[1]}</b></p>` : ""}${foot}`]}`;
   }
-  return routeHtml(o, hid) + foot; // 65-zz-suivi.js
+  return html`${routeHtml(o, hid)}${foot}`; // 65-zz-suivi.js
 }
 function drawTrack() {
   const el = $("#track"), o = S.follow; if (!o) { if (FOLLOW.html) { FOLLOW.html = ""; el.classList.remove("on"); } return; }
-  const h = trackHtml(o); if (h !== FOLLOW.html) { FOLLOW.html = h; el.innerHTML = h; el.classList.add("on"); fitPanel(el); }
+  const h = trackHtml(o); if (String(h) !== FOLLOW.html) { FOLLOW.html = String(h); put(el, h); el.classList.add("on"); fitPanel(el); }
 }
 // every frame: where the followed thing is, its halo in the flow's colour, the panel (four times a second), the view offset
 export function followTick(dt) {
@@ -181,7 +182,7 @@ export function followTick(dt) {
 export function crumb() {
   // the thing you follow is not you: its room is not written as yours
   const el = $("#crumb"), b = S.st?.b ?? (S.follow ? null : S.room); el.style.display = S.st || b ? "flex" : "none"; if (!S.st && !b) return;
-  el.innerHTML = `<button data-k="0">Le Royaume</button>` + (b ? `<span>›</span>` + (S.st ? `<button data-k="1">${b.name}</button>` : `<b>${b.name}</b>`) : "") + (S.st ? `<span>›</span><b>${S.st.name}</b>` : "");
+  put(el, html`<button data-k="0">Le Royaume</button>${b ? html`<span>›</span>${S.st ? html`<button data-k="1">${b.name}</button>` : html`<b>${b.name}</b>`}` : ""}${S.st ? html`<span>›</span><b>${S.st.name}</b>` : ""}`);
   el.querySelectorAll("button").forEach((x) => (x.onclick = () => { if (S.st) leaveSt(); if (x.dataset.k === "0" && S.room) exitRoom(); }));
 }
 // the panel of a « poste »: everything its objects would tell you one by one, and what just happened there
@@ -191,30 +192,30 @@ export const PANEL = { rows: new Map(), text: [], from: 0 };
 export const mates = (st) => (st.b ? st.b.stations.filter((x) => x.on?.() ?? true) : [st]);
 function stStep(d) { const l = mates(S.st), i = l.indexOf(S.st); if (l.length > 1) enterSt(l[(i + d + l.length) % l.length]); }
 // what a part says exactly, under its line in the panel
-const ptHtml = (x) => { const f = ficheOf(x); return f ? `<b>${f.t}</b>${ficheBody(f)}` : ""; };
+const ptHtml = (x) => { const f = ficheOf(x); return f ? html`<b>${f.t}</b>${ficheBody(f)}` : ""; };
 export function drawPanel() {
   const st = S.st, el = $("#panel"); if (!st) { if (panelHtml) { panelHtml = ""; el.classList.remove("on"); PANEL.rows.clear(); } return; }
   const seen = new Map(), items = []; PANEL.rows.clear();
   for (const m of st.hots) { const it = m.userData.hot.item; if (it?.quiet) continue; const t = it?.tip?.(); if (!t) continue; const key = String(t); if (!seen.has(key)) { seen.set(key, items.length); items.push([ficheOf(t), it.bars?.() ?? []]); } PANEL.rows.set(it, seen.get(key)); }
-  PANEL.text = items.map((x) => String(x[0])); const all = mates(st), nav = all.length > 1 ? `<span class="pv"><button data-go="-1" aria-label="Poste précédent">‹</button>${kc("Tab")}poste ${all.indexOf(st) + 1} sur ${all.length}<button data-go="1" aria-label="Poste suivant">›</button></span>` : `<span class="pv"></span>`;
-  const n = keeperOf(st), bar = ([f, c]) => `<span class="bar"><i style="width:${Math.round(Math.min(1, Math.max(0, f)) * 100)}%;background:${c}"></i></span>`;
-  const log = (LOG[st.log] ?? []).slice(0, items.length > 5 ? 3 : 6).map(([t, x]) => `<div class="l"><time>${t}</time><span>${x}</span></div>`).join("");
+  PANEL.text = items.map((x) => String(x[0])); const all = mates(st), nav = all.length > 1 ? html`<span class="pv"><button data-go="-1" aria-label="Poste précédent">‹</button>${kc("Tab")}poste ${all.indexOf(st) + 1} sur ${all.length}<button data-go="1" aria-label="Poste suivant">›</button></span>` : html`<span class="pv"></span>`;
+  const n = keeperOf(st), bar = ([f, c]) => html`<span class="bar"><i data-css="width:${Math.round(Math.min(1, Math.max(0, f)) * 100)}%;background:${c}"></i></span>`;
+  const log = (LOG[st.log] ?? []).slice(0, items.length > 5 ? 3 : 6).map(([t, x]) => html`<div class="l"><time>${t}</time><span>${x}</span></div>`);
   const chart = st.chart?.() ?? [], cmax = Math.max(1, ...chart.map((r) => r[1]));
   // one block per thing: its name, its figures. The unit's own fiche comes first: what it does as text, its figures in big
   const block = ([f, bs], i) => f.n != null
-    ? `<div class="it pu" data-i="${i}">${f.n !== n ? `<h3>${f.t}</h3>` : ""}${f.body.filter((x) => x.line).map((x) => `<p>${x.line}</p>`).join("")}${f.body.some((x) => x.row) ? `<div class="pn">${f.body.filter((x) => x.row).map((x) => `<div><b>${x.row[1]}</b><span>${[x.row[0], x.row[2]].filter(Boolean).join(" ")}</span></div>`).join("")}</div>` : ""}${ficheBody({ body: f.body.filter((x) => x.g) })}<div class="pt"></div></div>`
-    : `<div class="it" data-i="${i}"><h3>${f.t}</h3>${ficheBody(f, bs)}<div class="pt"></div></div>`;
+    ? html`<div class="it pu" data-i="${i}">${f.n !== n ? html`<h3>${f.t}</h3>` : ""}${f.body.filter((x) => x.line).map((x) => html`<p>${x.line}</p>`)}${f.body.some((x) => x.row) ? html`<div class="pn">${f.body.filter((x) => x.row).map((x) => html`<div><b>${x.row[1]}</b><span>${[x.row[0], x.row[2]].filter(Boolean).join(" ")}</span></div>`)}</div>` : ""}${ficheBody({ body: f.body.filter((x) => x.g) })}<div class="pt"></div></div>`
+    : html`<div class="it" data-i="${i}"><h3>${f.t}</h3>${ficheBody(f, bs)}<div class="pt"></div></div>`;
   const order = items.map((x, i) => i).sort((a, b) => (items[b][0].n != null) - (items[a][0].n != null));
   const where = st.b ? `${st.b.name}${st.b.kind === "salon" ? ` · ${st.b.role()}` : ""}` : "";
-  const h = `<div class="ph"><img class="face" src="${portrait(n)}" alt=""><h2>${st.name}</h2><span class="who">${n < 9 ? `ARCHIVE-${n} · ${UNITS[n][0]}` : "ARCHIVE-9"}</span>${where ? `<span class="where">${where}</span>` : ""}</div><div class="body">`
-    + `${st.line ? `<p class="pq say">${st.line}</p>` : ""}${st.detail ? `<div class="pq">${st.detail()}</div>` : ""}`
-    + (chart.length ? `<div class="chart">${chart.map(([l, v, c]) => `<span>${l}</span>${bar([v / cmax, c])}<b>${v}</b>`).join("")}</div>` : "")
-    + (st.sheet?.() ?? "")
-    + (PIN.item?.quiet ? `<div class="pinb">${ptHtml(pinText())}</div>` : "")
-    + `<div class="its">${order.map((i) => block(items[i], i)).join("")}</div>`
-    + (log ? `<div class="log"><h3>Derniers passages</h3>${log}</div>` : "") + `</div><div class="pf">${nav}<button class="foot esc">${kc("Échap", "rd")}revenir</button></div>`;
+  const h = html`${[html`<div class="ph"><img class="face" src="${portrait(n)}" alt=""><h2>${st.name}</h2><span class="who">${n < 9 ? `ARCHIVE-${n} · ${UNITS[n][0]}` : "ARCHIVE-9"}</span>${where ? html`<span class="where">${where}</span>` : ""}</div><div class="body">`,
+    html`${st.line ? html`<p class="pq say">${st.line}</p>` : ""}${st.detail ? html`<div class="pq">${st.detail()}</div>` : ""}`,
+    chart.length ? html`<div class="chart">${chart.map(([l, v, c]) => html`<span>${l}</span>${bar([v / cmax, c])}<b>${v}</b>`)}</div>` : "",
+    st.sheet?.() ?? "",
+    PIN.item?.quiet ? html`<div class="pinb">${ptHtml(pinText())}</div>` : "",
+    html`<div class="its">${order.map((i) => block(items[i], i))}</div>`,
+    html`${log.length ? html`<div class="log"><h3>Derniers passages</h3>${log}</div>` : ""}</div><div class="pf">${nav}<button class="foot esc">${kc("Échap", "rd")}revenir</button></div>`]}`;
   // more than 8 things: two columns of blocks (the engine room's dials are 9; one column would not fit a window 900 high)
-  if (h !== panelHtml) { panelHtml = h; el.innerHTML = h; el.classList.add("on"); el.classList.toggle("ledger", !!st.sheet); el.classList.toggle("many", items.length > 8); el.classList.remove("wide"); st.fill?.(el); fitPanel(el); showRow(); }
+  if (String(h) !== panelHtml) { panelHtml = String(h); put(el, h); el.classList.add("on"); el.classList.toggle("ledger", !!st.sheet); el.classList.toggle("many", items.length > 8); el.classList.remove("wide"); st.fill?.(el); fitPanel(el); showRow(); }
 }
 // How a « poste » is looked at. orbit (default): framed on the box of its hot objects, from the side its author chose (cam → look),
 // far enough to hold it all in what the panel leaves free (a hot item with `frame: false` is left out of that box; `fit: false` on the
@@ -354,10 +355,10 @@ export let drag = null;
 export let tipEl;
 // the bubble goes where the canvas is free: beside the mouse, on the first side where it covers no part of the interface
 const HUDS = { at: -1, list: [] };
-export function showTip(html, e) {
-  if (!html) { tipEl.style.display = "none"; return; }
-  if (!String(html).startsWith('<div class="bh">')) html = bubbleHtml(html); // a caller that still hands a plain text: laid out as a fiche too
-  if (tipEl.innerHTML !== html) tipEl.innerHTML = html; tipEl.style.display = "block";
+export function showTip(tip, e) {
+  if (!tip) { tipEl.style.display = "none"; return; }
+  update(tipEl, tip instanceof Html && !(tip instanceof Fiche) ? tip : bubbleHtml(tip)); // (a caller that hands a fiche or a plain text: laid out as a bubble too)
+  tipEl.style.display = "block";
   if (performance.now() - HUDS.at > 300) { HUDS.at = performance.now(); HUDS.list = [...document.querySelectorAll(".hud")].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height); }
   const w = tipEl.offsetWidth, h = tipEl.offsetHeight, x = e.clientX, y = e.clientY, G = 16, M = 8;
   const free = (l, t) => l >= M && t >= M && l + w <= innerWidth - M && t + h <= innerHeight - M && !HUDS.list.some((r) => l < r.right + M && l + w > r.left - M && t < r.bottom + M && t + h > r.top - M);

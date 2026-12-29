@@ -21,6 +21,7 @@ import { clk, puff } from "../engine/loop.js";
 import { wheelNames } from "../ui/window-looks-late.js";
 import { zcTick } from "./zone-camera.js";
 import { OPT } from "../ui/options.js";
+import { add as addHtml, html, put } from "../../ui/html.ts";
 
 /* ---------- premium emotes: the wheel's second page (A, E, Tab or the mouse wheel while it is open) ---------- */
 // Eight shows: a ball, a giant, a whale in the sky, an organ, the time stopped, the fireworks, a black hole, a flock of birds. Same law as the first
@@ -388,11 +389,11 @@ export function emoPages() {
 export const emoLocked = (d) => !EMO_ALL && !EMOTES.includes(d) && !ROY.owns("emote", d.id);
 export const emoAt = () => { const P = emoPages(); return P[Math.min(EMW.page, P.length - 1)]; }, emoPage = () => emoAt().list, emoAcc = () => emoAt().acc;
 // a padlock of 7 × 8 points
-export const EMO_LOCK = `<svg class="lock" width="14" height="16" viewBox="0 0 7 8" shape-rendering="crispEdges"><path d="M2 0h3v1h1v2h1v5h-7v-5h1v-2h1zM2 1v2h3v-2zM3 5v2h1v-2z" fill-rule="evenodd"/></svg>`;
+export const EMO_LOCK = html`<svg class="lock" width="14" height="16" viewBox="0 0 7 8" shape-rendering="crispEdges"><path d="M2 0h3v1h1v2h1v5h-7v-5h1v-2h1zM2 1v2h3v-2zM3 5v2h1v-2z" fill-rule="evenodd"/></svg>`;
 let PAGES;
 export function premPage(n) {
   EMW.page = n = Math.min(n, emoPages().length - 1); emoEl.classList.toggle("prem", !!emoAt().k); emoEl.dataset.pg = emoAt().k; const N = emoPage().length, R_ = EW.r0 + (EW.r1 - EW.r0) * 0.55;
-  emoEl.querySelectorAll("b").forEach((el, i) => { el.style.display = i < N ? "" : "none"; if (i >= N) return; const a = (i * Math.PI * 2) / N; el.style.left = Math.round((EW.n / 2 + Math.sin(a) * R_) * 2) + "px"; el.style.top = Math.round((EW.n / 2 - Math.cos(a) * R_ + 3) * 2) + "px"; el.innerHTML = `<kbd>${i + 1}</kbd><br>${emoPage()[i].name}`; });
+  emoEl.querySelectorAll("b").forEach((el, i) => { el.style.display = i < N ? "" : "none"; if (i >= N) return; const a = (i * Math.PI * 2) / N; el.style.left = Math.round((EW.n / 2 + Math.sin(a) * R_) * 2) + "px"; el.style.top = Math.round((EW.n / 2 - Math.cos(a) * R_ + 3) * 2) + "px"; put(el, html`<kbd>${i + 1}</kbd><br>${emoPage()[i].name}`); });
   emoEl.querySelectorAll("em s").forEach((el, i) => el.classList.toggle("on", i === n)); emoEl.querySelector("em span").textContent = emoAt().name;
   wheelNames();
 }
@@ -403,7 +404,7 @@ export function premFlip(dir, wheel = false) {
 }
 export function premDraw() { emoEl.querySelectorAll("b").forEach((el, i) => el.classList.toggle("on", i === EMW.pick)); }
 // Options: the pages of the wheel after the first one, with the keys they have there
-export const premOpts = () => emoPages().slice(1).map((p, i) => `<h3>${p.k === 1 ? "Émotes premium" : p.k === 2 ? "Émotes de zone" : "Émotes de carte"}</h3><div class="emol"><span><kbd>B</kbd>maintenu, page ${i + 2}${p.k > 1 ? ", dehors" : ""}, puis</span>${p.list.map((d, j) => (emoLocked(d) ? `<span class="lk">${EMO_LOCK}${d.name}</span>` : `<span><kbd>${j + 1}</kbd>${d.name}</span>`)).join("")}</div>`).join("");
+export const premOpts = () => emoPages().slice(1).map((p, i) => html`<h3>${p.k === 1 ? "Émotes premium" : p.k === 2 ? "Émotes de zone" : "Émotes de carte"}</h3><div class="emol"><span><kbd>B</kbd>maintenu, page ${i + 2}${p.k > 1 ? ", dehors" : ""}, puis</span>${p.list.map((d, j) => (emoLocked(d) ? html`<span class="lk">${EMO_LOCK}${d.name}</span>` : html`<span><kbd>${j + 1}</kbd>${d.name}</span>`))}</div>`);
 
 export function init() {
 /* --- the bigger things (a ring that runs along the ground; each show's own are further down). Each lives `life` seconds, upd(k 0..1, dt, o) --- */
@@ -636,7 +637,7 @@ PREMIUM = [
 // #emotes=all, #emopage=, #emotetest: as if everything were bought (to try them; nothing is kept)
 EMO_ALL = /[#&](emotes=all|emopage|emotetest)/.test(HASH);
 PAGES = EMO_KINDS.map(([n]) => n);
-emoEl.querySelector(".in").insertAdjacentHTML("beforeend", `<em><kbd>A</kbd>${PAGES.map(() => "<s></s>").join("")}<span></span><kbd>E</kbd></em>`);
+addHtml(emoEl.querySelector(".in"), html`<em><kbd>A</kbd>${PAGES.map(() => html`<s></s>`)}<span></span><kbd>E</kbd></em>`);
 // test hooks: emopage=2 with emowheel[=N] opens the wheel on the premium page. emofreeze=T with emote=ID: the game stops T seconds into your emote (a capture)
 // (to get there fast: sim=N with N = T - 1.6. The emote starts 0.45 s in and sim=N plays N + 2 s, 90-loop.js; a freeze asked for during those is lost and comes late)
 if (hv("emopage")) EMW.used = Math.min(PAGES.length, Math.max(1, +hv("emopage"))) - 1;
