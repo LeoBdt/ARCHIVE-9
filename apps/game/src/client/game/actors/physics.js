@@ -1,0 +1,70 @@
+import { NONE, dyn, nearSolids } from "../engine/three-setup.js";
+import { roomAt, snd } from "../sound/sound.js";
+import { onStreet } from "../world/town.js";
+import { RL_CLIMB } from "../world/relief-slopes.js";
+import { CAVE, CZ, MZ, groundAt, inCastle, inSewer, inSludge, mIdx, mountAt, underCrypt } from "../world/land.js";
+import { PAVED } from "../world/square-paving.js";
+import { rugs } from "../world/buildings.js";
+import { player } from "./people.js";
+
+/* ---------- player physics ---------- */
+export const PH = { vy: 0, ground: true, step: 0 }, PR = 0.35;
+export const over = (q, x, z) => x + PR > q[0] && x - PR < q[3] && z + PR > q[2] && z - PR < q[5];
+// a step of 0.36 or less is climbed without jumping; the moat bank needs a jump
+export const hitsBody = (q, x, z, y) => over(q, x, z) && y + 0.36 < q[4] && y + 1.9 > q[1];
+// what you already stand in (a door leaf that swung onto you, someone who walked into you) never holds you: you can always walk out
+export let inNow;
+export let inRock = false;
+// rock and banks stop you at arm's length, not at your middle (unless you already stand against them: then only your middle counts, so you are never stuck)
+export const high = (x, z, y) => Math.max(groundAt(x + PR, z), groundAt(x - PR, z), groundAt(x, z + PR), groundAt(x, z - PR)) > y + RL_CLIMB;
+export function blocked(x, z, y) {
+  if (groundAt(x, z) > y + RL_CLIMB || (!inRock && high(x, z, y))) return true;
+  for (const q of nearSolids(x, z)) if (hitsBody(q, x, z, y) && !inNow.includes(q)) return true;
+  for (const q of dyn) if (hitsBody(q, x, z, y) && !inNow.includes(q)) return true;
+  return false;
+}
+export function floorAt(x, z, y) { let f = groundAt(x, z); for (const q of nearSolids(x, z)) if (over(q, x, z) && q[4] <= y + 0.36 && q[4] > f) f = q[4]; return f; }
+// what is under someone's feet: grass, stone, wood, carpet or water (one set of footsteps each)
+export function surfaceAt(p) {
+  const { x, z } = p, g = groundAt(x, z);
+  if (g < -0.5 && p.y < g + 0.6) return (inSewer(x, z) && !inSludge(x, z)) || underCrypt(x, z) ? "stone" : "water";
+  const b = roomAt(p);
+  if (b) return rugs.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) ? "carpet" : b.floorKind;
+  if ((Math.abs(x) < 4.2 && z >= CZ && z < MZ) || (x > -108 && x < -98 && z > -19.2 && z < -16.4) || (x > -147.2 && x < -141.2 && z > -72.3 && z < -69.5 && p.y > -0.2)) return "wood";
+  if (inCastle(x, z) || (Math.abs(x) < 3.4 && z >= MZ && z < 208) || onStreet(x, z) || (x > 90 && x < 97 && z > 83 && z < 89) || PAVED.some(([a, b, c, d]) => x > a && x < c && z > b && z < d)) return "stone";
+  // rock underfoot: the mountains, the cave, and whatever you climbed on
+  if (mountAt(x, z) > 0.5 || p.y > g + 0.2 || CAVE.has(mIdx(x, z))) return "stone";
+  return "grass";
+}
+const STEP = { grass: "footstep_grass_00", stone: "footstep_concrete_00", wood: "footstep_wood_00", carpet: "footstep_carpet_00", water: "footstep_grass_00" };
+// the wood, carpet and stone samples are as loud as a door (mean -20 dB), the grass ones 10 dB under: evened out here
+export function stepSnd(p, at, vol = 1, rate = 1) { const s = surfaceAt(p); snd(STEP[s] + Math.floor(Math.random() * 5), at, vol * { grass: 1.5, stone: 1, wood: 0.8, carpet: 0.8, water: 1.3 }[s], rate * (s === "water" ? 0.6 : 1)); }
+// moves in steps of 0.2 at most: nothing thin is jumped over when a frame is long
+export function moveP(dx, dz) {
+  const q = player.position, n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.2));
+  for (let i = 0; i < n; i++) {
+    inNow = [...nearSolids(q.x, q.z), ...dyn].filter((s) => hitsBody(s, q.x, q.z, q.y)); inRock = high(q.x, q.z, q.y);
+    if (!blocked(q.x + dx / n, q.z, q.y)) q.x += dx / n; if (!blocked(q.x, q.z + dz / n, q.y)) q.z += dz / n;
+  }
+}
+export const inBox = (q, p, m = 0) => p.x > q[0] - m && p.x < q[3] + m && p.y > q[1] - m && p.y < q[4] + m && p.z > q[2] - m && p.z < q[5] + m;
+// does a ray cross a box, and how far
+export function hitT(o, dx, dy, dz, q, max) {
+  let t0 = 0, t1 = max;
+  for (const [oo, dd, lo, hi] of [[o.x, dx, q[0], q[3]], [o.y, dy, q[1], q[4]], [o.z, dz, q[2], q[5]]]) {
+    if (Math.abs(dd) < 1e-6) { if (oo < lo || oo > hi) return Infinity; continue; }
+    let a = (lo - oo) / dd, b = (hi - oo) / dd; if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) return Infinity;
+  }
+  return t0;
+}
+
+// Assigned from other files.
+export const set_inNow = (v) => (inNow = v);
+export const set_inRock = (v) => (inRock = v);
+
+
+export function init() {
+// what you already stand in (a door leaf that swung onto you, someone who walked into you) never holds you: you can always walk out
+inNow = NONE;
+}
