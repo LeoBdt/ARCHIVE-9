@@ -1,0 +1,68 @@
+/** Raised with every change an open page wouldn't understand: it is then asked to reload. */
+export const PROTOCOL_VERSION = 1;
+
+/** The subprotocol both sides name; the ticket travels next to it, so nobody connects without one. */
+export const SUBPROTOCOL = "a9-jeu";
+
+/** How often positions leave, from the page and from the server. */
+export const TICK_MS = 100;
+
+/** What someone is doing, for the others' screens. */
+export const MOTIONS = ["still", "walk", "run", "air"] as const;
+export type Motion = (typeof MOTIONS)[number];
+
+/** Metres, and a heading in radians. */
+export interface Pose {
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  motion: Motion;
+}
+
+/** A pose on the wire: centimetres, whole degrees, the motion's index. */
+export type WirePose = [x: number, y: number, z: number, degrees: number, motion: number];
+
+export interface WirePlayer {
+  id: number;
+  name: string;
+  pose: WirePose;
+}
+
+export type ServerMessage =
+  /** The first one: who you are, where you stand, who is here. */
+  | { t: "welcome"; id: number; now: number; pose: WirePose; players: WirePlayer[] }
+  | { t: "join"; player: WirePlayer }
+  | { t: "leave"; id: number }
+  /** Everyone who moved since the last tick, at the server's time. */
+  | { t: "moves"; now: number; moves: [id: number, ...WirePose][] }
+  /** That move was refused: stand here, and number the next ones `n`. */
+  | { t: "back"; n: number; pose: WirePose }
+  /** Ask the site for a new ticket: this one ends soon. */
+  | { t: "renew" }
+  | { t: "pong"; at: number; now: number };
+
+/** Why the server closes a connection. */
+export const CLOSE = {
+  /** The page speaks an older protocol. */
+  outdated: 4000,
+  /** The same account plays in another window. */
+  elsewhere: 4001,
+  /** No new ticket came in time. */
+  expired: 4002,
+  /** A message that isn't one, or too many. */
+  misbehaved: 4003,
+  full: 4004,
+} as const;
+
+const TURN = Math.PI * 2;
+
+export function toWire(pose: Pose): WirePose {
+  const cm = (metres: number) => Math.round(metres * 100);
+  const degrees = Math.round((pose.heading / TURN) * 360) % 360;
+  return [cm(pose.x), cm(pose.y), cm(pose.z), degrees < 0 ? degrees + 360 : degrees + 0, MOTIONS.indexOf(pose.motion)];
+}
+
+export function fromWire([x, y, z, degrees, motion]: WirePose): Pose {
+  return { x: x / 100, y: y / 100, z: z / 100, heading: (degrees / 360) * TURN, motion: MOTIONS[motion] ?? "still" };
+}

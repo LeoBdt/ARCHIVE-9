@@ -1,5 +1,5 @@
 {
   "extends": "@archive-9/config/tsconfig.base.json",
-  "include": ["src", "vite.config.ts"],
+  "include": ["src", "scripts", "vite.config.ts"],
   "exclude": ["src/client"]
 }

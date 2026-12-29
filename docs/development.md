@@ -48,7 +48,8 @@ TypeScript runs directly on Node, with no build step. Only the browser clients g
 | `pnpm dev:bot` | the bot, restarted on change |
 | `pnpm dev:web` | the site's server (API); `pnpm --filter @archive-9/web dev:client` serves the client with Vite |
 | `pnpm dev:screen` | le direct's server; `pnpm --filter @archive-9/screen dev:client` serves its page with Vite |
-| `pnpm dev:game` | the game's server, on port 8091 (`GAME_PORT`); `pnpm --filter @archive-9/game dev:client` serves its page with Vite at `/jeu/`, on the site's port: run it instead of the site's |
+| `pnpm dev:game` | the game's server, on port 8091 (`GAME_PORT`); `pnpm --filter @archive-9/game dev:client` serves its page with Vite at `/jeu/`, on the site's port: run it instead of the site's. Both servers need the same `GAME_SECRET` |
+| `pnpm --filter @archive-9/game crowd 10 40 60` | what 10, 40 then 60 made-up players running at once cost the game's server |
 | `pnpm --filter @archive-9/web exec vite --mode mock` | the site's client on made-up data, without a database (open `/mock.html`) |
 | `pnpm backfill --days 30 --dry-run` | count and price the history of the listened channels (`--max-cost <usd>` to analyse it) |
 

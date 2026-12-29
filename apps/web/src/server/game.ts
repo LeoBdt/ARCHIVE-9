@@ -41,6 +41,6 @@ export function gamePages<E extends Env>(app: Hono<E>, dir: string, mayPlay: (c:
   });
 }
 
-export function gameTicket(deps: GameDeps, member: { id: string; name: string }): { ticket: string } {
-  return { ticket: signTicket(deps.secret, member) };
+export function gameTicket(deps: GameDeps, member: { id: string; name: string; isOwner: boolean }): { ticket: string } {
+  return { ticket: signTicket(deps.secret, { id: member.id, name: member.name, manyWindows: member.isOwner }) };
 }

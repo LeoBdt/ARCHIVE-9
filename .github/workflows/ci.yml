@@ -96,11 +96,11 @@ jobs:
           out=$(docker run --rm archive-9-${{ matrix.app }}:ci 2>&1 || true)
           echo "$out" | tail -5
           echo "$out" | grep -q "Invalid environment"
-      # The game needs no variable: it must start and answer.
+      # The game depends on no other service: it must start and answer.
       - name: Smoke test the game
         if: matrix.app == 'game'
         run: |
-          docker run -d --name smoke archive-9-game:ci
+          docker run -d --name smoke -e SITE_URL=https://archive.example.org -e GAME_SECRET=0123456789abcdef0123456789abcdef archive-9-game:ci
           for _ in $(seq 20); do docker exec smoke wget -qO- http://127.0.0.1:8091/health && ok=1 && break; sleep 1; done
           docker logs smoke
           test "${ok:-}" = 1

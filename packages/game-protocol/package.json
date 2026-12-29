@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./client-message": "./src/client-message.ts",
+    "./protocol": "./src/protocol.ts",
+    "./rules": "./src/rules.ts",
     "./ticket": "./src/ticket.ts"
   },
   "scripts": {

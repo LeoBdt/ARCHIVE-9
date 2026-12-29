@@ -9,6 +9,8 @@ const payload = z.strictObject({
   id: z.uuid(),
   memberId: z.string().regex(/^\d{17,20}$/),
   name: z.string().min(1).max(100),
+  /** The owner's exception, to test alone: every window plays. For anyone else the last one takes over. */
+  manyWindows: z.boolean(),
   expiresAt: z.number().int(),
 });
 
@@ -17,8 +19,8 @@ export type Ticket = z.infer<typeof payload>;
 
 const signature = (secret: string, body: string) => createHmac("sha256", secret).update(body).digest();
 
-export function signTicket(secret: string, member: { id: string; name: string }, now = Date.now()): string {
-  const ticket: Ticket = { id: randomUUID(), memberId: member.id, name: member.name, expiresAt: now + TICKET_TTL_MS };
+export function signTicket(secret: string, member: { id: string; name: string; manyWindows: boolean }, now = Date.now()): string {
+  const ticket: Ticket = { id: randomUUID(), memberId: member.id, name: member.name, manyWindows: member.manyWindows, expiresAt: now + TICKET_TTL_MS };
   const body = Buffer.from(JSON.stringify(ticket)).toString("base64url");
   return `${body}.${signature(secret, body).toString("base64url")}`;
 }

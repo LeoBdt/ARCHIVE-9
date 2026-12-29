@@ -76,7 +76,7 @@ describe.skipIf(!url)("the game, while only the owner may play", () => {
   it("gives the owner a ticket the game's server can read", async () => {
     const response = await ask("/api/jeu/ticket", { "x-test-user": OWNER }, "POST");
     const { ticket } = (await response.json()) as { ticket: string };
-    expect(readTicket(SECRET, ticket)).toMatchObject({ memberId: OWNER, name: "leo" });
+    expect(readTicket(SECRET, ticket)).toMatchObject({ memberId: OWNER, name: "leo", manyWindows: true });
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect((await ask("/api/jeu/ticket", { "x-test-user": OWNER, origin: "https://evil.example" }, "POST")).status).toBe(403);
   });

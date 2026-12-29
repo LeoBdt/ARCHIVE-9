@@ -5,5 +5,5 @@ import { defineConfig } from "vite";
 export default defineConfig({
   base: "/jeu/",
   build: { outDir: "dist/client", emptyOutDir: true, assetsInlineLimit: 0 },
-  server: { port: 5173, strictPort: true, proxy: { "/api": "http://localhost:3000" } },
+  server: { port: 5173, strictPort: true, proxy: { "/api": "http://localhost:3000", "/jeu/ws": { target: "http://localhost:8091", ws: true } } },
 });

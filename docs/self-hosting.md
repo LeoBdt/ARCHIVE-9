@@ -88,7 +88,7 @@ Each cap can also be set in Réglages on the site, by the owner only, who picks 
 
 | Variable | Required | Default | What it is |
 |---|---|---|---|
-| `COMPOSE_PROFILES` | no | | `game` turns the game's server on; without it, the service doesn't exist |
+| `COMPOSE_PROFILES` | no | | `game` turns the game's server on, which then needs `GAME_SECRET`; without it, the service doesn't exist |
 | `GAME_SECRET` | no | | signs the tickets the site gives and the game's server reads: 32 characters or more (`openssl rand -hex 32`); empty, the site has no game |
 | `GAME_IMAGE` | no | `ghcr.io/leobdt/archive-9-game:latest` | the image it runs |
 

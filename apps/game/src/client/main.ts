@@ -1,22 +1,92 @@
+import { fromWire, TICK_MS, toWire, type ServerMessage, type WirePlayer } from "@archive-9/game-protocol/protocol";
+import { wish } from "./keys.ts";
+import { ServerClock } from "./net/clock.ts";
+import { Connection } from "./net/connection.ts";
+import { Track } from "./net/track.ts";
+import { showNotice } from "./notice.ts";
+import { World3d } from "./scene.ts";
 import "./style.css";
+import { Walker } from "./walk.ts";
 
-/** Asks the site for what lets us into the game's server. */
-async function askTicket(): Promise<string> {
-  const response = await fetch("/api/jeu/ticket", { method: "POST" });
-  if (!response.ok) throw new Error(`ticket: ${response.status}`);
-  return ((await response.json()) as { ticket: string }).ticket;
+const canvas = document.querySelector<HTMLCanvasElement>("#world");
+if (!canvas) throw new Error("no canvas");
+
+const world = new World3d(canvas);
+const clock = new ServerClock();
+const others = new Map<number, Track>();
+let me: { id: number; walker: Walker; back: number } | null = null;
+let playing = false;
+
+const connection = new Connection({
+  onStatus: (status) => {
+    playing = status === "playing";
+    showNotice(status, () => {
+      connection.start();
+    });
+  },
+  onMessage: receive,
+});
+
+function join({ id, name, pose }: WirePlayer, now: number) {
+  world.add(id, name);
+  others.set(id, new Track(fromWire(pose), now));
 }
 
-const status = document.querySelector("#status");
-const say = (text: string) => {
-  if (status) status.textContent = text;
-};
+function receive(message: ServerMessage) {
+  const local = performance.now();
+  switch (message.t) {
+    case "welcome":
+      world.clear();
+      others.clear();
+      clock.start(message.now, local);
+      me = { id: message.id, walker: new Walker(fromWire(message.pose)), back: 0 };
+      world.add(message.id, "");
+      for (const player of message.players) join(player, message.now);
+      break;
+    case "join":
+      join(message.player, clock.now(local));
+      break;
+    case "leave":
+      world.remove(message.id);
+      others.delete(message.id);
+      break;
+    case "moves":
+      for (const [id, ...pose] of message.moves) others.get(id)?.add(fromWire(pose), message.now);
+      break;
+    case "back":
+      if (me) me.back = message.n;
+      me?.walker.put(fromWire(message.pose));
+      break;
+    case "pong":
+      clock.add(message.at, message.now, local);
+      break;
+    case "renew":
+      break;
+  }
+}
 
-askTicket().then(
-  () => {
-    say("Accès vérifié. Le monde arrive ici.");
-  },
-  () => {
-    say("Accès refusé. Recharge la page.");
-  },
-);
+let sent = "";
+setInterval(() => {
+  if (!me || !playing) return;
+  const pose = toWire(me.walker.pose);
+  const now = `${me.id} ${pose.join()}`;
+  if (now === sent) return;
+  if (connection.send({ t: "move", n: me.back, pose })) sent = now;
+}, TICK_MS);
+
+let last = performance.now();
+function frame(time: number) {
+  const dt = Math.min(0.1, Math.max(0, (time - last) / 1000));
+  last = time;
+  if (me) {
+    if (playing) me.walker.step(wish(), world.yaw, dt);
+    world.place(me.id, me.walker.pose, time / 1000);
+    const now = clock.now(performance.now());
+    for (const [id, track] of others) world.place(id, track.at(now), time / 1000);
+    world.render(me.walker.pose);
+  }
+  requestAnimationFrame(frame);
+}
+
+connection.start();
+requestAnimationFrame(frame);

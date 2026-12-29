@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { readTicket, signTicket, TICKET_TTL_MS, UsedTickets } from "./ticket.ts";
 
 const SECRET = "s".repeat(32);
-const LEO = { id: "100000000000000001", name: "Léo <b>" };
+const LEO = { id: "100000000000000001", name: "Léo <b>", manyWindows: false };
 const NOW = 1_800_000_000_000;
 
 describe("tickets", () => {
   it("says who signed in, for a short while", () => {
     const raw = signTicket(SECRET, LEO, NOW);
-    expect(readTicket(SECRET, raw, NOW)).toMatchObject({ memberId: LEO.id, name: LEO.name });
+    expect(readTicket(SECRET, raw, NOW)).toMatchObject({ memberId: LEO.id, name: LEO.name, manyWindows: false });
     expect(readTicket(SECRET, raw, NOW + TICKET_TTL_MS - 1)).not.toBeNull();
     expect(readTicket(SECRET, raw, NOW + TICKET_TTL_MS)).toBeNull();
   });

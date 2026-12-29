@@ -138,7 +138,7 @@ services:
     volumes:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
     mem_limit: 64m
-    networks: [egress]
+    networks: [egress, game]
 
   # Le direct's server: the site relays it at /direct, behind the login.
   # No published port: only the site reaches it, over the internal db network.
@@ -163,6 +163,8 @@ services:
     profiles: [game]
     restart: unless-stopped
     environment:
+      SITE_URL: ${SITE_URL}
+      GAME_SECRET: ${GAME_SECRET:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     mem_limit: 128m
     networks: [game]
