@@ -132,7 +132,7 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 
 ## Limits: game
 
-- **A player's messages: per second / at once / size**: 20 / 200 / 1 KB. Guards safety, worked out. Twice what a page sends; a stalled network may deliver 10 s at once. The longest, a ticket, is 350 bytes. When reached: the connection is cut and the page comes back by itself. (`apps/game/src/socket.ts`)
+- **A player's messages: per second / at once / size**: 40 / 400 / 1 KB. Guards safety, worked out. Twice what a page sends; a stalled network may deliver 10 s at once. The longest, a ticket, is 350 bytes. When reached: the connection is cut and the page comes back by itself. (`apps/game/src/socket.ts`)
 - **Players at once**: 60. Guards safety, measured on a bench. The most that was measured: 11 % of a core, 12 Mbit/s when all run. When reached: the page says the game is full. (`apps/game/src/socket.ts`)
 - **A player's backlog**: 256 KB. Guards safety, worked out. About 10 s of positions with 60 players: past that, the page no longer reads. When reached: the connection is cut instead of filling the memory. (`apps/game/src/socket.ts`)
 - **A silent player**: 15 s. Guards time, imposed. Cloudflare cuts a silent connection after 100 s, and someone gone shouldn't be left standing there. When reached: no answer by the next one: the connection is cut. (`apps/game/src/socket.ts`)
