@@ -147,8 +147,8 @@ Every `/api/*` answer carries a `Server-Timing` header: `total` (the whole reque
 
 The page then connects to `/jeu/ws`, which the proxy hands to the game's server. The ticket travels in the WebSocket's subprotocol, not in the address, so no log keeps it. Without a good one, from another site's page or while the game is off, the proxy gives the site's own answer: that address doesn't seem to exist either.
 
-- **Positions**: the page moves its own character at once and sends where it stands 20 times a second, only when that changed. The server checks the speed and the edges, puts back anyone who cheats, and tells everyone who moved. Others are drawn 100 ms late, so their walk stays smooth.
-- **Why 20 a second, in JSON**: with 60 people all running, the worst case, the server uses 11 % of a core (M2) and sends 12.4 Mbit/s. 10 a second halves both, but others then trail a third of a second behind; compression takes five times the processor.
+- **Positions**: the page moves its own character at once and sends where it stands 60 times a second, only when that changed. The server checks the speed and the edges, puts back anyone who cheats, and tells everyone who moved. Others are drawn 50 ms late, so their walk stays smooth when a position comes late.
+- **Why 60 a second, in JSON**: someone else's move shows about 70 ms after it was made, plus the network; at 10 a second it was a third of a second. With 60 people all running, the worst case, the server uses 23 % of a core (M2) and sends 37.5 Mbit/s, 80 KB/s to each page. Compression takes five times the processor.
 - **One window per account**: the last one opened plays; the other says « Tu joues dans une autre fenêtre » and can take over again. The owner's windows all play, to test alone.
 - **Who may still play**: the server asks for a new ticket every minute. Someone who left the Discord server gets none and is out within two minutes.
 - **Cuts**: the page reconnects by itself, 1 s then up to 10 s apart, and resumes where it stood for 5 min. After an update that changes the messages, it asks to reload.
