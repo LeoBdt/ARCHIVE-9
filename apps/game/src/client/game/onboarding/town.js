@@ -51,15 +51,15 @@ export function townTick(dt, on) {
   const z = player.position.z, here = on && z < FROM && z > TO;
   if (here && RV.at === null) { RV.at = simT; names(); }
   const up = here && !RV.off && simT - RV.at < MOST && !turned() && !S.follow; if (RV.at !== null && !up && RV.k > 0.5) RV.off = true; // once is enough
-  RV.k = Math.min(1, Math.max(0, RV.k + (up ? dt / 1.3 : -dt / 1.1))); if (RV.names.length) { namesTick(RV.k > 0.35 ? Math.min(1, (RV.k - 0.35) / 0.5) : 0); if (RV.off && !RV.k) namesOff(); }
+  RV.k = Math.min(1, Math.max(0, RV.k + (REDUCED ? (up ? 1 : -1) : up ? dt / 1.3 : -dt / 1.1))); if (RV.names.length) { namesTick(RV.k > 0.35 ? Math.min(1, (RV.k - 0.35) / 0.5) : 0); if (RV.off && !RV.k) namesOff(); }
   // as they are spoken of; whoever runs sees them too
   if (up && RV.k > 0.7 && z < 142 && !RV.sent) { RV.sent = true; letters(); }
   if (RV.k > 0) S.sign = null; // the name over the nearest door would say a second time what the houses say
   lettersTick(dt);
 }
-/** The camera's place while it is up. Without motion it stays where it is: the names and the letters are enough. */
+/** The camera's place while it is up. Without motion: a cut up, a cut down. */
 export function townCam(pos, look) {
-  if (RV.k <= 0 || REDUCED) return; const e = RV.k * RV.k * (3 - 2 * RV.k), p = player.position, x = Math.sin(S.cy), z = Math.cos(S.cy);
+  if (RV.k <= 0) return; const e = REDUCED ? 1 : RV.k * RV.k * (3 - 2 * RV.k), p = player.position, x = Math.sin(S.cy), z = Math.cos(S.cy);
   pos.lerp(AT.set(p.x + x * UP[0], p.y + UP[1], p.z + z * UP[0]), e); look.lerp(TOP.set(p.x - x * AHEAD, 2, p.z - z * AHEAD), e);
 }
 function namesOff() { for (const q of RV.names) q.e.remove(); RV.names = []; }
