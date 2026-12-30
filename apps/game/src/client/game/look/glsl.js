@@ -1,9 +1,9 @@
 /* ---------- the look's shader text, shared by every material (wear.js) and by the final picture (post.js) ---------- */
 export const PARS = `
-uniform float lkT, lkNight, lkStars, lkFogL, lkFogMax, lkMist, lkMistY, lkExp, lkSat, lkCon, lkGlow, lkWet, lkLampK, lkAo, lkWhite, lkOut; uniform vec2 lkRes;
+uniform float lkT, lkNight, lkStars, lkFogL, lkFogMax, lkMist, lkMistY, lkExp, lkSat, lkCon, lkGlow, lkWet, lkLampK, lkAo, lkWhite, lkOut, lkLit; uniform vec2 lkRes;
 uniform vec3 lkO, lkX, lkY, lkZ, lkSkyZ, lkSkyM, lkSkyH, lkSunDir, lkSunGlow, lkDisc, lkFogC, lkLift, lkGain, lkBounce, lkRim, lkVolO, lkVolS;
 float lkH(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float lkN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(lkH(i), lkH(i + vec2(1, 0)), f.x), mix(lkH(i + vec2(0, 1)), lkH(i + 1.0), f.x), f.y); }
+uniform sampler2D lkNz; float lkN(vec2 p) { return textureLod(lkNz, p * 0.015625, 0.0).r; } // slow noise, 0..1, one step a unit: read from a picture (state.js), five times cheaper than worked out
 // the sky without its clouds, in a direction: three colours, and the glow around the sun or the moon
 vec3 lkSky(vec3 d) { float e = max(d.y, 0.0), s = max(dot(d, lkSunDir), 0.0); vec3 c = mix(lkSkyH, lkSkyM, smoothstep(0.0, 0.26, e)); c = mix(c, lkSkyZ, smoothstep(0.16, 0.85, e));
   return c + lkSunGlow * (0.16 * pow(s, 5.0) + 0.34 * pow(s, 28.0)) * (1.0 - 0.6 * smoothstep(0.0, 0.7, e)); }

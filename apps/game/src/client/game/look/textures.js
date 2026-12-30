@@ -1,7 +1,7 @@
 import { MTILE_DEF, MTILE_GLSL } from "../engine/tiles.js";
 import { grassMat } from "../world/land.js";
 import { SURF_ROOM } from "../engine/surfaces.js";
-import { on } from "./state.js";
+import { U, on } from "./state.js";
 import { L, drawTiles } from "./tiles.js";
 import { wearAs, wearVoxel } from "./wear.js";
 
@@ -35,10 +35,10 @@ const PLACE = `{ vec3 p = lkTp, n = lkTn, q = (floor((p - n * 0.02) * 16.0) + 0.
         float a = hgt > -0.2 ? 1.0 - hgt / reach : 0.0; diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.68, 0.66), clamp(a * 1.6, 0.0, 1.0));
         if (wall && a > 0.0 && a * 1.25 + (0.7 - lkAl) * 0.35 > h1 * 0.8 + mid * 0.45) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.225, 0.040) * (0.62 + 0.75 * h1) * mix(1.0, 1.5, step(0.86, h1)), 0.88); }
       else if (wall && mid + (0.6 - lkAl) * 0.3 > 0.66 + h1 * 0.2) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.25, 0.06) * (0.7 + 0.6 * h1), 0.7);
-    } else if (pave) { diffuseColor.rgb *= mix(vec3(0.89, 0.90, 0.98), vec3(1.07, 1.02, 0.94), smoothstep(0.28, 0.72, big)) * (0.95 + 0.1 * mid);
+    } else if (pave) { diffuseColor.rgb *= mix(vec3(0.89, 0.90, 0.98), vec3(1.07, 1.02, 0.94), smoothstep(0.28, 0.72, big)) * (0.88 + 0.14 * mid);
       if (up && p.y > -1.0 && lkAl < 0.35 && (l == ${L.cob3} ? 0.0 : 0.08) + mid * 0.7 + cl * 0.9 > 0.52 + h1 * 0.25) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.24, 0.05) * (0.7 + 0.5 * h1), 0.8 * lkSeen); }
     else if (l == ${L.rtile2} || l == ${L.slate3} || l == ${L.thatch3}) { diffuseColor.rgb *= mix(vec3(0.86, 0.86, 0.97), vec3(1.12, 1.04, 0.92), smoothstep(0.25, 0.75, lkN(f * 0.3 + p.y * 0.2)));
-      if (lkN(q.xz * 0.42 + q.y * 0.3 + 11.0) > 0.70 + h1 * 0.14 && l != ${L.thatch3}) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.23, 0.06) * (0.65 + 0.7 * h1), 0.75); }
+      if (lkN(q.xz * 0.42 + q.y * 0.3 + 11.0) > 0.80 + h1 * 0.16 && l != ${L.thatch3}) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.23, 0.06) * (0.65 + 0.7 * h1), 0.6); }
     else if (l == ${L.wood3} || l == ${L.tim3}) diffuseColor.rgb *= mix(vec3(0.88, 0.88, 0.94), vec3(1.10, 1.03, 0.94), mid);
   }
   if (vNsF > 0.5) { int k = int(vNsF + 0.5); float h1 = lkH(floor(f * 16.0) + floor(q.y));
@@ -58,11 +58,12 @@ const MEADOW = `vec3 lkMeadow(vec2 p) { float a = lkN(p * 0.055 + 3.0), b = lkN(
 vec3 lkPetal(vec2 p, vec2 k) { float h = fract(lkN(p * 0.12) * 3.1 + lkH(k) * 0.34); return h < 0.3 ? vec3(0.95, 0.93, 0.86) : h < 0.55 ? vec3(1.0, 0.68, 0.08) : h < 0.78 ? vec3(0.95, 0.22, 0.36) : vec3(0.42, 0.26, 0.95); }
 `;
 const WHERE = "vec3 lkTp = transpose(mat3(viewMatrix)) * (-vViewPosition) + cameraPosition, lkTn = transpose(mat3(viewMatrix)) * normalize(vNormal); ";
-let TEX = null;
+// (into the uniforms every material shares)
+const tiles = () => { if (!U.lkTl.value) { const t = drawTiles(); for (const k in t) U[k].value = t[k].value; } };
 export function initTextures() {
-  wearVoxel((s, m, o) => { if (!on("textures") || !s.fragmentShader.includes(MTILE_GLSL)) return; TEX ??= drawTiles(); Object.assign(s.uniforms, TEX); o.vq = true;
+  wearVoxel((s, m, o) => { if (!on("textures") || !s.fragmentShader.includes(MTILE_GLSL)) return; tiles(); o.vq = true;
     s.fragmentShader = s.fragmentShader.replace(MTILE_GLSL, T_GLSL).replaceAll("uTlA", "lkTA").replaceAll("uTlB", "lkTB"); o.head = MEADOW + (s.vertexShader.includes("attribute float surf") ? "#define LK_VOXEL\n" : ""); o.paint = WHERE + "lkVq = lkVolAt(lkTp + lkTn * 0.8);\n" + PLACE; });
-  wearAs(grassMat, (s, o) => { if (!on("textures")) return; TEX ??= drawTiles(); Object.assign(s.uniforms, TEX); o.vq = true; o.head = T_GLSL + "\n" + MEADOW; const f = s.fragmentShader, a = f.indexOf("{ vec2 gx = dFdx(vMapUv)"), b = f.indexOf("/ mpp)); }", a) + 10; if (a < 0) return;
+  wearAs(grassMat, (s, o) => { if (!on("textures")) return; tiles(); o.vq = true; o.head = T_GLSL + "\n" + MEADOW; const f = s.fragmentShader, a = f.indexOf("{ vec2 gx = dFdx(vMapUv)"), b = f.indexOf("/ mpp)); }", a) + 10; if (a < 0) return;
     s.fragmentShader = f.slice(0, a) + `{ ${WHERE} lkVq = lkVolAt(lkTp + lkTn * 0.8); vec2 g = lkTp.xz, gx = dFdx(g), gy = dFdy(g), q = (floor(g * 16.0) + 0.5) / 16.0; float m = tile(${L.grass3}, g, gx, gy); diffuseColor.rgb *= 0.5 * m * lkCh * lkMeadow(q);
       if (lkRaw > 0.4 && lkSeen > 0.0 && lkN(q * 0.17 + 21.0) > 0.36) lkPt = vec4(lkPetal(q, floor(q * 16.0)), lkSeen); }` + f.slice(b); o.head += "vec4 lkPt = vec4(0.0);\n"; o.paint = "diffuseColor.rgb = mix(diffuseColor.rgb, lkPt.rgb * 0.9, lkPt.a);"; });
 }

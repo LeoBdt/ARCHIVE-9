@@ -5,14 +5,14 @@ import { ST, U, full, on } from "./state.js";
 
 /* ---------- the full tier's picture ----------
    The kingdom is drawn off screen in light without a ceiling (half floats), its distance kept in the picture's fourth channel: no second pass over
-   the world, no depth to copy. Then: the glow (a pyramid of halves, from half the size down), the light in the air (a quarter of the size: sixteen
+   the world, no depth to copy. Then: the glow (a pyramid of halves, from half the size down), the light in the air (a quarter of the size: ten
    steps from the eye to the first thing, asking the sun's shadow map and the lamps' 3D picture), and ONE last pass that adds them and grades. */
 let main = null, glow = [], air = null, size = [0, 0];
 const quad = () => { const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); return g; };
 let Q, QS, QC;
 const VERT = "varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }";
 const pass = (uniforms, fragmentShader, o = {}) => new T.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: "varying vec2 vUv;\n" + fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, ...o });
-const LEVELS = 5;
+const LEVELS = 4; // of a quarter, an eighth, a sixteenth, a thirty-second of the size
 let mDown, mFirst, mUp, mAir, mLast;
 const v2 = () => ({ value: new T.Vector2() }), tx = () => ({ value: null });
 
@@ -26,9 +26,9 @@ export function initPost() {
   mAir = pass({ ...U, m: tx(), shM: tx(), shX: { value: new T.Matrix4() }, sunC: { value: new T.Color() }, dens: { value: 0.01 }, lampA: { value: 0 }, reach: { value: 90 } }, PARS + VOL + `#include <packing>
     uniform sampler2D m, shM; uniform mat4 shX; uniform vec3 sunC; uniform float dens, lampA, reach;
     void main() { vec2 q = vUv * 2.0 - 1.0; vec3 dir = lkZ + q.x * lkX + q.y * lkY; float len = length(dir); dir /= len; float dist = min(texture2D(m, vUv).a, reach);
-      vec2 f = floor(gl_FragCoord.xy); float j = fract(52.9829189 * fract(dot(f, vec2(0.06711056, 0.00583715)))), c = dot(dir, lkSunDir), ph = 0.06 + 1.6 * pow(max(c, 0.0), 8.0) + 0.35 * pow(max(c, 0.0), 3.0); vec3 s = vec3(0.0); float st = dist / 16.0;
-      for (int i = 0; i < 16; i++) { vec3 p = lkO + dir * st * (float(i) + j); vec4 h = shX * vec4(p, 1.0); float lit = h.x > 0.0 && h.x < 1.0 && h.y > 0.0 && h.y < 1.0 ? step(h.z - 0.002, unpackRGBAToDepth(texture2D(shM, h.xy))) : 1.0;
-        float d = dens * (0.35 + 0.65 * exp(-max(p.y, 0.0) / 9.0)) * (0.7 + 0.6 * lkN(p.xz * 0.11 + vec2(lkT * 0.12, p.y * 0.2)));
+      vec2 f = floor(gl_FragCoord.xy); float j = fract(52.9829189 * fract(dot(f, vec2(0.06711056, 0.00583715)))), c = dot(dir, lkSunDir), ph = 0.06 + 1.6 * pow(max(c, 0.0), 8.0) + 0.35 * pow(max(c, 0.0), 3.0); vec3 s = vec3(0.0); float st = dist / 10.0;
+      for (int i = 0; i < 10; i++) { vec3 p = lkO + dir * st * (float(i) + j); vec4 h = shX * vec4(p, 1.0); float lit = h.x > 0.0 && h.x < 1.0 && h.y > 0.0 && h.y < 1.0 ? step(h.z - 0.002, unpackRGBAToDepth(texture2D(shM, h.xy))) : 1.0;
+        float d = dens * (0.06 + 0.94 * exp(-max(p.y, 0.0) / 10.0)) * (0.6 + 0.8 * lkN(p.xz * 0.11 + vec2(lkT * 0.12, p.y * 0.2)));
         s += (sunC * lit * ph + (lampA > 0.0 ? lkVolAt(p).rgb * lampA : vec3(0.0))) * d; }
       gl_FragColor = vec4(s * st, 1.0); }`);
   mLast = pass({ ...U, m: tx(), g: tx(), a: tx(), ga: { value: 0 }, aa: { value: 0 }, px: v2(), grade: { value: 1 } }, PARS + `uniform sampler2D m, g, a; uniform float ga, aa, grade; uniform vec2 px;
@@ -41,8 +41,8 @@ export function initPost() {
 function drop() { for (const t of [main, air, ...glow]) t?.dispose(); main = air = null; glow = []; size = [0, 0]; }
 function fit(w, h) {
   if (size[0] === w && size[1] === h && main) return; drop(); size = [w, h]; const o = { type: T.HalfFloatType, magFilter: T.LinearFilter, minFilter: T.LinearFilter, depthBuffer: false, generateMipmaps: false };
-  main = new T.WebGLRenderTarget(w, h, { ...o, minFilter: T.LinearFilter, depthBuffer: true, samples: SMOOTH ? 4 : 0 });
-  for (let i = 1; i <= LEVELS; i++) glow.push(new T.WebGLRenderTarget(Math.max(2, w >> i), Math.max(2, h >> i), { ...o, format: T.RGBFormat, type: T.UnsignedInt101111Type }));
+  main = new T.WebGLRenderTarget(w, h, { ...o, minFilter: T.LinearFilter, depthBuffer: true, ...(globalThis.__fmt ? { format: T.RGBFormat, type: T.UnsignedInt101111Type } : {}), resolveDepthBuffer: false, samples: globalThis.__smp ?? (SMOOTH ? 4 : 0) });
+  for (let i = 1; i <= LEVELS; i++) glow.push(new T.WebGLRenderTarget(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)), { ...o, format: T.RGBFormat, type: T.UnsignedInt101111Type }));
   air = new T.WebGLRenderTarget(Math.ceil(w / 4), Math.ceil(h / 4), o);
 }
 const draw = (mat, to) => { Q.material = mat; R.setRenderTarget(to); R.render(QS, QC); };

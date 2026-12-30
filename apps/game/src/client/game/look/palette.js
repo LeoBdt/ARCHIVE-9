@@ -12,7 +12,7 @@ const FAMN = ["", "rock", "snow", "bark", "leaf", "needle", "grass", "earth", "f
 const to = (hex, k = 1) => ({ c: new T.Color(hex), k });
 // greys: by lightness, from the dark foot to the pale trim. Each keeps the lightness it had, a little more
 const STONE = [[0.0, new T.Color("#2a2338")], [0.3, new T.Color("#54465c")], [0.42, new T.Color("#8a7470")], [0.5, new T.Color("#b89c86")], [0.58, new T.Color("#d8c0a0")], [0.72, new T.Color("#f0dec0")], [1, new T.Color("#fff8ea")]];
-const ROCK = [[0.0, new T.Color("#28223e")], [0.24, new T.Color("#403858")], [0.34, new T.Color("#5e5272")], [0.42, new T.Color("#837084")], [0.52, new T.Color("#b09a98")], [1, new T.Color("#ffeedc")]];
+const ROCK = [[0.0, new T.Color("#28223e")], [0.22, new T.Color("#4a4258")], [0.32, new T.Color("#756878")], [0.41, new T.Color("#9a8886")], [0.52, new T.Color("#c0aa9c")], [1, new T.Color("#ffeedc")]];
 const ramp = (L, l, out) => { let i = 0; while (i < L.length - 2 && l > L[i + 1][0]) i++; return out.lerpColors(L[i][1], L[i + 1][1], Math.min(1, Math.max(0, (l - L[i][0]) / (L[i + 1][0] - L[i][0])))); };
 const cool = to("#5a6a9c").c;
 function repaint(c, fam, under) {
@@ -20,7 +20,7 @@ function repaint(c, fam, under) {
   if (f === "rock") return ramp(ROCK, l, mixc);
   if (f === "snow") return mixc.copy(c).lerp(cool.clone().set("#fff4ea"), 0.35);
   if (f === "leaf" || f === "grass" || f === "farland" || f === "needle") {
-    if (deg > 62 && deg < 175) { const dark = f === "needle"; return mixc.setHSL((dark ? deg + 6 : deg - 8 + (l < 0.3 ? 14 : 0)) / 360, Math.min(0.78, s * 1.28 + 0.06), l * (dark ? 1.12 : 1.1) + 0.01, T.SRGBColorSpace); }
+    if (deg > 62 && deg < 175) { const dark = f === "needle"; return mixc.setHSL((dark ? deg + 6 : deg - 13 + (l < 0.3 ? 12 : 0)) / 360, Math.min(f === "leaf" || dark ? 0.72 : 0.6, s * 1.1 + 0.04), l * (dark ? 1.12 : f === "leaf" ? 1.1 : 0.96) + 0.01, T.SRGBColorSpace); }
     return mixc.setHSL(h, Math.min(0.92, s * 1.2 + 0.05), l * 1.05, T.SRGBColorSpace); // blossom, maples
   }
   if (f === "earth") return mixc.setHSL(h, Math.min(0.7, s * 1.2 + 0.04), l * 1.06, T.SRGBColorSpace);

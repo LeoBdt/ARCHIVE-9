@@ -1,4 +1,4 @@
-import { T } from "../engine/boot.js";
+import { T, rng } from "../engine/boot.js";
 
 /* ---------- the look's switches ----------
    A family is one kind of effect, on or off by itself. Two tiers say which are on: "leger" (no full-screen pass, for weak machines) and
@@ -33,6 +33,12 @@ export function setTier(t) { ST.tier = t; setFamilies(Object.fromEntries(FAMILIE
 
 /* ---------- what every shader of the look shares: one object, the same everywhere, written once a frame (index.js) ---------- */
 export const U = {};
+// the slow noise every shader reads: 64 × 64 random numbers joined smoothly, four texels from one to the next; it closes on itself
+function noise() {
+  const N = 256, C = 64, r = rng(77031), v = Array.from({ length: C * C }, r), d = new Uint8Array(N * N), ease = (t) => t * t * (3 - 2 * t);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = x >> 2, j = y >> 2, fx = ease((x & 3) / 4), fy = ease((y & 3) / 4), g = (a, b) => v[(b % C) * C + (a % C)]; d[y * N + x] = 255 * (g(i, j) * (1 - fx) * (1 - fy) + g(i + 1, j) * fx * (1 - fy) + g(i, j + 1) * (1 - fx) * fy + g(i + 1, j + 1) * fx * fy); }
+  const t = new T.DataTexture(d, N, N, T.RedFormat, T.UnsignedByteType); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true; return t;
+}
 export function initUniforms() {
   const c = (h) => ({ value: new T.Color(h) }), n = (v) => ({ value: v }), v3 = () => ({ value: new T.Vector3() });
   Object.assign(U, {
@@ -41,6 +47,6 @@ export function initUniforms() {
     lkFogC: c("#a9d0f0"), lkFogL: n(420), lkFogMax: n(0.9), lkMist: n(0), lkMistY: n(3),
     lkExp: n(1), lkSat: n(1), lkCon: n(0), lkLift: c("#ffffff"), lkGain: c("#ffffff"), lkWhite: n(1),
     lkBounce: c("#000000"), lkGlow: n(1), lkWet: n(0), lkWind: n(1), lkRim: c("#000000"),
-    lkVol: n(null), lkVolO: v3(), lkVolS: v3(), lkLampK: n(0), lkAo: n(1), lkShore: n(null), lkRich: n(null), lkVign: n(0.25), lkOut: n(1),
+    lkNz: n(noise()), lkTl: n(null), lkTlId: n(null), lkTA: n(null), lkTB: n(null), lkLit: n(1), lkVol: n(null), lkVolO: v3(), lkVolS: v3(), lkLampK: n(0), lkAo: n(1), lkShore: n(null), lkRich: n(null), lkVign: n(0.25), lkOut: n(1), lkAbove: n(null), lkTop: n(null), lkMe: v3(),
   });
 }
