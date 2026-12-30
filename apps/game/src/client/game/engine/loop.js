@@ -41,6 +41,7 @@ import { petKeyNew, petLine } from "../shop/pets-panel.js";
 import { NET } from "../net/others.js";
 import { camGlide } from "../camera/glide-sweep.js";
 import { html, put, update } from "../../ui/html.ts";
+import { LOOK } from "../look/hook.js";
 
 /* ---------- loop ---------- */
 // The browser's own time for a frame, the same distance apart at each picture. When its code starts varies by a whole frame on a busy machine:
@@ -230,7 +231,8 @@ export function frame(now = performance.now()) {
   if (DBG) $("#clock").textContent = (DEVTOOLS.fault ?? "") + " " + document.title;
   if (DBG && !DEVTOOLS.fault) document.title = `cam ${cam.position.toArray().map((x) => x.toFixed(1))} p ${player.position.toArray().map((x) => x.toFixed(2))} room ${S.room?.name} st ${S.st?.name} n ${movers.size} solids ${solids.length} tris ${R.info.render.triangles}`;
   if (frame.noDraw) return;
-  if (FOND.k > 0) { fondTick(dt); R.render(scene, cam); FOND.tris = R.info.render.triangles; } else
+  if (FOND.k > 0) { fondTick(dt); if (LOOK.draw) LOOK.draw(dt); else R.render(scene, cam); FOND.tris = R.info.render.triangles; } else
+  if (LOOK.draw) LOOK.draw(dt); else // the new look, when it is asked for (look/)
   R.render(scene, cam);
   placeLabels();
   requestAnimationFrame(frame);

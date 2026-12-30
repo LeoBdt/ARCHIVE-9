@@ -1,0 +1,51 @@
+import * as T from "three";
+import { REDUCED } from "../engine/boot.js";
+import { GLOW, HANDS, LAMPS, R, S, cam, scene, simT } from "../engine/three-setup.js";
+import { L_, LPOOL } from "../world/lights.js";
+import { WXS } from "../world/weather.js";
+import { grassMat } from "../world/land.js";
+import { LOOK } from "./hook.js";
+import { ST, TIERS, U, any, full, initUniforms, setTier } from "./state.js";
+import { glowOf, installWear, wearAll } from "./wear.js";
+import { initLight, lightFrame } from "./light.js";
+import { initSky } from "./sky.js";
+import { drawFull, initPost } from "./post.js";
+import { bakeVolume, shoreFrame, volumeStat } from "./volume.js";
+import { initWater } from "./water.js";
+import { initPalette, paletteStat } from "./palette.js";
+import { initTextures } from "./textures.js";
+import { tilesStat } from "./tiles.js";
+import { aboveFrame, staleAbove } from "./above.js";
+import { grassFrame, grassMesh, grassStat, initGrass } from "./grass.js";
+import { initWind } from "./wind.js";
+import { initLife, lifeFrame } from "./life.js";
+import { cameraUniforms } from "./view.js";
+import { initMirror, mirrorHide } from "./mirror.js";
+import { deepHere, roomFrame } from "./rooms.js";
+
+/* ---------- the new look of the game, over the old one ----------
+   install("leger" | "complet" | "avant"), once, on a finished world and before its first frame; then setTier (state.js) at any time. No box is added to
+   the world, nothing is drawn from its seeds, and with every family off the game's own text and colours are back. One file per family. */
+const FLAME = 1.75;
+// three.js names every material, geometry and texture with Math.random, which the game seeds: what the look makes must not draw from it, or people would change
+function aside(fn) { const own = Math.random; let s = 90210; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; try { return fn(); } finally { Math.random = own; } }
+export const install = (tier) => aside(() => start(tier));
+export const measures = { volume: volumeStat, palette: paletteStat, tiles: tilesStat, grass: grassStat }; // what each part took to prepare
+function start(tier) {
+  initUniforms(); initLight(); initSky(); initWater(); initPost();
+  glowOf(GLOW, 1.75); glowOf(LAMPS, 4.2); glowOf(HANDS, 3.2); scene.traverse((o) => { if (o.isInstancedMesh && o.userData.flame) glowOf(o.material, FLAME); });
+  initTextures(); initWind(); initGrass(); initLife(); installWear(); bakeVolume(); initPalette(grassMat); initMirror(); mirrorHide.push(grassMesh()); ST.listen.push(staleAbove);
+  LOOK.draw = draw; setTier(tier in TIERS ? tier : "complet");
+}
+const V2 = new T.Vector2(); let scan = 0;
+function frame() {
+  cam.updateMatrixWorld(); R.getDrawingBufferSize(V2); cameraUniforms(cam, V2.x, V2.y); U.lkT.value = REDUCED ? 0 : simT; U.lkWet.value = WXS.wet; U.lkOut.value = S.room ? 0 : 1; U.lkLit.value = LPOOL.some((l) => l.intensity > 0) ? 1 : 0; U.lkWind.value = REDUCED ? 0 : 1 + 2.2 * (WXS.cur.wind + WXS.gust * 0.8); U.lkLampK.value = Math.max(L_.lamp, deepHere() ? 1 : 0, Math.min(0.7, (1 - WXS.cur.dk) * 1.6)) * 0.46;
+  lightFrame(); roomFrame(); shoreFrame(); aboveFrame(); grassFrame(); lifeFrame(); if (simT - scan > 4 || simT < scan) { scan = simT; wearAll(); }
+}
+let odd = false;
+function paint() {
+  R.shadowMap.autoUpdate = false; if ((odd = !odd) || full()) R.shadowMap.needsUpdate = true; // the shadows are redrawn one picture in two in the light tier: what moves is 5 cm late at most, and it pays for a good part of the rest
+  frame(); if (full()) drawFull(); else R.render(scene, cam);
+}
+// all off: the game's own line, its random draws included
+function draw() { if (any()) return aside(paint); R.shadowMap.autoUpdate = true; grassFrame(); lifeFrame(); R.render(scene, cam); }
