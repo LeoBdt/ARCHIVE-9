@@ -2,7 +2,7 @@
 export type Spot = readonly [number, number];
 
 /** From the south gate to the foot of the keep: down the main road, over the drawbridge, around the well. */
-export const MAIN: readonly Spot[] = [[0, 204], [0, 58], [0, 44], [2.5, 30], [7.2, 20], [7.2, 8], [3, -1], [0, -5]];
+export const MAIN: readonly Spot[] = [[0, 204], [0, 58], [0, 44], [0, 20], [3.6, 15], [3.6, 9], [1, 1], [0, -5]];
 
 const dist = (a: Spot, b: Spot) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export const length = (way: readonly Spot[]) => way.slice(1).reduce((sum, spot, i) => sum + dist(way[i] as Spot, spot), 0);

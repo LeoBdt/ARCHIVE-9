@@ -11,13 +11,13 @@ function make(kind) {
   LET.g = kind ? add(figThing(kind)) : null; if (LET.g) LET.g.traverse((m) => (m.raycast = () => { /* the pointer goes through */ }));
 }
 const over = (out) => out.copy(player.position).setY(player.position.y + 2.75 + (REDUCED ? 0 : Math.sin(simT * 2.6) * 0.09));
-export function letterCarry() { make("letter"); LET.how = "carry"; over(LET.g.position); fxDust(LET.g.position.x, LET.g.position.y, LET.g.position.z, 8, 1.2, FX_GOLD, FX_SMOKE, FX_TX); }
+export function letterCarry() { make("letter"); LET.how = "carry"; LET.born = simT; over(LET.g.position); fxDust(LET.g.position.x, LET.g.position.y, LET.g.position.z, 8, 1.2, FX_GOLD, FX_SMOKE, FX_TX); }
 export function letterFly(kind, from, to, dur, h, done) { make(kind); Object.assign(LET, { how: "fly", from: from.clone(), to: to.clone(), t: 0, dur: REDUCED ? 0.01 : dur, h, done }); LET.g.position.copy(from); }
 export function letterGone() { make(null); LET.how = null; }
 export const letterAt = () => LET.g?.position ?? null;
 export function letterTick(dt) {
   const g = LET.g; if (!g) return;
-  g.scale.setScalar(LET.big);
+  g.scale.setScalar(LET.big * (LET.how === "carry" && !REDUCED ? 0.5 + 0.5 * Math.min(1, (simT - LET.born) / 0.5) : 1)); // it comes to your hands the size it had on the paper
   if (LET.how === "carry") {
     g.visible = player.visible; over(LET.g.position);
     // shown by its face, tipped to the camera behind you; it leans as you turn

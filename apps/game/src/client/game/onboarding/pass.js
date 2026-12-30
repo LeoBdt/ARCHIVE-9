@@ -7,16 +7,21 @@ import { ME } from "../world/waiting-room-spell-tower.js";
 import { gardeOuvre } from "../ui/wardrobe-game.js";
 import { GARDE_UI } from "../ui/wardrobe-screens.js";
 import { fondOn } from "../ui/wardrobe-backdrop.js";
-import { hv } from "../engine/three-setup.js";
+import { T } from "../engine/boot.js";
+import { hv, simT } from "../engine/three-setup.js";
+import { SRC, lampPick } from "../world/lights.js";
 import { html, put } from "../../ui/html.ts";
 import { WORDS } from "./state.ts";
 import { TXT } from "./texts.js";
-import { LAYER, PIC, el, sprite } from "./page.js";
+import { LAYER, PIC, el, onScreen, sprite } from "./page.js";
 
 /* ---------- the pass and the first letter: one sheet of paper in the pass, before the shut gate, and beside it you, for real ----------
    The character is not a picture: it is your own figure on the road, between two braziers, looking at you. Another outfit changes it there.
    Prod: the avatar is the member's own (GARDE_UI.AVATARS holds the made-up ones), the name comes with the ticket. */
-const P = { box: null, step: null, i: 0, skins: [], names: [], turn: 0, yaw: 0, drag: null, on: false, send: null, t: 0, sealing: false };
+const P = { box: null, step: null, i: 0, skins: [], names: [], turn: 0, yaw: 0, drag: null, on: false, send: null, t: 0, sealing: false, leave: 1 };
+/* a warm light held up before your face, one of the world's own lamps while the sheet is up: the pass is dark, you are not */
+let lamp;
+function light(on) { const p = player.position; if (!lamp) SRC.push((lamp = { p: p.clone(), col: new T.Color("#ffd9a6"), i: 22, d: 9, place: null, on: () => (lamp.k ? 1 : Math.max(0, 1 - (simT - lamp.off) / 1.2)), k: 0, off: -9, b: null, fl: 0.4 })); lamp.k = on ? 1 : 0; lamp.off = simT; if (on) { lamp.p.set(p.x + 1.3, 2.5, p.z + 3); lampPick(); } }
 export const passOpen = () => P.on;
 export const myName = () => hv("moi") ?? (ME.name === "Toi" ? null : ME.name);
 const avatar = () => GARDE_UI.AVATARS[GARDE_UI.ST.ava];
@@ -61,14 +66,18 @@ function act(name, button) {
   }
   if (name === "word") {
     // the other lines go, yours is folded in and sealed, then it is in your hands. SOUND: paper folded, wax pressed
-    P.sealing = true; button.classList.add("mine"); P.box.classList.add("sealed"); setTimeout(() => P.send("word", button.dataset.w), REDUCED ? 300 : 1100);
+    P.sealing = true; button.classList.add("mine"); const w = button.dataset.w; if (REDUCED) return void setTimeout(() => P.send("word", w), 300);
+    P.box.classList.add("sealed", "folding"); setTimeout(() => {
+      const r = P.box.getBoundingClientRect(), v = el("acc-env"), to = onScreen(player.position.clone().setY(2.9)) ?? { x: innerWidth * 0.36, y: 120 }; put(v, html`<img src="${PIC.envelope()}" alt=""><i></i>`); LAYER.append(v); P.box.classList.add("gone");
+      v.style.cssText = `left:${r.left + r.width / 2}px;top:${r.top + r.height / 2}px;--x:${to.x - r.left - r.width / 2}px;--y:${to.y - r.top - r.height / 2}px`; setTimeout(() => { v.remove(); P.send("word", w); }, 1350);
+    }, 420);
   }
 }
 export function passShow(step, send) {
   P.send = send; P.on = true; P.turn = P.yaw = 0; if (!P.box) { P.box = el("acc-sheet"); P.box.setAttribute("role", "dialog"); P.box.onclick = (e) => { const b = e.target.closest("[data-a]"); if (b) act(b.dataset.a, b); }; }
-  LAYER.append(P.box); P.box.hidden = false; outfits(); wear(0, 0); document.body.classList.add("acc-pass"); fondOn(); passDraw(step); emoPlay(player, "salut");
+  LAYER.append(P.box); P.box.hidden = false; outfits(); wear(0, 0); document.body.classList.add("acc-pass"); fondOn(); light(true); passDraw(step); emoPlay(player, "salut");
 }
-export function passClose() { P.on = false; P.box.classList.remove("in"); const b = P.box; setTimeout(() => { if (!P.on) b.remove(); }, 400); document.body.classList.remove("acc-pass"); emoEnd(player); player.position.y = 0; }
+export function passClose() { P.on = false; light(false); P.box.classList.remove("in"); const b = P.box; setTimeout(() => { if (!P.on) b.remove(); }, 400); document.body.classList.remove("acc-pass"); emoEnd(player); player.position.y = 0; P.leave = 0; }
 
 /* every event while the sheet is up: the paper gets its clicks, a drag beside it turns the character, the keys choose */
 export function passGate(e) {
@@ -87,15 +96,16 @@ export function passGate(e) {
 }
 /** You on the road, before the camera: you breathe, you hop when something changes, you follow the mouse. */
 export function passTick(dt) {
-  if (!P.on) return; P.t += dt; stride(player, 0, 0); P.turn += (P.yaw - P.turn) * (1 - Math.exp(-dt * 8)); player.rotation.y = P.turn;
+  // the sheet gone, you turn your back to the camera and face the gate
+  if (!P.on) { if (P.leave < 1) { P.leave = REDUCED ? 1 : Math.min(1, P.leave + dt / 0.45); player.rotation.y = P.turn + (Math.PI - P.turn) * P.leave; } return; }
+  P.t += dt; stride(player, 0, 0); P.turn += (P.yaw - P.turn) * (1 - Math.exp(-dt * 8)); player.rotation.y = P.turn;
   player.position.y = P.hop && P.t < P.hop ? Math.sin((P.t / P.hop) * Math.PI) * 0.28 : 0;
 }
 /** From the front, you on the left third, the gate far behind; a slow drift so that the picture lives. */
 export function passCam(pos, look, t) {
   const z = player.position.z, wide = innerWidth / innerHeight, side = Math.min(1.45, 0.62 * wide), d = REDUCED ? 0 : Math.sin(t * 0.35) * 0.12;
-  pos.set(0.35 + d, 1.55, z + 4.7); look.set(side + d * 0.4, 1.32, z - 1);
+  pos.set(0.35 + d, 1.55, z + 4.3); look.set(side + d * 0.4, 1.3, z - 1);
 }
 export function init() {
   addEventListener("pointermove", (e) => { if (P.on && P.drag !== null) { P.yaw += (e.clientX - P.drag) * 0.012; P.drag = e.clientX; } }, true);
-
 }

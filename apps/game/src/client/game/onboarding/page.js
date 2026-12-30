@@ -18,6 +18,8 @@ export function sprite(rows, colours) {
 const INK = "#26221d", PAPER = "#fbf8ee", RED = "#c8232f";
 export const PIC = {
   letter: () => sprite(["kkkkkkkkkkkk", "kwkwwwwwwkwk", "kwwkwwwwkwwk", "kwwwkrrkwwwk", "kwwwwrrwwwwk", "kwwwwwwwwwwk", "kwwwwwwwwwwk", "kkkkkkkkkkkk"], { k: INK, w: PAPER, r: RED }),
+  // the same letter, large: its flap, its folds
+  envelope: () => sprite(Array.from({ length: 24 }, (_, y) => Array.from({ length: 36 }, (_, x) => { const m = Math.min(x, 35 - x); if (!m || !y || y === 23) return "k"; const flap = Math.round(m * 0.72); return y === flap || y === flap + 1 ? (y === flap ? "k" : "s") : y > 13 && 23 - y === Math.round(m * 0.6) ? "s" : y < flap ? "f" : "w"; }).join("")), { k: "#5a3a1e", s: "#c9b98f", w: PAPER, f: "#efe8d3" }),
   arrow: () => sprite(["....r....", "...rrr...", "..rrrrr..", ".rrrrrrr.", "rrr.r.rrr", "rr..r..rr", "....r....", "....r....", "....r...."], { r: RED }),
   mouse: () => sprite(["..kkkkk..", ".kwwkwwk.", "kwwwkwwwk", "kwwwkwwwk", "kkkkkkkkk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", ".kwwwwwk.", "..kkkkk.."], { k: INK, w: PAPER }),
   click: () => sprite(["..kkkkk..", ".krrkwwk.", "krrrkwwwk", "krrrkwwwk", "kkkkkkkkk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", ".kwwwwwk.", "..kkkkk.."], { k: INK, w: PAPER, r: RED }),
@@ -55,7 +57,7 @@ function sayTick() {
 
 /* --- the one key asked for: big caps beside what it is about. One at a time: another one takes its place --- */
 const ASK = { box: null, id: null, at: null, side: 0 };
-const LAYOUT = { KeyW: "z", KeyA: "q", KeyS: "s", KeyD: "d", KeyM: "m", KeyE: "e", KeyB: "b" };
+const LAYOUT = { KeyW: "z", KeyA: "q", KeyS: "s", KeyD: "d" };
 /** The letter printed on a key of this keyboard (the game reads letters: Z Q S D and W A S D both walk). */
 export const letterOf = (code) => (LAYOUT[code] ?? code).toUpperCase();
 const cap = (name, wide = false, code = "") => html`<kbd class="acc-key${wide ? " wide" : ""}" data-code="${code}">${name}</kbd>`;
@@ -65,10 +67,10 @@ const keysOf = {
   run: () => cap(TXT.shift, true, "ShiftLeft"),
   follow: () => html`<img class="acc-mouse" src="${PIC.click()}" alt="">${cap(TXT.click, true)}`,
   back: () => cap(TXT.esc, true, "Escape"),
-  give: () => cap(letterOf("KeyE"), false, "KeyE"),
-  map: () => cap(letterOf("KeyM"), false, "KeyM"),
+  give: () => cap("E", false, "e"),
+  map: () => cap("M", false, "m"),
   alt: () => html`<em>${TXT.hold}</em>${cap("Alt", true, "AltLeft")}`,
-  wave: () => html`<em>${TXT.hold}</em>${cap(letterOf("KeyB"), false, "KeyB")}`,
+  wave: () => html`<em>${TXT.hold}</em>${cap("B", false, "b")}`,
 };
 /** at(): the point of the world it stands by, or null for the bottom of the screen. act: what a click on it does. */
 export function ask(id, words, at = null, act = null) {
@@ -85,11 +87,11 @@ function askPlace() {
   if (!ASK.id) return; const b = ASK.box, p = ASK.at?.(), s = p && onScreen(p, 40), w = b.offsetWidth, h = b.offsetHeight;
   b.classList.toggle("low", !s); if (!s) { b.style.transform = ""; return; }
   // beside it, on the side with room; never under the strip at the bottom, never on the bar at the top
-  if (!ASK.side) ASK.side = s.x + 60 + w > innerWidth - 20 ? -1 : 1;
+  if (p.side) ASK.side = p.side; else if (!ASK.side) ASK.side = s.x + 60 + w > innerWidth - 20 ? -1 : 1;
   const x = ASK.side > 0 ? s.x + 44 : s.x - 44 - w, y = Math.min(innerHeight - 170 - h, Math.max(70, s.y - h / 2));
   b.classList.toggle("left", ASK.side < 0); b.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
 }
-function press(e, down) { for (const k of ASK.box.querySelectorAll(".acc-key[data-code]")) if (k.dataset.code === e.code || (k.dataset.code === "ShiftLeft" && e.key === "Shift") || (k.dataset.code === "AltLeft" && e.key === "Alt")) k.classList.toggle("down", down); }
+function press(e, down) { for (const k of ASK.box.querySelectorAll(".acc-key[data-code]")) if (k.dataset.code === e.code || k.dataset.code === e.key.toLowerCase() || (k.dataset.code === "ShiftLeft" && e.key === "Shift") || (k.dataset.code === "AltLeft" && e.key === "Alt")) k.classList.toggle("down", down); }
 
 /* --- the eyelids: they shut on ARCHIVE-9's eye and open on you --- */
 let lids;

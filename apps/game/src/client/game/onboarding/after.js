@@ -38,6 +38,7 @@ export function freeShow(pick) {
   fxDust(AT[0], 0.2, AT[1], 14, 2.2, FX_SMOKE, FX_SMOKE, FX_TX); // SOUND: a post driven into the ground
 }
 export const freeOpen = () => F.on;
+export const freeFar = () => Math.hypot(player.position.x - AT[0], player.position.z - AT[1]);
 export function freePick(i) { if (!F.on || i >= F.list.length) return; const q = i < 0 ? null : F.list[i]; freeClose(); F.pick(q); }
 export function freeClose() { F.on = false; const b = F.box; if (b) { b.classList.remove("in"); setTimeout(() => b.remove(), 300); } F.box = null; }
 /** The post stays until you are far from it, then it is gone: the court is everyone's. */

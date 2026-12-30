@@ -18,7 +18,7 @@ const EYE = [0, 15.7, -13.2], T_UP = 1.5, T_READ = 2.7, T_DOWN = 1.1, T_END = 4.
 const A = { show: null, box: null, done: null, paid: false };
 /** The scene: the camera at your back, low, then up the tower with the letter. `then`: once it is over, or skipped. */
 export function answerPlay(then) {
-  const p = player.position.clone(), eye = V(...EYE), at0 = V(p.x + 2.6, 1.5, p.z + 6.2); player.rotation.y = Math.PI; let over = false, t0 = null, step = 0;
+  const p = player.position.clone(), eye = V(...EYE), at0 = V(Math.max(-2.2, Math.min(2.2, p.x * 0.4 + 1.2)), 1.5, Math.min(5.4, p.z + 5.6)) /* between the two lamps of the court, before the well */; player.rotation.y = Math.PI; let over = false, t0 = null, step = 0;
   const end = () => { if (over) return; over = true; letterGone(); cineEnd(show); then(); };
   const show = { word: "passer", skip: end,
     cam(pos, look) {

@@ -11,25 +11,25 @@ body.acc-bare .hud.tr button.acc-in{animation:acc-drop .4s steps(6) both}
 @keyframes acc-drop{0%{transform:translateY(-60px)}70%{transform:translateY(4px)}100%{transform:none}}
 
 /* buttons: the filled one, the outlined one, the link */
-#acc .acc-b1,#acc .acc-b2{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:8px 20px;font:700 13px "Silkscreen",monospace;text-transform:uppercase;letter-spacing:1px;white-space:nowrap;border:2px solid #26221d;cursor:pointer;transition:transform .07s,box-shadow .07s,background-color .12s}
+#acc .acc-b1,#acc .acc-b2{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:8px 16px;font:700 13px "Silkscreen",monospace;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;border:2px solid #26221d;cursor:pointer;transition:transform .07s,box-shadow .07s,background-color .12s}
 #acc .acc-b1{background:#c8232f;border-color:#c8232f;color:#fff;box-shadow:0 4px 0 #7a1620}
 #acc .acc-b1:hover{background:#26221d;border-color:#26221d}
 #acc .acc-b2{background:#fbf8ee;color:#26221d;box-shadow:0 4px 0 #c9b98f}
 #acc .acc-b2:hover{border-color:#8a1f2b;color:#8a1f2b}
 #acc :is(.acc-b1,.acc-b2):active{transform:translateY(4px);box-shadow:none}
-#acc .acc-lk{min-height:44px;padding:4px 6px;background:none;border:0;font:14px "JetBrains Mono",monospace;color:#26221d;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;white-space:nowrap;cursor:pointer}
+#acc .acc-lk{min-height:44px;padding:4px 0;background:none;border:0;font:14px "JetBrains Mono",monospace;color:#26221d;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;white-space:nowrap;cursor:pointer}
 #acc .acc-lk:hover{color:#8a1f2b}
 #acc button:focus-visible{outline:3px solid #1d6fd6;outline-offset:2px}
 
 /* ----- the sheet ----- */
-#acc .acc-sheet{position:absolute;right:max(40px,7vw);top:50%;width:540px;max-width:calc(100vw - 48px);max-height:calc(100vh - 32px);padding:26px 30px 24px;pointer-events:auto;background:#e9e4d6;border:3px solid #5a3a1e;box-shadow:inset 0 0 0 3px #e9e4d6,inset 0 0 0 5px #c9b98f,8px 8px 0 #0a0a0d99;transform:translate(60px,-50%);opacity:0;transition:transform .35s steps(7),opacity .2s steps(3)}
+#acc .acc-sheet{position:absolute;right:max(32px,5vw);top:50%;width:600px;max-width:calc(100vw - 48px);max-height:calc(100vh - 32px);padding:26px 30px 24px;pointer-events:auto;background:#e9e4d6;border:3px solid #5a3a1e;box-shadow:inset 0 0 0 3px #e9e4d6,inset 0 0 0 5px #c9b98f,8px 8px 0 #0a0a0d99;transform:translate(60px,-50%);opacity:0;transition:transform .35s steps(7),opacity .2s steps(3)}
 #acc .acc-sheet[hidden]{display:none}
 #acc .acc-sheet.in{transform:translate(0,-50%);opacity:1}
 #acc .acc-sheet header{display:flex;align-items:center;gap:12px;padding-bottom:14px;border-bottom:2px dashed #8a7650}
 #acc .acc-sheet header img{height:24px}
 #acc .acc-sheet h2{font:700 17px "Silkscreen",monospace;text-transform:uppercase;letter-spacing:3px;color:#8a1f2b}
 #acc .acc-sheet h3{margin:20px 0 6px;font:700 20px/1.25 "Silkscreen",monospace;text-transform:uppercase;letter-spacing:1px}
-#acc .acc-sheet footer{display:flex;align-items:center;gap:14px;margin-top:24px}
+#acc .acc-sheet footer{display:flex;align-items:center;gap:12px;margin-top:24px}
 #acc .acc-sheet footer .acc-lk:first-child{margin-right:auto}
 #acc .acc-id{position:relative;display:flex;align-items:center;gap:16px;margin-top:18px;padding:14px;background:#fbf8ee;border:2px solid #5a3a1e;box-shadow:0 4px 0 #c9b98f}
 #acc .acc-photo{width:80px;height:80px;border:2px solid #5a3a1e}
@@ -56,16 +56,24 @@ body.acc-bare .hud.tr button.acc-in{animation:acc-drop .4s steps(6) both}
 #acc .acc-words button::after{content:"";position:absolute;left:18px;right:18px;bottom:12px;height:0;border-bottom:2px dotted #8a7650}
 #acc .acc-words button:hover{border-color:#8a1f2b;color:#8a1f2b;transform:translateX(6px)}
 #acc .acc-words button:active{transform:translate(6px,4px);box-shadow:none}
+#acc .sealed .acc-words .mine{color:#8a1f2b;border-color:#8a1f2b;transform:none}
 #acc .sealed .acc-words button:not(.mine),#acc .sealed :is(h3,p,footer){opacity:0;transition:opacity .15s steps(2)}
-#acc .sealed .acc-words .mine{color:#8a1f2b;border-color:#8a1f2b}
-#acc .acc-sheet.sealed.in{animation:acc-fold .8s steps(10) .28s both}
-#acc .sealed::after{content:"";position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px;background:#c8232f;box-shadow:inset 0 0 0 8px #a01a26,0 0 0 4px #7a1620;clip-path:polygon(25% 0,75% 0,75% 12%,88% 12%,88% 25%,100% 25%,100% 75%,88% 75%,88% 88%,75% 88%,75% 100%,25% 100%,25% 88%,12% 88%,12% 75%,0 75%,0 25%,12% 25%,12% 12%,25% 12%);animation:acc-seal .2s steps(3) .5s both}
-@keyframes acc-seal{0%{transform:scale(3);opacity:0}100%{transform:none;opacity:1}}
-@keyframes acc-fold{0%{transform:translate(0,-50%);clip-path:inset(0)}35%{clip-path:inset(27% 0 27% 0)}60%{transform:translate(0,-50%);clip-path:inset(27% 0 27% 0);opacity:1}100%{transform:translate(-62vw,-40%) scale(.12);clip-path:inset(27% 0 27% 0);opacity:1}}
+/* the sheet shuts on the line like a fold, an envelope is there instead, it is sealed, it goes to your hands */
+#acc .acc-sheet.folding.in{animation:acc-fold .22s steps(4) .2s both}
+#acc .acc-sheet.gone{visibility:hidden}
+@keyframes acc-fold{0%{transform:translate(0,-50%)}100%{transform:translate(0,-50%) scale(.68,.3)}}
+#acc .acc-env{position:absolute;width:360px;height:240px;margin:-120px 0 0 -180px;filter:drop-shadow(8px 8px 0 #0a0a0d66);animation:acc-env .16s steps(3) both,acc-away .5s steps(12) .85s forwards}
+#acc .acc-env img{width:360px;height:240px}
+#acc .acc-env i{position:absolute;left:50%;top:52%;width:80px;height:80px;margin:-40px;background:#c8232f;box-shadow:inset 0 0 0 10px #a01a26,inset 0 0 0 20px #d8404b;clip-path:polygon(25% 0,75% 0,75% 12%,88% 12%,88% 25%,100% 25%,100% 75%,88% 75%,88% 88%,75% 88%,75% 100%,25% 100%,25% 88%,12% 88%,12% 75%,0 75%,0 25%,12% 25%,12% 12%,25% 12%);animation:acc-seal .18s steps(3) .4s both}
+@keyframes acc-env{0%{transform:scale(1,.3)}100%{transform:none}}
+@keyframes acc-seal{0%{transform:scale(2.6);opacity:0}100%{transform:none;opacity:1}}
+@keyframes acc-away{0%{transform:none}25%{transform:translate(calc(var(--x)*.08),-46px) rotate(4deg)}100%{transform:translate(var(--x),var(--y)) scale(.42)}}
 
 /* ----- ARCHIVE-9's strip ----- */
 #acc .acc-say{position:absolute;left:50%;bottom:26px;display:flex;align-items:center;gap:14px;max-width:min(720px,92vw);padding:12px 20px 11px 14px;background:#e9e4d6;border:3px solid #5a3a1e;box-shadow:inset 0 0 0 2px #e9e4d6,5px 5px 0 #0a0a0d99;transform:translate(-50%,24px);opacity:0;visibility:hidden;transition:opacity .16s steps(3),transform .2s steps(4),visibility 0s .2s}
 #acc .acc-say.on{transform:translate(-50%,0);opacity:1;visibility:visible;transition-delay:0s}
+/* the game's own line of keys is back under it */
+body:not(.acc-bare,.intro) #acc .acc-say{bottom:76px}
 /* over a scene, it sits astride the picture and its lower bar */
 body.intro #acc .acc-say{bottom:calc(9vh - 24px)}
 #acc .acc-face{position:relative;flex:none;width:44px;height:36px;margin-top:6px;background:#16161c;border:2px solid #26221d}
@@ -115,7 +123,7 @@ body.intro #acc .acc-say{bottom:calc(9vh - 24px)}
 /* ----- the names over the roofs ----- */
 #acc .acc-name{position:absolute;left:0;top:0;visibility:hidden}
 #acc .acc-name.on{visibility:visible}
-#acc .acc-name b{display:block;max-width:190px;padding:5px 9px 3px;font:700 12px/1.25 "Silkscreen",monospace;text-align:center;overflow-wrap:anywhere;background:#e9e4d6;border:2px solid #5a3a1e;box-shadow:3px 3px 0 #0a0a0d88}
+#acc .acc-name b{display:block;max-width:190px;padding:5px 9px 3px;font:700 14px/1.25 "Silkscreen",monospace;text-align:center;overflow-wrap:anywhere;background:#e9e4d6;border:2px solid #5a3a1e;box-shadow:3px 3px 0 #0a0a0d88}
 #acc .acc-name b::after{content:"";position:absolute;left:50%;bottom:-6px;width:8px;height:6px;margin-left:-4px;background:#5a3a1e}
 #acc .acc-name.on b{animation:acc-pop .2s steps(4)}
 
@@ -146,4 +154,4 @@ body.intro #acc .acc-say{bottom:calc(9vh - 24px)}
 
 @media (max-width:900px){#acc .acc-sheet{right:24px;width:440px}#acc .acc-sheet footer{flex-wrap:wrap}}
 @media (max-height:720px){#acc .acc-sheet{padding:16px 24px}#acc .acc-sheet h3{margin-top:12px}#acc .acc-sheet footer{margin-top:14px}#acc .acc-words{margin:12px 0}}
-@media (prefers-reduced-motion:reduce){#acc *,#acc *::before,#acc *::after,body.acc-bare .hud.tr button.acc-in{animation:none!important;transition:none!important}#acc .acc-sheet.sealed{opacity:0}#acc .acc-ask.done{visibility:hidden}}
+@media (prefers-reduced-motion:reduce){#acc *,#acc *::before,#acc *::after,body.acc-bare .hud.tr button.acc-in{animation:none!important;transition:none!important}#acc .acc-ask.done{visibility:hidden}}

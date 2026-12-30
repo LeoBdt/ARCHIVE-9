@@ -2,14 +2,13 @@ import { REDUCED } from "../engine/boot.js";
 import { S, cam, simT } from "../engine/three-setup.js";
 import { GATEKEEP } from "../ui/loading-screen.js";
 import { ARRIVE, ARR_PLAN, arrivalReset, arrivalSkip, arrivalStart, loadHide } from "../camera/arrival.js";
+import { occluded } from "../camera/camera.js";
 import { exitRoom, follow, mapOpen, unfollow } from "../camera/views.js";
 import { camTarget } from "../engine/loop.js";
 import { player, movers, visitors } from "../actors/people.js";
 import { nm, salons } from "../data/flows.js";
 import { SECRETS } from "../world/surroundings.js";
-import { PROGRESS } from "../world/places.js";
 import { annBusy, cineEnd, cineStart } from "../ui/announce-queue.js";
-import { welcomeCtx, welcomeShow } from "../ui/banners.js";
 import { fondOff } from "../ui/wardrobe-backdrop.js";
 import { toggleOpts } from "../ui/options.js";
 import { EMW } from "../emotes/emotes.js";
@@ -35,6 +34,8 @@ import * as AFTER from "./after.js";
 const { say, ask, asked, unask } = PAGE;
 export const D = { st: null, on: false, heroT: 0, from: null, t: 0, stepAt: 0, walked: 0, last: null, yaw0: 0, told: new Set(), askAt: 0, target: null, calm: 0, dest: null, lesson: false, turnTo: null, met: 0 };
 const me = () => ({ x: player.position.x, y: player.position.y + 1.2, z: player.position.z });
+// the side of someone that you do not stand on
+const side = (p) => { const a = PAGE.onScreen(p), b = PAGE.onScreen(player.position); return a && b && b.x > a.x ? -1 : 1; };
 const learned = (l) => D.st.learned.includes(l);
 function send(t, more = {}) { const was = D.st; D.st = STORE.save(next(was, { t, ...more })); if (D.st.step !== was.step) enter(D.st.step); }
 function learn(lesson, done = true) { if (asked() === lesson) unask(done); D.askAt = simT; if (!learned(lesson)) D.st = STORE.save(next(D.st, { t: "learned", lesson })); }
@@ -46,14 +47,15 @@ function enter(step) {
   if (step === "reveal") { PASS.passClose(); LETTER.letterCarry(); D.from = { pos: cam.position.clone(), look: null, t: 0 }; REVEAL.revealStart(); fondOff(); return REDUCED ? stills() : arrivalStart(); }
   if (step === "walk") return road();
   if (step === "answer") { unask(); PAGE.hush(); PAGE.goal(null); THREAD.threadOff(); return ANSWER.answerPlay(() => ANSWER.answerShow(D.st.word, D.st.paid, () => send("read"))); }
-  if (step === "free") return void (D.free = false); // the welcome drops first (tick)
+  if (step === "free") return; // the coins first (free)
   if (step === "done") finish();
 }
 function openPass(step) { D.heroT = 0; PASS.passShow(step, (name, word) => (name === "word" ? send("word", { word }) : send(name))); }
 /* the road: the letter over your head, the thread at your feet, the bars away */
 function road(resume = false) {
+  if (resume) near();
   Object.assign(D, { walked: 0, last: null, yaw0: S.yaw, askAt: simT, target: null }); PAGE.hudAway(true); if (!LETTER.letterAt()) LETTER.letterCarry();
-  THREAD.threadTo(); say(resume ? TXT.resume : TXT.go); if (Object.keys(PROGRESS.zones).length > 1) PAGE.hudShow("book");
+  THREAD.threadTo(); say(resume ? TXT.resume : TXT.go);
 }
 function finish() {
   const skipped = D.st.end === "skipped", early = PASS.passOpen(); unask(); PAGE.goal(null); AFTER.freeClose();
@@ -70,7 +72,10 @@ function stills() {
   function end() { cineEnd(show); REVEAL.revealEnd(); S.intro = ARRIVE; leaveGate(); landed(); }
   cineStart(show);
 }
-function landed() { REVEAL.revealEnd(); PAGE.lidsShut(false, 420); D.from = null; send("landed"); }
+// the road is walked with the camera lower and nearer than the game's usual place: you see yourself, the letter, the thread, the houses' doors. The wheel changes it as ever
+const ROAD = { dist: 13, pitch: 0.27 };
+function near() { S.dist = S.cd = ROAD.dist; S.pitch = S.cp = ROAD.pitch; S.tr = 0; }
+function landed() { near(); REVEAL.revealEnd(); PAGE.lidsShut(false, 420); D.from = null; send("landed"); }
 
 /* --- while a step lasts --- */
 const kmFrom = (z) => player.position.z < z;
@@ -78,7 +83,7 @@ const kmFrom = (z) => player.position.z < z;
 const houseNear = () => salons().find((b) => (b.guests ?? []).length && Math.hypot(b.door.x - player.position.x, b.door.z - player.position.z) < 17);
 // a letter on its way that the camera sees well: the one nearest the middle of the picture
 function letterInSight() {
-  let best = null, d = 1e9; for (const m of movers) { const o = m.o, u = o.userData; if (u.kind !== "letter" || !u.who || !o.parent) continue; const s = PAGE.onScreen(o.position, 150), far = o.position.distanceTo(player.position); if (!s || far > 34 || s.y > innerHeight - 230) continue; const k = Math.abs(s.x - innerWidth / 2) + far * 6; if (k < d) { d = k; best = o; } } return best;
+  let best = null, d = 1e9; for (const m of movers) { const o = m.o, u = o.userData; if (u.kind !== "letter" || !u.who || !o.parent) continue; const s = PAGE.onScreen(o.position, 150), far = o.position.distanceTo(player.position); if (!s || far > 34 || s.y > innerHeight - 230 || occluded(cam.position, o.position)) continue; const k = Math.abs(s.x - innerWidth / 2) + far * 6; if (k < d) { d = k; best = o; } } return best;
 }
 function lessons() {
   const p = player.position, wait = simT - D.askAt, id = asked();
@@ -86,10 +91,10 @@ function lessons() {
   if (Math.abs(S.yaw - D.yaw0) > 0.5 && !learned("turn")) learn("turn", id === "turn");
   if (S.keys.has("shift") && D.walked > 6 && !learned("run")) learn("run", id === "run");
   // the letter followed: how to come back; a step brings you back too
-  if (S.follow) { if (id !== "back") { if (!learned("follow")) learn("follow"); say(TXT.following); ask("back", TXT.k.back, null, () => unfollow()); } return; }
-  if (id === "back") { learn("back"); say(TXT.go); D.askAt = simT; }
+  if (S.follow) { if (id !== "back") { D.yawWas = S.yaw; if (!learned("follow")) learn("follow"); say(TXT.following); ask("back", TXT.k.back, null, () => unfollow()); } return; }
+  if (id === "back") { learn("back"); D.turnTo = S.yaw + Math.atan2(Math.sin(D.yawWas - S.yaw), Math.cos(D.yawWas - S.yaw)); /* the letter turned at the corners and your eyes with it: they come back the way you were going */ say(TXT.go); D.askAt = simT; }
   if (ANSWER.answerOpen()) return;
-  if (player.position.distanceTo({ x: 0, y: 0, z: -5 }) < 5.5) { if (id !== "give") { unask(); say(TXT.here); ask("give", TXT.k.give, me, () => give()); } return; }
+  if (player.position.distanceTo({ x: 0, y: 0, z: -5 }) < 7) { if (id !== "give") { unask(); say(TXT.here); ask("give", TXT.k.give, me, () => give()); } return; }
   if (id === "give") { unask(); say(TXT.go); }
   if (!learned("walk")) { if (D.walked > 3.5) learn("walk"); else { if (wait > 0.8) ask("walk", TXT.k.walk, me); if (wait > 14 && !D.told.has("idle")) { D.told.add("idle"); say(TXT.idle([PAGE.letterOf("KeyW")])); } } return; }
   if (id === "turn" || id === "run" || id === "follow") {
@@ -117,13 +122,14 @@ function later(dt) {
   if (asked()) return;
   if (S.room && !learned("alt")) { if ((D.met += dt) > 1.5) { D.shownAt = simT; D.met = 0; ask("alt", TXT.k.alt); } return; }
   const v = !S.room && !learned("wave") ? visitors.find((x) => x.position.distanceTo(player.position) < 7) : null;
-  if (!v) D.met = 0; else if ((D.met += dt) > 0.6) { D.shownAt = simT; D.met = 0; ask("wave", TXT.k.wave(v.userData.name), () => ({ x: v.position.x, y: v.position.y + 1.3, z: v.position.z })); }
+  if (!v) D.met = 0; else if ((D.met += dt) > 0.6) { D.shownAt = simT; D.met = 0; ask("wave", TXT.k.wave(v.userData.name), () => ({ x: v.position.x, y: v.position.y + 1.3, z: v.position.z, side: side(v.position) })); }
 }
 /* the three boards, then the map: where you go is where the thread goes */
 function free() {
-  if (AFTER.freeOpen()) return; if (annBusy() || ANSWER.answerOpen()) return;
-  if (D.free === false) { D.free = "welcome"; PAGE.hudShow("book"); welcomeShow(welcomeCtx(false)); return; }
-  D.free = "boards"; say(TXT.free); AFTER.freeShow((q) => {
+  // walked away without choosing: that is a choice
+  if (AFTER.freeOpen()) { if (AFTER.freeFar() > 16) AFTER.freePick(-1); return; }
+  if (simT - D.stepAt < (REDUCED ? 0 : 0.9)) return; // the coins reach the purse first
+  say(TXT.free); AFTER.freeShow((q) => {
     PAGE.hush(); PAGE.hudShow("map"); PAGE.hudAway(false); if (q?.way) { THREAD.threadTo(q.way); D.dest = q; }
     say(q ? (q.way ? TXT.off : q.why) : TXT.mapSay, q ? 6000 : 7000); D.mapAt = simT + (q ? 6.5 : 0.3); send("chosen");
     // the camera turns to the way you chose: you are looking at the keep, everything else is behind you
@@ -131,7 +137,7 @@ function free() {
   });
 }
 function mapLesson() {
-  if (!D.mapAt || learned("map")) return; if (mapOpen()) { D.mapAt = 0; return learn("map"); }
+  if (!D.mapAt || learned("map")) return; if (mapOpen()) { D.mapAt = 0; PAGE.hush(); return learn("map"); }
   if (simT < D.mapAt || S.room || S.follow || (asked() && asked() !== "map")) return;
   if (asked() !== "map") { D.shownAt = simT; if (PAGE.saying() !== TXT.mapSay) say(TXT.mapSay, 7000); ask("map", TXT.k.map, me); } else if (simT - D.shownAt > 10) { D.mapAt = 0; learn("map", false); }
 }
@@ -140,11 +146,12 @@ export function tick(dt) {
   if (!D.on) return; const st = D.st.step; PASS.passTick(dt); LETTER.letterTick(dt); AFTER.freeTick();
   if (st === "reveal" && !REDUCED) { if (ARRIVE.phase === "play") REVEAL.revealTick(dt); else if (ARRIVE.phase === "done") landed(); }
   if (st === "walk" && !S.intro) { lessons(); tour(); }
+  // the answer left open and you gone: it is put away, and paid
+  if (ANSWER.answerOpen()) { D.readFrom ??= player.position.clone(); if (player.position.distanceTo(D.readFrom) > 9) ANSWER.answerTake(); } else D.readFrom = null;
   if (st === "free" && !S.intro) free();
   if (st === "done") { mapLesson(); later(dt); }
   if (D.turnTo !== null) { const d = D.turnTo - S.yaw; S.yaw += d * (REDUCED ? 1 : 1 - Math.exp(-dt * 3.5)); if (Math.abs(d) < 0.02 || S.keys.size) D.turnTo = null; }
   const left = THREAD.threadLeft(S.cy); THREAD.threadTick(dt); PAGE.goal(st === "walk" && left && !S.intro ? left.metres : null, left?.turn ?? 0);
-  if (st === "walk" && Object.keys(PROGRESS.zones).length > 1) PAGE.hudShow("book");
   if (D.dest && left && left.metres < 4.5) { D.dest = null; THREAD.threadOff(); }
   PAGE.pageTick();
 }
