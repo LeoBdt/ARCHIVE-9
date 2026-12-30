@@ -267,6 +267,13 @@
       "when": 1797988567744,
       "tag": "0037_webhook_dossiers",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798671305372,
+      "tag": "0038_private_dm_decisions",
+      "breakpoints": true
     }
   ]
 }

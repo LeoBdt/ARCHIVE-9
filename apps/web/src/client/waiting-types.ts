@@ -22,6 +22,7 @@ export interface WaitingMessage {
 export type WaitKind = "done" | "open" | "long" | "full" | "reflection" | "catchup" | "order";
 
 export interface WaitingConversation {
+  /** Tells it apart in the list; a code when hidden. */
   id: string;
   where: string;
   /** A DM or private channel the viewer may not read: only its size shows. */

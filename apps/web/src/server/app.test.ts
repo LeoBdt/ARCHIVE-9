@@ -276,6 +276,42 @@ describe.skipIf(!url)("site server", () => {
     expect(replies(forOwner).map((r) => r.private)).toEqual([null, null]);
   });
 
+  it("counts for each person only the answers the viewer may read", async () => {
+    const people = { TOM: MEMBER, MAX: "100000000000000004" };
+    await saveSetting(conn.db, "channelDirectory", [{ id: "pub", name: "général", isPublic: true }, { id: "staff", name: "staff", isPublic: false }] as never, null);
+    const answer = async (authorId: string, guildId: string | null, channelId: string, costUsd: number, details: { private?: boolean } | null = null) => {
+      const runId = crypto.randomUUID();
+      await conn.db.insert(schema.aiUsage).values({ runId, task: "reply", provider: "openrouter", model: "m", costUsd, durationMs: 1, status: "ok" });
+      await conn.db.insert(schema.decisions).values({ runId, messageId: runId, channelId, guildId, authorId, outcome: "replied", details });
+      return runId;
+    };
+    const runs = [
+      await answer(people.TOM, "g", "pub", 1),
+      await answer(people.TOM, "g", "staff", 2),
+      await answer(people.TOM, null, "dm-tom", 4),
+      await answer(people.TOM, null, "dm-tom", 8, { private: true }),
+      await answer(people.MAX, null, "dm-max", 16),
+    ];
+    const seenBy = async (viewer: string) => {
+      const view = (await (await get("/api/systeme", viewer)).json()) as { byPerson: { id: string; costUsd: number; replies: number }[]; last24: { costUsd: number } };
+      return { people: view.byPerson.filter((p) => p.costUsd > 0).map((p) => [p.id, p.costUsd, p.replies]), total: view.last24.costUsd };
+    };
+    const [tom, max, owner] = [await seenBy(people.TOM), await seenBy(people.MAX), await seenBy(OWNER)];
+    // Tom was made admin above: his own too, private or not.
+    expect(tom.people).toEqual([[people.MAX, 16, 1], [people.TOM, 15, 4]]);
+    expect(max.people).toEqual([[people.MAX, 16, 1], [people.TOM, 1, 1]]);
+    // An admin reads open DMs and private channels, not a private DM.
+    expect(owner.people).toEqual([[people.MAX, 16, 1], [people.TOM, 7, 3]]);
+    // The money spent is the same for everyone.
+    expect([tom.total, max.total]).toEqual([owner.total, owner.total]);
+    expect(owner.total).toBeGreaterThanOrEqual(31);
+    for (const run of runs) {
+      await conn.db.delete(schema.decisions).where(eq(schema.decisions.runId, run));
+      await conn.db.delete(schema.aiUsage).where(eq(schema.aiUsage.runId, run));
+    }
+    await saveSetting(conn.db, "channelDirectory", [], null);
+  });
+
   it("counts the menu's badges like the technique page", async () => {
     expect((await get("/api/technique/badges", "100000000000000004")).status).toBe(403);
     const page = (await (await get("/api/technique", OWNER)).json()) as { notes: { status: string }[]; operations: { status: string }[] };

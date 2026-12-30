@@ -3,6 +3,7 @@ import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { aiUsage, members, profileFacts, settingChanges } from "../schema.ts";
 import type { DecisionInput } from "./decisions.ts";
+import { dossierChangedAt } from "./site-pages.ts";
 
 export interface WorldPerson {
   id: string;
@@ -31,8 +32,7 @@ export async function worldPeople(db: Database): Promise<WorldPerson[]> {
       n: sql<number>`(count(*) filter (where ${profileFacts.supersededBy} is null and ${profileFacts.deletedAt} is null))::int`,
       // Older versions and removed fragments count here: the date a dossier was opened never moves.
       first: sql<string | null>`min(${profileFacts.createdAt})`,
-      // Not `updated_at`: a DM that says again what was known moves it. Nor what went with someone's DMs, when they closed them.
-      last: sql<string | null>`greatest(max(${profileFacts.createdAt}), max(${profileFacts.deletedAt}) filter (where ${profileFacts.deletedBy} is distinct from 'mp-prives'))`,
+      last: dossierChangedAt,
     })
     .from(members)
     .leftJoin(profileFacts, eq(profileFacts.memberId, members.id))

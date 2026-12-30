@@ -639,6 +639,8 @@ export class Pipeline {
       const { db, ai, selfId, settings, log } = this.deps;
       const isDm = target.guildId === null;
       const inAgents = isInAgents(target.channel, this.deps.agentsCategoryId);
+      // As it stood when they wrote: opening their DMs meanwhile doesn't open this one.
+      const dmPrivate = isDm && (await dmPrivateIds(db, [target.author.id])).has(target.author.id);
       const base = (): DecisionInput => ({
         runId: run.runId,
         messageId: target.id,
@@ -653,6 +655,7 @@ export class Pipeline {
         reason: run.trigger ?? null,
         content: target.content,
         details: run.triage ? { triage: run.triage } : null,
+        private: dmPrivate,
       });
       const spent = await aiCostSince(db, ["reply"], new Date(Date.now() - DAY_MS));
       const budget = this.deps.settings.budgets().reply;
@@ -668,7 +671,6 @@ export class Pipeline {
           return false;
         }
       }
-      const dmPrivate = isDm && (await dmPrivateIds(db, [target.author.id])).has(target.author.id);
       const seen = await this.see(target, dmPrivate);
       const history = isDm
         ? [...(await target.channel.messages.fetch({ limit: REPLY_WINDOW })).values()].map((m) => toTranscript(m, selfId))
@@ -865,7 +867,6 @@ export class Pipeline {
           freeOnly: overBudget,
         }),
         memory: { messages: elsewhere.reduce((n, p) => n + p.messages.length, 0), places: elsewhere.map((p) => p.where), mood: selfState.mood },
-        ...(dmPrivate ? { private: true } : {}),
         },
       });
       log.info(

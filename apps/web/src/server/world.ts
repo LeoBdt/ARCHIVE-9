@@ -90,7 +90,7 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
     chainsState(db),
     tokenPassNow(db),
     // What an answer in DM cost would say whose the sealed letter is.
-    costByPerson(db, { dms: false }),
+    costByPerson(db, null),
     fallbacksToday(db, timezone),
   ]);
 

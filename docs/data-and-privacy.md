@@ -49,7 +49,7 @@ Deleting a member row cascades to their messages, facts, summary and relationshi
 ## Private DMs
 
 - `/mp-prives` keeps a member's DMs out of the archive (theirs and ARCHIVE-9's answers), and can erase the earlier ones with the facts learned only from them. Run again, it lets DMs be archived again.
-- ARCHIVE-9 still answers, from the conversation read on Discord. Those replies show in the journal to that member only, admins included.
+- ARCHIVE-9 still answers, from the conversation read on Discord. What it decides about them shows in the journal to that member only, even when it couldn't answer: nobody else reads it, admins included. A message written while their DMs were private stays so if they open them later.
 - The images and files of a private DM are looked at on the spot and never stored.
 - It only concerns DMs: the dossier still opens in voice welcomes, which never read DM fragments anyway.
 - Everyone else gets a fixed line, added by the code to ARCHIVE-9's first reply in their DMs, saying DMs are archived and how to keep them out.
@@ -59,6 +59,9 @@ Deleting a member row cascades to their messages, facts, summary and relationshi
 - The site is for members only: someone the bot sees on the server, checked again on every API call.
 - Messages show on the site when their channel is public. A member also finds their own DMs in search; admins find all DMs.
 - In the journal, a reply in a public channel shows to everyone, one in a private channel to its author and admins, a DM to its member and admins, a private DM to its member alone. Others see only that it happened. What a model received and gave back follows the same rule; for work without a conversation (analysis, reflection), admins only. See [Journal](site.md#journal).
+- « En attente » shows a DM to its member alone, and a private channel to admins: the others get its size and its times, with a code that changes when the site restarts instead of its IDs, and no name.
+- In « Coûts et tokens », what each person cost counts only the replies the viewer may read in the journal: the others show there with their cost and no name, and the two figures compared would give it. The totals by day, task and model count everything, for everyone.
+- When a dossier last changed is when a fragment was last written or removed. What went with a member's erased DMs doesn't move it.
 - A follow-up noted from a DM is only brought up in DMs.
 - Only the owner sees who may try the game being prepared; the journal, the setting changes and what ARCHIVE-9 reads of itself leave it out.
 - Live updates carry only the kind of change, never content.
