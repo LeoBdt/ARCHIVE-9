@@ -14,13 +14,13 @@ const CSS = `
 /* the cover: the kit's stitched leather, in the booklet's red, over the edge of the pages */
 .en-cover{inset:6px;z-index:2;pointer-events:none;clip-path:none;box-shadow:none;background:none;border:10px solid transparent;border-image:var(--cover) 36 / 18px / 0 round}
 .en-cover i{display:none}
-.en-pages,.en-req,.en-alert{background:var(--t-page) 0 0/96px}
+.en-pages,.en-req,.en-alert,.en-hello{background:var(--t-page) 0 0/96px}
 .en-pages{box-shadow:0 0 0 2px var(--wood),14px 14px 0 2px #0a0a0d8c}
 .en-req{box-shadow:0 0 0 2px var(--wood)}
 .en-fold::after{background:repeating-linear-gradient(var(--wax) 0 16px,transparent 16px 24px)}
 
 /* type: Silkscreen at 16, 24, 32; the small lines in the text's own letters */
-.en-r h3,.en-spread h3,.en-head h3,.en-req h3,.en-alert h3{font:700 24px/28px var(--px);letter-spacing:0}
+.en-r h3,.en-spread h3,.en-head h3,.en-req h3,.en-alert h3,.en-hello h3{font:700 24px/28px var(--px);letter-spacing:0}
 .en-r h4,.en-req h4,.en-colours h4,.en-saw h4,.en-from h4{font:700 14px/20px var(--mono);color:var(--red)}
 .en-lead{font-size:15px;line-height:22px}
 .en-holder b,.en-pass-t b,.en-title b{font:700 24px/26px var(--px);letter-spacing:0}
@@ -98,7 +98,7 @@ const CSS = `
 @keyframes u2-stamp{0%{transform:scale(3);opacity:0}60%{opacity:1}100%{transform:none}}
 .en-photo{box-shadow:0 0 0 2px var(--wood),4px 4px 0 2px #0000001f}
 figure.on>.en-photo{box-shadow:0 0 0 4px var(--wax),4px 4px 0 4px #0000001f}
-.en-alert{box-shadow:none;border:10px solid transparent;border-image:var(--f-leather) 36 / 18px / 0 round;background-clip:padding-box;filter:drop-shadow(6px 6px 0 #0a0a0d8c)}
+.en-alert,.en-hello{box-shadow:none;border:10px solid transparent;border-image:var(--f-leather) 36 / 18px / 0 round;background-clip:padding-box;filter:drop-shadow(6px 6px 0 #0a0a0d8c)}
 .en-alert.min{${cap("paper")};color:var(--ink);font:700 14px/18px var(--mono);filter:none}
 
 /* the wardrobe */

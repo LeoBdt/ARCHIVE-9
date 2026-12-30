@@ -42,6 +42,7 @@ import { petKeyNew, petLine } from "../shop/pets-panel.js";
 import { NET } from "../net/others.js";
 import { camGlide } from "../camera/glide-sweep.js";
 import { ONB } from "../onboarding/switch.js";
+import { ENTRY } from "../entry/switch.js";
 import { html, put, update } from "../../ui/html.ts";
 import { LOOK } from "../look/hook.js";
 
@@ -146,6 +147,7 @@ export function frame(now = performance.now()) {
   if (S.intro) arrivalCam(wantPos, wantLook);
   camGlide(wantPos, wantLook, dt);
   ONB.cam?.(wantPos, wantLook, dt); // onboarding/
+  ENTRY.cam?.(wantPos, wantLook, dt); // entry/hello.js
   shopCam(wantPos, wantLook, dt); // a section of the shop looked at (89-shop.js)
   // (a « poste » opened by the address, #st #ost #gr: the camera is there at once. Eased, a capture drawn a few frames after loading showed it on
   // its way: the register's lectern from above its paved floor, the camera at 56, 20, 2 for #ost=14)

@@ -1,5 +1,5 @@
 import { REDUCED, T } from "../engine/boot.js";
-import { Vox, add, simT } from "../engine/three-setup.js";
+import { UNIT, Vox, add, simT } from "../engine/three-setup.js";
 import { SECRETS } from "../world/surroundings.js";
 import { PIXFONT, paintedPlane } from "../world/square.js";
 import { SHOPW } from "../shop/shop-building.js";
@@ -8,7 +8,7 @@ import { salons } from "../data/flows.js";
 import { FX_SMOKE, FX_TX, fxDust } from "../emotes/particles.js";
 import { html, put } from "../../ui/html.ts";
 import { TXT } from "./texts.js";
-import { LAYER, el, onScreen } from "./page.js";
+import { LAYER, el } from "./page.js";
 
 /* ---------- where to now: a signpost planted by the keep, three boards, each with its key. A board chosen, the red thread goes there ---------- */
 const AT = [-3.6, -8.2], F = { post: null, tags: [], box: null, pick: null, t: 0, on: false };
@@ -40,9 +40,9 @@ export function freeShow(pick) {
 export const freeOpen = () => F.on;
 export const freeFar = () => Math.hypot(player.position.x - AT[0], player.position.z - AT[1]);
 export function freePick(i) { if (!F.on || i >= F.list.length) return; const q = i < 0 ? null : F.list[i]; freeClose(); F.pick(q); }
-export function freeClose() { F.on = false; const b = F.box; if (b) { b.classList.remove("in"); setTimeout(() => b.remove(), 300); } F.box = null; }
-/** The post stays until you are far from it, then it is gone: the court is everyone's. */
+export function freeClose() { if (F.on) { F.t = simT; fxDust(AT[0], 0.2, AT[1], 14, 2.2, FX_SMOKE, FX_SMOKE, FX_TX); } F.on = false; /* SOUND: wood that slides, earth */ const b = F.box; if (b) { b.classList.remove("in"); setTimeout(() => b.remove(), 300); } F.box = null; }
+/** The post falls in when it is asked for, and goes back into the ground once you chose: it has said what it had to. */
 export function freeTick() {
-  if (!F.post) return; const u = REDUCED ? 1 : Math.min(1, (simT - F.t) / 0.35); F.post.position.y = (1 - u * u) * 3.5;
-  if (!F.on && player.position.distanceTo(F.post.position) > 30 && !onScreen(F.post.position)) { F.post.removeFromParent(); F.post.traverse((m) => m.geometry?.dispose()); F.post = null; }
+  if (!F.post) return; const u = REDUCED ? 1 : Math.min(1, (simT - F.t) / 0.35); if (F.on) { F.post.position.y = (1 - u * u) * 3.5; return; }
+  F.post.position.y = -u * u * 4.2; if (u >= 1) { F.post.removeFromParent(); F.post.traverse((m) => m.geometry && m.geometry !== UNIT && m.geometry.dispose()); F.post = null; }
 }

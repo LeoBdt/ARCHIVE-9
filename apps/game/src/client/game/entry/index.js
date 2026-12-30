@@ -9,6 +9,7 @@ import { alertCard, body, request } from "./steps.js";
 import { b1, b2, holder, link, photo, stamp, steps } from "./parts.js";
 import { canvas, figure, kingdom } from "./stage.js";
 import { closet } from "./closet.js";
+import { helloEnd, helloHtml, helloOpen, helloStart, helloWrite, init as helloInit } from "./hello.js";
 
 /* ---------- the entry, second version: a booklet of the Royaume, open before the gate ----------
    The left page is yours and never changes place: your picture, your name. The right page asks one thing at a time. The states, the actions
@@ -41,7 +42,10 @@ function play(host, ctx) {
   const spread = (V) => html`<div class="en-spread"><h3>${V.h}</h3><p class="en-lead">${V.lead}</p><div class="en-three">${V.figs.map(([f, label]) => html`<figure class="${st.use === f ? "on" : ""}">${photo(canvas("f-" + f, 300, 284, k), "sky")}<figcaption>${label}</figcaption>${st.use === f ? html`<span class="en-kept">Gardé</span>` : b2("Garder celui-ci", "use", { g: f, fk: "use-" + f, small: true })}</figure>`)}</div></div>`;
   const foot = (V) => html`<footer class="en-foot">${st.step ? link("Retour", "back", { back: true }) : ""}<span class="en-sp"></span>${V.links.map(([label, a]) => link(label, a, { fk: "l-" + a }))}${V.pri ? b1(V.pri[0], V.pri[1], { fk: "pri", key: "Entrée", red: V.pri[2] === "red", main: true }) : ""}</footer>`;
 
+  // a first visit, the pass behind (on black there is no road to stand on)
+  let hi = !st.chg && root.classList.contains("col");
   function draw() {
+    if (hi) { const again = helloOpen(); if (!again) helloStart(); put(host, helloHtml()); return helloWrite(host, again); }
     if (st.done) { removeEventListener("resize", resized); return ctx.done(st); }
     if (st.alert) return put(host, alertCard(st));
     const S = C.stepsOf(st), id = S[st.step], V = C.stepView(st, id), name = id + "|" + V.h, fresh = name !== shown, onward = st.step > seen; shown = name; seen = Math.max(seen, st.step);
@@ -79,6 +83,7 @@ ${foot(V)}</div>${st.req ? request(st) : ""}</div>`);
   /* --- what is pressed --- */
   function act(name, g) {
     if (leaving) return true;
+    if (hi) { if (name === "hello") { leaving = true; host.querySelector(".en-hello").classList.add("out"); helloEnd(() => { leaving = hi = false; draw(); }); } return true; }
     if (name === "edit") { openCloset(); return true; }
     // the pass is stamped, you jump, then the gate. SOUND: the stamp (0.1 s after the click), two short notes with the jump
     if (name === "enter" && !REDUCED) { leaving = true; const book = host.querySelector(".en-book"); book.classList.add("signed"); const s = C.stepView(st, "entrer").figs[0]; setTimeout(() => figure(host, "f-" + s[0], s[2], { wave: true, hop: true }), 180); setTimeout(() => { leaving = false; C.onbAct(ctx, st, api, name, g); }, 950); return true; }
@@ -90,6 +95,7 @@ ${foot(V)}</div>${st.req ? request(st) : ""}</div>`);
   }
   function key(e) {
     if (st.done || st.alert) return false; const tag = e.target.tagName;
+    if (hi) { if (e.key === "Enter" && tag !== "BUTTON") act("hello"); return e.key === "Enter" && tag !== "BUTTON"; }
     if (e.key === "Escape" && st.req) { act("req"); return true; }
     if (e.key === "ArrowLeft") { act("back"); return true; }
     if (e.key === "ArrowRight" && st.step < st.max) { act("goto", st.step + 1); return true; }
@@ -107,4 +113,4 @@ function wardrobe(host, scr, o) {
   room = closet(layer, { ...o, k, onClose: () => { removeEventListener("resize", resized); layer.remove(); o.onClose(); } });
 }
 
-export function init() { ENTRY.play = play; ENTRY.wardrobe = wardrobe; ENTRY.css = CSS; }
+export function init() { helloInit(); ENTRY.play = play; ENTRY.wardrobe = wardrobe; ENTRY.css = CSS; }

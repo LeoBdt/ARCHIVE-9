@@ -5,31 +5,18 @@ const of = (name) => (/^[aeiouyàâäéèêëîïôöùûüœæ]/i.test(name) ? 
 const list = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} et ${names.at(-1)}`);
 
 export const TXT = {
-  // the pass
-  pass: "Laissez-passer",
-  made: "Voici ton personnage",
-  from: "Je l'ai fabriqué à partir de ta photo de profil.",
-  fromNone: "Tu n'as pas de photo de profil sur Discord. Je t'ai habillé à la couleur de ton avatar par défaut.",
-  since: "Membre du serveur depuis le\u00a012\u00a0mars\u00a02024", // prod: the day they joined
-  you: "Toi",
-  outfit: "Ta tenue",
-  outfits: ["Comme sur ta photo", "Idée 1", "Idée 2", "Idée 3"], outfitNone: "À tes couleurs", outfitMine: "La tienne",
-  prev: "Tenue précédente", next: "Tenue suivante",
-  mine: "C'est moi", wardrobe: "Ouvrir la garde-robe", skip: "Passer l'accueil",
-  visa: "Visa", stamp: "Admis",
   // the first letter
   word: "Ton premier message",
   wordLead: "Ici, un message devient une lettre. Écris-moi la tienne\u00a0: tu me l'apporteras au château.",
   wordNote: "Elle reste entre nous. Rien ne part sur Discord.",
   words: { hello: "Salut\u00a0!", what: "C'est quoi, ici\u00a0?", passing: "Je ne fais que passer." },
-  noWord: "Entrer sans lettre", back: "Retour",
+  noWord: "Entrer sans lettre",
   to: "Pour ARCHIVE-9",
-  // the way in
+  // the road
   gate: "Laissez-passer en règle. J'ouvre.",
   town: "Voilà votre serveur. Une maison par salon.",
   letters: "Chaque message y devient une lettre.",
   eye: "Et elles finissent toutes ici, chez moi.",
-  // the road
   go: "À toi. Suis le fil rouge, il mène chez moi.",
   idle: (keys) => `Pour avancer, garde la touche ${keys[0]} enfoncée.`,
   house: (channel, who) => `Ici, c'est ${said(channel)}. ${list(who)} ${who.length > 1 ? "y sont" : "y est"} en ce moment.`,

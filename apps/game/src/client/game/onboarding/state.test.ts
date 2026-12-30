@@ -3,10 +3,10 @@ import { arriving, fresh, merged, next, parse, resumed, type Event, type Onboard
 
 const AT = "2026-12-30T12:00:00.000Z";
 const play = (...events: Event[]) => events.reduce((state, event) => next(state, event, AT), fresh());
-const TO_WALK: Event[] = [{ t: "mine" }, { t: "word", word: "hello" }, { t: "landed" }];
+const TO_WALK: Event[] = [{ t: "word", word: "hello" }];
 
 describe("the first minutes", () => {
-  it("go from the pass to the end, one step at a time", () => {
+  it("go from the letter to the end, one step at a time", () => {
     const end = play(...TO_WALK, { t: "given" }, { t: "read" }, { t: "chosen" });
     expect(end).toEqual({ v: 1, step: "done", word: "hello", learned: [], paid: true, end: "played", at: AT });
   });
@@ -14,20 +14,20 @@ describe("the first minutes", () => {
   it("go from the road straight to the boards when there is no letter to give", () => {
     const walk: Onboarding = { ...fresh(), step: "walk" };
     expect(next(walk, { t: "arrived" }, AT)).toMatchObject({ step: "free", paid: false });
-    expect(next(fresh(), { t: "arrived" }, AT).step).toBe("pass");
+    expect(next(fresh(), { t: "arrived" }, AT).step).toBe("word");
   });
 
   it("ignore what does not belong to the step", () => {
-    const state = play({ t: "mine" });
-    for (const event of [{ t: "mine" }, { t: "landed" }, { t: "given" }, { t: "read" }, { t: "chosen" }] as Event[]) expect(next(state, event, AT)).toBe(state);
-    expect(next(state, { t: "back" }, AT).step).toBe("pass");
+    const state = fresh();
+    for (const event of [{ t: "given" }, { t: "read" }, { t: "chosen" }] as Event[]) expect(next(state, event, AT)).toBe(state);
+    expect(next(play(...TO_WALK), { t: "word", word: "what" }, AT).word).toBe("hello");
   });
 
   it("can be skipped from any step, for good", () => {
-    for (const events of [[], [{ t: "mine" }], TO_WALK, [...TO_WALK, { t: "given" }]] as Event[][]) {
+    for (const events of [[], TO_WALK, [...TO_WALK, { t: "given" }]] as Event[][]) {
       const state = play(...events, { t: "skip" });
       expect(state).toMatchObject({ step: "done", end: "skipped" });
-      expect(next(state, { t: "mine" }, AT)).toBe(state);
+      expect(next(state, { t: "word", word: "what" }, AT)).toBe(state);
     }
   });
 
@@ -57,8 +57,8 @@ describe("who comes in", () => {
 
   it("starts again where it makes sense", () => {
     const at = (...events: Event[]) => resumed(play(...events)).step;
-    expect(at({ t: "mine" })).toBe("pass");
-    expect(at({ t: "mine" }, { t: "word", word: "what" })).toBe("walk");
+    expect(at()).toBe("word");
+    expect(at(...TO_WALK)).toBe("walk");
     expect(at(...TO_WALK, { t: "given" })).toBe("walk");
     expect(at(...TO_WALK, { t: "given" }, { t: "read" })).toBe("free");
   });
@@ -76,7 +76,7 @@ describe("the save", () => {
   });
 
   it("keeps the further of two windows, and what either learned", () => {
-    const near = { ...play({ t: "mine" }), learned: ["wave" as const] }, far = { ...play(...TO_WALK, { t: "given" }, { t: "read" }), learned: ["walk" as const] };
+    const near = { ...fresh(), learned: ["wave" as const] }, far = { ...play(...TO_WALK, { t: "given" }, { t: "read" }), learned: ["walk" as const] };
     expect(merged(near, far)).toEqual({ ...far, learned: ["walk", "wave"] });
     expect(merged(far, near)).toMatchObject({ step: "free", paid: true });
     expect(merged(near, null)).toBe(near);

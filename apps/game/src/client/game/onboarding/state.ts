@@ -2,7 +2,7 @@
  * Where someone is in their first minutes: nothing here touches the page, the world or the storage.
  * Today it is saved in the browser (store.js). With the accounts it moves to the server: same object, same rules.
  */
-export const STEPS = ["pass", "word", "reveal", "walk", "answer", "free", "done"] as const;
+export const STEPS = ["word", "walk", "answer", "free", "done"] as const;
 export type Step = (typeof STEPS)[number];
 
 /** What is learned on the way, once each. The last two wait for their moment, long after the rest if need be. */
@@ -27,10 +27,7 @@ export interface Onboarding {
 }
 
 export type Event =
-  | { t: "mine" }
-  | { t: "back" }
   | { t: "word"; word: Word }
-  | { t: "landed" }
   | { t: "given" }
   | { t: "arrived" }
   | { t: "read" }
@@ -38,7 +35,7 @@ export type Event =
   | { t: "skip" }
   | { t: "learned"; lesson: Lesson };
 
-export const fresh = (paid = false): Onboarding => ({ v: 1, step: "pass", word: null, learned: [], paid, end: null, at: "" });
+export const fresh = (paid = false): Onboarding => ({ v: 1, step: "word", word: null, learned: [], paid, end: null, at: "" });
 
 /** The state after an event. An event that has no meaning at this step changes nothing: the same object comes back. */
 export function next(state: Onboarding, event: Event, at = new Date().toISOString()): Onboarding {
@@ -46,14 +43,8 @@ export function next(state: Onboarding, event: Event, at = new Date().toISOStrin
   if (event.t === "learned") return state.learned.includes(event.lesson) ? state : { ...state, learned: [...state.learned, event.lesson], at };
   if (state.step === "done") return state;
   switch (event.t) {
-    case "mine":
-      return state.step === "pass" ? to("word") : state;
-    case "back":
-      return state.step === "word" ? to("pass") : state;
     case "word":
-      return state.step === "word" ? to("reveal", { word: event.word }) : state;
-    case "landed":
-      return state.step === "reveal" ? to("walk") : state;
+      return state.step === "word" ? to("walk", { word: event.word }) : state;
     case "given":
       return state.step === "walk" ? to("answer") : state;
     // the ways in without a letter to give (variants.js): there is no answer to wait for
@@ -77,10 +68,9 @@ export function arriving(saved: Onboarding | null, known: boolean): "new" | "res
   return saved.step === "done" ? "back" : "resume";
 }
 
-/** Where someone who left halfway starts again. The pass was not signed: the pass. The gate was open: the road. The answer was not read: the letter is still theirs to give. */
+/** Where someone who left halfway starts again. The letter was not written: the letter. The answer was not read: it is still theirs to give. */
 export function resumed(state: Onboarding): Onboarding {
-  if (state.step === "word") return { ...state, step: "pass" };
-  if (state.step === "reveal" || state.step === "answer") return { ...state, step: "walk" };
+  if (state.step === "answer") return { ...state, step: "walk" };
   return state;
 }
 

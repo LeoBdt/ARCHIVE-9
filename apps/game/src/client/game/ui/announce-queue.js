@@ -20,7 +20,7 @@ const ANN_PRIO = { finale: 6, secret: 5, welcome: 4, zone: 3, sub: 2, meet: 2, k
 const ANN_CALM_MS = 4000; // after a discovery or the welcome, the next discovery leaves you this long to play: about the length of a small banner. A secret or a finale does not wait
 export const ANN_GAP_MS = 400; // the screen stays clear this long between two: two looks never touch (the dip of a cut to black is 200 ms each side)
 // owed: secrets found whose spark has not reached the notebook button yet (its count waits for it)
-export const ANN = { calm: 0, q: [], cur: null, timer: 0, seq: 0, owed: 0, log: [] };
+export const ANN = { calm: 0, q: [], cur: null, timer: 0, seq: 0, owed: 0, log: [], hold: false };
 const annLog = (what, a) => { if (!DBG) return; ANN.log.push(`${what}:${a.kind}${a.tag ? "=" + a.tag : ""}`); document.body.dataset.annlog = ANN.log.slice(-40).join(" "); const el = $("#annlog") ?? document.body.appendChild(Object.assign(document.createElement("pre"), { id: "annlog" })); el.textContent = ANN.log.join("\n"); };
 // play() shows it (its look, its sound) when its turn comes and returns the ms it stays. o.still: asked just before, false = no longer worth showing
 export function announce(kind, play, o = {}) {
@@ -33,12 +33,15 @@ export function announce(kind, play, o = {}) {
 function annNext() {
   clearTimeout(ANN.timer); if (ANN.cur && ANN.cur.kind !== "known") ANN.calm = performance.now() + ANN_CALM_MS; ANN.cur = null;
   const rest = ANN.calm - performance.now(); if (rest > 0 && ANN.q.length && ANN.q[0].prio < ANN_PRIO.secret) { ANN.timer = setTimeout(annNext, rest); return; }
+  if (ANN.hold && (ANN.q[0]?.prio ?? 9) < ANN_PRIO.secret) return;
   let a; while ((a = ANN.q.shift())) { if (!a.still || a.still()) break; annLog("skip", a); }
   if (!a) return;
   ANN.cur = a; annLog("show", a);
   ANN.timer = setTimeout(annNext, (a.play() ?? 0) + ANN_GAP_MS);
 }
-export const annBusy = () => !!ANN.cur || ANN.q.length > 0;
+export const annBusy = () => !!ANN.cur || (!ANN.hold && ANN.q.length > 0);
+// held: discoveries wait their turn, nothing is lost. A secret or a finale does not wait
+export function annHold(on) { if (ANN.hold === on) return; ANN.hold = on; if (!on && !ANN.cur) annNext(); }
 // what is on screen was cut short (a key or a click during a finale): its sounds stop, the music comes back, and the queue waits the ms it
 // really stays from now (not the full length promised when it started), then the usual gap, then the next
 export function annCut(left = 0) {

@@ -9,7 +9,7 @@ import { html, put } from "../../ui/html.ts";
 import { TXT } from "./texts.js";
 import { LAYER, PIC, el, hudShow } from "./page.js";
 import { letterFly, letterGone, letterHand } from "./letter.js";
-import { myName } from "./pass.js";
+import { myName } from "./sheet.js";
 
 /* ---------- the answer: your letter goes up to the eye, it is read, the answer comes down to you with your pay ---------- */
 // PAY: what a secret pays too (the admin panel's « Un secret rapporte »). Prod: the server pays, once per account, inside the day's cap

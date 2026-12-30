@@ -25,22 +25,17 @@ html.ui2{
   /* type: 16 and 24, no spacing */
   #acc .acc-sheet h2{font:700 16px/24px var(--px);letter-spacing:0;color:var(--wine)}
   #acc .acc-sheet h3{font:700 24px/28px var(--px);letter-spacing:0}
-  #acc .acc-id b{font:700 24px/28px var(--px);letter-spacing:0}
-  #acc .acc-id b.long{font:400 16px/20px var(--px)}
-  #acc .acc-visa i{font:400 16px/16px var(--px);letter-spacing:0}
   #acc .acc-goal b,#acc .acc-name b{font:400 16px/18px var(--px);letter-spacing:0}
   #acc .acc-board b{margin-bottom:4px;font:700 16px/18px var(--px);letter-spacing:0;color:var(--wine)}
   /* buttons */
-  #acc :is(.acc-b1,.acc-b2,.acc-wear button){min-height:36px;padding:5px 16px;border:2px solid transparent;border-image:var(--b-bark) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;box-shadow:none;color:#fbf8ee;font:700 13px/16px var(--mono);letter-spacing:0;text-transform:none;transition:none}
-  #acc :is(.acc-b2,.acc-wear button){border-image-source:var(--b-paper);color:var(--bark)}
-  #acc .acc-wear button{padding:0;height:36px}
-  #acc .acc-wear{align-items:center}
-  #acc :is(.acc-b1,.acc-b2,.acc-wear button):is(:hover,:focus-visible){border-image-source:var(--b-wine);background:none;color:#fff}
-  #acc :is(.acc-b1,.acc-b2,.acc-wear button):active{transform:translateY(4px);border-image-outset:0;border-image-width:8px}
+  #acc :is(.acc-b1,.acc-b2){min-height:36px;padding:5px 16px;border:2px solid transparent;border-image:var(--b-bark) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;box-shadow:none;color:#fbf8ee;font:700 13px/16px var(--mono);letter-spacing:0;text-transform:none;transition:none}
+  #acc :is(.acc-b2){border-image-source:var(--b-paper);color:var(--bark)}
+  #acc :is(.acc-b1,.acc-b2):is(:hover,:focus-visible){border-image-source:var(--b-wine);background:none;color:#fff}
+  #acc :is(.acc-b1,.acc-b2):active{transform:translateY(4px);border-image-outset:0;border-image-width:8px}
   #acc .acc-lk{font-size:13px}
   #acc button:focus-visible{outline:2px solid #1d6fd6;outline-offset:3px}
   /* the first letter's three lines, the pass's slip: plates of paper */
-  #acc :is(.acc-id,.acc-words button){border:2px solid transparent;border-image:var(--f-plate-paper) 12 fill / 6px / 2px;background:#fbf8ee;background-clip:padding-box;box-shadow:none}
+  #acc .acc-words button{border:2px solid transparent;border-image:var(--f-plate-paper) 12 fill / 6px / 2px;background:#fbf8ee;background-clip:padding-box;box-shadow:none}
   #acc .acc-words button{font-size:16px;transition:none}
   #acc .acc-words button::after{border-bottom:2px solid #e4dcc4}
   #acc .acc-words button:is(:hover,:focus-visible),#acc .sealed .acc-words .mine{border-image-source:var(--f-plate-wine);color:var(--wine);transform:none}
@@ -77,7 +72,5 @@ html.ui2{
   #acc .acc-name b{padding:4px 10px 5px;border:2px solid transparent;border-image:var(--f-plate-paper) 12 fill / 6px / 2px;background:#fbf8ee;background-clip:padding-box;box-shadow:none}
   #acc .acc-name b::after{bottom:-8px;background:#3d2612}
   /* stamps stay on whole pixels, as everywhere in the kit */
-  #acc .acc-visa em{transform:none;font:700 16px/16px var(--px);letter-spacing:0;border-width:2px;box-shadow:inset 0 0 0 2px #fbf8ee,inset 0 0 0 4px #c8232f;padding:9px 12px}
-  #acc .stamped .acc-visa em{animation:u2-stamp .18s steps(4) .1s both}
 }
 @keyframes u2-stamp{0%{transform:scale(3);opacity:0}60%{opacity:1}100%{transform:none}}
