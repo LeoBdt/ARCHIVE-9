@@ -1,5 +1,6 @@
 import { $, DBG, REDUCED, T, DEVTOOLS, V, pick } from "./boot.js";
 import { loadPaint, loadStep } from "../ui/loading-screen.js";
+import { LOAD2 } from "../ui/loading2/switch.js";
 import { OUT } from "../data/server-data.js";
 import { HASH, R, S, SUN_DIR, UNIT, VIGNETTE, add, cam, dyn, ghost, hv, mesh, nearSolids, scene, simT, solids, sun, set_simT } from "./three-setup.js";
 import { lavTickBees } from "../world/lavender.js";
@@ -277,6 +278,6 @@ if (hv("sim") && !HASH.includes("raw")) { for (let i = 0; i < 40; i++) { clk.get
 DEVTOOLS.pre?.(); // the tools look at the world here, before its first frame
 arrivalSetup(); loadStep("image"); await loadPaint();
 // (#warm: as for a player, with test hooks)
-{ const warm = ARRIVE.plays || /[#&]warm/.test(HASH); if (warm) MAP3.warm.send(); frame(); if (warm) { await loadPaint(); MAP3.warm.make(); } }
+{ const warm = ARRIVE.plays || /[#&]warm/.test(HASH); if (warm) MAP3.warm.send(); frame(); LOAD2.at("image", 0.9); if (warm) { await loadPaint(); MAP3.warm.make(); } }
 loadStep(null); loadDone();
 }
