@@ -17,6 +17,8 @@ export type Status =
 const PING_MS = 5_000;
 const RETRY_MAX_MS = 10_000;
 const RENEW_RETRY_MS = 5_000;
+/** The site, then the game's server, each have this long to answer: as long as a ticket is good for. */
+export const ANSWER_MS = 30_000;
 
 export interface ConnectionDeps {
   onStatus: (status: Status) => void;
@@ -48,6 +50,7 @@ export class Connection {
   #unanswered = false;
   /** Goes up at each start and stop: a ticket asked for before that is no longer wanted. */
   #attempt = 0;
+  /** The next try, or the end of the wait for an answer. */
   #timer: ReturnType<typeof setTimeout> | undefined;
   #pings: ReturnType<typeof setInterval> | undefined;
 
@@ -81,11 +84,26 @@ export class Connection {
     return true;
   }
 
+  /** A request that never ends counts as one that failed. */
+  async #ask(): Promise<string | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error("ticket: no answer"));
+      }, ANSWER_MS);
+    });
+    try {
+      return await Promise.race([this.#deps.askTicket(), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async #connect(): Promise<void> {
     const attempt = this.#attempt;
     let ticket: string | null;
     try {
-      ticket = await this.#deps.askTicket();
+      ticket = await this.#ask();
     } catch {
       if (attempt === this.#attempt) this.#retry();
       return;
@@ -103,10 +121,15 @@ export class Connection {
     socket.onclose = (event) => {
       this.#closed(socket, event.code);
     };
+    this.#timer = setTimeout(() => {
+      this.#closed(socket, 1006);
+      socket.close();
+    }, ANSWER_MS);
   }
 
   #receive(message: ServerMessage): void {
     if (message.t === "welcome") {
+      clearTimeout(this.#timer);
       this.#tries = 0;
       this.#deps.onStatus("playing");
       this.#ping();
@@ -138,7 +161,7 @@ export class Connection {
     const socket = this.#socket;
     while (socket && socket === this.#socket) {
       try {
-        const ticket = await this.#deps.askTicket();
+        const ticket = await this.#ask();
         if (ticket && socket === this.#socket) this.send({ t: "renew", ticket });
         return;
       } catch {
@@ -152,6 +175,7 @@ export class Connection {
     this.#socket = null;
     this.#unanswered = false;
     clearInterval(this.#pings);
+    clearTimeout(this.#timer);
     if (code === CLOSE.elsewhere) this.#deps.onStatus("elsewhere");
     else if (code === CLOSE.outdated) this.#deps.onStatus("outdated");
     else if (code === CLOSE.full) this.#deps.onStatus("full");
