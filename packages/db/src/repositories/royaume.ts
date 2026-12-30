@@ -257,6 +257,9 @@ export async function royaumeStats(db: Database, opts: Opts): Promise<RoyaumeSta
 
 export interface WorldChannel {
   id: string;
+  /** Its index in `places`. */
+  place: number;
+  listened: boolean;
   name: string;
   category: string | null;
   messages: { people: number; bots: number };
@@ -271,10 +274,10 @@ export interface WorldChannel {
 }
 
 /**
- * The game's houses and the server's figures. A channel the bot listens to has its place even without a message, in the
- * order of the settings; a private one is only counted. The days count people alone, as the Royaume page does by default.
+ * The game's houses and the server's figures. A channel the bot listens to, or did, has its place even without a message
+ * (`places`: channelPlaces); a private one is only counted. The days count people alone, as the Royaume page does by default.
  */
-export async function worldMessages(db: Database, opts: Omit<Opts, "listened" | "bots"> & { listened: readonly string[] }) {
+export async function worldMessages(db: Database, opts: Omit<Opts, "listened" | "bots"> & { listened: readonly string[]; places: readonly string[] }) {
   const now = opts.now ?? new Date();
   const moment: Moment = { now, at: now.toISOString(), tz: opts.timezone };
   const [[clock], dayRows, channelRows, latestRows, hourRows, [counts]] = await Promise.all([
@@ -293,7 +296,7 @@ export async function worldMessages(db: Database, opts: Omit<Opts, "listened" | 
   const byChannel = new Map(channelRows.map((r) => [r.channel, r]));
   const latest = latestRows.map((r) => ({ channelId: r.channel, memberId: r.author, at: new Date(r.at) })).sort((a, b) => b.at.getTime() - a.at.getTime());
 
-  const channels = [...new Set(opts.listened)].flatMap((id): WorldChannel[] => {
+  const channels = opts.places.flatMap((id, place): WorldChannel[] => {
     const room = known.get(id);
     if (room?.isPublic !== true || room.voice === true) return [];
     const r = byChannel.get(id);
@@ -302,6 +305,8 @@ export async function worldMessages(db: Database, opts: Omit<Opts, "listened" | 
     return [
       {
         id,
+        place,
+        listened: opts.listened.includes(id),
         name: room.name,
         category: room.category,
         messages: { people: r ? r.n - r.from_bots : 0, bots: r?.from_bots ?? 0 },

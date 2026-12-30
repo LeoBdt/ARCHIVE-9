@@ -82,6 +82,7 @@ import { teamNow, teamView } from "./team.ts";
 import { serverTiming, step, timedJson, trackQueries } from "./timing.ts";
 import { canRemoveNote, journalLife, namedInLife, pastNotes, teamLife, teamMeeting, teamMeetings, unitChanges, unitFigures, unitNote } from "./unit-life.ts";
 import { waitingView } from "./waiting.ts";
+import { readWaiting, worldLive } from "./world-live.ts";
 import { worldSnapshot } from "./world.ts";
 
 /** What the app needs from Better Auth, so tests can stand in for it. */
@@ -942,6 +943,40 @@ export function createApp(deps: AppDeps) {
         return;
       }
       return c.body(await world(), 200, { "content-type": "application/json" });
+    });
+    app.get("/api/jeu/attente", async (c, next) => {
+      if (!c.var.viewer.isOwner) {
+        await next();
+        return;
+      }
+      return c.json(await readWaiting(deps.db, game.secret));
+    });
+    const happening = deps.live && worldLive(deps.db, { live: deps.live, secret: game.secret, onError: game.onError ?? (() => undefined) });
+    app.get("/api/jeu/direct", async (c, next) => {
+      if (!c.var.viewer.isOwner || !happening) {
+        await next();
+        return;
+      }
+      return streamSSE(c, async (stream) => {
+        const unsubscribe = happening.subscribe((events) => {
+          void stream.writeSSE({ event: "events", data: JSON.stringify(events) });
+        });
+        const untrack = deps.drain?.track(() => {
+          stream.abort();
+          void stream.close();
+        });
+        const over = () => {
+          unsubscribe();
+          untrack?.();
+        };
+        stream.onAbort(over);
+        // Same as /api/live: a quiet stream would be cut by the tunnel.
+        while (!stream.aborted) {
+          await stream.writeSSE({ event: "ping", data: "" });
+          await stream.sleep(HEARTBEAT_MS);
+        }
+        over();
+      });
     });
   }
 

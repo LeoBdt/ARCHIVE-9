@@ -271,7 +271,28 @@ describe.skipIf(!url)("the game's world", () => {
       await set("listenedChannelIds", 5 as never);
       expect((await ask(app)).status).toBe(500);
       await set("listenedChannelIds", [FIRST]);
-      expect((await read(app)).world.channels).toHaveLength(1);
+      expect((await read(app)).world.channels.filter((c) => c.listened).map((c) => c.id)).toEqual([FIRST]);
+    });
+
+    it("keeps each channel's place when the list changes, and says which ones it stopped listening to", async () => {
+      const places = async () => (await read()).world.channels.map((c) => [c.id, c.place, c.listened]);
+      const NEW = "200000000000000009";
+      await set("channelDirectory", [...DIRECTORY, room(NEW, "nouveau")]);
+      // Another order, one gone, one more: nobody moves. The private and unknown ones leave a gap.
+      await set("listenedChannelIds", [NEW, QUIET, SECOND, SECRET]);
+      expect(await places()).toEqual([[SECOND, 0, true], [FIRST, 2, false], [QUIET, 4, true], [NEW, 6, true]]);
+      await set("channelDirectory", [...DIRECTORY.map((c) => (c.id === SECOND ? { ...c, isPublic: false } : c)), room(NEW, "nouveau")]);
+      expect(await places()).toEqual([[FIRST, 2, false], [QUIET, 4, true], [NEW, 6, true]]);
+      await set("channelDirectory", DIRECTORY);
+      await set("listenedChannelIds", [SECOND, SECRET, FIRST, UNKNOWN, QUIET, VOICE]);
+      expect(await places()).toEqual([[SECOND, 0, true], [FIRST, 2, true], [QUIET, 4, true]]);
+    });
+
+    it("counts today's calls a fallback answered, with the latest one's reason", async () => {
+      const used = (reason: string | null, ago: number, status: "ok" | "error" = "ok") => ({ runId: crypto.randomUUID(), task: "triage" as const, provider: "groq", model: "openai/gpt-oss-20b", costUsd: 0, durationMs: 1, status, fallbackReason: reason, createdAt: new Date(Date.now() - ago) });
+      const midnight = Date.now() - new Date().setHours(0, 0, 0, 0);
+      await conn.db.insert(schema.aiUsage).values([used("openrouter:x server_error", 2), used("openrouter:x budget_spent", 1), used("openrouter:x server_error", 0, "error"), used(null, 0), used("openrouter:x server_error", midnight + DAY / 2)]);
+      expect((await read()).world.today.fallbacks).toMatchObject([{ task: "triage", id: "groq:openai/gpt-oss-20b", count: 2, last: { why: "budget" } }]);
     });
 
     it("says where ARCHIVE-9 sits when the voice channel is public", async () => {
@@ -295,7 +316,7 @@ describe.skipIf(!url)("the game's world", () => {
       const many = Array.from({ length: 80 }, (_, i) => room(`4000000000000000${String(i).padStart(2, "0")}`, `salon-${String(i)}`));
       await set("channelDirectory", many);
       await set("listenedChannelIds", many.map((c) => c.id).reverse());
-      expect((await read()).world.channels.map((c) => c.id)).toEqual(many.map((c) => c.id).reverse());
+      expect((await read()).world.channels.filter((c) => c.listened).map((c) => c.id)).toEqual(many.map((c) => c.id).reverse());
     });
   });
 });

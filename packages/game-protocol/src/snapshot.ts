@@ -1,11 +1,12 @@
 import { z } from "zod";
+import { FALLBACK_WHY } from "./live.ts";
 import { COLOR } from "./look.ts";
 
 // What the game needs to build its world, the same for everyone: only what any member may see on the site.
 // People and channels go by their Discord ID; names are only there to be shown.
 
 /** Goes up when a page built before the change could no longer read it. */
-export const SNAPSHOT_VERSION = 2;
+export const SNAPSHOT_VERSION = 3;
 
 const id = z.string().regex(/^\d{17,20}$/);
 const date = z.iso.datetime();
@@ -49,10 +50,14 @@ export const worldSnapshot = z.strictObject({
     }),
   ),
 
-  /** The public text channels the bot listens to, in the order they were added. */
+  /** The public text channels the bot listens to, and those it did, in the order it started. */
   channels: z.array(
     z.strictObject({
       id,
+      /** Its rank among every channel ever listened to: it never changes, so a private or deleted one leaves a gap. */
+      place: count,
+      /** False once it stopped: its messages stay. */
+      listened: z.boolean(),
       name: z.string(),
       category: z.string().nullable(),
       messages: peopleAndBots,
@@ -101,6 +106,8 @@ export const worldSnapshot = z.strictObject({
     decisions: z.strictObject({ ignored: count, silent: count, replied: count, reacted: count, offline: count, unit: count }),
     images: count,
     voiceWelcomes: count,
+    /** Calls another model than the chain's first one answered; `last`: the latest of them. */
+    fallbacks: z.array(z.strictObject({ task: z.string(), id: z.string(), count, last: z.strictObject({ at: date, why: z.enum(FALLBACK_WHY) }) })),
   }),
 
   spending: z.strictObject({

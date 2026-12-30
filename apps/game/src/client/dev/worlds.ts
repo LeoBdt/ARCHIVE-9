@@ -32,7 +32,7 @@ function empty(now: number): WorldSnapshot {
     dossiers: [],
     fragments: { oldest: null, removed: 0 },
     skills: { count: 0, permanent: 0, list: [] },
-    today: { decisions: noDecision, images: 0, voiceWelcomes: 0 },
+    today: { decisions: noDecision, images: 0, voiceWelcomes: 0, fallbacks: [] },
     spending: { tasks: [], totalUsd: 0 },
     releases: [],
     mind: mindOf({ history: [], pending: [], reviewed: [] }, REFLECTION_HOURS),
@@ -75,6 +75,8 @@ function channel(now: number, name: string, category: string | null, n: number, 
   const day = hoursOf(now, name, n, category === "AGENTS", people, bots, lively);
   return {
     id,
+    place: 0,
+    listened: true,
     name,
     category,
     messages: { people: n - byBots, bots: byBots },
@@ -165,7 +167,7 @@ function design(now: number): WorldSnapshot {
     dossiers: fragments.map(([name, n], i) => dossier(name, n, i, drawers)),
     fragments: { oldest: { ref: "K7QX3M", at: "2026-08-22T18:00:00.000Z" }, removed: 14 },
     skills: { count: skills.length, permanent: Math.ceil(skills.length / 5), list: skills.map((name, i) => ({ id: uuid(i), name })) },
-    today: { decisions: { ...noDecision, ignored: 912, silent: 64, replied: 158, reacted: 27 }, images: 9, voiceWelcomes: 3 },
+    today: { decisions: { ...noDecision, ignored: 912, silent: 64, replied: 158, reacted: 27 }, images: 9, voiceWelcomes: 3, fallbacks: [] },
     spending: {
       tasks: spending([["triage", 0.043, 0, 0.2], ["reply", 0.31, 150, 1], ["analysis", 0.046, 50, 0.1], ["reflection", 0.021, 12, null], ["vision", 0.012, 0, 0.1], ["embedding", 0.002, 0, null], ["voice", 0.06, 0, 0.5], ["web", 0.04, 0, 0.25]]),
       totalUsd: 41.87,
@@ -239,7 +241,7 @@ function big(now: number): WorldSnapshot {
     dossiers: [dossier(KINGDOM, 2400, 0, drawers), ...names.map((name, i) => dossier(name, 1 + (hash(name) % 120), i + 1, drawers))],
     fragments: { oldest: { ref: "K7QX3M", at: "2026-08-22T18:00:00.000Z" }, removed: 900 },
     skills: { count: 120, permanent: 20, list: Array.from({ length: 110 }, (_, i) => ({ id: uuid(i), name: `skill-${i + 1}` })) },
-    today: { decisions: { ignored: 6200, silent: 300, replied: 900, reacted: 120, offline: 4, unit: 60 }, images: 80, voiceWelcomes: 30 },
+    today: { decisions: { ignored: 6200, silent: 300, replied: 900, reacted: 120, offline: 4, unit: 60 }, images: 80, voiceWelcomes: 30, fallbacks: [{ task: "reply", id: DEEPSEEK, count: 37, last: { at: new Date(now - 12 * MINUTE).toISOString(), why: "pass_month" } }, { task: "triage", id: "groq:openai/gpt-oss-20b", count: 4, last: { at: new Date(now - HOUR).toISOString(), why: "error" } }] },
     // As many as the Versions page loads: more than the wall holds, over more months than a shelf's level.
     releases: Array.from({ length: 500 }, (_, i) => ({ kind: (["core", "site", "screen"] as const)[i % 3] ?? "core", label: `v${500 - i}`, at: new Date(now - i * 1.5 * DAY).toISOString(), changes: i % 9 })),
     models: { chains: design(now).models.chains, pauses: [{ id: PASS, reason: "pass_month", until: new Date(now + 9 * DAY).toISOString() }] },
@@ -265,7 +267,7 @@ function ordinary(now: number): WorldSnapshot {
     dossiers: [...names.slice(0, 40).map((name, i) => dossier(name, 1 + (hash(name) % 60), i, drawers)), dossier("Robot", 6, 41, drawers), dossier(KINGDOM, 260, 42, drawers), dossier("Membre 2, le second", 5, 43, drawers)],
     fragments: { oldest: { ref: "K7QX3M", at: "2026-08-22T18:00:00.000Z" }, removed: 240 },
     skills: { count: 9, permanent: 0, list: Array.from({ length: 7 }, (_, i) => ({ id: uuid(i), name: `skill-${i + 1}` })) },
-    today: { decisions: { ignored: 310, silent: 12, replied: 44, reacted: 6, offline: 0, unit: 3 }, images: 2, voiceWelcomes: 0 },
+    today: { decisions: { ignored: 310, silent: 12, replied: 44, reacted: 6, offline: 0, unit: 3 }, images: 2, voiceWelcomes: 0, fallbacks: [] },
     spending: { tasks: spending([["triage", 0.02, 40, 0.2], ["reply", 0.2, 30, 1], ["analysis", 0.01, 20, 0.1]]), totalUsd: 12.4 },
     releases: [{ kind: "core", label: "Mirys", at: new Date(now - DAY).toISOString(), changes: 2 }],
     models: { chains: [chain("reply", [DEEPSEEK, 12])], pauses: [] },
@@ -298,8 +300,11 @@ export function devWorld(name: string, now = Date.now()): WorldSnapshot | null {
   const world = WORLDS[name]?.(now);
   if (!world) return null;
   const { people, moves } = devBonds(name, world, now);
+  // On the ordinary server, a private channel or a deleted one left a gap in the town, and one is no longer listened to.
+  const usual = name === "ordinaire";
   return {
     ...world,
+    channels: world.channels.map((c, i) => ({ ...c, place: usual && i >= 4 ? i + 2 : i, listened: !(usual && i === 6) })),
     mind: mindOf(devMind(name, now), REFLECTION_HOURS),
     relations: {
       people: people.map(({ id, affinity, trust, week, weekTrust }) => ({ memberId: id, affinity, trust, week, weekTrust })),

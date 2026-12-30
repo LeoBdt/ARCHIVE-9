@@ -39,7 +39,7 @@ const app = createApp({
   siteUrl: env.SITE_URL,
   clientDir,
   screen: { url: env.SCREEN_URL, build: directBuild },
-  game: env.GAME_SECRET ? { secret: env.GAME_SECRET, dir: clientDir ? fileURLToPath(new URL("../../dist/jeu", import.meta.url)) : null } : undefined,
+  game: env.GAME_SECRET ? { secret: env.GAME_SECRET, dir: clientDir ? fileURLToPath(new URL("../../dist/jeu", import.meta.url)) : null, onError: (err: unknown) => { log.warn({ err }, "couldn't read what happens for the game"); } } : undefined,
   auth: {
     handler: (request) => auth.handler(request),
     discordId: async (headers) => {

@@ -1,7 +1,9 @@
 import { AI_TASKS, BUDGET_KEYS, BUDGET_TASKS, type Budgets } from "@archive-9/core";
 import {
+  channelPlaces,
   costByPerson,
   decisionsToday,
+  fallbacksToday,
   listCategories,
   memoryOverview,
   modelUsage,
@@ -19,6 +21,7 @@ import {
   type BotSettings,
   type Database,
 } from "@archive-9/db";
+import { fallbackWhy } from "@archive-9/game-protocol/live";
 import { mindOf } from "@archive-9/game-protocol/mind";
 import { SNAPSHOT_VERSION, worldSnapshot as schema, type WorldSnapshot } from "@archive-9/game-protocol/snapshot";
 import type { Live } from "./live.ts";
@@ -27,6 +30,9 @@ import { chainsState } from "./pass.ts";
 const DAY_MS = 24 * 60 * 60_000;
 /** What the snapshot shows reads in minutes and hours: fresher wouldn't show. */
 const WORLD_KEPT_MS = 60_000;
+
+/** The tables the snapshot can't be a minute late on. */
+export const WORLD_CHANGES: ReadonlySet<string> = new Set(["settings", "skills", "self_state_versions"]);
 
 interface WorldDeps {
   timezone: string;
@@ -38,7 +44,7 @@ interface WorldDeps {
 const iso = (date: Date | string | null | undefined) => (date ? new Date(date).toISOString() : null);
 
 /** Says whether a text names one of these channels, as a whole word, or holds its ID. */
-function naming(channels: readonly { id: string; name: string }[]): (text: string) => boolean {
+export function naming(channels: readonly { id: string; name: string }[]): (text: string) => boolean {
   const words = channels.flatMap((c) => [c.id, c.name]).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   if (words.length === 0) return () => false;
   const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.join("|")})(?![\\p{L}\\p{N}])`, "iu");
@@ -63,8 +69,9 @@ function chainsOf(chains: readonly { task: string; models: string[] }[], usage: 
 async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<WorldSnapshot> {
   const settings = await readSettings(db);
   const directory = settings.channelDirectory;
-  const [messages, people, drawers, skills, memory, decisions, figures, oldest, spending, voice, releases, relations, usage, chains, pass, costs] = await Promise.all([
-    worldMessages(db, { timezone, directory, listened: settings.listenedChannelIds }),
+  const places = await channelPlaces(db, settings.listenedChannelIds);
+  const [messages, people, drawers, skills, memory, decisions, figures, oldest, spending, voice, releases, relations, usage, chains, pass, costs, fallbacks] = await Promise.all([
+    worldMessages(db, { timezone, directory, listened: settings.listenedChannelIds, places }),
     worldPeople(db),
     listCategories(db, "all"),
     skillsOverview(db),
@@ -80,6 +87,7 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
     chainsState(db),
     tokenPassNow(db),
     costByPerson(db),
+    fallbacksToday(db, timezone),
   ]);
 
   const open = new Set(directory.filter((c) => c.isPublic === true).map((c) => c.id));
@@ -137,6 +145,7 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
       decisions: { ignored: 0, silent: 0, replied: 0, reacted: 0, offline: 0, unit: 0, ...decisions },
       images: figures.images,
       voiceWelcomes: figures.welcomes,
+      fallbacks: fallbacks.map(({ task, id, count, at, reason }) => ({ task, id, count, last: { at: at.toISOString(), why: fallbackWhy(reason) } })),
     },
     spending: {
       tasks: AI_TASKS.map((task) => {
@@ -183,9 +192,9 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
 export function worldSnapshot(db: Database, deps: WorldDeps): () => Promise<string> {
   let kept: { json: Promise<string>; until: number } | null = null;
   // Never late on what someone may no longer see: a channel made private is a setting, and /oublie-moi touches the skills.
-  // Messages don't count: a busy evening would have it worked out at every request.
+  // Nor on what the game asks for again as it happens. Messages don't count: a busy evening would have it worked out at every request.
   deps.live?.subscribe((type) => {
-    if (type === "settings" || type === "skills") kept = null;
+    if (WORLD_CHANGES.has(type)) kept = null;
   });
   return () => {
     if (kept && kept.until > Date.now()) return kept.json;

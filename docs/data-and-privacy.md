@@ -82,6 +82,13 @@ Only the owner can open the game. The snapshot its world is built from still hol
 - Private channels are a number. Their name and ID are never there, nor who writes in them: « who is there » and a member's last message only look at the public channels shown. A skill made for a private channel is counted, not listed, and a status, a mood or a skill's name that names one is left out.
 - An opted-out member isn't in it.
 
+What happens while they play (`/api/jeu/direct`, `/api/jeu/attente`) follows the same rule, with the rights as they stand when it is told:
+
+- In a public channel: who wrote, the bot's decision and its reason, and the text of the messages that wait for the analysis, as the site shows them.
+- In a private channel: that a message came, was decided or waits, and nothing else. No author, no text, no reason, no file. The channel and the message go by a code made with the game's secret, which can't be turned back into an ID.
+- Private messages with the bot are never in it, except what every call costs.
+- A reason, a file or a skill's name that names a private channel is left out.
+
 ## Database users
 
 | User | Used by | Rights |

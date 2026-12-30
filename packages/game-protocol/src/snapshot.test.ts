@@ -17,7 +17,7 @@ const empty: WorldSnapshot = {
   dossiers: [],
   fragments: { oldest: null, removed: 0 },
   skills: { count: 0, permanent: 0, list: [] },
-  today: { decisions: { ignored: 0, silent: 0, replied: 0, reacted: 0, offline: 0, unit: 0 }, images: 0, voiceWelcomes: 0 },
+  today: { decisions: { ignored: 0, silent: 0, replied: 0, reacted: 0, offline: 0, unit: 0 }, images: 0, voiceWelcomes: 0, fallbacks: [] },
   spending: { tasks: [], totalUsd: 0 },
   releases: [],
   mind: { hours: { midday: 12, evening: 22 }, versions: [], lists: { resolutions: 0, opinions: 0, jokes: [] }, feedback: { pending: 0, reviewed: [] } },
@@ -29,6 +29,8 @@ const empty: WorldSnapshot = {
 };
 const channel: WorldSnapshot["channels"][number] = {
   id: ROOM,
+  place: 0,
+  listened: true,
   name: "blabla",
   category: null,
   messages: { people: 3, bots: 1 },

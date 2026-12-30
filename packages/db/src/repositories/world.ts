@@ -1,7 +1,7 @@
 import type { AiTask } from "@archive-9/core";
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
-import { aiUsage, members, profileFacts } from "../schema.ts";
+import { aiUsage, members, profileFacts, settingChanges } from "../schema.ts";
 import type { DecisionInput } from "./decisions.ts";
 
 export interface WorldPerson {
@@ -48,6 +48,27 @@ export async function worldPeople(db: Database): Promise<WorldPerson[]> {
     if (n > 0) known.dossier.drawers[category] = n;
   }
   return [...people.values()];
+}
+
+/**
+ * Every channel ever listened to, in the order it started: a channel keeps its rank when others leave, come back or are
+ * listed in another order. Read from the setting's own history, which is never purged.
+ */
+export async function channelPlaces(db: Database, listened: readonly string[]): Promise<string[]> {
+  const changes = await db.select({ before: settingChanges.before, after: settingChanges.after }).from(settingChanges).where(eq(settingChanges.key, "listened_channel_ids")).orderBy(asc(settingChanges.createdAt), asc(settingChanges.id));
+  const ids = changes.flatMap((c) => [c.before, c.after]).flatMap((list) => (Array.isArray(list) ? list.filter((id) => typeof id === "string") : []));
+  return [...new Set([...ids, ...listened])];
+}
+
+/** Calls another model than the first of its chain answered since midnight, by task and model, with the latest one. */
+export async function fallbacksToday(db: Database, timezone: string): Promise<{ task: AiTask; id: string; count: number; at: Date; reason: string }[]> {
+  const rows = await db.execute<{ task: AiTask; id: string; n: number; at: string; reason: string }>(sql`
+    select task, provider || ':' || model as id, count(*)::int as n, max(created_at) as at,
+      (array_agg(fallback_reason order by created_at desc))[1] as reason
+    from ai_usage
+    where status = 'ok' and fallback_reason is not null and created_at >= date_trunc('day', now() at time zone ${timezone}) at time zone ${timezone}
+    group by 1, 2 order by 1, 2`);
+  return rows.map((r) => ({ task: r.task, id: r.id, count: r.n, at: new Date(r.at), reason: r.reason }));
 }
 
 /** What it decided since midnight in the site's time zone, by outcome. */

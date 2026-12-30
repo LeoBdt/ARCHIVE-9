@@ -5,6 +5,7 @@
   "exports": {
     "./allowance": "./src/allowance.ts",
     "./client-message": "./src/client-message.ts",
+    "./live": "./src/live.ts",
     "./look": "./src/look.ts",
     "./mind": "./src/mind.ts",
     "./protocol": "./src/protocol.ts",
