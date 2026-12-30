@@ -40,6 +40,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      # The proxy's own tests run the version production runs.
+      - name: Get Caddy
+        run: |
+          image=$(sed -n 's/^ *image: \(caddy:.*\)$/\1/p' docker-compose.yml)
+          docker cp "$(docker create "$image")":/usr/bin/caddy "$RUNNER_TEMP/caddy"
+          echo "CADDY_BIN=$RUNNER_TEMP/caddy" >> "$GITHUB_ENV"
       - run: pnpm test:coverage
 
   secrets:

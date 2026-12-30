@@ -118,7 +118,7 @@ Run `pnpm dev:screen` and `pnpm --filter @archive-9/screen dev:client`, or go th
 
 | Job | Trigger | Steps |
 |---|---|---|
-| `check` | PRs and pushes to `main` | install, lint, typecheck, tests with coverage against Postgres 18 |
+| `check` | PRs and pushes to `main` | install, lint, typecheck, tests with coverage against Postgres 18 and the proxy of `docker-compose.yml` |
 | `secrets` | PRs and pushes to `main` | gitleaks over the full history |
 | `images` | after `check` and `secrets` | for `bot`, `web`, `screen` and `game`: `linux/amd64` build, a smoke test, then pushed to GHCR (`latest` and SHA) from `main` only |
 | `Essai` (its own workflow) | pushes to the branch `essai` | builds that version of the game with `docker/essai.Dockerfile`, a smoke test, then pushed as `archive-9-game:essai`, which the host [picks up](self-hosting.md#trying-a-version-of-the-game) |

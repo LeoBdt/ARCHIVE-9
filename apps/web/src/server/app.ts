@@ -75,7 +75,7 @@ import type { Live } from "./live.ts";
 import { join } from "node:path";
 import { hideNames, KIOSK_COOKIE, kioskKey, pageSettings, ScreenRegistry, screenSettings } from "./direct.ts";
 import { closeWhenDraining, type Drain } from "./drain.ts";
-import { fromTrial, gameDoor, gamePages, gameTicket, TRIAL_TICKET, trialControls, trialLevel, trialPages, type GameDeps, type TrialDeps } from "./game.ts";
+import { fromTrial, gameDoor, gamePages, gameTicket, TRIAL_DOOR, TRIAL_TICKET, trialControls, trialLevel, trialPages, type GameDeps, type TrialDeps } from "./game.ts";
 import { screenRelay, type ScreenRelayDeps } from "./screen.ts";
 import { buildJournal, journalAffair, journalList, namedInRows } from "./journal.ts";
 import { teamNow, teamView } from "./team.ts";
@@ -949,7 +949,17 @@ export function createApp(deps: AppDeps) {
     });
   };
   if (game) ticketFor("/api/jeu/ticket", game.secret, (viewer) => viewer.isOwner);
-  if (trial) ticketFor(TRIAL_TICKET, trial.secret, async (viewer) => (await trialLevel(deps.db, viewer)) !== null);
+  if (trial) {
+    const mayEnter = async (viewer: Viewer) => (await trialLevel(deps.db, viewer)) !== null;
+    ticketFor(TRIAL_TICKET, trial.secret, mayEnter);
+    app.get(TRIAL_DOOR, async (c, next) => {
+      if (!(await mayEnter(c.var.viewer))) {
+        await next();
+        return;
+      }
+      return c.body(null, 204);
+    });
+  }
 
   if (trial) trialControls(app, deps.db, trial);
 

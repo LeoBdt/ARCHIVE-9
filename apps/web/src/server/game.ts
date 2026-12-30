@@ -61,6 +61,8 @@ export interface TrialDeps {
 }
 
 export const TRIAL_TICKET = "/api/jeu-essai/ticket";
+/** Asked by the proxy before it lets anyone connect to the trial's server (docker/Caddyfile). */
+export const TRIAL_DOOR = "/api/jeu-essai/door";
 /** Past this without an answer, the trial counts as off. */
 export const TRIAL_TIMEOUT_MS = 5_000;
 
@@ -116,6 +118,29 @@ async function askTrial(trial: TrialDeps, path: string, init: { method?: string;
   return answer;
 }
 
+/** What the site reads whole from a trial: its page (9 KB) and the list of its settings (some 200 trials with five variants each). */
+export const TRIAL_TEXT_MAX = 64 * 1024;
+
+/**
+ * An answer's text, or null past the limit. Counted as it comes and once unpacked: the trial's code isn't the one
+ * of `main`, and what it says of its length, or never ending, must not cost the site its memory.
+ */
+async function readText(answer: Response): Promise<string | null> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  try {
+    // Leaving the loop cancels the rest.
+    for await (const part of (answer.body ?? []) as AsyncIterable<Uint8Array>) {
+      size += part.byteLength;
+      if (size > TRIAL_TEXT_MAX) return null;
+      parts.push(part);
+    }
+  } catch {
+    return null;
+  }
+  return Buffer.concat(parts).toString("utf8");
+}
+
 /** What is chosen, in a tag the page reads (apps/game/src/client/trial), and where to choose for those who may. */
 function withChoices(html: string, choices: Record<string, string>, level: TesterLevel): string {
   const content = JSON.stringify(choices).replace(/[&"<>]/g, (char) => `&#${String(char.charCodeAt(0))};`);
@@ -138,12 +163,13 @@ export function trialPages<E extends Env>(app: Hono<E>, db: Database, trial: Tri
     const answer = await askTrial(trial, isFile ? c.req.path : "/jeu-essai/", { headers: range && isFile ? { range } : {}, signal: isFile ? c.req.raw.signal : AbortSignal.timeout(TRIAL_TIMEOUT_MS) });
 
     c.header("Cache-Control", "no-store");
-    if (!answer || (answer.status !== 200 && answer.status !== 206)) {
+    // A packed file would no longer have the length it announces. Our server never packs.
+    if (!answer || (answer.status !== 200 && answer.status !== 206) || (isFile && answer.headers.has("content-encoding"))) {
       await answer?.body?.cancel();
       return isFile ? c.notFound() : c.html(OFF, 404);
     }
     if (!isFile) {
-      const html = await answer.text().catch(() => null);
+      const html = await readText(answer);
       return html === null ? c.html(OFF, 404) : c.html(withChoices(html, await readTrialChoices(db), level));
     }
     c.header("Cache-Control", "private, max-age=31536000, immutable");
@@ -156,9 +182,6 @@ export function trialPages<E extends Env>(app: Hono<E>, db: Database, trial: Tri
   });
 }
 
-/** More than any version declares: some 200 trials with five variants each. */
-export const TRIAL_LIST_MAX = 64 * 1024;
-
 const trialList = z.object({
   version: z.string(),
   trials: z.array(z.object({ id: z.string(), name: z.string(), variants: z.array(z.object({ id: z.string(), name: z.string() })), default: z.string() })),
@@ -169,12 +192,15 @@ type TrialList = z.infer<typeof trialList>;
 async function runningTrials(trial: TrialDeps): Promise<TrialList | "off" | "unreadable"> {
   const answer = await askTrial(trial, "/jeu-essai/trials.json", { signal: AbortSignal.timeout(TRIAL_TIMEOUT_MS) });
   if (!answer) return "off";
-  if (answer.status !== 200 || !(Number(answer.headers.get("content-length") ?? NaN) <= TRIAL_LIST_MAX)) {
+  if (answer.status !== 200) {
     await answer.body?.cancel();
     return "unreadable";
   }
-  const read = trialList.safeParse(await answer.json().catch(() => null));
-  return read.success ? read.data : "unreadable";
+  try {
+    return trialList.parse(JSON.parse((await readText(answer)) ?? ""));
+  } catch {
+    return "unreadable";
+  }
 }
 
 /** Every trial can be off; without variants, it is only on or off. */

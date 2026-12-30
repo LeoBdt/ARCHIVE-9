@@ -424,9 +424,15 @@ export const LIMITS: Limit[] = [
   { id: "game-trial-wait", area: "gameTrial", guards: "time", origin: "computed", value: [[5, "s"]], where: at("apps/web/src/server/game.ts", "TRIAL_TIMEOUT_MS = 5_000"),
     fr: { name: "Attente de l'essai", detail: "avant sa réponse", why: "Le délai de son contrôle de santé : au-delà, Docker le dit malade aussi.", reached: "« Aucun essai en cours »." },
     en: { name: "Waiting for a trial's answer", why: "The timeout of its health check: past that, Docker calls it sick too.", reached: "The page says nothing is being tried." } },
-  { id: "game-trial-list", area: "gameTrial", guards: "safety", origin: "computed", value: [[64, "KB"]], where: at("apps/web/src/server/game.ts", "TRIAL_LIST_MAX = 64 * 1024"),
-    fr: { name: "Réglages de l'essai", detail: "taille de leur liste", why: "Environ 200 essais à cinq variantes : une version n'en a que quelques-uns.", reached: "Le site dit que l'essai ne se règle pas." },
-    en: { name: "A trial's list of settings", why: "Some 200 trials with five variants each: a version has a handful.", reached: "The site says the trial can't be set." } },
+  { id: "game-trial-list", area: "gameTrial", guards: "safety", origin: "computed", value: [[64, "KB"]], where: at("apps/web/src/server/game.ts", "TRIAL_TEXT_MAX = 64 * 1024"),
+    fr: { name: "Page et réglages de l'essai", detail: "ce que le site en lit", why: "Sa page pèse 9 Ko, et 64 Ko font environ 200 essais à cinq variantes. Compté une fois décompressé : une réponse sans fin prendrait la mémoire du site.", reached: "« Aucun essai en cours », ou l'essai ne se règle pas." },
+    en: { name: "A trial's page and list of settings, as the site reads them", why: "Its page is 9 KB, and 64 KB are some 200 trials with five variants each. Counted once unpacked: an answer without end would take the site's memory.", reached: "The page says nothing is being tried, or the trial can't be set." } },
+  { id: "game-trial-cpu", area: "gameTrial", guards: "safety", origin: "computed", value: [[50, "%"], [64, ""]], where: at("docker/essai.compose.yml", "cpus: 0.5"),
+    fr: { name: "Processeur et fils de l'essai", detail: "part d'un cœur / fils d'exécution", why: "Le double de ce que prend le jeu avec 60 joueurs qui courent (23 %). 11 fils au repos, 17 au plus haut mesurés.", reached: "L'essai ralentit, ou n'ouvre plus de fil. Le reste ne bouge pas." },
+    en: { name: "A trial's processor and threads: share of a core / threads", why: "Twice what the game takes with 60 people running (23 %). 11 threads at rest and 17 at most were measured.", reached: "The trial slows down, or opens no more threads. Nothing else moves." } },
+  { id: "game-trial-log", area: "gameTrial", guards: "safety", origin: "computed", value: [[2, "MB"]], where: at("docker/essai.compose.yml", 'max-file: "2"'),
+    fr: { name: "Journal de l'essai", detail: "sa taille", why: "Sur le disque de la base de données. 2 Mo font environ 10 000 lignes, et seules les 20 dernières sont lues.", reached: "Les plus anciennes lignes s'effacent." },
+    en: { name: "A trial's log", why: "On the disk of the database. 2 MB are some 10,000 lines, and only the last 20 are read.", reached: "The oldest lines go." } },
 
   // Discord
   { id: "discord-message", area: "discord", guards: "discord", origin: "imposed", value: [[2000, "chars"]], where: at("packages/core/src/content.ts", "DISCORD_MAX = 2_000"),
