@@ -1,4 +1,5 @@
 import { $, REDUCED, T, V } from "../engine/boot.js";
+import { UI2 } from "../ui2/state.js";
 import { S, UNIT, add, cam, cv, hv, nearSolids, resize, scene, simT } from "../engine/three-setup.js";
 import { LOG, tmp } from "../engine/labels.js";
 import { audioOn, master, snd } from "../sound/sound.js";
@@ -92,7 +93,7 @@ function hotPart(item) {
 const HOV = { item: null, part: null, hit: null };
 export function setHover(h) {
   HOV.item = h?.item ?? null; HOV.part = h?.part ?? null; HOV.hit = h?.point ? h : null;
-  OL.hover = targetOf(h);
+  OL.hover = targetOf(h); UI2.hover = h; // [ui2]
   showRow();
 }
 // the same thing on the panel's side: its line stands out, with what is exactly under the mouse written below it (and the pinned one stays)

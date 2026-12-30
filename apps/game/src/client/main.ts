@@ -11,6 +11,7 @@ import { Session } from "./net/session.ts";
 import { showNotice } from "./notice.ts";
 
 // The tests and tools exist in development only: the page sent to players never asks for them.
+if (import.meta.env.DEV) await (await import("./dev/ui2.ts")).ui2();
 const dev = import.meta.env.DEV ? (await import("./game/dev/index.js")).dev : undefined;
 const askTicket = import.meta.env.DEV ? (await import("./dev/account.ts")).devTicket() : undefined;
 const code = import("./game/main.js");

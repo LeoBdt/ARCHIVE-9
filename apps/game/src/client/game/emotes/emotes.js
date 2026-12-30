@@ -1,4 +1,5 @@
 import { $, REDUCED, T, V, pick } from "../engine/boot.js";
+import { UI2 } from "../ui2/state.js";
 import { HASH, S, add, cv, hv } from "../engine/three-setup.js";
 import { AC, BUF, BUS, ear, earR, roomAt, snd } from "../sound/sound.js";
 import { after, movers, player, visitors } from "../actors/people.js";
@@ -272,7 +273,8 @@ export function emoDraw() {
     if (r < r0 || side < 1.5) continue; // the gap between two slices
     dot(x, y, r > r1 - 1.2 || r < r0 + 1.2 || side < 2.7 ? (LK[i] && i !== EMW.pick ? "#55555f" : "#e9e9ee") : i === EMW.pick ? (LK[i] ? "#33333b" : emoAcc()) : LK[i] ? "#1c1c22" : "#0d0d12");
   }
-  c.putImageData(im, 0, 0); put(emoEl.querySelector("p"), EMW.pick < 0 ? html`<strong>Annuler</strong>` : LK[EMW.pick] ? html`<small>Bloquée</small><strong>${emoPage()[EMW.pick].name}</strong><small class="pr">${roy(emoShop(emoPage()[EMW.pick].id).price)}<br>à la boutique</small>` : html`<small>Jouer</small><strong>${emoPage()[EMW.pick].name}</strong>`); premDraw();
+  if (UI2.wheel) UI2.wheel(c, LK); else c.putImageData(im, 0, 0); // [ui2]
+  put(emoEl.querySelector("p"), EMW.pick < 0 ? html`<strong>Annuler</strong>` : LK[EMW.pick] ? html`<small>Bloquée</small><strong>${emoPage()[EMW.pick].name}</strong><small class="pr">${roy(emoShop(emoPage()[EMW.pick].id).price)}<br>à la boutique</small>` : html`<small>Jouer</small><strong>${emoPage()[EMW.pick].name}</strong>`); premDraw();
 }
 export function emoOpen() {
   if (!emoPages().length) return; // every emote switched off (admin panel): no wheel

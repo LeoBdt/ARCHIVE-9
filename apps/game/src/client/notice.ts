@@ -1,3 +1,4 @@
+import { UI2 } from "./game/ui2/state.js";
 import type { Status } from "./net/connection.ts";
 
 const NOTICES: Record<Exclude<Status, "playing">, { text: string; button?: string }> = {
@@ -19,6 +20,7 @@ export function showNotice(status: Status, resume: () => void): void {
   if (status === "playing") return;
   const notice = NOTICES[status];
   text.textContent = notice.text;
+  if (UI2.on) box.dataset.status = status; // [ui2]
   button.hidden = !notice.button;
   button.textContent = notice.button ?? "";
   button.onclick = () => {

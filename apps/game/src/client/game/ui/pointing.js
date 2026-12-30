@@ -1,4 +1,5 @@
 import { $, T, V } from "../engine/boot.js";
+import { UI2 } from "../ui2/state.js";
 import { HASH, HIT, R, S, UNIT, VIGNETTE, add, cam, cv, hv, scene } from "../engine/three-setup.js";
 import { tmp } from "../engine/labels.js";
 import { snd } from "../sound/sound.js";
@@ -110,6 +111,7 @@ export function targetOf(h) {
   if (h.thing) { const o = h.thing; return olGet("t" + o.id, () => { const t = olFromRoot(o); if (t.meshes.length) return t; const boxes = []; o.traverse((m) => m.material === HIT && (m.updateWorldMatrix(true, false), OL_BB.setFromObject(m), boxes.push([OL_BB.min.x, OL_BB.min.y, OL_BB.min.z, OL_BB.max.x, OL_BB.max.y, OL_BB.max.z]))); return boxes.length ? olFromBoxes(boxes) : null; }); }
   if (h.door) return olGet("d" + olId(h.door), () => olFromBoxes([hotBox(h.door.knock)]));
   const st = h.st; if (!st) return null;
+  if (UI2.on && S.st && !h.item) return olGet("m" + olId(st), () => ({ parts: [], meshes: [] })); // [ui2] the gem wears its own outline
   if (S.st && !h.item) return olGet("m" + olId(st), () => ({ parts: [], meshes: [[st.marker, olProxy(st.marker.geometry)]] })); // a neighbour's diamond, alone
   if (h.item && S.st === st) {
     const it = h.item; if (wholeOf(st, it)) return null;
@@ -118,7 +120,7 @@ export function targetOf(h) {
     return olGet("i" + olId(it), () => olFromBoxes(st.hots.filter((m) => m.userData.hot.item === it).map(hotBox)));
   }
   // a « poste » seen from outside: all it holds, and its diamond
-  return olGet("s" + olId(st), () => { const t = st.hots.length ? olFromBoxes(st.hots.map(hotBox)) : { parts: [], meshes: [] }; t.meshes.push([st.marker, olProxy(st.marker.geometry)]); return t; });
+  return olGet("s" + olId(st), () => { const t = st.hots.length ? olFromBoxes(st.hots.map(hotBox)) : { parts: [], meshes: [] }; if (!UI2.on) t.meshes.push([st.marker, olProxy(st.marker.geometry)]); return t; });
 }
 // is the line from o to p cut by the decor (its solid voxels and its panes, from the same index)?
 // What stands behind a wall, a window or a cupboard does not answer the mouse and is not named by Alt, indoors as outdoors
