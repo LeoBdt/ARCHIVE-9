@@ -69,6 +69,10 @@ html.ui2{
   #acc .acc-boards{gap:20px}
   #acc .acc-boards>.acc-lk{min-height:32px;padding:4px 14px;border:2px solid transparent;border-image:var(--b-paper) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;color:var(--bark);font:700 13px/16px var(--mono);text-decoration:none}
   #acc .acc-boards>.acc-lk:is(:hover,:focus-visible){border-image-source:var(--b-wine);color:#fff}
+  /* ARCHIVE-1's words, over its head: leather and paper too, the kit's point under it */
+  #acc .acc-bub{border:2px solid transparent;border-image:var(--f-leather-bare) 36 / 18px / 6px round;background:var(--t-paper) 0 0/96px;background-clip:padding-box;box-shadow:none;filter:drop-shadow(4px 4px 0 #0a0a0d8c);image-rendering:pixelated;color:var(--bark)}
+  #acc .acc-bub b{font:700 16px/18px var(--px);letter-spacing:0;color:var(--wine)}
+  #acc .acc-bub::after{bottom:-20px;background:#3d2612}
   /* names over the roofs: the kit's paper plate */
   #acc .acc-name b{padding:4px 10px 5px;border:2px solid transparent;border-image:var(--f-plate-paper) 12 fill / 6px / 2px;background:#fbf8ee;background-clip:padding-box;box-shadow:none}
   #acc .acc-name b::after{bottom:-8px;background:#3d2612}
