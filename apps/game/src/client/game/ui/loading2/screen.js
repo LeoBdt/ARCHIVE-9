@@ -15,16 +15,16 @@ function place() {
 }
 function open() {
   const el = $("#load"), dev = import.meta.env.DEV ? new URL(document.URL).searchParams : null, full = dev?.get("vue") === "plein"; el.classList.add("l2"); if (still) el.classList.add("still"); if (full) el.classList.add("full"); place();
-  put(el, html`<canvas aria-hidden="true"></canvas><i class="slit"></i><h1>ARCHIVE-9 · LE JEU</h1>
+  put(el, html`<i class="slit"></i><canvas aria-hidden="true"></canvas><h1>ARCHIVE-9 · LE JEU</h1>
     <div class="mouth"><div class="bar"></div><p class="nw"><b>${NAMES.engine}</b><span>1 sur ${STEPS.length}</span></p><button id="enter" hidden>Entrer dans le Royaume</button><p class="bad" role="alert" hidden><b></b><button>Recharger</button></p></div>
     <div class="paper"><ol>${STEPS.map((s) => html`<li data-s="${s}" class="${s === "engine" ? "now" : ""}"><b>${NAMES[s]}</b><span></span></li>`)}</ol></div>`);
   const canvas = el.querySelector("canvas"), first = { k: "start", L, date: Date.now(), sky: dev?.get("ciel") ?? null, still, full };
-  const said = (m) => { if (m === "first") el.classList.add("drawn"); else if (m === "gone") end(); };
+  const said = (m) => { if (m === "gone") end(); };
   if (canvas.transferControlToOffscreen && typeof Worker !== "undefined") {
     const w = new Worker(new URL("./worker.js", import.meta.url), { type: "module" }), off = canvas.transferControlToOffscreen();
     w.onmessage = (e) => said(e.data); w.onerror = () => { started = false; if (leaving) end(); }; send = (m) => w.postMessage(m); w.postMessage({ ...first, canvas: off }, [off]); started = true;
   } else void import("./show.js").then(({ Show }) => { // no thread to draw on: the page draws, and stops while it builds
-    const show = new Show(canvas, first); let live = false; const run = (now) => { live = false; if (show.frame(now)) return said("gone"); said("first"); if (!still || show.left !== null) ask(); }, ask = () => { if (!live) { live = true; requestAnimationFrame(run); } };
+    const show = new Show(canvas, first); let live = false; const run = (now) => { live = false; if (show.frame(now)) return said("gone"); if (!still || show.left !== null) ask(); }, ask = () => { if (!live) { live = true; requestAnimationFrame(run); } };
     send = (m) => { show.tell(m); ask(); }; started = true; for (const s of STEPS) if (LOAD2.v[s]) send({ k: "at", step: s, v: LOAD2.v[s] }); ask();
   });
   addEventListener("resize", () => { if (gone || leaving) return; place(); send({ k: "size", L }); });

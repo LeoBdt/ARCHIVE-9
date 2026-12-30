@@ -1,10 +1,9 @@
 /* The second loading screen (?chargement=2). Its picture is a canvas (game/ui/loading2/show.js); --u is one of its pixels. */
 #load.l2 { display: block; padding: 0; overflow: hidden; background: #0a0a0d; transition: none; }
-#load.l2 canvas { position: absolute; left: 0; top: 0; width: var(--cw); height: var(--ch); image-rendering: pixelated; opacity: 0; }
-#load.l2.drawn canvas { opacity: 1; }
+#load.l2 canvas { position: absolute; left: 0; top: 0; width: var(--cw); height: var(--ch); image-rendering: pixelated; }
+/* it lies over the lone eye below: once drawn it covers it by itself, even while the page's thread is busy */
 /* before the picture: the eye alone, where the picture will have it */
 #load.l2 .slit { position: absolute; left: 50%; top: calc(var(--vy) + var(--vh) / 2); width: calc(var(--vw) * 0.12); height: calc(var(--u) * 2); margin: calc(var(--u) * -1) 0 0 calc(var(--vw) * -0.06); background: #ff4757; }
-#load.l2.drawn .slit { display: none; }
 #load.l2 h1 { position: absolute; left: 0; right: 0; top: calc(var(--hy) + var(--u) * 5); margin: 0; text-align: center; font-size: calc(var(--u) * 8); line-height: calc(var(--u) * 10); letter-spacing: var(--u); white-space: nowrap; }
 #load.l2 .mouth { position: absolute; left: var(--mx); top: var(--my); width: var(--mw); height: var(--mh); }
 #load.l2 .bar { display: none; }

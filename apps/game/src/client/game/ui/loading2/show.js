@@ -19,8 +19,8 @@ export class Show {
     this.size(L);
   }
   size(L) {
-    this.L = L; this.cv.width = L.W; this.cv.height = L.H; this.c.imageSmoothingEnabled = false; this.eye = null;
-    this.scene = new Scene(L, this.sky, this.full); if (!this.full) { this.paintWall(); this.paintHead(); }
+    this.L = L; if (this.cv.width !== L.W || this.cv.height !== L.H) { this.cv.width = L.W; this.cv.height = L.H; } this.c.imageSmoothingEnabled = false; this.eye = null;
+    this.view = this.shot = null; this.scene = this.full || this.still ? new Scene(L, this.sky, this.full) : null; if (!this.full) { this.paintWall(); this.paintHead(); }
   }
   /* --- the archives behind: a drawer for each sound --- */
   paintWall() {
@@ -84,6 +84,8 @@ export class Show {
   // one picture. Returns true once nothing of it is left on screen
   frame(ms) {
     this.t0 ??= ms; const now = (this.now = (ms - this.t0) / 1000), dt = Math.min(0.1, now - this.last), S = this.shown; this.last = now;
+    // the robot first, alone: the page's thread may be busy for a second right after, and it has to be there by then. The kingdom is painted at the next picture
+    if (!this.scene && this.seen) this.scene = new Scene(this.L, this.sky); this.seen = true;
     // each step shows once the one before it stands
     let free = true; for (const s of STEPS) { if (s === "sounds") { S[s] = this.real[s]; continue; } if (free) S[s] = this.still ? this.real[s] : Math.min(this.real[s], S[s] + (dt / BUILD_S) * (this.isReady ? 1.6 : 1)); if (S[s] < 1) free = false; }
     if (S.image >= 1) this.light = this.still ? 1 : Math.min(1, this.light + dt / 0.7);
@@ -93,7 +95,7 @@ export class Show {
     this.front(this.c, now, true); return false;
   }
   front(c, now, scene) {
-    const { L } = this, { v } = L, S = this.shown, open = S.engine >= 1 ? (this.lid = this.still ? 1 : Math.min(1, (this.lid ?? 0) + 0.06)) : 0;
+    const { L } = this, { v } = L, S = this.shown, open = S.engine >= 1 && this.scene ? (this.lid = this.still ? 1 : Math.min(1, (this.lid ?? 0) + 0.06)) : 0;
     c.drawImage(this.wall.cv, 0, 0); this.drawersMove(c, now);
     c.globalAlpha = (0.05 + 0.13 * clamp((S.engine + S.land + S.castle + S.around) / 4) + 0.1 * this.light) * (this.failed ? 0.3 : 1); c.drawImage(this.glow, 0, 0); c.globalAlpha = 1;
     if (scene) {
@@ -111,10 +113,10 @@ export class Show {
   drawEye(c, now) {
     const { v } = this.L, S = this.shown, sc = this.scene; let to;
     if (this.failed) { this.eyeBroken(c, now); return; }
-    if (S.engine < 1) to = [v.x + v.w / 2 + this.look[0] * v.w * 0.1 + (this.still ? 0 : Math.sin(now * 1.9) * v.w * 0.13), v.y + v.h / 2 + this.look[1] * 3, v.w * 0.46, Math.round(v.h * 0.15)];
+    if (S.engine < 1 || !sc) to = [v.x + v.w / 2 + this.look[0] * v.w * 0.1 + (this.still ? 0 : Math.sin(now * 1.9) * v.w * 0.13), v.y + v.h / 2 + this.look[1] * 3, v.w * 0.46, Math.round(v.h * 0.15)];
     else if (S.castle < 1) { const w = S.land < 1 ? Math.sin(now * 2.3) * v.w * 0.3 : Math.sin(now * 3.1) * 46 * sc.k; to = [sc.cx + (this.still ? 0 : w), v.y + v.h * 0.16, v.w * 0.13, Math.max(4, Math.round(v.h * 0.05))]; }
     else to = [sc.eye.x + sc.eye.w / 2 - Math.round(this.px * 3.1) + this.px * 1.6, sc.eye.y + sc.eye.h / 2, sc.eye.w * 0.68, Math.max(2, Math.round(sc.eye.h * 0.36))];
-    const e = (this.eye ??= [...to]), q = this.still ? 1 : S.engine < 1 ? 0.12 : 0.16; for (let i = 0; i < 4; i++) e[i] += (to[i] - e[i]) * q;
+    const e = (this.eye ??= [...to]), q = this.still ? 1 : S.engine < 1 ? 0.12 : 0.16; if (!sc && S.engine >= 1) return; for (let i = 0; i < 4; i++) e[i] += (to[i] - e[i]) * q;
     const shut = this.still ? 0 : now % 4.3 < 0.09 || (now % 4.3 > 0.2 && now % 4.3 < 0.26), woke = clamp((now - 0.1) / 0.35), w = Math.round(e[2] * (S.engine < 1 && !this.still ? 0.25 + 0.75 * ease(woke) : 1)), h = shut ? 1 : Math.max(2, Math.round(e[3])), x = Math.round(e[0] - w / 2), y = Math.round(e[1] - h / 2);
     if (S.engine < 1) for (let j = -9; j < h + 9; j++) for (let i = -12; i < w + 12; i++) { const d = Math.hypot(Math.max(0, -i, i - w), Math.max(0, -j, j - h)); if (d > 0 && d < 12 && bayer(x + i, y + j) < 0.34 - d * 0.03) { c.fillStyle = K.dark; c.fillRect(x + i, y + j, 1, 1); } }
     else if (S.castle < 1) { // the gaze: what it falls on is what is being laid
