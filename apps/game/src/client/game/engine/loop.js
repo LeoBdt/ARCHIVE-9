@@ -41,6 +41,7 @@ import { lifeStart } from "../world/town-life.js";
 import { petKeyNew, petLine } from "../shop/pets-panel.js";
 import { NET } from "../net/others.js";
 import { camGlide } from "../camera/glide-sweep.js";
+import { ONB } from "../onboarding/switch.js";
 import { html, put, update } from "../../ui/html.ts";
 import { LOOK } from "../look/hook.js";
 
@@ -144,6 +145,7 @@ export function frame(now = performance.now()) {
   }
   if (S.intro) arrivalCam(wantPos, wantLook);
   camGlide(wantPos, wantLook, dt);
+  ONB.cam?.(wantPos, wantLook, dt); // onboarding/
   shopCam(wantPos, wantLook, dt); // a section of the shop looked at (89-shop.js)
   // (a « poste » opened by the address, #st #ost #gr: the camera is there at once. Eased, a capture drawn a few frames after loading showed it on
   // its way: the register's lectern from above its paved floor, the camera at 56, 20, 2 for #ost=14)
@@ -219,7 +221,7 @@ export function frame(now = performance.now()) {
     for (let i = 0; i < MOTES; i++) { const m = moteBase[i], x = m[0] + Math.sin(simT * 0.4 * m[4] + m[3]) * 3 + simT * 0.3 * m[4], z = m[2] + Math.cos(simT * 0.3 * m[4] + m[3] * 2) * 3; mp.setXYZ(i, base.x + ((((x - base.x) % 70) + 70) % 70) - 35, m[1] + Math.sin(simT * 0.7 + m[3]) * 0.6, base.z + ((((z - base.z) % 70) + 70) % 70) - 35); }
     mp.needsUpdate = true;
   }
-  engineTick(dt); deployTick(dt); emoTick(dt);
+  engineTick(dt); deployTick(dt); emoTick(dt); ONB.tick?.(dt);
   for (const p of puffs) { p.position.y += dt * 1.2; p.position.x += dt * 0.6; p.scale.multiplyScalar(1 + dt * 0.4); p.material.opacity -= dt * 0.22; if (p.material.opacity <= 0) { p.removeFromParent(); puffs.delete(p); } }
   for (const s of sparks) { s.userData.v.y -= 9 * dt; s.position.addScaledVector(s.userData.v, dt); if ((s.userData.life -= dt) <= 0) { s.removeFromParent(); sparks.delete(s); } }
   // the red diamonds: only in the room you are in (or outdoors, close by), never while you look at a « poste »

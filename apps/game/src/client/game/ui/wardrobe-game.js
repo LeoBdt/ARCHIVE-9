@@ -14,6 +14,8 @@ import { ARRIVE } from "../camera/arrival.js";
 import { pnPhotoCase } from "../admin/panel-characters.js";
 import { clk, frame } from "../engine/loop.js";
 import { addRules, html, put } from "../../ui/html.ts";
+import { ONB } from "../onboarding/switch.js";
+import { ENTRY } from "../entry/switch.js";
 
 /* ---------- the entry and the wardrobe in the game: when they open, what they do to the player, what they keep ----------
    The two screens are the validated page's (87-garde-2-ecrans.js, its stylesheet in 87-garde-0-css.js). They are mounted in a shadow root
@@ -63,7 +65,8 @@ function gardeCas() { const c = hv("entree"); return !c || c === "noir" ? pnPhot
 // the entry. ex: the case (premier: a first visit). then: what follows once the player is in
 function gardeEntree(ex, then) {
   const U = GARDE_UI, fond = fondMode(); gardeMount(false, fond);
-  U.onbA(GARDE.flow, { a: U.AVATARS[U.ST.ava], ex, scr: GARDE.scr, done: (st) => {
+  if (ENTRY.play) { addRules(ENTRY.css, GARDE.root); GARDE.stage.classList.add("next"); }
+  (ENTRY.play ?? U.onbA)(GARDE.flow, { a: U.AVATARS[U.ST.ava], ex, scr: GARDE.scr, done: (st) => {
     Object.assign(WEAR_SAVE, { entree: true, ia: st.consent, res: st.res });
     wearDress(U.onbSkin(st)); if (fond !== "col") { gardeUnmount(); return then?.(); }
     // over the pass: the arrival starts under the sheet, which fades in half a second
@@ -80,14 +83,15 @@ export function gardeEntryFirst(then) {
   gardeEntree(gardeCas(), () => { $("#cine").style.visibility = ""; then(); }); GARDE.ms = performance.now() - t0; return true;
 }
 // the wardrobe, on the player's own skin. The model's character is offered when he said yes to the model and it drew another one
-function gardeOuvre() {
+export function gardeOuvre(then) {
   const U = GARDE_UI, a = U.AVATARS[U.ST.ava], mo = WEAR_SAVE.ia === "yes" && a.verdict === "redo"; gardeMount(true);
-  U.EDITORS.A(GARDE.flow, { a, start: wearPlayerSkin(), model: mo ? a.redo : null, modelNote: !a.avatar ? "Pas de photo à envoyer" : WEAR_SAVE.ia !== "yes" ? "Photo non envoyée à l'IA" : "L'IA a validé celui du code", onSave: (s) => wearDress(s), onClose: gardeUnmount });
+  U.EDITORS.A(GARDE.flow, { a, start: wearPlayerSkin(), model: mo ? a.redo : null, modelNote: !a.avatar ? "Pas de photo à envoyer" : WEAR_SAVE.ia !== "yes" ? "Photo non envoyée à l'IA" : "L'IA a validé celui du code", onSave: (s) => wearDress(s), onClose: () => { gardeUnmount(); then?.(); } });
 }
 // Options (70-options.js): the wardrobe's line, and the temporary one that plays the entry again
-export function gardeOpts() { return html`<h3>Mon personnage</h3><div class="row"><button id="gwear">Ouvrir la garde-robe</button></div>`; }
+export function gardeOpts() { return html`<h3>Mon personnage</h3><div class="row"><button id="gwear">Ouvrir la garde-robe</button>${ONB.opts?.()}</div>`; }
 export function gardeOptsWire(el) {
   const w = el.querySelector("#gwear"), r = el.querySelector("#gentree");
+  ONB.optsWire?.(el);
   GARDE_VUES.warm(); // the Options are open: the wardrobe may be next
   if (w) w.onclick = () => { toggleOpts(); gardeOuvre(); };
   if (r) r.onclick = () => { toggleOpts(); gardeEntree(pnPhotoCase()); };

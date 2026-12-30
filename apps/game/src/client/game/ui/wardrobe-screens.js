@@ -627,6 +627,8 @@ const frameA = (st, V, S, id, figs) => { const N = STEP_NAME(st); return html`${
 
 
 const onbA = entree(frameA, [380, 440, false, "ground"]);
-  return { AVATARS, ST, EDITORS, onbA, onbSkin, bare, WRAR };
+  // what entry/ draws in its own way: the same states, the same actions, the same words
+  const core = { onbState, onbAct, stepView, stepsOf, STEP_NAME, why, onbOpts, answer2, PROMPT2, GAME_FACTS, KEYS, SUBJ, CROWN, PIECES, ESLOTS, WSLOTS, WCOL, BACKYAW, FRONTYAW, edNew, edAct, edKey, edFree, edDirty, trials, owns, pieceOf, slotOf, colOf, freeOf, paidOf, roy, thumb, clone, setp, same, kc, keepFocus };
+  return { AVATARS, ST, EDITORS, onbA, onbSkin, bare, WRAR, idea, core };
 })();
 }
