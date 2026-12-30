@@ -179,7 +179,9 @@ The page then connects to `/jeu/ws`, which the proxy hands to the game's server.
 - **Why 60 a second, in JSON**: someone else's move shows about 50 ms after it was made on a local network and 120 ms at 30 ± 10 ms each way, network included, more when a page draws slowly. With 60 people all running, the worst case, the server uses 23 % of a core (M2) and sends 42 Mbit/s, 89 KB/s to each page. Compression takes five times the processor.
 - **One window per account**: the last one opened plays; the other says « Tu joues dans une autre fenêtre » and can take over again. The owner's windows all play, to test alone.
 - **Who may still play**: the server asks for a new ticket every minute. Someone who left the Discord server gets none and is out within two minutes.
-- **Cuts**: the page reconnects by itself, 1 s then up to 10 s apart, and resumes where it stood for 5 min. Going to another page leaves the game at once; coming back joins it again. After an update that changes the messages, it asks to reload.
+- **Cuts**: the page reconnects by itself, 1 s then up to 10 s apart, and resumes where it stood: the page keeps its place, even when the server is replaced, and the server remembers it for 5 min. An update replaces the game's server: everyone is cut for a few seconds, and a page that tries meanwhile gets the site's own answer (« bad response » in the browser's console). The ticket and the connection each have 30 s to answer ([`game-answer`](limits.md)), then the page starts again.
+- **Its log**: `docker compose logs game` says who comes and leaves, by number and never by name, with the closing code (`CLOSE` in `packages/game-protocol/src/protocol.ts`; 1001: the page closed, or the server stopped, which its log also says) and `why` when the server cut a dead connection, and why it turned one of our pages away.
+- **Leaving the page**: going to another page leaves the game at once; coming back joins it again. After an update that changes the messages, it asks to reload.
 
 ## Shutdown
 
