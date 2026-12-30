@@ -61,7 +61,7 @@ const places = () => `{ vec3 p = lkTp, n = lkTn, q = (floor((p - n * 0.02) * 16.
 const placesLight = () => `{ vec3 p = lkTp, n = lkTn, q = (floor((p - n * 0.02) * 16.0) + 0.5) / 16.0; bool up = n.y > 0.5; vec2 f = up ? q.xz : vec2(abs(n.x) > 0.5 ? q.z : q.x, q.y); diffuseColor.rgb *= lkCh; float h1 = lkH(floor(f * 16.0));
 #ifdef LK_VOXEL
   if (lkOut < 0.5) { if (vSurf.z > -0.5 && !(vSurf.z > ${SURF_ROOM}.0 - 0.5 && mod(vSurf.x + 0.4, 3.0) < 0.3125)) lkRoom(diffuseColor.rgb, p, n, int(vSurf.z + 0.5)); }
-  else { int l = vSurf.z < ${SURF_ROOM}.0 - 0.5 ? int(vSurf.z + 0.5) : -1, k = int(vNsF + 0.5); float big = lkN((up ? f : f + p.y * 0.3) * 0.16 + 7.0); vec3 cold = vec3(0.89, 0.89, 0.97), warm = vec3(1.08, 1.02, 0.93);
+  else { int l = vSurf.z > -0.5 && vSurf.z < ${SURF_ROOM}.0 - 0.5 ? int(vSurf.z + 0.5) : -1, k = int(vNsF + 0.5); float big = lkN((up ? f : f + p.y * 0.3) * 0.16 + 7.0); vec3 cold = vec3(0.89, 0.89, 0.97), warm = vec3(1.08, 1.02, 0.93);
     if (k == 0) diffuseColor.rgb *= mix(cold, warm, smoothstep(0.25, 0.75, big));
     if (l == ${L.wall3} || l == ${L.keep3}) { float a = up || vSurfQ.x < -0.2 ? 0.0 : 1.0 - vSurfQ.x / (0.3 + 1.3 * lkN(vec2(f.x * 1.3, 2.0))); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.68, 0.66), clamp(a * 1.6, 0.0, 1.0)); if (a * 1.25 > h1 * 0.8 + 0.22) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.225, 0.040) * (0.62 + 0.75 * h1), 0.88); }
     else if (l == ${L.flag2} && up && lkAl < 0.35 && big > 0.6 + h1 * 0.25) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.24, 0.05) * (0.7 + 0.5 * h1), 0.8 * lkSeen);
