@@ -1,5 +1,5 @@
 import { T } from "../engine/boot.js";
-import { MAT, R, scene } from "../engine/three-setup.js";
+import { R, scene } from "../engine/three-setup.js";
 import { grassMat } from "../world/land.js";
 import { bodies, movers, player, visitors } from "../actors/people.js";
 import { units } from "../actors/units.js";
@@ -16,13 +16,19 @@ export function aboveFrame() {
   if (!stale || !FALL_U.uTop.value) return; stale = false;
   rt ??= new T.WebGLRenderTarget(N, N, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: true });
   const off = [], moving = new Set([player, ...visitors, ...units, ...[...movers].map((m) => m.o), ...[...bodies].map(([o]) => o)]), hide = (o) => { if (o.visible) { o.visible = false; off.push(o); } }, swap = [];
-  const mk = (a) => new T.ShaderMaterial({ blending: T.NoBlending, vertexColors: true, vertexShader: "varying vec3 vC; void main() { vC = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: `varying vec3 vC; void main() { gl_FragColor = vec4(sqrt(vC), ${a}); }` }), land = mk("1.0"), rest = mk("0.5");
-  land.userData.own = rest.userData.own = true;
-  scene.traverse((o) => { if (moving.has(o)) return hide(o); if (!o.isMesh && !o.isLine && !o.isPoints && !o.isSprite) return; if (o.isInstancedMesh || (o.material !== MAT && o.material !== grassMat) || !o.geometry?.attributes.color) { swap.push([o, null, o.layers.mask]); o.layers.mask = 0; } else { swap.push([o, o.material]); o.material = o.material === grassMat ? land : rest; } });
+  // the world's own boxes carry their colour on their corners; anything else (the shop, a statue, a cart) is taken in its material's one colour, or grass would grow through its roof
+  const made = new Map(), mk = (key, a, c) => { let m = made.get(key); if (!m) made.set(key, (m = new T.ShaderMaterial({ blending: T.NoBlending, side: T.DoubleSide, vertexColors: !c, uniforms: { one: { value: c ?? null } }, vertexShader: `uniform vec3 one; varying vec3 vC; void main() { vC = ${c ? "one" : "color"}; vec4 p = vec4(position, 1.0);
+#ifdef USE_INSTANCING
+p = instanceMatrix * p;
+#endif
+gl_Position = projectionMatrix * modelViewMatrix * p; }`, fragmentShader: `varying vec3 vC; void main() { gl_FragColor = vec4(sqrt(vC), ${a}); }` }))); m.userData.own = true; return m; };
+  scene.traverse((o) => { if (moving.has(o)) return hide(o); if (!o.isMesh && !o.isLine && !o.isPoints && !o.isSprite) return; const m = o.material;
+    if (!o.isMesh || Array.isArray(m) || m.transparent || !m.colorWrite || m.userData.own || o.userData.look || o.userData.ghost) { swap.push([o, null, o.layers.mask]); o.layers.mask = 0; return; }
+    swap.push([o, m]); o.material = m === grassMat ? mk("land", "1.0") : m.vertexColors && o.geometry.attributes.color ? mk("rest", "0.5") : mk(m.color?.getHex() ?? 0, "0.5", m.color?.clone() ?? new T.Color(0.2, 0.2, 0.2)); });
   const view = new T.OrthographicCamera(-W / 2, W / 2, W / 2, -W / 2, 1, 400), bg = scene.background, auto = R.shadowMap.autoUpdate, cc = R.getClearColor(new T.Color()), ca = R.getClearAlpha(), was = R.getRenderTarget();
   view.position.set(0, 300, 0); view.up.set(0, 0, 1); view.lookAt(0, 0, 0); view.scale.x = -1; view.updateMatrixWorld(); // row 0 is z = -256, as in the heights
-  land.side = rest.side = T.DoubleSide; scene.background = null; R.shadowMap.autoUpdate = false; R.setClearColor(0, 0); R.setRenderTarget(rt); R.clear(); R.render(scene, view); R.setRenderTarget(was); R.setClearColor(cc, ca); scene.background = bg; R.shadowMap.autoUpdate = auto; R.shadowMap.needsUpdate = true;
-  for (const [o, m, l] of swap) if (m) o.material = m; else o.layers.mask = l; for (const o of off) o.visible = true; land.dispose(); rest.dispose(); U.lkAbove.value = rt.texture; U.lkTop.value = FALL_U.uTop.value;
+  scene.background = null; R.shadowMap.autoUpdate = false; R.setClearColor(0, 0); R.setRenderTarget(rt); R.clear(); R.render(scene, view); R.setRenderTarget(was); R.setClearColor(cc, ca); scene.background = bg; R.shadowMap.autoUpdate = auto; R.shadowMap.needsUpdate = true;
+  for (const [o, m, l] of swap) if (m) o.material = m; else o.layers.mask = l; for (const o of off) o.visible = true; for (const m of made.values()) m.dispose(); U.lkAbove.value = rt.texture; U.lkTop.value = FALL_U.uTop.value;
 }
 // height and kind, then colour and grass, of a place
 export const ABOVE = `uniform sampler2D lkTop, lkAbove; vec2 lkTopAt(vec2 p) { return textureLod(lkTop, p / ${W}.0 + 0.5, 0.0).rg; } vec4 lkAboveAt(vec2 p) { vec4 c = textureLod(lkAbove, p / ${W}.0 + 0.5, 0.0); return vec4(c.rgb * c.rgb, c.a); }

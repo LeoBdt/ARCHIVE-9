@@ -3,7 +3,7 @@ import { S, hemi, scene, sun } from "../engine/three-setup.js";
 import { LOOKS, LOOK_MORE, PHASES, SKYV, mkLook, sky, skyCur, skyWorn } from "../world/sky.js";
 import { WX, WXS } from "../world/weather.js";
 import { LUM, LUM0, L_ } from "../world/lights.js";
-import { ST, U, full, on } from "./state.js";
+import { FOG_FROM, ST, U, full, on } from "./state.js";
 
 /* ---------- the light of each hour, and of each weather ----------
    The game's own nine moments, with other values: a sun that is warmer and about twice as strong, a sky that fills the shadows with blue instead of
@@ -17,7 +17,7 @@ const HOURS = {
   morning: { sky: ["#2378ee", "#7cc2ff", "#eef4ff"], fog: "#aed2fa", hemi: ["#94bcff", "#d0bca0", 1.3], sun: ["#fff0d2", 4.1], shadow: 0.93, cloud: "#ffffff", glow: ["#ffecc8", 0.45], air: 640, mist: 0.08, exp: 1.04, sat: 1.18, con: 0.3, dark: [0.93, 0.97, 1.09], light: [1.02, 1, 0.97] },
   noon: { sky: ["#1a70e8", "#5cb2fc", "#cfeaff"], fog: "#92c8f8", hemi: ["#90baff", "#d0bea2", 1.35], sun: ["#fff5e0", 4.3], shadow: 0.93, cloud: "#ffffff", glow: ["#fff4da", 0.35], air: 760, mist: 0.03, exp: 1.0, sat: 1.12, con: 0.32, dark: [0.92, 0.97, 1.09], light: [1.02, 1, 0.97] },
   afternoon: { sky: ["#1f74e4", "#74bcfa", "#fff0dc"], fog: "#aed0f4", hemi: ["#90b8ff", "#d8ba98", 1.28], sun: ["#ffe9c0", 4.4], shadow: 0.93, cloud: "#fffaf0", glow: ["#ffe6b4", 0.45], air: 680, mist: 0.04, exp: 1.02, sat: 1.18, con: 0.3, dark: [0.93, 0.96, 1.1], light: [1.03, 1, 0.96] },
-  golden: { sky: ["#2a6ce0", "#8fb4f0", "#ffd894"], fog: "#b4b0dc", hemi: ["#7a9cff", "#d8a890", 1.25], sun: ["#ffc070", 6.6], shadow: 0.94, cloud: "#ffe4c0", glow: ["#ffb050", 0.9], air: 760, mist: 0.04, exp: 1.12, sat: 1.12, con: 0.32, dark: [0.92, 0.92, 1.16], light: [1.04, 1, 0.94] },
+  golden: { sky: ["#2a6ce0", "#8fb4f0", "#ffd894"], fog: "#b4b0dc", hemi: ["#7a9cff", "#d8a890", 1.08], sun: ["#ffc070", 6.6], shadow: 0.94, cloud: "#ffe4c0", glow: ["#ffb050", 0.9], air: 760, mist: 0.04, exp: 1.12, sat: 1.12, con: 0.32, dark: [0.92, 0.92, 1.16], light: [1.04, 1, 0.94] },
   sunset: { sky: ["#2a3cb8", "#b470b8", "#ffa84c"], fog: "#9078c0", hemi: ["#7088ff", "#c88090", 1.35], sun: ["#ff9850", 4.6], shadow: 0.92, cloud: "#ff9c80", glow: ["#ff8030", 1.0], air: 640, mist: 0.06, exp: 1.06, sat: 1.12, con: 0.32, dark: [0.94, 0.9, 1.18], light: [1.05, 1, 0.92] },
   dusk: { sky: ["#12165a", "#5c349c", "#f8687c"], fog: "#583c94", hemi: ["#7c7cff", "#80489a", 1.3], sun: ["#b8a0ff", 1.0], shadow: 0.7, cloud: "#c05c9c", glow: ["#ff6070", 0.6], air: 520, mist: 0.16, exp: 1.12, sat: 1.14, con: 0.3, dark: [0.9, 0.9, 1.2], light: [1.06, 1, 0.9] },
 };
@@ -40,7 +40,7 @@ export function initLight() {
   NEW = Object.fromEntries(PHASES.map((p) => [p.id, make(p.id, LOOKS[p.id])]));
   for (const p of PHASES) { const n = NEW[p.id]; for (const k of [...EXTRA_C, ...EXTRA_N]) OLD.looks[p.id][k] = n[k]; } // (the grade has its hours even when the light keeps the game's own)
   for (const k of EXTRA_C) skyCur[k] = NEW.noon[k].clone(); for (const k of EXTRA_N) skyCur[k] = NEW.noon[k];
-  LOOK_MORE.c = EXTRA_C; LOOK_MORE.n = EXTRA_N; ST.listen.push(swap);
+  LOOK_MORE.c = EXTRA_C; LOOK_MORE.n = EXTRA_N; ST.listen.push(swap); const own = scene.onBeforeRender; scene.onBeforeRender = function (...a) { own.apply(this, a); fogBack(); };
 }
 function swap() {
   const l = on("lumiere"); for (const p of PHASES) LOOKS[p.id] = (l ? NEW : OLD.looks)[p.id];
@@ -51,13 +51,18 @@ function swap() {
   $("#shade").style.opacity = on("etalonnage") ? "0.4" : ""; // the page's own dark corners, lighter once the grade holds the picture
 }
 const G = new T.Color(1, 0.93, 0.8), STORM = new T.Color("#4a558e");
+let near = 0;
+// a great emote draws the camera back and the fog with it, just before the picture (emotes/zone-camera.js): so does ours
+const fogBack = () => { U.lkFogN.value = FOG_FROM + Math.max(0, (scene.fog?.near ?? 0) - near); };
 export function lightFrame() {
   const l = skyCur, w = WXS.cur, dull = w.g; // what the weather leaves of the hour
   U.lkSkyZ.value.copy(skyWorn.sky[0]); U.lkSkyM.value.copy(skyWorn.sky[1]); U.lkSkyH.value.copy(skyWorn.sky[2]); U.lkFogC.value.copy(scene.fog?.color ?? l.fog);
   U.lkSunGlow.value.copy(l.glow).multiplyScalar(1 - Math.min(1, dull * 1.5)); U.lkSunDir.value.copy(sun.position).sub(sun.target.position).normalize(); U.lkDisc.value.copy(l.disc);
-  U.lkNight.value = l.lamp; U.lkStars.value = l.stars * w.st; U.lkFogL.value = l.air * (0.35 + 0.65 * w.ff); U.lkMist.value = Math.min(0.7, l.mist + 0.3 * w.mist);
+  U.lkNight.value = l.lamp; U.lkStars.value = l.stars * w.st; U.lkFogL.value = l.air * (scene.fog ? scene.fog.far / l.fogF : 1); // (the weather, the place and the entry's sheet of mist bring the game's own fog nearer: so do they here)
+  U.lkMist.value = Math.min(0.7, l.mist + 0.3 * w.mist);
   U.lkExp.value = l.exp; U.lkSat.value = l.sat; U.lkCon.value = l.con; U.lkLift.value.copy(l.dark); U.lkGain.value.copy(l.light);
   U.lkFogC.value.lerp(STORM, Math.min(0.6, dull)); // a storm is violet and slate blue, not grey
+  near = scene.fog?.near ?? 0;
   if (S.room) { U.lkFogL.value = 900; U.lkMist.value = 0; }
   // the ground sends back the sun that falls on it
   U.lkBounce.value.copy(sun.color).multiply(G).multiplyScalar(on("lumiere") ? sun.intensity * 0.075 * (S.room ? 0.4 : 1) : 0);

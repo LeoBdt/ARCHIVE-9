@@ -17,8 +17,11 @@ export const FAMILIES = [
   { id: "herbe", name: "Herbes hautes" },
   { id: "vie", name: "Lucioles, oiseaux, pétales", light: true },
   { id: "perso", name: "Liseré des personnages", light: true },
+  { id: "reflets", name: "Reflets dans l'eau", full: true },
+  { id: "contact", name: "Ombres de contact", full: true },
   { id: "eclat", name: "Éclat des lumières", full: true },
   { id: "rayons", name: "Rayons et halos dans l'air", full: true },
+  { id: "flou", name: "Flou des lointains", full: true },
 ];
 export const TIERS = { avant: () => false, leger: (f) => !!f.light, complet: () => true };
 export const ST = { tier: "avant", on: Object.fromEntries(FAMILIES.map((f) => [f.id, false])), listen: [] };
@@ -32,7 +35,7 @@ export function setFamilies(on) { Object.assign(ST.on, on); for (const f of ST.l
 export function setTier(t) { ST.tier = t; setFamilies(Object.fromEntries(FAMILIES.map((f) => [f.id, TIERS[t](f)]))); }
 
 /* ---------- what every shader of the look shares: one object, the same everywhere, written once a frame (index.js) ---------- */
-export const U = {};
+export const U = {}, FOG_FROM = 24; // metres before the air starts to take anything: you and what you touch stay clear
 // the slow noise every shader reads: 64 × 64 random numbers joined smoothly, four texels from one to the next; it closes on itself
 function noise() {
   const N = 256, C = 64, r = rng(77031), v = Array.from({ length: C * C }, r), d = new Uint8Array(N * N), ease = (t) => t * t * (3 - 2 * t);
@@ -44,7 +47,7 @@ export function initUniforms() {
   Object.assign(U, {
     lkT: n(0), lkRes: { value: new T.Vector2(1, 1) }, lkO: v3(), lkX: v3(), lkY: v3(), lkZ: v3(), // the camera: where it is, and what a pixel looks at
     lkSkyZ: c("#2f7fe0"), lkSkyM: c("#6fb8f7"), lkSkyH: c("#cfeaff"), lkSunDir: v3(), lkSunGlow: c("#ffffff"), lkDisc: v3(), lkNight: n(0), lkStars: n(0),
-    lkFogC: c("#a9d0f0"), lkFogL: n(420), lkFogMax: n(0.9), lkMist: n(0), lkMistY: n(3),
+    lkFogC: c("#a9d0f0"), lkFogL: n(420), lkFogMax: n(0.9), lkFogN: n(FOG_FROM), lkMir: n(null), lkMirM: { value: new T.Matrix4() }, lkMirOn: n(0), lkMist: n(0), lkMistY: n(3),
     lkExp: n(1), lkSat: n(1), lkCon: n(0), lkLift: c("#ffffff"), lkGain: c("#ffffff"), lkWhite: n(1),
     lkBounce: c("#000000"), lkGlow: n(1), lkWet: n(0), lkWind: n(1), lkRim: c("#000000"),
     lkNz: n(noise()), lkTl: n(null), lkTlId: n(null), lkTA: n(null), lkTB: n(null), lkLit: n(1), lkVol: n(null), lkVolO: v3(), lkVolS: v3(), lkLampK: n(0), lkAo: n(1), lkShore: n(null), lkRich: n(null), lkVign: n(0.25), lkOut: n(1), lkAbove: n(null), lkTop: n(null), lkMe: v3(),

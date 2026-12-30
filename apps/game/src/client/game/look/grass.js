@@ -33,4 +33,5 @@ export function initGrass() {
     s.fragmentShader = "varying vec3 vGr;\n" + s.fragmentShader.replace("#include <color_fragment>", "diffuseColor.rgb = vGr;").replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal), nonPerturbedNormal = normal; float faceDirection = 1.0;"); });
   mesh = new T.Mesh(g, m); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.raycast = () => { /* the pointer goes through */ }; mesh.userData.look = true; add(mesh); mesh.visible = false;
 }
+export const grassMesh = () => mesh;
 export function grassFrame() { mesh.visible = on("herbe") && !S.room && !!U.lkAbove.value && !scene.overrideMaterial; U.lkMe.value.copy(player.position); void ST; }

@@ -5,7 +5,7 @@ import { ST, U, on } from "./state.js";
 import { wearVoxel } from "./wear.js";
 
 /* ---------- wind: crowns that breathe, flowers and reeds that nod ----------
-   The card moves the corners: nothing is redrawn on our side. Leaves go by lumps of a metre, so a crown stays made of boxes; a gust crosses the land
+   The card moves the corners: nothing is redrawn on our side. The sway changes slowly from one place to the next, so two boxes that touch move together and no gap opens; a gust crosses the land
    as a wave. A plant needs to know how far each of its corners is from the ground: written once in the attribute that already says what a box is
    (nsFam, from 14 up: the game's own shader does nothing of these numbers). */
 let done = false;
@@ -19,6 +19,6 @@ export function initWind() {
   wearVoxel((s) => { if (!on("vent")) return; Object.assign(s.uniforms, { lkT: U.lkT, lkWind: U.lkWind });
     s.vertexShader = "uniform float lkT, lkWind;\n" + s.vertexShader.replace("vNsF = nsFam;", `vNsF = nsFam; float lkSway = nsFam > 13.5 ? (nsFam - 14.0) / 20.0 * 1.4 : (nsFam > 10.5 && nsFam < 12.5) || (nsFam > 3.5 && nsFam < 5.5) ? 0.42 : 0.0;
       if (lkSway > 0.0) { vec3 w = (modelMatrix * vec4(transformed, 1.0)).xyz; if (distance(w, cameraPosition) < 85.0) { // farther a sway is under a pixel
-        if (nsFam < 13.5) w = floor(w + 0.001); float g = 0.5 + 0.5 * sin(lkT * 0.9 - dot(w.xz, vec2(0.11, 0.04))), a = (0.35 + 0.65 * g * g) * lkWind * lkSway;
-        transformed.xz += vec2(0.94, 0.34) * a * (0.05 + 0.06 * sin(lkT * 2.1 - dot(w.xz, vec2(0.6, 0.25)) + w.y * 0.5)) + vec2(-0.34, 0.94) * a * 0.035 * sin(lkT * 3.3 + w.x * 1.3 + w.y * 0.9); if (nsFam < 13.5) transformed.y += a * 0.025 * sin(lkT * 2.7 + w.x * 0.9 + w.z * 1.1); } }`); });
+        float g = 0.5 + 0.5 * sin(lkT * 0.9 - dot(w.xz, vec2(0.11, 0.04))), a = (0.35 + 0.65 * g * g) * lkWind * lkSway;
+        transformed.xz += vec2(0.94, 0.34) * a * (0.05 + 0.06 * sin(lkT * 2.1 - dot(w.xz, vec2(0.42, 0.18)) + w.y * 0.35)) + vec2(-0.34, 0.94) * a * 0.035 * sin(lkT * 3.3 + w.x * 0.5 + w.y * 0.4); if (nsFam < 13.5) transformed.y += a * 0.025 * sin(lkT * 2.7 + w.x * 0.45 + w.z * 0.5); } }`); });
 }

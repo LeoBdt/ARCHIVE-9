@@ -1,6 +1,6 @@
 /* ---------- the look's shader text, shared by every material (wear.js) and by the final picture (post.js) ---------- */
 export const PARS = `
-uniform float lkT, lkNight, lkStars, lkFogL, lkFogMax, lkMist, lkMistY, lkExp, lkSat, lkCon, lkGlow, lkWet, lkLampK, lkAo, lkWhite, lkOut, lkLit; uniform vec2 lkRes;
+uniform float lkT, lkNight, lkStars, lkFogL, lkFogN, lkFogMax, lkMist, lkMistY, lkExp, lkSat, lkCon, lkGlow, lkWet, lkLampK, lkAo, lkWhite, lkOut, lkLit; uniform vec2 lkRes;
 uniform vec3 lkO, lkX, lkY, lkZ, lkSkyZ, lkSkyM, lkSkyH, lkSunDir, lkSunGlow, lkDisc, lkFogC, lkLift, lkGain, lkBounce, lkRim, lkVolO, lkVolS;
 float lkH(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 uniform sampler2D lkNz; float lkN(vec2 p) { return textureLod(lkNz, p * 0.015625, 0.0).r; } // slow noise, 0..1, one step a unit: read from a picture (state.js), five times cheaper than worked out
@@ -8,7 +8,7 @@ uniform sampler2D lkNz; float lkN(vec2 p) { return textureLod(lkNz, p * 0.015625
 vec3 lkSky(vec3 d) { float e = max(d.y, 0.0), s = max(dot(d, lkSunDir), 0.0); vec3 c = mix(lkSkyH, lkSkyM, smoothstep(0.0, 0.26, e)); c = mix(c, lkSkyZ, smoothstep(0.16, 0.85, e));
   return c + lkSunGlow * (0.16 * pow(s, 5.0) + 0.34 * pow(s, 28.0)) * (1.0 - 0.6 * smoothstep(0.0, 0.7, e)); }
 // what the air puts between you and a thing: farther is more, low ground holds more, and it takes the sun's colour when you look its way
-vec4 lkAir(vec3 p, float dist) { vec3 d = (p - lkO) / max(dist, 0.01); float s = max(dot(d, lkSunDir), 0.0), f = 1.0 - exp(-max(dist - 24.0, 0.0) / lkFogL);
+vec4 lkAir(vec3 p, float dist) { vec3 d = (p - lkO) / max(dist, 0.01); float s = max(dot(d, lkSunDir), 0.0), f = 1.0 - exp(-max(dist - lkFogN, 0.0) / lkFogL);
   float low = lkMist * exp(-max(p.y, 0.0) / lkMistY) * (1.0 - exp(-max(dist - 14.0, 0.0) / 90.0)); f = min(lkFogMax, f + (1.0 - f) * low);
   return vec4(lkFogC + lkSunGlow * (0.1 * pow(s, 4.0) + 0.3 * pow(s, 16.0)), f); }
 // the last touch, on light as it is (linear, no ceiling), out as the screen shows it: exposure, colour, a soft ceiling, then the curve.
