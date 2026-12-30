@@ -1,92 +1,67 @@
-import { fromWire, TICK_MS, toWire, type ServerMessage, type WirePlayer } from "@archive-9/game-protocol/protocol";
-import { wish } from "./keys.ts";
-import { ServerClock } from "./net/clock.ts";
-import { Connection } from "./net/connection.ts";
-import { Track } from "./net/track.ts";
-import { showNotice } from "./notice.ts";
-import { World3d } from "./scene.ts";
+import "@fontsource/silkscreen/400.css";
+import "@fontsource/silkscreen/700.css";
+import "@fontsource/jetbrains-mono/400.css";
+import "@fontsource/jetbrains-mono/700.css";
 import "./style.css";
-import { Walker } from "./walk.ts";
+import { Connection } from "./net/connection.ts";
+import { Session } from "./net/session.ts";
+import { showNotice } from "./notice.ts";
 
-const canvas = document.querySelector<HTMLCanvasElement>("#world");
-if (!canvas) throw new Error("no canvas");
+// The tests and tools exist in development only: the page sent to players never asks for them.
+const dev = import.meta.env.DEV ? (await import("./game/dev/index.js")).dev : undefined;
+const askTicket = import.meta.env.DEV ? (await import("./dev/account.ts")).devTicket() : undefined;
+const { start } = await import("./game/main.js");
+const { LOAD } = await import("./game/ui/loading-screen.js");
+const stage = await import("./game/net/others.js");
 
-const world = new World3d(canvas);
-const clock = new ServerClock();
-const others = new Map<number, Track>();
-let me: { id: number; walker: Walker; back: number } | null = null;
-let playing = false;
-
-const connection = new Connection({
-  onStatus: (status) => {
-    playing = status === "playing";
-    showNotice(status, () => {
-      connection.start();
+/** Joins the others. Resolves once the server answered, whatever it said. */
+function join(): Promise<void> {
+  return new Promise((resolve) => {
+    let playing = false;
+    let answered = false;
+    // Playing, or about to: the page takes its place again when you come back to it.
+    let wanted = true;
+    const connection = new Connection({
+      ...(askTicket ? { askTicket } : {}),
+      onStatus: (status) => {
+        playing = status === "playing";
+        wanted = playing || status === "connecting" || status === "lost";
+        stage.NET.frozen = !playing;
+        // The first time, the loading screen is still up and says it all.
+        if (status === "connecting" && !answered) return;
+        answered = true;
+        resolve();
+        showNotice(status, () => {
+          connection.start();
+        });
+      },
+      onMessage: (message) => {
+        session.receive(message, performance.now());
+      },
     });
-  },
-  onMessage: receive,
-});
-
-function join({ id, name, pose }: WirePlayer, now: number) {
-  world.add(id, name);
-  others.set(id, new Track(fromWire(pose), now));
+    const session = new Session(stage, (message) => connection.send(message));
+    stage.NET.tick = (dt: number) => {
+      session.frame(performance.now(), dt, playing);
+    };
+    // Going to another page keeps this one asleep in the browser, connection open: the others would see you stand there for minutes.
+    addEventListener("pagehide", () => {
+      connection.stop();
+    });
+    addEventListener("pageshow", (event) => {
+      if (event.persisted && wanted) connection.start();
+    });
+    connection.start();
+  });
 }
 
-function receive(message: ServerMessage) {
-  const local = performance.now();
-  switch (message.t) {
-    case "welcome":
-      world.clear();
-      others.clear();
-      clock.start(message.now, local);
-      me = { id: message.id, walker: new Walker(fromWire(message.pose)), back: 0 };
-      world.add(message.id, "");
-      for (const player of message.players) join(player, message.now);
-      break;
-    case "join":
-      join(message.player, clock.now(local));
-      break;
-    case "leave":
-      world.remove(message.id);
-      others.delete(message.id);
-      break;
-    case "moves":
-      for (const [id, ...pose] of message.moves) others.get(id)?.add(fromWire(pose), message.now);
-      break;
-    case "back":
-      if (me) me.back = message.n;
-      me?.walker.put(fromWire(message.pose));
-      break;
-    case "pong":
-      clock.add(message.at, message.now, local);
-      break;
-    case "renew":
-      break;
-  }
-}
-
-let sent = "";
-setInterval(() => {
-  if (!me || !playing) return;
-  const pose = toWire(me.walker.pose);
-  const now = `${me.id} ${pose.join()}`;
-  if (now === sent) return;
-  if (connection.send({ t: "move", n: me.back, pose })) sent = now;
-}, TICK_MS);
-
-let last = performance.now();
-function frame(time: number) {
-  const dt = Math.min(0.1, Math.max(0, (time - last) / 1000));
-  last = time;
-  if (me) {
-    if (playing) me.walker.step(wish(), world.yaw, dt);
-    world.place(me.id, me.walker.pose, time / 1000);
-    const now = clock.now(performance.now());
-    for (const [id, track] of others) world.place(id, track.at(now), time / 1000);
-    world.render(me.walker.pose);
-  }
-  requestAnimationFrame(frame);
-}
-
-connection.start();
-requestAnimationFrame(frame);
+const world = start(dev);
+// null: a page in development without an account, which plays alone.
+if (askTicket !== null) {
+  // The way in opens once the server is there too (loadDone, camera/arrival.js).
+  let arrived: (() => void) | undefined;
+  (LOAD.waits as Promise<void>[]).push(new Promise<void>((resolve) => (arrived = resolve)));
+  await world;
+  await join();
+  arrived?.();
+} else await world;
+if (import.meta.env.DEV) document.body.dataset.up = "1";

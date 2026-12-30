@@ -391,11 +391,11 @@ export const LIMITS: Limit[] = [
 
   // The game
   { id: "game-messages", area: "game", guards: "safety", origin: "computed", value: [[120, ""], [1200, ""], [1, "KB"]], where: at("apps/game/src/socket.ts", "MESSAGES_PER_S = 120"),
-    fr: { name: "Messages d'un joueur", detail: "par seconde / d'un coup / taille", why: "Le double de ce qu'une page envoie ; un réseau bloqué peut livrer 10 s d'un coup. Le plus long, un ticket, fait 350 octets.", reached: "La connexion est coupée, la page revient seule." },
-    en: { name: "A player's messages: per second / at once / size", why: "Twice what a page sends; a stalled network may deliver 10 s at once. The longest, a ticket, is 350 bytes.", reached: "The connection is cut and the page comes back by itself." } },
+    fr: { name: "Messages d'un joueur", detail: "par seconde / d'un coup / taille", why: "Le double de ce qu'une page envoie ; un réseau bloqué peut livrer 10 s d'un coup. Le plus long, une tenue, fait 390 octets.", reached: "La connexion est coupée, la page revient seule." },
+    en: { name: "A player's messages: per second / at once / size", why: "Twice what a page sends; a stalled network may deliver 10 s at once. The longest, a look, is 390 bytes.", reached: "The connection is cut and the page comes back by itself." } },
   { id: "game-players", area: "game", guards: "safety", origin: "bench", value: [[60, ""]], where: at("apps/game/src/socket.ts", "PLAYERS_MAX = 60"),
-    fr: { name: "Joueurs en même temps", detail: "nombre", why: "Le plus grand nombre mesuré : 23 % d'un cœur, 37 Mbit/s si tous courent.", reached: "« Le jeu est plein »." },
-    en: { name: "Players at once", why: "The most that was measured: 23 % of a core, 37 Mbit/s when all run.", reached: "The page says the game is full." } },
+    fr: { name: "Joueurs en même temps", detail: "nombre", why: "Le plus grand nombre mesuré : 23 % d'un cœur, 42 Mbit/s si tous courent.", reached: "« Le jeu est plein »." },
+    en: { name: "Players at once", why: "The most that was measured: 23 % of a core, 42 Mbit/s when all run.", reached: "The page says the game is full." } },
   { id: "game-backlog", area: "game", guards: "safety", origin: "computed", value: [[256, "KB"]], where: at("apps/game/src/socket.ts", "BACKLOG_MAX_BYTES = 256 * 1024"),
     fr: { name: "Retard d'un joueur", detail: "données en attente", why: "Environ 3 s de positions à 60 joueurs : au-delà, la page ne lit plus rien.", reached: "La connexion est coupée au lieu de remplir la mémoire." },
     en: { name: "A player's backlog", why: "About 3 s of positions with 60 players: past that, the page no longer reads.", reached: "The connection is cut instead of filling the memory." } },
@@ -408,6 +408,12 @@ export const LIMITS: Limit[] = [
   { id: "game-speed", area: "game", guards: "safety", origin: "computed", value: [[2, "s"]], where: at("apps/game/src/world.ts", "SPEED_SLACK_S = 2"),
     fr: { name: "Avance de course", detail: "secondes de course d'un coup", why: "Un réseau lent livre plusieurs positions ensemble ; plus, ce serait se téléporter.", reached: "Le joueur est remis où il était." },
     en: { name: "Running ahead", why: "A slow network delivers several positions together; more would be teleporting.", reached: "The player is put back where they were." } },
+  { id: "game-warp", area: "game", guards: "safety", origin: "computed", value: [[1, "s"]], where: at("packages/game-protocol/src/rules.ts", "WARP_MS = 1_000"),
+    fr: { name: "Changer d'endroit d'un coup", detail: "écart entre deux", why: "Une porte, la carte, l'arrivée : le jeu n'en enchaîne pas deux dans la même seconde. Sans écart, ce serait courir sans limite.", reached: "Le joueur est remis où il était." },
+    en: { name: "Moving somewhere at once", why: "A door, the map, the arrival: the game never chains two within a second. Without a gap it would be running without limit.", reached: "The player is put back where they were." } },
+  { id: "game-signs", area: "game", guards: "safety", origin: "computed", value: [[2, ""], [20, ""]], where: at("packages/game-protocol/src/rules.ts", "SIGNS_PER_S = 2"),
+    fr: { name: "Tenue, familier, banc et émote", detail: "par seconde / d'un coup", why: "Chacun part à tout le monde et fait redessiner un personnage : à 60 joueurs, 26 Mbit/s au pire. Un réseau bloqué peut livrer 10 s d'un coup.", reached: "La page attend son tour ; au-delà, la connexion est coupée." },
+    en: { name: "Look, pet, bench and emote: per second / at once", why: "Each goes to everyone and redraws a character: with 60 players, 26 Mbit/s at worst. A stalled network may deliver 10 s at once.", reached: "The page waits its turn; past that, the connection is cut." } },
 
   // Discord
   { id: "discord-message", area: "discord", guards: "discord", origin: "imposed", value: [[2000, "chars"]], where: at("packages/core/src/content.ts", "DISCORD_MAX = 2_000"),

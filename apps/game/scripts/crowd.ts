@@ -1,6 +1,7 @@
 // Fills a local game server with made-up players who all run at once, the worst case, and prints what it costs.
 //   node scripts/crowd.ts [players...]     (10 40 60 by default, 12 s each)
 import { PROTOCOL_VERSION, SUBPROTOCOL, TICK_MS, toWire, type ServerMessage } from "@archive-9/game-protocol/protocol";
+import { ARRIVAL } from "@archive-9/game-protocol/rules";
 import { signTicket } from "@archive-9/game-protocol/ticket";
 import { fork } from "node:child_process";
 import { once } from "node:events";
@@ -45,8 +46,8 @@ async function run(players: number) {
       timers.push(
         setInterval(() => {
           const angle = i + ((performance.now() - start) / 1000) * (14 / radius);
-          const pose = toWire({ x: Math.sin(angle) * radius, y: 0, z: Math.cos(angle) * radius, heading: angle, motion: "run" });
-          ws.send(JSON.stringify({ t: "move", n, pose }));
+          const pose = toWire({ x: Math.sin(angle) * radius, y: 0, z: ARRIVAL.z + Math.cos(angle) * radius, heading: angle, motion: "run" });
+          ws.send(JSON.stringify({ t: "move", n, at: Date.now(), pose }));
         }, TICK_MS),
         setInterval(() => {
           ws.send(JSON.stringify({ t: "ping", at: performance.now() }));

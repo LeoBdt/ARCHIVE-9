@@ -1,4 +1,6 @@
+import { PIECES, toLook } from "@archive-9/game-protocol/look";
 import { CLOSE, PROTOCOL_VERSION, SUBPROTOCOL, type ServerMessage } from "@archive-9/game-protocol/protocol";
+import { SIGNS_BURST } from "@archive-9/game-protocol/rules";
 import { signTicket } from "@archive-9/game-protocol/ticket";
 import { once } from "node:events";
 import type { Server } from "node:http";
@@ -6,7 +8,7 @@ import { connect, type AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { closeGameServer, createGameServer } from "./server.ts";
-import { attachSocket, MESSAGES_BURST, SOCKET_PATH, type GameSocket } from "./socket.ts";
+import { attachSocket, MESSAGE_MAX_BYTES, MESSAGES_BURST, SOCKET_PATH, type GameSocket } from "./socket.ts";
 
 const SECRET = "s".repeat(32);
 const SITE = "https://archive.example.org";
@@ -102,7 +104,7 @@ describe("the game's door", () => {
   });
 
   it("closes on a message that isn't one, and on a flood", async () => {
-    for (const bad of ["{", '{"t":"fly"}', '{"t":"ping","at":1,"more":2}', '{"t":"move","n":0,"pose":[0,0,0.5,0,0]}', Buffer.from([1, 2])]) {
+    for (const bad of ["{", '{"t":"fly"}', '{"t":"ping","at":1,"more":2}', '{"t":"move","n":0,"at":0,"pose":[0,0,0.5,0,0]}', '{"t":"move","n":0,"pose":[0,0,0,0,0]}', Buffer.from([1, 2])]) {
       const { ws } = open(signTicket(SECRET, LEO));
       await door(ws);
       ws.send(bad);
@@ -111,6 +113,48 @@ describe("the game's door", () => {
     const { ws } = open(signTicket(SECRET, LEO));
     await door(ws);
     for (let i = 0; i < MESSAGES_BURST + 50; i++) ws.send('{"t":"ping","at":1}');
+    expect(await closing(ws)).toBe(CLOSE.misbehaved);
+  });
+
+  it("refuses a look, an emote, a pet or a seat that isn't the game's", async () => {
+    const look = toLook({});
+    const bad = [
+      { t: "look", look: { ...look, head: "<b>hat</b>" } },
+      { t: "look", look: { ...look, skin: "red" } },
+      { t: "look", look: { ...look, note: "hi" } },
+      { t: "look", look: { ...look, hair: { ...look.hair, note: "hi" } } },
+      { t: "emote", emote: { id: "fly", at: 0 } },
+      { t: "emote", emote: { id: "gigue", at: 0, loud: true } },
+      { t: "pet", pet: "lion" },
+      { t: "sit", seat: -1 },
+      { t: "warp", n: 0, pose: [0, 0, 0, 0, 0] },
+    ];
+    for (const message of bad) {
+      const { ws } = open(signTicket(SECRET, LEO));
+      await door(ws);
+      ws.send(JSON.stringify(message));
+      expect(await closing(ws), JSON.stringify(message)).toBe(CLOSE.misbehaved);
+    }
+  });
+
+  it("lets everything through that the lists allow, in less than a message's size", async () => {
+    const longest = Object.fromEntries(Object.entries(PIECES).map(([slot, ids]) => [slot, [...ids].sort((a, b) => b.length - a.length)[0]]));
+    const look = toLook({ ...longest, beardColor: "#ABCDEF", hair: { shape: longest.hair, part: -1 }, top: { style: longest.top } });
+    const message = JSON.stringify({ t: "look", look });
+    expect(message.length).toBeLessThan(MESSAGE_MAX_BYTES / 2);
+    const { ws, got } = open(signTicket(SECRET, LEO));
+    await door(ws);
+    ws.send(message);
+    ws.send('{"t":"ping","at":1}');
+    await vi.waitFor(() => {
+      expect(got.at(-1)?.t).toBe("pong");
+    });
+  });
+
+  it("cuts who changes looks without end", async () => {
+    const { ws } = open(signTicket(SECRET, LEO));
+    await door(ws);
+    for (let i = 0; i < SIGNS_BURST + 2; i++) ws.send(`{"t":"pet","pet":${i % 2 ? '"zip"' : "null"}}`);
     expect(await closing(ws)).toBe(CLOSE.misbehaved);
   });
 

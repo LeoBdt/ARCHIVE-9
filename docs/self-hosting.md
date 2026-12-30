@@ -88,7 +88,7 @@ Each cap can also be set in Réglages on the site, by the owner only, who picks 
 
 | Variable | Required | Default | What it is |
 |---|---|---|---|
-| `COMPOSE_PROFILES` | no | | `game` turns the game's server on, which then needs `GAME_SECRET`; without it, the service doesn't exist |
+| `COMPOSE_PROFILES` | no | | `game` turns the game's server on, which then needs `GAME_SECRET`; without it, the service doesn't exist. One line only: several profiles are a comma list (`screen,game`) |
 | `GAME_SECRET` | no | | signs the tickets the site gives and the game's server reads: 32 characters or more (`openssl rand -hex 32`); empty, the site has no game |
 | `GAME_IMAGE` | no | `ghcr.io/leobdt/archive-9-game:latest` | the image it runs |
 
@@ -163,7 +163,7 @@ docker compose pull game                               # deployed only if it car
 docker compose up -d --no-deps --wait game
 ```
 
-When the profile is off, the job removes the container if there is one: taking `COMPOSE_PROFILES` out of `.env` stops the game within a minute.
+When the profile is off, the job removes the container if there is one: taking `game` out of `COMPOSE_PROFILES` in `.env` stops the game within a minute.
 
 For le direct to play [the update](direct.md#the-update) as it happens, the job writes each step in `deploy_steps` when it deploys: `pulled` after the pull, `restarting` just before restarting the bot, then `up` or `failed` (a new site that never gets healthy is `failed`, and the old one stays). The commit is the one in the bot image's `org.opencontainers.image.revision` label. It goes through the `postgres` container, so no password sits in the script, and a step that fails to write never stops the deployment:
 

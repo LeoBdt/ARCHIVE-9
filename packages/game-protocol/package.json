@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./allowance": "./src/allowance.ts",
     "./client-message": "./src/client-message.ts",
+    "./look": "./src/look.ts",
     "./protocol": "./src/protocol.ts",
     "./rules": "./src/rules.ts",
     "./ticket": "./src/ticket.ts"

@@ -137,6 +137,22 @@ describe("the connection", () => {
     asked.mockRestore();
   });
 
+  it("leaves when the page goes to sleep, comes back when asked", async () => {
+    await play();
+    connection.stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sockets).toHaveLength(1);
+    expect(last().readyState).toBe(2);
+    // Left before the ticket came: it opens nothing.
+    connection.start();
+    connection.stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sockets).toHaveLength(1);
+    await play();
+    expect(sockets).toHaveLength(2);
+    expect(seen.at(-1)).toBe("playing");
+  });
+
   it("stops when the server says why", async () => {
     for (const [code, status] of [[CLOSE.elsewhere, "elsewhere"], [CLOSE.outdated, "outdated"], [CLOSE.full, "full"]] as const) {
       await play();
@@ -170,7 +186,7 @@ describe("the connection", () => {
     expect(last().sent.at(-1)).toEqual({ t: "renew", ticket: "ticket" });
     last().bufferedAmount = 10;
     const { length } = last().sent;
-    expect(connection.send({ t: "move", n: 0, pose: [0, 0, 0, 0, 0] })).toBe(false);
+    expect(connection.send({ t: "move", n: 0, at: 0, pose: [0, 0, 0, 0, 0] })).toBe(false);
     expect(last().sent).toHaveLength(length);
   });
 });

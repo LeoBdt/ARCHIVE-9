@@ -1,5 +1,7 @@
+import { Allowance } from "@archive-9/game-protocol/allowance";
 import { CLOSE, PROTOCOL_VERSION, SUBPROTOCOL, TICK_MS } from "@archive-9/game-protocol/protocol";
 import { readClientMessage } from "@archive-9/game-protocol/client-message";
+import { SIGNS_BURST, SIGNS_PER_S } from "@archive-9/game-protocol/rules";
 import { readTicket, UsedTickets } from "@archive-9/game-protocol/ticket";
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
@@ -7,7 +9,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { World, type Player } from "./world.ts";
 
 export const SOCKET_PATH = "/jeu/ws";
-/** The longest message is a ticket, around 350 bytes. */
+/** The longest message is a look, 390 bytes with the longest name of every piece. */
 export const MESSAGE_MAX_BYTES = 1_024;
 /** A page sends 60 moves a second, and a few words. */
 export const MESSAGES_PER_S = 120;
@@ -18,6 +20,9 @@ export const BACKLOG_MAX_BYTES = 256 * 1024;
 /** A connection silent for a whole one of these is dead. Under the 100 s Cloudflare allows. */
 export const HEARTBEAT_MS = 15_000;
 export const PLAYERS_MAX = 60;
+
+/** What changes how someone looks to all the others, unlike a move: rarer, and each one is work for every page. */
+const SIGNS = new Set(["look", "pet", "sit", "emote"]);
 
 export interface SocketDeps {
   /** Shared with the site, which signs the tickets. */
@@ -95,15 +100,13 @@ export function attachSocket(server: Server, { secret, origin, now = () => Math.
   });
 
   function listen(ws: WebSocket, player: Player) {
-    let left = MESSAGES_BURST;
-    let at = now();
+    const messages = new Allowance(MESSAGES_PER_S, MESSAGES_BURST, now());
+    const signs = new Allowance(SIGNS_PER_S, SIGNS_BURST, now());
     ws.on("message", (data: Buffer, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
       const time = now();
-      left = Math.min(MESSAGES_BURST, left + ((time - at) / 1000) * MESSAGES_PER_S) - 1;
-      at = time;
-      const message = isBinary || left < 0 ? null : readClientMessage(data.toString());
-      if (!message) {
+      const message = messages.take(time) && !isBinary ? readClientMessage(data.toString()) : null;
+      if (!message || (SIGNS.has(message.t) && !signs.take(time))) {
         ws.close(CLOSE.misbehaved);
         return;
       }

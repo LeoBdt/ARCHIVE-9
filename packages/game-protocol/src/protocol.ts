@@ -1,5 +1,7 @@
+import type { Emote, Look, Pet } from "./look.ts";
+
 /** Raised with every change an open page wouldn't understand: it is then asked to reload. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 3;
 
 /** The subprotocol both sides name; the ticket travels next to it, so nobody connects without one. */
 export const SUBPROTOCOL = "a9-jeu";
@@ -27,6 +29,18 @@ export interface WirePlayer {
   id: number;
   name: string;
   pose: WirePose;
+  /** Null until their page says it, just after it connects. */
+  look: Look | null;
+  pet: Pet | null;
+  /** The place on a bench they sit on: its number in the world's own list. */
+  seat: number | null;
+  emote: PlayedEmote | null;
+}
+
+/** An emote, and when it began on the server's clock: everyone sees the same beat. */
+export interface PlayedEmote {
+  id: Emote;
+  at: number;
 }
 
 export type ServerMessage =
@@ -34,8 +48,13 @@ export type ServerMessage =
   | { t: "welcome"; id: number; now: number; pose: WirePose; players: WirePlayer[] }
   | { t: "join"; player: WirePlayer }
   | { t: "leave"; id: number }
-  /** Everyone who moved since the last tick, at the server's time. */
-  | { t: "moves"; now: number; moves: [id: number, ...WirePose][] }
+  /** Everyone who moved since the last tick. `ago`: how long before `now` they stood there, by their own page's reading of the server's clock. */
+  | { t: "moves"; now: number; moves: [id: number, ago: number, ...WirePose][] }
+  | { t: "look"; id: number; look: Look }
+  | { t: "pet"; id: number; pet: Pet | null }
+  /** Also tells someone to stand up, when the place they took was already someone's. */
+  | { t: "sit"; id: number; seat: number | null }
+  | { t: "emote"; id: number; emote: PlayedEmote | null }
   /** That move was refused: stand here, and number the next ones `n`. */
   | { t: "back"; n: number; pose: WirePose }
   /** Ask the site for a new ticket: this one ends soon. */

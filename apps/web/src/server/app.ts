@@ -212,8 +212,8 @@ export function createApp(deps: AppDeps) {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
         styleSrc: ["'self'"],
-        // Profile pictures come from Discord's CDN.
-        imgSrc: ["'self'", "data:", "https://cdn.discordapp.com"],
+        // Profile pictures come from Discord's CDN; the game draws its wardrobe thumbnails itself (blob:).
+        imgSrc: ["'self'", "data:", "blob:", "https://cdn.discordapp.com"],
         fontSrc: ["'self'"],
         connectSrc: ["'self'"],
         objectSrc: ["'none'"],
@@ -973,8 +973,12 @@ export function createApp(deps: AppDeps) {
       if (c.res.ok) c.header("Cache-Control", "public, max-age=31536000, immutable");
     });
     app.use("/*", serveStatic({ root: dir }));
-    // A file from another build (a page opened before an update): a 404, not the page.
-    app.get("/assets/*", (c) => c.notFound());
+    // A file from another build (a page opened before an update, or the other container while one runs): a 404, not the page.
+    // Never kept: Cloudflare and the browser would go on answering it once the file is there.
+    app.get("/assets/*", (c) => {
+      c.header("Cache-Control", "no-store");
+      return c.notFound();
+    });
     app.get("*", page);
   }
 

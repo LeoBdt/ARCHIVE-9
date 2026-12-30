@@ -7,5 +7,20 @@ export const RUN_SPEED = 15;
 export const JUMP_SPEED = 9;
 export const GRAVITY = 26;
 
-/** The empty world: a disc, and nothing to climb. */
-export const WORLD = { radius: 100, height: 3 };
+/**
+ * The kingdom, in metres. `radius` is where the game stops you (RIM in the client's world/land.js; a test compares them).
+ * The heights were read from the terrain, metre by metre: the crypt's floor is the lowest ground, at -5, and the mountains
+ * stop at 84. The top adds a jump (JUMP_SPEED² / 2 GRAVITY = 1.6). Between the two the server knows no ground.
+ */
+export const WORLD = { radius: 316, bottom: -5, top: 86 };
+
+/** Inside the south gate, where the arrival ends. Someone stands there until their page says where the game put them. */
+export const ARRIVAL = { x: 0, y: 0, z: 196 };
+
+/** One warp this often. The page waits a little longer, so two of them never arrive too close. */
+export const WARP_MS = 1_000;
+
+/** Look, pet, seat and emote changes, together: the page keeps to it by itself, the server cuts who doesn't. */
+export const SIGNS_PER_S = 2;
+/** What a stalled network may deliver at once: 10 s of them. */
+export const SIGNS_BURST = 20;
