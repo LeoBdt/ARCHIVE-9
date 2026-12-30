@@ -9,6 +9,7 @@ import { budgetSpent, listEvents, noteBudgetReached } from "./events.ts";
 import { addFollowUps, dueFollowUps, expireFollowUps, markFollowUpsAsked, memberFollowUps } from "./follow-ups.ts";
 import { getMember, optedOutIds, upsertMember } from "./members.ts";
 import { deleteMessages, lastMessageAt, liveliestChannel, pendingInChannel, recentMessages, saveMessage, setMessageReactions, updateMessageContent } from "./messages.ts";
+import { readTesters, saveTester } from "./settings.ts";
 import { forgetMember, optBackIn, profileOverview } from "./profiles.ts";
 import { memberContexts, recordInteraction } from "./relationships.ts";
 import { currentSelfState } from "./self-state.ts";
@@ -191,7 +192,9 @@ describe.skipIf(!url)("repositories", () => {
     ]);
     expect((await profileOverview(db, "1")).factCount).toBe(1);
 
+    for (const id of ["1", "2"]) await saveTester(db, id, "play", null);
     await forgetMember(db, "1");
+    expect(await readTesters(db)).toEqual({ "2": "play" });
     const overview = await profileOverview(db, "1");
     expect(overview).toMatchObject({ factCount: 0, messageCount: 0, summary: null, relationship: null });
     expect(overview.member?.optedOutAt).not.toBeNull();

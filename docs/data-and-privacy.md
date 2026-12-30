@@ -23,6 +23,7 @@ Discord IDs are stored as `text`. Dates are `timestamptz`.
 | Notes, tasks and meetings of ARCHIVE-1 to 8 | forever, earlier versions included, except what `/oublie-moi` erases |
 | Follow-ups | until asked, or 7 days after their date |
 | Planned tidy operations nobody looked at | dismissed after 30 days |
+| Who may try the game being prepared: their Discord ID and how far they may go (`settings`, `game_testers`) | until the owner takes them out, or `/oublie-moi` |
 | Site sessions | 7 days |
 | Backups | `BACKUP_KEEP_DAYS` (7 by default) |
 
@@ -37,7 +38,7 @@ The purge runs every 6 hours (see [Purge](memory.md#purge)).
 - their summary, relationship, corrections, feedback, preferences, voice welcomes and follow-ups;
 - their decisions, and what the models read or wrote about them (the exchanges of their replies, and any exchange naming them); journal events lose their name and data, setting changes who made them;
 - the notes ARCHIVE-1 to 8 wrote about them, the orders they gave or that were about them, and what meetings said of them; a method keeps its rule but loses a reason that names or quotes them, and a unit's bio or status line that names them goes at once;
-- their skills and their name history.
+- their skills, their name history, and their place among those who may try the game being prepared.
 
 They are then opted out: no more archiving, no more replies. Run again when opted out, `/oublie-moi` offers to come back, starting from zero. `/mondossier` also offers to opt back in.
 
@@ -59,6 +60,7 @@ Deleting a member row cascades to their messages, facts, summary and relationshi
 - Messages show on the site when their channel is public. A member also finds their own DMs in search; admins find all DMs.
 - In the journal, a reply in a public channel shows to everyone, one in a private channel to its author and admins, a DM to its member and admins, a private DM to its member alone. Others see only that it happened. What a model received and gave back follows the same rule; for work without a conversation (analysis, reflection), admins only. See [Journal](site.md#journal).
 - A follow-up noted from a DM is only brought up in DMs.
+- Only the owner sees who may try the game being prepared; the journal, the setting changes and what ARCHIVE-9 reads of itself leave it out.
 - Live updates carry only the kind of change, never content.
 - `/mondossier` is ephemeral: only the member sees it.
 - A member or an admin can hide a field of the member's card on the site: others see « masqué par » and no value, past ones included. The bot still knows it and still reads it before replying.

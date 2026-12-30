@@ -28,6 +28,7 @@ import { Skills } from "./pages/Skills.tsx";
 import { Soon } from "./pages/Soon.tsx";
 import { System } from "./pages/System.tsx";
 import { Team } from "./pages/Team.tsx";
+import { Ways, WaysSettings } from "./pages/Ways.tsx";
 import { Waiting } from "./pages/Waiting.tsx";
 
 /** The mock build runs on fake data, with the routes kept in memory. */
@@ -51,10 +52,12 @@ function Site() {
 
 function SignedIn({ viewer }: { viewer: Viewer }) {
   useEffect(() => startLive(queries), []);
+  const settings = viewer.game?.ways.find((way) => way.href.startsWith("/portes/"));
   return (
     <>
       <Routes>
         <Route path="/" element={<Hub viewer={viewer} />} />
+        {viewer.game && <Route path="/portes" element={<Ways viewer={viewer} game={viewer.game} />} />}
         {/* The site serves le direct itself, as its own page; only the mock stops here. */}
         {MOCK && <Route path="/direct" element={<DirectStub />} />}
         <Route
@@ -90,6 +93,7 @@ function SignedIn({ viewer }: { viewer: Viewer }) {
               <Route path="/admin/tiroirs" element={<Admin viewer={viewer} section="tiroirs" />} />
               <Route path="/admin/stockage" element={<Admin viewer={viewer} section="stockage" />} />
               <Route path="/admin/direct" element={<Admin viewer={viewer} section="direct" />} />
+              {settings && <Route path={settings.href} element={<WaysSettings viewer={viewer} title={settings.name} />} />}
               <Route path="/memoire" element={<Navigate to="/caboche" replace />} />
               <Route path="/coulisses" element={<Navigate to="/systeme" replace />} />
               <Route path="/reglages" element={<Navigate to="/admin" replace />} />

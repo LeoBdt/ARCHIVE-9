@@ -9,6 +9,8 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { World, type Player } from "./world.ts";
 
 export const SOCKET_PATH = "/jeu/ws";
+/** A trial's, beside the real one. */
+export const TRIAL_SOCKET_PATH = "/jeu-essai/ws";
 /** The longest message is a look, 390 bytes with the longest name of every piece. */
 export const MESSAGE_MAX_BYTES = 1_024;
 /** A page sends 60 moves a second, and a few words. */
@@ -29,6 +31,7 @@ export interface SocketDeps {
   secret: string;
   /** The site's address: no other page may connect. */
   origin: string;
+  path?: string;
   /** Milliseconds that never go back. */
   now?: () => number;
   /** Who left and why, and which pages of ours were turned away. */
@@ -37,6 +40,8 @@ export interface SocketDeps {
 
 export interface GameSocket {
   readonly world: World;
+  /** Closes the windows of the person a ticket names: how the site says that they may no longer play. False when it isn't one. */
+  expel: (ticket: string) => boolean;
   /** Tells every page the server stops: they reconnect to the next one. */
   stop: () => void;
   /** Cuts the ones that didn't leave. */
@@ -47,7 +52,7 @@ export interface GameSocket {
  * Lets people in at /jeu/ws, a ticket in hand. Any refusal is a plain 404, which the proxy
  * replaces with the site's own answer: from outside, the address doesn't exist.
  */
-export function attachSocket(server: Server, { secret, origin, now = () => Math.round(performance.timeOrigin + performance.now()), log = () => undefined }: SocketDeps): GameSocket {
+export function attachSocket(server: Server, { secret, origin, path: at = SOCKET_PATH, now = () => Math.round(performance.timeOrigin + performance.now()), log = () => undefined }: SocketDeps): GameSocket {
   const world = new World();
   const used = new UsedTickets();
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MESSAGE_MAX_BYTES, perMessageDeflate: false, handleProtocols: () => SUBPROTOCOL });
@@ -62,7 +67,7 @@ export function attachSocket(server: Server, { secret, origin, now = () => Math.
 
   const enter = (request: IncomingMessage) => {
     const [path, query] = (request.url ?? "").split("?");
-    if (path !== SOCKET_PATH || request.headers.origin !== origin) return null;
+    if (path !== at || request.headers.origin !== origin) return null;
     const [name, raw = ""] = (request.headers["sec-websocket-protocol"] ?? "").split(",").map((part) => part.trim());
     const ticket = name === SUBPROTOCOL ? readTicket(secret, raw) : null;
     if (!ticket || !used.use(ticket)) {
@@ -145,6 +150,12 @@ export function attachSocket(server: Server, { secret, origin, now = () => Math.
     }
   }, HEARTBEAT_MS);
 
+  const expel = (raw: string) => {
+    const ticket = readTicket(secret, raw);
+    if (!ticket || !used.use(ticket)) return false;
+    world.expel(ticket.memberId);
+    return true;
+  };
   const stop = () => {
     clearInterval(ticking);
     clearInterval(beating);
@@ -153,5 +164,5 @@ export function attachSocket(server: Server, { secret, origin, now = () => Math.
   const cut = () => {
     for (const ws of sockets.clients) ws.terminate();
   };
-  return { world, stop, cut };
+  return { world, expel, stop, cut };
 }

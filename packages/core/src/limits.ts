@@ -1,7 +1,7 @@
 // Every limit in the code, in one place: what it is, what it guards and where the number comes from.
 // Each entry names the line that sets it; a test checks that line is still there.
 
-export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "team", "game", "discord"] as const;
+export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "team", "game", "gameTrial", "discord"] as const;
 export type LimitArea = (typeof LIMIT_AREAS)[number];
 
 export const LIMIT_GUARDS = ["cost", "time", "context", "safety", "discord"] as const;
@@ -47,6 +47,7 @@ export const LIMIT_LABELS = {
     skills: ["Skills", "Skills"],
     team: ["Équipe", "Team"],
     game: ["Jeu", "Game"],
+    gameTrial: ["Essai du jeu", "A trial of the game"],
     discord: ["Discord", "Discord"],
   },
   guards: {
@@ -417,6 +418,21 @@ export const LIMITS: Limit[] = [
   { id: "game-signs", area: "game", guards: "safety", origin: "computed", value: [[2, ""], [20, ""]], where: at("packages/game-protocol/src/rules.ts", "SIGNS_PER_S = 2"),
     fr: { name: "Tenue, familier, banc et émote", detail: "par seconde / d'un coup", why: "Chacun part à tout le monde et fait redessiner un personnage : à 60 joueurs, 26 Mbit/s au pire. Un réseau bloqué peut livrer 10 s d'un coup.", reached: "La page attend son tour ; au-delà, la connexion est coupée." },
     en: { name: "Look, pet, bench and emote: per second / at once", why: "Each goes to everyone and redraws a character: with 60 players, 26 Mbit/s at worst. A stalled network may deliver 10 s at once.", reached: "The page waits its turn; past that, the connection is cut." } },
+  { id: "game-trial-memory", area: "gameTrial", guards: "safety", origin: "computed", value: [[128, "MB"], [384, "MB"]], where: at("docker/essai.sh", "NEEDED_MB=384"),
+    fr: { name: "Essai du jeu", detail: "sa mémoire / mémoire libre pour le lancer", why: "Comme le vrai jeu, qui en prend 37 Mo. Pour le lancer, il faut aussi la place du second site que démarre une mise à jour : 256 Mo.", reached: "L'essai est coupé, ou ne démarre pas. Le reste ne bouge pas." },
+    en: { name: "A trial of the game: its memory / free memory to start it", why: "The same as the real game, which takes 37 MB. Starting it also leaves room for the second site an update starts, 256 MB.", reached: "The trial is killed, or doesn't start. Nothing else moves." } },
+  { id: "game-trial-wait", area: "gameTrial", guards: "time", origin: "computed", value: [[5, "s"]], where: at("apps/web/src/server/game.ts", "TRIAL_TIMEOUT_MS = 5_000"),
+    fr: { name: "Attente de l'essai", detail: "avant sa réponse", why: "Le délai de son contrôle de santé : au-delà, Docker le dit malade aussi.", reached: "« Aucun essai en cours »." },
+    en: { name: "Waiting for a trial's answer", why: "The timeout of its health check: past that, Docker calls it sick too.", reached: "The page says nothing is being tried." } },
+  { id: "game-trial-list", area: "gameTrial", guards: "safety", origin: "computed", value: [[64, "KB"]], where: at("apps/web/src/server/game.ts", "TRIAL_TEXT_MAX = 64 * 1024"),
+    fr: { name: "Page et réglages de l'essai", detail: "ce que le site en lit", why: "Sa page pèse 9 Ko, et 64 Ko font environ 200 essais à cinq variantes. Compté une fois décompressé : une réponse sans fin prendrait la mémoire du site.", reached: "« Aucun essai en cours », ou l'essai ne se règle pas." },
+    en: { name: "A trial's page and list of settings, as the site reads them", why: "Its page is 9 KB, and 64 KB are some 200 trials with five variants each. Counted once unpacked: an answer without end would take the site's memory.", reached: "The page says nothing is being tried, or the trial can't be set." } },
+  { id: "game-trial-cpu", area: "gameTrial", guards: "safety", origin: "computed", value: [[50, "%"], [64, ""]], where: at("docker/essai.compose.yml", "cpus: 0.5"),
+    fr: { name: "Processeur et fils de l'essai", detail: "part d'un cœur / fils d'exécution", why: "Le double de ce que prend le jeu avec 60 joueurs qui courent (23 %). 11 fils au repos, 17 au plus haut mesurés.", reached: "L'essai ralentit, ou n'ouvre plus de fil. Le reste ne bouge pas." },
+    en: { name: "A trial's processor and threads: share of a core / threads", why: "Twice what the game takes with 60 people running (23 %). 11 threads at rest and 17 at most were measured.", reached: "The trial slows down, or opens no more threads. Nothing else moves." } },
+  { id: "game-trial-log", area: "gameTrial", guards: "safety", origin: "computed", value: [[2, "MB"]], where: at("docker/essai.compose.yml", 'max-file: "2"'),
+    fr: { name: "Journal de l'essai", detail: "sa taille", why: "Sur le disque de la base de données. 2 Mo font environ 10 000 lignes, et seules les 20 dernières sont lues.", reached: "Les plus anciennes lignes s'effacent." },
+    en: { name: "A trial's log", why: "On the disk of the database. 2 MB are some 10,000 lines, and only the last 20 are read.", reached: "The oldest lines go." } },
 
   // Discord
   { id: "discord-message", area: "discord", guards: "discord", origin: "imposed", value: [[2000, "chars"]], where: at("packages/core/src/content.ts", "DISCORD_MAX = 2_000"),
@@ -439,8 +455,8 @@ export const LIMITS: Limit[] = [
 /** The list in French, with its labels, as the site shows it. The game isn't in it until members can play. */
 export function limitsView() {
   return {
-    items: LIMITS.filter((l) => l.area !== "game").map((l) => ({ id: l.id, area: l.area, guards: l.guards, origin: l.origin, value: limitValue(l, "fr"), file: l.where.file, name: l.fr.name, detail: l.fr.detail, why: l.fr.why, reached: l.fr.reached })),
-    areas: LIMIT_AREAS.filter((k) => k !== "game").map((k): [string, string] => [k, LIMIT_LABELS.area[k][0]]),
+    items: LIMITS.filter((l) => !l.area.startsWith("game")).map((l) => ({ id: l.id, area: l.area, guards: l.guards, origin: l.origin, value: limitValue(l, "fr"), file: l.where.file, name: l.fr.name, detail: l.fr.detail, why: l.fr.why, reached: l.fr.reached })),
+    areas: LIMIT_AREAS.filter((k) => !k.startsWith("game")).map((k): [string, string] => [k, LIMIT_LABELS.area[k][0]]),
     guards: LIMIT_GUARDS.map((k): [string, string] => [k, LIMIT_LABELS.guards[k][0]]),
     origins: LIMIT_ORIGINS.map((k): [string, string] => [k, LIMIT_LABELS.origin[k][0]]),
   };

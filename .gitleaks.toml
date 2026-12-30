@@ -2,5 +2,5 @@
 useDefault = true
 
 [allowlist]
-description = "placeholder IDs used in tests and examples"
-regexes = ['''123456789012345678''', '''876543210987654321''', '''000000000000000000''']
+description = "placeholder IDs used in tests and examples, and the sample WebSocket key of RFC 6455"
+regexes = ['''123456789012345678''', '''876543210987654321''', '''000000000000000000''', '''dGhlIHNhbXBsZSBub25jZQ==''']

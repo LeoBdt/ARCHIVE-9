@@ -139,7 +139,7 @@ import { init as init161 } from "./admin/panel-status-log.js";
 import { init as init162 } from "./admin/panel-start.js";
 import { init as init163 } from "./engine/loop.js";
 
-export async function start(dev) {
+export async function start(dev, tried) {
   init0();
   init1();
   init2();
@@ -285,6 +285,7 @@ export async function start(dev) {
   init160();
   init161();
   init162();
+  if (import.meta.env.DEV || import.meta.env.MODE === "trial") await tried?.();
   await init163();
   dev?.["camera-test"]?.();
   dev?.["room-test"]?.();

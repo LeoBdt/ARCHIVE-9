@@ -20,6 +20,8 @@ import type {
   SkillView,
   SystemView,
   TechniqueView,
+  TestersView,
+  TrialsView,
   Viewer,
 } from "../api.ts";
 import { CATEGORIES } from "../archive.ts";
@@ -33,7 +35,16 @@ const min = (n: number) => new Date(NOW - n * 60_000).toISOString();
 const hours = (n: number) => min(n * 60);
 const days = (n: number) => min(n * 1440);
 
-export const VIEWER: Viewer = { id: "100", name: "Alex", avatar: null, isAdmin: true, isOwner: true, optedOut: false };
+export const VIEWER: Viewer = { id: "100", name: "Alex", avatar: null, isAdmin: true, isOwner: true, optedOut: false,
+  game: {
+    door: { href: "/portes", name: "Le jeu", text: "le Royaume en 3D", icon: "keep" },
+    ways: [
+      { href: "/jeu", name: "Le jeu", text: "la version en ligne", icon: "keep" },
+      { href: "/jeu-essai", name: "L'essai", text: "la version en préparation", icon: "wrench" },
+      { href: "/portes/reglages", name: "Régler l'essai", text: "ce qui est allumé, qui peut entrer", icon: "sliders" },
+    ],
+  },
+};
 
 interface Person {
   id: string;
@@ -493,6 +504,29 @@ export function settings(): SettingsView {
       inForce: { reply: 1.5, triage: 0.2, analysis: 0.1, vision: 0.1, voice: 0.5, web: 0.25 },
       spent: { reply: 0.42, triage: 0.03, analysis: 0.09, vision: 0.01, voice: 0.12, web: 0.02 },
     },
+  };
+}
+
+export function trials(): TrialsView {
+  const off = { id: "off", name: "éteint" };
+  return {
+    title: "Essai du jeu",
+    running: true,
+    version: "jeu-etape-8 1a2b3c4",
+    link: { href: "/jeu-essai", text: "Ouvrir l'essai" },
+    says: "Recharge la page de l'essai pour voir un changement.",
+    items: [
+      { id: "ui", name: "Interface", choices: [off, { id: "on", name: "allumé" }], choice: "on" },
+      { id: "beau", name: "Rendu", choices: [off, { id: "leger", name: "léger" }, { id: "complet", name: "complet" }], choice: "complet" },
+    ],
+  };
+}
+
+export function testers(): TestersView {
+  return {
+    title: "Qui peut entrer dans l'essai",
+    levels: [{ id: "play", name: "l'essai" }, { id: "settings", name: "l'essai et ses réglages" }],
+    people: PEOPLE.filter((p) => !p.isBot && p.id !== "100").map((p) => ({ id: p.id, name: p.name, username: p.username, avatar: null, level: p.id === "111" ? "settings" : p.id === "117" ? "play" : null, here: true })),
   };
 }
 

@@ -8,7 +8,7 @@ import { connect, type AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { closeGameServer, createGameServer } from "./server.ts";
-import { attachSocket, MESSAGE_MAX_BYTES, MESSAGES_BURST, SOCKET_PATH, type GameSocket } from "./socket.ts";
+import { attachSocket, MESSAGE_MAX_BYTES, MESSAGES_BURST, SOCKET_PATH, TRIAL_SOCKET_PATH, type GameSocket } from "./socket.ts";
 
 const SECRET = "s".repeat(32);
 const SITE = "https://archive.example.org";
@@ -80,6 +80,16 @@ describe("the game's door", () => {
     ];
     expect(await Promise.all(refused.map(({ ws }) => door(ws)))).toEqual(refused.map(() => 404));
     expect(socket.world.size).toBe(0);
+  });
+
+  it("is at another address for a trial", async () => {
+    const trial = createGameServer();
+    const there = attachSocket(trial, { secret: SECRET, origin: SITE, path: TRIAL_SOCKET_PATH });
+    trial.listen(0, "127.0.0.1");
+    await once(trial, "listening");
+    const at = (path: string) => door(new WebSocket(`ws://127.0.0.1:${String((trial.address() as AddressInfo).port)}${path}?v=${String(PROTOCOL_VERSION)}`, [SUBPROTOCOL, signTicket(SECRET, LEO)], { origin: SITE }));
+    expect([await at(SOCKET_PATH), await at(TRIAL_SOCKET_PATH)]).toEqual([404, 101]);
+    await closeGameServer(trial, there, 200);
   });
 
   it("hangs up on a refused request that goes on sending", async () => {
@@ -171,6 +181,20 @@ describe("the game's door", () => {
       expect(got.at(-1)?.t).toBe("pong");
     });
     expect(renew).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts out at once whom the site names, and no one else", async () => {
+    const leo = open(signTicket(SECRET, LEO));
+    const ada = open(signTicket(SECRET, ADA));
+    await Promise.all([door(leo.ws), door(ada.ws)]);
+    const closed = closing(ada.ws);
+    const ticket = signTicket(SECRET, ADA);
+    for (const wrong of ["", "x", signTicket("t".repeat(32), LEO)]) expect(socket.expel(wrong)).toBe(false);
+    expect(socket.expel(ticket)).toBe(true);
+    expect(await closed).toBe(CLOSE.expired);
+    expect(leo.ws.readyState).toBe(leo.ws.OPEN);
+    // Used once: a copy of it does nothing.
+    expect(socket.expel(ticket)).toBe(false);
   });
 
   it("logs who comes, who leaves and which page is turned away, without a name", async () => {
