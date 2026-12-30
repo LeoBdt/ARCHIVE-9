@@ -42,6 +42,9 @@ import { camGlide } from "../camera/glide-sweep.js";
 import { html, put, update } from "../../ui/html.ts";
 
 /* ---------- loop ---------- */
+// The browser's own time for a frame, the same distance apart at each picture. When its code starts varies by a whole frame on a busy machine:
+// timed by that, an even walk is drawn uneven
+class FrameClock { was = performance.now(); getDelta(now = performance.now()) { const d = Math.max(0, now - this.was) / 1000; this.was = Math.max(this.was, now); return d; } }
 export let clk;
 export let msgAcc = 0, evAcc = 6, lineHtml = null;
 export let camTarget;
@@ -59,11 +62,11 @@ export function setLine(text) {
   const line = S.tp || S.intro ? text : html`${text}${text ? " " : ""}<kbd>Alt</kbd> ce qui se clique`;
   if (String(line) === lineHtml) return; lineHtml = String(line); const el = $("#line"), h = keyLineHtml(line); el.style.display = h ? "flex" : "none"; put(el, h); // one pastille a key (29-fiche.js)
 }
-export function frame() {
+export function frame(now = performance.now()) {
   if (frame.hold) { frame.held = true; return; } // the entry is up, on black: the world waits (87-garde-3-jeu.js starts it again)
   // the entry is up over the pass: a picture every frame.slow ms (87-garde-4-fond.js)
   if (frame.slow) { const n = performance.now(); if (n - (frame.last ?? 0) < frame.slow) return void requestAnimationFrame(frame); frame.last = n; }
-  const dt = Math.min(0.1, clk.getDelta()); set_simT(simT + (dt));
+  const dt = Math.min(0.1, clk.getDelta(now)); set_simT(simT + (dt));
   for (let i = timers.length - 1; i >= 0; i--) if (timers[i].t <= simT) { const t = timers.splice(i, 1)[0]; t.fn(); }
   // live: a message every ~1.4 s, an event every ~9 s, a pass when it is due
   if ((msgAcc -= dt) <= 0) { msgAcc = 0.6 + Math.random() * 1.6; newMessage(); }
@@ -95,7 +98,7 @@ export function frame() {
     { const foot = Math.floor(S.ph / Math.PI); if (moving && PH.ground && foot !== PH.foot && before.distanceTo(player.position) > 0.001) { stepSnd(player.position, null, 0.2); if (wet && !REDUCED) puff(player.position.clone().setY(groundAt(player.position.x, player.position.z) < -2 ? -2.4 : -0.5), "#9fd0f0", 0.3); } PH.foot = foot; }
     for (const v of visitors) { const u = v.userData; u.last ??= v.position.clone(); if ((u.walked = (u.walked ?? 0) + u.last.distanceTo(v.position)) > 1.7) { u.walked = 0; stepSnd(v.position, v.position, 0.3); } u.last.copy(v.position); }
   }
-  NET.tick?.(dt); // the other players: where they are, and where you are for them (net/others.js)
+  NET.tick?.(dt, now); // the other players: where they are, and where you are for them (net/others.js)
   // a followed thing that reached its end keeps the camera where it ended, with its last word on the panel, until you leave
   followTick(dt);
   if (S.follow?.parent) setCap(S.follow.userData.cap?.() ?? "");
@@ -240,7 +243,7 @@ export function spin(seconds) { const real = clk.getDelta, was = frame.noDraw; c
 
 export async function init() {
 /* ---------- loop ---------- */
-clk = new T.Clock();
+clk = new FrameClock();
 camTarget = player.position.clone().setY(1.5);
 wantPos = new T.Vector3();
 wantLook = new T.Vector3();
@@ -269,7 +272,7 @@ if (HASH.includes("stcheck")) document.body.dataset.stcheck = stations.filter((s
 if (HASH.includes("book")) toggleBook();
 if (HASH.includes("opts")) toggleOpts();
 if (hv("zone")) arrive(hv("zone"), HASH.includes("first"));
-if (hv("sim") && !HASH.includes("raw")) { for (let i = 0; i < 40; i++) { clk.getDelta = () => 0.05; frame.noDraw = true; frame(); } clk.getDelta = T.Clock.prototype.getDelta.bind(clk); frame.noDraw = false; }
+if (hv("sim") && !HASH.includes("raw")) { for (let i = 0; i < 40; i++) { clk.getDelta = () => 0.05; frame.noDraw = true; frame(); } clk.getDelta = FrameClock.prototype.getDelta.bind(clk); frame.noDraw = false; }
 // no test hook: you arrive by the gate of the south pass (88-arrival.js); the first frame is the last line of the loading screen
 DEVTOOLS.pre?.(); // the tools look at the world here, before its first frame
 arrivalSetup(); loadStep("image"); await loadPaint();

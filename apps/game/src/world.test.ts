@@ -1,10 +1,10 @@
 import { toLook } from "@archive-9/game-protocol/look";
 import { CLOSE, toWire, type Pose, type ServerMessage } from "@archive-9/game-protocol/protocol";
-import { ARRIVAL, RUN_SPEED, WARP_MS, WORLD } from "@archive-9/game-protocol/rules";
+import { ARRIVAL, HELD_MAX_S, RUN_SPEED, WARP_MS, WORLD } from "@archive-9/game-protocol/rules";
 import type { Ticket } from "@archive-9/game-protocol/ticket";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { RENEW_MS, RESUME_MS, SPEED_SLACK_S, World } from "./world.ts";
+import { RENEW_MS, RESUME_MS, World } from "./world.ts";
 
 const ticket = (memberId: string, manyWindows = false): Ticket => ({ id: randomUUID(), memberId, name: `name of ${memberId}`, manyWindows, expiresAt: 0 });
 /** From where people arrive, in metres. */
@@ -47,11 +47,24 @@ describe("the game's world", () => {
     const [leo, ada] = [page(), page()];
     const first = world.enter(ticket("1"), leo.link, 0);
     world.enter(ticket("2"), ada.link, 0);
-    for (const [stamp, ago] of [[9_990, 10], [10_500, 0], [1_000, 0]] as const) {
+    for (const [stamp, ago] of [[9_990, 10], [10_500, -500], [1_000, 2_000], [20_000, -2_000]] as const) {
       world.receive(first, { t: "move", n: 0, at: stamp, pose: toWire(at(0, stamp / 10_000)) }, 10_000);
       world.tick(10_000);
       expect(ada.last("moves")?.moves[0]?.[1]).toBe(ago);
     }
+  });
+
+  it("passes on the whole way when moves come together, up to the longest hold-up", () => {
+    const world = new World();
+    const [leo, ada] = [page(), page()];
+    const first = world.enter(ticket("1"), leo.link, 0);
+    world.enter(ticket("2"), ada.link, 0);
+    for (let i = 0; i < 3; i++) world.receive(first, { t: "move", n: 0, at: 900 + i * 17, pose: toWire(at(i, 0)) }, 1_000);
+    world.tick(1_000);
+    expect(ada.last("moves")?.moves).toEqual([0, 1, 2].map((i) => [first.id, 100 - i * 17, ...toWire(at(i, 0))]));
+    for (let i = 0; i < 1_000; i++) world.receive(first, { t: "move", n: 0, at: 1_000 + i, pose: toWire(at(2, 0)) }, 2_000);
+    world.tick(2_000);
+    expect(ada.last("moves")?.moves).toHaveLength(120);
   });
 
   it("keeps one window per account, the last one, where the other stood", () => {
@@ -88,7 +101,7 @@ describe("the game's world", () => {
 
   it("gives no new run to someone who reconnects", () => {
     const world = new World();
-    const most = RUN_SPEED * SPEED_SLACK_S;
+    const most = RUN_SPEED * HELD_MAX_S;
     let player = world.enter(ticket("1"), page().link, 0);
     world.receive(player, { t: "move", n: 0, at: 0, pose: toWire(at(most - 1, 0)) }, 0);
     world.leave(player, 10);
@@ -114,7 +127,7 @@ describe("the game's world", () => {
     const me = page();
     const player = world.enter(ticket("1"), me.link, 0);
     const start = toWire(player.pose);
-    world.receive(player, { t: "move", n: 0, at: 0, pose: toWire(at(0, RUN_SPEED * SPEED_SLACK_S + 1)) }, 0);
+    world.receive(player, { t: "move", n: 0, at: 0, pose: toWire(at(0, RUN_SPEED * HELD_MAX_S + 1)) }, 0);
     expect(me.last("back")).toEqual({ t: "back", n: 1, pose: start });
     world.receive(player, { t: "move", n: 0, at: 0, pose: toWire(at(1, 1)) }, 10);
     expect(toWire(player.pose)).toEqual(start);

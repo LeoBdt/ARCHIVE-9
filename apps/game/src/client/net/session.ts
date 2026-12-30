@@ -28,7 +28,8 @@ export interface Stage {
   stand: () => void;
   /** Someone else, by their number. `dress` makes their figure the first time. */
   dress: (id: number, name: string, look: Look) => void;
-  place: (id: number, pose: Pose, dt: number) => void;
+  /** `lived`: seconds of their life since the last frame. None while the network holds them back. */
+  place: (id: number, pose: Pose, dt: number, lived: number) => void;
   pet: (id: number, pet: Pet | null) => void;
   sit: (id: number, seat: number | null) => void;
   /** `late`: seconds since it began. `joined`: it was under way when you came in. */
@@ -71,7 +72,8 @@ export class Session {
   #warpDue = false;
   #warpAt = -Infinity;
   #sent = "";
-  #sentAt = 0;
+  /** When the next move may leave. */
+  #due = 0;
 
   constructor(stage: Stage, send: (message: ClientMessage) => boolean) {
     this.#stage = stage;
@@ -90,20 +92,20 @@ export class Session {
         for (const id of [...this.#others.keys()]) this.#drop(id);
         this.#clock.start(message.now, local);
         this.#me = { id: message.id, back: 0 };
-        for (const player of message.players) this.#join(player, message.now);
+        for (const player of message.players) this.#join(player);
         // A new connection knows nothing of us: where the game put us, not where the server thinks, then the rest.
         this.#told = { skin: null, pet: null, seat: null, emote: null };
         this.#signs = new Allowance(SIGNS_PER_S, SIGNS_AT_ONCE, local);
         this.#warpDue = true;
         break;
       case "join":
-        this.#join(message.player, this.#clock.now(local));
+        this.#join(message.player);
         break;
       case "leave":
         this.#drop(message.id);
         break;
       case "moves":
-        for (const [id, ago, ...pose] of message.moves) this.#others.get(id)?.track.add(fromWire(pose), message.now - ago);
+        for (const [id, ago, ...pose] of message.moves) this.#others.get(id)?.track.add(fromWire(pose), message.now - ago, local);
         break;
       case "look":
         if (other) other.look = message.look;
@@ -133,15 +135,26 @@ export class Session {
     }
   }
 
-  /** After the game moved you, before it draws. `playing`: connected, and heard. */
+  /** After the game moved you, before it draws. `local`: the moment this frame shows. `playing`: connected, and heard. */
   frame(local: number, dt: number, playing: boolean): void {
     if (playing && this.#me) this.#tell(this.#me, this.#stage.mine(), local);
     const now = this.#clock.now(local);
-    for (const [id, other] of this.#others) this.#show(id, other, now, dt);
+    for (const [id, other] of this.#others) this.#show(id, other, now, local, dt);
   }
 
-  #join({ id, name, pose, look, pet, seat, emote }: WirePlayer, now: number): void {
-    this.#others.set(id, { name, track: new Track(fromWire(pose), now), look, pet, seat, emote, joined: emote, shown: { look: null, pet: null, seat: null, emote: null } });
+  /** You no longer move, as far as this page can tell: it is hidden, or the game carries you. Moving, it would have to go on sending. */
+  rest(local: number): void {
+    if (!this.#me || !this.#was || this.#was.motion === "still" || this.#warpDue) return;
+    const pose: Pose = { ...this.#was, motion: "still" };
+    if (this.#send({ t: "move", n: this.#me.back, at: this.#stamp(local), pose: toWire(pose) })) this.#was = pose;
+  }
+
+  #stamp(local: number): number {
+    return Math.max(0, Math.round(this.#clock.now(local)));
+  }
+
+  #join({ id, name, pose, look, pet, seat, emote }: WirePlayer): void {
+    this.#others.set(id, { name, track: new Track(fromWire(pose)), look, pet, seat, emote, joined: emote, shown: { look: null, pet: null, seat: null, emote: null } });
   }
 
   #drop(id: number): void {
@@ -150,15 +163,15 @@ export class Session {
   }
 
   #tell(me: { id: number; back: number }, mine: Mine, local: number): void {
-    const at = Math.max(0, Math.round(this.#clock.now(local)));
-    if (!mine.away) this.#walk(me, mine.pose, local, at);
+    if (mine.away) this.rest(local);
+    else this.#walk(me, mine.pose, local, this.#stamp(local));
     const told = this.#told;
     const say = (message: ClientMessage) => this.#signs.take(local) && this.#send(message);
     if (mine.skin !== told.skin && say({ t: "look", look: toLook(mine.skin) })) told.skin = mine.skin;
     if (mine.pet !== told.pet && say({ t: "pet", pet: mine.pet })) told.pet = mine.pet;
     if (mine.seat !== told.seat && say({ t: "sit", seat: mine.seat })) told.seat = mine.seat;
     if (mine.emote !== told.emote) {
-      const emote = mine.emote && { id: mine.emote.id, at: Math.max(0, Math.round(this.#clock.now(mine.emote.since))) };
+      const emote = mine.emote && { id: mine.emote.id, at: this.#stamp(mine.emote.since) };
       if (say({ t: "emote", emote })) told.emote = mine.emote;
     }
   }
@@ -174,21 +187,24 @@ export class Session {
       this.#warpDue = false;
       this.#warpAt = local;
     } else {
-      if (now === this.#sent || local - this.#sentAt < TICK_MS - 1) return;
+      // Standing says nothing. Moving goes on even on the spot, against a wall: a silence is then the network's.
+      if ((now === this.#sent && here.motion === "still") || local < this.#due - 1) return;
       if (!this.#send({ t: "move", n: me.back, at, pose })) return;
     }
     this.#sent = now;
-    this.#sentAt = local;
+    // On average a tick apart, whatever the screen's pace; 1 ms early is on time.
+    this.#due = Math.max(this.#due, local - TICK_MS) + TICK_MS;
   }
 
-  #show(id: number, other: Other, now: number, dt: number): void {
+  #show(id: number, other: Other, now: number, local: number, dt: number): void {
     const { look, shown } = other;
     if (!look) return;
     if (look !== shown.look) this.#stage.dress(id, other.name, look);
     shown.look = look;
     if (other.seat !== shown.seat) this.#stage.sit(id, other.seat);
     shown.seat = other.seat;
-    this.#stage.place(id, other.track.at(now), dt);
+    const { pose, lived } = other.track.at(local);
+    this.#stage.place(id, pose, dt, lived / 1000);
     if (other.pet !== shown.pet) this.#stage.pet(id, other.pet);
     shown.pet = other.pet;
     const { emote } = other;
