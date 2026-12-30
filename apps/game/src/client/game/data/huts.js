@@ -7,7 +7,7 @@ import { NAMES, TALKING } from "./server-data.js";
 import { CONV_GAP_MS } from "./replies.js";
 
 /* ---------- the huts: the private conversations with ARCHIVE-9 under way, one each ---------- */
-// The site gives a code for each, and whose it is only to who may read it in its Journal. One keeps its hut until it has been silent as long as
+// The site gives a code for each, another for the next one, and whose it is only to who may read it in its Journal. One keeps its hut until it has been silent as long as
 // what ends any conversation; when the three are taken, the next one has none, and no letter shows.
 const huts = () => buildings.filter((b) => b.kind === "private");
 const talking = (p) => !!p && Date.now() - p.at <= CONV_GAP_MS;
@@ -26,8 +26,8 @@ export function hutFor(room, who, at) {
   if (!p.hut) { const b = huts().find((x) => !talking(x.guest)); if (!b) return null; p.hut = b; b.guest = p; p.talk = null; stand(p, b); }
   p.who = who; p.at = Math.max(p.at, at); return p;
 }
-// what the site says now: a conversation its member has just closed loses its name here
-export function showHuts(list) { for (const t of list) hutFor(t.room, NAMES.get(t.memberId) ?? t.name, Date.parse(t.lastAt)); }
+// what the site says now: the others are over, or their member has just closed them and they go by another code
+export function showHuts(list) { for (const b of huts()) if (b.guest && !list.some((t) => t.room === b.guest.room)) b.guest = null; for (const t of list) hutFor(t.room, NAMES.get(t.memberId) ?? t.name, Date.parse(t.lastAt)); }
 
 export function hutTip(b) {
   if (!talking(b.guest)) return fiche("Message privé");

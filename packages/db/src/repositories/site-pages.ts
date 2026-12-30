@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../client.ts";
 import { balanceOf, costSources, lastOpenrouterSnapshot, openrouterDays, tokenPassOverview } from "./costs.ts";
@@ -419,8 +419,8 @@ export async function modelUsage(db: Database) {
     .orderBy(desc(sql`count(*)`));
 }
 
-/** The 8 people whose replies cost most over 14 days. */
-export async function costByPerson(db: Database) {
+/** The 8 people whose replies cost most over 14 days; `dms`: those in DM too. */
+export async function costByPerson(db: Database, { dms = true } = {}) {
   return db
     .select({
       id: author.id,
@@ -432,7 +432,7 @@ export async function costByPerson(db: Database) {
     .from(decisions)
     .innerJoin(aiUsage, eq(aiUsage.runId, decisions.runId))
     .innerJoin(author, eq(author.id, decisions.authorId))
-    .where(and(gte(decisions.createdAt, new Date(Date.now() - 14 * DAY_MS)), isNull(author.optedOutAt)))
+    .where(and(gte(decisions.createdAt, new Date(Date.now() - 14 * DAY_MS)), isNull(author.optedOutAt), dms ? undefined : isNotNull(decisions.guildId)))
     .groupBy(author.id, author.displayName, author.username, author.avatar)
     .orderBy(desc(sql`4`))
     .limit(8);

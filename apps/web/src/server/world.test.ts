@@ -156,8 +156,8 @@ describe.skipIf(!url)("the game's world", () => {
       for (const hidden of [SECRET, "conseil-secret", SECRET_VOICE, "Vocal caché", UNKNOWN, "caché", "300000000000000001"]) expect(raw).not.toContain(hidden);
       for (const written of ["ce que quelqu'un a dit", "un fragment écrit", "une règle écrite", "Le sujet du salon", "ce que je pense", "une opinion", "une blague", "un retour de membre", "300000000000000002", "un mot de version", "une note de version"]) expect(raw).not.toContain(written);
       expect(world.privateChannels).toBe(1);
-      // The owner reads it in the Journal too.
-      expect(world.huts).toEqual([{ room: expect.stringMatching(/^d/) as string, memberId: TOM, name: null, lastAt: expect.any(String) as string }]);
+      // A DM nothing was decided about: the Journal says nothing of it.
+      expect(world.huts).toEqual([]);
       expect(world.voice.bot).toBeNull();
       expect(world.bot).toMatchObject({ status: null, mood: "curieux" });
       // The message in the private channel and the DM are later: neither shows.
@@ -270,6 +270,39 @@ describe.skipIf(!url)("the game's world", () => {
       expect(after.world.people.find((p) => p.id === TOM)?.last).toBeNull();
       expect(after.world.privateChannels).toBe(2);
       await set("channelDirectory", DIRECTORY);
+    });
+
+    it("moves nobody's cost for an answer in DM: it would say whose the sealed letter is", async () => {
+      const app = site();
+      const before = (await read(app)).world.costs;
+      const runId = crypto.randomUUID();
+      await conn.db.insert(schema.aiUsage).values({ runId, task: "reply", provider: "openrouter", model: "m", costUsd: 0.125, durationMs: 1, status: "ok" });
+      await conn.db.insert(schema.decisions).values({ runId, messageId: "m2", channelId: "300000000000000001", guildId: null, authorId: TOM, outcome: "replied" });
+      changed("settings");
+      expect((await read(app)).world.costs).toEqual(before);
+      await conn.db.delete(schema.decisions).where(eq(schema.decisions.runId, runId));
+      await conn.db.delete(schema.aiUsage).where(eq(schema.aiUsage.runId, runId));
+    });
+
+    it("doesn't date a dossier from what its member did in private", async () => {
+      const app = site();
+      const changedAt = async () => (await read(app)).world.dossiers.find((d) => d.memberId === OWNER)?.changedAt;
+      const before = await changedAt();
+      const [known] = await conn.db.select({ id: schema.profileFacts.id }).from(schema.profileFacts).where(eq(schema.profileFacts.memberId, OWNER));
+      const change = async (to: Partial<typeof schema.profileFacts.$inferInsert>) => {
+        await conn.db.update(schema.profileFacts).set(to).where(eq(schema.profileFacts.id, known?.id ?? ""));
+        changed("settings");
+      };
+      // A DM said again what was known.
+      await change({ updatedAt: new Date() });
+      expect(await changedAt()).toBe(before);
+      // Their DMs erased, and what was learned only there.
+      await change({ updatedAt: new Date(), deletedAt: new Date(), deletedBy: "mp-prives" });
+      expect(await changedAt()).toBe(before);
+      // Any other removal is a change.
+      await change({ deletedBy: "archive-9" });
+      expect(await changedAt()).not.toBe(before);
+      await change({ deletedAt: null, deletedBy: null });
     });
 
     it("is worked out again for a new version, that the game asks it for", async () => {

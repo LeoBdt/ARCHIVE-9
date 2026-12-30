@@ -125,7 +125,7 @@ function decide(m, room, c) {
   const tri = call("triage", 0.00004 + Math.random() * 0.00004); let reply = null;
   if (outcome === "replied") { const id = newId(); reply = { id: seen ? id : null, ...call("reply", 0.0015 + Math.random() * 0.002) }; reply.text = seen ? answer(m.who, Math.random) : undefined; put(room, { id, who: "ARCHIVE-9", at: Date.now(), reply: m, text: reply.text }); }
   const reason = toMe ? "réponse à son message" : pick(OUT[outcome].reasons), { text: sent, ...told } = reply ?? {};
-  tell([{ kind: "decision", message: m.id, at: iso(), room, memberId: seen ? idOf(m.who) : null, outcome, reason: seen ? reason : null, reply: reply && told }]);
+  tell([{ kind: "decision", message: m.id, at: iso(), room, memberId: seen ? idOf(m.who) : null, outcome, reason: seen ? reason : null, reply: reply && (seen ? told : { ...told, link: null, fallback: null }) }]);
   dayDecision(houseOf(room), m, outcome, reason, tri, reply, sent);
 }
 

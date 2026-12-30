@@ -179,7 +179,7 @@ function decide(L) {
           const A = thing("reply", keep.mouth.clone(), { b }); burst(keep.mouth, "#ff4757", 6); snd(SFX.quill, keep.mouth, 0.8);
           A.userData.tip = () => `Réponse d'ARCHIVE-9 à ${to}`;
           A.userData.cap = () => html`Réponse d'<span class=k>ARCHIVE-9</span> à ${to}${fallback ? ", par le modèle de secours" : ""} : en route vers ${nm(b)}`;
-          const ta = trace(A, "reply", `Réponse à ${to}`, [...(who ? [["Pour", who]] : []), ["Salon", nm(b)], ...(r ? [["Modèle", fallback ? `${model}, en secours` : model], ["Coût", paid]] : [])], nm(b)); stage(ta, "write"); stage(ta, "road");
+          const ta = trace(A, "reply", `Réponse à ${to}`, [...(who ? [["Pour", who]] : []), ["Salon", nm(b)], ...(r?.link ? [["Modèle", fallback ? `${model}, en secours` : model]] : []), ...(r ? [["Coût", paid]] : [])], nm(b)); stage(ta, "write"); stage(ta, "road");
           res(tr, "keep", `répondu${fallback ? " par le modèle de secours" : ""}${paid && `, ${paid}`}`);
           // a Discord reply to the letter (the panel's « Échange » links them), handed to whoever wrote it: at their place, or on the salon's table if they left
           if (L.userData.msg && r?.id) { A.userData.msg = talkAnswer(L.userData.msg, A, r.id); ROAD.set(r.id, { room: L.userData.room, at: Date.parse(d.at) }); }
@@ -216,8 +216,8 @@ const pileTop = (cv) => pileAt(cv, 0.9 + Math.min(cv.n, 26) * 0.07);
 export function toWaiting(L) {
   const { id, tr } = L.userData, cv = pileOf(L); if (cv === undefined) return; // it waits by the door for the site to say which pile (data/piles.js)
   // the analysis took it while it was on the road
-  // of a sealed one nobody says whether it waits: what is said in private DMs isn't even kept
-  if (!cv && L.userData.kind === "sealed") { landed(id); return gone(L, "Posée à la salle d'attente"); }
+  // of a DM only its author knows whether it waits
+  if (!cv && !L.userData.b.c) { landed(id); return gone(L, "Posée à la salle d'attente"); }
   if (!cv) { landed(id); L.userData.stage = "déjà à l'analyse"; return gone(L, "Sa conversation est déjà à l'analyse"); }
   const key = short(cv.where), dest = pileTop(cv);
   L.userData.stage = `dans la pile de ${key}, elle attend la passe`;

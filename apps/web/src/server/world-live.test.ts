@@ -85,13 +85,12 @@ describe.skipIf(!url)("what happens, as the game is told", () => {
       { id: first, room: OPEN, memberId: TOM, name: null, replyTo: null },
       { id: second, room: OPEN, memberId: null, name: "musique", replyTo: first },
       { id: expect.stringMatching(/^p/) as string, room: expect.stringMatching(/^p/) as string, memberId: null, name: null, replyTo: null },
-      // The DM: world-dms.test.ts tells who sees more of it.
-      { id: expect.stringMatching(/^p/) as string, room: expect.stringMatching(/^d/) as string, memberId: null, name: null, replyTo: null },
+      // Not the DM: nothing is told of one before its decision (world-dms.test.ts).
     ]);
     const raw = JSON.stringify(events);
     for (const secret of [SECRET, hidden, dm, DM, "ce que quelqu'un a dit"]) expect(raw).not.toContain(secret);
     await told("messages");
-    expect(of("message")).toHaveLength(4);
+    expect(of("message")).toHaveLength(3);
   });
 
   it("tells what it decided, with its reason and its call in a public channel only", async () => {
@@ -278,6 +277,30 @@ describe.skipIf(!url)("what happens, as the game is told", () => {
         return [response.status, await response.text()];
       };
       expect(await answer(path, TOM)).toEqual(await answer("/api/n-existe-pas", TOM));
+    });
+
+    it.each(["their session ends", "they leave the server"])("closes the stream when %s", async (how) => {
+      let session: string | null = OWNER;
+      const app = createApp({ db: conn.db, auth: { ...auth, discordId: () => Promise.resolve(session) }, ownerId: OWNER, clientDir: null, siteUrl: "https://archive.example.org", live, game: { dir: null, secret: SECRET_KEY, heartbeatMs: 50 } });
+      const listening = listeners.size;
+      const response = await app.request("/api/jeu/direct");
+      const reader = response.body?.getReader();
+      let over = false;
+      const reading = (async () => {
+        while (!(await reader?.read())?.done);
+        over = true;
+      })();
+      await new Promise((done) => setTimeout(done, 300));
+      // Nothing changed: it stays open.
+      expect(over).toBe(false);
+      if (how === "their session ends") session = null;
+      else await conn.db.update(schema.members).set({ inGuild: false }).where(eq(schema.members.id, OWNER));
+      await vi.waitFor(() => {
+        expect(over).toBe(true);
+        expect(listeners.size).toBe(listening);
+      });
+      await reading;
+      await conn.db.update(schema.members).set({ inGuild: true }).where(eq(schema.members.id, OWNER));
     });
 
     it("streams to the owner, the bot's round first, and rests when they leave", async () => {

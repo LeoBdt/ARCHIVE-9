@@ -7,7 +7,7 @@ import { z } from "zod";
 const id = z.string().regex(/^\d{17,20}$/);
 /** A private channel, or a message in one: a code nobody can turn back into an ID. */
 const code = z.string().regex(/^p[0-9a-f]{16}$/);
-/** A private conversation with the bot: a code too. */
+/** A private conversation with the bot: a code too, another one for each conversation. */
 export const dmCode = z.string().regex(/^d[0-9a-f]{16}$/);
 const date = z.iso.datetime();
 const count = z.int().min(0);
@@ -50,7 +50,7 @@ export const livePass = z.strictObject({
 export const liveEvent = z.discriminatedUnion("kind", [
   /** Someone wrote. `name` only for who the snapshot doesn't list; both null in a private channel, or a DM that isn't theirs to read. */
   z.strictObject({ kind: z.literal("message"), id: message, at: date, room, memberId: id.nullable(), name: z.string().nullable(), replyTo: id.nullable() }),
-  /** What it decided about a message. `reply`: the call that wrote its answer. */
+  /** What it decided about a message. `reply`: the call that wrote its answer; `link` is null in a DM that isn't theirs to read. */
   z.strictObject({
     kind: z.literal("decision"),
     message,
@@ -59,7 +59,7 @@ export const liveEvent = z.discriminatedUnion("kind", [
     memberId: id.nullable(),
     outcome: z.enum(["ignored", "silent", "replied", "reacted", "offline", "unit"]),
     reason: z.string().nullable(),
-    reply: z.strictObject({ id: id.nullable(), ...call }).nullable(),
+    reply: z.strictObject({ id: id.nullable(), ...call, link: call.link.nullable() }).nullable(),
   }),
   z.strictObject({ kind: z.literal("call"), at: date, task: z.string(), ...call }),
   z.strictObject({ kind: z.literal("fragment"), at: date, ref: z.string(), memberId: id, drawer: z.string(), room: id.nullable() }),
@@ -88,7 +88,7 @@ export const liveEvents = z.array(liveEvent);
 export const worldWaiting = z.strictObject({
   at: date,
   pass: livePass,
-  /** Oldest first. `count` and `tokens` are the whole conversation's; the messages are there in public channels and readable DMs only. */
+  /** Oldest first. `count` and `tokens` are the whole conversation's; the messages are there in public channels and their own DMs only. */
   conversations: z.array(
     z.strictObject({
       id: z.string(),

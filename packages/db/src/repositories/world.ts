@@ -31,7 +31,8 @@ export async function worldPeople(db: Database): Promise<WorldPerson[]> {
       n: sql<number>`(count(*) filter (where ${profileFacts.supersededBy} is null and ${profileFacts.deletedAt} is null))::int`,
       // Older versions and removed fragments count here: the date a dossier was opened never moves.
       first: sql<string | null>`min(${profileFacts.createdAt})`,
-      last: sql<string | null>`max(greatest(${profileFacts.updatedAt}, ${profileFacts.deletedAt}))`,
+      // Not `updated_at`: a DM that says again what was known moves it. Nor what went with someone's DMs, when they closed them.
+      last: sql<string | null>`greatest(max(${profileFacts.createdAt}), max(${profileFacts.deletedAt}) filter (where ${profileFacts.deletedBy} is distinct from 'mp-prives'))`,
     })
     .from(members)
     .leftJoin(profileFacts, eq(profileFacts.memberId, members.id))

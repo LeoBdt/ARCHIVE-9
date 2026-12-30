@@ -11,6 +11,8 @@ export interface GameDeps {
   secret: string;
   /** What happens in the game couldn't be read this time. */
   onError?: (err: unknown) => void;
+  /** How often an open stream says something and checks its viewer again. */
+  heartbeatMs?: number;
 }
 
 /**

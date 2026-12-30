@@ -960,6 +960,16 @@ export function createApp(deps: AppDeps) {
       }
       // The page reads the snapshot again once connected: a kept one would miss what happened while it loaded.
       world.renew();
+      const { viewer } = c.var;
+      /** Whether they may still have this stream, with the same rights: else it closes, and the page's next one has theirs. */
+      const stillTheirs = async () => {
+        try {
+          const now = (await deps.auth.discordId(c.req.raw.headers)) === viewer.id ? await siteViewer(deps.db, viewer.id) : undefined;
+          return now?.inGuild === true && (now.id === deps.ownerId) === viewer.isOwner && (viewer.isOwner || now.isAdmin) === viewer.isAdmin;
+        } catch {
+          return false;
+        }
+      };
       return streamSSE(c, async (stream) => {
         const unsubscribe = happening.subscribe(c.var.viewer, (events) => {
           void stream.writeSSE({ event: "events", data: JSON.stringify(events) });
@@ -974,9 +984,9 @@ export function createApp(deps: AppDeps) {
         };
         stream.onAbort(over);
         // Same as /api/live: a quiet stream would be cut by the tunnel.
-        while (!stream.aborted) {
+        while (!stream.aborted && (await stillTheirs())) {
           await stream.writeSSE({ event: "ping", data: "" });
-          await stream.sleep(HEARTBEAT_MS);
+          await stream.sleep(game.heartbeatMs ?? HEARTBEAT_MS);
         }
         over();
       });
