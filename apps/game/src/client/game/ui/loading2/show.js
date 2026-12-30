@@ -1,13 +1,13 @@
 import { Scene } from "./scene.js";
 import { moment } from "./hour.js";
 import { STEPS } from "./layout.js";
+import { BUILD_S } from "./pace.js";
 import { Pen, bayer, clamp, draws, mix, pen } from "./pixels.js";
 
 /* ---------- the picture: ARCHIVE-9 in front of its archives, the kingdom taking shape behind its visor ----------
    Its own clock, its own canvas: it runs in a worker (worker.js), so it goes on while the page's thread builds the world. What it is told:
    which step runs, how much of that step's code has run, how many sounds are there. What shows never runs ahead of that; it only catches up. */
 const K = { ink: "#0a0a0d", visor: "#16161c", shell: "#2b2b35", hi: "#3e3e4b", lo: "#1f1f28", line: "#e9e9ee", grey: "#6b6b78", red: "#ff4757", dark: "#5c1420", amber: "#ffc46b" };
-const BUILD_S = 0.55; // a step already over takes this long to show in full (the pieces have to be seen landing)
 const LEAVE_S = [0.42, 1.02]; // into the eye, then the picture falls apart over the world
 const ease = (t) => t * t * (3 - 2 * t);
 
@@ -76,6 +76,7 @@ export class Show {
     else if (m.k === "snd") { this.snd = [m.n, m.of, m.lost]; this.real.sounds = (m.n + m.lost) / m.of; if (this.drawers) this.openTo(false); }
     else if (m.k === "look") this.look = [m.x, m.y];
     else if (m.k === "ready") this.isReady = true;
+    else if (m.k === "heard") this.heardAt = this.now ?? 0;
     else if (m.k === "fail") this.failed = true;
     else if (m.k === "size") this.size(m.L);
     else if (m.k === "leave") { this.left = this.now; for (const s of STEPS) this.shown[s] = 1; this.light = 1; }
@@ -117,7 +118,7 @@ export class Show {
     else if (S.castle < 1) { const w = S.land < 1 ? Math.sin(now * 2.3) * v.w * 0.3 : Math.sin(now * 3.1) * 46 * sc.k; to = [sc.cx + (this.still ? 0 : w), v.y + v.h * 0.16, v.w * 0.13, Math.max(4, Math.round(v.h * 0.05))]; }
     else to = [sc.eye.x + sc.eye.w / 2 - Math.round(this.px * 3.1) + this.px * 1.6, sc.eye.y + sc.eye.h / 2, sc.eye.w * 0.68, Math.max(2, Math.round(sc.eye.h * 0.36))];
     const e = (this.eye ??= [...to]), q = this.still ? 1 : S.engine < 1 ? 0.12 : 0.16; if (!sc && S.engine >= 1) return; for (let i = 0; i < 4; i++) e[i] += (to[i] - e[i]) * q;
-    const shut = this.still ? 0 : now % 4.3 < 0.09 || (now % 4.3 > 0.2 && now % 4.3 < 0.26), woke = clamp((now - 0.1) / 0.35), w = Math.round(e[2] * (S.engine < 1 && !this.still ? 0.25 + 0.75 * ease(woke) : 1)), h = shut ? 1 : Math.max(2, Math.round(e[3])), x = Math.round(e[0] - w / 2), y = Math.round(e[1] - h / 2);
+    const shut = this.still ? 0 : now - (this.heardAt ?? -9) < 0.12 || now % 4.3 < 0.09 || (now % 4.3 > 0.2 && now % 4.3 < 0.26), woke = clamp((now - 0.1) / 0.35), w = Math.round(e[2] * (S.engine < 1 && !this.still ? 0.25 + 0.75 * ease(woke) : 1)), h = shut ? 1 : Math.max(2, Math.round(e[3])), x = Math.round(e[0] - w / 2), y = Math.round(e[1] - h / 2);
     if (S.engine < 1) for (let j = -9; j < h + 9; j++) for (let i = -12; i < w + 12; i++) { const d = Math.hypot(Math.max(0, -i, i - w), Math.max(0, -j, j - h)); if (d > 0 && d < 12 && bayer(x + i, y + j) < 0.34 - d * 0.03) { c.fillStyle = K.dark; c.fillRect(x + i, y + j, 1, 1); } }
     else if (S.castle < 1) { // the gaze: what it falls on is what is being laid
       const hz = sc.hz + 4; for (let j = y + h + 1; j < hz; j++) { const s = w * (0.5 + (j - y) * 0.012); if ((j - Math.floor(now * 22)) % 4 === 0) { c.fillStyle = "#ff475799"; c.fillRect(Math.round(e[0] - s), j, Math.round(2 * s), 1); } else { c.fillStyle = "#ff47571f"; c.fillRect(Math.round(e[0] - s), j, Math.round(2 * s), 1); } }

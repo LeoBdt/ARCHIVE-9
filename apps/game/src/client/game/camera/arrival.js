@@ -237,7 +237,8 @@ export async function loadDone() {
   $("#enter").hidden = false; $("#load").classList.add("ready"); LOAD2.ready();
   if (hv("intro") === "hold") return;
   // no click needed when the browser already lets the sound play (prod: you came from the site's hub by a click), nor for #intro
-  if (HASH.includes("intro") || navigator.userActivation?.hasBeenActive) arrivalEnter();
+  // the second loading screen: its button, and nothing else
+  if (HASH.includes("intro") || (!LOAD2.on && navigator.userActivation?.hasBeenActive)) arrivalEnter();
   const jump = +hv("introt"); if (jump && ARRIVE.phase === "play") { const real = clk.getDelta; clk.getDelta = () => 0.05; frame.noDraw = true; for (let i = 0; i < jump * 20; i++) frame(); clk.getDelta = real; frame.noDraw = false; }
 }
 
@@ -322,8 +323,8 @@ GATEKEEP.fn = (e) => {
   if (ARRIVE.phase === "play") {
     return holdGate(e, press && performance.now() - ARRIVE.at > 400, arrivalSkip, () => ARRIVE.phase === "play");
   }
-  if (press && LOAD.done && ARRIVE.phase === "wait" && !$("#enter").hidden) arrivalEnter();
-  return false;
+  if ((LOAD2.enters ? LOAD2.enters(e) : press) && LOAD.done && ARRIVE.phase === "wait" && !$("#enter").hidden) arrivalEnter();
+  return !!LOAD2.lets?.(e);
 }; // a first visit meets the entry first: 87-garde-3-jeu.js
 // a sound context made without a click (#intro) starts at the next one
 addEventListener("pointerdown", () => { if (AC?.state === "suspended") AC.resume(); }, { capture: true });
