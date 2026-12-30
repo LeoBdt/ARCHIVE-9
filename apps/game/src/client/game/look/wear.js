@@ -61,6 +61,10 @@ vec4 lkV = vec4(0.0, 0.0, 0.0, 1.0);
     }
   }
   #pragma unroll_loop_end
+  #ifdef LK_LAMP
+    // several lamps on one place add up to white, and people lose their colours in it: over a half, the sum bends, and never gets past 1.2
+    { float m = max(reflectedLight.directDiffuse.r, max(reflectedLight.directDiffuse.g, reflectedLight.directDiffuse.b)) - 0.5; if (m > 0.0) reflectedLight.directDiffuse *= (0.5 + m / (1.0 + 1.5 * m)) / (0.5 + m); }
+  #endif
   }
 #endif
 #if (NUM_DIR_LIGHTS > 0)
