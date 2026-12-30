@@ -1,6 +1,7 @@
 import * as T from "three";
 import { MAT, scene } from "../engine/three-setup.js";
 import { CRYPT, groundAt, underCrypt } from "../world/land.js";
+import { CELLAR, PLAN, inCellar } from "../world/archive-plan.js";
 import { SEW } from "../world/sewers-hook.js";
 import { units } from "../actors/units.js";
 import { bodies, movers, player, visitors } from "../actors/people.js";
@@ -24,6 +25,8 @@ function solidCells(root = scene) {
     for (let y = 0; y < h && y < g; y++) A[at(x, y, z)] = Math.min(1, g - y);
     if (under && X < CRYPT.x1) A[at(x, Math.floor(CRYPT.top - BOX.y), z)] = 1; // the crypt's ceiling
   }
+  // the archives' cellar: air between its floor and its ceiling, the castle's foundation over it
+  if (root === scene && PLAN.cellar) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) if (inCellar(BOX.x + x + 0.5, BOX.z + z + 0.5)) for (let y = 0; y < CELLAR.TOP - BOX.y; y++) { const Y = BOX.y + y; A[at(x, y, z)] = Math.max(0, Math.min(1, 1 - Math.min(Y + 1, CELLAR.TOP) + Math.max(Y, CELLAR.FLOOR))); }
   const visit = (o) => {
     if (moving.has(o) || o.userData.name) return; const bx = o.userData.bx, mesh = bx && o.children.find((m) => m.userData.key === "a" && m.material === MAT);
     if (mesh) { const p = mesh.geometry.attributes.position; o.updateWorldMatrix(true, false); mesh.updateWorldMatrix(false, false);
@@ -67,6 +70,8 @@ function lampLight(A) {
   return L;
 }
 export function bakeVolume(root = scene) {
+  // only a server with that many dossiers has a cellar: the picture then goes down to it
+  if (root === scene && PLAN.cellar) { BOX.h += BOX.y + 8; BOX.y = -8; Object.assign(LAND, BOX); }
   const t0 = performance.now(), { w, h, d } = BOX, A = solidCells(root), t1 = performance.now(), near = blur(A, 1), wide = blur(A, 3), t2 = performance.now(), L = lampLight(A), t3 = performance.now(), D = new Uint8Array(w * h * d * 4);
   // a full cell has no light of its own: it takes the mean of the open ones around, so that a wall read from close by is not dark at its skin
   const sum = [0, 1, 2].map((c) => { const q = new Float32Array(w * h * d); for (let i = 0; i < q.length; i++) q[i] = L[i * 3 + c]; return blur(q, 1); }), air = blur(A.map((v) => (v > 0.62 ? 0 : 1)), 1);

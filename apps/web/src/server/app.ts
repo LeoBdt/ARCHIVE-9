@@ -82,6 +82,8 @@ import { teamNow, teamView } from "./team.ts";
 import { serverTiming, step, timedJson, trackQueries } from "./timing.ts";
 import { canRemoveNote, journalLife, namedInLife, pastNotes, teamLife, teamMeeting, teamMeetings, unitChanges, unitFigures, unitNote } from "./unit-life.ts";
 import { waitingView } from "./waiting.ts";
+import { worldWaitingRoom, worldLive } from "./world-live.ts";
+import { worldSnapshot } from "./world.ts";
 
 /** What the app needs from Better Auth, so tests can stand in for it. */
 export interface AuthPort {
@@ -958,6 +960,67 @@ export function createApp(deps: AppDeps) {
         return;
       }
       return c.body(null, 204);
+    });
+  }
+
+  // The world they find there: each reads what the site already shows them, nothing more. The trial reads the same one.
+  const played = game ?? trial;
+  if (played) {
+    const mayRead = async (viewer: { id: string; isOwner: boolean }) => viewer.isOwner || (trial !== undefined && (await trialLevel(deps.db, viewer)) !== null);
+    const world = worldSnapshot(deps.db, { timezone, caps: inForce, live: deps.live, secret: played.secret });
+    app.get("/api/jeu/monde", async (c, next) => {
+      if (!(await mayRead(c.var.viewer))) {
+        await next();
+        return;
+      }
+      return c.body(await world.read(c.var.viewer), 200, { "content-type": "application/json" });
+    });
+    const waitingRoom = worldWaitingRoom(deps.db, { live: deps.live, secret: played.secret });
+    app.get("/api/jeu/attente", async (c, next) => {
+      if (!(await mayRead(c.var.viewer))) {
+        await next();
+        return;
+      }
+      return c.body(await waitingRoom.read(c.var.viewer), 200, { "content-type": "application/json" });
+    });
+    const happening = deps.live && worldLive(deps.db, { live: deps.live, secret: played.secret, onError: played.onError ?? (() => undefined) });
+    app.get("/api/jeu/direct", async (c, next) => {
+      if (!happening || !(await mayRead(c.var.viewer))) {
+        await next();
+        return;
+      }
+      // The page reads the snapshot again once connected: a kept one would miss what happened while it loaded.
+      world.renew();
+      const { viewer } = c.var;
+      /** Whether they may still have this stream, with the same rights: else it closes, and the page's next one has theirs. */
+      const stillTheirs = async () => {
+        try {
+          const now = (await deps.auth.discordId(c.req.raw.headers)) === viewer.id ? await siteViewer(deps.db, viewer.id) : undefined;
+          return now?.inGuild === true && (now.id === deps.ownerId) === viewer.isOwner && (viewer.isOwner || now.isAdmin) === viewer.isAdmin && (await mayRead(viewer));
+        } catch {
+          return false;
+        }
+      };
+      return streamSSE(c, async (stream) => {
+        const unsubscribe = happening.subscribe(c.var.viewer, (events) => {
+          void stream.writeSSE({ event: "events", data: JSON.stringify(events) });
+        });
+        const untrack = deps.drain?.track(() => {
+          stream.abort();
+          void stream.close();
+        });
+        const over = () => {
+          unsubscribe();
+          untrack?.();
+        };
+        stream.onAbort(over);
+        // Same as /api/live: a quiet stream would be cut by the tunnel.
+        while (!stream.aborted && (await stillTheirs())) {
+          await stream.writeSSE({ event: "ping", data: "" });
+          await stream.sleep(played.heartbeatMs ?? HEARTBEAT_MS);
+        }
+        over();
+      });
     });
   }
 

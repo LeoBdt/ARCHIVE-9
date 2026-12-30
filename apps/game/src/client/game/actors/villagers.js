@@ -1,5 +1,5 @@
 import { $, T, V, fr, hash, pick, rng, short } from "../engine/boot.js";
-import { CH, SERVER, VOICE } from "../data/server-data.js";
+import { CH, SERVER, VOICE, seedOf } from "../data/server-data.js";
 import { HASH, HIT, S, Vox, add, dispose, dyn, hv, mesh, simT } from "../engine/three-setup.js";
 import { snd } from "../sound/sound.js";
 import { ROADS } from "../world/town.js";
@@ -11,7 +11,7 @@ import { SECRETS } from "../world/surroundings.js";
 import { GATE_BOARD, SQUARE, drawColumn, drawGate, drawSquare, whenFr } from "../world/square.js";
 import { BOND, MEMBERS, bondOf, dayFr, dossierTop, looks, memberOf } from "./member-looks.js";
 import { after, bodies, movers, person, player, salonSeat, seatSalon, stride, villagers, visitors } from "./people.js";
-import { newMessage, walk } from "../data/flows.js";
+import { walk } from "../data/flows.js";
 import { enterSt, follow, unfollow } from "../camera/views.js";
 import { PROGRESS, SUBS, ZONES, freshProgress, secretId } from "../world/places.js";
 import { freeBench, seatFree, villagerSit } from "./seats.js";
@@ -51,7 +51,7 @@ function placeOf(m) {
   if (m.playing) return "player";
   if (!m.bot) { const i = VOICE.findIndex(([, who]) => who.includes(m.name)); if (i >= 0) return "voice:" + i; }
   const L = m.last, ago = L?.b ? (vclock() - L.at) / 60000 : Infinity;
-  if (ago < HOUSE_MIN) return "seat:" + L.c.name;
+  if (ago < HOUSE_MIN) return "seat:" + L.c.id;
   return Math.min(ago, m.playedAt ? (vclock() - m.playedAt) / 60000 : Infinity) < AWAKE_MIN ? "walk" : "home";
 }
 // walkers: everyone awake who is not at a table or a tent is on the roads, whatever their number: nobody is hidden (decided 25/12; there was a
@@ -65,12 +65,12 @@ export function placeAll() {
   const want = new Map(MEMBERS.map((m) => [m, placeOf(m)]));
   const followed = S.follow?.userData.villager ? S.follow.userData.name : null;
   for (const b of SALONS) {
-    const g = MEMBERS.filter((m) => { return want.get(m) === "seat:" + b.c.name && !walkers.has(m.name) && (!placedOnce || (b.guests ?? []).includes(m.name) || m.arrived === b); }).sort((x, y) => y.last.at - x.last.at), key = g.map((m) => m.name).join();
+    const g = MEMBERS.filter((m) => { return want.get(m) === "seat:" + b.c.id && !walkers.has(m.name) && (!placedOnce || (b.guests ?? []).includes(m.name) || m.arrived === b); }).sort((x, y) => y.last.at - x.last.at), key = g.map((m) => m.name).join();
     if (key !== b.vkey) {
       // whoever leaves gets up from where he sat (strollOut), the others keep their seats (seatSalon, 50-people.js)
       const left = (b.guests ?? []).filter((n) => !g.some((m) => m.name === n)).map((n) => [n, b.folk.find((p) => p.userData.name === n)?.position.clone()]);
       b.vkey = key; b.guests = g.map((m) => m.name); seatSalon(b); g.forEach((m) => (m.arrived = null));
-      for (const [n, at] of left) { const m = memberOf.get(n), p = want.get(m); if (at && (p === "walk" || p.startsWith("seat:"))) { const f = walker(m, at.setY(0)); f.userData.busy = true; walk(f, houseWay(b, at).reverse(), GO_SPEED, () => { f.userData.busy = false; if (f.userData.inb) goIn(f, f.userData.inb); else stroll(f); }); } }
+      for (const [n, at] of left) { const m = memberOf.get(n), p = want.get(m); if (at && (p === "walk" || p?.startsWith("seat:"))) { const f = walker(m, at.setY(0)); f.userData.busy = true; walk(f, houseWay(b, at).reverse(), GO_SPEED, () => { f.userData.busy = false; if (f.userData.inb) goIn(f, f.userData.inb); else stroll(f); }); } }
     }
   }
   VOICE.forEach(([, who], i) => {
@@ -83,7 +83,7 @@ export function placeAll() {
   for (const [n, p] of walkers) { const w = want.get(memberOf.get(n)); if (w !== "walk" && !w.startsWith("seat:")) { unplace(p); walkers.delete(n); } }
   for (const [m, p] of want) {
     const f = walkers.get(m.name);
-    if (p === "walk") { if (f) f.userData.inb = null; else { const g = walker(m, roadPoint(rng(hash(m.name) + 3))); after(Math.random() * 4, () => stroll(g)); } }
+    if (p === "walk") { if (f) f.userData.inb = null; else { const g = walker(m, roadPoint(rng(seedOf(m.name) + 3))); after(Math.random() * 4, () => stroll(g)); } }
     // he wrote: back to that house. Away until now, he comes in by the nearest end of the road
     else if (p.startsWith("seat:")) { const b = m.last.b; if ((b.guests ?? []).includes(m.name)) continue; const g = f ?? walker(m, V(b.mid.x < 0 ? -84 : 88, 0, b.road.z)); if (g.userData.inb !== b) { g.userData.inb = b; if (!g.userData.busy) goIn(g, b); } }
   }
@@ -92,7 +92,7 @@ export function placeAll() {
   if (HASH.includes("vcheck")) document.body.dataset.vcheck = JSON.stringify(Object.fromEntries([...want].filter(([, p]) => p !== "home").map(([m, p]) => [m.name, p])));
 }
 // a figure who walks by himself
-function walker(m, at) { const f = placeFigure(m.name, at); f.userData.lane = (hash(m.name) % 2 ? 1 : -1) * 1.6; walkers.set(m.name, f); bodies.push([f, f.userData.q]); return f; }
+function walker(m, at) { const f = placeFigure(m.name, at); f.userData.lane = (seedOf(m.name) % 2 ? 1 : -1) * 1.6; walkers.set(m.name, f); bodies.push([f, f.userData.q]); return f; }
 export const figureOf = (n) => villagers.find((p) => p.userData.name === n && p.parent);
 // a figure outside the salons (the tents, the roads): in your way like anyone
 function placeFigure(n, pos) {
@@ -123,7 +123,7 @@ function whereNow(m) {
   return p === "walk" ? (walkers.get(m.name)?.userData.seat ? "assis sur un banc" : "se promène dans le bourg") : "absent depuis plus de 24 h";
 }
 function lastLine(m) {
-  const L = m.last; if (!L) return "pas encore de message";
+  const L = m.last; if (!L) return "il y a plus de 24 h";
   const ago = (vclock() - L.at) / 60000, d = new Date(Date.now() - (vclock() - L.at));
   return `dans ${salonName(L.c)}, ${ago < 1 ? "à l'instant" : ago < 60 ? `il y a ${Math.floor(ago)} min` : whenFr(d)}`;
 }
@@ -146,6 +146,16 @@ export function wrote(b, who) {
   if (!m.bot && (m.last?.at ?? 0) >= MIDNIGHT) m.today++; else if (!m.bot) m.today = 1;
   m.last = { c, b, at: vclock() };
   if (placeOf(m) !== was || !(b.guests ?? []).includes(who)) placeAll();
+}
+
+// someone came to the server, or left it, while you play
+export function settle(id, name) {
+  if (memberOf.has(name)) return; const m = { id, name, bot: false, ds: { id, name, items: [] }, seen: null, last: null, today: 0 }; MEMBERS.push(m); memberOf.set(name, m);
+}
+export function depart(name) {
+  const m = memberOf.get(name); if (!m) return; MEMBERS.splice(MEMBERS.indexOf(m), 1); memberOf.delete(name);
+  const f = walkers.get(name); if (f) { walkers.delete(name); unplace(f); } for (const [, who] of VOICE) if (who.includes(name)) who.splice(who.indexOf(name), 1);
+  placeAll();
 }
 
 /* --- the walk of those who wander: along the bourg's roads, from a door to the square to another door --- */
@@ -187,15 +197,14 @@ export function stroll(p) {
   if (p.userData.gone || p.userData.busy || p.userData.inb) return; for (const mv of movers) if (mv.o === p) return; seatFree(p); p.position.y = 0;
   const r = Math.random, k = r();
   // a bench now and then: he sits a while (villagerSit, 85-seats.js), if a place is free
-  if (r() < 0.3) { const q = freeBench(p); if (q) { q.who = p; p.userData.seatTo = q; const pre = V(q.out.x, 0, q.out.z); return walk(p, [...roadWay(p, pre, q.road), q.out.clone()], 1.9 + (hash(p.userData.name) % 5) * 0.15, () => { if (p.userData.gone) return; if (q.who !== p) return stroll(p); /* another player took it meanwhile */ villagerSit(p, q); after(25 + r() * 60, () => { if (p.userData.seat === q) stroll(p); }); }); } }
+  if (r() < 0.3) { const q = freeBench(p); if (q) { q.who = p; p.userData.seatTo = q; const pre = V(q.out.x, 0, q.out.z); return walk(p, [...roadWay(p, pre, q.road), q.out.clone()], 1.9 + (seedOf(p.userData.name) % 5) * 0.15, () => { if (p.userData.gone) return; if (q.who !== p) return stroll(p); /* another player took it meanwhile */ villagerSit(p, q); after(25 + r() * 60, () => { if (p.userData.seat === q) stroll(p); }); }); } }
   // a salon's door, the square, or somewhere along a road
   let to, door = null;
   if (k < 0.45) { const b = pick(SALONS); door = b; to = b.door.clone().addScaledVector(b.out, 1.4); }
   else if (k < 0.65) to = V(SQUARE.c.x - 2 + r() * 4, 0, SQUARE.rz + SQUARE.sz * 3.6);
   else to = roadPoint(r);
   const bR = door ? door.road.z : roadOf(to);
-  // at a salon's door, now and then he writes there: he goes in (his place is that salon now) and his letter leaves from him
-  walk(p, roadWay(p, to, bR), 1.9 + (hash(p.userData.name) % 5) * 0.15, () => { if (door) p.lookAt(door.door.x, 0, door.door.z); if (door && r() < 0.25) return after(1, () => !p.userData.gone && newMessage(door, p.userData.name)); after(5 + r() * 12, () => stroll(p)); });
+  walk(p, roadWay(p, to, bR), 1.9 + (seedOf(p.userData.name) % 5) * 0.15, () => { if (door) p.lookAt(door.door.x, 0, door.door.z); after(5 + r() * 12, () => stroll(p)); });
 }
 
 /* --- players: a lantern in the hand, the name over the head (players only), the card of their game --- */
@@ -265,14 +274,15 @@ if (VN !== null) {
   SERVER.members = MEMBERS.filter((m) => !m.bot).length; const players = visitors.map((v) => v.userData.name);
   MEMBERS.filter((m) => !m.bot && !players.includes(m.name)).forEach((m, i) => (m.simAgo = i < VN ? AWAKE_MIN * ((i + 0.5) / VN) ** 3 : AWAKE_MIN * (1.5 + i % 9)));
 }
-// the latest salon of each member, then (prototype) a made-up last message for the others: half of them wrote in the last 24 hours (the bots too:
-// they stroll like anyone, decided 25/12, and always show, 28/12)
+// the latest salon of each member: where he is still « here », else his last message of the last 24 hours (the bots too: they stroll like anyone,
+// decided 25/12). vn=N makes them up
 for (const m of MEMBERS) {
   let best = null; for (const c of CH) if (c.at[m.name] && (!best || c.at[m.name] > best.at)) best = { c, b: salonOf.get(c), at: c.at[m.name] };
-  const r = rng(hash(m.name) + 17);
-  if (!best) { const c = pick(CH.flatMap((x) => Array(Math.ceil(Math.sqrt(x.n) / 10)).fill(x)), r), early = r() < 0.55, ago = early ? HERE_MIN + 1 + r() * (AWAKE_MIN - HERE_MIN - 2) : (1.1 + r() * 14) * AWAKE_MIN; best = { c, b: salonOf.get(c), at: LOAD_MS - (m.simAgo ?? ago) * 60000 }; if (best.at > LOAD_MS - HERE_MIN * 60000) c.at[m.name] = best.at; }
+  const r = rng(seedOf(m.name) + 17);
+  if (!best && m.simAgo == null && m.seen) best = { c: m.seen.c, b: salonOf.get(m.seen.c), at: LOAD_MS - m.seen.ago * 60000 };
+  if (!best && m.simAgo != null) { const c = pick(CH.flatMap((x) => Array(Math.ceil(Math.sqrt(x.n) / 10)).fill(x)), r); best = { c, b: salonOf.get(c), at: LOAD_MS - m.simAgo * 60000 }; if (best.at > LOAD_MS - HERE_MIN * 60000) c.at[m.name] = best.at; }
   m.last = best;
-  // messages of the day, for the podium (prod: Snapshot.top.talkers)
+  // messages of the day, for the podium: made up (prod: Snapshot.top.talkers)
   m.today = m.bot || !best || best.at < MIDNIGHT ? 0 : c_here(m) ? 6 + Math.floor(r() * 46 * Math.sqrt((m.ds.items.length + 4) / 40)) : 1 + Math.floor(r() * 9);
 }
 // connected players are members: their villager is them (prototype: the two simulated visitors, positions only)

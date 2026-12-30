@@ -22,7 +22,7 @@ export function roomFrame() {
   C.copy(U.lkRmA.value).multiplyScalar(0.55); U.lkBounce.value.add(C);
 }
 // the places without a sky: their lamps burn at every hour, and a mist of their own colour lies on the ground. [colour, metres it is thick, where it lies]
-const DEEP = { crypt: [[0.05, 0.13, 0.42], 0.9, -5], cave: [[0.03, 0.2, 0.3], 0.8, 0], sewers: [[0.09, 0.14, 0.01], 0.7, -2.75] };
+const DEEP = { crypt: [[0.05, 0.13, 0.42], 0.9, -5], cave: [[0.03, 0.2, 0.3], 0.8, 0], sewers: [[0.09, 0.14, 0.01], 0.7, -2.75], cellar: [[0.10, 0.07, 0.04], 0.5, -7.2] };
 export const deepHere = () => (player.position.y < CRYPT.top && underCrypt(player.position.x, player.position.z) ? DEEP.crypt : SEW.below ? SEW.mist : DEEP[L_.place] ?? null);
 
 // what is painted on the inner walls and on the floor. q: the place on the texels' grid; f: the same on the face

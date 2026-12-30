@@ -1,5 +1,6 @@
 import { SEW } from "./sewers-hook.js";
 import { $, REDUCED, T, V } from "../engine/boot.js";
+import { PLAN, inCellar } from "./archive-plan.js";
 import { STEPS } from "../data/server-data.js";
 import { HANDS, LAMPS, S, SPILL, SPILLS, add, cam, col, gel, hemi, hv, nearSolids, pixTex, scene, simT, sun } from "../engine/three-setup.js";
 import { snd } from "../sound/sound.js";
@@ -80,7 +81,7 @@ const LPOOL_N = 12;
 export let LPOOL;
 export let HAND; // yours: always LPOOL[0]
 export let L_;
-const DARK = new Set(["cave", "sewers", "crypt"]); // no window, no sky: the lantern burns there by day too
+const DARK = new Set(["cave", "sewers", "crypt", "cellar"]); // no window, no sky: the lantern burns there by day too
 const srcOn = (s) => (s.on === "lamp" ? L_.lamp : s.on === "always" ? 1 : s.on());
 export function lampPick() {
   const at = S.st ? wantLook : camTarget, here = S.st?.b ?? S.room, night = S.isNight, list = [];
@@ -91,6 +92,7 @@ export function lampPick() {
     let d = s.p.distanceTo(at);
     if (s.b) { if (s.b === here) d *= 0.2; else if (!night || !(s.b.litN > 0) || (!s.room && here)) continue; else d = d * 1.6 + 6; } else if (here) d = d * 1.5 + 12;
     if (s.place === "crypt" ? at.y > -1 : at.y < CRYPT.top && underCrypt(at.x, at.z)) continue;
+    if (PLAN.cellar && (s.place === "cellar") !== (at.y < -1 && inCellar(at.x, at.z))) continue; // a floor of stone in between
     // what burns already keeps its light unless something is clearly nearer: no lamp goes on and off as you walk
     if (d < 75) list.push([d * (LPOOL.some((l) => l.userData.s === s) ? 0.8 : 1), s]);
   }

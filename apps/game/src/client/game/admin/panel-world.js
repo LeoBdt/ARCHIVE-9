@@ -1,6 +1,7 @@
+import { MOODS } from "../data/server-data.js";
 import { S } from "../engine/three-setup.js";
 import { BUSES, applyMix } from "../sound/sound.js";
-import { MOOD_FACE, WX, WXI, WXS, syncWxButton, weatherOfFace } from "../world/weather.js";
+import { WX, WXI, WXS, syncWxButton, weatherOfFace } from "../world/weather.js";
 import { OPT, REPLAY, pct, saveOpt } from "../ui/options.js";
 import { AUDIO } from "../sound/audio.js";
 import { REPLAY_BIG } from "../ui/announce-queue.js";
@@ -20,7 +21,7 @@ function pnMonde() {
   return pnH`<h3>Monde</h3><div class="pn-tabs" role="group">${PN_MT.map(([id, l]) => pnH`<button data-a="mt" data-v="${id}" data-f="mt-${id}" aria-pressed="${t === id}">${l}</button>`)}</div>${t === "son" ? pnMondeSon() : t === "heures" ? pnHeures() : t === "lieux" ? pnLieux() : pnMeteo()}`;
 }
 function pnMeteo() {
-  const mood = weatherOfFace(WXS.face ?? MOOD_FACE[S.mood]);
+  const mood = weatherOfFace(WXS.face ?? MOODS[S.mood][2]);
   return pnH`<h3>Météo pour tous</h3>${pnSeg("wx", WXS.hand ?? "", [["", `Humeur d'ARCHIVE-9 (${WXI[mood].name.toLowerCase()})`], ...WX.map((w) => [w.id, w.name])], "wx", PN_WX)}
 <h3>Rejouer une annonce</h3><div class="pn-acts pn-pad">${[...REPLAY, ...REPLAY_BIG].map(([k, l]) => pnH`<button class="pn-b2" data-a="replayann" data-k="${k}" data-f="ann-${k}">${l}</button>`)}</div>`;
 }

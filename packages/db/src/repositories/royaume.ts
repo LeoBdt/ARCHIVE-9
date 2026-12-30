@@ -88,6 +88,64 @@ const norm = (s: string) =>
 /** Where a fragment's first source message was written, when that channel is public. */
 const sourceChannel = sql<string | null>`(select s.channel_id from messages s where s.id = ${profileFacts.sourceMessageIds}[1])`;
 
+interface Moment {
+  now: Date;
+  at: string;
+  tz: string;
+}
+
+const serverMessages = (bots: boolean): SQL =>
+  sql`messages m join members a on a.id = m.author_id where m.guild_id is not null and not a.is_server and ${bots ? sql`true` : sql`not a.is_bot`}`;
+const dayStart = ({ at, tz }: Moment) => sql`(date_trunc('day', ${at}::timestamptz at time zone ${tz}) at time zone ${tz})`;
+
+const readClock = (db: Database, { at, tz }: Moment) =>
+  db.execute<{ hour: number; dow: number; today: string }>(sql`
+      select extract(hour from ${at}::timestamptz at time zone ${tz})::int as hour,
+        extract(isodow from ${at}::timestamptz at time zone ${tz})::int as dow,
+        to_char(${at}::timestamptz at time zone ${tz}, 'YYYY-MM-DD') as today`);
+
+const readDays = (db: Database, { at, tz }: Moment, bots: boolean) =>
+  db.execute<{ day: string; n: number; people: number; first: Date }>(sql`
+      select to_char(m.created_at at time zone ${tz}, 'YYYY-MM-DD') as day, count(*)::int as n, count(distinct m.author_id)::int as people, min(m.created_at) as first
+      from ${serverMessages(bots)} and m.created_at <= ${at}::timestamptz group by 1 order by 1`);
+
+const readChannels = (db: Database, moment: Moment, bots: boolean) => {
+  const { now, at, tz } = moment;
+  const todayStart = dayStart(moment);
+  const lastHour = sql`m.created_at > ${new Date(now.getTime() - HOUR_MS).toISOString()}::timestamptz`;
+  return db.execute<{ channel: string; n: number; from_bots: number; last: Date; last_hour: number; last_hour_bots: number; usual: number }>(sql`
+      select m.channel_id as channel, count(*)::int as n, count(*) filter (where a.is_bot)::int as from_bots, max(m.created_at) as last,
+        count(*) filter (where ${lastHour})::int as last_hour,
+        count(*) filter (where ${lastHour} and a.is_bot)::int as last_hour_bots,
+        count(*) filter (where m.created_at >= ${todayStart} - interval '${sql.raw(String(STATS_DAYS))} days' and m.created_at < ${todayStart}
+          and extract(hour from m.created_at at time zone ${tz}) = extract(hour from ${at}::timestamptz at time zone ${tz}))::int as usual
+      from ${serverMessages(bots)} and m.created_at <= ${at}::timestamptz group by 1`);
+};
+
+/** Each person's last message in each channel, for the messages of the last `ms`. */
+const readLatest = (db: Database, { now, at }: Moment, bots: boolean, ms: number) =>
+  db.execute<{ channel: string; author: string; at: Date }>(sql`
+      select distinct on (m.channel_id, m.author_id) m.channel_id as channel, m.author_id as author, m.created_at as at
+      from ${serverMessages(bots)} and m.created_at > ${new Date(now.getTime() - ms).toISOString()}::timestamptz and m.created_at <= ${at}::timestamptz
+      order by m.channel_id, m.author_id, m.created_at desc`);
+
+const readMembers = (db: Database) =>
+  db.execute<{ people: number; bots: number }>(sql`
+      select count(*) filter (where not is_bot)::int as people, count(*) filter (where is_bot)::int as bots from members where in_guild and not is_server`);
+
+/** Today, the best day before it, the first message, and how many past days the averages cover. */
+function dayFigures(rows: readonly { day: string; n: number; people: number; first: Date }[], today: string) {
+  const best = rows.filter((d) => d.day < today).reduce<(typeof rows)[number] | null>((b, d) => (!b || d.n > b.n ? d : b), null);
+  const todayRow = rows.find((d) => d.day === today);
+  const dayNo = (day: string) => Math.round(Date.parse(`${day}T12:00:00Z`) / DAY_MS);
+  return {
+    today: { n: todayRow?.n ?? 0, people: todayRow?.people ?? 0 },
+    record: best ? { day: best.day, n: best.n, people: best.people } : null,
+    firstAt: rows[0] ? new Date(rows[0].first) : null,
+    window: rows[0] ? Math.min(STATS_DAYS, Math.max(0, dayNo(today) - dayNo(rows[0].day))) : 0,
+  };
+}
+
 /** The whole server at a glance, on messages alone: no model, nothing stored. */
 export async function royaumeStats(db: Database, opts: Opts): Promise<RoyaumeStats> {
   const now = opts.now ?? new Date();
@@ -97,33 +155,20 @@ export async function royaumeStats(db: Database, opts: Opts): Promise<RoyaumeSta
   const publicIds = new Set(rooms.map((c) => c.id));
   const privateIds = new Set(opts.directory.filter((c) => c.isPublic !== true).map((c) => c.id));
   const names = new Map(rooms.map((c) => [c.id, c.name]));
-  const people: SQL = opts.bots ? sql`true` : sql`not a.is_bot`;
-  const base = sql`messages m join members a on a.id = m.author_id where m.guild_id is not null and not a.is_server and ${people}`;
-  const todayStart = sql`(date_trunc('day', ${at}::timestamptz at time zone ${tz}) at time zone ${tz})`;
+  const moment: Moment = { now, at, tz };
+  const base = serverMessages(opts.bots);
+  const todayStart = dayStart(moment);
 
   const [[clock], dayRows, channelRows, hourRows, hereRows, pairRows, [counts]] = await Promise.all([
-    db.execute<{ hour: number; dow: number; today: string }>(sql`
-      select extract(hour from ${at}::timestamptz at time zone ${tz})::int as hour,
-        extract(isodow from ${at}::timestamptz at time zone ${tz})::int as dow,
-        to_char(${at}::timestamptz at time zone ${tz}, 'YYYY-MM-DD') as today`),
-    db.execute<{ day: string; n: number; people: number; first: Date }>(sql`
-      select to_char(m.created_at at time zone ${tz}, 'YYYY-MM-DD') as day, count(*)::int as n, count(distinct m.author_id)::int as people, min(m.created_at) as first
-      from ${base} and m.created_at <= ${at}::timestamptz group by 1 order by 1`),
-    db.execute<{ channel: string; n: number; last: Date; last_hour: number; usual: number }>(sql`
-      select m.channel_id as channel, count(*)::int as n, max(m.created_at) as last,
-        count(*) filter (where m.created_at > ${new Date(now.getTime() - HOUR_MS).toISOString()}::timestamptz)::int as last_hour,
-        count(*) filter (where m.created_at >= ${todayStart} - interval '${sql.raw(String(STATS_DAYS))} days' and m.created_at < ${todayStart}
-          and extract(hour from m.created_at at time zone ${tz}) = extract(hour from ${at}::timestamptz at time zone ${tz}))::int as usual
-      from ${base} and m.created_at <= ${at}::timestamptz group by 1`),
+    readClock(db, moment),
+    readDays(db, moment, opts.bots),
+    readChannels(db, moment, opts.bots),
     db.execute<{ today: boolean; h: number; n: number }>(sql`
       select m.created_at >= ${todayStart} as today, extract(hour from m.created_at at time zone ${tz})::int as h, count(*)::int as n
       from ${base} and m.created_at >= ${todayStart} - interval '${sql.raw(String(STATS_DAYS))} days' and m.created_at <= ${at}::timestamptz
         and extract(isodow from m.created_at at time zone ${tz}) = extract(isodow from ${at}::timestamptz at time zone ${tz})
       group by 1, 2`),
-    db.execute<{ channel: string; author: string; at: Date }>(sql`
-      select distinct on (m.channel_id, m.author_id) m.channel_id as channel, m.author_id as author, m.created_at as at
-      from ${base} and m.created_at > ${new Date(now.getTime() - HERE_MS).toISOString()}::timestamptz and m.created_at <= ${at}::timestamptz
-      order by m.channel_id, m.author_id, m.created_at desc`),
+    readLatest(db, moment, opts.bots, HERE_MS),
     db.execute<{ x: string; y: string; n: number }>(sql`
       with recent as (
         select m.author_id, m.reply_to_id, m.mentioned_ids from messages m
@@ -134,19 +179,10 @@ export async function royaumeStats(db: Database, opts: Opts): Promise<RoyaumeSta
         select r.author_id, unnest(r.mentioned_ids) from recent r
       )
       select least(a, b) as x, greatest(a, b) as y, count(*)::int as n from links where a <> b group by 1, 2 order by n desc`),
-    db.execute<{ people: number; bots: number }>(sql`
-      select count(*) filter (where not is_bot)::int as people, count(*) filter (where is_bot)::int as bots from members where in_guild and not is_server`),
+    readMembers(db),
   ]);
   const hour = clock?.hour ?? 0;
-  const today = clock?.today ?? "";
-
-  // Days before today, for the record and the averages.
-  const firstDay = dayRows[0]?.day ?? null;
-  const past = dayRows.filter((d) => d.day < today);
-  const best = past.reduce<(typeof past)[number] | null>((b, d) => (!b || d.n > b.n ? d : b), null);
-  const todayRow = dayRows.find((d) => d.day === today);
-  const dayNo = (day: string) => Math.round(Date.parse(`${day}T12:00:00Z`) / DAY_MS);
-  const window = firstDay ? Math.min(STATS_DAYS, Math.max(0, dayNo(today) - dayNo(firstDay))) : 0;
+  const { today, record, firstAt, window } = dayFigures(dayRows, clock?.today ?? "");
   // The same weekday, every week of the window (a quiet one counts as zero).
   const sameDays = Math.floor(window / 7);
 
@@ -205,17 +241,96 @@ export async function royaumeStats(db: Database, opts: Opts): Promise<RoyaumeSta
     now,
     bots: opts.bots,
     hour,
-    today: { n: todayRow?.n ?? 0, people: todayRow?.people ?? 0 },
-    record: best ? { day: best.day, n: best.n, people: best.people } : null,
+    today,
+    record,
     hours: { today: hoursToday, usual: hoursPast.map((n) => (sameDays ? n / sameDays : 0)) },
     channels,
     privateChannels: channelRows.filter((r) => privateIds.has(r.channel)).length,
     members: { people: counts?.people ?? 0, bots: counts?.bots ?? 0 },
-    firstAt: dayRows[0] ? new Date(dayRows[0].first) : null,
+    firstAt,
     pairs: top.map((p) => ({ ...p, link: linkOf(p.a, p.b) })),
     pairCount: known.length,
     server,
     runningJokes,
+  };
+}
+
+export interface WorldChannel {
+  id: string;
+  /** Its index in `places`. */
+  place: number;
+  listened: boolean;
+  name: string;
+  category: string | null;
+  messages: { people: number; bots: number };
+  lastHour: { people: number; bots: number };
+  /** Messages in this hour of the day, bots included, on average over the last 90 days. */
+  usual: number;
+  lastAt: Date | null;
+  /** Messages of the last 24 h, hour by hour, the last one being the hour that just passed. */
+  hours: number[];
+  /** Who wrote there in the last 45 min, latest first. */
+  here: { memberId: string; at: Date }[];
+}
+
+/**
+ * The game's houses and the server's figures. A channel the bot listens to, or did, has its place even without a message
+ * (`places`: channelPlaces); a private one is only counted. The days count people alone, as the Royaume page does by default.
+ */
+export async function worldMessages(db: Database, opts: Omit<Opts, "listened" | "bots"> & { listened: readonly string[]; places: readonly string[] }) {
+  const now = opts.now ?? new Date();
+  const moment: Moment = { now, at: now.toISOString(), tz: opts.timezone };
+  const [[clock], dayRows, channelRows, latestRows, hourRows, [counts]] = await Promise.all([
+    readClock(db, moment),
+    readDays(db, moment, false),
+    readChannels(db, moment, true),
+    readLatest(db, moment, true, DAY_MS),
+    db.execute<{ channel: string; ago: number; n: number }>(sql`
+      select m.channel_id as channel, floor(extract(epoch from ${moment.at}::timestamptz - m.created_at) / 3600)::int as ago, count(*)::int as n
+      from ${serverMessages(true)} and m.created_at > ${new Date(now.getTime() - DAY_MS).toISOString()}::timestamptz and m.created_at <= ${moment.at}::timestamptz
+      group by 1, 2`),
+    readMembers(db),
+  ]);
+  const { today, record, firstAt, window } = dayFigures(dayRows, clock?.today ?? "");
+  const known = new Map(opts.directory.map((c) => [c.id, c]));
+  const byChannel = new Map(channelRows.map((r) => [r.channel, r]));
+  const latest = latestRows.map((r) => ({ channelId: r.channel, memberId: r.author, at: new Date(r.at) })).sort((a, b) => b.at.getTime() - a.at.getTime());
+
+  const channels = opts.places.flatMap((id, place): WorldChannel[] => {
+    const room = known.get(id);
+    if (room?.isPublic !== true || room.voice === true) return [];
+    const r = byChannel.get(id);
+    const hours = Array.from({ length: 24 }, () => 0);
+    for (const h of hourRows) if (h.channel === id) hours[23 - h.ago] = h.n;
+    return [
+      {
+        id,
+        place,
+        listened: opts.listened.includes(id),
+        name: room.name,
+        category: room.category,
+        messages: { people: r ? r.n - r.from_bots : 0, bots: r?.from_bots ?? 0 },
+        lastHour: { people: r ? r.last_hour - r.last_hour_bots : 0, bots: r?.last_hour_bots ?? 0 },
+        usual: r && window ? r.usual / window : 0,
+        lastAt: r ? new Date(r.last) : null,
+        hours,
+        here: latest.filter((l) => l.channelId === id && l.at.getTime() > now.getTime() - HERE_MS).map(({ memberId, at }) => ({ memberId, at })),
+      },
+    ];
+  });
+  const shown = new Set(channels.map((c) => c.id));
+  const lastOf = new Map<string, { channelId: string; at: Date }>();
+  for (const { memberId, channelId, at } of latest) if (shown.has(channelId) && !lastOf.has(memberId)) lastOf.set(memberId, { channelId, at });
+  return {
+    now,
+    today,
+    record,
+    firstAt,
+    channels,
+    /** Each person's last message of the last 24 h, in the channels above only. */
+    lastOf,
+    privateChannels: channelRows.filter((r) => known.has(r.channel) && known.get(r.channel)?.isPublic !== true).length,
+    members: { people: counts?.people ?? 0, bots: counts?.bots ?? 0 },
   };
 }
 

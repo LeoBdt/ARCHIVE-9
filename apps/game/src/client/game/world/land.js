@@ -14,6 +14,7 @@ import { treeBush, treeFir, treeLarch, treeLeafy } from "./trees.js";
 import { snd } from "../sound/sound.js";
 import { MAIN_W, PLAZA, ROADS, ROAD_X, SHOP_PATH, SHOP_PLOT, SLOTS, STREET_W, TOWN_CLEAR, TRAIL_W, onStreet, townLay } from "./town.js";
 import { plainAt, reliefAt, reliefLay } from "./relief.js";
+import { CELLAR, archiveLay, cellarCut, underCellar } from "./archive-plan.js";
 import { passCarve } from "./pass-carve.js";
 import { rl2Dip, reliefGround } from "./relief-slopes.js";
 import { posteBarrel, posteCrate, posteLamp } from "./stations.js";
@@ -77,9 +78,9 @@ const townDist = (x, z) => { let d = 1e9; for (const [a, b, c, e] of TOWN_CLEAR)
 // carve: set (or change) the height of every cell of a rectangle
 const carve = (x0, z0, x1, z1, h) => { for (let x = x0; x < x1; x += MC) for (let z = z0; z < z1; z += MC) { const k = mIdx(x + 2, z + 2); if (k >= 0) MH[k] = typeof h === "function" ? h(MH[k]) : h; } };
 const atLeast = (n) => (h) => Math.max(h, n); // 24-relief.js: the height of the open land, once the town and the rock are known
-// (y: how deep whoever asks is. Only the new sewers look at it: they lie under the meadow)
-export const groundAt = (x, z, y = 0) => (SEW.live && SEW.ground(x, z, y) !== null ? SEW.ground(x, z, y) : groundOf(x, z));
-const groundOf = (x, z) => (inMoat(x, z) ? -1.1 : inWater(x, z) ? -0.9 : !SEW.live && inSludge(x, z) ? -2.75 : !SEW.live && inSewer(x, z) ? -2 : underCrypt(x, z) ? CRYPT.y : mountAt(x, z) || reliefAt(x, z));
+// y: where your feet are. Only the archives' cellar and the new sewers ask: the courtyard and the meadow lie over them
+export const groundAt = (x, z, y = 0) => (SEW.live && SEW.ground(x, z, y) !== null ? SEW.ground(x, z, y) : groundOf(x, z, y));
+const groundOf = (x, z, y) => (underCellar(x, z, y) ? CELLAR.FLOOR : inMoat(x, z) ? -1.1 : inWater(x, z) ? -0.9 : !SEW.live && inSludge(x, z) ? -2.75 : !SEW.live && inSewer(x, z) ? -2 : underCrypt(x, z) ? CRYPT.y : mountAt(x, z) || reliefAt(x, z));
 // the mountains are built in seventeen pieces that fade one by one: sixteen slices of the ring, and the rock around the cave
 const partAt = (x, z) => (x >= -200 && x < -172 && z >= -104 && z < -64 ? 16 : Math.floor(((Math.atan2(z, x) + Math.PI) / (2 * Math.PI)) * 16) % 16);
 // how high the rock stands at (x, z) for the camera. In the cave its rock is open, cut at 2.2 like the walls of a room
@@ -158,7 +159,7 @@ CROP_U = { uP: { value: new T.Vector3(0, -99, 0) }, uT: { value: 0 }, uW: { valu
 RUSTLE = { t: -1, at: 0, last: new T.Vector3() };
 // where the ground is the crypt's floor: the room, the passage (its ceiling at -2), the stair well
 CRYPT_WAYS = [[CRYPT.x0, CRYPT.z0, CRYPT.x1, CRYPT.z1], [10, -33, 12.5, -30], [12.5, -33.5, 15.5, -18.5]];
-townLay(CH.length);
+townLay(CH.map((c, i) => c.place ?? i)); archiveLay();
 // the foot of the mountains wanders between 174 and 198 from the keep; never across a trail
 for (let j = 0; j < MN; j++) for (let i = 0; i < MN; i++) {
   const x = MO + i * MC + 2, z = MO + j * MC + 2, a = Math.atan2(z, x), t = (Math.hypot(x, z) - 186 - 12 * (vnoise(Math.cos(a) * 2.2 + 5, Math.sin(a) * 2.2 + 9) * 2 - 1)) / 64;
@@ -213,9 +214,9 @@ grassMat = (() => {
   }
   natOff(); natOn("wild");
   // moat bed and banks, castle foundation, lake bed
-  { const [a, b, c, d] = CRYPT_CUT; for (const [x0, z0, x1, z1] of [[-MX, -MZ, MX, b], [-MX, d, MX, MZ], [-MX, b, a, d], [c, b, MX, d]]) v.box(x0, -2, z0, x1 - x0, 0.5, z1 - z0, "#16324a"); }
+  { const [a, b, c, d] = CRYPT_CUT; for (const [x0, z0, x1, z1] of [[-MX, -MZ, MX, b], [-MX, d, MX, MZ], [-MX, b, a, d], [c, b, MX, d]].flatMap(cellarCut)) v.box(x0, -2, z0, x1 - x0, 0.5, z1 - z0, "#16324a"); }
   for (const [x, z, w, d] of [[-MX - 1, -MZ - 1, 2 * MX + 2, 1], [-MX - 1, MZ, 2 * MX + 2, 1], [-MX - 1, -MZ, 1, 2 * MZ], [MX, -MZ, 1, 2 * MZ]]) v.box(x, -2, z, w, 1.99, d, "#5a4a32");
-  { const [a, b, c, d] = CRYPT_CUT; for (const [x0, z0, x1, z1] of [[-CX, -CZ, CX, b], [-CX, d, CX, CZ], [-CX, b, a, d], [c, b, CX, d]]) stone(v, x0, -2, z0, x1 - x0, 1.99, z1 - z0, "#6b6b75", 3); }
+  { const [a, b, c, d] = CRYPT_CUT; for (const [x0, z0, x1, z1] of [[-CX, -CZ, CX, b], [-CX, d, CX, CZ], [-CX, b, a, d], [c, b, CX, d]].flatMap(cellarCut)) stone(v, x0, -2, z0, x1 - x0, 1.99, z1 - z0, "#6b6b75", 3); }
   v.box(-148, -1.4, -37, 52, 0.4, 38, "#16324a");
   // the water's edge, cell by cell: the bed of the pond and the brook, a bank wherever land meets water
   const wetCells = [];
@@ -230,7 +231,7 @@ grassMat = (() => {
   for (let x = -CX; x < CX; x += 2) for (let z = -CZ; z < CZ; z += 2) {
     if (x >= CRYPT_WELL[0] && x < CRYPT_WELL[2] && z >= CRYPT_WELL[1] && z < CRYPT_WELL[3]) continue;
     // one tone for the yard and one for the lanes: the tile draws the flagstones, each its own tone (a slab of 2 m in its own colour under them was a grid)
-    v.top(x, 0, z, 2, 2, (inLane(x, z) ? "#958c77" : "#b6ac94"));
+    for (const [a, b, c, d] of cellarCut([x, z, x + 2, z + 2])) v.top(a, 0, b, c - a, d - b, (inLane(x, z) ? "#958c77" : "#b6ac94"));
   }
   SURF.auto = "cobble";
   // cobbled roads: the main one from the drawbridge, then the streets (23-town.js). Kerbs on both sides, open at the crossings, the square and the doors;
@@ -344,7 +345,7 @@ grassMat = (() => {
   const plane = (w, d, x, y, z) => { const g = new T.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / 8, (uv.getY(i) * d) / 8); const m = new T.Mesh(g, wm); m.position.set(x, y, z); m.receiveShadow = true; return add(m); };
   plane(52, 38, -122, -0.5, -18);
   // the moat's water lies under the whole castle: the crypt's stair well is cut out of it (texture laid as one plane would lay it)
-  { const p = [], nn = [], u = [], [a, b, c, d] = CRYPT_WELL; for (const [x0, z0, x1, z1] of [[-MX, -MZ, MX, b], [-MX, d, MX, MZ], [-MX, b, a, d], [c, b, MX, d]]) for (const [x, z] of [[x0, z0], [x0, z1], [x1, z1], [x0, z0], [x1, z1], [x1, z0]]) { p.push(x, -0.55, z); nn.push(0, 1, 0); u.push((x + MX) / 8, (MZ - z) / 8); } const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(nn, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(u, 2)); const m = new T.Mesh(g, wm); m.receiveShadow = true; add(m); }
+  { const p = [], nn = [], u = [], [a, b, c, d] = CRYPT_WELL; for (const [x0, z0, x1, z1] of [[-MX, -MZ, MX, b], [-MX, d, MX, MZ], [-MX, b, a, d], [c, b, MX, d]].flatMap(cellarCut)) for (const [x, z] of [[x0, z0], [x0, z1], [x1, z1], [x0, z0], [x1, z1], [x1, z0]]) { p.push(x, -0.55, z); nn.push(0, 1, 0); u.push((x + MX) / 8, (MZ - z) / 8); } const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(nn, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(u, 2)); const m = new T.Mesh(g, wm); m.receiveShadow = true; add(m); }
   // the pond and the brook: the same water laid cell by cell, its pattern lined up with the lake's
   { const p = [], nn = [], u = []; for (const [x, z] of wetCells) for (const [a, b] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) { p.push(x + a, -0.5, z + b); nn.push(0, 1, 0); u.push((x + a) / 8 + 0.5, 0.125 - (z + b) / 8); } const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(nn, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(u, 2)); const m = new T.Mesh(g, wm); m.receiveShadow = true; add(m); }
   water = tex;

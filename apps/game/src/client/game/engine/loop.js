@@ -19,7 +19,8 @@ import { FALL, boat, critters, sails } from "../world/surroundings.js";
 import { fallsTick } from "../world/waterfall.js";
 import { shopWorldTick } from "../shop/shop-building.js";
 import { bodies, movers, player, stride, timers, visitors } from "../actors/people.js";
-import { events, newMessage, runPass, sparks, stepMovers } from "../data/flows.js";
+import { sparks, stepMovers } from "../data/flows.js";
+import { LIVE, liveStart } from "../data/live.js";
 import { MOTES, clouds, lightRooms, moteBase, motes, roomLights, skyTick } from "../world/sky.js";
 import { FOLLOW, FOV, crumb, drawPanel, enterRoom, enterSt, follow, followTick, mapOpen, mates, setCap, stView, unfollow } from "../camera/views.js";
 import { toggleOpts } from "../ui/options.js";
@@ -52,7 +53,7 @@ import { LOOK } from "../look/hook.js";
 // timed by that, an even walk is drawn uneven
 class FrameClock { was = performance.now(); getDelta(now = performance.now()) { const d = Math.max(0, now - this.was) / 1000; this.was = Math.max(this.was, now); return d; } }
 export let clk;
-export let msgAcc = 0, evAcc = 6, lineHtml = null;
+export let lineHtml = null;
 export let camTarget;
 let wantPos;
 export let wantLook;
@@ -74,10 +75,7 @@ export function frame(now = performance.now()) {
   if (frame.slow) { const n = performance.now(); if (n - (frame.last ?? 0) < frame.slow) return void requestAnimationFrame(frame); frame.last = n; }
   const dt = Math.min(0.1, clk.getDelta(now)); set_simT(simT + (dt));
   for (let i = timers.length - 1; i >= 0; i--) if (timers[i].t <= simT) { const t = timers.splice(i, 1)[0]; t.fn(); }
-  // live: a message every ~1.4 s, an event every ~9 s, a pass when it is due
-  if ((msgAcc -= dt) <= 0) { msgAcc = 0.6 + Math.random() * 1.6; newMessage(); }
-  if ((evAcc -= dt) <= 0) { evAcc = 6 + Math.random() * 8; events(); }
-  if (!pass.step && simT >= pass.next) runPass();
+  LIVE.tick?.(dt); // development only: the made-up life (dev/made-up-life.js)
   stepMovers(dt);
   // player (frozen while you look at a « poste »)
   const k = S.keys, wet = surfaceAt(player.position) === "water", run = (k.has("shift") ? 15 : 8) * (wet ? 0.55 : 1);
@@ -114,7 +112,7 @@ export function frame(now = performance.now()) {
   if (inside !== S.room) {
     S.room = inside; crumb();
   }
-  S.sign = null; if (!S.room) { let bd = 26; for (const b of buildings) { const d = Math.hypot(b.door.x - player.position.x, b.door.z - player.position.z); if (d < bd) { bd = d; S.sign = b; } } if (S.sign) { signLb.pos.copy(S.sign.door).setY(Math.min(S.sign.h, 7) + 1.2); update(signLb.el, html`<b>${S.sign.name}</b><span>${S.sign.role()}</span>`); } }
+  S.sign = null; if (!S.room) { let bd = 26; for (const b of buildings) { const d = Math.hypot(b.door.x - player.position.x, b.door.z - player.position.z); if (d < bd && !b.inner) { bd = d; S.sign = b; } } if (S.sign) { signLb.pos.copy(S.sign.door).setY(Math.min(S.sign.h, 7) + 1.2); update(signLb.el, html`<b>${S.sign.name}</b><span>${S.sign.role()}</span>`); } }
   S.near = S.room ? null : buildings.find((b) => !b.closed && Math.hypot(b.door.x - player.position.x, b.door.z - player.position.z) < 4.5) ?? null;
   // camera: a « poste » up close, or around you; in a room it stays in the room (never inside a wall)
   S.tr = Math.max(0, (S.tr ?? 0) - dt);
@@ -245,9 +243,6 @@ export function frame(now = performance.now()) {
   requestAnimationFrame(frame);
 }
 
-// Assigned from other files.
-export const set_msgAcc = (v) => (msgAcc = v);
-export const set_evAcc = (v) => (evAcc = v);
 // headless Chrome draws very few frames while its clock runs ahead: a check runs the game's own frames itself, without drawing (as #introt does)
 export function spin(seconds) { const real = clk.getDelta, was = frame.noDraw; clk.getDelta = () => 0.05; frame.noDraw = true; for (let i = 0; i < seconds * 20; i++) frame(); clk.getDelta = real; frame.noDraw = was; }
 
@@ -263,7 +258,7 @@ cam.position.set(0, 26, 120);
 puffMat = new T.MeshBasicMaterial({ color: "#d9cfb6", transparent: true, opacity: 0.7 });
 // orb glow of AGENTS towers livelier than usual
 orbMeshes = orbs.map(({ c, p }) => { const m = mesh(1.1, 1.1, 1.1, c.lively ? "#c4a0ff" : "#3d2a4f", true); m.position.copy(p); m.userData.lively = c.lively; riders.push(m); return add(m); });
-lifeStart();
+lifeStart(); liveStart();
 document.addEventListener("visibilitychange", () => clk.getDelta());
 occInit(); ghost(player);
 // follow=FLOW follows the newest moving thing of that flow (message, reply, fragment, cost, tidy, file, web, tool, skill, link, well, member, ignored, analysis)

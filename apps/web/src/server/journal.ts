@@ -177,7 +177,7 @@ function objectChanges(before: unknown, after: unknown): string[] {
 }
 
 /** May this viewer read this decision's conversation? */
-export function canRead(d: Pick<Decision, "authorId" | "guildId" | "channelId" | "details">, ctx: JournalContext): boolean {
+export function canRead(d: Pick<Decision, "authorId" | "guildId" | "channelId" | "details">, ctx: Pick<JournalContext, "viewer" | "open">): boolean {
   if (d.authorId === ctx.viewer.id) return true;
   if (d.guildId === null) return ctx.viewer.isAdmin && d.details?.private !== true;
   return ctx.open.has(d.channelId) || ctx.viewer.isAdmin;
@@ -266,11 +266,15 @@ function outcomeWhat(d: Decision, author: string, voice: boolean, fallback: bool
   return `Resté silencieux avec ${author}`;
 }
 
+/** All that shows of a decision the viewer may not read: sorted, silent, or answered in any other way. */
+export const hiddenOutcome = <T extends string>(outcome: T): T | "replied" => (outcome === "ignored" || outcome === "silent" ? outcome : "replied");
+
 /** What shows of a conversation the viewer may not read. */
 function privateStub(d: Decision, priv: "dm" | "channel") {
+  const outcome = hiddenOutcome(d.outcome);
   return {
-    kind: d.outcome === "ignored" ? ("triage" as const) : ("reply" as const),
-    what: d.outcome === "ignored" ? "Message trié" : d.outcome === "silent" ? "Resté silencieux" : priv === "dm" ? "Réponse envoyée en MP" : "Réponse envoyée dans un salon privé",
+    kind: outcome === "ignored" ? ("triage" as const) : ("reply" as const),
+    what: outcome === "ignored" ? "Message trié" : outcome === "silent" ? "Resté silencieux" : priv === "dm" ? "Réponse envoyée en MP" : "Réponse envoyée dans un salon privé",
     source: priv === "dm" ? "Message privé" : "Salon privé",
     private: priv,
   };

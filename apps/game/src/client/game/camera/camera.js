@@ -402,7 +402,7 @@ export function occluded(a, b) {
   // the cells the ray crosses, half a cell at a time, and the ground under it, a unit at a time
   let last = -1;
   for (let s = 0; ; s += GC / 2) { const e = Math.min(s, max), k = (Math.floor((a.x + ux * e) / GC) + 512) * 1024 + Math.floor((a.z + uz * e) / GC) + 512; if (k !== last) { last = k; const c = OCC.grid.get(k), l = OCC.live.grid.get(k); if (c) for (const o of c) if (hit(o)) return true; if (l) for (const o of l) if (hit(o)) return true; } if (s >= max) break; }
-  for (let s = 1; s < max; s++) { const x = a.x + ux * s, y = a.y + uy * s, z = a.z + uz * s; if (y < 0 ? y < groundAt(x, z) : rockAt(x, y, z, 0)) return true; }
+  for (let s = 1; s < max; s++) { const x = a.x + ux * s, y = a.y + uy * s, z = a.z + uz * s; if (y < 0 ? y < groundAt(x, z, y) : rockAt(x, y, z, 0)) return true; }
   return false;
 }
 // GHOST_ON of the 5 points hidden for GHOST_WAIT: the silhouette comes; GHOST_OFF or fewer for as long: it goes

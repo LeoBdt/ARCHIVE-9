@@ -4,7 +4,7 @@ import { DBG } from "../engine/boot.js";
 import { HASH, S } from "../engine/three-setup.js";
 import { AC, BUF, BUS, CUE_WAIT, audioOn, roomAt, snd } from "./sound.js";
 import { inWater, nearSewer } from "../world/land.js";
-import { PASS_EVERY, fires, pass } from "../world/castle.js";
+import { fires, pass } from "../world/castle.js";
 import { FALL } from "../world/surroundings.js";
 import { player } from "../actors/people.js";
 import { WXS } from "../world/weather.js";
@@ -216,9 +216,9 @@ AUDIO = {
       ["exploration", 236.2, -24.7, "any"], ["harvest-season", 214.2, -13.6, "day"], ["market-day", 139.6, -11.1, "day"], ["rejoicing", 102.8, -15.7, "day"], ["kings-feast", 130.1, -16.2, "night"],
       ["lament-for-a-warriors-soul", 163.4, -19.5, "rain"], ["rising-moon", 224.7, -16.6, "night"], ["a-new-town", 62.3, -18.3, "rain"]],
     level: -30, // under the ambience of a loud place, over the birds
-    // the shortest visit the music is planned for: one cycle of the pass. The first piece starts drawIn 20 % and 60 % of it, so even that visit hears music;
+    // the shortest visit the music is planned for, in seconds. The first piece starts drawIn 20 % and 60 % of it, so even that visit hears music;
     // a first land discovered inside that window brings the piece in right after its fanfare
-    session: PASS_EVERY, first: [0.2, 0.6],
+    session: 75, first: [0.2, 0.6],
     // the silence after a piece, in lengths of the piece just heard: at « normal » the music plays drawIn a quarter and half of the time
     gap: { rare: [2, 5], normal: [1, 3], often: [0.5, 1.5] },
     // seconds: a piece comes in, a place hushes it (then it is paused where it was), it comes back when you leave, any other move of level

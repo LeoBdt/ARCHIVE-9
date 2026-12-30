@@ -2,8 +2,8 @@ import { DEVTOOLS, hash, rng } from "../engine/boot.js";
 import { CH, DEC, TOOLS, VOICE } from "./server-data.js";
 
 /* ---------- the channels the town is built from: their ids, and test hashes for a small or a big server ---------- */
-// CH is in the order the channels were first listened to (prod: channel_directory by listened_at, then id): it decides the places (23-town.js).
-// id: the Discord id, the same made-up one as 47-chronicles-admin.js. It never changes: the house's place and colours come from it.
+// CH is in the order the channels were added; `place`, their rank for good, decides where they stand (23-town.js).
+// id: the Discord id (made up for the test hashes' own channels). It never changes: the house's place and colours come from it.
 // test hashes: salons=N (N channels: the first of the list, then plausible ones) · salon=new | rename | close (one event of a house's life, 89-town-life.js)
 const chId = (name) => "13" + String(hash(name)).padStart(16, "0");
 
@@ -17,8 +17,8 @@ export function init() {
   if (n != null) { while (CH.length > +n) CH.pop(); for (let i = 0; CH.length < +n; i++) CH.push(mk(i)); }
   // a channel that has just been added to the ones he listens to: its history is still being caught up
   if (/[#&]salon=new/.test(h)) CH.push({ ...mk(CH.length), site: true });
-  for (const c of CH) c.id = chId(c.name);
-  // nobody listened to yet: nothing was read, nothing decided today
-  if (!CH.length) { for (const k in DEC) DEC[k] = 0; for (const t of TOOLS) t[1] = 0; for (const v of VOICE) v[1].length = 0; }
+  for (const c of CH) c.id ??= chId(c.name);
+  // nobody listened to yet: nothing was read, nothing decided today (the snapshot says it for DEC)
+  if (!CH.length) { if (n != null) for (const k in DEC) DEC[k] = 0; for (const t of TOOLS) t[1] = 0; for (const v of VOICE) v[1].length = 0; }
 }
 }
