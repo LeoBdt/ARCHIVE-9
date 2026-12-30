@@ -200,7 +200,7 @@ export function drawPanel() {
   PANEL.text = items.map((x) => String(x[0])); const all = mates(st), nav = all.length > 1 ? html`<span class="pv"><button data-go="-1" aria-label="Poste précédent">‹</button>${kc("Tab")}poste ${all.indexOf(st) + 1} sur ${all.length}<button data-go="1" aria-label="Poste suivant">›</button></span>` : html`<span class="pv"></span>`;
   const n = keeperOf(st), bar = ([f, c]) => html`<span class="bar"><i data-css="width:${Math.round(Math.min(1, Math.max(0, f)) * 100)}%;background:${c}"></i></span>`;
   const log = (LOG[st.log] ?? []).slice(0, items.length > 5 ? 3 : 6).map(([t, x]) => html`<div class="l"><time>${t}</time><span>${x}</span></div>`);
-  const chart = st.chart?.() ?? [], cmax = Math.max(1, ...chart.map((r) => r[1]));
+  const detail = st.detail?.() ?? null, chart = st.chart?.() ?? [], cmax = Math.max(1, ...chart.map((r) => r[1]));
   // one block per thing: its name, its figures. The unit's own fiche comes first: what it does as text, its figures in big
   const block = ([f, bs], i) => f.n != null
     ? html`<div class="it pu" data-i="${i}">${f.n !== n ? html`<h3>${f.t}</h3>` : ""}${f.body.filter((x) => x.line).map((x) => html`<p>${x.line}</p>`)}${f.body.some((x) => x.row) ? html`<div class="pn">${f.body.filter((x) => x.row).map((x) => html`<div><b>${x.row[1]}</b><span>${[x.row[0], x.row[2]].filter(Boolean).join(" ")}</span></div>`)}</div>` : ""}${ficheBody({ body: f.body.filter((x) => x.g) })}<div class="pt"></div></div>`
@@ -208,7 +208,7 @@ export function drawPanel() {
   const order = items.map((x, i) => i).sort((a, b) => (items[b][0].n != null) - (items[a][0].n != null));
   const where = st.b ? `${st.b.name}${st.b.kind === "salon" ? ` · ${st.b.role()}` : ""}` : "";
   const h = html`${[html`<div class="ph"><img class="face" src="${portrait(n)}" alt=""><h2>${st.name}</h2><span class="who">${n < 9 ? `ARCHIVE-${n} · ${UNITS[n][0]}` : "ARCHIVE-9"}</span>${where ? html`<span class="where">${where}</span>` : ""}</div><div class="body">`,
-    html`${st.line ? html`<p class="pq say">${st.line}</p>` : ""}${st.detail ? html`<div class="pq">${st.detail()}</div>` : ""}`,
+    html`${st.line ? html`<p class="pq say">${st.line}</p>` : ""}${detail === null ? "" : html`<div class="pq">${detail}</div>`}`,
     chart.length ? html`<div class="chart">${chart.map(([l, v, c]) => html`<span>${l}</span>${bar([v / cmax, c])}<b>${v}</b>`)}</div>` : "",
     st.sheet?.() ?? "",
     PIN.item?.quiet ? html`<div class="pinb">${ptHtml(pinText())}</div>` : "",

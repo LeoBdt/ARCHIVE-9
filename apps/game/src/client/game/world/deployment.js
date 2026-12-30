@@ -1,12 +1,12 @@
 import { $, REDUCED, T, V } from "../engine/boot.js";
-import { HEALTH, VERSIONS } from "../data/server-data.js";
+import { HEALTH, RELEASES, VERSIONS } from "../data/server-data.js";
 import { HASH, S, UNIT, Vox, add, mesh, simT } from "../engine/three-setup.js";
 import { feed, label } from "../engine/labels.js";
 import { snd } from "../sound/sound.js";
 import { units } from "../actors/units.js";
 import { A9, EXT, archives, atelier, keep, pass, printery, spells, treasury, tri, waiting } from "./castle.js";
 import { ENGINE_KEEPERS, MACHINE } from "./engine-room.js";
-import { CH_LECT, RELEASE_LOG, chronicleAdd, chronicles } from "./chronicles-crypt.js";
+import { CH_LECT, chronicleAdd, chronicles } from "./chronicles-crypt.js";
 import { after, movers, timers } from "../actors/people.js";
 import { FLOWS, P, burst, fly, gone, hms, made, stage, thing, trace, walk } from "../data/flows.js";
 import { SKYV, applySky, mixLook, mkLook, skyCur } from "./sky.js";
@@ -116,7 +116,7 @@ function deployEnd() {
 // depcheck: the state of a deployment in body[data-dep], to read it headless
 function depCheck(ph) {
   if (!HASH.includes("depcheck")) return;
-  document.body.dataset.dep = JSON.stringify({ ph, t: +(DEP.t ?? 0).toFixed(1), held: DEP.held.size, movers: movers.size, scaf: (DEP.scafs ?? []).filter((s) => s.inner.visible).length, crate: !!DEP_X.crate?.g.visible, sky: +DEP.sk.toFixed(2), asleep: units.filter((u) => !u.userData.eyes.visible).length, core: VERSIONS[0][1], rel: RELEASE_LOG[0].label, bot: MACHINE.services[1].ok, known: MACHINE.known, discord: HEALTH[0][1], strip: DEP_X.strip?.className, courier: DEP.courier ? DEP.courier.o.position.toArray().map((n) => +n.toFixed(1)) : null });
+  document.body.dataset.dep = JSON.stringify({ ph, t: +(DEP.t ?? 0).toFixed(1), held: DEP.held.size, movers: movers.size, scaf: (DEP.scafs ?? []).filter((s) => s.inner.visible).length, crate: !!DEP_X.crate?.g.visible, sky: +DEP.sk.toFixed(2), asleep: units.filter((u) => !u.userData.eyes.visible).length, core: VERSIONS[0][1], rel: RELEASES[0]?.label, bot: MACHINE.services[1].ok, known: MACHINE.known, discord: HEALTH[0][1], strip: DEP_X.strip?.className, courier: DEP.courier ? DEP.courier.o.position.toArray().map((n) => +n.toFixed(1)) : null });
 }
 // the register of the new version, carried from the throne to the chronicles; parked = kept halfway for #deploy=release
 function depCourier(parked = false) {

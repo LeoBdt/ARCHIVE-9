@@ -1,5 +1,7 @@
 import { SNAPSHOT_VERSION, type WorldSnapshot } from "@archive-9/game-protocol/snapshot";
+import { parisHour } from "../game/data/snapshot.js";
 import { hash, pick, rng } from "../game/engine/boot.js";
+import { DESIGN_RELEASES } from "./releases.ts";
 
 // Made-up servers, as the site would describe them. The first is the design's, number for number: the world built from it is the reference.
 
@@ -11,7 +13,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 /** The same made-up Discord ID for the same name, everywhere in the game. */
-const idOf = (name: string) => "13" + String(hash(name)).padStart(16, "0");
+export const idOf = (name: string) => "13" + String(hash(name)).padStart(16, "0");
 const uuid = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
 const noDecision = { ignored: 0, silent: 0, replied: 0, reacted: 0, offline: 0, unit: 0 };
 
@@ -35,18 +37,44 @@ function empty(now: number): WorldSnapshot {
   };
 }
 
+/** How a day goes, hour by hour: busy in the evening. */
+const DAY_SHAPE = [3, 1.5, 0.6, 0.3, 0.2, 0.2, 0.4, 1, 2, 3, 3.5, 4, 6, 5, 4, 4, 4.5, 5.5, 6.5, 7, 8, 9, 8, 5.5];
+const DAY_TOTAL = DAY_SHAPE.reduce((sum, x) => sum + x, 0);
+/** What 90 days of `perDay` messages make of each hour of the day, people then bots, as the design drew them. */
+function hoursOf(now: number, name: string, n: number, agents: boolean, people: number, bots: number, lively: boolean) {
+  const r = rng(hash(name) + 7);
+  const cur = parisHour(now);
+  const series = (lastHour: number, perDay: number, more: boolean) => {
+    const day = Math.max(perDay, lastHour);
+    let usual = DAY_SHAPE.map((x) => ((day * x) / DAY_TOTAL) * (0.8 + 0.4 * r()));
+    if (lastHour > 0) {
+      const k = (more ? lastHour / 2 : lastHour * 1.25) / (usual[cur] ?? 1);
+      usual = usual.map((u) => u * k);
+    }
+    const today = usual.map((u) => {
+      const m = u * (0.3 + 1.4 * r());
+      return Math.floor(m) + (r() < m % 1 ? 1 : 0);
+    });
+    return { usual: usual[cur] ?? 0, today };
+  };
+  const p = series(people, (n / 90) * (agents ? 0.4 : 1), lively);
+  const b = series(bots, agents ? (n / 90) * 0.6 : 0, false);
+  return { usual: p.usual + b.usual, hours: Array.from({ length: 24 }, (_, i) => (i === 23 ? people + bots : (p.today[(cur + 1 + i) % 24] ?? 0) + (b.today[(cur + 1 + i) % 24] ?? 0))) };
+}
+
 function channel(now: number, name: string, category: string | null, n: number, people: number, bots: number, lively: boolean, here: Seen[], id = idOf(name)): Channel {
   const byBots = category === "AGENTS" ? Math.floor(n * 0.6) : 0;
   const lastHour = people + bots;
+  const day = hoursOf(now, name, n, category === "AGENTS", people, bots, lively);
   return {
     id,
     name,
     category,
     messages: { people: n - byBots, bots: byBots },
     lastHour: { people, bots },
-    usual: lively ? lastHour / 2 : lastHour * 1.25,
+    usual: lastHour === 0 ? day.usual : lively ? lastHour / 2 : lastHour * 1.25,
     lastAt: n > 0 ? new Date(now - (here[0]?.[1] ?? 600) * MINUTE).toISOString() : null,
-    hours: Array.from({ length: 24 }, (_, i) => (i === 23 ? lastHour : 0)),
+    hours: day.hours,
     here: here.map(([who, ago]) => ({ memberId: idOf(who), at: new Date(now - ago * MINUTE).toISOString() })),
   };
 }
@@ -122,17 +150,13 @@ function design(now: number): WorldSnapshot {
     drawers,
     dossiers: fragments.map(([name, n], i) => dossier(name, n, i, drawers)),
     fragments: { oldest: { ref: "K7QX3M", at: "2026-08-22T18:00:00.000Z" }, removed: 14 },
-    skills: { count: skills.length, list: skills.map((name, i) => ({ id: uuid(i), name })) },
+    skills: { count: skills.length, permanent: Math.ceil(skills.length / 5), list: skills.map((name, i) => ({ id: uuid(i), name })) },
     today: { decisions: { ...noDecision, ignored: 912, silent: 64, replied: 158, reacted: 27 }, images: 9, voiceWelcomes: 3 },
     spending: {
       tasks: spending([["triage", 0.043, 0, 0.2], ["reply", 0.31, 150, 1], ["analysis", 0.046, 50, 0.1], ["reflection", 0.021, 12, null], ["vision", 0.012, 0, 0.1], ["embedding", 0.002, 0, null], ["voice", 0.06, 0, 0.5], ["web", 0.04, 0, 0.25]]),
       totalUsd: 41.87,
     },
-    releases: [
-      { kind: "core", label: "3.4 « Ambre »", at: "2026-12-19T20:00:00.000Z" },
-      { kind: "site", label: "2.9", at: "2026-12-18T20:00:00.000Z" },
-      { kind: "screen", label: "1.6", at: "2026-12-17T20:00:00.000Z" },
-    ],
+    releases: DESIGN_RELEASES.map((x) => ({ kind: x.kind, label: x.label, at: x.createdAt, changes: x.items.length })),
     bot: {
       paused: false,
       status: "Je relis la soirée de #blabla, il y a du lourd sur le sondage du vocal.",
@@ -188,7 +212,7 @@ function big(now: number): WorldSnapshot {
 /** Everyday oddities: names shared by two, someone who left, someone without a dossier, a bot with one, hardly anything known of the bot, nobody talking. */
 function ordinary(now: number): WorldSnapshot {
   const { names, channels: rooms } = crowd(now, 24, 44);
-  const quiet = rooms.map((c) => ({ ...c, here: [], lastHour: { people: 0, bots: 0 } }));
+  const quiet = rooms.map((c) => ({ ...c, here: [], lastHour: { people: 0, bots: 0 }, hours: [...c.hours.slice(0, 23), 0] }));
   const channels = [...quiet, channel(now, "salon-3", "TEXTUEL", 12, 0, 0, false, [], idOf("another salon-3"))];
   const drawers = realDrawers(0, names.slice(0, 2));
   const twin = { ...person(now, "Membre 2, le second", channels), name: "Membre 2" };

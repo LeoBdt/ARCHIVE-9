@@ -1,7 +1,7 @@
 // Every limit in the code, in one place: what it is, what it guards and where the number comes from.
 // Each entry names the line that sets it; a test checks that line is still there.
 
-export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "team", "game", "discord"] as const;
+export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "team", "game", "gameData", "discord"] as const;
 export type LimitArea = (typeof LIMIT_AREAS)[number];
 
 export const LIMIT_GUARDS = ["cost", "time", "context", "safety", "discord"] as const;
@@ -47,6 +47,7 @@ export const LIMIT_LABELS = {
     skills: ["Skills", "Skills"],
     team: ["Équipe", "Team"],
     game: ["Jeu", "Game"],
+    gameData: ["Ce que le jeu lit", "What the game reads"],
     discord: ["Discord", "Discord"],
   },
   guards: {
@@ -414,9 +415,12 @@ export const LIMITS: Limit[] = [
   { id: "game-signs", area: "game", guards: "safety", origin: "computed", value: [[2, ""], [20, ""]], where: at("packages/game-protocol/src/rules.ts", "SIGNS_PER_S = 2"),
     fr: { name: "Tenue, familier, banc et émote", detail: "par seconde / d'un coup", why: "Chacun part à tout le monde et fait redessiner un personnage : à 60 joueurs, 26 Mbit/s au pire. Un réseau bloqué peut livrer 10 s d'un coup.", reached: "La page attend son tour ; au-delà, la connexion est coupée." },
     en: { name: "Look, pet, bench and emote: per second / at once", why: "Each goes to everyone and redraws a character: with 60 players, 26 Mbit/s at worst. A stalled network may deliver 10 s at once.", reached: "The page waits its turn; past that, the connection is cut." } },
-  { id: "game-snapshot", area: "game", guards: "time", origin: "computed", value: [[1, "min"]], where: at("apps/web/src/server/world.ts", "WORLD_KEPT_MS = 60_000"),
+  { id: "game-snapshot", area: "gameData", guards: "time", origin: "computed", value: [[1, "min"]], where: at("apps/web/src/server/world.ts", "WORLD_KEPT_MS = 60_000"),
     fr: { name: "Relevé du monde", detail: "durée de vie", why: "Ce qu'il montre se lit en minutes et en heures (« là depuis 2 min », la dernière heure) : plus frais ne se verrait pas, et tous les joueurs partagent un seul calcul.", reached: "Recalculé à la demande suivante ; tout de suite quand un réglage, la liste des salons ou un skill change." },
     en: { name: "The world's snapshot", why: "What it shows reads in minutes and hours (here for 2 min, the last hour): fresher wouldn't show, and all players share one computation.", reached: "Worked out again at the next request; at once when a setting, the channel list or a skill changes." } },
+  { id: "game-panels", area: "gameData", guards: "time", origin: "computed", value: [[1, "min"], [5, "min"], [30, "s"], [15, "s"]], where: at("apps/game/src/client/net/site.ts", "MINUTE_FRESH_MS = 60_000"),
+    fr: { name: "Panneaux du jeu", detail: "salle d'attente / le reste / après un échec / attente d'une réponse", why: "La salle d'attente se lit en minutes ; le reste change au rythme d'une passe, toutes les 5 min. Un panneau se redessine deux fois par seconde : sans écart, un échec serait redemandé à chaque fois.", reached: "Redemandé au regard suivant ; en attendant, l'ancien reste affiché." },
+    en: { name: "The game's panels: waiting room / the rest / after a failure / waiting for an answer", why: "The waiting room reads in minutes; the rest changes with a pass, every 5 min. A panel is redrawn twice a second: without a gap, a failure would be asked again each time.", reached: "Asked again at the next look; meanwhile the old one stays." } },
 
   // Discord
   { id: "discord-message", area: "discord", guards: "discord", origin: "imposed", value: [[2000, "chars"]], where: at("packages/core/src/content.ts", "DISCORD_MAX = 2_000"),
@@ -439,8 +443,8 @@ export const LIMITS: Limit[] = [
 /** The list in French, with its labels, as the site shows it. The game isn't in it until members can play. */
 export function limitsView() {
   return {
-    items: LIMITS.filter((l) => l.area !== "game").map((l) => ({ id: l.id, area: l.area, guards: l.guards, origin: l.origin, value: limitValue(l, "fr"), file: l.where.file, name: l.fr.name, detail: l.fr.detail, why: l.fr.why, reached: l.fr.reached })),
-    areas: LIMIT_AREAS.filter((k) => k !== "game").map((k): [string, string] => [k, LIMIT_LABELS.area[k][0]]),
+    items: LIMITS.filter((l) => !l.area.startsWith("game")).map((l) => ({ id: l.id, area: l.area, guards: l.guards, origin: l.origin, value: limitValue(l, "fr"), file: l.where.file, name: l.fr.name, detail: l.fr.detail, why: l.fr.why, reached: l.fr.reached })),
+    areas: LIMIT_AREAS.filter((k) => !k.startsWith("game")).map((k): [string, string] => [k, LIMIT_LABELS.area[k][0]]),
     guards: LIMIT_GUARDS.map((k): [string, string] => [k, LIMIT_LABELS.guards[k][0]]),
     origins: LIMIT_ORIGINS.map((k): [string, string] => [k, LIMIT_LABELS.origin[k][0]]),
   };

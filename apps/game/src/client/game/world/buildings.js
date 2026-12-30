@@ -1,5 +1,6 @@
-import { T, V, fr, hash, rng, short } from "../engine/boot.js";
+import { T, V, fr, hash, short } from "../engine/boot.js";
 import { CH, PRIVATE } from "../data/server-data.js";
+import { dayHours } from "../data/snapshot.js";
 import { HIT, S, SPILLS, UNIT, Vox, add, dyn, mesh, sh, solid, stone } from "../engine/three-setup.js";
 import { g4In } from "../engine/grain-named.js";
 import { SURF, SURF_ROOM, surfAs, surfGuess, surfRoof } from "../engine/surfaces.js";
@@ -204,35 +205,15 @@ export function bookcase(x, z, len, along, face, h = 2.6, v = deco) {
 /* --- the salons (channel_directory): AGENTS towers, TEXTUEL timber houses, stalls without category --- */
 // a salon's footprint by kind [w, d]: room for the day's chart (24 columns) on the back wall and a table with everyone around it
 const SALON = { house: [14, 12], tower: [11, 11], stall: [10, 8] };
-export const parisHour = () => +new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", hourCycle: "h23" }).format(new Date());
 export const smokers = [], orbs = [], flags = [], riders = [];
 export const flag = (x, y, z, c, w = 1.8, hgt = 1.1) => { const pv = new T.Group(); pv.position.set(x, y, z); const pole = mesh(0.16, 2.9, 0.16, "#2b2b35"); pole.position.y = -0.75; const sw = new T.Group(), m = mesh(w, hgt, 0.1, c); m.position.set(w / 2 + 0.08, 0, 0); sw.add(m); pv.add(pole, sw); add(pv); flags.push(sw); riders.push(pv); return m; };
 // each salon's colours come from the channel's id, never its name: a channel renamed keeps its house
 export const HW = ["#f3f0e7", "#ecdcb8", "#dfe6ea", "#f0d9cf", "#e3e8d2"], HR = ["#8a2a33", "#7a3a22", "#8f3a2a", "#26404f", "#1f4a40", "#6b3a5a", "#b8862e"], HB = ["#5a3a1e", "#4a2f18", "#3a2a18"], TW = ["#7d7d8c", "#8d8d98", "#6f7480", "#857d8c"], TR = ["#3d2a4f", "#26404f", "#5a2a4a", "#1f4a40", "#75232b"], AWN = ["#b3202f", "#1d4f7a", "#1f6a45", "#7a5400", "#6b3a5a"];
 // --- the day's chart of a salon: 24 columns on a pixel canvas, one scale for today's bars and the usual notches ---
-// prod: per hour of the site's day and per channel, today's messages and the 90-day mean of that hour. The site has both for the whole
-// server (royaumeStats: hours.today / hours.usual, from the messages table) and per channel for the current hour only (channels[].usual):
-// the per-channel 24 h series is the same query grouped by channel, to add to /api/royaume/salons/:id. People and bots apart (?bots=1).
-// Here: made up around the real fields (n, last hour, livelier than usual), an evening-heavy day.
-const DAY_SHAPE = [3, 1.5, 0.6, 0.3, 0.2, 0.2, 0.4, 1, 2, 3, 3.5, 4, 6, 5, 4, 4, 4.5, 5.5, 6.5, 7, 8, 9, 8, 5.5], USUAL_DAYS = 90;
-function mockHours(c) {
-  const r = rng(hash(c.name) + 7), cur = parisHour(), tot = DAY_SHAPE.reduce((s, x) => s + x, 0);
-  const series = (lastHour, perDay, lively) => {
-    perDay = Math.max(perDay, lastHour); let usual = DAY_SHAPE.map((x) => ((perDay * x) / tot) * (0.8 + 0.4 * r()));
-    // the hour we are in agrees with what the salon says of itself (last hour, livelier than usual or not)
-    if (lastHour > 0) { const k = (lively ? lastHour / 2 : lastHour * 1.25) / usual[cur]; usual = usual.map((u) => u * k); }
-    const today = usual.map((u) => { const m = u * (0.3 + 1.4 * r()); return Math.floor(m) + (r() < m % 1 ? 1 : 0); });
-    return { today, usual };
-  };
-  const agents = c.cat === "AGENTS";
-  return { p: series(c.hp, (c.n / USUAL_DAYS) * (agents ? 0.4 : 1), c.lively), b: series(c.hb, agents ? (c.n / USUAL_DAYS) * 0.6 : 0, 0) };
-}
-// what the chart shows now: people, plus the bots when they are shown; the hour we are in is the live count
-function salonHours(c) {
-  const cur = parisHour(), b = S.bots ? 1 : 0, { p, b: q } = c.hours;
-  const today = p.today.map((v, h) => (h === cur ? c.hp + b * c.hb : v + b * q.today[h])), usual = p.usual.map((v, h) => v + b * q.usual[h]);
-  return { cur, today, usual };
-}
+// From the snapshot (c.hours, data/snapshot.js), people and bots together. The usual count is only known for the hour it was taken at: the others have no notch.
+function salonHours(c) { const { h, today, usual } = c.hours; return { cur: h, today, usual: today.map((_, i) => (i === h ? usual : null)) }; }
+// since midnight, as the chart counts it
+export const dayTotal = (c) => c.hours.today.reduce((a, v) => a + v, 0);
 // canvas, in pixels: a margin for the scale, 24 columns of 9 (a bar of 7), 50 of height, a band for the hours
 const BOARD = { W: 248, H: 76, left: 28, col: 9, bar: 7, top: 8, base: 58 };
 export const GLYPH = { 0: "111101101101111", 1: "010110010010111", 2: "111001111100111", 3: "111001111001111", 4: "101101111001001", 5: "111100111001111", 6: "111100111101111", 7: "111001001001001", 8: "111101111101111", 9: "111101111001111", h: "100100111101101" };
@@ -246,7 +227,7 @@ export const msgsFig = (n, rest = "") => [`message${n > 1 ? "s" : ""}${rest}`, f
 export const oneDec = (n) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 export function drawBoard(b) {
   const { g, tex } = b.board, { W, H, left, col, bar, top, base } = BOARD, { cur, today, usual } = salonHours(b.c), span = base - top;
-  const max = niceMax(Math.max(1, ...usual, ...today.slice(0, cur + 1))), y = (v) => base - Math.round((v / max) * span);
+  const max = niceMax(Math.max(1, ...usual.filter((u) => u != null), ...today.slice(0, cur + 1))), y = (v) => base - Math.round((v / max) * span);
   g.fillStyle = "#2b2b35"; g.fillRect(0, 0, W, H); g4Slate(g, W, H, 1);
   g.fillStyle = "#3d3d4a"; g.fillRect(left + (cur * col), top - 2, col, span + 2);
   g.fillStyle = "#4a4a58"; g.fillRect(left, top, 24 * col, 1); g.fillRect(left, y(max / 2), 24 * col, 1);
@@ -255,12 +236,12 @@ export function drawBoard(b) {
     const x = left + h * col + 1;
     // hours to come stay empty: only their usual notch, dimmer
     if (h <= cur && today[h] > 0) { const yy = Math.min(base - 1, y(today[h])); g.fillStyle = h === cur ? "#ffb3b8" : "#ff4757"; g.fillRect(x, yy, bar, base - yy); }
-    g.fillStyle = h <= cur ? "#f0e6c8" : "#8f8a78"; g.fillRect(x - 1, Math.min(base - 2, y(usual[h]) - 1), bar + 2, 2);
+    if (usual[h] != null) { g.fillStyle = h <= cur ? "#f0e6c8" : "#8f8a78"; g.fillRect(x - 1, Math.min(base - 2, y(usual[h]) - 1), bar + 2, 2); }
     if (h % 6 === 0) { g.fillStyle = "#e9e9ee"; g.fillRect(x + 3, base + 1, 1, 3); boardText(g, `${h}h`, x + 4 - (String(h).length + 1) * 4, base + 6, "#e9e9ee"); }
   }
   g.fillStyle = "#bdbdc8"; g.fillRect(left, base, 24 * col, 1);
   g.fillStyle = "#ffb3b8"; g.fillRect(left + cur * col + 1, base + 2, bar, 2);
-  tex.needsUpdate = true; b.board.key = `${cur}${S.bots}${b.c.hp}${b.c.hb}`;
+  tex.needsUpdate = true;
 }
 // who is inside: someone who wrote less than 15 min ago is still talking (the analysis calls a conversation finished after 15 min of calm:
 // packages/core/src/schedule.ts, finishedAfterMs); up to 45 min they are still around, by the door (royaume.ts, HERE_MS)
@@ -280,7 +261,7 @@ WORLD_DECO = deco;
 CH.forEach((c, i) => {
   // what stands around the house (path, lantern, bench…): with the world, or in the house's own group when it is still to be built (89-town-life.js)
   const deco = c.site ? (c.yard = new Vox(true)) : WORLD_DECO;
-  c.hours = mockHours(c); // the podium of the square counts every channel, housed or not
+  c.hours ??= dayHours([], null, Date.now()); // a channel of the test hashes (channels.js)
   const s = SLOTS[i]; if (!s) return; // no place left: it is on the board of 46-unhoused.js
   const kind = c.cat === "AGENTS" ? "tower" : c.cat ? "house" : "stall", hs = hash(c.id), stall = kind === "stall";
   const [w, d] = SALON[kind];
@@ -324,7 +305,7 @@ CH.forEach((c, i) => {
     // lit like the room, and a little by itself: readable at night
     const m = new T.Mesh(new T.PlaneGeometry(BW, BH), new T.MeshLambertMaterial({ map: tex, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.3 }));
     m.position.set(b.mid.x, by + BH / 2, face + oz * 0.012); m.rotation.y = oz > 0 ? 0 : Math.PI; add(m);
-    b.board = { m, g: cvs.getContext("2d"), tex, key: "" }; drawBoard(b);
+    b.board = { m, g: cvs.getContext("2d"), tex }; drawBoard(b);
   }
   // the pile of all that was ever said, in the corner by the door
   const layers = Math.max(1, Math.round(4.2 * Math.log10(c.n + 1))), px_ = x0 + 1.5, pz = zAt(d - 2 - 1.8, 1.2);
@@ -345,9 +326,9 @@ CH.forEach((c, i) => {
   // one column, one part to point at: its hour, today's count, the usual one
   const cols = Array.from({ length: 24 }, (_, hI) => {
     const u = (BOARD.left + (hI + 0.5) * BOARD.col) / BOARD.W, cw = (BOARD.col / BOARD.W) * BW, x = (oz > 0 ? bx + u * BW : bx + BW - u * BW) - cw / 2;
-    return { box: [x, by, oz > 0 ? face + 0.02 : face - 0.14, cw, BH, 0.12], tip: () => { const { cur, today, usual } = salonHours(c); return fiche(`${hI} h${hI === cur ? ", en cours" : ""}`, hI <= cur && msgsFig(today[hI]), ["habituel", oneDec(usual[hI])]); } };
+    return { box: [x, by, oz > 0 ? face + 0.02 : face - 0.14, cw, BH, 0.12], tip: () => { const { cur, today, usual } = salonHours(c); return fiche(`${hI} h${hI === cur ? ", en cours" : ""}`, hI <= cur && msgsFig(today[hI]), usual[hI] != null && ["habituel", oneDec(usual[hI])]); } };
   });
-  hot(st, bx, by, bz, BW, BH, 0.2, { parts: cols, bars: () => { const { cur, today, usual } = salonHours(c), m = Math.max(1, today[cur], usual[cur]); return [[today[cur] / m, "#ff4757"], [usual[cur] / m, "#e0d9c6"]]; }, tip: () => { const { cur, today, usual } = salonHours(c); return fiche(c.name, [`${cur} h`, msgs(today[cur])], ["habituel", oneDec(usual[cur])], ["Depuis minuit", msgs(today.slice(0, cur + 1).reduce((a, v) => a + v, 0))], c.lively ? html`<em>Plus vivant que d'habitude</em>` : ""); } });
+  hot(st, bx, by, bz, BW, BH, 0.2, { parts: cols, bars: () => { const { cur, today, usual } = salonHours(c), m = Math.max(1, today[cur], usual[cur] ?? 0); return [[today[cur] / m, "#ff4757"], ...(usual[cur] != null ? [[usual[cur] / m, "#e0d9c6"]] : [])]; }, tip: () => { const { cur, today, usual } = salonHours(c); return fiche(c.name, [`${cur} h`, msgs(today[cur])], usual[cur] != null && ["habituel", oneDec(usual[cur])], ["Depuis minuit", msgs(dayTotal(c))], c.lively ? html`<em>Plus vivant que d'habitude</em>` : ""); } });
   if (!stall) {
     hot(st, px_ - 0.1, 0, pz - 0.1, 1.4, 2.2, 1.2, { frame: false, tip: () => fiche("Tout ce qui s'est dit ici", ["messages depuis l'ouverture du salon", fr(c.n)]) });
     hot(st, tb.x, 0.6, tb.z, tb.w, 1, tb.d, { frame: false, tip: () => { const t = shown().filter((n) => c.ago[n] < TALK_MIN), o = shown().filter((n) => c.ago[n] >= TALK_MIN); return fiche("Ici en ce moment", t.length ? `À table : ${t.join(", ")}` : "Personne à table", o.length ? `Devant la porte : ${o.join(", ")}` : ""); } });

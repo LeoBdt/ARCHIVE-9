@@ -11,6 +11,8 @@ import { showVeil } from "./chronicles-crypt.js";
 import { PLACES } from "../ui/map.js";
 import { puff } from "../engine/loop.js";
 import { html } from "../../ui/html.ts";
+import { SITE, siteWord } from "../../net/site.ts";
+import { redrawWhen } from "../ui/fragment-card.js";
 
 /* ---------- la salle des machines, round 2: what the room did not show yet (model chains, the Token Pass, who costs most, limits, the server, the caps) ---------- */
 // floor=K: how much floor of a room is left to walk on (read it in body[data-floor]); K = the room's index in PLACES (default: the machine room).
@@ -48,29 +50,10 @@ const hAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
 export let TPASS;
 // the pauses of the pass the bot publishes with its chains (bot_state "models" → pauses: { id, reason: pass_window | pass_month, until })
 const PASS_PAUSES = [];
-// GET /api/systeme → openrouter.balanceUsd / takenAt: the real money left, read from OpenRouter now and then
-let OR_CREDIT;
 // GET /api/systeme → byPerson: the replies' cost per member over 14 days, the 8 dearest (the query's own limit)
 let BY_PERSON;
 // GET /api/systeme → budgets: the six daily caps over the last 24 h (packages/core/src/budgets.ts). Four of them have a column here; voice and web do not.
 export let BUDGETS;
-// GET /api/systeme → limits (packages/core/src/limits.ts, limitsView): every limit of the code, by area. Real names and values of 21/12: [name, value, origin]
-const LIMIT_AREAS = [["reply", "Réponse"], ["triage", "Tri"], ["analysis", "Analyse"], ["memory", "Mémoire"], ["dossiers", "Dossiers"], ["investigation", "Enquête"], ["web", "Web"], ["files", "Fichiers"], ["pace", "Cadence"], ["budgets", "Budgets"], ["skills", "Skills"], ["discord", "Discord"]];
-const LIMIT_ORIGINS = { bench: "mesuré au banc", prod: "recalé sur la prod", eye: "à l'œil", imposed: "imposé", computed: "calculé" };
-const LIMITS = {
-  reply: [["Étapes par réponse","6","eye"], ["Tokens écrits par tour","2 000 tokens","eye"], ["Message auquel il répond","1 500 car.","prod"], ["Autres messages du fil","300 car.","eye"], ["Mémoire courte du fil","6 h","eye"], ["Résultats de searchArchives","12 résultats","eye"], ["Section de doc lue par howIWork","2 500 car.","eye"], ["Skills ajoutées au prompt","10","eye"], ["Notes de carnet par jour","3","eye"], ["Rappels datés","3 / 3","eye"], ["Portée d'un rappel","60 j / 7 j","eye"]],
-  triage: [["Tokens écrits par le tri","2 000 tokens","eye"]],
-  analysis: [["Tokens écrits par l'analyse","16 000 tokens","bench"], ["Messages lus d'un coup","8 000 tokens","prod"], ["Quand une conversation est lue","15 min / 1 h / 10 min","prod"], ["Conversation lue sans attendre sa fin","8 000 tokens","prod"], ["Messages déjà lus montrés avant une conversation","6 / 45 min","prod"], ["Analyse finie, gardée à l'écran","15 s","computed"], ["Corrections relues par l'analyse","15","prod"]],
-  memory: [["Tokens écrits par le rangement","16 000 tokens","bench"], ["Opérations par passe de rangement","20 / 10 / 10 / 10 / 2","prod"], ["Fragments relus d'un coup","6 000 tokens","bench"], ["Tokens écrits par une réflexion","8 000 tokens","eye"], ["Essais d'une réflexion illisible","3 / 1 h","prod"], ["Tokens d'un résumé de dossier","2 000 tokens","bench"], ["Éléments par liste de son état","10","eye"], ["Changements par liste","2","eye"], ["Affinité gagnée ou perdue par jour","1","eye"]],
-  dossiers: [["Encore là, sur la page du Royaume","45 min","prod"], ["Nom d'une ligne de la carte","32 car.","computed"], ["Valeur corrigée sur le site","100 car.","computed"], ["Tiroirs personnels","6","eye"]],
-  investigation: [["Requêtes SQL du soir","4","eye"], ["Lectures de code du soir","4","eye"], ["Lignes lues en SQL","100 lignes / 200 lignes","eye"], ["Délai d'une requête SQL","10 s / 20 s","eye"], ["Cellule SQL","300 car.","eye"], ["Code lu d'un coup","200 lignes / 12 000 car.","eye"], ["Résultats d'une recherche de code","30 résultats","eye"], ["Fichiers listés d'un dossier","150","bench"], ["Code du site lu sur GitHub","20 / 256 Ko / 6 s","bench"]],
-  web: [["Recherches ou lectures web","2","bench"], ["Liens de sources sous une réponse","3","eye"], ["Résultats d'une recherche","5 résultats / 400 car.","bench"], ["Délai d'une recherche","10 s","eye"], ["Page téléchargée","2 Mo / 8 s","eye"], ["Texte gardé d'une page","6 000 car.","eye"], ["Redirections suivies","4","eye"]],
-  files: [["Fichier texte joint","200 Ko","eye"], ["PDF joint","5 Mo / 50 pages / 20 s","eye"], ["Texte lu d'un fichier","30 000 car.","eye"], ["Image regardée","8 Mo","eye"], ["Tokens d'une description","3 000 tokens","eye"]],
-  pace: [["Messages relus par rattrapage","1 000","eye"], ["Salon rattrapable","7 j","eye"], ["Validité d'une estimation","15 min","eye"], ["Interventions spontanées par heure","2 / 5 / 12","eye"], ["Actions confirmées par heure","5","eye"], ["Délai pour confirmer une action","10 min","eye"], ["Réponses à un autre bot","10","eye"], ["Écart entre deux réponses à un bot","10 s","eye"], ["Demandes IA du site par jour","200","eye"], ["Délai d'une demande du site","90 s","eye"], ["Arrêt propre du site","30 s","computed"], ["Même problème dans le journal","5 min","eye"], ["Essais de la voix pour un accueil","2 / 1,5 s","prod"]],
-  budgets: [["Budget des réponses","1 $","eye"], ["Budget du tri","0,2 $","eye"], ["Budget de l'analyse","0,1 $","eye"], ["Budget des images et fichiers","0,1 $","eye"], ["Budget de la voix","0,5 $","eye"], ["Coûts vérifiés auprès d'OpenRouter","60 / 5 min","computed"], ["Délai pour trouver un coût exact","24 h","computed"], ["Alerte du Token Pass","80 %","computed"], ["Budget du web","0,25 $","computed"]],
-  skills: [["Skills par membre","10","eye"], ["Skills sur le serveur","200","eye"], ["Règle d'une skill","400 car.","eye"], ["Durée d'une skill temporaire","7 j","eye"]],
-  discord: [["Message envoyé","2 000 car.","imposed"], ["Sondage","10 / 55 car. / 168 h","imposed"], ["Pseudo / nom de salon","32 car. / 100 car.","imposed"], ["Fichier qu'il dépose","10 Mo","imposed"]],
-};
 // GET /api/screen/machine (le direct's « La machine », relayed by the site for anyone signed in): the host every 2 s, the services every 10 s
 export let MACHINE;
 const SERVICE_FR = { postgres: "la base", bot: "le bot", web: "le site" };
@@ -126,22 +109,35 @@ let passCol;
 const openWindow = () => (TPASS.window && Date.parse(TPASS.window.endsAt) > Date.now() ? TPASS.window : null);
 const shares = () => { const w = openWindow(); return [w?.limitUsd ? Math.min(1, w.usedUsd / w.limitUsd) : 0, Math.min(1, TPASS.usedUsd / TPASS.grantedUsd)]; };
 const TASK_FR = { reply: "Réponse", analysis: "Analyse, rangement, résumé", reflection: "Réflexion", vision: "Vision", triage: "Tri" };
+// the real money left at OpenRouter, read by the site now and then (GET /api/systeme)
+const credit = () => { const h = SITE.system.read(), c = h.data?.credit; return { usd: c?.balanceUsd ?? null, at: c?.takenAt ?? null, word: h.data ? "Crédit pas encore relevé." : siteWord(h) }; };
 function openPass(shown = 4) {
-  const w = openWindow(), [ws, ms] = shares(), list = TPASS.windows.slice(0, shown), left = TPASS.windows.length - list.length;
+  const gold = credit(), w = openWindow(), [ws, ms] = shares(), list = TPASS.windows.slice(0, shown), left = TPASS.windows.length - list.length;
   const row = (x) => { const s = x.limitUsd ? x.usedUsd / x.limitUsd : 0; return html`<li><b>${dm(x.startedAt)} ${hm(x.startedAt)} → ${hm(x.endsAt)}</b> ${pc(s)} · ${fr(x.calls)} appels · ${x.fullAt ? `pleine à ${hm(x.fullAt)}, OpenRouter jusqu'à ${hm(x.endsAt)}${x.fallbacks ? ` (${fr(x.fallbacks)} appels)` : ""}` : x.open ? "en cours" : "normale"}</li>`; };
   showVeil(html`${[html`<span class="dr" data-css="background:#4aa3ff;color:#0a0a0d">TOKEN PASS</span><h2>${passUsd(TPASS.grantedUsd)} par mois</h2><div class="meta">relevé Vercel à ${hm(TPASS.takenAt)} · ${dm(TPASS.takenAt)}</div>`,
     html`<h4>La fenêtre de 5 h</h4><p>${w ? `Ouverte à ${hm(w.startedAt)} par mon premier appel, jusqu'à ${hm(w.endsAt)} : ${pc(ws)}, ${passUsd(w.usedUsd)} sur ${passUsd(w.limitUsd)}, ${fr(w.calls)} appels. Pleine, mes chaînes passent à OpenRouter jusqu'à sa fin.` : "Aucune fenêtre ouverte : la prochaine s'ouvre à mon prochain appel."}</p>`,
     html`<h4>Le mois</h4><p>Du ${dm(TPASS.monthStartsAt)} au ${dm(TPASS.monthEndsAt)} : ${pc(ms)}, ${passUsd(TPASS.usedUsd)} sur ${passUsd(TPASS.grantedUsd)}. Au rythme des 7 derniers jours, ≈ ${pc(TPASS.projectedShare)} à la fin du mois.</p>`,
     html`<h4>Les fenêtres des 7 derniers jours</h4><ul class="co">${list.map(row)}</ul><div class="meta">${list.length} sur ${TPASS.windows.length}</div>${left > 0 ? html`<button class="more">Afficher ${Math.min(left, 10)} de plus</button>` : ""}`,
     html`<h4>Par tâche, ce mois-ci</h4><ul class="co">${TPASS.byTask.map((t) => html`<li><b>${TASK_FR[t.task] ?? t.task}</b> ${fr(t.passCalls)} appels par le pass (${passUsd(t.passUsd)}), ${fr(t.fallbacks)} en secours chez OpenRouter (${usd(t.costUsd)})</li>`)}</ul>`,
-    html`<h4>Le coffre d'OpenRouter</h4><p>${usd(OR_CREDIT.balanceUsd)} de crédit, relevé à ${hm(OR_CREDIT.takenAt)} : l'argent réel des pièces d'or.</p>`]}`, (veil) => { const m = veil.querySelector(".more"); if (m) m.onclick = () => openPass(shown + 10); });
+    html`<h4>Le coffre d'OpenRouter</h4><p>${gold.usd === null ? gold.word : `${usd(gold.usd)} de crédit${gold.at ? `, relevé à ${hm(gold.at)}` : ""} : l'argent réel des pièces d'or.`}</p>`]}`, (veil) => { const m = veil.querySelector(".more"); if (m) m.onclick = () => openPass(shown + 10); });
+  redrawWhen(SITE.system, () => openPass(shown));
 }
-function openLimits(area = LIMIT_AREAS[0][0], shown = 10) {
-  const list = LIMITS[area] ?? [], page = list.slice(0, shown), left = list.length - page.length, n = Object.values(LIMITS).reduce((s, l) => s + l.length, 0);
-  showVeil(html`${[html`<span class="dr" data-css="background:#b8862e;color:#0a0a0d">LIMITES</span><h2>Ce qui me limite</h2><div class="meta">${n} limites, ${Object.values(LIMITS).flat().filter((l) => l[2] === "eye").length} à l'œil</div>`,
-    html`<div class="chips">${LIMIT_AREAS.map(([k, l]) => html`<button data-a="${k}" aria-pressed="${String(k === area)}">${l} ${LIMITS[k]?.length ?? 0}</button>`)}</div>`,
-    html`<ul class="co">${page.map(([name, val, o]) => html`<li><b>${val}</b> ${name} · <i>${LIMIT_ORIGINS[o]}</i></li>`)}</ul>${left > 0 ? html`<button class="more">Afficher ${Math.min(left, 10)} de plus</button>` : ""}`]}`,
-  (veil) => { veil.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => openLimits(b.dataset.a))); const m = veil.querySelector(".more"); if (m) m.onclick = () => openLimits(area, shown + 10); });
+// every limit of the code, by area (GET /api/systeme)
+const LIMITS_TAG = html`<span class="dr" data-css="background:#b8862e;color:#0a0a0d">LIMITES</span><h2>Ce qui me limite</h2>`;
+const allLimits = (sys) => sys.areas.flatMap((a) => a.list);
+function openLimits(area = null, shown = 10) {
+  const held = SITE.system.read(), { areas, origins } = held.data ?? {};
+  if (!areas) { showVeil(html`${LIMITS_TAG}<div class="meta">${siteWord(held)}</div>`); redrawWhen(SITE.system, () => openLimits(area)); return; }
+  const cur = areas.find((a) => a.key === area) ?? areas[0], list = cur?.list ?? [], page = list.slice(0, shown), left = list.length - page.length, all = allLimits(held.data);
+  showVeil(html`${[html`${LIMITS_TAG}<div class="meta">${all.length} limites, ${all.filter((l) => l[2] === "eye").length} à l'œil</div>`,
+    html`<div class="chips">${areas.map((a) => html`<button data-a="${a.key}" aria-pressed="${String(a === cur)}">${a.label} ${a.list.length}</button>`)}</div>`,
+    html`<ul class="co">${page.map(([name, val, o]) => html`<li><b>${val}</b> ${name} · <i>${origins.get(o) ?? o}</i></li>`)}</ul>${left > 0 ? html`<button class="more">Afficher ${Math.min(left, 10)} de plus</button>` : ""}`]}`,
+  (veil) => { veil.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => openLimits(b.dataset.a))); const m = veil.querySelector(".more"); if (m) m.onclick = () => openLimits(cur.key, shown + 10); });
+}
+function limitsTip() {
+  const held = SITE.system.read(); if (!held.data) return fiche("Ce qui me limite", siteWord(held));
+  const all = allLimits(held.data), byO = {}; for (const [, , o] of all) byO[o] = (byO[o] ?? 0) + 1;
+  return fiche("Ce qui me limite", [`limites dans ${held.data.areas.length} domaines`, all.length], Object.entries(byO).sort((a, b) => b[1] - a[1]).map(([o, c]) => [held.data.origins.get(o) ?? o, c]));
 }
 
 /* --- la chaudière, against the room's south wall (outside, it takes no floor inside): the real server, « La machine » of le direct ---
@@ -188,8 +184,6 @@ TPASS = {
     .map(([a, b, used, calls, full, fb], i) => ({ startedAt: hAgo(a), endsAt: hAgo(b), open: i === 0, usedUsd: used, limitUsd: 1, ourUsd: used * 1.01, calls, fullAt: full ? hAgo(full) : null, fallbacks: fb })),
   byTask: [{ task: "reply", passCalls: 2140, passUsd: 0.82, fallbacks: 23, costUsd: 0.03 }, { task: "analysis", passCalls: 1310, passUsd: 0.64, fallbacks: 0, costUsd: 0 }, { task: "reflection", passCalls: 62, passUsd: 0.08, fallbacks: 0, costUsd: 0 }],
 };
-// GET /api/systeme → openrouter.balanceUsd / takenAt: the real money left, read from OpenRouter now and then
-OR_CREDIT = { balanceUsd: 4.12, takenAt: hAgo(0.3) };
 // GET /api/systeme → byPerson: the replies' cost per member over 14 days, the 8 dearest (the query's own limit)
 BY_PERSON = [["Nico", 3.1, 140], ["Lou", 2.65, 121], ["Malik", 2.2, 102], ["Sacha", 1.75, 83], ["Inès", 1.3, 64], ["Jade", 0.85, 45], ["Théo", 0.55, 26], ["Kurt", 0.31, 12]].map(([name, costUsd, replies]) => ({ name, costUsd, replies }));
 // GET /api/systeme → budgets: the six daily caps over the last 24 h (packages/core/src/budgets.ts). Four of them have a column here; voice and web do not.
@@ -245,7 +239,7 @@ passCol.item.click = () => openPass();
 drawCol(passCol);
 // the chest in the corner, by the first column: OpenRouter's credit, the real money the gold coins come out of
 deco.box(27.85, F + 0.86, -41.2, 0.34, 0.06, 0.34, "#f5d76e", true).box(28.3, F + 0.86, -41.05, 0.3, 0.1, 0.3, "#d9b84a").box(28.0, F + 0.92, -40.95, 0.3, 0.06, 0.3, "#f5d76e", true);
-hot(treasury.gold, 27.6, 0, -41.45, 1.3, 1, 0.9, { tip: () => fiche("Le coffre d'OpenRouter", ["de crédit", usd(OR_CREDIT.balanceUsd), `relevé à ${hm(OR_CREDIT.takenAt)}`]), click: () => openPass(), quiet: true });
+hot(treasury.gold, 27.6, 0, -41.45, 1.3, 1, 0.9, { tip: () => { const c = credit(); return fiche("Le coffre d'OpenRouter", c.usd === null ? c.word : ["de crédit", usd(c.usd), c.at && `relevé à ${hm(c.at)}`]); }, click: () => openPass(), quiet: true });
 
 /* --- the east wall: « Qui me coûte le plus » as gold bags, and ONE plaque for « Ce qui me limite » --- */
 // Bags: one per member of byPerson (at most 8: the route's own limit), hung on a rail above head height (no floor taken), their size
@@ -270,7 +264,7 @@ treasury.costs = station(treasury, "Qui me coûte le plus", V(40.2, 3.1, -37.6),
   for (const [y, z] of [[1.47, -35.95], [1.47, -34.95], [2.27, -35.95], [2.27, -34.95]]) v.box(46.84, F + y, z, 0.04, 0.07, 0.07, "#8a5a2b");
   for (let i = 0; i < 6; i++) v.box(46.85, F + 2.12 - i * 0.12, -35.8, 0.03, 0.04, 0.8 - (i % 3) * 0.18, "#5a4518");
   add(v.build());
-  hot(treasury.costs, 46.7, F + 1.3, -36.1, 0.35, 1.2, 1.4, { tip: () => { const n = Object.values(LIMITS).reduce((s, l) => s + l.length, 0), byO = {}; for (const l of Object.values(LIMITS)) for (const [, , o] of l) byO[o] = (byO[o] ?? 0) + 1; return fiche("Ce qui me limite", [`limites dans ${LIMIT_AREAS.length} domaines`, n], Object.entries(byO).sort((a, b) => b[1] - a[1]).map(([o, c]) => [LIMIT_ORIGINS[o], c])); }, click: () => openLimits() });
+  hot(treasury.costs, 46.7, F + 1.3, -36.1, 0.35, 1.2, 1.4, { tip: limitsTip, click: () => openLimits() });
 }
 
 /* --- la chaudière, against the room's south wall (outside, it takes no floor inside): the real server, « La machine » of le direct ---

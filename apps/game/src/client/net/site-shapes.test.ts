@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { devSite } from "../dev/site.ts";
+import { devWorld } from "../dev/worlds.ts";
+import { dossierShape, meShape, placeShape, skillsShape, systemShape, versionsShape, waitingShape } from "./site-shapes.ts";
+
+const NOW = Date.parse("2026-12-30T10:00:00.000Z");
+const at = "2026-12-30T10:00:00.000Z";
+const ask = (path: string, world = "maquette") => devSite(path, world, NOW);
+
+describe("the made-up answers", () => {
+  it.each(["maquette", "vide", "gros", "ordinaire"])("of %s are read like the site's", (world) => {
+    for (const [path, shape] of [["/me", meShape], ["/skills", skillsShape], ["/versions", versionsShape], ["/systeme", systemShape], ["/waiting", waitingShape]] as const) expect(shape.safeParse(ask(path, world)).error, path).toBeUndefined();
+    const owner = devWorld(world, NOW)?.dossiers[0]?.memberId;
+    if (owner) expect(dossierShape.safeParse(ask(`/dossiers/${owner}`, world)).error).toBeUndefined();
+  });
+
+  it("have as many fragments in each drawer as the snapshot says", () => {
+    const first = devWorld("ordinaire", NOW)?.dossiers[0];
+    const cards = dossierShape.parse(ask(`/dossiers/${first?.memberId ?? ""}`, "ordinaire"));
+    expect(Object.fromEntries([...cards].map(([key, list]) => [key, list.length]))).toEqual(first?.drawers);
+  });
+
+  it("leave the other routes and the other servers to the site", () => {
+    expect(ask("/journal")).toBeUndefined();
+    expect(ask("/dossiers")).toBeUndefined();
+    expect(ask("/skills", "site")).toBeUndefined();
+    expect(ask("/dossiers/123")).toBeNull();
+  });
+});
+
+describe("skills", () => {
+  it("are kept by ID, without their names: some come from private channels", () => {
+    const skills = skillsShape.parse([{ id: "a", name: "secret", channelName: "staff", rule: "x", kind: "permanent", authorId: null, author: null, uses: 3, createdAt: at }]);
+    expect(Object.fromEntries(skills)).toEqual({ a: { kind: "permanent", authorId: null, author: "quelqu'un", uses: 3, at: NOW } });
+  });
+});
+
+describe("versions", () => {
+  const one = { kind: "core", label: "1", sha: "abc", comment: null, items: [{ text: "x" }], commits: [], createdAt: "2026-12-01T10:00:00.000Z" };
+
+  it("come newest first, without the sides that have no lectern", () => {
+    expect(versionsShape.parse([one, { ...one, label: "2", createdAt: at }, { ...one, kind: "game" }]).map((r) => r.label)).toEqual(["2", "1"]);
+  });
+});
+
+describe("the system page", () => {
+  it("gives the limits by area, and a credit that may be unknown", () => {
+    const system = systemShape.parse({ openrouter: { balanceUsd: null, takenAt: null }, limits: { items: [{ area: "a", origin: "eye", name: "n", value: "1" }], areas: [["a", "Un"], ["b", "Deux"]], origins: [["eye", "à l'œil"]] } });
+    expect(system.credit.balanceUsd).toBeNull();
+    expect(system.areas).toEqual([{ key: "a", label: "Un", list: [["n", "1", "eye"]] }, { key: "b", label: "Deux", list: [] }]);
+    expect(system.origins.get("eye")).toBe("à l'œil");
+  });
+});
+
+describe("a dossier", () => {
+  const fact = { ref: "K7QX3M", category: "gouts", nature: "fact", confidence: 0.8, content: "t", reportedByName: null, sourceMessageId: "1", source: "https://discord.com/channels/1/2/3", number: 2, createdAt: at };
+
+  it("has its fragments by drawer, in the order they came", () => {
+    const cards = dossierShape.parse({ facts: [fact, { ...fact, ref: "AAAAAA", number: 1 }, { ...fact, category: "liens", ref: "BBBBBB" }] });
+    expect(cards.get("gouts")?.map((f) => f.ref)).toEqual(["AAAAAA", "K7QX3M"]);
+    expect(cards.get("liens")?.[0]).toMatchObject({ conf: 4, at: NOW, messageId: "1", nat: ["FAIT", ""], link: "https://discord.com/channels/1/2/3" });
+  });
+
+  it("stamps who said it, and only links to Discord", () => {
+    const [card] = dossierShape.parse({ facts: [{ ...fact, nature: "reported", reportedByName: "Lou", source: "javascript:alert(1)" }] }).get("gouts") ?? [];
+    expect(card).toMatchObject({ nat: ["SELON LOU", ""], link: null });
+  });
+});
+
+describe("where a message was written", () => {
+  it("is said only when the site shows the message", () => {
+    const message = { found: true, hidden: false, isDm: false, channelName: "tech" };
+    expect(placeShape.parse(message).place).toBe("tech");
+    for (const kept of [{ ...message, hidden: true }, { ...message, isDm: true }, { ...message, found: false }, { found: true, channelName: "tech" }]) expect(placeShape.parse(kept).place).toBeNull();
+  });
+});
+
+describe("the waiting room", () => {
+  it("never keeps what can name a private channel", () => {
+    const view = { ...(ask("/waiting") as object), conversations: [{ where: "#staff", hidden: true }], voice: { channel: "staff" }, catchup: { channel: "staff" } };
+    const read = waitingShape.parse(view);
+    expect(Object.keys(read).sort()).toEqual(["cooling", "redo", "reflection", "requests", "rules", "tidy", "vectors"]);
+    expect(JSON.stringify(read)).not.toContain("staff");
+  });
+
+  it("may not know when the next reflection is", () => {
+    expect(waitingShape.parse({ ...(ask("/waiting") as object), reflection: { at: null, kind: null, hour: 0, eveningAt: null } }).reflection.at).toBeNull();
+  });
+});

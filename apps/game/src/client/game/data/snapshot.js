@@ -38,13 +38,22 @@ export function removedList(n, sample) {
   });
 }
 
+// The last 24 h of a channel, laid on the hours of the day the snapshot was taken: hours[23] is the last 60 minutes, so what stands at « 14 h » is up
+// to an hour older than the clock says. What is left of yesterday isn't kept. Bots are counted with people: the site doesn't tell them apart here.
+// `usual` is only known for the hour of the snapshot, the chart's current hour for the whole visit.
+export const parisHour = (at = Date.now()) => +new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", hourCycle: "h23" }).format(at);
+export function dayHours(hours, usual, at) {
+  const h = parisHour(at);
+  return { h, usual, today: Array.from({ length: 24 }, (_, i) => (i <= h ? hours[23 - h + i] ?? 0 : 0)) };
+}
+
 export function fromSnapshot(w) {
   const now = Date.parse(w.at), ago = (at) => Math.max(0, (now - Date.parse(at)) / 60000);
   const names = uniqueNames(w.people), rooms = uniqueNames(w.channels, short), tents = uniqueNames(w.voice.channels);
   const CH = w.channels.map((c) => {
     const here = c.here.filter((h) => names.has(h.memberId)).map((h) => [names.get(h.memberId), h]);
     return {
-      id: c.id, name: rooms.get(c.id), cat: c.category, n: c.messages.people + c.messages.bots, hp: c.lastHour.people, hb: c.lastHour.bots, lively: lively(c.lastHour.people + c.lastHour.bots, c.usual),
+      id: c.id, name: rooms.get(c.id), cat: c.category, n: c.messages.people + c.messages.bots, hours: dayHours(c.hours, c.usual, now), hp: c.lastHour.people, hb: c.lastHour.bots, lively: lively(c.lastHour.people + c.lastHour.bots, c.usual),
       here: here.map(([n]) => n), ago: Object.fromEntries(here.map(([n, h]) => [n, ago(h.at)])), hereId: Object.fromEntries(here.map(([n, h]) => [n, h.memberId])),
     };
   });
@@ -59,11 +68,13 @@ export function fromSnapshot(w) {
   const DOSSIERS = [dossier(w.server.id, KINGDOM, own?.drawers ?? {}), ...w.dossiers.filter((d) => d !== own && names.has(d.memberId)).map((d) => dossier(d.memberId, names.get(d.memberId), d.drawers))];
 
   const spent = (task) => { const t = w.spending.tasks.find((x) => x.task === task); return { spent: t?.spentUsd ?? 0, cap: t?.capUsd ?? null }; };
-  const release = (kind) => w.releases.find((r) => r.kind === kind)?.label ?? NONE;
+  const RELEASES = w.releases.map((r) => ({ kind: r.kind, label: r.label, createdAt: r.at, changes: r.changes ?? null })).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)); // newest first
+  const release = (kind) => RELEASES.find((r) => r.kind === kind)?.label ?? NONE;
   const { firstMessageAt: first, record, lastArrival: last } = w.server, oldest = w.fragments.oldest;
   const skills = w.skills.list.map((s) => s.name);
   return {
-    CH, PEOPLE, DRAWERS, DOSSIERS,
+    CH, PEOPLE, DRAWERS, DOSSIERS, RELEASES,
+    DRAWER_KEYS: w.drawers.map((d) => d.key),
     BOTS: new Set(PEOPLE.filter((p) => p.bot).map((p) => p.name)),
     PRIVATE: w.privateChannels,
     // [name, who is there, how many when nobody says who]: only the channel ARCHIVE-9 sits in is known, and only its count
@@ -72,7 +83,8 @@ export function fromSnapshot(w) {
     TASKS: COLUMNS.map(([id, label, at]) => ({ id, label, ...spent(id), at })),
     OTHER_TASKS: { voice: spent("voice"), web: spent("web") }, // no column of their own
     PASS_CALLS: { n: w.spending.tasks.reduce((s, t) => s + t.passCalls, 0) },
-    SKILLS: { n: w.skills.count },
+    SKILLS: { n: w.skills.count, permanent: w.skills.permanent ?? null },
+    SKILL_IDS: w.skills.list.map((s) => s.id), // of the first SKILL_NAMES: the others are private channels'
     SKILL_NAMES: [...skills, ...Array.from({ length: Math.max(skills.length ? 0 : 1, w.skills.count - skills.length) }, () => HIDDEN_SKILL)],
     VERSIONS: [["cœur", release("core")], ["site", release("site")], ["écran", release("screen")]],
     SERVER: {

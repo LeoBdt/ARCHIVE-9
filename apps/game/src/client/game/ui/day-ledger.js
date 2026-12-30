@@ -10,7 +10,8 @@ import { BUDGETS, CHAINS, TPASS, routeLabel } from "../world/engine-room.js";
 import { showVeil } from "../world/chronicles-crypt.js";
 import { after } from "../actors/people.js";
 import { salons } from "../data/flows.js";
-import { closeCard, fragInfo, today } from "./fragment-card.js";
+import { madeUpFragment } from "../data/made-up-fragments.js";
+import { closeCard, today } from "./fragment-card.js";
 import { drawPanel, follow, setCap, set_panelHtml } from "../camera/views.js";
 import { overflows } from "./pointing.js";
 import { MSGS, restOf, talkHm } from "../data/replies.js";
@@ -186,12 +187,12 @@ LG = { all: [], view: [], v: 0, tab: "all", from: 0, to: 0, back: [], open: fals
   for (let i = 0; i < 6; i++) {
     const at = t0 + day * ((i + 0.7) / 6.6), n = [38, 64, 27, 81, 45, 52][i], pieces = n > 60 ? [[Math.ceil(n / 2), C("analysis", `${Math.ceil(n / 2)} messages`)], [Math.floor(n / 2), C("analysis", `${Math.floor(n / 2)} messages`)]] : [[n, C("analysis", `${n} messages`)]];
     const a = lgAnalysis(at, pieces, []);
-    for (let k = 0; k < Math.round(n / 10) && frags.length; k++) { const s = frags[(i * 7 + k * 3) % frags.length], j = s.ds.items.length - 1 - ((i + k) % 3), dr = s.ds.items[j], f = fragInfo(s, j, dr); if (a.steps.some((x) => x.what.includes(f.ref))) continue; a.steps.push(lgFrag(at + 20000, f.ref, s.ds.name, f.text, DRAWERS[dr][0], f.conf * 20)); a.people.add(s.ds.name); }
+    for (let k = 0; k < Math.round(n / 10) && frags.length; k++) { const s = frags[(i * 7 + k * 3) % frags.length], j = s.ds.items.length - 1 - ((i + k) % 3), dr = s.ds.items[j], f = madeUpFragment(s.ds.name, j, dr, []); if (a.steps.some((x) => x.what.includes(f.ref))) continue; a.steps.push(lgFrag(at + 20000, f.ref, s.ds.name, f.text, DRAWERS[dr][0], f.conf * 20)); a.people.add(s.ds.name); }
     a.say(); bg.push([a.calls, () => lgAffair(a)]);
   }
   ["Lou", "Théo"].forEach((n, i) => { const c = C("analysis", `dossier ${n}`), at = t0 + day * (0.35 + i * 0.4); bg.push([[c], () => lgSummary(n, at, c)]); });
   {
-    const S_ = (n) => archives.shelves.find((s) => s.ds.name === n), who = ["Nico", "Malik", "Inès"].filter((n) => S_(n)?.ds.items.length), ops = who.map(() => []), ref = (n, k) => { const s = S_(n), j = k % s.ds.items.length; return fragInfo(s, j, s.ds.items[j]); }, D_ = (i) => DRAWERS[i % Math.min(7, DRAWERS.length)][0]; let k = 0; // sample names: nothing to tell without them
+    const S_ = (n) => archives.shelves.find((s) => s.ds.name === n), who = ["Nico", "Malik", "Inès"].filter((n) => S_(n)?.ds.items.length), ops = who.map(() => []), ref = (n, k) => { const s = S_(n), j = k % s.ds.items.length; return madeUpFragment(s.ds.name, j, s.ds.items[j], []); }, D_ = (i) => DRAWERS[i % Math.min(7, DRAWERS.length)][0]; let k = 0; // sample names: nothing to tell without them
     const one = (f) => { if (!who.length) return; const i = k++ % who.length; ops[i].push(f(who[i], ref(who[i], k), i)); };
     for (let i = 0; i < TIDY.move; i++) one((n, f, j) => `#${f.ref} déplacé de ${D_(i + j)} vers ${D_(i + j + 2)}`);
     for (let i = 0; i < TIDY.merge; i++) one((n, f) => `#${ref(n, k + 9).ref} fusionné dans #${f.ref} : « ${f.text} »`);

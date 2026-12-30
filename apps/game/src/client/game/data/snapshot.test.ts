@@ -2,9 +2,10 @@ import { worldSnapshot, type WorldSnapshot } from "@archive-9/game-protocol/snap
 import { describe, expect, it } from "vitest";
 import { devWorld } from "../../dev/worlds.ts";
 import * as data from "./server-data.js";
-import { dealItems, fromSnapshot, removedList, uniqueNames } from "./snapshot.js";
+import { dayHours, dealItems, fromSnapshot, removedList, uniqueNames } from "./snapshot.js";
 
-interface Channel { id: string; name: string; cat: string | null; n: number; hp: number; hb: number; lively: number; here: string[]; ago: Record<string, number>; hereId: Record<string, string> }
+interface Day { h: number; usual: number | null; today: number[] }
+interface Channel { hours: Day; id: string; name: string; cat: string | null; n: number; hp: number; hb: number; lively: number; here: string[]; ago: Record<string, number>; hereId: Record<string, string> }
 interface Dossier { id: string | null; name: string; items: number[] }
 interface World {
   CH: Channel[];
@@ -56,6 +57,7 @@ describe("the design's server, read from its snapshot", () => {
       name: "🧠┃agent-1",
       cat: "AGENTS",
       n: 8082,
+      hours: { h: 11, usual: 20, today: expect.any(Array) as number[] },
       hp: 9,
       hb: 31,
       lively: 1,
@@ -121,6 +123,31 @@ describe("a channel livelier than usual", () => {
     expect(lively(2, 1, 2.9)).toBe(1);
     expect(lively(2, 1, 3)).toBe(0);
     expect(lively(0, 0, 0)).toBe(0);
+  });
+});
+
+describe("a channel's day", () => {
+  const hours = Array.from({ length: 24 }, (_, i) => i + 1);
+
+  it("ends at the hour it was read, yesterday's hours left out", () => {
+    expect(dayHours(hours, 2.5, Date.parse("2026-12-30T02:30:00.000Z"))).toEqual({ h: 3, usual: 2.5, today: [21, 22, 23, 24, ...Array<number>(20).fill(0)] });
+  });
+
+  it("holds the whole day at 23 h, and only the last hour at midnight", () => {
+    expect((dayHours(hours, 0, Date.parse("2026-12-30T22:10:00.000Z"))).today).toEqual(hours);
+    expect((dayHours(hours, 0, Date.parse("2026-12-30T23:10:00.000Z"))).today.filter(Boolean)).toEqual([24]);
+  });
+});
+
+describe("the versions", () => {
+  it("come newest first, with the size of their notes when the site tells it", () => {
+    const world = made("maquette");
+    const { RELEASES } = fromSnapshot(world) as unknown as { RELEASES: { kind: string; label: string; createdAt: string; changes: number | null }[] };
+    expect(RELEASES).toHaveLength(17);
+    expect(RELEASES.map((r) => r.createdAt)).toEqual(RELEASES.map((r) => r.createdAt).sort().reverse());
+    expect(RELEASES[0]).toMatchObject({ kind: "site", label: "2.9", changes: 3 });
+    const bare = fromSnapshot({ ...world, releases: [{ kind: "core", label: "1", at: "2026-12-01T10:00:00.000Z" }] }) as unknown as { RELEASES: unknown[] };
+    expect(bare.RELEASES).toEqual([{ kind: "core", label: "1", createdAt: "2026-12-01T10:00:00.000Z", changes: null }]);
   });
 });
 

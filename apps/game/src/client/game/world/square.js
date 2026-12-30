@@ -1,5 +1,5 @@
 import { T, V, fr, rng, short } from "../engine/boot.js";
-import { BOTS, CH, DEC, DOSSIERS, SERVER, SKILLS, VOICE } from "../data/server-data.js";
+import { BOTS, CH, DEC, DOSSIERS, RELEASES, SERVER, SKILLS, VOICE } from "../data/server-data.js";
 import { HASH, S, Vox, add, dispose, hv, mesh, sh, simT, solid, solids, stone } from "../engine/three-setup.js";
 import { SURF } from "../engine/surfaces.js";
 import { g3Cloth, g3Fit } from "../engine/grain-fitted.js";
@@ -10,10 +10,9 @@ import { MAIN_W, ROADS } from "./town.js";
 import { KEEP, barrel, crate, deco, groundAt, lantern, oak } from "./land.js";
 import { fiche } from "../ui/info-sheet.js";
 import { TENTS, bench, fountain } from "./square-paving.js";
-import { buildings, flags, hot, msgsFig, outdoor, parisHour, station } from "./buildings.js";
+import { buildings, dayTotal, flags, hot, msgsFig, outdoor, station } from "./buildings.js";
 import { OUT_ST, keep } from "./castle.js";
 import { critters, far } from "./surroundings.js";
-import { RELEASE_LOG } from "./chronicles-crypt.js";
 import { MEMBERS, dayFr, looks } from "../actors/member-looks.js";
 import { after, player } from "../actors/people.js";
 import { guestBook, placeAll } from "../actors/villagers.js";
@@ -53,7 +52,7 @@ const recordTip = () => (RECORD.n ? fiche("Le record", [...msgsFig(RECORD.n), RE
 const todayMsgs = () => Object.values(DEC).reduce((s, n) => s + n, 0);
 function topToday() {
   const talkers = MEMBERS.filter((m) => !m.bot && m.today > 0).map((m) => [m.name, m.today]).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  const cur = parisHour(), channels = CH.map((c) => [c.name, c.hours.p.today.slice(0, cur).reduce((s, v) => s + v, 0) + c.hp]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const channels = CH.map((c) => [c.name, dayTotal(c)]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
   return { talkers, channels };
 }
 const squareDetail = () => { const { channels } = topToday(); return channels.length ? `Les salons en tête : ${channels.map(([n, k]) => `${short(n)} (${fr(k)})`).join(", ")}` : "Aucun salon n'a parlé depuis minuit."; };
@@ -86,7 +85,7 @@ const MILE_KIND = { facts: ["Fragments", "#e9e4d6"], relations: ["Liens", "#3ddc
 // The shaft (4.4 m) holds the 22 latest; the plinth counts them all
 const COLUMN = { shaft: 4.4, pitch: 0.2, y0: 1.1 };
 // his birth: the first version of himself (prod: min(created_at) of self_state_versions, Snapshot.born); here the first core release
-const BORN = () => new Date(Math.min(...RELEASE_LOG.filter((r) => r.kind === "core").map((r) => +new Date(r.createdAt)), +new Date("2026-09-02T18:12:00")));
+const BORN = () => new Date(Math.min(...RELEASES.filter((r) => r.kind === "core").map((r) => +new Date(r.createdAt)), +new Date("2026-09-02T18:12:00")));
 // the day the column lives in (fete / fete=YYYY-MM-DD: pretend it is his next fête, or that day)
 let FETE_DAY;
 // apps/screen shared/milestones.ts ageTitle + calendar.ts monthlyBirthday: the monthly day (a 31st falls on the last day of shorter months), then every 100 days
@@ -106,7 +105,7 @@ function age() {
 // every milestone reached for good, oldest first: { kind, value, at, big }
 function milestones() {
   const born = BORN().getTime(), now = Date.now(), L = [];
-  const counts = { facts: DOSSIERS.reduce((s, d) => s + d.items.length, 0), relations: MEMBERS.filter((m) => !m.bot).length, skills: SKILLS.n, versions: RELEASE_LOG.filter((r) => r.kind === "core").length };
+  const counts = { facts: DOSSIERS.reduce((s, d) => s + d.items.length, 0), relations: MEMBERS.filter((m) => !m.bot).length, skills: SKILLS.n, versions: RELEASES.filter((r) => r.kind === "core").length };
   for (const k in MILE_KIND) { const step = MILESTONE[k], n = counts[k]; for (let v = step; v <= n; v += step) L.push({ kind: k, value: v, big: k === "facts" && v % MILESTONE.bigFacts === 0, at: new Date(born + (now - born - 864e5) * (v / n) ** 0.85) }); }
   return L.sort((a, b) => a.at - b.at);
 }

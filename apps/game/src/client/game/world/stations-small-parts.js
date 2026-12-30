@@ -7,7 +7,7 @@ import { OUT_ST, PASS_EVERY, archives, keep, mmss, pass, printery, spells, tri, 
 import { critters } from "./surroundings.js";
 import { PIN, pinItem } from "../ui/pointing.js";
 import { talkHm } from "../data/replies.js";
-import { HG, LECT, SKILL_LIMITS, TILE, skillOf } from "./waiting-room-spell-tower.js";
+import { HG, LECT, SKILL_LIMITS, TILE, mySkills, permanentSkills } from "./waiting-room-spell-tower.js";
 import { LG, LG_AT, LG_PX, lgCase, lgCosts, lgS } from "../ui/day-ledger.js";
 
 /* ---------- the small things of the « postes » that had none: each one is a row the site already has ----------
@@ -99,8 +99,8 @@ smallParts(waiting.stations.find((s) => s.name === "Le sablier de la passe"), ()
 /* --- the apprentice's lectern: the four limits a request is checked against, a gauge each on its front --- */
 {
   const x0 = -41.9, y = F + 0.5, z = 26.2, v0 = new Vox(); v0.box(x0, y, z, 1, 0.48, 0.05, "#5a3a1e"); add(v0.build());
-  smallParts(spells.lectern, () => { const l = Array.from({ length: SKILLS.n }, (_, k) => skillOf(k)); return [["Tes skills", l.filter((s) => s.mine).length, SKILL_LIMITS.perMember, "#c4a0ff"], ["Les skills du serveur", l.length, SKILL_LIMITS.total, "#7cc4ff"], ["Les skills toujours actives", l.filter((s) => s.kind === "permanent").length, SKILL_LIMITS.permanent, "#f5d76e"], ["Tes demandes aujourd'hui", LECT.sentToday, SKILL_LIMITS.requestsPerDay, "#3ddc84"]]; },
-    (v, l) => l.map(([name, n, of, c], i) => { const x = x0 + 0.06 + i * 0.23, h = 0.38 * Math.min(1, n / of); v.box(x, y + 0.05, z + 0.05, 0.18, 0.38, 0.03, "#16161c"); if (h) v.box(x + 0.02, y + 0.05, z + 0.06, 0.14, h, 0.03, c, true); return { box: [x - 0.02, y + 0.02, z + 0.03, 0.22, 0.44, 0.08], tip: () => fiche(name, [`sur ${fr(of)}`, fr(n)]) }; }), (l) => l.map((r) => r[1]).join());
+  smallParts(spells.lectern, () => { return [["Tes skills", mySkills(), SKILL_LIMITS.perMember, "#c4a0ff"], ["Les skills du serveur", SKILLS.n, SKILL_LIMITS.total, "#7cc4ff"], ["Les skills toujours actives", permanentSkills(), SKILL_LIMITS.permanent, "#f5d76e"], ["Tes demandes aujourd'hui", LECT.sentToday, SKILL_LIMITS.requestsPerDay, "#3ddc84"]]; },
+    (v, l) => l.map(([name, n, of, c], i) => { const x = x0 + 0.06 + i * 0.23, h = 0.38 * Math.min(1, n / of); v.box(x, y + 0.05, z + 0.05, 0.18, 0.38, 0.03, "#16161c"); if (h) v.box(x + 0.02, y + 0.05, z + 0.06, 0.14, h, 0.03, c, true); return { box: [x - 0.02, y + 0.02, z + 0.03, 0.22, 0.44, 0.08], tip: () => fiche(name, [`sur ${fr(of)}`, n === null ? "inconnu" : fr(n)]) }; }), (l) => l.map((r) => r[1]).join());
 }
 
 /* --- the day's ledger: its left page (the count) and the five lines of the right one, as lgPaint writes them --- */

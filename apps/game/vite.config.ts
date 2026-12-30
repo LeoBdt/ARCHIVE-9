@@ -40,11 +40,38 @@ const devWorlds: Plugin = {
   },
 };
 
+/** The site's own routes that the panels read (src/client/net/site.ts), answered for the page's made-up server (src/client/dev/site.ts). With ?site=panne they all fail. */
+const devSiteRoutes: Plugin = {
+  name: "dev-site",
+  apply: "serve",
+  configureServer(server) {
+    server.middlewares.use("/api", (request, response, next) => {
+      const page = URL.canParse(request.headers.referer ?? "") ? new URL(request.headers.referer ?? "").searchParams : null;
+      if (request.method !== "GET" || !page) {
+        next();
+        return;
+      }
+      server
+        .ssrLoadModule("/src/client/dev/site.ts")
+        .then((site) => {
+          const answer = (site as { devSite: (path: string, name: string) => unknown }).devSite((request.url ?? "/").replace(/\?.*/, ""), page.get("monde") ?? "maquette");
+          if (answer === undefined) {
+            next();
+            return;
+          }
+          response.statusCode = page.get("site") === "panne" ? 500 : answer === null ? 404 : 200;
+          response.setHeader("Content-Type", "application/json").end(JSON.stringify(response.statusCode === 200 ? answer : { error: "made_up" }));
+        })
+        .catch(next);
+    });
+  },
+};
+
 // Served by the site at /jeu, to those who may play. In development it takes the site's
 // port, so the site's server accepts its requests: run one or the other.
 export default defineConfig({
   base: "/jeu/",
-  plugins: [devTickets, devWorlds],
+  plugins: [devTickets, devWorlds, devSiteRoutes],
   build: { outDir: "dist/client", emptyOutDir: true, assetsInlineLimit: 0 },
   server: { port: 5173, strictPort: true, proxy: { "/api": "http://localhost:3000", "/jeu/ws": { target: "http://localhost:8091", ws: true } } },
 });

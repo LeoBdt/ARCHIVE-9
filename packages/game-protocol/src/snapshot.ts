@@ -90,8 +90,8 @@ export const worldSnapshot = z.strictObject({
     removed: count,
   }),
 
-  /** `count` has them all; one made for a private channel isn't listed. */
-  skills: z.strictObject({ count, list: z.array(z.strictObject({ id: z.uuid(), name: z.string() })) }),
+  /** `count` has them all, `permanent` those always on; one made for a private channel isn't listed. */
+  skills: z.strictObject({ count, permanent: count.optional(), list: z.array(z.strictObject({ id: z.uuid(), name: z.string() })) }),
 
   /** Since midnight, in the server's time zone. */
   today: z.strictObject({
@@ -106,8 +106,8 @@ export const worldSnapshot = z.strictObject({
     totalUsd: usd,
   }),
 
-  /** The latest of each side. */
-  releases: z.array(z.strictObject({ kind: z.enum(["core", "site", "screen"]), label: z.string(), at: date })),
+  /** The latest of each side at least, older ones too when there are some; `changes`: how many its notes have. */
+  releases: z.array(z.strictObject({ kind: z.enum(["core", "site", "screen"]), label: z.string(), at: date, changes: count.optional() })),
 
   bot: z.strictObject({
     paused: z.boolean(),

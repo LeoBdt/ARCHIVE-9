@@ -18,6 +18,7 @@ export const OUT = {
 };
 // dossiers with their fragments (profile_facts), drawers = categories
 export let DRAWERS;
+export let DRAWER_KEYS; // their keys on the site, in the same order
 // { id, name, items: the drawer of each fragment }. The server's own first, then in the order they were opened (a shelf keeps its place)
 export let DOSSIERS;
 // ai_usage of the last 24 h by task, with its cap (null: none); at: where its coin comes from. OTHER_TASKS: those without a column
@@ -28,15 +29,17 @@ export const STEPS = ["purge", "vecteurs", "résumés", "analyse", "réflexion",
 // the first of each is the real one, the others are the design's: a made-up reflection moves on to them. MOODS: [mood, colour, face]
 export const STATUS = ["Je relis la soirée de #blabla, il y a du lourd sur le sondage du vocal.", "Je range les dossiers de Nico et Lou, ils se ressemblent trop.", "Je compte les messages : record pas battu, mais pas loin.", "J'attends que #tech se calme pour lire leur débat sur les alims."];
 export const MOODS = [["curieux", "#1d4f7a", "curious"], ["content", "#1f6a45", "neutral"], ["fatigué", "#6b6b75", "tired"], ["amusé", "#7a5400", "amused"]];
-export let SKILLS;
+export let SKILLS; // n, permanent: how many are always on, null when the snapshot doesn't say
 export const WELL = { wish: 7, gap: 12 };
 // extra data for the v3 rooms (same shapes as the site: skills, actions, files, voice, health)
 export let SKILL_NAMES;
+export let SKILL_IDS;
 export const TOOLS = [["makeFile", 4], ["searchWeb", 11], ["createPoll", 2], ["renameChannel", 1], ["addReaction", 27], ["setReminder", 6]];
 export const FILES = ["regles-du-vocal.pdf", "resume-soiree-19-12.pdf", "tier-list-grille-pains.pdf", "planning-raid.pdf"];
 export let VOICE; // [name, who is there, how many when nobody says who]
 export const HEALTH = [["Discord", "connecté"], ["Base", "12 ms"], ["Modèles", "4 sur 4 répondent"]];
 export let VERSIONS;
+export let RELEASES; // { kind, label, createdAt, changes } newest first: what the house of chronicles is furnished with
 export const TIDY = { move: 6, merge: 3, delete: 2 };
 export const SEEN = { images: 0, web: 11, voice: 0 }; // web: made up
 // the server's own history (messages, guild members, profile_facts, ai_usage)
@@ -47,6 +50,6 @@ export let REMOVED;
 
 export function init(snapshot) {
 const w = fromSnapshot(snapshot);
-({ CH, PEOPLE, BOTS, PRIVATE, VOICE, DRAWERS, DOSSIERS, DEC, TASKS, OTHER_TASKS, PASS_CALLS, SKILLS, SKILL_NAMES, VERSIONS, SERVER } = w);
+({ CH, PEOPLE, BOTS, PRIVATE, VOICE, DRAWERS, DRAWER_KEYS, DOSSIERS, DEC, TASKS, OTHER_TASKS, PASS_CALLS, SKILLS, SKILL_NAMES, SKILL_IDS, VERSIONS, RELEASES, SERVER } = w);
 REMOVED = removedList(w.removed, REMOVED_SAMPLE); SEEN.images = w.images; SEEN.voice = w.welcomes; STATUS[0] = w.status; MOODS[0] = w.mood;
 }
