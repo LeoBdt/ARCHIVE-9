@@ -4,7 +4,7 @@ import { Pen, bayer, clamp, draws, mix, mul } from "./pixels.js";
    Everything is painted once, twice over: in the half-light it is built in, then in the light of the hour. Each piece belongs to a step of the
    loading and shows by as much as that step has really run (p.land, p.castle, p.around). What moves on top is drawn at every picture. */
 const STONE = { a: "#7d7d8c", b: "#6b6b75", c: "#5f5f69", hi: "#9a9aa8", lo: "#4a4a56" }, ROOF = [["#a63d36", "#c4544a", "#7c2b28"], ["#b5862c", "#d3a544", "#8a6420"], ["#2f6b70", "#43888c", "#204c52"], ["#74406e", "#91588a", "#532d50"], ["#8c4a2c", "#aa6240", "#66341f"]];
-const HALF = "#8f98c4"; // the half-light, before the first image
+const HALF = "#a6afdc"; // the half-light, before the first image
 
 export class Scene {
   constructor(L, sky, full = false) {
@@ -25,11 +25,12 @@ export class Scene {
     this.paintSky();
     // the far range: pale, in the mist, snow on its heads
     const ridge = (w, seed, base, amp, cell) => { const r = draws(seed), out = []; let h = base; for (let i = 0; i < w; i += cell) { h = clamp(h + (r() - 0.5) * amp, base - amp * 1.7, base + amp * 1.7); out.push(Math.round((h + (r() - 0.5) * amp * 0.5) / 2) * 2); } return out; };
-    const far = ridge(W, 5, S(36), S(15), 6), fh = Math.max(...far) + 2, air = mix(sky.sky[1], sky.fog, 0.35), rock = mix("#6a7696", air, 0.38), rock2 = mix("#56617f", air, 0.38), snow = mix("#f4f6fb", air, 0.12);
+    const heads = []; { const r = draws(17); for (let x = -10; x < W + 40; x += S(20) + r() * S(22)) heads.push([x, S(30) + r() * S(26), 0.62 + r() * 0.4]); }
+    const cell = 4, far = Array.from({ length: Math.ceil(W / cell) }, (_, i) => Math.round(Math.max(S(20), ...heads.map(([x, h, s]) => h - Math.abs(i * cell - x) * s)) / 2) * 2), fh = Math.max(...far) + 2, air = mix(sky.sky[1], sky.fog, 0.35), rock = mix("#6a7696", air, 0.38), rock2 = mix("#56617f", air, 0.38), snow = mix("#f4f6fb", air, 0.12);
     this.piece("land", 0.1, 0.42, "rise", 0, hz - fh, W, fh + 4, (p) => far.forEach((h, i) => {
-      const x = i * 6, y = fh - h; p.r(x, y, 6, h + 4, rock); p.r(x + 4, y + 2, 2, h, rock2);
-      if (h > S(34)) { const s = Math.max(2, Math.round((h - S(32)) * 0.35) * 2); p.r(x, y, 6, s, snow).r(x + 4, y + 2, 2, s, mix(snow, rock, 0.35)).r(x + (i % 2 ? 0 : 3), y + s, 2, 2, snow); }
-      for (const [z, q] of [[18, 0.25], [11, 0.45], [5, 0.65]]) if (h > S(z)) p.r(x, fh - S(z) + (i % 3), 6, S(z) + 4, mix(rock, air, q));
+      const x = i * cell, y = fh - h, down = (far[i + 1] ?? h) < h; p.r(x, y, cell, h + 4, down ? rock2 : rock); if (i % 3 === 0) p.r(x, y + 6, 2, h, down ? rock : rock2);
+      if (h > S(34)) { const s = Math.max(2, Math.round((h - S(33)) * 0.4 + (i % 2)) * 2); p.r(x, y, cell, s, down ? mix(snow, rock2, 0.4) : snow); }
+      for (const [z, q] of [[18, 0.25], [11, 0.45], [5, 0.65]]) if (h > S(z)) p.r(x, fh - S(z) + ((i >> 1) % 3), cell, S(z) + 4, mix(rock, air, q));
     }), 0.4);
     // the near range on both sides, its strata, its firs; the valley opens on the castle
     for (const side of [-1, 1]) {
@@ -45,8 +46,8 @@ export class Scene {
     this.piece("land", 0, 0.22, "rise", 0, hz - 2, W, gh, (p) => {
       for (let j = 0; j < gh; j++) { const t = j / Math.max(40, gh); p.r(0, j, W, 1, mix("#5f9a4a", "#3f7a35", clamp(t * 1.6))); }
       const r = draws(3); for (let i = 0; i < W * gh * 0.012; i++) { const y = Math.floor(r() ** 0.7 * gh), x = Math.floor(r() * W); p.r(x, y, 1 + (y > 20 ? 1 : 0), 1, r() < 0.5 ? "#6fae55" : "#377030"); }
-      p.dots(0, 0, W, 5, mix("#7fb368", sky.fog, 0.5), 0.5);
-    });
+      p.r(0, 0, W, 2, "#74ad5e"); for (let i = 0; i < W; i += 5) p.r(i, 2, 1 + (i % 3), 1, "#74ad5e");
+    }, 0.9);
     // the lake in the west, a brook in the east
     const lx = Math.round(cx - S(128)), lw = S(74), lh = S(13); this.lake = { x: lx, y: hz + S(4), w: lw, h: lh };
     this.piece("land", 0.72, 0.9, "stack", lx - 2, hz + S(4) - 1, lw + 4, lh + 3, (p) => { for (let j = 0; j < lh; j++) { const e = Math.round((1 - Math.sqrt(1 - ((j - lh / 2) / (lh / 2 + 0.6)) ** 2)) * lw * 0.3); p.r(1 + e, j, lw + 2 - 2 * e, 2, "#6b5a3a"); p.r(2 + e, j, lw - 2 * e, 1, j < 2 ? "#6db2d8" : mix("#3f86b8", "#235a86", j / lh)); } });
@@ -71,7 +72,7 @@ export class Scene {
   }
   castle(S) {
     const { cx, hz } = this, b = hz + S(9), T = (n) => Math.max(1, S(n));
-    const wall = (p, x, y, w, h, tone = STONE) => { p.r(x, y, w, h, tone.a); for (let j = 3; j < h; j += 4) for (let i = (j >> 2) % 2 ? 0 : 4; i < w; i += 8) p.r(x + i, y + j, Math.min(4, w - i), 1, tone.b); p.r(x, y, 1, h, tone.hi).r(x + w - 1, y, 1, h, tone.lo); };
+    const wall = (p, x, y, w, h, tone = STONE) => { p.r(x, y, w, h, tone.a); for (let j = 3; j < h; j += 4) for (let i = (j >> 2) % 2 ? 0 : 4; i < w; i += 8) p.r(x + i, y + j, Math.min(4, w - i), 1, tone.b); if (w > 7) p.dots(x + Math.round(w * 0.68), y, w - Math.round(w * 0.68), h, tone.c, 0.5); p.r(x, y, 1, h, tone.hi).r(x + w - 1, y, 1, h, tone.lo); };
     const teeth = (p, x, y, w) => { for (let i = 0; i + 2 <= w; i += 4) p.r(x + i, y, 2, 2, STONE.a).r(x + i, y, 2, 1, STONE.hi); };
     const cone = (p, x, y, w, h, c) => { for (let j = 0; j < h; j += 2) { const ww = Math.max(2, Math.round((w * (j + 2)) / h / 2) * 2); p.r(x + (w - ww) / 2, y + j, ww, 2, c[0]).r(x + (w - ww) / 2, y + j, Math.max(1, ww >> 2), 2, c[1]).r(x + (w + ww) / 2 - 1, y + j, 1, 2, c[2]).r(x + (w - ww) / 2, y + j + 1, ww, 1, c[2]); } };
     // behind the wall: the blue dome, the red hall, the clock tower

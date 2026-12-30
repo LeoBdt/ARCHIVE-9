@@ -226,7 +226,7 @@ export function arrivalEnd() {
 }
 // what a key or a click does in front of the game: the way in, then skipping the arrival (the same press never does both)
 const ARR_MOD = new Set(["shift", "control", "alt", "meta", "capslock", "tab"]);
-function arrivalEnter() { audioOn(); if (LOAD2.leave?.(arrivalEnter)) return; if (gardeEntryFirst(arrivalEnter)) return; arrivalStart(); loadHide(); }
+function arrivalEnter() { if (LOAD2.leave?.(arrivalEnter)) return; audioOn(); if (gardeEntryFirst(arrivalEnter)) return; arrivalStart(); loadHide(); }
 function loadHide() { const el = $("#load"); if (!LOAD2.on || !ARRIVE.plays) { el.classList.add("off"); setTimeout(() => (el.style.display = "none"), 600); } if (ARRIVE.phase !== "play") GATEKEEP.on = false; }
 // the last step is over: the way in opens once the sounds and (prod) the server are there
 export async function loadDone() {

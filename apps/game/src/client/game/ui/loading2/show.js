@@ -34,7 +34,7 @@ export class Show {
     }
     this.drawers.sort((a, b) => a.d - b.d); this.wall = p; this.openTo(true);
     // what the visor throws on the drawers, in steps
-    const g = new Pen(W, H), col = mix(this.sky.sky[1], this.sky.sky[2], 0.5); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const dx = Math.max(0, Math.abs(x - cx) - head.w / 2 + 8), dy = Math.max(0, Math.abs(y - cy) - head.h / 2 + 8), q = 1 - Math.hypot(dx, dy) / 78; if (q > 0 && Math.floor(q * 5 + bayer(x, y) * 0.9) / 5 > bayer(x + 1, y + 2)) g.r(x, y, 1, 1, col); }
+    const g = new Pen(W, H), col = mix(this.sky.sky[1], this.sky.sky[2], 0.5); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const dx = Math.max(0, Math.abs(x - cx) - head.w / 2 + 8), dy = Math.max(0, Math.abs(y - cy) - head.h / 2 + 8), q = 1 - Math.hypot(dx, dy) / 78; if (q > 0) { g.c.fillStyle = col; g.c.globalAlpha = Math.ceil(q * 5) / 5; g.c.fillRect(x, y, 1, 1); } }
     this.glow = g.cv;
   }
   // the drawers that hold a sound that is there: a light inside, the label to be read. A sound that did not load leaves its own shut
@@ -61,7 +61,7 @@ export class Show {
     b(cx - 7, h.y - 4, 14, 4, K.line).r(cx - 5, h.y - 2, 10, 4, K.grey).r(cx - 2, h.y - 10, 4, 7, K.line).r(cx - 1, h.y - 10, 2, 8, K.grey);
     // the visor's rim, the hole, the shine kept on the glass
     b(v.x - 4, v.y - 4, v.w + 8, v.h + 8, K.ink).r(v.x - 3, v.y - 3, v.w + 6, v.h + 6, K.grey).r(v.x - 3, v.y + v.h + 1, v.w + 6, 2, "#8d8d9c").r(v.x - 1, v.y - 1, v.w + 2, v.h + 2, K.ink); p.c.clearRect(v.x, v.y, v.w, v.h);
-    for (const [x, y] of [[0, 0], [v.w - 2, 0], [0, v.h - 2], [v.w - 2, v.h - 2]]) b(v.x + x, v.y + y, 2, 2, K.ink); p.dots(v.x, v.y, v.w, 3, K.ink, 0.55);
+    for (const [x, y] of [[0, 0], [v.w - 2, 0], [0, v.h - 2], [v.w - 2, v.h - 2]]) b(v.x + x, v.y + y, 2, 2, K.ink); p.c.fillStyle = "#0a0a0d66"; p.c.fillRect(v.x, v.y, v.w, 2); p.c.fillRect(v.x, v.y + 2, 2, v.h - 2);
     // the mouth's plate and the slot the paper comes out of
     b(m.x + 2, m.y + 3, m.w - 4, m.h - 2, K.lo); b(slot.x - 3, slot.y - 2, slot.w + 6, 6, K.grey).r(slot.x - 2, slot.y - 1, slot.w + 4, 4, K.ink);
     this.head = p.cv;
@@ -107,7 +107,7 @@ export class Show {
   drawEye(c, now) {
     const { v } = this.L, S = this.shown, sc = this.scene, k = sc.keep; let to;
     if (this.failed) { this.eyeBroken(c, now); return; }
-    if (S.engine < 1) to = [v.x + v.w / 2 + this.look[0] * v.w * 0.1 + (this.still ? 0 : Math.sin(now * 1.9) * v.w * 0.13), v.y + v.h / 2 + this.look[1] * 3, v.w * 0.46, Math.round(v.h * 0.13)];
+    if (S.engine < 1) to = [v.x + v.w / 2 + this.look[0] * v.w * 0.1 + (this.still ? 0 : Math.sin(now * 1.9) * v.w * 0.13), v.y + v.h / 2 + this.look[1] * 3, v.w * 0.46, Math.round(v.h * 0.15)];
     else if (S.castle < 1) { const w = S.land < 1 ? Math.sin(now * 2.3) * v.w * 0.3 : Math.sin(now * 3.1) * 46 * sc.k; to = [sc.cx + (this.still ? 0 : w), v.y + v.h * 0.16, v.w * 0.13, Math.max(4, Math.round(v.h * 0.05))]; }
     else to = [sc.eye.x + sc.eye.w / 2 - Math.round(this.px * 3.1) + this.px * 1.6, sc.eye.y + sc.eye.h / 2, sc.eye.w * 0.68, Math.max(2, Math.round(sc.eye.h * 0.36))];
     const e = (this.eye ??= [...to]), q = this.still ? 1 : S.engine < 1 ? 0.12 : 0.16; for (let i = 0; i < 4; i++) e[i] += (to[i] - e[i]) * q; void k;
@@ -130,8 +130,10 @@ export class Show {
     R(cx - 5, h.y - 15, 10, 7, K.line); R(cx - 4, h.y - 14, 8, 5, on ? K.red : K.dark); if (on) { R(cx - 3, h.y - 13, 2, 1, "#ffb0b8"); for (let j = -9; j < 14; j++) for (let i = -14; i < 14; i++) { const d = Math.hypot(i, (j - 2) * 1.2); if (d > 6 && d < 13 && bayer(i + 20, j + 20) < 0.36 - d * 0.025) R(cx + i, h.y - 14 + j, 1, 1, K.red); } }
     for (const s of [-1, 1]) { const eh = v.h * 0.44 - 10, q = Math.round(clamp(this.snd[0] / this.snd[1]) * eh); R(s < 0 ? h.x - 5 : h.x + h.w + 2, v.y + v.h * 0.28 + 5 + eh - q, 3, q, K.amber); }
     // the shine on the glass: two slanted strokes, one pixel in two
-    for (let j = 3; j < v.h * 0.5; j++) for (const [o, w] of [[v.w - 26, 7], [v.w - 14, 3]]) for (let i = 0; i < w; i++) if (((i + j) & 1) === 0) { c.fillStyle = "#ffffff2e"; c.fillRect(v.x + o - j + i, v.y + j, 1, 1); }
+    for (let j = 3; j < v.h * 0.5; j++) for (const [o, w] of [[v.w - 26, 7], [v.w - 14, 3]]) { c.fillStyle = "#ffffff16"; c.fillRect(v.x + o - (j >> 1) * 2, v.y + j, w, 1); }
     // the mouth: a tooth a step, filled by what has run
+    // ready: the voice, on either side of the way in
+    if (this.isReady && !this.failed) { const bw = this.L.button * 21 / this.L.u, x1 = m.x + 5, x2 = cx - bw / 2 - 7, mid = m.y + 3 + (m.h - 2) / 2, n = Math.floor((x2 - x1) / 4); for (let i = 0; i < n; i++) { const a = this.still ? 0.4 + 0.4 * Math.sin(i * 0.9) : Math.abs(Math.sin(now * 2.1 + i * 0.55) * Math.sin(now * 0.9 - i * 0.21)), hh = 2 + 2 * Math.round(a * (m.h - 12) * 0.36); for (const x of [x2 - i * 4 - 2, m.x + m.w - (x2 - m.x) + i * 4]) R(x, mid - hh / 2, 2, hh, i > n * 0.66 ? K.grey : i > n * 0.33 ? "#a9a9b8" : K.line); } }
     if (this.isReady || this.failed) return; const n = STEPS.length, gap = 3, w = Math.floor((m.w - 8 - gap * (n - 1)) / n), x0 = Math.round(m.x + (m.w - (w * n + gap * (n - 1))) / 2), hh = Math.max(7, Math.round(m.h * 0.3)), at = STEPS.findIndex((s) => this.real[s] < 1);
     STEPS.forEach((s, i) => { const x = x0 + i * (w + gap), y = m.y + 5, r = this.real[s]; R(x, y, w, hh, K.line); R(x + 1, y + 1, w - 2, hh - 2, r >= 1 ? K.line : K.ink); if (r >= 1) { R(x + 1, y + hh - 2, w - 2, 1, "#a9a9b8"); return; }
       const cells = Math.max(3, Math.floor((w - 3) / 4)), cw = (w - 3) / cells, f = Math.floor(r * cells + 0.001), beat = Math.floor(now * 9) % (cells - f + 3);
@@ -148,7 +150,7 @@ export class Show {
     const e = this.scene.eye, ew = e.w * 0.68 * z1, eh = Math.max(2, e.h * 0.36 * z1); c.fillStyle = K.red; c.fillRect(Math.round(fx - ew / 2), Math.round(fy - eh / 2), Math.round(ew), Math.round(eh));
     if (!this.full && t < t1) blow(this.shot, 1 + 5.5 * (t / t1) ** 2.4, v.x + v.w / 2, v.y + v.h / 2);
     if (t < t1 * 0.72) return false;
-    const k = (t - t1 * 0.72) / (t2 - t1 * 0.72), B = 8, far = Math.hypot(W, H) / 2; for (let y = 0; y < H; y += B) for (let x = 0; x < W; x += B) { const d = (Math.hypot(x + 4 - fx, (y + 4 - fy) * 1.2) / far) * 0.72 + bayer(x / B, y / B) * 0.28, q = k * 1.16 - d; if (q > 0.07) c.clearRect(x, y, B, B); else if (q > 0.035) { c.fillStyle = K.red; c.fillRect(x, y, B, B); } else if (q > 0) { c.fillStyle = "#e9e4d6"; c.fillRect(x + 1, y + 1, B - 2, B - 2); } }
+    const k = (t - t1 * 0.72) / (t2 - t1 * 0.72), B = 8, far = Math.hypot(W, H) / 2; for (let y = 0; y < H; y += B) for (let x = 0; x < W; x += B) { const d = (Math.hypot(x + 4 - fx, (y + 4 - fy) * 1.2) / far) * 0.86 + bayer(x / B, y / B) * 0.14, q = k * 1.12 - d; if (q > 0.07) c.clearRect(x, y, B, B); else if (q > 0.035) { c.fillStyle = K.red; c.fillRect(x, y, B, B); } else if (q > 0) { c.fillStyle = "#e9e4d6"; c.fillRect(x + 1, y + 1, B - 2, B - 2); } }
     return false;
   }
 }
