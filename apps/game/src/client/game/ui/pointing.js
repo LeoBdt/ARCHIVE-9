@@ -261,7 +261,9 @@ export function olDraw() {
   R.getDrawingBufferSize(OL_V2); if (OL_RT.width !== OL_V2.x || OL_RT.height !== OL_V2.y) OL_RT.setSize(OL_V2.x, OL_V2.y);
   R.getClearColor(OL_C); const ca = R.getClearAlpha(), ac = R.autoClear, ar = R.info.autoReset; R.info.autoReset = false; // its triangles add to the scene's count
   R.setRenderTarget(OL_RT); R.setClearColor(0x000000, 0); R.clear(true, false, false); R.autoClear = false; R.render(OL_SCENE, cam);
-  R.setRenderTarget(null); OL_PASS.material.uniforms.uPx.value.set(1 / OL_V2.x, 1 / OL_V2.y); R.render(OL_PS, OL_PC);
+  R.setRenderTarget(null); OL_PASS.material.uniforms.uPx.value.set(1 / OL_V2.x, 1 / OL_V2.y);
+  // where on the canvas: it can be finer than the game's picture (look/post.js, dense), and the ring must fall on the thing all the same
+  OL_PASS.material.uniforms.uAt.value.set(1 / R.domElement.width, 1 / R.domElement.height); R.render(OL_PS, OL_PC);
   R.autoClear = ac; R.info.autoReset = ar; R.setClearColor(OL_C, ca); OL_SCENE.clear();
 }
 /* --- panels that fit: a « poste » panel taller than the window shows its object lines a page at a time (the button gives the next ones);
@@ -321,11 +323,11 @@ AID_AT = [[0.5, 0.5, 0.5], ...[0.25, 0.75].flatMap((x) => [0.75, 0.25].flatMap((
 OL_SCENE = new T.Scene(); OL_SCENE.matrixWorldAutoUpdate = false;
 OL_RT = new T.WebGLRenderTarget(1, 1, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: false });
 OL_PASS = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
-  uniforms: { uM: { value: OL_RT.texture }, uPx: { value: new T.Vector2() }, uA: { value: olRGB(OL_COL) }, uD: { value: olRGB(OL_DARK) }, uT: { value: 0.14 } },
+  uniforms: { uM: { value: OL_RT.texture }, uPx: { value: new T.Vector2() }, uAt: { value: new T.Vector2() }, uA: { value: olRGB(OL_COL) }, uD: { value: olRGB(OL_DARK) }, uT: { value: 0.14 } },
   vertexShader: "void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }",
   // inside: a faint tint; 1 px around (8 neighbours): the colour; 2 px: dark, so the line reads on snow as on stone
-  fragmentShader: `uniform sampler2D uM; uniform vec2 uPx; uniform vec3 uA, uD; uniform float uT;
-    void main(){ vec2 uv = gl_FragCoord.xy * uPx; if (texture2D(uM, uv).r > 0.5) { gl_FragColor = vec4(uA, uT); return; }
+  fragmentShader: `uniform sampler2D uM; uniform vec2 uPx, uAt; uniform vec3 uA, uD; uniform float uT;
+    void main(){ vec2 uv = gl_FragCoord.xy * uAt; if (texture2D(uM, uv).r > 0.5) { gl_FragColor = vec4(uA, uT); return; }
       float n1 = 0.0, n2 = 0.0;
       for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { float m = texture2D(uM, uv + vec2(float(i), float(j)) * uPx).r; if (abs(i) <= 1 && abs(j) <= 1) n1 = max(n1, m); else n2 = max(n2, m); }
       if (n1 > 0.5) gl_FragColor = vec4(uA, 1.0); else if (n2 > 0.5) gl_FragColor = vec4(uD, 1.0); else discard; }`,

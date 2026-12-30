@@ -75,8 +75,8 @@ function put(p, row, frame, k, a, c = col.white) { at.setXYZ(n, p.x, p.y, p.z); 
 UI2.markers = () => {
   if (!mesh) apart(make);
   if (S.st && S.st !== last && S.st.gem && !seen.has(idOf(S.st))) { seen.add(idOf(S.st)); try { localStorage.setItem(KEY, JSON.stringify([...seen])); } catch { /* kept for this visit */ } }
-  last = S.st; n = 0;
-  const unit = (2 * Math.tan((cam.fov * Math.PI) / 360)) / R.domElement.height, h = UI2.hover, pointed = h?.st && !(S.st === h.st) && !h.item ? h.st : h?.st && !S.st ? h.st : null;
+  last = S.st; n = 0; const buf = R.getDrawingBufferSize(mesh.material.uniforms.buf.value); // the game's own picture: the canvas can be finer (look/post.js, dense)
+  const unit = (2 * Math.tan((cam.fov * Math.PI) / 360)) / buf.y, h = UI2.hover, pointed = h?.st && !(S.st === h.st) && !h.item ? h.st : h?.st && !S.st ? h.st : null;
   for (const st of stations) {
     const m = st.marker; if (!m.visible || !st.gem) continue;
     const d = m.position.distanceTo(cam.position), k = sizeOf(st, d), on = st === pointed, away = st.b ? 0 : m.position.distanceTo(player.position);
@@ -91,6 +91,6 @@ UI2.markers = () => {
     const tip = HALO.userData.tip; v.p.copy(HALO.position).y += tip.position.y + 0.25; const d = v.p.distanceTo(cam.position);
     put(v.p, ROWS.white, REDUCED ? 0 : Math.floor(simT * 8) % GEM_FRAMES, sizeOf(tip, d * 1.3), 1, col.c.copy(HALO.userData.mat.color));
   }
-  mesh.geometry.instanceCount = n; mesh.visible = n > 0; R.getDrawingBufferSize(mesh.material.uniforms.buf.value);
+  mesh.geometry.instanceCount = n; mesh.visible = n > 0;
   at.needsUpdate = look.needsUpdate = tint.needsUpdate = true;
 };
