@@ -97,9 +97,9 @@ function lessons() {
   if (S.keys.has("shift") && D.walked > 6 && !learned("run")) learn("run", id === "run");
   if (followed(() => say(TXT.go))) return;
   if (ANSWER.answerOpen()) return;
+  if (p.z < 18 && !D.close) { D.close = true; atKeep(); }
   if (player.position.distanceTo({ x: 0, y: 0, z: -5 }) < 7) { if (id !== "give") { unask(); say(TXT.here); ask("give", TXT.k.give, me, () => give()); } return; }
   if (id === "give") { unask(); say(TXT.go); }
-  if (p.z < 18 && !D.close) { D.close = true; atKeep(); }
   if (!learned("walk")) { if (D.walked > 3.5) learn("walk"); else { if (wait > 0.8) ask("walk", TXT.k.walk, me); if (wait > 14 && !D.told.has("idle")) { D.told.add("idle"); say(TXT.idle([PAGE.letterOf("KeyW")])); } } return; }
   // the town is being shown: no key over it
   if (TOWN.townView() > 0.1) { if (id && simT - D.shownAt > 2) learn(id, false); else if (id) unask(); return; }
@@ -196,13 +196,14 @@ function start() {
   D.fresh = false; ONB.quiet = true; D.on = true; D.way = WAYS[DEVTOOLS.arrival] ?? null;
   if (who === "back") { D.st = saved ?? { ...fresh(), step: "done", end: "skipped" }; loadHide(); leaveGate(); say(TXT.again(SHEET.myName(), SECRETS.filter((s) => !s.found).length), 4500); return true; }
   D.st = who === "new" ? { ...fresh(), step: D.way ? "walk" : "word" } : resumed(saved); ARRIVE.back = false; ARRIVE.plan = ARR_PLAN.welcome; arrivalReset(); loadHide(); GATEKEEP.on = true;
+  if (!D.way) D.st = STORE.save(D.st); // the page reloaded before the letter is written: the letter again
   if (D.way) { if (D.st.step === "walk") wayIn(who !== "new"); else if (D.st.step === "free") free0(); else { D.st = { ...fresh(D.st.paid), step: "walk" }; wayIn(); } }
   else if (D.st.step === "word") openSheet(); else if (D.st.step === "free") free0(); else { leaveGate(); road(true); }
   return true;
 }
 /* Options, « Mon personnage »: all of it again, from the letter. What was paid stays paid */
 function replay() {
-  toggleOpts(); if (S.room) exitRoom(); PAGE.pageClear(); THREAD.threadOff(); TOWN.townOff(); AFTER.freeClose(); D.st = STORE.save(fresh(D.st?.paid ?? true), true); D.on = true; ONB.quiet = true;
+  toggleOpts(); if (S.room) exitRoom(); PAGE.pageClear(); THREAD.threadOff(); TOWN.townOff(); AFTER.freeClose(); if (LETTER.letterAt()) LETTER.letterGone(); D.st = STORE.save(fresh(D.st?.paid ?? true), true); D.on = true; ONB.quiet = true;
   ARRIVE.back = false; ARRIVE.plan = ARR_PLAN.welcome; cineStart(ARRIVE); arrivalReset(); ARRIVE.phase = "wait"; if (D.way) { D.st = { ...D.st, step: "walk" }; wayIn(); } else openSheet();
 }
 
