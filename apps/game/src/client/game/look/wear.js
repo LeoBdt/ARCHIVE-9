@@ -101,7 +101,7 @@ const GLOSS = `float lkGloss(vec3 l, vec3 v, vec3 n) { vec3 h = normalize(l + v)
 const WET = `if (uWet > 0.02 && vUp > 0.5) { vec2 tp = lkTopAt(vWx.xz); if (vWx.y >= tp.x - 0.35 && tp.y < 0.5) {
       float pd = puddle(vWx.xz, tp.y) * step(abs(vWx.y - 0.08), 0.2), film = uWet * 0.42; vec3 v = normalize(lkAt - lkO), n = vec3(0.0, 1.0, 0.0); vec2 c = floor(vWx.xz * 1.6), f = fract(vWx.xz * 1.6) - 0.5; float ph = fract(lkT * 1.1 + lkH(c)), d = length(f), rg = sin(26.0 * (d - ph * 0.55)) * exp(-22.0 * abs(d - ph * 0.55)) * (1.0 - ph);
       n.xz += normalize(f + 1e-3) * rg * 0.35 * pd + (lkN(vWx.xz * 7.0) - 0.5) * 0.10 * (1.0 - pd); n = normalize(n); vec3 r = reflect(v, n); float fr = 0.06 + 0.94 * pow(1.0 - max(-dot(v, n), 0.0), 4.0), k = pd > 0.5 ? 0.22 + 0.78 * fr : film * fr;
-      vec3 sk = lkSky(r); vec3 li = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse; if (pd > 0.5) { vec4 mi = lkMirror(vWx, r, li / max(material.diffuseColor, vec3(0.05))); sk = mix(sk * 0.8, mi.rgb, mi.a); vec4 pm = lkMirAt(vWx, n, 0.25); sk = mix(sk, pm.rgb, pm.a); lkC *= 0.35; }
+      vec3 sk = lkSky(r); vec3 li = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse; if (pd > 0.5) { vec4 mi = lkMirOn > 0.5 ? vec4(0.0) : lkMirror(vWx, r, li / max(material.diffuseColor, vec3(0.05))); sk = mix(sk * 0.8, mi.rgb, mi.a); vec4 pm = lkMirAt(vWx, n, 0.25); sk = mix(sk, pm.rgb, pm.a); lkC *= 0.35; }
       lkC = mix(lkC, sk, clamp(k, 0.0, 0.92)) + lkGleam * (pd > 0.5 ? 1.0 : film * 0.8); } }`;
 const SHADOW = `
 #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -144,7 +144,7 @@ function wear(m, s) {
     if (full()) s.fragmentShader = s.fragmentShader.replace(/\}\s*$/, " gl_FragColor.rgb = pow(max(gl_FragColor.rgb, 0.0), vec3(2.2)); }");
     return;
   }
-  let head = PARS + "#define LKW vec3(0.98, 1.24, 1.02)\n";
+  let head = PARS + "#define LKW vec3(0.98, 1.24, 1.02)\n" + (full() ? "" : "#define LK_STEPS 5\n#define LK_STRIDE 2.3\n");
   if (m.isMeshLambertMaterial) {
     const voxel = s.vertexShader.includes("vNsF = nsFam;"), def = (o.def = []);
     if (voxel) { def.push("LK_LEAFY"); for (const f of extras) f(s, m, o); }
