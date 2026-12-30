@@ -20,11 +20,11 @@ const leather = () => drawn(64, 64, (f) => {
   for (let i = 0; i < 620; i++) f(["#5f151e", "#79202b", "#641720"][Math.floor(r() * 3)], Math.floor(r() * 64), Math.floor(r() * 64), r() < 0.3 ? 2 : 1, 1);
 });
 /** The day behind the character: a dithered sky, slow clouds' shapes, far hills and the castle on them. 120 × 140, shown at 4 px a pixel. */
-const sky = () => drawn(120, 140, (f) => {
+const sky = (land) => drawn(120, 140, (f) => {
   const tones = ["#7fbfe6", "#9acdec", "#b7ddf1", "#d2eaf2", "#e9f3ea", "#f7f0d6"], H = 66;
-  for (let y = 0; y < 140; y++) for (let x = 0; x < 120; x++) { const v = Math.min(0.999, y / H) * (tones.length - 1), i = Math.floor(v); f(tones[Math.min(tones.length - 1, i + (v - i > (BAYER[(y % 4) * 4 + (x % 4)] + 0.5) / 16 ? 1 : 0))], x, y); }
+  for (let y = 0; y < 140; y++) for (let x = 0; x < 120; x++) { const v = Math.min(0.999, y / (land ? H : 150)) * (tones.length - 1), i = Math.floor(v); f(tones[Math.min(tones.length - 1, i + (v - i > (BAYER[(y % 4) * 4 + (x % 4)] + 0.5) / 16 ? 1 : 0))], x, y); }
   const cloud = (x, y, k) => { for (const [dx, dy, w, h] of [[0, 3, 26, 4], [4, 1, 14, 3], [8, -1, 7, 3], [16, 2, 6, 2]]) f("#ffffff", x + dx * k, y + dy * k, w * k, h * k); f("#dcecf3", x, y + 6 * k, 26 * k, k); };
-  cloud(6, 12, 1); cloud(82, 24, 1); cloud(58, 6, 1);
+  cloud(6, 12, 1); cloud(82, 24, 1); cloud(58, 6, 1); if (!land) { cloud(70, 104, 1); cloud(14, 118, 1); return; }
   const ridge = (colour, base, r, step, amp) => { let y = base; for (let x = 0; x < 120; x += step) { y = base - Math.floor(r() * amp); f(colour, x, y, step, 140 - y); } };
   // the castle, far: two towers, the keep, its eye
   const c = "#a9c0cd"; f(c, 84, 38, 6, 24); f(c, 104, 38, 6, 24); f(c, 88, 34, 18, 28); for (const x of [84, 88, 92, 96, 100, 104, 108]) f(c, x, x === 84 || x > 102 ? 36 : 32, 2, 4); f("#8aa3b4", 92, 41, 10, 5); f("#ff8d97", 94, 43, 6, 1);
@@ -48,6 +48,17 @@ const ICONS = {
   entrer: ["..kkkkkkkk..", ".kkkkkkkkkk.", ".kk......kk.", ".kk..k...kk.", ".kk..kk..kk.", ".kkkkkkk.kk.", ".kkkkkkk.kk.", ".kk..kk..kk.", ".kk..k...kk.", ".kk......kk.", ".kk......kk.", "kkkkkkkkkkkk"],
   photo: ["............", "kkkkkkkkkkkk", "k..........k", "k...kkkk...k", "k...kkkk...k", "k...kkkk...k", "k....kk....k", "k..kkkkkk..k", "k.kkkkkkkk.k", "k.kkkkkkkk.k", "kkkkkkkkkkkk", "............"],
   choix: ["............", ".kkk....kkk.", ".kkk....kkk.", "..k......k..", ".kkk....kkk.", ".kkk....kkk.", ".k.k....k.k.", "............", "..k.........", "kkkkk.......", ".kkk........", "..k........."],
+  // what can be changed on you: the part in red
+  skin: ["............", "..kkkkkkkk..", "..krrrrrrk..", "..krrrrrrk..", "..krkrrkrk..", "..krrrrrrk..", "..krrrrrrk..", "..krrrrrrk..", "..kkkkkkkk..", "....krrk....", "..kkkrrkkk..", "............"],
+  hair: ["..rrrrrrrr..", ".rrrrrrrrrr.", ".rrrrrrrrrr.", ".rrwwwwwwrr.", ".rkwkwwkwkr.", ".rkwwwwwwkr.", "..kwwwwwwk..", "..kwwwwwwk..", "..kkkkkkkk..", "....kwwk....", "..kkkwwkkk..", "............"],
+  beard: ["............", "..kkkkkkkk..", "..kwwwwwwk..", "..kwwwwwwk..", "..kwkwwkwk..", "..rwwwwwwr..", "..rrrrrrrr..", "..rrwwwwrr..", "..rrrrrrrr..", "...rrrrrr...", "............", "............"],
+  glasses: ["............", "............", "............", "rrrrrrrrrrrr", "rwwwrrrrwwwr", "rwwwr..rwwwr", "rwwwr..rwwwr", "rrrrr..rrrrr", "............", "............", "............", "............"],
+  head: ["............", "...rrrrrr...", "..rrrrrrrr..", "..rrrrrrrr..", "..kkkkkkkk..", "..rrrrrrrr..", "rrrrrrrrrrrr", "rrrrrrrrrrrr", "............", "............", "............", "............"],
+  top: ["............", "..rrr..rrr..", ".rrrrrrrrrr.", "rrrrrrrrrrrr", "rrrrrrrrrrrr", "rr.rrrrrr.rr", "rr.rrrrrr.rr", "...rrrrrr...", "...rrrrrr...", "...rrrrrr...", "...rrrrrr...", "............"],
+  legs: ["............", "..kkkkkkkk..", "..rrrrrrrr..", "..rrrrrrrr..", "..rrrrrrrr..", "..rrr..rrr..", "..rrr..rrr..", "..rrr..rrr..", "..rrr..rrr..", "..rrr..rrr..", "..rrr..rrr..", "............"],
+  shoes: ["............", "..rrrrr.....", "..rrrrr.....", "..rrrrr.....", "..rrrrr.....", "..rrrrrr....", "..rrrrrrrrr.", "..rrrrrrrrrr", "..kkkkkkkkkk", "............", "............", "............"],
+  extra: ["............", "k.........k.", ".k.......k..", "..k.....k...", "...k...k....", "..rrrrrrrr..", ".rrrrrrrrrr.", ".rrrrrrrrrr.", ".kkkkyykkkk.", ".rrrrrrrrrr.", ".rrrrrrrrrr.", "..rrrrrrrr.."],
+  back: ["....kkkk....", "...k....k...", "..rrrrrrrr..", ".rrrrrrrrrr.", ".rrrrrrrrrr.", ".kkkkkkkkkk.", ".rrrkyykrrr.", ".rrrrrrrrrr.", "krrrrrrrrrrk", "krrrrrrrrrrk", ".rrrrrrrrrr.", ".kkkkkkkkkk."],
   // the rest
   left: ["...kk", "..kkk", ".kkk.", "kkk..", ".kkk.", "..kkk", "...kk"], right: ["kk...", "kkk..", ".kkk.", "..kkk", ".kkk.", "kkk..", "kk..."],
   arrow: ["......kk....", "......kkkk..", "kkkkkkkkkkkk", "kkkkkkkkkkkk", "......kkkk..", "......kk...."],
@@ -62,4 +73,4 @@ const ICONS = {
 export const icon = (name, ink) => picture(ICONS[name], ink);
 let done = null;
 /** The materials, for the root's style. */
-export function art() { return (done ??= { "--paper": paper(), "--leather": leather(), "--sky": sky() }); }
+export function art() { return (done ??= { "--paper": paper(), "--leather": leather(), "--sky": sky(true), "--air": sky(false) }); }

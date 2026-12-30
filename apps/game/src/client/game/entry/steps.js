@@ -14,7 +14,7 @@ const KEYPAD = { ZQSD: html`<span class="en-pad">${["Z", "Q", "S", "D"].map(cap)
 const jeu = () => html`<dl class="en-facts">${C().GAME_FACTS.map(([k, v], i) => html`<div data-hot="${PARTS[i]}"><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
 <h4>Les touches</h4><div class="en-keys">${C().KEYS.map(([k, l]) => html`<div>${KEYPAD[k] ?? cap(k)}<span>${l}</span></div>`)}</div>`;
 
-const perso = (st) => html`<div class="en-from">${photo(avatar(st.a, 176), "snap")}<div><h4>${C().why(st) === "default" ? "Les couleurs de ton avatar" : "Les couleurs de ta photo"}</h4><div class="en-inks">${st.a.pal.map((c) => html`<i data-css="--c:${c}"></i>`)}</div></div></div>
+const perso = (st) => html`<div class="en-from">${photo(avatar(st.a, 224), "snap")}<div><h4>${C().why(st) === "default" ? "Les couleurs de ton avatar" : "Les couleurs de ta photo"}</h4><div class="en-inks">${st.a.pal.map((c) => html`<i data-css="--c:${c}"></i>`)}</div></div></div>
 <p>Tu pourras tout changer dans la garde-robe.</p>`;
 
 const wait = (st) => html`<div class="en-wait">${photo(html`${avatar(st.a, 208)}<b class="en-scan"></b>`, "snap")}<div><p>DeepSeek la compare à ton personnage.</p><div class="en-run">${Array.from({ length: 10 }, () => html`<i></i>`)}</div><p>Quelques secondes.</p></div></div>`;
@@ -34,11 +34,11 @@ function modele(st) {
 }
 
 /** Three outfits on a rail. The one tried on has left its hanger: it is on you. */
-const retouche = (st, k) => html`<div class="en-rail">${[0, 1, 2].map((i) => { const n = st.ideas * 3 + i, s = GARDE_UI.idea(st, n), on = st.edit && C().same(st.edit, s); return html`<button type="button" class="en-outfit${on ? " on" : ""}" data-a="idea" data-g="${n}" data-fk="idea-${i}" aria-pressed="${String(!!on)}"><img src="${C().thumb(s, st.a, Math.round(150 * k), Math.round(186 * k), "body", 0.25)}" width="150" height="186" alt=""><b>${on ? "Portée" : "Essayer"}</b></button>`; })}</div>
+const retouche = (st, k) => html`<div class="en-rail">${[0, 1, 2].map((i) => { const n = st.ideas * 3 + i, s = GARDE_UI.idea(st, n), on = st.edit && C().same(st.edit, s); return html`<button type="button" class="en-outfit${on ? " on" : ""}" data-a="idea" data-g="${n}" data-fk="idea-${i}" aria-pressed="${String(!!on)}"><img src="${C().thumb(s, st.a, Math.round(150 * k), Math.round(186 * k), "body+1.45", 0.25)}" width="150" height="186" alt=""><b>${on ? "Portée" : "Essayer"}</b></button>`; })}</div>
 <div class="en-row">${b2("Ouvrir la garde-robe", "edit")}${link("D'autres idées", "ideas")}${st.edit ? link("Revenir au mien", "forget") : ""}</div>`;
 
 /** The pass: who enters, the box the stamp falls in, and what waits behind the gate. */
-const entrer = (st, k) => html`<div class="en-pass"><div class="en-pass-p"><img src="${C().thumb(GARDE_UI.onbSkin(st), st.a, Math.round(116 * k), Math.round(136 * k), "head", 0.2)}" width="116" height="136" alt=""></div><div class="en-pass-t"><b class="${nameSize(myName())}">${myName()}</b><span>${TXT.since}</span>${avatar(st.a, 44)}</div><div class="en-visa"><span>${TXT.visa}</span>${stamp(TXT.admitted)}</div></div>
+const entrer = (st, k) => html`<div class="en-pass"><div class="en-pass-p"><img src="${C().thumb(GARDE_UI.onbSkin(st), st.a, Math.round(116 * k), Math.round(136 * k), "head+1.15", 0.2)}" width="116" height="136" alt=""></div><div class="en-pass-t"><b class="${nameSize(myName())}">${myName()}</b><span>${TXT.since}</span>${avatar(st.a, 44)}</div><div class="en-visa"><span>${TXT.visa}</span>${stamp(TXT.admitted)}</div></div>
 ${st.chg ? "" : html`<h4>Ce qui t'attend</h4><div class="en-tally"><div><img src="${icon("chest")}" alt=""><b>7</b><span>secrets à dévoiler</span></div><div><img src="${icon("sign")}" alt=""><b>42</b><span>lieux à découvrir</span></div><div><img src="${icon("bot")}" alt=""><b>9</b><span>ARCHIVE à rencontrer</span></div></div>`}`;
 
 const nouvelle = (st, V) => html`<div class="en-swap">${photo(avatar(st.prev, 144), "snap")}<img src="${icon("arrow")}" alt="">${photo(avatar(st.a, 144), "snap")}</div>${V.tail}`;

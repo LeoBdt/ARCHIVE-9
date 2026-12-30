@@ -13,7 +13,7 @@ import { closet } from "./closet.js";
    The left page is yours and never changes place: your picture, your name. The right page asks one thing at a time. The states, the actions
    and the words are those of the entry (GARDE_UI.core): this file only decides how they are laid out and what moves.
    The sheet is drawn for 1240 × 700 and scaled whole to the window: the same page on a small laptop and on a large screen. */
-const W = 1240, H = 700, PHOTO = [440, 500];
+const W = 1240, H = 700, PHOTO = [440, 520];
 const scale = () => Math.round(Math.min(2.4, Math.max(0.6, Math.min((innerWidth - 24) / W, (innerHeight - 20) / H))) * 100) / 100;
 
 function play(host, ctx) {
@@ -27,9 +27,9 @@ function play(host, ctx) {
   // [key, label, skin]: one picture, or two side by side; with `keep` each has its button
   function left(V, id) {
     const n = V.figs.length, pick = (f) => (V.keep ? (st.use === f ? html`<span class="en-kept">Gardé</span>` : b2("Garder celui-ci", "use", { g: f, fk: "use-" + f, small: true })) : "");
-    if (id === "jeu") return html`${photo(html`${canvas("toy", PHOTO[0], PHOTO[1], k)}<b class="en-flag" data-f="castle">Le château</b><b class="en-flag" data-f="town">Le bourg</b><b class="en-flag" data-f="you">Toi</b>`, "sky")}<div class="en-title"><img src="${C.CROWN}" alt=""><b>Le Royaume</b></div>`;
+    if (id === "jeu") return html`${photo(html`${canvas("toy", PHOTO[0], PHOTO[1], k)}<b class="en-flag" data-f="castle">Le château</b><b class="en-flag" data-f="town">Le bourg</b><b class="en-flag" data-f="you">Toi</b>`, "sky air")}<div class="en-title"><img src="${C.CROWN}" alt=""><b>Le Royaume</b></div>`;
     if (n < 2) return html`${photo(html`${canvas("f-" + V.figs[0][0], PHOTO[0], PHOTO[1], k)}${V.stamp ? stamp(V.stamp) : ""}`, "sky")}${holder(st.a)}`;
-    const w = 214, h = V.keep ? 428 : 476;
+    const w = 202, h = V.keep ? 440 : 500;
     return html`<div class="en-pair">${V.figs.map(([f, label]) => html`<figure class="${V.keep && st.use === f ? "on" : ""}">${photo(canvas("f-" + f, w, h, k), "sky")}<figcaption>${label}</figcaption>${pick(f)}</figure>`)}</div>`;
   }
   // several to choose from and nothing else to say: they take the two pages
@@ -43,9 +43,9 @@ function play(host, ctx) {
     // what follows the two pictures of « Ta photo de profil a changé »: the paragraph the entry writes there
     if (id === "photo") V.tail = html`<p>J'ai refait un personnage par le code. ${st.consent === "yes" ? "Comme tu l'avais accepté, ta nouvelle photo est partie une fois chez l'IA." : st.a.avatar ? "Tu avais refusé l'envoi à l'IA : ta nouvelle photo n'est pas partie." : "Tu n'as plus de photo de profil : rien n'est parti."}</p>`;
     const wide = id === "choix";
-    put(host, html`<div class="en-book${fresh ? " fresh" : ""}" data-step="${id}"><div class="en-cover"><i></i><i></i><i></i><i></i></div><div class="en-pages">
-${steps(S, st.step, st.max, C.STEP_NAME(st), fresh && onward)}
-${wide ? spread(V) : html`<div class="en-l">${left(V, id)}</div><section class="en-r"><h3>${V.h}</h3>${V.lead ? html`<p class="en-lead">${V.lead}</p>` : ""}${body(st, id, V, k)}</section><div class="en-fold"></div>`}
+    put(host, html`<div class="en-book${fresh ? " fresh" : ""}" data-step="${id}"><div class="en-cover"><i></i><i></i><i></i><i></i></div><div class="en-pages${wide ? " wide" : ""}">
+${wide ? "" : html`<div class="en-l">${left(V, id)}</div>`}${steps(S, st.step, st.max, C.STEP_NAME(st), fresh && onward)}
+${wide ? spread(V) : html`<section class="en-r"><h3>${V.h}</h3>${V.lead ? html`<p class="en-lead">${V.lead}</p>` : ""}${body(st, id, V, k)}</section><div class="en-fold"></div>`}
 ${foot(V)}</div>${st.req ? request(st) : ""}</div>`);
     if (id === "jeu") return toy();
     const born = id === "perso" && fresh && onward && !REDUCED; if (born) fromPhoto();

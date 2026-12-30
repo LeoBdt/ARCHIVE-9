@@ -58,7 +58,8 @@ GARDE_VUES = (() => {
   const r2 = () => { if (!R2) { R2 = new T.WebGLRenderer({ canvas: document.createElement("canvas"), antialias: true, alpha: true, powerPreference: "low-power" }); R2.setPixelRatio(1); R2.setSize(RW, RH, false); R2.setClearColor(0x000000, 0); park = new T.Group(); park.position.y = -500; scene.add(park); } return R2; };
   // [fov, camera x y z, look at x y z]
   const CAMS = { body: [28, 0, 1.4, 6.3, 0, 0.93, 0], duo: [28, 0, 1.5, 6.7, 0, 1.06, 0], head: [28, 0, 1.85, 3.3, 0, 1.72, 0], torso: [28, 0, 1.3, 3.6, 0, 1.12, 0], legs: [28, 0, 0.75, 3.5, 0, 0.45, 0] };
-  const camOf = (key, aspect) => { const [fov, x, y, z, lx, ly, lz] = CAMS[key]; const c = new T.PerspectiveCamera(fov, aspect, 0.5, 80); c.position.set(x, y, z); c.lookAt(lx, ly, lz); c.updateMatrixWorld(true); c.matrixWorldInverse.copy(c.matrixWorld).invert(); return c; };
+  // « head+1.3 »: the same view, 1.3 times nearer
+  const camOf = (key, aspect) => { const [name, near] = key.split("+"), [fov, x, y, z, lx, ly, lz] = CAMS[name]; const c = new T.PerspectiveCamera(fov, aspect, 0.5, 80); if (near) { c.zoom = +near; c.updateProjectionMatrix(); } c.position.set(x, y, z); c.lookAt(lx, ly, lz); c.updateMatrixWorld(true); c.matrixWorldInverse.copy(c.matrixWorld).invert(); return c; };
   const lit = () => { const sc = new T.Scene(); sc.add(new T.HemisphereLight(0xffffff, 0x445533, 1.1)); const sun = new T.DirectionalLight(0xffffff, 1.6); sun.position.set(3, 6, 5); sc.add(sun); sc.add(new T.AmbientLight(0xffffff, 0.35)); return sc; };
   function mkFig(s, plinth, live) {
     const holder = new T.Group(), fig = wearFigure(s);

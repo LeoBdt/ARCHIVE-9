@@ -20,9 +20,9 @@ function tree(b, x, z, k, leaf) { b.box(x - 0.09 * k, 0, z - 0.09 * k, 0.18 * k,
 function buildMeadow() {
   const sc = new T.Scene(), b = figVox(), g = figVox(), r = rng(31); lights(sc);
   // the grass in large squares of two greens, as in the game; the road comes from the horizon to the feet
-  for (let x = -9; x < 9; x += 1.5) for (let z = -15; z < 4.5; z += 1.5) b.box(x, -0.1, z, 1.5, 0.1, 1.5, r() < 0.5 ? "#7db45c" : "#76ac55");
-  for (let z = -15, i = 0; z < 3.2; z += 0.4, i++) for (let x = -0.9, w; x < 0.89; x += w) { w = Math.min(0.9 - x, 0.4 + Math.floor(r() * 3) * 0.1); b.box(x + 0.015, -0.06, z + 0.015, w - 0.03, 0.075, 0.37, ["#b9ae98", "#c4baa4", "#aea48e", "#bdb39d"][Math.floor(r() * 4)]); }
-  b.box(-1, -0.06, -15, 0.1, 0.1, 18.2, "#8d846f").box(0.9, -0.06, -15, 0.1, 0.1, 18.2, "#8d846f").box(-0.9, -0.07, -15, 1.8, 0.07, 18.2, "#8d846f");
+  for (let x = -9; x < 9; x += 1.5) for (let z = -15; z < 6; z += 1.5) b.box(x, -0.1, z, 1.5, 0.1, 1.5, r() < 0.5 ? "#7db45c" : "#76ac55");
+  for (let z = -15, i = 0; z < 4.6; z += 0.4, i++) for (let x = -0.9, w; x < 0.89; x += w) { w = Math.min(0.9 - x, 0.4 + Math.floor(r() * 3) * 0.1); b.box(x + 0.015, -0.06, z + 0.015, w - 0.03, 0.075, 0.37, ["#b9ae98", "#c4baa4", "#aea48e", "#bdb39d"][Math.floor(r() * 4)]); }
+  b.box(-1, -0.06, -15, 0.1, 0.1, 19.6, "#8d846f").box(0.9, -0.06, -15, 0.1, 0.1, 19.6, "#8d846f").box(-0.9, -0.07, -15, 1.8, 0.07, 19.6, "#8d846f");
   b.box(-0.46, 0.017, -0.24, 0.92, 0.004, 0.5, "#7d745f"); // its shadow
   // on the left a lamp of the kingdom, on the right an apple tree, a fence behind
   b.box(-1.62, 0, -1.72, 0.34, 0.16, 0.34, "#33333b").box(-1.52, 0.16, -1.62, 0.14, 1.7, 0.14, "#26262c").box(-1.66, 1.86, -1.76, 0.42, 0.06, 0.42, "#26262c").box(-1.66, 2.3, -1.76, 0.42, 0.08, 0.42, "#26262c").box(-1.56, 2.38, -1.66, 0.22, 0.08, 0.22, "#26262c"); for (const [x, z] of [[-1.64, -1.74], [-1.3, -1.74], [-1.64, -1.4], [-1.3, -1.4]]) b.box(x, 1.92, z, 0.05, 0.38, 0.05, "#26262c"); g.box(-1.59, 1.92, -1.69, 0.28, 0.38, 0.28, "#ffd27a", true);
@@ -88,6 +88,6 @@ export function kingdom(host, name, spots) {
     Y.castle.position.y = hop("castle"); Y.town.forEach((g, i) => (g.position.y = hop("town", i))); Y.you.position.y = hop("you"); Y.arrow.position.y = 0.72 + (REDUCED ? 0 : Math.round(Math.sin(t * 3) * 3) * 0.02); Y.arrow.rotation.y = -Y.all.rotation.y;
     for (const l of Y.letters) { if (!REDUCED) l.t += dt * 0.16; const u = l.t % 1, { x, z } = l.from.userData, q = u < 0.35 ? [x * (1 - u / 0.35), z + 0.35 + (1.08 - z - 0.35) * Math.min(1, u / 0.12)] : [0, 1.08 - ((u - 0.35) / 0.65) * 2.1]; l.g.position.set(q[0], 0.1 + Math.abs(Math.sin(u * 40)) * 0.05 + (u > 0.75 ? ((u - 0.75) / 0.25) * 0.95 : 0), q[1]); l.g.visible = u < 0.985; l.g.rotation.y = u < 0.35 ? Math.PI / 2 : 0; }
     Y.all.updateMatrixWorld(true); const see = (g, x, y, z) => { p.set(x, y, z).applyMatrix4(g.matrixWorld).project(camera); return [(p.x + 1) / 2, (1 - p.y) / 2]; };
-    camera.updateMatrixWorld(true); spots?.({ castle: see(Y.castle, 0, 2.2, -1.5), town: see(Y.town[4], -0.1, 0.8, 0), you: see(Y.you, 0, 1.05, 0) });
+    camera.updateMatrixWorld(true); spots?.({ castle: see(Y.castle, 0, 2.2, -1.5), town: see(Y.town[5], 0.1, 0.8, 0), you: see(Y.you, 0, 1.05, 0) });
   } });
 }
