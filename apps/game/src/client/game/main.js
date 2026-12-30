@@ -137,6 +137,7 @@ import { init as init159 } from "./admin/panel-world.js";
 import { init as init160 } from "./admin/panel-lights.js";
 import { init as init161 } from "./admin/panel-status-log.js";
 import { init as init162 } from "./admin/panel-start.js";
+import { init as init162b } from "./world/archive-cellar.js";
 import { init as init163 } from "./engine/loop.js";
 import { init as liveInit } from "./data/live.js";
 
@@ -290,6 +291,7 @@ export async function start(dev, snapshot, live) {
   init160();
   init161();
   init162();
+  init162b();
   await init163();
   dev?.["camera-test"]?.();
   dev?.["room-test"]?.();

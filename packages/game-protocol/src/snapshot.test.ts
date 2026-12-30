@@ -46,13 +46,13 @@ const accepts = (snapshot: unknown) => worldSnapshot.safeParse(snapshot).success
 describe("the world's snapshot", () => {
   it("may be a server where nothing happened yet, or a full one", () => {
     expect(accepts(empty)).toBe(true);
-    expect(accepts({ ...empty, channels: [channel], dossiers: [{ memberId: TOM, openedAt: at, drawers: { tastes: 2 } }] })).toBe(true);
+    expect(accepts({ ...empty, channels: [channel], dossiers: [{ memberId: TOM, openedAt: at, changedAt: at, drawers: { tastes: 2 } }] })).toBe(true);
   });
 
   it("refuses a name in place of an ID", () => {
     expect(accepts({ ...empty, channels: [{ ...channel, id: "blabla" }] })).toBe(false);
     expect(accepts({ ...empty, channels: [{ ...channel, here: [{ memberId: "Tom", at }] }] })).toBe(false);
-    expect(accepts({ ...empty, dossiers: [{ memberId: "Tom", openedAt: at, drawers: {} }] })).toBe(false);
+    expect(accepts({ ...empty, dossiers: [{ memberId: "Tom", openedAt: at, changedAt: at, drawers: {} }] })).toBe(false);
   });
 
   it("refuses anything it doesn't know, so nothing slips in unseen", () => {

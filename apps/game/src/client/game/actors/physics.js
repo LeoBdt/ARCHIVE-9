@@ -3,6 +3,7 @@ import { roomAt, snd } from "../sound/sound.js";
 import { onStreet } from "../world/town.js";
 import { RL_CLIMB } from "../world/relief-slopes.js";
 import { CAVE, CZ, MZ, groundAt, inCastle, inSewer, inSludge, mIdx, mountAt, underCrypt } from "../world/land.js";
+import { underCellar } from "../world/archive-plan.js";
 import { PAVED } from "../world/square-paving.js";
 import { rugs } from "../world/buildings.js";
 import { player } from "./people.js";
@@ -16,18 +17,18 @@ export const hitsBody = (q, x, z, y) => over(q, x, z) && y + 0.36 < q[4] && y + 
 export let inNow;
 export let inRock = false;
 // rock and banks stop you at arm's length, not at your middle (unless you already stand against them: then only your middle counts, so you are never stuck)
-export const high = (x, z, y) => Math.max(groundAt(x + PR, z), groundAt(x - PR, z), groundAt(x, z + PR), groundAt(x, z - PR)) > y + RL_CLIMB;
+export const high = (x, z, y) => Math.max(groundAt(x + PR, z, y), groundAt(x - PR, z, y), groundAt(x, z + PR, y), groundAt(x, z - PR, y)) > y + RL_CLIMB;
 export function blocked(x, z, y) {
-  if (groundAt(x, z) > y + RL_CLIMB || (!inRock && high(x, z, y))) return true;
+  if (groundAt(x, z, y) > y + RL_CLIMB || (!inRock && high(x, z, y))) return true;
   for (const q of nearSolids(x, z)) if (hitsBody(q, x, z, y) && !inNow.includes(q)) return true;
   for (const q of dyn) if (hitsBody(q, x, z, y) && !inNow.includes(q)) return true;
   return false;
 }
-export function floorAt(x, z, y) { let f = groundAt(x, z); for (const q of nearSolids(x, z)) if (over(q, x, z) && q[4] <= y + 0.36 && q[4] > f) f = q[4]; return f; }
+export function floorAt(x, z, y) { let f = groundAt(x, z, y); for (const q of nearSolids(x, z)) if (over(q, x, z) && q[4] <= y + 0.36 && q[4] > f) f = q[4]; return f; }
 // what is under someone's feet: grass, stone, wood, carpet or water (one set of footsteps each)
 export function surfaceAt(p) {
-  const { x, z } = p, g = groundAt(x, z);
-  if (g < -0.5 && p.y < g + 0.6) return (inSewer(x, z) && !inSludge(x, z)) || underCrypt(x, z) ? "stone" : "water";
+  const { x, z } = p, g = groundAt(x, z, p.y);
+  if (g < -0.5 && p.y < g + 0.6) return (inSewer(x, z) && !inSludge(x, z)) || underCrypt(x, z) || underCellar(x, z, p.y) ? "stone" : "water";
   const b = roomAt(p);
   if (b) return rugs.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) ? "carpet" : b.floorKind;
   if ((Math.abs(x) < 4.2 && z >= CZ && z < MZ) || (x > -108 && x < -98 && z > -19.2 && z < -16.4) || (x > -147.2 && x < -141.2 && z > -72.3 && z < -69.5 && p.y > -0.2)) return "wood";

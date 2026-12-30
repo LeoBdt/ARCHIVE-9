@@ -20,7 +20,8 @@ export const OUT = {
 // dossiers with their fragments (profile_facts), drawers = categories
 export let DRAWERS;
 export let DRAWER_KEYS; // their keys on the site, in the same order
-// { id, name, items: the drawer of each fragment }. The server's own first, then in the order they were opened (a shelf keeps its place)
+export let DRAWER_OWNERS; // whose dossier each is in, when it is in one only; null: in all
+// { id, name, changedAt: in ms, items: the drawer of each fragment }. The server's own first, then in the order they were opened (a shelf keeps its place)
 export let DOSSIERS;
 // ai_usage of the last 24 h by task, with its cap (null: none); at: where its coin comes from. OTHER_TASKS: those without a column
 export let TASKS;
@@ -70,7 +71,7 @@ fill(fromSnapshot(snapshot));
 }
 function fill(w) {
 ({ NAMES, SERVER_ID, at: READ_AT, fallbacks: FALLBACKS } = w);
-({ CH, PEOPLE, BOTS, PRIVATE, VOICE, DRAWERS, DRAWER_KEYS, DOSSIERS, DEC, TASKS, OTHER_TASKS, PASS_CALLS, SKILLS, SKILL_NAMES, SKILL_IDS, VERSIONS, RELEASES, SERVER, MIND, BONDS, CHAINS, PAUSES, TOKEN_PASS, COSTS } = w);
+({ CH, PEOPLE, BOTS, PRIVATE, VOICE, DRAWERS, DRAWER_KEYS, DRAWER_OWNERS, DOSSIERS, DEC, TASKS, OTHER_TASKS, PASS_CALLS, SKILLS, SKILL_NAMES, SKILL_IDS, VERSIONS, RELEASES, SERVER, MIND, BONDS, CHAINS, PAUSES, TOKEN_PASS, COSTS } = w);
 REMOVED = removedList(w.removed, REMOVED_SAMPLE); SEEN.images = w.images; SEEN.voice = w.welcomes; SEEN.web = w.webSearches; Object.assign(TIDY, w.tidy); WELL.wish = w.notebook.wishes; WELL.gap = w.notebook.gaps; STATUS[0] = w.status; MOODS[0] = w.mood;
 }
 

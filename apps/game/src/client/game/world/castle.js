@@ -12,15 +12,17 @@ import { CX, CZ, KEEP, banner, barrel, bush, crate, deco, lantern, oak, planter 
 import { fiche } from "../ui/info-sheet.js";
 import { post, unitTip } from "../actors/units.js";
 import { figBin, figPile } from "../actors/figures.js";
-import { posteScroll, posteStamp, posteTri } from "./stations.js";
+import { posteStamp, posteTri } from "./stations.js";
+import { ARCH, PLAN, aisleAt } from "./archive-plan.js";
+import { buildShelves, drawShelf, nearLabel, rowLabels, shelfSlots, slotOf } from "./archive-shelves.js";
+import { buildCellar, indexFit } from "./archive-cellar.js";
 import { TENTS, TENT_AT } from "./square-paving.js";
 import { brazierAt, flameAt, torchAt } from "./flames.js";
 import { drawEmblem, emblemCells } from "../engine/emoji-emblem.js";
 import { F, WORLD_DECO, bookcase, buildings, candle, chest, finish, flag, hall, hot, msgs, msgsFig, riders, rug, stLabel, station, stool, table, wing } from "./buildings.js";
 import { fmKeep, fmTower, fmWall } from "./shapes-placed.js";
-import { player } from "../actors/people.js";
 import { atTable, inRack } from "../data/flows.js";
-import { enterSt, lbWidth } from "../camera/views.js";
+import { enterSt } from "../camera/views.js";
 import { talkHm } from "../data/replies.js";
 import { drawRack, pileCard, rackGauges } from "../data/piles.js";
 import { bookAtSlot, hourSand } from "./waiting-room-spell-tower.js";
@@ -92,47 +94,9 @@ export function drawGauges() {
 // L'atelier: the six steps of a pass, one bench each
 export let atelier;
 
-// Les archives: one shelf per dossier, one row per drawer, one scroll per fragment.
-// The stacks: aisles across the room, on both sides of a nave; shelves on both sides of each aisle, back to back with the next one.
-// Nothing here is a cap: the room is as deep as the dossiers need (see archLayout), a dossier that outgrows its shelf gets a wider one.
-const ARCH = {
-  X0: -48, Z0: -42, W: 30, // against the north-west corner of the courtyard; 30 wide leaves a lane of 4 to the keep's corner tower
-  UNIT: 2.5,        // one place along a row: a shelf with its two sides (2.46) and a hair of air
-  NAVE: 3,          // two can pass, one of them carrying scrolls
-  AISLE: 3.4,       // the camera of a shelf stands 2.9 in front of it and stays in its aisle
-  DEEP: 0.6,        // a shelf, back to front
-  FRONT: 8.8,       // the reading room by the door: the hearth (6.2 long), the concierge's desk, the index
-  MIN_SCROLL: 0.07, // the thinnest scroll you can still point at up close (about 6 screen pixels at ×3)
-};  // scrolls side by side in one drawer of a shelf one place wide
-// how many places a dossier takes: its fullest drawer must fit
-const shelfSpan = (ds) => Math.min(ARCH.PER, Math.max(1, Math.ceil(Math.max(...DRAWERS.map((_, d) => ds.items.filter((x) => x === d).length)) / ARCH.ROW_CAP)));
-// places are given in the order of the dossiers (a shelf only moves when one before it widens): aisle by aisle from the door,
-// north side then south side, west of the nave then east, from the nave outwards. A new aisle (4 × PER places) opens when the last one is full.
-function archLayout(dossiers) {
-  let aisle = 0, seg = 0, j = 0; const places = [];
-  for (const ds of dossiers) {
-    const span = shelfSpan(ds);
-    if (j + span > ARCH.PER) { j = 0; if (++seg === 4) { seg = 0; aisle++; } }
-    places.push({ ds, span, aisle, north: seg < 2, east: seg % 2 === 1, j }); j += span;
-  }
-  return { places, aisles: aisle + 1 };
-}
+// Les archives: one shelf per dossier, one row per drawer, one scroll per fragment (archive-plan.js, archive-shelves.js).
+export { drawShelf, shelfSlots, slotOf };
 export let archives;
-// where each scroll of a shelf lies: side by side in its drawer, thinner when the drawer fills up
-// (a drawer fills from the left of whoever stands in front of the shelf)
-const slotAt = (s, dr, j, sp) => V(s.f > 0 ? s.p.x + 0.05 + (j + 0.5) * sp : s.p.x + s.W - 0.05 - (j + 0.5) * sp, 0.24 + dr * 0.36, s.p.z + s.f * 0.2);
-export function shelfSlots(s) {
-  const counts = DRAWERS.map((_, d) => s.ds.items.filter((x) => x === d).length), seen = DRAWERS.map(() => 0);
-  return s.ds.items.map((dr, k) => { const sp = Math.min(0.16, s.W / Math.max(counts[dr], 1)); return { k, dr, sp, p: slotAt(s, dr, seen[dr]++, sp) }; });
-}
-// the scrolls of a shelf, redrawn when one comes or goes (the cases are drawn once, all together)
-export function drawShelf(s) {
-  if (s.mesh) dispose(s.mesh);
-  const sv = new Vox();
-  for (const t of shelfSlots(s)) { const w = t.sp * 0.8; posteScroll(sv, t, w, s.f, DRAWERS[t.dr][1]); continue;  }
-  s.mesh = s.scrolls = sv.build(false); s.mesh.visible = S.st !== s.st; add(s.mesh);
-}
-export const slotOf = (s, dr) => { const n = s.ds.items.filter((x) => x === dr).length; return slotAt(s, dr, n, Math.min(0.16, s.W / Math.max(n + 1, 1))); };
 
 // Le trésor, devenu salle des machines: the gold spent today by task, and the mechanic's console (health, versions)
 export let treasury;
@@ -450,61 +414,39 @@ atelier = (() => {
   bookcase(-46.9, -3, 6, "z", 1); barrel(-28.6, -8.2); crate(-29, 8, 0.9); stool(-36, 3);
   return b;
 })();
-ARCH.PER = Math.floor((ARCH.W - 2 - ARCH.NAVE) / 2 / ARCH.UNIT); // places from the nave to a side wall
-ARCH.ROW_CAP = Math.floor((ARCH.UNIT - 0.4) / ARCH.MIN_SCROLL);
 archives = (() => {
-  const { places, aisles } = archLayout(DOSSIERS), { X0: x0, Z0: z0, W: w, UNIT, AISLE, DEEP } = ARCH, pitch = AISLE + 2 * DEEP;
-  // two aisles today (40 places, 32 taken). A third still fits in the courtyard (60 places, south wall at z -17.4); after that the stacks need a gallery above.
-  const d = 2 + aisles * pitch + ARCH.FRONT, h = 9, zs = z0 + d, cx = x0 + w / 2, rows1 = z0 + 1 + aisles * pitch;
-  const { base, top, roofH } = hall({ x0, z0, w, d, h, wall: "#6b6b75", roof: "#1d4f7a", door: "s", floor: "stone", roofKind: "hip", roofFlat: 8 });
+  const { places, aisles, cellar } = PLAN, { X0: x0, Z0: z0, W: w } = ARCH;
+  // three aisles fit in the courtyard (60 places, south wall at z -17.4); after that the cellar takes the rest.
+  const zs = PLAN.zs, d = zs - z0, h = 9, cx = x0 + w / 2, rows1 = zs - 1 - ARCH.FRONT;
+  const { base, top, roofH } = hall({ x0, z0, w, d, h, wall: "#6b6b75", roof: "#1d4f7a", door: "s", floor: "stone", roofKind: "hip", roofFlat: 8, hole: cellar?.cut });
   // a dome on its drum, over the nave
   { const y = h + roofH, cz = z0 + d / 2, st = "#b8b8c4";
     stone(top, cx - 3.5, y, cz - 3.5, 7, 2, 7, st, 6); for (const [u, t] of [[-1.5, -3.56], [0.5, -3.56], [-1.5, 3.5], [0.5, 3.5]]) top.box(cx + u, y + 0.5, cz + t, 1, 1.1, 0.06, "#ffffff", "lit").box(cx + t, y + 0.5, cz + u, 0.06, 1.1, 1, "#ffffff", "lit");
     top.box(cx - 3.8, y + 2, cz - 3.8, 7.6, 0.3, 7.6, "#8d8d98"); [[3.4, 1.1], [2.9, 0.9], [2.2, 0.8], [1.3, 0.6]].reduce((yy, [r, t], i) => (top.box(cx - r, yy, cz - r, 2 * r, t, 2 * r, i % 2 ? "#1d4f7a" : "#19446a"), yy + t), y + 2.3);
     top.box(cx - 0.3, y + 5.7, cz - 0.3, 0.6, 0.5, 0.6, "#d9b84a").box(cx - 0.1, y + 6.2, cz - 0.1, 0.2, 1, 0.2, "#d9b84a"); }
   const b = { kind: "archives", x0, z0, w, d, h, roofH: roofH + 7.2, side: "s", name: "Les archives", shelves: [], aisles };
-  b.tip = () => fiche("Les archives", [`fragments dans ${DOSSIERS.length} dossiers`, fr(DOSSIERS.reduce((s, x) => s + x.items.length, 0))]);
+  b.tip = () => fiche("Les archives", [`fragments dans ${DOSSIERS.length} dossiers`, fr(DOSSIERS.reduce((s, x) => s + x.items.length, 0))], cellar && ["au rez-de-chaussée, les derniers modifiés", places.length], cellar && ["au sous-sol", cellar.places.length]);
   finish(b, base, top);
   rug(cx - 1.1, rows1 + 0.2, 2.2, zs - 1.2 - rows1, "#26404f");
-  const title = (ds) => (ds.name === "Le Royaume" ? "Dossier du Royaume" : `Dossier de ${ds.name}`);
-  const frames = new Vox();
-  places.forEach(({ ds, span, aisle, north, east, j }, i) => {
-    // p: the shelf's left end and the line its scrolls lie on; f: +1 it faces south, -1 north; az: the middle of its aisle
-    const W = span * UNIT - 0.4, f = north ? 1 : -1, at = rows1 - (aisle + 1) * pitch, az = at + pitch / 2;
-    const p = V(east ? cx + ARCH.NAVE / 2 + j * UNIT + 0.2 : cx - ARCH.NAVE / 2 - (j + span) * UNIT + 0.2, 0, north ? at + 0.15 : at + pitch - 0.15), mx = p.x + W / 2;
-    const zb = (dz, dd) => (f > 0 ? p.z + dz : p.z - dz - dd);
-    solid(p.x - 0.18, 0, zb(-0.15, DEEP), W + 0.36, 2.8, DEEP);
-    const st = station(b, title(ds), V(mx, 1.5, p.z + f * 2.9), V(mx, 1.45, p.z), { quiet: true, log: "sh" + i, line: "", chart: () => DRAWERS.map(([n, c], dr) => [n, ds.items.filter((x) => x === dr).length, c]),
-      // the drawers' names hang beside the case (the labels below): the view holds the first and the last, and half the widest one each side
-      hold: () => [0, DRAWERS.length - 1].map((dr) => V(f > 0 ? p.x - 0.3 : p.x + W + 0.3, 0.42 + dr * 0.36, p.z + f * 0.35)), pad: () => Math.max(0, ...DRAWERS.map(([n], dr) => lbWidth(`${n} · ${ds.items.filter((x) => x === dr).length}`))) / 2 });
-    const sh_ = { ds, p, f, W, az, aisle, north, mesh: null, st }; st.shelf = sh_; b.shelves.push(sh_);
-    hot(st, p.x - 0.18, 0, zb(-0.15, 0.7), W + 0.36, 2.9, 0.7, { tip: () => fiche(st.name, [ds.items.length > 1 ? "fragments" : "fragment", ds.items.length]) });
-    // the case: back, sides, top, a board under each drawer, the drawers' colours down one side, a brass plate (red for the Royaume)
-    frames.box(p.x - 0.1, F, zb(-0.15, 0.1), W + 0.2, 2.7, 0.1, "#4a2f18").box(p.x - 0.18, F, zb(-0.15, 0.6), 0.08, 2.7, 0.6, "#5a3a1e").box(p.x + W + 0.1, F, zb(-0.15, 0.6), 0.08, 2.7, 0.6, "#5a3a1e").box(p.x - 0.22, F + 2.7, zb(-0.18, 0.66), W + 0.44, 0.1, 0.66, "#5a3a1e");
-    for (let dr = 0; dr <= DRAWERS.length; dr++) frames.box(p.x - 0.1, 0.12 + dr * 0.36, zb(-0.05, 0.5), W + 0.2, 0.05, 0.5, "#6b4527");
-    DRAWERS.forEach(([, c], dr) => frames.box(f > 0 ? p.x - 0.2 : p.x + W + 0.16, 0.22 + dr * 0.36, zb(0.45, 0.02), 0.04, 0.2, 0.02, c));
-    frames.box(mx - 0.45, F + 2.72, zb(0.48, 0.03), 0.9, 0.16, 0.03, i ? "#d9b84a" : "#b3202f", !i);
-  });
-  add(frames.build());
-  // up close, the names of the drawers (one set of labels, wherever you look); walking by, the name of the nearest shelf and no other
-  DRAWERS.forEach(([n], dr) => (label("", V(0, 0, 0), "", () => !!S.st?.shelf, 12).tick = (l) => { const s = S.st.shelf; l.pos.set(s.f > 0 ? s.p.x - 0.3 : s.p.x + s.W + 0.3, 0.42 + dr * 0.36, s.p.z + s.f * 0.35); l.set(`${n} · ${s.ds.items.filter((x) => x === dr).length}`); }));
-  { let near = null; const lb = label("", V(0, 0, 0), "", () => { near = null; if (S.room !== b || S.st || S.follow) return false; let bd = 2.6; for (const s of b.shelves) { const dd = Math.hypot(Math.min(Math.max(player.position.x, s.p.x), s.p.x + s.W) - player.position.x, s.p.z + s.f * 0.45 - player.position.z); if (dd < bd && (player.position.z - s.p.z) * s.f > 0) { bd = dd; near = s; } } return !!near; }, 40);
-    lb.tick = (l) => { l.pos.set(near.p.x + near.W / 2, 3.25, near.p.z + near.f * 0.3); l.set(`${near.st.name} · ${near.ds.items.length}`); }; }
+  b.shelves = buildShelves(b, places, { cx, at: aisleAt });
+  rowLabels(Math.max(...[...places, ...(cellar?.places ?? [])].map((s) => s.rows.length))); nearLabel(b, b.shelves);
+  if (cellar) b.shelves = [...b.shelves, ...buildCellar(b)];
   // where the units walk: the nave, then the aisle of a shelf
   b.hub = V(cx, 0, rows1 + 0.9);
-  b.front = (s) => (s.way ? [...s.way] : s.az == null ? [s.p] : [V(cx, 0, s.az), V(s.p.x + s.W / 2, 0, s.az)]);
+  b.front = (s) => (s.down ? s.down() : s.way ? [...s.way] : s.az == null ? [s.p] : [V(cx, 0, s.az), V(s.p.x + s.W / 2, 0, s.az)]);
   b.inWay = () => [V(cx, 0, zs + 3), V(cx, 0, zs + 1), V(cx, 0, zs - 3.5)];
   // the reading room, south of the stacks (everything hangs from the south wall, so it follows when an aisle is added)
   const Z = (z) => z + zs + 22;
   // the index by the door: one small drawer per dossier, in alphabetical order (the Royaume first); click one to stand in front of its shelf
-  { const ROWS = 4, CW = 0.42, CH = 0.34, sorted = [...b.shelves].sort((p, q) => (p.ds === DOSSIERS[0] ? -1 : q.ds === DOSSIERS[0] ? 1 : p.ds.name.localeCompare(q.ds.name, "fr"))), cols = Math.ceil(sorted.length / ROWS);
-    const iw = cols * CW + 0.2, ix = cx - 3.4 - iw, iz = zs - 1.5, mx = ix + iw / 2;
+  // (with a cellar it stands along the well's parapet, where the stair goes down: its drawers get smaller when there are more than that wall holds)
+  { const { ROWS, CW, CH } = cellar ? indexFit(b.shelves.length) : { ROWS: 4, CW: 0.42, CH: 0.34 }, sorted = [...b.shelves].sort((p, q) => (p.ds === DOSSIERS[0] ? -1 : q.ds === DOSSIERS[0] ? 1 : p.ds.name.localeCompare(q.ds.name, "fr"))), cols = Math.ceil(sorted.length / ROWS);
+    const iw = cols * CW + 0.2, ix = cellar ? cellar.open + 0.2 - iw : cx - 3.4 - iw, iz = cellar ? cellar.sz0 - 0.9 : zs - 1.5, mx = ix + iw / 2;
     deco.box(ix, F, iz, iw, 0.5, 0.5, "#4a2f18").box(ix, F + 0.5, iz + 0.06, iw, ROWS * CH + 0.1, 0.44, "#5a3a1e").box(ix - 0.06, F + 0.6 + ROWS * CH, iz - 0.04, iw + 0.12, 0.1, 0.58, "#6b4527");
     b.index = station(b, "L'index des dossiers", V(mx, 1.9, iz - 4.4), V(mx, 1.2, iz), { mark: V(mx, 3.2, iz + 0.2), line: "" });
     sorted.forEach((sh_, k) => {
       const c = cols - 1 - (k % cols), r = Math.floor(k / cols), x = ix + 0.1 + c * CW, y = F + 0.55 + (ROWS - 1 - r) * CH;
-      deco.box(x + 0.02, y + 0.02, iz, CW - 0.04, CH - 0.04, 0.08, sh_.ds === DOSSIERS[0] ? "#8a2a33" : "#74502c").box(x + CW / 2 - 0.07, y + CH / 2 - 0.03, iz - 0.04, 0.14, 0.06, 0.05, "#d9b84a").box(x + 0.08, y + CH - 0.13, iz - 0.02, CW - 0.16, 0.07, 0.03, "#e9e4d6");
-      hot(b.index, x, y, iz - 0.06, CW, CH, 0.2, { tip: () => fiche(sh_.ds.name, [sh_.ds.items.length > 1 ? "fragments" : "fragment", sh_.ds.items.length], ["Allée", sh_.aisle + 1], ["côté", sh_.north ? "nord" : "sud"]), click: () => enterSt(sh_.st) });
+      deco.box(x + 0.02, y + 0.02, iz, CW - 0.04, CH - 0.04, 0.08, sh_.ds === DOSSIERS[0] ? "#8a2a33" : sh_.st.b === b ? "#74502c" : "#4a3a2e").box(x + CW / 2 - 0.07, y + CH / 2 - 0.03, iz - 0.04, 0.14, 0.06, 0.05, "#d9b84a").box(x + 0.08, y + CH - 0.13, iz - 0.02, CW - 0.16, 0.07, 0.03, "#e9e4d6");
+      hot(b.index, x, y, iz - 0.06, CW, CH, 0.2, { tip: () => fiche(sh_.ds.name, [sh_.ds.items.length > 1 ? "fragments" : "fragment", sh_.ds.items.length], cellar && ["Étage", sh_.st.b === b ? "rez-de-chaussée" : "sous-sol"], ["Allée", sh_.aisle + 1], ["côté", sh_.north ? "nord" : "sud"]), click: () => enterSt(sh_.st) });
     });
   }
   // the concierge's desk, the hearth where removed fragments burn, a reading table

@@ -112,7 +112,7 @@ export function camVolume(v) { CAM_VOLS.push(v); return v; }
 const STALL_PITCH = 0.16;
 // the height the camera looks at: the floor you last stood on. In the air it only follows you below it (a fall) or more than a jump above it
 // (or up to the ground you jump over: up a slope the land rises under the jump, and a camera still looking at where you took off looks from inside the hill)
-export function camFoot(tgt, free) { camJump(tgt); if (CAM.cutAt === simT) return CAM.foot; CAM.foot = free || CAM.foot === null ? tgt.y : Math.min(tgt.y, Math.max(CAM.foot, tgt.y - JUMP_H, groundAt(tgt.x, tgt.z))); return CAM.foot; }
+export function camFoot(tgt, free) { camJump(tgt); if (CAM.cutAt === simT) return CAM.foot; CAM.foot = free || CAM.foot === null ? tgt.y : Math.min(tgt.y, Math.max(CAM.foot, tgt.y - JUMP_H, groundAt(tgt.x, tgt.z, tgt.y))); return CAM.foot; }
 // in the open that height follows you softly: the further it is behind, the faster it goes (1 a second on a bump, about 1 m behind you on a steep slope),
 // so a bump hardly moves it and a hill is one slow movement. A drop of more than 6 m is followed as it is
 export function camFootEase(foot, dt) {
@@ -401,7 +401,7 @@ export function occluded(a, b) {
   // the cells the ray crosses, half a cell at a time, and the ground under it, a unit at a time
   let last = -1;
   for (let s = 0; ; s += GC / 2) { const e = Math.min(s, max), k = (Math.floor((a.x + ux * e) / GC) + 512) * 1024 + Math.floor((a.z + uz * e) / GC) + 512; if (k !== last) { last = k; const c = OCC.grid.get(k), l = OCC.live.grid.get(k); if (c) for (const o of c) if (hit(o)) return true; if (l) for (const o of l) if (hit(o)) return true; } if (s >= max) break; }
-  for (let s = 1; s < max; s++) { const x = a.x + ux * s, y = a.y + uy * s, z = a.z + uz * s; if (y < 0 ? y < groundAt(x, z) : rockAt(x, y, z, 0)) return true; }
+  for (let s = 1; s < max; s++) { const x = a.x + ux * s, y = a.y + uy * s, z = a.z + uz * s; if (y < 0 ? y < groundAt(x, z, y) : rockAt(x, y, z, 0)) return true; }
   return false;
 }
 // GHOST_ON of the 5 points hidden for GHOST_WAIT: the silhouette comes; GHOST_OFF or fewer for as long: it goes

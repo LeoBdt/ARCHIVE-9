@@ -9,6 +9,7 @@ import { DESIGN_RELEASES } from "./releases.ts";
 
 type Channel = WorldSnapshot["channels"][number];
 type Person = WorldSnapshot["people"][number];
+type Drawer = WorldSnapshot["drawers"][number];
 type Seen = [name: string, minutes: number];
 
 const MINUTE = 60_000;
@@ -104,15 +105,24 @@ function lastOf(now: number, name: string, channels: readonly Channel[]): Person
 
 const person = (now: number, name: string, channels: readonly Channel[], over: Partial<Person> = {}): Person => ({ id: idOf(name), name, avatar: null, isBot: false, inGuild: true, last: lastOf(now, name, channels), ...over });
 
-/** A dossier of n fragments, spread over the drawers from its name. */
-function dossier(name: string, n: number, i: number, drawers: readonly { key: string }[]): WorldSnapshot["dossiers"][number] {
+/** When a dossier last changed, from its name: one in three within two days, the others over the months since it was opened. */
+function changedAt(now: number, name: string) {
+  const r = rng(hash(name) + 29);
+  return new Date(now - (r() < 0.34 ? r() * 2 : 2 + r() ** 2 * 120) * DAY).toISOString();
+}
+
+/** A dossier of n fragments, spread over the drawers from its name; never in the drawer of someone else. */
+function dossier(now: number, name: string, n: number, i: number, all: readonly Pick<Drawer, "key" | "memberId">[], weigh: (drawer: number) => number = () => 1): WorldSnapshot["dossiers"][number] {
   const counts: Record<string, number> = {};
+  const drawers = all.filter((d) => d.memberId === null || d.memberId === idOf(name)).flatMap((d, k) => Array<string>(weigh(k)).fill(d.key));
   for (let k = 0; k < n; k++) {
-    const key = drawers[hash(name + String(k)) % drawers.length]?.key;
+    const key = drawers[hash(name + String(k)) % drawers.length];
     if (key) counts[key] = (counts[key] ?? 0) + 1;
   }
-  return { memberId: idOf(name), openedAt: new Date(Date.UTC(2026, 7, 15) + i * DAY).toISOString(), drawers: counts };
+  return { memberId: idOf(name), openedAt: new Date(Date.UTC(2026, 7, 15) + i * DAY).toISOString(), changedAt: changedAt(now, name), drawers: counts };
 }
+/** As on the real server: tastes, projects and habits fill up, a few drawers hold a handful. */
+const REAL_SPREAD = [2, 6, 3, 2, 5, 6, 3, 4, 2, 1, 2, 4, 1];
 
 const spending = (tasks: [task: string, spentUsd: number, passCalls: number, capUsd: number | null][]) => tasks.map(([task, spentUsd, passCalls, capUsd]) => ({ task, spentUsd, passCalls, capUsd }));
 const KINGDOM = "Le Royaume";
@@ -165,7 +175,7 @@ function design(now: number): WorldSnapshot {
     privateChannels: 3,
     voice: { channels: ["Vocal 1", "Vocal 2"].map((name) => ({ id: idOf(name), name, category: "VOCAUX" })), bot: { channelId: idOf("Vocal 1"), people: 3 } },
     drawers,
-    dossiers: fragments.map(([name, n], i) => dossier(name, n, i, drawers)),
+    dossiers: fragments.map(([name, n], i) => dossier(now, name, n, i, drawers)),
     fragments: { oldest: { ref: "K7QX3M", at: "2026-08-22T18:00:00.000Z" }, removed: 14 },
     skills: { count: skills.length, permanent: Math.ceil(skills.length / 5), list: skills.map((name, i) => ({ id: uuid(i), name })) },
     notebook: { wishes: 7, gaps: 12 },
@@ -240,7 +250,7 @@ function big(now: number): WorldSnapshot {
     privateChannels: 12,
     voice: { channels: Array.from({ length: 6 }, (_, i) => ({ id: idOf(`Vocal ${i + 1}`), name: `Vocal ${i + 1}`, category: "VOCAUX" })), bot: { channelId: idOf("Vocal 5"), people: 8 } },
     drawers,
-    dossiers: [dossier(KINGDOM, 2400, 0, drawers), ...names.map((name, i) => dossier(name, 1 + (hash(name) % 120), i + 1, drawers))],
+    dossiers: [dossier(now, KINGDOM, 2400, 0, drawers), ...names.map((name, i) => dossier(now, name, 1 + (hash(name) % 120), i + 1, drawers))],
     fragments: { oldest: { ref: "K7QX3M", at: "2026-08-22T18:00:00.000Z" }, removed: 900 },
     skills: { count: 120, permanent: 20, list: Array.from({ length: 110 }, (_, i) => ({ id: uuid(i), name: `skill-${i + 1}` })) },
     notebook: { wishes: 60, gaps: 140 },
@@ -257,7 +267,11 @@ function ordinary(now: number): WorldSnapshot {
   const { names, channels: rooms } = crowd(now, 24, 44);
   const quiet = rooms.map((c) => ({ ...c, here: [], lastHour: { people: 0, bots: 0 }, hours: [...c.hours.slice(0, 23), 0] }));
   const channels = [...quiet, channel(now, "salon-3", "TEXTUEL", 12, 0, 0, false, [], idOf("another salon-3"))];
-  const drawers = realDrawers(0, names.slice(0, 2));
+  // Two with a drawer of their own, one with as many as the real server's record: 15.
+  const drawers = realDrawers(0, [names[0], names[1], ...Array<string | undefined>(15).fill(names[3])].filter((n) => n !== undefined));
+  // As many dossiers and fragments as the real server (38, 2854 in all, the biggest 444): a few big ones, then a long tail.
+  const sizes = [444, 310, 265, 227, 194, 166, 142, 122, 104, 89, 77, 65, 56, 48, 41, 35, 30, 26, 22, 19, 16, 14, 12, 10, 9, 7, 6, 5, 5, 4, 3, 3, 3, 2, 2];
+  const held = (name: string, n: number, i: number) => dossier(now, name, n, i, drawers, (k) => REAL_SPREAD[k] ?? 3);
   const twin = { ...person(now, "Membre 2, le second", channels), name: "Membre 2" };
   return {
     ...empty(now),
@@ -267,7 +281,7 @@ function ordinary(now: number): WorldSnapshot {
     privateChannels: 5,
     voice: { channels: ["Vocal", "Vocal du fond", "Musique"].map((name) => ({ id: idOf(name), name, category: null })), bot: null },
     drawers,
-    dossiers: [...names.slice(0, 40).map((name, i) => dossier(name, 1 + (hash(name) % 60), i, drawers)), dossier("Robot", 6, 41, drawers), dossier(KINGDOM, 260, 42, drawers), dossier("Membre 2, le second", 5, 43, drawers)],
+    dossiers: [...sizes.flatMap((n, i) => (names[i] ? [held(names[i], n, i)] : [])), held("Robot", 6, 41), held(KINGDOM, 260, 42), held("Membre 2, le second", 5, 43)],
     fragments: { oldest: { ref: "K7QX3M", at: "2026-08-22T18:00:00.000Z" }, removed: 240 },
     skills: { count: 9, permanent: 0, list: Array.from({ length: 7 }, (_, i) => ({ id: uuid(i), name: `skill-${i + 1}` })) },
     notebook: { wishes: 1, gaps: 2 },
@@ -279,7 +293,10 @@ function ordinary(now: number): WorldSnapshot {
   };
 }
 
-const WORLDS: Record<string, (now: number) => WorldSnapshot> = { maquette: design, vide: empty, gros: big, ordinaire: ordinary };
+/** The same server in its first days: five dossiers, its own among them. */
+const young = (now: number): WorldSnapshot => ({ ...ordinary(now), dossiers: ordinary(now).dossiers.slice(-5) });
+
+const WORLDS: Record<string, (now: number) => WorldSnapshot> = { maquette: design, vide: empty, petit: young, gros: big, ordinaire: ordinary };
 
 /** What its mind holds, how many people it has a bond with (the first of the list) and what moved this week. */
 const MINDS: Record<string, MindSize & { known: number; moves: number }> = {

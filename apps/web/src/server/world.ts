@@ -134,7 +134,7 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
     dossiers: people
       .flatMap((p) => (p.dossier ? [{ memberId: p.id, ...p.dossier }] : []))
       .sort((a, b) => a.openedAt.getTime() - b.openedAt.getTime() || a.memberId.localeCompare(b.memberId))
-      .map((d) => ({ ...d, openedAt: d.openedAt.toISOString() })),
+      .map((d) => ({ ...d, openedAt: d.openedAt.toISOString(), changedAt: d.changedAt.toISOString() })),
     fragments: { oldest: oldest && { ref: oldest.ref, at: oldest.at.toISOString() }, removed: figures.removed },
     skills: {
       count: skills.length,

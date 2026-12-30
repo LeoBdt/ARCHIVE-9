@@ -8,6 +8,7 @@ import { g4Slate } from "../engine/grain-named-rules.js";
 import { g4Window } from "./built-details.js";
 import { label } from "../engine/labels.js";
 import { ROADS, SETBACK, SLOTS } from "./town.js";
+import { cutOut } from "./archive-plan.js";
 import { EARTH, KEEP, cobble, deco, lantern } from "./land.js";
 import { fiche } from "../ui/info-sheet.js";
 import { posteBookcase, posteCandle, posteChest } from "./stations.js";
@@ -28,12 +29,16 @@ export function hall(o) {
   // (a tiled floor is boards now: it sounds like boards under the feet, b.floorKind)
   try { const r = hallBuild(o); if (o.floor === "tiles") hall.floor = "wood"; return r; } finally { SURF.hall = null; }
 }
-function hallBuild({ x0, z0, w, d, h, wall, roof, door = "s", low = 3, roofKind = "gable", floor = "planks", tex = "stone", beams = null, lit = 99, DH = 2.6, DW = 3, wins = [], roofFlat = 0.3 }) {
+function hallBuild({ x0, z0, w, d, h, wall, roof, door = "s", low = 3, roofKind = "gable", floor = "planks", tex = "stone", beams = null, lit = 99, DH = 2.6, DW = 3, wins = [], roofFlat = 0.3, hole = null }) {
   const base = new Vox(true), top = new Vox(), dark = sh(wall, 0.78); hall.dr = null; hall.floor = floor === "planks" ? "wood" : "stone";
   const put = (v, x, y, z, ww, hh, dd, s) => (tex === "stone" ? stone(v, x, y, z, ww, hh, dd, wall, s) : v.box(x, y, z, ww, hh, dd, wall));
   const fx = x0 + 1, fz = z0 + 1, fw = w - 2, fd = d - 2;
   if (floor === "planks") for (let x = 0; x < fw; x++) base.top(fx + x, F, fz, Math.min(1, fw - x), fd, ["#7a5a3a", "#6b4f32", "#74552f"][x % 3]);
-  else for (let x = 0; x < fw; x += 2) for (let z = 0; z < fd; z += 2) base.top(fx + x, F, fz + z, Math.min(2, fw - x), Math.min(2, fd - z), floor === "tiles" ? (((x + z) / 2) % 2 ? "#d2c9b2" : "#8f8672") : ((x + z) / 2) % 2 ? "#8d8d98" : "#7d7d8c");
+  else for (let x = 0; x < fw; x += 2) for (let z = 0; z < fd; z += 2) {
+    const q = [fx + x, fz + z, Math.min(2, fw - x), Math.min(2, fd - z)], hex = floor === "tiles" ? (((x + z) / 2) % 2 ? "#d2c9b2" : "#8f8672") : ((x + z) / 2) % 2 ? "#8d8d98" : "#7d7d8c";
+    if (hole) for (const [a, b, c, e] of cutOut([q[0], q[1], q[0] + q[2], q[1] + q[3]], hole)) base.top(a, F, b, c - a, e - b, hex); // a stair goes down there
+    else base.top(q[0], F, q[1], q[2], q[3], hex);
+  }
   // windows: holes in the upper walls, between the beams, never above the door. [where it starts along the wall, y, width, height]
   const holes = { n: [], s: [], w: [], e: [] };
   if (h - low >= 3) {

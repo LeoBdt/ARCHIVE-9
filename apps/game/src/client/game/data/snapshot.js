@@ -71,10 +71,10 @@ export function fromSnapshot(w, kept = {}) {
   const PEOPLE = w.people.map((p) => ({ id: p.id, name: names.get(p.id), bot: p.isBot, inGuild: p.inGuild, last: p.last && byId.has(p.last.channelId) ? { c: byId.get(p.last.channelId), ago: ago(p.last.at) } : null }));
 
   const DRAWERS = w.drawers.map((d) => [d.label, d.color]);
-  const dossier = (id, name, drawers) => ({ id, name, items: dealItems(name, w.drawers.map((d) => drawers[d.key] ?? 0)) });
+  const dossier = (id, name, drawers, changedAt) => ({ id, name, changedAt: changedAt ? Date.parse(changedAt) : 0, items: dealItems(name, w.drawers.map((d) => drawers[d.key] ?? 0)) });
   const own = w.dossiers.find((d) => d.memberId === w.server.id);
   // the server's first (its place in the gallery and on the shelves), then the order they were opened in
-  const DOSSIERS = [dossier(w.server.id, KINGDOM, own?.drawers ?? {}), ...w.dossiers.filter((d) => d !== own && names.has(d.memberId)).map((d) => dossier(d.memberId, names.get(d.memberId), d.drawers))];
+  const DOSSIERS = [dossier(w.server.id, KINGDOM, own?.drawers ?? {}, own?.changedAt), ...w.dossiers.filter((d) => d !== own && names.has(d.memberId)).map((d) => dossier(d.memberId, names.get(d.memberId), d.drawers, d.changedAt))];
 
   const spent = (task) => { const t = w.spending.tasks.find((x) => x.task === task); return { spent: t?.spentUsd ?? 0, cap: t?.capUsd ?? null }; };
   const RELEASES = w.releases.map((r) => ({ kind: r.kind, label: r.label, createdAt: r.at, changes: r.changes })).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)); // newest first
@@ -98,6 +98,7 @@ export function fromSnapshot(w, kept = {}) {
     COSTS: w.costs.filter((p) => known.has(p.memberId)).map((p) => ({ name: names.get(p.memberId), costUsd: p.costUsd, replies: p.replies })),
     CH, PEOPLE, DRAWERS, DOSSIERS, RELEASES,
     DRAWER_KEYS: w.drawers.map((d) => d.key),
+    DRAWER_OWNERS: w.drawers.map((d) => d.memberId),
     BOTS: new Set(PEOPLE.filter((p) => p.bot).map((p) => p.name)),
     PRIVATE: w.privateChannels,
     // [name, who is there, how many when nobody says who, id]: only the channel ARCHIVE-9 sits in is known, and only its count

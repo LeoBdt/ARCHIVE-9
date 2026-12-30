@@ -44,7 +44,7 @@ const allDifferent = (names: string[]) => {
 };
 
 describe("the made-up servers", () => {
-  it.each(["maquette", "vide", "gros", "ordinaire"])("%s is what the site could send", (name) => {
+  it.each(["maquette", "vide", "petit", "gros", "ordinaire"])("%s is what the site could send", (name) => {
     expect(worldSnapshot.safeParse(made(name)).error).toBeUndefined();
   });
 
@@ -194,7 +194,7 @@ describe("its mind and its bonds", () => {
 describe("unusual servers", () => {
   it("may be empty: the server's dossier is there all the same", () => {
     const world = read(made("vide"));
-    expect(world.DOSSIERS).toEqual([{ id: null, name: "Le Royaume", items: [] }]);
+    expect(world.DOSSIERS).toEqual([{ id: null, name: "Le Royaume", changedAt: 0, items: [] }]);
     expect([world.CH, world.VOICE, world.DRAWERS, world.PEOPLE]).toEqual([[], [], [], []]);
     expect(world.TASKS.every((t) => t.spent === 0 && t.cap === null)).toBe(true);
     expect(world.VERSIONS.map(([, label]) => label)).toEqual(["—", "—", "—"]);

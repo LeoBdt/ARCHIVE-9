@@ -13,7 +13,7 @@ export interface WorldPerson {
   inGuild: boolean;
   joinedAt: Date | null;
   /** Null when nothing was ever noted about them. */
-  dossier: { openedAt: Date; drawers: Record<string, number> } | null;
+  dossier: { openedAt: Date; changedAt: Date; drawers: Record<string, number> } | null;
 }
 
 /** Everyone the site lists and the server itself, with how many current fragments each drawer of their dossier holds. */
@@ -31,6 +31,7 @@ export async function worldPeople(db: Database): Promise<WorldPerson[]> {
       n: sql<number>`(count(*) filter (where ${profileFacts.supersededBy} is null and ${profileFacts.deletedAt} is null))::int`,
       // Older versions and removed fragments count here: the date a dossier was opened never moves.
       first: sql<string | null>`min(${profileFacts.createdAt})`,
+      last: sql<string | null>`max(greatest(${profileFacts.updatedAt}, ${profileFacts.deletedAt}))`,
     })
     .from(members)
     .leftJoin(profileFacts, eq(profileFacts.memberId, members.id))
@@ -38,13 +39,14 @@ export async function worldPeople(db: Database): Promise<WorldPerson[]> {
     .groupBy(members.id, profileFacts.category)
     .orderBy(asc(members.id), asc(profileFacts.category));
   const people = new Map<string, WorldPerson>();
-  for (const { category, n, first, ...person } of rows) {
+  for (const { category, n, first, last, ...person } of rows) {
     const known = people.get(person.id) ?? { ...person, dossier: null };
     people.set(person.id, known);
-    if (category === null || first === null) continue;
-    const openedAt = new Date(first);
-    known.dossier ??= { openedAt, drawers: {} };
+    if (category === null || first === null || last === null) continue;
+    const [openedAt, changedAt] = [new Date(first), new Date(last)];
+    known.dossier ??= { openedAt, changedAt, drawers: {} };
     if (openedAt < known.dossier.openedAt) known.dossier.openedAt = openedAt;
+    if (changedAt > known.dossier.changedAt) known.dossier.changedAt = changedAt;
     if (n > 0) known.dossier.drawers[category] = n;
   }
   return [...people.values()];

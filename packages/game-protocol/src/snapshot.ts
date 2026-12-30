@@ -88,6 +88,8 @@ export const worldSnapshot = z.strictObject({
     z.strictObject({
       memberId: id,
       openedAt: date,
+      /** When one of its fragments last came, changed, moved or went. */
+      changedAt: date,
       /** Current fragments by drawer key; an empty drawer isn't there. */
       drawers: z.record(z.string(), count),
     }),

@@ -55,7 +55,7 @@ describe.skipIf(!url)("the game's world", () => {
   const say = (authorId: string, channelId: string, ago: number, guildId: string | null = SERVER) =>
     saveMessage(conn.db, { id: `m${String(++n)}`, guildId, channelId, authorId, content: "ce que quelqu'un a dit", replyToId: null, mentionedIds: [], createdAt: new Date(Date.now() - ago) });
   const fact = (memberId: string, category: string, more: Partial<typeof schema.profileFacts.$inferInsert> = {}) =>
-    conn.db.insert(schema.profileFacts).values({ memberId, category, content: "un fragment écrit", confidence: 0.9, nature: "fact", ...more });
+    conn.db.insert(schema.profileFacts).values({ memberId, category, content: "un fragment écrit", confidence: 0.9, nature: "fact", ...more, updatedAt: more.updatedAt ?? more.createdAt ?? new Date() });
 
   beforeAll(async () => {
     const test = await createTestDatabase(url ?? "");
@@ -188,6 +188,9 @@ describe.skipIf(!url)("the game's world", () => {
         [OWNER, { tastes: 1 }],
         [SERVER, { in_jokes: 1 }],
       ]);
+      // A fragment removed is a change too.
+      const ago = (at: string | undefined) => Math.round((Date.parse(world.at) - Date.parse(at ?? "")) / DAY);
+      expect(world.dossiers.map((d) => [ago(d.openedAt), ago(d.changedAt)])).toEqual([[40, 0], [20, 20], [0, 0]]);
       expect(world.drawers.find((d) => d.memberId === TOM)).toMatchObject({ label: "Vélo", color: "#aabbcc" });
       expect(world.fragments.removed).toBe(2);
       expect(Date.parse(world.at) - Date.parse(world.fragments.oldest?.at ?? "")).toBeGreaterThan(19 * DAY);

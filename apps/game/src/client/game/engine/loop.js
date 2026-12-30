@@ -106,7 +106,7 @@ export function frame(now = performance.now()) {
   if (inside !== S.room) {
     S.room = inside; crumb();
   }
-  S.sign = null; if (!S.room) { let bd = 26; for (const b of buildings) { const d = Math.hypot(b.door.x - player.position.x, b.door.z - player.position.z); if (d < bd) { bd = d; S.sign = b; } } if (S.sign) { signLb.pos.copy(S.sign.door).setY(Math.min(S.sign.h, 7) + 1.2); update(signLb.el, html`<b>${S.sign.name}</b><span>${S.sign.role()}</span>`); } }
+  S.sign = null; if (!S.room) { let bd = 26; for (const b of buildings) { const d = Math.hypot(b.door.x - player.position.x, b.door.z - player.position.z); if (d < bd && !b.inner) { bd = d; S.sign = b; } } if (S.sign) { signLb.pos.copy(S.sign.door).setY(Math.min(S.sign.h, 7) + 1.2); update(signLb.el, html`<b>${S.sign.name}</b><span>${S.sign.role()}</span>`); } }
   S.near = S.room ? null : buildings.find((b) => !b.closed && Math.hypot(b.door.x - player.position.x, b.door.z - player.position.z) < 4.5) ?? null;
   // camera: a « poste » up close, or around you; in a room it stays in the room (never inside a wall)
   S.tr = Math.max(0, (S.tr ?? 0) - dt);

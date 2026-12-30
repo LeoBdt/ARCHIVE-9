@@ -42,20 +42,20 @@ export function init() {
 // a shelf seen up close: every scroll becomes its own object, hover pulls it out, click reads it
 CREAM = new T.MeshLambertMaterial({ color: "#e9e4d6" });
 RIB = DRAWERS.map(([, c]) => new T.MeshLambertMaterial({ color: c }));
-archives.shelves.forEach((s) => {
-  s.st.enter = () => {
+archives.shelves.forEach((s) => s.views.forEach((st) => {
+  st.enter = () => {
     // a shelf that faces north is the same thing turned around: the pull of a hovered scroll stays towards you
     const g = new T.Group(), k = s.f; if (k < 0) g.rotation.y = Math.PI;
     const seen = {};
     for (const t of shelfSlots(s)) {
       const j = (seen[t.dr] = (seen[t.dr] ?? -1) + 1);
       const m = new T.Group(), body = new T.Mesh(UNIT, CREAM), band = new T.Mesh(UNIT, RIB[t.dr]);
-      body.scale.set(t.sp * 0.8, 0.13, 0.3); band.scale.set(t.sp * 0.45, 0.07, 0.02); band.position.z = 0.155; m.add(body, band); m.position.set(k * t.p.x, t.p.y, k * t.p.z);
+      body.scale.set(t.sp * 0.8, t.h, 0.3); band.scale.set(t.sp * 0.45, t.h * 0.54, 0.02); band.position.z = 0.155; m.add(body, band); m.position.set(k * t.p.x, t.p.y, k * t.p.z);
       const item = { root: m, tip: () => fragTip(s, j, t.dr), click: () => openCard(s, j, t.dr) };
-      body.userData.hot = band.userData.hot = { st: s.st, item }; g.add(m);
+      body.userData.hot = band.userData.hot = { st, item }; g.add(m);
     }
-    add(g); s.st.extra = g; s.scrolls.visible = false;
+    add(g); st.extra = g; s.scrolls.visible = false;
   };
-  s.st.leave = () => { s.st.extra?.removeFromParent(); s.st.extra = null; s.scrolls.visible = true; };
-});
+  st.leave = () => { st.extra?.removeFromParent(); st.extra = null; s.scrolls.visible = true; };
+}));
 }
