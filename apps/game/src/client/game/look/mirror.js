@@ -42,7 +42,8 @@ function inSight() {
 /* What it costs is the things drawn a second time, not their pixels (a mirror four times smaller saves next to nothing). So: only the part of the picture
    where there is water, nothing under forty pixels (measured: under one pixel in a thousand changes, where leaving out what is far would take the mountains
    off the lake), and one picture in two, in turns with the sun's shadows (index.js), which are the same kind of work: the pace stays even. The picture
-   kept from the time before is read from where it was taken (lkMirM), so that turning the head does not drag it along. */
+   kept from the time before is read from where it was taken (lkMirM), so that turning the head does not drag it along; and when you walk, each thing in it
+   is looked for where it went: how far it stands is in the picture's a, near things slide more than the mountains do. */
 const SMALL = 40, EVERY = 2, WAS = { p: new T.Vector3(), d: new T.Vector3(), y: 0, on: false }; let things = [], round = null, listed = -1e9; const kept = [];
 function list() {
   if (simT - listed < EVERY && simT >= listed) return; listed = simT; things = []; const S3 = new T.Sphere(), put = [];
@@ -64,7 +65,7 @@ export function drop() { WAS.on = false; if (sheet) sheet.visible = false; rt?.d
 // turn: false when this picture is the shadows' one. Says whether it drew
 export function mirrorFrame(w, h, turn) {
   U.lkMirOn.value = 0; const had = WAS.on; WAS.on = false; if (!on("reflets") || !inSight()) return false; const y = WXS.wet > 0.05 ? PAVE : LAKE, o = U.lkO.value; if (o.y < y + 0.2) return false;
-  if (!turn && had && rt?.width === w >> 1 && rt.height === h >> 1 && WAS.y === y && WAS.p.distanceToSquared(o) < 1 && WAS.d.dot(U.lkZ.value) > 0.995) { WAS.on = true; U.lkMirOn.value = 1; return false; } // (a camera that jumps cannot wait)
+  if (!turn && had && rt?.width === w >> 1 && rt.height === h >> 1 && WAS.y === y && WAS.p.distanceToSquared(o) < 1 && WAS.d.dot(U.lkZ.value) > 0.995) { WAS.on = true; U.lkMirOn.value = 2; return false; } // (a camera that jumps cannot wait)
   if (!rt || rt.width !== w >> 1 || rt.height !== h >> 1) { rt?.dispose(); rt = new T.WebGLRenderTarget(w >> 1, h >> 1, { type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter }); }
   // the eye put as far under the plane as it is over it, looking up the same way
   A.copy(o); A.y = 2 * y - A.y; const f = B.copy(U.lkZ.value); f.y = -f.y; eye.position.copy(A); eye.up.set(0, 1, 0).applyQuaternion(cam.quaternion); eye.up.y = -eye.up.y; eye.up.negate(); eye.lookAt(A.x + f.x, A.y + f.y, A.z + f.z); eye.updateMatrixWorld(); eye.projectionMatrix.copy(cam.projectionMatrix);
@@ -82,5 +83,7 @@ export function mirrorFrame(w, h, turn) {
 }
 // what a wet place at p shows, its surface tilted by n: rgb, and in a 1 when there is a picture to read
 export const MIRROR = `uniform sampler2D lkMir; uniform mat4 lkMirM; uniform float lkMirOn; uniform vec4 lkMirR;
-vec4 lkMirAt(vec3 p, vec3 n, float k) { if (lkMirOn < 0.5) return vec4(0.0); vec4 q = lkMirM * vec4(p, 1.0); vec2 uv = q.xy / q.w; uv += n.xz * k * vec2(1.0, 0.6) * (1.0 - 0.6 * smoothstep(15.0, 80.0, q.w)); if (uv.y < 0.001 || uv.y > 0.999) return vec4(0.0); uv = clamp(uv, lkMirR.xy, lkMirR.zw); return vec4(textureLod(lkMir, uv, 0.0).rgb, 1.0); }
+vec4 lkMirAt(vec3 p, vec3 n, float k) { if (lkMirOn < 0.5) return vec4(0.0); vec4 q = lkMirM * vec4(p, 1.0); vec2 uv = q.xy / q.w;
+  if (lkMirOn > 1.5) { vec3 v = p - lkO; float l = length(v); v.y = -v.y; v /= l; vec4 e = lkMirM * vec4(p + v * 30.0, 1.0); for (int i = 0; i < 2; i++) { float t = lkMetres(textureLod(lkMir, clamp(e.xy / e.w, lkMirR.xy, lkMirR.zw), 0.0).a) - l; e = lkMirM * vec4(p + v * max(t, 0.0), 1.0); } uv = e.xy / e.w; }
+  uv += n.xz * k * vec2(1.0, 0.6) * (1.0 - 0.6 * smoothstep(15.0, 80.0, q.w)); if (uv.y < 0.001 || uv.y > 0.999) return vec4(0.0); uv = clamp(uv, lkMirR.xy, lkMirR.zw); return vec4(textureLod(lkMir, uv, 0.0).rgb, 1.0); }
 `;
