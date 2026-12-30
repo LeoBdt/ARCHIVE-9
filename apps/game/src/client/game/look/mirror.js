@@ -1,4 +1,4 @@
-import { T } from "../engine/boot.js";
+import * as T from "three";
 import { R, S, cam, scene } from "../engine/three-setup.js";
 import { FALL_U } from "../world/weather-fall.js";
 import { WXS } from "../world/weather.js";

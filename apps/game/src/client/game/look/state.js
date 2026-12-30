@@ -1,4 +1,5 @@
-import { T, rng } from "../engine/boot.js";
+import * as T from "three";
+import { rng } from "../engine/boot.js";
 
 export * from "./families.js";
 

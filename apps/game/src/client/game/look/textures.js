@@ -13,7 +13,7 @@ import { wearAs, wearVoxel } from "./wear.js";
    2. what no tile can know, from where the place is: moss and damp at the foot of walls and in the corners (the 3D picture says how open they are),
       moss between the paving stones in patches, long streaks of rain on walls, beds of another colour in the cliffs, meadows that turn from blue to
       yellow green, flowers in the grass, trees that are not all of one green. Slow changes, metres wide: they are what is left to see from far. */
-const T_GLSL = `precision highp sampler2DArray; uniform sampler2DArray lkTl, lkTlId; uniform vec4 lkTA[${MTILE_DEF.length}], lkTB[${MTILE_DEF.length}];
+const reading = () => `precision highp sampler2DArray; uniform sampler2DArray lkTl, lkTlId; uniform vec4 lkTA[${MTILE_DEF.length}], lkTB[${MTILE_DEF.length}];
 vec3 lkCh = vec3(1.0); float lkAl = 1.0, lkSeen = 0.0, lkRaw = 0.0; int lkLy = -1;
 float tlHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 float tile(int l, vec2 p, vec2 gx, vec2 gy) {
@@ -26,7 +26,7 @@ float tile(int l, vec2 p, vec2 gx, vec2 gy) {
   float m = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-3); lkCh = c / m; return m;
 }`;
 // what is added once the tile is laid. q: the place on the face, cut on the tile's own texels. n: which way the face looks
-const PLACE = `{ vec3 p = lkTp, n = lkTn, q = (floor((p - n * 0.02) * 16.0) + 0.5) / 16.0; bool up = n.y > 0.5; vec2 f = up ? q.xz : vec2(abs(n.x) > 0.5 ? q.z : q.x, q.y); diffuseColor.rgb *= lkCh; float cl = 1.0 - lkVq.a, sky = 1.0 - smoothstep(0.8, 3.0, lkTopAt(p.xz + n.xz * 0.9).x - p.y); // (sky: nothing green grows in a cave)
+const places = () => `{ vec3 p = lkTp, n = lkTn, q = (floor((p - n * 0.02) * 16.0) + 0.5) / 16.0; bool up = n.y > 0.5; vec2 f = up ? q.xz : vec2(abs(n.x) > 0.5 ? q.z : q.x, q.y); diffuseColor.rgb *= lkCh; float cl = 1.0 - lkVq.a, sky = 1.0 - smoothstep(0.8, 3.0, lkTopAt(p.xz + n.xz * 0.9).x - p.y); // (sky: nothing green grows in a cave)
 #ifdef LK_VOXEL
   if (vSurf.z > -0.5 && vSurf.z < ${SURF_ROOM}.0 - 0.5 && lkOut > 0.5) { int l = int(vSurf.z + 0.5); bool wall = l == ${L.wall3} || l == ${L.keep3}, pave = l == ${L.flag2} || l == ${L.cob3}; float big = lkN(f * 0.13 + 7.0), mid = lkN(f * 0.45 + 3.0), h1 = lkH(floor(f * 16.0));
     if (wall || l == ${L.plas3}) {
@@ -65,6 +65,7 @@ const WHERE = "vec3 lkTp = transpose(mat3(viewMatrix)) * (-vViewPosition) + came
 // (into the uniforms every material shares)
 const tiles = () => { if (!U.lkTl.value) { const t = drawTiles(); for (const k in t) U[k].value = t[k].value; } };
 export function initTextures() {
+  const T_GLSL = reading(), PLACE = places(); // (the tiles have their numbers once the world is built)
   wearVoxel((s, m, o) => { if (!on("textures") || !s.fragmentShader.includes(MTILE_GLSL)) return; tiles(); o.vq = true;
     s.fragmentShader = s.fragmentShader.replace(MTILE_GLSL, T_GLSL).replaceAll("uTlA", "lkTA").replaceAll("uTlB", "lkTB"); o.head = ABOVE + ROOM + MEADOW + (s.vertexShader.includes("attribute float surf") ? "#define LK_VOXEL\n" : ""); o.paint = WHERE + "lkVq = lkVolAt(lkTp + lkTn * 0.8);\n" + PLACE; });
   wearAs(grassMat, (s, o) => { if (!on("textures")) return; tiles(); o.vq = true; o.head = T_GLSL + "\n" + MEADOW; const f = s.fragmentShader, a = f.indexOf("{ vec2 gx = dFdx(vMapUv)"), b = f.indexOf("/ mpp)); }", a) + 10; if (a < 0) return;

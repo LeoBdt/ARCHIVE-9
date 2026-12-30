@@ -1,4 +1,4 @@
-import { T } from "../engine/boot.js";
+import * as T from "three";
 import { R, SMOOTH, S, cam, scene, sun } from "../engine/three-setup.js";
 import { PARS, VOL } from "./glsl.js";
 import { ST, U, full, on } from "./state.js";

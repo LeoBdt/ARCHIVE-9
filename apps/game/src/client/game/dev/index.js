@@ -34,11 +34,11 @@ import { init as i31 } from "./ground-check.js";
 import "./scope.js";
 import "./tools.js";
 
-// ?beau=1 (or complet, leger, avant): the look under trial, loaded only when asked for
-const beau = new URLSearchParams(location.search).get("beau");
+// ?beau=1 (or complet, leger, avant): the look under trial, loaded only when asked for, and before the world is built: a wait in the middle of it would shift its draws
+const beau = new URLSearchParams(location.search).get("beau"), trial = beau === null ? null : await import("./look-panel.js");
 
 export const dev = {
-  look: beau === null ? undefined : async () => (await import("./look-panel.js")).start(beau),
+  look: trial ? () => trial.start(beau) : undefined,
   "fill-dossiers": i0,
   "feedback-checks": i1,
   "zone-check": i2,

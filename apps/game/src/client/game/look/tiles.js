@@ -1,4 +1,5 @@
-import { T, rng } from "../engine/boot.js";
+import * as T from "three";
+import { rng } from "../engine/boot.js";
 import { MTILE, MTILE_DEF, MTILE_IDX, MTILE_W } from "../engine/tiles.js";
 
 /* ---------- the look's own tiles ----------

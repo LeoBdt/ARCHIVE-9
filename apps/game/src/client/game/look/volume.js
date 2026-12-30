@@ -1,4 +1,4 @@
-import { T } from "../engine/boot.js";
+import * as T from "three";
 import { MAT, scene } from "../engine/three-setup.js";
 import { CRYPT, groundAt, underCrypt } from "../world/land.js";
 import { units } from "../actors/units.js";

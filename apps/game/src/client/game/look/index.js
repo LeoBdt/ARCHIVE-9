@@ -1,4 +1,5 @@
-import { REDUCED, T } from "../engine/boot.js";
+import * as T from "three";
+import { REDUCED } from "../engine/boot.js";
 import { GLOW, HANDS, LAMPS, R, S, cam, scene, simT } from "../engine/three-setup.js";
 import { L_, LPOOL } from "../world/lights.js";
 import { WXS } from "../world/weather.js";
@@ -41,8 +42,10 @@ function frame() {
   cam.updateMatrixWorld(); R.getDrawingBufferSize(V2); cameraUniforms(cam, V2.x, V2.y); U.lkT.value = REDUCED ? 0 : simT; U.lkWet.value = WXS.wet; U.lkOut.value = S.room ? 0 : 1; U.lkLit.value = LPOOL.some((l) => l.intensity > 0) ? 1 : 0; U.lkWind.value = REDUCED ? 0 : 1 + 2.2 * (WXS.cur.wind + WXS.gust * 0.8); U.lkLampK.value = Math.max(L_.lamp, deepHere() ? 1 : 0, Math.min(0.7, (1 - WXS.cur.dk) * 1.6)) * 0.46;
   lightFrame(); roomFrame(); shoreFrame(); aboveFrame(); grassFrame(); lifeFrame(); if (simT - scan > 4 || simT < scan) { scan = simT; wearAll(); }
 }
-const draw = () => aside(paint);
 let odd = false;
-function paint() { if (!any()) { R.shadowMap.autoUpdate = true; grassFrame(); lifeFrame(); return R.render(scene, cam); }
+function paint() {
   R.shadowMap.autoUpdate = false; if ((odd = !odd) || full()) R.shadowMap.needsUpdate = true; // the shadows are redrawn one picture in two in the light tier: what moves is 5 cm late at most, and it pays for a good part of the rest
-  frame(); if (full()) drawFull(); else R.render(scene, cam); }
+  frame(); if (full()) drawFull(); else R.render(scene, cam);
+}
+// all off: the game's own line, its random draws included
+function draw() { if (any()) return aside(paint); R.shadowMap.autoUpdate = true; grassFrame(); lifeFrame(); R.render(scene, cam); }

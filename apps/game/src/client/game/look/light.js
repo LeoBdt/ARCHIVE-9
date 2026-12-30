@@ -1,4 +1,5 @@
-import { $, T } from "../engine/boot.js";
+import * as T from "three";
+import { $ } from "../engine/boot.js";
 import { S, cam, hemi, scene, sun } from "../engine/three-setup.js";
 import { LOOKS, LOOK_MORE, PHASES, SKYV, mkLook, sky, skyCur, skyWorn } from "../world/sky.js";
 import { camTarget } from "../engine/loop.js";

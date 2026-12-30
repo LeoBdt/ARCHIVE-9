@@ -1,4 +1,4 @@
-import { T } from "../engine/boot.js";
+import * as T from "three";
 import { S, add, scene } from "../engine/three-setup.js";
 import { player } from "../actors/people.js";
 import { EMW } from "../emotes/emotes.js";

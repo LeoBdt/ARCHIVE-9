@@ -1,4 +1,5 @@
-import { T, hash } from "../engine/boot.js";
+import * as T from "three";
+import { hash } from "../engine/boot.js";
 import { S } from "../engine/three-setup.js";
 import { L_ } from "../world/lights.js";
 import { channelColours, channelPattern } from "./channel-colours.js";

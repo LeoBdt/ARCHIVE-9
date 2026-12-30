@@ -1,4 +1,4 @@
-import { T } from "../engine/boot.js";
+import * as T from "three";
 import { scene } from "../engine/three-setup.js";
 import { flora, groundAt } from "../world/land.js";
 import { ST, U, on } from "./state.js";

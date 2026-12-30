@@ -1,4 +1,4 @@
-import { T } from "../engine/boot.js";
+import * as T from "three";
 import { U } from "./state.js";
 
 /* ---------- where the picture is taken from, for every shader of the look: the eye, and what each pixel looks at ---------- */

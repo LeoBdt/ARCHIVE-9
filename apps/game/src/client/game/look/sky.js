@@ -1,4 +1,5 @@
-import { T, rng } from "../engine/boot.js";
+import * as T from "three";
+import { rng } from "../engine/boot.js";
 import { UNIT, add } from "../engine/three-setup.js";
 import { cloudMat, clouds, dome, sunDisc } from "../world/sky.js";
 import { ST, on } from "./state.js";

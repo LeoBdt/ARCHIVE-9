@@ -1,4 +1,4 @@
-import { T } from "../engine/boot.js";
+import * as T from "three";
 import { R, scene } from "../engine/three-setup.js";
 import { grassMat } from "../world/land.js";
 import { bodies, movers, player, visitors } from "../actors/people.js";

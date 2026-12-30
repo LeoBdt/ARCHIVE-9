@@ -1,4 +1,4 @@
-import { T } from "../engine/boot.js";
+import * as T from "three";
 import { MAT, scene } from "../engine/three-setup.js";
 import { repaint } from "./palette-rule.js";
 import { ST, on } from "./state.js";

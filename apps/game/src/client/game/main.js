@@ -285,7 +285,7 @@ export async function start(dev) {
   init160();
   init161();
   init162();
-  await dev?.look?.(); // the new look (look/index.js), on a finished world and before its first frame: in development, with ?beau=
+  dev?.look?.(); // the new look (look/index.js), on a finished world and before its first frame: in development, with ?beau=
   await init163();
   dev?.["camera-test"]?.();
   dev?.["room-test"]?.();

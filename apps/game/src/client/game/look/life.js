@@ -1,4 +1,5 @@
-import { REDUCED, T, rng } from "../engine/boot.js";
+import * as T from "three";
+import { REDUCED, rng } from "../engine/boot.js";
 import { S, add, scene } from "../engine/three-setup.js";
 import { biome } from "../world/land.js";
 import { WXS } from "../world/weather.js";
