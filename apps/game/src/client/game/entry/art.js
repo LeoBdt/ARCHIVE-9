@@ -25,7 +25,7 @@ const sky = (land) => drawn(120, 140, (f) => {
   for (let y = 0; y < 140; y++) for (let x = 0; x < 120; x++) { const v = Math.min(0.999, y / (land ? H : 150)) * (tones.length - 1), i = Math.floor(v); f(tones[Math.min(tones.length - 1, i + (v - i > (BAYER[(y % 4) * 4 + (x % 4)] + 0.5) / 16 ? 1 : 0))], x, y); }
   const cloud = (x, y, k) => { for (const [dx, dy, w, h] of [[0, 3, 26, 4], [4, 1, 14, 3], [8, -1, 7, 3], [16, 2, 6, 2]]) f("#ffffff", x + dx * k, y + dy * k, w * k, h * k); f("#dcecf3", x, y + 6 * k, 26 * k, k); };
   cloud(6, 12, 1); cloud(82, 24, 1); cloud(58, 6, 1); if (!land) { cloud(70, 104, 1); cloud(14, 118, 1); return; }
-  const ridge = (colour, base, r, step, amp) => { let y = base; for (let x = 0; x < 120; x += step) { y = base - Math.floor(r() * amp); f(colour, x, y, step, 140 - y); } };
+  const ridge = (colour, base, r, step, amp) => { for (let x = 0; x < 120; x += step) { const y = base - Math.floor(r() * amp); f(colour, x, y, step, 140 - y); } };
   // the castle, far: two towers, the keep, its eye
   const c = "#a9c0cd"; f(c, 84, 38, 6, 24); f(c, 104, 38, 6, 24); f(c, 88, 34, 18, 28); for (const x of [84, 88, 92, 96, 100, 104, 108]) f(c, x, x === 84 || x > 102 ? 36 : 32, 2, 4); f("#8aa3b4", 92, 41, 10, 5); f("#ff8d97", 94, 43, 6, 1);
   const r = rng(77); ridge("#b9d6cd", 56, r, 6, 6); ridge("#9fcb9b", 60, r, 5, 5); ridge("#86b96f", 63, r, 4, 3);

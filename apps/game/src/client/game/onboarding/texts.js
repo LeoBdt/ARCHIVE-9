@@ -60,6 +60,21 @@ export const TXT = {
   alone: "Me débrouiller seul",
   off: "Le fil rouge t'y emmène.",
   mapSay: "Perdu\u00a0? La carte sait toujours où tu es.",
+  // the three other ways in (variants.js)
+  b: { here: "Te voilà chez moi. Je suis ARCHIVE-9." },
+  c: {
+    name: "ARCHIVE-1",
+    hello: "Te voilà. Je garde la porte. Viens, je te fais visiter.",
+    follow: "Je marche devant. Si tu t'arrêtes, je t'attends.",
+    town: "Une maison par salon. Ceux que tu croises sont vos membres.",
+    letters: "Les lettres qui te doublent sont vos messages. Elles vont au château, comme nous.",
+    bridge: "Après le pont, c'est chez ARCHIVE-9.",
+    there: "C'est lui, là-haut. Moi, je retourne à ma porte.",
+    free: "Vas-y, visite. Je retourne à ma porte.",
+    bye: "Bonne visite. Je suis à la porte si tu me cherches.",
+    alone: "Continuer seul",
+  },
+  d: { one: "Ici, chaque message voyage en lettre.", two: "Toi aussi, tu viens d'arriver." },
   // coming back
   again: (who, left) => `Te revoilà${who ? `, ${who}` : ""}.${left > 1 ? ` Il te reste ${left} secrets à trouver.` : left ? " Il te reste un secret à trouver." : ""}`,
   replay: "Rejouer l'accueil",

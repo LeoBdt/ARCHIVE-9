@@ -32,6 +32,7 @@ export type Event =
   | { t: "word"; word: Word }
   | { t: "landed" }
   | { t: "given" }
+  | { t: "arrived" }
   | { t: "read" }
   | { t: "chosen" }
   | { t: "skip" }
@@ -55,6 +56,9 @@ export function next(state: Onboarding, event: Event, at = new Date().toISOStrin
       return state.step === "reveal" ? to("walk") : state;
     case "given":
       return state.step === "walk" ? to("answer") : state;
+    // the ways in without a letter to give (variants.js): there is no answer to wait for
+    case "arrived":
+      return state.step === "walk" ? to("free") : state;
     case "read":
       return state.step === "answer" ? to("free", { paid: true }) : state;
     case "chosen":

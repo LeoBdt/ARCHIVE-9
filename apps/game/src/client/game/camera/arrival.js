@@ -69,7 +69,7 @@ const arrCue = (key, kind, rate = 1, db = 0) => { if (ARRIVE.cues[key]) return; 
 export let GATE_LEAVES;
 let GATE_Q;
 let GATE_AT;
-function setGate(k) { ARRIVE.gate = k; for (const g of GATE_LEAVES) g.rotation.y = -g.userData.s * ARR_LEAF * k; GATE_Q[3] = k > 0.05 ? GATE_Q[0] : GATE.x + GATE.w; }
+export function setGate(k) { ARRIVE.gate = k; for (const g of GATE_LEAVES) g.rotation.y = -g.userData.s * ARR_LEAF * k; GATE_Q[3] = k > 0.05 ? GATE_Q[0] : GATE.x + GATE.w; }
 function gateTo(open) { if (ARRIVE.gateTo === open) return; ARRIVE.gateTo = open; if (open) { snd("metalLatch", GATE_AT, 0.9); after(0.15, () => { snd(SFX.open, GATE_AT, 1, 0.62); snd("creak2", GATE_AT, 0.5, 0.8); }); } else snd(SFX.close, GATE_AT, 1, 0.6); }
 /* --- what the arrival moves at the gate: the portcullis and what hauls it, the fires of the way and of the towers, the eyes (two stone heads,
    the lintel), two banners, the light that comes through the open leaves --- */
