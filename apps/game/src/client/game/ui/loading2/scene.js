@@ -71,7 +71,7 @@ export class Scene {
     this.clouds = Array.from({ length: 7 }, (_, i) => { const w = 26 + Math.floor(r() * 34), h = 7 + Math.floor(r() * 6), q = new Pen(w, h); const c = sky.cloud, lo = mix(sky.cloud, sky.sky[1], 0.35); let x = 0; while (x < w) { const b = 4 + Math.floor(r() * 7), e = Math.sin((Math.PI * (x + b / 2)) / w), t = Math.round(h * (1 - e * (0.55 + r() * 0.45))); q.r(x, Math.min(h - 2, t), b, h, c); x += b; } q.r(0, h - 2, w, 2, lo); q.r(3, h - 1, w - 7, 1, lo); return { cv: q.cv, w, x: r() * (W + 60), y: Math.max(2, Math.round(this.L.v.y + 4 + (i / 7) * this.L.v.h * 0.36 - (this.full && i % 2 ? 24 : 0))), s: 1.2 + r() * 2.2 }; });
   }
   castle(S) {
-    const { cx, hz } = this, b = hz + S(9), T = (n) => Math.max(1, S(n));
+    const { cx, hz } = this, b = hz + S(9);
     const wall = (p, x, y, w, h, tone = STONE) => { p.r(x, y, w, h, tone.a); for (let j = 3; j < h; j += 4) for (let i = (j >> 2) % 2 ? 0 : 4; i < w; i += 8) p.r(x + i, y + j, Math.min(4, w - i), 1, tone.b); if (w > 7) p.dots(x + Math.round(w * 0.68), y, w - Math.round(w * 0.68), h, tone.c, 0.5); p.r(x, y, 1, h, tone.hi).r(x + w - 1, y, 1, h, tone.lo); };
     const teeth = (p, x, y, w) => { for (let i = 0; i + 2 <= w; i += 4) p.r(x + i, y, 2, 2, STONE.a).r(x + i, y, 2, 1, STONE.hi); };
     const cone = (p, x, y, w, h, c) => { for (let j = 0; j < h; j += 2) { const ww = Math.max(2, Math.round((w * (j + 2)) / h / 2) * 2); p.r(x + (w - ww) / 2, y + j, ww, 2, c[0]).r(x + (w - ww) / 2, y + j, Math.max(1, ww >> 2), 2, c[1]).r(x + (w + ww) / 2 - 1, y + j, 1, 2, c[2]).r(x + (w - ww) / 2, y + j + 1, ww, 1, c[2]); } };

@@ -11,5 +11,5 @@ export function layout(w, h, dpr) {
   const v = { x: hx + 10, y: hy + 20, w: hw - 20, h: vh }, m = { x: hx + 10, y: v.y + vh + 5, w: hw - 20, h: mouth };
   // Silkscreen is drawn on eight rows: only sizes in eights keep its pixels square
   const silk = u >= 4 ? 24 : 16, button = Math.min(u >= 4 ? 32 : 24, 8 * Math.floor((hw * u) / 150));
-  return { s, u, W, H, fs, line, silk, button, dpr, head: { x: hx, y: hy, w: hw, h: 20 + vh + 5 + mouth + 10 }, v, m, slot: { x: Math.floor(W / 2 - Math.min(hw - 28, 370 / u) / 2), y: m.y + mouth + 3, w: Math.floor(Math.min(hw - 28, 370 / u)) }, ticket };
+  return { s, u, W, H, fs, line, silk, button, dpr, head: { x: hx, y: hy, w: hw, h: 20 + vh + 5 + mouth + 10 }, v, m, slot: { x: Math.floor(W / 2 - Math.min(hw - 28, (28.5 * fs) / u) / 2), y: m.y + mouth + 3, w: Math.floor(Math.min(hw - 28, (28.5 * fs) / u)) }, ticket };
 }

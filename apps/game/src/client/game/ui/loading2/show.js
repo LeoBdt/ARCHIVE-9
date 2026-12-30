@@ -48,9 +48,11 @@ export class Show {
     // shoulders and neck
     const ny = h.y + h.h, sw = Math.min(W - 8, h.w * 0.74); b(cx - 34, ny, 68, 12, K.ink).r(cx - 32, ny, 64, 12, K.lo); for (let j = 2; j < 12; j += 3) b(cx - 32, ny + j, 64, 1, "#34343f");
     for (let j = 0; ny + 10 + j < H; j++) { const w = sw + Math.min(j, 6) * 4 - 24; b(cx - w / 2 - 2, ny + 10 + j, w + 4, 1, K.line).r(cx - w / 2, ny + 10 + j, w, 1, j < 1 ? K.line : j < 4 ? K.hi : K.shell); } b(cx - sw / 2 + 12, ny + 8, sw - 24, 2, K.line);
+    const plate = (s, px, y, pw) => { if (s < 0) { for (let j = 0; j < 6; j++) b(px, y + 2 + j * 5, pw, 3, K.ink).r(px, y + 5 + j * 5, pw, 1, K.hi); } else { b(px, y + 1, pw, 26, K.grey).r(px + 1, y + 2, pw - 2, 24, K.lo); for (const [i, c] of [K.red, K.amber, "#3ddc84"].entries()) b(px + 5 + i * 9, y + 7, 5, 5, K.ink).r(px + 6 + i * 9, y + 8, 3, 3, mix(c, K.lo, 0.35)); b(px + 5, y + 17, pw - 10, 4, K.ink); for (let i = 0; i < (pw - 12) / 3; i++) b(px + 6 + i * 3, y + 18, 1, 2, "#8d8d98"); } };
     { const y = ny + 18, a = sw / 2 - 22; for (const s of [-1, 1]) { b(cx + s * a, y - 4, 2, H, K.ink).r(cx + s * a + (s < 0 ? -1 : 2), y - 4, 1, H, K.hi); // the arms
-      const px = s < 0 ? cx - a + 8 : slot.x + slot.w + 8, pw = s < 0 ? slot.x - 8 - px : cx + a - 8 - px; if (pw < 16) continue;
-      if (s < 0) { for (let j = 0; j < 6; j++) b(px, y + 2 + j * 5, pw, 3, K.ink).r(px, y + 5 + j * 5, pw, 1, K.hi); } else { b(px, y + 1, pw, 26, K.grey).r(px + 1, y + 2, pw - 2, 24, K.lo); for (const [i, c] of [K.red, K.amber, "#3ddc84"].entries()) b(px + 5 + i * 9, y + 7, 5, 5, K.ink).r(px + 6 + i * 9, y + 8, 3, 3, mix(c, K.lo, 0.35)); b(px + 5, y + 17, pw - 10, 4, K.ink); for (let i = 0; i < (pw - 12) / 3; i++) b(px + 6 + i * 3, y + 18, 1, 2, "#8d8d98"); } } }
+      const px = s < 0 ? cx - a + 8 : slot.x + slot.w + 8, pw = s < 0 ? slot.x - 8 - px : cx + a - 8 - px; if (pw < 16) continue; plate(s, px, y, pw); }
+      // a narrow window: the paper takes the whole chest, they go under it
+      const under = slot.y + this.L.ticket + 12; if (cx - a + 8 + 16 > slot.x - 8 && H - under > 50) { const pw = Math.min(46, a - 16); plate(-1, cx - a + 12, under, pw); plate(1, cx + a - 10 - pw, under, pw); } }
     // ears: two bolts, a red light in each
     for (const s of [-1, 1]) { const x = s < 0 ? h.x - 10 : h.x + h.w, y = v.y + v.h * 0.28, eh = v.h * 0.44, o = s < 0 ? 0 : 6; b(x - (s < 0 ? 2 : 0), y - 2, 12, eh + 4, K.line).r(x, y, 10, eh, K.shell).r(x, y, 10, 2, K.hi).r(x + o, y + 3, 4, eh - 6, K.lo); b(x + (s < 0 ? 5 : 2), y + 5, 3, eh - 10, K.ink); }
     // the shell, corners cut in steps
@@ -113,7 +115,7 @@ export class Show {
     const e = (this.eye ??= [...to]), q = this.still ? 1 : S.engine < 1 ? 0.12 : 0.16; for (let i = 0; i < 4; i++) e[i] += (to[i] - e[i]) * q; void k;
     const shut = this.still ? 0 : now % 4.3 < 0.09 || (now % 4.3 > 0.2 && now % 4.3 < 0.26), woke = clamp((now - 0.1) / 0.35), w = Math.round(e[2] * (S.engine < 1 && !this.still ? 0.25 + 0.75 * ease(woke) : 1)), h = shut ? 1 : Math.max(2, Math.round(e[3])), x = Math.round(e[0] - w / 2), y = Math.round(e[1] - h / 2);
     if (S.engine < 1) for (let j = -9; j < h + 9; j++) for (let i = -12; i < w + 12; i++) { const d = Math.hypot(Math.max(0, -i, i - w), Math.max(0, -j, j - h)); if (d > 0 && d < 12 && bayer(x + i, y + j) < 0.34 - d * 0.03) { c.fillStyle = K.dark; c.fillRect(x + i, y + j, 1, 1); } }
-    else if (S.castle < 1 && !this.still) { // the gaze: what it falls on is what is being laid
+    else if (S.castle < 1) { // the gaze: what it falls on is what is being laid
       const hz = sc.hz + 4; for (let j = y + h + 1; j < hz; j++) { const s = w * (0.5 + (j - y) * 0.012); if ((j - Math.floor(now * 22)) % 4 === 0) { c.fillStyle = "#ff475799"; c.fillRect(Math.round(e[0] - s), j, Math.round(2 * s), 1); } else { c.fillStyle = "#ff47571f"; c.fillRect(Math.round(e[0] - s), j, Math.round(2 * s), 1); } }
       c.fillStyle = K.ink; c.fillRect(x - 2, y - 2, w + 4, h + 4);
     }

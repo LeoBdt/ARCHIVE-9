@@ -29,13 +29,15 @@ function open() {
   });
   addEventListener("resize", () => { if (gone || leaving) return; place(); send({ k: "size", L }); });
   addEventListener("pointermove", (e) => { if (!gone && !still) send({ k: "look", x: (e.clientX / innerWidth) * 2 - 1, y: (e.clientY / innerHeight) * 2 - 1 }); }, { passive: true });
+  // heard here, before the game's own gate on keys and clicks (GATEKEEP), which lets nothing through while it loads
+  addEventListener("click", (e) => { if (e.target instanceof Element && e.target.closest("#load .bad button")) location.reload(); }, { capture: true });
   for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => { if (leaving && !gone && performance.now() - leaving > 120) send({ k: "skip" }); }, { capture: true });
 }
 // what stops the game from starting is said here: the page used to stay on its bar for ever
-function fail(error) {
-  const why = String(error?.message ?? error);
+function fail() {
+  const drawn = document.createElement("canvas").getContext("webgl2");
   const el = $("#load"), box = el.querySelector(".bad"); if (!box.hidden) return; el.classList.add("failed"); box.hidden = false; el.querySelector(".nw").hidden = true;
-  box.querySelector("b").textContent = /webgl/i.test(why) ? "La 3D est coupée dans ce navigateur" : "Le jeu n'a pas démarré"; box.querySelector("button").onclick = () => location.reload(); send({ k: "fail" });
+  box.querySelector("b").textContent = drawn ? "Le jeu n'a pas démarré" : "La 3D est coupée dans ce navigateur"; send({ k: "fail" });
 }
 function end() { gone = true; $("#load").style.display = "none"; }
 
