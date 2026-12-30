@@ -5,7 +5,7 @@ import { ARRIVE, ARR_PLAN, arrivalReset, arrivalSkip, arrivalStart, loadHide } f
 import { occluded } from "../camera/camera.js";
 import { exitRoom, follow, mapOpen, unfollow } from "../camera/views.js";
 import { camTarget } from "../engine/loop.js";
-import { player, movers, visitors } from "../actors/people.js";
+import { bodies, player, movers, visitors } from "../actors/people.js";
 import { nm, salons } from "../data/flows.js";
 import { SECRETS } from "../world/surroundings.js";
 import { annBusy, cineEnd, cineStart } from "../ui/announce-queue.js";
@@ -155,6 +155,8 @@ function mapLesson() {
 export function tick(dt) {
   if (!D.on) return; const st = D.st.step; PASS.passTick(dt); LETTER.letterTick(dt); AFTER.freeTick();
   if (st === "reveal" && !REDUCED) { if (ARRIVE.phase === "play") REVEAL.revealTick(dt); else if (ARRIVE.phase === "done") landed(); }
+  // a passer-by coming the other way would hold you head-on for as long as they stand there: on this road you go through. Their boxes are set again each frame
+  if (st === "walk") for (const [, q] of bodies) q[4] = -99;
   if (st === "walk" && !S.intro) { if (D.way) D.way.tick(dt, API); else { lessons(); tour(); } }
   D.way?.draw(dt);
   // the answer left open and you gone: it is put away, and paid
