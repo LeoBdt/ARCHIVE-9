@@ -5,12 +5,15 @@ import { COLOR } from "./look.ts";
 // People and channels go by their Discord ID; names are only there to be shown.
 
 /** Goes up when a page built before the change could no longer read it. */
-export const SNAPSHOT_VERSION = 1;
+export const SNAPSHOT_VERSION = 2;
 
 const id = z.string().regex(/^\d{17,20}$/);
 const date = z.iso.datetime();
 const count = z.int().min(0);
 const usd = z.number().min(0);
+const hour = z.int().min(0).max(23);
+/** The colours a running joke's pennant can have. */
+export const JOKE_TINTS = 6;
 const peopleAndBots = z.strictObject({ people: count, bots: count });
 
 export const worldSnapshot = z.strictObject({
@@ -91,7 +94,7 @@ export const worldSnapshot = z.strictObject({
   }),
 
   /** `count` has them all, `permanent` those always on; one made for a private channel isn't listed. */
-  skills: z.strictObject({ count, permanent: count.optional(), list: z.array(z.strictObject({ id: z.uuid(), name: z.string() })) }),
+  skills: z.strictObject({ count, permanent: count, list: z.array(z.strictObject({ id: z.uuid(), name: z.string() })) }),
 
   /** Since midnight, in the server's time zone. */
   today: z.strictObject({
@@ -106,8 +109,56 @@ export const worldSnapshot = z.strictObject({
     totalUsd: usd,
   }),
 
-  /** The latest of each side at least, older ones too when there are some; `changes`: how many its notes have. */
-  releases: z.array(z.strictObject({ kind: z.enum(["core", "site", "screen"]), label: z.string(), at: date, changes: count.optional() })),
+  /** Newest first; `changes`: how many its notes have. What they say is on the Versions page. */
+  releases: z.array(z.strictObject({ kind: z.enum(["core", "site", "screen"]), label: z.string(), at: date, changes: count })),
+
+  /** Its self state over time, in counts: what it says is on the Caboche page. */
+  mind: z.strictObject({
+    /** When it reflects, in the server's time zone. */
+    hours: z.strictObject({ midday: hour, evening: hour }),
+    /** Newest first. `page`: its notes are new. `changes`: against the version before, null when that one isn't there. */
+    versions: z.array(
+      z.strictObject({
+        version: count,
+        label: z.number().min(0),
+        source: z.enum(["initial", "reflection", "midday", "rollback"]),
+        at: date,
+        icon: z.string().nullable(),
+        page: z.boolean(),
+        changes: z.strictObject({ resolutions: count, added: count, removed: count }).nullable(),
+      }),
+    ),
+    /** What the newest version holds, in its order; a joke is only a colour. */
+    lists: z.strictObject({ resolutions: count, opinions: count, jokes: z.array(z.int().min(0).max(JOKE_TINTS - 1)) }),
+    /** Members' feedback: how much waits, and what became of the rest, newest first. */
+    feedback: z.strictObject({ pending: count, reviewed: z.array(z.enum(["adopted", "partial", "ignored"]).nullable()) }),
+  }),
+
+  /** What it thinks of people, highest affinity first, and the changes of the last 7 days, newest first. Why is on the Relations page. */
+  relations: z.strictObject({
+    people: z.array(z.strictObject({ memberId: id, affinity: z.number().min(-50).max(50), trust: z.number().min(0).max(50), week: z.number(), weekTrust: z.number() })),
+    moves: z.array(z.strictObject({ memberId: id, affinity: z.number(), trust: z.number(), at: date })),
+  }),
+
+  models: z.strictObject({
+    /** The models of each task in the order they are tried, with their calls of the last 30 days. */
+    chains: z.array(z.strictObject({ task: z.string(), links: z.array(z.strictObject({ id: z.string(), calls: count, fallbacks: count })) })),
+    /** The links the bot skips for now. */
+    pauses: z.array(z.strictObject({ id: z.string(), reason: z.string(), until: date })),
+  }),
+  /** Vercel's last reading of the Token Pass, in dollars of the subscription. Null before any. */
+  tokenPass: z
+    .strictObject({
+      takenAt: date,
+      grantedUsd: usd,
+      usedUsd: z.number(),
+      monthStartsAt: date,
+      monthEndsAt: date.nullable(),
+      window: z.strictObject({ startedAt: date, endsAt: date, usedUsd: usd, limitUsd: usd, calls: count }).nullable(),
+    })
+    .nullable(),
+  /** What the replies to each person cost over 14 days, dearest first: the few the site shows. */
+  costs: z.array(z.strictObject({ memberId: id, costUsd: usd, replies: count })),
 
   bot: z.strictObject({
     paused: z.boolean(),

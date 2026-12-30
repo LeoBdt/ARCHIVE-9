@@ -68,11 +68,24 @@ export function fromSnapshot(w) {
   const DOSSIERS = [dossier(w.server.id, KINGDOM, own?.drawers ?? {}), ...w.dossiers.filter((d) => d !== own && names.has(d.memberId)).map((d) => dossier(d.memberId, names.get(d.memberId), d.drawers))];
 
   const spent = (task) => { const t = w.spending.tasks.find((x) => x.task === task); return { spent: t?.spentUsd ?? 0, cap: t?.capUsd ?? null }; };
-  const RELEASES = w.releases.map((r) => ({ kind: r.kind, label: r.label, createdAt: r.at, changes: r.changes ?? null })).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)); // newest first
+  const RELEASES = w.releases.map((r) => ({ kind: r.kind, label: r.label, createdAt: r.at, changes: r.changes })).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)); // newest first
   const release = (kind) => RELEASES.find((r) => r.kind === kind)?.label ?? NONE;
   const { firstMessageAt: first, record, lastArrival: last } = w.server, oldest = w.fragments.oldest;
   const skills = w.skills.list.map((s) => s.name);
+  const known = new Map(PEOPLE.map((p) => [p.id, p]));
+  // its mind, without its words: { version, label, source, createdAt, icon, page: new notes, changes: { resolutions, added, removed } or null }, newest first
+  const MIND = { hours: w.mind.hours, history: w.mind.versions.map(({ at, ...v }) => ({ ...v, createdAt: at })), lists: w.mind.lists, pending: w.mind.feedback.pending, reviewed: w.mind.feedback.reviewed };
+  const BONDS = {
+    people: w.relations.people.filter((p) => known.has(p.memberId)).map(({ memberId, ...p }) => ({ id: memberId, name: names.get(memberId), isBot: known.get(memberId).bot, ...p })),
+    moves: w.relations.moves.filter((m) => known.has(m.memberId)).map((m) => ({ memberId: m.memberId, name: names.get(m.memberId), affinityDelta: m.affinity, trustDelta: m.trust, createdAt: m.at })),
+  };
+  const links = (task) => w.models.chains.find((c) => c.task === task)?.links ?? [];
   return {
+    MIND, BONDS,
+    CHAINS: Object.fromEntries(COLUMNS.map(([task]) => [task, links(task)])), // { id, calls, fallbacks } in the order they are tried; none: the bot says nothing of that task
+    PAUSES: w.models.pauses,
+    TOKEN_PASS: w.tokenPass, // null before Vercel's first reading
+    COSTS: w.costs.filter((p) => known.has(p.memberId)).map((p) => ({ name: names.get(p.memberId), costUsd: p.costUsd, replies: p.replies })),
     CH, PEOPLE, DRAWERS, DOSSIERS, RELEASES,
     DRAWER_KEYS: w.drawers.map((d) => d.key),
     BOTS: new Set(PEOPLE.filter((p) => p.bot).map((p) => p.name)),
@@ -83,7 +96,7 @@ export function fromSnapshot(w) {
     TASKS: COLUMNS.map(([id, label, at]) => ({ id, label, ...spent(id), at })),
     OTHER_TASKS: { voice: spent("voice"), web: spent("web") }, // no column of their own
     PASS_CALLS: { n: w.spending.tasks.reduce((s, t) => s + t.passCalls, 0) },
-    SKILLS: { n: w.skills.count, permanent: w.skills.permanent ?? null },
+    SKILLS: { n: w.skills.count, permanent: w.skills.permanent },
     SKILL_IDS: w.skills.list.map((s) => s.id), // of the first SKILL_NAMES: the others are private channels'
     SKILL_NAMES: [...skills, ...Array.from({ length: Math.max(skills.length ? 0 : 1, w.skills.count - skills.length) }, () => HIDDEN_SKILL)],
     VERSIONS: [["cœur", release("core")], ["site", release("site")], ["écran", release("screen")]],

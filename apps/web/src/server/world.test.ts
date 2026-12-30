@@ -1,5 +1,6 @@
 import { createDb, ensureServerProfile, saveMessage, saveSetting, schema, syncGuildMembers, writeBotState, type BotSettings } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
+import { jokeTint } from "@archive-9/game-protocol/mind";
 import { worldSnapshot, type WorldSnapshot } from "@archive-9/game-protocol/snapshot";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -69,7 +70,7 @@ describe.skipIf(!url)("the game's world", () => {
 
   it("stands on a server where nothing happened yet", async () => {
     const { world } = await read();
-    expect(world).toMatchObject({ server: { id: null, record: null, firstMessageAt: null }, channels: [], privateChannels: 0, dossiers: [], voice: { channels: [], bot: null }, bot: { status: null, mood: null } });
+    expect(world).toMatchObject({ server: { id: null, record: null, firstMessageAt: null }, channels: [], privateChannels: 0, dossiers: [], voice: { channels: [], bot: null }, bot: { status: null, mood: null }, mind: { versions: [] }, relations: { people: [], moves: [] }, models: { chains: [], pauses: [] }, tokenPass: null, costs: [] });
   });
 
   describe("once people live there", () => {
@@ -111,21 +112,49 @@ describe.skipIf(!url)("the game's world", () => {
         (["done", "applied", "planned", "dismissed"] as const).map((status) => ({ memberId: TOM, op: "delete", status, reason: "doublon", run: "nightly" })),
       );
       const skill = (name: string, channelId: string | null = null) => ({ name, channelId, kind: "permanent" as const, rule: "une règle écrite" });
-      await db.insert(schema.skills).values([skill("météo"), skill("blague", FIRST), skill("caché", SECRET), skill("résumé de conseil-secret")]);
+      await db.insert(schema.skills).values([skill("météo"), skill("blague", FIRST), { ...skill("caché", SECRET), kind: "triggered" as const }, skill("résumé de conseil-secret")]);
       const decided = (outcome: string, channelId: string, channelName: string) => ({ messageId: "m1", outcome, channelId, channelName, guildId: SERVER, authorId: TOM });
       await db.insert(schema.decisions).values([decided("replied", FIRST, "blabla"), decided("ignored", SECRET, "conseil-secret"), { ...decided("replied", FIRST, "blabla"), createdAt: new Date(Date.now() - 2 * DAY) }]);
       const call = (task: "reply" | "reflection", costUsd: number, ago: number, provider = "openrouter") => ({ runId: crypto.randomUUID(), task, provider, model: "m", costUsd, durationMs: 1, status: "ok" as const, createdAt: new Date(Date.now() - ago) });
       await db.insert(schema.aiUsage).values([call("reply", 0.25, MIN), call("reply", 0, MIN, "gateway"), call("reflection", 0.5, MIN), call("reply", 4, 3 * DAY)]);
       const release = (kind: string, label: string, ago: number) => ({ kind, label, sha: label, createdAt: new Date(Date.now() - ago) });
-      await db.insert(schema.releases).values([release("core", "Ambre", DAY), release("core", "Mirys", MIN), release("site", "2.9.0", DAY)]);
-      await db.insert(schema.selfStateVersions).values({ label: 1, source: "reflection", state: { mood: "curieux", opinions: [], runningJokes: [], notes: "" } });
+      await db.insert(schema.releases).values([release("core", "Ambre", DAY), { ...release("core", "Mirys", MIN), comment: "un mot de version", items: [{ type: "new" as const, text: "une note de version", sha: "a" }, { type: "fixed" as const, text: "une autre", sha: "b" }] }, release("site", "2.9.0", 2 * DAY), release("bot", "ailleurs", MIN)]);
+      const told = "ce que je pense de conseil-secret";
+      await db.insert(schema.selfStateVersions).values([
+        { label: 0.5, source: "midday", state: { mood: told, opinions: [told], runningJokes: [told], notes: told, resolutions: [told] } },
+        { label: 1, source: "reflection", state: { mood: "curieux", icon: "curious", opinions: [told, "une opinion"], runningJokes: ["une blague"], notes: told, resolutions: [told] } },
+      ]);
+      await db.insert(schema.feedback).values([
+        { authorId: TOM, content: "un retour de membre" },
+        { authorId: GONE, content: "un retour de membre" },
+        { authorId: TOM, content: "un retour de membre", reviewedAt: new Date(), verdict: "partial", verdictReason: told },
+      ]);
+      await db.insert(schema.relationships).values([
+        { memberId: TOM, affinity: 3.5, trust: 30, feeling: told, howTheyTreatMe: told },
+        { memberId: BOT, affinity: -2, trust: 20 },
+        { memberId: OTHER_BOT, affinity: 9 },
+        { memberId: GONE, affinity: 8 },
+      ]);
+      const move = (memberId: string, ago: number) => ({ memberId, affinityDelta: 0.5, trustDelta: -0.1, reason: told, sourceMessageId: "300000000000000002", createdAt: new Date(Date.now() - ago) });
+      await db.insert(schema.relationshipEvents).values([move(TOM, DAY), move(GONE, DAY), move(TOM, 9 * DAY)]);
+      const fallback = "openrouter:deepseek/deepseek-v4.1-flash";
+      const used = (task: "analysis" | "embedding", provider: string, model: string, fallbackReason: string | null = null) => ({ runId: crypto.randomUUID(), task, provider, model, costUsd: 0, durationMs: 1, status: "ok" as const, fallbackReason, createdAt: new Date(Date.now() - 2 * DAY) });
+      await db.insert(schema.aiUsage).values([used("analysis", "openrouter", "openai/gpt-oss-120b"), used("analysis", "openrouter", "deepseek/deepseek-v4.1-flash", "gateway:x pass_window"), used("embedding", "openrouter", "baai/bge-m3")]);
+      const until = (ms: number) => new Date(Date.now() + ms).toISOString();
+      await writeBotState(db, "models", { chains: [{ task: "analysis", models: ["openrouter:openai/gpt-oss-120b@cerebras|deepinfra", fallback] }], pauses: [{ id: fallback, reason: "pass_window", until: until(DAY) }, { id: "over", reason: "pass_window", until: until(-DAY) }], publishedAt: until(0) });
+      await db.insert(schema.tokenPassSnapshots).values({ grantedUsd: 5, remainingUsd: 3.5, monthEndsAt: new Date(Date.now() + 20 * DAY), windowLimitUsd: 1, windowUsedUsd: 0.25, windowStartedAt: new Date(Date.now() - 60 * MIN), windowEndsAt: new Date(Date.now() + 240 * MIN) });
+      for (const [authorId, costUsd] of [[TOM, 0.5], [GONE, 0.7], [OTHER_BOT, 0.6]] as const) {
+        const runId = crypto.randomUUID();
+        await db.insert(schema.decisions).values({ ...decided("replied", SECRET, "conseil-secret"), authorId, runId, createdAt: new Date(Date.now() - 3 * DAY) });
+        await db.insert(schema.aiUsage).values({ runId, task: "reply", provider: "openrouter", model: "m", costUsd, durationMs: 1, status: "ok", createdAt: new Date(Date.now() - 3 * DAY) });
+      }
       await writeBotState(db, "voice", { channelId: SECRET_VOICE, channel: "Vocal caché", people: 2, speaking: false, waiting: [{ memberId: TOM, since: new Date().toISOString() }] });
       ({ raw, world } = await read());
     });
 
     it("never says a private channel's name or ID, nor what anyone wrote", () => {
       for (const hidden of [SECRET, "conseil-secret", SECRET_VOICE, "Vocal caché", UNKNOWN, "caché", "300000000000000001"]) expect(raw).not.toContain(hidden);
-      for (const written of ["ce que quelqu'un a dit", "un fragment écrit", "une règle écrite", "Le sujet du salon"]) expect(raw).not.toContain(written);
+      for (const written of ["ce que quelqu'un a dit", "un fragment écrit", "une règle écrite", "Le sujet du salon", "ce que je pense", "une opinion", "une blague", "un retour de membre", "300000000000000002", "un mot de version", "une note de version"]) expect(raw).not.toContain(written);
       expect(world.privateChannels).toBe(1);
       expect(world.voice.bot).toBeNull();
       expect(world.bot).toMatchObject({ status: null, mood: "curieux" });
@@ -167,16 +196,54 @@ describe.skipIf(!url)("the game's world", () => {
 
     it("counts the skills it doesn't list, today's decisions and the latest versions", () => {
       expect(world.skills.count).toBe(4);
+      expect(world.skills.permanent).toBe(3);
       expect(world.skills.list.map((k) => k.name).sort()).toEqual(["blague", "météo"]);
       expect(world.today.decisions).toEqual({ ignored: 1, silent: 0, replied: 1, reacted: 0, offline: 0, unit: 0 });
-      expect(world.releases.map((r) => [r.kind, r.label])).toEqual([["core", "Mirys"], ["site", "2.9.0"]]);
+      expect(world.releases.map((r) => [r.kind, r.label, r.changes])).toEqual([["core", "Mirys", 2], ["core", "Ambre", 0], ["site", "2.9.0", 0]]);
+    });
+
+    it("tells its mind in counts, dates and colours", () => {
+      expect(world.mind.versions).toMatchObject([
+        { version: 2, label: 1, source: "reflection", icon: "curious", page: false, changes: { resolutions: 0, added: 2, removed: 1 } },
+        { version: 1, label: 0.5, source: "midday", icon: null, page: true, changes: null },
+      ]);
+      expect(world.mind.lists).toEqual({ resolutions: 1, opinions: 2, jokes: [jokeTint("une blague")] });
+      expect(world.mind.feedback).toEqual({ pending: 1, reviewed: ["partial"] });
+      expect(world.mind.hours).toEqual({ midday: 12, evening: 22 });
+    });
+
+    it("tells where people stand with it and what moved this week, never why", async () => {
+      expect(world.relations.people).toEqual([
+        { memberId: TOM, affinity: 3.5, trust: 30, week: 0.5, weekTrust: -0.1 },
+        { memberId: BOT, affinity: -2, trust: 20, week: 0, weekTrust: 0 },
+      ]);
+      expect(world.relations.moves).toMatchObject([{ memberId: TOM, affinity: 0.5, trust: -0.1 }]);
+      // The game finds the reason on the site's own route by this date.
+      const page = (await (await ask(site(), "/api/relations")).json()) as { moves: { createdAt: string }[] };
+      expect(page.moves.map((m) => m.createdAt)).toEqual(world.relations.moves.map((m) => m.at));
+    });
+
+    it("counts each model's calls, the search index's too, and keeps only the pauses still running", () => {
+      expect(world.models.chains).toEqual([
+        { task: "analysis", links: [{ id: "openrouter:openai/gpt-oss-120b@cerebras|deepinfra", calls: 1, fallbacks: 0 }, { id: "openrouter:deepseek/deepseek-v4.1-flash", calls: 1, fallbacks: 1 }] },
+        { task: "embedding", links: [{ id: "openrouter:baai/bge-m3", calls: 1, fallbacks: 0 }] },
+      ]);
+      expect(world.models.pauses.map((p) => p.id)).toEqual(["openrouter:deepseek/deepseek-v4.1-flash"]);
+    });
+
+    it("reads the Token Pass and who costs most like the Système page, minus who it doesn't list", async () => {
+      const system = (await (await ask(site(), "/api/systeme")).json()) as { pass: Record<string, unknown> & { window: Record<string, unknown> }; byPerson: { id: string; costUsd: number; replies: number }[] };
+      expect(system.pass).toMatchObject({ ...world.tokenPass });
+      expect(world.tokenPass).toMatchObject({ grantedUsd: 5, usedUsd: 1.5, window: { usedUsd: 0.25, limitUsd: 1, calls: 1 } });
+      expect(system.byPerson.map((p) => p.id)).toEqual([OTHER_BOT, TOM]);
+      expect(world.costs).toEqual(system.byPerson.filter((p) => p.id === TOM).map(({ id, costUsd, replies }) => ({ memberId: id, costUsd, replies })));
     });
 
     it("spends what the Système page says", async () => {
       const system = (await (await ask(site(), "/api/systeme")).json()) as { budgets: { key: string; spent: number; passCalls: number; inForce: number }[] };
       for (const b of system.budgets) expect(world.spending.tasks.find((t) => t.task === b.key)).toEqual({ task: b.key, spentUsd: b.spent, passCalls: b.passCalls, capUsd: b.inForce });
       expect(world.spending.tasks.find((t) => t.task === "reflection")).toMatchObject({ spentUsd: 0.5, capUsd: null });
-      expect(world.spending.totalUsd).toBeCloseTo(4.75);
+      expect(world.spending.totalUsd).toBeCloseTo(6.55);
     });
 
     it("is worked out once for everyone, and again when a setting changes", async () => {
@@ -210,6 +277,18 @@ describe.skipIf(!url)("the game's world", () => {
     it("says where ARCHIVE-9 sits when the voice channel is public", async () => {
       await writeBotState(conn.db, "voice", { channelId: VOICE, channel: "Vocal 1", people: 2, speaking: false, waiting: [] });
       expect((await read()).world.voice).toEqual({ channels: [{ id: VOICE, name: "Vocal 1", category: null }], bot: { channelId: VOICE, people: 2 } });
+    });
+
+    it("holds 30 versions of its mind and 200 relations", async () => {
+      const { db } = conn;
+      const ids = Array.from({ length: 200 }, (_, i) => `5000000000000000${String(i).padStart(3, "0")}`.slice(0, 19));
+      await syncGuildMembers(db, [...ids.map((id, i) => person(id, `membre-${String(i)}`)), person(OWNER, "leo"), person(TOM, "tom")]);
+      await db.insert(schema.relationships).values(ids.map((memberId, i) => ({ memberId, affinity: (i % 100) - 50, trust: i % 50 })));
+      await db.insert(schema.selfStateVersions).values(Array.from({ length: 40 }, (_, i) => ({ label: 2 + i / 2, source: "reflection" as const, state: { mood: "calme", opinions: [], runningJokes: [], notes: String(i) } })));
+      const { world: full } = await read();
+      expect(full.mind.versions).toHaveLength(30);
+      expect(full.mind.versions.at(-1)?.changes).toBeNull();
+      expect(full.relations.people).toHaveLength(202);
     });
 
     it("holds 80 channels", async () => {

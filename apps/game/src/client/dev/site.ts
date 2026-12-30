@@ -2,7 +2,8 @@ import { hash, pick, rng } from "../game/engine/boot.js";
 import { madeUpFragment } from "../game/data/made-up-fragments.js";
 import { fromSnapshot } from "../game/data/snapshot.js";
 import { DESIGN_RELEASES } from "./releases.ts";
-import { devWorld, idOf } from "./worlds.ts";
+import { REFLECTION_HOURS } from "./mind.ts";
+import { devBonds, devMind, devWorld, idOf } from "./worlds.ts";
 
 // What the site's own routes would answer for the made-up servers of worlds.ts: Vite serves them in the site's place (vite.config.ts).
 
@@ -40,7 +41,15 @@ const LIMITS: Record<string, [name: string, value: string, origin: string][]> = 
   skills: [["Skills par membre","10","eye"], ["Skills sur le serveur","200","eye"], ["Règle d'une skill","400 car.","eye"], ["Durée d'une skill temporaire","7 j","eye"]],
   discord: [["Message envoyé","2 000 car.","imposed"], ["Sondage","10 / 55 car. / 168 h","imposed"], ["Pseudo / nom de salon","32 car. / 100 car.","imposed"], ["Fichier qu'il dépose","10 Mo","imposed"]],
 };
-const system = (now: number) => ({
+/** The pass's windows of the last 7 days: [opened, ended (hours ago), used, calls, full (hours ago), calls sent to OpenRouter meanwhile]. */
+const WINDOWS: [number, number, number, number, number | null, number | null][] = [[2, -3, 0.62, 212, null, null], [9, 4, 1, 612, 5.1, 23], [27, 22, 0.18, 148, null, null], [33, 28, 0.41, 260, null, null], [51, 46, 1, 590, 47.3, 31], [57, 52, 0.22, 131, null, null], [75, 70, 0.35, 207, null, null], [99, 94, 0.29, 166, null, null], [104, 99, 0.12, 64, null, null], [123, 118, 0.57, 301, null, null], [128, 123, 0.08, 40, null, null], [147, 142, 0.44, 233, null, null]];
+const pass = (now: number) => ({
+  projectedShare: 0.46,
+  windows: WINDOWS.map(([from, to, usedUsd, calls, full, fallbacks], i) => ({ startedAt: iso(now - from * 60 * MINUTE), endsAt: iso(now - to * 60 * MINUTE), open: i === 0, usedUsd, limitUsd: 1, calls, fullAt: full === null ? null : iso(now - full * 60 * MINUTE), fallbacks })),
+  byTask: [["reply", 2140, 0.82, 23, 0.03], ["analysis", 1310, 0.64, 0, 0], ["reflection", 62, 0.08, 0, 0]].map(([task, passCalls, passUsd, fallbacks, costUsd]) => ({ task, passCalls, passUsd, fallbacks, costUsd })),
+});
+const system = (world: World, now: number) => ({
+  pass: world.tokenPass && pass(now),
   openrouter: { balanceUsd: 4.12, takenAt: iso(now - 18 * MINUTE) },
   limits: { items: AREAS.flatMap(([area]) => (LIMITS[area] ?? []).map(([name, value, origin]) => ({ area, name, value, origin }))), areas: AREAS, origins: Object.entries(ORIGINS) },
 });
@@ -100,13 +109,15 @@ function message(world: World, id: string) {
 /** The answer to `/api` + path on that server. null: not found there. undefined: the site answers, not us. */
 export function devSite(path: string, name: string, now = Date.now()): unknown {
   const world = devWorld(name, now);
-  const [, route, id] = /^\/(me|skills|versions|systeme|waiting|dossiers|messages)(?:\/(\w+))?$/.exec(path) ?? [];
+  const [, route, id] = /^\/(me|skills|versions|systeme|waiting|esprit|relations|dossiers|messages)(?:\/(\w+))?$/.exec(path) ?? [];
   if (!world || !route || (route === "dossiers" || route === "messages") !== (id !== undefined)) return undefined;
   switch (route) {
     case "me": return { id: idOf("Toi") };
     case "skills": return skills(world, now);
     case "versions": return versions(world);
-    case "systeme": return system(now);
+    case "systeme": return system(world, now);
+    case "esprit": return { ...devMind(name, now), reflectionHours: REFLECTION_HOURS };
+    case "relations": return devBonds(name, world, now);
     case "waiting": return waiting(name, now);
     case "dossiers": return dossier(world, id ?? "");
     default: return message(world, id ?? "");

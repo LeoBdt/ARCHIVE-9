@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { devSite } from "../dev/site.ts";
 import { devWorld } from "../dev/worlds.ts";
-import { dossierShape, meShape, placeShape, skillsShape, systemShape, versionsShape, waitingShape } from "./site-shapes.ts";
+import { dossierShape, meShape, mindShape, moveKey, placeShape, relationsShape, skillsShape, systemShape, versionsShape, waitingShape } from "./site-shapes.ts";
 
 const NOW = Date.parse("2026-12-30T10:00:00.000Z");
 const at = "2026-12-30T10:00:00.000Z";
@@ -9,7 +9,7 @@ const ask = (path: string, world = "maquette") => devSite(path, world, NOW);
 
 describe("the made-up answers", () => {
   it.each(["maquette", "vide", "gros", "ordinaire"])("of %s are read like the site's", (world) => {
-    for (const [path, shape] of [["/me", meShape], ["/skills", skillsShape], ["/versions", versionsShape], ["/systeme", systemShape], ["/waiting", waitingShape]] as const) expect(shape.safeParse(ask(path, world)).error, path).toBeUndefined();
+    for (const [path, shape] of [["/me", meShape], ["/skills", skillsShape], ["/versions", versionsShape], ["/systeme", systemShape], ["/waiting", waitingShape], ["/esprit", mindShape], ["/relations", relationsShape]] as const) expect(shape.safeParse(ask(path, world)).error, path).toBeUndefined();
     const owner = devWorld(world, NOW)?.dossiers[0]?.memberId;
     if (owner) expect(dossierShape.safeParse(ask(`/dossiers/${owner}`, world)).error).toBeUndefined();
   });
@@ -18,6 +18,18 @@ describe("the made-up answers", () => {
     const first = devWorld("ordinaire", NOW)?.dossiers[0];
     const cards = dossierShape.parse(ask(`/dossiers/${first?.memberId ?? ""}`, "ordinaire"));
     expect(Object.fromEntries([...cards].map(([key, list]) => [key, list.length]))).toEqual(first?.drawers);
+  });
+
+  it.each(["maquette", "gros", "ordinaire"])("of %s have the words of what stands in the keep", (name) => {
+    const world = devWorld(name, NOW);
+    // The page asks a little after the world was built.
+    const mind = mindShape.parse(devSite("/esprit", name, NOW + 90_000));
+    const bonds = relationsShape.parse(devSite("/relations", name, NOW + 90_000));
+    expect(world?.mind.versions.length).toBeGreaterThan(0);
+    for (const v of world?.mind.versions ?? []) expect(mind.versions.get(v.version)?.mood).toBeTruthy();
+    expect(mind.history[0]?.state.runningJokes).toHaveLength(world?.mind.lists.jokes.length ?? -1);
+    expect(world?.relations.moves.length).toBeGreaterThan(0);
+    for (const m of world?.relations.moves ?? []) expect(bonds.moves.get(moveKey({ memberId: m.memberId, createdAt: m.at, affinityDelta: m.affinity, trustDelta: m.trust }))?.reason).toBeTruthy();
   });
 
   it("leave the other routes and the other servers to the site", () => {
@@ -45,10 +57,17 @@ describe("versions", () => {
 
 describe("the system page", () => {
   it("gives the limits by area, and a credit that may be unknown", () => {
-    const system = systemShape.parse({ openrouter: { balanceUsd: null, takenAt: null }, limits: { items: [{ area: "a", origin: "eye", name: "n", value: "1" }], areas: [["a", "Un"], ["b", "Deux"]], origins: [["eye", "à l'œil"]] } });
+    const system = systemShape.parse({ openrouter: { balanceUsd: null, takenAt: null }, pass: null, limits: { items: [{ area: "a", origin: "eye", name: "n", value: "1" }], areas: [["a", "Un"], ["b", "Deux"]], origins: [["eye", "à l'œil"]] } });
     expect(system.credit.balanceUsd).toBeNull();
     expect(system.areas).toEqual([{ key: "a", label: "Un", list: [["n", "1", "eye"]] }, { key: "b", label: "Deux", list: [] }]);
     expect(system.origins.get("eye")).toBe("à l'œil");
+  });
+});
+
+describe("its mind", () => {
+  it("may come from a time without resolutions", () => {
+    const { versions } = mindShape.parse({ history: [{ version: 1, createdAt: at, state: { mood: "calme", notes: "", opinions: [], runningJokes: [] } }], pending: [], reviewed: [] });
+    expect(versions.get(1)?.resolutions).toEqual([]);
   });
 });
 

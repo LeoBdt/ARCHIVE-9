@@ -144,6 +144,8 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 ## Limits: what the game reads
 
 - **The world's snapshot**: 1 min. Guards time, worked out. What it shows reads in minutes and hours (here for 2 min, the last hour): fresher wouldn't show, and all players share one computation. When reached: worked out again at the next request; at once when a setting, the channel list or a skill changes. (`apps/web/src/server/world.ts`)
+- **Versions in the world's snapshot**: 500. Guards time, worked out. What the Versions page loads, where the game reads their notes: the chronicles' wall shows 33 and the shelf one register a month, none that couldn't be opened. About 75 bytes each. When reached: the oldest are neither on the wall nor on the shelf, as on the site. (`packages/db/src/repositories/releases.ts`)
+- **Versions of its mind**: 30. Guards context, worked out. Two reflections a day: about 15 days. The keep's tapestry shows 11 and the roll holds the rest; the Caboche page and the game read the same list. When reached: older ones stay in the database, not shown. (`packages/db/src/repositories/site-pages.ts`)
 - **The game's panels: waiting room / the rest / after a failure / waiting for an answer**: 1 min / 5 min / 30 s / 15 s. Guards time, worked out. The waiting room reads in minutes; the rest changes with a pass, every 5 min. A panel is redrawn twice a second: without a gap, a failure would be asked again each time. When reached: asked again at the next look; meanwhile the old one stays. (`apps/game/src/client/net/site.ts`)
 
 ## Limits: discord

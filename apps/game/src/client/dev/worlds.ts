@@ -1,6 +1,8 @@
+import { mindOf } from "@archive-9/game-protocol/mind";
 import { SNAPSHOT_VERSION, type WorldSnapshot } from "@archive-9/game-protocol/snapshot";
 import { parisHour } from "../game/data/snapshot.js";
 import { hash, pick, rng } from "../game/engine/boot.js";
+import { madeUpBonds, madeUpMind, REFLECTION_HOURS, type MindSize } from "./mind.ts";
 import { DESIGN_RELEASES } from "./releases.ts";
 
 // Made-up servers, as the site would describe them. The first is the design's, number for number: the world built from it is the reference.
@@ -29,10 +31,15 @@ function empty(now: number): WorldSnapshot {
     drawers: [],
     dossiers: [],
     fragments: { oldest: null, removed: 0 },
-    skills: { count: 0, list: [] },
+    skills: { count: 0, permanent: 0, list: [] },
     today: { decisions: noDecision, images: 0, voiceWelcomes: 0 },
     spending: { tasks: [], totalUsd: 0 },
     releases: [],
+    mind: mindOf({ history: [], pending: [], reviewed: [] }, REFLECTION_HOURS),
+    relations: { people: [], moves: [] },
+    models: { chains: [], pauses: [] },
+    tokenPass: null,
+    costs: [],
     bot: { paused: false, status: null, statusAt: null, mood: null, moodIcon: null, moodAt: null, startedAt: null },
   };
 }
@@ -107,6 +114,13 @@ function dossier(name: string, n: number, i: number, drawers: readonly { key: st
 const spending = (tasks: [task: string, spentUsd: number, passCalls: number, capUsd: number | null][]) => tasks.map(([task, spentUsd, passCalls, capUsd]) => ({ task, spentUsd, passCalls, capUsd }));
 const KINGDOM = "Le Royaume";
 
+type Link = WorldSnapshot["models"]["chains"][number]["links"][number];
+/** Each link with its calls of the last 30 days: past the first, every call is a fallback. */
+const chain = (task: string, ...links: [id: string, calls: number][]) => ({ task, links: links.map(([id, calls], k): Link => ({ id, calls, fallbacks: k ? calls : 0 })) });
+const PASS = "gateway:deepseek/deepseek-v4.1-flash-1214";
+const DEEPSEEK = "openrouter:deepseek/deepseek-v4.1-flash";
+const costs = (list: [name: string, costUsd: number, replies: number][]) => list.map(([name, costUsd, replies]) => ({ memberId: idOf(name), costUsd, replies }));
+
 function design(now: number): WorldSnapshot {
   const rooms: [string, string | null, number, number, number, boolean, Seen[]][] = [
     ["🧠┃agent-1", "AGENTS", 8082, 9, 31, true, [["Nico", 1], ["Glyphrain", 2], ["Lou", 9]]],
@@ -157,6 +171,26 @@ function design(now: number): WorldSnapshot {
       totalUsd: 41.87,
     },
     releases: DESIGN_RELEASES.map((x) => ({ kind: x.kind, label: x.label, at: x.createdAt, changes: x.items.length })),
+    models: {
+      chains: [
+        chain("triage", ["openrouter:openai/gpt-oss-120b@cerebras|google-vertex|deepinfra", 9300], ["groq:openai/gpt-oss-20b", 41]),
+        chain("reply", [PASS, 2140], [DEEPSEEK, 19], ["openrouter:openai/gpt-oss-120b", 3], ["openrouter:openrouter/free", 1]),
+        chain("analysis", [PASS, 1310], [DEEPSEEK, 0]),
+        chain("vision", [PASS, 40], [DEEPSEEK, 2], ["openrouter:google/gemini-3.1-flash-lite", 0]),
+        chain("reflection", [PASS, 62], [DEEPSEEK, 0]),
+        chain("embedding", ["openrouter:baai/bge-m3", 1800]),
+      ],
+      pauses: [],
+    },
+    tokenPass: {
+      takenAt: new Date(now - 0.2 * HOUR).toISOString(),
+      grantedUsd: 5,
+      usedUsd: 1.54,
+      monthStartsAt: new Date(now - 96 * HOUR).toISOString(),
+      monthEndsAt: new Date(now + 648 * HOUR).toISOString(),
+      window: { startedAt: new Date(now - 2 * HOUR).toISOString(), endsAt: new Date(now + 3 * HOUR).toISOString(), usedUsd: 0.62, limitUsd: 1, calls: 212 },
+    },
+    costs: costs([["Nico", 3.1, 140], ["Lou", 2.65, 121], ["Malik", 2.2, 102], ["Sacha", 1.75, 83], ["Inès", 1.3, 64], ["Jade", 0.85, 45], ["Théo", 0.55, 26], ["Kurt", 0.31, 12]]),
     bot: {
       paused: false,
       status: "Je relis la soirée de #blabla, il y a du lourd sur le sondage du vocal.",
@@ -204,12 +238,16 @@ function big(now: number): WorldSnapshot {
     drawers,
     dossiers: [dossier(KINGDOM, 2400, 0, drawers), ...names.map((name, i) => dossier(name, 1 + (hash(name) % 120), i + 1, drawers))],
     fragments: { oldest: { ref: "K7QX3M", at: "2026-08-22T18:00:00.000Z" }, removed: 900 },
-    skills: { count: 120, list: Array.from({ length: 110 }, (_, i) => ({ id: uuid(i), name: `skill-${i + 1}` })) },
+    skills: { count: 120, permanent: 20, list: Array.from({ length: 110 }, (_, i) => ({ id: uuid(i), name: `skill-${i + 1}` })) },
     today: { decisions: { ignored: 6200, silent: 300, replied: 900, reacted: 120, offline: 4, unit: 60 }, images: 80, voiceWelcomes: 30 },
+    // As many as the Versions page loads: more than the wall holds, over more months than a shelf's level.
+    releases: Array.from({ length: 500 }, (_, i) => ({ kind: (["core", "site", "screen"] as const)[i % 3] ?? "core", label: `v${500 - i}`, at: new Date(now - i * 1.5 * DAY).toISOString(), changes: i % 9 })),
+    models: { chains: design(now).models.chains, pauses: [{ id: PASS, reason: "pass_month", until: new Date(now + 9 * DAY).toISOString() }] },
+    costs: costs(names.slice(0, 8).map((name, i) => [name, 9 - i, 300 - i * 20])),
   };
 }
 
-/** Everyday oddities: names shared by two, someone who left, someone without a dossier, a bot with one, hardly anything known of the bot, nobody talking. */
+/** Everyday oddities: names shared by two, someone who left, someone who costs without a dossier, a bot with one, a single model, no Token Pass, hardly anything known of the bot, nobody talking. */
 function ordinary(now: number): WorldSnapshot {
   const { names, channels: rooms } = crowd(now, 24, 44);
   const quiet = rooms.map((c) => ({ ...c, here: [], lastHour: { people: 0, bots: 0 }, hours: [...c.hours.slice(0, 23), 0] }));
@@ -226,15 +264,46 @@ function ordinary(now: number): WorldSnapshot {
     drawers,
     dossiers: [...names.slice(0, 40).map((name, i) => dossier(name, 1 + (hash(name) % 60), i, drawers)), dossier("Robot", 6, 41, drawers), dossier(KINGDOM, 260, 42, drawers), dossier("Membre 2, le second", 5, 43, drawers)],
     fragments: { oldest: { ref: "K7QX3M", at: "2026-08-22T18:00:00.000Z" }, removed: 240 },
-    skills: { count: 9, list: Array.from({ length: 7 }, (_, i) => ({ id: uuid(i), name: `skill-${i + 1}` })) },
+    skills: { count: 9, permanent: 0, list: Array.from({ length: 7 }, (_, i) => ({ id: uuid(i), name: `skill-${i + 1}` })) },
     today: { decisions: { ignored: 310, silent: 12, replied: 44, reacted: 6, offline: 0, unit: 3 }, images: 2, voiceWelcomes: 0 },
     spending: { tasks: spending([["triage", 0.02, 40, 0.2], ["reply", 0.2, 30, 1], ["analysis", 0.01, 20, 0.1]]), totalUsd: 12.4 },
-    releases: [{ kind: "core", label: "Mirys", at: new Date(now - DAY).toISOString() }],
+    releases: [{ kind: "core", label: "Mirys", at: new Date(now - DAY).toISOString(), changes: 2 }],
+    models: { chains: [chain("reply", [DEEPSEEK, 12])], pauses: [] },
+    costs: costs([["Membre 42", 0.4, 21], ["Membre 1", 0.02, 3]]),
   };
 }
 
 const WORLDS: Record<string, (now: number) => WorldSnapshot> = { maquette: design, vide: empty, gros: big, ordinaire: ordinary };
 
+/** What its mind holds, how many people it has a bond with (the first of the list) and what moved this week. */
+const MINDS: Record<string, MindSize & { known: number; moves: number }> = {
+  maquette: { versions: 30, resolutions: 6, opinions: 8, jokes: 7, pending: 3, reviewed: 9, known: 31, moves: 14 },
+  gros: { versions: 30, resolutions: 8, opinions: 10, jokes: 10, pending: 20, reviewed: 60, known: 152, moves: 40 },
+  ordinaire: { versions: 1, resolutions: 0, opinions: 1, jokes: 1, pending: 1, reviewed: 0, known: 5, moves: 1 },
+};
+
+/** GET /api/esprit on that server. */
+export function devMind(name: string, now: number) {
+  return madeUpMind(MINDS[name] ?? { versions: 0, resolutions: 0, opinions: 0, jokes: 0, pending: 0, reviewed: 0 }, now);
+}
+
+/** GET /api/relations on that server. */
+export function devBonds(name: string, { people, dossiers }: Pick<WorldSnapshot, "people" | "dossiers">, now: number) {
+  const facts = new Map(dossiers.map((d) => [d.memberId, Object.values(d.drawers).reduce((sum, n) => sum + n, 0)]));
+  const size = MINDS[name];
+  return madeUpBonds(people.slice(0, size?.known ?? 0).map((p) => ({ id: p.id, name: p.name, isBot: p.isBot, facts: facts.get(p.id) ?? null })), size?.moves ?? 0, now);
+}
+
 export function devWorld(name: string, now = Date.now()): WorldSnapshot | null {
-  return WORLDS[name]?.(now) ?? null;
+  const world = WORLDS[name]?.(now);
+  if (!world) return null;
+  const { people, moves } = devBonds(name, world, now);
+  return {
+    ...world,
+    mind: mindOf(devMind(name, now), REFLECTION_HOURS),
+    relations: {
+      people: people.map(({ id, affinity, trust, week, weekTrust }) => ({ memberId: id, affinity, trust, week, weekTrust })),
+      moves: moves.map((m) => ({ memberId: m.memberId, affinity: m.affinityDelta, trust: m.trustDelta, at: m.createdAt })),
+    },
+  };
 }

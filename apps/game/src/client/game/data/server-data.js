@@ -29,7 +29,7 @@ export const STEPS = ["purge", "vecteurs", "résumés", "analyse", "réflexion",
 // the first of each is the real one, the others are the design's: a made-up reflection moves on to them. MOODS: [mood, colour, face]
 export const STATUS = ["Je relis la soirée de #blabla, il y a du lourd sur le sondage du vocal.", "Je range les dossiers de Nico et Lou, ils se ressemblent trop.", "Je compte les messages : record pas battu, mais pas loin.", "J'attends que #tech se calme pour lire leur débat sur les alims."];
 export const MOODS = [["curieux", "#1d4f7a", "curious"], ["content", "#1f6a45", "neutral"], ["fatigué", "#6b6b75", "tired"], ["amusé", "#7a5400", "amused"]];
-export let SKILLS; // n, permanent: how many are always on, null when the snapshot doesn't say
+export let SKILLS; // n, permanent: how many are always on
 export const WELL = { wish: 7, gap: 12 };
 // extra data for the v3 rooms (same shapes as the site: skills, actions, files, voice, health)
 export let SKILL_NAMES;
@@ -40,6 +40,12 @@ export let VOICE; // [name, who is there, how many when nobody says who]
 export const HEALTH = [["Discord", "connecté"], ["Base", "12 ms"], ["Modèles", "4 sur 4 répondent"]];
 export let VERSIONS;
 export let RELEASES; // { kind, label, createdAt, changes } newest first: what the house of chronicles is furnished with
+export let MIND; // the versions of its self state, its lists and the feedback, in counts: what the keep's upper floor is furnished with
+export let BONDS; // people: { id, name, isBot, affinity, trust, week, weekTrust }; moves, the last 7 days: { memberId, name, affinityDelta, trustDelta, createdAt }
+export let CHAINS; // by task: its models, { id, calls, fallbacks } over 30 days
+export let PAUSES; // links the bot skips: { id, reason, until }
+export let TOKEN_PASS;
+export let COSTS; // whose replies cost most over 14 days: { name, costUsd, replies }
 export const TIDY = { move: 6, merge: 3, delete: 2 };
 export const SEEN = { images: 0, web: 11, voice: 0 }; // web: made up
 // the server's own history (messages, guild members, profile_facts, ai_usage)
@@ -50,6 +56,6 @@ export let REMOVED;
 
 export function init(snapshot) {
 const w = fromSnapshot(snapshot);
-({ CH, PEOPLE, BOTS, PRIVATE, VOICE, DRAWERS, DRAWER_KEYS, DOSSIERS, DEC, TASKS, OTHER_TASKS, PASS_CALLS, SKILLS, SKILL_NAMES, SKILL_IDS, VERSIONS, RELEASES, SERVER } = w);
+({ CH, PEOPLE, BOTS, PRIVATE, VOICE, DRAWERS, DRAWER_KEYS, DOSSIERS, DEC, TASKS, OTHER_TASKS, PASS_CALLS, SKILLS, SKILL_NAMES, SKILL_IDS, VERSIONS, RELEASES, SERVER, MIND, BONDS, CHAINS, PAUSES, TOKEN_PASS, COSTS } = w);
 REMOVED = removedList(w.removed, REMOVED_SAMPLE); SEEN.images = w.images; SEEN.voice = w.welcomes; STATUS[0] = w.status; MOODS[0] = w.mood;
 }

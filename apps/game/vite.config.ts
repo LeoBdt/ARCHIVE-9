@@ -27,11 +27,12 @@ const devWorlds: Plugin = {
   apply: "serve",
   configureServer(server) {
     server.middlewares.use("/api/jeu/monde", (request, response, next) => {
-      const name = new URL(request.url ?? "/", "http://localhost").searchParams.get("monde") ?? "maquette";
+      const asked = new URL(request.url ?? "/", "http://localhost").searchParams;
+      const name = asked.get("monde") ?? "maquette";
       server
         .ssrLoadModule("/src/client/dev/worlds.ts")
         .then((worlds) => {
-          const world = (worlds as { devWorld: (name: string) => unknown }).devWorld(name);
+          const world = (worlds as { devWorld: (name: string, now?: number) => unknown }).devWorld(name, Number(asked.get("now")) || undefined);
           if (world) response.setHeader("Content-Type", "application/json").end(JSON.stringify(world));
           else next();
         })

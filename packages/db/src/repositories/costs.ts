@@ -284,6 +284,39 @@ async function passSpan(db: Database, from: Date, to?: Date) {
   return { usd: row?.usd ?? 0, debitUsd: row?.debitUsd ?? 0, calls: row?.calls ?? 0, cacheShare: row?.inputTokens ? row.cachedTokens / row.inputTokens : null };
 }
 
+type PassReading = NonNullable<Awaited<ReturnType<typeof lastTokenPassSnapshot>>>;
+
+const passMonthStart = (reading: PassReading, now: number) => (reading.monthEndsAt ? monthBefore(reading.monthEndsAt) : new Date(now - 30 * DAY_MS));
+
+/** Vercel's reading: the month, and the window with our own calls in it. */
+async function passNow(db: Database, reading: PassReading, now: number) {
+  const window = reading.windowStartedAt ? await passSpan(db, reading.windowStartedAt) : null;
+  return {
+    takenAt: reading.takenAt.toISOString(),
+    grantedUsd: reading.grantedUsd,
+    usedUsd: reading.grantedUsd - reading.remainingUsd,
+    monthStartsAt: passMonthStart(reading, now).toISOString(),
+    monthEndsAt: reading.monthEndsAt?.toISOString() ?? null,
+    window: reading.windowStartedAt
+      ? {
+          startedAt: reading.windowStartedAt.toISOString(),
+          endsAt: reading.windowEndsAt?.toISOString() ?? null,
+          usedUsd: reading.windowUsedUsd,
+          limitUsd: reading.windowLimitUsd,
+          ourUsd: window?.debitUsd ?? 0,
+          calls: window?.calls ?? 0,
+          cacheShare: window?.cacheShare ?? null,
+        }
+      : null,
+  };
+}
+
+/** The Token Pass right now, without its past windows nor the tasks. Null before any reading. */
+export async function tokenPassNow(db: Database, now = Date.now()) {
+  const reading = await lastTokenPassSnapshot(db);
+  return reading && passNow(db, reading, now);
+}
+
 /**
  * The Token Pass for « Coûts et tokens »: Vercel's last reading, our own count of what the calls took,
  * where the month is heading, the windows of the last 7 days, and each task's part. Null before any reading.
@@ -292,12 +325,12 @@ export async function tokenPassOverview(db: Database, now = Date.now()) {
   const reading = await lastTokenPassSnapshot(db);
   if (!reading) return null;
   const monthEnd = reading.monthEndsAt;
-  const monthStart = monthEnd ? monthBefore(monthEnd) : new Date(now - 30 * DAY_MS);
+  const monthStart = passMonthStart(reading, now);
   const weekAgo = new Date(now - 7 * DAY_MS);
-  const [month, week, window, snaps, pauses, byTask] = await Promise.all([
+  const [current, month, week, snaps, pauses, byTask] = await Promise.all([
+    passNow(db, reading, now),
     passSpan(db, monthStart),
     passSpan(db, weekAgo),
-    reading.windowStartedAt ? passSpan(db, reading.windowStartedAt) : Promise.resolve(null),
     db
       .select({
         startedAt: tokenPassSnapshots.windowStartedAt,
@@ -345,31 +378,15 @@ export async function tokenPassOverview(db: Database, now = Date.now()) {
       };
     }),
   );
-  const used = reading.grantedUsd - reading.remainingUsd;
   // The pace of the last 7 days carried to the month's end, in dollars of the subscription.
   const daysLeft = monthEnd ? Math.max(0, (monthEnd.getTime() - now) / DAY_MS) : 0;
-  const projectedUsd = used + (week.debitUsd / 7) * daysLeft;
+  const projectedUsd = current.usedUsd + (week.debitUsd / 7) * daysLeft;
   return {
-    takenAt: reading.takenAt.toISOString(),
-    grantedUsd: reading.grantedUsd,
-    usedUsd: used,
-    monthStartsAt: monthStart.toISOString(),
-    monthEndsAt: monthEnd?.toISOString() ?? null,
+    ...current,
     // Public price per dollar of the subscription, from what the calls took: ×10 for DeepSeek.
     marketRatio: month.debitUsd > 0 ? month.usd / month.debitUsd : null,
     ourMonthUsd: month.debitUsd,
     projectedShare: reading.grantedUsd > 0 && week.calls > 0 ? projectedUsd / reading.grantedUsd : null,
-    window: reading.windowStartedAt
-      ? {
-          startedAt: reading.windowStartedAt.toISOString(),
-          endsAt: reading.windowEndsAt?.toISOString() ?? null,
-          usedUsd: reading.windowUsedUsd,
-          limitUsd: reading.windowLimitUsd,
-          ourUsd: window?.debitUsd ?? 0,
-          calls: window?.calls ?? 0,
-          cacheShare: window?.cacheShare ?? null,
-        }
-      : null,
     windows,
     byTask: byTask.filter((t) => t.passCalls || t.fallbacks || t.costUsd),
   };

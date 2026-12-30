@@ -1,5 +1,5 @@
 import { REDUCED, T, V, fr, pick, usd } from "../engine/boot.js";
-import { OTHER_TASKS, PASS_CALLS, TASKS } from "../data/server-data.js";
+import { CHAINS as LINKS, COSTS, OTHER_TASKS, PAUSES, TASKS, TOKEN_PASS } from "../data/server-data.js";
 import { HASH, Vox, add, dispose, hv, mesh, simT, solids } from "../engine/three-setup.js";
 import { note } from "../engine/labels.js";
 import { deco } from "./land.js";
@@ -24,18 +24,11 @@ function floorLeft(b) {
   return { room: b.name, floor: +(all * S_ * S_).toFixed(1), free: +(free * S_ * S_).toFixed(1), share: Math.round((free / all) * 100) };
 }
 
-/* --- data: shapes of the real routes, values made up --- */
-// The chains, first link first, as the bot publishes them (bot_state "models", in GET /api/systeme → chains.chains; defaults: apps/bot/src/env.ts DEFAULT_ROUTES).
-// "gateway:" is the Token Pass (Vercel), the others are paid by the OpenRouter credit (or Groq). Embeddings are not a chain: one model (EMBEDDING_MODEL),
-// which the bot does not publish yet (prod: add it to bot_state "models", or read it from byModel where task = embedding).
-export const CHAINS = {
-  triage: ["openrouter:openai/gpt-oss-120b@cerebras|google-vertex|deepinfra", "groq:openai/gpt-oss-20b"],
-  reply: ["gateway:deepseek/deepseek-v4.1-flash-1214", "openrouter:deepseek/deepseek-v4.1-flash", "openrouter:openai/gpt-oss-120b", "openrouter:openrouter/free"],
-  analysis: ["gateway:deepseek/deepseek-v4.1-flash-1214", "openrouter:deepseek/deepseek-v4.1-flash"],
-  vision: ["gateway:deepseek/deepseek-v4.1-flash-1214", "openrouter:deepseek/deepseek-v4.1-flash", "openrouter:google/gemini-3.1-flash-lite"],
-  reflection: ["gateway:deepseek/deepseek-v4.1-flash-1214", "openrouter:deepseek/deepseek-v4.1-flash"],
-  embedding: ["openrouter:baai/bge-m3"],
-};
+/* --- data: from the snapshot (CHAINS, PAUSES, TOKEN_PASS, COSTS in server-data.js), as GET /api/systeme tells it --- */
+// The chains, first link first, as the bot publishes them (bot_state "models"; defaults: apps/bot/src/env.ts DEFAULT_ROUTES): the ids of each task.
+// "gateway:" is the Token Pass (Vercel), the others are paid by the OpenRouter credit (or Groq). Embeddings are not a chain: one model, the one
+// the last 30 days' calls name. A task without a chain has no valve.
+export let CHAINS;
 // the same words as the site (packages/core/src/model-names.ts: modelLabel, routeLabel)
 const MODEL_WORDS = { deepseek: "DeepSeek", glm: "GLM", gpt: "GPT", qwen: "Qwen", llama: "Llama" }, PROVIDERS = { openrouter: "OpenRouter", groq: "Groq", gateway: "Token Pass" };
 function modelLabel(m) {
@@ -43,15 +36,16 @@ function modelLabel(m) {
   const name = m.split("/").pop(), dated = /-(\d{4})$/.exec(name);
   return (dated ? name.slice(0, -5) : name).split("-").map((w) => MODEL_WORDS[w] ?? (/^v\d/.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))).join(" ") + (dated ? ` -${dated[1]}` : "");
 }
-export const routeLabel = (id) => { const c = id.indexOf(":"), [m, hosts] = id.slice(c + 1).split("@"), h = hosts?.split("|")[0]; return `${modelLabel(m)} · ${PROVIDERS[id.slice(0, c)] ?? id.slice(0, c)}${h ? ` (${h[0].toUpperCase()}${h.slice(1)})` : ""}`; };
-// Vercel's Token Pass (GET /api/systeme → pass: TokenPassView). Amounts in dollars of the subscription. A window opens at the first call and lasts 5 h;
-// full, the chains skip the pass until it ends. windows: every window of the last 7 days, newest first (0 to about 34 of them: 7 × 24 h / 5 h).
-const hAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+export const routeLabel = (id) => { if (!id) return "un modèle"; const c = id.indexOf(":"), [m, hosts] = id.slice(c + 1).split("@"), h = hosts?.split("|")[0]; return `${modelLabel(m)} · ${PROVIDERS[id.slice(0, c)] ?? id.slice(0, c)}${h ? ` (${h[0].toUpperCase()}${h.slice(1)})` : ""}`; };
+// Vercel's Token Pass. Amounts in dollars of the subscription. A window opens at the first call and lasts 5 h; full, the chains skip the pass until
+// it ends. The windows of the last 7 days (0 to about 34 of them: 7 × 24 h / 5 h) and the tasks are read when its card opens (SITE.system).
+// Without a reading, or without a window, everything is at zero: takenAt, window.endsAt null.
+const NO_WINDOW = { startedAt: null, endsAt: null, usedUsd: 0, limitUsd: 0, calls: 0 }, NO_PASS = { takenAt: null, grantedUsd: 0, usedUsd: 0, monthStartsAt: null, monthEndsAt: null };
 export let TPASS;
-// the pauses of the pass the bot publishes with its chains (bot_state "models" → pauses: { id, reason: pass_window | pass_month, until })
-const PASS_PAUSES = [];
-// GET /api/systeme → byPerson: the replies' cost per member over 14 days, the 8 dearest (the query's own limit)
-let BY_PERSON;
+// what a call of the live flows is worth at the public price, for one dollar of the subscription: ×10 for DeepSeek
+const MARKET_RATIO = 10;
+// the links the bot skips for now: { id, reason: pass_window | pass_month, until }
+let PASS_PAUSES;
 // GET /api/systeme → budgets: the six daily caps over the last 24 h (packages/core/src/budgets.ts). Four of them have a column here; voice and web do not.
 export let BUDGETS;
 // GET /api/screen/machine (le direct's « La machine », relayed by the site for anyone signed in): the host every 2 s, the services every 10 s
@@ -68,12 +62,11 @@ const PASS_ALERT = 0.8; // PASS_ALERT_SHARE, packages/core/src/budgets.ts
    Before: one gold spout per column, nothing said which model answered. Now the pipe over each column carries that task's chain, one valve
    per link, in the order the bot tries them. The valve that answered a call lights: blue for the Token Pass, gold for a link paid by the
    OpenRouter credit (or Groq), green for the free one. A link after the first one answering is a fallback (ai_usage.fallback_reason is set):
-   its light flashes brick red, and it keeps a dark red tell-tale until midnight. A link the bot has put in pause (pass window or month spent) is orange.
+   its light flashes brick red, and it keeps a dark red tell-tale until you leave. A link the bot has put in pause (pass window or month spent) is orange.
    The coin or the token now leaves from that valve. prod: each ai_usage row (task, model, provider, fallback_reason, cost_usd, pass_debit_usd)
    through the game's events; the 30-day counts are byModel (calls, fallbacks) of GET /api/systeme. */
 const VALVE = { pass: "#4aa3ff", paid: "#f5d76e", free: "#3ddc84", fallback: "#b3202f", pause: "#ff9b3d", fired: "#7a2a33" }, VALVE_DIM = { pass: "#1f4a73", paid: "#6b5a20", free: "#1f5a3a" };
-const VALVE_30D = { triage: [9300, 41], reply: [2140, 19, 3, 1], analysis: [1310, 0], vision: [40, 2, 0], reflection: [62, 0], embedding: [1800] };
-const SECOURS = { n: 0, last: null }; // fallbacks since midnight (ai_usage where fallback_reason is not null)
+const SECOURS = { n: 0, last: null }; // fallbacks since you arrived: the site only counts them over 30 days
 const valves = [];
 let VC;
 const pauseOf = (vl) => PASS_PAUSES.find((p) => p.id === vl.id && Date.parse(p.until) > Date.now()) ?? null;
@@ -85,41 +78,45 @@ const valveTip = (vl) => {
 // a call: which link answers it (prod: the ai_usage row says it). Made up here, in the order the bot really follows:
 // a link in pause is skipped; the day's cap spent, the paid links are skipped (packages/ai/src/runtime.ts, freeOnly); now and then a link fails and the next one answers.
 export function chainCall(task, cost) {
-  const c = treasury.cols.find((x) => x.t.id === task), vs = c.valves, t = c.t, capped = t.cap && t.spent >= t.cap;
+  const c = treasury.cols.find((x) => x.t.id === task), vs = c.valves ?? [], t = c.t, capped = t.cap && t.spent >= t.cap;
   const usable = (vl) => !pauseOf(vl) && !(capped && !vl.pass && !vl.free);
+  // no chain known: the coin leaves from the pipe, over its column
+  if (!vs.length) return { vl: null, k: 0, label: routeLabel(null), pass: false, free: false, reason: null, debit: 0, at: V(c.p.x + 0.45, F + 4.75, -41.8) };
   let i = vs.findIndex(usable), reason = null; if (i < 0) i = vs.length - 1;
   if (i > 0) reason = pauseOf(vs[0]) ? (pauseOf(vs[0]).reason === "pass_month" ? "le mois du pass est épuisé" : "la fenêtre du pass est pleine") : "le plafond du jour est atteint";
   if (Math.random() < 0.05) { const j = vs.findIndex((x, n) => n > i && usable(x)); if (j > 0) { i = j; reason = pick(["délai dépassé", "erreur chez le fournisseur"]); } }
   const vl = vs[i]; vl.calls++; vl.flash = 1; vl.col = i ? VALVE.fallback : vl.pass ? VALVE.pass : vl.free ? VALVE.free : VALVE.paid;
   if (i) { vl.fallbacks++; vl.today++; vl.last = [hm(), reason]; SECOURS.n++; SECOURS.last = [hm(), t.label, vl.label, reason]; note("gold", `${t.label} : le secours ${vl.label} a répondu (${reason})`); }
-  return { vl, k: i, label: vl.label, pass: vl.pass, free: vl.free, reason, debit: vl.pass ? cost / TPASS.marketRatio : 0, at: V(vl.x, F + 4.75, -41.8) };
+  return { vl, k: i, label: vl.label, pass: vl.pass, free: vl.free, reason, debit: vl.pass ? cost / MARKET_RATIO : 0, at: V(vl.x, F + 4.75, -41.8) };
 }
 // the coin or token has landed: the pass's window and month take its debit; full, the pass pauses until the window ends (as the bot does)
 export function chainLanded(link) {
   if (!link.pass) return;
-  const w = TPASS.window; w.usedUsd = Math.min(w.limitUsd, w.usedUsd + link.debit); w.ourUsd += link.debit; w.calls++; TPASS.usedUsd += link.debit; TPASS.ourMonthUsd += link.debit;
-  Object.assign(TPASS.windows[0], { usedUsd: w.usedUsd, ourUsd: w.ourUsd, calls: w.calls });
-  if (w.usedUsd >= w.limitUsd && !PASS_PAUSES.length) { TPASS.windows[0].fullAt = new Date().toISOString(); PASS_PAUSES.push({ id: CHAINS.reply[0], reason: "pass_window", until: w.endsAt }); note("gold", `Token Pass : fenêtre pleine, OpenRouter jusqu'à ${hm(w.endsAt)}`); }
+  TPASS.usedUsd += link.debit; const w = openWindow(); if (!w) return;
+  w.usedUsd = Math.min(w.limitUsd, w.usedUsd + link.debit); w.calls++;
+  if (w.usedUsd >= w.limitUsd && !PASS_PAUSES.some((p) => Date.parse(p.until) > Date.now())) { PASS_PAUSES.push({ id: valves.find((vl) => vl.pass).id, reason: "pass_window", until: w.endsAt }); note("gold", `Token Pass : fenêtre pleine, OpenRouter jusqu'à ${hm(w.endsAt)}`); }
 }
 
 /* --- the Token Pass: ONE tank where the blue tokens fall (it was the 7th column). The water is the 5-hour window in progress, against
    its limit, with the site's twenty graduations (orange from 80 %); the thin tube on its side is the month. The windows of the last 7 days
    are not objects: they are the list of its card (four, then ten more at a time, as on the site). */
 let passCol;
-const openWindow = () => (TPASS.window && Date.parse(TPASS.window.endsAt) > Date.now() ? TPASS.window : null);
-const shares = () => { const w = openWindow(); return [w?.limitUsd ? Math.min(1, w.usedUsd / w.limitUsd) : 0, Math.min(1, TPASS.usedUsd / TPASS.grantedUsd)]; };
+const openWindow = () => (Date.parse(TPASS.window.endsAt) > Date.now() ? TPASS.window : null);
+const shares = () => { const w = openWindow(); return [w?.limitUsd ? Math.min(1, w.usedUsd / w.limitUsd) : 0, TPASS.grantedUsd ? Math.min(1, TPASS.usedUsd / TPASS.grantedUsd) : 0]; };
 const TASK_FR = { reply: "Réponse", analysis: "Analyse, rangement, résumé", reflection: "Réflexion", vision: "Vision", triage: "Tri" };
 // the real money left at OpenRouter, read by the site now and then (GET /api/systeme)
 const credit = () => { const h = SITE.system.read(), c = h.data?.credit; return { usd: c?.balanceUsd ?? null, at: c?.takenAt ?? null, word: h.data ? "Crédit pas encore relevé." : siteWord(h) }; };
+const NO_READING = "Pas encore de relevé de Vercel.";
 function openPass(shown = 4) {
-  const gold = credit(), w = openWindow(), [ws, ms] = shares(), list = TPASS.windows.slice(0, shown), left = TPASS.windows.length - list.length;
-  const row = (x) => { const s = x.limitUsd ? x.usedUsd / x.limitUsd : 0; return html`<li><b>${dm(x.startedAt)} ${hm(x.startedAt)} → ${hm(x.endsAt)}</b> ${pc(s)} · ${fr(x.calls)} appels · ${x.fullAt ? `pleine à ${hm(x.fullAt)}, OpenRouter jusqu'à ${hm(x.endsAt)}${x.fallbacks ? ` (${fr(x.fallbacks)} appels)` : ""}` : x.open ? "en cours" : "normale"}</li>`; };
+  const gold = credit(), w = openWindow(), [ws, ms] = shares(), held = SITE.system.read(), past = held.data?.pass, all = past?.windows ?? [], list = all.slice(0, shown), left = all.length - list.length, chest = html`<h4>Le coffre d'OpenRouter</h4><p>${gold.usd === null ? gold.word : `${usd(gold.usd)} de crédit${gold.at ? `, relevé à ${hm(gold.at)}` : ""} : l'argent réel des pièces d'or.`}</p>`;
+  if (!TPASS.takenAt) { showVeil(html`<span class="dr" data-css="background:#4aa3ff;color:#0a0a0d">TOKEN PASS</span><h2>Token Pass</h2><p>${NO_READING}</p>${chest}`); redrawWhen(SITE.system, () => openPass(shown)); return; }
+  const row = (x) => { const s = x.limitUsd ? x.usedUsd / x.limitUsd : 0; return html`<li><b>${dm(x.startedAt)} ${hm(x.startedAt)} → ${x.endsAt ? hm(x.endsAt) : "?"}</b> ${pc(s)} · ${fr(x.calls)} appels · ${x.fullAt ? `pleine à ${hm(x.fullAt)}, OpenRouter jusqu'à ${x.endsAt ? hm(x.endsAt) : "la fin"}${x.fallbacks ? ` (${fr(x.fallbacks)} appels)` : ""}` : x.open ? "en cours" : "normale"}</li>`; };
   showVeil(html`${[html`<span class="dr" data-css="background:#4aa3ff;color:#0a0a0d">TOKEN PASS</span><h2>${passUsd(TPASS.grantedUsd)} par mois</h2><div class="meta">relevé Vercel à ${hm(TPASS.takenAt)} · ${dm(TPASS.takenAt)}</div>`,
     html`<h4>La fenêtre de 5 h</h4><p>${w ? `Ouverte à ${hm(w.startedAt)} par mon premier appel, jusqu'à ${hm(w.endsAt)} : ${pc(ws)}, ${passUsd(w.usedUsd)} sur ${passUsd(w.limitUsd)}, ${fr(w.calls)} appels. Pleine, mes chaînes passent à OpenRouter jusqu'à sa fin.` : "Aucune fenêtre ouverte : la prochaine s'ouvre à mon prochain appel."}</p>`,
-    html`<h4>Le mois</h4><p>Du ${dm(TPASS.monthStartsAt)} au ${dm(TPASS.monthEndsAt)} : ${pc(ms)}, ${passUsd(TPASS.usedUsd)} sur ${passUsd(TPASS.grantedUsd)}. Au rythme des 7 derniers jours, ≈ ${pc(TPASS.projectedShare)} à la fin du mois.</p>`,
-    html`<h4>Les fenêtres des 7 derniers jours</h4><ul class="co">${list.map(row)}</ul><div class="meta">${list.length} sur ${TPASS.windows.length}</div>${left > 0 ? html`<button class="more">Afficher ${Math.min(left, 10)} de plus</button>` : ""}`,
-    html`<h4>Par tâche, ce mois-ci</h4><ul class="co">${TPASS.byTask.map((t) => html`<li><b>${TASK_FR[t.task] ?? t.task}</b> ${fr(t.passCalls)} appels par le pass (${passUsd(t.passUsd)}), ${fr(t.fallbacks)} en secours chez OpenRouter (${usd(t.costUsd)})</li>`)}</ul>`,
-    html`<h4>Le coffre d'OpenRouter</h4><p>${gold.usd === null ? gold.word : `${usd(gold.usd)} de crédit${gold.at ? `, relevé à ${hm(gold.at)}` : ""} : l'argent réel des pièces d'or.`}</p>`]}`, (veil) => { const m = veil.querySelector(".more"); if (m) m.onclick = () => openPass(shown + 10); });
+    html`<h4>Le mois</h4><p>${TPASS.monthEndsAt ? `Du ${dm(TPASS.monthStartsAt)} au ${dm(TPASS.monthEndsAt)} : ` : ""}${pc(ms)}, ${passUsd(TPASS.usedUsd)} sur ${passUsd(TPASS.grantedUsd)}.${past?.projectedShare == null ? "" : ` Au rythme des 7 derniers jours, ≈ ${pc(past.projectedShare)} à la fin du mois.`}</p>`,
+    html`<h4>Les fenêtres des 7 derniers jours</h4>${past ? html`<ul class="co">${list.map(row)}</ul><div class="meta">${list.length} sur ${all.length}</div>` : html`<p>${held.data ? NO_READING : siteWord(held)}</p>`}${left > 0 ? html`<button class="more">Afficher ${Math.min(left, 10)} de plus</button>` : ""}`,
+    past ? html`<h4>Par tâche, ce mois-ci</h4><ul class="co">${past.byTask.map((t) => html`<li><b>${TASK_FR[t.task] ?? t.task}</b> ${fr(t.passCalls)} appels par le pass (${passUsd(t.passUsd)}), ${fr(t.fallbacks)} en secours chez OpenRouter (${usd(t.costUsd)})</li>`)}</ul>` : "",
+    chest]}`, (veil) => { const m = veil.querySelector(".more"); if (m) m.onclick = () => openPass(shown + 10); });
   redrawWhen(SITE.system, () => openPass(shown));
 }
 // every limit of the code, by area (GET /api/systeme)
@@ -177,39 +174,34 @@ export const ENGINE_KEEPERS = { "La chaudière": 8 };
 export function init() {
 // (once the whole module has run: every solid of every file is in)
 if (HASH.includes("floor")) queueMicrotask(() => (document.body.dataset.floor = JSON.stringify(floorLeft(hv("floor") ? PLACES[+hv("floor")][2] : treasury))));
-TPASS = {
-  takenAt: hAgo(0.2), grantedUsd: 5, usedUsd: 1.54, monthStartsAt: hAgo(96), monthEndsAt: hAgo(-648), marketRatio: 10, ourMonthUsd: 1.55, projectedShare: 0.46,
-  window: { startedAt: hAgo(2), endsAt: hAgo(-3), usedUsd: 0.62, limitUsd: 1, ourUsd: 0.63, calls: PASS_CALLS.n, cacheShare: 0.91 },
-  windows: [[2, -3, 0.62, 212, null, null], [9, 4, 1, 612, 5.1, 23], [27, 22, 0.18, 148, null, null], [33, 28, 0.41, 260, null, null], [51, 46, 1, 590, 47.3, 31], [57, 52, 0.22, 131, null, null], [75, 70, 0.35, 207, null, null], [99, 94, 0.29, 166, null, null], [104, 99, 0.12, 64, null, null], [123, 118, 0.57, 301, null, null], [128, 123, 0.08, 40, null, null], [147, 142, 0.44, 233, null, null]]
-    .map(([a, b, used, calls, full, fb], i) => ({ startedAt: hAgo(a), endsAt: hAgo(b), open: i === 0, usedUsd: used, limitUsd: 1, ourUsd: used * 1.01, calls, fullAt: full ? hAgo(full) : null, fallbacks: fb })),
-  byTask: [{ task: "reply", passCalls: 2140, passUsd: 0.82, fallbacks: 23, costUsd: 0.03 }, { task: "analysis", passCalls: 1310, passUsd: 0.64, fallbacks: 0, costUsd: 0 }, { task: "reflection", passCalls: 62, passUsd: 0.08, fallbacks: 0, costUsd: 0 }],
-};
-// GET /api/systeme → byPerson: the replies' cost per member over 14 days, the 8 dearest (the query's own limit)
-BY_PERSON = [["Nico", 3.1, 140], ["Lou", 2.65, 121], ["Malik", 2.2, 102], ["Sacha", 1.75, 83], ["Inès", 1.3, 64], ["Jade", 0.85, 45], ["Théo", 0.55, 26], ["Kurt", 0.31, 12]].map(([name, costUsd, replies]) => ({ name, costUsd, replies }));
-// GET /api/systeme → budgets: the six daily caps over the last 24 h (packages/core/src/budgets.ts). Four of them have a column here; voice and web do not.
+CHAINS = Object.fromEntries(Object.entries(LINKS).map(([task, links]) => [task, links.map((l) => l.id)]));
+PASS_PAUSES = [...PAUSES];
+TPASS = { ...(TOKEN_PASS ?? NO_PASS), window: { ...(TOKEN_PASS?.window ?? NO_WINDOW) } };
+// the six daily caps over the last 24 h (packages/core/src/budgets.ts). Four of them have a column here; voice and web do not.
 BUDGETS = [["reply", "réponses"], ["triage", "tri"], ["analysis", "analyse"], ["vision", "images"], ["voice", "vocal"], ["web", "recherche web"]].map(([key, label]) => ({ key, label, get inForce() { return TASKS.find((t) => t.id === key)?.cap ?? OTHER_TASKS[key]?.cap; }, get spent() { return TASKS.find((t) => t.id === key)?.spent ?? OTHER_TASKS[key].spent; } }));
 // GET /api/screen/machine (le direct's « La machine », relayed by the site for anyone signed in): the host every 2 s, the services every 10 s
-MACHINE = { cpu: 12, memory: { used: 2.9e9, total: 7.8e9 }, disk: { used: 61e9, total: 234e9 }, temperature: 47, uptime: 19 * 86400 + 4 * 3600, load: 0.4, history: [], services: [{ name: "postgres", ok: true }, { name: "bot", ok: true }, { name: "web", ok: true }], readAt: Date.now(), known: true }; // fallbacks since midnight (ai_usage where fallback_reason is not null)
+MACHINE = { cpu: 12, memory: { used: 2.9e9, total: 7.8e9 }, disk: { used: 61e9, total: 234e9 }, temperature: 47, uptime: 19 * 86400 + 4 * 3600, load: 0.4, history: [], services: [{ name: "postgres", ok: true }, { name: "bot", ok: true }, { name: "web", ok: true }], readAt: Date.now(), known: true };
 VC = new T.Color();
 {
   const v = new Vox(), z = -42.05, y = F + 4.96, cu = "#b87333";
   for (const c of treasury.cols) {
-    const ch = CHAINS[c.t.id]; if (!ch) continue;
-    c.valves = ch.map((id, k) => {
-      const x = c.p.x + 0.45 + (k - (ch.length - 1) / 2) * 0.55;
+    const ch = LINKS[c.t.id]; if (!ch) continue;
+    // five links fit between two columns: a longer chain has its valves closer together
+    const gap = Math.min(0.55, 2.2 / Math.max(1, ch.length - 1));
+    c.valves = ch.map(({ id, calls, fallbacks }, k) => {
+      const x = c.p.x + 0.45 + (k - (ch.length - 1) / 2) * gap;
       // the stem out of the pipe, the hand-wheel (rim, spokes, hub) turned to the room
       v.box(x - 0.05, y - 0.05, z, 0.1, 0.1, 0.12, "#8a6a3a").box(x - 0.2, y + 0.16, z + 0.12, 0.4, 0.05, 0.05, cu).box(x - 0.2, y - 0.21, z + 0.12, 0.4, 0.05, 0.05, cu).box(x - 0.21, y - 0.2, z + 0.12, 0.05, 0.41, 0.05, cu).box(x + 0.16, y - 0.2, z + 0.12, 0.05, 0.41, 0.05, cu)
         .box(x - 0.18, y - 0.02, z + 0.13, 0.36, 0.04, 0.03, "#8a5a2b").box(x - 0.02, y - 0.18, z + 0.13, 0.04, 0.36, 0.03, "#8a5a2b").box(x - 0.06, y - 0.06, z + 0.15, 0.12, 0.12, 0.04, "#d9b84a");
       const kind = id.startsWith("gateway:") ? "pass" : id.endsWith("openrouter/free") ? "free" : "paid", lamp = mesh(0.16, 0.12, 0.16, VALVE_DIM[kind], true); lamp.position.set(x, F + 5.21, -42.22); add(lamp);
-      const n30 = VALVE_30D[c.t.id]?.[k] ?? 0;
-      return { c, k, id, x, lamp, kind, label: routeLabel(id), pass: kind === "pass", free: kind === "free", calls: n30, fallbacks: k ? n30 : 0, today: 0, flash: 0, col: VALVE[kind], last: null };
+      return { c, k, id, x, lamp, kind, label: routeLabel(id), pass: kind === "pass", free: kind === "free", calls, fallbacks, today: 0, flash: 0, col: VALVE[kind], last: null };
     });
     valves.push(...c.valves);
   }
   add(v.build(false));
 }
 hot(treasury.gold, 27.6, F + 4.7, -42.45, 19.6, 0.75, 0.75, { frame: false, parts: valves.map((vl) => ({ box: [vl.x - 0.25, F + 4.72, -42.3, 0.5, 0.62, 0.48], tip: () => valveTip(vl) })),
-  tip: () => fiche("Les chaînes de modèles", SECOURS.n ? [["secours depuis minuit", SECOURS.n], `le dernier à ${SECOURS.last[0]} pour « ${SECOURS.last[1]} » : ${SECOURS.last[2]}`] : "Aucun secours depuis minuit : chaque appel est passé par le premier de sa chaîne") });
+  tip: () => fiche("Les chaînes de modèles", SECOURS.n ? [["secours depuis ton arrivée", SECOURS.n], `le dernier à ${SECOURS.last[0]} pour « ${SECOURS.last[1]} » : ${SECOURS.last[2]}`] : valves.length ? "Aucun secours depuis ton arrivée : chaque appel est passé par le premier de sa chaîne" : "Aucune chaîne publiée pour l'instant") });
 treasury.gold.hots.unshift(treasury.gold.hots.pop());
 
 /* --- the Token Pass: ONE tank where the blue tokens fall (it was the 7th column). The water is the 5-hour window in progress, against
@@ -231,7 +223,7 @@ passCol.draw = (c) => {
   c.lbl.set(w ? `pass · ${pc(ws)}` : "pass · fermé");
 };
 passCol.tip = () => {
-  const w = openWindow(), [ws, ms] = shares();
+  const w = openWindow(), [ws, ms] = shares(); if (!TPASS.takenAt) return fiche("Token Pass", NO_READING);
   return fiche("Token Pass", w ? { g: ["Fenêtre de 5 h", `${pc(ws)}, ${passUsd(w.usedUsd)} sur ${passUsd(w.limitUsd)}, jusqu'à ${hm(w.endsAt)}`, ws, "#4aa3ff"] } : "Aucune fenêtre ouverte : mon prochain appel en ouvre une", { g: ["Le mois", `${pc(ms)}, ${passUsd(TPASS.usedUsd)} sur ${passUsd(TPASS.grantedUsd)}`, ms, "#9fd0f0"] }, `Relevé Vercel à ${hm(TPASS.takenAt)}`);
 };
 passCol.item.bars = () => shares().map((s, i) => [s, i ? "#9fd0f0" : "#4aa3ff"]);
@@ -247,12 +239,12 @@ hot(treasury.gold, 27.6, 0, -41.45, 1.3, 1, 0.9, { tip: () => { const c = credit
 // The limits: 83 on 21/12, in 12 areas. Not 83 plaques: one riveted plaque, a click opens the list by area (10 lines, then 10 more).
 treasury.costs = station(treasury, "Qui me coûte le plus", V(40.2, 3.1, -37.6), V(46.7, 2.1, -37.6), { mark: V(46.4, 3.7, -38.3), line: "" });
 {
-  const v = new Vox(), X = 46.98, top = Math.max(0.0001, ...BY_PERSON.map((p) => p.costUsd));
+  const v = new Vox(), X = 46.98, top = Math.max(0.0001, ...COSTS.map((p) => p.costUsd));
   v.box(46.72, F + 2.84, -40.85, 0.26, 0.1, 4.5, "#5a3a1e"); for (const z of [-40.8, -36.5]) v.box(46.8, F + 2.5, z, 0.18, 0.34, 0.12, "#4a2f18");
   // one line in the panel for the whole rail, each bag answers the mouse on its own
   const parts = [];
-  hot(treasury.costs, 46.2, F + 1.9, -40.9, 0.8, 1.2, 4.6, { parts, tip: () => (BY_PERSON.length ? fiche("Qui me coûte le plus", BY_PERSON.map((p) => [p.name, usd(p.costUsd)]), "les réponses d'ARCHIVE-9 sur 14 jours") : fiche("Qui me coûte le plus", "Personne encore.")) });
-  BY_PERSON.forEach((p, k) => {
+  hot(treasury.costs, 46.2, F + 1.9, -40.9, 0.8, 1.2, 4.6, { parts, tip: () => (COSTS.length ? fiche("Qui me coûte le plus", COSTS.map((p) => [p.name, usd(p.costUsd)]), "les réponses d'ARCHIVE-9 sur 14 jours") : fiche("Qui me coûte le plus", "Personne encore.")) });
+  COSTS.forEach((p, k) => {
     const s = 0.28 + 0.2 * Math.sqrt(p.costUsd / top), cz = -40.5 + k * 0.52, yb = F + 2.6 - s * 1.15;
     v.box(X - 0.16, F + 2.6, cz - 0.02, 0.04, 0.26, 0.04, "#c9a66b").box(X - s - 0.02, yb, cz - s / 2, s, s * 1.15, s, k % 2 ? "#a07a4a" : "#8a6a3a").box(X - s * 0.6 - 0.02, yb + s * 1.15, cz - s * 0.2, s * 0.4, 0.08, s * 0.4, "#5a3a1e")
       .box(X - s * 0.55 - 0.02, yb + s * 1.15 + 0.08, cz - 0.06, 0.12, 0.05, 0.12, "#f5d76e", true).box(X - s - 0.04, yb + s * 0.35, cz - 0.1, 0.02, 0.18, 0.2, "#e9e4d6");
@@ -304,7 +296,7 @@ capFlag = (() => {
 if (hv("plafond")) { const t = TASKS.find((x) => x.id === "reply"); t.spent = t.cap * (+hv("plafond") >= 100 ? 1.02 : 0.84); treasury.cols.forEach(drawCol); }
 // passcard / limitscard: open the Token Pass's card or the limits' card at load
 if (HASH.includes("passcard")) queueMicrotask(() => openPass()); else if (HASH.includes("limitscard")) queueMicrotask(() => openLimits(hv("limitscard") ?? undefined));
-if (HASH.includes("passfull")) { TPASS.window.usedUsd = TPASS.window.limitUsd; chainLanded({ pass: true, debit: 0 }); drawCol(passCol); }
+if (HASH.includes("passfull") && openWindow() && valves.some((vl) => vl.pass)) { TPASS.window.usedUsd = TPASS.window.limitUsd; chainLanded({ pass: true, debit: 0 }); drawCol(passCol); }
 
 // every frame (90-loop.js): the valves' lights, the boiler's needles, its smoke, the flag
 BOILER_TOP = V(28.05, 6.5, -27.8);

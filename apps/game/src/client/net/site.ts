@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { dossierShape, meShape, placeShape, skillsShape, systemShape, versionsShape, waitingShape } from "./site-shapes.ts";
+import { dossierShape, meShape, mindShape, placeShape, relationsShape, skillsShape, systemShape, versionsShape, waitingShape } from "./site-shapes.ts";
 
 // What the panels show, read from the site's own routes with the player's session: the site decides what they may see.
 // Nothing here is asked for before a panel needs it, and nothing the world is built from comes from here (net/world.ts).
@@ -88,6 +88,8 @@ export const SITE = {
   skills: new SiteRoute("/api/skills", skillsShape, PASS_FRESH_MS),
   versions: new SiteRoute("/api/versions", versionsShape, PASS_FRESH_MS),
   system: new SiteRoute("/api/systeme", systemShape, PASS_FRESH_MS),
+  mind: new SiteRoute("/api/esprit", mindShape, PASS_FRESH_MS),
+  relations: new SiteRoute("/api/relations", relationsShape, PASS_FRESH_MS),
   waiting: new SiteRoute("/api/waiting", waitingShape, MINUTE_FRESH_MS),
   dossier: byId("/api/dossiers/", dossierShape),
   message: byId("/api/messages/", placeShape),

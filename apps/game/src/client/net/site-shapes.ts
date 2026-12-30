@@ -31,21 +31,49 @@ export const versionsShape = z
   )
   .transform((all) => all.filter((r) => KINDS.includes(r.kind)).sort((a, b) => ms(b.createdAt) - ms(a.createdAt)));
 
-/** /api/systeme: OpenRouter's credit, and the limits as [name, value, origin] by area, in the site's order. */
+/** /api/systeme: OpenRouter's credit, the Token Pass's past windows and tasks, and the limits as [name, value, origin] by area, in the site's order. */
 export const systemShape = z
   .object({
     openrouter: z.object({ balanceUsd: z.number().nullable(), takenAt: date.nullable() }),
+    pass: z
+      .object({
+        projectedShare: z.number().nullable(),
+        windows: z.array(z.object({ startedAt: date, endsAt: date.nullable(), open: z.boolean(), usedUsd: z.number().nullable(), limitUsd: z.number().nullable(), calls: z.number(), fullAt: date.nullable(), fallbacks: z.number().nullable() })),
+        byTask: z.array(z.object({ task: z.string(), passCalls: z.number(), passUsd: z.number(), fallbacks: z.number(), costUsd: z.number() })),
+      })
+      .nullable(),
     limits: z.object({
       items: z.array(z.object({ area: z.string(), origin: z.string(), name: z.string(), value: z.string() })),
       areas: z.array(z.tuple([z.string(), z.string()])),
       origins: z.array(z.tuple([z.string(), z.string()])),
     }),
   })
-  .transform(({ openrouter, limits }) => ({
+  .transform(({ openrouter, pass, limits }) => ({
     credit: openrouter,
+    pass,
     areas: limits.areas.map(([key, label]) => ({ key, label, list: limits.items.filter((l) => l.area === key).map((l): [name: string, value: string, origin: string] => [l.name, l.value, l.origin]) })),
     origins: new Map(limits.origins),
   }));
+
+const texts = z.array(z.string());
+/** /api/esprit: what each version of its mind says, by version, and members' feedback. */
+export const mindShape = z
+  .object({
+    history: z.array(z.object({ version: z.number(), createdAt: date, state: z.object({ mood: z.string(), notes: z.string(), resolutions: texts.default([]), opinions: texts, runningJokes: texts }) })),
+    pending: z.array(z.object({ author: z.string(), content: z.string(), about: z.string().nullable(), source: z.string(), createdAt: date })),
+    reviewed: z.array(z.object({ author: z.string(), content: z.string(), about: z.string().nullable(), source: z.string(), createdAt: date, verdict: z.string().nullable(), verdictReason: z.string().nullable(), reviewedLabel: z.number().nullable(), reviewedAt: date })),
+  })
+  .transform(({ history, pending, reviewed }) => ({ history, versions: new Map(history.map((v) => [v.version, v.state])), pending, reviewed }));
+
+/** Which change of a bond: the snapshot and the site tell the same ones, by this. */
+export const moveKey = (m: { memberId: string; createdAt: string; affinityDelta: number; trustDelta: number }) => [m.memberId, m.createdAt, m.affinityDelta, m.trustDelta].join(" ");
+/** /api/relations: what it feels for each person, and why each change of the week. */
+export const relationsShape = z
+  .object({
+    people: z.array(z.object({ id: z.string(), feeling: z.string().nullable() })),
+    moves: z.array(z.object({ memberId: z.string(), affinityDelta: z.number(), trustDelta: z.number(), reason: z.string(), sourceMessageId: z.string().nullable(), createdAt: date })),
+  })
+  .transform(({ people, moves }) => ({ feelings: new Map(people.map((p) => [p.id, p.feeling])), moves: new Map(moves.map((m) => [moveKey(m), { reason: m.reason, sourceMessageId: m.sourceMessageId }])) }));
 
 const STAMPS: Record<string, [text: string, style: string]> = { fact: ["FAIT", ""], probable_joke: ["POUR RIRE", ""], inference: ["DÉDUIT ?", "dashed"] };
 /** /api/dossiers/:id: its fragments by drawer key, in the order they came. */

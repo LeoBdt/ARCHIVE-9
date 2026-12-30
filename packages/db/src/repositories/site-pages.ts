@@ -269,8 +269,11 @@ export async function relationsOverview(db: Database) {
   return { people, moves };
 }
 
+/** Two reflections a day: about 15 days. */
+const MIND_VERSIONS = 30;
+
 /** Its self state over time, the feedback it hasn't weighed yet, and what it decided about the rest. */
-export async function memoryOverview(db: Database, versions = 30) {
+export async function memoryOverview(db: Database, versions = MIND_VERSIONS) {
   const [history, pending, reviewed] = await Promise.all([
     db
       .select({ version: selfStateVersions.version, label: selfStateVersions.label, state: selfStateVersions.state, source: selfStateVersions.source, createdAt: selfStateVersions.createdAt })
@@ -390,6 +393,51 @@ export async function errorJournal(db: Database) {
   return groups.reverse().slice(0, 60);
 }
 
+/** The last 30 days by task and model, most used first. */
+export async function modelUsage(db: Database) {
+  const since = new Date(Date.now() - 30 * DAY_MS);
+  return db
+    .select({
+      task: aiUsage.task,
+      model: aiUsage.model,
+      provider: aiUsage.provider,
+      calls: sql<number>`count(*)::int`,
+      inputTokens: sql<number>`sum(${aiUsage.inputTokens})::bigint::float`,
+      cachedInputTokens: sql<number>`sum(${aiUsage.cachedInputTokens})::bigint::float`,
+      outputTokens: sql<number>`sum(${aiUsage.outputTokens})::bigint::float`,
+      costUsd: sql<number>`coalesce(sum(${aiUsage.costUsd}), 0)::float`,
+      passUsd: sql<number | null>`sum(${aiUsage.passDebitUsd})::float`,
+      upstreams: sql<string[] | null>`array_remove(array_agg(distinct ${aiUsage.upstreamProvider}), null)`,
+      medianMs: sql<number | null>`percentile_cont(0.5) within group (order by ${aiUsage.durationMs}) filter (where ${aiUsage.status} = 'ok')`,
+      errors: sql<number>`count(*) filter (where ${aiUsage.status} <> 'ok')::int`,
+      fallbacks: sql<number>`count(*) filter (where ${aiUsage.fallbackReason} is not null)::int`,
+      served: sql<string[] | null>`array_remove(array_agg(distinct ${aiUsage.servedModel}), null)`,
+    })
+    .from(aiUsage)
+    .where(gte(aiUsage.createdAt, since))
+    .groupBy(aiUsage.task, aiUsage.model, aiUsage.provider)
+    .orderBy(desc(sql`count(*)`));
+}
+
+/** The 8 people whose replies cost most over 14 days. */
+export async function costByPerson(db: Database) {
+  return db
+    .select({
+      id: author.id,
+      name: authorName,
+      avatar: author.avatar,
+      costUsd: sql<number>`coalesce(sum(${aiUsage.costUsd}), 0)::float`,
+      replies: sql<number>`count(distinct ${decisions.id})::int`,
+    })
+    .from(decisions)
+    .innerJoin(aiUsage, eq(aiUsage.runId, decisions.runId))
+    .innerJoin(author, eq(author.id, decisions.authorId))
+    .where(and(gte(decisions.createdAt, new Date(Date.now() - 14 * DAY_MS)), isNull(author.optedOutAt)))
+    .groupBy(author.id, author.displayName, author.username, author.avatar)
+    .orderBy(desc(sql`4`))
+    .limit(8);
+}
+
 /** The system page: what it costs, by day, task, model and person, and its versions. */
 export async function systemOverview(db: Database) {
   const month = new Date(Date.now() - 30 * DAY_MS);
@@ -412,42 +460,8 @@ export async function systemOverview(db: Database) {
       .where(gte(aiUsage.createdAt, month))
       .groupBy(sql`1`, aiUsage.task)
       .orderBy(sql`1`),
-    db
-      .select({
-        task: aiUsage.task,
-        model: aiUsage.model,
-        provider: aiUsage.provider,
-        calls: sql<number>`count(*)::int`,
-        inputTokens: sql<number>`sum(${aiUsage.inputTokens})::bigint::float`,
-        cachedInputTokens: sql<number>`sum(${aiUsage.cachedInputTokens})::bigint::float`,
-        outputTokens: sql<number>`sum(${aiUsage.outputTokens})::bigint::float`,
-        costUsd: sql<number>`coalesce(sum(${aiUsage.costUsd}), 0)::float`,
-        passUsd: sql<number | null>`sum(${aiUsage.passDebitUsd})::float`,
-        upstreams: sql<string[] | null>`array_remove(array_agg(distinct ${aiUsage.upstreamProvider}), null)`,
-        medianMs: sql<number | null>`percentile_cont(0.5) within group (order by ${aiUsage.durationMs}) filter (where ${aiUsage.status} = 'ok')`,
-        errors: sql<number>`count(*) filter (where ${aiUsage.status} <> 'ok')::int`,
-        fallbacks: sql<number>`count(*) filter (where ${aiUsage.fallbackReason} is not null)::int`,
-        served: sql<string[] | null>`array_remove(array_agg(distinct ${aiUsage.servedModel}), null)`,
-      })
-      .from(aiUsage)
-      .where(gte(aiUsage.createdAt, month))
-      .groupBy(aiUsage.task, aiUsage.model, aiUsage.provider)
-      .orderBy(desc(sql`count(*)`)),
-    db
-      .select({
-        id: author.id,
-        name: authorName,
-        avatar: author.avatar,
-        costUsd: sql<number>`coalesce(sum(${aiUsage.costUsd}), 0)::float`,
-        replies: sql<number>`count(distinct ${decisions.id})::int`,
-      })
-      .from(decisions)
-      .innerJoin(aiUsage, eq(aiUsage.runId, decisions.runId))
-      .innerJoin(author, eq(author.id, decisions.authorId))
-      .where(and(gte(decisions.createdAt, new Date(Date.now() - 14 * DAY_MS)), isNull(author.optedOutAt)))
-      .groupBy(author.id, author.displayName, author.username, author.avatar)
-      .orderBy(desc(sql`4`))
-      .limit(8),
+    modelUsage(db),
+    costByPerson(db),
     db
       .select({
         costUsd: sql<number>`coalesce(sum(${aiUsage.costUsd}), 0)::float`,

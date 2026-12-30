@@ -7,7 +7,13 @@ import { dayHours, dealItems, fromSnapshot, removedList, uniqueNames } from "./s
 interface Day { h: number; usual: number | null; today: number[] }
 interface Channel { hours: Day; id: string; name: string; cat: string | null; n: number; hp: number; hb: number; lively: number; here: string[]; ago: Record<string, number>; hereId: Record<string, string> }
 interface Dossier { id: string | null; name: string; items: number[] }
+interface Bond { id: string; name: string; isBot: boolean; affinity: number; trust: number; week: number; weekTrust: number }
 interface World {
+  MIND: { hours: { midday: number; evening: number }; history: { version: number; label: number; source: string; createdAt: string; icon: string | null; page: boolean; changes: { resolutions: number; added: number; removed: number } | null }[]; lists: { resolutions: number; opinions: number; jokes: number[] }; pending: number; reviewed: (string | null)[] };
+  BONDS: { people: Bond[]; moves: { memberId: string; name: string; affinityDelta: number; trustDelta: number; createdAt: string }[] };
+  CHAINS: Record<string, { id: string; calls: number; fallbacks: number }[]>;
+  COSTS: { name: string; costUsd: number; replies: number }[];
+  TOKEN_PASS: WorldSnapshot["tokenPass"];
   CH: Channel[];
   DOSSIERS: Dossier[];
   PEOPLE: { id: string; name: string; bot: boolean; inGuild: boolean; last: { c: Channel; ago: number } | null }[];
@@ -140,14 +146,45 @@ describe("a channel's day", () => {
 });
 
 describe("the versions", () => {
-  it("come newest first, with the size of their notes when the site tells it", () => {
+  it("come newest first, with the size of their notes", () => {
     const world = made("maquette");
-    const { RELEASES } = fromSnapshot(world) as unknown as { RELEASES: { kind: string; label: string; createdAt: string; changes: number | null }[] };
+    const { RELEASES } = fromSnapshot(world) as unknown as { RELEASES: { kind: string; label: string; createdAt: string; changes: number }[] };
     expect(RELEASES).toHaveLength(17);
     expect(RELEASES.map((r) => r.createdAt)).toEqual(RELEASES.map((r) => r.createdAt).sort().reverse());
     expect(RELEASES[0]).toMatchObject({ kind: "site", label: "2.9", changes: 3 });
-    const bare = fromSnapshot({ ...world, releases: [{ kind: "core", label: "1", at: "2026-12-01T10:00:00.000Z" }] }) as unknown as { RELEASES: unknown[] };
-    expect(bare.RELEASES).toEqual([{ kind: "core", label: "1", createdAt: "2026-12-01T10:00:00.000Z", changes: null }]);
+  });
+});
+
+describe("its mind and its bonds", () => {
+  it("are the design's", () => {
+    const { MIND, BONDS, CHAINS, COSTS } = read(made("maquette"));
+    expect([MIND.history.length, MIND.lists.resolutions, MIND.lists.opinions, MIND.lists.jokes.length, MIND.pending, MIND.reviewed.length]).toEqual([30, 6, 8, 7, 3, 9]);
+    // At 11:00 in Paris the last reflection was the evening's.
+    expect(MIND.history[0]).toEqual({ version: 230, label: 76.5, source: "reflection", createdAt: expect.stringMatching(/^2026-12-29T21:0/) as string, icon: "curious", page: true, changes: expect.any(Object) as object });
+    expect(MIND.history.at(-1)?.changes).toBeNull();
+    expect([BONDS.people.length, BONDS.moves.length]).toEqual([31, 14]);
+    expect(BONDS.people.filter((p) => p.isBot).map((p) => p.name)).toEqual(["Glyphrain"]);
+    const nico = BONDS.people.find((p) => p.name === "Nico");
+    const moved = BONDS.moves.filter((m) => m.name === "Nico").reduce((sum, m) => sum + m.affinityDelta, 0);
+    expect(nico?.week).toBeCloseTo(moved);
+    expect(CHAINS.reply?.map((l) => l.calls)).toEqual([2140, 19, 3, 1]);
+    expect(COSTS[0]).toEqual({ name: "Nico", costUsd: 3.1, replies: 140 });
+  });
+
+  it("may be missing: every task has a chain, even without a link", () => {
+    const { MIND, BONDS, CHAINS, COSTS, TOKEN_PASS } = read(made("vide"));
+    expect(MIND).toMatchObject({ history: [], lists: { resolutions: 0, opinions: 0, jokes: [] }, pending: 0, reviewed: [] });
+    expect([BONDS.people, BONDS.moves, COSTS, TOKEN_PASS]).toEqual([[], [], [], null]);
+    expect(CHAINS).toEqual({ triage: [], reply: [], analysis: [], vision: [], reflection: [], embedding: [] });
+  });
+
+  it("go by the names the game shows, and leave out who isn't on the list", () => {
+    const world = made("ordinaire");
+    const twin = world.people.filter((p) => p.name === "Membre 2").map((p) => p.id);
+    const bond = { affinity: 1, trust: 25, week: 0, weekTrust: 0 };
+    const { BONDS, COSTS } = read({ ...world, relations: { people: [...twin, "999999999999999999"].map((memberId) => ({ memberId, ...bond })), moves: [] }, costs: [...world.costs, { memberId: "999999999999999999", costUsd: 1, replies: 1 }] });
+    expect(BONDS.people.map((p) => p.name).sort()).toEqual(["Membre 2", "Membre 2 (2)"]);
+    expect(COSTS.map((p) => p.name)).toEqual(["Membre 42", "Membre 1"]);
   });
 });
 

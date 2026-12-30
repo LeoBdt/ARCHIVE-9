@@ -77,6 +77,8 @@ The screen shows the kind of event, the member (with their Discord profile pictu
 Only the owner can open the game. The snapshot its world is built from still holds nothing a simple member couldn't see on the site:
 
 - Counts, dates and names (members, public channels, drawers, skills), and the bot's own status and mood. No message, no fragment text, no channel topic.
+- Of its mind, only figures: when each version was written, its face, how many things changed, how many resolutions and opinions it has, a colour per running joke, how much feedback waits and the verdict of the rest. Of its relations, the affinity, the trust and this week's changes. What it wrote (past moods, notes, opinions, jokes, feelings, reasons) and what members told it stay on the Caboche and Relations pages; the game reads them there, with the player's own session, when they look.
+- What the Système page shows everyone: the model chains and their calls, the Token Pass, and the few people whose replies cost most.
 - Private channels are a number. Their name and ID are never there, nor who writes in them: « who is there » and a member's last message only look at the public channels shown. A skill made for a private channel is counted, not listed, and a status, a mood or a skill's name that names one is left out.
 - An opted-out member isn't in it.
 
