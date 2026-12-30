@@ -102,7 +102,7 @@ Run `pnpm dev:screen` and `pnpm --filter @archive-9/screen dev:client`, or go th
 | `check` | PRs and pushes to `main` | install, lint, typecheck, tests with coverage against Postgres 18 |
 | `secrets` | PRs and pushes to `main` | gitleaks over the full history |
 | `images` | after `check` and `secrets` | for `bot`, `web`, `screen` and `game`: `linux/amd64` build, a smoke test, then pushed to GHCR (`latest` and SHA) from `main` only |
-| `Essai` (its own workflow) | by hand, with a branch, a tag or a PR number | builds that version of the game with `docker/essai.Dockerfile`, a smoke test, then pushed as `archive-9-game:essai`; a PR from a fork is refused |
+| `Essai` (its own workflow) | pushes to the branch `essai` | builds that version of the game with `docker/essai.Dockerfile`, a smoke test, then pushed as `archive-9-game:essai`, which the host [picks up](self-hosting.md#trying-a-version-of-the-game) |
 | `image` | after `images` | green only when every image built and passed its smoke test |
 
 The smoke test starts the image without any variable: it must fail on environment validation, which only runs once every import has resolved, so a missing package fails in CI instead of in production. The game needs no variable: its image must start, answer its health check and stop cleanly.

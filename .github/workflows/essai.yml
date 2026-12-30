@@ -1,14 +1,11 @@
 name: Essai
 
-# Builds one version of the game for /jeu-essai (docker/essai.sh runs it on the host).
+# Pushing to the branch `essai` puts that version of the game at /jeu-essai: this builds it, and the host,
+# which follows the branch (docker/essai.sh), runs it. Deleting the branch turns the trial off.
 # It only ever moves the `essai` tag: production's images and its deploy job never see it.
 on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: A branch, a tag, or a PR number
-        required: true
-        type: string
+  push:
+    branches: [essai]
 
 concurrency:
   group: essai
@@ -23,39 +20,19 @@ jobs:
     permissions:
       contents: read
       packages: write
-      pull-requests: read
     steps:
-      # The page runs in the owner's session: only what is in this repository, never a fork's PR.
-      - name: Find the version
+      # The branch it comes from, when it is on GitHub too: the banner says it.
+      - name: Name the version
         id: find
         env:
-          VERSION: ${{ inputs.version }}
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          URL: https://github.com/${{ github.repository }}
         run: |
-          name="$VERSION"
-          label="${VERSION##*/}"
-          if [[ "$VERSION" =~ ^#?([0-9]+)$ ]]; then
-            number="${BASH_REMATCH[1]}"
-            pr=$(gh pr view "$number" --json headRefName,isCrossRepository)
-            [ "$(jq -r .isCrossRepository <<<"$pr")" = false ] || { echo "::error::#$number comes from a fork"; exit 1; }
-            name=$(jq -r .headRefName <<<"$pr")
-            label="#$number ${name##*/}"
-          fi
-          url="https://github.com/$GH_REPO"
-          sha=$(git ls-remote "$url" "refs/heads/$name" | cut -f1)
-          # ^{}: the commit an annotated tag points to
-          [ -n "$sha" ] || sha=$(git ls-remote "$url" "refs/tags/$name^{}" "refs/tags/$name" | sort -k2 | tail -1 | cut -f1)
-          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::no branch, tag or PR called $VERSION: is it pushed?"; exit 1; }
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "label=$label ${sha:0:7}" >> "$GITHUB_OUTPUT"
+          from=$(git ls-remote --heads "$URL" | awk -v sha="$SHA" '$1 == sha && $2 != "refs/heads/essai" {n = split($2, part, "/"); print part[n]; exit}')
+          echo "label=${from:+$from }${SHA:0:7}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
-          ref: ${{ steps.find.outputs.sha }}
           persist-credentials: false
-      - name: Can it be tried?
-        run: |
-          test -f docker/essai.Dockerfile || { echo "::error::this version is older than /jeu-essai: merge main into it first"; exit 1; }
       - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
         with:
@@ -63,10 +40,10 @@ jobs:
           file: docker/essai.Dockerfile
           platforms: linux/amd64
           build-args: |
-            GIT_SHA=${{ steps.find.outputs.sha }}
+            GIT_SHA=${{ github.sha }}
             TRIAL_VERSION=${{ steps.find.outputs.label }}
           labels: |
-            org.opencontainers.image.revision=${{ steps.find.outputs.sha }}
+            org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ steps.find.outputs.label }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
           load: true

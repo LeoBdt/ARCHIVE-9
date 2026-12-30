@@ -179,11 +179,11 @@ deploy_step() {
 
 ## Trying a version of the game
 
-`/jeu-essai` runs a version of the game that isn't finished, beside the real one, for the owner only (see [A trial of the game](site.md#a-trial-of-the-game)). GitHub picks and builds the version; `docker/essai.sh` turns it on and off on the host.
+`/jeu-essai` runs a version of the game that isn't finished, beside the real one, for the owner only (see [A trial of the game](site.md#a-trial-of-the-game)). It follows the branch `essai` of this repository: pushing to it is all there is to do.
 
-It never touches production: it is another compose project (`archive-9-essai`), with its own image tag (`essai`), lock, log and limits, and the deploy job doesn't know it. It has no database, no internet and none of the site's secrets.
+It never touches production: it is another compose project (`archive-9-essai`), with its own image tag (`essai`), lock, log and limits, and the deploy job doesn't know it. It has no database, no internet and none of the site's secrets. Its script and compose file are the ones of `main`, never the trial's.
 
-### Once
+### Once, on the host
 
 1. The memory: a trial takes 128 MB at most, and only starts with 384 MB available, so an update of the site still has room for its second `web`.
 
@@ -192,51 +192,38 @@ It never touches production: it is another compose project (`archive-9-essai`), 
    docker stats --no-stream
    ```
 
-2. The secret, in `.env`:
+2. The secret, in `.env`, then the site, which reads it when its container is created. That is a cut of a few seconds; the lock keeps the deploy job out meanwhile (`archive-9-deploy.lock` is the one of the reference install).
 
    ```sh
    cd ~/ARCHIVE-9
    grep -q '^GAME_TRIAL_SECRET=' .env || printf '\nGAME_TRIAL_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env
+   flock "$XDG_RUNTIME_DIR/archive-9-deploy.lock" docker compose up -d --no-deps --wait web
    ```
 
-   The site reads it when its container is created: at the next update, or right away with `docker compose up -d --no-deps web`, a cut of a few seconds.
-
-3. Optional: let the host take each new version of the trial by itself, within a minute, for as long as it is on.
+3. The timer, a systemd user unit that looks at the branch every minute. The user needs lingering (`loginctl enable-linger`) for it to run without a session.
 
    ```sh
-   mkdir -p ~/.config/systemd/user
-   cat > ~/.config/systemd/user/archive-9-essai.service <<'EOF'
-   [Service]
-   Type=oneshot
-   ExecStart=%h/ARCHIVE-9/docker/essai.sh update
-   EOF
-   cat > ~/.config/systemd/user/archive-9-essai.timer <<'EOF'
-   [Timer]
-   OnCalendar=minutely
-   [Install]
-   WantedBy=timers.target
-   EOF
-   systemctl --user daemon-reload
-   systemctl --user enable --now archive-9-essai.timer
+   docker/essai.sh install
    ```
 
-   It also starts the trial again after a reboot. Without it, run `docker/essai.sh on` for each new version and after a reboot.
+`docker/essai.sh uninstall` takes the timer, the container and the image away; without the `GAME_TRIAL_SECRET` line and after the same restart of `web`, `/jeu-essai` doesn't exist any more.
 
 ### Each time
 
-1. In the branch, `apps/game/src/client/trial/on.json` lists what is on, each with its value and the name the banner shows. To change it, edit that file, commit and push.
-2. On GitHub: **Actions › Essai › Run workflow**, with a branch, a tag or a PR number. Or `gh workflow run essai.yml -f version=<branch>`. The version must be pushed to this repository and contain `docker/essai.Dockerfile`: merge `main` into an older branch first.
-3. Once it is green, on the host:
+1. In the branch to try, with `main` merged into it, `apps/game/src/client/trial/on.json` lists what is on, each with its value and the name the banner shows.
+2. Send it: `git push --force origin <branch>:essai`.
+3. GitHub builds it, then the host takes it within a minute. Until then `/jeu-essai` shows the version before, or « Aucun essai en cours ». A page already open keeps its version until it is reloaded.
 
-   ```sh
-   ~/ARCHIVE-9/docker/essai.sh on       # starts it, or takes the version just built
-   ~/ARCHIVE-9/docker/essai.sh status   # the version running, its memory, what is free
-   ~/ARCHIVE-9/docker/essai.sh off      # stops it, removes its image
-   ```
+To stop: `git push origin --delete essai`. The host removes the container and its image within a minute.
 
-4. Open `<SITE_URL>/jeu-essai`: everything listed is already on, and the banner says what.
+What the host does:
 
-A version that doesn't start is stopped, with its last lines in `~/archive-9-essai.log`; it isn't tried again until another one is built, or `on` is run. One version runs at a time: building another replaces it.
+- It runs a version only once the image carries the very commit of the branch. A build that fails changes nothing.
+- A version that doesn't start, or crashes three times, is stopped, with its last lines in `~/archive-9-essai.log`. It isn't tried again until another commit is pushed.
+- Short of memory, it waits and looks again every minute. When GitHub doesn't answer, what runs goes on.
+- `docker/essai.sh status` says what runs and what is free. `off` stops the trial whatever the branch says, until `on`, which also tries a failed version again.
+
+Whoever can push to this repository can put a page in front of the owner, signed in: the branch `essai` deserves the same care as `main`.
 
 A trial changes the game, its page and its server. What it asks the site is answered by the site in production: a change to `apps/web`, or a migration, can't be tried this way.
 
