@@ -627,6 +627,6 @@ const frameA = (st, V, S, id, figs) => { const N = STEP_NAME(st); return html`${
 
 
 const onbA = entree(frameA, [380, 440, false, "ground"]);
-  return { AVATARS, ST, EDITORS, onbA, onbSkin, bare, WRAR };
+  return { AVATARS, ST, EDITORS, onbA, onbSkin, bare, WRAR, idea };
 })();
 }

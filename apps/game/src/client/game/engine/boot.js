@@ -3,7 +3,7 @@ import * as THREE from "three";
 export let T;
 // What the tools of dev/ give the game, in development only: the options of the address (#…), the last error, and a look at the world
 // before its first frame. For players all three stay empty, so every test hook in the code is asleep.
-export const DEVTOOLS = { address: "", fault: "", pre: null };
+export const DEVTOOLS = { address: "", fault: "", pre: null, onboarding: false };
 
 /* ---------- helpers ---------- */
 export const $ = (s) => document.querySelector(s);

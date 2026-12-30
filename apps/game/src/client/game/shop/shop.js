@@ -56,7 +56,7 @@ export let ROY;
 export const royNum = (n) => Math.abs(Math.round(n)).toLocaleString("fr-FR").replace(/\s/g, "\u202f"), roy = (n) => royNum(n) + "\u00a0ROY";
 // the coin, 12 px (the mockup's own pixels)
 export let ROY_PIC;
-let royCoin;
+export let royCoin;
 
 /* --- the catalogue --- */
 let SHOP_ORDER;

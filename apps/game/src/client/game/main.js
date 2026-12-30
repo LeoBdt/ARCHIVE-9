@@ -138,6 +138,7 @@ import { init as init160 } from "./admin/panel-lights.js";
 import { init as init161 } from "./admin/panel-status-log.js";
 import { init as init162 } from "./admin/panel-start.js";
 import { init as init163 } from "./engine/loop.js";
+import { DEVTOOLS } from "./engine/boot.js";
 
 export async function start(dev) {
   init0();
@@ -285,6 +286,7 @@ export async function start(dev) {
   init160();
   init161();
   init162();
+  if (DEVTOOLS.onboarding) (await import("./onboarding/index.js")).init();
   await init163();
   dev?.["camera-test"]?.();
   dev?.["room-test"]?.();
