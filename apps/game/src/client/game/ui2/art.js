@@ -83,8 +83,8 @@ export const cap = ({ face = "p", hi = "l", lo = "n", edge = "k", skirt = "s", d
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const d = ring(x, y, w, 1); if (d < 0) continue; dot(x, y + top, d === 0 ? edge : d === 1 ? (low(x, y, w) ? lo : hi) : face); }
 });
 /** Leather round a sheet of paper: a black line, the leather and its stitches, a gold corner. */
-export const leather = (corner = true) => paint(27, 27, (dot) => {
-  const n = 27;
+export const leather = (corner = true) => paint(28, 28, (dot) => {
+  const n = 28;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const d = ring(x, y, n, 1); if (d < 0) continue; const along = Math.min(x, n - 1 - x) === d ? y : x, s = low(x, y, n);
     if (d === 0) dot(x, y, "k"); else if (d === 1) dot(x, y, s ? "a" : "B"); else if (d === 2) dot(x, y, (along + 1) % 5 < 2 ? "e" : "b"); else if (d === 3) dot(x, y, s ? "a" : "b"); else if (d === 4) dot(x, y, s ? "C" : "e");

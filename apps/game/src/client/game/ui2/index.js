@@ -16,7 +16,7 @@ const url = (s) => `url(${s})`;
 export const PICTURES = [
   // frames
   `--f-iron:${url(iron())}`, `--f-iron-gold:${url(iron({ hi: "h", mid: "G", lo: "o", stud: "r" }))}`, `--f-iron-red:${url(iron({ hi: "P", mid: "r", lo: "d", stud: "G" }))}`, `--f-leather:${url(leather())}`, `--f-leather-bare:${url(leather(false))}`,
-  `--f-plate:${url(plate())}`, `--f-plate-red:${url(plate({ hi: "r", lo: "d" }))}`, `--f-plate-cyan:${url(plate({ hi: "y", lo: "Y" }))}`, `--f-plate-gold:${url(plate({ hi: "G", lo: "o" }))}`, `--f-plate-dim:${url(plate({ hi: "s", lo: "l" }))}`, `--f-plate-paper:${url(plate({ hi: "C", lo: "e", line: "a" }))}`, `--f-slot:${url(plate({ hi: "k", lo: "l", line: "k" }))}`,
+  `--f-plate:${url(plate())}`, `--f-plate-red:${url(plate({ hi: "r", lo: "d" }))}`, `--f-plate-cyan:${url(plate({ hi: "y", lo: "Y" }))}`, `--f-plate-gold:${url(plate({ hi: "G", lo: "o" }))}`, `--f-plate-dim:${url(plate({ hi: "s", lo: "l" }))}`, `--f-plate-wine:${url(plate({ hi: "d", lo: "D", line: "a" }))}`, `--f-plate-paper:${url(plate({ hi: "C", lo: "e", line: "a" }))}`, `--f-slot-l:${url(plate({ hi: "t", lo: "s" }))}`, `--f-slot:${url(plate({ hi: "k", lo: "l", line: "k" }))}`,
   // buttons and key caps: a face, its skirt; -d pressed
   ...Object.entries({
     ink: { face: "#1c1c24", hi: "t", lo: "l", skirt: "s" }, light: { face: "W", hi: "w", lo: "S", skirt: "s" }, red: { face: "r", hi: "P", lo: "R", skirt: "d" }, cyan: { face: "y", hi: "#c9faff", lo: "#3cc4d6", skirt: "Y" },
@@ -25,7 +25,8 @@ export const PICTURES = [
   // grounds
   `--t-paper:${url(paperTile())}`, `--t-page:${url(paperTile("#f3eedf", "#ebe4d1", "#f9f5e9"))}`, `--t-page2:${url(paperTile("#ded7c4", "#d4ccb6", "#e6dfcd"))}`, `--t-slate:${url(slateTile())}`, `--t-cloth:${url(clothTile())}`,
   // the diamond
-  `--g-red:${url(gemPic({ tones: GEM_RED.tones }))}`, `--g-gold:${url(gemPic({ tones: GEM_GOLD.tones }))}`, `--g-s-red:${url(smallGem(GEM_RED))}`, `--g-s-gold:${url(smallGem(GEM_GOLD))}`, `--g-s-none:${url(smallSocket("b"))}`,
+  `--g-red:${url(gemPic({ tones: GEM_RED.tones }))}`, `--g-gold:${url(gemPic({ tones: GEM_GOLD.tones }))}`, `--g-s-red:${url(smallGem(GEM_RED))}`, `--g-s-gold:${url(smallGem(GEM_GOLD))}`, `--g-s-none:${url(smallSocket("b"))}`, `--g-s-steel:${url(smallSocket("s"))}`, `--g-s-hot:${url(smallSocket("r"))}`,
+  // the lock of an emote, a star of gold
   ...iconRules(),
 ];
 UI2.on = true;
