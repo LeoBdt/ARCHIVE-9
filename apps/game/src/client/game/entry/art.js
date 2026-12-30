@@ -67,6 +67,7 @@ const ICONS = {
   sign: [".....kk.....", "kkkkkkkkkk..", "kwwwwwwwwwk.", "kwwwwwwwwwwk", "kwwwwwwwwwk.", "kkkkkkkkkk..", ".....kk.....", ".....kk.....", ".....kk....."],
   bot: [".....rr.....", ".....kk.....", "kkkkkkkkkkkk", "kwwwwwwwwwwk", "kwkkkkkkkkwk", "kwkrrkkrrkwk", "kwkkkkkkkkwk", "kwwwwwwwwwwk", "kkkkkkkkkkkk"],
   lock: ["..kkkk..", ".kk..kk.", ".k....k.", "kkkkkkkk", "krrrrrrk", "krrkkrrk", "krrrrrrk", "kkkkkkkk"],
+  shut: ["................", "................", "kk............kk", ".kkk........kkk.", "...kkkkkkkkkk...", "..k..k....k..k..", ".k..k......k..k."],
   eye: ["....kkkkkkkk....", "..kkwwwwwwwwkk..", "kkwwwwrrrrwwwwkk", "kwwwwrrkkrrwwwwk", "kkwwwwrrrrwwwwkk", "..kkwwwwwwwwkk..", "....kkkkkkkk...."],
 };
 /** An icon's address; `ink`: drawn whole in that colour. */

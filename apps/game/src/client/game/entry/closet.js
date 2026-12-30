@@ -73,6 +73,7 @@ export function closet(host, o) {
     clearTimeout(timer); timer = setTimeout(() => { if (over === it || !host.isConnected) return; over = it; const sl = slot(); main?.set([{ s: it ? wearing(sl, it) : now() }]); plate(); }, it ? 60 : 120);
   }
   host.addEventListener("pointerover", (e) => { const b = e.target.closest?.(".en-tile[data-a=wear]"); look(b ? C.pieceOf(slot(), wearing(slot(), { id: b.dataset.g.split(":")[1] })) : null); });
+  host.addEventListener("pointerleave", () => look(null));
   function act(name, g, el) {
     if (name === "turn") { main?.turnBy(+g * (Math.PI / 4)); return true; }
     if (name === "shelf") { shelf[E.slot] = g === "1"; C.keepFocus(host, draw); return true; }

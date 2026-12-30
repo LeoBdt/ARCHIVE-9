@@ -25,11 +25,11 @@ const question = (st) => html`<div class="en-doors">
 
 function modele(st) {
   const w = C().why(st);
-  if (w === "cap" && st.consent !== "yes") return html`<p>Tu gardes ce personnage. Tu pourras demander l'avis de l'IA plus tard dans ${PATH}</p>`;
+  if (w === "cap" && st.consent !== "yes") return html`<div class="en-stay">${photo(avatar(st.a, 200), "snap")}<img class="shut" src="${icon("shut")}" alt=""></div><p>Tu gardes ce personnage. Tu pourras demander l'avis de l'IA plus tard dans ${PATH}</p>`;
   if (st.wait) return wait(st); if (st.consent === null) return question(st);
-  if (st.consent === "no") return html`<div class="en-stay">${photo(avatar(st.a, 144), "snap")}<img src="${icon("lock")}" alt=""></div><p>Tu peux changer d'avis maintenant, ou plus tard dans ${PATH}</p>`;
-  if (st.res === "down") return html`<div class="en-stay">${photo(avatar(st.a, 144), "snap")}<img class="shut" src="${icon("eye", "#8a7650")}" alt=""></div><p>Tu peux réessayer maintenant, ou plus tard dans ${PATH}</p>`;
-  if (st.res === "ok") return html`${quote(st.a)}`;
+  if (st.consent === "no") return html`<div class="en-stay">${photo(avatar(st.a, 200), "snap")}<img src="${icon("lock")}" alt=""></div><p>Tu peux changer d'avis maintenant, ou plus tard dans ${PATH}</p>`;
+  if (st.res === "down") return html`<div class="en-stay">${photo(avatar(st.a, 200), "snap")}<img class="shut" src="${icon("shut")}" alt=""></div><p>Tu peux réessayer maintenant, ou plus tard dans ${PATH}</p>`;
+  if (st.res === "ok") return html`<div class="en-saw">${photo(avatar(st.a, 200), "snap")}<div>${quote(st.a)}</div></div>`;
   return html`<h4>Ce qu'elle change</h4><ul class="en-chg">${st.a.ch.map((c) => html`<li>${c}</li>`)}</ul>${quote(st.a)}`;
 }
 
@@ -41,7 +41,7 @@ const retouche = (st, k) => html`<div class="en-rail">${[0, 1, 2].map((i) => { c
 const entrer = (st, k) => html`<div class="en-pass"><div class="en-pass-p"><img src="${C().thumb(GARDE_UI.onbSkin(st), st.a, Math.round(116 * k), Math.round(136 * k), "head+1.15", 0.2)}" width="116" height="136" alt=""></div><div class="en-pass-t"><b class="${nameSize(myName())}">${myName()}</b><span>${TXT.since}</span>${avatar(st.a, 44)}</div><div class="en-visa"><span>${TXT.visa}</span>${stamp(TXT.admitted)}</div></div>
 ${st.chg ? "" : html`<h4>Ce qui t'attend</h4><div class="en-tally"><div><img src="${icon("chest")}" alt=""><b>7</b><span>secrets à dévoiler</span></div><div><img src="${icon("sign")}" alt=""><b>42</b><span>lieux à découvrir</span></div><div><img src="${icon("bot")}" alt=""><b>9</b><span>ARCHIVE à rencontrer</span></div></div>`}`;
 
-const nouvelle = (st, V) => html`<div class="en-swap">${photo(avatar(st.prev, 144), "snap")}<img src="${icon("arrow")}" alt="">${photo(avatar(st.a, 144), "snap")}</div>${V.tail}`;
+const nouvelle = (st, V) => html`<div class="en-swap">${photo(avatar(st.prev, 184), "snap")}<img src="${icon("arrow")}" alt="">${photo(avatar(st.a, 184), "snap")}</div>${V.tail}`;
 
 /** The body of a step, under its title. k: the sheet's scale, for the pictures. */
 export function body(st, id, V, k) {

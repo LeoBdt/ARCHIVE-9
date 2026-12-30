@@ -36,7 +36,7 @@ import { WAYS } from "./variants.js";
    The character is chosen before all this (the entry). variants.js holds three other ways in; the choice between them is the address's (dev/tools.js). */
 const { say, ask, asked, unask } = PAGE;
 export const D = { st: null, on: false, heroT: 0, from: null, t: 0, stepAt: 0, walked: 0, last: null, yaw0: 0, told: new Set(), askAt: 0, target: null, calm: 0, dest: null, lesson: false, turnTo: null, met: 0, way: null, fresh: false, words: null };
-const API = { arrived(words) { D.words = words; send("arrived"); }, landed() { near(); send("arrived"); }, skip: () => send("skip") };
+const API = { arrived(words, s = 2.8) { D.words = words; D.wait = s; S.dist = 7.5; S.pitch = 0.34; /* before the well, not behind it */ send("arrived"); }, landed() { S.yaw = 0; near(); API.arrived(null, 2.2); }, learn: (l) => { if (!learned(l)) learn(l); }, skip: () => send("skip") };
 const me = () => ({ x: player.position.x, y: player.position.y + 1.2, z: player.position.z });
 // the side of someone that you do not stand on
 const side = (p) => { const a = PAGE.onScreen(p), b = PAGE.onScreen(player.position); return a && b && b.x > a.x ? -1 : 1; };
@@ -127,7 +127,9 @@ function later(dt) {
   if (D.st.end !== "played" || S.st || S.follow || mapOpen() || annBusy()) { if (asked() === "alt" || asked() === "wave") unask(); D.met = 0; return; }
   if (asked() === "alt") { if (S.keys.has("alt")) learn("alt"); else if (!S.room || simT - D.shownAt > 12) learn("alt", false); return; }
   if (asked() === "wave") { if (EMW.open || EMW.on.has(player)) learn("wave"); else if (simT - D.shownAt > 9) learn("wave", false); return; }
-  if (asked()) return;
+  if (asked() && asked() !== "walk") return;
+  // someone who has not walked yet: they came as a letter
+  if (!learned("walk")) { D.from0 ??= player.position.clone(); if (player.position.distanceTo(D.from0) > 3) { D.from0 = null; learn("walk", asked() === "walk"); } else if (!asked()) ask("walk", TXT.k.walk, me); return; }
   if (S.room && !learned("alt")) { if ((D.met += dt) > 1.5) { D.shownAt = simT; D.met = 0; ask("alt", TXT.k.alt); } return; }
   const v = !S.room && !learned("wave") ? visitors.find((x) => x.position.distanceTo(player.position) < 7) : null;
   if (!v) D.met = 0; else if ((D.met += dt) > 0.6) { D.shownAt = simT; D.met = 0; ask("wave", TXT.k.wave(v.userData.name), () => ({ x: v.position.x, y: v.position.y + 1.3, z: v.position.z, side: side(v.position) })); }
@@ -136,7 +138,7 @@ function later(dt) {
 function free() {
   // walked away without choosing: that is a choice
   if (AFTER.freeOpen()) { if (AFTER.freeFar() > 16) AFTER.freePick(-1); return; }
-  if (simT - D.stepAt < (D.words ? 2.8 : REDUCED ? 0 : 0.9)) return; // the coins reach the purse first
+  if (simT - D.stepAt < (D.way ? D.wait : REDUCED ? 0 : 0.9) || (D.way && annBusy() && simT - D.stepAt < 8)) return; // the coins reach the purse first
   say(TXT.free); AFTER.freeShow((q) => {
     PAGE.hush(); PAGE.hudShow("map"); PAGE.hudAway(false); if (q?.way) { THREAD.threadTo(q.way); D.dest = q; }
     say(q ? (q.way ? TXT.off : q.why) : TXT.mapSay, q ? 6000 : 7000); D.mapAt = simT + (q ? 6.5 : 0.3); send("chosen");

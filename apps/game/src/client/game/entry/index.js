@@ -33,7 +33,7 @@ function play(host, ctx) {
     return html`<div class="en-pair">${V.figs.map(([f, label]) => html`<figure class="${V.keep && st.use === f ? "on" : ""}">${photo(canvas("f-" + f, w, h, k), "sky")}<figcaption>${label}</figcaption>${pick(f)}</figure>`)}</div>`;
   }
   // several to choose from and nothing else to say: they take the two pages
-  const spread = (V) => html`<div class="en-spread"><h3>${V.h}</h3><p class="en-lead">${V.lead}</p><div class="en-three">${V.figs.map(([f, label]) => html`<figure class="${st.use === f ? "on" : ""}">${photo(canvas("f-" + f, 300, 350, k), "sky")}<figcaption>${label}</figcaption>${st.use === f ? html`<span class="en-kept">Gardé</span>` : b2("Garder celui-ci", "use", { g: f, fk: "use-" + f, small: true })}</figure>`)}</div></div>`;
+  const spread = (V) => html`<div class="en-spread"><h3>${V.h}</h3><p class="en-lead">${V.lead}</p><div class="en-three">${V.figs.map(([f, label]) => html`<figure class="${st.use === f ? "on" : ""}">${photo(canvas("f-" + f, 300, 284, k), "sky")}<figcaption>${label}</figcaption>${st.use === f ? html`<span class="en-kept">Gardé</span>` : b2("Garder celui-ci", "use", { g: f, fk: "use-" + f, small: true })}</figure>`)}</div></div>`;
   const foot = (V) => html`<footer class="en-foot">${st.step ? link("Retour", "back", { back: true }) : ""}<span class="en-sp"></span>${V.links.map(([label, a]) => link(label, a, { fk: "l-" + a }))}${V.pri ? b1(V.pri[0], V.pri[1], { fk: "pri", key: "Entrée", red: V.pri[2] === "red", main: true }) : ""}</footer>`;
 
   function draw() {

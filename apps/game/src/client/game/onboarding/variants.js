@@ -60,7 +60,7 @@ export const WORLD = {
   stop() { for (const q of W.tiles) q.out = true; },
   tick(dt, api) {
     door(dt); const p = player.position; if (W.last) W.walked += Math.hypot(p.x - W.last.x, p.z - W.last.z); W.last = { x: p.x, z: p.z };
-    if (W.walked > 7) known("walk"); if (Math.abs(S.yaw - W.yaw) > 0.6 && p.z < 236) known("turn"); if (S.keys.has("shift") && p.z < 200) known("run"); if (mapOpen()) { known("map"); hudShow("map"); }
+    if (W.walked > 7) { known("walk"); api.learn("walk"); } if (Math.abs(S.yaw - W.yaw) > 0.6 && p.z < 236) known("turn"); if (S.keys.has("shift") && p.z < 200) known("run"); if (mapOpen()) { known("map"); hudShow("map"); }
     if (p.z < 200 && nearest(MAIN, [p.x, p.z]).off > 16) return api.skip(); // off the road, on your own: the game's bars are back
     if (p.distanceTo(KEEP) < 8) { WORLD.stop(); api.arrived(TXT.b.here); }
   },
@@ -75,10 +75,11 @@ export const WORLD = {
 const WAY = [[0, 236], ...MAIN], END = length(WAY) - 3, G = { g: null, box: null };
 function tell(key, text, s = 5) {
   if (G.said.has(key)) return; G.said.add(key); Object.assign(G, { at: simT, until: simT + s }); put(G.box.querySelector("p"), html`${text}`);
+  G.box.querySelector("button").hidden = G.said.size > 2; // said with its first two lines; after that, walking off is enough
   G.box.classList.remove("new"); void G.box.offsetWidth; G.box.classList.add("on", "new"); // SOUND: ARCHIVE-1's own two notes
 }
 /* it says its last line and goes back to its gate */
-function bye(text) { if (!G.g || G.leaving) return; if (asked() === "walk") unask(); tell("bye", text, 4.5); G.box.querySelector("button").hidden = true; G.leaving = simT + 4.5; }
+function bye(text) { if (!G.g || G.leaving) return; if (asked() === "walk") unask(); tell("bye", text, 4.5); G.leaving = simT + 4.5; }
 export const GUIDE = {
   from: 232,
   start(api) {
@@ -91,17 +92,17 @@ export const GUIDE = {
   tick(dt, api) {
     door(dt); const p = player.position, near = nearest(WAY, [p.x, p.z]), gap = G.along - near.along; if (G.last) G.walked += Math.hypot(p.x - G.last.x, p.z - G.last.z); G.last = { x: p.x, z: p.z };
     // five metres ahead of you, at your pace. You stop: it stops and turns to you. The gate has to be open for it too
-    const top = S.keys.has("shift") ? 13 : 8.2, free = DOOR.k > 0.8 || G.along < 14 || p.z < GATE_Z, go = gap < 6.5 && G.walked > 0.4 && G.along < END && free;
-    G.v = ease(G.v, go ? Math.min(top, 3 + (6.5 - gap) * 3) : 0, 6, dt); G.along = Math.min(END, G.along + G.v * dt);
+    const top = S.keys.has("shift") ? 19 : 9, free = DOOR.k > 0.8 || G.along < 14 || p.z < GATE_Z, go = gap < 6.5 && G.walked > 0.4 && G.along < END && free;
+    G.v = ease(G.v, go ? Math.min(top, 3 + (6.5 - gap) * 4) : 0, 9, dt); G.along = Math.min(END, G.along + G.v * dt);
     if (G.walked < 3) { if (simT - G.at > 1.2 && asked() !== "walk") ask("walk", TXT.k.walk, me); return; }
-    if (asked() === "walk") { unask(true); tell("follow", TXT.c.follow); }
+    if (asked() === "walk") { api.learn("walk"); tell("follow", TXT.c.follow); }
     if (simT > G.until - 1) {
       const b = salons().find((h) => (h.guests ?? []).length && Math.hypot(h.door.x - p.x, h.door.z - p.z) < 18);
       if (p.z < 203 && !G.said.has("town")) tell("town", TXT.c.town); else if (b && p.z < 190 && !G.said.has("house")) tell("house", TXT.house(b.name, b.guests)); else if (p.z < 120 && p.z > 64 && !G.said.has("letters")) tell("letters", TXT.c.letters); else if (p.z < 64) tell("bridge", TXT.c.bridge);
     }
     // gone your own way: that is allowed, and said once
     G.far = near.off > 14 || Math.abs(gap) > 30 ? G.far + dt : 0; if (G.far > 4) { bye(TXT.c.free); return api.skip(); }
-    if (p.distanceTo(KEEP) < 7.5) { bye(TXT.c.there); api.arrived(null); }
+    if (p.distanceTo(KEEP) < 7.5) { bye(TXT.c.there); api.arrived(null, 4.6); }
   },
   draw(dt) {
     const u = G.g; if (!u) return; const { spot, heading } = pointAt(WAY, G.along); u.position.x = spot[0] + 0.9; u.position.z = spot[1]; G.y = ease(G.y, floorAt(u.position.x, u.position.z, G.y + 1), 12, dt); u.position.y = G.y + 0.35 + (REDUCED ? 0 : Math.sin(simT * 2.4) * 0.07);
@@ -131,7 +132,7 @@ export const FLIGHT = {
       const t = simT - (t0 ??= simT), k = REDUCED ? 0.55 : pace(Math.min(1, t / TIME)), dt = Math.min(0.1, t - last); last = t;
       for (const l of letters) { const v = Math.min(1, Math.max(0, k + l.lag)), up = l.x ? Math.max(0, v - 0.88) / 0.12 : 0; curve.getPointAt(v, l.g.position); l.g.position.x += l.x * (1 - up); l.g.position.y += l.y + Math.sin(t * 5 + l.x * 4) * 0.12 + up * up * 12; l.g.position.z -= up * 9; l.g.rotation.set(0.75, Math.PI + Math.sin(t * 2.3 + l.x) * 0.22, Math.sin(t * 3 + l.x * 3) * 0.2); l.g.visible = !l.x || up < 0.98; }
       q.copy(letters[0].g.position); if (!REDUCED && dt) fxPut(q.x + fxRnd(0.3), q.y, q.z + 0.4, fxRnd(0.3), 0.2, 2, FX_GOLD, FX_SMOKE, FX_TX * 1.4, 0.6);
-      curve.getPointAt(Math.min(1, k + 0.05), ahead); pos.set(q.x * 0.6, q.y + 1.5, q.z + 5.4); look.set(ahead.x, ahead.y + 0.4 + Math.max(0, k - 0.8) * 14, Math.min(q.z - 4, ahead.z - 3));
+      curve.getPointAt(Math.min(1, k + 0.05), ahead); pos.set(q.x * 0.6, q.y + 1.5, q.z + 5.4); look.set(ahead.x, ahead.y - 0.5 + 6.5 * Math.sin(Math.PI * Math.min(1, Math.max(0, (k - 0.78) / 0.2))), Math.min(q.z - 4, ahead.z - 3)); // the eye of the keep on the way, then back to you
       if (said === 0 && t > 0.9) { said = 1; say(TXT.d.one); } else if (said === 1 && t > (REDUCED ? 3 : 4.3)) { said = 2; say(TXT.d.two); }
       if (t > (REDUCED ? 5.5 : TIME)) end();
     } };

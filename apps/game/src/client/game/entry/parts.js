@@ -13,7 +13,7 @@ export const b1 = (label, act, o = {}) => html`<button type="button" class="en-b
 export const b2 = (label, act, o = {}) => html`<button type="button" class="en-b2${o.small ? " small" : ""}" data-a="${act}" data-g="${o.g ?? ""}" data-fk="${o.fk ?? act}" aria-disabled="${String(!!o.off)}">${label}${o.key ? cap(o.key) : ""}</button>`;
 export const link = (label, act, o = {}) => html`<button type="button" class="en-lk" data-a="${act}" data-fk="${o.fk ?? act}" aria-disabled="${String(!!o.off)}">${o.back ? html`<img src="${icon("left")}" alt="">` : ""}<span>${label}</span>${o.key ? cap(o.key) : ""}</button>`;
 export const stamp = (word) => html`<i class="en-stamp">${word}</i>`;
-export const photo = (inside, cls = "") => html`<div class="en-photo ${cls}">${inside}<i></i><i></i><i></i><i></i></div>`;
+export const photo = (inside, cls = "") => html`<div class="en-photo ${cls}">${inside}<s></s><s></s><s></s><s></s></div>`;
 export const avatar = (a, size) => html`<img class="en-px" src="${a.url}" width="${size}" height="${size}" alt="">`;
 /** The member's name, as it is shown everywhere in the game. */
 export const myName = () => hv("moi") ?? ME.name;

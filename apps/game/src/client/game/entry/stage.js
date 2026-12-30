@@ -69,7 +69,7 @@ export function figure(host, name, skin, o = {}) {
   meadow ??= buildMeadow(); const cv = host.querySelector(`canvas[data-v="${name}"]`); if (!cv) return null;
   const camera = new T.PerspectiveCamera(FOV, cv.width / cv.height, 0.5, 60), at = [...FRAMES[o.frame ?? "body"]]; let want = at.slice(), last = null, side = o.back ? Math.PI : 0, turn = side;
   // a narrow window onto the character: the camera steps back until the shoulders and what is held at the side fit
-  const wide = Math.max(1, 0.6 / (cv.width / cv.height));
+  const wide = Math.max(1, 0.46 / (cv.width / cv.height));
   const place = () => { camera.position.set(0, at[0], at[1] * wide); camera.lookAt(0, at[2], 0); };
   place();
   const v = GARDE_VUES.v3(host, name, [{ s: skin }], { scene: meadow, camera, drag: true, wave: o.wave, hop: o.hop, spin: o.spin && !REDUCED, walk: 0.12, turn: (t) => turn + (REDUCED ? 0 : 0.14 * Math.sin(t * 0.55)),
