@@ -1,7 +1,7 @@
 import { Scene } from "./scene.js";
 import { moment } from "./hour.js";
 import { STEPS } from "./layout.js";
-import { Pen, bayer, clamp, draws, mix } from "./pixels.js";
+import { Pen, bayer, clamp, draws, mix, pen } from "./pixels.js";
 
 /* ---------- the picture: ARCHIVE-9 in front of its archives, the kingdom taking shape behind its visor ----------
    Its own clock, its own canvas: it runs in a worker (worker.js), so it goes on while the page's thread builds the world. What it is told:
@@ -13,7 +13,7 @@ const ease = (t) => t * t * (3 - 2 * t);
 
 export class Show {
   constructor(canvas, { L, date, sky, still, full }) {
-    this.cv = canvas; this.c = canvas.getContext("2d"); this.sky = moment(new Date(date), sky); this.still = still; this.full = full;
+    this.cv = canvas; this.c = pen(canvas); this.sky = moment(new Date(date), sky); this.still = still; this.full = full;
     this.real = Object.fromEntries(STEPS.map((s) => [s, 0])); this.shown = { ...this.real }; this.snd = [0, 1, 0]; this.t0 = null; this.last = 0; this.over = {};
     this.look = [0, 0]; this.px = 0; this.py = 0; this.light = 0; this.wake = 0; this.eye = null; this.left = null; this.failed = false; this.isReady = false;
     this.size(L);

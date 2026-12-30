@@ -10,9 +10,11 @@ export const draws = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = M
 const B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 export const bayer = (x, y) => (B4[(x & 3) + (y & 3) * 4] + 0.5) / 16;
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+// drawn by the processor: these canvases are tiny, and the graphics card is busy with the world
+export const pen = (cv) => cv.getContext("2d", { willReadFrequently: true });
 // a pen that draws through a light: every colour is multiplied by it
 export class Pen {
-  constructor(w, h, light = "#ffffff") { this.cv = mk(w, h); this.c = this.cv.getContext("2d"); this.light = light; this.tones = new Map(); }
+  constructor(w, h, light = "#ffffff") { this.cv = mk(w, h); this.c = pen(this.cv); this.light = light; this.tones = new Map(); }
   tone(c) { let t = this.tones.get(c); if (!t) { t = this.light === "#ffffff" ? c : mul(c, this.light); this.tones.set(c, t); } return t; }
   r(x, y, w, h, c) { this.c.fillStyle = this.tone(c); this.c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); return this; }
   // a share k of the pixels, evenly spread
