@@ -49,6 +49,12 @@ export function dayHours(hours, usual, at) {
   return { h, usual, today: Array.from({ length: 24 }, (_, i) => (i <= h ? hours[23 - h + i] ?? 0 : 0)) };
 }
 
+// Which place each rank gets, in the ranks' order; the last ones have none when the land is full.
+export function placesOf(ranks, count) {
+  const own = new Set(ranks.filter((r) => r < count)), gaps = Array.from({ length: count }, (_, k) => k).filter((k) => !own.has(k));
+  return ranks.map((r) => (r < count ? r : gaps.shift())).filter((k) => k !== undefined);
+}
+
 // `kept`: { names, rooms } of an earlier reading in the same visit
 export function fromSnapshot(w, kept = {}) {
   const now = Date.parse(w.at), ago = (at) => Math.max(0, (now - Date.parse(at)) / 60000);
@@ -56,7 +62,7 @@ export function fromSnapshot(w, kept = {}) {
   const CH = w.channels.map((c) => {
     const here = c.here.filter((h) => names.has(h.memberId)).map((h) => [names.get(h.memberId), h]);
     return {
-      id: c.id, name: rooms.get(c.id), discordName: c.name, unheard: !c.listened, cat: c.category, n: c.messages.people + c.messages.bots, hours: dayHours(c.hours, c.usual, now), hp: c.lastHour.people, hb: c.lastHour.bots, lively: lively(c.lastHour.people + c.lastHour.bots, c.usual),
+      id: c.id, place: c.place, name: rooms.get(c.id), discordName: c.name, unheard: !c.listened, cat: c.category, n: c.messages.people + c.messages.bots, hours: dayHours(c.hours, c.usual, now), hp: c.lastHour.people, hb: c.lastHour.bots, lively: lively(c.lastHour.people + c.lastHour.bots, c.usual),
       here: here.map(([n]) => n), ago: Object.fromEntries(here.map(([n, h]) => [n, ago(h.at)])), hereId: Object.fromEntries(here.map(([n, h]) => [n, h.memberId])),
     };
   });

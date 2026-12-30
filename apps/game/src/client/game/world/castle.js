@@ -1,5 +1,5 @@
 import { T, V, fr, hash, pick, rng, short, usd } from "../engine/boot.js";
-import { DEC, DOSSIERS, DRAWERS, FILES, HEALTH, MOODS, OUT, PASS_CALLS, SEEN, SKILLS, STATUS, STEPS, TASKS, TIDY, TOOLS, VERSIONS, VOICE, WELL } from "../data/server-data.js";
+import { DEC, DOSSIERS, DRAWERS, FILES, HEALTH, MOODS, OUT, PASS_CALLS, SEEN, SKILLS, STATUS, STEPS, TASKS, TIDY, TOOLS, VERSIONS, VOICE, WELL, seedOf } from "../data/server-data.js";
 import { S, Vox, add, dispose, h2, mesh, onTop, sh, simT, solid, stone } from "../engine/three-setup.js";
 import { g4In } from "../engine/grain-named.js";
 import { SEATS } from "../actors/seats-list.js";
@@ -303,12 +303,12 @@ keep = (() => {
   // three rows fit under the upper wall (which goes away when you are inside); the columns share the wall between the dais and the easel
   const GAL = { z0: -32.4, z1: -21.4, rows: 3, y0: 0.75, dy: 1.22 }, gcols = Math.ceil(DOSSIERS.length / GAL.rows), gp = (GAL.z1 - GAL.z0) / gcols, gw = Math.min(1.15, gp - 0.1), gk = gw / 1.15, gh = 1.1, gy = gh / 1.4;
   b.portraits = DOSSIERS.map((ds, i) => {
-    const z = GAL.z0 + (i % gcols) * gp, y = GAL.y0 + Math.floor(i / gcols) * GAL.dy, r = rng(hash(ds.name)), x = -9.98;
+    const z = GAL.z0 + (i % gcols) * gp, y = GAL.y0 + Math.floor(i / gcols) * GAL.dy, r = rng(seedOf(ds.name)), x = -9.98;
     deco.box(x, y, z, 0.1, gh, gw, "#d9b84a").box(x + 0.1, y + 0.12 * gy, z + 0.12 * gk, 0.03, 1.16 * gy, 0.91 * gk, i ? "#26404f" : "#1d4f7a");
     if (i) { const skin = pick(SKIN, r), hair = pick(HAIR, r), shirt = pick(SHIRT, r); deco.box(x + 0.13, y + 0.12 * gy, z + 0.22 * gk, 0.03, 0.34 * gy, 0.71 * gk, shirt).box(x + 0.13, y + 0.46 * gy, z + 0.32 * gk, 0.03, 0.5 * gy, 0.5 * gk, skin).box(x + 0.14, y + 0.86 * gy, z + 0.3 * gk, 0.03, 0.16 * gy, 0.54 * gk, hair).box(x + 0.15, y + 0.66 * gy, z + 0.4 * gk, 0.02, 0.08 * gy, 0.08 * gk, "#1a1a20").box(x + 0.15, y + 0.66 * gy, z + 0.66 * gk, 0.02, 0.08 * gy, 0.08 * gk, "#1a1a20"); }
     else deco.box(x + 0.13, y + 0.12 * gy, z + 0.3 * gk, 0.03, 0.6 * gy, 0.55 * gk, "#8d8d98").box(x + 0.13, y + 0.72 * gy, z + 0.3 * gk, 0.03, 0.2 * gy, 0.15 * gk, "#8d8d98").box(x + 0.13, y + 0.72 * gy, z + 0.7 * gk, 0.03, 0.2 * gy, 0.15 * gk, "#8d8d98").box(x + 0.14, y + 0.12 * gy, z + 0.48 * gk, 0.03, 0.3 * gy, 0.2 * gk, "#b3202f", true);
     const glow = mesh(0.04, gh + 0.1, gw + 0.1, "#f5d76e", true); glow.position.set(x + 0.04, y + gh / 2, z + gw / 2); glow.visible = false; add(glow);
-    const day = 20 - (hash(ds.name) % 9);
+    const day = 20 - (seedOf(ds.name) % 9);
     hot(b.gallery, -10, y, z, 0.4, gh, gw, { tip: () => fiche(`Dossier ${i ? "de " + ds.name : "du Royaume"}`, ["fragments", ds.items.length], ["Résumé réécrit", "", `${day} déc.`]) });
     return { ds, glow };
   });

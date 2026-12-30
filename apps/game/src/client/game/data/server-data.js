@@ -1,3 +1,4 @@
+import { DEVTOOLS, hash } from "../engine/boot.js";
 import { fromSnapshot, removedList } from "./snapshot.js";
 
 /* ---------- data: what the world is built from. Filled by init() from the site's snapshot (snapshot.js); what has a value here is still made up ---------- */
@@ -55,6 +56,12 @@ const REMOVED_SAMPLE = [["Q7M2XK", "3 nov."], ["B4T9WD", "3 nov."], ["H8R5NA", "
 export let REMOVED;
 export let FALLBACKS; // since midnight: { task, id, count, last: { at, why } }
 export let NAMES; // everyone's name in the game, by id
+// what someone's looks and habits are drawn from: their id, so that another name leaves them the same. A made-up server's are drawn from the names
+export function seedOf(name) {
+  if (DEVTOOLS.seed) return DEVTOOLS.seed(name); if (SEEDS.has(name)) return SEEDS.get(name);
+  for (const [id, n] of NAMES) if (n === name) { SEEDS.set(name, hash(id)); return SEEDS.get(name); } return hash(name);
+}
+const SEEDS = new Map();
 export let SERVER_ID; // the server's own dossier goes by it
 export let READ_AT; // when the site worked all this out (ms)
 

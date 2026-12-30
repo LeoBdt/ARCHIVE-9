@@ -1,5 +1,5 @@
-import { V, pick, rng, hash } from "../engine/boot.js";
-import { BONDS, MIND, MOODS } from "../data/server-data.js";
+import { V, pick, rng } from "../engine/boot.js";
+import { BONDS, MIND, MOODS, seedOf } from "../data/server-data.js";
 import { HASH, S, Vox, add, dispose, dyn, nearSolids, sh, solid } from "../engine/three-setup.js";
 import { note } from "../engine/labels.js";
 import { snd } from "../sound/sound.js";
@@ -94,7 +94,7 @@ function kFace(icon) {
 }
 // the gallery's palettes (40-castle.js): the same member gets the same colours on his pawn and his portrait
 const K_SKIN = ["#f1c9a5", "#e0ac85", "#c68863", "#8d5a3b", "#5c3a24"], K_HAIR = ["#2b1d14", "#5a3a1e", "#a8642b", "#e3c16f", "#1a1a20"], K_SHIRT = ["#2a3a5c", "#3d2a4f", "#1f4a40", "#5a2a2a", "#4a4020", "#26404f", "#b3202f"];
-const kLook = (name) => { const r = rng(hash(name)); return { skin: pick(K_SKIN, r), hair: pick(K_HAIR, r), shirt: pick(K_SHIRT, r) }; };
+const kLook = (name) => { const r = rng(seedOf(name)); return { skin: pick(K_SKIN, r), hair: pick(K_HAIR, r), shirt: pick(K_SHIRT, r) }; };
 
 /* --- the floor, the stair --- */
 export const KU = { y: 8.3, rise: 8.3 / 24, run: 9 / 21 };

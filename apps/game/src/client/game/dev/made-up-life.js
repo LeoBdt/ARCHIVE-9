@@ -1,4 +1,4 @@
-import { hash, pick, rng } from "../engine/boot.js";
+import { DEVTOOLS, hash, pick, rng } from "../engine/boot.js";
 import { BOTS, CH, CHAINS, DOSSIERS, DRAWER_KEYS, DRAWERS, NAMES, OUT, PRIVATE, TASKS, TOOLS } from "../data/server-data.js";
 import { S, hv, simT } from "../engine/three-setup.js";
 import { LIVE, houseOf, nameOf, tell } from "../data/live.js";
@@ -199,6 +199,7 @@ function other() {
 
 export function init(snapshot) {
   if (LIVE.source) return; // ?monde=site: the real one
+  DEVTOOLS.seed = hash;
   world = snapshot; LIVE.journal = madeUpJournal;
   // the game's clock, not the wall's: #sim runs ahead
   Object.defineProperty(pass, "next", { get: () => PASS.next, set: (v) => { PASS.next = v; } });

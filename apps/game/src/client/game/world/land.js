@@ -154,7 +154,7 @@ CROP_U = { uP: { value: new T.Vector3(0, -99, 0) }, uT: { value: 0 }, uW: { valu
 RUSTLE = { t: -1, at: 0, last: new T.Vector3() };
 // where the ground is the crypt's floor: the room, the passage (its ceiling at -2), the stair well
 CRYPT_WAYS = [[CRYPT.x0, CRYPT.z0, CRYPT.x1, CRYPT.z1], [10, -33, 12.5, -30], [12.5, -33.5, 15.5, -18.5]];
-townLay(CH.length);
+townLay(CH.map((c, i) => c.place ?? i));
 // the foot of the mountains wanders between 174 and 198 from the keep; never across a trail
 for (let j = 0; j < MN; j++) for (let i = 0; i < MN; i++) {
   const x = MO + i * MC + 2, z = MO + j * MC + 2, a = Math.atan2(z, x), t = (Math.hypot(x, z) - 186 - 12 * (vnoise(Math.cos(a) * 2.2 + 5, Math.sin(a) * 2.2 + 9) * 2 - 1)) / 64;

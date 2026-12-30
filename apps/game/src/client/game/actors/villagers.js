@@ -1,5 +1,5 @@
 import { $, T, V, fr, hash, pick, rng, short } from "../engine/boot.js";
-import { CH, SERVER, VOICE } from "../data/server-data.js";
+import { CH, SERVER, VOICE, seedOf } from "../data/server-data.js";
 import { HASH, HIT, S, Vox, add, dispose, dyn, hv, mesh, simT } from "../engine/three-setup.js";
 import { snd } from "../sound/sound.js";
 import { ROADS } from "../world/town.js";
@@ -51,7 +51,7 @@ function placeOf(m) {
   if (m.playing) return "player";
   if (!m.bot) { const i = VOICE.findIndex(([, who]) => who.includes(m.name)); if (i >= 0) return "voice:" + i; }
   const L = m.last, ago = L?.b ? (vclock() - L.at) / 60000 : Infinity;
-  if (ago < HOUSE_MIN) return "seat:" + L.c.name;
+  if (ago < HOUSE_MIN) return "seat:" + L.c.id;
   return Math.min(ago, m.playedAt ? (vclock() - m.playedAt) / 60000 : Infinity) < AWAKE_MIN ? "walk" : "home";
 }
 // walkers: everyone awake who is not at a table or a tent is on the roads, whatever their number: nobody is hidden (decided 25/12; there was a
@@ -65,7 +65,7 @@ export function placeAll() {
   const want = new Map(MEMBERS.map((m) => [m, placeOf(m)]));
   const followed = S.follow?.userData.villager ? S.follow.userData.name : null;
   for (const b of SALONS) {
-    const g = MEMBERS.filter((m) => { return want.get(m) === "seat:" + b.c.name && !walkers.has(m.name) && (!placedOnce || (b.guests ?? []).includes(m.name) || m.arrived === b); }).sort((x, y) => y.last.at - x.last.at), key = g.map((m) => m.name).join();
+    const g = MEMBERS.filter((m) => { return want.get(m) === "seat:" + b.c.id && !walkers.has(m.name) && (!placedOnce || (b.guests ?? []).includes(m.name) || m.arrived === b); }).sort((x, y) => y.last.at - x.last.at), key = g.map((m) => m.name).join();
     if (key !== b.vkey) {
       // whoever leaves gets up from where he sat (strollOut), the others keep their seats (seatSalon, 50-people.js)
       const left = (b.guests ?? []).filter((n) => !g.some((m) => m.name === n)).map((n) => [n, b.folk.find((p) => p.userData.name === n)?.position.clone()]);
@@ -83,7 +83,7 @@ export function placeAll() {
   for (const [n, p] of walkers) { const w = want.get(memberOf.get(n)); if (w !== "walk" && !w.startsWith("seat:")) { unplace(p); walkers.delete(n); } }
   for (const [m, p] of want) {
     const f = walkers.get(m.name);
-    if (p === "walk") { if (f) f.userData.inb = null; else { const g = walker(m, roadPoint(rng(hash(m.name) + 3))); after(Math.random() * 4, () => stroll(g)); } }
+    if (p === "walk") { if (f) f.userData.inb = null; else { const g = walker(m, roadPoint(rng(seedOf(m.name) + 3))); after(Math.random() * 4, () => stroll(g)); } }
     // he wrote: back to that house. Away until now, he comes in by the nearest end of the road
     else if (p.startsWith("seat:")) { const b = m.last.b; if ((b.guests ?? []).includes(m.name)) continue; const g = f ?? walker(m, V(b.mid.x < 0 ? -84 : 88, 0, b.road.z)); if (g.userData.inb !== b) { g.userData.inb = b; if (!g.userData.busy) goIn(g, b); } }
   }
@@ -92,7 +92,7 @@ export function placeAll() {
   if (HASH.includes("vcheck")) document.body.dataset.vcheck = JSON.stringify(Object.fromEntries([...want].filter(([, p]) => p !== "home").map(([m, p]) => [m.name, p])));
 }
 // a figure who walks by himself
-function walker(m, at) { const f = placeFigure(m.name, at); f.userData.lane = (hash(m.name) % 2 ? 1 : -1) * 1.6; walkers.set(m.name, f); bodies.push([f, f.userData.q]); return f; }
+function walker(m, at) { const f = placeFigure(m.name, at); f.userData.lane = (seedOf(m.name) % 2 ? 1 : -1) * 1.6; walkers.set(m.name, f); bodies.push([f, f.userData.q]); return f; }
 export const figureOf = (n) => villagers.find((p) => p.userData.name === n && p.parent);
 // a figure outside the salons (the tents, the roads): in your way like anyone
 function placeFigure(n, pos) {
@@ -197,14 +197,14 @@ export function stroll(p) {
   if (p.userData.gone || p.userData.busy || p.userData.inb) return; for (const mv of movers) if (mv.o === p) return; seatFree(p); p.position.y = 0;
   const r = Math.random, k = r();
   // a bench now and then: he sits a while (villagerSit, 85-seats.js), if a place is free
-  if (r() < 0.3) { const q = freeBench(p); if (q) { q.who = p; p.userData.seatTo = q; const pre = V(q.out.x, 0, q.out.z); return walk(p, [...roadWay(p, pre, q.road), q.out.clone()], 1.9 + (hash(p.userData.name) % 5) * 0.15, () => { if (p.userData.gone) return; if (q.who !== p) return stroll(p); /* another player took it meanwhile */ villagerSit(p, q); after(25 + r() * 60, () => { if (p.userData.seat === q) stroll(p); }); }); } }
+  if (r() < 0.3) { const q = freeBench(p); if (q) { q.who = p; p.userData.seatTo = q; const pre = V(q.out.x, 0, q.out.z); return walk(p, [...roadWay(p, pre, q.road), q.out.clone()], 1.9 + (seedOf(p.userData.name) % 5) * 0.15, () => { if (p.userData.gone) return; if (q.who !== p) return stroll(p); /* another player took it meanwhile */ villagerSit(p, q); after(25 + r() * 60, () => { if (p.userData.seat === q) stroll(p); }); }); } }
   // a salon's door, the square, or somewhere along a road
   let to, door = null;
   if (k < 0.45) { const b = pick(SALONS); door = b; to = b.door.clone().addScaledVector(b.out, 1.4); }
   else if (k < 0.65) to = V(SQUARE.c.x - 2 + r() * 4, 0, SQUARE.rz + SQUARE.sz * 3.6);
   else to = roadPoint(r);
   const bR = door ? door.road.z : roadOf(to);
-  walk(p, roadWay(p, to, bR), 1.9 + (hash(p.userData.name) % 5) * 0.15, () => { if (door) p.lookAt(door.door.x, 0, door.door.z); after(5 + r() * 12, () => stroll(p)); });
+  walk(p, roadWay(p, to, bR), 1.9 + (seedOf(p.userData.name) % 5) * 0.15, () => { if (door) p.lookAt(door.door.x, 0, door.door.z); after(5 + r() * 12, () => stroll(p)); });
 }
 
 /* --- players: a lantern in the hand, the name over the head (players only), the card of their game --- */
@@ -278,7 +278,7 @@ if (VN !== null) {
 // decided 25/12). vn=N makes them up
 for (const m of MEMBERS) {
   let best = null; for (const c of CH) if (c.at[m.name] && (!best || c.at[m.name] > best.at)) best = { c, b: salonOf.get(c), at: c.at[m.name] };
-  const r = rng(hash(m.name) + 17);
+  const r = rng(seedOf(m.name) + 17);
   if (!best && m.simAgo == null && m.seen) best = { c: m.seen.c, b: salonOf.get(m.seen.c), at: LOAD_MS - m.seen.ago * 60000 };
   if (!best && m.simAgo != null) { const c = pick(CH.flatMap((x) => Array(Math.ceil(Math.sqrt(x.n) / 10)).fill(x)), r); best = { c, b: salonOf.get(c), at: LOAD_MS - m.simAgo * 60000 }; if (best.at > LOAD_MS - HERE_MIN * 60000) c.at[m.name] = best.at; }
   m.last = best;

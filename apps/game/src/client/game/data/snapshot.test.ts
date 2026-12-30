@@ -2,7 +2,7 @@ import { worldSnapshot, type WorldSnapshot } from "@archive-9/game-protocol/snap
 import { describe, expect, it } from "vitest";
 import { devWorld } from "../../dev/worlds.ts";
 import * as data from "./server-data.js";
-import { dayHours, dealItems, fromSnapshot, removedList, uniqueNames } from "./snapshot.js";
+import { dayHours, dealItems, fromSnapshot, placesOf, removedList, uniqueNames } from "./snapshot.js";
 
 interface Day { h: number; usual: number | null; today: number[] }
 interface Channel { hours: Day; id: string; name: string; cat: string | null; n: number; hp: number; hb: number; lively: number; here: string[]; ago: Record<string, number>; hereId: Record<string, string> }
@@ -62,6 +62,7 @@ describe("the design's server, read from its snapshot", () => {
       id: "130000003212018563",
       name: "🧠┃agent-1",
       discordName: "🧠┃agent-1",
+      place: 0,
       unheard: false,
       cat: "AGENTS",
       n: 8082,
@@ -243,4 +244,28 @@ it("fills the data the game reads", () => {
   expect((data.REMOVED as unknown[]).length).toBe(14);
   expect(data.SEEN).toEqual({ images: 9, web: 11, voice: 3 });
   expect(data.STATUS[0]).toMatch(/^Je relis la soirée/);
+});
+
+describe("places in the town", () => {
+  it("are kept by the others when a channel leaves, and never shared", () => {
+    expect(placesOf([0, 1, 3, 4], 10)).toEqual([0, 1, 3, 4]);
+    expect(placesOf([0, 1, 3, 4, 7], 6)).toEqual([0, 1, 3, 4, 2]);
+    expect(placesOf([0, 2, 9, 10, 11], 4)).toEqual([0, 2, 1, 3]);
+    expect(placesOf([], 4)).toEqual([]);
+  });
+
+  it("follow the snapshot's ranks", () => {
+    const world = fromSnapshot(made("ordinaire")) as unknown as { CH: { place: number }[] };
+    expect(world.CH.slice(3, 6).map((c) => c.place)).toEqual([3, 6, 7]);
+  });
+});
+
+it("draws someone from their ID, so a new name doesn't change their face", () => {
+  const before = made("maquette");
+  data.init(before);
+  const one = before.people[0];
+  if (!one) throw new Error("nobody");
+  const drawn: number = data.seedOf(one.name) as number;
+  data.init({ ...before, people: before.people.map((p) => (p.id === one.id ? { ...p, name: "Un autre nom" } : p)) });
+  expect(data.seedOf("Un autre nom")).toBe(drawn);
 });

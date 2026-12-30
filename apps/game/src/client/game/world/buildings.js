@@ -274,7 +274,7 @@ CH.forEach((c, i) => {
     base = new Vox(true); top = new Vox(); b.roofC = AWN[hs % AWN.length];
     const cz = s.north ? z0 : z0 + d - 1.2;
     base.box(x0 + 0.4, 0, cz, w - 0.8, 1.1, 1.2, "#6b4527").box(x0 - 0.1, 1.1, cz - 0.1, w + 0.2, 0.12, 1.4, "#8a6a3a"); // the counter between the two posts: their faces were in one plane solid(x0, 0, cz, w, 1.2, 1.2);
-    for (let k = 0; k < Math.floor((w - 0.6) / 1.3); k++) base.box(x0 + 0.5 + k * 1.3, 1.22, cz + 0.3, 0.8, 0.4, 0.6, ["#b3202f", "#f5d76e", "#1f6a45", "#c4a0ff", "#e9e4d6"][(k + i) % 5]);
+    for (let k = 0; k < Math.floor((w - 0.6) / 1.3); k++) base.box(x0 + 0.5 + k * 1.3, 1.22, cz + 0.3, 0.8, 0.4, 0.6, ["#b3202f", "#f5d76e", "#1f6a45", "#c4a0ff", "#e9e4d6"][(k + (c.place ?? i)) % 5]);
     for (const [x, z] of [[x0, z0], [x0 + w - 0.4, z0], [x0, z0 + d - 0.4], [x0 + w - 0.4, z0 + d - 0.4]]) { base.box(x, 0, z, 0.4, 3, 0.4, "#5a3a1e"); solid(x, 0, z, 0.4, 3, 0.4); }
     SURF.auto = "cloth";
     for (let k = 0; k < w + 1; k++) top.box(x0 - 0.5 + k, 3 + (k % 2 ? 0 : 0.02), z0 - 0.6, 1, 0.3, d + 1.2, k % 2 ? "#f3f0e7" : b.roofC).box(x0 - 0.5 + k, 2.6, s.north ? z0 + d + 0.5 : z0 - 0.6, 1, 0.4, 0.1, k % 2 ? "#f3f0e7" : b.roofC);

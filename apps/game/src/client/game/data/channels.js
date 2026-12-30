@@ -2,7 +2,7 @@ import { DEVTOOLS, hash, rng } from "../engine/boot.js";
 import { CH, DEC, TOOLS, VOICE } from "./server-data.js";
 
 /* ---------- the channels the town is built from: their ids, and test hashes for a small or a big server ---------- */
-// CH is in the order the channels were first listened to (prod: channel_directory by listened_at, then id): it decides the places (23-town.js).
+// CH is in the order the channels were added; `place`, their rank for good, decides where they stand (23-town.js).
 // id: the Discord id (made up for the test hashes' own channels). It never changes: the house's place and colours come from it.
 // test hashes: salons=N (N channels: the first of the list, then plausible ones) · salon=new | rename | close (one event of a house's life, 89-town-life.js)
 const chId = (name) => "13" + String(hash(name)).padStart(16, "0");
