@@ -6,7 +6,7 @@ import { attachSocket } from "./socket.ts";
 const env = parseGameEnv();
 const log = pino({ level: env.LOG_LEVEL, base: { service: "game" } });
 const server = createGameServer();
-const socket = attachSocket(server, { secret: env.GAME_SECRET, origin: env.SITE_URL });
+const socket = attachSocket(server, { secret: env.GAME_SECRET, origin: env.SITE_URL, log: (what, text) => { log.info(what, text); } });
 
 server.on("error", (err) => {
   log.fatal({ err }, "server failed");
