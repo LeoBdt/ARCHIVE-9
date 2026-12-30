@@ -1,7 +1,8 @@
 import { fileURLToPath } from "node:url";
 import { build, type Rolldown } from "vite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import on from "./client/trial/on.json" with { type: "json" };
+import { CHOICES } from "./client/trial/declare.ts";
+import { readTrials } from "./trials.ts";
 
 // What helps us build the game must not reach players: it lives in src/client/dev/ and src/client/game/dev/, loaded behind import.meta.env.DEV.
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -21,6 +22,7 @@ async function page(mode: "production" | "trial") {
     files: result.output.map((file) => file.fileName),
     html: result.output.flatMap((file) => (file.fileName === "index.html" && file.type === "asset" ? [String(file.source)] : [])).join(""),
     // Style sheets are assets, but their modules are in the chunks too.
+    trials: result.output.flatMap((file) => (file.fileName === "trials.json" && file.type === "asset" ? [JSON.parse(String(file.source)) as unknown] : [])),
     modules: chunks.flatMap((chunk) => chunk.moduleIds),
     code: ours.map(([, module]) => module.code ?? "").join("\n"),
   };
@@ -36,21 +38,22 @@ afterEach(() => {
 
 describe("the game's page, once built", () => {
   it("carries no development tool, and nothing that is only being tried", async () => {
-    const { files, html, modules, code } = await page("production");
+    const { files, html, modules, code, trials } = await page("production");
     expect(modules.length).toBeGreaterThan(0);
     expect(modules.filter((id) => [TOOLS, ...TRIED].some((kept) => kept.test(id)))).toEqual([]);
     expect(code).toContain("Tu joues dans une autre fenêtre");
     // The design was driven by options in the address and by functions on window.
-    for (const left of ["location.hash", "location.search", "document.URL", "searchParams", "window.__", "globalThis.__", "/client/dev/", "x-dev-account", "only-for-the-game", "a9-essai:", "/jeu-essai/"]) expect(code.includes(left), left).toBe(false);
+    for (const left of ["location.hash", "location.search", "document.URL", "searchParams", "window.__", "globalThis.__", "/client/dev/", "x-dev-account", "only-for-the-game", "a9-essai:", "/jeu-essai/", CHOICES, "trial-broken"]) expect(code.includes(left), left).toBe(false);
     expect(html).toContain('src="/jeu/assets/');
     expect(html).not.toContain("jeu-essai");
+    expect(trials).toEqual([]);
     // Nor the source, nor the way to it.
     expect(files.filter((name) => name.endsWith(".map"))).toEqual([]);
   }, 20_000);
 
   it("as a trial, says so, lives at its own address, and still carries no development tool", async () => {
     vi.stubEnv("TRIAL_VERSION", "a-branch 1234567");
-    const { html, modules, code } = await page("trial");
+    const { html, modules, code, trials } = await page("trial");
     expect(modules.filter((id) => TOOLS.test(id))).toEqual([]);
     for (const tried of TRIED) expect(modules.some((id) => tried.test(id)), String(tried)).toBe(true);
     expect(code).toContain("a-branch 1234567");
@@ -58,8 +61,12 @@ describe("the game's page, once built", () => {
     expect(html).not.toContain('"/jeu/');
     expect(code).toContain("/jeu-essai/");
     expect(code).not.toContain("only-for-the-game");
-    // What is on is decided by on.json: nothing left in the page reads its address, and no name is there for nothing.
+    // The owner chooses on the site: nothing left in the page reads its address.
     for (const left of ["location.search", "location.hash", "document.URL", "searchParams", "URLSearchParams"]) expect(code.includes(left), left).toBe(false);
-    for (const name of Object.keys(on)) expect(code, name).toContain(`tried("${name}")`);
+    expect(code).toContain(CHOICES);
+    // The site offers every trial this version declares, and those only.
+    const declared = await readTrials(fileURLToPath(new URL("client/trial/trials", import.meta.url)));
+    expect(trials).toEqual([{ version: "a-branch 1234567", trials: declared }]);
+    expect(modules.flatMap((id) => /\/trial\/trials\/(.+)\.ts$/.exec(id)?.[1] ?? []).sort()).toEqual(declared.map((it) => it.id).sort());
   }, 20_000);
 });

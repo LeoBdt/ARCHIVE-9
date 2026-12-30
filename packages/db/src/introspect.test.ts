@@ -5,7 +5,7 @@ import { createDb } from "./client.ts";
 import { describeIntrospection, ensureIntrospection, introspectProblem, type Introspector } from "./introspect.ts";
 import { recordAiUsage } from "./repositories/ai-usage.ts";
 import { recordDecision } from "./repositories/decisions.ts";
-import { saveSetting } from "./repositories/settings.ts";
+import { saveSetting, saveTrialChoice } from "./repositories/settings.ts";
 import { decisionTrail, healthReport, isSiteAdmin } from "./repositories/health.ts";
 import { upsertMember } from "./repositories/members.ts";
 import { createScreenKey } from "./repositories/live-screens.ts";
@@ -95,6 +95,11 @@ describe.skipIf(!url)("introspection", () => {
   it("sees its settings and who changed them, never an opted-out member's ID", async () => {
     const rows = await introspector.run("select key, value, updated_by from settings where key in ('spontaneity', 'paused') order by key");
     expect(rows).toMatchObject({ ok: true, rows: [{ key: "paused", value: false, updated_by: null }, { key: "spontaneity", value: 2, updated_by: "1" }] });
+  });
+
+  it("doesn't see what the owner chose for the game's trials", async () => {
+    await saveTrialChoice(db, "beau", "on", ["beau"], "1");
+    expect(await introspector.run("select key from settings where key like '%trial%'")).toMatchObject({ ok: true, rows: [] });
   });
 
   it("leaves out people who asked to be forgotten", async () => {

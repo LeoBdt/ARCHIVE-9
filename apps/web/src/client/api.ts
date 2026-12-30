@@ -613,3 +613,13 @@ export interface DirectView {
   nextName: string;
   lastMilestone: { label: string; at: string } | null;
 }
+
+/** What is being tried, set by the owner. Its words come with it: this code goes to everyone, and says nothing of it. */
+export interface TrialsView {
+  title: string;
+  running: boolean;
+  version: string | null;
+  link: { href: string; text: string } | null;
+  says: string;
+  items: { id: string; name: string; choices: { id: string; name: string }[]; choice: string }[];
+}

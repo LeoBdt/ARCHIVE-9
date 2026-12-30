@@ -75,7 +75,7 @@ import type { Live } from "./live.ts";
 import { join } from "node:path";
 import { hideNames, KIOSK_COOKIE, kioskKey, pageSettings, ScreenRegistry, screenSettings } from "./direct.ts";
 import { closeWhenDraining, type Drain } from "./drain.ts";
-import { fromTrial, gamePages, gameTicket, TRIAL_TICKET, trialPages, type GameDeps, type TrialDeps } from "./game.ts";
+import { fromTrial, gamePages, gameTicket, TRIAL_TICKET, trialControls, trialPages, type GameDeps, type TrialDeps } from "./game.ts";
 import { screenRelay, type ScreenRelayDeps } from "./screen.ts";
 import { buildJournal, journalAffair, journalList, namedInRows } from "./journal.ts";
 import { teamNow, teamView } from "./team.ts";
@@ -947,6 +947,8 @@ export function createApp(deps: AppDeps) {
     });
   }
 
+  if (trial) trialControls(app, deps.db, trial);
+
   app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
 
   if (deps.clientDir) {
@@ -977,7 +979,7 @@ export function createApp(deps: AppDeps) {
       }
     };
     if (game?.dir) gamePages(app, game.dir, mayPlay);
-    if (trial) trialPages(app, trial, mayPlay);
+    if (trial) trialPages(app, deps.db, trial, mayPlay);
     // Built files carry a hash in their name: they never change.
     app.use("/assets/*", async (c, next) => {
       await next();

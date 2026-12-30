@@ -145,6 +145,7 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 
 - **A trial of the game: its memory / free memory to start it**: 128 MB / 384 MB. Guards safety, worked out. The same as the real game, which takes 37 MB. Starting it also leaves room for the second site an update starts, 256 MB. When reached: the trial is killed, or doesn't start. Nothing else moves. (`docker/essai.sh`)
 - **Waiting for a trial's answer**: 5 s. Guards time, worked out. The timeout of its health check: past that, Docker calls it sick too. When reached: the page says nothing is being tried. (`apps/web/src/server/game.ts`)
+- **A trial's list of settings**: 64 KB. Guards safety, worked out. Some 200 trials with five variants each: a version has a handful. When reached: the site says the trial can't be set. (`apps/web/src/server/game.ts`)
 
 ## Limits: discord
 

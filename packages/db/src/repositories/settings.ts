@@ -194,3 +194,23 @@ export async function readSettings(db: Database): Promise<BotSettings> {
   }
   return withNewEntries(result);
 }
+
+/** What the owner chose for the trials of the game, by trial. Not a BotSettings: only the owner hears about it, so no history, no journal, nothing in /api/settings. */
+export const TRIALS_KEY = "game_trials";
+
+export async function readTrialChoices(db: Database): Promise<Record<string, string>> {
+  const [row] = await db.select({ value: settings.value }).from(settings).where(eq(settings.key, TRIALS_KEY));
+  return (row?.value ?? {}) as Record<string, string>;
+}
+
+/** Keeps one choice, and forgets those of trials that aren't `declared` any more. */
+export async function saveTrialChoice(db: Database, id: string, choice: string, declared: string[], updatedBy: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    // Written first so there is a row to lock: two choices at once both stay.
+    await tx.insert(settings).values({ key: TRIALS_KEY, value: {}, updatedBy }).onConflictDoNothing();
+    const [row] = await tx.select({ value: settings.value }).from(settings).where(eq(settings.key, TRIALS_KEY)).for("update");
+    const kept = Object.entries((row?.value ?? {}) as Record<string, string>).filter(([key]) => declared.includes(key));
+    const value = { ...Object.fromEntries(kept), [id]: choice };
+    await tx.update(settings).set({ value, updatedBy, updatedAt: sql`now()` }).where(eq(settings.key, TRIALS_KEY));
+  });
+}

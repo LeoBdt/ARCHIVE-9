@@ -20,6 +20,7 @@ import type {
   SkillView,
   SystemView,
   TechniqueView,
+  TrialsView,
   Viewer,
 } from "../api.ts";
 import { CATEGORIES } from "../archive.ts";
@@ -493,6 +494,21 @@ export function settings(): SettingsView {
       inForce: { reply: 1.5, triage: 0.2, analysis: 0.1, vision: 0.1, voice: 0.5, web: 0.25 },
       spent: { reply: 0.42, triage: 0.03, analysis: 0.09, vision: 0.01, voice: 0.12, web: 0.02 },
     },
+  };
+}
+
+export function trials(): TrialsView {
+  const off = { id: "off", name: "éteint" };
+  return {
+    title: "Essai du jeu",
+    running: true,
+    version: "jeu-etape-8 1a2b3c4",
+    link: { href: "/jeu-essai", text: "Ouvrir l'essai" },
+    says: "Recharge la page de l'essai pour voir un changement.",
+    items: [
+      { id: "ui", name: "Interface", choices: [off, { id: "on", name: "allumé" }], choice: "on" },
+      { id: "beau", name: "Rendu", choices: [off, { id: "leger", name: "léger" }, { id: "complet", name: "complet" }], choice: "complet" },
+    ],
   };
 }
 

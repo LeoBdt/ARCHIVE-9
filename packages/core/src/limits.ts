@@ -421,6 +421,9 @@ export const LIMITS: Limit[] = [
   { id: "game-trial-wait", area: "gameTrial", guards: "time", origin: "computed", value: [[5, "s"]], where: at("apps/web/src/server/game.ts", "TRIAL_TIMEOUT_MS = 5_000"),
     fr: { name: "Attente de l'essai", detail: "avant sa réponse", why: "Le délai de son contrôle de santé : au-delà, Docker le dit malade aussi.", reached: "« Aucun essai en cours »." },
     en: { name: "Waiting for a trial's answer", why: "The timeout of its health check: past that, Docker calls it sick too.", reached: "The page says nothing is being tried." } },
+  { id: "game-trial-list", area: "gameTrial", guards: "safety", origin: "computed", value: [[64, "KB"]], where: at("apps/web/src/server/game.ts", "TRIAL_LIST_MAX = 64 * 1024"),
+    fr: { name: "Réglages de l'essai", detail: "taille de leur liste", why: "Environ 200 essais à cinq variantes : une version n'en a que quelques-uns.", reached: "Le site dit que l'essai ne se règle pas." },
+    en: { name: "A trial's list of settings", why: "Some 200 trials with five variants each: a version has a handful.", reached: "The site says the trial can't be set." } },
 
   // Discord
   { id: "discord-message", area: "discord", guards: "discord", origin: "imposed", value: [[2000, "chars"]], where: at("packages/core/src/content.ts", "DISCORD_MAX = 2_000"),

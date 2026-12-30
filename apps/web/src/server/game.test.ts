@@ -1,12 +1,13 @@
-import { createDb, createScreenKey, grantSiteAdmin, syncGuildMembers } from "@archive-9/db";
+import { createDb, createScreenKey, ensureWebRole, grantSiteAdmin, readTrialChoices, saveTrialChoice, settingHistory, syncGuildMembers } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { readTicket } from "@archive-9/game-protocol/ticket";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp, type AuthPort } from "./app.ts";
-import { fromTrial } from "./game.ts";
+import { fromTrial, TRIAL_LIST_MAX } from "./game.ts";
 import { parseWebEnv } from "./env.ts";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -111,15 +112,25 @@ describe.skipIf(!url)("a trial of the game, beside the real one", () => {
   /** What the trial's server was asked, and whether it is there. */
   const asked: { url: string; headers: Record<string, string> }[] = [];
   let up = true;
+  /** What it declares, as its server sends it. */
+  let list = "";
+  const LIST = {
+    version: "a-branch 1234567",
+    trials: [
+      { id: "beau", name: "Rendu", variants: [{ id: "complet", name: "complet" }, { id: "leger", name: "léger" }], default: "complet" },
+      { id: "ui", name: "Interface", variants: [], default: "on" },
+    ],
+  };
 
   const trialServer: typeof fetch = (input, init) => {
     const address = input instanceof Request ? input.url : String(input);
     asked.push({ url: address, headers: Object.fromEntries(new Headers(init?.headers)) });
     if (!up) return Promise.reject(new TypeError("fetch failed"));
     const { pathname } = new URL(address);
-    if (pathname === "/jeu-essai/") return Promise.resolve(new Response("<title>Essai</title>", { headers: { "content-type": "text/html; charset=utf-8", "set-cookie": "a=b", "x-other": "1" } }));
+    if (pathname === "/jeu-essai/") return Promise.resolve(new Response("<head><title>Essai</title></head>", { headers: { "content-type": "text/html; charset=utf-8", "set-cookie": "a=b", "x-other": "1" } }));
     if (pathname === "/jeu-essai/assets/main-abc.js") return Promise.resolve(new Response("try()", { headers: { "content-type": "text/javascript" } }));
     if (pathname === "/jeu-essai/assets/away.js") return Promise.resolve(new Response(null, { status: 302, headers: { location: "https://evil.example" } }));
+    if (pathname === "/jeu-essai/trials.json" && list) return Promise.resolve(new Response(list, { headers: { "content-length": String(Buffer.byteLength(list)) } }));
     return Promise.resolve(new Response("not found", { status: 404 }));
   };
 
@@ -151,7 +162,7 @@ describe.skipIf(!url)("a trial of the game, beside the real one", () => {
     asked.length = 0;
     for (const path of ["/jeu-essai", "/jeu-essai/", "/jeu-essai?beau=1&ui=2"]) {
       const page = await ask(path, { ...owner, cookie: "session=secret" });
-      expect([page.status, await page.text()]).toEqual([200, "<title>Essai</title>"]);
+      expect([page.status, await page.text()]).toEqual([200, '<head><meta name="trial-choices" content="{}"><title>Essai</title></head>']);
       expect(page.headers.get("cache-control")).toBe("no-store");
       expect(page.headers.get("content-security-policy")).toContain("script-src 'self'");
       expect([page.headers.get("set-cookie"), page.headers.get("x-other")]).toEqual([null, null]);
@@ -196,6 +207,76 @@ describe.skipIf(!url)("a trial of the game, beside the real one", () => {
     expect((await ask("/api/jeu/ticket", { ...owner, referer: `${SITE}/jeu/` }, "POST")).status).toBe(200);
   });
 
+  interface View {
+    running: boolean;
+    version: string | null;
+    items: { id: string; choice: string; choices: { id: string }[] }[];
+  }
+  const controls = async () => {
+    const answer = await ask("/api/settings/trials", owner);
+    expect(answer.status).toBe(200);
+    return (await answer.json()) as View;
+  };
+  const choose = (body: unknown, headers: Record<string, string> = owner) => app.request("/api/settings/trials", { method: "POST", headers: { origin: SITE, "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+  const chosen = async () => /name="trial-choices" content="([^"]*)"/.exec(await (await ask("/jeu-essai", owner)).text())?.[1]?.replaceAll("&#34;", '"');
+
+  it("lets the owner set what the running version declares, and hands it to the page", async () => {
+    up = true;
+    list = JSON.stringify(LIST);
+    const view = await controls();
+    expect([view.running, view.version]).toEqual([true, "a-branch 1234567"]);
+    expect(view.items.map((it) => [it.id, it.choice, it.choices.map((one) => one.id)])).toEqual([
+      ["beau", "complet", ["off", "complet", "leger"]],
+      ["ui", "on", ["off", "on"]],
+    ]);
+
+    // From a version that had something else: ignored, then forgotten at the next choice.
+    await saveTrialChoice(conn.db, "old", "on", ["old"], OWNER);
+    expect((await controls()).items.map((it) => it.id)).toEqual(["beau", "ui"]);
+    const [one, two] = await Promise.all([choose({ id: "beau", choice: "leger" }), choose({ id: "ui", choice: "off" })]);
+    expect([one.status, two.status]).toEqual([200, 200]);
+    expect((await controls()).items.map((it) => it.choice)).toEqual(["leger", "off"]);
+    expect(JSON.parse((await chosen()) ?? "")).toEqual({ beau: "leger", ui: "off" });
+
+    // A variant that is gone counts as no choice.
+    list = JSON.stringify({ ...LIST, trials: [{ ...LIST.trials[0], variants: [{ id: "complet", name: "complet" }] }] });
+    expect((await controls()).items.map((it) => it.choice)).toEqual(["complet"]);
+  });
+
+  it("refuses what isn't declared, and any change asked by the trial itself", async () => {
+    list = JSON.stringify(LIST);
+    const before = await readTrialChoices(conn.db);
+    for (const [body, status] of [[{ id: "other", choice: "on" }, 409], [{ id: "beau", choice: "on" }, 409], [{ id: "ui" }, 400], [null, 400]] as const) expect((await choose(body)).status, JSON.stringify(body)).toBe(status);
+    expect((await choose({ id: "ui", choice: "on" }, { ...owner, referer: `${SITE}/jeu-essai/` })).status).toBe(403);
+    up = false;
+    expect((await choose({ id: "ui", choice: "on" })).status).toBe(409);
+    expect(await readTrialChoices(conn.db)).toEqual(before);
+  });
+
+  it("keeps the settings page whole when the trial is stopped or broken", async () => {
+    up = false;
+    expect(await controls()).toMatchObject({ running: false, version: null, link: null, says: "Aucun essai ne tourne.", items: [] });
+    up = true;
+    for (list of ["", "{", "[]", '{"version":1,"trials":[]}', '{"version":"a","trials":[{"id":"x"}]}', JSON.stringify({ ...LIST, version: "v".repeat(TRIAL_LIST_MAX) })]) {
+      expect(await controls(), list.slice(0, 40)).toMatchObject({ running: true, says: "Cet essai ne dit pas ce qu'on peut y régler.", items: [] });
+      expect((await ask("/api/settings", owner)).status).toBe(200);
+    }
+    list = JSON.stringify({ version: "a", trials: [] });
+    expect(await controls()).toMatchObject({ running: true, version: "a", items: [] });
+  });
+
+  it("tells nobody else what the owner chose", async () => {
+    await saveTrialChoice(conn.db, "beau", "leger", ["beau"], OWNER);
+    expect(await settingHistory(conn.db)).toEqual([]);
+    expect(await (await ask("/api/settings", { "x-test-user": ADMIN })).text()).not.toMatch(/trial|leger/);
+  });
+
+  it("is saved with the rights the site already has", async () => {
+    await ensureWebRole(conn.client, "w".repeat(24));
+    const [role] = await conn.client<{ ok: boolean }[]>`select has_table_privilege('archive9_web', 'settings', 'insert') and has_table_privilege('archive9_web', 'settings', 'update') as ok`;
+    expect(role?.ok).toBe(true);
+  });
+
   it("answers everyone else like an address that doesn't exist, on or off, set up or not", async () => {
     const others = { nobody: {}, admin: { "x-test-user": ADMIN }, member: { "x-test-user": MEMBER } };
     const pairs = [
@@ -205,6 +286,9 @@ describe.skipIf(!url)("a trial of the game, beside the real one", () => {
       ["/jeu-essai/assets/main-abc.js", "/nulle/assets/main-abc.js", "GET"],
       ["/api/jeu-essai/ticket", "/api/nulle/ticket", "POST"],
       ["/api/jeu-essai/ticket", "/api/nulle/ticket", "GET"],
+      ["/api/settings/trials", "/api/settings/nulle", "GET"],
+      ["/api/settings/trials", "/api/settings/nulle", "POST"],
+      ["/jeu-essai/trials.json", "/nulle/trials.json", "GET"],
     ] as const;
     asked.length = 0;
     for (up of [true, false]) {
@@ -222,6 +306,17 @@ describe.skipIf(!url)("a trial of the game, beside the real one", () => {
     expect(asked).toEqual([]);
     // Not set up, the owner has nothing there either.
     expect(await seen(await ask("/jeu-essai", owner, "GET", without))).toEqual(await seen(await ask("/nulle", owner, "GET", without)));
+    expect((await ask("/api/settings/trials", owner, "GET", without)).status).toBe(404);
+  });
+});
+
+describe("the site's own code, which everyone downloads", () => {
+  it("says nothing of the game nor of its trial", async () => {
+    const root = fileURLToPath(new URL("../client/", import.meta.url));
+    for (const file of await readdir(root, { recursive: true })) {
+      if (/^mock\/|\.test\./.test(file) || !/\.(tsx?|css)$/.test(file)) continue;
+      expect(await readFile(join(root, file), "utf8"), file).not.toMatch(/\/jeu\b|jeu-essai|essai du jeu/i);
+    }
   });
 });
 

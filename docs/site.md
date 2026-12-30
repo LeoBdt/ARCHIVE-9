@@ -166,8 +166,11 @@ The page then connects to `/jeu/ws`, which the proxy hands to the game's server.
 - `POST /api/jeu-essai/ticket` gives its tickets, signed with its own secret: they open nothing in the real game. Its connections go to `/jeu-essai/ws`.
 - **Real data, read-only**: its page calls the site's API as the owner. Any request from it that would change something is refused (403 `trial_read_only`), by the address of the page that asks. This guards against accidents in a version from this repository, not against hostile code.
 - **Its own progress**: saves in the browser get the prefix `a9-essai:`, so a trial starts from nothing and leaves the real progress alone.
-- **What is on** was decided when the version was built (`apps/game/src/client/trial/on.json`): the address changes nothing.
-- **« Essai »**, the version and the names of what is on stay in the bottom right corner.
+- **What is on** is set by the owner in Admin › Réglages, « Essai du jeu », while the trial runs: each thing being tried can be turned off, and its variant picked. It applies when the trial's page is reloaded. The address changes nothing.
+  - The controls are what the running version declares (`trials.json`, read on the internal network), new ones on by default. With no trial running, or one that declares nothing readable, the section says so and the other settings go on.
+  - `GET` and `POST /api/settings/trials` exist for the owner only, and under the same rule: anyone else gets the answer of an unknown address. The choices are one row of `settings` (`game_trials`), left out of the change history, the journal and what the bot can read of itself. The page gets them in a tag the site adds to it.
+  - A choice for something the running version doesn't declare is ignored, and dropped at the next change.
+- **« Essai »** stays in the bottom right corner. It opens on the version, what is on, and « Régler », which leads to the controls; the first click or key in the game folds it.
 
 ## Shutdown
 

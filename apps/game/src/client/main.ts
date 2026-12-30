@@ -7,6 +7,8 @@ import { Connection } from "./net/connection.ts";
 import { Session } from "./net/session.ts";
 import { showNotice } from "./notice.ts";
 
+// What is being tried exists in development and at /jeu-essai, and loads before anything else.
+const tried = import.meta.env.DEV || import.meta.env.MODE === "trial" ? await (await import("./trial/start.ts")).startTrials() : undefined;
 // The tests and tools exist in development only: the page sent to players never asks for them.
 const dev = import.meta.env.DEV ? (await import("./game/dev/index.js")).dev : undefined;
 const askTicket = import.meta.env.DEV ? (await import("./dev/account.ts")).devTicket() : undefined;
@@ -58,7 +60,7 @@ function join(): Promise<void> {
   });
 }
 
-const world = start(dev);
+const world = start(dev, tried);
 // null: a page in development without an account, which plays alone.
 if (askTicket !== null) {
   // The way in opens once the server is there too (loadDone, camera/arrival.js).
