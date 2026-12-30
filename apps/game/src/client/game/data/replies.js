@@ -21,7 +21,7 @@ import { html } from "../../ui/html.ts";
 // Not a reply: the next message of the salon (that is the conversation), a mention, a reaction.
 // A conversation is the real rule of « En attente » (packages/core conversations.ts): same salon, no silence longer than 15 min. A finite list.
 // So a chain ends where nobody answered, and it only grows when someone really answers; you step along it yourself, one link at a time.
-// Private salons have no chain: nothing of them shows.
+// Private salons and the DMs you may not read have no chain: nothing of them shows.
 export const CONV_GAP_MS = 15 * 60000, MSGS = [], MSG_OF = new Map(); // MSG_OF: the same, by id
 export const talkHm = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 const talkHms = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Europe/Paris" });
@@ -65,9 +65,9 @@ export function restOf(m) {
   const who = m.bot ? "ARCHIVE-9" : m.who;
   g.userData = { kind: "letter", msg: m, tip: () => fiche(`Message de ${who}`, nm(b)), cap: () => html`Message de <span class=k>${who}</span> dans ${nm(b)}, à ${talkHm(m.at)}` };
   const tr = trace(g, "message", `Message de ${who}`, [["Auteur", who], ["Salon", nm(b)], ...(m.bot || !out ? [] : [["Décision", out.label]])], nm(b));
-  tr.t.sent = talkHms(m.at); if (out) tr.t.tri = tr.t.sent; tr.r.sent = m.seed ? "écrit avant ton arrivée" : "écrit à " + talkHm(m.at); tr.r.tri = out?.label ?? ""; tr.branch = m.dec ?? null; tr.cur = "wait"; tr.r.wait = pile ? `pile de ${short(b.c.name)}, ${msgs(pile.n)}` : "pas encore analysé";
+  tr.t.sent = talkHms(m.at); if (out) tr.t.tri = tr.t.sent; tr.r.sent = m.seed ? "écrit avant ton arrivée" : "écrit à " + talkHm(m.at); tr.r.tri = out?.label ?? ""; tr.branch = m.dec ?? null; tr.cur = "wait"; tr.r.wait = pile ? `pile de ${short(b.c?.name ?? b.bare)}, ${msgs(pile.n)}` : "pas encore analysé";
   // in its conversation's pile at the waiting room, else where it was written
-  tr.end = pile ? `Dans la pile de ${short(b.c.name)} (conversation depuis ${talkHm(pile.firstAt)}), il attend la passe` : `Écrit dans ${nm(b)} à ${talkHm(m.at)}, il attend l'analyse`;
+  tr.end = pile ? `Dans la pile de ${short(b.c?.name ?? b.bare)} (conversation depuis ${talkHm(pile.firstAt)}), il attend la passe` : `Écrit dans ${nm(b)} à ${talkHm(m.at)}, il attend l'analyse`;
   return (m.o = g);
 }
 // the « Échange » block of the follow panel (65-views.js trackHtml), for a letter or an answer of a salon.
@@ -79,7 +79,7 @@ export function chainHtml(o) {
   const link = (x, key) => html`<button data-ln="${key}">${at(x)}</button>`, arrow = (x, key, t) => html`<button class="ar" data-ln="${key}"${x ? html` title="${at(x)}"` : " disabled"}>${t}</button>`;
   const kids = m.kids.length > REPLIES_SHOWN && !m.all ? m.kids.slice(0, REPLIES_SHOWN - 1) : m.kids;
   return html`${[html`<div class="chain">`,
-    html`<p class="cv">${arrow(cv.list[i - 1], "prev", "‹")}<span>Conversation de ${short(nm(m.b))}</span><b>${i + 1} sur ${cv.list.length}</b>${arrow(cv.list[i + 1], "next", "›")}</p>`,
+    html`<p class="cv">${arrow(cv.list[i - 1], "prev", "‹")}<span>Conversation de ${short(m.b.c?.name ?? m.b.bare)}</span><b>${i + 1} sur ${cv.list.length}</b>${arrow(cv.list[i + 1], "next", "›")}</p>`,
     html`<p><span>Répond à</span><i>${m.reply ? link(m.reply, "up") : html`<em>aucun message</em>`}</i></p>`,
     html`<p><span>${m.kids.length > 1 ? `Réponses (${m.kids.length})` : "Réponse"}</span><i>${m.kids.length ? html`${kids.map((k) => link(k, "k" + m.kids.indexOf(k)))}${kids.length < m.kids.length ? html`<button data-ln="all">+ ${m.kids.length - kids.length}</button>` : ""}` : html`<em>aucune pour l'instant</em>`}</i></p></div>`]}`;
 }

@@ -10,6 +10,7 @@ import { memberOf } from "../actors/member-looks.js";
 import { reflected, showMood } from "./flows.js";
 import { MSGS, MSG_OF } from "./replies.js";
 import { rereadWaiting } from "./live.js";
+import { showHuts } from "./huts.js";
 import { S } from "../engine/three-setup.js";
 import { unfollow } from "../camera/views.js";
 
@@ -34,7 +35,7 @@ export function showWorld(snapshot, readAgain, recount) {
   for (const k in OUT) drawBin(k);
   treasury.cols.forEach(drawCol); drawBooks(); kDrawBonds();
   if (kRenew()) reflected(); else if (mood !== MOODS[0].join() || status !== STATUS[0]) showMood();
-  towns(next); people(w);
+  towns(next); people(w); showHuts(w.TALKING);
 }
 
 // the houses follow the channels: renamed, listened to or not (world/town-life.js), or gone from what you may read

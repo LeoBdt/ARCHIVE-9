@@ -39,7 +39,7 @@ function lgAffair(a) {
 // a decision and what came of it (server/journal.ts: outcomeWhat, privateStub)
 function lgDecision({ at, who, b, out, reason, tri: t, reply = null, msg = null, interest, tools = [], webs = [] }) {
   const calls = [t, ...webs.map((w) => w.call), reply].filter(Boolean), kind = out === "ignored" ? "triage" : "reply";
-  if (!b.c) return lgAffair({ at, kind, private: "channel", what: { ignored: "Message trié", silent: "Resté silencieux" }[out] ?? "Réponse envoyée dans un salon privé", source: "Salon privé", steps: [lgStep("reply", at, "")], calls });
+  if (!b.c) return lgAffair({ at, kind, private: "dm", what: { ignored: "Message trié", silent: "Resté silencieux" }[out] ?? "Réponse envoyée en MP", source: "Message privé", steps: [lgStep("reply", at, "")], calls });
   const place = short(b.c.name), what = { ignored: `${who} : pas pour moi, intérêt ${interest}/10`, silent: `Resté silencieux avec ${who}`, replied: `Répondu à ${who}${reply?.fallback ? ", par le secours" : ""}`, reacted: `Réagi au message de ${who}` }[out];
   const steps = [lgStep("triage", at, `${/lui parle$|^mention|^réponse à/.test(reason) && out === "replied" ? "Adressé" : "Pas adressé"}, intérêt ${interest}/10`, t, [{ t: "p", h: "Raison", text: reason }]), ...webs.map((w) => lgStep("search", at, w.what))];
   if (out !== "ignored") steps.push(lgStep("reply", at, out === "replied" ? `Envoyé dans ${place}` : what, reply, [...(tools.length ? [{ t: "list", h: "Outils", items: tools }] : []), ...(out !== "replied" ? [{ t: "p", h: "Raison", text: reason }] : [])]));

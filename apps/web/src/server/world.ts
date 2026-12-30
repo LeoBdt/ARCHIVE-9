@@ -24,8 +24,10 @@ import {
 import { fallbackWhy } from "@archive-9/game-protocol/live";
 import { mindOf } from "@archive-9/game-protocol/mind";
 import { SNAPSHOT_VERSION, worldSnapshot as schema, type WorldSnapshot } from "@archive-9/game-protocol/snapshot";
+import type { JournalViewer } from "./journal.ts";
 import type { Live } from "./live.ts";
 import { chainsState } from "./pass.ts";
+import { hutsNow } from "./world-dms.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
 /** What the snapshot shows reads in minutes and hours: fresher wouldn't show. */
@@ -39,6 +41,7 @@ interface WorldDeps {
   /** The daily caps in force. */
   caps: (settings: BotSettings) => Budgets;
   live?: Live | undefined;
+  secret: string;
 }
 
 const iso = (date: Date | string | null | undefined) => (date ? new Date(date).toISOString() : null);
@@ -65,7 +68,7 @@ function chainsOf(chains: readonly { task: string; models: string[] }[], usage: 
   }));
 }
 
-/** The game's world as any member may see it: a private channel is counted, never named. */
+/** The game's world as any member may see it: a private channel is counted, never named. The huts are each player's own. */
 async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<WorldSnapshot> {
   const settings = await readSettings(db);
   const directory = settings.channelDirectory;
@@ -126,6 +129,7 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
       here: c.here.filter((h) => known.has(h.memberId)).map((h) => ({ memberId: h.memberId, at: h.at.toISOString() })),
     })),
     privateChannels: messages.privateChannels,
+    huts: [],
     voice: {
       channels: voiceRooms.map(({ id, name, category }) => ({ id, name, category })),
       bot: voice?.channelId && voiceRooms.some((c) => c.id === voice.channelId) ? { channelId: voice.channelId, people: voice.people ?? 0 } : null,
@@ -188,25 +192,25 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
   } satisfies WorldSnapshot);
 }
 
-export interface Shared {
-  read: () => Promise<string>;
+export interface Shared<T> {
+  read: () => Promise<T>;
   /** The next to ask gets a new one. */
   renew: () => void;
 }
 
-/** An answer as JSON, worked out once for everyone who asks within `keptMs`, those who ask meanwhile included. */
-export function shared(build: () => Promise<unknown>, keptMs: number): Shared {
-  let kept: { json: Promise<string>; until: number } | null = null;
+/** An answer worked out once for everyone who asks within `keptMs`, those who ask meanwhile included. */
+export function shared<T>(build: () => Promise<T>, keptMs: number): Shared<T> {
+  let kept: { answer: Promise<T>; until: number } | null = null;
   return {
     read: () => {
-      if (kept && kept.until > Date.now()) return kept.json;
-      const fresh = { json: build().then((answer) => JSON.stringify(answer)), until: Date.now() + keptMs };
+      if (kept && kept.until > Date.now()) return kept.answer;
+      const fresh = { answer: build(), until: Date.now() + keptMs };
       kept = fresh;
       // A failure isn't kept: the next request tries again.
-      fresh.json.catch(() => {
+      fresh.answer.catch(() => {
         if (kept === fresh) kept = null;
       });
-      return fresh.json;
+      return fresh.answer;
     },
     renew: () => {
       kept = null;
@@ -214,13 +218,25 @@ export function shared(build: () => Promise<unknown>, keptMs: number): Shared {
   };
 }
 
-/** The snapshot, kept a minute. Each running site keeps its own: during an update two of them may differ by that minute. */
-export function worldSnapshot(db: Database, deps: WorldDeps): Shared {
+/** An answer whose shared part is worked out once for everyone, and the rest for each player. */
+export interface PerPlayer {
+  read: (viewer: JournalViewer) => Promise<string>;
+  renew: () => void;
+}
+
+/** The snapshot, kept a minute; its huts are read each time. Each running site keeps its own: during an update two of them may differ by that minute. */
+export function worldSnapshot(db: Database, deps: WorldDeps): PerPlayer {
   const world = shared(() => buildWorld(db, deps), WORLD_KEPT_MS);
   // Never late on what someone may no longer see: a channel made private is a setting, and /oublie-moi touches the skills.
   // Nor on what the game asks for again as it happens. Messages don't count: a busy evening would have it worked out at every request.
   deps.live?.subscribe((type) => {
     if (WORLD_CHANGES.has(type)) world.renew();
   });
-  return world;
+  return {
+    read: async (viewer) => {
+      const [common, huts] = await Promise.all([world.read(), hutsNow(db, viewer, deps.secret)]);
+      return JSON.stringify({ ...common, huts: schema.shape.huts.parse(huts) });
+    },
+    renew: world.renew,
+  };
 }

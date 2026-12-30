@@ -18,6 +18,7 @@ import { setCap } from "../camera/views.js";
 import { MSG_OF, handTo, talkAnswer, talkNew } from "./replies.js";
 import { ROAD, landed, pileOf, rackSpot } from "./piles.js";
 import { parisHour } from "./snapshot.js";
+import { hutFor } from "./huts.js";
 import { count, houseOf, meet, nameOf, rereadWaiting, rereadWorld, roomName } from "./live.js";
 import { kBead, kBond, kDrawBonds, kMoveOf } from "../world/keep-rooms.js";
 import { drawBooks } from "../world/waiting-room-spell-tower.js";
@@ -93,7 +94,7 @@ const TRI_OUT = () => [P(30, 28), P(25, 28), P(16, 26)];
 const TO_KEEP = () => [P(5, 16), P(4.6, 10), P(1, 2), P(0, -10), P(0, -14), P(0, -25)];
 const KEEP_OUT = () => [P(0, -20), P(0, -14), P(0, -9), P(4, -2)];
 const fromKeep = (b) => [...KEEP_OUT(), P(4.6, 12), P(1, 30), P(0, 44), P(0, 58), P(0, b.road.z), b.road.clone().setY(Y), b.door.clone().setY(Y)];
-export const nm = (b) => b.c?.name ?? "un salon privé";
+export const nm = (b) => b.c?.name ?? `un ${b.bare}`;
 export const salons = () => buildings.filter((b) => b.kind === "salon");
 /* ---------- the flows ---------- */
 // messages on their way, by their id (the bot decides while they walk), and what their letter says once it lies on its pile
@@ -101,17 +102,18 @@ export const LETTERS = new Map();
 const wroteIn = (c, at, bot) => count(at, () => { c.n++; if (bot) c.hb++; else c.hp++; if (c.hours) c.hours.today[parisHour(Date.parse(at))]++; });
 // someone wrote (event « message »): from their place in the salon to the Tri
 export function newMessage(e) {
-  const b = houseOf(e.room); if (!b) return;
-  const priv = !b.c, who = priv ? null : nameOf(e.memberId) ?? e.name;
-  if (!priv) wroteIn(b.c, e.at, BOTS.has(who) || e.memberId === null);
+  // a private channel has no house, nor a DM once the three huts are taken: only its pile shows
+  const who = nameOf(e.memberId) ?? e.name, b = e.room.startsWith("d") ? hutFor(e.room, who, Date.parse(e.at)) : houseOf(e.room); if (!b || e.room.startsWith("p")) return rereadWaiting();
+  const priv = !who, inHut = !b.c;
+  if (!inHut) wroteIn(b.c, e.at, BOTS.has(who) || e.memberId === null);
   const msg = priv ? null : talkNew(b, who, e);
   // the bots' letters only show when you ask for them
-  if (!priv && !S.bots && (BOTS.has(who) || e.memberId === null)) { wrote(b, who); rereadWaiting(); return; }
-  const lead = priv ? [] : said(b, who);
+  if (!inHut && !S.bots && (BOTS.has(who) || e.memberId === null)) { wrote(b, who); rereadWaiting(); return; }
+  const lead = inHut ? [] : said(b, who);
   const L = thing(priv ? "sealed" : "letter", (lead[0] ?? b.door).clone().setY(lead[0]?.y ?? Y), { b, who, id: e.id, room: e.room, at: Date.parse(e.at), stage: "en route vers le Tri" });
-  L.userData.tip = () => priv ? fiche("Lettre scellée d'un salon privé") : fiche(`Lettre de ${who}`, nm(b));
-  L.userData.cap = () => html`${priv ? html`Lettre scellée d'un <span class=k>salon privé</span>` : html`Lettre de <span class=k>${who}</span> dans ${nm(b)}`} : ${L.userData.stage}`;
-  stage(trace(L, "message", priv ? "Lettre scellée" : `Lettre de ${who}`, priv ? [["Salon", "un salon privé"]] : [["Auteur", who], ["Salon", nm(b)]], nm(b)), "sent", "en route vers le Tri");
+  L.userData.tip = () => priv ? fiche("Lettre scellée", "Message privé") : fiche(`Lettre de ${who}`, nm(b));
+  L.userData.cap = () => html`${priv ? html`Lettre scellée, <span class=k>message privé</span>` : html`Lettre de <span class=k>${who}</span> dans ${nm(b)}`} : ${L.userData.stage}`;
+  stage(trace(L, "message", priv ? "Lettre scellée" : `Lettre de ${who}`, priv ? [["Salon", nm(b)]] : [["Auteur", who], ["Salon", nm(b)]], nm(b)), "sent", "en route vers le Tri");
   if (msg) { msg.o = L; L.userData.msg = msg; } // its links: what it answers, what will answer it (data/replies.js)
   LETTERS.set(e.id, L); ROAD.set(e.id, { room: e.room, at: L.userData.at });
   walk(L, [...lead, ...toTri(b)], 12, () => decide(L));
@@ -119,6 +121,7 @@ export function newMessage(e) {
 const TO_WAIT = () => [P(28, 0), P(30.5, 0)];
 // the bot decided (event « decision »): under the stamp once the letter is there
 function decided(e) {
+  if (e.room.startsWith("d")) hutFor(e.room, nameOf(e.memberId) ?? houseOf(e.room).who, Date.parse(e.at));
   const L = LETTERS.get(e.message), m = MSG_OF.get(e.message); if (m) m.dec = e.outcome;
   // written before you came, or its letter isn't shown: only the numbers
   if (!L) { decisionCounts(e); if (e.reply?.id && m) talkAnswer(m, null, e.reply.id); return; }
@@ -152,7 +155,7 @@ function decide(L) {
   L.position.copy(tri.desk); L.rotation.set(0, Math.PI / 2, 0); tri.stampDn = tri.desk.y + thick + 0.01;
   after(0.15, () => { tri.stampAt = simT; A9[1].userData.busyAt = simT; after(0.12, () => { snd("chop", tri.desk, 0.8); burst(tri.desk.clone().setY(1.5), OUT[out].col, 4, 1.4); const mk = mesh(0.34, 0.02, 0.34, OUT[out].col); mk.position.set(-0.22, thick - 0.03, 0.06); L.add(mk); }); });
   after(0.8, () => {
-    decisionCounts(d); drawBin(out); tri.lastOut = out; tri.outAt = simT; note("tri", `${L.userData.who ? L.userData.who + ", " + short(nm(b)) : "salon privé"} : ${OUT[out].label}${said_}`);
+    decisionCounts(d); drawBin(out); tri.lastOut = out; tri.outAt = simT; note("tri", `${L.userData.who ? L.userData.who + ", " + short(nm(b)) : b.bare} : ${OUT[out].label}${said_}`);
     const because = reason ? [["Raison", reason]] : [];
     L.userData.out = out; tr.branch = out; res(tr, "tri", reason ? `${OUT[out].label} : « ${reason} »` : OUT[out].label); tr.facts.push(["Décision", OUT[out].label], ...because);
     L.userData.stage = `${OUT[out].label}${said_}`;
@@ -172,7 +175,7 @@ function decide(L) {
       walk(L, [...TRI_OUT(), ...TO_KEEP()], 10, () => fly(L, keep.mouth.clone().add(V(0, -0.6, 0.8)), 0.8, 1.2, () => {
         L.userData.stage = "ARCHIVE-9 la lit et écrit sa réponse"; keep.readAt = simT; res(tr, "keep", "ARCHIVE-9 le lit et écrit sa réponse");
         after(2, () => {
-          const who = L.userData.who, to = who ?? "un salon privé", r = d.reply, fallback = !!r?.fallback, viaPass = r != null && r.passUsd !== null, paid = !r ? "" : viaPass ? `${usd(r.passUsd)} du forfait` : usd(r.costUsd), model = r && routeLabel(r.link);
+          const who = L.userData.who, to = who ?? nm(b), r = d.reply, fallback = !!r?.fallback, viaPass = r != null && r.passUsd !== null, paid = !r ? "" : viaPass ? `${usd(r.passUsd)} du forfait` : usd(r.costUsd), model = r && routeLabel(r.link);
           const A = thing("reply", keep.mouth.clone(), { b }); burst(keep.mouth, "#ff4757", 6); snd(SFX.quill, keep.mouth, 0.8);
           A.userData.tip = () => `Réponse d'ARCHIVE-9 à ${to}`;
           A.userData.cap = () => html`Réponse d'<span class=k>ARCHIVE-9</span> à ${to}${fallback ? ", par le modèle de secours" : ""} : en route vers ${nm(b)}`;
@@ -182,9 +185,9 @@ function decide(L) {
           if (L.userData.msg && r?.id) { A.userData.msg = talkAnswer(L.userData.msg, A, r.id); ROAD.set(r.id, { room: L.userData.room, at: Date.parse(d.at) }); }
           const hand = handTo(b, who);
           fly(A, P(-0.8, -27), 0.7, 0.6, () => walk(A, [...fromKeep(b), ...hand.pts], 12, () => {
-            const here = hand.p?.parent && hand.p.visible; res(ta, "post", here ? `${who}, à sa place` : who ? `${who} n'y est plus : Discord le lui signale` : "dans le salon"); stage(ta, "post");
+            const here = hand.p?.parent && hand.p.visible; res(ta, "post", here ? `${who}, à sa place` : who && b.c ? `${who} n'y est plus : Discord le lui signale` : b.c ? "dans le salon" : nm(b)); stage(ta, "post");
             if (here) { burst(hand.p.position.clone().setY(2.1), "#ff4757", 5, 1.2); snd(SFX.paper, A.position, 0.5); }
-            feed(`Répondu à ${to}${who ? ` dans ${short(nm(b))}` : ""}${fallback ? ", par le secours" : ""}`); if (A.userData.msg) landed(A.userData.msg.id); gone(A, here ? `Remise à ${who}, à sa place dans ${nm(b)}` : who ? `Posée dans ${nm(b)} sous son message : ${who} n'y est plus, Discord le lui signale` : `Posée dans ${nm(b)}`);
+            feed(`Répondu à ${to}${who ? ` dans ${short(nm(b))}` : ""}${fallback ? ", par le secours" : ""}`); if (A.userData.msg) landed(A.userData.msg.id); gone(A, here ? `Remise à ${who}, à sa place dans ${nm(b)}` : who && b.c ? `Posée dans ${nm(b)} sous son message : ${who} n'y est plus, Discord le lui signale` : `Posée dans ${nm(b)}`);
           }));
           L.userData.stage = "lue, elle part attendre l'analyse"; stage(tr, "wait", "en route vers la salle d'attente");
           fly(L, P(0.8, -27), 0.7, 0.6, () => walk(L, [...KEEP_OUT(), P(12, 0), ...TO_WAIT()], 9, () => toWaiting(L)));
@@ -213,6 +216,8 @@ const pileTop = (cv) => pileAt(cv, 0.9 + Math.min(cv.n, 26) * 0.07);
 export function toWaiting(L) {
   const { id, tr } = L.userData, cv = pileOf(L); if (cv === undefined) return; // it waits by the door for the site to say which pile (data/piles.js)
   // the analysis took it while it was on the road
+  // of a sealed one nobody says whether it waits: what is said in private DMs isn't even kept
+  if (!cv && L.userData.kind === "sealed") { landed(id); return gone(L, "Posée à la salle d'attente"); }
   if (!cv) { landed(id); L.userData.stage = "déjà à l'analyse"; return gone(L, "Sa conversation est déjà à l'analyse"); }
   const key = short(cv.where), dest = pileTop(cv);
   L.userData.stage = `dans la pile de ${key}, elle attend la passe`;

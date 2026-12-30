@@ -1,11 +1,14 @@
 import { z } from "zod";
 
 // What the site tells the game while you play (GET /api/jeu/direct), and the messages waiting for the analysis (GET /api/jeu/attente).
-// As in the snapshot, only what any member may see. A private channel goes by a code of its own, never its name or ID; DMs aren't there at all.
+// As in the snapshot, only what this player may see. A private channel goes by a code of its own, never its name or ID, and so does a DM, which only
+// says whose it is and what was said to who may read it in the site's Journal.
 
 const id = z.string().regex(/^\d{17,20}$/);
 /** A private channel, or a message in one: a code nobody can turn back into an ID. */
 const code = z.string().regex(/^p[0-9a-f]{16}$/);
+/** A private conversation with the bot: a code too. */
+export const dmCode = z.string().regex(/^d[0-9a-f]{16}$/);
 const date = z.iso.datetime();
 const count = z.int().min(0);
 const usd = z.number().min(0);
@@ -23,8 +26,10 @@ export function fallbackWhy(reason: string): FallbackWhy {
 
 /** A model call: which link of the chain answered, and what it took. `passUsd`: from the Token Pass, null when it didn't pay. */
 const call = { link: z.string(), fallback: z.enum(FALLBACK_WHY).nullable(), costUsd: usd, passUsd: usd.nullable() };
-/** Where: a public channel's ID, or a private one's code. */
-const room = z.union([id, code]);
+/** What names a message: its ID, or a code when it isn't theirs to read. */
+const message = z.union([id, code]);
+/** Where: a public channel's ID, a private one's code, or a DM's. */
+const room = z.union([id, code, dmCode]);
 
 export const PASS_STEP_NAMES = ["purge", "vecteurs", "résumés", "analyse", "réflexion", "rangement"] as const;
 
@@ -43,12 +48,12 @@ export const livePass = z.strictObject({
 });
 
 export const liveEvent = z.discriminatedUnion("kind", [
-  /** Someone wrote. `name` only for who the snapshot doesn't list; both null in a private channel. */
-  z.strictObject({ kind: z.literal("message"), id: room, at: date, room, memberId: id.nullable(), name: z.string().nullable(), replyTo: id.nullable() }),
+  /** Someone wrote. `name` only for who the snapshot doesn't list; both null in a private channel, or a DM that isn't theirs to read. */
+  z.strictObject({ kind: z.literal("message"), id: message, at: date, room, memberId: id.nullable(), name: z.string().nullable(), replyTo: id.nullable() }),
   /** What it decided about a message. `reply`: the call that wrote its answer. */
   z.strictObject({
     kind: z.literal("decision"),
-    message: room,
+    message,
     at: date,
     room,
     memberId: id.nullable(),
@@ -83,7 +88,7 @@ export const liveEvents = z.array(liveEvent);
 export const worldWaiting = z.strictObject({
   at: date,
   pass: livePass,
-  /** Oldest first. `count` and `tokens` are the whole conversation's; the messages are there in public channels only. */
+  /** Oldest first. `count` and `tokens` are the whole conversation's; the messages are there in public channels and readable DMs only. */
   conversations: z.array(
     z.strictObject({
       id: z.string(),

@@ -31,7 +31,7 @@ function lay(c, force = false) {
   const text = c.messages.length > 0, off = [...ROAD].filter(([id, r]) => r.room === c.room && (text ? c.messages.some((m) => m.id === id) : r.at <= GOT.at)), n = c.count - off.length;
   if (n <= 0 && !force) { waiting.convs.delete(c.id); return null; }
   let cv = waiting.convs.get(c.id);
-  if (!cv) { cv = { id: c.id, room: c.room, where: b.c?.name ?? "salon privé", b, hidden: !text, quiet: () => Math.min(1, Math.max(0, Date.now() - cv.lastAt) / CONV_GAP_MS) }; waiting.convs.set(c.id, cv); }
+  if (!cv) { cv = { id: c.id, room: c.room, where: b.c?.name ?? b.bare, b, hidden: !text, quiet: () => Math.min(1, Math.max(0, Date.now() - cv.lastAt) / CONV_GAP_MS) }; waiting.convs.set(c.id, cv); }
   const all = text ? talkLoad(b, c.messages) : [], light = all.filter((m) => ROAD.has(m.id));
   cv.msgs = all.filter((m) => !ROAD.has(m.id)); cv.n = Math.max(0, n);
   cv.tokens = text ? Math.max(0, c.tokens - light.reduce((s, m) => s + msgTokens(m.text), 0)) : Math.round((c.tokens * cv.n) / c.count);
@@ -81,6 +81,7 @@ export function rackGauges(v, left) {
 /* --- a pile opened: every message, oldest first, a page at a time ---
    A page is what fits on the screen (measured: rows are added until the card would pass 86 % of the window), so nothing scrolls inside the card and
    no text is cut. The newest page first, like the site (which shows the last 5, then the rest). Each line follows its message (67-replies.js restOf). */
+const pileName = (cv) => (cv.b.c ? short(cv.where) : cv.b.bare === "message privé" ? "Message privé" : "Un salon privé");
 const PILE_KIND = { done: ["FINIE", "#1f6a45"], open: ["EN COURS", "#7a5400"], full: ["UN PAQUET PLEIN", "#8a4a1e"] };
 const pileKind = (cv) => (cv.quiet() >= 1 ? "done" : cv.tokens >= PACKET_TOKENS ? "full" : "open");
 const pileWho = (m) => (m.bot ? "ARCHIVE-9" : m.who);
@@ -104,7 +105,7 @@ function pagedVeil({ head, n, noun, row, click, end, ends, again, back }) {
 }
 export function pileCard(cv, end = cv.msgs.length, ends = [], back = null) {
   const [chip, col] = PILE_KIND[pileKind(cv)], live = waiting.convs.has(cv.id), left = pass.step ? "en cours" : "dans " + mmss(pass.next - simT);
-  const head = html`${[html`<span class="dr" data-css="background:${live ? col : "#33333b"}">${live ? chip : "ANALYSÉE"}</span><h2>${cv.hidden ? "Un salon privé" : short(cv.where)}</h2>`,
+  const head = html`${[html`<span class="dr" data-css="background:${live ? col : "#33333b"}">${live ? chip : "ANALYSÉE"}</span><h2>${pileName(cv)}</h2>`,
     cv.hidden ? "" : html`<div class="meta"><span>${pilePeople(cv).join(", ")}</span></div>`,
     html`<div class="meta"><span>${msgs(cv.n)}</span><span>${fr(cv.tokens)} / ${fr(PACKET_TOKENS)} tokens</span><span>${cv.firstAt === cv.lastAt ? `à ${talkHm(cv.firstAt)}` : `de ${talkHm(cv.firstAt)} à ${talkHm(cv.lastAt)}`}</span></div>`,
     live ? html`<div class="meta"><span>silence ${Math.round(cv.quiet() * 15)} / 15 min</span><span>passe ${left}</span></div>` : ""]}`;
@@ -119,7 +120,7 @@ export function pileCard(cv, end = cv.msgs.length, ends = [], back = null) {
 function overCard(list, end = list.length, ends = []) {
   const all = list.reduce((s, c) => s + c.n, 0), me = () => overCard(list, end, ends);
   pagedVeil({ head: html`<h2>${list.length} conversation${list.length > 1 ? "s" : ""} au casier</h2><div class="meta"><span>${msgs(all)}</span><span>${fr(list.reduce((s, c) => s + c.tokens, 0))} tokens</span></div>`, n: list.length, noun: "conversations", end, ends,
-    row: (i) => { const c = list[i]; return html`<button class="row" data-i="${i}"><b>${c.hidden ? "Un salon privé" : short(c.where)}</b> · ${msgs(c.n)} · ${fr(c.tokens)} tokens<small>${c.firstAt === c.lastAt ? `à ${talkHm(c.firstAt)}` : `de ${talkHm(c.firstAt)} à ${talkHm(c.lastAt)}`}${c.hidden ? "" : " · " + pilePeople(c).join(", ")}</small></button>`; },
+    row: (i) => { const c = list[i]; return html`<button class="row" data-i="${i}"><b>${pileName(c)}</b> · ${msgs(c.n)} · ${fr(c.tokens)} tokens<small>${c.firstAt === c.lastAt ? `à ${talkHm(c.firstAt)}` : `de ${talkHm(c.firstAt)} à ${talkHm(c.lastAt)}`}${c.hidden ? "" : " · " + pilePeople(c).join(", ")}</small></button>`; },
     click: (i) => pileCard(list[i], undefined, [], ["Le casier", me]),
     again: (e, es) => overCard(list, e, es) });
 }

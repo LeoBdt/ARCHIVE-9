@@ -59,7 +59,7 @@ describe.skipIf(!url)("what happens, as the game is told", () => {
     await saveSetting(conn.db, "listenedChannelIds", [OPEN, SECRET], null);
     await writeBotState(conn.db, "jobs", { selfId: SELF, nextTickAt: new Date(Date.now() + MIN).toISOString(), tickMs: 5 * MIN, step: null });
     await conn.db.insert(schema.actionsLog).values(asked(5, "done", "createPoll"));
-    stop = worldLive(conn.db, { live, secret: SECRET_KEY, onError: errors }).subscribe((more) => events.push(...more));
+    stop = worldLive(conn.db, { live, secret: SECRET_KEY, onError: errors }).subscribe({ id: OTHER_BOT, isAdmin: false }, (more) => events.push(...more));
     await told();
   });
   beforeEach(() => {
@@ -85,11 +85,13 @@ describe.skipIf(!url)("what happens, as the game is told", () => {
       { id: first, room: OPEN, memberId: TOM, name: null, replyTo: null },
       { id: second, room: OPEN, memberId: null, name: "musique", replyTo: first },
       { id: expect.stringMatching(/^p/) as string, room: expect.stringMatching(/^p/) as string, memberId: null, name: null, replyTo: null },
+      // The DM: world-dms.test.ts tells who sees more of it.
+      { id: expect.stringMatching(/^p/) as string, room: expect.stringMatching(/^d/) as string, memberId: null, name: null, replyTo: null },
     ]);
     const raw = JSON.stringify(events);
     for (const secret of [SECRET, hidden, dm, DM, "ce que quelqu'un a dit"]) expect(raw).not.toContain(secret);
     await told("messages");
-    expect(of("message")).toHaveLength(3);
+    expect(of("message")).toHaveLength(4);
   });
 
   it("tells what it decided, with its reason and its call in a public channel only", async () => {
@@ -110,7 +112,6 @@ describe.skipIf(!url)("what happens, as the game is told", () => {
     await decided(hidden, SECRET, "replied", { runId, reason: "on parle de lui", details: { steps } });
     await decided(open, OPEN, "ignored", { reason: "comme dans conseil-secret" });
     await decided(open, OPEN, "ignored", { authorId: GONE });
-    await decided(DM, DM, "replied", { guildId: null });
     await told("decisions", "ai_usage");
     const reply = { link: "gateway:deepseek", fallback: "error", costUsd: 0, passUsd: 0.01 };
     expect(of("decision")).toMatchObject([
@@ -229,12 +230,12 @@ describe.skipIf(!url)("what happens, as the game is told", () => {
   describe("the messages that wait", () => {
     const site = () => createApp({ db: conn.db, auth, ownerId: OWNER, clientDir: null, siteUrl: "https://archive.example.org", live, game: { dir: null, secret: SECRET_KEY } });
 
-    it("shows a public conversation whole and a private one's size, never a DM", async () => {
+    it("shows a public conversation whole and a private one's size", async () => {
       const response = await site().request("/api/jeu/attente", { headers: { "x-test-user": OWNER } });
       const raw = await response.text();
       const { conversations, pass } = worldWaiting.parse(JSON.parse(raw));
       expect(pass.step).toBe("analyse");
-      const [open, hidden] = [conversations.filter((c) => c.room === OPEN), conversations.filter((c) => c.room !== OPEN)];
+      const [open, hidden] = [conversations.filter((c) => c.room === OPEN), conversations.filter((c) => c.room.startsWith("p"))];
       expect(open.map((c) => c.count)).toEqual([1, open[1]?.messages.length]);
       expect(open[1]?.messages[0]).toMatchObject({ memberId: TOM, name: "tom", self: false, text: "ce que quelqu'un a dit" });
       expect(open[1]?.messages.some((m) => m.self)).toBe(true);
@@ -242,13 +243,13 @@ describe.skipIf(!url)("what happens, as the game is told", () => {
       expect(hidden[0]?.messages).toEqual([]);
       expect(hidden[0]?.count).toBeGreaterThan(1);
       expect(hidden[0]?.tokens).toBeGreaterThan(0);
-      for (const secret of [SECRET, DM, "conseil-secret"]) expect(raw).not.toContain(secret);
+      for (const secret of [SECRET, "conseil-secret"]) expect(raw).not.toContain(secret);
     });
 
     it("leaves out the channel being caught up, as « En attente » does", async () => {
       const rooms = async () => worldWaiting.parse(await (await site().request("/api/jeu/attente", { headers: { "x-test-user": OWNER } })).json()).conversations.map((c) => c.room);
       await writeBotState(conn.db, "catchup", { channelId: OPEN, phase: "analyse" });
-      expect(await rooms()).toEqual([expect.stringMatching(/^p/)]);
+      expect((await rooms()).filter((r) => !r.startsWith("d"))).toEqual([expect.stringMatching(/^p/)]);
       await writeBotState(conn.db, "catchup", { channelId: OPEN, phase: "fini" });
       expect(await rooms()).toContain(OPEN);
     });

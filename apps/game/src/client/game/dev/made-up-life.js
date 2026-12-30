@@ -1,5 +1,5 @@
 import { DEVTOOLS, hash, pick, rng } from "../engine/boot.js";
-import { BOTS, CH, CHAINS, DOSSIERS, DRAWER_KEYS, DRAWERS, NAMES, OUT, PRIVATE, TASKS, TOOLS } from "../data/server-data.js";
+import { BOTS, CH, CHAINS, DOSSIERS, DRAWER_KEYS, DRAWERS, NAMES, OUT, TASKS, TOOLS } from "../data/server-data.js";
 import { S, hv, simT } from "../engine/three-setup.js";
 import { LIVE, houseOf, nameOf, tell } from "../data/live.js";
 import { salons } from "../data/flows.js";
@@ -41,7 +41,7 @@ const line = (c, used, r) => {
 const answer = (who, r) => pick(REPLIES, r).replace("{w}", who ?? "");
 const weigh = (text) => Math.ceil((Math.min(text.length, 600) + 70) / 3);
 
-const EVERY = 75, HUT = "p" + "0".repeat(16), FIRST_ID = 900000000000000000n;
+const EVERY = 75, HUT = "d" + "0".repeat(16), SHUT = "p" + "0".repeat(16), HUT_OF = (name) => "d" + idOf(name).slice(-16), FIRST_ID = 900000000000000000n;
 const iso = (at = Date.now()) => new Date(at).toISOString(), idOf = (name) => { for (const [id, n] of NAMES) if (n === name) return id; return null; };
 let ids = 0n; const newId = () => String(FIRST_ID + ids++), newCode = () => "p" + (ids++).toString(16).padStart(16, "0");
 const newRef = () => Array.from({ length: 6 }, () => "ABCDEFGHJKMNPQRTUVWXYZ2346789"[Math.floor(Math.random() * 29)]).join("");
@@ -81,7 +81,7 @@ function before() {
   const find = (k) => CH.find((c) => c.name.includes(k)), tech = find("tech"), r5 = rng(5);
   if (tech) { const who = ["Bastien", "Théo", "Yanis"], rows = Array.from({ length: 12 }, (_, i) => [i === 11 ? "Bastien" : pick(who, r5), ago(50 - i * 2.6)]); seed(tech, past(tech, rows, r5), true); }
   // a private salon: only how many messages and how heavy
-  if (PRIVATE) { const t = { id: `${HUT}-${newCode()}`, room: HUT, list: [], n: 14, tokens: 0, firstAt: ago(26), lastAt: ago(3), idle: simT - 12 }; for (let i = 0; i < t.n; i++) t.tokens += 40 + Math.floor(r5() * 90); TALKS.push(t); }
+  if (CH.length) { const t = { id: `${SHUT}-${newCode()}`, room: SHUT, list: [], n: 14, tokens: 0, firstAt: ago(26), lastAt: ago(3), idle: simT - 12 }; for (let i = 0; i < t.n; i++) t.tokens += 40 + Math.floor(r5() * 90); TALKS.push(t); }
   // plein: more conversations than tables (the rack takes the others) and one that weighs a full packet
   if (mode === "plein") {
     const r = rng(11), a3 = find("agent-3");
@@ -109,8 +109,9 @@ function call(task, cost) {
 // who can write in a salon right now: those at its table, and those who left it a moment ago
 const writersOf = (b) => [...(b.guests ?? []), ...strollersOf(b)].filter((n) => (S.bots || !BOTS.has(n)) && !memberOf.get(n)?.playing);
 function write() {
-  // weighted by the last hour of each salon (people, plus bots if shown); sometimes a private one
-  if (PRIVATE && Math.random() < 0.08) { const id = newCode(), at = Date.now(); put(HUT, { id, at }); tell([{ kind: "message", id, at: iso(at), room: HUT, memberId: null, name: null, replyTo: null }]); return void after(2, () => decide({ id, at }, HUT, null)); }
+  // weighted by the last hour of each salon (people, plus bots if shown); sometimes in DM, which you may read or not
+  if (Math.random() < 0.04) { const who = pick(MEMBERS.filter((x) => !x.bot))?.name; if (who) { const m = { id: newId(), who, at: Date.now(), reply: null, text: pick(CHAT.any) }, room = HUT_OF(who); put(room, m); tell([{ kind: "message", id: m.id, at: iso(m.at), room, memberId: idOf(who), name: null, replyTo: null }]); return void after(2, () => decide(m, room, null)); } }
+  if (Math.random() < 0.04) { const id = newCode(), at = Date.now(); put(HUT, { id, at }); tell([{ kind: "message", id, at: iso(at), room: HUT, memberId: null, name: null, replyTo: null }]); return void after(2, () => decide({ id, at }, HUT, null)); }
   const list = salons().map((x) => [x, writersOf(x).length ? x.c.hp + (S.bots ? x.c.hb : 0) : 0]).filter(([, w]) => w > 0); let r = Math.random() * list.reduce((s, [, w]) => s + w, 0), b = null; for (const [x, w] of list) if ((r -= w) <= 0) { b = x; break; }
   const who = b && pick(writersOf(b)); if (!who) return;
   const c = b.c, at = Date.now(), t = open(c.id, at), recent = t ? t.list.slice(-6).filter((m) => m.who !== who) : [], a9 = recent.findLast((m) => m.who === "ARCHIVE-9" && m.reply?.who === who);
@@ -118,14 +119,14 @@ function write() {
   put(c.id, m); tell([{ kind: "message", id: m.id, at: iso(at), room: c.id, memberId: idOf(who), name: who, replyTo: m.reply?.id ?? null }]); after(2 + Math.random() * 2, () => decide(m, c.id, c));
 }
 function decide(m, room, c) {
-  const r = Math.random(), toMe = m.reply?.who === "ARCHIVE-9";
+  const seen = !!c || !!m.who, r = Math.random(), toMe = m.reply?.who === "ARCHIVE-9";
   // a Discord reply to one of its own messages is spoken to it
   const outcome = toMe ? "replied" : c?.cat === "AGENTS" ? (r < 0.45 ? "replied" : r < 0.55 ? "silent" : r < 0.95 ? "ignored" : "reacted") : r < 0.8 ? "ignored" : r < 0.88 ? "silent" : r < 0.95 ? "replied" : "reacted";
   const tri = call("triage", 0.00004 + Math.random() * 0.00004); let reply = null;
-  if (outcome === "replied") { const id = newId(); reply = { id: c ? id : null, ...call("reply", 0.0015 + Math.random() * 0.002) }; reply.text = c ? answer(m.who, Math.random) : undefined; put(room, { id, who: "ARCHIVE-9", at: Date.now(), reply: m, text: reply.text }); }
+  if (outcome === "replied") { const id = newId(); reply = { id: seen ? id : null, ...call("reply", 0.0015 + Math.random() * 0.002) }; reply.text = seen ? answer(m.who, Math.random) : undefined; put(room, { id, who: "ARCHIVE-9", at: Date.now(), reply: m, text: reply.text }); }
   const reason = toMe ? "réponse à son message" : pick(OUT[outcome].reasons), { text: sent, ...told } = reply ?? {};
-  tell([{ kind: "decision", message: m.id, at: iso(), room, memberId: c ? idOf(m.who) : null, outcome, reason: c ? reason : null, reply: reply && told }]);
-  dayDecision(c ? houseOf(room) : {}, m, outcome, reason, tri, reply, sent);
+  tell([{ kind: "decision", message: m.id, at: iso(), room, memberId: seen ? idOf(m.who) : null, outcome, reason: seen ? reason : null, reply: reply && told }]);
+  dayDecision(houseOf(room), m, outcome, reason, tri, reply, sent);
 }
 
 /* --- the pass: six steps, the analysis in packets --- */
@@ -156,7 +157,7 @@ function analyse(end) {
     if (p >= of) { PASS.packet = null; PASS.reading = []; return end(true); }
     const mine = taken.filter((_, j) => j % of === p); PASS.packet = { index: ++p, of }; PASS.reading = mine.map((t) => ({ room: t.room, from: iso(t.firstAt), to: iso(t.lastAt) })); said(); led = dayPacket(led, mine.reduce((k, t) => k + t.n, 0), call("analysis", 0.004 + Math.random() * 0.006));
     after(7, () => {
-      const kept = mine.flatMap((t) => Array.from({ length: Math.max(1, Math.round(t.n / 10)) }, () => ({ kind: "fragment", at: iso(), ref: newRef(), memberId: (Math.random() < 0.3 ? DOSSIERS[0] : pick(DOSSIERS.slice(1))).id, drawer: DRAWER_KEYS[Math.floor(Math.random() * 7)], room: t.room === HUT ? null : t.room })));
+      const kept = mine.flatMap((t) => Array.from({ length: Math.max(1, Math.round(t.n / 10)) }, () => ({ kind: "fragment", at: iso(), ref: newRef(), memberId: (Math.random() < 0.3 ? DOSSIERS[0] : pick(DOSSIERS.slice(1))).id, drawer: DRAWER_KEYS[Math.floor(Math.random() * 7)], room: /^[pd]/.test(t.room) ? null : t.room })));
       tell(kept); for (const f of kept) dayFragment(led, f.ref, DOSSIERS.find((d) => d.id === f.memberId).name, DRAWERS[DRAWER_KEYS.indexOf(f.drawer)][0]);
       for (const t of mine) TALKS.splice(TALKS.indexOf(t), 1); after(1.5, packet);
     });

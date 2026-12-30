@@ -1,9 +1,10 @@
-import { sql, type SQL } from "drizzle-orm";
+import { and, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../client.ts";
+import { messages } from "../schema.ts";
 import type { DecisionInput } from "./decisions.ts";
 
 // What the game shows as it happens: the rows written since `since`, oldest first. Nothing is hidden here, the site does it.
-// Members who opted out are left out, and so is everything said in DM.
+// Members who opted out are left out. What is said in DM says so (`dm`), and whether its member made their DMs private: the site shows it by the Journal's rule.
 
 /** More at once is a catch-up or a long cut: the snapshot tells what became of it. */
 const ROWS_MAX = 200;
@@ -18,10 +19,11 @@ const dated = <T extends { at: string }>(rows: Iterable<T>): Dated<Omit<T, "at">
 
 /** By the date they were written on Discord: an older one a catch-up brings in isn't news. */
 export async function liveMessages(db: Database, since: Date) {
-  return dated(await db.execute<{ id: string; at: string; channel: string; author: string; name: string; listed: boolean; reply_to: string | null }>(newest(sql`
-    select s.id, s.created_at as at, s.channel_id as channel, s.author_id as author, coalesce(m.display_name, m.username) as name, ${listed} as listed, s.reply_to_id as reply_to
+  return dated(await db.execute<{ id: string; at: string; channel: string; author: string; name: string; listed: boolean; reply_to: string | null; dm: boolean; private: boolean }>(newest(sql`
+    select s.id, s.created_at as at, s.channel_id as channel, s.author_id as author, coalesce(m.display_name, m.username) as name, ${listed} as listed, s.reply_to_id as reply_to,
+      s.guild_id is null as dm, m.dm_private_at is not null as private
     from messages s join members m on m.id = s.author_id
-    where s.created_at > ${from(since)} and s.guild_id is not null and m.opted_out_at is null`)));
+    where s.created_at > ${from(since)} and m.opted_out_at is null`)));
 }
 
 export interface LiveTool {
@@ -29,13 +31,14 @@ export interface LiveTool {
   file: string | null;
 }
 
-/** With the call that wrote the answer, and the tools it used on the way. A voice welcome is one too: its message is « voice:… ». */
+/** `stored`: its message was kept, so it is told as one; those of private DMs never are. With the call that wrote the answer, and the tools it used on the way. A voice welcome is one too: its message is « voice:… ». */
 export async function liveDecisions(db: Database, since: Date) {
   return dated(await db.execute<{
-    id: string; at: string; message: string; channel: string; author: string; listed: boolean; outcome: DecisionInput["outcome"]; reason: string | null;
+    id: string; at: string; message: string; channel: string; author: string; name: string | null; listed: boolean; dm: boolean; private: boolean; stored: boolean; outcome: DecisionInput["outcome"]; reason: string | null;
     link: string | null; fallback: string | null; cost: number | null; pass: number | null; sent: string | null; tools: LiveTool[] | null;
   }>(newest(sql`
-    select d.id, d.created_at as at, d.message_id as message, d.channel_id as channel, d.author_id as author, coalesce(${listed}, false) as listed, d.outcome, d.reason,
+    select d.id, d.created_at as at, d.message_id as message, d.channel_id as channel, d.author_id as author, coalesce(m.display_name, m.username) as name, coalesce(${listed}, false) as listed, d.outcome, d.reason,
+      d.guild_id is null as dm, m.dm_private_at is not null or coalesce(d.details->>'private' = 'true', false) as private, exists (select 1 from messages s where s.id = d.message_id) as stored,
       u.link, u.fallback, u.cost, u.pass, u.sent,
       (select json_agg(json_build_object('tool', s.step->>'tool', 'file', case when s.step->>'tool' = 'makeFile' then s.step->'output'->>'file' end) order by s.n)
         from jsonb_array_elements(case when jsonb_typeof(d.details->'steps') = 'array' then d.details->'steps' else '[]'::jsonb end) with ordinality s(step, n)
@@ -46,7 +49,7 @@ export async function liveDecisions(db: Database, since: Date) {
       select a.provider || ':' || a.model as link, a.fallback_reason as fallback, a.cost_usd::float as cost,
         case when a.provider = 'gateway' then coalesce(a.pass_debit_usd, 0)::float end as pass, a.reply_message_ids[1] as sent
       from ai_usage a where a.run_id = d.run_id and a.task = 'reply' and a.status = 'ok' order by a.created_at desc limit 1) u on true
-    where d.created_at > ${from(since)} and d.guild_id is not null and m.opted_out_at is null`)));
+    where d.created_at > ${from(since)} and m.opted_out_at is null`)));
 }
 
 export async function liveCalls(db: Database, since: Date) {
@@ -109,6 +112,25 @@ export async function liveSkills(db: Database, since: Date) {
 export async function liveGaps(db: Database, since: Date) {
   return dated(await db.execute<{ id: string; at: string; wish: boolean }>(newest(sql`
     select id, created_at as at, kind = 'wish' as wish from capability_gaps where created_at > ${from(since)}`)));
+}
+
+/** Every sign of life in the bot's DMs since then, oldest first: messages, and decisions, all that is kept of private ones. */
+export async function dmActivity(db: Database, since: Date) {
+  return dated(await db.execute<{ at: string; channel: string; author: string; name: string; listed: boolean; private: boolean }>(sql`
+    select a.at, a.channel, a.author, coalesce(m.display_name, m.username) as name, ${listed} as listed, m.dm_private_at is not null or a.private as private
+    from (
+      select created_at as at, channel_id as channel, author_id as author, false as private from messages where guild_id is null and created_at > ${from(since)}
+      union all
+      select created_at, channel_id, author_id, coalesce(details->>'private' = 'true', false) from decisions where guild_id is null and created_at > ${from(since)}
+    ) a join members m on m.id = a.author
+    where m.opted_out_at is null order by a.at`));
+}
+
+/** Which of these channels are DMs with the bot: its round only gives their IDs. */
+export async function dmChannels(db: Database, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db.selectDistinct({ id: messages.channelId }).from(messages).where(and(inArray(messages.channelId, ids), isNull(messages.guildId)));
+  return new Set(rows.map((r) => r.id));
 }
 
 /** Everyone listed on the server now: who came and who left is the difference with the time before. */

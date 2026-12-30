@@ -28,6 +28,7 @@ function empty(now: number): WorldSnapshot {
     people: [],
     channels: [],
     privateChannels: 0,
+    huts: [],
     voice: { channels: [], bot: null },
     drawers: [],
     dossiers: [],
@@ -227,6 +228,10 @@ function realDrawers(more: number, personal: readonly string[] = []): WorldSnaps
   ];
 }
 
+/** DMs under way with these, null for one that isn't yours to read. */
+const talking = (now: number, who: readonly (string | null)[]): WorldSnapshot["huts"] =>
+  who.map((name, i) => ({ room: `d${(name === null ? String(i + 1) : idOf(name)).slice(-16).padStart(16, "0")}`, memberId: name && idOf(name), name: null, lastAt: new Date(now - (i + 1) * 3 * MINUTE).toISOString() }));
+
 /** `rooms` channels and `members` people, a few of them talking now. */
 function crowd(now: number, rooms: number, members: number) {
   const names = Array.from({ length: members }, (_, i) => `Membre ${i + 1}`);
@@ -248,6 +253,7 @@ function big(now: number): WorldSnapshot {
     people: [...names.map((name) => person(now, name, channels)), ...["Robot 1", "Robot 2"].map((name) => person(now, name, channels, { isBot: true }))],
     channels,
     privateChannels: 12,
+    huts: talking(now, ["Membre 2", "Membre 9", null]),
     voice: { channels: Array.from({ length: 6 }, (_, i) => ({ id: idOf(`Vocal ${i + 1}`), name: `Vocal ${i + 1}`, category: "VOCAUX" })), bot: { channelId: idOf("Vocal 5"), people: 8 } },
     drawers,
     dossiers: [dossier(now, KINGDOM, 2400, 0, drawers), ...names.map((name, i) => dossier(now, name, 1 + (hash(name) % 120), i + 1, drawers))],
@@ -279,6 +285,7 @@ function ordinary(now: number): WorldSnapshot {
     people: [...names.map((name, i) => person(now, name, channels, { inGuild: i !== 5 })), twin, person(now, "Robot", channels, { isBot: true }), person(now, KINGDOM + " bis", channels, { name: KINGDOM })],
     channels,
     privateChannels: 5,
+    huts: talking(now, ["Membre 2", null]),
     voice: { channels: ["Vocal", "Vocal du fond", "Musique"].map((name) => ({ id: idOf(name), name, category: null })), bot: null },
     drawers,
     dossiers: [...sizes.flatMap((n, i) => (names[i] ? [held(names[i], n, i)] : [])), held("Robot", 6, 41), held(KINGDOM, 260, 42), held("Membre 2, le second", 5, 43)],

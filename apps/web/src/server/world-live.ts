@@ -1,6 +1,7 @@
-import { createHmac } from "node:crypto";
 import { ANALYSIS_TIMING, CONFIRMATION_MS, groupConversations, messageTokens, nextPass, type PassStepDone, type PublishedPass, type PublishedRead } from "@archive-9/core";
 import {
+  dmChannels,
+  dmPrivateIds,
   liveActions,
   liveCalls,
   liveDecisions,
@@ -18,8 +19,10 @@ import {
   type Database,
 } from "@archive-9/db";
 import { fallbackWhy, liveEvents, PASS_STEP_NAMES, worldWaiting, type LiveEvent, type LivePass, type WorldWaiting } from "@archive-9/game-protocol/live";
+import { hiddenOutcome, type JournalViewer } from "./journal.ts";
 import type { Live } from "./live.ts";
-import { naming, shared, WORLD_CHANGES, type Shared } from "./world.ts";
+import { codeOf, readsDm, type Dm } from "./world-dms.ts";
+import { naming, shared, WORLD_CHANGES, type PerPlayer } from "./world.ts";
 
 /** One write is often several statements: the desk screen waits as long. */
 const DEBOUNCE_MS = 400;
@@ -55,8 +58,10 @@ interface Rights {
    * snapshot nor the Royaume page counts it in a channel, and nothing says whether it is private. What happens there isn't told.
    */
   room: (channelId: string) => string | null;
-  /** What stands for a private channel or message: the same after a restart, and nobody can try IDs until one fits. */
+  /** What stands for a private channel or message. */
   code: (id: string) => string;
+  /** What stands for a DM. */
+  dm: (channelId: string) => string;
   /** The bot writes these itself: one that names a private channel is left out. */
   told: (text: string | null) => string | null;
 }
@@ -67,15 +72,17 @@ async function rightsNow(db: Database, secret: string): Promise<Rights> {
   const hidden = channelDirectory.filter((c) => !open.has(c.id));
   const closed = new Set(hidden.map((c) => c.id));
   const namesPrivate = naming(hidden);
-  const code = (id: string) => `p${createHmac("sha256", secret).update(`game-room:${id}`).digest("hex").slice(0, 16)}`;
-  return { open, code, room: (id) => (open.has(id) ? id : closed.has(id) ? code(id) : null), told: (text) => (text && !namesPrivate(text) ? text : null) };
+  const code = (id: string) => codeOf(secret, "p", id);
+  return { open, code, dm: (id) => codeOf(secret, "d", id), room: (id) => (open.has(id) ? id : closed.has(id) ? code(id) : null), told: (text) => (text && !namesPrivate(text) ? text : null) };
 }
 
 const isStep = (step: string | null): step is (typeof PASS_STEP_NAMES)[number] => PASS_STEP_NAMES.some((s) => s === step);
 
 /** The bot's round as the game shows it. */
-async function readPass(db: Database, { room }: Rights): Promise<LivePass> {
+async function readPass(db: Database, { room, dm }: Rights): Promise<LivePass> {
   const jobs = await readBotStateKey<Jobs>(db, "jobs");
+  const reading = jobs?.reading ?? [];
+  const dms = await dmChannels(db, reading.map((r) => r.channelId).filter((id) => room(id) === null));
   const steps = Object.entries<PassStepDone>(jobs?.pass?.steps ?? {});
   const step = jobs?.step ?? null;
   return {
@@ -85,15 +92,23 @@ async function readPass(db: Database, { room }: Rights): Promise<LivePass> {
     step: isStep(step) ? step : null,
     done: steps.flatMap(([name, s]) => (isStep(name) && name !== step ? [{ step: name, worked: s.note !== "" }] : [])),
     packet: jobs?.packet ? { index: jobs.packet.index, of: jobs.packet.of } : null,
-    reading: (jobs?.reading ?? []).flatMap((r) => {
-      const where = room(r.channelId);
+    reading: reading.flatMap((r) => {
+      const where = dms.has(r.channelId) ? dm(r.channelId) : room(r.channelId);
       return where ? [{ room: where, from: new Date(r.fromAt).toISOString(), to: new Date(r.toAt).toISOString() }] : [];
     }),
   };
 }
 
+type Waiting = WorldWaiting["conversations"][number];
+/** `hidden`: only its size. `dm`: whole for who may read it, else hidden. */
+interface Conversation {
+  hidden: Waiting;
+  whole: Waiting;
+  dm: Dm | null;
+}
+
 /** The conversations waiting for the analysis, as « En attente » counts them: whole in a public channel, only their size in a private one. */
-async function readWaiting(db: Database, secret: string): Promise<WorldWaiting> {
+async function readWaiting(db: Database, secret: string): Promise<Omit<WorldWaiting, "conversations"> & { conversations: Conversation[] }> {
   const now = new Date();
   const rights = await rightsNow(db, secret);
   const selfId = (await readBotStateKey<Jobs>(db, "jobs"))?.selfId ?? "";
@@ -106,38 +121,57 @@ async function readWaiting(db: Database, secret: string): Promise<WorldWaiting> 
   // The channel being caught up is read apart, thousands of messages at times.
   const catching = catchUp && catchUp.phase !== "fini" ? catchUp.channelId : null;
   const listed = new Set(present.map((m) => m.id));
-  return worldWaiting.parse({
+  const closed = await dmPrivateIds(db, [...new Set(pending.filter((m) => m.guildId === null).map((m) => m.authorId))]);
+  return {
     at: now.toISOString(),
     pass,
-    conversations: groupConversations(pending.filter((m) => m.guildId !== null && m.channelId !== catching), ANALYSIS_TIMING.finishedAfterMs).flatMap((list) => {
+    conversations: groupConversations(pending.filter((m) => m.channelId !== catching), ANALYSIS_TIMING.finishedAfterMs).flatMap((list) => {
       const [first, last] = [list[0], list.at(-1)];
-      const room = first ? rights.room(first.channelId) : null;
+      const isDm = first?.guildId === null;
+      const room = first ? (isDm ? rights.dm(first.channelId) : rights.room(first.channelId)) : null;
       if (!first || !last || room === null) return [];
-      const seen = rights.open.has(first.channelId);
-      return [{
-        id: `${room}-${seen ? first.id : rights.code(first.id)}`,
+      const owner = list.find((m) => m.authorId !== selfId)?.authorId ?? null;
+      const dm = isDm ? { channel: first.channelId, owner, private: owner !== null && closed.has(owner) } : null;
+      const hidden: Waiting = {
+        id: `${room}-${rights.code(first.id)}`,
         room,
         firstAt: first.createdAt.toISOString(),
         lastAt: last.createdAt.toISOString(),
         count: list.length,
         tokens: list.reduce((sum, m) => sum + messageTokens(m), 0),
-        messages: seen ? list.map((m) => ({ id: m.id, at: m.createdAt.toISOString(), memberId: listed.has(m.authorId) ? m.authorId : null, name: m.authorName, self: m.authorId === selfId, replyTo: m.replyToId, text: m.content })) : [],
-      }];
+        messages: [],
+      };
+      if (!isDm && !rights.open.has(first.channelId)) return [{ hidden, whole: hidden, dm }];
+      const messages = list.map((m) => ({ id: m.id, at: m.createdAt.toISOString(), memberId: listed.has(m.authorId) ? m.authorId : null, name: m.authorName, self: m.authorId === selfId, replyTo: m.replyToId, text: m.content }));
+      return [{ hidden, whole: { ...hidden, id: `${room}-${first.id}`, messages }, dm }];
     }),
-  } satisfies WorldWaiting);
+  };
 }
 
-/** The waiting room, one answer for every player. Never late on a right, nor on the round: its piles go when a pass has read them. */
-export function worldWaitingRoom(db: Database, deps: { live?: Live | undefined; secret: string }): Shared {
+/** The waiting room, one reading for every player. Never late on a right, nor on the round: its piles go when a pass has read them. */
+export function worldWaitingRoom(db: Database, deps: { live?: Live | undefined; secret: string }): PerPlayer {
   const waiting = shared(() => readWaiting(db, deps.secret), WAITING_KEPT_MS);
   deps.live?.subscribe((type) => {
     if (type === "bot_state" || WORLD_CHANGES.has(type)) waiting.renew();
   });
-  return waiting;
+  return {
+    read: async (viewer) => {
+      const { conversations, ...rest } = await waiting.read();
+      return JSON.stringify(worldWaiting.parse({ ...rest, conversations: conversations.map((c) => (c.dm && !readsDm(c.dm, viewer) ? c.hidden : c.whole)) } satisfies WorldWaiting));
+    },
+    renew: waiting.renew,
+  };
 }
 
+/** What happened in a DM: `event` is null when nothing of it shows, `seen` is for who may read it. */
+interface InDm {
+  event: LiveEvent | null;
+  dm: Dm;
+  seen: LiveEvent;
+}
+type Happened = { event: LiveEvent; dm?: undefined } | InDm;
 /** What happened since `since`, with an ID to tell each once. */
-type Told = { id: string; event: LiveEvent }[];
+type Told = ({ id: string } & Happened)[];
 type Source = (db: Database, since: Date, rights: Rights, selfId: string) => Promise<Told>;
 
 /** Sending a message or staying silent is the decision itself, not a tool it used. */
@@ -145,19 +179,45 @@ const NOT_TOOLS = new Set(["sendReply", "sendMessage", "addReaction", "staySilen
 const VOICE = "voice:";
 
 const SOURCES: Record<string, Source> = {
-  messages: async (db, since, { open, room, code }, selfId) =>
+  messages: async (db, since, { open, room, code, dm }, selfId) =>
     (await liveMessages(db, since))
       // Its own answers are told with the decision they come from.
       .filter((m) => m.author !== selfId)
       .flatMap((m): Told => {
+        if (m.dm) {
+          const [at, where] = [m.at.toISOString(), dm(m.channel)];
+          return [{
+            id: m.id,
+            event: { kind: "message", id: code(m.id), at, room: where, memberId: null, name: null, replyTo: null },
+            dm: { channel: m.channel, owner: m.author, private: m.private },
+            seen: { kind: "message", id: m.id, at, room: where, memberId: m.listed ? m.author : null, name: m.listed ? null : m.name, replyTo: m.reply_to },
+          }];
+        }
         const where = room(m.channel);
         if (where === null) return [];
         const seen = open.has(m.channel);
         return [{ id: m.id, event: { kind: "message", id: seen ? m.id : code(m.id), at: m.at.toISOString(), room: where, memberId: seen && m.listed ? m.author : null, name: seen && !m.listed ? m.name : null, replyTo: seen ? m.reply_to : null } }];
       }),
-  decisions: async (db, since, { open, room, code, told }) =>
+  decisions: async (db, since, { open, room, code, dm, told }) =>
     (await liveDecisions(db, since)).flatMap((d): Told => {
       const at = d.at.toISOString();
+      const reply = d.link === null ? null : { link: d.link, fallback: d.fallback === null ? null : fallbackWhy(d.fallback), costUsd: d.cost ?? 0, passUsd: d.pass };
+      if (d.dm) {
+        const [where, of] = [dm(d.channel), { channel: d.channel, owner: d.author, private: d.private }];
+        const who = { memberId: d.listed ? d.author : null, name: d.listed ? null : d.name };
+        return [
+          // Nothing is kept of what is said in private DMs: this is all that tells a message came.
+          ...(d.stored ? [] : [{ id: `${d.id}-message`, dm: of, event: { kind: "message" as const, id: code(d.message), at, room: where, memberId: null, name: null, replyTo: null }, seen: { kind: "message" as const, id: d.message, at, room: where, ...who, replyTo: null } }]),
+          // The Journal says nothing of the tools of a conversation it hides.
+          ...(d.tools ?? []).filter((t) => !NOT_TOOLS.has(t.tool)).map((t, i) => ({ id: `${d.id}-${String(i)}`, dm: of, event: null, seen: { kind: "tool" as const, at, tool: t.tool, file: told(t.file), room: null } })),
+          {
+            id: d.id,
+            dm: of,
+            event: { kind: "decision", message: code(d.message), at, room: where, memberId: null, outcome: hiddenOutcome(d.outcome), reason: null, reply: reply && { id: null, ...reply } },
+            seen: { kind: "decision", message: d.message, at, room: where, memberId: who.memberId, outcome: d.outcome, reason: told(d.reason), reply: reply && { id: d.sent, ...reply } },
+          },
+        ];
+      }
       const seen = open.has(d.channel);
       if (d.message.startsWith(VOICE)) return seen && d.listed && d.outcome === "replied" ? [{ id: d.id, event: { kind: "voice", at, memberId: d.author, channelId: d.channel } }] : [];
       const where = room(d.channel);
@@ -174,7 +234,7 @@ const SOURCES: Record<string, Source> = {
             memberId: seen && d.listed ? d.author : null,
             outcome: d.outcome,
             reason: seen ? told(d.reason) : null,
-            reply: d.link === null ? null : { id: seen ? d.sent : null, link: d.link, fallback: d.fallback === null ? null : fallbackWhy(d.fallback), costUsd: d.cost ?? 0, passUsd: d.pass },
+            reply: reply && { id: seen ? d.sent : null, ...reply },
           },
         }]),
       ];
@@ -198,16 +258,16 @@ const SOURCES: Record<string, Source> = {
 };
 
 export interface WorldLive {
-  /** `push` gets what happens from now on, the bot's round first. */
-  subscribe: (push: (events: LiveEvent[]) => void) => () => void;
+  /** `push` gets what this player may see of what happens from now on, the bot's round first. */
+  subscribe: (viewer: JournalViewer, push: (events: LiveEvent[]) => void) => () => void;
 }
 
 /**
  * Tells the game what happens, as the desk screen's server does: a notification only names a table, so its new rows are
- * read again and their IDs remembered. One reading for every player, and none at all while nobody plays.
+ * read again and their IDs remembered. One reading for every player, each getting what they may see, and none at all while nobody plays.
  */
 export function worldLive(db: Database, deps: { live: Live; secret: string; onError: (err: unknown) => void }): WorldLive {
-  const listeners = new Set<(events: LiveEvent[]) => void>();
+  const listeners = new Map<(events: LiveEvent[]) => void, JournalViewer>();
   let running: { stop: () => void } | null = null;
 
   const start = () => {
@@ -219,10 +279,12 @@ export function worldLive(db: Database, deps: { live: Live; secret: string; onEr
     let lastPass = "";
     let stopped = false;
 
-    const publish = (events: LiveEvent[]) => {
-      if (stopped || events.length === 0) return;
-      const checked = liveEvents.parse(events);
-      for (const push of listeners) push(checked);
+    const publish = (happened: Happened[]) => {
+      if (stopped || happened.length === 0) return;
+      for (const [push, viewer] of listeners) {
+        const events = happened.flatMap((h) => (h.dm && readsDm(h.dm, viewer) ? [h.seen] : (h.event ?? [])));
+        if (events.length > 0) push(liveEvents.parse(events));
+      }
     };
     const pollMembers = async (): Promise<LiveEvent[]> => {
       const at = new Date().toISOString();
@@ -243,7 +305,7 @@ export function worldLive(db: Database, deps: { live: Live; secret: string; onEr
       const fresh = rows.filter((r) => !seen.has(`${type} ${r.id}`));
       for (const r of fresh) seen.set(`${type} ${r.id}`, now + 2 * keptMs);
       for (const [key, until] of seen) if (until < now) seen.delete(key);
-      return fresh.map((r) => r.event);
+      return fresh;
     };
     // An action asked for before the first player came may be confirmed after: those already done are only remembered.
     let actionsKnown = false;
@@ -254,7 +316,7 @@ export function worldLive(db: Database, deps: { live: Live; secret: string; onEr
     };
     const poll = async (type: string) => {
       if (type === "members") {
-        publish(await pollMembers());
+        publish((await pollMembers()).map((event) => ({ event })));
         return;
       }
       const rights = await rightsNow(db, deps.secret);
@@ -263,7 +325,7 @@ export function worldLive(db: Database, deps: { live: Live; secret: string; onEr
         // The bot also writes there what the game doesn't show.
         if (JSON.stringify(pass) === lastPass) return;
         lastPass = JSON.stringify(pass);
-        publish([pass]);
+        publish([{ event: pass }]);
         return;
       }
       const source = SOURCES[type];
@@ -276,7 +338,7 @@ export function worldLive(db: Database, deps: { live: Live; secret: string; onEr
       if (timers.has(type)) return;
       timers.set(type, setTimeout(() => {
         timers.delete(type);
-        if (type === "world") publish([{ kind: "world", at: new Date().toISOString() }]);
+        if (type === "world") publish([{ event: { kind: "world", at: new Date().toISOString() } }]);
         else poll(type).catch(deps.onError);
       }, DEBOUNCE_MS));
     };
@@ -302,8 +364,8 @@ export function worldLive(db: Database, deps: { live: Live; secret: string; onEr
   };
 
   return {
-    subscribe: (push) => {
-      listeners.add(push);
+    subscribe: (viewer, push) => {
+      listeners.set(push, viewer);
       running ??= start();
       rightsNow(db, deps.secret).then((rights) => readPass(db, rights)).then((pass) => {
         if (listeners.has(push)) push(liveEvents.parse([pass]));

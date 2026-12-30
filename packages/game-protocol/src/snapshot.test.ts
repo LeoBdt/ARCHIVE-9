@@ -12,6 +12,7 @@ const empty: WorldSnapshot = {
   people: [],
   channels: [],
   privateChannels: 0,
+  huts: [],
   voice: { channels: [], bot: null },
   drawers: [],
   dossiers: [],

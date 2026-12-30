@@ -156,6 +156,8 @@ describe.skipIf(!url)("the game's world", () => {
       for (const hidden of [SECRET, "conseil-secret", SECRET_VOICE, "Vocal caché", UNKNOWN, "caché", "300000000000000001"]) expect(raw).not.toContain(hidden);
       for (const written of ["ce que quelqu'un a dit", "un fragment écrit", "une règle écrite", "Le sujet du salon", "ce que je pense", "une opinion", "une blague", "un retour de membre", "300000000000000002", "un mot de version", "une note de version"]) expect(raw).not.toContain(written);
       expect(world.privateChannels).toBe(1);
+      // The owner reads it in the Journal too.
+      expect(world.huts).toEqual([{ room: expect.stringMatching(/^d/) as string, memberId: TOM, name: null, lastAt: expect.any(String) as string }]);
       expect(world.voice.bot).toBeNull();
       expect(world.bot).toMatchObject({ status: null, mood: "curieux" });
       // The message in the private channel and the DM are later: neither shows.
@@ -253,7 +255,8 @@ describe.skipIf(!url)("the game's world", () => {
       const app = site();
       const answers = await Promise.all([ask(app), ask(app), ask(app)]);
       const own = queries(await ask(app));
-      expect(own).toBeLessThan(3);
+      // The session, and the huts, each player's own.
+      expect(own).toBeLessThan(4);
       expect(answers.map(queries).filter((q) => q > own)).toHaveLength(1);
       expect(new Set(await Promise.all(answers.map((a) => a.text()))).size).toBe(1);
       changed("messages");

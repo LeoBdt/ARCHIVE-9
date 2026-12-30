@@ -1,7 +1,8 @@
-import { hash, short } from "../engine/boot.js";
+import { short } from "../engine/boot.js";
 import { NAMES, READ_AT, readAgain } from "./server-data.js";
 import { buildings } from "../world/buildings.js";
 import { FLOW_OF } from "./flows.js";
+import { hutsStart, placeOf } from "./huts.js";
 import { showWaiting } from "./piles.js";
 import { showWorld } from "./refresh.js";
 
@@ -28,10 +29,9 @@ export function meet(id, name) {
   const taken = new Set(NAMES.values()); let shown = name; for (let k = 2; taken.has(shown); k++) shown = `${name} (${k})`;
   NAMES.set(id, shown); return shown;
 }
-// a public channel's house, or for a private one's code always the same hut; null: no house stands for it (yet)
+// a public channel's house (null: none stands for it yet), or what stands for a private one and a DM (data/huts.js)
 export function houseOf(room) {
-  if (!room.startsWith("p")) return buildings.find((b) => b.kind === "salon" && b.c.id === room) ?? null;
-  const huts = buildings.filter((b) => b.kind === "private"); return huts.length ? huts[hash(room) % huts.length] : null;
+  return /^[pd]/.test(room) ? placeOf(room) : buildings.find((b) => b.kind === "salon" && b.c.id === room) ?? null;
 }
 export const roomName = (room) => { const b = room && houseOf(room); return b?.c ? short(b.c.name) : null; };
 
@@ -71,6 +71,7 @@ LIVE.source = live?.source ?? null; LIVE.waiting = live?.waiting ?? null; readAt
 }
 // once the world stands (engine/loop.js)
 export function liveStart() {
+  hutsStart();
   LIVE.source?.listen({ events: tell, open: rereadAll });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && missed) { missed = false; rereadAll(); } });
 }

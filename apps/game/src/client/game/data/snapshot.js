@@ -101,6 +101,7 @@ export function fromSnapshot(w, kept = {}) {
     DRAWER_OWNERS: w.drawers.map((d) => d.memberId),
     BOTS: new Set(PEOPLE.filter((p) => p.bot).map((p) => p.name)),
     PRIVATE: w.privateChannels,
+    TALKING: w.huts, // the DMs under way: { room, memberId, name, lastAt }
     // [name, who is there, how many when nobody says who, id]: only the channel ARCHIVE-9 sits in is known, and only its count
     VOICE: w.voice.channels.map((c) => [tents.get(c.id), [], w.voice.bot?.channelId === c.id ? w.voice.bot.people : 0, c.id]),
     DEC: { ...w.today.decisions },

@@ -936,13 +936,13 @@ export function createApp(deps: AppDeps) {
       }
       return c.json(gameTicket(game, c.var.viewer));
     });
-    const world = worldSnapshot(deps.db, { timezone, caps: inForce, live: deps.live });
+    const world = worldSnapshot(deps.db, { timezone, caps: inForce, live: deps.live, secret: game.secret });
     app.get("/api/jeu/monde", async (c, next) => {
       if (!c.var.viewer.isOwner) {
         await next();
         return;
       }
-      return c.body(await world.read(), 200, { "content-type": "application/json" });
+      return c.body(await world.read(c.var.viewer), 200, { "content-type": "application/json" });
     });
     const waitingRoom = worldWaitingRoom(deps.db, { live: deps.live, secret: game.secret });
     app.get("/api/jeu/attente", async (c, next) => {
@@ -950,7 +950,7 @@ export function createApp(deps: AppDeps) {
         await next();
         return;
       }
-      return c.body(await waitingRoom.read(), 200, { "content-type": "application/json" });
+      return c.body(await waitingRoom.read(c.var.viewer), 200, { "content-type": "application/json" });
     });
     const happening = deps.live && worldLive(deps.db, { live: deps.live, secret: game.secret, onError: game.onError ?? (() => undefined) });
     app.get("/api/jeu/direct", async (c, next) => {
@@ -961,7 +961,7 @@ export function createApp(deps: AppDeps) {
       // The page reads the snapshot again once connected: a kept one would miss what happened while it loaded.
       world.renew();
       return streamSSE(c, async (stream) => {
-        const unsubscribe = happening.subscribe((events) => {
+        const unsubscribe = happening.subscribe(c.var.viewer, (events) => {
           void stream.writeSSE({ event: "events", data: JSON.stringify(events) });
         });
         const untrack = deps.drain?.track(() => {

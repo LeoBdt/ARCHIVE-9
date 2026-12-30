@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { FALLBACK_WHY } from "./live.ts";
+import { dmCode, FALLBACK_WHY } from "./live.ts";
 import { COLOR } from "./look.ts";
 
-// What the game needs to build its world, the same for everyone: only what any member may see on the site.
+// What the game needs to build its world, the same for everyone but the huts: only what any member may see on the site.
 // People and channels go by their Discord ID; names are only there to be shown.
 
 /** Goes up when a page built before the change could no longer read it. */
@@ -13,6 +13,8 @@ const date = z.iso.datetime();
 const count = z.int().min(0);
 const usd = z.number().min(0);
 const hour = z.int().min(0).max(23);
+/** As many as the land by the east road holds. */
+export const HUTS_MAX = 3;
 /** The colours a running joke's pennant can have. */
 export const JOKE_TINTS = 6;
 const peopleAndBots = z.strictObject({ people: count, bots: count });
@@ -73,6 +75,8 @@ export const worldSnapshot = z.strictObject({
   ),
   /** Private channels with messages: how many, nothing else. */
   privateChannels: count,
+  /** The private conversations with the bot under way, the one that began first in front. Whose it is only shows to who may read it: `name` for someone `people` doesn't list. */
+  huts: z.array(z.strictObject({ room: dmCode, memberId: id.nullable(), name: z.string().nullable(), lastAt: date })).max(HUTS_MAX),
 
   voice: z.strictObject({
     /** The public ones. */

@@ -1,5 +1,6 @@
 import { T, V, fr, hash, short } from "../engine/boot.js";
-import { CH, PRIVATE } from "../data/server-data.js";
+import { CH } from "../data/server-data.js";
+import { hutTip } from "../data/huts.js";
 import { dayHours } from "../data/snapshot.js";
 import { HIT, S, SPILLS, UNIT, Vox, add, dyn, mesh, sh, solid, stone } from "../engine/three-setup.js";
 import { g4In } from "../engine/grain-named.js";
@@ -339,13 +340,13 @@ CH.forEach((c, i) => {
     hot(st, tb.x, 0.6, tb.z, tb.w, 1, tb.d, { frame: false, tip: () => { const t = shown().filter((n) => c.ago[n] < TALK_MIN), o = shown().filter((n) => c.ago[n] >= TALK_MIN); return fiche("Ici en ce moment", t.length ? `À table : ${t.join(", ")}` : "Personne à table", o.length ? `Devant la porte : ${o.join(", ")}` : ""); } });
   }
 });
-// private salons: closed cabins by the east road, never named. Their land (TOWN_KEEP, town.js) holds HUTS of them: the next one would stand on the second street's places
-for (let i = 0; i < Math.min(PRIVATE, HUTS); i++) {
+// the huts by the east road, for the private conversations with ARCHIVE-9 (data/huts.js). Their land (TOWN_KEEP, town.js) holds HUTS of them: the next one would stand on the second street's places
+for (let i = 0; i < HUTS; i++) {
   const x0 = 98 + (i % 2) * 3, z0 = 72 + i * 12;
   const { base, top, roofH } = hall({ x0, z0, w: 7, d: 7, h: 4, wall: "#5a3a1e", roof: "#3a3a44", door: null, tex: "plain", lit: 0 });
   base.box(x0 - 0.12, 0, z0 + 2.3, 0.12, 2.6, 2.4, "#3a2a18").box(x0 - 0.2, 1.2, z0 + 3.3, 0.1, 0.4, 0.4, "#2b2b35");
-  const b = { kind: "private", closed: true, x0, z0, w: 7, d: 7, h: 4, roofH, side: "w", name: "salon privé", road: V(90, 0, ROADS[0]) };
-  b.tip = () => fiche("Un salon privé", "Ses lettres passent au Tri comme les autres. Rien d'autre ne se voit.");
+  const b = { kind: "private", closed: true, x0, z0, w: 7, d: 7, h: 4, roofH, side: "w", name: "message privé", road: V(90, 0, ROADS[0]) };
+  b.guest = null; b.tip = () => hutTip(b);
   finish(b, base, top);
 }
 for (let x = 90; x < 97; x++) for (let z = 83; z < 89; z++) cobble(x, z); KEEP.push([90, 83, 97, 89]);
