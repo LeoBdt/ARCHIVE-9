@@ -16,10 +16,12 @@ export const hitsBody = (q, x, z, y) => over(q, x, z) && y + 0.36 < q[4] && y + 
 // what you already stand in (a door leaf that swung onto you, someone who walked into you) never holds you: you can always walk out
 export let inNow;
 export let inRock = false;
+// (out of the new sewers' water one climbs on any bank without a jump)
+const climb = (y) => (SEW.live && y < -14.2 ? 1.05 : RL_CLIMB);
 // rock and banks stop you at arm's length, not at your middle (unless you already stand against them: then only your middle counts, so you are never stuck)
-export const high = (x, z, y) => Math.max(groundAt(x + PR, z, y), groundAt(x - PR, z, y), groundAt(x, z + PR, y), groundAt(x, z - PR, y)) > y + RL_CLIMB;
+export const high = (x, z, y) => Math.max(groundAt(x + PR, z, y), groundAt(x - PR, z, y), groundAt(x, z + PR, y), groundAt(x, z - PR, y)) > y + climb(y);
 export function blocked(x, z, y) {
-  if (groundAt(x, z, y) > y + RL_CLIMB || (!inRock && high(x, z, y))) return true;
+  if (groundAt(x, z, y) > y + climb(y) || (!inRock && high(x, z, y))) return true;
   for (const q of nearSolids(x, z)) if (hitsBody(q, x, z, y) && !inNow.includes(q)) return true;
   for (const q of dyn) if (hitsBody(q, x, z, y) && !inNow.includes(q)) return true;
   return false;

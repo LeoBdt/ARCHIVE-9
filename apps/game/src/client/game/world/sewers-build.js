@@ -140,7 +140,7 @@ export function buildHall() {
       if (h2(x, z) > 0.35) { ivy(w, x + 1.02, SP - 0.4, z - 0.4 + h2(z, x), 1.4 + h2(x + 1, z) * 2.6, 1, x + z); ivy(w, x - 0.3, SP - 0.3, z + 1.02, 1 + h2(x, z + 1) * 2.2, 0, x - z); } fern(w, x - 1.3, FL + 0.35, z + 1.28, x); }
     // the balcony, on corbels, and its flight
     B(v, bx0, BAL - 0.5, bz0, bx1, BAL, bz1, PAVE[0]); B(v, bx0, BAL - 0.62, bz0 - 0.12, bx1, BAL - 0.1, bz0 + 0.3, TRIM); for (let x = bx0 + 1; x < bx1; x += 3) { B(v, x, BAL - 1.3, bz1 - 1.8, x + 0.7, BAL - 0.5, bz1, ROCK[1]); B(v, x, BAL - 2.1, bz1 - 0.9, x + 0.7, BAL - 1.3, bz1, ROCK[2]); }
-    for (const x of [71, 79]) { B(v, x - 0.55, FL, bz0 + 0.1, x + 0.55, BAL - 0.5, bz0 + 1.2, ROCK[0]); B(v, x - 0.7, FL, bz0 - 0.05, x + 0.7, FL + 0.5, bz0 + 1.35, TRIM2); }
+    for (const x of [71, 76]) { B(v, x - 0.55, FL, bz0 + 0.1, x + 0.55, BAL - 0.5, bz0 + 1.2, ROCK[0]); B(v, x - 0.7, FL, bz0 - 0.05, x + 0.7, FL + 0.5, bz0 + 1.35, TRIM2); }
     for (let k = 0; k < F_.n; k++) { const top = BAL - ((BAL - FL) / F_.n) * (k + 1), x = F_.x0 + k * F_.run; B(v, x, FL, F_.z0, x + F_.run, top, F_.z1, k % 2 ? ROCK[0] : ROCK[2]); B(v, x, top - 0.12, F_.z0 - 0.1, x + F_.run, top + 0.001, F_.z1, k % 2 ? PAVE[0] : PAVE[2]); }
     // rails: the balcony's edge, its end over the hall, the flight's side
     for (let x = bx0 + 0.1; x < bx1 + 0.2; x += 2) { B(w, x, BAL, bz0 + 0.08, x + 0.12, BAL + 1.1, bz0 + 0.2, IRON); } for (const y of [0.45, 1.05]) { B(w, bx0, BAL + y, bz0 + 0.1, bx1 + 0.1, BAL + y + 0.08, bz0 + 0.18, IRON2); B(w, bx1, BAL + y, bz0 + 0.1, bx1 + 0.08, BAL + y + 0.08, F_.z0 - 0.1, IRON2); }
@@ -152,7 +152,7 @@ export function buildHall() {
     for (const [a, b, c, d] of CULVERTS) if (d - b > 2.5) { mouth(0, b, -1, a, c); mouth(0, d, 1, a, c); } else { mouth(1, a, -1, b, d); mouth(1, c, 1, b, d); }
     mouth(0, DRAIN[1], -1, DRAIN[0], DRAIN[2]); B(v, DRAIN[0] - 0.4, FL - 0.1, DRAIN[1] - 0.14, DRAIN[2] + 0.4, FL + 0.42, DRAIN[1] + 0.5, TRIM);
     // the Tri's pipe: a mouth of brick out of the west wall, three bars, a stain under it
-    B(v, 62, -6.3, 20.4, 63.1, -5.7, 23.6, BRICK[1]); for (const z of [20.4, 23]) B(v, 62, -5.7, z, 63.1, -4, z + 0.6, BRICK[0]); B(v, 62, -4, 20.4, 63.2, -3.4, 23.6, TRIM2); B(w, 62.05, -5.7, 21, 62.1, -4, 23, "#0a0a0d"); for (let z = 21.3; z < 23; z += 0.45) B(w, 62.9, -4.6, z, 63, -4, z + 0.1, RUST); B(w, 62.01, -13.9, 21.2, 62.06, -6.3, 22.8, "#33483a");
+    B(v, 62, -6.3, 20.4, 63.1, -5.7, 23.6, BRICK[1]); for (const z of [20.4, 23]) B(v, 62, -5.7, z, 63.1, -4, z + 0.6, BRICK[0]); B(v, 62, -4, 20.4, 63.2, -3.4, 23.6, TRIM2); B(w, 62.05, -5.7, 21, 62.1, -4, 23, "#0a0a0d"); for (let z = 21.3; z < 23; z += 0.45) B(w, 62.9, -4.6, z, 63, -4, z + 0.1, RUST); B(w, 62.01, -13.9, 21.2, 62.06, -6.3, 22.8, "#3a3b34");
     B(v, 64, FL - 0.3, 20.2, 65.6, FL + 0.12, 23.8, TRIM2); B(v, 63.9, FL + 0.12, 20.2, 64.05, FL + 0.3, 23.8, TRIM); B(v, 65.55, FL + 0.12, 20.2, 65.7, FL + 0.3, 23.8, TRIM); // a slab over what it lets out
     // ferns along the walls, ivy that comes down by the grate; mushrooms where no lamp burns
     for (let k = 0; k < 44; k++) { const t = h2(k, 21), s = k % 4, x = s < 2 ? x0 + 1 + t * 38 : s === 2 ? x0 + 0.35 : x1 - 0.35, z = s === 0 ? z0 + 0.35 : s === 1 ? z1 - 0.35 : z0 + 1 + t * 38; if (!wet(x, z) && !(s === 1 && x > 79 && x < 92) && !(s > 1 && z > -7 && z < 5) && !(s > 1 && z > 8.5 && z < 13.5)) fern(w, x, FL, z, k); }
@@ -175,7 +175,7 @@ export function buildRooms() {
     floor(v, w, R.hideDoor);
     B(v, 56, FL, -3, 56.7, FL + 0.44, 0.6, ROCK[2]); B(v, 55.9, FL + 0.44, -3.1, 56.8, FL + 0.56, 0.7, WOOD); B(v, 55.55, FL + 0.56, -3.1, 55.7, FL + 1.3, 0.7, WOOD2); B(v, 56.1, FL + 0.56, -2.7, 56.6, FL + 0.72, -2, "#8a2a33"); // a bench, a cushion
     B(v, 57.6, FL, 2.6, 58.9, FL + 0.7, 3.6, WOOD); B(w, 57.55, FL + 0.7, 2.55, 58.95, FL + 0.78, 3.65, WOOD2); for (const [x, z, h, c] of [[57.8, 2.8, 0.34, "#b87333"], [58.3, 3, 0.16, "#e9e4d6"], [58.5, 3.3, 0.16, "#e9e4d6"]]) B(w, x, FL + 0.78, z, x + 0.22, FL + 0.78 + h, z + 0.22, c); // a crate for a table, a kettle and two cups
-    B(v, 57, FL, -2.7, 59.6, FL + 0.03, 0.3, "#3d5a4f"); B(w, 57.2, FL + 0.03, -2.5, 59.4, FL + 0.035, 0.1, "#587a63");
+    B(v, 57, FL, -2.7, 59.6, FL + 0.03, 0.3, "#4a4550"); B(w, 57.2, FL + 0.03, -2.5, 59.4, FL + 0.035, 0.1, "#6a5a5e");
     for (const [x, z, n, k] of [[56.2, 3.6, 12, 21], [60, -5.8, 9, 22], [60.2, 3.8, 8, 23], [56.2, -4.4, 6, 24]]) shrooms(w, x, FL, z, n, k);
     // THE STORE: niches on three sides, a bale in each (sewers-data.js)
     room(R.store, () => { const [x0, z0, x1, z1, y, c] = R.store; for (const [ax, f0, f1, s, a, b] of [[1, x1 + 0.9, x1 + 1.7, -1, z0 - 1, z1 + 1], [0, z0 - 1.7, z0 - 0.9, 1, x0, x1 + 1], [0, z1 + 0.9, z1 + 1.7, -1, x0, x1 + 1]]) wall(v, ax, f0, f1, s, a, b, y - 1, c + 0.7);
@@ -215,13 +215,13 @@ export const STEP = 0.34, heapSize = (ignored) => Math.min(3.1, 1 + Math.sqrt(Ma
 export function sewerSolids(ignored) {
   const s = (x0, y0, z0, x1, y1, z1) => solid(x0, y0, z0, x1 - x0, y1 - y0, z1 - z0), { x1, z0, z1, sky } = STAIR, F_ = FLIGHT;
   // the surface
-  for (const q of [[sky - 0.6, -0.4, z0 - 0.6, x1 - 0.2, 1.5, z0], [sky - 0.6, -0.4, z1, x1 - 0.2, 1.5, z1 + 0.6], [sky - 0.6, -0.4, z0, sky, 1.5, z1], [x1 - 0.2, 0, z0 - 0.75, x1 + 0.7, 3.4, z0 + 0.12], [x1 - 0.2, 0, z1 - 0.12, x1 + 0.7, 3.4, z1 + 0.75], [61.6, -1, 27.3, 64.4, 0.35, 28.7], [64.2, 0, 25.8, 67.8, 3.9, 30.2], [70.2, 0, 22, 71.2, 1.25, 23], [81, 0, 29.6, 82, 1.25, 30.6], [74.4, 0, 19.85, 77.5, 0.54, 20.55], [74.4, 0, 28.55, 77.5, 0.54, 29.25]]) s(...q);
+  for (const q of [[sky - 0.6, -0.4, z0 - 0.6, x1 - 0.2, 1.5, z0], [sky - 0.6, -0.4, z1, x1 - 0.2, 1.5, z1 + 0.6], [sky - 0.6, -0.4, z0, sky, 1.5, z1], [x1 - 0.2, 0, z0 - 0.75, x1 + 0.7, 3.4, z0], [x1 - 0.2, 0, z1, x1 + 0.7, 3.4, z1 + 0.75], [61.6, -1, 27.3, 64.4, 0.35, 28.7], [64.2, 0, 25.8, 67.8, 3.9, 30.2], [70.2, 0, 22, 71.2, 1.25, 23], [81, 0, 29.6, 82, 1.25, 30.6], [74.4, 0, 19.85, 77.5, 0.54, 20.55], [74.4, 0, 28.55, 77.5, 0.54, 29.25]]) s(...q);
   for (const [a, b, y] of [[66.4, 71, -4.2], [71, 72.6, -3.4], [72.6, sky, -2.4]]) s(a, y, z0, b, -0.05, z1);
   // the cistern: pillars, the balcony as a floor (it is a ceiling under it), rails, posts, crates, the boat, the bridge
   for (const [x, z] of PILLARS) { s(x - 1.6, BED, z - 1.6, x + 1.6, FL + 0.35, z + 1.6); s(x - 1.05, FL, z - 1.05, x + 1.05, CEIL, z + 1.05); }
-  s(62, BAL - 0.6, 27, 80, BAL, 31); s(62, BAL, 27.02, 80, BAL + 1.1, 27.22); s(80, BAL, 27.02, 80.12, BAL + 1.1, F_.z0); s(F_.x0, FL, F_.z0, F_.x0 + 5, BAL - 2.2, F_.z1);
+  s(62, BAL - 0.6, 27, 80, BAL, 31); s(62, BAL, 27.02, 80, BAL + 1.1, 27.22); s(80, BAL, 27.02, 80.12, BAL + 1.1, F_.z0); s(F_.x0, FL, F_.z0, F_.x0 + 3, BAL - 2.2, F_.z1);
   for (let k = 0; k < F_.n; k += 2) { const top = BAL - ((BAL - FL) / F_.n) * (k + 1), x = F_.x0 + k * F_.run; s(x, top - 0.4, F_.z0 - 0.1, x + 2 * F_.run, top + 1.05, F_.z0 + 0.02); }
-  for (const x of [71, 79]) s(x - 0.7, FL, 27, x + 0.7, BAL - 0.5, 28.3);
+  for (const x of [71, 76]) s(x - 0.7, FL, 27, x + 0.7, BAL - 0.5, 28.3);
   for (const q of [[DRAIN[0] - 0.4, FL - 0.1, DRAIN[1] - 0.14, DRAIN[2] + 0.4, FL + 0.42, DRAIN[1] + 0.5], [67, FL, 29.2, 69, FL + 1, 31], [99.4, FL, 29.6, 101.7, FL + 1.1, 30.9], [92.7, BED, 21.1, 96.7, FL + 0.1, 22.9], [98.3, FL, 21.8, 98.55, FL + 0.8, 22.05], [64, FL - 0.3, 20.2, 65.6, FL + 0.12, 23.8], [88.7, FL - 0.3, -8.1, 91.3, FL + 0.1, -5.7], [88.8, FL - 0.3, -22.6, 91.2, FL + 0.1, -20.4]]) s(...q);
   const R = heapSize(ignored); for (let k = 0; k < 6; k++) { const q = R * (1 - k / 6.4); s(HEAP[0] - q * 0.9, FL + k * STEP, HEAP[1] - q * 0.9, HEAP[0] + q * 0.9, FL + (k + 1) * STEP, HEAP[1] + q * 0.9); }
   // the small places

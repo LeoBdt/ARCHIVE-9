@@ -62,7 +62,7 @@ export function startData(root, st) {
   set(st.level, root, () => [Math.round(share() * 100)], (v, [p]) => {
     lvl.say([`IGNORÉS : ${p} SUR 100`]); const x = 95, z = -45.4, y = FL + 0.6, H = 5, h = (H * p) / 100;
     g4In("egouts", () => "iron3", () => { v.box(x - 0.7, FL, z - 0.45, 1.4, 0.6, 0.9, "#4a4a55").box(x - 0.6, y + H, z - 0.4, 1.2, 0.35, 0.8, "#4a4a55"); for (const [a, b] of [[-0.55, -0.35], [0.43, -0.35], [-0.55, 0.23], [0.43, 0.23]]) v.box(x + a, y, z + b, 0.12, H, 0.12, "#2b2b35"); });
-    v.box(x - 0.4, y, z - 0.22, 0.8, h, 0.44, "#8a7a42").box(x - 0.42, y + h, z - 0.24, 0.84, 0.1, 0.48, "#d9cda4"); for (let k = 0; k <= 10; k++) v.box(x - 0.62, y + (H * k) / 10 - 0.02, z + 0.36, k % 5 ? 0.3 : 0.55, 0.05, 0.04, "#e9e4d6"); v.box(x + 0.45, y + h - 0.08, z + 0.3, 0.45, 0.16, 0.12, "#b3202f");
+    v.box(x - 0.4, y, z - 0.22, 0.8, h, 0.44, "#70734f").box(x - 0.42, y + h, z - 0.24, 0.84, 0.1, 0.48, "#d9cda4"); for (let k = 0; k <= 10; k++) v.box(x - 0.62, y + (H * k) / 10 - 0.02, z + 0.36, k % 5 ? 0.3 : 0.55, 0.05, 0.04, "#e9e4d6"); v.box(x + 0.45, y + h - 0.08, z + 0.3, 0.45, 0.16, 0.12, "#b3202f");
     return [{ box: [x - 0.7, FL, z - 0.5, 1.6, H + 1, 1], tip: () => fiche("Le niveau du jour", ["messages ignorés", fr(DEC.ignored)], [`messages vus depuis minuit`, fr(total())]) }];
   }, (l) => l.join());
 }

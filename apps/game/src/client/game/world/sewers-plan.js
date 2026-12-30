@@ -17,8 +17,8 @@ export const ROOMS = {
   landing: [66.4, 32.6, 70.4, 35.6, BAL, -4.2], pass: [66.8, 31, 70.2, 32.6, BAL, -4.8], hall: [62, -9, 102, 31, FL, CEIL],
   hideDoor: [61, -6.5, 62, 4.5, FL, -9.4], hide: [55.5, -6.5, 61, 4.5, FL, -9.8],
   storeDoor: [102, 9.3, 103.4, 12.7, FL, -10.2], store: [103.4, 4, 114.4, 18, FL, -8.8],
-  galleryDoor: [87.2, -10.4, 92.8, -9, FL, -9.2], gallery: [87, -33, 93, -10.4, FL, -8.8],
-  sluiceDoor: [87.4, -34.2, 92.6, -33, FL, -9.6], sluice: [83, -46, 97, -34.2, FL, -6],
+  galleryDoor: [87, -10.4, 93, -9, FL, -9.2], gallery: [87, -33, 93, -10.4, FL, -8.8],
+  sluiceDoor: [87, -34.2, 93, -33, FL, -9.6], sluice: [83, -46, 97, -34.2, FL, -6],
 };
 const R = Object.values(ROOMS), inR = ([a, b, c, d], x, z) => x >= a && x < c && z >= b && z < d;
 const inHeap = (x, z) => (x - HEAP[0]) ** 2 + (z - HEAP[1]) ** 2;
