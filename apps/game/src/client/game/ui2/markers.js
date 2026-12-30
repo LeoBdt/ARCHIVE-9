@@ -9,9 +9,10 @@ import { UI2 } from "./state.js";
 
 /* The diamond over each « poste », drawn as a cut stone: one picture a state in one texture, one draw call for all of them. A stone faces you and its art
    pixels fall on the screen's own, 1 to 3 of them for one of the picture, by distance. The old cube stays where it was, unseen: it is what the mouse meets.
-   States: bright with a tail of dots (never opened), hollow (opened once), edged in cyan (under the mouse), white in its flow's colour (what you follow). */
-const CW = 17, CH = 34, OX = 2, OY = 2; // a cell: the stone, room for the hover edge, the tail under it
+   States: bright with a tail of drops (never opened), hollow (opened once), edged in cyan (under the mouse), white in its flow's colour (what you follow). */
+const CW = 17, CH = 38, OX = 2, OY = 2; // a cell: the stone, room for the hover edge, the tail under it
 const NEAR = 20, FAR = 52, FADE = [58, 70]; // metres: bigger closer than NEAR, smaller past FAR; it fades out before the 70 m where it goes
+const DROPS = [[1, 2], [7, 2], [13, 1]]; // under the stone, in art pixels: where each drop starts, its half height
 const LAYER = 11; // seen by the game's camera only: the map's picture and the cards never show it
 const ROWS = { fresh: 0, seen: 1, hover: 2, white: 3 };
 
@@ -22,8 +23,8 @@ function atlas() {
     const dot = (x, y, color) => { g.fillStyle = INK[color] ?? color; g.fillRect(x0 + OX + x, y0 + OY + y, 1, 1); dots.add((x + OX) * 100 + y + OY); };
     gem(dot, { frame, tones: set.tones, hollow: row === ROWS.seen, glint: i >= GEM_FRAMES && row !== ROWS.seen ? 2 + (i - GEM_FRAMES) * 4 : -1 });
     if (row === ROWS.hover) for (let y = 0; y < GEM_H + 4; y++) for (let x = 0; x < CW; x++) if (!dots.has(x * 100 + y) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => dots.has((x + a) * 100 + y + b))) { g.fillStyle = INK.y; g.fillRect(x0 + x, y0 + y, 1, 1); }
-    // the tail: three dots, one lit after the other, down towards the thing
-    if (row === ROWS.fresh || row === ROWS.hover) for (let d = 0; d < 3; d++) { const w = d < 2 ? 3 : 1, y = GEM_H + OY + 2 + d * 4, lit = frame % 3 === d; g.fillStyle = INK.k; g.fillRect(x0 + 8 - (w + 1) / 2, y - 1, w + 2, d < 2 ? 4 : 3); g.fillStyle = lit ? INK.P : INK.R; g.fillRect(x0 + 8 - (w - 1) / 2, y, w, d < 2 ? 2 : 1); }
+    // the tail: three drops, each its own small stone, one lit after the other, down towards the thing
+    if (row === ROWS.fresh || row === ROWS.hover) DROPS.forEach(([y, r], d) => { for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const m = Math.abs(a) + Math.abs(b); if (m <= r) dot(6 + a, GEM_H + y + r + b, m === r ? "k" : frame % 3 === d ? "P" : "R"); } });
   }
   const t = new T.CanvasTexture(c); t.magFilter = t.minFilter = T.NearestFilter; t.generateMipmaps = false; t.colorSpace = T.SRGBColorSpace; t.flipY = false; return t;
 }
@@ -49,6 +50,8 @@ const KEY = "a9-ui2-seen";
 let mesh = null, at, look, tint, seen, last = null;
 const col = { c: null, white: null }, v = { p: null };
 const idOf = (st) => `${st.b?.name ?? "dehors"}/${(st.b?.stations ?? stations).indexOf(st)}`;
+// three draws from Math.random for the id of all it makes: the game's own draws must not move because of the stones
+function apart(f) { const kept = Math.random; Math.random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32; try { f(); } finally { Math.random = kept; } }
 function make() {
   const N = stations.length + 8, map = atlas(), geo = new T.InstancedBufferGeometry(), quad = new T.PlaneGeometry(1, 1);
   geo.index = quad.index; geo.setAttribute("position", quad.getAttribute("position"));
@@ -70,7 +73,7 @@ function sizeOf(o, d) {
 let n = 0;
 function put(p, row, frame, k, a, c = col.white) { at.setXYZ(n, p.x, p.y, p.z); look.setXYZW(n, frame, row, k, a); tint.setXYZ(n, c.r, c.g, c.b); n++; }
 UI2.markers = () => {
-  if (!mesh) make();
+  if (!mesh) apart(make);
   if (S.st && S.st !== last && S.st.gem && !seen.has(idOf(S.st))) { seen.add(idOf(S.st)); try { localStorage.setItem(KEY, JSON.stringify([...seen])); } catch { /* kept for this visit */ } }
   last = S.st; n = 0;
   const unit = (2 * Math.tan((cam.fov * Math.PI) / 360)) / R.domElement.height, h = UI2.hover, pointed = h?.st && !(S.st === h.st) && !h.item ? h.st : h?.st && !S.st ? h.st : null;
