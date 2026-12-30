@@ -14,7 +14,7 @@ import { ST, U, any, full, on, shaderKey } from "./state.js";
 const worn = new WeakSet(), special = new Map(), extras = [], glows = new WeakMap(), list = new Set();
 export const wearAs = (mat, fn) => special.set(mat, fn); // a material the look draws its own way (water, sky, clouds)
 export const wearVoxel = (fn) => extras.push(fn); // what a family adds to the voxels' material
-export const glowOf = (mat, k) => glows.set(mat, { value: k }); // how much brighter than white a glowing thing burns, in the full tier
+export const glowOf = (mat, k) => glows.set(mat, { value: k }); // how much brighter than white a glowing thing burns, in the full tier (only what has a colour: a speech bubble or a clock's face is paper, not a lamp)
 const ONE = { value: 1 };
 
 const LIGHTS = `
@@ -122,7 +122,7 @@ const HERE = "vec2 lkQ = gl_FragCoord.xy / lkRes * 2.0 - 1.0; vec3 lkAt = lkO + 
 // the end of every shader: the air, then (without the off-screen picture) the grade at once
 function finish(s, m, o) {
   const direct = !full(), grade = direct && on("etalonnage") && !o.raw, air = on("air") && !o.nofog, f = s.fragmentShader;
-  const body = `${o.nofog ? "" : HERE} vec3 lkC = gl_FragColor.rgb; ${o.glow ? "lkC *= lkGl;" : ""} ${o.late ?? ""}
+  const body = `${o.nofog ? "" : HERE} vec3 lkC = gl_FragColor.rgb; ${o.glow ? "lkC *= mix(1.0, lkGl, smoothstep(0.12, 0.4, 1.0 - min(lkC.r, min(lkC.g, lkC.b)) / max(max(lkC.r, max(lkC.g, lkC.b)), 1e-4)));" : ""} ${o.late ?? ""}
     ${air && !o.raw ? "{ vec4 a = lkAir(lkAt, lkDist); lkC = mix(lkC, a.rgb, a.a); }" : ""} gl_FragColor.rgb = lkC;
     #ifdef OPAQUE
       ${full() ? `gl_FragColor.a = ${o.nofog ? "900.0" : "lkDist"};` : ""}
