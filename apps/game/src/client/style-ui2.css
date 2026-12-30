@@ -461,7 +461,7 @@ html.ui2{
   .ecgm .gm i,.ecfly .gm i{background-size:52px 76px}
   .ecgm .gm i{margin:0}
   .sx .gw .gm i{background-size:39px 57px}
-  :is(.sx .slots,.ecsl) i{width:14px;height:18px;border:0;transform:none;background:var(--g-s-steel) 0 0/14px 18px no-repeat;box-shadow:none;image-rendering:pixelated}
+  :is(.sx .slots,.ecsl) i{width:14px;height:18px;border:0;transform:none;background:var(--g-s-white) 0 0/14px 18px no-repeat;box-shadow:none;image-rendering:pixelated}
   :is(.sx .slots,.ecsl) i:is(.ok,.new){background:var(--g-s-gold) 0 0/14px 18px no-repeat;box-shadow:none}
   .ecsl i.new{filter:brightness(1.35)}
   .bn-serie .socks i::before{left:8px;top:1px;width:28px;height:36px;border:0;transform:none;background:var(--g-s-white) 0 0/28px 36px no-repeat;box-shadow:none;image-rendering:pixelated}
