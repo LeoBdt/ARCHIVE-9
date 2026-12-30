@@ -16,7 +16,7 @@ function place() {
   for (const k in vars) el.style.setProperty(`--${k}`, vars[k]);
 }
 function open() {
-  const el = $("#load"), dev = import.meta.env.DEV ? new URL(document.URL).searchParams : null, full = dev?.get("vue") === "plein"; el.classList.add("l2"); if (still) el.classList.add("still"); if (full) el.classList.add("full"); place();
+  const el = $("#load"), dev = import.meta.env.DEV ? new URL(document.URL).searchParams : null, { full } = LOAD2; el.classList.add("l2"); if (still) el.classList.add("still"); if (full) el.classList.add("full"); place();
   put(el, html`<i class="slit"></i><canvas aria-hidden="true"></canvas><h1>ARCHIVE-9 · LE JEU</h1>
     <div class="mouth"><div class="bar"></div><p class="nw"><b>${NAMES.engine}</b><span>1 sur ${STEPS.length}</span></p><button id="enter" hidden>Entrer dans le Royaume</button><p class="bad" role="alert" hidden><b></b><button>Recharger</button></p></div>
     <div class="paper"><ol>${STEPS.map((s) => html`<li data-s="${s}" class="${s === "engine" ? "now" : ""}"><b>${NAMES[s]}</b><span></span></li>`)}</ol></div>`);

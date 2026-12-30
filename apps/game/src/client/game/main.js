@@ -139,10 +139,9 @@ import { init as init160 } from "./admin/panel-lights.js";
 import { init as init161 } from "./admin/panel-status-log.js";
 import { init as init162 } from "./admin/panel-start.js";
 import { init as init163 } from "./engine/loop.js";
-import { DEVTOOLS } from "./engine/boot.js";
 
 // LOAD2.at: how much of the current step has run, by the time each module takes (ui/loading2, does nothing without ?chargement=2)
-export async function start(dev) {
+export async function start(dev, tried) {
   LOAD2.at("engine", 0.4);
   init0();
   init1();
@@ -289,9 +288,7 @@ export async function start(dev) {
   init160();
   init161();
   init162();
-  dev?.look?.(); // the new look (look/index.js), on a finished world and before its first frame: in development, with ?beau=
-  if (DEVTOOLS.entry) (await import("./entry/index.js")).init();
-  if (DEVTOOLS.arrival) (await import("./onboarding/index.js")).init();
+  if (import.meta.env.DEV || import.meta.env.MODE === "trial") await tried?.();
   await init163();
   dev?.["camera-test"]?.();
   dev?.["room-test"]?.();

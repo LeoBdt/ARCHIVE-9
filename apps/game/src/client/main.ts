@@ -3,15 +3,14 @@ import "@fontsource/silkscreen/700.css";
 import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/700.css";
 import "./style.css";
-import "./style-loading2.css";
 import { LOAD2 } from "./game/ui/loading2/switch.js";
-import "./game/ui/loading2/screen.js";
 import { Connection } from "./net/connection.ts";
 import { Session } from "./net/session.ts";
 import { showNotice } from "./notice.ts";
 
+// What is being tried exists in development and at /jeu-essai, and loads before anything else.
+const tried = import.meta.env.DEV || import.meta.env.MODE === "trial" ? await (await import("./trial/start.ts")).startTrials() : undefined;
 // The tests and tools exist in development only: the page sent to players never asks for them.
-if (import.meta.env.DEV) await (await import("./dev/ui2.ts")).ui2();
 const dev = import.meta.env.DEV ? (await import("./game/dev/index.js")).dev : undefined;
 const askTicket = import.meta.env.DEV ? (await import("./dev/account.ts")).devTicket() : undefined;
 const code = import("./game/main.js");
@@ -64,7 +63,7 @@ function join(): Promise<void> {
   });
 }
 
-const world = start(dev);
+const world = start(dev, tried);
 world.catch(LOAD2.fail);
 // null: a page in development without an account, which plays alone.
 if (askTicket !== null) {

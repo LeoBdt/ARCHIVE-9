@@ -34,7 +34,7 @@ import { DOOR, WAYS, door, doorAt } from "./variants.js";
    there is to know is said on the way, you never stop having your legs. It answers, pays you, and shows three ways on. One key asked for at a
    time, only when it is of use. What comes next is decided in state.ts; this file plays each step. Nothing here is sent to the others: they see
    someone walk in, walk up the road, stand a few seconds before the keep.
-   The character is chosen before all this (the entry). variants.js holds three other ways in; the choice between them is the address's (dev/tools.js). */
+   The character is chosen before all this (the entry). variants.js holds three other ways in; the choice between them is the trial's (trial/trials/arrivee.ts). */
 const { say, ask, asked, unask } = PAGE;
 export const D = { st: null, on: false, sheetT: 0, stepAt: 0, walked: 0, last: null, yaw0: 0, told: new Set(), askAt: 0, target: null, calm: 0, dest: null, lesson: false, turnTo: null, met: 0, way: null, fresh: false, words: null, line: 0, readUntil: 0, close: false };
 const API = { arrived(words, s = 2.8) { D.words = words; D.wait = s; atKeep(); send("arrived"); }, landed() { S.yaw = 0; near(); API.arrived(null, 2.2); }, learn: (l) => { if (!learned(l)) learn(l); }, skip: () => send("skip") };
