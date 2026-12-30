@@ -49,7 +49,9 @@ GARDE_SLOTS = WSLOTS.map((sl) => ({ ...sl, cam: { hair: "head", beard: "head", g
 GARDE_VUES = (() => {
   const DPR = Math.min(2, Math.max(1, Math.round(devicePixelRatio || 1)));
   // the biggest view of the two screens is 380 × 440 CSS px (the entry's character); 680: the page's own size, kept
-  const RW = 680 * DPR, RH = 680 * DPR;
+  let RW = 680 * DPR, RH = 680 * DPR;
+  // a view larger than that (entry/, on a large window): the renderer grows to it, once
+  const grow = (w, h) => { if (w <= RW && h <= RH) return; RW = Math.max(RW, w); RH = Math.max(RH, h); R2.setSize(RW, RH, false); };
   let R2 = null, park = null, running = false;
   // the longest each kind of work took since the last reset, ms (the test hook reads it: body[data-gperf], 87-garde-3-jeu.js)
   const PERF = { take: 0, draw: 0, thumb: 0, pump: 0, frame: 0 }, clock = (k, t0) => { PERF[k] = Math.max(PERF[k], performance.now() - t0); };
@@ -90,7 +92,8 @@ GARDE_VUES = (() => {
   // a live view on the canvas data-v=name of host. figs: [{ s: skin, x }]. o: cam, plinth, drag, yaw (fixed), walk, wave, hop, spin
   function v3(host, name, figs, o = {}) {
     const cv = host.querySelector(`canvas[data-v="${name}"]`); if (!cv) return null;
-    r2(); sweep(); const sc = lit(), cam2 = camOf(o.cam ?? "body", cv.width / cv.height);
+    // entry/ brings its own: o.scene (what the character stands in), o.camera (moved by o.frame, each picture), o.turn (how it stands)
+    r2(); grow(cv.width, cv.height); sweep(); const sc = o.scene ?? lit(), cam2 = o.camera ?? camOf(o.cam ?? "body", cv.width / cv.height);
     const v = { cv, ctx: cv.getContext("2d"), figs: [], o, yaw: o.yaw ?? null, t0: performance.now() / 1000 };
     v.set = (list) => {
       for (const f of v.figs) give(f);
@@ -99,13 +102,14 @@ GARDE_VUES = (() => {
     };
     v.draw = (t) => {
       const dt = t - v.t0, t0 = performance.now();
-      v.figs.forEach((f, j) => { f.holder.rotation.y = v.yaw ?? (o.spin ? dt * 1.6 : 0.3 + 0.45 * Math.sin(t * 0.7 + j)); stride(f.fig, t * 5 + j, o.walk ?? 0.3);
+      v.figs.forEach((f, j) => { f.holder.rotation.y = v.yaw ?? (o.spin ? dt * 1.6 : o.turn ? o.turn(t, j) : 0.3 + 0.45 * Math.sin(t * 0.7 + j)); stride(f.fig, t * 5 + j, o.walk ?? 0.3);
         // a new screen: the character hops once (two small jumps, 0.5 s), nothing else moves
         if (o.hop) { const k = dt - j * 0.08; f.holder.position.y = k > 0 && k < 0.5 ? Math.abs(Math.sin(k * Math.PI * 4)) * 0.16 * (1 - k * 2) : 0; }
         // a wave of the right arm: 2 s every 6 s, starting when the view opens
         if (o.wave) { const k = (t - v.t0) % 6, L = f.fig.userData.limbs; if (L) L[3].rotation.z = k < 2 ? WAVE[0] + Math.sin(k * 10) * WAVE[1] : 0; }
         if (!REDUCED) for (const a of f.fig.userData.wanim) wearAnimMove(a, t);
         sc.add(f.holder); });
+      o.frame?.(v, t);
       R2.setViewport(0, 0, cv.width, cv.height); R2.render(sc, cam2); blit(v.ctx, cv.width, cv.height);
       for (const f of v.figs) park.add(f.holder);
       clock("draw", t0);

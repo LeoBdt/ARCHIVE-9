@@ -14,6 +14,7 @@ import { pnPhotoCase } from "../admin/panel-characters.js";
 import { clk, frame } from "../engine/loop.js";
 import { addRules, html, put } from "../../ui/html.ts";
 import { ONB } from "../onboarding/switch.js";
+import { ENTRY } from "../entry/switch.js";
 
 /* ---------- the entry and the wardrobe in the game: when they open, what they do to the player, what they keep ----------
    The two screens are the validated page's (87-garde-2-ecrans.js, its stylesheet in 87-garde-0-css.js). They are mounted in a shadow root
@@ -62,7 +63,8 @@ function gardeCas() { const c = hv("entree"); return !c || c === "noir" ? pnPhot
 // the entry. ex: the case (premier: a first visit). then: what follows once the player is in
 function gardeEntree(ex, then) {
   const U = GARDE_UI, fond = fondMode(); gardeMount(false, fond);
-  U.onbA(GARDE.flow, { a: U.AVATARS[U.ST.ava], ex, scr: GARDE.scr, done: (st) => {
+  if (ENTRY.play) { addRules(ENTRY.css, GARDE.root); GARDE.stage.classList.add("next"); }
+  (ENTRY.play ?? U.onbA)(GARDE.flow, { a: U.AVATARS[U.ST.ava], ex, scr: GARDE.scr, done: (st) => {
     Object.assign(WEAR_SAVE, { entree: true, ia: st.consent, res: st.res });
     wearDress(U.onbSkin(st)); if (fond !== "col") { gardeUnmount(); return then?.(); }
     // over the pass: the arrival starts under the sheet, which fades in half a second

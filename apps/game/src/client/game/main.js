@@ -286,7 +286,8 @@ export async function start(dev) {
   init160();
   init161();
   init162();
-  if (DEVTOOLS.onboarding) (await import("./onboarding/index.js")).init();
+  if (DEVTOOLS.entry) (await import("./entry/index.js")).init();
+  if (DEVTOOLS.arrival) (await import("./onboarding/index.js")).init();
   await init163();
   dev?.["camera-test"]?.();
   dev?.["room-test"]?.();
