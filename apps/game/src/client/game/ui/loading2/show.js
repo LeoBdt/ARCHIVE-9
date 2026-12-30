@@ -59,6 +59,8 @@ export class Show {
     const box = (x, y, w, hh, c, cut) => { b(x + cut, y, w - 2 * cut, hh, c); for (let i = 0; i < cut; i += 2) { const e = cut - i, bh = hh - 2 * e; b(x + i, y + e, 2, bh, c).r(x + w - i - 2, y + e, 2, bh, c); } };
     box(h.x - 2, h.y - 2, h.w + 4, h.h + 4, K.ink, 8); box(h.x, h.y, h.w, h.h, K.line, 6); box(h.x + 2, h.y + 2, h.w - 4, h.h - 4, K.shell, 4); b(h.x + 8, h.y + 2, h.w - 16, 2, K.hi).r(h.x + 6, h.y + h.h - 5, h.w - 12, 3, K.lo);
     p.dots(h.x + 4, h.y + h.h - 12, h.w - 8, 7, K.lo, 0.4); for (const x of [h.x + 7, h.x + h.w - 10]) for (const y of [h.y + 8, h.y + h.h - 13]) b(x, y, 3, 3, K.grey).r(x + 1, y + 1, 1, 1, K.ink);
+    // the plate its name is on
+    { const w = Math.min(h.w - 26, 172); b(cx - w / 2, h.y + 4, w, 12, K.grey).r(cx - w / 2 + 1, h.y + 5, w - 2, 11, K.ink); }
     // the antenna's stem
     b(cx - 7, h.y - 4, 14, 4, K.line).r(cx - 5, h.y - 2, 10, 4, K.grey).r(cx - 2, h.y - 10, 4, 7, K.line).r(cx - 1, h.y - 10, 2, 8, K.grey);
     // the visor's rim, the hole, the shine kept on the glass
