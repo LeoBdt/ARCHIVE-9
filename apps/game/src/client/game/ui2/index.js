@@ -1,4 +1,5 @@
 import "../../style-ui2.css";
+import "../../style-ui2-journey.css";
 import { addRules } from "../../ui/html.ts";
 import { cap, iron, leather, paperTile, plate, slateTile, clothTile } from "./art.js";
 import { GEM_GOLD, GEM_RED, gemPic, smallGem, smallSocket } from "./gem.js";
@@ -9,6 +10,7 @@ import "./markers.js";
 import "./wheel.js";
 import "./map.js";
 import "./wardrobe.js";
+import "./entry.js";
 import "./motion.js";
 
 /* The reworked interface: `ui2` on the page's root, its rules (style-ui2.css), its pictures as variables of the root, and the hooks of UI2. */

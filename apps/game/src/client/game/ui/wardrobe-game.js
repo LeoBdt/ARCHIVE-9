@@ -49,7 +49,7 @@ function gardeMount(shade, noir) {
   if (noir === "noir") frame.hold = true; else if (noir === "col") fondOn();
   const root = host.attachShadow({ mode: "open" });
   addRules(GARDE_CSS + GARDE_CSS_JEU, root);
-  if (shade) UI2.garde?.(root); // [ui2]
+  if (shade && !ENTRY.wardrobe) UI2.garde?.(root); // [ui2]
   put(root, html`<div class="stage${noir === "col" ? " col" : ""}" tabindex="0"${noir === "col" && hv("voile") ? html` data-css="--voile:#0a0a0d${hv("voile")}"` : ""}><div class="scr">${shade ? html`<div class="shade"></div>` : ""}<div class="flow"></div></div></div>`);
   document.body.append(host);
   Object.assign(GARDE, { host, root, stage: root.querySelector(".stage"), scr: root.querySelector(".scr"), flow: root.querySelector(".flow") });
@@ -62,10 +62,12 @@ function gardeUnmount() {
 
 // #entree=noir is a backdrop, not a case
 function gardeCas() { const c = hv("entree"); return !c || c === "noir" ? pnPhotoCase() : c; } // pnPhotoCase: « plafond » when the owner stopped the pictures or the day's budget is spent (admin panel)
+// the second version of the entry and of the wardrobe (entry/): its rules in the same root, the kit's over them with ?ui=2
+function gardeNext() { addRules(ENTRY.css, GARDE.root); UI2.entry?.(GARDE.root); GARDE.stage.classList.add("next"); }
 // the entry. ex: the case (premier: a first visit). then: what follows once the player is in
 function gardeEntree(ex, then) {
   const U = GARDE_UI, fond = fondMode(); gardeMount(false, fond);
-  if (ENTRY.play) { addRules(ENTRY.css, GARDE.root); GARDE.stage.classList.add("next"); }
+  if (ENTRY.play) gardeNext();
   (ENTRY.play ?? U.onbA)(GARDE.flow, { a: U.AVATARS[U.ST.ava], ex, scr: GARDE.scr, done: (st) => {
     Object.assign(WEAR_SAVE, { entree: true, ia: st.consent, res: st.res });
     wearDress(U.onbSkin(st)); if (fond !== "col") { gardeUnmount(); return then?.(); }
@@ -85,7 +87,8 @@ export function gardeEntryFirst(then) {
 // the wardrobe, on the player's own skin. The model's character is offered when he said yes to the model and it drew another one
 export function gardeOuvre(then) {
   const U = GARDE_UI, a = U.AVATARS[U.ST.ava], mo = WEAR_SAVE.ia === "yes" && a.verdict === "redo"; gardeMount(true);
-  U.EDITORS.A(GARDE.flow, { a, start: wearPlayerSkin(), model: mo ? a.redo : null, modelNote: !a.avatar ? "Pas de photo à envoyer" : WEAR_SAVE.ia !== "yes" ? "Photo non envoyée à l'IA" : "L'IA a validé celui du code", onSave: (s) => wearDress(s), onClose: () => { gardeUnmount(); then?.(); } });
+  const o = { a, start: wearPlayerSkin(), model: mo ? a.redo : null, modelNote: !a.avatar ? "Pas de photo à envoyer" : WEAR_SAVE.ia !== "yes" ? "Photo non envoyée à l'IA" : "L'IA a validé celui du code", onSave: (s) => wearDress(s), onClose: () => { gardeUnmount(); then?.(); } };
+  if (ENTRY.wardrobe) { gardeNext(); ENTRY.wardrobe(GARDE.flow, GARDE.scr, o); } else U.EDITORS.A(GARDE.flow, o);
 }
 // Options (70-options.js): the wardrobe's line, and the temporary one that plays the entry again
 export function gardeOpts() { return html`<h3>Mon personnage</h3><div class="row"><button id="gwear">Ouvrir la garde-robe</button>${ONB.opts?.()}</div>`; }

@@ -7,7 +7,7 @@ import { LOOK } from "../look/hook.js";
 /* ---------- the look under trial (?beau=1 or complet, leger, avant), and its panel ----------
    Before, light, full, and each family by itself. F8 shows the game as it was, F8 again comes back. __look: the same by hand, for the tools. */
 export function start(tier) { install(tier); initPanel(); requestAnimationFrame(panelFrame); globalThis.__look = { ST, U, setFamilies, setTier, measures, draw: (dt) => LOOK.draw(dt) }; }
-let el, back = "complet", t0 = 0, n = 0, ms = 0, open = true;
+let el, back = "complet", t0 = 0, n = 0, ms = 0, open = !/[?&](ui|chargement|accueil|arrivee)=/.test(location.search); // folded beside another trial: it would lie over it
 const TIER = [["avant", "Avant"], ["leger", "Léger"], ["complet", "Complet"]];
 function drawPanel() {
   put(el, html`<div class="lkh"><b>Le jeu en beau</b><button data-fold="1">${open ? "Réduire" : "Ouvrir"}</button></div><div class="lkt">${TIER.map(([id, l]) => html`<button data-tier="${id}" aria-pressed="${String(ST.tier === id)}">${l}</button>`)}</div>

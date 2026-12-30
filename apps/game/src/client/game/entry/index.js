@@ -2,6 +2,7 @@ import { REDUCED } from "../engine/boot.js";
 import { GARDE_UI } from "../ui/wardrobe-screens.js";
 import { html, put } from "../../ui/html.ts";
 import CSS from "../../style-entry.css?inline";
+import { UI2 } from "../ui2/state.js";
 import { ENTRY } from "./switch.js";
 import { art, icon } from "./art.js";
 import { alertCard, body, request } from "./steps.js";
@@ -14,13 +15,17 @@ import { closet } from "./closet.js";
    and the words are those of the entry (GARDE_UI.core): this file only decides how they are laid out and what moves.
    The sheet is drawn for 1240 × 700 and scaled whole to the window: the same page on a small laptop and on a large screen. */
 const W = 1240, H = 700, PHOTO = [440, 520];
-const scale = () => Math.round(Math.min(2.4, Math.max(0.6, Math.min((innerWidth - 24) / W, (innerHeight - 20) / H))) * 100) / 100;
+// with the kit (?ui=2) it goes by halves from 1 up: its pictures are drawn on a grid of 2 px, and stay on whole pixels
+const scale = () => { const s = fit(); return UI2.on && s >= 1 ? Math.floor(s * 2) / 2 : s; };
+const fit = () => Math.round(Math.min(2.4, Math.max(0.6, Math.min((innerWidth - 24) / W, (innerHeight - 20) / H))) * 100) / 100;
+
+const dress = (root) => { for (const [name, value] of Object.entries(art())) root.style.setProperty(name, value); };
 
 function play(host, ctx) {
   const C = GARDE_UI.core, st = C.onbState(ctx); let k = scale(), shown = null, seen = -1, room = null, leaving = false;
-  const root = ctx.scr.parentElement; for (const [name, value] of Object.entries(art())) root.style.setProperty(name, value);
-  const fit = () => { k = scale(); ctx.scr.style.zoom = k; }; fit();
-  const resized = () => { if (st.done) return; fit(); if (room) room.draw(k); else draw(); }; addEventListener("resize", resized);
+  const root = ctx.scr.parentElement; dress(root);
+  const size = () => { k = scale(); ctx.scr.style.zoom = k; }; size();
+  const resized = () => { if (st.done) return; size(); if (room) room.draw(k); else draw(); }; addEventListener("resize", resized);
   const api = { act, key, draw: () => C.keepFocus(host, draw) }; host.__comp = api;
 
   /* --- the left page --- */
@@ -94,4 +99,12 @@ ${foot(V)}</div>${st.req ? request(st) : ""}</div>`);
   icon("left"); draw(); return api;
 }
 
-export function init() { ENTRY.play = play; ENTRY.css = CSS; }
+/* the wardrobe by itself, later in the game (Options, « Mon personnage ») and from the pass: the same two pages. It stays open once saved */
+function wardrobe(host, scr, o) {
+  dress(scr.parentElement); let k = scale(); scr.style.zoom = k; let room = null;
+  const resized = () => { k = scale(); scr.style.zoom = k; room.draw(k); }; addEventListener("resize", resized);
+  const layer = document.createElement("div"); layer.className = "en-layer edlayer"; host.append(layer);
+  room = closet(layer, { ...o, k, onClose: () => { removeEventListener("resize", resized); layer.remove(); o.onClose(); } });
+}
+
+export function init() { ENTRY.play = play; ENTRY.wardrobe = wardrobe; ENTRY.css = CSS; }
