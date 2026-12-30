@@ -39,3 +39,4 @@ export * from "./repositories/voice.ts";
 export * from "./repositories/profile-fields.ts";
 export * from "./repositories/unit-life.ts";
 export * from "./repositories/unit-days.ts";
+export * from "./repositories/world.ts";

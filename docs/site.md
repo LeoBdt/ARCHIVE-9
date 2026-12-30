@@ -144,6 +144,7 @@ Every `/api/*` answer carries a `Server-Timing` header: `total` (the whole reque
 
 - Its files are built into `dist/jeu`, apart from the site's `dist/client`, and sent with `Cache-Control: private`, so Cloudflare keeps no copy.
 - `POST /api/jeu/ticket` gives a ticket for the game's server: the member's Discord ID and name, signed, valid 30 s and once.
+- `GET /api/jeu/monde` gives the world's snapshot, checked against its schema (`packages/game-protocol/src/snapshot.ts`): the public channels the bot listens to in the order they were added, how many private ones, voice channels, people, dossiers with the count of each drawer, skills, today's decisions, spending, the latest versions, status and mood. It is worked out once for everyone and kept a minute ([`game-snapshot`](limits.md)), less when a setting, the channel list or a skill changes; each running site keeps its own. What it may hold is in [Data and privacy](data-and-privacy.md#in-the-game).
 
 The page then connects to `/jeu/ws`, which the proxy hands to the game's server. The ticket travels in the WebSocket's subprotocol, not in the address, so no log keeps it. Without a good one, from another site's page or while the game is off, the proxy gives the site's own answer: that address doesn't seem to exist either.
 

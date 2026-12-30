@@ -414,6 +414,9 @@ export const LIMITS: Limit[] = [
   { id: "game-signs", area: "game", guards: "safety", origin: "computed", value: [[2, ""], [20, ""]], where: at("packages/game-protocol/src/rules.ts", "SIGNS_PER_S = 2"),
     fr: { name: "Tenue, familier, banc et émote", detail: "par seconde / d'un coup", why: "Chacun part à tout le monde et fait redessiner un personnage : à 60 joueurs, 26 Mbit/s au pire. Un réseau bloqué peut livrer 10 s d'un coup.", reached: "La page attend son tour ; au-delà, la connexion est coupée." },
     en: { name: "Look, pet, bench and emote: per second / at once", why: "Each goes to everyone and redraws a character: with 60 players, 26 Mbit/s at worst. A stalled network may deliver 10 s at once.", reached: "The page waits its turn; past that, the connection is cut." } },
+  { id: "game-snapshot", area: "game", guards: "time", origin: "computed", value: [[1, "min"]], where: at("apps/web/src/server/world.ts", "WORLD_KEPT_MS = 60_000"),
+    fr: { name: "Relevé du monde", detail: "durée de vie", why: "Ce qu'il montre se lit en minutes et en heures (« là depuis 2 min », la dernière heure) : plus frais ne se verrait pas, et tous les joueurs partagent un seul calcul.", reached: "Recalculé à la demande suivante ; tout de suite quand un réglage, la liste des salons ou un skill change." },
+    en: { name: "The world's snapshot", why: "What it shows reads in minutes and hours (here for 2 min, the last hour): fresher wouldn't show, and all players share one computation.", reached: "Worked out again at the next request; at once when a setting, the channel list or a skill changes." } },
 
   // Discord
   { id: "discord-message", area: "discord", guards: "discord", origin: "imposed", value: [[2000, "chars"]], where: at("packages/core/src/content.ts", "DISCORD_MAX = 2_000"),

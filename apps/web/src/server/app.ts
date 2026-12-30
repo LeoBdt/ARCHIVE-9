@@ -82,6 +82,7 @@ import { teamNow, teamView } from "./team.ts";
 import { serverTiming, step, timedJson, trackQueries } from "./timing.ts";
 import { canRemoveNote, journalLife, namedInLife, pastNotes, teamLife, teamMeeting, teamMeetings, unitChanges, unitFigures, unitNote } from "./unit-life.ts";
 import { waitingView } from "./waiting.ts";
+import { worldSnapshot } from "./world.ts";
 
 /** What the app needs from Better Auth, so tests can stand in for it. */
 export interface AuthPort {
@@ -924,7 +925,7 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true });
   });
 
-  // What lets someone into the game's server. The refusal is the one of an unknown address.
+  // What lets someone into the game's server, and the world they find there. The refusal is the one of an unknown address.
   const { game } = deps;
   if (game) {
     app.post("/api/jeu/ticket", async (c, next) => {
@@ -933,6 +934,14 @@ export function createApp(deps: AppDeps) {
         return;
       }
       return c.json(gameTicket(game, c.var.viewer));
+    });
+    const world = worldSnapshot(deps.db, { timezone, caps: inForce, live: deps.live });
+    app.get("/api/jeu/monde", async (c, next) => {
+      if (!c.var.viewer.isOwner) {
+        await next();
+        return;
+      }
+      return c.body(await world(), 200, { "content-type": "application/json" });
     });
   }
 

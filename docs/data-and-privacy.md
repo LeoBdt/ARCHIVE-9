@@ -72,6 +72,14 @@ Web searches go to a third party (Tavily or Exa): the code refuses a query that 
 
 The screen shows the kind of event, the member (with their Discord profile picture, drawn with hard pixels) and the drawer, never what was said; for messages, only who wrote and in which channel. Nothing comes from a DM or an opted-out member. With « Montrer les pseudos » off, names become initials and profile pictures are left out before anything leaves the site.
 
+## In the game
+
+Only the owner can open the game. The snapshot its world is built from still holds nothing a simple member couldn't see on the site:
+
+- Counts, dates and names (members, public channels, drawers, skills), and the bot's own status and mood. No message, no fragment text, no channel topic.
+- Private channels are a number. Their name and ID are never there, nor who writes in them: « who is there » and a member's last message only look at the public channels shown. A skill made for a private channel is counted, not listed, and a status, a mood or a skill's name that names one is left out.
+- An opted-out member isn't in it.
+
 ## Database users
 
 | User | Used by | Rights |

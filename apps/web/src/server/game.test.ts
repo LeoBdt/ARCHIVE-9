@@ -92,6 +92,8 @@ describe.skipIf(!url)("the game, while only the owner may play", () => {
       ["/assets/main-abc.js", "/assets/nulle.js", "GET"],
       ["/api/jeu/ticket", "/api/nulle/ticket", "POST"],
       ["/api/jeu/ticket", "/api/nulle/ticket", "GET"],
+      ["/api/jeu/monde", "/api/nulle/monde", "GET"],
+      ["/api/jeu/monde", "/api/nulle/monde", "POST"],
     ] as const;
     for (const [who, headers] of Object.entries(others)) {
       for (const [path, unknown, method] of pairs) {

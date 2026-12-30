@@ -1,0 +1,222 @@
+import { createDb, ensureServerProfile, saveMessage, saveSetting, schema, syncGuildMembers, writeBotState, type BotSettings } from "@archive-9/db";
+import { createTestDatabase } from "@archive-9/db/test-utils";
+import { worldSnapshot, type WorldSnapshot } from "@archive-9/game-protocol/snapshot";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApp, type AuthPort } from "./app.ts";
+
+const url = process.env.TEST_DATABASE_URL;
+const OWNER = "100000000000000001";
+const TOM = "100000000000000002";
+const BOT = "100000000000000003";
+const GONE = "100000000000000004";
+const OTHER_BOT = "100000000000000005";
+const SERVER = "900000000000000001";
+const [FIRST, SECOND, QUIET, SECRET, UNKNOWN, VOICE, SECRET_VOICE] = ["200000000000000001", "200000000000000002", "200000000000000003", "200000000000000004", "200000000000000005", "200000000000000006", "200000000000000007"] as const;
+const MIN = 60_000;
+const DAY = 24 * 60 * MIN;
+
+const auth: AuthPort = { handler: () => Promise.resolve(new Response("auth")), discordId: (headers) => Promise.resolve(headers.get("x-test-user")) };
+const room = (id: string, name: string, more: Partial<BotSettings["channelDirectory"][number]> = {}) => ({ id, name, category: null, isPublic: true, ...more });
+const DIRECTORY = [
+  room(FIRST, "blabla", { category: "TEXTUEL", topic: "Le sujet du salon" }),
+  room(SECOND, "agent-1"),
+  room(QUIET, "vacances"),
+  room(SECRET, "conseil-secret", { isPublic: false }),
+  room(VOICE, "Vocal 1", { voice: true }),
+  room(SECRET_VOICE, "Vocal caché", { voice: true, isPublic: false }),
+];
+
+describe.skipIf(!url)("the game's world", () => {
+  let conn: ReturnType<typeof createDb>;
+  let drop: () => Promise<void>;
+  let changed: (type: string) => void;
+  /** A site that just started: nothing kept yet. */
+  const site = () => {
+    const listeners = new Set<(type: string) => void>();
+    changed = (type) => {
+      for (const listener of listeners) listener(type);
+    };
+    const live = { subscribe: (l: (type: string) => void) => (listeners.add(l), () => listeners.delete(l)) };
+    return createApp({ db: conn.db, auth, ownerId: OWNER, clientDir: null, siteUrl: "https://archive.example.org", live, game: { dir: null, secret: "s".repeat(32) } });
+  };
+  const ask = (app: ReturnType<typeof site>, path = "/api/jeu/monde") => app.request(path, { headers: { "x-test-user": OWNER } });
+  const read = async (app = site()) => {
+    const response = await ask(app);
+    expect(response.status).toBe(200);
+    const raw = await response.text();
+    return { raw, world: worldSnapshot.parse(JSON.parse(raw)) };
+  };
+  const queries = (response: Response) => Number(/(\d+) quer/.exec(response.headers.get("server-timing") ?? "")?.[1]);
+  const set = <K extends keyof BotSettings>(key: K, value: BotSettings[K]) => saveSetting(conn.db, key, value, null);
+  const person = (id: string, username: string, isBot = false, isKnownAiBot = false) => ({ id, username, displayName: null, isBot, isKnownAiBot });
+  let n = 0;
+  const say = (authorId: string, channelId: string, ago: number, guildId: string | null = SERVER) =>
+    saveMessage(conn.db, { id: `m${String(++n)}`, guildId, channelId, authorId, content: "ce que quelqu'un a dit", replyToId: null, mentionedIds: [], createdAt: new Date(Date.now() - ago) });
+  const fact = (memberId: string, category: string, more: Partial<typeof schema.profileFacts.$inferInsert> = {}) =>
+    conn.db.insert(schema.profileFacts).values({ memberId, category, content: "un fragment écrit", confidence: 0.9, nature: "fact", ...more });
+
+  beforeAll(async () => {
+    const test = await createTestDatabase(url ?? "");
+    drop = test.drop;
+    conn = createDb(test.url, { max: 5 });
+    await syncGuildMembers(conn.db, [person(OWNER, "leo")]);
+  });
+  afterAll(async () => {
+    await conn.close();
+    await drop();
+  });
+
+  it("stands on a server where nothing happened yet", async () => {
+    const { world } = await read();
+    expect(world).toMatchObject({ server: { id: null, record: null, firstMessageAt: null }, channels: [], privateChannels: 0, dossiers: [], voice: { channels: [], bot: null }, bot: { status: null, mood: null } });
+  });
+
+  describe("once people live there", () => {
+    let raw: string;
+    let world: WorldSnapshot;
+
+    beforeAll(async () => {
+      const { db } = conn;
+      await syncGuildMembers(db, [person(OWNER, "leo"), person(TOM, "tom"), person(BOT, "glyph", true, true), person(OTHER_BOT, "musique", true), person(GONE, "partie")]);
+      await db.update(schema.members).set({ optedOutAt: new Date() }).where(eq(schema.members.id, GONE));
+      await db.update(schema.members).set({ joinedAt: new Date(Date.now() - DAY) }).where(eq(schema.members.id, TOM));
+      await ensureServerProfile(db, SERVER, "Le Royaume");
+      await set("channelDirectory", DIRECTORY);
+      await set("listenedChannelIds", [SECOND, SECRET, FIRST, UNKNOWN, QUIET, VOICE, SECOND]);
+      await set("statusLines", ["Je relis #conseil-secret."]);
+
+      await say(TOM, FIRST, 3 * DAY);
+      await say(TOM, FIRST, 3 * DAY);
+      await say(TOM, FIRST, 100 * MIN);
+      await say(BOT, FIRST, 20 * MIN);
+      await say(OTHER_BOT, FIRST, 10 * MIN);
+      await say(OWNER, SECOND, 5 * MIN);
+      // Later than everything they said in public.
+      await say(TOM, SECRET, 2 * MIN);
+      await say(TOM, "300000000000000001", MIN, null);
+
+      const old = new Date(Date.now() - 40 * DAY);
+      await fact(OWNER, "tastes", { createdAt: new Date(Date.now() - 20 * DAY) });
+      await fact(TOM, "tastes");
+      await fact(TOM, "tastes");
+      await fact(TOM, "humor", { createdAt: old, deletedAt: new Date(), deletedBy: TOM });
+      await fact(SERVER, "in_jokes");
+      await fact(GONE, "tastes");
+      await db.insert(schema.factCategories).values([
+        { key: `velo~${TOM}`, label: "Vélo", color: "#AABBCC", memberId: TOM },
+        { key: `moto~${GONE}`, label: "Moto", color: "#aabbcc", memberId: GONE },
+      ]);
+      await db.insert(schema.factOperations).values(
+        (["done", "applied", "planned", "dismissed"] as const).map((status) => ({ memberId: TOM, op: "delete", status, reason: "doublon", run: "nightly" })),
+      );
+      const skill = (name: string, channelId: string | null = null) => ({ name, channelId, kind: "permanent" as const, rule: "une règle écrite" });
+      await db.insert(schema.skills).values([skill("météo"), skill("blague", FIRST), skill("caché", SECRET), skill("résumé de conseil-secret")]);
+      const decided = (outcome: string, channelId: string, channelName: string) => ({ messageId: "m1", outcome, channelId, channelName, guildId: SERVER, authorId: TOM });
+      await db.insert(schema.decisions).values([decided("replied", FIRST, "blabla"), decided("ignored", SECRET, "conseil-secret"), { ...decided("replied", FIRST, "blabla"), createdAt: new Date(Date.now() - 2 * DAY) }]);
+      const call = (task: "reply" | "reflection", costUsd: number, ago: number, provider = "openrouter") => ({ runId: crypto.randomUUID(), task, provider, model: "m", costUsd, durationMs: 1, status: "ok" as const, createdAt: new Date(Date.now() - ago) });
+      await db.insert(schema.aiUsage).values([call("reply", 0.25, MIN), call("reply", 0, MIN, "gateway"), call("reflection", 0.5, MIN), call("reply", 4, 3 * DAY)]);
+      const release = (kind: string, label: string, ago: number) => ({ kind, label, sha: label, createdAt: new Date(Date.now() - ago) });
+      await db.insert(schema.releases).values([release("core", "Ambre", DAY), release("core", "Mirys", MIN), release("site", "2.9.0", DAY)]);
+      await db.insert(schema.selfStateVersions).values({ label: 1, source: "reflection", state: { mood: "curieux", opinions: [], runningJokes: [], notes: "" } });
+      await writeBotState(db, "voice", { channelId: SECRET_VOICE, channel: "Vocal caché", people: 2, speaking: false, waiting: [{ memberId: TOM, since: new Date().toISOString() }] });
+      ({ raw, world } = await read());
+    });
+
+    it("never says a private channel's name or ID, nor what anyone wrote", () => {
+      for (const hidden of [SECRET, "conseil-secret", SECRET_VOICE, "Vocal caché", UNKNOWN, "caché", "300000000000000001"]) expect(raw).not.toContain(hidden);
+      for (const written of ["ce que quelqu'un a dit", "un fragment écrit", "une règle écrite", "Le sujet du salon"]) expect(raw).not.toContain(written);
+      expect(world.privateChannels).toBe(1);
+      expect(world.voice.bot).toBeNull();
+      expect(world.bot).toMatchObject({ status: null, mood: "curieux" });
+      // The message in the private channel and the DM are later: neither shows.
+      const last = world.people.find((p) => p.id === TOM)?.last;
+      expect(last?.channelId).toBe(FIRST);
+      expect(Date.parse(world.at) - Date.parse(last?.at ?? "")).toBeGreaterThan(99 * MIN);
+    });
+
+    it("leaves out who opted out, everywhere", () => {
+      expect(raw).not.toContain(GONE);
+      expect(raw).not.toContain("partie");
+    });
+
+    it("keeps the channels in the order they were added, silent ones included", () => {
+      expect(world.channels.map((c) => c.id)).toEqual([SECOND, FIRST, QUIET]);
+      expect(world.channels[2]).toMatchObject({ messages: { people: 0, bots: 0 }, lastAt: null, here: [], usual: 0 });
+      const blabla = world.channels[1];
+      expect(blabla).toMatchObject({ category: "TEXTUEL", messages: { people: 3, bots: 2 }, lastHour: { people: 0, bots: 2 } });
+      // A bot the site doesn't list counts, without being named.
+      expect(blabla?.here.map((h) => h.memberId)).toEqual([BOT]);
+      expect(blabla?.hours[23]).toBe(2);
+      expect(blabla?.hours[22]).toBe(1);
+      expect(blabla?.hours.reduce((a, b) => a + b, 0)).toBe(3);
+      expect(world.server.record).toMatchObject({ messages: 2, people: 1 });
+    });
+
+    it("counts each dossier by drawer, in the order they were opened", () => {
+      expect(world.dossiers.map((d) => [d.memberId, d.drawers])).toEqual([
+        [TOM, { tastes: 2 }],
+        [OWNER, { tastes: 1 }],
+        [SERVER, { in_jokes: 1 }],
+      ]);
+      expect(world.drawers.find((d) => d.memberId === TOM)).toMatchObject({ label: "Vélo", color: "#aabbcc" });
+      expect(world.fragments.removed).toBe(2);
+      expect(Date.parse(world.at) - Date.parse(world.fragments.oldest?.at ?? "")).toBeGreaterThan(19 * DAY);
+      expect(world.server).toMatchObject({ id: SERVER, name: "Le Royaume", lastArrival: { memberId: TOM } });
+    });
+
+    it("counts the skills it doesn't list, today's decisions and the latest versions", () => {
+      expect(world.skills.count).toBe(4);
+      expect(world.skills.list.map((k) => k.name).sort()).toEqual(["blague", "météo"]);
+      expect(world.today.decisions).toEqual({ ignored: 1, silent: 0, replied: 1, reacted: 0, offline: 0, unit: 0 });
+      expect(world.releases.map((r) => [r.kind, r.label])).toEqual([["core", "Mirys"], ["site", "2.9.0"]]);
+    });
+
+    it("spends what the Système page says", async () => {
+      const system = (await (await ask(site(), "/api/systeme")).json()) as { budgets: { key: string; spent: number; passCalls: number; inForce: number }[] };
+      for (const b of system.budgets) expect(world.spending.tasks.find((t) => t.task === b.key)).toEqual({ task: b.key, spentUsd: b.spent, passCalls: b.passCalls, capUsd: b.inForce });
+      expect(world.spending.tasks.find((t) => t.task === "reflection")).toMatchObject({ spentUsd: 0.5, capUsd: null });
+      expect(world.spending.totalUsd).toBeCloseTo(4.75);
+    });
+
+    it("is worked out once for everyone, and again when a setting changes", async () => {
+      const app = site();
+      const answers = await Promise.all([ask(app), ask(app), ask(app)]);
+      const own = queries(await ask(app));
+      expect(own).toBeLessThan(3);
+      expect(answers.map(queries).filter((q) => q > own)).toHaveLength(1);
+      expect(new Set(await Promise.all(answers.map((a) => a.text()))).size).toBe(1);
+      changed("messages");
+      expect(queries(await ask(app))).toBe(own);
+
+      await set("channelDirectory", DIRECTORY.map((c) => (c.id === FIRST ? { ...c, isPublic: false } : c)));
+      changed("settings");
+      const after = await read(app);
+      expect(after.raw).not.toContain(FIRST);
+      expect(after.raw).not.toContain("blabla");
+      expect(after.world.people.find((p) => p.id === TOM)?.last).toBeNull();
+      expect(after.world.privateChannels).toBe(2);
+      await set("channelDirectory", DIRECTORY);
+    });
+
+    it("tries again after a failure", async () => {
+      const app = site();
+      await set("listenedChannelIds", 5 as never);
+      expect((await ask(app)).status).toBe(500);
+      await set("listenedChannelIds", [FIRST]);
+      expect((await read(app)).world.channels).toHaveLength(1);
+    });
+
+    it("says where ARCHIVE-9 sits when the voice channel is public", async () => {
+      await writeBotState(conn.db, "voice", { channelId: VOICE, channel: "Vocal 1", people: 2, speaking: false, waiting: [] });
+      expect((await read()).world.voice).toEqual({ channels: [{ id: VOICE, name: "Vocal 1", category: null }], bot: { channelId: VOICE, people: 2 } });
+    });
+
+    it("holds 80 channels", async () => {
+      const many = Array.from({ length: 80 }, (_, i) => room(`4000000000000000${String(i).padStart(2, "0")}`, `salon-${String(i)}`));
+      await set("channelDirectory", many);
+      await set("listenedChannelIds", many.map((c) => c.id).reverse());
+      expect((await read()).world.channels.map((c) => c.id)).toEqual(many.map((c) => c.id).reverse());
+    });
+  });
+});

@@ -8,6 +8,7 @@
     "./look": "./src/look.ts",
     "./protocol": "./src/protocol.ts",
     "./rules": "./src/rules.ts",
+    "./snapshot": "./src/snapshot.ts",
     "./ticket": "./src/ticket.ts"
   },
   "scripts": {
