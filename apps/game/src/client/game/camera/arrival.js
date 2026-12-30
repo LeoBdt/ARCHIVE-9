@@ -1,5 +1,6 @@
 import { $, REDUCED, T, V } from "../engine/boot.js";
 import { GATEKEEP, LOAD, PRELOAD } from "../ui/loading-screen.js";
+import { LOAD2 } from "../ui/loading2/switch.js";
 import { HASH, S, UNIT, VIGNETTE, Vox, add, dyn, hv, simT } from "../engine/three-setup.js";
 import { tmp2 } from "../engine/labels.js";
 import { AC, BUF, BUS, SFX, audioOn, cueHush, snd } from "../sound/sound.js";
@@ -225,13 +226,13 @@ export function arrivalEnd() {
 }
 // what a key or a click does in front of the game: the way in, then skipping the arrival (the same press never does both)
 const ARR_MOD = new Set(["shift", "control", "alt", "meta", "capslock", "tab"]);
-function arrivalEnter() { audioOn(); if (gardeEntryFirst(arrivalEnter)) return; arrivalStart(); loadHide(); }
-function loadHide() { const el = $("#load"); el.classList.add("off"); setTimeout(() => (el.style.display = "none"), 600); if (ARRIVE.phase !== "play") GATEKEEP.on = false; }
+function arrivalEnter() { audioOn(); if (LOAD2.leave?.(arrivalEnter)) return; if (gardeEntryFirst(arrivalEnter)) return; arrivalStart(); loadHide(); }
+function loadHide() { const el = $("#load"); if (!LOAD2.on || !ARRIVE.plays) { el.classList.add("off"); setTimeout(() => (el.style.display = "none"), 600); } if (ARRIVE.phase !== "play") GATEKEEP.on = false; }
 // the last step is over: the way in opens once the sounds and (prod) the server are there
 export async function loadDone() {
   await PRELOAD.all; await Promise.all(LOAD.waits); LOAD.done = true;
   if (!ARRIVE.plays) return loadHide();
-  $("#enter").hidden = false; $("#load").classList.add("ready");
+  $("#enter").hidden = false; $("#load").classList.add("ready"); LOAD2.ready();
   if (hv("intro") === "hold") return;
   // no click needed when the browser already lets the sound play (prod: you came from the site's hub by a click), nor for #intro
   if (HASH.includes("intro") || navigator.userActivation?.hasBeenActive) arrivalEnter();

@@ -1,5 +1,6 @@
 // The world is built in this order: the draws of the seed depend on it.
 // `dev`: the tests and tools of dev/, each at the place it had in that order. The game as it is sent to players has none.
+import { LOAD2 } from "./ui/loading2/switch.js";
 import { init as init0 } from "./engine/boot.js";
 import { init as init1 } from "./ui/wardrobe-gate.js";
 import { init as init2 } from "./ui/loading-screen.js";
@@ -139,7 +140,9 @@ import { init as init161 } from "./admin/panel-status-log.js";
 import { init as init162 } from "./admin/panel-start.js";
 import { init as init163 } from "./engine/loop.js";
 
+// LOAD2.at: how much of the current step has run, by the time each module takes (ui/loading2, does nothing without ?chargement=2)
 export async function start(dev) {
+  LOAD2.at("engine", 0.4);
   init0();
   init1();
   init2();
@@ -147,7 +150,7 @@ export async function start(dev) {
   init4();
   dev?.["fill-dossiers"]?.();
   init6();
-  init10();
+  init10(); LOAD2.at("engine", 0.6);
   init11();
   init12();
   init13();
@@ -157,7 +160,7 @@ export async function start(dev) {
   init18();
   init19();
   init20();
-  init21();
+  init21(); LOAD2.at("engine", 0.85);
   init22();
   await init23();
   init24();
@@ -177,31 +180,31 @@ export async function start(dev) {
   init42();
   init43();
   await init44();
-  init45();
+  init45(); LOAD2.at("castle", 0.4);
   init46();
-  init47();
+  init47(); LOAD2.at("castle", 0.9);
   init48();
   await init49();
-  init50();
+  init50(); LOAD2.at("around", 0.06);
   init51();
   init52();
-  init53();
+  init53(); LOAD2.at("around", 0.12);
   init54();
   init55();
   init56();
   init57();
   init58();
   init59();
-  init60();
-  init61();
+  init60(); LOAD2.at("around", 0.4);
+  init61(); LOAD2.at("around", 0.62);
   init62();
-  init63();
+  init63(); LOAD2.at("around", 0.73);
   init64();
   init65();
   init66();
   init67();
   init68();
-  init69();
+  init69(); LOAD2.at("around", 0.78);
   init70();
   init71();
   init72();
@@ -231,13 +234,13 @@ export async function start(dev) {
   init100();
   init101();
   init102();
-  init103();
+  init103(); LOAD2.at("around", 0.86);
   dev?.["zone-check"]?.();
   init105();
   dev?.["pick-check"]?.();
   init107();
   dev?.["progress-reset"]?.();
-  init109();
+  init109(); LOAD2.at("around", 0.9);
   init110();
   init111();
   init112();
@@ -256,7 +259,7 @@ export async function start(dev) {
   dev?.["wear-emote-check"]?.();
   dev?.["readability-check"]?.();
   init130();
-  init131();
+  init131(); LOAD2.at("around", 0.96);
   init132();
   init133();
   init134();

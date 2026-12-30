@@ -1,3 +1,4 @@
+import { LOAD2 } from "../ui/loading2/switch.js";
 import { REDUCED, T, V, pick, rng } from "../engine/boot.js";
 import { CH } from "../data/server-data.js";
 import { Vox, add, afterYou, h2, pixTex, sh, simT, solid, stone, vnoise } from "../engine/three-setup.js";
@@ -198,7 +199,7 @@ grassMat = (() => {
   v.top(-460, 0, -460, 920, 236, "#3f6e36").top(-460, 0, 224, 920, 236, "#3f6e36").top(-460, 0, -224, 236, 448, "#3f6e36").top(224, 0, -224, 236, 448, "#3f6e36");
   natOff(); natOn("cave");
   // the ground, one 4 × 4 tile at a time: its green says where you are (see biome). Nothing under the mountains, rock in the cave, 1 × 1 tiles around water
-  for (let x = -WORLD; x < WORLD; x += 4) for (let z = -WORLD; z < WORLD; z += 4) {
+  for (let x = -WORLD; x < WORLD; x += 4, LOAD2.at("land", 0.05 + (0.35 * (x + WORLD)) / (2 * WORLD))) for (let z = -WORLD; z < WORLD; z += 4) {
     if (inMoat(x, z) || inCastle(x, z) || inSewer(x + 2, z + 2) || mountAt(x + 2, z + 2) > 0) continue;
     const n = vnoise(x / 30 + 7, z / 30 + 3) * 0.72 + vnoise(x / 9, z / 9) * 0.28 + (r() - 0.5) * 0.14, k = Math.max(0, Math.min(4, Math.floor(n * 5)));
     const c = CAVE.has(mIdx(x + 2, z + 2)) ? ["#3f444e", "#454a55", "#4a4f5a", "#454a55", "#50555f"][k] : GROUND[biome(x + 2 + (r() - 0.5) * 14, z + 2 + (r() - 0.5) * 14)][k];
@@ -279,7 +280,7 @@ grassMat = (() => {
     const bare = (x, z) => (x > -12 && x < 16 && z > -204 && z < -188) || (x > 168 && x < 184 && z > -28 && z < -12);
     const solidH = (i, j) => (i < 0 || j < 0 || i >= MN || j >= MN || out(MO + i * MC + 2, MO + j * MC + 2) ? 0 : CAVE.get(i + j * MN)?.[1] ?? MH[i + j * MN]);
     const parts = Array.from({ length: 17 }, () => ({ v: new Vox(), box: [1e9, 0, 1e9, -1e9, 0, -1e9] })), ROCK = ["#5d6470", "#535a66", "#666d78", "#6b5d52", "#5a616c", "#4d545f"];
-    for (let j = 0; j < MN; j++) for (let i = 0; i < MN; i++) {
+    for (let j = 0; j < MN; j++, LOAD2.at("land", 0.5 + (0.3 * j) / MN)) for (let i = 0; i < MN; i++) {
       const k = i + j * MN, cv = CAVE.get(k), h = cv ? cv[1] : MH[k], x = MO + i * MC, z = MO + j * MC; if (!h || out(x + 2, z + 2)) continue;
       // a neighbour of another piece counts as open air: every piece is closed on its sides, so one that fades never shows a hollow (the cave's rock keeps its foot: see below)
       const pk = partAt(x + 2, z + 2), P = parts[pk], pv = P.v, n = h2(i * 0.37, j * 0.61), DIRS4 = [[i + 1, j, 1], [i - 1, j, 2], [i, j + 1, 16], [i, j - 1, 32]];

@@ -1,6 +1,7 @@
 import { soundBytes } from "../sound/files.js";
 import { BUF, SND } from "../sound/sound.js";
 import { html, put } from "../../ui/html.ts";
+import { LOAD2 } from "./loading2/switch.js";
 
 /* ---------- the loading screen: what really loads, one line per step, then the way in (88-arrival.js) ---------- */
 // Every line is a real step with its measured time; nothing moves on its own. The page shows the first line before any script runs.
@@ -11,7 +12,7 @@ import { html, put } from "../../ui/html.ts";
 export const LOAD = { cur: "engine", t0: 0, on: true, waits: [], done: false };
 const loadLi = (id) => document.querySelector(`#load li[data-s="${id}"]`);
 const loadMs = (ms) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} s`);
-function loadSet(id, state, text) { const li = loadLi(id); if (!li) return; li.className = state; if (text != null) li.querySelector("span").textContent = text; loadBar(); }
+function loadSet(id, state, text) { const li = loadLi(id); if (!li) return; li.className = state; if (text != null) li.querySelector("span").textContent = text; loadBar(); LOAD2.set(id, state, text); }
 // the bar: one block a step, the first one not over is named under it with its rank (the sounds decode beside the others: their count shows in the list)
 function loadBar() {
   const lis = [...document.querySelectorAll("#load li")], at = lis.findIndex((li) => li.className !== "done"), bar = document.querySelector("#load .bar"), nw = document.querySelector("#load .nw");
@@ -37,7 +38,7 @@ export function preloadSounds() {
   loadSet("sounds", "now", `0 sur ${names.length}`);
   PRELOAD.all = Promise.all(names.map((name) => {
     PRELOAD.pending.add(name);
-    return soundBytes(name).then((bytes) => ctx.decodeAudioData(bytes)).then((b) => { BUF[name] ??= b; }).catch(() => { /* a sound that can't load stays silent */ }).finally(() => { PRELOAD.pending.delete(name); one(); });
+    return soundBytes(name).then((bytes) => ctx.decodeAudioData(bytes)).then((b) => { BUF[name] ??= b; }).catch(() => { LOAD2.lost(name); /* a sound that can't load stays silent */ }).finally(() => { PRELOAD.pending.delete(name); one(); });
   }));
 }
 // While it loads and while the arrival plays, keys and clicks go to the screen in front, never to the game behind it.

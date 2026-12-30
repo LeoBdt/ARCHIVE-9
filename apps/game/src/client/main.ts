@@ -3,6 +3,9 @@ import "@fontsource/silkscreen/700.css";
 import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/700.css";
 import "./style.css";
+import "./style-loading2.css";
+import { LOAD2 } from "./game/ui/loading2/switch.js";
+import "./game/ui/loading2/screen.js";
 import { Connection } from "./net/connection.ts";
 import { Session } from "./net/session.ts";
 import { showNotice } from "./notice.ts";
@@ -10,7 +13,9 @@ import { showNotice } from "./notice.ts";
 // The tests and tools exist in development only: the page sent to players never asks for them.
 const dev = import.meta.env.DEV ? (await import("./game/dev/index.js")).dev : undefined;
 const askTicket = import.meta.env.DEV ? (await import("./dev/account.ts")).devTicket() : undefined;
-const { start } = await import("./game/main.js");
+const code = import("./game/main.js");
+code.catch(LOAD2.fail);
+const { start } = await code;
 const { LOAD } = await import("./game/ui/loading-screen.js");
 const stage = await import("./game/net/others.js");
 
@@ -59,6 +64,7 @@ function join(): Promise<void> {
 }
 
 const world = start(dev);
+world.catch(LOAD2.fail);
 // null: a page in development without an account, which plays alone.
 if (askTicket !== null) {
   // The way in opens once the server is there too (loadDone, camera/arrival.js).
