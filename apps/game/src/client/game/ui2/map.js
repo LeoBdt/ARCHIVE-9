@@ -20,7 +20,7 @@ UI2.mapInk = (oc, text, x, y, { fg, halo, px }) => {
   oc.fillStyle = fg; oc.fillText(t, u, v);
 };
 // a small plate: black line, lit edge, cut corners
-UI2.mapTag = (oc, text, x, y, { fg, bg, bd, px, up, MS }) => {
+UI2.mapTag = (oc, text, x, y, { fg, bg, bd, up, MS }) => {
   const num = /^\d+$/.test(text), t = text.toUpperCase(); oc.font = '400 16px "Silkscreen",monospace'; const w = Math.max(24, 2 * Math.ceil((oc.measureText(t).width + 18) / 2)), h = 24, lift = num ? -12 : up;
   const u = Math.round(Math.min(Math.max(x - w / 2, 6), MS - 6 - w)), v = Math.round(y - lift - h < 4 ? y + lift - 6 : y - lift - h);
   const box = (a, c) => { oc.fillStyle = c; oc.fillRect(u + a, v + a + 2, w - 2 * a, h - 2 * a - 4); oc.fillRect(u + a + 2, v + a, w - 2 * a - 4, h - 2 * a); };

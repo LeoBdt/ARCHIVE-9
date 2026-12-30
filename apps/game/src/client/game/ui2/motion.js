@@ -19,4 +19,7 @@ function watch() {
   const kept = new Map(), num = (b) => +(b.dataset.v ?? "").replace(/\/.*/, "").replace(/\D/g, "") || 0;
   new MutationObserver((l) => { for (const { target: b } of l) if (b.id === "bbook" || b.id === "broy") { const n = num(b), p = kept.get(b); kept.set(b, n); if (p && n > p) { bump(b.querySelector(".ic,.coin")); b.classList.remove("gain"); requestAnimationFrame(() => b.classList.add("gain")); setTimeout(() => b.classList.remove("gain"), 1400); } } }).observe($(".hud.tr"), { subtree: true, attributes: true, attributeFilter: ["data-v"] });
 }
-if (!matchMedia("(prefers-reduced-motion: reduce)").matches) document.readyState === "loading" ? addEventListener("DOMContentLoaded", watch) : watch();
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (document.readyState === "loading") addEventListener("DOMContentLoaded", watch);
+  else watch();
+}
