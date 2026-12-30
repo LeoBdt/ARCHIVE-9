@@ -1,15 +1,15 @@
 import * as T from "three";
 import { REDUCED } from "../engine/boot.js";
 import { GLOW, HANDS, LAMPS, R, S, cam, scene, simT } from "../engine/three-setup.js";
-import { L_, LPOOL } from "../world/lights.js";
+import { L_, LPOOL, haloTex } from "../world/lights.js";
 import { WXS } from "../world/weather.js";
 import { grassMat } from "../world/land.js";
 import { LOOK } from "./hook.js";
-import { ST, TIERS, U, any, full, initUniforms, setTier } from "./state.js";
+import { ST, TIERS, U, any, full, initUniforms, on, setTier } from "./state.js";
 import { glowOf, installWear, wearAll } from "./wear.js";
 import { initLight, lightFrame } from "./light.js";
 import { initSky } from "./sky.js";
-import { drawFull, initPost } from "./post.js";
+import { dense, drawFull, initPost } from "./post.js";
 import { bakeVolume, shoreFrame, volumeStat } from "./volume.js";
 import { initWater } from "./water.js";
 import { initPalette, paletteStat } from "./palette.js";
@@ -34,8 +34,14 @@ export const measures = { volume: volumeStat, palette: paletteStat, tiles: tiles
 function start(tier) {
   initUniforms(); initLight(); initSky(); initWater(); initPost();
   glowOf(GLOW, 1.75); glowOf(LAMPS, 4.2); glowOf(HANDS, 3.2); scene.traverse((o) => { if (o.isInstancedMesh && o.userData.flame) glowOf(o.material, FLAME); });
-  initTextures(); initWind(); initGrass(); initLife(); installWear(); bakeVolume(); initPalette(grassMat); initMirror(); mirrorHide.push(grassMesh()); ST.listen.push(staleAbove);
+  initTextures(); initWind(); initGrass(); initLife(); installWear(); bakeVolume(); initPalette(grassMat); initMirror(); halo(); mirrorHide.push(grassMesh()); ST.listen.push(staleAbove);
   LOOK.draw = draw; setTier(tier in TIERS ? tier : "complet");
+}
+// the glow round a lamp is a picture of four hard rings on 16 squares: in a picture that has haze it reads as steps. Here it falls off smoothly
+function halo() {
+  const own = haloTex.image, near = haloTex.magFilter, N = 64, c = document.createElement("canvas"); c.width = c.height = N; const g = c.getContext("2d"), d = g.createImageData(N, N);
+  for (let i = 0; i < N * N; i++) { const r = Math.hypot((i % N) - 31.5, Math.floor(i / N) - 31.5) / 32, k = Math.max(0, 1 - r); d.data.set([255, 255, 255, 255 * k * k * (0.5 + 0.2 * k)], i * 4); } g.putImageData(d, 0, 0);
+  ST.listen.push(() => { const img = on("air") ? c : own; if (haloTex.image === img) return; haloTex.dispose(); haloTex.image = img; haloTex.magFilter = img === c ? T.LinearFilter : near; haloTex.needsUpdate = true; });
 }
 const V2 = new T.Vector2(); let scan = 0;
 function frame() {
@@ -44,8 +50,8 @@ function frame() {
 }
 let odd = false;
 function paint() {
-  R.shadowMap.autoUpdate = false; if ((odd = !odd) || full()) R.shadowMap.needsUpdate = true; // the shadows are redrawn one picture in two in the light tier: what moves is 5 cm late at most, and it pays for a good part of the rest
-  frame(); if (full()) drawFull(); else R.render(scene, cam);
+  R.shadowMap.autoUpdate = false; if ((odd = !odd)) R.shadowMap.needsUpdate = true; // the shadows are redrawn one picture in two in the light tier: what moves is 5 cm late at most, and it pays for a good part of the rest. The full tier does it only while a mirror needs the other one
+  frame(); if (full()) drawFull(odd); else R.render(scene, cam);
 }
 // all off: the game's own line, its random draws included
-function draw() { if (any()) return aside(paint); R.shadowMap.autoUpdate = true; grassFrame(); lifeFrame(); R.render(scene, cam); }
+function draw() { dense(); if (any()) return aside(paint); R.shadowMap.autoUpdate = true; grassFrame(); lifeFrame(); R.render(scene, cam); }

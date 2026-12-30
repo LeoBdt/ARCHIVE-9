@@ -257,14 +257,16 @@ function treesBuild() {
 }
 // the small parts of a square are drawn while a sprig of TREE_SPRIG metres is at least 1.5 pixels of the drawing (the criterion of the tiles'
 // own fade, 11-tiles.js): under that they are a pixel now and then, and their mesh is not sent to the card
+let TREE_V2;
 function treesLod(camera) {
   if (!camera.isPerspectiveCamera) return;
-  const px = (TREE_SPRIG * R.domElement.height) / (2 * Math.tan((camera.fov * Math.PI) / 360)), f = TREE.force, lim = f === "det" ? 1e9 : f === "nodet" ? -1 : +f > 0 ? +f : px / TREE_PX[0], far = f === "det" ? 1e9 : f === "nodet" ? -1 : px / TREE_PX[1]; let n = 0;
+  const px = (TREE_SPRIG * R.getSize(TREE_V2).y) / (2 * Math.tan((camera.fov * Math.PI) / 360)), f = TREE.force, lim = f === "det" ? 1e9 : f === "nodet" ? -1 : +f > 0 ? +f : px / TREE_PX[0], far = f === "det" ? 1e9 : f === "nodet" ? -1 : px / TREE_PX[1]; let n = 0;
   for (const c of TREE.subs.values()) { const d = c.box.distanceToPoint(camera.position); if (c.d) { c.d.visible = d < lim; if (d < lim) n++; } if (c.m) c.m.visible = d < far; }
   TREE_STAT.detShown = n; TREE_STAT.detAt = Math.round(lim); TREE_STAT.farAt = Math.round(far);
 }
 
 export function init() {
+TREE_V2 = new T.Vector2();
  // the small parts go under 1.5 pixels; one whorl in two of the range's larches under 1 (a bough is as thick as a sprig, but 1 to 2 m long: a line as long as it is a pixel thick)
 TREE = { cells: new Map(), subs: new Map(), built: false, c: null, force: hv("trees"), hold: [], pend: [] };
 TREE_FAM = Object.fromEntries(["bark2", "leaf3", "needle3", "bark2h"].map((n) => [n, { def: NS_FAM[n] }])); // Vox's own rule (10-three.js)

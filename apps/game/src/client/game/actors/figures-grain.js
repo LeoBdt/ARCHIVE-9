@@ -27,6 +27,7 @@ export let GRAIN;
 export function grainOf(g) { const u = g.userData; if ((!u.grain) && (u.unit || u.fig || u.wearParts || BOTS.has(u.name))) GRAIN.add(g); return g; }
 
 export function init() {
+const SIZE = new T.Vector2();
 /* ---------- a finer grain on everyone: one drawing at 32 points a metre, shown two ways (Léo's pick of 27/12, choix/grain.html) ----------
    A figure stays what 31-figures.js builds (A: flat boxes on the 16 grid). Its boxes are read back from the Vox (userData.bx, the colours from
    the mesh), and the rules below draw on their faces, a point of 1/32 m at a time, from what the figure is: a person's clothes and accessory,
@@ -483,7 +484,7 @@ GRAIN = (() => {
        (its height in pixels, the Options' « Pixels » included, and the camera's angle of the moment). Further, a box 5 mm thick and under a
        pixel and a half wide cannot be told from its print. A figure changes side 5 % before or after N (10 % in all), so one standing at N
        does not flip at every step of the camera. 1200 pixels high at 50°: 26.8 m. */
-    const N = (lastN = ((1 / PPM) * (R.domElement.height / 2)) / (1.5 * Math.tan((camera.fov * Math.PI) / 360)));
+    const N = (lastN = ((1 / PPM) * (R.getSize(SIZE).y / 2)) / (1.5 * Math.tan((camera.fov * Math.PI) / 360)));
     // (one dressed again before it was ever drawn is dropped: printing the same body twice whitens it)
     for (let i = fresh.length - 1; i >= 0; i--) { const f = fresh[i]; if (f.g.userData.grain !== f) fresh.splice(i, 1); else if (state(f.g)) { live.add(f); fresh.splice(i, 1); } else if (++f.wait > 120) fresh.splice(i, 1); }
     for (const f of live) {
