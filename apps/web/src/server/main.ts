@@ -13,6 +13,7 @@ import { startLive } from "./live.ts";
 
 const env = parseWebEnv();
 const log = pino({ level: env.LOG_LEVEL, base: { service: "web" } });
+if (process.env.GAME_TRIAL_SECRET && !env.GAME_TRIAL_SECRET) log.warn("GAME_TRIAL_SECRET ignored: shorter than 32 characters, or the same as GAME_SECRET");
 const { db, client, close } = createDb(env.DATABASE_URL, { max: 5 });
 const auth = createAuth(db, env);
 
@@ -40,6 +41,7 @@ const app = createApp({
   clientDir,
   screen: { url: env.SCREEN_URL, build: directBuild },
   game: env.GAME_SECRET ? { secret: env.GAME_SECRET, dir: clientDir ? fileURLToPath(new URL("../../dist/jeu", import.meta.url)) : null } : undefined,
+  trial: env.GAME_TRIAL_SECRET ? { secret: env.GAME_TRIAL_SECRET, url: env.GAME_TRIAL_URL } : undefined,
   auth: {
     handler: (request) => auth.handler(request),
     discordId: async (headers) => {

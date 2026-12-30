@@ -13,7 +13,7 @@ The site reads the database. It never calls Discord except to log people in: cha
 
 ## Pages
 
-The login page is `/acces`. The hub at `/` has two doors: « Le direct » (`/direct`, see [Le direct](direct.md)) and « Le bureau ».
+The login page is `/acces`. The hub at `/` has two doors: « Le direct » (`/direct`, see [Le direct](direct.md)) and « Le bureau ». A third one shows to those the [game](#a-trial-of-the-game) is open to.
 
 Le bureau has two bars that stay on screen: the pages, each with a pixel icon (Accueil; Dossiers, with « Les dossiers » and « Relations »; Royaume; Caboche; Skills; Système, with « Journal », « En attente », « L'équipe », « Coûts et tokens » and « Versions »; Admin for admins), and under them the sub-pages of the open page, or the sections of a long one. Admin's sub-pages have small pixel icons, with « Mon carnet » and « Le direct » each starting a group of their own. Every sub-page has its own address. Pop-up windows are drawn over the whole page.
 
@@ -155,8 +155,36 @@ The page then connects to `/jeu/ws`, which the proxy hands to the game's server.
 - **Not shared**: villagers, visitors of the scenery and what they do run in each page by itself. During the bird's flight, the others see you where you left, then where you land.
 - **Why 60 a second, in JSON**: someone else's move shows about 50 ms after it was made on a local network and 120 ms at 30 ± 10 ms each way, network included, more when a page draws slowly. With 60 people all running, the worst case, the server uses 23 % of a core (M2) and sends 42 Mbit/s, 89 KB/s to each page. Compression takes five times the processor.
 - **One window per account**: the last one opened plays; the other says « Tu joues dans une autre fenêtre » and can take over again. The owner's windows all play, to test alone.
-- **Who may still play**: the server asks for a new ticket every minute. Someone who left the Discord server gets none and is out within two minutes.
-- **Cuts**: the page reconnects by itself, 1 s then up to 10 s apart, and resumes where it stood for 5 min. Going to another page leaves the game at once; coming back joins it again. After an update that changes the messages, it asks to reload.
+- **Who may still play**: the server asks for a new ticket every minute. Someone who left the Discord server gets none and is out within two and a half minutes: a ticket holds for 30 seconds, then two minutes pass without a new one.
+- **Cuts**: the page reconnects by itself, 1 s then up to 10 s apart, and resumes where it stood: the page keeps its place, even when the server is replaced, and the server remembers it for 5 min. An update replaces the game's server: everyone is cut for a few seconds, and a page that tries meanwhile gets the site's own answer (« bad response » in the browser's console). The ticket and the connection each have 30 s to answer ([`game-answer`](limits.md)), then the page starts again.
+- **Its log**: `docker compose logs game` says who comes and leaves, by number and never by name, with the closing code (`CLOSE` in `packages/game-protocol/src/protocol.ts`; 1001: the page closed, or the server stopped, which its log also says) and `why` when the server cut a dead connection, and why it turned one of our pages away.
+- **Leaving the page**: going to another page leaves the game at once; coming back joins it again. After an update that changes the messages, it asks to reload.
+
+### A trial of the game
+
+`/jeu-essai` shows a version of the game being tried, beside the real one. It exists only when `GAME_TRIAL_SECRET` is set, for the owner and the people they let in. Anyone else, admins included, gets the answer of an address that doesn't exist, whether a trial runs or not. With none running, those let in read « Aucun essai en cours ». How to run one is in [Self-hosting](self-hosting.md#trying-a-version-of-the-game).
+
+| | `/jeu` | `/jeu-essai` | « Régler l'essai » | who may enter |
+|---|---|---|---|---|
+| Owner | yes | yes | yes | yes |
+| Let in, « l'essai et ses réglages » | no | yes | yes | no |
+| Let in, « l'essai » | no | yes | no | no |
+| Anyone else | no | no | no | no |
+
+The server checks this at every request: page, files, ticket, settings. Taking someone out holds from their next request, and the site tells the trial's server, which closes their game at once. If that message doesn't get through, their game ends within two and a half minutes, like anyone's who may no longer play.
+
+- **The hub's third door**, « Le jeu », shows only to someone it leads somewhere. With one way behind it, it is that link; with several, it opens `/portes`: the game, the trial, « Régler l'essai » (`/portes/reglages`). These are ordinary links, since the game may only play sound after a click on one. `GET /api/me` carries the door, its words and its addresses for those people only.
+- **Who may enter** is set by the owner alone, at the bottom of « Régler l'essai »: a member of the server, by Discord ID, with one of the two levels. It is one row of `settings` (`game_testers`). `/oublie-moi` takes a member out of it.
+- The site checks who asks, then hands over the page and files of the trial's server (`game-essai`), under the site's own content security policy. It reads the page and the list of settings up to 64 KB ([`game-trial-list`](limits.md)). The trial's server never sees the session, and the site and the proxy drop any cookie it tries to set.
+- `POST /api/jeu-essai/ticket` gives its tickets, signed with its own secret: they open nothing in the real game. Its connections go to `/jeu-essai/ws`: before one reaches the trial's server, the proxy asks the site (`GET /api/jeu-essai/door`) whether this person may enter. With the site away, nobody does.
+- **Real data**: its page calls the site's API as the person playing. Any request from it that would change something is refused (403 `trial_read_only`), by the address of the page that asks. This guards against accidents only: a page can hide or change the address it asks from.
+- **Trusted like `main`**: the trial's page runs on the site's own address with the visitor's session. Whatever its code does, it does as them: read what they may read, change what they may change, read the real game's saves, sign them out. So what is pushed to `essai` is trusted exactly as much as what is merged into `main`. The limits on its server protect the host, not the visitor; only another hostname for the trial would keep its page apart from their session.
+- **Its own progress**: saves in the browser get the prefix `a9-essai:`, so a trial starts from nothing and the game's code leaves the real progress alone.
+- **What is on** is set in « Régler l'essai » while the trial runs: each thing being tried can be turned off, and its variant picked. It applies when the trial's page is reloaded. The address changes nothing.
+  - The controls are what the running version declares (`trials.json`, read on the internal network), new ones on by default. With no trial running, or one that declares nothing readable, the page says so.
+  - The choices are one row of `settings` (`game_trials`), left out of the change history, the journal and what the bot can read of itself. The page gets them in a tag the site adds to it.
+  - A choice for something the running version doesn't declare is ignored, and dropped at the next change.
+- **« Essai »** stays in the bottom right corner. It opens on the version, what is on, and for those who may, « Régler », which leads to the controls; the first click or key in the game folds it.
 
 ## Shutdown
 

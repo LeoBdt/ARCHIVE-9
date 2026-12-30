@@ -93,14 +93,35 @@ Run `pnpm dev:screen` and `pnpm --filter @archive-9/screen dev:client`, or go th
 - **Text from members** (names, messages) reaches the page through `html` and `put` (`apps/game/src/client/ui/html.ts`): whatever is inserted is escaped. The lint refuses `innerHTML` and the like everywhere else in the game's page.
 - **Several players on one machine**: with `GAME_SECRET=only-for-the-game-on-your-own-machine SITE_URL=http://localhost:5173 pnpm --filter @archive-9/game dev` and `dev:client`, no site is needed. `http://localhost:5173/jeu/?as=1` is the owner (several windows), `?as=2` to `?as=99` are other people. Without `?as`, the page plays alone. Vite signs these tickets itself, in development only.
 - **Development tools** live in `apps/game/src/client/dev/` and `apps/game/src/client/game/dev/`, loaded behind `import.meta.env.DEV`. A test builds the page and fails if one of them, or an option read from the address, is in it.
+- **What is being tried** ships at `/jeu-essai` and never at `/jeu`: `pnpm --filter @archive-9/game build:trial` builds that page (`vite build --mode trial`, in `dist/trial`), `build` the real one.
+  - Each trial is one file in `apps/game/src/client/trial/trials/`, whose name is its id. It declares its French name, its variants if it has some, and how to load its code (`Trial` in `trial/declare.ts`). The page, the owner's controls on the site and the banner all follow from it.
+
+    ```ts
+    export default {
+      name: "Rendu",
+      variants: { complet: "complet", leger: "léger" }, // the first is the default
+      load: async (variant) => {
+        const { install } = await import("../../game/look/index.js");
+        return () => { install(variant); }; // once the world stands
+      },
+    } satisfies Trial;
+    ```
+
+  - Import the game inside `load` only: the build reads these files outside a browser. A wrong declaration stops the build.
+  - A trial shows what the owner chose on the site; the development server reads the address instead (`?beau=leger`, `?ui=1`, off when not named).
+  - Code that can't wait for `load` goes behind `import.meta.env.DEV || import.meta.env.MODE === "trial"`, written out where it is used so the real build drops it.
+  - List the folders of the code in `TRIED` in `apps/game/src/build.test.ts`: the test fails if the real page carries one of them, or if the trial's page lacks one or reads its address.
+  - Cleaning up: when a trial is accepted, the change that loads its code for everyone deletes its file and its line in `TRIED`.
+    Its control on the site and its name in the banner go with the file, and its saved choice is dropped.
 
 ## CI
 
 | Job | Trigger | Steps |
 |---|---|---|
-| `check` | PRs and pushes to `main` | install, lint, typecheck, tests with coverage against Postgres 18 |
+| `check` | PRs and pushes to `main` | install, lint, typecheck, tests with coverage against Postgres 18 and the proxy of `docker-compose.yml` |
 | `secrets` | PRs and pushes to `main` | gitleaks over the full history |
 | `images` | after `check` and `secrets` | for `bot`, `web`, `screen` and `game`: `linux/amd64` build, a smoke test, then pushed to GHCR (`latest` and SHA) from `main` only |
+| `Essai` (its own workflow) | pushes to the branch `essai` | builds that version of the game with `docker/essai.Dockerfile`, a smoke test, then pushed as `archive-9-game:essai`, which the host [picks up](self-hosting.md#trying-a-version-of-the-game) |
 | `image` | after `images` | green only when every image built and passed its smoke test |
 
 The smoke test starts the image without any variable: it must fail on environment validation, which only runs once every import has resolved, so a missing package fails in CI instead of in production. The game needs no variable: its image must start, answer its health check and stop cleanly.

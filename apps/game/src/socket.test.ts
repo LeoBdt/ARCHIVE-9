@@ -8,7 +8,7 @@ import { connect, type AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { closeGameServer, createGameServer } from "./server.ts";
-import { attachSocket, MESSAGE_MAX_BYTES, MESSAGES_BURST, SOCKET_PATH, type GameSocket } from "./socket.ts";
+import { attachSocket, MESSAGE_MAX_BYTES, MESSAGES_BURST, SOCKET_PATH, TRIAL_SOCKET_PATH, type GameSocket } from "./socket.ts";
 
 const SECRET = "s".repeat(32);
 const SITE = "https://archive.example.org";
@@ -18,10 +18,13 @@ const ADA = { id: "100000000000000002", name: "ada", manyWindows: false };
 let server: Server;
 let socket: GameSocket;
 let port: number;
+let logged: Record<string, unknown>[];
 
 beforeEach(async () => {
   server = createGameServer();
-  socket = attachSocket(server, { secret: SECRET, origin: SITE });
+  const lines: typeof logged = [];
+  logged = lines;
+  socket = attachSocket(server, { secret: SECRET, origin: SITE, log: (what, text) => lines.push({ ...what, text }) });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   port = (server.address() as AddressInfo).port;
@@ -77,6 +80,16 @@ describe("the game's door", () => {
     ];
     expect(await Promise.all(refused.map(({ ws }) => door(ws)))).toEqual(refused.map(() => 404));
     expect(socket.world.size).toBe(0);
+  });
+
+  it("is at another address for a trial", async () => {
+    const trial = createGameServer();
+    const there = attachSocket(trial, { secret: SECRET, origin: SITE, path: TRIAL_SOCKET_PATH });
+    trial.listen(0, "127.0.0.1");
+    await once(trial, "listening");
+    const at = (path: string) => door(new WebSocket(`ws://127.0.0.1:${String((trial.address() as AddressInfo).port)}${path}?v=${String(PROTOCOL_VERSION)}`, [SUBPROTOCOL, signTicket(SECRET, LEO)], { origin: SITE }));
+    expect([await at(SOCKET_PATH), await at(TRIAL_SOCKET_PATH)]).toEqual([404, 101]);
+    await closeGameServer(trial, there, 200);
   });
 
   it("hangs up on a refused request that goes on sending", async () => {
@@ -168,6 +181,37 @@ describe("the game's door", () => {
       expect(got.at(-1)?.t).toBe("pong");
     });
     expect(renew).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts out at once whom the site names, and no one else", async () => {
+    const leo = open(signTicket(SECRET, LEO));
+    const ada = open(signTicket(SECRET, ADA));
+    await Promise.all([door(leo.ws), door(ada.ws)]);
+    const closed = closing(ada.ws);
+    const ticket = signTicket(SECRET, ADA);
+    for (const wrong of ["", "x", signTicket("t".repeat(32), LEO)]) expect(socket.expel(wrong)).toBe(false);
+    expect(socket.expel(ticket)).toBe(true);
+    expect(await closed).toBe(CLOSE.expired);
+    expect(leo.ws.readyState).toBe(leo.ws.OPEN);
+    // Used once: a copy of it does nothing.
+    expect(socket.expel(ticket)).toBe(false);
+  });
+
+  it("logs who comes, who leaves and which page is turned away, without a name", async () => {
+    const ticket = signTicket(SECRET, LEO);
+    const { ws } = open(ticket);
+    await door(ws);
+    await door(open(ticket).ws);
+    await door(open(ticket, { origin: "https://evil.example" }).ws);
+    ws.send("{");
+    await closing(ws);
+    await vi.waitFor(() => {
+      expect(logged).toEqual([
+        { text: "player in", player: 1, players: 1 },
+        { text: "turned away", why: "ticket already used" },
+        { text: "player out", player: 1, players: 0, code: CLOSE.misbehaved, why: undefined },
+      ]);
+    });
   });
 
   it("sends everyone away when it stops", async () => {

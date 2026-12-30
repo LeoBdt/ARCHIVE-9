@@ -8,6 +8,8 @@ const schema = z.object({
   SITE_URL: z.url().transform((url) => new URL(url).origin),
   /** Shared with the site, which signs the tickets. */
   GAME_SECRET: z.string().min(32),
+  /** Set by the trial's image only: this server answers at /jeu-essai, page included. */
+  GAME_TRIAL: z.stringbool().default(false),
 });
 
 export type GameEnv = z.infer<typeof schema>;

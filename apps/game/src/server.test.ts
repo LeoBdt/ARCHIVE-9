@@ -60,7 +60,8 @@ describe("the game's server", () => {
 describe("the game's environment", () => {
   it("needs the site's address and their shared secret", () => {
     const env = { SITE_URL: "https://archive.example.org/", GAME_SECRET: "s".repeat(32) };
-    expect(parseGameEnv(env)).toMatchObject({ GAME_PORT: 8091, LOG_LEVEL: "info", SITE_URL: "https://archive.example.org" });
+    expect(parseGameEnv(env)).toMatchObject({ GAME_PORT: 8091, LOG_LEVEL: "info", SITE_URL: "https://archive.example.org", GAME_TRIAL: false });
+    expect(parseGameEnv({ ...env, GAME_TRIAL: "1" }).GAME_TRIAL).toBe(true);
     for (const bad of [{}, { ...env, GAME_SECRET: "" }, { ...env, SITE_URL: "archive" }, { ...env, GAME_PORT: "http" }]) expect(() => parseGameEnv(bad)).toThrow("Invalid environment");
   });
 });

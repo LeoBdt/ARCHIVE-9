@@ -91,6 +91,8 @@ Each cap can also be set in Réglages on the site, by the owner only, who picks 
 | `COMPOSE_PROFILES` | no | | `game` turns the game's server on, which then needs `GAME_SECRET`; without it, the service doesn't exist. One line only: several profiles are a comma list (`screen,game`) |
 | `GAME_SECRET` | no | | signs the tickets the site gives and the game's server reads: 32 characters or more (`openssl rand -hex 32`); empty, the site has no game |
 | `GAME_IMAGE` | no | `ghcr.io/leobdt/archive-9-game:latest` | the image it runs |
+| `GAME_TRIAL_SECRET` | no | | signs the tickets of a [trial](#trying-a-version-of-the-game): 32 characters or more, never the value of `GAME_SECRET`. Empty, too short or the same, the site has no trial and starts all the same |
+| `GAME_TRIAL_IMAGE` | no | `ghcr.io/leobdt/archive-9-game:essai` | the image a trial runs |
 
 ### Voice variables
 
@@ -109,7 +111,7 @@ The switch itself is a setting: `/config vocal`, or « Présence en vocal » in 
 | `BACKUP_KEEP_DAYS` | no | `7` | how many days of dumps the `backup` service keeps |
 | `LOG_LEVEL` | no | `info` | `fatal`, `error`, `warn`, `info`, `debug` or `trace` |
 
-The last block of `.env.example` (`DATABASE_URL`, `SCREEN_DATABASE_URL`, `SCREEN_URL`) is for local development only: in compose, the URLs are built from the variables above and the site finds le direct's server at `http://screen:8090`. The apps also read `HEALTH_PORT`, `PORT`, `GITHUB_REPO` and `SCREEN_SERVICES`, which the compose file doesn't pass; their defaults fit it.
+The last block of `.env.example` (`DATABASE_URL`, `SCREEN_DATABASE_URL`, `SCREEN_URL`) is for local development only: in compose, the URLs are built from the variables above and the site finds le direct's server at `http://screen:8090`. The apps also read `HEALTH_PORT`, `PORT`, `GITHUB_REPO`, `SCREEN_SERVICES` and `GAME_TRIAL_URL`, which the compose file doesn't pass; their defaults fit it.
 
 ## Starting
 
@@ -174,6 +176,62 @@ deploy_step() {
 ```
 
 `$SHA` must be checked as 40 hexadecimal characters first. A short pause between `pulled` and `restarting` (5 s) lets the screen show the delivery.
+
+## Trying a version of the game
+
+`/jeu-essai` runs a version of the game that isn't finished, beside the real one, for the owner and the people they let in (see [A trial of the game](site.md#a-trial-of-the-game)). It follows the branch `essai` of this repository: pushing to it is all there is to do.
+
+It never touches production: it is another compose project (`archive-9-essai`), with its own image tag (`essai`), lock, log and limits, and the deploy job doesn't know it. It has no database, no internet and none of the site's secrets. Its script and compose file are the ones of `main`, never the trial's. It gets 128 MB, half a core, 64 threads and 2 MB of log at most ([limits](limits.md)).
+
+### Once, on the host
+
+1. The memory: a trial takes 128 MB at most, and only starts with 384 MB available, so an update of the site still has room for its second `web`.
+
+   ```sh
+   free -m                    # the « available » column
+   docker stats --no-stream
+   docker info --format '{{.MemoryLimit}} {{.PidsLimit}} {{.CPUCfsQuota}}'   # true true true
+   ```
+
+   The last line says whether Docker can limit memory, processes and processor. Rootless, that needs cgroup v2 and the three controllers delegated to the user; without them the trial refuses to start.
+
+2. The secret, in `.env` and never the one of `GAME_SECRET` (the trial refuses to start with it), then the site, which reads it when its container is created. That is a cut of a few seconds; the lock keeps the deploy job out meanwhile (`archive-9-deploy.lock` is the one of the reference install).
+
+   ```sh
+   cd ~/ARCHIVE-9
+   grep -q '^GAME_TRIAL_SECRET=' .env || printf '\nGAME_TRIAL_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env
+   flock "$XDG_RUNTIME_DIR/archive-9-deploy.lock" docker compose up -d --no-deps --wait web
+   ```
+
+3. The timer, a systemd user unit that looks at the branch every minute. The user needs lingering (`loginctl enable-linger`) for it to run without a session.
+
+   ```sh
+   docker/essai.sh install
+   ```
+
+`docker/essai.sh uninstall` takes the timer, the container and the image away; without the `GAME_TRIAL_SECRET` line and after the same restart of `web`, `/jeu-essai` doesn't exist any more.
+
+### Each time
+
+1. In the branch to try, with `main` merged into it, each thing being tried declares itself (see [What is being tried](development.md#the-game-in-development)). There is no list to keep.
+2. Send it: `git push --force origin <branch>:essai`.
+3. GitHub builds it, then the host takes it within a minute. Until then `/jeu-essai` shows the version before, or « Aucun essai en cours ». A page already open keeps its version until it is reloaded.
+4. Turn things on and off, or pick a variant, in « Régler l'essai », behind the hub's door « Le jeu »: no push, no build. Reload the trial's page to see it.
+
+To stop: `git push origin --delete essai`. The host removes the container and its image within a minute.
+
+A push to `essai` only builds the trial's image and replaces the container `game-essai`. No other image is built or pulled, no production container restarts, the proxy included, the deploy job doesn't run and nothing migrates; a test holds the script and the two workflows to it. The other way round, a deployment of `main` leaves a running trial as it is: its players only reconnect when the proxy itself is recreated.
+
+What the host does:
+
+- It runs a version only once the image carries the very commit of the branch. A build that fails changes nothing.
+- A version that doesn't start, or crashes three times, is stopped and its image removed, with its last lines in `~/archive-9-essai.log`. It isn't tried again until another commit is pushed.
+- Short of memory, it waits and looks again every minute. When GitHub doesn't answer, what runs goes on.
+- `docker/essai.sh status` says what runs and what is free. `off` stops the trial whatever the branch says, until `on`, which also tries a failed version again.
+
+Whoever can push to this repository can run code as the owner and the people let in: the branch `essai` is [trusted like `main`](site.md#a-trial-of-the-game).
+
+A trial changes the game, its page and its server. What it asks the site is answered by the site in production: a change to `apps/web`, or a migration, can't be tried this way.
 
 ## Backups
 

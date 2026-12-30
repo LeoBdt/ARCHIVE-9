@@ -1,7 +1,7 @@
 import { CLOSE, TICK_MS, type Pose, type ServerMessage } from "@archive-9/game-protocol/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ServerClock } from "./clock.ts";
-import { Connection, type Status } from "./connection.ts";
+import { ANSWER_MS, Connection, type Status } from "./connection.ts";
 import { Track } from "./track.ts";
 
 const at = (x: number, heading = 0): Pose => ({ x, y: 0, z: 0, heading, motion: "walk" });
@@ -226,6 +226,43 @@ describe("the connection", () => {
     expect(seen.at(-1)).toBe("playing");
     await vi.advanceTimersByTimeAsync(5_000);
     expect(seen.at(-1)).toBe("lost");
+  });
+
+  it("doesn't wait forever for a ticket", async () => {
+    ticket = () => new Promise(() => undefined);
+    connection.start();
+    await vi.advanceTimersByTimeAsync(ANSWER_MS);
+    expect(seen.at(-1)).toBe("lost");
+    ticket = () => Promise.resolve("ticket");
+    await vi.advanceTimersByTimeAsync(1_000);
+    last().say(welcome);
+    expect(seen.at(-1)).toBe("playing");
+  });
+
+  it("doesn't wait forever at the door", async () => {
+    connection.start();
+    await vi.advanceTimersByTimeAsync(ANSWER_MS);
+    expect([seen.at(-1), last().readyState]).toEqual(["lost", 2]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(sockets).toHaveLength(2);
+    last().say(welcome);
+    last().say({ t: "pong", at: 0, now: 0 });
+    // In: nothing left to wait for.
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(seen.at(-1)).toBe("playing");
+  });
+
+  it("asks again for a renewal that never came, within the minute the server waits", async () => {
+    await play();
+    ticket = () => new Promise(() => undefined);
+    last().say({ t: "renew" });
+    await vi.advanceTimersByTimeAsync(0);
+    ticket = () => Promise.resolve("second");
+    for (let s = 0; s < 55; s += 5) {
+      last().say({ t: "pong", at: 0, now: 0 });
+      await vi.advanceTimersByTimeAsync(5_000);
+    }
+    expect(last().sent).toContainEqual({ t: "renew", ticket: "second" });
   });
 
   it("brings a new ticket when asked, and doesn't pile up moves", async () => {

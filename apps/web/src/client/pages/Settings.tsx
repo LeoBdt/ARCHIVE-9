@@ -58,7 +58,7 @@ function PauseScene({ toSleep }: { toSleep: boolean }) {
   );
 }
 
-function Confirm({ text, art, onYes, onClose }: { text: string; art?: ReactNode; onYes: () => void; onClose: () => void }) {
+export function Confirm({ text, art, onYes, onClose }: { text: string; art?: ReactNode; onYes: () => void; onClose: () => void }) {
   return (
     <Sheet title={text} onClose={onClose}>
       {art}

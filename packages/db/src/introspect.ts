@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import postgres from "postgres";
 import type { SqlClient } from "./client.ts";
+import { TESTERS_KEY, TRIALS_KEY } from "./repositories/settings.ts";
 
 /** The role ARCHIVE-9 takes to read its own database: no login, nothing but the views below. */
 export const INTROSPECT_ROLE = "archive9_introspect";
@@ -120,8 +121,8 @@ export const INTROSPECT_VIEWS: Record<string, { about: string; select: string }>
   },
   settings: {
     about: "tes réglages (pause, spontanéité, heures de réflexion, budgets…) : valeur, qui l'a changée en dernier (ID du membre) et quand",
-    // An opted-out member's ID is blanked, not the row: the setting itself stays readable.
-    select: `select key, value, case when updated_by in (select id from public.members where opted_out_at is not null) then null else updated_by end as updated_by, updated_at from public.settings`,
+    // An opted-out member's ID is blanked, not the row: the setting itself stays readable. The game's trials, and who may see them, stay out.
+    select: `select key, value, case when updated_by in (select id from public.members where opted_out_at is not null) then null else updated_by end as updated_by, updated_at from public.settings where key not in ('${TRIALS_KEY}', '${TESTERS_KEY}')`,
   },
   screen_keys: {
     about: "les clés des écrans du direct, sans la clé : nom, réglages, création, dernier usage, poids en octets",

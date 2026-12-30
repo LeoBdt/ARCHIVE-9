@@ -136,10 +136,19 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 - **Players at once**: 60. Guards safety, measured on a bench. The most that was measured: 23 % of a core, 42 Mbit/s when all run. When reached: the page says the game is full. (`apps/game/src/socket.ts`)
 - **A player's backlog**: 256 KB. Guards safety, worked out. About 3 s of positions with 60 players: past that, the page no longer reads. When reached: the connection is cut instead of filling the memory. (`apps/game/src/socket.ts`)
 - **A silent player**: 15 s. Guards time, imposed. Cloudflare cuts a silent connection after 100 s, and someone gone shouldn't be left standing there. When reached: no answer by the next one: the connection is cut. (`apps/game/src/socket.ts`)
+- **Waiting for an answer to get in**: 30 s. Guards time, worked out. A ticket's life: after that it is worth nothing. Without an end, a lost request would leave the page outside for good. When reached: the page starts again with a new ticket. (`apps/game/src/client/net/connection.ts`)
 - **The right to play, checked again**: 1 min. Guards safety, worked out. One small request to the site per player and per minute, and leaving the server counts within 2 min. When reached: no new ticket by the 2nd minute: the connection is cut. (`apps/game/src/world.ts`)
 - **Running ahead**: 2 s. Guards safety, worked out. A slow network delivers several positions together; more would be teleporting. When reached: the player is put back where they were. (`packages/game-protocol/src/rules.ts`)
 - **Moving somewhere at once**: 1 s. Guards safety, worked out. A door, the map, the arrival: the game never chains two within a second. Without a gap it would be running without limit. When reached: the player is put back where they were. (`packages/game-protocol/src/rules.ts`)
 - **Look, pet, bench and emote: per second / at once**: 2 / 20. Guards safety, worked out. Each goes to everyone and redraws a character: with 60 players, 26 Mbit/s at worst. A stalled network may deliver 10 s at once. When reached: the page waits its turn; past that, the connection is cut. (`packages/game-protocol/src/rules.ts`)
+
+## Limits: a trial of the game
+
+- **A trial of the game: its memory / free memory to start it**: 128 MB / 384 MB. Guards safety, worked out. The same as the real game, which takes 37 MB. Starting it also leaves room for the second site an update starts, 256 MB. When reached: the trial is killed, or doesn't start. Nothing else moves. (`docker/essai.sh`)
+- **Waiting for a trial's answer**: 5 s. Guards time, worked out. The timeout of its health check: past that, Docker calls it sick too. When reached: the page says nothing is being tried. (`apps/web/src/server/game.ts`)
+- **A trial's page and list of settings, as the site reads them**: 64 KB. Guards safety, worked out. Its page is 9 KB, and 64 KB are some 200 trials with five variants each. Counted once unpacked: an answer without end would take the site's memory. When reached: the page says nothing is being tried, or the trial can't be set. (`apps/web/src/server/game.ts`)
+- **A trial's processor and threads: share of a core / threads**: 50 % / 64. Guards safety, worked out. Twice what the game takes with 60 people running (23 %). 11 threads at rest and 17 at most were measured. When reached: the trial slows down, or opens no more threads. Nothing else moves. (`docker/essai.compose.yml`)
+- **A trial's log**: 2 MB. Guards safety, worked out. On the disk of the database. 2 MB are some 10,000 lines, and only the last 20 are read. When reached: the oldest lines go. (`docker/essai.compose.yml`)
 
 ## Limits: discord
 
