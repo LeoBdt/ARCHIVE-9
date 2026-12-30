@@ -66,7 +66,7 @@ const PASS_ALERT = 0.8; // PASS_ALERT_SHARE, packages/core/src/budgets.ts
    The coin or the token now leaves from that valve. prod: each ai_usage row (task, model, provider, fallback_reason, cost_usd, pass_debit_usd)
    through the game's events; the 30-day counts are byModel (calls, fallbacks) of GET /api/systeme. */
 const VALVE = { pass: "#4aa3ff", paid: "#f5d76e", free: "#3ddc84", fallback: "#b3202f", pause: "#ff9b3d", fired: "#7a2a33" }, VALVE_DIM = { pass: "#1f4a73", paid: "#6b5a20", free: "#1f5a3a" };
-const SECOURS = { n: 0, last: null }; // fallbacks since you arrived: the site only counts them over 30 days
+const SECOURS = { n: 0, last: null }; // fallbacks since midnight
 const valves = [];
 let VC;
 const pauseOf = (vl) => PASS_PAUSES.find((p) => p.id === vl.id && Date.parse(p.until) > Date.now()) ?? null;
@@ -201,7 +201,7 @@ VC = new T.Color();
   add(v.build(false));
 }
 hot(treasury.gold, 27.6, F + 4.7, -42.45, 19.6, 0.75, 0.75, { frame: false, parts: valves.map((vl) => ({ box: [vl.x - 0.25, F + 4.72, -42.3, 0.5, 0.62, 0.48], tip: () => valveTip(vl) })),
-  tip: () => fiche("Les chaînes de modèles", SECOURS.n ? [["secours depuis ton arrivée", SECOURS.n], `le dernier à ${SECOURS.last[0]} pour « ${SECOURS.last[1]} » : ${SECOURS.last[2]}`] : valves.length ? "Aucun secours depuis ton arrivée : chaque appel est passé par le premier de sa chaîne" : "Aucune chaîne publiée pour l'instant") });
+  tip: () => fiche("Les chaînes de modèles", SECOURS.n ? [["secours depuis minuit", SECOURS.n], `le dernier à ${SECOURS.last[0]} pour « ${SECOURS.last[1]} » : ${SECOURS.last[2]}`] : valves.length ? "Aucun secours depuis minuit : chaque appel est passé par le premier de sa chaîne" : "Aucune chaîne publiée pour l'instant") });
 treasury.gold.hots.unshift(treasury.gold.hots.pop());
 
 /* --- the Token Pass: ONE tank where the blue tokens fall (it was the 7th column). The water is the 5-hour window in progress, against
