@@ -563,5 +563,15 @@ html.ui2{
   /* a gain: the notebook, the purse */
   .hud.tr button.gain{border-image-source:var(--b-gold)}
   .hud.tr button.gain::after{color:var(--dark)!important}
+
+  /* ---------- whole pixels: what is centred by half of itself lands between two, and the slices of a frame then show their seams ---------- */
+  #emow b,#emow p{transform:translate(round(-50%,1px),round(-50%,1px))}
+  :is(#maj,#emow .wt,#toast,.bn-seal .row,.bn-cachet .row,.bn-dot .kd,.wl .wc,.sx .sw,.bn-final .fcount,.bn-final .fwrap,#ax .row,#ax .bn-axs .fin){transform:translateX(round(-50%,1px))}
+  .hud.tr button:not(#bopt,#pix,#broy,#bpan):is(:hover,:focus-visible)::before{transform:translateX(round(-50%,1px))}
+  #lx .cart{transform:translate(round(-50%,1px),round(-50%,1px))}
+  #lx .lab{transform:translate(round(-50%,1px),0)}
+  #shopsay{transform:translate(round(-50%,1px),-100%)}
+  @media (min-width:1301px){#line.bc{transform:translateX(round(-50%,1px))}}
+  body:is(.st,.fl) #line.bc{transform:translateX(round(-50%,1px))}
 }
 @media (prefers-reduced-motion:reduce){html.ui2 *{transition:none!important}}
