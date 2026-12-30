@@ -107,12 +107,12 @@ export class Show {
   }
   /* --- the eye: a wide slit in the dark, then a gaze over what is being built, then the eye of the keep --- */
   drawEye(c, now) {
-    const { v } = this.L, S = this.shown, sc = this.scene, k = sc.keep; let to;
+    const { v } = this.L, S = this.shown, sc = this.scene; let to;
     if (this.failed) { this.eyeBroken(c, now); return; }
     if (S.engine < 1) to = [v.x + v.w / 2 + this.look[0] * v.w * 0.1 + (this.still ? 0 : Math.sin(now * 1.9) * v.w * 0.13), v.y + v.h / 2 + this.look[1] * 3, v.w * 0.46, Math.round(v.h * 0.15)];
     else if (S.castle < 1) { const w = S.land < 1 ? Math.sin(now * 2.3) * v.w * 0.3 : Math.sin(now * 3.1) * 46 * sc.k; to = [sc.cx + (this.still ? 0 : w), v.y + v.h * 0.16, v.w * 0.13, Math.max(4, Math.round(v.h * 0.05))]; }
     else to = [sc.eye.x + sc.eye.w / 2 - Math.round(this.px * 3.1) + this.px * 1.6, sc.eye.y + sc.eye.h / 2, sc.eye.w * 0.68, Math.max(2, Math.round(sc.eye.h * 0.36))];
-    const e = (this.eye ??= [...to]), q = this.still ? 1 : S.engine < 1 ? 0.12 : 0.16; for (let i = 0; i < 4; i++) e[i] += (to[i] - e[i]) * q; void k;
+    const e = (this.eye ??= [...to]), q = this.still ? 1 : S.engine < 1 ? 0.12 : 0.16; for (let i = 0; i < 4; i++) e[i] += (to[i] - e[i]) * q;
     const shut = this.still ? 0 : now % 4.3 < 0.09 || (now % 4.3 > 0.2 && now % 4.3 < 0.26), woke = clamp((now - 0.1) / 0.35), w = Math.round(e[2] * (S.engine < 1 && !this.still ? 0.25 + 0.75 * ease(woke) : 1)), h = shut ? 1 : Math.max(2, Math.round(e[3])), x = Math.round(e[0] - w / 2), y = Math.round(e[1] - h / 2);
     if (S.engine < 1) for (let j = -9; j < h + 9; j++) for (let i = -12; i < w + 12; i++) { const d = Math.hypot(Math.max(0, -i, i - w), Math.max(0, -j, j - h)); if (d > 0 && d < 12 && bayer(x + i, y + j) < 0.34 - d * 0.03) { c.fillStyle = K.dark; c.fillRect(x + i, y + j, 1, 1); } }
     else if (S.castle < 1) { // the gaze: what it falls on is what is being laid

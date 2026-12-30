@@ -34,7 +34,7 @@ export class Scene {
     }), 0.4);
     // the near range on both sides, its strata, its firs; the valley opens on the castle
     for (const side of [-1, 1]) {
-      const w = Math.ceil(W / 2 - S(38)), hs = ridge(w, side < 0 ? 21 : 34, S(40), S(18), 4), top = S(84), cols = ["#5d6470", "#535a66", "#666d78", "#6b5d52", "#5a616c", "#4d545f"];
+      const w = Math.ceil(W / 2 - S(38)), hs = ridge(w, side < 0 ? 21 : 34, S(40), S(11), 4), top = S(84), cols = ["#5d6470", "#535a66", "#666d78", "#6b5d52", "#5a616c", "#4d545f"];
       this.piece("land", 0.35, 0.8, "rise", side < 0 ? 0 : W - w, hz - top, w, top + 6, (p) => { for (let i = 0; i * 4 < w; i++) {
         const x = i * 4, d = side < 0 ? 1 - x / w : x / w, h = Math.round(clamp((hs[i] ?? 20) * (0.15 + 1.45 * d), 4, top - 2) / 2) * 2, y = top - h;
         for (let j = 0; j < h + 6; j += 4) p.r(x, y + j, 4, 4, cols[(((top - y - j) >> 2) + (i >> 3) + 12) % 6]);
@@ -52,7 +52,7 @@ export class Scene {
     const lx = Math.round(cx - S(128)), lw = S(74), lh = S(13); this.lake = { x: lx, y: hz + S(4), w: lw, h: lh };
     this.piece("land", 0.72, 0.9, "stack", lx - 2, hz + S(4) - 1, lw + 4, lh + 3, (p) => { for (let j = 0; j < lh; j++) { const e = Math.round((1 - Math.sqrt(1 - ((j - lh / 2) / (lh / 2 + 0.6)) ** 2)) * lw * 0.3); p.r(1 + e, j, lw + 2 - 2 * e, 2, "#6b5a3a"); p.r(2 + e, j, lw - 2 * e, 1, j < 2 ? "#6db2d8" : mix("#3f86b8", "#235a86", j / lh)); } });
     this.fall = { x: Math.round(cx - S(100)), y: hz - S(38), h: S(44), w: Math.max(4, S(7)) };
-    { const f = this.fall, w = S(34), h = S(43), r = draws(8), cols = ["#666d78", "#5d6470", "#535a66", "#5a616c"]; this.piece("land", 0.4, 0.82, "rise", f.x - S(20), hz - h, w, h + 4, (p) => { for (let i = 0; i < w; i += 4) { const y = i < 5 || i > w - 8 ? S(12) + Math.floor(r() * 5) * 2 : i > S(18) && i < S(28) ? 3 : Math.floor(r() * 3) * 2; for (let j = y; j < h + 4; j += 4) p.r(i, j, 4, 4, cols[((j >> 2) + (i >> 3)) & 3]); p.r(i, y, 4, 2, "#5b8a4e"); if (i === 0) p.r(0, y + 2, 1, h, "#7a828e"); } p.r(S(19), 4, 1, h, "#3a414c").r(S(28), 4, 1, h, "#3a414c"); }, 0.72); }
+    { const f = this.fall, w = S(34), h = S(43), r = draws(8), cols = ["#666d78", "#5d6470", "#535a66", "#5a616c"]; this.piece("land", 0.4, 0.82, "rise", f.x - S(20), hz - h, w, h + 4, (p) => { for (let i = 0; i < w; i += 4) { const y = i < 5 || i > w - 8 ? S(12) + Math.floor(r() * 5) * 2 : i > S(18) && i < S(28) ? 3 : Math.floor(r() * 3) * 2; for (let j = y; j < h + 4; j += 4) p.r(i, j, 4, 4, cols[((j >> 2) + (i >> 3)) & 3]); p.r(i, y, 4, 2, "#5b8a4e"); if (i === 0) p.r(0, y + 2, 1, h, "#7a828e"); } p.r(S(19), 6, 1, h, "#3a414c"); }, 0.72); }
     // firs at the foot of the range, cherry trees by the lake
     const tree = (step, a, x, y, kind, z = 1) => { const r = Math.round; if (kind === "fir") { const h = r(13 * z), w = r(9 * z); this.piece(step, a, 1, "pop", x - w / 2, y - h, w, h, (p) => { p.r(w / 2 - 1, h - 3, 2, 3, "#4a2f18"); for (let j = 0; j < h - 2; j++) { const ww = 1 + r(((j % 4) + (j * w) / h) * 0.62); p.r(w / 2 - ww / 2, j, ww, 1, j % 4 === 3 ? "#1f4a2c" : "#2f6b3c"); } }); } else { const w = r(12 * z), h = r(12 * z), c = kind === "pink" ? ["#e08aa8", "#f4b3c6", "#b8607e"] : ["#3f8a3c", "#5cac50", "#2c652c"]; this.piece(step, a, 1, "pop", x - w / 2, y - h, w, h, (p) => { p.r(w / 2 - 1, h - 5, 2, 5, "#5a3a1e"); p.r(1, 2, w - 2, h - 6, c[0]).r(2, 0, w - 4, h - 3, c[0]).r(2, 1, w - 6, 3, c[1]).r(0, 4, w, h - 9, c[0]).r(1, h - 6, w - 3, 2, c[2]).dots(2, 3, w - 4, 3, c[1], 0.4); }); } };
     for (let i = 0; i < W / 9; i++) { const x = R() * W, d = Math.abs(x - cx); if (d < S(74)) continue; tree("land", 0.62 + R() * 0.34, x, hz + 3 + R() * 4, "fir", 0.7 + R() * 0.5); }
@@ -72,7 +72,7 @@ export class Scene {
   }
   castle(S) {
     const { cx, hz } = this, b = hz + S(9);
-    const wall = (p, x, y, w, h, tone = STONE) => { p.r(x, y, w, h, tone.a); for (let j = 3; j < h; j += 4) for (let i = (j >> 2) % 2 ? 0 : 4; i < w; i += 8) p.r(x + i, y + j, Math.min(4, w - i), 1, tone.b); if (w > 7) p.dots(x + Math.round(w * 0.68), y, w - Math.round(w * 0.68), h, tone.c, 0.5); p.r(x, y, 1, h, tone.hi).r(x + w - 1, y, 1, h, tone.lo); };
+    const wall = (p, x, y, w, h, tone = STONE) => { p.r(x, y, w, h, tone.a); for (let j = 3; j < h; j += 4) for (let i = (j >> 2) % 2 ? 0 : 4; i < w; i += 8) p.r(x + i, y + j, Math.min(4, w - i), 1, tone.b); if (w > 7 && w < 60) { const s = Math.round(w * 0.7); p.r(x + s, y, w - s, h, "#70707e").dots(x + s - 1, y, 1, h, "#70707e", 0.5); for (let j = 5; j < h; j += 8) p.r(x + s, y + j, w - s, 1, tone.c); } p.r(x, y, 1, h, tone.hi).r(x + w - 1, y, 1, h, tone.lo); };
     const teeth = (p, x, y, w) => { for (let i = 0; i + 2 <= w; i += 4) p.r(x + i, y, 2, 2, STONE.a).r(x + i, y, 2, 1, STONE.hi); };
     const cone = (p, x, y, w, h, c) => { for (let j = 0; j < h; j += 2) { const ww = Math.max(2, Math.round((w * (j + 2)) / h / 2) * 2); p.r(x + (w - ww) / 2, y + j, ww, 2, c[0]).r(x + (w - ww) / 2, y + j, Math.max(1, ww >> 2), 2, c[1]).r(x + (w + ww) / 2 - 1, y + j, 1, 2, c[2]).r(x + (w - ww) / 2, y + j + 1, ww, 1, c[2]); } };
     // behind the wall: the blue dome, the red hall, the clock tower

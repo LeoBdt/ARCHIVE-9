@@ -22,7 +22,7 @@ function open() {
   const said = (m) => { if (m === "first") el.classList.add("drawn"); else if (m === "gone") end(); };
   if (canvas.transferControlToOffscreen && typeof Worker !== "undefined") {
     const w = new Worker(new URL("./worker.js", import.meta.url), { type: "module" }), off = canvas.transferControlToOffscreen();
-    w.onmessage = (e) => said(e.data); send = (m) => w.postMessage(m); w.postMessage({ ...first, canvas: off }, [off]); started = true;
+    w.onmessage = (e) => said(e.data); w.onerror = () => { started = false; if (leaving) end(); }; send = (m) => w.postMessage(m); w.postMessage({ ...first, canvas: off }, [off]); started = true;
   } else void import("./show.js").then(({ Show }) => { // no thread to draw on: the page draws, and stops while it builds
     const show = new Show(canvas, first); let live = false; const run = (now) => { live = false; if (show.frame(now)) return said("gone"); said("first"); if (!still || show.left !== null) ask(); }, ask = () => { if (!live) { live = true; requestAnimationFrame(run); } };
     send = (m) => { show.tell(m); ask(); }; started = true; for (const s of STEPS) if (LOAD2.v[s]) send({ k: "at", step: s, v: LOAD2.v[s] }); ask();
@@ -55,7 +55,9 @@ if (LOAD2.on) {
   // the press: the texts go, one picture is let through, then the world starts under the way in
   LOAD2.leave = (go) => {
     if (leaving) return false; if (!started || still) { leaving = performance.now(); $("#load").classList.add("off"); setTimeout(end, still ? 300 : 0); return false; }
-    leaving = performance.now(); $("#load").classList.add("leaving"); send({ k: "leave" }); let once = false; const on = () => { if (once) return; once = true; go(); }; requestAnimationFrame(() => setTimeout(on, 0)); setTimeout(on, 60); return true;
+    leaving = performance.now(); $("#load").classList.add("leaving"); send({ k: "leave" }); let once = false; const on = () => { if (once) return; once = true; go(); }; requestAnimationFrame(() => setTimeout(on, 0)); setTimeout(on, 60);
+    setTimeout(() => { if (!gone) end(); }, 3000); // a drawing that stopped never keeps the world covered
+    return true;
   };
   open();
 }
