@@ -1,3 +1,4 @@
+import { SEW } from "../world/sewers-hook.js";
 import { $, DBG, REDUCED, T, DEVTOOLS, V, pick } from "./boot.js";
 import { UI2 } from "../ui2/state.js";
 import { loadPaint, loadStep } from "../ui/loading-screen.js";
@@ -99,7 +100,7 @@ export function frame(now = performance.now()) {
     S.ph = (S.ph ?? 0) + dt * (moving ? 6 + run * 0.55 : 0);
     if (PH.ground) stride(player, S.ph, moving ? 1 : 0); else { const L = player.userData.limbs; L[0].rotation.x = 0.6; L[1].rotation.x = -0.3; L[2].rotation.x = L[3].rotation.x = -2.4; }
     { const r = Math.hypot(player.position.x, player.position.z); if (r > RIM) { player.position.x *= RIM / r; player.position.z *= RIM / r; } }
-    { const foot = Math.floor(S.ph / Math.PI); if (moving && PH.ground && foot !== PH.foot && before.distanceTo(player.position) > 0.001) { stepSnd(player.position, null, 0.2); if (wet && !REDUCED) puff(player.position.clone().setY(groundAt(player.position.x, player.position.z) < -2 ? -2.4 : -0.5), "#9fd0f0", 0.3); } PH.foot = foot; }
+    { const foot = Math.floor(S.ph / Math.PI); if (moving && PH.ground && foot !== PH.foot && before.distanceTo(player.position) > 0.001) { stepSnd(player.position, null, 0.2); if (wet && !REDUCED) puff(player.position.clone().setY(SEW.live && player.position.y < -14 ? -14.35 : groundAt(player.position.x, player.position.z) < -2 ? -2.4 : -0.5), "#9fd0f0", 0.3); } PH.foot = foot; }
     for (const v of visitors) { const u = v.userData; u.last ??= v.position.clone(); if ((u.walked = (u.walked ?? 0) + u.last.distanceTo(v.position)) > 1.7) { u.walked = 0; stepSnd(v.position, v.position, 0.3); } u.last.copy(v.position); }
   }
   NET.tick?.(dt, now); // the other players: where they are, and where you are for them (net/others.js)
@@ -215,7 +216,7 @@ export function frame(now = performance.now()) {
     water.offset.set(simT * 0.02, simT * 0.012); sludge.offset.set(simT * 0.008, Math.sin(simT * 0.3) * 0.02);
     for (const c of critters) c.tick(dt);
     sails.rotation.z = simT * 0.5; lavTickBees(dt); fallsTick(dt, player.position.distanceToSquared(FALL) < 8100); boat.position.y = -0.6 + Math.sin(simT * 1.1) * 0.03; boat.rotation.z = Math.sin(simT * 0.8) * 0.03;
-    if (Math.random() < dt * 1.2) puff(V(67 + Math.random() * 14, -2.3, 23.5 + Math.random() * 9), "#9bb04a", 0.35);
+    if (!SEW.on && Math.random() < dt * 1.2) puff(V(67 + Math.random() * 14, -2.3, 23.5 + Math.random() * 9), "#9bb04a", 0.35);
     clouds.forEach((c) => { c.position.x += c.userData.v * dt; if (c.position.x > 340) c.position.x = -340; });
     const mp = motes.geometry.attributes.position;
     for (let i = 0; i < MOTES; i++) { const m = moteBase[i], x = m[0] + Math.sin(simT * 0.4 * m[4] + m[3]) * 3 + simT * 0.3 * m[4], z = m[2] + Math.cos(simT * 0.3 * m[4] + m[3] * 2) * 3; mp.setXYZ(i, base.x + ((((x - base.x) % 70) + 70) % 70) - 35, m[1] + Math.sin(simT * 0.7 + m[3]) * 0.6, base.z + ((((z - base.z) % 70) + 70) % 70) - 35); }

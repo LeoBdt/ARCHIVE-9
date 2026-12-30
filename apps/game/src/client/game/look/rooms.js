@@ -6,6 +6,7 @@ import { channelColours, channelPattern } from "./channel-colours.js";
 import { SURF_ROOM } from "../engine/surfaces.js";
 import { player } from "../actors/people.js";
 import { CRYPT, underCrypt } from "../world/land.js";
+import { SEW } from "../world/sewers-hook.js";
 import { U, on } from "./state.js";
 
 /* ---------- the inside of the channels' houses: each in its own colours ----------
@@ -22,7 +23,7 @@ export function roomFrame() {
 }
 // the places without a sky: their lamps burn at every hour, and a mist of their own colour lies on the ground. [colour, metres it is thick, where it lies]
 const DEEP = { crypt: [[0.05, 0.13, 0.42], 0.9, -5], cave: [[0.03, 0.2, 0.3], 0.8, 0], sewers: [[0.09, 0.14, 0.01], 0.7, -2.75] };
-export const deepHere = () => (player.position.y < CRYPT.top && underCrypt(player.position.x, player.position.z) ? DEEP.crypt : DEEP[L_.place] ?? null);
+export const deepHere = () => (player.position.y < CRYPT.top && underCrypt(player.position.x, player.position.z) ? DEEP.crypt : SEW.below ? SEW.mist : DEEP[L_.place] ?? null);
 
 // what is painted on the inner walls and on the floor. q: the place on the texels' grid; f: the same on the face
 export const ROOM = `uniform vec4 lkRm; uniform vec3 lkRmA, lkRmB; uniform float lkRmK;

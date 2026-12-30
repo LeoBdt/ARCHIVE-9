@@ -1,3 +1,4 @@
+import { SEW } from "./sewers-hook.js";
 import { $, REDUCED, T, V } from "../engine/boot.js";
 import { STEPS } from "../data/server-data.js";
 import { HANDS, LAMPS, S, SPILL, SPILLS, add, cam, col, gel, hemi, hv, nearSolids, pixTex, scene, simT, sun } from "../engine/three-setup.js";
@@ -108,7 +109,7 @@ function lumPlace() {
   const own = !S.st && !S.follow && !S.tp, w = own ? resolve(player.position) : locate(S.st ? wantLook : camTarget);
   return w.sub && !w.sub.b && LUM[w.sub.id] ? w.sub.id : LUM[w.zone.id] ? w.zone.id : "meadows";
 }
-const aim = (id) => { const p = LUM[id]; return { c: tintOf(p.col, p.dose, p.warm, new T.Color()), int: p.int, haze: p.haze ?? 1, min: p.min ?? 0 }; };
+const aim = (id) => { const p = LUM[id]; return { c: tintOf(p.col, p.dose, p.warm, new T.Color()), int: p.int, haze: p.haze ?? 1, min: p.min ?? 0, hem: p.hem ?? 1 }; };
 // For the weather (61-weather.js): dims (k) and tints everything the sky lights, over the hour and the place. globalLight() gives it back.
 export function globalLight(k = 1, tint = "#ffffff", dose = 0) { L_.ext.k = k; tintOf(tint, dose, 0, L_.ext.tint); }
 // the hour's look goes on first (60-sky.js, the weather over it), the place over that
@@ -116,7 +117,7 @@ let _applySky62;
 export function lightApply(c = L_.cur, fogged = true) {
   c ??= L_.cur ??= aim(L_.place ?? "meadows"); // asked for before the first tick (the map photo at load)
   const B = L_.base, X = L_.ext;
-  hemi.color.copy(B.hemiC).multiply(c.c).multiply(X.tint); hemi.groundColor.copy(B.hemiG).multiply(c.c).multiply(X.tint); hemi.intensity = Math.max(B.hemiI * c.int * X.k, c.min);
+  hemi.color.copy(B.hemiC).multiply(c.c).multiply(X.tint); hemi.groundColor.copy(B.hemiG).multiply(c.c).multiply(X.tint); hemi.intensity = Math.max(B.hemiI * c.int * c.hem * X.k, c.min);
   // the sun keeps its own colour more than the shade does: half the place's tint
   sun.color.copy(B.sunC).multiply(LC.setRGB(1, 1, 1).lerp(c.c, 0.5)).multiply(X.tint); sun.intensity = B.sunI * c.int * X.k;
   if (fogged && scene.fog) { scene.fog.color.copy(B.fog).multiply(c.c).multiply(X.tint).multiplyScalar(X.k); scene.fog.near = B.fogN * c.haze; scene.fog.far = B.fogF * (0.5 + 0.5 * c.haze); }
@@ -127,7 +128,7 @@ export function lightTick(dt) {
   const to = aim(L_.place ?? "meadows"); if (!L_.cur) L_.cur = to;
   if (cam.position.distanceToSquared(L_.cam) > 36) L_.quick = 0.5; L_.cam.copy(cam.position); L_.quick -= dt;
   const k = 1 - Math.exp(-dt * 3 / (L_.quick > 0 ? CUT_S * 3 : PLACE_S)), c = L_.cur;
-  c.c.lerp(to.c, k); for (const n of ["int", "haze", "min"]) c[n] += (to[n] - c[n]) * k;
+  c.c.lerp(to.c, k); for (const n of ["int", "haze", "min", "hem"]) c[n] += (to[n] - c[n]) * k;
   lightApply();
   // your lantern: at night, or where no sky comes; low in a room that has its own lamps. The light hangs an arm's length from you on the lantern's side, a little high: it lights you too and does not burn your own sleeve
   const inRoom = S.room && !DARK.has(L_.place), want = !player.visible || S.intro ? 0 : Math.max(L_.lamp * (inRoom ? 0.25 : 1), DARK.has(L_.place) ? 1 : 0);
@@ -242,7 +243,7 @@ src(V(-33.6, 2, 31.4), "#b48aff", 16, 12, "spells"); src(V(-46.6, 2, 34), "#b48a
 for (const [x, y, z, c, i, d] of [[-185.6, 2.6, -85.9, "#5fd0ff", 34, 16], [-178.6, 2, -86.2, "#b08aff", 24, 13], [-184.8, 2.2, -82, "#5fd0ff", 22, 12]]) src(V(x, y, z), c, i, d, "cave", "always"); // the cave's crystals
 for (const [x, y, z, c, i, d, on] of GY.lights) src(V(x, y, z), c, i, d, "graveyard", on); // the caveau's green lamp, the wisps, the gravedigger's lantern (46-graveyard.js)
 src(V(-134, 2.4, 126), "#6fdcff", 26, 15, "stone-circle"); // the marks of the stones
-for (const [x, z] of [[68, 28], [79, 28]]) src(V(x, 1.2, z), "#b4e03a", 6, 15, "sewers", "always"); // the sludge
+if (!SEW.on) for (const [x, z] of [[68, 28], [79, 28]]) src(V(x, 1.2, z), "#b4e03a", 6, 15, "sewers", "always"); // the sludge
 src(V(-168.6, 3, -84), "#8fd4ff", 16, 16, "waterfall"); // the falling water
 
 // THE LPOOL. A light in three.js costs every lit pixel, wherever it is, and changing their number recompiles every material: there is a fixed

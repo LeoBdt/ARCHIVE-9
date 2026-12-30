@@ -1,3 +1,4 @@
+import { SEW } from "../world/sewers-hook.js";
 import { T } from "../engine/boot.js";
 import { GC, GHOST, S, cam, ghost, nearSolids, scene, simT } from "../engine/three-setup.js";
 import { tmp, tmp2 } from "../engine/labels.js";
@@ -112,7 +113,7 @@ export function camVolume(v) { CAM_VOLS.push(v); return v; }
 const STALL_PITCH = 0.16;
 // the height the camera looks at: the floor you last stood on. In the air it only follows you below it (a fall) or more than a jump above it
 // (or up to the ground you jump over: up a slope the land rises under the jump, and a camera still looking at where you took off looks from inside the hill)
-export function camFoot(tgt, free) { camJump(tgt); if (CAM.cutAt === simT) return CAM.foot; CAM.foot = free || CAM.foot === null ? tgt.y : Math.min(tgt.y, Math.max(CAM.foot, tgt.y - JUMP_H, groundAt(tgt.x, tgt.z))); return CAM.foot; }
+export function camFoot(tgt, free) { camJump(tgt); if (CAM.cutAt === simT) return CAM.foot; CAM.foot = free || CAM.foot === null ? tgt.y : Math.min(tgt.y, Math.max(CAM.foot, tgt.y - JUMP_H, groundAt(tgt.x, tgt.z, tgt.y))); return CAM.foot; }
 // in the open that height follows you softly: the further it is behind, the faster it goes (1 a second on a bump, about 1 m behind you on a steep slope),
 // so a bump hardly moves it and a hill is one slow movement. A drop of more than 6 m is followed as it is
 export function camFootEase(foot, dt) {
@@ -490,7 +491,7 @@ export function init() {
      nothing stands before its parts (stView, 65-views.js): tools/attr.sh "jour&dbg&proprio&stpick" stpick 120000 1280,720 counts the parts reached. */
 CAM = { door: null, walk: 0, foot: null, cap: null, lift: 0, turn: 0, turnAt: -9, pullAt: -9, liftAt: -9, vol: null, free: true, was: 27, at: new T.Vector3(), b: null, g: null, pass: null, subj: null, pitch0: null };
 // the sewers: an open pit, seen from above like a room (lower, its own rim would hide you). The cave: a low room under the rock, the camera stays in it
-camVolume({ name: "sewers", in: (p) => inSewer(p.x, p.z) && p.y < -0.5, dist: 20, pitch: [0.7, 1.45] });
+camVolume({ name: "sewers", in: (p) => !SEW.live && inSewer(p.x, p.z) && p.y < -0.5, dist: 20, pitch: [0.7, 1.45] });
 camVolume({ name: "cave", in: (p) => inCave(p) && p.y < 5, dist: 9, pitch: [0.1, 1.2], closed: true });
 camVolume({ name: "stall", in: () => !!S.room?.airy, dist: 9, pitch: [0.1, STALL_PITCH] });
 // what you follow has no silhouette of its own: its halo (the ring and the diamond over it) shows through what stands in front, dithered like yours

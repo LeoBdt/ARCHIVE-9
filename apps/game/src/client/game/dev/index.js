@@ -37,7 +37,11 @@ import "./tools.js";
 // ?beau=1 (or complet, leger, avant): the look under trial, loaded only when asked for, and before the world is built: a wait in the middle of it would shift its draws
 const beau = new URLSearchParams(location.search).get("beau"), trial = beau === null ? null : await import("./look-panel.js");
 
+// ?egouts=2: the new sewers under trial (world/sewers.js), the same way; they are built last, before the look
+const deep = new URLSearchParams(location.search).get("egouts") === "2" ? await import("../world/sewers.js") : null;
+
 export const dev = {
+  sewers: deep?.init,
   look: trial ? () => trial.start(beau) : undefined,
   "fill-dossiers": i0,
   "feedback-checks": i1,

@@ -289,6 +289,7 @@ export async function start(dev) {
   init160();
   init161();
   init162();
+  dev?.sewers?.(); // the new sewers (world/sewers.js), after everything else: in development, with ?egouts=2
   dev?.look?.(); // the new look (look/index.js), on a finished world and before its first frame: in development, with ?beau=
   if (DEVTOOLS.entry) (await import("./entry/index.js")).init();
   if (DEVTOOLS.arrival) (await import("./onboarding/index.js")).init();

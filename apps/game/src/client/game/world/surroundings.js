@@ -1,3 +1,4 @@
+import { SEW } from "./sewers-hook.js";
 import { T, V, fr, pick, rng, usd } from "../engine/boot.js";
 import { CH, DEC, DOSSIERS, PRIVATE, SERVER } from "../data/server-data.js";
 import { HIT, S, UNIT, Vox, add, dispose, h2, mesh, nearSolids, sh, simT, solid, stone, vnoise } from "../engine/three-setup.js";
@@ -108,7 +109,7 @@ export function scatter() {
 }
 // sewers: what the Tri ignored piles up in the pond
 let heap = null;
-export function drawHeap() { if (heap) dispose(heap); const v = new Vox(), n = DEC.ignored, r = rng(3); const k = Math.min(300, Math.round(n / 3.5)); for (let i = 0; i < k; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 4.4; (posteWad)(v, 70.5 + Math.cos(a) * d * 1.4, -2.44 + (4.4 - d) * 0.22 * r(), 28 + Math.sin(a) * d, i); } heap = add(v.build()); }
+export function drawHeap() { if (SEW.on) return SEW.heap?.(); if (heap) dispose(heap); const v = new Vox(), n = DEC.ignored, r = rng(3); const k = Math.min(300, Math.round(n / 3.5)); for (let i = 0; i < k; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 4.4; (posteWad)(v, 70.5 + Math.cos(a) * d * 1.4, -2.44 + (4.4 - d) * 0.22 * r(), 28 + Math.sin(a) * d, i); } heap = add(v.build()); }
 
 // Assigned from other files.
 export const set_carnet = (v) => (carnet = v);

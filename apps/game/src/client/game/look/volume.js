@@ -1,6 +1,7 @@
 import * as T from "three";
 import { MAT, scene } from "../engine/three-setup.js";
 import { CRYPT, groundAt, underCrypt } from "../world/land.js";
+import { SEW } from "../world/sewers-hook.js";
 import { units } from "../actors/units.js";
 import { bodies, movers, player, visitors } from "../actors/people.js";
 import { SRC } from "../world/lights.js";
@@ -12,13 +13,14 @@ import { U, on } from "./state.js";
    a: how much of the sky and of the room around reaches the cell: the corners, the foot of the walls, the underside of the eaves, a street between houses.
    rgb: the light of EVERY lamp (the game has twelve real ones and gives them to the nearest), walked from cell to cell until something stands in its way:
    it turns round a corner, comes out by a window, stops at a wall. Kept as a square root, over 0..4. */
-export const BOX = { x: -200, y: -6, z: -130, w: 400, h: 36, d: 344 };
+export const BOX = { x: -200, y: -6, z: -130, w: 400, h: 36, d: 344 }, LAND = { ...BOX };
+// (what follows works on BOX: the kingdom's, or for a moment the new sewers', which lie under it and have a picture of their own, made when one first goes down: bakeDeep)
 const at = (x, y, z) => x + BOX.w * (y + BOX.h * z); // the texture's own order: x, then y, then z
 let tex = null; const stat = {};
-function solidCells() {
+function solidCells(root = scene) {
   const { w, h, d } = BOX, A = new Float32Array(w * h * d), moving = new Set([player, ...visitors, ...units, ...[...movers].map((m) => m.o), ...[...bodies].map(([o]) => o)]), M = new T.Vector3(), N = new T.Vector3(); let n = 0;
   for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) { // the ground: full up to where you stand
-    const X = BOX.x + x + 0.5, Z = BOX.z + z + 0.5, under = underCrypt(X, Z), g = Math.max(BOX.y, Math.min(BOX.y + h, (under ? CRYPT.y : groundAt(X, Z)))) - BOX.y;
+    const X = BOX.x + x + 0.5, Z = BOX.z + z + 0.5, under = underCrypt(X, Z); if (root !== scene) { for (let y = 0; y < h; y++) A[at(x, y, z)] = SEW.solid(X, BOX.y + y + 0.5, Z) ? 1 : 0; continue; } const g = Math.max(BOX.y, Math.min(BOX.y + h, (under ? CRYPT.y : groundAt(X, Z)))) - BOX.y;
     for (let y = 0; y < h && y < g; y++) A[at(x, y, z)] = Math.min(1, g - y);
     if (under && X < CRYPT.x1) A[at(x, Math.floor(CRYPT.top - BOX.y), z)] = 1; // the crypt's ceiling
   }
@@ -32,7 +34,7 @@ function solidCells() {
       } }
     for (const c of o.children) visit(c);
   };
-  visit(scene); stat.boxes = n; return A;
+  visit(root); stat.boxes = n; return A;
 }
 const P = new T.Vector3();
 // the mean over a cube of 2r + 1 cells, one axis after the other
@@ -53,8 +55,8 @@ function deepTorches() {
 function lampLight(A) {
   const { w, h, d } = BOX, L = new Float32Array(w * h * d * 3), R0 = 13, dist = new Float32Array(w * h * d), seen = new Uint32Array(w * h * d), steps = []; let mark = 0;
   for (let z = -1; z <= 1; z++) for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const k = Math.abs(x) + Math.abs(y) + Math.abs(z); if (k === 1 || k === 2) steps.push([x, y, z, k === 1 ? 1 : 1.414]); }
-  for (const s of [...SRC, ...deepTorches()]) {
-    if (s.place === "cave" || (typeof s.on === "function" && s.place !== "crypt") || (s.room && s.b?.kind === "salon" && !(s.b.litN > 0))) continue;
+  for (const s of BOX.w === LAND.w ? [...SRC, ...deepTorches()] : SRC.filter((q) => q.place === "sewers")) {
+    if ((SEW.live && s.place === "sewers" && BOX.w === LAND.w) || s.place === "cave" || (typeof s.on === "function" && s.place !== "crypt") || (s.room && s.b?.kind === "salon" && !(s.b.litN > 0))) continue;
     const x = Math.floor(s.p.x - BOX.x), y = Math.floor(s.p.y - BOX.y), z = Math.floor(s.p.z - BOX.z); if (x < 1 || y < 1 || z < 1 || x >= w - 1 || y >= h - 1 || z >= d - 1) continue;
     mark++; const reach = Math.min(R0, s.d * 0.95), Bk = Array.from({ length: Math.ceil(reach * 4) + 8 }, () => []), k0 = (s.i / 24) * (s.room ? 0.55 : 1), c = s.col; dist[at(x, y, z)] = 0; seen[at(x, y, z)] = mark; Bk[0].push([x, y, z]);
     for (const row of Bk) for (const [a, b, e] of row) { const i = at(a, b, e), D = dist[i]; if (seen[i] !== mark || D < 0) continue;
@@ -64,18 +66,25 @@ function lampLight(A) {
   }
   return L;
 }
-export function bakeVolume() {
-  const t0 = performance.now(), { w, h, d } = BOX, A = solidCells(), t1 = performance.now(), near = blur(A, 1), wide = blur(A, 3), t2 = performance.now(), L = lampLight(A), t3 = performance.now(), D = new Uint8Array(w * h * d * 4);
+export function bakeVolume(root = scene) {
+  const t0 = performance.now(), { w, h, d } = BOX, A = solidCells(root), t1 = performance.now(), near = blur(A, 1), wide = blur(A, 3), t2 = performance.now(), L = lampLight(A), t3 = performance.now(), D = new Uint8Array(w * h * d * 4);
   // a full cell has no light of its own: it takes the mean of the open ones around, so that a wall read from close by is not dark at its skin
   const sum = [0, 1, 2].map((c) => { const q = new Float32Array(w * h * d); for (let i = 0; i < q.length; i++) q[i] = L[i * 3 + c]; return blur(q, 1); }), air = blur(A.map((v) => (v > 0.62 ? 0 : 1)), 1);
   for (let i = 0; i < w * h * d; i++) {
     const o = Math.max(0, near[i] - 0.4) * 0.85 + Math.max(0, wide[i] - 0.45) * 0.9; D[i * 4 + 3] = Math.round(255 * Math.max(0.16, 1 - 1.5 * o));
     for (let c = 0; c < 3; c++) D[i * 4 + c] = Math.min(255, Math.round(Math.sqrt(sum[c][i] / Math.max(0.15, air[i]) / 4) * 255));
   }
-  tex?.dispose(); tex = new T.Data3DTexture(D, w, h, d); tex.format = T.RGBAFormat; tex.type = T.UnsignedByteType; tex.minFilter = tex.magFilter = T.LinearFilter; tex.unpackAlignment = 1; tex.needsUpdate = true;
-  U.lkVol.value = tex; U.lkVolO.value.set(BOX.x, BOX.y, BOX.z); U.lkVolS.value.set(w, h, d); stat.ms = [t1 - t0, t2 - t1, t3 - t2, performance.now() - t3].map(Math.round); stat.mb = +((w * h * d * 4) / 1048576).toFixed(1); return stat;
+  const was = tex; tex = new T.Data3DTexture(D, w, h, d); tex.format = T.RGBAFormat; tex.type = T.UnsignedByteType; tex.minFilter = tex.magFilter = T.LinearFilter; tex.unpackAlignment = 1; tex.needsUpdate = true;
+  if (root !== scene) { const t = tex; tex = was; return t; } was?.dispose(); U.lkVol.value = tex; U.lkVolO.value.set(BOX.x, BOX.y, BOX.z); U.lkVolS.value.set(w, h, d); stat.ms = [t1 - t0, t2 - t1, t3 - t2, performance.now() - t3].map(Math.round); stat.mb = +((w * h * d * 4) / 1048576).toFixed(1); return stat;
 }
 export const volumeStat = stat;
+// the new sewers' own picture: the shaders read it while you are down there, and the kingdom's again as you come up
+let deep = null;
+export function deepVolume(below) {
+  if (below && !deep && SEW.root) { const t = performance.now(), kept = { ...stat }; Object.assign(BOX, SEW.box); deep = bakeVolume(SEW.root); Object.assign(BOX, LAND); Object.assign(stat, kept, { deep: Math.round(performance.now() - t) }); }
+  const t = below && deep ? deep : tex, b = t === tex ? LAND : SEW.box; if (U.lkVol.value === t) return;
+  U.lkVol.value = t; U.lkVolO.value.set(b.x, b.y, b.z); U.lkVolS.value.set(b.w, b.h, b.d);
+}
 
 /* --- how far the bank is, for the water (water.js): four metres in a byte, cells of half a metre, from the picture the weather takes of the world from above --- */
 let shore = null;

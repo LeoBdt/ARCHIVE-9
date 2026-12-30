@@ -1,3 +1,4 @@
+import { SEW } from "./sewers-hook.js";
 import { LOAD2 } from "../ui/loading2/switch.js";
 import { REDUCED, T, V, pick, rng } from "../engine/boot.js";
 import { CH } from "../data/server-data.js";
@@ -76,7 +77,9 @@ const townDist = (x, z) => { let d = 1e9; for (const [a, b, c, e] of TOWN_CLEAR)
 // carve: set (or change) the height of every cell of a rectangle
 const carve = (x0, z0, x1, z1, h) => { for (let x = x0; x < x1; x += MC) for (let z = z0; z < z1; z += MC) { const k = mIdx(x + 2, z + 2); if (k >= 0) MH[k] = typeof h === "function" ? h(MH[k]) : h; } };
 const atLeast = (n) => (h) => Math.max(h, n); // 24-relief.js: the height of the open land, once the town and the rock are known
-export const groundAt = (x, z) => (inMoat(x, z) ? -1.1 : inWater(x, z) ? -0.9 : inSludge(x, z) ? -2.75 : inSewer(x, z) ? -2 : underCrypt(x, z) ? CRYPT.y : mountAt(x, z) || reliefAt(x, z));
+// (y: how deep whoever asks is. Only the new sewers look at it: they lie under the meadow)
+export const groundAt = (x, z, y = 0) => (SEW.live && SEW.ground(x, z, y) !== null ? SEW.ground(x, z, y) : groundOf(x, z));
+const groundOf = (x, z) => (inMoat(x, z) ? -1.1 : inWater(x, z) ? -0.9 : !SEW.live && inSludge(x, z) ? -2.75 : !SEW.live && inSewer(x, z) ? -2 : underCrypt(x, z) ? CRYPT.y : mountAt(x, z) || reliefAt(x, z));
 // the mountains are built in seventeen pieces that fade one by one: sixteen slices of the ring, and the rock around the cave
 const partAt = (x, z) => (x >= -200 && x < -172 && z >= -104 && z < -64 ? 16 : Math.floor(((Math.atan2(z, x) + Math.PI) / (2 * Math.PI)) * 16) % 16);
 // how high the rock stands at (x, z) for the camera. In the cave its rock is open, cut at 2.2 like the walls of a room
@@ -251,7 +254,7 @@ grassMat = (() => {
     for (const z of [CZ + 0.4, MZ - 0.8]) { v.box(x - 0.1, 0.1, z, 0.5, 1.3, 0.5, "#4a2f18"); solid(x - 0.1, 0.1, z, 0.5, 1.3, 0.5); } }
   solid(-4, -1.2, CZ, 8, 1.3, MZ - CZ);
   // sewers: mossy walls, the ledge, steps down along the south side, the big pipe the Tri's chute comes out of
-  g4In("egouts", (hex, w, h) => ({ "#4f5a45": "rock3", "#445040": "rock3", "#6b4a3a": "brick3", "#5a3d30": "brick3", "#5d6458": h ? "rock3" : "rtop3", "#535a4e": "rtop3", "#69705f": "rtop3" })[hex], () => {
+  if (!SEW.on) g4In("egouts", (hex, w, h) => ({ "#4f5a45": "rock3", "#445040": "rock3", "#6b4a3a": "brick3", "#5a3d30": "brick3", "#5d6458": h ? "rock3" : "rtop3", "#535a4e": "rtop3", "#69705f": "rtop3" })[hex], () => {
     const { x0: a, x1: b, z0: c, z1: d } = SW, D = -3.2, moss = "#4f5a45", moss2 = "#445040", brick = "#6b4a3a", brick2 = "#5a3d30", led = "#5d6458";
     v.box(a, D - 0.3, c, b - a, 0.3, d - c, "#232a1a");
     for (let k = 0; k < 4; k++) { const y = D + k * 0.8, hh = k === 3 ? 0.78 : 0.8, cl = k % 2 ? moss : moss2; v.box(a - 1, y, c - 1, b - a + 2, hh, 1, cl).box(a - 1, y, d, b - a + 2, hh, 1, cl).box(a - 1, y, c, 1, hh, d - c, cl).box(b, y, c, 1, hh, d - c, cl); }
@@ -348,7 +351,7 @@ grassMat = (() => {
   sludge = pixTex(32, 32, (c) => { c.fillStyle = "#5a6b2a"; c.fillRect(0, 0, 32, 32); const r3 = rng(21); for (let i = 0; i < 30; i++) { c.fillStyle = r3() < 0.5 ? "#6f7a2e" : "#46541f"; c.fillRect(Math.floor(r3() * 28), Math.floor(r3() * 32), 2 + Math.floor(r3() * 5), 1 + Math.floor(r3() * 2)); } for (let i = 0; i < 6; i++) { c.fillStyle = "#9bb04a"; c.fillRect(Math.floor(r3() * 30), Math.floor(r3() * 31), 2, 2); } });
   g4Sludge(sludge);
   sludge.wrapS = sludge.wrapT = T.RepeatWrapping;
-  { const g = new T.PlaneGeometry(14, 10); g.rotateX(-Math.PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2.4, uv.getY(i) * 1.7); const m = new T.Mesh(g, new T.MeshLambertMaterial({ map: sludge })); m.position.set(74, -2.45, 28); m.receiveShadow = true; add(m); }
-  fence(SW.x0 - 1.5, SW.z0 - 1.5, SW.x1 + 1.5, SW.z0 - 1.5); fence(SW.x0 - 1.5, SW.z1 + 1.5, SW.x1 + 1.5, SW.z1 + 1.5); fence(SW.x0 - 1.5, SW.z0 - 1.5, SW.x0 - 1.5, SW.z1 + 1.5); fence(SW.x1 + 1.5, SW.z0 - 1.5, SW.x1 + 1.5, SW.z1 - 3.5);
+  if (!SEW.on) { const g = new T.PlaneGeometry(14, 10); g.rotateX(-Math.PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2.4, uv.getY(i) * 1.7); const m = new T.Mesh(g, new T.MeshLambertMaterial({ map: sludge })); m.position.set(74, -2.45, 28); m.receiveShadow = true; add(m); }
+  if (!SEW.on) { fence(SW.x0 - 1.5, SW.z0 - 1.5, SW.x1 + 1.5, SW.z0 - 1.5); fence(SW.x0 - 1.5, SW.z1 + 1.5, SW.x1 + 1.5, SW.z1 + 1.5); fence(SW.x0 - 1.5, SW.z0 - 1.5, SW.x0 - 1.5, SW.z1 + 1.5); fence(SW.x1 + 1.5, SW.z0 - 1.5, SW.x1 + 1.5, SW.z1 - 3.5); }
 }
 }

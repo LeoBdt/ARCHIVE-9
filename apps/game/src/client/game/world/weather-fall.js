@@ -44,7 +44,7 @@ function topShot() {
     if (y < -0.3 && y > -0.7 && (inMoat(x, z) || inWater(x, z))) H[k + 1] = 1; else if (y > -0.3 && y < 0.4) H[k + 1] = inMoat(x, z) || inWater(x, z) ? 0.4 : inCastle(x, z) || onStreet(x, z) ? 0.1 : 0;
     if (y < -0.3) low[(j >> 3) * 128 + (i >> 3)] += 1 / 64;
   }
-  for (const b of buildings) if (!b.airy && b.kind !== "crypt") for (let z = b.z0; z < b.z0 + b.d; z += s) for (let x = b.x0; x < b.x0 + b.w; x += s) { const i = Math.floor((x + W / 2) / s), j = Math.floor((z + W / 2) / s); if (i >= 0 && j >= 0 && i < N && j < N) H[(j * N + i) * 2 + 1] = 2; }
+  for (const b of buildings) if (!b.airy && b.kind !== "crypt" && !b.deep) for (let z = b.z0; z < b.z0 + b.d; z += s) for (let x = b.x0; x < b.x0 + b.w; x += s) { const i = Math.floor((x + W / 2) / s), j = Math.floor((z + W / 2) / s); if (i >= 0 && j >= 0 && i < N && j < N) H[(j * N + i) * 2 + 1] = 2; }
   const tex = new T.DataTexture(H, N, N, T.RGFormat, T.FloatType); tex.needsUpdate = true; TOP.tex.value = tex;
   // where the mist lies: over the water and the pits, spreading some 12 m around (three passes over cells of 4 m)
   let L = low; for (let n = 0; n < 3; n++) { const o = new Float32Array(L.length); for (let j = 1; j < 127; j++) for (let i = 1; i < 127; i++) { let v = 0; for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) v += L[(j + b) * 128 + i + a]; o[j * 128 + i] = v / 9; } L = o; }
