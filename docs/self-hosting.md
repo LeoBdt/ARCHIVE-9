@@ -216,6 +216,8 @@ It never touches production: it is another compose project (`archive-9-essai`), 
 
 To stop: `git push origin --delete essai`. The host removes the container and its image within a minute.
 
+A push to `essai` only builds the trial's image and replaces the container `game-essai`. No other image is built or pulled, no production container restarts, the proxy included, the deploy job doesn't run and nothing migrates; a test holds the script and the two workflows to it. The other way round, a deployment of `main` leaves a running trial as it is: its players only reconnect when the proxy itself is recreated.
+
 What the host does:
 
 - It runs a version only once the image carries the very commit of the branch. A build that fails changes nothing.
