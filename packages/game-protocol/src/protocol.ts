@@ -48,7 +48,7 @@ export type ServerMessage =
   | { t: "welcome"; id: number; now: number; pose: WirePose; players: WirePlayer[] }
   | { t: "join"; player: WirePlayer }
   | { t: "leave"; id: number }
-  /** Everyone who moved since the last tick. `ago`: how long before `now` they stood there, by their own page's reading of the server's clock. */
+  /** Everyone who moved since the last tick. `ago`: how long before `now` they stood there, by their own page's reading of the server's clock; below 0 when it reads ahead. Several for one person, in order, when they came together. */
   | { t: "moves"; now: number; moves: [id: number, ago: number, ...WirePose][] }
   | { t: "look"; id: number; look: Look }
   | { t: "pet"; id: number; pet: Pet | null }

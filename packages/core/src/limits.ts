@@ -405,7 +405,7 @@ export const LIMITS: Limit[] = [
   { id: "game-renew", area: "game", guards: "safety", origin: "computed", value: [[1, "min"]], where: at("apps/game/src/world.ts", "RENEW_MS = 60_000"),
     fr: { name: "Droit de jouer revérifié", detail: "écart", why: "Une petite requête au site par joueur et par minute, et un départ du serveur compte en 2 min au plus.", reached: "Sans nouveau ticket à la 2e minute, la connexion est coupée." },
     en: { name: "The right to play, checked again", why: "One small request to the site per player and per minute, and leaving the server counts within 2 min.", reached: "No new ticket by the 2nd minute: the connection is cut." } },
-  { id: "game-speed", area: "game", guards: "safety", origin: "computed", value: [[2, "s"]], where: at("apps/game/src/world.ts", "SPEED_SLACK_S = 2"),
+  { id: "game-speed", area: "game", guards: "safety", origin: "computed", value: [[2, "s"]], where: at("packages/game-protocol/src/rules.ts", "HELD_MAX_S = 2"),
     fr: { name: "Avance de course", detail: "secondes de course d'un coup", why: "Un réseau lent livre plusieurs positions ensemble ; plus, ce serait se téléporter.", reached: "Le joueur est remis où il était." },
     en: { name: "Running ahead", why: "A slow network delivers several positions together; more would be teleporting.", reached: "The player is put back where they were." } },
   { id: "game-warp", area: "game", guards: "safety", origin: "computed", value: [[1, "s"]], where: at("packages/game-protocol/src/rules.ts", "WARP_MS = 1_000"),

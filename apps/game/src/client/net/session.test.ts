@@ -74,6 +74,44 @@ describe("what the page says of you", () => {
     expect(said("warp").at(-1)).toMatchObject({ pose: toWire(at(60)) });
   });
 
+  it("goes on sending while you move, even on the spot, and says when you stop", () => {
+    enter();
+    frame();
+    mine.pose = at(1, "walk");
+    frame();
+    frame();
+    expect(said("move")).toHaveLength(2);
+    mine.pose = at(1);
+    for (let i = 0; i < 5; i++) frame();
+    expect(said("move")).toHaveLength(3);
+  });
+
+  it("says you stand when the page is hidden or the bird takes you, once", () => {
+    enter();
+    frame();
+    mine.pose = at(1, "run");
+    frame();
+    session.rest(time + 5);
+    session.rest(time + 6);
+    expect(said("move").map((move) => "pose" in move && move.pose)).toEqual([toWire(at(1, "run")), toWire(at(1))]);
+    frame();
+    mine = { ...mine, away: true };
+    frame();
+    frame();
+    expect(said("move").at(-1)).toMatchObject({ pose: toWire(at(1)) });
+    expect(said("move")).toHaveLength(4);
+  });
+
+  it.each([[60, 60], [75, 60], [120, 60], [144, 60], [50, 50]])("on a screen of %i Hz, sends %i positions a second", (hz, sends) => {
+    enter();
+    frame();
+    for (let i = 1; i <= hz * 4; i++) {
+      mine.pose = at(i / hz, "walk");
+      frame(1000 / hz);
+    }
+    expect(Math.abs(said("move").length / 4 - sends)).toBeLessThan(1);
+  });
+
   it("obeys the server", () => {
     enter();
     frame();
@@ -146,7 +184,8 @@ describe("what the page shows of the others", () => {
     frame();
     session.receive({ t: "moves", now: 100_000 + time, moves: [[2, 0, ...toWire(at(3, "run"))]] }, time);
     frame(200);
-    expect(calls.at(-1)).toEqual(["place", 2, at(3), 0.2]);
+    frame(200);
+    expect(calls.at(-1)?.slice(0, 4)).toEqual(["place", 2, at(3, "run"), 0.2]);
     session.receive({ t: "leave", id: 2 }, time);
     expect(calls.at(-1)).toEqual(["drop", 2]);
     expect(session.size).toBe(0);

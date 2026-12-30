@@ -20,6 +20,9 @@ export const ARRIVAL = { x: 0, y: 0, z: 196 };
 /** One warp this often. The page waits a little longer, so two of them never arrive too close. */
 export const WARP_MS = 1_000;
 
+/** Seconds a slow network may hold positions back. Past that, a silence is someone gone, and a position is no longer believed. */
+export const HELD_MAX_S = 2;
+
 /** Look, pet, seat and emote changes, together: the page keeps to it by itself, the server cuts who doesn't. */
 export const SIGNS_PER_S = 2;
 /** What a stalled network may deliver at once: 10 s of them. */

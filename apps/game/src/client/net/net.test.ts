@@ -2,9 +2,10 @@ import { CLOSE, TICK_MS, type Pose, type ServerMessage } from "@archive-9/game-p
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ServerClock } from "./clock.ts";
 import { Connection, type Status } from "./connection.ts";
-import { DELAY_MS, Track } from "./track.ts";
+import { Track } from "./track.ts";
 
 const at = (x: number, heading = 0): Pose => ({ x, y: 0, z: 0, heading, motion: "walk" });
+const still = (x: number): Pose => ({ ...at(x), motion: "still" });
 
 describe("the server's clock", () => {
   it("trusts the shortest round trip", () => {
@@ -15,47 +16,95 @@ describe("the server's clock", () => {
     expect(clock.now(400)).toBe(10_500);
     clock.add(1_000, 11_020, 1_040);
     clock.add(2_000, 12_900, 3_000);
-    expect(clock.now(3_000)).toBe(13_000);
+    expect(clock.now(20_000)).toBe(30_000);
+  });
+
+  it("gets to a better reading without a leap", () => {
+    const clock = new ServerClock();
+    clock.start(0, 0);
+    clock.add(0, 80, 100);
+    expect(clock.now(100)).toBe(130);
+    clock.add(1_000, 1_005, 1_010);
+    let last = clock.now(1_010);
+    for (let local = 1_020; local <= 5_000; local += 10) {
+      const now = clock.now(local);
+      expect(now - last).toBeGreaterThan(9.8);
+      expect(now - last).toBeLessThan(10.2);
+      last = now;
+    }
+    expect(last).toBeCloseTo(5_000);
   });
 });
 
 describe("someone else's track", () => {
-  it("walks from one position to the next", () => {
-    const track = new Track(at(0), 0);
-    track.add(at(1), TICK_MS);
-    track.add(at(2), 2 * TICK_MS);
-    expect(track.at(DELAY_MS + 0.5 * TICK_MS).x).toBeCloseTo(0.5);
-    expect(track.at(DELAY_MS + 1.5 * TICK_MS).x).toBeCloseTo(1.5);
-    expect(track.at(DELAY_MS + 9 * TICK_MS).x).toBe(2);
+  /** Drawn 60 times a second from `from` to `to`, hearing each step [at, pose] `late` ms after it. */
+  const watch = (track: Track, steps: [number, Pose][], to: number, late = 20) => {
+    const [seen, heard] = [[] as { local: number; pose: Pose; lived: number }[], [...steps]];
+    for (let local = 0; local <= to; local += TICK_MS) {
+      for (let next = heard[0]; next && next[0] + late <= local; next = heard[0]) {
+        track.add(next[1], next[0], next[0] + late);
+        heard.shift();
+      }
+      seen.push({ local, ...track.at(local) });
+    }
+    return seen;
+  };
+  const walk = (from: number, to: number, start = 0) => Array.from({ length: Math.round((to - from) / TICK_MS) }, (_, i): [number, Pose] => [from + i * TICK_MS, at(start + 0.1 * i)]);
+
+  it("walks evenly from one position to the next", () => {
+    const seen = watch(new Track(still(0)), walk(100, 2_000), 1_900);
+    const steps = seen.slice(1).map(({ pose }, i) => pose.x - (seen[i]?.pose.x ?? 0)).slice(20);
+    for (const step of steps) expect(step).toBeCloseTo(0.1, 1);
+    expect(seen.at(-1)?.pose.x).toBeGreaterThan(9);
   });
 
   it("doesn't slide after a stop", () => {
-    const track = new Track(at(0), 0);
-    track.add(at(1), 10_000);
-    expect(track.at(DELAY_MS + 10_000 - TICK_MS).x).toBe(0);
-    expect(track.at(DELAY_MS + 10_000 - TICK_MS / 2).x).toBeCloseTo(0.5);
+    const seen = watch(new Track(still(0)), [[100, still(1)], [5_000, at(2)]], 5_200);
+    expect(seen.find(({ local }) => local > 4_990)?.pose.x).toBe(1);
+    expect(seen.at(-1)?.pose.x).toBe(2);
   });
 
-  it("stops walking on the spot when nothing comes anymore", () => {
-    const track = new Track(at(0), 0);
-    track.add(at(1), TICK_MS);
-    expect(track.at(DELAY_MS + 2 * TICK_MS).motion).toBe("walk");
-    expect(track.at(DELAY_MS + 6 * TICK_MS)).toMatchObject({ x: 1, motion: "still" });
+  it("holds its step while nothing comes, then stands", () => {
+    const seen = watch(new Track(still(0)), walk(0, 500), 3_500);
+    const waits = seen.filter(({ local }) => local > 700 && local < 2_400);
+    expect(waits.every(({ pose, lived }) => pose.motion === "walk" && lived < 0.001)).toBe(true);
+    expect(seen.at(-1)?.pose.motion).toBe("still");
   });
 
-  it("keeps walking through a position that comes late", () => {
-    const track = new Track(at(0), 0);
-    track.add(at(3), 3 * TICK_MS);
-    expect(track.at(DELAY_MS + 1.5 * TICK_MS).x).toBeCloseTo(1.5);
+  it("follows the whole way after a hold-up", () => {
+    const track = new Track(still(0));
+    const steps = walk(0, 1_000);
+    const seen: number[] = [];
+    for (let local = 0; local < 2_000; local += TICK_MS) {
+      // Nothing comes between 300 and 500.
+      if (local < 300 || local > 500) for (let next = steps[0]; next && next[0] + 20 <= local; next = steps[0]) {
+        track.add(next[1], next[0], local);
+        steps.shift();
+      }
+      seen.push(track.at(local).pose.x);
+    }
+    for (const [i, x] of seen.slice(1).entries()) expect(x - (seen[i] ?? 0)).toBeLessThan(0.12);
+    expect(seen.at(-1)).toBeCloseTo(5.9);
+  });
+
+  it("doesn't make up for a page that was stuck", () => {
+    const seen = watch(new Track(still(0)), [...walk(0, 500), ...walk(1_500, 2_500, 3)], 2_600);
+    const late = seen.filter(({ local, pose }) => local > 1_700 && local < 2_400 && Math.abs(pose.x - (3 + (local - 1_500) / TICK_MS / 10)) > 2);
+    expect(late).toEqual([]);
   });
 
   it("turns the short way and jumps far", () => {
-    const track = new Track(at(0, 0.1), 0);
-    track.add(at(0, Math.PI * 2 - 0.1), TICK_MS);
-    expect(Math.cos(track.at(DELAY_MS + TICK_MS / 2).heading)).toBeCloseTo(1);
-    track.add(at(50), 2 * TICK_MS);
-    expect(track.at(DELAY_MS + 1.9 * TICK_MS).x).toBe(0);
-    expect(track.at(DELAY_MS + 2 * TICK_MS).x).toBe(50);
+    const seen = watch(new Track(still(0)), [[100, at(0, 0.1)], [100 + TICK_MS, at(0, Math.PI * 2 - 0.1)], [100 + 2 * TICK_MS, at(50)]], 400);
+    expect(Math.min(...seen.map(({ pose }) => Math.cos(pose.heading)))).toBeGreaterThan(0.99);
+    expect([...new Set(seen.map(({ pose }) => pose.x))]).toEqual([0, 50]);
+  });
+
+  it("puts a newcomer where their first position says, whatever its time", () => {
+    const track = new Track(still(0));
+    track.at(0);
+    track.add(still(9), -5_000, 10);
+    track.at(20);
+    expect(track.at(40).pose.x).toBe(9);
   });
 });
 
