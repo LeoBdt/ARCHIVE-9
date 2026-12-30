@@ -34,6 +34,8 @@ export interface SocketDeps {
   path?: string;
   /** Milliseconds that never go back. */
   now?: () => number;
+  /** Who left and why, and which pages of ours were turned away. */
+  log?: (what: Record<string, unknown>, text: string) => void;
 }
 
 export interface GameSocket {
@@ -50,18 +52,28 @@ export interface GameSocket {
  * Lets people in at /jeu/ws, a ticket in hand. Any refusal is a plain 404, which the proxy
  * replaces with the site's own answer: from outside, the address doesn't exist.
  */
-export function attachSocket(server: Server, { secret, origin, path: at = SOCKET_PATH, now = () => Math.round(performance.timeOrigin + performance.now()) }: SocketDeps): GameSocket {
+export function attachSocket(server: Server, { secret, origin, path: at = SOCKET_PATH, now = () => Math.round(performance.timeOrigin + performance.now()), log = () => undefined }: SocketDeps): GameSocket {
   const world = new World();
   const used = new UsedTickets();
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MESSAGE_MAX_BYTES, perMessageDeflate: false, handleProtocols: () => SUBPROTOCOL });
   const alive = new WeakSet<WebSocket>();
+
+  /** Why we cut a connection ourselves: the page only sees that it dropped. */
+  const cuts = new WeakMap<WebSocket, string>();
+  const cutFor = (ws: WebSocket, why: string) => {
+    cuts.set(ws, why);
+    ws.terminate();
+  };
 
   const enter = (request: IncomingMessage) => {
     const [path, query] = (request.url ?? "").split("?");
     if (path !== at || request.headers.origin !== origin) return null;
     const [name, raw = ""] = (request.headers["sec-websocket-protocol"] ?? "").split(",").map((part) => part.trim());
     const ticket = name === SUBPROTOCOL ? readTicket(secret, raw) : null;
-    if (!ticket || !used.use(ticket)) return null;
+    if (!ticket || !used.use(ticket)) {
+      log({ why: ticket ? "ticket already used" : "ticket forged or too old" }, "turned away");
+      return null;
+    }
     return { ticket, version: new URLSearchParams(query).get("v") };
   };
 
@@ -78,16 +90,18 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
       ws.on("error", () => undefined);
       if (entry.version !== String(PROTOCOL_VERSION)) {
         ws.close(CLOSE.outdated);
+        log({ why: "old page", version: entry.version }, "turned away");
         return;
       }
       // Full, unless this window takes the place of another one.
       if (world.size >= PLAYERS_MAX && (entry.ticket.manyWindows || !world.has(entry.ticket.memberId))) {
         ws.close(CLOSE.full);
+        log({ why: "full" }, "turned away");
         return;
       }
       const link = {
         send: (text: string) => {
-          if (ws.bufferedAmount > BACKLOG_MAX_BYTES) ws.terminate();
+          if (ws.bufferedAmount > BACKLOG_MAX_BYTES) cutFor(ws, "backlog");
           else ws.send(text);
         },
         close: (code: number) => {
@@ -95,10 +109,12 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
         },
       };
       const player = world.enter(entry.ticket, link, now());
+      log({ player: player.id, players: world.size }, "player in");
       alive.add(ws);
       ws.on("pong", () => alive.add(ws));
-      ws.on("close", () => {
+      ws.on("close", (code) => {
         world.leave(player, now());
+        log({ player: player.id, players: world.size, code, why: cuts.get(ws) }, "player out");
       });
       listen(ws, player);
     });
@@ -129,7 +145,7 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
   }, TICK_MS);
   const beating = setInterval(() => {
     for (const ws of sockets.clients) {
-      if (!alive.delete(ws)) ws.terminate();
+      if (!alive.delete(ws)) cutFor(ws, "silent");
       else ws.ping();
     }
   }, HEARTBEAT_MS);

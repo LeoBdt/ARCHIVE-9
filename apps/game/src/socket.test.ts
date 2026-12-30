@@ -18,10 +18,13 @@ const ADA = { id: "100000000000000002", name: "ada", manyWindows: false };
 let server: Server;
 let socket: GameSocket;
 let port: number;
+let logged: Record<string, unknown>[];
 
 beforeEach(async () => {
   server = createGameServer();
-  socket = attachSocket(server, { secret: SECRET, origin: SITE });
+  const lines: typeof logged = [];
+  logged = lines;
+  socket = attachSocket(server, { secret: SECRET, origin: SITE, log: (what, text) => lines.push({ ...what, text }) });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   port = (server.address() as AddressInfo).port;
@@ -192,6 +195,23 @@ describe("the game's door", () => {
     expect(leo.ws.readyState).toBe(leo.ws.OPEN);
     // Used once: a copy of it does nothing.
     expect(socket.expel(ticket)).toBe(false);
+  });
+
+  it("logs who comes, who leaves and which page is turned away, without a name", async () => {
+    const ticket = signTicket(SECRET, LEO);
+    const { ws } = open(ticket);
+    await door(ws);
+    await door(open(ticket).ws);
+    await door(open(ticket, { origin: "https://evil.example" }).ws);
+    ws.send("{");
+    await closing(ws);
+    await vi.waitFor(() => {
+      expect(logged).toEqual([
+        { text: "player in", player: 1, players: 1 },
+        { text: "turned away", why: "ticket already used" },
+        { text: "player out", player: 1, players: 0, code: CLOSE.misbehaved, why: undefined },
+      ]);
+    });
   });
 
   it("sends everyone away when it stops", async () => {
