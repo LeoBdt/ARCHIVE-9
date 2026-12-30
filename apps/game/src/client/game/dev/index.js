@@ -38,7 +38,7 @@ import "./tools.js";
 const beau = new URLSearchParams(location.search).get("beau");
 
 export const dev = {
-  look: beau === null ? undefined : async () => (await import("../look/index.js")).install(beau),
+  look: beau === null ? undefined : async () => (await import("./look-panel.js")).start(beau),
   "fill-dossiers": i0,
   "feedback-checks": i1,
   "zone-check": i2,

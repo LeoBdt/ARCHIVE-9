@@ -70,8 +70,8 @@ export function drawFull() {
   R.getDrawingBufferSize(V2); fit(V2.x, V2.y); const reset = R.info.autoReset, clear = R.autoClear; mirrorFrame(V2.x, V2.y);
   R.setRenderTarget(main); R.render(scene, cam); R.info.autoReset = false; R.autoClear = false; // (what the counters say is the kingdom's cost, plus these few triangles)
   if (on("contact")) { mAo.uniforms.m.value = main.texture; mAo.uniforms.px.value.set(2 / V2.x, 2 / V2.y); draw(mAo, ao); }
-  // the far ground goes soft: barely when you play, plainly when the camera stands back and the kingdom should look like a model on a table. Never in a show or a film (what they show IS far), never the sky
-  const focus = Math.max(4, camTarget.distanceTo(cam.position)), blur = on("flou") && !S.room && !CINE.cur && !ZM.shows.size ? 0.22 + 0.7 * Math.min(1, Math.max(0, (focus - 45) / 60)) : 0;
+  // the far ground goes soft: barely when you play, plainly when the camera stands back and the kingdom should look like a model on a table. Never before a thing you look at closely, nor in a show or a film (what they show IS far), never the sky
+  const focus = Math.max(4, camTarget.distanceTo(cam.position)), blur = on("flou") && !S.room && !S.st && !S.intro && !CINE.cur && !ZM.shows.size ? 0.22 + 0.7 * Math.min(1, Math.max(0, (focus - 45) / 60)) : 0;
   if (blur) for (const i of [0, 1]) { const u = mSoft.uniforms; u.m.value = i ? soft[0].texture : main.texture; u.px.value.set(2 / V2.x, 2 / V2.y).multiplyScalar(V2.y / 900); u.foc.value = focus; u.k.value = blur; u.first.value = i ? 0 : 1; draw(mSoft, soft[i]); }
   if (on("eclat")) {
     mFirst.uniforms.m.value = main.texture; mFirst.uniforms.px.value.set(1 / V2.x, 1 / V2.y); draw(mFirst, glow[0]);

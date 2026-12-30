@@ -53,6 +53,7 @@ const PLACE = `{ vec3 p = lkTp, n = lkTn, q = (floor((p - n * 0.02) * 16.0) + 0.
     } else if (k == 11 || k == 12 || k == 4 || k == 5) { float t = lkN(p.xz * 0.16 + 2.0), y = lkN(p.xz * 0.5 + p.y * 0.4); // one tree is bluer, the next one yellower
       diffuseColor.rgb *= mix(vec3(0.80, 0.96, 1.10), vec3(1.22, 1.05, 0.80), smoothstep(0.25, 0.75, t)) * mix(vec3(0.90, 0.93, 0.98), vec3(1.10, 1.08, 1.0), y); if (up) diffuseColor.rgb *= vec3(1.12, 1.08, 0.94); }
     else if (k == 6 || k == 8) { diffuseColor.rgb *= lkMeadow(q.xz); }
+    else if (k == 2) { diffuseColor.rgb *= mix(vec3(0.84, 0.92, 1.08), vec3(1.05, 1.02, 0.97), smoothstep(0.3, 0.7, lkN(q.xz * 0.12 + q.y * 0.3))) * (1.0 + 0.12 * step(0.97, h1)); } // snow: blue in the hollows, a grain that catches the light
     else if (k == 7) diffuseColor.rgb *= mix(vec3(0.86, 0.86, 0.90), vec3(1.10, 1.04, 0.96), lkN(q.xz * 0.35)); }
 #endif
 }`;

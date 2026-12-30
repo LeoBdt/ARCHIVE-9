@@ -8,6 +8,7 @@ const hsl = (hex) => { C.set(hex).getHSL(HSL, SRGBColorSpace); return { ...HSL }
 const apart = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 1 - d); };
 // a wall paint: enough colour to be seen by lamplight, neither so dark nor so pale that the pattern on it is lost
 const paint = ({ h, s, l }, lo, hi) => "#" + C.setHSL(h, Math.min(0.68, Math.max(0.4, s)), Math.min(hi, Math.max(lo, l)), SRGBColorSpace).getHexString(SRGBColorSpace);
+/** @returns {[string, string]} */
 export function channelColours(cells, roof) {
   const sum = new Map(); for (const [, , hex] of cells) sum.set(hex, (sum.get(hex) ?? 0) + 1);
   const all = [...sum].map(([hex, n]) => ({ ...hsl(hex), n })).filter((c) => c.s > 0.22 && c.l > 0.14 && c.l < 0.9).map((c) => ({ ...c, w: c.n * c.s })).sort((a, b) => b.w - a.w);

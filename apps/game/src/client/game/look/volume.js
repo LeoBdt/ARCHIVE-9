@@ -47,7 +47,7 @@ function blur(A, r) {
 // the torches of the crypt are only flames for the game, its light down there is one cold colour: here they light the wall that holds them
 function deepTorches() {
   const out = [], col = new T.Color("#ff8a3a");
-  scene.traverse((o) => { if (!o.userData.flame) return; const p = o.getWorldPosition(new T.Vector3()); if (p.y < CRYPT.top && underCrypt(p.x, p.z) && !out.some((q) => q.p.distanceTo(p) < 1)) p.x -= Math.sign(p.x) * 1.2, out.push({ p, col, i: 60, d: 7.5, place: "crypt" }); });
+  scene.traverse((o) => { if (!o.userData.flame) return; const p = o.getWorldPosition(new T.Vector3()); if (p.y < CRYPT.top && underCrypt(p.x, p.z) && !out.some((q) => q.p.distanceTo(p) < 1)) { p.x -= Math.sign(p.x) * 1.2; out.push({ p, col, i: 60, d: 7.5, place: "crypt" }); } }); // (out of the pillar it hangs on)
   stat.torches = out.length; return out;
 }
 function lampLight(A) {

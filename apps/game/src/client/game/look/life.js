@@ -1,7 +1,6 @@
-import { T, rng } from "../engine/boot.js";
+import { REDUCED, T, rng } from "../engine/boot.js";
 import { S, add, scene } from "../engine/three-setup.js";
 import { biome } from "../world/land.js";
-import { player } from "../actors/people.js";
 import { WXS } from "../world/weather.js";
 import { ABOVE } from "./above.js";
 import { PARS } from "./glsl.js";
@@ -55,4 +54,4 @@ export function initLife() {
     vC = vec4(mix(vec3(6.0, 2.6, 0.5), vec3(2.4, 0.35, 0.08), k), (1.0 - k) * step(0.12, k) * (0.45 + 0.55 * step(0.4, fract(lkT * 9.0 + seed.w * 7.0)))); lkQuad(p, q, max(0.05 * (1.0 - 0.5 * k), distance(p, lkO) * 0.0022));`, { add: true, data: Float32Array.from(at), show: () => true });
   ST.listen.push(() => { for (const { m } of kinds) { if (full()) m.defines.LK_FULL = 1; else delete m.defines.LK_FULL; m.needsUpdate = true; } });
 }
-export function lifeFrame() { const ok = on("vie") && !!U.lkAbove.value; uniforms.lkDry.value = Math.max(0, 1 - WXS.cur.rain * 2.5); for (const { o, show } of kinds) o.visible = ok && show(); void player; }
+export function lifeFrame() { const ok = on("vie") && !REDUCED && !!U.lkAbove.value; uniforms.lkDry.value = Math.max(0, 1 - WXS.cur.rain * 2.5); for (const { o, show } of kinds) o.visible = ok && show(); }
