@@ -25,8 +25,7 @@ export const PICTURES = [
   // grounds
   `--t-paper:${url(paperTile())}`, `--t-page:${url(paperTile("#f3eedf", "#ebe4d1", "#f9f5e9"))}`, `--t-page2:${url(paperTile("#ded7c4", "#d4ccb6", "#e6dfcd"))}`, `--t-slate:${url(slateTile())}`, `--t-cloth:${url(clothTile())}`,
   // the diamond
-  `--g-red:${url(gemPic({ tones: GEM_RED.tones }))}`, `--g-gold:${url(gemPic({ tones: GEM_GOLD.tones }))}`, `--g-s-red:${url(smallGem(GEM_RED))}`, `--g-s-gold:${url(smallGem(GEM_GOLD))}`, `--g-s-none:${url(smallSocket("b"))}`, `--g-s-steel:${url(smallSocket("s"))}`, `--g-s-hot:${url(smallSocket("r"))}`,
-  // the lock of an emote, a star of gold
+  `--g-red:${url(gemPic({ tones: GEM_RED.tones }))}`, `--g-gold:${url(gemPic({ tones: GEM_GOLD.tones }))}`, `--g-s-red:${url(smallGem(GEM_RED))}`, `--g-s-gold:${url(smallGem(GEM_GOLD))}`, `--g-s-none:${url(smallSocket("b"))}`, `--g-s-white:${url(smallSocket("W"))}`, `--g-s-steel:${url(smallSocket("s"))}`, `--g-s-hot:${url(smallSocket("r"))}`,
   ...iconRules(),
 ];
 UI2.on = true;

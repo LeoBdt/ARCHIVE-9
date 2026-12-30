@@ -106,7 +106,3 @@ export const paperTile = (base = "#e9e4d6", dark = "#e0dac8", light = "#efeadd")
 });
 export const slateTile = () => paint(8, 8, (dot) => { dot(0, 0, "#1c1c24", 8, 8); for (const [x, y] of [[1, 1], [5, 5]]) dot(x, y, "#24242e"); for (const [x, y] of [[5, 1], [1, 5]]) dot(x, y, "#16161d"); });
 export const clothTile = () => paint(8, 8, (dot) => { dot(0, 0, "#b3202f", 8, 8); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if ((x + y * 2) % 4 === 0) dot(x, y, "#a91d2b"); for (const [x, y] of [[2, 1], [6, 5]]) dot(x, y, "#bd2836"); });
-// the edge a paper head tears into, and the dots of a leader line
-export const dotsTile = (c) => paint(3, 1, (dot) => dot(0, 0, c));
-export const stitchTile = (c, gap = 3) => paint(3 + gap, 1, (dot) => dot(0, 0, c, 3));
-export const tickTile = () => paint(10, 5, (dot) => dot(9, 0, "#0a0a0d", 1, 5));
