@@ -28,20 +28,22 @@
 	}
 }
 
-:80 {
-	# The game's connections go straight to its server. When it turns one away, is stopped
-	# or doesn't exist, the site answers, as it does for any address it doesn't know.
-	# Only a bare request to connect: one with a body couldn't be handed to the site afterwards.
-	@game {
+# The game's connections go straight to its server. When it turns one away, is stopped
+# or doesn't exist, the site answers, as it does for any address it doesn't know.
+# Only a bare request to connect: one with a body couldn't be handed to the site afterwards.
+(game) {
+	@{args[0]} {
 		method GET
 		header !Content-Length
 		header !Transfer-Encoding
-		path /jeu/ws
+		path {args[0]}
 		header Connection *pgrade*
 		header Upgrade websocket
 	}
-	handle @game {
-		reverse_proxy game:8091 {
+	handle @{args[0]} {
+		reverse_proxy {args[1]} {
+			# The ticket says who it is: the session stays with the site.
+			header_up -Cookie
 			transport http {
 				dial_timeout 1s
 			}
@@ -51,11 +53,17 @@
 			}
 		}
 	}
+}
+
+:80 {
+	import game /jeu/ws game:8091
+	# A version of the game being tried (docker/essai.compose.yml), most often not there at all.
+	import game /jeu-essai/ws game-essai:8091
 	handle {
 		import site
 	}
 	handle_errors {
-		@unanswered path /jeu/ws
+		@unanswered path /jeu/ws /jeu-essai/ws
 		handle @unanswered {
 			import site
 		}

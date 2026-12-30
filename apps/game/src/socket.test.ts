@@ -8,7 +8,7 @@ import { connect, type AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { closeGameServer, createGameServer } from "./server.ts";
-import { attachSocket, MESSAGE_MAX_BYTES, MESSAGES_BURST, SOCKET_PATH, type GameSocket } from "./socket.ts";
+import { attachSocket, MESSAGE_MAX_BYTES, MESSAGES_BURST, SOCKET_PATH, TRIAL_SOCKET_PATH, type GameSocket } from "./socket.ts";
 
 const SECRET = "s".repeat(32);
 const SITE = "https://archive.example.org";
@@ -77,6 +77,16 @@ describe("the game's door", () => {
     ];
     expect(await Promise.all(refused.map(({ ws }) => door(ws)))).toEqual(refused.map(() => 404));
     expect(socket.world.size).toBe(0);
+  });
+
+  it("is at another address for a trial", async () => {
+    const trial = createGameServer();
+    const there = attachSocket(trial, { secret: SECRET, origin: SITE, path: TRIAL_SOCKET_PATH });
+    trial.listen(0, "127.0.0.1");
+    await once(trial, "listening");
+    const at = (path: string) => door(new WebSocket(`ws://127.0.0.1:${String((trial.address() as AddressInfo).port)}${path}?v=${String(PROTOCOL_VERSION)}`, [SUBPROTOCOL, signTicket(SECRET, LEO)], { origin: SITE }));
+    expect([await at(SOCKET_PATH), await at(TRIAL_SOCKET_PATH)]).toEqual([404, 101]);
+    await closeGameServer(trial, there, 200);
   });
 
   it("hangs up on a refused request that goes on sending", async () => {

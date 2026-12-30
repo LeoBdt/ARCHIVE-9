@@ -1,0 +1,30 @@
+# The game's trial, at /jeu-essai: a compose project of its own, run by docker/essai.sh.
+# Nothing in docker-compose.yml knows it, so production never waits for it, restarts it or stops with it.
+name: archive-9-essai
+
+services:
+  # The version being tried, page and server together. It has no database, no internet and no secret
+  # of the site: the site checks who is asking, then hands its page over.
+  game-essai:
+    image: ${GAME_TRIAL_IMAGE:-ghcr.io/leobdt/archive-9-game:essai}
+    # A version that keeps crashing stops there.
+    restart: on-failure:3
+    environment:
+      SITE_URL: ${SITE_URL}
+      GAME_SECRET: ${GAME_TRIAL_SECRET:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    # Its memory is all it gets, swap included. When the machine runs short, production goes first
+    # for the processor and the trial is the first one killed.
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpu_shares: 256
+    oom_score_adj: 500
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [essai]
+
+networks:
+  essai:
+    name: archive-9-essai
+    external: true

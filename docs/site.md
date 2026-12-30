@@ -158,6 +158,16 @@ The page then connects to `/jeu/ws`, which the proxy hands to the game's server.
 - **Who may still play**: the server asks for a new ticket every minute. Someone who left the Discord server gets none and is out within two minutes.
 - **Cuts**: the page reconnects by itself, 1 s then up to 10 s apart, and resumes where it stood for 5 min. Going to another page leaves the game at once; coming back joins it again. After an update that changes the messages, it asks to reload.
 
+### A trial of the game
+
+`/jeu-essai` shows a version of the game being tried, beside the real one. It exists only when `GAME_TRIAL_SECRET` is set, for the same people as `/jeu`: anyone else gets the answer of an address that doesn't exist, whether a trial runs or not. With none running, the owner reads « Aucun essai en cours ». How to run one is in [Self-hosting](self-hosting.md#trying-a-version-of-the-game).
+
+- The site checks who asks, then hands over the page and files of the trial's server (`game-essai`), under the site's own content security policy. The trial never sees the session, and can't set a cookie.
+- `POST /api/jeu-essai/ticket` gives its tickets, signed with its own secret: they open nothing in the real game. Its connections go to `/jeu-essai/ws`.
+- **Real data, read-only**: its page calls the site's API as the owner. Any request from it that would change something is refused (403 `trial_read_only`), by the address of the page that asks. This guards against accidents in a version from this repository, not against hostile code.
+- **Its own progress**: saves in the browser get the prefix `a9-essai:`, so a trial starts from nothing and leaves the real progress alone.
+- **« Essai »** and the version stay in the bottom right corner.
+
 ## Shutdown
 
 On `SIGTERM` the site stops taking connections, lets the requests in flight finish for up to 30 s ([`site-shutdown-grace`](limits.md)), and closes its open streams (`/api/live`, `/api/screen/events`) at once: the pages reconnect through the proxy to the other container. While it stops, `/health` answers 503 and every response carries `Connection: close`. Then it closes its database connections and exits. Compose gives it 40 s (`stop_grace_period`) before killing it. A request still running when it is killed loses its transaction, which Postgres rolls back whole.

@@ -141,6 +141,11 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 - **Moving somewhere at once**: 1 s. Guards safety, worked out. A door, the map, the arrival: the game never chains two within a second. Without a gap it would be running without limit. When reached: the player is put back where they were. (`packages/game-protocol/src/rules.ts`)
 - **Look, pet, bench and emote: per second / at once**: 2 / 20. Guards safety, worked out. Each goes to everyone and redraws a character: with 60 players, 26 Mbit/s at worst. A stalled network may deliver 10 s at once. When reached: the page waits its turn; past that, the connection is cut. (`packages/game-protocol/src/rules.ts`)
 
+## Limits: a trial of the game
+
+- **A trial of the game: its memory / free memory to start it**: 128 MB / 384 MB. Guards safety, worked out. The same as the real game, which takes 37 MB. Starting it also leaves room for the second site an update starts, 256 MB. When reached: the trial is killed, or doesn't start. Nothing else moves. (`docker/essai.sh`)
+- **Waiting for a trial's answer**: 5 s. Guards time, worked out. The timeout of its health check: past that, Docker calls it sick too. When reached: the page says nothing is being tried. (`apps/web/src/server/game.ts`)
+
 ## Limits: discord
 
 - **Message sent**: 2,000 characters. Guards Discord, imposed. Discord's limit. When reached: the rest goes in another message, split on a sentence. (`packages/core/src/content.ts`)

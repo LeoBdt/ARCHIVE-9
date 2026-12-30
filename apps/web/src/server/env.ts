@@ -21,6 +21,10 @@ const schema = z.object({
   SCREEN_URL: z.url().default("http://screen:8090"),
   /** Shared with the game's server. Empty: the site has no game. */
   GAME_SECRET: z.union([z.literal("").transform(() => undefined), z.string().min(32)]).optional(),
+  /** Shared with the game's trial (/jeu-essai). Anything unusable counts as none: a trial never stops the site. */
+  GAME_TRIAL_SECRET: z.string().min(32).optional().catch(undefined),
+  /** The trial's server on the internal network. */
+  GAME_TRIAL_URL: z.url().default("http://game-essai:8091"),
 });
 
 export type WebEnv = z.infer<typeof schema>;
@@ -28,5 +32,8 @@ export type WebEnv = z.infer<typeof schema>;
 export function parseWebEnv(source: Record<string, string | undefined> = process.env): WebEnv {
   const result = schema.safeParse(source);
   if (!result.success) throw new Error(`Invalid environment:\n${z.prettifyError(result.error)}`);
-  return result.data;
+  const env = result.data;
+  // With the same secret, a trial could let people into the real game.
+  if (env.GAME_TRIAL_SECRET === env.GAME_SECRET) delete env.GAME_TRIAL_SECRET;
+  return env;
 }

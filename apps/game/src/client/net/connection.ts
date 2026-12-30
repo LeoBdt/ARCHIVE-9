@@ -26,15 +26,16 @@ export interface ConnectionDeps {
   openSocket?: (ticket: string) => WebSocket;
 }
 
+// BASE_URL is where the page lives (vite.config.ts): a trial asks for its own ticket and joins its own server.
 async function siteTicket(): Promise<string | null> {
-  const response = await fetch("/api/jeu/ticket", { method: "POST" });
+  const response = await fetch(`/api${import.meta.env.BASE_URL}ticket`, { method: "POST" });
   if (response.status === 401 || response.status === 403 || response.status === 404) return null;
   if (!response.ok) throw new Error(`ticket: ${response.status}`);
   return ((await response.json()) as { ticket: string }).ticket;
 }
 
 function siteSocket(ticket: string): WebSocket {
-  const url = new URL(`/jeu/ws?v=${PROTOCOL_VERSION}`, location.href);
+  const url = new URL(`${import.meta.env.BASE_URL}ws?v=${PROTOCOL_VERSION}`, location.href);
   url.protocol = url.protocol.replace("http", "ws");
   return new WebSocket(url, [SUBPROTOCOL, ticket]);
 }

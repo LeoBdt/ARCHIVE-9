@@ -75,7 +75,7 @@ import type { Live } from "./live.ts";
 import { join } from "node:path";
 import { hideNames, KIOSK_COOKIE, kioskKey, pageSettings, ScreenRegistry, screenSettings } from "./direct.ts";
 import { closeWhenDraining, type Drain } from "./drain.ts";
-import { gamePages, gameTicket, type GameDeps } from "./game.ts";
+import { fromTrial, gamePages, gameTicket, TRIAL_TICKET, trialPages, type GameDeps, type TrialDeps } from "./game.ts";
 import { screenRelay, type ScreenRelayDeps } from "./screen.ts";
 import { buildJournal, journalAffair, journalList, namedInRows } from "./journal.ts";
 import { teamNow, teamView } from "./team.ts";
@@ -104,6 +104,8 @@ export interface AppDeps {
   screen?: ScreenRelayDeps;
   /** The game, open to the owner only; without it, nothing of it exists. */
   game?: GameDeps;
+  /** A version of the game being tried, beside it; the same people, the same silence for the others. */
+  trial?: TrialDeps;
   /** The server's timezone, for the journal's days. */
   timezone?: string;
   /** Set when the site shuts down: open streams close, the health check fails. */
@@ -292,6 +294,14 @@ export function createApp(deps: AppDeps) {
     c.set("viewer", { ...viewer, isOwner, isAdmin: !kiosk && (isOwner || viewer.isAdmin), kiosk, screenKey });
     await next();
   });
+
+  // A trial reads the real data and never changes it. Only the owner hears about it: for the others there is no trial.
+  if (deps.trial) {
+    app.use("/api/*", async (c, next) => {
+      if (c.req.method !== "GET" && c.req.path !== TRIAL_TICKET && c.var.viewer.isOwner && fromTrial(c.req.header("referer"))) return c.json({ error: "trial_read_only" }, 403);
+      await next();
+    });
+  }
 
   app.get("/api/me", (c) => c.json(c.var.viewer));
 
@@ -925,14 +935,15 @@ export function createApp(deps: AppDeps) {
   });
 
   // What lets someone into the game's server. The refusal is the one of an unknown address.
-  const { game } = deps;
-  if (game) {
-    app.post("/api/jeu/ticket", async (c, next) => {
+  const { game, trial } = deps;
+  for (const [path, way] of [["/api/jeu/ticket", game], [TRIAL_TICKET, trial]] as const) {
+    if (!way) continue;
+    app.post(path, async (c, next) => {
       if (!c.var.viewer.isOwner) {
         await next();
         return;
       }
-      return c.json(gameTicket(game, c.var.viewer));
+      return c.json(gameTicket(way, c.var.viewer));
     });
   }
 
@@ -956,17 +967,17 @@ export function createApp(deps: AppDeps) {
       c.header("Cache-Control", "no-store");
       return c.html(direct);
     });
-    if (game?.dir) {
-      gamePages(app, game.dir, async (c) => {
-        // When the database is away too: an address that doesn't exist never fails.
-        try {
-          const id = await deps.auth.discordId(c.req.raw.headers);
-          return id === deps.ownerId && (await siteViewer(deps.db, id))?.inGuild === true;
-        } catch {
-          return false;
-        }
-      });
-    }
+    const mayPlay = async (c: Context) => {
+      // When the database is away too: an address that doesn't exist never fails.
+      try {
+        const id = await deps.auth.discordId(c.req.raw.headers);
+        return id === deps.ownerId && (await siteViewer(deps.db, id))?.inGuild === true;
+      } catch {
+        return false;
+      }
+    };
+    if (game?.dir) gamePages(app, game.dir, mayPlay);
+    if (trial) trialPages(app, trial, mayPlay);
     // Built files carry a hash in their name: they never change.
     app.use("/assets/*", async (c, next) => {
       await next();

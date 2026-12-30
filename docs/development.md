@@ -93,6 +93,7 @@ Run `pnpm dev:screen` and `pnpm --filter @archive-9/screen dev:client`, or go th
 - **Text from members** (names, messages) reaches the page through `html` and `put` (`apps/game/src/client/ui/html.ts`): whatever is inserted is escaped. The lint refuses `innerHTML` and the like everywhere else in the game's page.
 - **Several players on one machine**: with `GAME_SECRET=only-for-the-game-on-your-own-machine SITE_URL=http://localhost:5173 pnpm --filter @archive-9/game dev` and `dev:client`, no site is needed. `http://localhost:5173/jeu/?as=1` is the owner (several windows), `?as=2` to `?as=99` are other people. Without `?as`, the page plays alone. Vite signs these tickets itself, in development only.
 - **Development tools** live in `apps/game/src/client/dev/` and `apps/game/src/client/game/dev/`, loaded behind `import.meta.env.DEV`. A test builds the page and fails if one of them, or an option read from the address, is in it.
+- **What is being tried** ships at `/jeu-essai` and never at `/jeu`: `pnpm --filter @archive-9/game build:trial` builds that page (`vite build --mode trial`, in `dist/trial`), `build` the real one. Load it with a dynamic `import()` behind `import.meta.env.DEV || import.meta.env.MODE === "trial"`, written out where it is used so the real build drops it, and read the address's options in `apps/game/src/client/trial/`. List its folders in `TRIED` in `apps/game/src/build.test.ts`: the test fails if the real page carries one of them, or if the trial's page lacks one. Once finished, take the condition and the line out.
 
 ## CI
 
@@ -101,6 +102,7 @@ Run `pnpm dev:screen` and `pnpm --filter @archive-9/screen dev:client`, or go th
 | `check` | PRs and pushes to `main` | install, lint, typecheck, tests with coverage against Postgres 18 |
 | `secrets` | PRs and pushes to `main` | gitleaks over the full history |
 | `images` | after `check` and `secrets` | for `bot`, `web`, `screen` and `game`: `linux/amd64` build, a smoke test, then pushed to GHCR (`latest` and SHA) from `main` only |
+| `Essai` (its own workflow) | by hand, with a branch, a tag or a PR number | builds that version of the game with `docker/essai.Dockerfile`, a smoke test, then pushed as `archive-9-game:essai`; a PR from a fork is refused |
 | `image` | after `images` | green only when every image built and passed its smoke test |
 
 The smoke test starts the image without any variable: it must fail on environment validation, which only runs once every import has resolved, so a missing package fails in CI instead of in production. The game needs no variable: its image must start, answer its health check and stop cleanly.

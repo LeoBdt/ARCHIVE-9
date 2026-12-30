@@ -21,11 +21,22 @@ const devTickets: Plugin = {
   },
 };
 
+/** What makes a build a trial: its banner, and its saves kept apart. Before the game's own script, so nothing reads a save first. */
+const trialPage: Plugin = {
+  name: "trial-page",
+  transformIndexHtml: { order: "pre", handler: () => [{ tag: "script", attrs: { type: "module", src: "/src/client/trial/index.ts" }, injectTo: "head-prepend" }] },
+};
+
 // Served by the site at /jeu, to those who may play. In development it takes the site's
 // port, so the site's server accepts its requests: run one or the other.
-export default defineConfig({
-  base: "/jeu/",
-  plugins: [devTickets],
-  build: { outDir: "dist/client", emptyOutDir: true, assetsInlineLimit: 0 },
-  server: { port: 5173, strictPort: true, proxy: { "/api": "http://localhost:3000", "/jeu/ws": { target: "http://localhost:8091", ws: true } } },
+// `--mode trial` builds the page of /jeu-essai instead, which docker/essai.Dockerfile ships.
+export default defineConfig(({ mode }) => {
+  const trial = mode === "trial";
+  return {
+    base: trial ? "/jeu-essai/" : "/jeu/",
+    plugins: trial ? [devTickets, trialPage] : [devTickets],
+    define: { __TRIAL_VERSION__: JSON.stringify(process.env.TRIAL_VERSION ?? "local") },
+    build: { outDir: trial ? "dist/trial" : "dist/client", emptyOutDir: true, assetsInlineLimit: 0 },
+    server: { port: 5173, strictPort: true, proxy: { "/api": "http://localhost:3000", "/jeu/ws": { target: "http://localhost:8091", ws: true } } },
+  };
 });

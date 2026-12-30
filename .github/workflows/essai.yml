@@ -1,0 +1,97 @@
+name: Essai
+
+# Builds one version of the game for /jeu-essai (docker/essai.sh runs it on the host).
+# It only ever moves the `essai` tag: production's images and its deploy job never see it.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A branch, a tag, or a PR number
+        required: true
+        type: string
+
+concurrency:
+  group: essai
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      pull-requests: read
+    steps:
+      # The page runs in the owner's session: only what is in this repository, never a fork's PR.
+      - name: Find the version
+        id: find
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          name="$VERSION"
+          label="${VERSION##*/}"
+          if [[ "$VERSION" =~ ^#?([0-9]+)$ ]]; then
+            number="${BASH_REMATCH[1]}"
+            pr=$(gh pr view "$number" --json headRefName,isCrossRepository)
+            [ "$(jq -r .isCrossRepository <<<"$pr")" = false ] || { echo "::error::#$number comes from a fork"; exit 1; }
+            name=$(jq -r .headRefName <<<"$pr")
+            label="#$number ${name##*/}"
+          fi
+          url="https://github.com/$GH_REPO"
+          sha=$(git ls-remote "$url" "refs/heads/$name" | cut -f1)
+          # ^{}: the commit an annotated tag points to
+          [ -n "$sha" ] || sha=$(git ls-remote "$url" "refs/tags/$name^{}" "refs/tags/$name" | sort -k2 | tail -1 | cut -f1)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::no branch, tag or PR called $VERSION: is it pushed?"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "label=$label ${sha:0:7}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.find.outputs.sha }}
+          persist-credentials: false
+      - name: Can it be tried?
+        run: |
+          test -f docker/essai.Dockerfile || { echo "::error::this version is older than /jeu-essai: merge main into it first"; exit 1; }
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/essai.Dockerfile
+          platforms: linux/amd64
+          build-args: |
+            GIT_SHA=${{ steps.find.outputs.sha }}
+            TRIAL_VERSION=${{ steps.find.outputs.label }}
+          labels: |
+            org.opencontainers.image.revision=${{ steps.find.outputs.sha }}
+            org.opencontainers.image.version=${{ steps.find.outputs.label }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          load: true
+          tags: essai:ci
+          cache-from: type=gha,scope=essai
+          cache-to: type=gha,mode=max,scope=essai
+      - name: Smoke test
+        run: |
+          docker run -d --name smoke --read-only -e SITE_URL=https://archive.example.org -e GAME_SECRET="$(openssl rand -hex 32)" essai:ci
+          for _ in $(seq 20); do docker exec smoke wget -qO- http://127.0.0.1:8091/health && ok=1 && break; sleep 1; done
+          docker logs smoke
+          test "${ok:-}" = 1
+          docker exec smoke wget -qO- http://127.0.0.1:8091/jeu-essai/ | grep -q 'src="/jeu-essai/assets/'
+      # Only now, once it is known to start, with a token the build never saw.
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish as essai
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/archive-9-game:essai
+          LABEL: ${{ steps.find.outputs.label }}
+        run: |
+          image="${IMAGE,,}"
+          docker tag essai:ci "$image"
+          docker push -q "$image"
+          echo "« $LABEL » is ready for /jeu-essai." >> "$GITHUB_STEP_SUMMARY"

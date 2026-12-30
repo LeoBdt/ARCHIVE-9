@@ -91,6 +91,8 @@ Each cap can also be set in Réglages on the site, by the owner only, who picks 
 | `COMPOSE_PROFILES` | no | | `game` turns the game's server on, which then needs `GAME_SECRET`; without it, the service doesn't exist. One line only: several profiles are a comma list (`screen,game`) |
 | `GAME_SECRET` | no | | signs the tickets the site gives and the game's server reads: 32 characters or more (`openssl rand -hex 32`); empty, the site has no game |
 | `GAME_IMAGE` | no | `ghcr.io/leobdt/archive-9-game:latest` | the image it runs |
+| `GAME_TRIAL_SECRET` | no | | signs the tickets of a [trial](#trying-a-version-of-the-game): 32 characters or more, never the value of `GAME_SECRET`. Empty, too short or the same, the site has no trial and starts all the same |
+| `GAME_TRIAL_IMAGE` | no | `ghcr.io/leobdt/archive-9-game:essai` | the image a trial runs |
 
 ### Voice variables
 
@@ -109,7 +111,7 @@ The switch itself is a setting: `/config vocal`, or « Présence en vocal » in 
 | `BACKUP_KEEP_DAYS` | no | `7` | how many days of dumps the `backup` service keeps |
 | `LOG_LEVEL` | no | `info` | `fatal`, `error`, `warn`, `info`, `debug` or `trace` |
 
-The last block of `.env.example` (`DATABASE_URL`, `SCREEN_DATABASE_URL`, `SCREEN_URL`) is for local development only: in compose, the URLs are built from the variables above and the site finds le direct's server at `http://screen:8090`. The apps also read `HEALTH_PORT`, `PORT`, `GITHUB_REPO` and `SCREEN_SERVICES`, which the compose file doesn't pass; their defaults fit it.
+The last block of `.env.example` (`DATABASE_URL`, `SCREEN_DATABASE_URL`, `SCREEN_URL`) is for local development only: in compose, the URLs are built from the variables above and the site finds le direct's server at `http://screen:8090`. The apps also read `HEALTH_PORT`, `PORT`, `GITHUB_REPO`, `SCREEN_SERVICES` and `GAME_TRIAL_URL`, which the compose file doesn't pass; their defaults fit it.
 
 ## Starting
 
@@ -174,6 +176,68 @@ deploy_step() {
 ```
 
 `$SHA` must be checked as 40 hexadecimal characters first. A short pause between `pulled` and `restarting` (5 s) lets the screen show the delivery.
+
+## Trying a version of the game
+
+`/jeu-essai` runs a version of the game that isn't finished, beside the real one, for the owner only (see [A trial of the game](site.md#a-trial-of-the-game)). GitHub picks and builds the version; `docker/essai.sh` turns it on and off on the host.
+
+It never touches production: it is another compose project (`archive-9-essai`), with its own image tag (`essai`), lock, log and limits, and the deploy job doesn't know it. It has no database, no internet and none of the site's secrets.
+
+### Once
+
+1. The memory: a trial takes 128 MB at most, and only starts with 384 MB available, so an update of the site still has room for its second `web`.
+
+   ```sh
+   free -m                    # the « available » column
+   docker stats --no-stream
+   ```
+
+2. The secret, in `.env`:
+
+   ```sh
+   cd ~/ARCHIVE-9
+   grep -q '^GAME_TRIAL_SECRET=' .env || printf '\nGAME_TRIAL_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env
+   ```
+
+   The site reads it when its container is created: at the next update, or right away with `docker compose up -d --no-deps web`, a cut of a few seconds.
+
+3. Optional: let the host take each new version of the trial by itself, within a minute, for as long as it is on.
+
+   ```sh
+   mkdir -p ~/.config/systemd/user
+   cat > ~/.config/systemd/user/archive-9-essai.service <<'EOF'
+   [Service]
+   Type=oneshot
+   ExecStart=%h/ARCHIVE-9/docker/essai.sh update
+   EOF
+   cat > ~/.config/systemd/user/archive-9-essai.timer <<'EOF'
+   [Timer]
+   OnCalendar=minutely
+   [Install]
+   WantedBy=timers.target
+   EOF
+   systemctl --user daemon-reload
+   systemctl --user enable --now archive-9-essai.timer
+   ```
+
+   It also starts the trial again after a reboot. Without it, run `docker/essai.sh on` for each new version and after a reboot.
+
+### Each time
+
+1. On GitHub: **Actions › Essai › Run workflow**, with a branch, a tag or a PR number. Or `gh workflow run essai.yml -f version=<branch>`. The version must be pushed to this repository and contain `docker/essai.Dockerfile`: merge `main` into an older branch first.
+2. Once it is green, on the host:
+
+   ```sh
+   ~/ARCHIVE-9/docker/essai.sh on       # starts it, or takes the version just built
+   ~/ARCHIVE-9/docker/essai.sh status   # the version running, its memory, what is free
+   ~/ARCHIVE-9/docker/essai.sh off      # stops it, removes its image
+   ```
+
+3. Open `<SITE_URL>/jeu-essai`. The options of what is being tried go in the address, e.g. `/jeu-essai?ui=2`.
+
+A version that doesn't start is stopped, with its last lines in `~/archive-9-essai.log`; it isn't tried again until another one is built, or `on` is run. One version runs at a time: building another replaces it.
+
+A trial changes the game, its page and its server. What it asks the site is answered by the site in production: a change to `apps/web`, or a migration, can't be tried this way.
 
 ## Backups
 
