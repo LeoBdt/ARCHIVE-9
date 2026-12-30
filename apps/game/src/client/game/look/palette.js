@@ -21,9 +21,9 @@ function geometry(g, under) {
 }
 export const paletteStat = { ms: 0, colours: 0 };
 const isPerson = (o) => { for (let p = o; p; p = p.parent) if (p.userData.limbs || p.userData.name) return true; return false; };
-export function repaintAll(ground) {
+export function repaintAll(ground, root = scene) {
   const t0 = performance.now(), want = on("palette");
-  scene.traverse((o) => { if (!o.isMesh || (o.material !== MAT && o.material !== ground) || !o.geometry.attributes.color || isPerson(o)) return;
+  root.traverse((o) => { if (!o.isMesh || (o.material !== MAT && o.material !== ground) || !o.geometry.attributes.color || isPerson(o)) return;
     o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox, e = geometry(o.geometry, o.parent !== scene && b.max.y + o.matrixWorld.elements[13] < 0.5 && b.min.y + o.matrixWorld.elements[13] < -3); if (!e) return;
     const c = o.geometry.attributes.color, a = want ? e.mine : e.old; if (c.array !== a) { c.array = a; c.needsUpdate = true; } });
   paletteStat.ms = Math.round(performance.now() - t0); paletteStat.colours = cache.size;

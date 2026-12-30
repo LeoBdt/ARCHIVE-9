@@ -182,8 +182,8 @@ function wrap(m) {
 }
 // the rest: materials that have no hook share three.js's empty one
 const plain = new WeakSet();
-export function wearAll() {
-  scene.traverse((o) => { for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) {
+export function wearAll(root = scene) {
+  root.traverse((o) => { for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) {
     if (Object.prototype.hasOwnProperty.call(m, "onBeforeCompile") || special.has(m) || (m.isShaderMaterial && !m.userData.own) || glows.has(m)) wrap(m); else if (!plain.has(m)) { plain.add(m); list.add(m); }
     // a figure takes the voxels' hook when it is drawn (figures-grain.js), and its key asks the voxels' key
   } });

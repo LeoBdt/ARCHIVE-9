@@ -1,3 +1,4 @@
+import { SEW } from "../world/sewers-hook.js";
 import { REDUCED, T, V, pick } from "../engine/boot.js";
 import { HASH, S, UNIT, Vox, cam, cv, dyn, hv, nearSolids } from "../engine/three-setup.js";
 import { AC, BUF, BUS, ear, roomAt, snd } from "../sound/sound.js";
@@ -42,8 +43,8 @@ const pExp = (w, k) => Math.exp(-Math.max(0, w) * k);
 /* --- how high: the free air over someone's head --- */
 export function premAir(p) {
   const { x, y, z } = p.position, b = roomAt(p.position), cave = CAVE.get(mIdx(x, z)); let top = y + 62;
-  if (groundAt(x, z) > y + 1.9) return 0; // under the ground
-  if (y < -1 && (inSewer(x, z) || underCrypt(x, z))) top = Math.min(top, -0.5); // the town's ground is the sewers' and the crypt's ceiling
+  if (groundAt(x, z, y) > y + 1.9) return 0; // under the ground
+  if (y < -1 && ((SEW.live ? SEW.has({ x, y, z }) : inSewer(x, z)) || underCrypt(x, z))) top = Math.min(top, -0.5); // the town's ground is the sewers' and the crypt's ceiling
   if (cave && cave[0] > y + 1.9) top = Math.min(top, cave[0]);
   if (b && b.h - CAM_CEIL > y + 1.9) top = Math.min(top, b.h - CAM_CEIL); // a hall's joists (87-rooms.js)
   for (const q of [...nearSolids(x, z), ...dyn]) if (over(q, x, z) && q[1] >= y + 1.9 && q[1] < top) top = q[1]; // a floor, a vault, a bridge above

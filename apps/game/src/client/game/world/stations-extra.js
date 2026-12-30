@@ -1,3 +1,4 @@
+import { SEW } from "./sewers-hook.js";
 import { HEALTH, TASKS, VERSIONS } from "../data/server-data.js";
 import { add, sh } from "../engine/three-setup.js";
 import { fmQuiet } from "./shapes.js";
@@ -496,7 +497,7 @@ function p3Rules() {
 export function init() {
 /*RUN*/
 p3Well(); p3Graveyard(); p3Board(); p3Crier(); p3Piles();
-  p3Engine(); p3Boiler(); p3Sewers(); p3Register(); p3Chronicles(); p3Tapestry(); p3Rules();
+  p3Engine(); p3Boiler(); if (!SEW.on) p3Sewers(); p3Register(); p3Chronicles(); p3Tapestry(); p3Rules();
   for (const b of buildings) if (b.kind === "salon") p3DayBoard(b);
   { const fill0 = fillVault; set_fillVault(() => { fill0(); p3Vault(); }); p3Vault(); }
 }
