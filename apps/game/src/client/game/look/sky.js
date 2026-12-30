@@ -6,23 +6,22 @@ import { ST, on } from "./state.js";
 import { wearAs } from "./wear.js";
 
 /* ---------- the sky: a deep one, in the grain of the game ----------
-   The dome is drawn by the shader (nothing to repaint while the hours glide): the same three colours, thirty steps instead of nine, cut on small
-   squares and broken by a chequer so that no band shows; the glow round the sun, a veil of high cloud, and at night a thick field of stars with
-   the pale river across it. The clouds are the game's boxes and a second, larger ring of them near the horizon, lit: gold where the sun strikes,
+   The dome is drawn by the shader (nothing to repaint while the hours glide): the same three colours melting into each other (they were cut on small
+   squares and chequered: on a dense screen it read as dirt), the glow round the sun, a veil of high cloud, and at night a thick field of square stars
+   with the pale river across it. The clouds are the game's boxes and a second, larger ring of them near the horizon, lit: gold where the sun strikes,
    blue underneath. */
 let far = null;
 export function initSky() {
   wearAs(dome.material, (s, o) => { if (!on("ciel")) return; o.nofog = true;
     s.vertexShader = "varying vec3 vLk;\n" + s.vertexShader.replace("#include <project_vertex>", "vLk = position;\n#include <project_vertex>");
     s.fragmentShader = "varying vec3 vLk;\n" + s.fragmentShader; o.late = `{
-      vec3 d = normalize(vLk), n = abs(d); float mx = max(n.x, max(n.y, n.z)); vec3 q = floor(d / mx * 150.0 + 0.5) / 150.0; // squares on the faces of a box round you
-      vec3 g = normalize(q); float ch = mod(floor(q.x * 150.0 + 0.5) + floor(q.y * 150.0 + 0.5) + floor(q.z * 150.0 + 0.5), 2.0) - 0.5, e = (floor(g.y * 34.0 + ch * 0.55) + 0.5) / 34.0;
-      float s = max(dot(g, lkSunDir), 0.0); lkC = lkSky(normalize(vec3(g.x, max(e, 0.0), g.z)));
+      vec3 d = normalize(vLk), n = abs(d); float mx = max(n.x, max(n.y, n.z)), s = max(dot(d, lkSunDir), 0.0); lkC = lkSky(normalize(vec3(d.x, max(d.y, 0.0), d.z)));
       // high veil, thin and torn, sliding: it catches the sun's colour
-      vec2 v = g.xz / max(g.y + 0.12, 0.08); v = floor(v * 26.0) / 26.0; float c = lkN(v * vec2(1.1, 2.6) + vec2(lkT * 0.006, 0.0)) * 0.6 + lkN(v * vec2(3.1, 7.0) - vec2(lkT * 0.011, 3.0)) * 0.4;
-      c = smoothstep(0.52, 0.86, c) * smoothstep(0.02, 0.22, g.y); lkC = mix(lkC, lkSkyH * 0.85 + lkSunGlow * (0.18 + 0.7 * pow(s, 6.0)), floor(c * 4.0 + 0.5) / 4.0 * mix(0.42, 0.16, lkNight));
+      vec2 v = d.xz / max(d.y + 0.12, 0.08); float c = lkN(v * vec2(1.1, 2.6) + vec2(lkT * 0.006, 0.0)) * 0.54 + lkN(v * vec2(3.1, 7.0) - vec2(lkT * 0.011, 3.0)) * 0.32 + lkN(v * vec2(8.0, 17.0) + vec2(lkT * 0.016, 9.0)) * 0.14;
+      c = smoothstep(0.50, 0.86, c) * smoothstep(0.02, 0.22, d.y); lkC = mix(lkC, lkSkyH * 0.85 + lkSunGlow * (0.18 + 0.7 * pow(s, 6.0)), c * mix(0.42, 0.16, lkNight));
+      lkC *= 1.0 + (lkH(gl_FragCoord.xy) - 0.5) * 0.012; // (a grain under what an eye sees: eight bits draw bands in a slow gradient)
       if (lkStars > 0.01) { vec3 t = floor(d / mx * 210.0), h3 = d / mx * 210.0 - t; vec3 z = fract(t * vec3(0.1031, 0.1030, 0.0973)); z += dot(z, z.yzx + 33.33); float h = fract((z.x + z.y) * z.z), h2 = fract((z.y + z.z) * z.x * 7.31);
-        float band = exp(-pow(dot(d, normalize(vec3(0.55, 0.42, -0.72))) * 3.2, 2.0)), up = smoothstep(0.02, 0.25, d.y), puff = lkN(q.xz * 9.0 + 4.0) * 0.6 + lkN(q.zy * 21.0) * 0.4;
+        float band = exp(-pow(dot(d, normalize(vec3(0.55, 0.42, -0.72))) * 3.2, 2.0)), up = smoothstep(0.02, 0.25, d.y), puff = lkN(d.xz / mx * 9.0 + 4.0) * 0.6 + lkN(d.zy / mx * 21.0) * 0.4;
         lkC += lkStars * up * band * (0.05 + 0.2 * puff * puff) * vec3(0.62, 0.7, 1.25);
         float st = step(0.9945 - 0.012 * band * puff, h) * up, tw = 0.65 + 0.35 * sin(lkT * (1.0 + h2 * 3.0) + h2 * 40.0);
         lkC += lkStars * st * tw * (0.35 + 2.6 * h2 * h2 * h2 * h2) * mix(vec3(0.75, 0.86, 1.3), vec3(1.3, 0.98, 0.72), step(0.72, fract(h2 * 9.7))); } }`; });

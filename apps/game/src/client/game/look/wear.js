@@ -129,7 +129,7 @@ function finish(s, m, o) {
   const body = `${o.nofog ? "" : HERE} vec3 lkC = gl_FragColor.rgb; ${o.glow ? "lkC *= mix(1.0, lkGl, smoothstep(0.12, 0.4, 1.0 - min(lkC.r, min(lkC.g, lkC.b)) / max(max(lkC.r, max(lkC.g, lkC.b)), 1e-4)));" : ""} ${o.late ?? ""}
     ${air && !o.raw ? "{ vec4 a = lkAir(lkAt, lkDist); lkC = mix(lkC, a.rgb, a.a); }" : ""} gl_FragColor.rgb = lkC;
     #ifdef OPAQUE
-      ${full() ? `gl_FragColor.a = ${o.nofog ? "900.0" : "lkDist"};` : ""}
+      ${full() ? `gl_FragColor.a = lkKeep(${o.nofog ? "900.0" : "lkDist"});` : ""}
     #endif`;
   const has = o.nofog ? "1" : "defined(USE_FOG)";
   s.fragmentShader = f.replace("#include <opaque_fragment>", `#include <opaque_fragment>\n#if ${has}\n{ ${body}\n}\n#endif`)
@@ -145,6 +145,8 @@ function wear(m, s) {
   if (m.userData.own) return;
   if (m.isShaderMaterial) {
     // these write what the screen shows (rain, splashes, mist, the emotes' sparks): in the off-screen picture light is linear, so they are turned to it
+    // the mist over the low places was cut on half metres, in five steps: here it is one sheet that thins out
+    if (on("air") && s.fragmentShader.includes("uLow")) s.fragmentShader = s.fragmentShader.replace("vec2 p = floor(vP.xz * 2.0) / 2.0,", "vec2 p = vP.xz,").replace(/float a = floor\((.*?) \* 5\.0 \+ 0\.5\) \/ 5\.0/, "float a = $1").replace("a < 0.02", "a < 0.003");
     if (full()) s.fragmentShader = s.fragmentShader.replace(/\}\s*$/, " gl_FragColor.rgb = pow(max(gl_FragColor.rgb, 0.0), vec3(2.2)); }");
     return;
   }
