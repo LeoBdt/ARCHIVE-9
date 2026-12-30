@@ -1,4 +1,5 @@
 import { $, DEVTOOLS } from "../engine/boot.js";
+import { UI2 } from "../ui2/state.js";
 import { GARDE_GATE } from "./wardrobe-gate.js";
 import { GATEKEEP } from "./loading-screen.js";
 import { HASH, S, cam, hv } from "../engine/three-setup.js";
@@ -46,6 +47,7 @@ function gardeMount(shade, noir) {
   if (noir === "noir") frame.hold = true; else if (noir === "col") fondOn();
   const root = host.attachShadow({ mode: "open" });
   addRules(GARDE_CSS + GARDE_CSS_JEU, root);
+  if (shade) UI2.garde?.(root); // [ui2]
   put(root, html`<div class="stage${noir === "col" ? " col" : ""}" tabindex="0"${noir === "col" && hv("voile") ? html` data-css="--voile:#0a0a0d${hv("voile")}"` : ""}><div class="scr">${shade ? html`<div class="shade"></div>` : ""}<div class="flow"></div></div></div>`);
   document.body.append(host);
   Object.assign(GARDE, { host, root, stage: root.querySelector(".stage"), scr: root.querySelector(".scr"), flow: root.querySelector(".flow") });

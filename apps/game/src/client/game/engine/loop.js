@@ -1,4 +1,5 @@
 import { $, DBG, REDUCED, T, DEVTOOLS, V, pick } from "./boot.js";
+import { UI2 } from "../ui2/state.js";
 import { loadPaint, loadStep } from "../ui/loading-screen.js";
 import { OUT } from "../data/server-data.js";
 import { HASH, R, S, SUN_DIR, UNIT, VIGNETTE, add, cam, dyn, ghost, hv, mesh, nearSolids, scene, simT, solids, sun, set_simT } from "./three-setup.js";
@@ -221,6 +222,7 @@ export function frame(now = performance.now()) {
   for (const s of sparks) { s.userData.v.y -= 9 * dt; s.position.addScaledVector(s.userData.v, dt); if ((s.userData.life -= dt) <= 0) { s.removeFromParent(); sparks.delete(s); } }
   // the red diamonds: only in the room you are in (or outdoors, close by), never while you look at a « poste »
   for (const st of stations) { const m = st.marker; m.visible = !VIGNETTE && !S.follow && (st.on?.() ?? true) && (S.st ? st !== S.st && !!st.b && st.b === S.st.b : st.b ? st.b === S.room : !S.room && m.position.distanceTo(player.position) < 70); if (m.visible) { m.position.y = st.my + Math.sin(simT * 2.4 + st.my) * 0.12; m.rotation.y = simT * 1.5; } }
+  UI2.markers?.(dt); // [ui2]
   if (simT - gaugeAt > 0.5) { set_gaugeAt(simT); drawGauges(); drawPanel(); lightRooms(); ambTick(); }
   if (!S.intro) zoneTick(dt);
   for (const l of roomLights) l.intensity += (l.userData.to - l.intensity) * (1 - Math.exp(-dt * 4));

@@ -1,0 +1,93 @@
+import { REDUCED, T } from "../engine/boot.js";
+import { HIT, R, S, cam, scene, simT } from "../engine/three-setup.js";
+import { player } from "../actors/people.js";
+import { stations } from "../world/buildings.js";
+import { HALO } from "../camera/views.js";
+import { GEM_FRAMES, GEM_H, GEM_OLD, GEM_RED, GEM_W, GEM_WHITE, gem } from "./gem.js";
+import { INK } from "./art.js";
+import { UI2 } from "./state.js";
+
+/* The diamond over each « poste », drawn as a cut stone: one picture a state in one texture, one draw call for all of them. A stone faces you and its art
+   pixels fall on the screen's own, 1 to 3 of them for one of the picture, by distance. The old cube stays where it was, unseen: it is what the mouse meets.
+   States: bright with a tail of dots (never opened), hollow (opened once), edged in cyan (under the mouse), white in its flow's colour (what you follow). */
+const CW = 17, CH = 34, OX = 2, OY = 2; // a cell: the stone, room for the hover edge, the tail under it
+const NEAR = 20, FAR = 52, FADE = [58, 70]; // metres: bigger closer than NEAR, smaller past FAR; it fades out before the 70 m where it goes
+const LAYER = 11; // seen by the game's camera only: the map's picture and the cards never show it
+const ROWS = { fresh: 0, seen: 1, hover: 2, white: 3 };
+
+function atlas() {
+  const cols = GEM_FRAMES * 2, rows = 4, c = document.createElement("canvas"); c.width = CW * cols; c.height = CH * rows; const g = c.getContext("2d");
+  for (let row = 0; row < rows; row++) for (let i = 0; i < cols; i++) {
+    const x0 = i * CW, y0 = row * CH, frame = i % GEM_FRAMES, set = row === ROWS.white ? GEM_WHITE : row === ROWS.seen ? GEM_OLD : GEM_RED, dots = new Set();
+    const dot = (x, y, color) => { g.fillStyle = INK[color] ?? color; g.fillRect(x0 + OX + x, y0 + OY + y, 1, 1); dots.add((x + OX) * 100 + y + OY); };
+    gem(dot, { frame, tones: set.tones, hollow: row === ROWS.seen, glint: i >= GEM_FRAMES && row !== ROWS.seen ? 2 + (i - GEM_FRAMES) * 4 : -1 });
+    if (row === ROWS.hover) for (let y = 0; y < GEM_H + 4; y++) for (let x = 0; x < CW; x++) if (!dots.has(x * 100 + y) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => dots.has((x + a) * 100 + y + b))) { g.fillStyle = INK.y; g.fillRect(x0 + x, y0 + y, 1, 1); }
+    // the tail: three dots, one lit after the other, down towards the thing
+    if (row === ROWS.fresh || row === ROWS.hover) for (let d = 0; d < 3; d++) { const w = d < 2 ? 3 : 1, y = GEM_H + OY + 2 + d * 4, lit = frame % 3 === d; g.fillStyle = INK.k; g.fillRect(x0 + 8 - (w + 1) / 2, y - 1, w + 2, d < 2 ? 4 : 3); g.fillStyle = lit ? INK.P : INK.R; g.fillRect(x0 + 8 - (w - 1) / 2, y, w, d < 2 ? 2 : 1); }
+  }
+  const t = new T.CanvasTexture(c); t.magFilter = t.minFilter = T.NearestFilter; t.generateMipmaps = false; t.colorSpace = T.SRGBColorSpace; t.flipY = false; return t;
+}
+const VERT = `attribute vec3 at; attribute vec4 look; attribute vec3 tint; uniform vec2 buf; uniform vec2 cell; uniform vec2 mid; varying vec2 vPx; varying vec4 vLook; varying vec3 vTint;
+void main() {
+  vec4 p = projectionMatrix * viewMatrix * vec4(at, 1.0); vLook = look; vTint = tint;
+  vec2 q = floor((p.xy / p.w * 0.5 + 0.5) * buf + 0.5); // the stone's middle, on a whole pixel
+  vec2 c = vec2(position.x + 0.5, 0.5 - position.y) * cell; vPx = c;
+  q += vec2(c.x - mid.x, mid.y - c.y) * look.z;
+  p.z -= 0.0006 * p.w; gl_Position = vec4((q / buf * 2.0 - 1.0) * p.w, p.z, p.w);
+}`;
+const FRAG = `uniform sampler2D map; uniform vec2 cell; uniform vec2 sheet; varying vec2 vPx; varying vec4 vLook; varying vec3 vTint;
+float b2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
+float bayer(vec2 a) { return b2(a * 0.5) * 0.25 + b2(a); }
+void main() {
+  vec2 a = floor(vPx); vec4 t = texture2D(map, (vLook.xy * cell + a + 0.5) / sheet);
+  if (t.a < 0.5 || bayer(a) >= vLook.w) discard;
+  gl_FragColor = vec4(t.rgb * vTint, 1.0);
+  #include <colorspace_fragment>
+}`;
+
+const KEY = "a9-ui2-seen";
+let mesh = null, at, look, tint, seen, last = null;
+const col = { c: null, white: null }, v = { p: null };
+const idOf = (st) => `${st.b?.name ?? "dehors"}/${(st.b?.stations ?? stations).indexOf(st)}`;
+function make() {
+  const N = stations.length + 8, map = atlas(), geo = new T.InstancedBufferGeometry(), quad = new T.PlaneGeometry(1, 1);
+  geo.index = quad.index; geo.setAttribute("position", quad.getAttribute("position"));
+  at = new T.InstancedBufferAttribute(new Float32Array(N * 3), 3); look = new T.InstancedBufferAttribute(new Float32Array(N * 4), 4); tint = new T.InstancedBufferAttribute(new Float32Array(N * 3), 3);
+  for (const [k, a] of [["at", at], ["look", look], ["tint", tint]]) { a.setUsage(T.DynamicDrawUsage); geo.setAttribute(k, a); }
+  const mat = new T.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, toneMapped: false, uniforms: { map: { value: map }, buf: { value: new T.Vector2() }, cell: { value: new T.Vector2(CW, CH) }, sheet: { value: new T.Vector2(map.image.width, map.image.height) }, mid: { value: new T.Vector2(OX + 6.5, OY + 9) } } });
+  mesh = new T.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 50; mesh.raycast = () => { /* the cube answers for it */ }; mesh.name = "gems"; mesh.layers.set(LAYER); cam.layers.enable(LAYER); scene.add(mesh);
+  for (const st of stations) { st.gem = st.marker.scale.x > 0; st.marker.material = HIT; st.marker.rotation.set(0, 0, 0); }
+  HALO.userData.tip.visible = false; // the followed thing's own small cube: a white stone takes its place
+  try { seen = new Set(JSON.parse(localStorage.getItem(KEY) ?? "[]")); } catch { seen = new Set(); }
+  col.c = new T.Color(); col.white = new T.Color("#ffffff"); v.p = new T.Vector3();
+}
+// how many of the screen's pixels for one of the stone's: 1 far, 2 in a room, 3 close; it only changes once well past the mark, and grows with the window
+function sizeOf(o, d) {
+  const tall = Math.max(1, Math.round(innerHeight / 900)); let k = o.gemK ?? (d < NEAR ? 3 : d > FAR ? 1 : 2);
+  if (k > 2 && d > NEAR * 1.08) k = 2; if (k < 3 && d < NEAR * 0.92) k = 3; if (k > 1 && d > FAR * 1.05) k = 1; if (k < 2 && d < FAR * 0.95) k = 2;
+  o.gemK = k; return Math.max(1, Math.round((k * tall) / S.px));
+}
+let n = 0;
+function put(p, row, frame, k, a, c = col.white) { at.setXYZ(n, p.x, p.y, p.z); look.setXYZW(n, frame, row, k, a); tint.setXYZ(n, c.r, c.g, c.b); n++; }
+UI2.markers = () => {
+  if (!mesh) make();
+  if (S.st && S.st !== last && S.st.gem && !seen.has(idOf(S.st))) { seen.add(idOf(S.st)); try { localStorage.setItem(KEY, JSON.stringify([...seen])); } catch { /* kept for this visit */ } }
+  last = S.st; n = 0;
+  const unit = (2 * Math.tan((cam.fov * Math.PI) / 360)) / R.domElement.height, h = UI2.hover, pointed = h?.st && !(S.st === h.st) && !h.item ? h.st : h?.st && !S.st ? h.st : null;
+  for (const st of stations) {
+    const m = st.marker; if (!m.visible || !st.gem) continue;
+    const d = m.position.distanceTo(cam.position), k = sizeOf(st, d), on = st === pointed, away = st.b ? 0 : m.position.distanceTo(player.position);
+    if (REDUCED) m.position.y = st.my; m.rotation.y = 0;
+    m.scale.set(GEM_W * k * unit * d, GEM_H * k * unit * d, 0.05).max(v.p.set(0.4, 0.4, 0.05)); // what the mouse meets is as big as what it sees
+    m.quaternion.copy(cam.quaternion);
+    // each turns at its own moment, eight pictures a second; a glint crosses it every four seconds
+    const t = REDUCED ? 0 : simT + st.my * 3.7 + m.position.x * 0.31, f = Math.floor(t * 8), glint = f % 32 < GEM_FRAMES && !REDUCED;
+    put(m.position, on ? ROWS.hover : seen.has(idOf(st)) ? ROWS.seen : ROWS.fresh, glint ? GEM_FRAMES + (f % 32) : f % GEM_FRAMES, k, away > FADE[0] ? 1 - (away - FADE[0]) / (FADE[1] - FADE[0]) : 1);
+  }
+  if (HALO.visible) {
+    const tip = HALO.userData.tip; v.p.copy(HALO.position).y += tip.position.y + 0.25; const d = v.p.distanceTo(cam.position);
+    put(v.p, ROWS.white, REDUCED ? 0 : Math.floor(simT * 8) % GEM_FRAMES, sizeOf(tip, d * 1.3), 1, col.c.copy(HALO.userData.mat.color));
+  }
+  mesh.geometry.instanceCount = n; mesh.visible = n > 0; R.getDrawingBufferSize(mesh.material.uniforms.buf.value);
+  at.needsUpdate = look.needsUpdate = tint.needsUpdate = true;
+};
