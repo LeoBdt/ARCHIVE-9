@@ -1,5 +1,5 @@
-import { $, T, V, hash, pick, rng } from "../engine/boot.js";
-import { SKILLS, SKILL_NAMES } from "../data/server-data.js";
+import { $, T, V, hash, rng } from "../engine/boot.js";
+import { SKILLS, SKILL_IDS, SKILL_NAMES } from "../data/server-data.js";
 import { S, UNIT, Vox, add, dispose, hv, mesh, simT, solid } from "../engine/three-setup.js";
 import { feed, note } from "../engine/labels.js";
 import { snd } from "../sound/sound.js";
@@ -12,33 +12,23 @@ import { after } from "../actors/people.js";
 import { burst, fly } from "../data/flows.js";
 import { KEEPER_AT } from "../ui/portraits.js";
 import { html } from "../../ui/html.ts";
+import { SITE, siteWord } from "../../net/site.ts";
 
 /* ---------- waiting room: the board of appointments, the hourglass of the pass, the Greffier's desk (when a conversation is read); spell tower: the shelves and the apprentice's lectern ---------- */
 // Everything here mirrors what the site really has: GET /api/waiting (reflection, tidy, redo, vectors, requests, cooling, rules)
 // and POST /api/skills { text } then GET /api/requests/:id (the steps) with the limits of packages/core skills.ts.
 
 /* ===== data shaped like WaitingView (apps/web/src/client/waiting-types.ts) ===== */
-const REFLECTION_HOURS = { midday: 12, evening: 22 }; // DEFAULT_REFLECTION_HOURS: prod reads settings.reflectionHours
-let WRULES; // /api/waiting `rules` (fullTokens: one value, 40-castle.js)
-let WMODE; // attente=vide | plein : none or a lot of everything, to check the board
+// /api/waiting `rules`, as ANALYSIS_TIMING (packages/core schedule.ts) sets them, until the site has said them
+let WRULES;
+const rules = () => SITE.waiting.peek()?.rules ?? WRULES;
+// what waits, asked for while someone is in the room
+const waits = () => { if (S.room === waiting || S.st?.b === waiting) return SITE.waiting.read(); const data = SITE.waiting.peek(); return data ? { state: "ready", data } : { state: "loading" }; };
+const NOTHING = { reflection: { at: null, kind: null, hour: 0, eveningAt: null }, tidy: { items: [], changed: 0, older: 0 }, redo: [], vectors: null, requests: [], cooling: [] };
 const PARIS_TZ = "Europe/Paris";
 const hmOf = (ms) => new Date(ms).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: PARIS_TZ });
 const dayOf = (ms) => new Date(ms).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: PARIS_TZ });
 const inTimeMs = (ms) => { const m = Math.max(0, Math.round(ms / 60e3)); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m} min`; };
-// the first moment after `now` that is `hour` o'clock in Paris, then the first pass (every tick) at or after it
-function atParisHour(now, hour) {
-  const wall = new Date(new Date(now).toLocaleString("en-US", { timeZone: PARIS_TZ })), off = wall.getTime() - now;
-  for (let d = 0; d < 3; d++) { const t = new Date(wall.getFullYear(), wall.getMonth(), wall.getDate() + d, hour).getTime() - off; if (t > now) return t; }
-  return now;
-}
-const reflectionAhead = (now) => {
-  const c = [["midday", atParisHour(now, REFLECTION_HOURS.midday)], ["evening", atParisHour(now, REFLECTION_HOURS.evening)]].sort((a, b) => a[1] - b[1])[0];
-  return { kind: c[0], at: Math.ceil(c[1] / WRULES.tickMs) * WRULES.tickMs, hour: REFLECTION_HOURS[c[0]], eveningAt: Math.ceil(atParisHour(now, REFLECTION_HOURS.evening) / WRULES.tickMs) * WRULES.tickMs };
-};
-const WNAMES = ["Nico", "Lou", "Sacha", "Malik", "Jade", "Inès", "Kurt", "Élise", "Thomas", "Mina", "Axel", "Noé", "Zoé", "Hugo"];
-const REQUEST_LABEL = { fact_edit: "Relire un dossier après une correction", skill_create: "Vérifier un nouveau skill", mind_comment: "Répondre à un commentaire sur ma caboche", cleanup: "Grand ménage des dossiers" };
-let WSIZE; // tidy, redo, vectors, requests, cooling
-let WAIT;
 const pl = (n, w) => `${n} ${w}${n > 1 ? "s" : ""}`;
 
 /* ===== the board: one object on the east wall, two rows ===== */
@@ -54,30 +44,32 @@ let boardTex;
 let boardG;
 // what the board says right now: one function feeds the canvas, the panel rows and the lamps
 function boardNow() {
-  const now = Date.now(), ref = reflectionAhead(now), step = pass.step, reflecting = step === "réflexion", tidying = step === "rangement", refreshing = step === "résumés" || step === "vecteurs";
-  const refName = ref.kind === "midday" ? "Réflexion de midi" : "Réflexion du soir", tidyN = WAIT.tidy.items.length;
-  const reqs = WAIT.requests, cool = WAIT.cooling.filter((m) => m.until > now);
-  const queue = `${pl(tidyN, "dossier")}${tidyN ? ` (${[WAIT.tidy.changed ? `${WAIT.tidy.changed} modifié${WAIT.tidy.changed > 1 ? "s" : ""}` : "", WAIT.tidy.older ? `${WAIT.tidy.older} plus ancien${WAIT.tidy.older > 1 ? "s" : ""}` : ""].filter(Boolean).join(" + ")})` : ""}`;
-  const vecText = WAIT.vectors === null ? "pas de recherche par le sens" : WAIT.vectors ? `${WAIT.vectors} nouveaux fragments à indexer pour les retrouver par le sens, ${WRULES.embedBatch} par tour` : "tout est indexé";
-  const reflText = hmOf(ref.at) === `${String(ref.hour).padStart(2, "0")}:00` ? hmOf(ref.at) : `${hmOf(ref.at)}, mon premier tour après ${ref.hour} h`;
+  const now = Date.now(), held = waits(), W = held.data ?? NOTHING, unread = held.data ? null : siteWord(held), R = rules(), ref = W.reflection.at && W.reflection.kind ? W.reflection : null;
+  const step = pass.step, reflecting = step === "réflexion", tidying = step === "rangement", refreshing = step === "résumés" || step === "vecteurs";
+  const refName = !ref ? "Réflexion" : ref.kind === "midday" ? "Réflexion de midi" : "Réflexion du soir", tidyN = W.tidy.items.length;
+  const reqs = [...(lectReq ? [lectReq] : []), ...W.requests], cool = W.cooling.filter((m) => m.until > now);
+  const queue = `${pl(tidyN, "dossier")}${tidyN ? ` (${[W.tidy.changed ? `${W.tidy.changed} modifié${W.tidy.changed > 1 ? "s" : ""}` : "", W.tidy.older ? `${W.tidy.older} plus ancien${W.tidy.older > 1 ? "s" : ""}` : ""].filter(Boolean).join(" + ")})` : ""}`;
+  const vecText = W.vectors === null ? "pas de recherche par le sens" : W.vectors ? `${W.vectors} nouveaux fragments à indexer pour les retrouver par le sens, ${R.embedBatch} par tour` : "tout est indexé";
+  const reflText = ref && (hmOf(ref.at) === `${String(ref.hour).padStart(2, "0")}:00` ? hmOf(ref.at) : `${hmOf(ref.at)}, mon premier tour après ${ref.hour} h`);
   const fixes = (r) => [r.corrected ? `${pl(r.corrected, "fragment")} corrigé${r.corrected > 1 ? "s" : ""}` : "", r.removed ? `${pl(r.removed, "fragment")} retiré${r.removed > 1 ? "s" : ""}` : ""].filter(Boolean).join(", ");
   const nextTour = pass.next - simT;
+  const evening = W.reflection.eveningAt ? hmOf(W.reflection.eveningAt) : "ce soir";
   const leaves = [
-    { color: PURPLE, title: refName, canvasTitle: ref.kind === "midday" ? ["RÉFLEXION", "DE MIDI"] : ["RÉFLEXION", "DU SOIR"], value: reflecting ? "EN COURS" : inTimeMs(ref.at - now).toUpperCase(), foot: `à ${hmOf(ref.at)}`, on: reflecting,
-      html: fiche(refName, html`<em>${reflecting ? "en cours" : "dans " + inTimeMs(ref.at - now)}</em>`, ["À", reflText], `Avant : je lis d'abord tout ce qui a plus de ${WRULES.settleMs / 60e3} min`) },
-    { color: TIDY_COLOR, title: "Rangement", canvasTitle: ["RANGEMENT", ""], value: tidying ? "EN COURS" : "APRÈS", value2: tidying ? "" : "LA RÉFLEXION", foot: pl(tidyN, "dossier"), on: tidying,
-      html: fiche("Rangement", html`<em>${tidying ? "en cours" : "après la réflexion"}</em>`, ["À", ref.kind === "evening" && reflecting ? "dès la fin de cette réflexion" : `juste après la réflexion du soir de ${hmOf(ref.eveningAt)}`], ["Rangera", queue]) },
+    { color: PURPLE, title: refName, canvasTitle: !ref ? ["RÉFLEXION", ""] : ref.kind === "midday" ? ["RÉFLEXION", "DE MIDI"] : ["RÉFLEXION", "DU SOIR"], value: reflecting ? "EN COURS" : ref ? inTimeMs(ref.at - now).toUpperCase() : "—", foot: ref ? `à ${hmOf(ref.at)}` : "", on: reflecting,
+      html: !ref ? fiche(refName, unread ?? "Je ne sais pas encore quand.") : fiche(refName, html`<em>${reflecting ? "en cours" : "dans " + inTimeMs(ref.at - now)}</em>`, ["À", reflText], `Avant : je lis d'abord tout ce qui a plus de ${R.settleMs / 60e3} min`) },
+    { color: TIDY_COLOR, title: "Rangement", canvasTitle: ["RANGEMENT", ""], value: tidying ? "EN COURS" : "APRÈS", value2: tidying ? "" : "LA RÉFLEXION", foot: held.data ? pl(tidyN, "dossier") : "", on: tidying,
+      html: unread ? fiche("Rangement", unread) : fiche("Rangement", html`<em>${tidying ? "en cours" : "après la réflexion"}</em>`, ["À", ref?.kind === "evening" && reflecting ? "dès la fin de cette réflexion" : `juste après la réflexion du soir${W.reflection.eveningAt ? ` de ${evening}` : ""}`], ["Rangera", queue]) },
     { color: BLUE, title: "Dossiers à jour", canvasTitle: ["DOSSIERS", "À JOUR"], value: refreshing ? "EN COURS" : mmss(nextTour), foot: "à chaque tour", on: refreshing,
-      html: fiche("Dossiers à jour", html`<em>${refreshing ? "en cours" : "dans " + mmss(nextTour)}</em>`, ["À", "à chaque tour"], `Rapports : ${WAIT.redo.length ? `${pl(WAIT.redo.length, "dossier")} corrigé${WAIT.redo.length > 1 ? "s" : ""} : je relis ${WAIT.redo.length > 1 ? "leur" : "son"} rapport` : "tous à jour"}`, `Recherche : ${vecText}`) },
+      html: unread ? fiche("Dossiers à jour", unread) : fiche("Dossiers à jour", html`<em>${refreshing ? "en cours" : "dans " + mmss(nextTour)}</em>`, ["À", "à chaque tour"], `Rapports : ${W.redo.length ? `${pl(W.redo.length, "dossier")} corrigé${W.redo.length > 1 ? "s" : ""} : je relis ${W.redo.length > 1 ? "leur" : "son"} rapport` : "tous à jour"}`, `Recherche : ${vecText}`) },
   ];
   // the site's tiles, same labels, same line (text · side · why)
-  const evening = hmOf(ref.eveningAt), nextHm = hmOf(pass.next ? now + nextTour * 1000 : now);
-  const tile = (label, short, color, items, count) => ({ label, short, color, n: count ?? items.length, items,
-    html: fiche(label, ["", count ?? items.length], ...((count ?? items.length) === 0 ? ["rien en attente"] : [...items.slice(0, TILE), items.length > TILE ? `et ${items.length - TILE} autre${items.length - TILE > 1 ? "s" : ""}` : ""])) });
+  const nextHm = hmOf(pass.next ? now + nextTour * 1000 : now);
+  const tile = (label, short, color, items, count) => ({ label, short, color, n: unread ? null : count ?? items.length, items,
+    html: unread ? fiche(label, unread) : fiche(label, ["", count ?? items.length], ...((count ?? items.length) === 0 ? ["rien en attente"] : [...items.slice(0, TILE), items.length > TILE ? `et ${items.length - TILE} autre${items.length - TILE > 1 ? "s" : ""}` : ""])) });
   const hooks = [
-    tile("Dossiers à ranger ce soir", "À RANGER", TIDY_COLOR, WAIT.tidy.items.map((t) => `${t.name}, ${pl(t.facts, "fragment")} · ${evening} · ${t.changed ? "a changé depuis le dernier rangement" : t.tidiedAt ? `pas relu depuis le ${dayOf(t.tidiedAt)}` : "jamais relu"}`)),
-    tile("Rapports à relire", "RAPPORTS", BLUE, WAIT.redo.map((r) => `${r.name} · ${nextHm} · ${fixes(r)}`)),
-    tile("Fragments à indexer", "À INDEXER", BLUE, [], WAIT.vectors),
+    tile("Dossiers à ranger ce soir", "À RANGER", TIDY_COLOR, W.tidy.items.map((t) => `${t.name}, ${pl(t.facts, "fragment")} · ${evening} · ${t.changed ? "a changé depuis le dernier rangement" : t.tidiedAt ? `pas relu depuis le ${dayOf(t.tidiedAt)}` : "jamais relu"}`)),
+    tile("Rapports à relire", "RAPPORTS", BLUE, W.redo.map((r) => `${r.name} · ${nextHm} · ${fixes(r)}`)),
+    tile("Fragments à indexer", "À INDEXER", BLUE, [], W.vectors ?? 0),
     tile("Tâches du site", "SITE", PURPLE, reqs.map((q) => `${q.label} · ${q.by} · ${q.status === "running" ? "en cours" : `en file depuis ${hmOf(q.at)}`}`)),
     tile("Modèles en pause", "EN PAUSE", YELLOW, cool.map((m) => `${m.id} · jusqu'à ${hmOf(m.until)} · ${m.reason}`)),
   ];
@@ -110,7 +102,7 @@ function drawBoardCanvas(force) {
     g.fillStyle = "#2b2b35"; g.fillRect(x + 2, y + 2, tw, hh);
     g.fillStyle = on ? "#7a5a3a" : "#55555e"; g.fillRect(x, y, tw, hh);
     g.fillStyle = on ? h.color : "#8d8d98"; g.fillRect(x, y, tw, 6);
-    g.fillStyle = on ? "#f3f0e7" : "#c9c9d2"; g.font = "700 17px ui-monospace, monospace"; g.textAlign = "center"; g.textBaseline = "top"; g.fillText(h.n >= 1000 ? "1000" : String(h.n), x + tw / 2, y + 9);
+    g.fillStyle = on ? "#f3f0e7" : "#c9c9d2"; g.font = "700 17px ui-monospace, monospace"; g.textAlign = "center"; g.textBaseline = "top"; g.fillText(h.n === null ? "—" : h.n >= 1000 ? "1000" : String(h.n), x + tw / 2, y + 9);
     g.font = "700 7px Silkscreen, monospace"; g.fillText(h.short, x + tw / 2, y + 28); g.textAlign = "left";
   });
   boardTex.needsUpdate = true; return B;
@@ -120,17 +112,19 @@ function drawBoardCanvas(force) {
 // Four things on it, one per case, each with its value on a plate: three sand timers as tall as their time is long, and a packet of 8 000 tokens.
 // The wall's face is x = 29, from the corner (z -7) to the door's jamb (z -1.5).
 export const RD = { x: 29.02, z0: -6.4, w: 4.2, d: 0.8, y: 0.94, pitch: 1 }, rdZ = (i) => RD.z0 + RD.w - 0.6 - i * RD.pitch;
-// the plate under each thing: its value (repainted with WRULES)
+// the plate under each thing: its value (repainted when the site has said the rules)
 let RD_PLATES;
+let rdSaid = null; // the rules on the plates
 function rdPaint() {
+  rdSaid = rules();
   RULES_CASES().forEach(([val], i) => { const { cvs, tex } = RD_PLATES[i], g = cvs.getContext("2d"); g.fillStyle = "#d9b84a"; g.fillRect(0, 0, 92, 28); g.fillStyle = "#f3f0e7"; g.fillRect(2, 2, 88, 24); g.fillStyle = "#16161c"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `700 ${val.length > 6 ? 11 : 16}px Silkscreen, monospace`; g.fillText(val, 46, 15); tex.needsUpdate = true; });
 }
 // the four cases, with the numbers /api/waiting gives (rules): the same words as the site's « Quand je lis vos messages »
 const RULES_CASES = () => [
-  [`${WRULES.tickMs / 60e3} MIN`, `Un tour toutes les ${WRULES.tickMs / 60e3} minutes, ses six étapes dans l'ordre.`],
-  [`${WRULES.finishedAfterMs / 60e3} MIN`, `Personne n'écrit pendant ${WRULES.finishedAfterMs / 60e3} min : je lis la conversation.`],
-  [`${WRULES.maxWaitMs / 3600e3} H`, `Un message attend depuis ${WRULES.maxWaitMs / 3600e3} h : je lis ce qui a plus de ${WRULES.settleMs / 60e3} min.`],
-  [`${WRULES.fullTokens / 1000} K TOKENS`, "Elle remplit un paquet : je la lis sans attendre la fin."],
+  [`${rules().tickMs / 60e3} MIN`, `Un tour toutes les ${rules().tickMs / 60e3} minutes, ses six étapes dans l'ordre.`],
+  [`${rules().finishedAfterMs / 60e3} MIN`, `Personne n'écrit pendant ${rules().finishedAfterMs / 60e3} min : je lis la conversation.`],
+  [`${rules().maxWaitMs / 3600e3} H`, `Un message attend depuis ${rules().maxWaitMs / 3600e3} h : je lis ce qui a plus de ${rules().settleMs / 60e3} min.`],
+  [`${rules().fullTokens / 1000} K TOKENS`, "Elle remplit un paquet : je la lis sans attendre la fin."],
 ];
 
 /* ===== the hourglass of the pass: its sand is the countdown ===== */
@@ -159,7 +153,7 @@ export function hourSand(done) {
 }
 // the board is repainted twice a second, only when a number changed
 let boardAt = -1;
-export function boardTick() { if (simT - boardAt > 0.5) { boardAt = simT; drawBoardCanvas(false); } }
+export function boardTick() { if (simT - boardAt > 0.5) { boardAt = simT; drawBoardCanvas(false); if (rdSaid !== rules()) rdPaint(); } }
 
 /* ===== the spell tower: shelves that follow the number of skills, the lectern ===== */
 // Shelves: the west case (13 books a level, as before), then a case on the north wall and one on the south wall (11 a level). Four levels hold 140;
@@ -180,14 +174,18 @@ export const bookAtSlot = (k) => bookSlot(k).p.clone();
 // one record per skill, the shape of SkillView (api.ts): name, kind, author, uses, createdAt…
 const SKILL_COLORS = ["#8a2a33", "#1d4f7a", "#1f6a45", "#7a5400", "#3d2a4f", "#26404f"];
 export const ME = { name: "Toi" }; // the logged-in member (from the Discord login in prod)
-const SKILL_LIST = [];
+// The book k is the snapshot's skill k: its name comes from there, the rest from GET /api/skills. A private channel's skill has no id: nothing more to say.
+const SKILL_NEW = []; // the books that came since, at their place: from the lectern, or a flow of 55-flows.js
+// { name, note } while nothing else is known, else also kind, authorId, author, uses, at
 export function skillOf(k) {
-  if (!SKILL_LIST[k]) {
-    const r = rng(hash("skill" + k)); r();
-    SKILL_LIST[k] = { name: SKILL_NAMES[k % SKILL_NAMES.length], kind: k % 5 === 0 ? "permanent" : "triggered", author: pick(["Lou", "Nico", "Sacha", "Malik", "Jade"], r), uses: 1 + Math.floor(r() * 40), at: Date.now() - (2 + k * 3) * 864e5, mine: false };
-  }
-  return SKILL_LIST[k];
-} // skills=N: how the shelves look with N books (the site stops at 200)
+  if (SKILL_NEW[k]) return SKILL_NEW[k];
+  const name = SKILL_NAMES[k % SKILL_NAMES.length], id = SKILL_IDS[k]; if (!id) return { name };
+  const h = SITE.skills.read(), s = h.data?.get(id); return s ? { ...s, name } : { name, note: h.data ? "" : siteWord(h) };
+}
+// the counts say what is known without asking (the lectern's gauges follow them all the time); null: nobody said yet
+export const permanentSkills = () => { const l = SITE.skills.peek(); return l ? [...l.values(), ...SKILL_NEW].filter((s) => s?.kind === "permanent").length : SKILLS.permanent; };
+export const mySkills = () => { const l = SITE.skills.peek(), me = SITE.me.peek(); return l && me ? [...l.values()].filter((s) => s.authorId === me.id).length + SKILL_NEW.filter((s) => s?.mine).length : null; };
+const askSkills = () => { SITE.me.read(); return SITE.skills.read(); };
 let skBooks = null, skFrame = null, skFrameLevels = 0;
 function drawSkillFrame() {
   const L = skLevels(SKILLS.n); if (L === skFrameLevels) return; skFrameLevels = L; if (skFrame) dispose(skFrame);
@@ -208,12 +206,12 @@ export function drawBooks() {
   if (skBooks) dispose(skBooks); spells.hots.forEach((m) => { m.removeFromParent(); spells.books.hots.splice(spells.books.hots.indexOf(m), 1); }); spells.hots = [];
   const v = new Vox();
   for (let k = 0; k < SKILLS.n; k++) {
-    const s = skillOf(k), { p, along } = bookSlot(k), r = rng(hash("skill" + k)), c = SKILL_COLORS[(k * 5 + (k >> 2)) % 6], hh = 0.55 + r() * 0.15, fresh = s.at > Date.now() - 4000;
+    const { p, along } = bookSlot(k), r = rng(hash("skill" + k)), c = SKILL_COLORS[(k * 5 + (k >> 2)) % 6], hh = 0.55 + r() * 0.15, fresh = SKILL_NEW[k]?.at > Date.now() - 4000;
     const w = along === "z" ? [0.46, hh, 0.4] : [0.4, hh, 0.46];
     v.box(p.x, p.y, p.z, w[0], w[1], w[2], c);
     if (along === "z") v.box(p.x + 0.46, p.y + 0.12, p.z + 0.08, 0.02, 0.08, 0.24, "#d9b84a"); else v.box(p.x + 0.08, p.y + 0.12, p.z + (p.z < 28 ? 0.46 : -0.02), 0.24, 0.08, 0.02, "#d9b84a");
     if (fresh) v.box(p.x - 0.02, p.y + hh, p.z - 0.02, w[0] + 0.04, 0.05, w[2] + 0.04, "#c4a0ff", true);
-    spells.hots.push(hot(spells.books, p.x, p.y, p.z, w[0] + 0.14, hh, w[2] + 0.04, { quiet: true, tip: () => fiche(`« ${s.name} »`, s.kind === "permanent" ? "Toujours active" : "À déclencheur", ["Appris par", s.author, dayOf(s.at)], ["Servi", `${s.uses} fois`]) }));
+    spells.hots.push(hot(spells.books, p.x, p.y, p.z, w[0] + 0.14, hh, w[2] + 0.04, { quiet: true, tip: () => { const s = skillOf(k); return s.kind ? fiche(`« ${s.name} »`, s.kind === "permanent" ? "Toujours active" : "À déclencheur", ["Appris par", s.author, dayOf(s.at)], ["Servi", `${s.uses} fois`]) : fiche(`« ${s.name} »`, s.note); } }));
   }
   skBooks = add(v.build());
 }
@@ -234,13 +232,13 @@ const lectHtml = () => {
   return html`${form}${steps}${wait}${again}`;
 };
 const lectStep = (kind, text) => { LECT.steps.push({ kind, text }); };
-const lectEnd = (state) => { LECT.state = state; removeRequest(); };
-let lectReq = null; const removeRequest = () => { if (lectReq) { WAIT.requests.splice(WAIT.requests.indexOf(lectReq), 1); lectReq = null; } };
+const lectEnd = (state) => { LECT.state = state; lectReq = null; };
+let lectReq = null; 
 function lectSend() {
   const text = LECT.text.trim(); if (text.length < 5 || LECT.state !== "idle") return;
   if (LECT.sentToday >= SKILL_LIMITS.requestsPerDay) { LECT.state = "failed"; LECT.steps = [{ kind: "error", text: "Beaucoup de demandes aujourd'hui : réessaie demain." }]; return; }
   LECT.sentToday++; LECT.state = "working"; LECT.steps = [{ kind: "step", text: "Reçu." }];
-  lectReq = { id: "mine", label: REQUEST_LABEL.skill_create, by: ME.name, at: Date.now(), status: "running" }; WAIT.requests.unshift(lectReq);
+  lectReq = { id: "mine", label: "Vérifier un nouveau skill", by: ME.name, at: Date.now(), status: "running" };
   snd("bookFlip1", V(-41.4, 1.4, 25.8), 0.8); note("pass", "Une skill demandée depuis le pupitre");
   const fail = (t) => { lectStep("error", t); lectEnd("failed"); };
   after(1.2, () => {
@@ -254,7 +252,7 @@ function lectSend() {
       const rule = text.replace(/\s+/g, " ");
       const bad = rule.length < 10 || rule.length > SKILL_LIMITS.ruleLength ? `consigne de 10 à ${SKILL_LIMITS.ruleLength} caractères` : (FORBIDDEN.find(([re]) => re.test(`${name}\n${rule}`)) ?? [])[1];
       if (bad) return after(0.7, () => fail(`Refusée par le code : ${bad}.`));
-      const mine = SKILL_LIST.slice(0, SKILLS.n).filter((s) => s?.mine).length, perm = Array.from({ length: SKILLS.n }, (_, k) => skillOf(k)).filter((s) => s.kind === "permanent").length;
+      const mine = mySkills() ?? 0, perm = permanentSkills() ?? 0;
       if (mine >= SKILL_LIMITS.perMember) return after(0.7, () => fail(`Refusée : ${SKILL_LIMITS.perMember} skills par personne au maximum.`));
       if (SKILLS.n >= SKILL_LIMITS.total) return after(0.7, () => fail(`Refusée : le serveur a déjà ${SKILL_LIMITS.total} skills.`));
       if (!triggered && perm >= SKILL_LIMITS.permanent) return after(0.7, () => fail(`Refusée : déjà ${SKILL_LIMITS.permanent} skills toujours actives.`));
@@ -275,26 +273,13 @@ function bookRises(skill) {
   const k = SKILLS.n, to = bookAtSlot(k).add(V(0.23, 0.3, 0.2)), m = mesh(0.46, 0.6, 0.4, "#c4a0ff", true); m.position.set(-40.4, F + 1.25, 25.9); add(m);
   snd("magic_3", m.position, 0.9); burst(m.position, "#c4a0ff", 8, 1.6);
   const t0 = simT;
-  const up = () => { const t = simT - t0; if (t < 0.9) { m.position.y = F + 1.25 + t * 1.4; m.rotation.y = t * 7; return after(0.03, up); } fly(m, to, 1.3, 1.6, () => { SKILL_LIST[k] = skill; SKILLS.n++; spells.newAt = simT; drawBooks(); snd("bookPlace1", m.position, 0.9); burst(m.position, "#c4a0ff", 8, 1.6); m.removeFromParent(); feed(`Skill « ${skill.name} » apprise par ${skill.author}`); after(4, drawBooks); }); };
+  const up = () => { const t = simT - t0; if (t < 0.9) { m.position.y = F + 1.25 + t * 1.4; m.rotation.y = t * 7; return after(0.03, up); } fly(m, to, 1.3, 1.6, () => { SKILL_NEW[k] = skill; SKILLS.n++; spells.newAt = simT; drawBooks(); snd("bookPlace1", m.position, 0.9); burst(m.position, "#c4a0ff", 8, 1.6); m.removeFromParent(); feed(`Skill « ${skill.name} » apprise par ${skill.author}`); after(4, drawBooks); }); };
   up();
 }
 
 export function init() {
- // DEFAULT_REFLECTION_HOURS: prod reads settings.reflectionHours
-WRULES = { tickMs: 5 * 60e3, finishedAfterMs: 15 * 60e3, maxWaitMs: 60 * 60e3, settleMs: 10 * 60e3, fullTokens: PACKET_TOKENS, embedBatch: 64 }; // /api/waiting `rules` (fullTokens: one value, 40-castle.js)
-WMODE = hv("attente");
-WSIZE = WMODE === "vide" ? [0, 0, 0, 0, 0] : WMODE === "plein" ? [14, 9, 1000, 8, 3] : [6, 2, 23, 2, 1]; // tidy, redo, vectors, requests, cooling
-WAIT = (() => {
-  const r = rng(5150), now = Date.now(), [nt, nr, nv, nq, nc] = WSIZE, nameAt = (i) => WNAMES[i % WNAMES.length];
-  const changed = Math.ceil(nt * 0.65);
-  return {
-    tidy: { items: Array.from({ length: nt }, (_, i) => ({ name: nameAt(i), facts: 12 + Math.floor(r() * 70), changed: i < changed, tidiedAt: i < changed || r() < 0.3 ? null : now - (3 + Math.floor(r() * 12)) * 864e5 })), changed, older: nt - changed },
-    redo: Array.from({ length: nr }, (_, i) => ({ name: nameAt(i + 5), corrected: 1 + Math.floor(r() * 3), removed: r() < 0.4 ? 1 : 0 })),
-    vectors: nv || (WMODE === "vide" ? 0 : 23),
-    requests: Array.from({ length: nq }, (_, i) => ({ id: "rq" + i, label: pick(Object.values(REQUEST_LABEL), r), by: nameAt(i + 2), at: now - (2 + i * 3) * 60e3, status: i === 0 ? "running" : "pending" })),
-    cooling: Array.from({ length: nc }, (_, i) => ({ id: ["deepseek-v3", "gemini-flash", "mistral-small"][i % 3], reason: ["trop de demandes (429)", "ne répond plus", "réponse illisible"][i % 3], until: now + (9 + i * 7) * 60e3 })),
-  };
-})();
+
+WRULES = { tickMs: 5 * 60e3, finishedAfterMs: 15 * 60e3, maxWaitMs: 60 * 60e3, settleMs: 10 * 60e3, fullTokens: PACKET_TOKENS, embedBatch: 64 };
 boardCvs = document.createElement("canvas"); boardCvs.width = BOARD_PX.W; boardCvs.height = BOARD_PX.H;
 boardTex = new T.CanvasTexture(boardCvs); boardTex.magFilter = boardTex.minFilter = T.NearestFilter; boardTex.generateMipmaps = false; boardTex.colorSpace = T.SRGBColorSpace;
 boardG = boardCvs.getContext("2d");
@@ -318,7 +303,7 @@ waiting.agenda = station(waiting, "Le tableau des rendez-vous", V(40.6, 8.9, bw.
 waiting.agenda.detail = () => {
   const B = boardNow();
   return html`${[B.leaves.map((l) => html`<span class="rl">${l.html}</span>`),
-    B.hooks.map((h, i) => html`<button type="button" class="hk${hookOpen === i ? " on" : ""}${h.n ? "" : " zero"}" data-hook="${i}"><b>${h.label}</b><em>${h.n}</em></button>${hookOpen === i ? html`<span class="rl sub">${h.html.body.slice(1).map((x, k) => html`${k ? html`<br>` : ""}${partLine(x)}`)}</span>` : ""}`)]}`;
+    B.hooks.map((h, i) => html`<button type="button" class="hk${hookOpen === i ? " on" : ""}${h.n ? "" : " zero"}" data-hook="${i}"><b>${h.label}</b><em>${h.n ?? "—"}</em></button>${hookOpen === i ? html`<span class="rl sub">${(h.n === null ? h.html.body : h.html.body.slice(1)).map((x, k) => html`${k ? html`<br>` : ""}${partLine(x)}`)}</span>` : ""}`)]}`;
 };
 $("#panel").addEventListener("click", (e) => { const h = e.target.closest("[data-hook]"); if (h) openHook(+h.dataset.hook); }); // read from the room: the first case on the left
 {
@@ -341,7 +326,7 @@ $("#panel").addEventListener("click", (e) => { const h = e.target.closest("[data
   SPR[2].forEach((row, r) => { if (r >= 13 && !row.includes("p")) return; for (let c = 0; c < 16;) { const ch = row[c]; let e = c; while (e < 16 && row[e] === ch) e++; if (ch !== ".") v.box(29.06, y1 - 0.09 - (r + 1) * px, zc + 0.4 - e * px, 0.03, px, (e - c) * px, SPC[ch] ?? "#ff4757", ch === "E"); c = e; } });
   add(v.build());
 }
-// the plate under each thing: its value (repainted with WRULES)
+// the plate under each thing: its value (repainted when the site has said the rules)
 RD_PLATES = [0, 1, 2, 3].map((i) => {
   const cvs = document.createElement("canvas"); cvs.width = 92; cvs.height = 28; const tex = new T.CanvasTexture(cvs); tex.magFilter = tex.minFilter = T.NearestFilter; tex.generateMipmaps = false; tex.colorSpace = T.SRGBColorSpace;
   const m = new T.Mesh(new T.PlaneGeometry(0.92, 0.28), new T.MeshLambertMaterial({ map: tex, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.3 })); m.position.set(RD.x + RD.d - 0.03, 0.64, rdZ(i)); m.rotation.y = Math.PI / 2; add(m);
@@ -382,9 +367,9 @@ SK_BASE = SK_LEVEL * SK.levels;
 if (hv("skills")) SKILLS.n = Math.max(0, Math.min(400, +hv("skills") || 0));
 // the shelves' panel: a count, the newest three (a long list never goes in a panel; each book answers the mouse on its own)
 spells.books.detail = () => {
-  const n = SKILLS.n, perm = Array.from({ length: n }, (_, k) => skillOf(k)).filter((s) => s.kind === "permanent").length;
-  const last = Array.from({ length: Math.min(3, n) }, (_, i) => skillOf(n - 1 - i)).map((s) => html`<span class="rl"><b>« ${s.name} »</b> ${s.author}, ${dayOf(s.at)}</span>`);
-  return html`<span class="rl"><b>${n} skills</b> ${perm} toujours actives, ${n - perm} à déclencheur. Le serveur en garde 200 au plus.</span>${last}`;
+  const n = SKILLS.n, h = SITE.skills.read(), perm = permanentSkills();
+  const last = h.data ? [...SKILL_IDS.map((_, k) => skillOf(k)), ...SKILL_NEW].filter((s) => s?.at).sort((a, b) => b.at - a.at).slice(0, 3).map((s) => html`<span class="rl"><b>« ${s.name} »</b> ${s.author}, ${dayOf(s.at)}</span>`) : html`<span class="rl">${siteWord(h)}</span>`;
+  return html`<span class="rl"><b>${n} skills</b> ${perm === null ? "" : `${perm} toujours actives, ${n - perm} à déclencheur. `}Le serveur en garde ${SKILL_LIMITS.total} au plus.</span>${last}`;
 };
 hot(spells.books, -44.9, 0, 24.3, 0.7, 3, 7.4, { tip: () => fiche("Les grimoires", [`skills sur ${skLevels(SKILLS.n)} étagères`, SKILLS.n]) });
 drawBooks();
@@ -397,7 +382,7 @@ drawBooks();
   add(v.build()); solid(x, 0, z, 1.2, 1.4, 1.3);
 }
 spells.lectern = station(spells, "Le pupitre de l'apprenti", V(-39, 3, 29.2), V(-41.4, 1.2, 25.8), { mark: V(-41.4, 2.9, 25.8), line: "" });
-hot(spells.lectern, -42, 0, 25, 1.2, 1.9, 1.3, { tip: () => fiche("Le pupitre de l'apprenti", "Apprendre une skill à ARCHIVE-9", ["Il t'en reste", `${Math.max(0, 10 - SKILL_LIST.slice(0, SKILLS.n).filter((s) => s?.mine).length)} sur 10`]) });
+hot(spells.lectern, -42, 0, 25, 1.2, 1.9, 1.3, { tip: () => fiche("Le pupitre de l'apprenti", "Apprendre une skill à ARCHIVE-9", (askSkills(), mySkills() !== null) && ["Il t'en reste", `${Math.max(0, SKILL_LIMITS.perMember - mySkills())} sur ${SKILL_LIMITS.perMember}`]) });
 spells.lectern.detail = lectHtml;
 KEEPER_AT["Le pupitre de l'apprenti"] = 9;
 // typing in the form: the keys belong to the text (no walking), except Escape; the button wakes up at 5 characters (the site's minimum)

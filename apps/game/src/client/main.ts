@@ -4,7 +4,9 @@ import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/700.css";
 import "./style.css";
 import { Connection } from "./net/connection.ts";
+import { siteLive } from "./net/live.ts";
 import { Session } from "./net/session.ts";
+import { loadWorld, type WorldSnapshot } from "./net/world.ts";
 import { showNotice } from "./notice.ts";
 
 // What is being tried exists in development and at /jeu-essai, and loads before anything else.
@@ -12,6 +14,12 @@ const tried = import.meta.env.DEV || import.meta.env.MODE === "trial" ? await (a
 // The tests and tools exist in development only: the page sent to players never asks for them.
 const dev = import.meta.env.DEV ? (await import("./game/dev/index.js")).dev : undefined;
 const askTicket = import.meta.env.DEV ? (await import("./dev/account.ts")).devTicket() : undefined;
+// Asked for while the game's code loads: the world is built from it, all at once.
+const made = import.meta.env.DEV ? (await import("./dev/world.ts")).devWorldUrl() : undefined;
+const asked = loadWorld(made);
+// A made-up server plays its own life (game/dev/made-up-life.js).
+const source = made !== undefined && !made.includes("monde=site") ? null : siteLive;
+const waiting = source ? source.waiting() : Promise.resolve(null);
 const { start } = await import("./game/main.js");
 const { LOAD } = await import("./game/ui/loading-screen.js");
 const stage = await import("./game/net/others.js");
@@ -60,14 +68,20 @@ function join(): Promise<void> {
   });
 }
 
-const world = start(dev, tried);
-// null: a page in development without an account, which plays alone.
-if (askTicket !== null) {
-  // The way in opens once the server is there too (loadDone, camera/arrival.js).
-  let arrived: (() => void) | undefined;
-  (LOAD.waits as Promise<void>[]).push(new Promise<void>((resolve) => (arrived = resolve)));
-  await world;
-  await join();
-  arrived?.();
-} else await world;
-if (import.meta.env.DEV) document.body.dataset.up = "1";
+async function play(snapshot: WorldSnapshot): Promise<void> {
+  const world = start(dev, snapshot, { source, waiting: await waiting }, tried);
+  // null: a page in development without an account, which plays alone.
+  if (askTicket !== null) {
+    // The way in opens once the server is there too (loadDone, camera/arrival.js).
+    let arrived: (() => void) | undefined;
+    (LOAD.waits as Promise<void>[]).push(new Promise<void>((resolve) => (arrived = resolve)));
+    await world;
+    await join();
+    arrived?.();
+  } else await world;
+  if (import.meta.env.DEV) document.body.dataset.up = "1";
+}
+
+const answer = await asked;
+if (typeof answer === "string") showNotice(answer);
+else await play(answer);

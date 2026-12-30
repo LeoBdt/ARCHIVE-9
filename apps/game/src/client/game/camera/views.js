@@ -200,7 +200,7 @@ export function drawPanel() {
   PANEL.text = items.map((x) => String(x[0])); const all = mates(st), nav = all.length > 1 ? html`<span class="pv"><button data-go="-1" aria-label="Poste précédent">‹</button>${kc("Tab")}poste ${all.indexOf(st) + 1} sur ${all.length}<button data-go="1" aria-label="Poste suivant">›</button></span>` : html`<span class="pv"></span>`;
   const n = keeperOf(st), bar = ([f, c]) => html`<span class="bar"><i data-css="width:${Math.round(Math.min(1, Math.max(0, f)) * 100)}%;background:${c}"></i></span>`;
   const log = (LOG[st.log] ?? []).slice(0, items.length > 5 ? 3 : 6).map(([t, x]) => html`<div class="l"><time>${t}</time><span>${x}</span></div>`);
-  const chart = st.chart?.() ?? [], cmax = Math.max(1, ...chart.map((r) => r[1]));
+  const detail = st.detail?.() ?? null, chart = st.chart?.() ?? [], cmax = Math.max(1, ...chart.map((r) => r[1]));
   // one block per thing: its name, its figures. The unit's own fiche comes first: what it does as text, its figures in big
   const block = ([f, bs], i) => f.n != null
     ? html`<div class="it pu" data-i="${i}">${f.n !== n ? html`<h3>${f.t}</h3>` : ""}${f.body.filter((x) => x.line).map((x) => html`<p>${x.line}</p>`)}${f.body.some((x) => x.row) ? html`<div class="pn">${f.body.filter((x) => x.row).map((x) => html`<div><b>${x.row[1]}</b><span>${[x.row[0], x.row[2]].filter(Boolean).join(" ")}</span></div>`)}</div>` : ""}${ficheBody({ body: f.body.filter((x) => x.g) })}<div class="pt"></div></div>`
@@ -208,7 +208,7 @@ export function drawPanel() {
   const order = items.map((x, i) => i).sort((a, b) => (items[b][0].n != null) - (items[a][0].n != null));
   const where = st.b ? `${st.b.name}${st.b.kind === "salon" ? ` · ${st.b.role()}` : ""}` : "";
   const h = html`${[html`<div class="ph"><img class="face" src="${portrait(n)}" alt=""><h2>${st.name}</h2><span class="who">${n < 9 ? `ARCHIVE-${n} · ${UNITS[n][0]}` : "ARCHIVE-9"}</span>${where ? html`<span class="where">${where}</span>` : ""}</div><div class="body">`,
-    html`${st.line ? html`<p class="pq say">${st.line}</p>` : ""}${st.detail ? html`<div class="pq">${st.detail()}</div>` : ""}`,
+    html`${st.line ? html`<p class="pq say">${st.line}</p>` : ""}${detail === null ? "" : html`<div class="pq">${detail}</div>`}`,
     chart.length ? html`<div class="chart">${chart.map(([l, v, c]) => html`<span>${l}</span>${bar([v / cmax, c])}<b>${v}</b>`)}</div>` : "",
     st.sheet?.() ?? "",
     PIN.item?.quiet ? html`<div class="pinb">${ptHtml(pinText())}</div>` : "",
@@ -249,6 +249,9 @@ function stInside(x, y, z) {
   for (const q of nearSolids(x, z)) if (q[4] - q[1] >= CAM_TALL && Math.min(q[3] - q[0], q[5] - q[2]) >= CAM_THICK && x > q[0] - CAM_GAP && x < q[3] + CAM_GAP && y > q[1] - CAM_GAP && y < q[4] + CAM_GAP && z > q[2] - CAM_GAP && z < q[5] + CAM_GAP) return true;
   return false;
 }
+// `clearOfThings` on the « poste »: its camera never ends in the furniture around it (a wide shelf asks for more than its aisle), and
+// it takes a wider field before it turns (along an aisle, a shelf is soon seen edge on)
+const inThing = (p) => nearSolids(p.x, p.z).some((q) => p.x > q[0] - 0.2 && p.x < q[3] + 0.2 && p.y > q[1] && p.y < q[4] + 0.2 && p.z > q[2] - 0.2 && p.z < q[5] + 0.2);
 export function stView(st) {
   if (st.view === "scope") { const d = tmp.subVectors(st.look, st.eye).normalize(); return { sy: Math.atan2(d.x, d.z), sp: Math.asin(d.y) }; }
   stBox(st);
@@ -310,7 +313,7 @@ export function stView(st) {
   const a = roomAnchor(room, c, null).clone(), list = [];
   for (const fov of ST_FOVS) for (const dy of ST_TURNS) for (let k = 0; k < 9; k++) {
     const sp = k ? 0.1 + (k - 1) * 0.15 : sp0, sy = sy0 + dy, d = fit(sy, sp, fov), p = stEye(st, c, sy, sp, d), got = p.distanceTo(a) / d;
-    const cost = (fov - FOV) / 10 * 3 + Math.abs(dy) * 4 + Math.abs(sp - sp0) * 1.5 + (got < 0.995 ? 100 * (1 - got) + 50 : 0);
+    const cost = (fov - FOV) / 10 * (st.clearOfThings ? 0.7 : 3) + Math.abs(dy) * 4 + Math.abs(sp - sp0) * 1.5 + (got < 0.995 ? 100 * (1 - got) + 50 : 0) + (st.clearOfThings && inThing(p) ? 60 : 0);
     list.push({ cost, sd: d, sy, sp, fov, got, p });
   }
   // (judged from where the camera will really stand: stEye)

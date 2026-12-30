@@ -1,18 +1,18 @@
 import { $, REDUCED, T, V } from "../engine/boot.js";
-import { HEALTH, VERSIONS } from "../data/server-data.js";
+import { HEALTH, RELEASES, VERSIONS } from "../data/server-data.js";
 import { HASH, S, UNIT, Vox, add, mesh, simT } from "../engine/three-setup.js";
 import { feed, label } from "../engine/labels.js";
 import { snd } from "../sound/sound.js";
 import { units } from "../actors/units.js";
-import { A9, EXT, archives, atelier, keep, pass, printery, spells, treasury, tri, waiting } from "./castle.js";
+import { A9, EXT, archives, atelier, keep, printery, spells, treasury, tri, waiting } from "./castle.js";
 import { ENGINE_KEEPERS, MACHINE } from "./engine-room.js";
-import { CH_LECT, RELEASE_LOG, chronicleAdd, chronicles } from "./chronicles-crypt.js";
+import { CH_LECT, chronicleAdd, chronicles } from "./chronicles-crypt.js";
 import { after, movers, timers } from "../actors/people.js";
 import { FLOWS, P, burst, fly, gone, hms, made, stage, thing, trace, walk } from "../data/flows.js";
 import { SKYV, applySky, mixLook, mkLook, skyCur } from "./sky.js";
 import { optTab, toggleOpts } from "../ui/options.js";
 import { KEEPER_AT } from "../ui/portraits.js";
-import { evAcc, msgAcc, set_msgAcc, set_evAcc } from "../engine/loop.js";
+import { LIVE } from "../data/live.js";
 import { add as addHtml, html, put } from "../../ui/html.ts";
 
 const STARTS = ["No", "Ka", "Mi", "Ve", "Sy", "Lu", "Ny", "Sa", "Zé", "Ta", "Ri", "Ko", "Né", "Da", "Fi", "Ro"];
@@ -116,7 +116,7 @@ function deployEnd() {
 // depcheck: the state of a deployment in body[data-dep], to read it headless
 function depCheck(ph) {
   if (!HASH.includes("depcheck")) return;
-  document.body.dataset.dep = JSON.stringify({ ph, t: +(DEP.t ?? 0).toFixed(1), held: DEP.held.size, movers: movers.size, scaf: (DEP.scafs ?? []).filter((s) => s.inner.visible).length, crate: !!DEP_X.crate?.g.visible, sky: +DEP.sk.toFixed(2), asleep: units.filter((u) => !u.userData.eyes.visible).length, core: VERSIONS[0][1], rel: RELEASE_LOG[0].label, bot: MACHINE.services[1].ok, known: MACHINE.known, discord: HEALTH[0][1], strip: DEP_X.strip?.className, courier: DEP.courier ? DEP.courier.o.position.toArray().map((n) => +n.toFixed(1)) : null });
+  document.body.dataset.dep = JSON.stringify({ ph, t: +(DEP.t ?? 0).toFixed(1), held: DEP.held.size, movers: movers.size, scaf: (DEP.scafs ?? []).filter((s) => s.inner.visible).length, crate: !!DEP_X.crate?.g.visible, sky: +DEP.sk.toFixed(2), asleep: units.filter((u) => !u.userData.eyes.visible).length, core: VERSIONS[0][1], rel: RELEASES[0]?.label, bot: MACHINE.services[1].ok, known: MACHINE.known, discord: HEALTH[0][1], strip: DEP_X.strip?.className, courier: DEP.courier ? DEP.courier.o.position.toArray().map((n) => +n.toFixed(1)) : null });
 }
 // the register of the new version, carried from the throne to the chronicles; parked = kept halfway for #deploy=release
 function depCourier(parked = false) {
@@ -161,7 +161,7 @@ export function deployTick(dt) {
   const hold = run ? (t >= depAt("restarting") && t < depAt("awake")) || (t >= depAt("swap") && t < depAt("up")) : t < end;
   if (hold) {
     for (const m of movers) { const u = m.o.userData; if (u.tr || u.kind || u.unit != null) { movers.delete(m); d.held.add(m); } }
-    for (const x of timers) x.t += dt; set_msgAcc(Math.max(msgAcc, 0.5)); set_evAcc(Math.max(evAcc, 0.5)); pass.next += dt;
+    for (const x of timers) x.t += dt; LIVE.hold?.(dt);
     if (!d.hold) Object.assign(d, { spin0: EXT.spin, spinA0: EXT.spinA, wheel0: treasury.wheel.rotation.x });
     EXT.spin = d.spin0; EXT.spinA = d.spinA0; EXT.cogM.rotation.z = EXT.spin; EXT.cogA.rotation.z = EXT.spinA; treasury.wheel.rotation.x = d.wheel0;
   } else if (d.hold) { for (const m of d.held) movers.add(m); d.held.clear(); }

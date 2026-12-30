@@ -4,7 +4,7 @@ import { S, Vox, add, dispose, dyn, simT } from "../engine/three-setup.js";
 import { label, tmp } from "../engine/labels.js";
 import { wearPerson } from "./wear-skins.js";
 import { wearHip } from "./wear-player.js";
-import { SEAT_PITCH, TALK_MIN, buildings, drawBoard, parisHour } from "../world/buildings.js";
+import { SEAT_PITCH, TALK_MIN } from "../world/buildings.js";
 import { A9 } from "../world/castle.js";
 import { dressVillager, figureOf, walkers, wrote } from "./villagers.js";
 import { walk } from "../data/flows.js";
@@ -79,8 +79,6 @@ export function init() {
 // someone writes: a speech bubble pops over their head, and the letter leaves from them towards the door (its flap lets it out).
 // Returns the first points of the letter's way: [over the writer's head, just inside the door]
 BUBBLE = (() => { const v = new Vox(); v.box(-0.45, 0, -0.06, 0.9, 0.6, 0.12, "#f3f0e7", true).box(-0.12, -0.18, -0.06, 0.2, 0.18, 0.12, "#f3f0e7", true); for (const x of [-0.28, -0.06, 0.16]) v.box(x, 0.24, 0.06, 0.12, 0.12, 0.02, "#16161c", true); return v; })();
-// the charts follow the clock, the last hour and the Bots button
-(function watchBoards() { for (const b of buildings) if (b.board && b.board.key !== `${parisHour()}${S.bots}${b.c.hp}${b.c.hb}`) drawBoard(b); after(1, watchBoards); })();
 player = person("toi", "#ff4757"); player.position.set(0, 0, 63); player.rotation.y = Math.PI; add(player);
 // other visitors of the site, seen live (prototype: two of them walk a loop; prod: positions relayed by WebSocket)
 visitors = [

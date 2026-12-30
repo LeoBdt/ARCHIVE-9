@@ -1,8 +1,10 @@
+import { placesOf } from "../data/snapshot.js";
 import { FIELDS, TRAILS, lineDist } from "./land.js";
 
 /* ---------- the town builds itself: where each channel's house goes, and which roads are laid ---------- */
-// THE RULE. Channels are taken in the order they were first listened to (CH; prod: channel_directory ordered by listened_at, then id) and
-// the n-th one gets the n-th place, for good: nothing here looks at a name, a category or a count, so a new channel never moves another.
+// THE RULE. Channels are taken in the order they were added (CH). Each has a rank for good (`place`, from the snapshot), and the n-th
+// place of the town is its own: one that left or turned private leaves a gap, so nobody else moves. A rank past the last place takes the first gap.
+// Nothing here looks at a name, a category or a count.
 // Places come road by road, from the main road outwards. A road full, the next one is laid further south. After the last road the land allows,
 // the roads grow at both ends, up to the next obstacle. After that there is no place left: 46-unhoused.js puts the others on a board.
 // Everything else reads the result: ROADS (z of each road), ROAD_X (its two ends), SLOTS (the places in use), TOWN_CLEAR (the rock that gives way).
@@ -54,8 +56,8 @@ export let ROADS;
 export const ROAD_X = {};
 export const TOWN_CLEAR = [];
 // called by 25-land.js once the trails are drawn, before the mountains rise. The first two streets always exist: trails leave from their ends
-export function townLay(n) {
-  PLACES_ALL.push(...townPlaces()); SLOTS.push(...PLACES_ALL.slice(0, n));
+export function townLay(ranks) {
+  PLACES_ALL.push(...townPlaces()); SLOTS.push(...placesOf(ranks, PLACES_ALL.length).map((k) => PLACES_ALL[k]));
   for (const rz of STREETS.slice(2)) if (SLOTS.some((s) => s.rz === rz)) ROADS.push(rz);
   for (const rz of ROADS) { const xs = SLOTS.filter((s) => s.rz === rz).map((s) => s.x); ROAD_X[rz] = [Math.min(STREET_ENDS[0], ...xs.map((x) => x - 3)), Math.max(STREET_ENDS[1], ...xs.map((x) => x + 3))]; }
   // the mountains step back from what is built: 6 m of grass around it
@@ -66,8 +68,9 @@ export const inTownClear = (x, z) => TOWN_CLEAR.some(([a, b, c, d]) => x > a && 
 
 export function init() {
 /* ---------- the town builds itself: where each channel's house goes, and which roads are laid ---------- */
-// THE RULE. Channels are taken in the order they were first listened to (CH; prod: channel_directory ordered by listened_at, then id) and
-// the n-th one gets the n-th place, for good: nothing here looks at a name, a category or a count, so a new channel never moves another.
+// THE RULE. Channels are taken in the order they were added (CH). Each has a rank for good (`place`, from the snapshot), and the n-th
+// place of the town is its own: one that left or turned private leaves a gap, so nobody else moves. A rank past the last place takes the first gap.
+// Nothing here looks at a name, a category or a count.
 // Places come road by road, from the main road outwards. A road full, the next one is laid further south. After the last road the land allows,
 // the roads grow at both ends, up to the next obstacle. After that there is no place left: 46-unhoused.js puts the others on a board.
 // Everything else reads the result: ROADS (z of each road), ROAD_X (its two ends), SLOTS (the places in use), TOWN_CLEAR (the rock that gives way).

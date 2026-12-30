@@ -72,8 +72,8 @@ const GY_WHY2 = ["Les deux disent la même chose.", "Le second contient le premi
 const gyRef = (r) => Array.from({ length: 6 }, () => REF[Math.floor(r() * REF.length)]).join("");
 // (the reason by its own hash: drawn sixth from dice whose seeds are a step apart, the seven merges all had the first one)
 export function gyMock(op, i, at, ref) {
-  const r = rng(hash(op + i) + 5), who = DOSSIERS[1 + Math.floor(r() * r() * (DOSSIERS.length - 1))].name, x = r();
-  return { id: op + i, op, ref: ref ?? gyRef(r), who, drawer: DRAWERS[Math.floor(r() * DRAWERS.length)][0], run: x < 0.72 ? "nightly" : x < 0.84 ? "cleanup" : x < 0.95 ? "analysis" : "site",
+  const r = rng(hash(op + i) + 5), who = (DOSSIERS[1 + Math.floor(r() * r() * (DOSSIERS.length - 1))] ?? DOSSIERS[0]).name, x = r();
+  return { id: op + i, op, ref: ref ?? gyRef(r), who, drawer: DRAWERS[Math.floor(r() * DRAWERS.length)]?.[0] ?? null, run: x < 0.72 ? "nightly" : x < 0.84 ? "cleanup" : x < 0.95 ? "analysis" : "site",
     status: r() < 0.8 ? "done" : "applied", why: (r(), (op === "merge" ? GY_WHY2 : GY_WHY)[hash("why" + op + i) % (op === "merge" ? GY_WHY2 : GY_WHY).length]), at, merged: op === "merge" ? Array.from({ length: 1 + (r() < 0.3) + (r() < 0.1) }, () => gyRef(r)) : [] };
 }
 // n dates from the first day to the last pass, the last `today` of them on that evening

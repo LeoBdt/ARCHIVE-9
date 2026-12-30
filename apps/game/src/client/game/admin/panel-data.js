@@ -27,7 +27,7 @@ export function init() {
   const LONG = "Jean-Baptiste-Emmanuel de la Tour du Pin Gouvernet dit « le Très Patient Archiviste du Royaume »", HTML = `<img src=x onerror="document.title='XSS'"><b>Pirate</b>`;
   const base = MEMBERS.filter((m) => !m.bot).map((m) => m.name), tails = ["_", ".exe", "2009", "_off", "TV", "•°", "x", "-le-vrai", " ⚔", "404"];
   // plein: 164 members, eight pages of 20 and a rest, so a search and « Afficher plus » are both needed
-  const names = kind === "plein" ? [...base, LONG, HTML, ...Array.from({ length: 164 - base.length - 2 }, (_, i) => one(base) + one(tails) + (i % 3 ? "" : ri(2, 99)))] : [...base, LONG, HTML];
+  const names = kind === "plein" ? [...base, LONG, HTML, ...Array.from({ length: 164 - base.length - 2 }, (_, i) => (one(base) ?? "Membre") + one(tails) + (i % 3 ? "" : ri(2, 99)))] : [...base, LONG, HTML];
   PN.members = names.map((name) => ({ id: snow(), name }));
   PN.me = PN.members.find((m) => m.name === "Kurt") ?? PN.members[0];
   // what can be owned: read from the game's own tables when a section needs it (pnCatalog, 89-zzz-panneau-4-ajouts.js)
@@ -36,7 +36,7 @@ export function init() {
   const some = (L, n) => { const o = new Set(); for (let i = 0; i < n && L.length; i++) o.add(one(L)); return [...o]; };
   // players: nobody / the two traps, a newcomer, a finisher, one barred, a few between / everybody
   const count = kind === "vide" ? 0 : kind === "plein" ? names.length - 1 : 9, pool = PN.members.filter((m) => m !== PN.me);
-  const chosen = kind === "peu" ? [pool.find((m) => m.name === LONG), pool.find((m) => m.name === HTML), ...pool.slice(0, 7)] : pool.slice(0, count);
+  const chosen = kind === "peu" ? [pool.find((m) => m.name === LONG), pool.find((m) => m.name === HTML), ...pool.slice(0, 7)].filter((m, i, L) => m && L.indexOf(m) === i) : pool.slice(0, count);
   PN.players = chosen.map((m, i) => {
     const k = i === 2 ? 0 : i === 3 ? 1 : R(), last = i < 4 ? ri(0, 30) : ri(1, 60 * 24 * 20), on = k > 0 && R() < (kind === "plein" ? 0.12 : 0.34);
     return { id: m.id, name: m.name, on, at: on ? one(ZONES).name : null, first: ago(last + ri(60, 60 * 24 * 40)), last: on ? ago(0) : ago(last), playS: Math.round(k * ri(600, 86400)), zones: Math.round(k * N.zones), subs: Math.round(k * k * N.subs), secrets: Math.floor(k * k * (N.secrets + 0.5)), arch: Math.floor(k * 9.5),
@@ -54,7 +54,7 @@ export function init() {
   PN.moves.sort((a, b) => (a.at < b.at ? 1 : -1));
   // the cases that need him: a payment that failed (nothing given), a gain still owed (bank empty), one still waiting for an answer
   if (PN.players.length) {
-    const [a, b, c] = [PN.players[0], PN.players[1], PN.players[PN.players.length - 1]];
+    const [a, b, c] = [PN.players[0], PN.players[1] ?? PN.players[0], PN.players[PN.players.length - 1]];
     PN.moves.unshift(
       { id: uuid(), at: ago(3), pid: c.id, kind: "achat", n: ROY_PRICE.pet.rare, reason: label("pet:renard"), st: "pending", tries: 1, err: "Pas de réponse en 4 s" },
       { id: uuid(), at: ago(41), pid: a.id, kind: "achat", n: ROY_PRICE.emote.zone, reason: "Émote Aurore", st: "failed", tries: 2, err: "Pas de réponse, 2 essais de 4 s. Rien n'a été donné." },
@@ -72,7 +72,7 @@ export function init() {
   PN.s = { mode: "all", testers: kind === "vide" ? [] : PN.members.filter((m) => ["Nico", "Lou", "Malik"].includes(m.name) || (kind === "plein" && [LONG, HTML].includes(m.name))).map((m) => m.id), closed: false,
     msg: "Le Royaume est fermé un moment. Je reviens vite.", twoWin: true, sw: kind === "plein" ? { "emote:dragon": 3, "pet:renard": 2, "zone:foothills": 2 } : {},
     secret: 150, cap: 150 * SECRETS.length * 20, link: kind === "plein" || hv("panneau-roy") === "panne" ? "down" : hv("panneau-roy") === "cle" ? "key" : "ok", bank: kind === "vide" ? 0 : 1284500, linkAt: ago(kind === "plein" ? 38 : 1),
-    photoBudget: TASKS.find((t) => t.id === "vision").cap, photoSpent: kind === "vide" ? 0 : kind === "plein" ? TASKS.find((t) => t.id === "vision").cap : TASKS.find((t) => t.id === "vision").spent, photoStop: false, mix: {} };
+    photoBudget: TASKS.find((t) => t.id === "vision").cap ?? 0, photoSpent: kind === "vide" ? 0 : kind === "plein" ? TASKS.find((t) => t.id === "vision").cap ?? 0 : TASKS.find((t) => t.id === "vision").spent, photoStop: false, mix: {} };
   // the log starts with what was done before today (nothing in « vide »)
   PN.log = kind === "vide" ? [] : [
     { at: ago(95), who: "Kurt", sec: "roy", what: "Prix des familiers rares", before: "8 000 ROY", after: "10 000 ROY" },

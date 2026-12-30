@@ -1,5 +1,5 @@
 import { T, V, fr, rng, short } from "../engine/boot.js";
-import { BOTS, CH, DEC, DOSSIERS, SERVER, SKILLS, VOICE } from "../data/server-data.js";
+import { BOTS, CH, DEC, DOSSIERS, RELEASES, SERVER, SKILLS, VOICE } from "../data/server-data.js";
 import { HASH, S, Vox, add, dispose, hv, mesh, sh, simT, solid, solids, stone } from "../engine/three-setup.js";
 import { SURF } from "../engine/surfaces.js";
 import { g3Cloth, g3Fit } from "../engine/grain-fitted.js";
@@ -10,10 +10,9 @@ import { MAIN_W, ROADS } from "./town.js";
 import { KEEP, barrel, crate, deco, groundAt, lantern, oak } from "./land.js";
 import { fiche } from "../ui/info-sheet.js";
 import { TENTS, bench, fountain } from "./square-paving.js";
-import { buildings, flags, hot, msgsFig, outdoor, parisHour, station } from "./buildings.js";
+import { buildings, dayTotal, flags, hot, msgsFig, outdoor, station } from "./buildings.js";
 import { OUT_ST, keep } from "./castle.js";
 import { critters, far } from "./surroundings.js";
-import { RELEASE_LOG } from "./chronicles-crypt.js";
 import { MEMBERS, dayFr, looks } from "../actors/member-looks.js";
 import { after, player } from "../actors/people.js";
 import { guestBook, placeAll } from "../actors/villagers.js";
@@ -53,7 +52,7 @@ const recordTip = () => (RECORD.n ? fiche("Le record", [...msgsFig(RECORD.n), RE
 const todayMsgs = () => Object.values(DEC).reduce((s, n) => s + n, 0);
 function topToday() {
   const talkers = MEMBERS.filter((m) => !m.bot && m.today > 0).map((m) => [m.name, m.today]).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  const cur = parisHour(), channels = CH.map((c) => [c.name, c.hours.p.today.slice(0, cur).reduce((s, v) => s + v, 0) + c.hp]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const channels = CH.map((c) => [c.name, dayTotal(c)]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
   return { talkers, channels };
 }
 const squareDetail = () => { const { channels } = topToday(); return channels.length ? `Les salons en tête : ${channels.map(([n, k]) => `${short(n)} (${fr(k)})`).join(", ")}` : "Aucun salon n'a parlé depuis minuit."; };
@@ -66,10 +65,10 @@ export function drawSquare() {
   SQUARE.steps.forEach((s) => { const t = talkers[s.k], lk = t && looks(t[0]); s.grp.visible = !!lk; if (lk) { s.ctx.drawImage(lk.cvs, 0, 0); s.tex.needsUpdate = true; } });
 }
 // someone comes into a voice channel (55-flows.js): the Crieur's welcome falls from his balcony to that channel's tent, and he stands there.
-// ARCHIVE-9 follows the fullest channel, so that is where he welcomes. Prototype: he leaves after 90 s (prod: when Discord says so)
-export function joinVoice(n) {
-  if (!VOICE.length) return; let i = VOICE.findIndex(([, who]) => who.includes(n)); const isNew = i < 0;
-  if (isNew) i = VOICE.reduce((b, v, k) => (v[1].length > VOICE[b][1].length ? k : b), 0);
+// Without a known channel, the fullest one. Nobody says when they leave: they stand there 90 s
+export function joinVoice(n, channelId) {
+  if (!VOICE.length) return; let i = VOICE.findIndex(([, who]) => who.includes(n)); const isNew = i < 0, at = VOICE.findIndex((v) => v[3] === channelId);
+  if (isNew) i = at >= 0 ? at : VOICE.reduce((b, v, k) => (v[1].length > VOICE[b][1].length ? k : b), 0);
   const t = TENTS[i], m = mesh(0.3, 0.3, 0.3, "#ffb45a", true); m.position.set(0.9, 7, 51.6); add(m);
   fly(m, V(t.x, 2.2, t.z + 1), 1.3, 3, () => { burst(m.position, "#ffb45a", 8, 2); dispose(m); });
   if (isNew) { VOICE[i][1].push(n); placeAll(); after(90, () => { const k = VOICE[i][1].indexOf(n); if (k >= 0) VOICE[i][1].splice(k, 1); }); }
@@ -86,7 +85,7 @@ const MILE_KIND = { facts: ["Fragments", "#e9e4d6"], relations: ["Liens", "#3ddc
 // The shaft (4.4 m) holds the 22 latest; the plinth counts them all
 const COLUMN = { shaft: 4.4, pitch: 0.2, y0: 1.1 };
 // his birth: the first version of himself (prod: min(created_at) of self_state_versions, Snapshot.born); here the first core release
-const BORN = () => new Date(Math.min(...RELEASE_LOG.filter((r) => r.kind === "core").map((r) => +new Date(r.createdAt)), +new Date("2026-09-02T18:12:00")));
+const BORN = () => new Date(Math.min(...RELEASES.filter((r) => r.kind === "core").map((r) => +new Date(r.createdAt)), +new Date("2026-09-02T18:12:00")));
 // the day the column lives in (fete / fete=YYYY-MM-DD: pretend it is his next fête, or that day)
 let FETE_DAY;
 // apps/screen shared/milestones.ts ageTitle + calendar.ts monthlyBirthday: the monthly day (a 31st falls on the last day of shorter months), then every 100 days
@@ -106,7 +105,7 @@ function age() {
 // every milestone reached for good, oldest first: { kind, value, at, big }
 function milestones() {
   const born = BORN().getTime(), now = Date.now(), L = [];
-  const counts = { facts: DOSSIERS.reduce((s, d) => s + d.items.length, 0), relations: MEMBERS.filter((m) => !m.bot).length, skills: SKILLS.n, versions: RELEASE_LOG.filter((r) => r.kind === "core").length };
+  const counts = { facts: DOSSIERS.reduce((s, d) => s + d.items.length, 0), relations: MEMBERS.filter((m) => !m.bot).length, skills: SKILLS.n, versions: RELEASES.filter((r) => r.kind === "core").length };
   for (const k in MILE_KIND) { const step = MILESTONE[k], n = counts[k]; for (let v = step; v <= n; v += step) L.push({ kind: k, value: v, big: k === "facts" && v % MILESTONE.bigFacts === 0, at: new Date(born + (now - born - 864e5) * (v / n) ** 0.85) }); }
   return L.sort((a, b) => a.at - b.at);
 }
@@ -168,7 +167,7 @@ export function init() {
 /* --- 11 + 14: the record mast, the podium of the day at its foot, on the square of the bourg --- */
 // prod: GET /api/royaume today.n, record { day, n, people } (the busiest day before today); the podium: Snapshot.top of the direct
 // (GET /api/screen/snapshot: talkers, the 3 humans who wrote most since midnight; channels, the 3 salons; repliedTo)
-RECORD = { day: SERVER.busiest[0], n: SERVER.busiest[1], people: 17 };
+RECORD = { day: SERVER.busiest[0], n: SERVER.busiest[1], people: SERVER.busiest[2] };
 // the square: a corner where the main road crosses a road of the bourg, the first one with nothing built on it (the salons interlock
 // between the two roads, so today it is north of the second crossing). Both roads are 6 wide: the corner starts past their kerbs
 SQUARE = (() => {
@@ -311,7 +310,7 @@ FETE_DAY = (() => { const f = hv("fete"); if (f && /^\d{4}-\d\d-\d\d$/.test(f)) 
 // It stands on the square, east of the main road, 2.3 m off it: its face to whoever walks up from the south gate, the guest book to whoever
 // leaves the castle. Room around it: #gcheck (body[data-gcheck])
 GATE_BOARD = { c: V(8, 0, 67), w: 3.4, h: 2.2, y: 1.15 };
-FIRST_DAY = new Date("2026-08-14T00:00:00");
+FIRST_DAY = new Date(new Date(SERVER.firstAt ?? Date.now()).toDateString());
 {
   const { c, w, h, y } = GATE_BOARD, x0 = c.x - w / 2, wood = "#5a3a1e";
   KEEP.push([x0 - 2, c.z - 7.5, x0 + w + 2, c.z + 7.5]); // nothing grows where you stand to read either face

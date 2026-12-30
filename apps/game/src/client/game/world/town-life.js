@@ -1,6 +1,6 @@
 import { REDUCED, V, short } from "../engine/boot.js";
 import { CH, VOICE } from "../data/server-data.js";
-import { HASH, S, SPILL, Vox, add, dispose, dyn, hv, scene, sh, simT } from "../engine/three-setup.js";
+import { HASH, SPILL, Vox, add, dispose, dyn, hv, scene, sh, simT } from "../engine/three-setup.js";
 import { feed, rollEl } from "../engine/labels.js";
 import { snd } from "../sound/sound.js";
 import { TENTS } from "./square-paving.js";
@@ -12,24 +12,21 @@ import { SETTINGS } from "./chronicles-crypt.js";
 import { MEMBERS } from "../actors/member-looks.js";
 import { after } from "../actors/people.js";
 import { SALONS, placeAll, tentFolk } from "../actors/villagers.js";
-import { burst, newMessage, writersOf } from "../data/flows.js";
-import { follow } from "../camera/views.js";
+import { burst } from "../data/flows.js";
 import { SUBS, locate } from "./places.js";
 import { PLACES } from "../ui/map.js";
-import { lgAdd, lgAffair, lgStep } from "../ui/day-ledger.js";
 import { orbMeshes, puff } from "../engine/loop.js";
 
 /* ---------- the life of a channel's house: built, renamed, shut, opened again ---------- */
-// Everything comes from the settings and the channel directory; each event is one line on the till roll and one in the day's ledger.
+// Everything comes from the settings and the channel directory; each event is one line on the till roll.
 //   built   a channel starts being listened to: its place is taken at once (23-town.js) and stays a building site while its history is caught up
 //           (prod: channel_directory.listened_at set, the catch-up not over), then the house stands. Here the catch-up lasts CATCHUP_S.
 //   renamed only the emblem over the door is repainted, and the name everywhere it is written. Same place, same colours (the id has not moved).
 //   shut    no longer listened to, or deleted on Discord: shutters closed, no light, no smoke. The house and its messages stay, you may still go in.
 //   opened  listened to again: the shutters open.
-// prod: a journal entry (kind setting) per event, written where the setting or the Discord event is handled; the game only plays it.
 const CATCHUP_S = 25, PAINT_S = 1.2, LIFE = { log: [] };
 function lifeSay(b, what) {
-  feed(what); const at = Date.now(); lgAdd(lgAffair({ at, kind: "setting", what, source: "Salons écoutés", steps: [lgStep("setting", at, what)], calls: [] }));
+  feed(what);
   LIFE.log.push([+simT.toFixed(1), what]); document.body.dataset.life = JSON.stringify({ log: LIFE.log, id: b.c.id, name: b.name, place: PLACES.find((p) => p[2] === b)?.[0], sub: SUBS.find((s) => s.b === b)?.id, roof: b.roofC, shut: !!b.c.shut, lit: b.litN, site: !!b.c.site });
 }
 // the pieces of a house that are not in its group: its yard, its furniture, its chart, its flag, the tower's orb, the door leaf
@@ -77,11 +74,18 @@ function shutHouse(b, on) {
 }
 
 /* --- the new name --- */
-export function renameHouse(b, name) {
+// say: a line on the till roll
+export function renameHouse(b, name, say = true) {
   const was = b.name, next = emblemCells(name); b.c.name = name; b.name = short(name); for (const p of PLACES) if (p[2] === b) p[0] = b.name; for (const s of SUBS) if (s.b === b) s.name = b.name;
   // the emblem is painted over from the left, column by column
   const N = 12, step = (k) => { drawEmblem(b, next, k / N); if (k % 3 === 0) { burst(V(b.mid.x + (b.emblem.o > 0 ? -0.96 + (k / N) * 1.92 : 0.96 - (k / N) * 1.92), b.emblem.y0 + 1.2, b.emblem.zW + b.emblem.o * 0.3), "#f3f0e7", 3, 1); snd("cloth1", b.door, 0.3); } if (k < N) return after(PAINT_S / N, () => step(k + 1)); b.emblem.cells = next; drawEmblem(b); };
-  step(1); lifeSay(b, `${was} s'appelle maintenant ${b.name}`);
+  step(1); if (say) lifeSay(b, `${was} s'appelle maintenant ${b.name}`);
+}
+
+// no longer yours to read, or gone from Discord (the snapshot doesn't say which): shut, its name and its messages taken down
+export function closeHouse(b) {
+  if (b.c.gone) return; b.c.gone = true; b.talk = null;
+  SETTINGS.listenedChannelIds = SETTINGS.listenedChannelIds.filter((id) => id !== b.c.id); if (!b.c.shut) shutHouse(b, true); renameHouse(b, "salon privé", false);
 }
 
 /* --- what the data says, twice a second at most: the listened channels of the crypt's table are the same list, so shutting one there shuts its house --- */
@@ -102,10 +106,4 @@ for (const b of SALONS) if (b.c.yard) b.yardG = add(b.c.yard.build());
 if (HASH.includes("emblems")) { const el = document.createElement("div"); el.style.cssText = "position:fixed;inset:0;z-index:9999;background:#2b2b35;display:flex;flex-wrap:wrap;gap:10px;padding:14px;overflow:auto;color:#f3f0e7;font:11px monospace"; for (const c of CH) { const { n, list } = emblemCells(c.name), k = document.createElement("canvas"); k.width = k.height = n; const g = k.getContext("2d"); for (const [x, y, col] of list) { g.fillStyle = col; g.fillRect(x, y, 1, 1); } k.style.cssText = "width:84px;height:84px;image-rendering:pixelated;background:#3a2a18;display:block"; const d = document.createElement("div"); d.style.width = "96px"; d.append(k, c.name); el.append(d); } document.body.append(el); document.body.dataset.emblems = JSON.stringify(CH.map((c) => { const { n, list } = emblemCells(c.name), g = Array.from({ length: n }, () => Array(n).fill(".")); for (const [x, y, col] of list) g[y][x] = col; return [c.name, n, g]; })); }
 // test hook: vjoin (or vjoin=Name) = that person comes into the voice channel now; body[data-vjoin]: the tent, who stands at it, how far, and the zone there
 if (HASH.includes("vjoin")) after(1, () => { const n = hv("vjoin") ?? "Malik"; joinVoice(n); after(2, () => { const i = VOICE.findIndex(([, w]) => w.includes(n)), t = TENTS[i], w = locate(V(t.x, 0, t.z)); document.body.dataset.vjoin = JSON.stringify({ channel: VOICE[i][0], tent: [t.x, t.z], zone: w.zone.id, sub: w.sub?.id, folk: tentFolk[i].folk.map((p) => [p.userData.name, +Math.hypot(p.position.x - t.x, p.position.z - t.z).toFixed(1)]), station: outdoor.indexOf(OUT_ST.tents), roll: rollEl.textContent.includes(n) }); }); });
-// test hook: farletter = the house farthest from the gate writes now and the camera goes with its letter; body[data-farletter]: the house, then each second where the letter is, up to the decision
-if (HASH.includes("farletter")) after(1, () => {
-  const b = SALONS.reduce((m, x) => (Math.abs(x.door.x) + x.door.z > Math.abs(m.door.x) + m.door.z ? x : m)), t0 = simT, log = [];
-  newMessage(b, writersOf(b)[0] ?? MEMBERS[0].name); let o = null; scene.traverse((x) => { if (x.userData.b === b && x.userData.tr?.flow === "message") o = x; }); if (o) follow(o);
-  (function look() { const p = o?.position, out = o?.userData.out; if (p) log.push([Math.round(simT - t0), Math.round(p.x), Math.round(p.z), S.follow === o ? 1 : 0]); document.body.dataset.farletter = JSON.stringify({ from: b.name, door: [Math.round(b.door.x), Math.round(b.door.z)], out, log: log.filter((_, i) => i % 4 === 0 || i === log.length - 1) }); if (o && !out) after(1, look); })();
-});
 }

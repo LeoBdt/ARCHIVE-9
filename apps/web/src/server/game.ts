@@ -12,6 +12,10 @@ export interface GameDeps {
   dir: string | null;
   /** Shared with the game's server, which reads the tickets signed here. */
   secret: string;
+  /** What happens in the game couldn't be read this time. */
+  onError?: (err: unknown) => void;
+  /** How often an open stream says something and checks its viewer again. */
+  heartbeatMs?: number;
 }
 
 /**
@@ -58,6 +62,9 @@ export interface TrialDeps {
   /** Its own: a trial's ticket opens nothing in the real game. */
   secret: string;
   fetch?: typeof fetch;
+  /** Same as the game's, for a site that only has the trial. */
+  onError?: (err: unknown) => void;
+  heartbeatMs?: number;
 }
 
 export const TRIAL_TICKET = "/api/jeu-essai/ticket";

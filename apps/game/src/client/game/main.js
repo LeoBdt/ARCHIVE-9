@@ -137,15 +137,21 @@ import { init as init159 } from "./admin/panel-world.js";
 import { init as init160 } from "./admin/panel-lights.js";
 import { init as init161 } from "./admin/panel-status-log.js";
 import { init as init162 } from "./admin/panel-start.js";
+import { init as init162b } from "./world/archive-cellar.js";
 import { init as init163 } from "./engine/loop.js";
+import { init as liveInit } from "./data/live.js";
 
-export async function start(dev, tried) {
+// `snapshot`: what the site says of the server (data/snapshot.js), checked before. `live`: what it says while you play, { source, waiting } (data/live.js). `tried`: what the trials do once the world stands.
+export async function start(dev, snapshot, live, tried) {
   init0();
   init1();
   init2();
-  init3();
+  init3(snapshot);
+  liveInit(live);
   init4();
+  dev?.["design-extras"]?.();
   dev?.["fill-dossiers"]?.();
+  dev?.["made-up-life"]?.(snapshot);
   init6();
   init10();
   init11();
@@ -285,6 +291,7 @@ export async function start(dev, tried) {
   init160();
   init161();
   init162();
+  init162b();
   if (import.meta.env.DEV || import.meta.env.MODE === "trial") await tried?.();
   await init163();
   dev?.["camera-test"]?.();

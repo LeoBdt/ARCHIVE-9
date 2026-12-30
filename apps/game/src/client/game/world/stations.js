@@ -343,12 +343,13 @@ export function posteWad(v, x, y, z, i) {
 }
 // a fragment's scroll in its drawer of the archives (drawShelf, 40-castle.js), seen from its end: the roll as it was (its box, its place), the
 // turns of the paper and the tip of its rod on the end, and a ribbon round it in the drawer's colour (it was a flat tab of that colour)
+// (h: 0.13, less where a full drawer piles them up)
 export function posteScroll(v, t, w, f, col) {
   v.poste = true;
-  const x = t.p.x, y = t.p.y, z = t.p.z, zf = f > 0 ? z + 0.15 : z - 0.15, fr = f > 0 ? 16 : 32, bk = f > 0 ? 32 : 16;
-  v.box(x - w / 2, y - 0.065, z - 0.15, w, 0.13, 0.3, "#e9e4d6", false, 55);
-  v.box(x - w / 2 - 0.006, y - 0.071, f > 0 ? zf - 0.1 : zf + 0.04, w + 0.012, 0.142, 0.06, col, false, 63 & ~8 & ~bk);
-  if (w >= 0.06) v.box(x - w * 0.3, y - 0.04, f > 0 ? zf : zf - 0.006, w * 0.6, 0.08, 0.006, "#c4bfb0", false, fr).box(x - 0.015, y - 0.015, f > 0 ? zf + 0.006 : zf - 0.03, 0.03, 0.03, 0.024, "#6b4527", false, 63 & ~bk);
+  const h = t.h, x = t.p.x, y = t.p.y, z = t.p.z, zf = f > 0 ? z + 0.15 : z - 0.15, fr = f > 0 ? 16 : 32, bk = f > 0 ? 32 : 16;
+  v.box(x - w / 2, y - h / 2, z - 0.15, w, h, 0.3, "#e9e4d6", false, 55);
+  v.box(x - w / 2 - 0.006, y - h / 2 - 0.006, f > 0 ? zf - 0.1 : zf + 0.04, w + 0.012, h + 0.012, 0.06, col, false, 63 & ~8 & ~bk);
+  if (w >= 0.06) v.box(x - w * 0.3, y - h / 2 + 0.025, f > 0 ? zf : zf - 0.006, w * 0.6, h - 0.05, 0.006, "#c4bfb0", false, fr).box(x - 0.015, y - 0.015, f > 0 ? zf + 0.006 : zf - 0.03, 0.03, 0.03, 0.024, "#6b4527", false, 63 & ~bk);
 }
 // the Tri's counter, as picked (« Poste complet »), on the counter that stands there (33 to 34.6 by 25.4 to 30.6, its top at F + 1.22; the
 // porter behind it at x 36.2, people before it at x < 33). The body's panels and pulls, the top's edge and the posts' plates come from the

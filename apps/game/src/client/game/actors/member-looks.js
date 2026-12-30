@@ -1,11 +1,10 @@
-import { T, hash, pick, rng } from "../engine/boot.js";
-import { BOTS, DOSSIERS, SERVER } from "../data/server-data.js";
+import { T, pick, rng } from "../engine/boot.js";
+import { DOSSIERS, PEOPLE, seedOf } from "../data/server-data.js";
 import { sh } from "../engine/three-setup.js";
 import { MONTHS } from "../ui/fragment-card.js";
 
 /* ---------- the members: one villager each, his looks read from his Discord avatar, the top of his dossier ---------- */
 // prod: members where in_guild and not is_server (royaume.ts, members), each with members.avatar (the Discord hash, format.ts avatarUrl).
-// Prototype: the dossiers' names stand for the members, and the two bots.
 export let MEMBERS;
 export let memberOf;
 
@@ -15,7 +14,7 @@ export let memberOf;
 // Prototype: a stand-in picture drawn from the name (a background, a head, shoulders), so the derivation runs on something.
 const AVA = 16, SKINS = ["#f1c9a5", "#e0ac85", "#c68863", "#8d5a3b", "#5c3a24"];
 export function mockAvatar(name) {
-  const r = rng(hash(name) + 5), c = document.createElement("canvas"); c.width = c.height = AVA; const g = c.getContext("2d");
+  const r = rng(seedOf(name) + 5), c = document.createElement("canvas"); c.width = c.height = AVA; const g = c.getContext("2d");
   const bg = pick(["#1f4a5c", "#5c3a1f", "#2a4a2a", "#3a2a4a", "#4a2a33", "#3b2a5c", "#b3202f", "#1d4f7a", "#1f6a45", "#e0782a", "#7a5ab8", "#d9b84a", "#2a8a8a", "#c2527a", "#e9e4d6", "#26404f"], r);
   const skin = pick(SKINS, r), hair = pick(["#2b1d14", "#5a3a1e", "#a8642b", "#e3c16f", "#1a1a20", "#8a2a33"], r), top = pick(["#f3f0e7", "#16161c", "#b3202f", "#4aa3ff", "#3ddc84", "#f5d76e", "#6b6b75"], r);
   g.fillStyle = bg; g.fillRect(0, 0, AVA, AVA);
@@ -44,7 +43,7 @@ const MEMBER_LOOKS = new Map();
 export function looks(name) {
   if (MEMBER_LOOKS.has(name)) return MEMBER_LOOKS.get(name);
   const m = memberOf.get(name); if (!m || m.bot) { MEMBER_LOOKS.set(name, null); return null; }
-  const cvs = mockAvatar(name), lk = { ...looksFrom(cvs, hash(name)), cvs, url: cvs.toDataURL() }; MEMBER_LOOKS.set(name, lk); return lk;
+  const cvs = mockAvatar(name), lk = { ...looksFrom(cvs, seedOf(name)), cvs, url: cvs.toDataURL() }; MEMBER_LOOKS.set(name, lk); return lk;
 }
 
 // the bond: the three classes of the direct (apps/screen feed.ts: CLOSE = 20 on affinity -50..50; trust is not used). prod: GET /api/relations people[].affinity
@@ -58,7 +57,7 @@ const TOPS = new Map();
 export function dossierTop(name) {
   if (TOPS.has(name)) return TOPS.get(name);
   const m = memberOf.get(name); if (!m || m.bot) return null;
-  const r = rng(hash(name) + 11), n = m.ds.items.length, since = new Date(Date.UTC(2026, 7, 14) + Math.floor(r() * 125) * 86400000);
+  const r = rng(seedOf(name) + 11), n = m.ds.items.length, since = new Date(Date.UTC(2026, 7, 14) + Math.floor(r() * 125) * 86400000);
   const others = MEMBERS.filter((x) => !x.bot && x !== m).map((x) => [x, (x.ds.items.length + 4) * (0.3 + r())]).sort((a, b) => b[1] - a[1]).slice(0, 3);
   let top = 40 + Math.round((n + 6) * 3 * (0.5 + r()));
   const peers = others.map(([x]) => { const k = top; top = Math.max(1, Math.round(top * (0.35 + r() * 0.4))); return [x.name, k]; });
@@ -70,9 +69,11 @@ export const dayFr = (d) => `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYe
 export function init() {
 /* ---------- the members: one villager each, his looks read from his Discord avatar, the top of his dossier ---------- */
 // prod: members where in_guild and not is_server (royaume.ts, members), each with members.avatar (the Discord hash, format.ts avatarUrl).
-// Prototype: the dossiers' names stand for the members, and the two bots.
-MEMBERS = [...DOSSIERS.slice(1).map((ds) => ({ name: ds.name, bot: false, ds })), ...[...BOTS].map((name) => ({ name, bot: true, ds: null }))];
+// on the server now: those with a dossier in its order, those without one yet, the bots (one may have a dossier: it stays a bot)
+{
+  const by = new Map(PEOPLE.map((p) => [p.id, p])), here = PEOPLE.filter((p) => p.inGuild), filed = new Set(DOSSIERS.map((ds) => ds.id)), one = (p, ds) => ({ id: p.id, name: p.name, bot: p.bot, ds, seen: p.last });
+  MEMBERS = [...DOSSIERS.slice(1).map((ds) => [by.get(ds.id) ?? { ...ds, bot: false, inGuild: true, last: null }, ds]).filter(([p]) => p.inGuild && !p.bot).map(([p, ds]) => one(p, ds)),
+    ...here.filter((p) => !p.bot && !filed.has(p.id)).map((p) => one(p, { id: p.id, name: p.name, items: [] })), ...here.filter((p) => p.bot).map((p) => one(p, null))];
+}
 memberOf = new Map(MEMBERS.map((m) => [m.name, m]));
-// one count of members everywhere (the zero stone of the south pass reads it too)
-SERVER.members = MEMBERS.filter((m) => !m.bot).length;
 }

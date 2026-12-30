@@ -1,5 +1,6 @@
 import { createDb, createScreenKey, ensureWebRole, grantSiteAdmin, readTesters, readTrialChoices, saveTester, saveTrialChoice, settingHistory, syncGuildMembers } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
+import { worldSnapshot } from "@archive-9/game-protocol/snapshot";
 import { readTicket } from "@archive-9/game-protocol/ticket";
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { createServer, type RequestListener, type Server } from "node:http";
@@ -99,6 +100,8 @@ describe.skipIf(!url)("the game, while only the owner may play", () => {
       ["/assets/main-abc.js", "/assets/nulle.js", "GET"],
       ["/api/jeu/ticket", "/api/nulle/ticket", "POST"],
       ["/api/jeu/ticket", "/api/nulle/ticket", "GET"],
+      ["/api/jeu/monde", "/api/nulle/monde", "GET"],
+      ["/api/jeu/monde", "/api/nulle/monde", "POST"],
     ] as const;
     for (const [who, headers] of Object.entries(others)) {
       for (const [path, unknown, method] of pairs) {
@@ -196,6 +199,23 @@ describe.skipIf(!url)("a trial of the game, beside the real one", () => {
     expect((await ask("/api/me", owner)).status).toBe(200);
   });
 
+  it("lets the trial's page read the world, with or without the real game beside it", async () => {
+    const alone = createApp({ db: conn.db, auth: fakeAuth, ownerId: OWNER, clientDir: null, siteUrl: SITE, trial: { url: "http://game-essai:8091", secret: TRIAL_SECRET, fetch: trialServer } });
+    for (const to of [app, alone]) {
+      for (const id of [OWNER, PLAYS]) {
+        const from = { "x-test-user": id, referer: `${SITE}/jeu-essai/` };
+        const world = await ask("/api/jeu/monde", from, "GET", to);
+        expect(world.status).toBe(200);
+        expect(worldSnapshot.safeParse(await world.json()).success).toBe(true);
+        expect((await ask("/api/jeu/attente", from, "GET", to)).status).toBe(200);
+      }
+      // The page asking changes nothing for someone who isn't let in.
+      expect((await ask("/api/jeu/monde", { "x-test-user": ADMIN, referer: `${SITE}/jeu-essai/` }, "GET", to)).status).toBe(404);
+    }
+    // Without a trial, having been let in opens nothing.
+    expect((await ask("/api/jeu/monde", { "x-test-user": PLAYS }, "GET", without)).status).toBe(404);
+  });
+
   it("gives a ticket for the trial only", async () => {
     const { ticket } = (await (await ask("/api/jeu-essai/ticket", owner, "POST")).json()) as { ticket: string };
     expect(readTicket(TRIAL_SECRET, ticket)).toMatchObject({ memberId: OWNER, manyWindows: true });
@@ -286,10 +306,11 @@ describe.skipIf(!url)("a trial of the game, beside the real one", () => {
       game: [await status("/api/jeu/ticket", "POST")],
       trial: [await status("/jeu-essai"), await status("/jeu-essai/assets/main-abc.js"), await status("/api/jeu-essai/ticket", "POST"), await status("/api/jeu-essai/door")],
       settings: [await status("/api/settings/trials"), await status("/api/settings/trials", "POST", { id: "ui", choice: "on" })],
+      world: [await status("/api/jeu/monde"), await status("/api/jeu/attente")],
       people: [await status("/api/settings/trials/people"), await status("/api/settings/trials/people", "POST", { id: SETS, level: "settings" })],
     };
   };
-  const NOTHING = { game: ["unknown"], trial: ["unknown", "unknown", "unknown", "unknown"], settings: ["unknown", "unknown"], people: ["unknown", "unknown"] };
+  const NOTHING = { game: ["unknown"], trial: ["unknown", "unknown", "unknown", "unknown"], settings: ["unknown", "unknown"], world: ["unknown", "unknown"], people: ["unknown", "unknown"] };
 
   it("lets each one go as far as the owner said, checked at every request", async () => {
     up = true;
@@ -297,9 +318,9 @@ describe.skipIf(!url)("a trial of the game, beside the real one", () => {
     expect(await reach({}), "anonymous").toEqual(NOTHING);
     expect(await reach(as(MEMBER)), "member").toEqual(NOTHING);
     expect(await reach(as(ADMIN)), "admin").toEqual(NOTHING);
-    expect(await reach(as(PLAYS)), "trial only").toEqual({ ...NOTHING, trial: [200, 200, 200, 204] });
-    expect(await reach(as(SETS)), "trial and settings").toEqual({ ...NOTHING, trial: [200, 200, 200, 204], settings: [200, 200] });
-    expect(await reach(as(OWNER)), "owner").toEqual({ game: [200], trial: [200, 200, 200, 204], settings: [200, 200], people: [200, 200] });
+    expect(await reach(as(PLAYS)), "trial only").toEqual({ ...NOTHING, trial: [200, 200, 200, 204], world: [200, 200] });
+    expect(await reach(as(SETS)), "trial and settings").toEqual({ ...NOTHING, trial: [200, 200, 200, 204], settings: [200, 200], world: [200, 200] });
+    expect(await reach(as(OWNER)), "owner").toEqual({ game: [200], trial: [200, 200, 200, 204], settings: [200, 200], world: [200, 200], people: [200, 200] });
 
     // The page leads to the settings only those who may open them.
     expect(await (await ask("/jeu-essai", as(PLAYS))).text()).not.toContain("data-settings");

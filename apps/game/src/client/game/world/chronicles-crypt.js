@@ -1,5 +1,5 @@
 import { $, REDUCED, T, V, fr, hash, usd } from "../engine/boot.js";
-import { CH, DOSSIERS, PRIVATE, SERVER, VOICE } from "../data/server-data.js";
+import { CH, DOSSIERS, PRIVATE, RELEASES, SERVER, VOICE } from "../data/server-data.js";
 import { HASH, S, Vox, add, afterYou, dispose, dyn, hv, mesh, sh, simT, solid, stone } from "../engine/three-setup.js";
 import { note } from "../engine/labels.js";
 import { AC, SFX, snd } from "../sound/sound.js";
@@ -12,13 +12,14 @@ import { F, GLYPH, bookcase, buildings, candle, chest, finish, flag, hall, hot, 
 import { IPAL, fireAt, fires, keep, signs } from "./castle.js";
 import { critters, far, scatter, tipBox } from "./surroundings.js";
 import { player, timers } from "../actors/people.js";
-import { closeCard } from "../ui/fragment-card.js";
+import { closeCard, redrawWhen } from "../ui/fragment-card.js";
 import { leaveSt } from "../camera/views.js";
 import { SUBS, ZN, settle, subById, zoneById } from "./places.js";
 import { camRoom } from "../camera/camera.js";
 import { camTarget, wantLook } from "../engine/loop.js";
 import { overflows } from "../ui/pointing.js";
 import { html, put } from "../../ui/html.ts";
+import { SITE, siteWord } from "../../net/site.ts";
 
 /* ---------- the house of chronicles (every release and its notes) and the sealed chamber (what the site keeps for its admins) ---------- */
 // The hanging sign of a building outside the courtyard (same sign as the courtyard's, see 40-castle.js)
@@ -41,25 +42,34 @@ export function showVeil(content, wire) {
 }
 
 /* --- La maison des chroniques: the site's « Versions » page as a place --- */
-// Source: GET /api/versions (allReleases), newest first. Shape of a release (apps/web/src/client/api.ts, Release):
-// { id, kind: core | site | screen, label, sha, comment, items: [{ text, type?: new | changed | fixed | removed }], commits: [{ sha, title }], createdAt }
+// What hangs on the wall and stands on the shelf comes from the snapshot (RELEASES, newest first: { kind, label, createdAt, changes }).
+// What they say comes from GET /api/versions, once someone looks: { kind, label, sha, comment, items: [{ text, type? }], commits: [{ sha, title }], createdAt }
 const REL_KIND = { core: ["NOYAU", "Le noyau", "#ff4757"], site: ["SITE", "Le site", "#7cc4ff"], screen: ["ÉCRAN", "L'écran", "#ffd166"] };
 const REL_TYPE = [["new", "NOUVEAU", "#1f6a45"], ["changed", "CHANGÉ", "#1d4f7a"], ["fixed", "CORRIGÉ", "#7a5400"], ["removed", "RETIRÉ", "#4d545f"]];
-const mkRelease = (kind, label, createdAt, comment, items, commits) => { const id = `${kind}-${label}`, sha = (n) => hash(id + n).toString(16).padStart(8, "0") + hash(n + id).toString(16).padStart(8, "0"); return { id, kind, label, sha: sha(0), comment, createdAt, items: items.map(([type, text], i) => ({ type, text, sha: sha(1 + (i % commits.length)) })), commits: commits.map((title, i) => ({ sha: sha(1 + i), title })) }; };
-// values made up, oldest first here (the API answers newest first: see RELEASE_LOG)
-export let RELEASE_LOG;
-const relWhen = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })}, ${d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`; };
-const relMonth = (r) => r.createdAt.slice(0, 7), monthName = (key) => new Date(key + "-15").toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
-const relLatest = (kind) => RELEASE_LOG.find((r) => r.kind === kind);
+const PARIS_TZ = "Europe/Paris";
+const relWhen = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: PARIS_TZ })}, ${d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: PARIS_TZ })}`; };
+const relDay = (iso) => relWhen(iso).split(",")[0];
+const relMonth = (r) => new Date(r.createdAt).toLocaleDateString("en-CA", { year: "numeric", month: "2-digit", timeZone: PARIS_TZ }).slice(0, 7), monthName = (key) => new Date(key + "-15").toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+const relLatest = (kind) => RELEASES.find((r) => r.kind === kind);
+// the notes of a sheet: undefined while they are not there
+const relNotes = (r) => SITE.versions.read().data?.find((x) => x.kind === r.kind && x.label === r.label && Date.parse(x.createdAt) === Date.parse(r.createdAt));
+const NO_NOTES = "Je n'ai pas encore ses notes.";
+const relTip = (title, r) => { const n = relNotes(r); return n ? fiche(title, n.comment ?? n.items[0]?.text ?? "", relRows(n)) : fiche(title, SITE.versions.read().data ? NO_NOTES : siteWord(SITE.versions.read()), ["Sortie", relWhen(r.createdAt)]); };
 const relCount = (r) => `${r.items.length} changement${r.items.length > 1 ? "s" : ""} · ${r.commits.length} commit${r.commits.length > 1 ? "s" : ""}`;
 const relRows = (r) => [[`changement${r.items.length > 1 ? "s" : ""}`, r.items.length, relWhen(r.createdAt)], [`commit${r.commits.length > 1 ? "s" : ""}`, r.commits.length]]; // the same, as the figures of a fiche
 const relChip = (r) => html`<span class="dr" data-css="background:${REL_KIND[r.kind][2]};color:#0a0a0d">${REL_KIND[r.kind][0]}</span>`;
 // the whole notes of a release, as the site's page shows them: comment, lines under their label, the commits
 function relHtml(r) {
-  const prev = RELEASE_LOG.slice(RELEASE_LOG.indexOf(r) + 1).find((x) => x.kind === r.kind);
+  const log = SITE.versions.peek() ?? [], prev = log.slice(log.indexOf(r) + 1).find((x) => x.kind === r.kind);
   const groups = [[undefined, "", ""], ...REL_TYPE].map(([k, l, c]) => { const its = r.items.filter((i) => i.type === k); return its.length ? html`${l ? html`<h4 data-css="color:${c}">${l}</h4>` : ""}<ul>${its.map((i) => html`<li>${i.text}</li>`)}</ul>` : ""; });
   return html`${[html`${relChip(r)}<h2>${r.label}</h2><div class="meta">${r.sha.slice(0, 7)} · ${relWhen(r.createdAt)}${prev ? ` · après ${prev.label}` : ""}</div>${r.comment ? html`<p class="cm">« ${r.comment} »</p>` : ""}${groups}`,
     html`<h4>${r.commits.length > 1 ? `LES ${r.commits.length} COMMITS` : "LE COMMIT"}</h4><ul class="co">${r.commits.map((c) => html`<li><b>${c.sha.slice(0, 7)}</b> ${c.title}</li>`)}</ul>`]}`;
+}
+// a sheet of the wall: its notes, or what is missing
+function openSheet(r) {
+  if (!r) return; const n = relNotes(r); if (n) { openRelease(n); return; }
+  const held = SITE.versions.read();
+  showVeil(html`${relChip(r)}<h2>${r.label}</h2><div class="meta">${relWhen(r.createdAt)}</div><p>${held.data ? NO_NOTES : siteWord(held)}</p>`); redrawWhen(SITE.versions, () => openSheet(r));
 }
 function openRelease(r, backTo = null) {
   showVeil(html`${backTo ? html`<button class="back">Revenir à ${monthName(backTo)}</button>` : ""}${relHtml(r)}`, (veil) => { const b = veil.querySelector(".back"); if (b) b.onclick = () => openMonth(backTo); });
@@ -67,7 +77,9 @@ function openRelease(r, backTo = null) {
 // a month's register: one row per release, ten at a time like the site's list (PAGE in Versions.tsx)
 const REL_PAGE = 10;
 function openMonth(key, shown = REL_PAGE) {
-  const list = RELEASE_LOG.filter((r) => relMonth(r) === key), page = list.slice(0, shown), left = list.length - page.length;
+  const held = SITE.versions.read();
+  if (!held.data) { showVeil(html`<h2>${monthName(key)}</h2><div class="meta">${siteWord(held)}</div>`); redrawWhen(SITE.versions, () => openMonth(key, shown)); return; }
+  const list = held.data.filter((r) => relMonth(r) === key), page = list.slice(0, shown), left = list.length - page.length;
   showVeil(html`<h2>${monthName(key)}</h2><div class="meta">${list.length} version${list.length > 1 ? "s" : ""}</div><div data-css="margin-top:10px">${page.map((r, i) => html`<button class="row" data-i="${i}"><time>${relWhen(r.createdAt)}</time>${relChip(r)}<b>${r.label}</b><span class="w">${r.comment ?? r.items[0]?.text ?? ""}</span><small>${relCount(r)}</small></button>`)}</div>${left > 0 ? html`<button class="more">Afficher ${Math.min(left, REL_PAGE)} de plus</button>` : ""}`, (veil) => {
     veil.querySelectorAll(".row").forEach((x) => (x.onclick = () => openRelease(page[+x.dataset.i], key)));
     const m = veil.querySelector(".more"); if (m) m.onclick = () => openMonth(key, shown + REL_PAGE);
@@ -86,29 +98,27 @@ export let chronicles;
 function drawChronicle() {
   const b = chronicles; if (b.dyn) dispose(b.dyn);
   for (const st of [b.frise, b.ledgers]) { st.hots.forEach((m) => m.removeFromParent()); st.hots.length = 0; }
-  const v = new Vox(), cap = FRISE.cols * FRISE.rows, sheets = RELEASE_LOG.slice(0, cap).reverse();
+  const v = new Vox(), cap = FRISE.cols * FRISE.rows, sheets = RELEASES.slice(0, cap).reverse();
   sheets.forEach((r, k) => {
     const z = FRISE.z0 - (k % FRISE.cols) * FRISE.pitch, y = F + FRISE.y0 - Math.floor(k / FRISE.cols) * FRISE.dy, c = REL_KIND[r.kind][2], now = relLatest(r.kind) === r;
     v.box(FRISE.x, y, z, 0.03, 0.9, 0.7, "#e9e4d6").box(FRISE.x + 0.01, y + 0.72, z + 0.005, 0.03, 0.175, 0.69, c, true);
-    for (let i = 0; i < Math.min(4, r.items.length + 1); i++) v.box(FRISE.x + 0.01, y + 0.56 - i * 0.14, z + 0.08, 0.03, 0.05, 0.54 - (i % 2) * 0.16, "#33333b");
+    for (let i = 0; i < Math.min(4, (r.changes ?? 3) + 1); i++) v.box(FRISE.x + 0.01, y + 0.56 - i * 0.14, z + 0.08, 0.03, 0.05, 0.54 - (i % 2) * 0.16, "#33333b");
     if (now) v.box(FRISE.x + 0.02, y + 0.84, z + 0.29, 0.06, 0.12, 0.12, "#f5d76e", true);
-    hot(b.frise, FRISE.x - 0.05, y, z, 0.2, 0.9, 0.7, { quiet: true, tip: () => fiche(`${REL_KIND[r.kind][0]} ${r.label}`, r.comment ?? r.items[0]?.text ?? "", relRows(r)), click: () => openRelease(r) });
+    hot(b.frise, FRISE.x - 0.05, y, z, 0.2, 0.9, 0.7, { quiet: true, tip: () => relTip(`${REL_KIND[r.kind][0]} ${r.label}`, r), click: () => openSheet(r) });
   });
-  const months = [...new Set(RELEASE_LOG.map(relMonth))].reverse(), BK = ["#8a2a33", "#1d4f7a", "#1f6a45", "#7a5400", "#3d2a4f", "#26404f"];
+  const months = [...new Set(RELEASES.map(relMonth))].reverse(), BK = ["#8a2a33", "#1d4f7a", "#1f6a45", "#7a5400", "#3d2a4f", "#26404f"];
   months.forEach((key, k) => {
-    const x = LEDGERS.x0 + (k % LEDGERS.per) * LEDGERS.pitch, y = F + LEDGERS.y0 - 0.12 + Math.floor(k / LEDGERS.per) * LEDGERS.dy, list = RELEASE_LOG.filter((r) => relMonth(r) === key), hh = 0.62;
+    const x = LEDGERS.x0 + (k % LEDGERS.per) * LEDGERS.pitch, y = F + LEDGERS.y0 - 0.12 + Math.floor(k / LEDGERS.per) * LEDGERS.dy, hh = 0.62;
     v.box(x, y, LEDGERS.z, 0.34, hh, 0.42, BK[+key.slice(5) % BK.length]).box(x + 0.05, y + hh - 0.2, LEDGERS.z + 0.42, 0.24, 0.1, 0.02, "#d9b84a", true); posteSpine(v, x, y, LEDGERS.z, 0.34, hh, 0.42, BK[+key.slice(5) % BK.length]);
-    hot(b.ledgers, x, y, LEDGERS.z, 0.36, hh, 0.46, { tip: () => fiche(monthName(key), [`version${list.length > 1 ? "s" : ""}`, list.length], Object.keys(REL_KIND).map((kd) => [REL_KIND[kd][1].toLowerCase(), list.filter((r) => r.kind === kd).length]).filter((p) => p[1])), click: () => openMonth(key) });
+    hot(b.ledgers, x, y, LEDGERS.z, 0.36, hh, 0.46, { tip: () => { const held = SITE.versions.read(), list = held.data?.filter((r) => relMonth(r) === key); if (!list) return fiche(monthName(key), siteWord(held)); return fiche(monthName(key), [`version${list.length > 1 ? "s" : ""}`, list.length], Object.keys(REL_KIND).map((kd) => [REL_KIND[kd][1].toLowerCase(), list.filter((r) => r.kind === kd).length]).filter((p) => p[1])); }, click: () => openMonth(key) });
   });
   b.dyn = add(v.build());
   Object.keys(REL_KIND).forEach((k, i) => b.lecterns[i].set(`${REL_KIND[k][0]} ${relLatest(k)?.label ?? "?"}`));
 }
 // a release comes out (the live feed's « version » event): its sheet goes up, its lectern turns the page
-const REL_SIM = [["fixed", "Une réponse ne part plus deux fois quand Discord tarde à confirmer."], ["changed", "Le tri pèse mieux les messages très courts."], ["new", "Un skill peut être appris depuis un fil."], ["fixed", "La passe reprend seule après une coupure de la base."]];
 export function chronicleAdd(kind, label) {
   if (relLatest(kind)?.label === label) return;
-  const k = RELEASE_LOG.length % REL_SIM.length, r = mkRelease(kind, label, new Date().toISOString(), null, [REL_SIM[k], REL_SIM[(k + 1) % REL_SIM.length]], ["fix(bot): release of the day"]);
-  RELEASE_LOG.unshift(r); drawChronicle(); note("release", `${REL_KIND[kind][1]} ${label}`); snd("bookPlace2", V(-25, 2, 147), 0.8);
+  RELEASES.unshift({ kind, label, createdAt: new Date().toISOString(), changes: null }); drawChronicle(); note("release", `${REL_KIND[kind][1]} ${label}`); snd("bookPlace2", V(-25, 2, 147), 0.8);
 }
 
 /* --- La crypte, under the keep: what the site keeps for its admins (Réglages, Accès, Le direct, Carnet, Rangement, Tiroirs, Stockage) --- */
@@ -138,7 +148,7 @@ const mo = (bytes) => `${oneDec(bytes / 1e6)} Mo`;
 const chLabel = (c) => (c.voice ? `le chat du vocal ${c.name}` : `#${c.name}`); // Settings.tsx, channelLabel
 // SettingsView.channels = channel_directory: every channel the bot sees, voice ones too (their text chat). Two were never archived: no house in the bourg
 let CHANNELS;
-const UNHEARD = ["🗳️┃politique-2027", "📢┃annonces", "🎲┃jdr", "🔒┃modération", "Vocal 2"];
+const UNHEARD = ["📢┃annonces", "🎲┃jdr", "🔒┃modération", "Vocal 2"];
 const SPONT = [["observateur", "Il ne parle que quand on lui parle."], ["discret", "Au plus 2 interventions spontanées par heure et par salon."], ["normal", "Au plus 5 par heure et par salon."], ["bavard", "Au plus 12 par heure et par salon."]];
 const MODEL_TAG = [["Jamais", "Aucune mention du modèle sous ses messages.", "never"], ["En secours", "Ajoute « -# noyau-<modèle> » quand un modèle de secours répond.", "fallback"], ["Toujours", "Ajoute « -# noyau-<modèle> » sous chaque réponse, modèle principal compris.", "always"]];
 const CAPS = [["reply", "Réponses"], ["triage", "Tri des messages"], ["analysis", "Analyse des dossiers"], ["vision", "Images et fichiers"], ["voice", "Voix des accueils"], ["web", "Recherche web"]];
@@ -530,26 +540,6 @@ export const set_setAccess = (v) => (setAccess = v);
 
 
 export function init() {
-// values made up, oldest first here (the API answers newest first: see RELEASE_LOG)
-RELEASE_LOG = [
-  mkRelease("core", "1.0", "2026-09-02T18:12:00", "Premier jour : je lis, je réponds, je garde en mémoire.", [["new", "Je réponds quand on me mentionne ou qu'on me répond."], ["new", "Je garde les messages et j'en tire des fragments, un dossier par membre."]], ["feat: first release"]),
-  mkRelease("core", "1.4", "2026-09-19T21:40:00", null, [["new", "Je fais le tri de chaque message : ignoré, lu sans réponse, répondu ou réaction, avec la raison."], ["changed", "Dans la catégorie AGENTS je parle librement ; ailleurs seulement si on s'adresse à moi."]], ["feat(bot): triage decides on every message", "feat(bot): free speech in the AGENTS category"]),
-  mkRelease("core", "2.0 « Basalte »", "2026-10-06T20:05:00", "Le rangement arrive.", [["new", "Le rangement du soir : je déplace, je fusionne et je retire des fragments."], ["new", "Deux réflexions par jour, à midi et le soir."], ["fixed", "Un message modifié n'était pas relu."]], ["feat(bot): the evening tidy", "feat(bot): two reflections a day", "fix(bot): edited messages are read again"]),
-  mkRelease("site", "1.0", "2026-10-12T19:30:00", "Le site ouvre.", [["new", "L'accueil, les dossiers et le journal."]], ["feat(site): first pages"]),
-  mkRelease("core", "2.3", "2026-10-21T22:18:00", null, [["new", "Les skills : chaque membre peut m'en apprendre."], ["new", "Je regarde les images qu'on me montre."]], ["feat(bot): skills taught by members", "feat(bot): vision"]),
-  mkRelease("core", "2.7", "2026-11-04T18:47:00", null, [["new", "Je cherche sur le web quand il le faut et je cite mes sources."], ["changed", "Les plafonds de dépense du jour se règlent par tâche."], ["fixed", "Une réponse trop longue était coupée par Discord : je l'envoie en plusieurs messages."]], ["feat(bot): web search with sources", "feat(core): one daily cap per task", "fix(bot): long answers are split"]),
-  mkRelease("core", "3.0 « Ambre »", "2026-11-18T21:02:00", "La mémoire par fragments, version 3.", [["new", "Chaque fragment a son identifiant stable, du type #K7QX3M."], ["new", "Les tiroirs personnels."], ["changed", "Je retrouve mes souvenirs par le sens, plus seulement par les mots."], ["removed", "Les anciennes références F ne servent plus."]], ["feat(core): stable fragment ids", "feat(core): personal drawers", "feat(core): recall by meaning", "chore(core): drop the F references"]),
-  mkRelease("site", "2.0", "2026-11-23T17:25:00", "Le site passe au pixel art.", [["changed", "Une nouvelle navigation."], ["new", "La carte des relations."]], ["feat(site): pixel art interface", "feat(site): relations map"]),
-  mkRelease("screen", "1.0", "2026-11-28T16:10:00", "Le direct s'allume.", [["new", "L'écran du bureau montre ce que je fais, en continu."]], ["feat(screen): the live screen"]),
-  mkRelease("core", "3.2 « Ambre »", "2026-12-02T20:33:00", null, [["new", "Je fabrique des fichiers PDF à la demande."], ["fixed", "Une analyse vide ne bloque plus la passe : le paquet est recoupé en deux."]], ["feat(bot): PDF files on request", "fix(core): an empty analysis splits its packet"]),
-  mkRelease("site", "2.6", "2026-12-06T22:41:00", null, [["new", "Le Journal technique."], ["new", "La page « En attente »."]], ["feat(site): the technical journal", "feat(site): the waiting page"]),
-  mkRelease("screen", "1.4", "2026-12-08T19:15:00", null, [["new", "L'album « Mémoire vive »."], ["changed", "La nuit, l'écran baisse la lumière et coupe le son."]], ["feat(screen): the album", "feat(screen): night mode"]),
-  mkRelease("core", "3.3 « Ambre »", "2026-12-11T21:50:00", null, [["new", "Le Token Pass paie une partie de mes appels."], ["changed", "L'analyse attend qu'une conversation soit calme avant de la lire."]], ["feat(core): Token Pass", "feat(core): the analysis waits for calm"]),
-  mkRelease("screen", "1.6", "2026-12-16T18:05:00", null, [["new", "Les animations se règlent une par une."], ["fixed", "L'écran se reconnecte seul après une mise à jour."]], ["feat(screen): per-animation settings", "fix(screen): reconnect after an update"]),
-  mkRelease("core", "3.4 « Ambre »", "2026-12-18T21:04:00", null, [["new", "J'accueille de vive voix ceux qui arrivent en vocal."], ["changed", "Seuls les mots de passe, les clés et les données bancaires restent hors de mes archives."], ["fixed", "Je ne me crois plus interpellé quand on parle de moi sans me parler."]], ["feat(bot): voice greeting", "feat(core): only secrets stay out of the archives", "fix(bot): being talked about is not being talked to"]),
-  mkRelease("site", "2.8", "2026-12-19T23:12:00", null, [["new", "Le hub : une porte par lieu."], ["new", "La recherche."]], ["feat(site): the hub", "feat(site): search"]),
-  mkRelease("site", "2.9", "2026-12-20T22:30:00", null, [["new", "L'onglet Royaume : le serveur en village de pixels, en direct."], ["changed", "Le journal s'ouvre plus vite."], ["fixed", "Les montants du pass affichent ce que l'abonnement a payé."]], ["feat(site): the Royaume tab", "perf(site): the journal asks for everything at once", "fix(site): pass amounts are what the subscription paid"]),
-].reverse();
 chronicles = (() => {
   const x0 = -27, z0 = 140, w = 18, d = 14, h = 7, wall = "#efe6cf", roof = "#26404f", st = "#8d8d98", wood = "#4a2f18";
   const { base, top, roofH } = hall({ x0, z0, w, d, h, wall, roof, door: "e", tex: "plain", beams: "#5a3a1e" });
@@ -566,7 +556,7 @@ chronicles = (() => {
   for (const z of [144.6, 149.1]) base.box(-6.9, 0, z, 0.3, 3, 0.3, wood).box(-7, 0, z - 0.1, 0.5, 0.25, 0.5, "#6b6b75");
   top.box(-9.1, 3, 144.3, 2.9, 0.3, 5.4, roof).box(-9.1, 3.3, 145.2, 2.3, 0.3, 3.6, sh(roof, 0.85)).box(-9.1, 3.6, 146.2, 1.7, 0.3, 1.6, roof);
   const b = { kind: "chronicles", x0, z0, w, d, h, roofH, side: "e", name: "La maison des chroniques", signOff: -5 };
-  b.tip = () => fiche("La maison des chroniques", ["versions", RELEASE_LOG.length, `depuis le ${relWhen(RELEASE_LOG.at(-1).createdAt).split(",")[0]}`], Object.keys(REL_KIND).map((k) => [REL_KIND[k][1], relLatest(k)?.label ?? "?"]));
+  b.tip = () => { const log = SITE.versions.read().data; return fiche("La maison des chroniques", log?.length && ["versions", log.length, `depuis le ${relDay(log.at(-1).createdAt)}`], Object.keys(REL_KIND).map((k) => [REL_KIND[k][1], relLatest(k)?.label ?? "?"])); };
   b.role = () => "toutes les versions et leurs notes";
   finish(b, base, top);
   hangSign(b, [".ww..ww.", "wkkwwkkw", "wwwwwwww", "wkkwwkkw", "wwwwwwww", "wkkwwkkw", "wwwwwwww", ".rr..rr."]);
@@ -575,7 +565,7 @@ chronicles = (() => {
   for (let x = -8; x < -3.4; x += 1.15) deco.top(x, 0.05, 145.7, 1.1, 2.6, Math.round(x) % 2 ? "#8a7a5a" : "#7d6e50"); KEEP.push([x0 - 6, z0 - 5, -3, z0 + d + 2]);
   deco.box(-4.5, 0, 151.2, 0.2, 2.6, 0.2, wood).box(-4.5, 0, 153.4, 0.2, 2.6, 0.2, wood).box(-4.54, 1, 151.2, 0.12, 1.7, 2.4, "#5a3a1e").box(-4.42, 1.15, 151.4, 0.04, 1.4, 2, "#e9e4d6").box(-4.7, 2.7, 151.1, 0.5, 0.14, 2.6, roof);
   Object.keys(REL_KIND).forEach((k, i) => deco.box(-4.39, 2.15 - i * 0.42, 151.55, 0.03, 0.26, 0.5, REL_KIND[k][2], true).box(-4.39, 2.22 - i * 0.42, 152.2, 0.03, 0.1, 1, "#33333b"));
-  tipBox(-4.6, 0, 151.1, 0.4, 2.8, 2.6, () => fiche("Les versions en cours", Object.keys(REL_KIND).map((k) => { const r = relLatest(k); return [REL_KIND[k][1], r.label, `le ${relWhen(r.createdAt).split(",")[0]}`]; })));
+  tipBox(-4.6, 0, 151.1, 0.4, 2.8, 2.6, () => fiche("Les versions en cours", Object.keys(REL_KIND).map((k) => { const r = relLatest(k); return r ? [REL_KIND[k][1], r.label, `le ${relDay(r.createdAt)}`] : [REL_KIND[k][1], "?"]; })));
   // inside, one thing a wall: the frise faces the door, the registers are on the north shelf, the three lecterns (what runs now) stand along
   // the south wall under their banners, face to face with the registers. The middle is a runner from the door to the frise, and nothing else.
   rug(-23.4, 145.8, 12.6, 2.4, "#26404f");
@@ -584,11 +574,12 @@ chronicles = (() => {
     const x = CH_LECT.x + (1 - i) * CH_LECT.pitch, z = CH_LECT.z, c = REL_KIND[k][2];
     deco.box(x - 0.25, F, z - 0.25, 0.5, 1, 0.5, wood).box(x - 0.55, F + 1, z - 0.5, 1.1, 0.12, 1, "#5a3a1e").box(x - 0.45, F + 1.12, z - 0.4, 0.42, 0.06, 0.8, "#e9e4d6").box(x + 0.03, F + 1.12, z - 0.4, 0.42, 0.06, 0.8, "#e0d9c6").box(x - 0.03, F + 1.19, z - 0.4, 0.06, 0.02, 0.8, c, true);
     banner(x - 0.7, F + 3.5, 152.84, "x", c, deco, 1.6);
-    hot(b.now, x - 0.7, 0, z - 0.6, 1.4, 2.2, 1.2, { tip: () => { const r = relLatest(k); return fiche(`${REL_KIND[k][1]} : ${r.label}`, r.comment ?? r.items[0].text, relRows(r)); }, click: () => openRelease(relLatest(k)) });
+    hot(b.now, x - 0.7, 0, z - 0.6, 1.4, 2.2, 1.2, { tip: () => { const r = relLatest(k); return r ? relTip(`${REL_KIND[k][1]} : ${r.label}`, r) : fiche(REL_KIND[k][1], "Pas encore de version."); }, click: () => openSheet(relLatest(k)) });
     return stLabel(b.now, "", V(x, 2.2, z));
   });
   deco.box(-25.72, F + 0.35, 141.7, 0.14, 3.5, 10.6, "#5a3a1e").box(-25.76, F, 141.6, 0.22, 4, 0.2, wood).box(-25.76, F, 152.2, 0.22, 4, 0.2, wood).box(-25.76, F + 3.85, 141.6, 0.22, 0.2, 10.8, wood);
-  b.frise = station(b, "La frise des versions", V(-18.4, 2.5, 147), V(-25.6, 2.2, 147), { mark: V(-25.2, 4.5, 147), log: "release", line: "", chart: () => Object.keys(REL_KIND).map((k) => [REL_KIND[k][1], RELEASE_LOG.filter((r) => r.kind === k).length, REL_KIND[k][2]]) });
+  b.frise = station(b, "La frise des versions", V(-18.4, 2.5, 147), V(-25.6, 2.2, 147), { mark: V(-25.2, 4.5, 147), log: "release", line: "", chart: () => { const log = SITE.versions.read().data; return log ? Object.keys(REL_KIND).map((k) => [REL_KIND[k][1], log.filter((r) => r.kind === k).length, REL_KIND[k][2]]) : []; } });
+  b.frise.detail = () => { const held = SITE.versions.read(); return held.data ? null : siteWord(held); };
   deco.box(-23.98, F, 141.05, 8.96, 3, 0.1, wood).box(-24.1, F, 141.05, 0.12, 3, 0.6, wood).box(-15.02, F, 141.05, 0.12, 3, 0.6, wood); for (let k = 0; k <= 3; k++) deco.box(-24, F + 0.5 + k * LEDGERS.dy - 0.08 - (k === 3 ? 0.1 : 0), 141.1, 9, 0.08, 0.54, "#5a3a1e");
   b.ledgers = station(b, "Les registres", V(-19.5, 2.4, 146.6), V(-19.5, 1.5, 141.4), { mark: V(-19.5, 4, 141.5), line: "" });
   table(-13.8, 150.4, 2.8, 1.6); stool(-12.8, 149.4); candle(-11.5, F + 0.9, 151.4); deco.box(-13.4, F + 0.9, 150.7, 0.9, 0.05, 0.7, "#e9e4d6").box(-12.2, F + 0.9, 150.6, 0.14, 0.4, 0.14, "#2b2b35");
@@ -599,7 +590,7 @@ drawChronicle(); // 0 visitor, 1 admin, 2 owner; me: who signs the Journal rows 
 ACCESS_FORCED = HASH.includes("proprio") ? "owner" : HASH.includes("admin") ? "admin" : null; // Settings.tsx, channelLabel
 // SettingsView.channels = channel_directory: every channel the bot sees, voice ones too (their text chat). Two were never archived: no house in the bourg
 CHANNELS = [
-  ...CH.map((c) => ({ id: snow(c.name), name: c.name, category: c.cat, isPublic: true })),
+  ...CH.map((c) => ({ id: c.id, name: c.name, category: c.cat, isPublic: true })),
   ...["📢┃annonces", "🎲┃jdr"].map((name, i) => ({ id: snow(name), name, category: i ? "TEXTUEL" : null, isPublic: true })),
   ...Array.from({ length: PRIVATE }, (_, i) => { const name = ["🔒┃staff", "🔒┃bureau", "🔒┃modération"][i] ?? `🔒┃privé-${i + 1}`; return { id: snow(name), name, category: "STAFF", isPublic: false }; }),
   ...VOICE.map(([name]) => ({ id: snow(name), name, category: "VOCAUX", voice: true })),
@@ -607,7 +598,7 @@ CHANNELS = [
 // GET /api/settings (SettingsView)
 SETTINGS = {
   paused: false, spontaneity: 2, showFallbackTag: true, showModelAlways: false, showWebSources: true, botLoopMax: 3,
-  listenedChannelIds: CHANNELS.filter((c) => !UNHEARD.includes(c.name)).map((c) => c.id), reflectionHours: { midday: 12, evening: 21 }, tidyDryRun: true, voicePresence: true,
+  listenedChannelIds: CHANNELS.filter((c) => !UNHEARD.includes(c.name) && !CH.some((x) => x.id === c.id && x.unheard)).map((c) => c.id), reflectionHours: { midday: 12, evening: 21 }, tidyDryRun: true, voicePresence: true,
   channels: CHANNELS, catchUp: { ready: [snow("🎤┃musique")], max: 1000 },
   budgets: {
     choices: { reply: { source: "env", usd: 1 }, triage: { source: "env", usd: 0.2 }, analysis: { source: "env", usd: 0.1 }, vision: { source: "env", usd: 0.1 }, voice: { source: "env", usd: 0.5 }, web: { source: "site", usd: 0.3 } },
@@ -665,7 +656,7 @@ TECH = {
   },
 };
 // GET /api/access (the owner alone): every member and their badge
-ACCESS = DOSSIERS.slice(1, 1 + SERVER.members).map(({ name }) => ({ id: snow(name), name, username: name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), avatar: null, isAdmin: ["Kurt", "Nico", "Lou"].includes(name), isOwner: name === "Kurt" }));
+ACCESS = DOSSIERS.slice(1, 1 + SERVER.members).map(({ id, name }) => ({ id: id ?? snow(name), name, username: name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), avatar: null, isAdmin: ["Kurt", "Nico", "Lou"].includes(name), isOwner: name === "Kurt" }));
 
 // --- the place: a stone box under the keep (CRYPT, 25-land.js), 20 × 24 m = 480 m², 4.5 m under the ceiling. Public, and bare. ---
 // The stair is in the court along the keep's east wall (x 12 to 16, z -34 to -18), its gate on the lane: far from the throne.
@@ -743,6 +734,6 @@ critters.push({ tick() {
 scatter();
 add(deco.build()); add(afterYou(flora.build(false))); add(far.build());
 // test hooks: rel=K opens the notes of the K-th release (0 = newest), month=YYYY-MM a register
-if (hv("rel")) openRelease(RELEASE_LOG[+hv("rel")]);
+if (hv("rel")) openSheet(RELEASES[+hv("rel")]);
 if (hv("month")) openMonth(hv("month"));
 }
