@@ -22,7 +22,7 @@ const VOL2_DIVE = 0.6;
 
 export function init() {
 // the takes' mean levels (tools/loud.sh)
-Object.assign(AUDIO.mean, { vol_whistle: -14.4, vol_cry1: -25.7, vol_cry2: -26.7, vol_flap1: -20.9, vol_flap2: -21.3, vol_flap3: -18.9, vol_dive: -18.2, vol_land: -23.6, vol_rush: -13.3 }); // the stoop's take is loudest 0.6 s after its start (tools/vol2/env.py): started that long before the catch
+Object.assign(AUDIO.mean, { vol_whistle: -14.4, vol_cry1: -25.1, vol_cry2: -26.7, vol_flap1: -20.9, vol_flap2: -21.3, vol_flap3: -18.9, vol_dive: -18.2, vol_land: -23.6, vol_rush: -13.3 }); // the stoop's take is loudest 0.6 s after its start (tools/vol2/env.py): started that long before the catch
 {
   const st = (a, b, v) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
   const rnd = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
