@@ -40,7 +40,7 @@ function listen() {
   void import("./sound.js").then(({ Chimes }) => {
     chimes = new Chimes(still); for (const s of STEPS) if (LOAD2.v[s]) chimes.at(s, LOAD2.v[s]);
     // every kind of press a browser may count as one, seen before the game's gate stops it
-    for (const type of ["pointerdown", "pointerup", "touchend", "keydown", "click"]) addEventListener(type, (e) => { if (!gone && chimes.wake(leaving || onButton(e))) send({ k: "heard" }); }, { capture: true, passive: true });
+    for (const type of ["pointerdown", "pointerup", "touchend", "keydown", "click"]) addEventListener(type, () => { if (!gone && chimes.wake()) send({ k: "heard" }); }, { capture: true, passive: true });
   });
 }
 const onButton = (e) => e.target instanceof Element && !!e.target.closest("#enter");

@@ -17,7 +17,7 @@ import { FL } from "./sewers-plan.js";
    - the heap, the level: today's decisions, counted by the site (DEC: GET /api/jeu/monde, then each decision as it comes, data/live.js)
    - the bales and the line: the rows « triage » of the day's Journal (GET /api/journal). A row says the channel, the hour and what he decided; WHY is in
      the affair, so it is read by opening it, never on the sheet. The site does not keep the text of an ignored message beside its decision: no sheet shows one. */
-const total = () => DEC.ignored + DEC.silent + DEC.replied + DEC.reacted + (DEC.offline ?? 0), share = () => DEC.ignored / Math.max(1, total());
+const total = () => Object.values(DEC).reduce((s, n) => s + n, 0), share = () => DEC.ignored / Math.max(1, total());
 const byChannel = () => { const by = new Map(); for (const a of smallIgnored()) { const k = a.source.split(" · ")[0]; by.set(k, (by.get(k) ?? 0) + 1); } return [...by].sort((p, q) => q[1] - p[1]); };
 const PAPER = ["#efe9d8", "#e2dac4", "#d6cdb4"], s_ = (n) => (n > 1 ? "s" : "");
 
