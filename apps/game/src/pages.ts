@@ -17,8 +17,11 @@ const TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
+/** Where the site says, with a ticket in their name, that someone may no longer play. The proxy doesn't lead here. */
+export const EXPEL_PATH = "/jeu-essai/out";
+
 /** The page of a trial and its files, listed once at start-up: no address can reach anything else. The site decides who sees them. */
-export async function trialPages(dir: string): Promise<RequestListener> {
+export async function trialPages(dir: string, expel: (ticket: string) => boolean = () => false): Promise<RequestListener> {
   const files = new Map<string, { file: string; size: number; type: string }>();
   for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
@@ -29,6 +32,11 @@ export async function trialPages(dir: string): Promise<RequestListener> {
   if (!files.has("/jeu-essai/")) throw new Error(`no page in ${dir}`);
 
   return (request, response) => {
+    if (request.method === "POST" && request.url === EXPEL_PATH) {
+      request.resume();
+      response.writeHead(expel(request.headers.authorization ?? "") ? 204 : 404).end();
+      return;
+    }
     const found = request.method === "GET" ? files.get(request.url ?? "") : undefined;
     if (!found) {
       response.writeHead(404, { "Content-Type": "text/plain" }).end("not found");

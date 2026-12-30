@@ -1,4 +1,4 @@
-import { readTrialChoices, saveTrialChoice, type Database } from "@archive-9/db";
+import { accessList, namesFor, readTesters, readTrialChoices, saveTester, saveTrialChoice, TESTER_LEVELS, type Database, type TesterLevel } from "@archive-9/db";
 import { signTicket } from "@archive-9/game-protocol/ticket";
 import { serveStatic } from "@hono/node-server/serve-static";
 import type { Context, Env, Hono } from "hono";
@@ -64,20 +64,50 @@ export const TRIAL_TICKET = "/api/jeu-essai/ticket";
 /** Past this without an answer, the trial counts as off. */
 export const TRIAL_TIMEOUT_MS = 5_000;
 
+/** The site's own pages for those who have a choice. Their names say nothing: the site's code goes to everyone. */
+const WAYS_PAGE = "/portes";
+const SETTINGS_PAGE = "/portes/reglages";
+
+/** How far someone of the server may go in the trial, asked again at every request. The owner always goes all the way. */
+export async function trialLevel(db: Database, member: { id: string; isOwner: boolean }): Promise<TesterLevel | null> {
+  return member.isOwner ? "settings" : ((await readTesters(db))[member.id] ?? null);
+}
+
+export interface Way {
+  href: string;
+  name: string;
+  text: string;
+  icon: "keep" | "wrench" | "sliders";
+}
+
+/** The hub's third door, and the ways behind it when there are several. Null for whoever it would lead nowhere. */
+export async function gameDoor(db: Database, has: { game: boolean; trial: boolean }, viewer: { id: string; isOwner: boolean }): Promise<{ door: Way; ways: Way[] } | null> {
+  const level = has.trial ? await trialLevel(db, viewer) : null;
+  const ways: Way[] = [
+    ...(has.game && viewer.isOwner ? [{ href: "/jeu", name: "Le jeu", text: "la version en ligne", icon: "keep" as const }] : []),
+    ...(level ? [{ href: "/jeu-essai", name: "L'essai", text: "la version en préparation", icon: "wrench" as const }] : []),
+    ...(level === "settings" ? [{ href: SETTINGS_PAGE, name: "Régler l'essai", text: viewer.isOwner ? "ce qui est allumé, qui peut entrer" : "ce qui est allumé", icon: "sliders" as const }] : []),
+  ];
+  const [first] = ways;
+  if (!first) return null;
+  return { door: { href: ways.length > 1 ? WAYS_PAGE : first.href, name: "Le jeu", text: "le Royaume en 3D", icon: "keep" }, ways };
+}
+
 /** The page that asks, as the browser says it (Referrer-Policy: same-origin gives the whole address). */
 export function fromTrial(referer: string | undefined): boolean {
   return /^https?:\/\/[^/]+\/jeu-essai(?:[/?#]|$)/.test(referer ?? "");
 }
 
-const OFF = `<!doctype html><html lang="fr"><meta charset="utf-8"><title>Essai · ARCHIVE-9</title><p>Aucun essai en cours.</p></html>`;
+const OFF = `<!doctype html><html lang="fr"><meta charset="utf-8"><title>Essai · ARCHIVE-9</title><p>Aucun essai en cours.</p><p><a href="/">Revenir au hub</a></p></html>`;
 
 /** One request to the trial's server. Null when it doesn't answer in time. */
-async function askTrial(trial: TrialDeps, path: string, init: { headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<Response | null> {
+async function askTrial(trial: TrialDeps, path: string, init: { method?: string; headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<Response | null> {
   const waiting = new AbortController();
   const timer = setTimeout(() => {
     waiting.abort();
   }, TRIAL_TIMEOUT_MS);
   const answer = await (trial.fetch ?? fetch)(trial.url + path, {
+    ...(init.method && { method: init.method }),
     headers: init.headers ?? {},
     redirect: "manual",
     signal: init.signal ? AbortSignal.any([waiting.signal, init.signal]) : waiting.signal,
@@ -86,19 +116,20 @@ async function askTrial(trial: TrialDeps, path: string, init: { headers?: Record
   return answer;
 }
 
-/** The owner's choices, in a tag the page reads (apps/game/src/client/trial). */
-function withChoices(html: string, choices: Record<string, string>): string {
+/** What is chosen, in a tag the page reads (apps/game/src/client/trial), and where to choose for those who may. */
+function withChoices(html: string, choices: Record<string, string>, level: TesterLevel): string {
   const content = JSON.stringify(choices).replace(/[&"<>]/g, (char) => `&#${String(char.charCodeAt(0))};`);
-  return html.replace(/<head[^>]*>/i, (head) => `${head}<meta name="trial-choices" content="${content}">`);
+  return html.replace(/<head[^>]*>/i, (head) => `${head}<meta name="trial-choices" content="${content}"${level === "settings" ? ` data-settings="${SETTINGS_PAGE}"` : ""}>`);
 }
 
 /**
- * The trial's page and files, handed over from its server for those `mayPlay` lets in. Only what is named
+ * The trial's page and files, handed over from its server for those `mayTry` lets in. Only what is named
  * here crosses: the trial sees no cookie, and sets none.
  */
-export function trialPages<E extends Env>(app: Hono<E>, db: Database, trial: TrialDeps, mayPlay: (c: Context) => Promise<boolean>): void {
+export function trialPages<E extends Env>(app: Hono<E>, db: Database, trial: TrialDeps, mayTry: (c: Context) => Promise<TesterLevel | null>): void {
   app.on("GET", ["/jeu-essai", "/jeu-essai/", "/jeu-essai/assets/*"], async (c, next) => {
-    if (!(await mayPlay(c))) {
+    const level = await mayTry(c);
+    if (!level) {
       await next();
       return;
     }
@@ -113,7 +144,7 @@ export function trialPages<E extends Env>(app: Hono<E>, db: Database, trial: Tri
     }
     if (!isFile) {
       const html = await answer.text().catch(() => null);
-      return html === null ? c.html(OFF, 404) : c.html(withChoices(html, await readTrialChoices(db)));
+      return html === null ? c.html(OFF, 404) : c.html(withChoices(html, await readTrialChoices(db), level));
     }
     c.header("Cache-Control", "private, max-age=31536000, immutable");
     for (const name of ["content-type", "content-length", "content-range", "accept-ranges"]) {
@@ -152,8 +183,8 @@ const choicesOf = (it: TrialList["trials"][number]) => [{ id: "off", name: "éte
 const SAYS = { off: "Aucun essai ne tourne.", unreadable: "Cet essai ne dit pas ce qu'on peut y régler.", empty: "Cette version n'a rien à régler." };
 
 /**
- * The owner's controls, exactly those the running trial declares. The words come from here too: the site's
- * own code goes to everyone, and nobody else knows that there is a trial.
+ * The trial's controls, exactly those the running version declares, and who may enter, which is the owner's alone.
+ * The words come from here too: the site's own code goes to everyone, and nobody else knows that there is a trial.
  */
 export function trialControls(app: Hono<{ Variables: { viewer: Viewer } }>, db: Database, trial: TrialDeps): void {
   const show = async (list: Awaited<ReturnType<typeof runningTrials>>) => {
@@ -168,14 +199,14 @@ export function trialControls(app: Hono<{ Variables: { viewer: Viewer } }>, db: 
   };
 
   app.get("/api/settings/trials", async (c, next) => {
-    if (!c.var.viewer.isOwner) {
+    if ((await trialLevel(db, c.var.viewer)) !== "settings") {
       await next();
       return;
     }
     return c.json(await show(await runningTrials(trial)));
   });
   app.post("/api/settings/trials", async (c, next) => {
-    if (!c.var.viewer.isOwner) {
+    if ((await trialLevel(db, c.var.viewer)) !== "settings") {
       await next();
       return;
     }
@@ -187,5 +218,40 @@ export function trialControls(app: Hono<{ Variables: { viewer: Viewer } }>, db: 
     if (typeof list === "string" || !it || !choicesOf(it).some((one) => one.id === body.data.choice)) return c.json({ error: "gone" }, 409);
     await saveTrialChoice(db, it.id, body.data.choice, list.trials.map((one) => one.id), c.var.viewer.id);
     return c.json(await show(list));
+  });
+
+  const people = async (ownerId: string) => {
+    const [testers, members] = await Promise.all([readTesters(db), accessList(db)]);
+    const gone = Object.keys(testers).filter((id) => !members.some((it) => it.id === id));
+    const names = await namesFor(db, gone);
+    const known = members.filter((it) => it.id !== ownerId).map(({ id, name, username, avatar }) => ({ id, name, username, avatar, level: testers[id] ?? null, here: true }));
+    return {
+      title: "Qui peut entrer dans l'essai",
+      levels: TESTER_LEVELS.map((id) => ({ id, name: { play: "l'essai", settings: "l'essai et ses réglages" }[id] })),
+      // Someone who left the server is refused, and would come back with what they had: shown, so they can be taken out.
+      people: [...known, ...gone.map((id) => ({ id, name: names.get(id) ?? id, username: null, avatar: null, level: testers[id] ?? null, here: false }))],
+    };
+  };
+  app.get("/api/settings/trials/people", async (c, next) => {
+    if (!c.var.viewer.isOwner) {
+      await next();
+      return;
+    }
+    return c.json(await people(c.var.viewer.id));
+  });
+  app.post("/api/settings/trials/people", async (c, next) => {
+    if (!c.var.viewer.isOwner) {
+      await next();
+      return;
+    }
+    const owner = c.var.viewer.id;
+    const body = z.object({ id: z.string().regex(/^\d{17,20}$/), level: z.enum(TESTER_LEVELS).nullable() }).safeParse(await c.req.json().catch(() => null));
+    if (!body.success || body.data.id === owner) return c.json({ error: "invalid" }, 400);
+    const { id, level } = body.data;
+    if (level && !(await accessList(db)).some((it) => it.id === id)) return c.json({ error: "not_found" }, 404);
+    await saveTester(db, id, level, owner);
+    // Someone playing is put out at once. Not waited for: without an answer, their next ticket is refused all the same.
+    if (!level) void askTrial(trial, "/jeu-essai/out", { method: "POST", headers: { authorization: signTicket(trial.secret, { id, name: id, manyWindows: false }) } }).then((answer) => answer?.body?.cancel());
+    return c.json(await people(owner));
   });
 }

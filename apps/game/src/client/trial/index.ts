@@ -1,7 +1,7 @@
 import "./trial.css";
 import { OFF } from "./declare.ts";
 import { keepApart } from "./saves.ts";
-import { TRIED } from "./start.ts";
+import { SETTINGS, TRIED } from "./start.ts";
 
 // Only in a trial's build (vite.config.ts), before the game's own script.
 declare const __TRIAL_VERSION__: string;
@@ -32,9 +32,11 @@ const on = TRIED.filter((it) => it.variant !== OFF).map(({ view, variant }) => {
 });
 if (TRIED.length) {
   for (const text of on.length ? on : ["Tout est éteint"]) line("p", text);
+}
+if (SETTINGS) {
   // Another tab: the game stays where it is.
   const link = line("a", "Régler");
-  link.href = "/admin#u-trials";
+  link.href = SETTINGS;
   link.target = "_blank";
 }
 unfold(true);

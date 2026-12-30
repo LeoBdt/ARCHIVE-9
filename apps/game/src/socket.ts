@@ -38,6 +38,8 @@ export interface SocketDeps {
 
 export interface GameSocket {
   readonly world: World;
+  /** Closes the windows of the person a ticket names: how the site says that they may no longer play. False when it isn't one. */
+  expel: (ticket: string) => boolean;
   /** Tells every page the server stops: they reconnect to the next one. */
   stop: () => void;
   /** Cuts the ones that didn't leave. */
@@ -132,6 +134,12 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
     }
   }, HEARTBEAT_MS);
 
+  const expel = (raw: string) => {
+    const ticket = readTicket(secret, raw);
+    if (!ticket || !used.use(ticket)) return false;
+    world.expel(ticket.memberId);
+    return true;
+  };
   const stop = () => {
     clearInterval(ticking);
     clearInterval(beating);
@@ -140,5 +148,5 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
   const cut = () => {
     for (const ws of sockets.clients) ws.terminate();
   };
-  return { world, stop, cut };
+  return { world, expel, stop, cut };
 }

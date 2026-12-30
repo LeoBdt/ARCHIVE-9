@@ -1,4 +1,4 @@
-import { createDb, createScreenKey, ensureWebRole, grantSiteAdmin, readTrialChoices, saveTrialChoice, settingHistory, syncGuildMembers } from "@archive-9/db";
+import { createDb, createScreenKey, ensureWebRole, grantSiteAdmin, readTesters, readTrialChoices, saveTester, saveTrialChoice, settingHistory, syncGuildMembers } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { readTicket } from "@archive-9/game-protocol/ticket";
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
@@ -15,6 +15,8 @@ const OWNER = "100000000000000001";
 const ADMIN = "100000000000000002";
 const MEMBER = "100000000000000003";
 const LEFT = "100000000000000004";
+const PLAYS = "100000000000000005";
+const SETS = "100000000000000006";
 const SITE = "https://archive.example.org";
 const SECRET = "s".repeat(32);
 
@@ -139,8 +141,10 @@ describe.skipIf(!url)("a trial of the game, beside the real one", () => {
     drop = test.drop;
     conn = createDb(test.url, { max: 2 });
     const member = (id: string, name: string) => ({ id, username: name, displayName: null, isBot: false, isKnownAiBot: false });
-    await syncGuildMembers(conn.db, [member(OWNER, "leo"), member(ADMIN, "ada"), member(MEMBER, "tom")]);
+    await syncGuildMembers(conn.db, [member(OWNER, "leo"), member(ADMIN, "ada"), member(MEMBER, "tom"), member(PLAYS, "nina"), member(SETS, "sam")]);
     await grantSiteAdmin(conn.db, ADMIN, OWNER);
+    await saveTester(conn.db, PLAYS, "play", OWNER);
+    await saveTester(conn.db, SETS, "settings", OWNER);
     const site = join(await mkdtemp(join(tmpdir(), "a9-trial-")), "client");
     await mkdir(site);
     await writeFile(join(site, "index.html"), "<!doctype html><title>ARCHIVE-9</title>");
@@ -162,7 +166,7 @@ describe.skipIf(!url)("a trial of the game, beside the real one", () => {
     asked.length = 0;
     for (const path of ["/jeu-essai", "/jeu-essai/", "/jeu-essai?beau=1&ui=2"]) {
       const page = await ask(path, { ...owner, cookie: "session=secret" });
-      expect([page.status, await page.text()]).toEqual([200, '<head><meta name="trial-choices" content="{}"><title>Essai</title></head>']);
+      expect([page.status, await page.text()]).toEqual([200, '<head><meta name="trial-choices" content="{}" data-settings="/portes/reglages"><title>Essai</title></head>']);
       expect(page.headers.get("cache-control")).toBe("no-store");
       expect(page.headers.get("content-security-policy")).toContain("script-src 'self'");
       expect([page.headers.get("set-cookie"), page.headers.get("x-other")]).toEqual([null, null]);
@@ -265,6 +269,102 @@ describe.skipIf(!url)("a trial of the game, beside the real one", () => {
     expect(await controls()).toMatchObject({ running: true, version: "a", items: [] });
   });
 
+  const as = (id: string) => ({ "x-test-user": id });
+  const setPerson = (body: unknown, id = OWNER) => app.request("/api/settings/trials/people", { method: "POST", headers: { origin: SITE, "content-type": "application/json", ...as(id) }, body: JSON.stringify(body) });
+  /** What each address answers someone, the unknown ones told apart from a refusal. */
+  const reach = async (headers: Record<string, string>) => {
+    const status = async (path: string, method = "GET", body?: unknown) => {
+      const answer = await app.request(path, { method, headers: { origin: SITE, "content-type": "application/json", ...headers }, ...(body !== undefined && { body: JSON.stringify(body) }) });
+      const unknown = await seen(await app.request(path.startsWith("/api/") ? "/api/nulle" : "/nulle", { method, headers: { origin: SITE, ...headers } }));
+      const same = JSON.stringify(await seen(answer)) === JSON.stringify(unknown);
+      return same ? "unknown" : answer.status;
+    };
+    return {
+      game: [await status("/api/jeu/ticket", "POST")],
+      trial: [await status("/jeu-essai"), await status("/jeu-essai/assets/main-abc.js"), await status("/api/jeu-essai/ticket", "POST")],
+      settings: [await status("/api/settings/trials"), await status("/api/settings/trials", "POST", { id: "ui", choice: "on" })],
+      people: [await status("/api/settings/trials/people"), await status("/api/settings/trials/people", "POST", { id: SETS, level: "settings" })],
+    };
+  };
+  const NOTHING = { game: ["unknown"], trial: ["unknown", "unknown", "unknown"], settings: ["unknown", "unknown"], people: ["unknown", "unknown"] };
+
+  it("lets each one go as far as the owner said, checked at every request", async () => {
+    up = true;
+    list = JSON.stringify(LIST);
+    expect(await reach({}), "anonymous").toEqual(NOTHING);
+    expect(await reach(as(MEMBER)), "member").toEqual(NOTHING);
+    expect(await reach(as(ADMIN)), "admin").toEqual(NOTHING);
+    expect(await reach(as(PLAYS)), "trial only").toEqual({ ...NOTHING, trial: [200, 200, 200] });
+    expect(await reach(as(SETS)), "trial and settings").toEqual({ ...NOTHING, trial: [200, 200, 200], settings: [200, 200] });
+    expect(await reach(as(OWNER)), "owner").toEqual({ game: [200], trial: [200, 200, 200], settings: [200, 200], people: [200, 200] });
+
+    // The page leads to the settings only those who may open them.
+    expect(await (await ask("/jeu-essai", as(PLAYS))).text()).not.toContain("data-settings");
+    expect(await (await ask("/jeu-essai", as(SETS))).text()).toContain('data-settings="/portes/reglages"');
+    // Nor may the trial's page change anything in their name.
+    expect((await ask("/api/settings/trials", { ...as(SETS), referer: `${SITE}/jeu-essai/` }, "POST")).status).toBe(403);
+    // One window each: several are the owner's.
+    const { ticket } = (await (await ask("/api/jeu-essai/ticket", as(PLAYS), "POST")).json()) as { ticket: string };
+    expect(readTicket(TRIAL_SECRET, ticket)).toMatchObject({ memberId: PLAYS, manyWindows: false });
+  });
+
+  it("opens the hub's door only on what is behind it for this person", async () => {
+    const door = async (id: string, to = app) => {
+      const me = (await (await ask("/api/me", as(id), "GET", to)).json()) as { game?: { door: { href: string }; ways: { href: string }[] } };
+      return me.game && [me.game.door.href, me.game.ways.map((way) => way.href)];
+    };
+    expect(await door(OWNER)).toEqual(["/portes", ["/jeu", "/jeu-essai", "/portes/reglages"]]);
+    expect(await door(SETS)).toEqual(["/portes", ["/jeu-essai", "/portes/reglages"]]);
+    expect(await door(PLAYS)).toEqual(["/jeu-essai", ["/jeu-essai"]]);
+    for (const id of [ADMIN, MEMBER]) expect(await door(id)).toBeUndefined();
+    // No trial set up: the owner's door is the game's, and nobody else has one.
+    expect(await door(OWNER, without)).toEqual(["/jeu", ["/jeu"]]);
+    expect(await door(SETS, without)).toBeUndefined();
+    // Nothing runs: they are told, and nobody else is.
+    up = false;
+    for (const id of [PLAYS, SETS]) {
+      const page = await ask("/jeu-essai", as(id));
+      expect([page.status, (await page.text()).includes("Aucun essai en cours")]).toEqual([404, true]);
+    }
+  });
+
+  it("puts someone out at the next request, and their open game at once", async () => {
+    up = true;
+    asked.length = 0;
+    expect((await setPerson({ id: PLAYS, level: "settings" })).status).toBe(200);
+    expect((await reach(as(PLAYS))).settings).toEqual([200, 200]);
+    expect(asked.some((it) => it.url.endsWith("/out"))).toBe(false);
+
+    const view = (await (await setPerson({ id: PLAYS, level: null })).json()) as { people: { id: string; level: string | null }[] };
+    expect(view.people.find((it) => it.id === PLAYS)?.level).toBeNull();
+    expect(await reach(as(PLAYS))).toEqual(NOTHING);
+    const out = asked.find((it) => it.url === "http://game-essai:8091/jeu-essai/out");
+    expect(readTicket(TRIAL_SECRET, out?.headers.authorization ?? "")?.memberId).toBe(PLAYS);
+    // With the trial's server away, they are out all the same.
+    up = false;
+    expect((await setPerson({ id: PLAYS, level: "play" })).status).toBe(200);
+    expect((await setPerson({ id: PLAYS, level: null })).status).toBe(200);
+    expect(await reach(as(PLAYS))).toEqual(NOTHING);
+    await setPerson({ id: PLAYS, level: "play" });
+  });
+
+  it("only takes the owner's word on who enters, and only for someone of the server", async () => {
+    const before = await readTesters(conn.db);
+    for (const id of [SETS, PLAYS, ADMIN, MEMBER]) expect((await setPerson({ id: MEMBER, level: "settings" }, id)).status).toBe(404);
+    for (const [body, status] of [[{ id: LEFT, level: "play" }, 404], [{ id: OWNER, level: "play" }, 400], [{ id: MEMBER, level: "owner" }, 400], [{ id: "x", level: "play" }, 400], [null, 400]] as const) expect((await setPerson(body)).status, JSON.stringify(body)).toBe(status);
+    expect(await readTesters(conn.db)).toEqual(before);
+
+    // Someone who left the server is refused, and stays on the list until taken out.
+    await saveTester(conn.db, LEFT, "settings", OWNER);
+    expect(await reach(as(LEFT))).toMatchObject({ trial: ["unknown", "unknown", "unknown"] });
+    expect((await ask("/api/settings/trials", as(LEFT))).status).toBe(403);
+    const view = (await (await ask("/api/settings/trials/people", owner)).json()) as { people: { id: string; here: boolean }[] };
+    expect(view.people.find((it) => it.id === LEFT)).toMatchObject({ here: false });
+    expect(view.people.some((it) => it.id === OWNER)).toBe(false);
+    await setPerson({ id: LEFT, level: null });
+    expect(await readTesters(conn.db)).toEqual(before);
+  });
+
   it("tells nobody else what the owner chose", async () => {
     await saveTrialChoice(conn.db, "beau", "leger", ["beau"], OWNER);
     expect(await settingHistory(conn.db)).toEqual([]);
@@ -288,6 +388,8 @@ describe.skipIf(!url)("a trial of the game, beside the real one", () => {
       ["/api/jeu-essai/ticket", "/api/nulle/ticket", "GET"],
       ["/api/settings/trials", "/api/settings/nulle", "GET"],
       ["/api/settings/trials", "/api/settings/nulle", "POST"],
+      ["/api/settings/trials/people", "/api/settings/nulle", "GET"],
+      ["/api/settings/trials/people", "/api/settings/nulle", "POST"],
       ["/jeu-essai/trials.json", "/nulle/trials.json", "GET"],
     ] as const;
     asked.length = 0;
@@ -304,6 +406,12 @@ describe.skipIf(!url)("a trial of the game, beside the real one", () => {
       }
     }
     expect(asked).toEqual([]);
+    // Nor does anything say there is one: who they are reads the same with and without.
+    for (const person of Object.values(others)) {
+      const me = await seen(await ask("/api/me", person));
+      expect(me).toEqual(await seen(await ask("/api/me", person, "GET", without)));
+      expect(me.body).not.toMatch(/jeu|portes/);
+    }
     // Not set up, the owner has nothing there either.
     expect(await seen(await ask("/jeu-essai", owner, "GET", without))).toEqual(await seen(await ask("/nulle", owner, "GET", without)));
     expect((await ask("/api/settings/trials", owner, "GET", without)).status).toBe(404);

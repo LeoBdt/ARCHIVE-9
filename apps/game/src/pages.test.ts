@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { trialPages } from "./pages.ts";
+import { EXPEL_PATH, trialPages } from "./pages.ts";
 import { createGameServer } from "./server.ts";
 
 let server: Server;
@@ -17,7 +17,7 @@ beforeAll(async () => {
   await writeFile(join(dir, "index.html"), "<title>Essai</title>");
   await writeFile(join(dir, "assets", "main-abc.js"), "play()");
   await writeFile(join(dir, "assets", "song-abc.mp3"), "0123456789");
-  server = createGameServer(await trialPages(dir));
+  server = createGameServer(await trialPages(dir, (ticket) => ticket === "good"));
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
@@ -34,6 +34,12 @@ describe("a trial's page", () => {
     expect([page.status, page.headers.get("content-type"), await page.text()]).toEqual([200, "text/html; charset=utf-8", "<title>Essai</title>"]);
     const code = await fetch(`${url}/jeu-essai/assets/main-abc.js`);
     expect([code.headers.get("content-type"), await code.text()]).toEqual(["text/javascript; charset=utf-8", "play()"]);
+  });
+
+  it("hears that someone is out, with a good ticket only", async () => {
+    const out = async (init: RequestInit) => (await fetch(url + EXPEL_PATH, init)).status;
+    expect(await out({ method: "POST", headers: { authorization: "good" } })).toBe(204);
+    expect([await out({ method: "POST", headers: { authorization: "bad" } }), await out({ method: "POST" }), await out({})]).toEqual([404, 404, 404]);
   });
 
   it("gives nothing else", async () => {

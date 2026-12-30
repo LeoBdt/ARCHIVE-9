@@ -179,7 +179,7 @@ deploy_step() {
 
 ## Trying a version of the game
 
-`/jeu-essai` runs a version of the game that isn't finished, beside the real one, for the owner only (see [A trial of the game](site.md#a-trial-of-the-game)). It follows the branch `essai` of this repository: pushing to it is all there is to do.
+`/jeu-essai` runs a version of the game that isn't finished, beside the real one, for the owner and the people they let in (see [A trial of the game](site.md#a-trial-of-the-game)). It follows the branch `essai` of this repository: pushing to it is all there is to do.
 
 It never touches production: it is another compose project (`archive-9-essai`), with its own image tag (`essai`), lock, log and limits, and the deploy job doesn't know it. It has no database, no internet and none of the site's secrets. Its script and compose file are the ones of `main`, never the trial's.
 
@@ -213,7 +213,7 @@ It never touches production: it is another compose project (`archive-9-essai`), 
 1. In the branch to try, with `main` merged into it, each thing being tried declares itself (see [What is being tried](development.md#the-game-in-development)). There is no list to keep.
 2. Send it: `git push --force origin <branch>:essai`.
 3. GitHub builds it, then the host takes it within a minute. Until then `/jeu-essai` shows the version before, or « Aucun essai en cours ». A page already open keeps its version until it is reloaded.
-4. Turn things on and off, or pick a variant, in Admin › Réglages, « Essai du jeu »: no push, no build. Reload the trial's page to see it.
+4. Turn things on and off, or pick a variant, in « Régler l'essai », behind the hub's door « Le jeu »: no push, no build. Reload the trial's page to see it.
 
 To stop: `git push origin --delete essai`. The host removes the container and its image within a minute.
 
@@ -226,7 +226,7 @@ What the host does:
 - Short of memory, it waits and looks again every minute. When GitHub doesn't answer, what runs goes on.
 - `docker/essai.sh status` says what runs and what is free. `off` stops the trial whatever the branch says, until `on`, which also tries a failed version again.
 
-Whoever can push to this repository can put a page in front of the owner, signed in: the branch `essai` deserves the same care as `main`.
+Whoever can push to this repository can put a page in front of the owner and the people let in, signed in: the branch `essai` deserves the same care as `main`.
 
 A trial changes the game, its page and its server. What it asks the site is answered by the site in production: a change to `apps/web`, or a migration, can't be tried this way.
 

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { PassAlerts } from "../components/TokenPass.tsx";
-import { getJson, postJson, type AccessRow, type BudgetChoices, type BudgetKey, type BudgetsView, type SettingsView, type TrialsView, type Viewer } from "../api.ts";
+import { getJson, postJson, type AccessRow, type BudgetChoices, type BudgetKey, type BudgetsView, type SettingsView, type Viewer } from "../api.ts";
 import { tilt } from "../archive.ts";
 import { Avatar } from "../components/Avatar.tsx";
 import { BUDGETS, cap, CapGauge } from "../components/Budgets.tsx";
@@ -58,7 +58,7 @@ function PauseScene({ toSleep }: { toSleep: boolean }) {
   );
 }
 
-function Confirm({ text, art, onYes, onClose }: { text: string; art?: ReactNode; onYes: () => void; onClose: () => void }) {
+export function Confirm({ text, art, onYes, onClose }: { text: string; art?: ReactNode; onYes: () => void; onClose: () => void }) {
   return (
     <Sheet title={text} onClose={onClose}>
       {art}
@@ -246,70 +246,6 @@ function BudgetsUnit({ budgets, isOwner, change }: { budgets: BudgetsView; isOwn
           );
         })}
       </div>
-    </section>
-  );
-}
-
-/** Applied at the click: nothing here reaches the members. Apart from the other settings, so whatever happens to it leaves them alone. */
-function TrialsUnit() {
-  const client = useQueryClient();
-  const { data } = useQuery({ queryKey: ["trials"], queryFn: () => getJson<TrialsView>("/api/settings/trials") });
-  const save = useMutation({
-    mutationFn: (change: { id: string; choice: string }) => postJson<TrialsView>("/api/settings/trials", change),
-    onSuccess: (view) => {
-      client.setQueryData(["trials"], view);
-    },
-    onError: () => client.invalidateQueries({ queryKey: ["trials"] }),
-  });
-  const here = data !== undefined;
-  useEffect(() => {
-    if (here && window.location.hash === "#u-trials") document.getElementById("u-trials")?.scrollIntoView({ block: "center" });
-  }, [here]);
-  if (!data) return null;
-  return (
-    <section className="console-unit" aria-labelledby="u-trials">
-      <div className="section-head unit-head">
-        <Tape id="u-trials">{data.title}</Tape>
-        <span className={`lamp small${data.running ? "" : " off"}`} aria-hidden="true" />
-        {data.version && <span className="meta strong">{data.version}</span>}
-        {data.link && (
-          <a className="button-ghost small push-right" href={data.link.href} target="_blank" rel="noopener">
-            {data.link.text}
-          </a>
-        )}
-      </div>
-      {data.items.length > 0 && (
-        <div className="trial-list">
-          {data.items.map((it) => (
-            <div key={it.id} className="trial-row">
-              <span className="cap-name" id={`trial-${it.id}`}>
-                {it.name}
-              </span>
-              <span className="keys" role="radiogroup" aria-labelledby={`trial-${it.id}`}>
-                {it.choices.map((one) => (
-                  <button
-                    key={one.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={it.choice === one.id}
-                    className={`key${it.choice === one.id ? " on" : ""}`}
-                    disabled={save.isPending}
-                    onClick={() => {
-                      if (it.choice !== one.id) save.mutate({ id: it.id, choice: one.id });
-                    }}
-                  >
-                    <i className="led" aria-hidden="true" />
-                    {one.name}
-                  </button>
-                ))}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-      <p className="soft small" role="status">
-        {save.isError ? "Rien n'a changé : réessaie." : data.says}
-      </p>
     </section>
   );
 }
@@ -604,7 +540,6 @@ function SettingsTab({ isOwner }: { isOwner: boolean }) {
           </>
         )}
       </section>
-      {isOwner && <TrialsUnit />}
       {catchUp && (
         <CatchUpSheet
           channel={catchUp}

@@ -180,6 +180,20 @@ describe("the game's door", () => {
     expect(renew).toHaveBeenCalledTimes(1);
   });
 
+  it("puts out at once whom the site names, and no one else", async () => {
+    const leo = open(signTicket(SECRET, LEO));
+    const ada = open(signTicket(SECRET, ADA));
+    await Promise.all([door(leo.ws), door(ada.ws)]);
+    const closed = closing(ada.ws);
+    const ticket = signTicket(SECRET, ADA);
+    for (const wrong of ["", "x", signTicket("t".repeat(32), LEO)]) expect(socket.expel(wrong)).toBe(false);
+    expect(socket.expel(ticket)).toBe(true);
+    expect(await closed).toBe(CLOSE.expired);
+    expect(leo.ws.readyState).toBe(leo.ws.OPEN);
+    // Used once: a copy of it does nothing.
+    expect(socket.expel(ticket)).toBe(false);
+  });
+
   it("sends everyone away when it stops", async () => {
     const { ws } = open(signTicket(SECRET, LEO));
     await door(ws);

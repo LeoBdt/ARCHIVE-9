@@ -4,7 +4,10 @@ const trials = Object.entries(import.meta.glob<Trial>("./trials/*.ts", { eager: 
   .map(([file, trial]) => ({ trial, view: view(idOf(file), trial) }))
   .sort((a, b) => (a.trial.order ?? 0) - (b.trial.order ?? 0));
 
-const choices = readChoices(document.querySelector<HTMLMetaElement>(`meta[name="${CHOICES}"]`)?.content);
+const tag = document.querySelector<HTMLMetaElement>(`meta[name="${CHOICES}"]`);
+const choices = readChoices(tag?.content);
+/** Where they are made, for those who may. */
+export const SETTINGS = tag?.dataset.settings;
 
 /** What this page tries: the owner's choices on the site, or the address on the development server. */
 export const TRIED: { view: TrialView; trial: Trial; variant: string; asked: string }[] = trials.map((it) => {

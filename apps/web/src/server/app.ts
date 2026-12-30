@@ -75,7 +75,7 @@ import type { Live } from "./live.ts";
 import { join } from "node:path";
 import { hideNames, KIOSK_COOKIE, kioskKey, pageSettings, ScreenRegistry, screenSettings } from "./direct.ts";
 import { closeWhenDraining, type Drain } from "./drain.ts";
-import { fromTrial, gamePages, gameTicket, TRIAL_TICKET, trialControls, trialPages, type GameDeps, type TrialDeps } from "./game.ts";
+import { fromTrial, gameDoor, gamePages, gameTicket, TRIAL_TICKET, trialControls, trialLevel, trialPages, type GameDeps, type TrialDeps } from "./game.ts";
 import { screenRelay, type ScreenRelayDeps } from "./screen.ts";
 import { buildJournal, journalAffair, journalList, namedInRows } from "./journal.ts";
 import { teamNow, teamView } from "./team.ts";
@@ -104,7 +104,7 @@ export interface AppDeps {
   screen?: ScreenRelayDeps;
   /** The game, open to the owner only; without it, nothing of it exists. */
   game?: GameDeps;
-  /** A version of the game being tried, beside it; the same people, the same silence for the others. */
+  /** A version of the game being tried, beside it, for the owner and those they let in; the same silence for the others. */
   trial?: TrialDeps;
   /** The server's timezone, for the journal's days. */
   timezone?: string;
@@ -295,15 +295,18 @@ export function createApp(deps: AppDeps) {
     await next();
   });
 
-  // A trial reads the real data and never changes it. Only the owner hears about it: for the others there is no trial.
+  // A trial reads the real data and never changes it. Only those let in hear about it: for the others there is no trial.
   if (deps.trial) {
     app.use("/api/*", async (c, next) => {
-      if (c.req.method !== "GET" && c.req.path !== TRIAL_TICKET && c.var.viewer.isOwner && fromTrial(c.req.header("referer"))) return c.json({ error: "trial_read_only" }, 403);
+      if (c.req.method !== "GET" && c.req.path !== TRIAL_TICKET && fromTrial(c.req.header("referer")) && (await trialLevel(deps.db, c.var.viewer))) return c.json({ error: "trial_read_only" }, 403);
       await next();
     });
   }
 
-  app.get("/api/me", (c) => c.json(c.var.viewer));
+  app.get("/api/me", async (c) => {
+    const door = await gameDoor(deps.db, { game: deps.game !== undefined, trial: deps.trial !== undefined }, c.var.viewer);
+    return c.json({ ...c.var.viewer, ...(door && { game: door }) });
+  });
 
   // Open pages learn right away that something changed. Only the kind of change is sent,
   // never content, so nobody learns more here than the API would show them.
@@ -936,16 +939,17 @@ export function createApp(deps: AppDeps) {
 
   // What lets someone into the game's server. The refusal is the one of an unknown address.
   const { game, trial } = deps;
-  for (const [path, way] of [["/api/jeu/ticket", game], [TRIAL_TICKET, trial]] as const) {
-    if (!way) continue;
+  const ticketFor = (path: string, secret: string, may: (viewer: Viewer) => boolean | Promise<boolean>) => {
     app.post(path, async (c, next) => {
-      if (!c.var.viewer.isOwner) {
+      if (!(await may(c.var.viewer))) {
         await next();
         return;
       }
-      return c.json(gameTicket(way, c.var.viewer));
+      return c.json(gameTicket({ secret }, c.var.viewer));
     });
-  }
+  };
+  if (game) ticketFor("/api/jeu/ticket", game.secret, (viewer) => viewer.isOwner);
+  if (trial) ticketFor(TRIAL_TICKET, trial.secret, async (viewer) => (await trialLevel(deps.db, viewer)) !== null);
 
   if (trial) trialControls(app, deps.db, trial);
 
@@ -969,17 +973,18 @@ export function createApp(deps: AppDeps) {
       c.header("Cache-Control", "no-store");
       return c.html(direct);
     });
-    const mayPlay = async (c: Context) => {
-      // When the database is away too: an address that doesn't exist never fails.
-      try {
-        const id = await deps.auth.discordId(c.req.raw.headers);
-        return id === deps.ownerId && (await siteViewer(deps.db, id))?.inGuild === true;
-      } catch {
-        return false;
-      }
+    /** Someone of the server, or null. When the database is away too: an address that doesn't exist never fails. */
+    const visitor = async (c: Context) => {
+      const id = await deps.auth.discordId(c.req.raw.headers);
+      return id && (await siteViewer(deps.db, id))?.inGuild ? { id, isOwner: id === deps.ownerId } : null;
+    };
+    const mayPlay = async (c: Context) => (await visitor(c).catch(() => null))?.isOwner === true;
+    const mayTry = async (c: Context) => {
+      const who = await visitor(c).catch(() => null);
+      return who && (await trialLevel(deps.db, who).catch(() => null));
     };
     if (game?.dir) gamePages(app, game.dir, mayPlay);
-    if (trial) trialPages(app, deps.db, trial, mayPlay);
+    if (trial) trialPages(app, deps.db, trial, mayTry);
     // Built files carry a hash in their name: they never change.
     app.use("/assets/*", async (c, next) => {
       await next();

@@ -6,6 +6,7 @@ import { Avatar } from "../components/Avatar.tsx";
 import { LiveScreen } from "../components/LiveScreen.tsx";
 import { Sprite } from "../components/Sprite.tsx";
 import { makeBus, resume, routed, soundInit, tone } from "../../../../screen/src/client/sound.ts";
+import { WayDoor } from "./Ways.tsx";
 import { openDirect } from "../openDirect.ts";
 
 const DRAWER_TABS = ["#7cc4ff", "#6ee7a8", "#f5c04a", "#c4a0ff", "#ff8a95", "#7cc4ff", "#f5c04a", "#6ee7a8", "#ff8a95", "#c4a0ff", "#6ee7a8", "#7cc4ff"];
@@ -26,7 +27,7 @@ function clickSound(): void {
   });
 }
 
-/** The door: two ways in, the live screen or the back office. */
+/** The door: the live screen or the back office, and a third way in for whoever has one. */
 export function Hub({ viewer }: { viewer: Viewer }) {
   const navigate = useNavigate();
   const { data } = useQuery({ queryKey: ["home"], queryFn: () => getJson<Home>("/api/home"), refetchInterval: 60_000 });
@@ -54,8 +55,8 @@ export function Hub({ viewer }: { viewer: Viewer }) {
           {viewer.name}
         </span>
       </header>
-      <h1 className="sr-only">Le direct ou le bureau</h1>
-      <div className="doors">
+      <h1 className="sr-only">{viewer.game ? `Le direct, le bureau, ${viewer.game.door.name}` : "Le direct ou le bureau"}</h1>
+      <div className={`doors${viewer.game ? " three" : ""}`}>
         <button
           type="button"
           className="door door-direct"
@@ -86,6 +87,7 @@ export function Hub({ viewer }: { viewer: Viewer }) {
           <span>dossiers, archives</span>
           <span className="door-url">/accueil</span>
         </button>
+        {viewer.game && <WayDoor way={viewer.game.door} inside={viewer.game.ways.length > 1} />}
       </div>
     </main>
   );

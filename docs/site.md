@@ -13,7 +13,7 @@ The site reads the database. It never calls Discord except to log people in: cha
 
 ## Pages
 
-The login page is `/acces`. The hub at `/` has two doors: « Le direct » (`/direct`, see [Le direct](direct.md)) and « Le bureau ».
+The login page is `/acces`. The hub at `/` has two doors: « Le direct » (`/direct`, see [Le direct](direct.md)) and « Le bureau ». A third one shows to those the [game](#a-trial-of-the-game) is open to.
 
 Le bureau has two bars that stay on screen: the pages, each with a pixel icon (Accueil; Dossiers, with « Les dossiers » and « Relations »; Royaume; Caboche; Skills; Système, with « Journal », « En attente », « L'équipe », « Coûts et tokens » and « Versions »; Admin for admins), and under them the sub-pages of the open page, or the sections of a long one. Admin's sub-pages have small pixel icons, with « Mon carnet » and « Le direct » each starting a group of their own. Every sub-page has its own address. Pop-up windows are drawn over the whole page.
 
@@ -160,17 +160,28 @@ The page then connects to `/jeu/ws`, which the proxy hands to the game's server.
 
 ### A trial of the game
 
-`/jeu-essai` shows a version of the game being tried, beside the real one. It exists only when `GAME_TRIAL_SECRET` is set, for the same people as `/jeu`: anyone else gets the answer of an address that doesn't exist, whether a trial runs or not. With none running, the owner reads « Aucun essai en cours ». How to run one is in [Self-hosting](self-hosting.md#trying-a-version-of-the-game).
+`/jeu-essai` shows a version of the game being tried, beside the real one. It exists only when `GAME_TRIAL_SECRET` is set, for the owner and the people they let in. Anyone else, admins included, gets the answer of an address that doesn't exist, whether a trial runs or not. With none running, those let in read « Aucun essai en cours ». How to run one is in [Self-hosting](self-hosting.md#trying-a-version-of-the-game).
 
+| | `/jeu` | `/jeu-essai` | « Régler l'essai » | who may enter |
+|---|---|---|---|---|
+| Owner | yes | yes | yes | yes |
+| Let in, « l'essai et ses réglages » | no | yes | yes | no |
+| Let in, « l'essai » | no | yes | no | no |
+| Anyone else | no | no | no | no |
+
+The server checks this at every request: page, files, ticket, settings. Taking someone out holds from their next request, and the site tells the trial's server, which closes their game at once. If that message doesn't get through, their game ends within two minutes, when their ticket isn't renewed.
+
+- **The hub's third door**, « Le jeu », shows only to someone it leads somewhere. With one way behind it, it is that link; with several, it opens `/portes`: the game, the trial, « Régler l'essai » (`/portes/reglages`). These are ordinary links, since the game may only play sound after a click on one. `GET /api/me` carries the door, its words and its addresses for those people only.
+- **Who may enter** is set by the owner alone, at the bottom of « Régler l'essai »: a member of the server, by Discord ID, with one of the two levels. It is one row of `settings` (`game_testers`). `/oublie-moi` takes a member out of it.
 - The site checks who asks, then hands over the page and files of the trial's server (`game-essai`), under the site's own content security policy. The trial never sees the session, and can't set a cookie.
 - `POST /api/jeu-essai/ticket` gives its tickets, signed with its own secret: they open nothing in the real game. Its connections go to `/jeu-essai/ws`.
-- **Real data, read-only**: its page calls the site's API as the owner. Any request from it that would change something is refused (403 `trial_read_only`), by the address of the page that asks. This guards against accidents in a version from this repository, not against hostile code.
+- **Real data, read-only**: its page calls the site's API as the person playing. Any request from it that would change something is refused (403 `trial_read_only`), by the address of the page that asks. This guards against accidents in a version from this repository, not against hostile code.
 - **Its own progress**: saves in the browser get the prefix `a9-essai:`, so a trial starts from nothing and leaves the real progress alone.
-- **What is on** is set by the owner in Admin › Réglages, « Essai du jeu », while the trial runs: each thing being tried can be turned off, and its variant picked. It applies when the trial's page is reloaded. The address changes nothing.
-  - The controls are what the running version declares (`trials.json`, read on the internal network), new ones on by default. With no trial running, or one that declares nothing readable, the section says so and the other settings go on.
-  - `GET` and `POST /api/settings/trials` exist for the owner only, and under the same rule: anyone else gets the answer of an unknown address. The choices are one row of `settings` (`game_trials`), left out of the change history, the journal and what the bot can read of itself. The page gets them in a tag the site adds to it.
+- **What is on** is set in « Régler l'essai » while the trial runs: each thing being tried can be turned off, and its variant picked. It applies when the trial's page is reloaded. The address changes nothing.
+  - The controls are what the running version declares (`trials.json`, read on the internal network), new ones on by default. With no trial running, or one that declares nothing readable, the page says so.
+  - The choices are one row of `settings` (`game_trials`), left out of the change history, the journal and what the bot can read of itself. The page gets them in a tag the site adds to it.
   - A choice for something the running version doesn't declare is ignored, and dropped at the next change.
-- **« Essai »** stays in the bottom right corner. It opens on the version, what is on, and « Régler », which leads to the controls; the first click or key in the game folds it.
+- **« Essai »** stays in the bottom right corner. It opens on the version, what is on, and for those who may, « Régler », which leads to the controls; the first click or key in the game folds it.
 
 ## Shutdown
 
