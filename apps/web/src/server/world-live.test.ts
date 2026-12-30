@@ -1,4 +1,4 @@
-import { createDb, saveMessage, saveSetting, schema, syncGuildMembers, writeBotState, type BotSettings } from "@archive-9/db";
+import { createDb, saveMessage, saveSetting, saveTester, schema, syncGuildMembers, writeBotState, type BotSettings } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { worldWaiting, type LiveEvent } from "@archive-9/game-protocol/live";
 import { eq } from "drizzle-orm";
@@ -301,6 +301,29 @@ describe.skipIf(!url)("what happens, as the game is told", () => {
       });
       await reading;
       await conn.db.update(schema.members).set({ inGuild: true }).where(eq(schema.members.id, OWNER));
+    });
+
+    it("streams to someone let into the trial, until they are taken out", async () => {
+      await saveTester(conn.db, TOM, "play", OWNER);
+      const app = createApp({ db: conn.db, auth, ownerId: OWNER, clientDir: null, siteUrl: "https://archive.example.org", live, trial: { url: "http://game-essai:8091", secret: SECRET_KEY, heartbeatMs: 50 } });
+      const listening = listeners.size;
+      const response = await app.request("/api/jeu/direct", { headers: { "x-test-user": TOM } });
+      expect(response.headers.get("content-type")).toContain("text/event-stream");
+      const reader = response.body?.getReader();
+      let over = false;
+      const reading = (async () => {
+        while (!(await reader?.read())?.done);
+        over = true;
+      })();
+      await new Promise((done) => setTimeout(done, 300));
+      expect(over).toBe(false);
+      await saveTester(conn.db, TOM, null, OWNER);
+      await vi.waitFor(() => {
+        expect(over).toBe(true);
+        expect(listeners.size).toBe(listening);
+      });
+      await reading;
+      expect((await app.request("/api/jeu/direct", { headers: { "x-test-user": TOM } })).status).toBe(404);
     });
 
     it("streams to the owner, the bot's round first, and rests when they leave", async () => {

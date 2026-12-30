@@ -1,0 +1,58 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { askedVariant, readChoices, variantOf, view, type Trial } from "./client/trial/declare.ts";
+import { readTrials } from "./trials.ts";
+
+const load = () => Promise.resolve(undefined);
+const look = view("beau", { name: "Rendu", variants: { complet: "complet", leger: "léger" }, load });
+const plain = view("ui", { name: "Interface", load });
+const shy = view("nuit", { name: "Nuit", default: "off", load });
+
+describe("what a trial declares", () => {
+  it("is on by default, with its first variant", () => {
+    expect(look).toEqual({ id: "beau", name: "Rendu", variants: [{ id: "complet", name: "complet" }, { id: "leger", name: "léger" }], default: "complet" });
+    expect([plain.default, shy.default]).toEqual(["on", "off"]);
+  });
+
+  it("stops the build when it makes no sense", () => {
+    const wrong: [string, Partial<Trial>][] = [
+      ["Beau", {}],
+      ["beau", { variants: { "a b": "x" } }],
+      ["beau", { variants: { off: "x" } }],
+      ["beau", { variants: { a: " " } }],
+      ["beau", { variants: { a: "x" }, default: "on" }],
+      ["beau", { name: "" }],
+    ];
+    for (const [id, part] of wrong) expect(() => view(id, { name: "Rendu", load, ...part }), JSON.stringify([id, part])).toThrow(`trial ${id}`);
+  });
+
+  it("follows the owner's choice, and falls back on the default when it doesn't know it", () => {
+    expect([undefined, "leger", "off", "gone", "on"].map((choice) => variantOf(look, choice))).toEqual(["complet", "leger", "off", "complet", "complet"]);
+    expect([undefined, "on", "off", "leger"].map((choice) => variantOf(plain, choice))).toEqual(["on", "on", "off", "on"]);
+    expect([undefined, "on", "gone"].map((choice) => variantOf(shy, choice))).toEqual(["off", "on", "off"]);
+  });
+
+  it("follows the address on the development server", () => {
+    expect([null, "1", "leger", "off"].map((asked) => askedVariant(look, asked))).toEqual(["off", "complet", "leger", "off"]);
+    expect([null, "2", "off"].map((asked) => askedVariant(shy, asked))).toEqual(["off", "on", "off"]);
+  });
+
+  it("reads what the site wrote, or nothing", () => {
+    expect(readChoices('{"beau":"leger","ui":2}')).toEqual({ beau: "leger" });
+    for (const text of [undefined, null, "", "{", "null", "3"]) expect(readChoices(text)).toEqual({});
+  });
+});
+
+describe("the list for the site", () => {
+  it("is the files of the folder, each under its name", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "a9-trials-"));
+    expect(await readTrials(join(dir, "none"))).toEqual([]);
+    await writeFile(join(dir, "ui.ts"), 'export default { name: "Interface", load: () => import("./not-there.js") };');
+    await writeFile(join(dir, "beau.ts"), 'export default { name: "Rendu", variants: { a: "A" }, load: () => import("./not-there.js") };');
+    expect((await readTrials(dir)).map((it) => [it.id, it.default])).toEqual([["beau", "a"], ["ui", "on"]]);
+    await writeFile(join(dir, "wrong.ts"), "export default {};");
+    await expect(readTrials(dir)).rejects.toThrow("wrong.ts");
+  });
+});

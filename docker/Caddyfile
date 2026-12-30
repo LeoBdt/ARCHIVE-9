@@ -9,6 +9,7 @@
 
 (site) {
 	reverse_proxy {
+		{block}
 		# Both containers while an update runs; looked up again every second.
 		# Caddy runs no active health check on upstreams found this way: the deploy job
 		# waits for the new container's Docker health check before stopping the old one.
@@ -28,20 +29,25 @@
 	}
 }
 
-:80 {
-	# The game's connections go straight to its server. When it turns one away, is stopped
-	# or doesn't exist, the site answers, as it does for any address it doesn't know.
-	# Only a bare request to connect: one with a body couldn't be handed to the site afterwards.
-	@game {
+# The game's connections go straight to its server. When it turns one away, is stopped
+# or doesn't exist, the site answers, as it does for any address it doesn't know.
+# Only a bare request to connect: one with a body couldn't be handed to the site afterwards.
+(game) {
+	@{args[0]} {
 		method GET
 		header !Content-Length
 		header !Transfer-Encoding
-		path /jeu/ws
+		path {args[0]}
 		header Connection *pgrade*
 		header Upgrade websocket
 	}
-	handle @game {
-		reverse_proxy game:8091 {
+	handle @{args[0]} {
+		# A game never touches the session. Here rather than in reverse_proxy, whose header_down leaves the answer to a connection as it is.
+		header -Set-Cookie
+		{block}
+		reverse_proxy {args[1]} {
+			# The ticket says who it is: the session stays with the site.
+			header_up -Cookie
 			transport http {
 				dial_timeout 1s
 			}
@@ -51,11 +57,31 @@
 			}
 		}
 	}
+}
+
+:80 {
+	import game /jeu/ws game:8091
+	# A version of the game being tried (docker/essai.compose.yml), most often not there at all.
+	# Its code isn't the one of `main`: the site says who may enter before anything reaches it.
+	import game /jeu-essai/ws game-essai:8091 {
+		import site {
+			rewrite /api/jeu-essai/door?
+			header_up -Connection
+			header_up -Upgrade
+			@in status 2xx
+			handle_response @in {
+			}
+			@out status 3xx 4xx 5xx
+			handle_response @out {
+				import site
+			}
+		}
+	}
 	handle {
 		import site
 	}
 	handle_errors {
-		@unanswered path /jeu/ws
+		@unanswered path /jeu/ws /jeu-essai/ws
 		handle @unanswered {
 			import site
 		}

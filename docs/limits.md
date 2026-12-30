@@ -159,6 +159,14 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 - **Read again: world and waiting room / journal / after a cut**: 5 s / 1 min / 15 s. Guards time, worked out. A burst makes one reading; the Journal page's pace; a restart. When reached: what is shown stays. (`apps/game/src/client/game/data/live.js`)
 - **A letter that waits: for a decision / for its pile**: 90 s / 40 s. Guards time, picked by eye. It decides within seconds, or never when read with the next one. The pile's reading takes 15 s at worst. When reached: it goes on without. (`apps/game/src/client/game/data/flows.js`)
 
+## Limits: a trial of the game
+
+- **A trial of the game: its memory / free memory to start it**: 128 MB / 384 MB. Guards safety, worked out. The same as the real game, which takes 37 MB. Starting it also leaves room for the second site an update starts, 256 MB. When reached: the trial is killed, or doesn't start. Nothing else moves. (`docker/essai.sh`)
+- **Waiting for a trial's answer**: 5 s. Guards time, worked out. The timeout of its health check: past that, Docker calls it sick too. When reached: the page says nothing is being tried. (`apps/web/src/server/game.ts`)
+- **A trial's page and list of settings, as the site reads them**: 64 KB. Guards safety, worked out. Its page is 9 KB, and 64 KB are some 200 trials with five variants each. Counted once unpacked: an answer without end would take the site's memory. When reached: the page says nothing is being tried, or the trial can't be set. (`apps/web/src/server/game.ts`)
+- **A trial's processor and threads: share of a core / threads**: 50 % / 64. Guards safety, worked out. Twice what the game takes with 60 people running (23 %). 11 threads at rest and 17 at most were measured. When reached: the trial slows down, or opens no more threads. Nothing else moves. (`docker/essai.compose.yml`)
+- **A trial's log**: 2 MB. Guards safety, worked out. On the disk of the database. 2 MB are some 10,000 lines, and only the last 20 are read. When reached: the oldest lines go. (`docker/essai.compose.yml`)
+
 ## Limits: discord
 
 - **Message sent**: 2,000 characters. Guards Discord, imposed. Discord's limit. When reached: the rest goes in another message, split on a sentence. (`packages/core/src/content.ts`)

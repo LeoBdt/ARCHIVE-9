@@ -51,6 +51,11 @@ export class World {
     return this.#players.size;
   }
 
+  /** Someone who may no longer play: every window of theirs closes. */
+  expel(memberId: string): void {
+    for (const player of this.#players.values()) if (player.memberId === memberId) player.link.close(CLOSE.expired);
+  }
+
   has(memberId: string): boolean {
     return [...this.#players.values()].some((p) => p.memberId === memberId);
   }

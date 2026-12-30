@@ -865,6 +865,14 @@ mark { background: var(--red-dim); color: var(--red-ink); padding: 0 2px; }
 .key:disabled { cursor: default; }
 .key:disabled:not(.on):hover { color: var(--faint); }
 
+.trial-list { background: #0e0e12; box-shadow: inset 0 0 0 2px #26262e; }
+.trial-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 10px 20px; align-items: center; padding: 12px 16px; border-bottom: 1px solid #1f1f26; }
+.trial-row:last-child { border-bottom: 0; }
+.trial-row .key, .tester-row .key { min-height: 38px; }
+.tester-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 16px; border-bottom: 1px solid #1f1f26; }
+.tester-row:last-child { border-bottom: 0; }
+@media (max-width: 720px) { .trial-row { grid-template-columns: 1fr; } }
+
 .badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 220px)); gap: 30px; padding-top: 14px; }
 .access-badge { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; background: #f3f0e7; color: var(--ink); padding: 0 16px 18px; transform: rotate(var(--tilt, 0deg)); box-shadow: 5px 5px 0 rgba(0, 0, 0, .45); }
 .badge-clip { position: absolute; top: -12px; left: calc(50% - 14px); width: 28px; height: 10px; background: #6b6b78; box-shadow: inset 0 -3px 0 #3a3a44; }
@@ -1030,7 +1038,7 @@ a.drawer-front:hover .drawer-handle { background: var(--text); }
 .door { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; font: inherit; color: var(--text); background: var(--panel); border: 0; padding: 22px 22px 26px; cursor: pointer;
   box-shadow: 0 -2px 0 0 var(--edge), 0 2px 0 0 var(--edge), -2px 0 0 0 var(--edge), 2px 0 0 0 var(--edge); transition: transform .2s steps(4); }
 .door b { font-family: var(--pixel); font-weight: 400; font-size: 26px; margin-top: 10px; }
-.door > span:not(.mini-live):not(.door-drawers) { font-size: 13px; color: var(--faint); }
+.door > span:not(.mini-live):not(.door-drawers):not(.door-art) { font-size: 13px; color: var(--faint); }
 .door .door-url { font-size: 12px; color: var(--edge) !important; }
 .door-direct b { color: var(--red); }
 .door:hover, .door:focus-visible { transform: translateY(-6px); outline: none; }
@@ -1039,6 +1047,7 @@ a.drawer-front:hover .drawer-handle { background: var(--text); }
 .hub.leaving .door { transition: transform .5s cubic-bezier(.6, 0, .4, 1), opacity .4s steps(4); }
 .hub.leaving.direct .door-direct, .hub.leaving.bureau .door-bureau { transform: scale(1.6); z-index: 2; }
 .hub.leaving.direct .door-bureau, .hub.leaving.bureau .door-direct { opacity: 0; }
+.hub.leaving .door-way { opacity: 0; }
 .hub.leaving .hub-top { opacity: 0; transition: opacity .3s steps(3); }
 
 .mini-live { width: 100%; aspect-ratio: 1024 / 600; display: flex; flex-direction: column; background: #08080b; box-shadow: inset 0 0 0 2px #26262e; overflow: hidden; text-align: left; }
@@ -1055,6 +1064,12 @@ a.drawer-front:hover .drawer-handle { background: var(--text); }
 @keyframes roll { from { translate: 0 0; } to { translate: 0 -50%; } }
 @keyframes beat { from { height: 15%; } to { height: 95%; } }
 
+.doors.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+a.door { text-decoration: none; }
+.door-art { width: 100%; aspect-ratio: 1024 / 600; display: grid; place-items: center; color: var(--yellow); background: #0c0b10; box-shadow: inset 0 0 0 2px #26262e; }
+.door-way b { text-align: center; }
+.door-way:hover, .door-way:focus-visible { box-shadow: 0 -2px 0 0 var(--yellow), 0 2px 0 0 var(--yellow), -2px 0 0 0 var(--yellow), 2px 0 0 0 var(--yellow), 0 0 40px rgba(245, 192, 74, .18); }
+
 .door-drawers { width: 100%; aspect-ratio: 1024 / 600; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 12px; background: #0c0b10; box-shadow: inset 0 0 0 2px #26262e; }
 .door-drawers i { position: relative; background: #1b1922; box-shadow: inset 0 -3px 0 #0a090d; }
 .door-drawers i::before { content: ""; position: absolute; left: 10%; right: 10%; top: 10%; height: 14%; background: var(--tab); }
@@ -1065,7 +1080,7 @@ a.drawer-front:hover .drawer-handle { background: var(--text); }
 .direct-stub { justify-content: center; text-align: center; gap: 18px; }
 .direct-stub p { max-width: 46ch; }
 @media (max-width: 760px) {
-  .doors { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .doors, .doors.three { grid-template-columns: minmax(0, 1fr); gap: 22px; }
   .hub-top { grid-template-columns: 1fr auto; }
   .hub-top .hub-brand { grid-row: 1; grid-column: 1 / -1; justify-self: center; font-size: 26px; }
   .door b { font-size: 20px; }

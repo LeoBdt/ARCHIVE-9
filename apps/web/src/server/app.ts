@@ -75,7 +75,7 @@ import type { Live } from "./live.ts";
 import { join } from "node:path";
 import { hideNames, KIOSK_COOKIE, kioskKey, pageSettings, ScreenRegistry, screenSettings } from "./direct.ts";
 import { closeWhenDraining, type Drain } from "./drain.ts";
-import { gamePages, gameTicket, type GameDeps } from "./game.ts";
+import { fromTrial, gameDoor, gamePages, gameTicket, TRIAL_DOOR, TRIAL_TICKET, trialControls, trialLevel, trialPages, type GameDeps, type TrialDeps } from "./game.ts";
 import { screenRelay, type ScreenRelayDeps } from "./screen.ts";
 import { buildJournal, journalAffair, journalList, namedInRows } from "./journal.ts";
 import { teamNow, teamView } from "./team.ts";
@@ -106,6 +106,8 @@ export interface AppDeps {
   screen?: ScreenRelayDeps;
   /** The game, open to the owner only; without it, nothing of it exists. */
   game?: GameDeps;
+  /** A version of the game being tried, beside it, for the owner and those they let in; the same silence for the others. */
+  trial?: TrialDeps;
   /** The server's timezone, for the journal's days. */
   timezone?: string;
   /** Set when the site shuts down: open streams close, the health check fails. */
@@ -295,7 +297,18 @@ export function createApp(deps: AppDeps) {
     await next();
   });
 
-  app.get("/api/me", (c) => c.json(c.var.viewer));
+  // A trial reads the real data and never changes it. Only those let in hear about it: for the others there is no trial.
+  if (deps.trial) {
+    app.use("/api/*", async (c, next) => {
+      if (c.req.method !== "GET" && c.req.path !== TRIAL_TICKET && fromTrial(c.req.header("referer")) && (await trialLevel(deps.db, c.var.viewer))) return c.json({ error: "trial_read_only" }, 403);
+      await next();
+    });
+  }
+
+  app.get("/api/me", async (c) => {
+    const door = await gameDoor(deps.db, { game: deps.game !== undefined, trial: deps.trial !== undefined }, c.var.viewer);
+    return c.json({ ...c.var.viewer, ...(door && { game: door }) });
+  });
 
   // Open pages learn right away that something changed. Only the kind of change is sent,
   // never content, so nobody learns more here than the API would show them.
@@ -926,35 +939,53 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true });
   });
 
-  // What lets someone into the game's server, and the world they find there. The refusal is the one of an unknown address.
-  const { game } = deps;
-  if (game) {
-    app.post("/api/jeu/ticket", async (c, next) => {
-      if (!c.var.viewer.isOwner) {
+  // What lets someone into the game's server. The refusal is the one of an unknown address.
+  const { game, trial } = deps;
+  const ticketFor = (path: string, secret: string, may: (viewer: Viewer) => boolean | Promise<boolean>) => {
+    app.post(path, async (c, next) => {
+      if (!(await may(c.var.viewer))) {
         await next();
         return;
       }
-      return c.json(gameTicket(game, c.var.viewer));
+      return c.json(gameTicket({ secret }, c.var.viewer));
     });
-    const world = worldSnapshot(deps.db, { timezone, caps: inForce, live: deps.live, secret: game.secret });
+  };
+  if (game) ticketFor("/api/jeu/ticket", game.secret, (viewer) => viewer.isOwner);
+  if (trial) {
+    const mayEnter = async (viewer: Viewer) => (await trialLevel(deps.db, viewer)) !== null;
+    ticketFor(TRIAL_TICKET, trial.secret, mayEnter);
+    app.get(TRIAL_DOOR, async (c, next) => {
+      if (!(await mayEnter(c.var.viewer))) {
+        await next();
+        return;
+      }
+      return c.body(null, 204);
+    });
+  }
+
+  // The world they find there: each reads what the site already shows them, nothing more. The trial reads the same one.
+  const played = game ?? trial;
+  if (played) {
+    const mayRead = async (viewer: { id: string; isOwner: boolean }) => viewer.isOwner || (trial !== undefined && (await trialLevel(deps.db, viewer)) !== null);
+    const world = worldSnapshot(deps.db, { timezone, caps: inForce, live: deps.live, secret: played.secret });
     app.get("/api/jeu/monde", async (c, next) => {
-      if (!c.var.viewer.isOwner) {
+      if (!(await mayRead(c.var.viewer))) {
         await next();
         return;
       }
       return c.body(await world.read(c.var.viewer), 200, { "content-type": "application/json" });
     });
-    const waitingRoom = worldWaitingRoom(deps.db, { live: deps.live, secret: game.secret });
+    const waitingRoom = worldWaitingRoom(deps.db, { live: deps.live, secret: played.secret });
     app.get("/api/jeu/attente", async (c, next) => {
-      if (!c.var.viewer.isOwner) {
+      if (!(await mayRead(c.var.viewer))) {
         await next();
         return;
       }
       return c.body(await waitingRoom.read(c.var.viewer), 200, { "content-type": "application/json" });
     });
-    const happening = deps.live && worldLive(deps.db, { live: deps.live, secret: game.secret, onError: game.onError ?? (() => undefined) });
+    const happening = deps.live && worldLive(deps.db, { live: deps.live, secret: played.secret, onError: played.onError ?? (() => undefined) });
     app.get("/api/jeu/direct", async (c, next) => {
-      if (!c.var.viewer.isOwner || !happening) {
+      if (!happening || !(await mayRead(c.var.viewer))) {
         await next();
         return;
       }
@@ -965,7 +996,7 @@ export function createApp(deps: AppDeps) {
       const stillTheirs = async () => {
         try {
           const now = (await deps.auth.discordId(c.req.raw.headers)) === viewer.id ? await siteViewer(deps.db, viewer.id) : undefined;
-          return now?.inGuild === true && (now.id === deps.ownerId) === viewer.isOwner && (viewer.isOwner || now.isAdmin) === viewer.isAdmin;
+          return now?.inGuild === true && (now.id === deps.ownerId) === viewer.isOwner && (viewer.isOwner || now.isAdmin) === viewer.isAdmin && (await mayRead(viewer));
         } catch {
           return false;
         }
@@ -986,12 +1017,14 @@ export function createApp(deps: AppDeps) {
         // Same as /api/live: a quiet stream would be cut by the tunnel.
         while (!stream.aborted && (await stillTheirs())) {
           await stream.writeSSE({ event: "ping", data: "" });
-          await stream.sleep(game.heartbeatMs ?? HEARTBEAT_MS);
+          await stream.sleep(played.heartbeatMs ?? HEARTBEAT_MS);
         }
         over();
       });
     });
   }
+
+  if (trial) trialControls(app, deps.db, trial);
 
   app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
 
@@ -1013,17 +1046,18 @@ export function createApp(deps: AppDeps) {
       c.header("Cache-Control", "no-store");
       return c.html(direct);
     });
-    if (game?.dir) {
-      gamePages(app, game.dir, async (c) => {
-        // When the database is away too: an address that doesn't exist never fails.
-        try {
-          const id = await deps.auth.discordId(c.req.raw.headers);
-          return id === deps.ownerId && (await siteViewer(deps.db, id))?.inGuild === true;
-        } catch {
-          return false;
-        }
-      });
-    }
+    /** Someone of the server, or null. When the database is away too: an address that doesn't exist never fails. */
+    const visitor = async (c: Context) => {
+      const id = await deps.auth.discordId(c.req.raw.headers);
+      return id && (await siteViewer(deps.db, id))?.inGuild ? { id, isOwner: id === deps.ownerId } : null;
+    };
+    const mayPlay = async (c: Context) => (await visitor(c).catch(() => null))?.isOwner === true;
+    const mayTry = async (c: Context) => {
+      const who = await visitor(c).catch(() => null);
+      return who && (await trialLevel(deps.db, who).catch(() => null));
+    };
+    if (game?.dir) gamePages(app, game.dir, mayPlay);
+    if (trial) trialPages(app, deps.db, trial, mayTry);
     // Built files carry a hash in their name: they never change.
     app.use("/assets/*", async (c, next) => {
       await next();

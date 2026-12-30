@@ -113,6 +113,8 @@ services:
       BOT_TIMEZONE: ${BOT_TIMEZONE:-Europe/Paris}
       # Empty: the site has no game
       GAME_SECRET: ${GAME_SECRET:-}
+      # Empty: the site knows no trial of the game (docker/essai.compose.yml)
+      GAME_TRIAL_SECRET: ${GAME_TRIAL_SECRET:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     # The image's check, every 2 s while it starts so an update switches over quickly,
     # then every 10 s: a version that never gets healthy is given up within a minute.
@@ -128,7 +130,7 @@ services:
     # No published port: only the proxy reaches it. It reaches the screen's server
     # (http://screen:8090) over the internal db network to relay le direct.
     mem_limit: 256m
-    networks: [db, egress]
+    networks: [db, egress, essai]
 
   # Between the tunnel and the site, so an update can start a second `web` before stopping the first.
   proxy:
@@ -138,7 +140,7 @@ services:
     volumes:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
     mem_limit: 64m
-    networks: [egress, game]
+    networks: [egress, game, essai]
 
   # Le direct's server: the site relays it at /direct, behind the login.
   # No published port: only the site reaches it, over the internal db network.
@@ -218,4 +220,8 @@ networks:
     internal: true
   egress:
   game:
+    internal: true
+  # Where a trial of the game plugs in, from its own compose file. Empty the rest of the time.
+  essai:
+    name: archive-9-essai
     internal: true

@@ -141,8 +141,8 @@ import { init as init162b } from "./world/archive-cellar.js";
 import { init as init163 } from "./engine/loop.js";
 import { init as liveInit } from "./data/live.js";
 
-// `snapshot`: what the site says of the server (data/snapshot.js), checked before. `live`: what it says while you play, { source, waiting } (data/live.js).
-export async function start(dev, snapshot, live) {
+// `snapshot`: what the site says of the server (data/snapshot.js), checked before. `live`: what it says while you play, { source, waiting } (data/live.js). `tried`: what the trials do once the world stands.
+export async function start(dev, snapshot, live, tried) {
   init0();
   init1();
   init2();
@@ -292,6 +292,7 @@ export async function start(dev, snapshot, live) {
   init161();
   init162();
   init162b();
+  if (import.meta.env.DEV || import.meta.env.MODE === "trial") await tried?.();
   await init163();
   dev?.["camera-test"]?.();
   dev?.["room-test"]?.();

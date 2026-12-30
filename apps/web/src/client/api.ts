@@ -5,6 +5,15 @@ export interface Viewer {
   isAdmin: boolean;
   isOwner: boolean;
   optedOut: boolean;
+  /** The hub's third door and what is behind it. Only there for someone it leads somewhere. */
+  game?: { door: Way; ways: Way[] };
+}
+
+export interface Way {
+  href: string;
+  name: string;
+  text: string;
+  icon: "keep" | "wrench" | "sliders";
 }
 
 export type FeedKind = "learned" | "action" | "skill" | "relation" | "memory" | "system";
@@ -612,4 +621,30 @@ export interface DirectView {
   /** What the viewer's next screen will be called. */
   nextName: string;
   lastMilestone: { label: string; at: string } | null;
+}
+
+/** What is being tried, set by those who may. Its words come with it: this code goes to everyone, and says nothing of it. */
+export interface TrialsView {
+  title: string;
+  running: boolean;
+  version: string | null;
+  link: { href: string; text: string } | null;
+  says: string;
+  items: { id: string; name: string; choices: { id: string; name: string }[]; choice: string }[];
+}
+
+export interface TesterRow {
+  id: string;
+  name: string;
+  username: string | null;
+  avatar: string | null;
+  level: string | null;
+  /** Still on the server. */
+  here: boolean;
+}
+
+export interface TestersView {
+  title: string;
+  levels: { id: string; name: string }[];
+  people: TesterRow[];
 }

@@ -23,6 +23,7 @@ Discord IDs are stored as `text`. Dates are `timestamptz`.
 | Notes, tasks and meetings of ARCHIVE-1 to 8 | forever, earlier versions included, except what `/oublie-moi` erases |
 | Follow-ups | until asked, or 7 days after their date |
 | Planned tidy operations nobody looked at | dismissed after 30 days |
+| Who may try the game being prepared: their Discord ID and how far they may go (`settings`, `game_testers`) | until the owner takes them out, or `/oublie-moi` |
 | Site sessions | 7 days |
 | Backups | `BACKUP_KEEP_DAYS` (7 by default) |
 
@@ -37,7 +38,7 @@ The purge runs every 6 hours (see [Purge](memory.md#purge)).
 - their summary, relationship, corrections, feedback, preferences, voice welcomes and follow-ups;
 - their decisions, and what the models read or wrote about them (the exchanges of their replies, and any exchange naming them); journal events lose their name and data, setting changes who made them;
 - the notes ARCHIVE-1 to 8 wrote about them, the orders they gave or that were about them, and what meetings said of them; a method keeps its rule but loses a reason that names or quotes them, and a unit's bio or status line that names them goes at once;
-- their skills and their name history.
+- their skills, their name history, and their place among those who may try the game being prepared.
 
 They are then opted out: no more archiving, no more replies. Run again when opted out, `/oublie-moi` offers to come back, starting from zero. `/mondossier` also offers to opt back in.
 
@@ -59,6 +60,7 @@ Deleting a member row cascades to their messages, facts, summary and relationshi
 - Messages show on the site when their channel is public. A member also finds their own DMs in search; admins find all DMs.
 - In the journal, a reply in a public channel shows to everyone, one in a private channel to its author and admins, a DM to its member and admins, a private DM to its member alone. Others see only that it happened. What a model received and gave back follows the same rule; for work without a conversation (analysis, reflection), admins only. See [Journal](site.md#journal).
 - A follow-up noted from a DM is only brought up in DMs.
+- Only the owner sees who may try the game being prepared; the journal, the setting changes and what ARCHIVE-9 reads of itself leave it out.
 - Live updates carry only the kind of change, never content.
 - `/mondossier` is ephemeral: only the member sees it.
 - A member or an admin can hide a field of the member's card on the site: others see « masqué par » and no value, past ones included. The bot still knows it and still reads it before replying.
@@ -74,7 +76,7 @@ The screen shows the kind of event, the member (with their Discord profile pictu
 
 ## In the game
 
-Only the owner can open the game. The snapshot its world is built from holds nothing a simple member couldn't see on the site, except whose private conversations are under way, told to who may read them (below):
+Only the owner can open the game; the people they let into [a trial](site.md#a-trial-of-the-game) read the same world there, by the rules below. The snapshot its world is built from holds nothing a simple member couldn't see on the site, except whose private conversations are under way, told to who may read them (below):
 
 - Counts, dates (when a dossier was opened and last changed among them) and names (members, public channels, drawers, skills), and the bot's own status and mood. No message, no fragment text, no channel topic.
 - Of its mind, only figures: when each version was written, its face, how many things changed, how many resolutions and opinions it has, a colour per running joke, how much feedback waits and the verdict of the rest, how many wishes and gaps its notebook holds. Of its relations, the affinity, the trust and this week's changes. What it wrote (past moods, notes, opinions, jokes, feelings, reasons) and what members told it stay on the Caboche and Relations pages; the game reads them there, with the player's own session, when they look.
@@ -85,7 +87,7 @@ Only the owner can open the game. The snapshot its world is built from holds not
 What happens while they play (`/api/jeu/direct`, `/api/jeu/attente`) follows the same rule, with the rights as they stand when it is told:
 
 - In a public channel: who wrote, the bot's decision and its reason, and the text of the messages that wait for the analysis, as the site shows them.
-- In a private channel: that a message came, was decided or waits, and nothing else. No author, no text, no reason, no file. The channel and the message go by a code made with the game's secret, which can't be turned back into an ID.
+- In a private channel: that a message came, was decided or waits, and nothing else. No author, no text, no reason, no file. The channel and the message go by a code made with the game's secret (the trial's, on a site without the game), which can't be turned back into an ID.
 - In a thread: nothing. The bot stores what is said in the threads of its channels but doesn't publish them, so the site can't tell a private one from a public one. As on the Royaume page, a thread counts in the day's totals and in no channel.
 - In a private conversation with the bot: what the site's Journal shows of it to this player, by the same rule (`canRead`). The member it is with sees it whole. The site's admins, owner included, do too, unless the member made their DMs private. Everyone else sees that a letter went out and what became of it (sorted, silent or answered), with no name, no text, no reason and no tool; in the snapshot, that a hut is taken. Only its decisions count, as in the Journal: a message shows once it is decided, and one set aside while the bot is paused never does. The conversation goes by a code, another one for each conversation, and not the same for who may read it and for the others: knowing whose one was says nothing of the next. Neither the model nor why another answered is said of an answer they can't read; every model call is told on its own, without what it was for.
 
