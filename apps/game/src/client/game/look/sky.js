@@ -20,7 +20,7 @@ export function initSky() {
       // high veil, thin and torn, sliding: it catches the sun's colour
       vec2 v = g.xz / max(g.y + 0.12, 0.08); v = floor(v * 26.0) / 26.0; float c = lkN(v * vec2(1.1, 2.6) + vec2(lkT * 0.006, 0.0)) * 0.6 + lkN(v * vec2(3.1, 7.0) - vec2(lkT * 0.011, 3.0)) * 0.4;
       c = smoothstep(0.52, 0.86, c) * smoothstep(0.02, 0.22, g.y); lkC = mix(lkC, lkSkyH * 0.85 + lkSunGlow * (0.18 + 0.7 * pow(s, 6.0)), floor(c * 4.0 + 0.5) / 4.0 * mix(0.42, 0.16, lkNight));
-      if (lkStars > 0.01) { vec3 t = floor(d / mx * 210.0), h3 = d / mx * 210.0 - t; float h = lkH(t.xy + t.z * 17.31), h2 = lkH(t.yz + t.x * 7.7 + 3.0);
+      if (lkStars > 0.01) { vec3 t = floor(d / mx * 210.0), h3 = d / mx * 210.0 - t; vec3 z = fract(t * vec3(0.1031, 0.1030, 0.0973)); z += dot(z, z.yzx + 33.33); float h = fract((z.x + z.y) * z.z), h2 = fract((z.y + z.z) * z.x * 7.31);
         float band = exp(-pow(dot(d, normalize(vec3(0.55, 0.42, -0.72))) * 3.2, 2.0)), up = smoothstep(0.02, 0.25, d.y), puff = lkN(q.xz * 9.0 + 4.0) * 0.6 + lkN(q.zy * 21.0) * 0.4;
         lkC += lkStars * up * band * (0.05 + 0.2 * puff * puff) * vec3(0.62, 0.7, 1.25);
         float st = step(0.9945 - 0.012 * band * puff, h) * up, tw = 0.65 + 0.35 * sin(lkT * (1.0 + h2 * 3.0) + h2 * 40.0);

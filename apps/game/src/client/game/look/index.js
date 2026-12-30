@@ -20,6 +20,7 @@ import { initWind } from "./wind.js";
 import { initLife, lifeFrame } from "./life.js";
 import { cameraUniforms } from "./view.js";
 import { initMirror, mirrorHide } from "./mirror.js";
+import { deepHere, roomFrame } from "./rooms.js";
 import { initPanel, panelFrame } from "./panel.js";
 
 /* ---------- the new look of the game: a mockup to judge, off unless the address asks for it ----------
@@ -37,8 +38,8 @@ function start(tier) {
 }
 const V2 = new T.Vector2(); let scan = 0;
 function frame() {
-  cam.updateMatrixWorld(); R.getDrawingBufferSize(V2); cameraUniforms(cam, V2.x, V2.y); U.lkT.value = REDUCED ? 0 : simT; U.lkWet.value = WXS.wet; U.lkOut.value = S.room ? 0 : 1; U.lkLit.value = LPOOL.some((l) => l.intensity > 0) ? 1 : 0; U.lkWind.value = REDUCED ? 0 : 1 + 2.2 * (WXS.cur.wind + WXS.gust * 0.8); U.lkLampK.value = Math.max(L_.lamp, Math.min(0.7, (1 - WXS.cur.dk) * 1.6)) * 0.46;
-  lightFrame(); shoreFrame(); aboveFrame(); grassFrame(); lifeFrame(); if (simT - scan > 4 || simT < scan) { scan = simT; wearAll(); }
+  cam.updateMatrixWorld(); R.getDrawingBufferSize(V2); cameraUniforms(cam, V2.x, V2.y); U.lkT.value = REDUCED ? 0 : simT; U.lkWet.value = WXS.wet; U.lkOut.value = S.room ? 0 : 1; U.lkLit.value = LPOOL.some((l) => l.intensity > 0) ? 1 : 0; U.lkWind.value = REDUCED ? 0 : 1 + 2.2 * (WXS.cur.wind + WXS.gust * 0.8); U.lkLampK.value = Math.max(L_.lamp, deepHere() ? 1 : 0, Math.min(0.7, (1 - WXS.cur.dk) * 1.6)) * 0.46;
+  lightFrame(); roomFrame(); shoreFrame(); aboveFrame(); grassFrame(); lifeFrame(); if (simT - scan > 4 || simT < scan) { scan = simT; wearAll(); }
 }
 const draw = () => aside(paint);
 let odd = false;

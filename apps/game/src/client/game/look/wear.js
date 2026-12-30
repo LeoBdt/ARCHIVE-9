@@ -54,6 +54,9 @@ vec4 lkV = vec4(0.0, 0.0, 0.0, 1.0);
       #ifdef LK_LAMP
         directLight.color *= LKW; // a lamp is amber: its orange, laid on blond stone, came out salmon
       #endif
+      #ifdef LK_DIM
+        directLight.color *= LK_DIM;
+      #endif
       RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
     }
   }
@@ -87,6 +90,9 @@ vec3 iblIrradiance = vec3(0.0), irradiance = getAmbientLightIrradiance(ambientLi
 irradiance += lkBounce * (0.75 - 0.75 * lkW.y);
 irradiance *= mix(vec3(lkOpen), vec3(1.0), (1.0 - lkOpen) * 0.55 * material.diffuseColor);
 #ifdef LK_LAMP
+  #ifdef LK_DIM
+    lkV.rgb *= LK_DIM;
+  #endif
   irradiance += lkV.rgb * LKW * lkLampK * (0.9 + 0.2 * lkN(vec2(lkT * 2.6, floor(lkP.x * 0.14) * 7.3 + floor(lkP.z * 0.14) * 3.1))); // flames: each quarter of a street breathes by itself
 #endif
 `;
@@ -146,7 +152,9 @@ function wear(m, s) {
     s.fragmentShader = s.fragmentShader.replace("#include <lights_fragment_begin>", `#ifdef USE_FOG\n${LIGHTS}\n#else\n#include <lights_fragment_begin>\n#endif`)
       .replace("#include <shadowmap_pars_fragment>", "#include <shadowmap_pars_fragment>\n" + SHADOW.replace("LK_TAPS", full() ? TAPS9 : TAPS4));
     // a person stands out from what is behind: the sky's light on the edges that turn away from you
-    if (on("perso") && m.map && voxel) o.late = "{ float e = 1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0); lkC += lkRim * (e * e * 0.7 + 0.06) * (0.35 + diffuseColor.rgb); }";
+    if (on("perso") && m.map && voxel) o.late = "{ float e = 1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0); lkC += lkRim * (e * e * 0.7 + 0.03) * (0.22 + diffuseColor.rgb); }";
+    // what is written on a panel is read, not dazzled by
+    if (m.emissiveMap && m.emissiveMap === m.map && full()) o.late = (o.late ?? "") + "lkC = min(lkC, vec3(1.0));";
   } else if (full()) { head += "uniform float lkGl;\n"; o.glow = true; }
   sp?.(s, o);
   if (m.isMeshLambertMaterial) { // (after the family's own part: it may have read the 3D picture already)

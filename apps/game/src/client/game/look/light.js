@@ -3,6 +3,7 @@ import { S, hemi, scene, sun } from "../engine/three-setup.js";
 import { LOOKS, LOOK_MORE, PHASES, SKYV, mkLook, sky, skyCur, skyWorn } from "../world/sky.js";
 import { WX, WXS } from "../world/weather.js";
 import { LUM, LUM0, L_ } from "../world/lights.js";
+import { deepHere } from "./rooms.js";
 import { FOG_FROM, ST, U, full, on } from "./state.js";
 
 /* ---------- the light of each hour, and of each weather ----------
@@ -39,6 +40,8 @@ export function initLight() {
   for (const p of PHASES) OLD.looks[p.id] = LOOKS[p.id]; for (const w of WX) OLD.wx[w.id] = { ...w }; for (const k in LUM) OLD.lum[k] = LUM0[k].dose;
   NEW = Object.fromEntries(PHASES.map((p) => [p.id, make(p.id, LOOKS[p.id])]));
   for (const p of PHASES) { const n = NEW[p.id]; for (const k of [...EXTRA_C, ...EXTRA_N]) OLD.looks[p.id][k] = n[k]; } // (the grade has its hours even when the light keeps the game's own)
+  // (a sky that is not an hour, the eclipse's: the night's grade, unless it has its own)
+  for (const id in LOOKS) if (!NEW[id]) for (const k of [...EXTRA_C, ...EXTRA_N]) LOOKS[id][k] ??= NEW.night[k];
   for (const k of EXTRA_C) skyCur[k] = NEW.noon[k].clone(); for (const k of EXTRA_N) skyCur[k] = NEW.noon[k];
   LOOK_MORE.c = EXTRA_C; LOOK_MORE.n = EXTRA_N; ST.listen.push(swap); const own = scene.onBeforeRender; scene.onBeforeRender = function (...a) { own.apply(this, a); fogBack(); };
 }
@@ -63,8 +66,8 @@ export function lightFrame() {
   U.lkExp.value = l.exp; U.lkSat.value = l.sat; U.lkCon.value = l.con; U.lkLift.value.copy(l.dark); U.lkGain.value.copy(l.light);
   U.lkFogC.value.lerp(STORM, Math.min(0.6, dull)); // a storm is violet and slate blue, not grey
   near = scene.fog?.near ?? 0;
-  if (S.room) { U.lkFogL.value = 900; U.lkMist.value = 0; }
+  if (S.room || deepHere()) { U.lkFogL.value = 900; U.lkMist.value = 0; } if (deepHere()) { U.lkCon.value = 0.6; U.lkExp.value = 1.12; } // (no hour down there: the same grade by day and by night)
   // the ground sends back the sun that falls on it
   U.lkBounce.value.copy(sun.color).multiply(G).multiplyScalar(on("lumiere") ? sun.intensity * 0.075 * (S.room ? 0.4 : 1) : 0);
-  U.lkRim.value.copy(hemi.color).lerp(sun.color, 0.35).multiplyScalar(0.55 + 0.25 * l.lamp + (full() ? 0.1 : 0));
+  U.lkRim.value.copy(hemi.color).lerp(sun.color, 0.35).multiplyScalar(0.55 + 0.25 * l.lamp + (full() ? 0.1 : 0)).multiplyScalar(S.room ? 0.4 : 1); // (indoors there is no sky behind anyone)
 }

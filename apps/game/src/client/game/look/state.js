@@ -51,5 +51,6 @@ export function initUniforms() {
     lkExp: n(1), lkSat: n(1), lkCon: n(0), lkLift: c("#ffffff"), lkGain: c("#ffffff"), lkWhite: n(1),
     lkBounce: c("#000000"), lkGlow: n(1), lkWet: n(0), lkWind: n(1), lkRim: c("#000000"),
     lkNz: n(noise()), lkTl: n(null), lkTlId: n(null), lkTA: n(null), lkTB: n(null), lkLit: n(1), lkVol: n(null), lkVolO: v3(), lkVolS: v3(), lkLampK: n(0), lkAo: n(1), lkShore: n(null), lkRich: n(null), lkVign: n(0.25), lkOut: n(1), lkAbove: n(null), lkTop: n(null), lkMe: v3(),
+    lkRm: { value: new T.Vector4() }, lkRmA: c("#000000"), lkRmB: c("#000000"), lkRmK: n(0), // the channel's room you are in: its walls, its two colours, its pattern
   });
 }

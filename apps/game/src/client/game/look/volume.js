@@ -44,10 +44,16 @@ function blur(A, r) {
   }
   return S0;
 }
+// the torches of the crypt are only flames for the game, its light down there is one cold colour: here they light the wall that holds them
+function deepTorches() {
+  const out = [], col = new T.Color("#ff8a3a");
+  scene.traverse((o) => { if (!o.userData.flame) return; const p = o.getWorldPosition(new T.Vector3()); if (p.y < CRYPT.top && underCrypt(p.x, p.z) && !out.some((q) => q.p.distanceTo(p) < 1)) p.x -= Math.sign(p.x) * 1.2, out.push({ p, col, i: 60, d: 7.5, place: "crypt" }); });
+  stat.torches = out.length; return out;
+}
 function lampLight(A) {
   const { w, h, d } = BOX, L = new Float32Array(w * h * d * 3), R0 = 13, dist = new Float32Array(w * h * d), seen = new Uint32Array(w * h * d), steps = []; let mark = 0;
   for (let z = -1; z <= 1; z++) for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const k = Math.abs(x) + Math.abs(y) + Math.abs(z); if (k === 1 || k === 2) steps.push([x, y, z, k === 1 ? 1 : 1.414]); }
-  for (const s of SRC) {
+  for (const s of [...SRC, ...deepTorches()]) {
     if (s.place === "cave" || (typeof s.on === "function" && s.place !== "crypt") || (s.room && s.b?.kind === "salon" && !(s.b.litN > 0))) continue;
     const x = Math.floor(s.p.x - BOX.x), y = Math.floor(s.p.y - BOX.y), z = Math.floor(s.p.z - BOX.z); if (x < 1 || y < 1 || z < 1 || x >= w - 1 || y >= h - 1 || z >= d - 1) continue;
     mark++; const reach = Math.min(R0, s.d * 0.95), Bk = Array.from({ length: Math.ceil(reach * 4) + 8 }, () => []), k0 = (s.i / 24) * (s.room ? 0.55 : 1), c = s.col; dist[at(x, y, z)] = 0; seen[at(x, y, z)] = mark; Bk[0].push([x, y, z]);

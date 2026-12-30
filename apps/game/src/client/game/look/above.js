@@ -31,7 +31,11 @@ gl_Position = projectionMatrix * modelViewMatrix * p; }`, fragmentShader: `varyi
   for (const [o, m, l] of swap) if (m) o.material = m; else o.layers.mask = l; for (const o of off) o.visible = true; for (const m of made.values()) m.dispose(); U.lkAbove.value = rt.texture; U.lkTop.value = FALL_U.uTop.value;
 }
 // height and kind, then colour and grass, of a place
-export const ABOVE = `uniform sampler2D lkTop, lkAbove; vec2 lkTopAt(vec2 p) { return textureLod(lkTop, p / ${W}.0 + 0.5, 0.0).rg; } vec4 lkAboveAt(vec2 p) { vec4 c = textureLod(lkAbove, p / ${W}.0 + 0.5, 0.0); return vec4(c.rgb * c.rgb, c.a); }
+export const ABOVE = `
+#ifndef LK_ABOVE
+#define LK_ABOVE
+uniform sampler2D lkTop, lkAbove; vec2 lkTopAt(vec2 p) { return textureLod(lkTop, p / ${W}.0 + 0.5, 0.0).rg; } vec4 lkAboveAt(vec2 p) { vec4 c = textureLod(lkAbove, p / ${W}.0 + 0.5, 0.0); return vec4(c.rgb * c.rgb, c.a); }
 // what a ray sent off by the water meets: ten steps, each longer than the last. rgb: its colour as it is lit, a: 1 when it met something
 vec4 lkMirror(vec3 p, vec3 r, vec3 light) { float t = 0.35; r.y = max(r.y, 0.04); for (int i = 0; i < 12; i++) { vec3 q = p + r * t; float h = lkTopAt(q.xz).x; if (h > q.y && h > p.y + 0.3) { vec4 c = lkAboveAt(q.xz); return vec4(c.rgb * light * 0.62, 1.0); } t *= 1.42; } return vec4(0.0); }
+#endif
 `;
