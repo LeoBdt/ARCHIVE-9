@@ -138,7 +138,7 @@ const mo = (bytes) => `${oneDec(bytes / 1e6)} Mo`;
 const chLabel = (c) => (c.voice ? `le chat du vocal ${c.name}` : `#${c.name}`); // Settings.tsx, channelLabel
 // SettingsView.channels = channel_directory: every channel the bot sees, voice ones too (their text chat). Two were never archived: no house in the bourg
 let CHANNELS;
-const UNHEARD = ["🗳️┃politique-2027", "📢┃annonces", "🎲┃jdr", "🔒┃modération", "Vocal 2"];
+const UNHEARD = ["📢┃annonces", "🎲┃jdr", "🔒┃modération", "Vocal 2"];
 const SPONT = [["observateur", "Il ne parle que quand on lui parle."], ["discret", "Au plus 2 interventions spontanées par heure et par salon."], ["normal", "Au plus 5 par heure et par salon."], ["bavard", "Au plus 12 par heure et par salon."]];
 const MODEL_TAG = [["Jamais", "Aucune mention du modèle sous ses messages.", "never"], ["En secours", "Ajoute « -# noyau-<modèle> » quand un modèle de secours répond.", "fallback"], ["Toujours", "Ajoute « -# noyau-<modèle> » sous chaque réponse, modèle principal compris.", "always"]];
 const CAPS = [["reply", "Réponses"], ["triage", "Tri des messages"], ["analysis", "Analyse des dossiers"], ["vision", "Images et fichiers"], ["voice", "Voix des accueils"], ["web", "Recherche web"]];
@@ -599,7 +599,7 @@ drawChronicle(); // 0 visitor, 1 admin, 2 owner; me: who signs the Journal rows 
 ACCESS_FORCED = HASH.includes("proprio") ? "owner" : HASH.includes("admin") ? "admin" : null; // Settings.tsx, channelLabel
 // SettingsView.channels = channel_directory: every channel the bot sees, voice ones too (their text chat). Two were never archived: no house in the bourg
 CHANNELS = [
-  ...CH.map((c) => ({ id: snow(c.name), name: c.name, category: c.cat, isPublic: true })),
+  ...CH.map((c) => ({ id: c.id, name: c.name, category: c.cat, isPublic: true })),
   ...["📢┃annonces", "🎲┃jdr"].map((name, i) => ({ id: snow(name), name, category: i ? "TEXTUEL" : null, isPublic: true })),
   ...Array.from({ length: PRIVATE }, (_, i) => { const name = ["🔒┃staff", "🔒┃bureau", "🔒┃modération"][i] ?? `🔒┃privé-${i + 1}`; return { id: snow(name), name, category: "STAFF", isPublic: false }; }),
   ...VOICE.map(([name]) => ({ id: snow(name), name, category: "VOCAUX", voice: true })),
@@ -607,7 +607,7 @@ CHANNELS = [
 // GET /api/settings (SettingsView)
 SETTINGS = {
   paused: false, spontaneity: 2, showFallbackTag: true, showModelAlways: false, showWebSources: true, botLoopMax: 3,
-  listenedChannelIds: CHANNELS.filter((c) => !UNHEARD.includes(c.name)).map((c) => c.id), reflectionHours: { midday: 12, evening: 21 }, tidyDryRun: true, voicePresence: true,
+  listenedChannelIds: CHANNELS.filter((c) => !UNHEARD.includes(c.name) && !CH.some((x) => x.id === c.id && x.unheard)).map((c) => c.id), reflectionHours: { midday: 12, evening: 21 }, tidyDryRun: true, voicePresence: true,
   channels: CHANNELS, catchUp: { ready: [snow("🎤┃musique")], max: 1000 },
   budgets: {
     choices: { reply: { source: "env", usd: 1 }, triage: { source: "env", usd: 0.2 }, analysis: { source: "env", usd: 0.1 }, vision: { source: "env", usd: 0.1 }, voice: { source: "env", usd: 0.5 }, web: { source: "site", usd: 0.3 } },
@@ -665,7 +665,7 @@ TECH = {
   },
 };
 // GET /api/access (the owner alone): every member and their badge
-ACCESS = DOSSIERS.slice(1, 1 + SERVER.members).map(({ name }) => ({ id: snow(name), name, username: name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), avatar: null, isAdmin: ["Kurt", "Nico", "Lou"].includes(name), isOwner: name === "Kurt" }));
+ACCESS = DOSSIERS.slice(1, 1 + SERVER.members).map(({ id, name }) => ({ id: id ?? snow(name), name, username: name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), avatar: null, isAdmin: ["Kurt", "Nico", "Lou"].includes(name), isOwner: name === "Kurt" }));
 
 // --- the place: a stone box under the keep (CRYPT, 25-land.js), 20 × 24 m = 480 m², 4.5 m under the ceiling. Public, and bare. ---
 // The stair is in the court along the keep's east wall (x 12 to 16, z -34 to -18), its gate on the lane: far from the throne.

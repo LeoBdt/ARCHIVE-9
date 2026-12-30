@@ -1,11 +1,10 @@
 import { T, hash, pick, rng } from "../engine/boot.js";
-import { BOTS, DOSSIERS, SERVER } from "../data/server-data.js";
+import { DOSSIERS, PEOPLE } from "../data/server-data.js";
 import { sh } from "../engine/three-setup.js";
 import { MONTHS } from "../ui/fragment-card.js";
 
 /* ---------- the members: one villager each, his looks read from his Discord avatar, the top of his dossier ---------- */
 // prod: members where in_guild and not is_server (royaume.ts, members), each with members.avatar (the Discord hash, format.ts avatarUrl).
-// Prototype: the dossiers' names stand for the members, and the two bots.
 export let MEMBERS;
 export let memberOf;
 
@@ -70,9 +69,11 @@ export const dayFr = (d) => `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYe
 export function init() {
 /* ---------- the members: one villager each, his looks read from his Discord avatar, the top of his dossier ---------- */
 // prod: members where in_guild and not is_server (royaume.ts, members), each with members.avatar (the Discord hash, format.ts avatarUrl).
-// Prototype: the dossiers' names stand for the members, and the two bots.
-MEMBERS = [...DOSSIERS.slice(1).map((ds) => ({ name: ds.name, bot: false, ds })), ...[...BOTS].map((name) => ({ name, bot: true, ds: null }))];
+// on the server now: those with a dossier in its order, those without one yet, the bots (one may have a dossier: it stays a bot)
+{
+  const by = new Map(PEOPLE.map((p) => [p.id, p])), here = PEOPLE.filter((p) => p.inGuild), filed = new Set(DOSSIERS.map((ds) => ds.id)), one = (p, ds) => ({ id: p.id, name: p.name, bot: p.bot, ds, seen: p.last });
+  MEMBERS = [...DOSSIERS.slice(1).map((ds) => [by.get(ds.id) ?? { ...ds, bot: false, inGuild: true, last: null }, ds]).filter(([p]) => p.inGuild && !p.bot).map(([p, ds]) => one(p, ds)),
+    ...here.filter((p) => !p.bot && !filed.has(p.id)).map((p) => one(p, { id: p.id, name: p.name, items: [] })), ...here.filter((p) => p.bot).map((p) => one(p, null))];
+}
 memberOf = new Map(MEMBERS.map((m) => [m.name, m]));
-// one count of members everywhere (the zero stone of the south pass reads it too)
-SERVER.members = MEMBERS.filter((m) => !m.bot).length;
 }

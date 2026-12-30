@@ -1,6 +1,6 @@
 import { $, DBG, REDUCED, T, DEVTOOLS, V, pick } from "./boot.js";
 import { loadPaint, loadStep } from "../ui/loading-screen.js";
-import { OUT } from "../data/server-data.js";
+import { DRAWERS, OUT } from "../data/server-data.js";
 import { HASH, R, S, SUN_DIR, UNIT, VIGNETTE, add, cam, dyn, ghost, hv, mesh, nearSolids, scene, simT, solids, sun, set_simT } from "./three-setup.js";
 import { lavTickBees } from "../world/lavender.js";
 import { placeLabels } from "./labels.js";
@@ -10,7 +10,7 @@ import { keyLineHtml } from "../ui/info-sheet.js";
 import { units } from "../actors/units.js";
 import { flamesTick } from "../world/flames.js";
 import { buildings, flags, orbs, outdoor, riders, smokers, stations } from "../world/buildings.js";
-import { EXT, PASS_EVERY, atelier, drawGauges, gaugeAt, keep, pass, printery, signLb, signs, spells, treasury, tri, set_gaugeAt } from "../world/castle.js";
+import { EXT, PASS_EVERY, archives, atelier, drawGauges, gaugeAt, keep, pass, printery, signLb, signs, spells, treasury, tri, set_gaugeAt } from "../world/castle.js";
 import { engineTick } from "../world/engine-room.js";
 import { FALL, boat, critters, sails } from "../world/surroundings.js";
 import { fallsTick } from "../world/waterfall.js";
@@ -59,6 +59,8 @@ export function setLine(text) {
   const line = S.tp || S.intro ? text : html`${text}${text ? " " : ""}<kbd>Alt</kbd> ce qui se clique`;
   if (String(line) === lineHtml) return; lineHtml = String(line); const el = $("#line"), h = keyLineHtml(line); el.style.display = h ? "flex" : "none"; put(el, h); // one pastille a key (29-fiche.js)
 }
+// the made-up pass (data/flows.js) takes fragments from the shelves and files them in seven drawers: a server with less has none yet
+const passHolds = () => DRAWERS.length >= 7 && archives.shelves.length > 1 && archives.shelves.filter((s) => s.ds.items.length > 3).length > 3;
 export function frame() {
   if (frame.hold) { frame.held = true; return; } // the entry is up, on black: the world waits (87-garde-3-jeu.js starts it again)
   // the entry is up over the pass: a picture every frame.slow ms (87-garde-4-fond.js)
@@ -68,7 +70,7 @@ export function frame() {
   // live: a message every ~1.4 s, an event every ~9 s, a pass when it is due
   if ((msgAcc -= dt) <= 0) { msgAcc = 0.6 + Math.random() * 1.6; newMessage(); }
   if ((evAcc -= dt) <= 0) { evAcc = 6 + Math.random() * 8; events(); }
-  if (!pass.step && simT >= pass.next) runPass();
+  if (!pass.step && simT >= pass.next && passHolds()) runPass();
   stepMovers(dt);
   // player (frozen while you look at a « poste »)
   const k = S.keys, wet = surfaceAt(player.position) === "water", run = (k.has("shift") ? 15 : 8) * (wet ? 0.55 : 1);

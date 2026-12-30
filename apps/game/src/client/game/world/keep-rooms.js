@@ -1,5 +1,5 @@
 import { V, hash, pick, rng } from "../engine/boot.js";
-import { DOSSIERS, MOODS, STATUS } from "../data/server-data.js";
+import { BOTS, DOSSIERS, MOODS, STATUS } from "../data/server-data.js";
 import { HASH, S, Vox, add, dispose, dyn, nearSolids, sh, solid } from "../engine/three-setup.js";
 import { LOG, note } from "../engine/labels.js";
 import { snd } from "../sound/sound.js";
@@ -41,7 +41,6 @@ const K_NOTES = ["Grosse soirée dans #blabla. Lou a relancé la tier-list des g
 const K_NOTE_POOL = { midday: [1, 7, 8], rollback: [11], reflection: [0, 2, 3, 4, 5, 6, 9, 10], initial: [4] };
 const kNote = (source, k) => { const pool = K_NOTE_POOL[source]; return K_NOTES[pool[((k % pool.length) + pool.length) % pool.length]]; };
 const K_MOODS = [["curieux, le serveur bouge beaucoup", "curious"], ["plutôt content de ma soirée", "neutral"], ["fatigué, trop de messages d'un coup", "tired"], ["amusé par le sondage du vocal", "amused"], ["un peu agacé par les bots", "annoyed"], ["calme, rien à signaler", "neutral"], ["curieux de la suite du débat", "curious"], ["amusé, Lou a encore frappé", "amused"], ["en plein bug après la mise à jour", "glitch"], ["fatigué mais content", "tired"]];
-const K_MOOD_OF = { curieux: "curious", content: "neutral", fatigué: "tired", amusé: "amused" };
 const K_FEEL = ["Toujours là quand il faut.", "Me chambre souvent, je crois que c'est affectueux.", "Pose des questions précises, j'aime bien.", "On ne se parle pas beaucoup.", "Je ne sais pas encore quoi penser de lui.", "Me teste un peu trop.", "Un peu sec avec moi ces jours-ci.", "Drôle, mais pas toujours fiable.", "M'apprend des choses sur #tech.", "Répond à tout le monde sauf à moi."];
 const K_FB = [["Tu réponds trop vite quand on parle de foot, laisse-nous finir.", "les débats de #sport", "partial", "J'attends la fin des échanges, sauf quand on me pose une question."], ["Tes résumés de soirée sont trop longs.", "les résumés", "adopted", "Je résume en dix lignes maintenant."], ["J'aime bien quand tu donnes tes sources.", null, "adopted", "J'en ai fait une habitude."], ["Arrête de traduire Glyphrain, c'est le jeu de le deviner.", null, "adopted", "Je ne traduis plus que si on me le demande."], ["Tu pourrais saluer quand quelqu'un revient.", null, "adopted", "J'en ai fait une résolution."], ["Moins de blagues sur le grille-pain stp.", "le grille-pain", "partial", "Je garde une blague par soirée, pas zéro."], ["Tu dis « en vrai » tout le temps.", null, "adopted", "Noté, j'essaie de m'en passer."], ["Tu as oublié de répondre à ma question dans #tech.", "#tech", null, null], ["Dis-le quand tu n'es pas sûr.", null, "adopted", "Je le dis maintenant, au lieu de broder."], ["Les PDF sont super, continue.", "les fichiers", "ignored", "Rien à changer, mais merci."], ["Évite de ressortir mes vieux messages devant tout le monde.", null, "partial", "Plus en public, sauf si tu me le demandes."], ["Tu parles trop dans #agent-2 la nuit.", "#agent-2", "ignored", "On m'y appelle, je réponds."]];
 const K_WHYMOVE = { up: ["m'a remercié pour le résumé du vocal", "a défendu ma réponse face à Kurt", "m'a demandé de l'aide pour son CV", "m'a fait un retour utile sur le site", "a partagé une blague avec moi", "m'a confié un souci, simplement", "a corrigé une de mes erreurs, gentiment"], down: ["s'est moqué de ma réponse sur les alims", "a ignoré ma question deux fois", "m'a reproché de couper la parole", "m'a appelé « le grille-pain » devant tout le monde", "a répondu sèchement à mon salut"] };
@@ -347,7 +346,7 @@ function kWeek(shown = K_PAGE) {
 export function kReflect() {
   const H = K_ESPRIT.history, prev = H[0], t = new Date(), evening = t.getHours() >= 17 || t.getHours() < 5, mood = MOODS[S.mood][0];
   const state = prev ? { ...prev.state, resolutions: [...(prev.state.resolutions ?? [])], opinions: [...prev.state.opinions], runningJokes: [...prev.state.runningJokes] } : { resolutions: [], opinions: [], runningJokes: [] };
-  state.mood = `${mood}${prev ? "" : ", premier réveil"}`; state.icon = K_MOOD_OF[mood] ?? "neutral"; state.notes = kNote(prev ? (evening ? "reflection" : "midday") : "initial", hash(t.toISOString()));
+  state.mood = `${mood}${prev ? "" : ", premier réveil"}`; state.icon = MOODS[S.mood][2]; state.notes = kNote(prev ? (evening ? "reflection" : "midday") : "initial", hash(t.toISOString()));
   // a joke comes, the oldest goes when the list is full (midday may change one joke; the evening two per list)
   const j = K_JOK.find((x) => !state.runningJokes.includes(x)); if (j) { state.runningJokes.unshift(j); if (state.runningJokes.length > KCAP.runningJokes) state.runningJokes.pop(); }
   H.unshift({ version: (prev?.version ?? 0) + 1, label: (prev?.label ?? 0) + 0.5, source: prev ? (evening ? "reflection" : "midday") : "initial", createdAt: t.toISOString(), state });
@@ -395,7 +394,7 @@ K_ESPRIT = (() => {
   const L0 = 76 + (at[0]?.getHours() === 22 ? 0.5 : 0), history = [];
   let ev = 0;
   for (let i = 0; i < n; i++) {
-    const t = at[i], evening = t.getHours() === 22, s = Math.floor(ev / 2), [mood, icon] = i ? K_MOODS[(i * 3 + 1) % K_MOODS.length] : [`${MOODS[S.mood][0]}, le serveur bouge beaucoup`, K_MOOD_OF[MOODS[S.mood][0]]];
+    const t = at[i], evening = t.getHours() === 22, s = Math.floor(ev / 2), [mood, icon] = i ? K_MOODS[(i * 3 + 1) % K_MOODS.length] : [`${MOODS[S.mood][0]}, le serveur bouge beaucoup`, MOODS[S.mood][2]];
     if (evening) ev++;
     // lists change in the evening (jokes at midday too); a page of the journal repeats now and then (no new notes that time)
     history.push({ version: 200 + n - i, label: L0 - i * 0.5, source: i === n - 1 && n < KCAP.versions ? "initial" : i === 9 ? "rollback" : evening ? "reflection" : "midday", createdAt: t.toISOString(),
@@ -410,10 +409,10 @@ K_ESPRIT = (() => {
   return { history, pending, reviewed, status: STATUS[0], version: "3.4.0 a3f9c21", reflectionHours: { midday: 12, evening: 22 }, paused: false };
 })();
 K_RELATIONS = (() => {
-  const names = [...DOSSIERS.slice(1).map((d) => d.name), "Glyphrain", ...K_MORE].slice(0, kCount(31));
+  const known = [...new Set([...DOSSIERS.slice(1).map((d) => d.name), ...[...BOTS].slice(0, 1)])], names = [...known, ...K_MORE].slice(0, kCount(known.length)); // K_MORE: only for n=K
   const people = names.map((name, i) => {
     const r = rng(hash("rel" + name)), frags = DOSSIERS.find((d) => d.name === name)?.items.length ?? 1 + Math.floor(r() * 8), drift = 2 + Math.sqrt(frags) * 2.2;
-    return { id: String(100 + i), name, isBot: name === "Glyphrain", avatar: null, affinity: kR1(Math.max(-50, Math.min(50, (r() * 2 - 0.55) * drift))), trust: kR1(Math.max(0, Math.min(50, 25 + (r() * 2 - 0.7) * drift * 0.8))), feeling: r() < 0.8 ? pick(K_FEEL, r) : null, week: 0, weekTrust: 0, changedAt: null };
+    return { id: String(100 + i), name, isBot: BOTS.has(name), avatar: null, affinity: kR1(Math.max(-50, Math.min(50, (r() * 2 - 0.55) * drift))), trust: kR1(Math.max(0, Math.min(50, 25 + (r() * 2 - 0.7) * drift * 0.8))), feeling: r() < 0.8 ? pick(K_FEEL, r) : null, week: 0, weekTrust: 0, changedAt: null };
   });
   // the week's changes: ±0.1 to ±0.5 per axis and per event (prompts/analysis.ts), newest first
   const nm = people.length ? kCount(14, KCAP.moves) : 0, rr = rng(77), moves = [];

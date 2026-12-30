@@ -5,6 +5,7 @@ import { snd } from "../sound/sound.js";
 import { fiche } from "./info-sheet.js";
 import { F, buildings, hot, station } from "../world/buildings.js";
 import { archives, keep } from "../world/castle.js";
+import { MEMBERS } from "../actors/member-looks.js";
 import { BUDGETS, CHAINS, TPASS, routeLabel } from "../world/engine-room.js";
 import { showVeil } from "../world/chronicles-crypt.js";
 import { after } from "../actors/people.js";
@@ -99,7 +100,7 @@ export function ledFragment(cv, ref, dr, name) { const a = cv.led; if (!a) retur
 export const ledTidy = (name, op) => lgAdd(lgTidyOf(name, Date.now(), [op], null));
 export const ledSummary = (name) => lgAdd(lgSummary(name, Date.now(), null));
 export const ledReflection = (cost, link) => lgAdd(lgReflection(K_ESPRIT.history[0], lgCall("reflection", cost, link, K_ESPRIT.history[0].source === "reflection" ? "evening" : "midday")));
-export const ledVoice = (who) => lgAdd(lgAffair({ at: Date.now(), kind: "voice", what: `Accueil de ${who}`, source: VOICE[0][0], steps: [lgStep("voice", Date.now(), `Accueil de ${who}`)], calls: [] }));
+export const ledVoice = (who) => lgAdd(lgAffair({ at: Date.now(), kind: "voice", what: `Accueil de ${who}`, source: VOICE[0]?.[0] ?? "Vocal", steps: [lgStep("voice", Date.now(), `Accueil de ${who}`)], calls: [] }));
 
 /* --- the book: against the south wall, between the bookcase and the sewers' hatch, off the letters' way --- */
 // between the dais (z -32.8), the column (x 4.4) and the stair (x 8.4): 0.85 left to walk on its narrow side (you are 0.7 wide), nothing before the throne
@@ -165,14 +166,16 @@ LG = { all: [], view: [], v: 0, tab: "all", from: 0, to: 0, back: [], open: fals
   // the messages the salons still show: same decision as when you follow them (67-replies.js restOf)
   for (const m of MSGS) { if (m.bot || m.at < t0) continue; m.dec ??= m.b.c.cat === "AGENTS" ? "ignored" : pick(["ignored", "ignored", "ignored", "silent", "reacted"], r); if (left[m.dec] > 0) out.push(decide_(m.dec, m.at, m.who, m.b, m)); }
   const first = Math.max(t0, Math.min(now, ...out.map((d) => d.at))), privs = buildings.filter((x) => x.kind === "private"), names = [...new Set(open.flatMap(people))];
+  // nobody at a table right now: anyone of the server
+  if (!names.length) names.push(...MEMBERS.filter((m) => !m.bot).map((m) => m.name)); if (!names.length) names.push("quelqu'un");
   const weigh = open.map((b) => [b, b.c.n]), total = weigh.reduce((s, w) => s + w[1], 0);
-  for (const o of Object.keys(OUT)) while (left[o] > 0) {
-    if (r() < 0.08) { out.push(decide_(o, someTime(first), null, pick(privs, r))); continue; }
+  for (const o of Object.keys(OUT)) while (left[o] > 0 && (open.length || privs.length)) {
+    if (privs.length && (r() < 0.08 || !open.length)) { out.push(decide_(o, someTime(first), null, pick(privs, r))); continue; }
     let x = r() * total, b = open[0]; for (const [k, w] of weigh) if ((x -= w) <= 0) { b = k; break; }
     out.push(decide_(o, someTime(first), pick(people(b).length ? people(b) : names, r), b));
   }
   // the tools of the day (TOOLS), spread over the answers; reactions are decisions of their own
-  const answered = out.filter((d) => d.out === "replied" && d.b.c), used = (n, f) => { for (let i = 0; i < n; i++) f(pick(answered, r), i); };
+  const answered = out.filter((d) => d.out === "replied" && d.b.c), used = (n, f) => { for (let i = 0; i < n && answered.length; i++) f(pick(answered, r), i); };
   for (const [tool, n] of TOOLS) {
     if (tool === "addReaction") continue;
     if (tool === "searchWeb") { used(n, (d) => d.webs.push({ what: "Recherche sur le web", call: { task: "web", id: "web", model: "search · tavily", inputTokens: 0, outputTokens: 0, durationMs: 700 + r() * 900, costUsd: BUDGETS.find((x) => x.key === "web").spent / n, costSource: "estimated", passUsd: null, fallback: null } })); continue; }
@@ -183,19 +186,19 @@ LG = { all: [], view: [], v: 0, tab: "all", from: 0, to: 0, back: [], open: fals
   for (let i = 0; i < 6; i++) {
     const at = t0 + day * ((i + 0.7) / 6.6), n = [38, 64, 27, 81, 45, 52][i], pieces = n > 60 ? [[Math.ceil(n / 2), C("analysis", `${Math.ceil(n / 2)} messages`)], [Math.floor(n / 2), C("analysis", `${Math.floor(n / 2)} messages`)]] : [[n, C("analysis", `${n} messages`)]];
     const a = lgAnalysis(at, pieces, []);
-    for (let k = 0; k < Math.round(n / 10); k++) { const s = frags[(i * 7 + k * 3) % frags.length], j = s.ds.items.length - 1 - ((i + k) % 3), dr = s.ds.items[j], f = fragInfo(s, j, dr); if (a.steps.some((x) => x.what.includes(f.ref))) continue; a.steps.push(lgFrag(at + 20000, f.ref, s.ds.name, f.text, DRAWERS[dr][0], f.conf * 20)); a.people.add(s.ds.name); }
+    for (let k = 0; k < Math.round(n / 10) && frags.length; k++) { const s = frags[(i * 7 + k * 3) % frags.length], j = s.ds.items.length - 1 - ((i + k) % 3), dr = s.ds.items[j], f = fragInfo(s, j, dr); if (a.steps.some((x) => x.what.includes(f.ref))) continue; a.steps.push(lgFrag(at + 20000, f.ref, s.ds.name, f.text, DRAWERS[dr][0], f.conf * 20)); a.people.add(s.ds.name); }
     a.say(); bg.push([a.calls, () => lgAffair(a)]);
   }
   ["Lou", "Théo"].forEach((n, i) => { const c = C("analysis", `dossier ${n}`), at = t0 + day * (0.35 + i * 0.4); bg.push([[c], () => lgSummary(n, at, c)]); });
   {
-    const who = ["Nico", "Malik", "Inès"], ops = who.map(() => []), S_ = (n) => archives.shelves.find((s) => s.ds.name === n), ref = (n, k) => { const s = S_(n); return fragInfo(s, k, s.ds.items[k]); }; let k = 0;
-    const one = (f) => { const i = k++ % who.length; ops[i].push(f(who[i], ref(who[i], k), i)); };
-    for (let i = 0; i < TIDY.move; i++) one((n, f, j) => `#${f.ref} déplacé de ${DRAWERS[(i + j) % 7][0]} vers ${DRAWERS[(i + j + 2) % 7][0]}`);
+    const S_ = (n) => archives.shelves.find((s) => s.ds.name === n), who = ["Nico", "Malik", "Inès"].filter((n) => S_(n)?.ds.items.length), ops = who.map(() => []), ref = (n, k) => { const s = S_(n), j = k % s.ds.items.length; return fragInfo(s, j, s.ds.items[j]); }, D_ = (i) => DRAWERS[i % Math.min(7, DRAWERS.length)][0]; let k = 0; // sample names: nothing to tell without them
+    const one = (f) => { if (!who.length) return; const i = k++ % who.length; ops[i].push(f(who[i], ref(who[i], k), i)); };
+    for (let i = 0; i < TIDY.move; i++) one((n, f, j) => `#${f.ref} déplacé de ${D_(i + j)} vers ${D_(i + j + 2)}`);
     for (let i = 0; i < TIDY.merge; i++) one((n, f) => `#${ref(n, k + 9).ref} fusionné dans #${f.ref} : « ${f.text} »`);
-    for (let i = 0; i < TIDY.delete; i++) one((n, f) => `#${REMOVED.at(-1 - i)[0]} retiré : « ${f.text} »`);
+    for (let i = 0; i < TIDY.delete; i++) one((n, f) => `#${(REMOVED.at(-1 - i) ?? [f.ref])[0]} retiré : « ${f.text} »`);
     who.forEach((n, i) => { const c = C("analysis", `rangement ${n}`), at = t0 + day * 0.9 + i * 40000; bg.push([[c], () => lgTidyOf(n, at, ops[i], c)]); });
     // the site's summary of the evening: one line for all its dossiers, its cost is theirs (tidyWords)
-    bg.push([[], () => { const at = t0 + day * 0.9 + 80001, L = bg.flatMap(([cs]) => cs).filter((c) => c.task.includes("rangement")), a = lgAffair({ at, kind: "fragment", what: `Bilan du rangement : ${who.length} dossiers, ${TIDY.merge + TIDY.delete} fragments en moins, ${TIDY.move} changés de tiroir`, source: "Rangement", calls: [], steps: who.map((n, i) => lgStep("fragment", t0 + day * 0.9 + i * 40000, `Rangement : ${n}`, L[i], [])) }); a.costUsd = L.reduce((x, c) => x + c.costUsd, 0); return a; }]);
+    if (who.length) bg.push([[], () => { const at = t0 + day * 0.9 + 80001, L = bg.flatMap(([cs]) => cs).filter((c) => c.task.includes("rangement")), a = lgAffair({ at, kind: "fragment", what: `Bilan du rangement : ${who.length} dossiers, ${TIDY.merge + TIDY.delete} fragments en moins, ${TIDY.move} changés de tiroir`, source: "Rangement", calls: [], steps: who.map((n, i) => lgStep("fragment", t0 + day * 0.9 + i * 40000, `Rangement : ${n}`, L[i], [])) }); a.costUsd = L.reduce((x, c) => x + c.costUsd, 0); return a; }]);
   }
   for (let i = 0; i < SEEN.images; i++) { const c = C("vision", "image png"), at = someTime(now); bg.push([[c], () => lgAffair({ at, kind: "vision", what: "Image regardée : png", source: "Fichiers et images", steps: [lgStep("vision", at, "Image regardée : png", c)], calls: [c] })]); }
   // his versions of the day (79-keep-rooms.js); none yet today: the last one, at the start of the day
@@ -209,7 +212,7 @@ LG = { all: [], view: [], v: 0, tab: "all", from: 0, to: 0, back: [], open: fals
   share(calls.filter((c) => !paid.has(c)), TPASS.window.usedUsd, (c, v) => { c.costUsd = 0; c.passUsd = v; c.costSource = "token-pass"; });
   LG.all = [...out.map(lgDecision), ...bg.map(([, f]) => f())];
   // the welcomes in voice: the voice is paid per character (they stand in for tokens), out of its own budget
-  for (let i = 0; i < SEEN.voice; i++) { const at = someTime(now), who = ["Lou", "Jade", "Kurt"][i % 3], c = { task: "voix", id: "voice", model: "Mai Voice 2.1 Flash · OpenRouter", inputTokens: 90, outputTokens: 0, durationMs: 1400, costUsd: BUDGETS.find((x) => x.key === "voice").spent / SEEN.voice, costSource: "estimated", passUsd: null, fallback: null }; LG.all.push(lgAffair({ at, kind: "voice", what: `Accueil de ${who}`, source: VOICE[0][0], steps: [lgStep("voice", at, `Accueil de ${who}`, c)], calls: [c] })); }
+  for (let i = 0; i < SEEN.voice; i++) { const at = someTime(now), who = ["Lou", "Jade", "Kurt"][i % 3], c = { task: "voix", id: "voice", model: "Mai Voice 2.1 Flash · OpenRouter", inputTokens: 90, outputTokens: 0, durationMs: 1400, costUsd: BUDGETS.find((x) => x.key === "voice").spent / SEEN.voice, costSource: "estimated", passUsd: null, fallback: null }; LG.all.push(lgAffair({ at, kind: "voice", what: `Accueil de ${who}`, source: VOICE[0]?.[0] ?? "Vocal", steps: [lgStep("voice", at, `Accueil de ${who}`, c)], calls: [c] })); }
   LG.all.sort((a, b) => b.at - a.at);
   // test hook #reg=N: exactly N lines (0: a day with nothing), and the flows add none
   if (LG.forced !== null) { const L = LG.all; LG.all = Array.from({ length: LG.forced }, (_, i) => (i < L.length ? L[i] : { ...L[i % L.length], key: "more:" + i })).sort((a, b) => b.at - a.at); }

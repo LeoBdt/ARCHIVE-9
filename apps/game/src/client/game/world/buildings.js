@@ -266,6 +266,7 @@ export function drawBoard(b) {
 // packages/core/src/schedule.ts, finishedAfterMs); up to 45 min they are still around, by the door (royaume.ts, HERE_MS)
 export const TALK_MIN = 15;
 export let WORLD_DECO;
+const HUTS = 3;
 // one seat every 0.9 around the table (a person is 0.7 wide), on the three sides away from the door's lane
 export const SEAT_PITCH = 0.9, SEAT_ARC = 2.1;
 
@@ -352,8 +353,8 @@ CH.forEach((c, i) => {
     hot(st, tb.x, 0.6, tb.z, tb.w, 1, tb.d, { frame: false, tip: () => { const t = shown().filter((n) => c.ago[n] < TALK_MIN), o = shown().filter((n) => c.ago[n] >= TALK_MIN); return fiche("Ici en ce moment", t.length ? `À table : ${t.join(", ")}` : "Personne à table", o.length ? `Devant la porte : ${o.join(", ")}` : ""); } });
   }
 });
-// private salons: closed cabins by the east road, never named
-for (let i = 0; i < PRIVATE; i++) {
+// private salons: closed cabins by the east road, never named. Their land (TOWN_KEEP, town.js) holds HUTS of them: the next one would stand on the second street's places
+for (let i = 0; i < Math.min(PRIVATE, HUTS); i++) {
   const x0 = 98 + (i % 2) * 3, z0 = 72 + i * 12;
   const { base, top, roofH } = hall({ x0, z0, w: 7, d: 7, h: 4, wall: "#5a3a1e", roof: "#3a3a44", door: null, tex: "plain", lit: 0 });
   base.box(x0 - 0.12, 0, z0 + 2.3, 0.12, 2.6, 2.4, "#3a2a18").box(x0 - 0.2, 1.2, z0 + 3.3, 0.1, 0.4, 0.4, "#2b2b35");

@@ -1,0 +1,87 @@
+import { REF, hash, rng, short } from "../engine/boot.js";
+
+/* ---------- the site's snapshot (packages/game-protocol/src/snapshot.ts), in the shapes the game reads: server-data.js ---------- */
+// The game still looks people and channels up by name, so two that share one must differ: the oldest account or channel (the smallest id) keeps
+// it, the next ones are « Nico (2) », « Nico (3) ». The real ids go along: CH[].id, CH[].hereId, DOSSIERS[].id, PEOPLE[].id.
+export const KINGDOM = "Le Royaume"; // the server's own dossier goes by this name everywhere
+// names the game keeps for itself, and those an empty object already answers to (CH[].at and CH[].ago are looked up by name)
+const RESERVED = [KINGDOM, "Toi", "toi", ...Object.getOwnPropertyNames(Object.prototype)];
+const older = (a, b) => a.id.length - b.id.length || (a.id < b.id ? -1 : 1);
+export function uniqueNames(list, same = (name) => name) {
+  const used = new Set(RESERVED), all = new Set(list.map((x) => same(x.name))), out = new Map();
+  for (const { id, name } of [...list].sort(older)) {
+    let shown = name; for (let k = 2; used.has(same(shown)) || (shown !== name && all.has(same(shown))); k++) shown = `${name} (${k})`;
+    used.add(same(shown)); out.set(id, shown);
+  }
+  return out;
+}
+
+const day = (d, more = {}) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "Europe/Paris", ...more }), NONE = "—";
+// the site's own rule for a channel livelier than usual (Royaume.tsx's Scene, busy): people and bots of the last hour, against the 90-day mean of this hour
+const lively = (n, usual) => (n > 0 && n > usual ? 1 : 0);
+// The snapshot counts the fragments of each drawer, not their order. They are dealt as the design's were, from the dossier's name: each one goes in
+// the drawer its draw says, or in the next one that still has room.
+export function dealItems(name, counts) {
+  const left = [...counts], total = left.reduce((s, n) => s + n, 0);
+  return Array.from({ length: total }, (_, i) => { let d = hash(name + i) % left.length; while (!left[d]) d = (d + 1) % left.length; left[d]--; return d; });
+}
+// tasks with a column in the machine room, in its order. at: where their coin comes from
+const COLUMNS = [["triage", "tri", "tri"], ["reply", "réponses", "keep"], ["analysis", "analyse", "atelier"], ["vision", "images", "keep"], ["reflection", "réflexion", "keep"], ["embedding", "vecteurs", "atelier"]];
+const MOOD_COLORS = { curious: "#1d4f7a", neutral: "#1f6a45", tired: "#6b6b75", amused: "#7a5400", annoyed: "#8a2a33", glitch: "#3d2a4f" };
+const HIDDEN_SKILL = "skill d'un salon privé"; // counted by the site, never named
+
+// how many fragments the tidy removed is real; their refs and dates are the design's own list, longer or shorter
+export function removedList(n, sample) {
+  return Array.from({ length: n }, (_, i) => {
+    const k = i - n + sample.length; if (k >= 0) return sample[k];
+    const r = rng(hash("removed" + (n - i)) + 1); return [Array.from({ length: 6 }, () => REF[Math.floor(r() * REF.length)]).join(""), `${1 + Math.floor(r() * 28)} ${r() < 0.5 ? "sept." : "oct."}`];
+  });
+}
+
+export function fromSnapshot(w) {
+  const now = Date.parse(w.at), ago = (at) => Math.max(0, (now - Date.parse(at)) / 60000);
+  const names = uniqueNames(w.people), rooms = uniqueNames(w.channels, short), tents = uniqueNames(w.voice.channels);
+  const CH = w.channels.map((c) => {
+    const here = c.here.filter((h) => names.has(h.memberId)).map((h) => [names.get(h.memberId), h]);
+    return {
+      id: c.id, name: rooms.get(c.id), cat: c.category, n: c.messages.people + c.messages.bots, hp: c.lastHour.people, hb: c.lastHour.bots, lively: lively(c.lastHour.people + c.lastHour.bots, c.usual),
+      here: here.map(([n]) => n), ago: Object.fromEntries(here.map(([n, h]) => [n, ago(h.at)])), hereId: Object.fromEntries(here.map(([n, h]) => [n, h.memberId])),
+    };
+  });
+  const byId = new Map(CH.map((c) => [c.id, c]));
+  // last: their last message of the last 24 h, { c: the channel, ago: minutes }; null: longer ago, or never
+  const PEOPLE = w.people.map((p) => ({ id: p.id, name: names.get(p.id), bot: p.isBot, inGuild: p.inGuild, last: p.last && byId.has(p.last.channelId) ? { c: byId.get(p.last.channelId), ago: ago(p.last.at) } : null }));
+
+  const DRAWERS = w.drawers.map((d) => [d.label, d.color]);
+  const dossier = (id, name, drawers) => ({ id, name, items: dealItems(name, w.drawers.map((d) => drawers[d.key] ?? 0)) });
+  const own = w.dossiers.find((d) => d.memberId === w.server.id);
+  // the server's first (its place in the gallery and on the shelves), then the order they were opened in
+  const DOSSIERS = [dossier(w.server.id, KINGDOM, own?.drawers ?? {}), ...w.dossiers.filter((d) => d !== own && names.has(d.memberId)).map((d) => dossier(d.memberId, names.get(d.memberId), d.drawers))];
+
+  const spent = (task) => { const t = w.spending.tasks.find((x) => x.task === task); return { spent: t?.spentUsd ?? 0, cap: t?.capUsd ?? null }; };
+  const release = (kind) => w.releases.find((r) => r.kind === kind)?.label ?? NONE;
+  const { firstMessageAt: first, record, lastArrival: last } = w.server, oldest = w.fragments.oldest;
+  const skills = w.skills.list.map((s) => s.name);
+  return {
+    CH, PEOPLE, DRAWERS, DOSSIERS,
+    BOTS: new Set(PEOPLE.filter((p) => p.bot).map((p) => p.name)),
+    PRIVATE: w.privateChannels,
+    // [name, who is there, how many when nobody says who]: only the channel ARCHIVE-9 sits in is known, and only its count
+    VOICE: w.voice.channels.map((c) => [tents.get(c.id), [], w.voice.bot?.channelId === c.id ? w.voice.bot.people : 0]),
+    DEC: { ...w.today.decisions },
+    TASKS: COLUMNS.map(([id, label, at]) => ({ id, label, ...spent(id), at })),
+    OTHER_TASKS: { voice: spent("voice"), web: spent("web") }, // no column of their own
+    PASS_CALLS: { n: w.spending.tasks.reduce((s, t) => s + t.passCalls, 0) },
+    SKILLS: { n: w.skills.count },
+    SKILL_NAMES: [...skills, ...Array.from({ length: Math.max(skills.length ? 0 : 1, w.skills.count - skills.length) }, () => HIDDEN_SKILL)],
+    VERSIONS: [["cœur", release("core")], ["site", release("site")], ["écran", release("screen")]],
+    SERVER: {
+      members: w.server.members.people, spentAll: w.spending.totalUsd, firstAt: first && Date.parse(first), first: first ? day(first, { year: "numeric" }) : NONE,
+      busiest: record ? [day(record.day + "T12:00:00Z"), record.messages, record.people] : [NONE, 0, 0],
+      last: last && names.has(last.memberId) ? [names.get(last.memberId), day(last.at)] : [NONE, NONE], oldest: oldest ? [oldest.ref, day(oldest.at)] : [NONE, NONE],
+    },
+    images: w.today.images, welcomes: w.today.voiceWelcomes, removed: w.fragments.removed,
+    status: w.bot.status ?? "",
+    mood: w.bot.mood ? [w.bot.mood, MOOD_COLORS[w.bot.moodIcon] ?? MOOD_COLORS.neutral, w.bot.moodIcon ?? "neutral"] : ["inconnue", MOOD_COLORS.tired, "neutral"],
+  };
+}

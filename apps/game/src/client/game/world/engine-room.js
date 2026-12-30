@@ -1,5 +1,5 @@
 import { REDUCED, T, V, fr, pick, usd } from "../engine/boot.js";
-import { PASS_CALLS, TASKS } from "../data/server-data.js";
+import { OTHER_TASKS, PASS_CALLS, TASKS } from "../data/server-data.js";
 import { HASH, Vox, add, dispose, hv, mesh, simT, solids } from "../engine/three-setup.js";
 import { note } from "../engine/labels.js";
 import { deco } from "./land.js";
@@ -193,7 +193,7 @@ OR_CREDIT = { balanceUsd: 4.12, takenAt: hAgo(0.3) };
 // GET /api/systeme → byPerson: the replies' cost per member over 14 days, the 8 dearest (the query's own limit)
 BY_PERSON = [["Nico", 3.1, 140], ["Lou", 2.65, 121], ["Malik", 2.2, 102], ["Sacha", 1.75, 83], ["Inès", 1.3, 64], ["Jade", 0.85, 45], ["Théo", 0.55, 26], ["Kurt", 0.31, 12]].map(([name, costUsd, replies]) => ({ name, costUsd, replies }));
 // GET /api/systeme → budgets: the six daily caps over the last 24 h (packages/core/src/budgets.ts). Four of them have a column here; voice and web do not.
-BUDGETS = [["reply", "réponses"], ["triage", "tri"], ["analysis", "analyse"], ["vision", "images"], ["voice", "vocal"], ["web", "recherche web"]].map(([key, label]) => ({ key, label, get inForce() { return TASKS.find((t) => t.id === key)?.cap ?? { voice: 0.5, web: 0.25 }[key]; }, get spent() { return TASKS.find((t) => t.id === key)?.spent ?? { voice: 0.06, web: 0.04 }[key]; } }));
+BUDGETS = [["reply", "réponses"], ["triage", "tri"], ["analysis", "analyse"], ["vision", "images"], ["voice", "vocal"], ["web", "recherche web"]].map(([key, label]) => ({ key, label, get inForce() { return TASKS.find((t) => t.id === key)?.cap ?? OTHER_TASKS[key]?.cap; }, get spent() { return TASKS.find((t) => t.id === key)?.spent ?? OTHER_TASKS[key].spent; } }));
 // GET /api/screen/machine (le direct's « La machine », relayed by the site for anyone signed in): the host every 2 s, the services every 10 s
 MACHINE = { cpu: 12, memory: { used: 2.9e9, total: 7.8e9 }, disk: { used: 61e9, total: 234e9 }, temperature: 47, uptime: 19 * 86400 + 4 * 3600, load: 0.4, history: [], services: [{ name: "postgres", ok: true }, { name: "bot", ok: true }, { name: "web", ok: true }], readAt: Date.now(), known: true }; // fallbacks since midnight (ai_usage where fallback_reason is not null)
 VC = new T.Color();

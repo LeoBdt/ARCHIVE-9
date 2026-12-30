@@ -258,7 +258,7 @@ OUT_ST.crier = station(null, "Le balcon du Crieur", V(0, 8.2, 60), V(0, 6.8, 50.
 hot(OUT_ST.crier, -1.2, 5.5, 50.2, 2.4, 2.6, 1.4, { tip: () => unitTip(7, ["accueils en vocal aujourd'hui", SEEN.voice]) });
 { const xs = TENTS.slice(0, 2).map((t) => t.x), cx = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : TENT_AT[0][0], cz = TENT_AT[0][1]; // the two of the west half; the others are on the other side of the square
   OUT_ST.tents = station(null, "Les tentes des vocaux", V(cx, 5.4, cz + 8.6), V(cx, 1.6, cz - 0.6), { mark: V(cx, 6.6, cz - 0.6), on: () => VOICE.length > 0 }); }
-VOICE.forEach((_, i) => { const t = TENTS[i], last = i >= TENT_AT.length - 1; hot(OUT_ST.tents, t.x - 2.6, 0, t.z - 2.6, 5.2, 5, 5.2, { tip: () => ((L) => fiche(L[0][0], ...L.flatMap(([name, who], k) => [k ? html`<b>${name}</b>` : "", who.length ? who.join(", ") : "personne en ce moment"])))(last ? VOICE.slice(TENT_AT.length - 1) : [VOICE[i]]) }); });
+VOICE.forEach((_, i) => { const t = TENTS[i], last = i >= TENT_AT.length - 1; hot(OUT_ST.tents, t.x - 2.6, 0, t.z - 2.6, 5.2, 5, 5.2, { tip: () => ((L) => fiche(L[0][0], ...L.flatMap(([name, who, n], k) => [k ? html`<b>${name}</b>` : "", who.length ? who.join(", ") : n ? `${n} personne${n > 1 ? "s" : ""}` : "personne en ce moment"])))(last ? VOICE.slice(TENT_AT.length - 1) : [VOICE[i]]) }); });
 A9[5] = post(5, 52, 12.6, 48, 0.7);
 OUT_ST.scout = station(null, "Le mirador de l'Éclaireur", V(54, 16, 57), V(52, 13.8, 48), { mark: V(52, 19.4, 48) });
 hot(OUT_ST.scout, 50.8, 12.6, 47, 2.4, 2.6, 2, { tip: () => unitTip(5, ["recherches sur le web aujourd'hui", SEEN.web]) });
@@ -325,7 +325,7 @@ keep = (() => {
   b.throne = station(b, "Le trône d'ARCHIVE-9", V(0, 5.4, -21.5), V(0, 4.5, -36.3), { mark: V(0, 10.8, -36.3), log: "keep", line: "" });
   hot(b.throne, -2.3, 2.6, -37.4, 4.6, 5, 2.4, { tip: () => unitTip(9, STATUS[S.status], ["Humeur", MOODS[S.mood][0]], ["réponses aujourd'hui", fr(DEC.replied)], ["dépensés", usd(TASKS[1].spent)]) });
   for (const x of [-7, 5.4]) hot(b.throne, x, 2.6, -39, 1.6, 5.6, 0.5, { tip: () => fiche("Bannière d'humeur", MOODS[S.mood][0], "Elle change à chaque réflexion") });
-  b.bubble = label(STATUS[0], V(0, 9.9, -36.3), "a9", () => S.st === b.throne, 80);
+  b.bubble = label(STATUS[0], V(0, 9.9, -36.3), "a9", () => S.st === b.throne && !!STATUS[S.status], 80);
   return b;
 })();
 // le Tri: where each message gets its decision. East of the plaza, not on the way to the keep.
@@ -441,7 +441,7 @@ atelier = (() => {
   });
   A9[2] = post(2, -43.7, 0, 5.7); b.home = V(-43.7, 0, 5.7);
   hot(b.greffe, -44.7, 0, 4.8, 2, 2.6, 1.8, { tip: () => unitTip(2, pass.packet ? `Paquet ${pass.packet[0]} sur ${pass.packet[1]} en cours` : ["Prochaine analyse dans", mmss(pass.next - simT)]) });
-  hot(b.greffe, -45.5, 0.9, 7.1, 3.6, 1.2, 1.4, { tip: () => fiche("Le registre de l'analyse", ["Coût aujourd'hui", usd(TASKS[2].spent)], ["sur", usd(TASKS[2].cap)]) });
+  hot(b.greffe, -45.5, 0.9, 7.1, 3.6, 1.2, 1.4, { tip: () => fiche("Le registre de l'analyse", ["Coût aujourd'hui", usd(TASKS[2].spent)], TASKS[2].cap !== null && ["sur", usd(TASKS[2].cap)]) });
   // the packets of the analysis: one crate each, by the door
   b.crates = [0, 1, 2].map((k) => { const m = mesh(0.9, 0.9, 0.9, "#3a3a44"); m.position.set(-29.4, 0.5, 4.4 + k * 1.2); add(m); return m; }); solid(-29.85, 0, 3.95, 0.9, 0.95, 3.3);
   bookcase(-46.9, -3, 6, "z", 1); barrel(-28.6, -8.2); crate(-29, 8, 0.9); stool(-36, 3);
@@ -473,7 +473,7 @@ archives = (() => {
     solid(p.x - 0.18, 0, zb(-0.15, DEEP), W + 0.36, 2.8, DEEP);
     const st = station(b, title(ds), V(mx, 1.5, p.z + f * 2.9), V(mx, 1.45, p.z), { quiet: true, log: "sh" + i, line: "", chart: () => DRAWERS.map(([n, c], dr) => [n, ds.items.filter((x) => x === dr).length, c]),
       // the drawers' names hang beside the case (the labels below): the view holds the first and the last, and half the widest one each side
-      hold: () => [0, DRAWERS.length - 1].map((dr) => V(f > 0 ? p.x - 0.3 : p.x + W + 0.3, 0.42 + dr * 0.36, p.z + f * 0.35)), pad: () => Math.max(...DRAWERS.map(([n], dr) => lbWidth(`${n} · ${ds.items.filter((x) => x === dr).length}`))) / 2 });
+      hold: () => [0, DRAWERS.length - 1].map((dr) => V(f > 0 ? p.x - 0.3 : p.x + W + 0.3, 0.42 + dr * 0.36, p.z + f * 0.35)), pad: () => Math.max(0, ...DRAWERS.map(([n], dr) => lbWidth(`${n} · ${ds.items.filter((x) => x === dr).length}`))) / 2 });
     const sh_ = { ds, p, f, W, az, aisle, north, mesh: null, st }; st.shelf = sh_; b.shelves.push(sh_);
     hot(st, p.x - 0.18, 0, zb(-0.15, 0.7), W + 0.36, 2.9, 0.7, { tip: () => fiche(st.name, [ds.items.length > 1 ? "fragments" : "fragment", ds.items.length]) });
     // the case: back, sides, top, a board under each drawer, the drawers' colours down one side, a brass plate (red for the Royaume)

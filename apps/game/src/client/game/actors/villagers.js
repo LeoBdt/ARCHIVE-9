@@ -123,7 +123,7 @@ function whereNow(m) {
   return p === "walk" ? (walkers.get(m.name)?.userData.seat ? "assis sur un banc" : "se promène dans le bourg") : "absent depuis plus de 24 h";
 }
 function lastLine(m) {
-  const L = m.last; if (!L) return "pas encore de message";
+  const L = m.last; if (!L) return "il y a plus de 24 h";
   const ago = (vclock() - L.at) / 60000, d = new Date(Date.now() - (vclock() - L.at));
   return `dans ${salonName(L.c)}, ${ago < 1 ? "à l'instant" : ago < 60 ? `il y a ${Math.floor(ago)} min` : whenFr(d)}`;
 }
@@ -265,14 +265,15 @@ if (VN !== null) {
   SERVER.members = MEMBERS.filter((m) => !m.bot).length; const players = visitors.map((v) => v.userData.name);
   MEMBERS.filter((m) => !m.bot && !players.includes(m.name)).forEach((m, i) => (m.simAgo = i < VN ? AWAKE_MIN * ((i + 0.5) / VN) ** 3 : AWAKE_MIN * (1.5 + i % 9)));
 }
-// the latest salon of each member, then (prototype) a made-up last message for the others: half of them wrote in the last 24 hours (the bots too:
-// they stroll like anyone, decided 25/12, and always show, 28/12)
+// the latest salon of each member: where he is still « here », else his last message of the last 24 hours (the bots too: they stroll like anyone,
+// decided 25/12). vn=N makes them up
 for (const m of MEMBERS) {
   let best = null; for (const c of CH) if (c.at[m.name] && (!best || c.at[m.name] > best.at)) best = { c, b: salonOf.get(c), at: c.at[m.name] };
   const r = rng(hash(m.name) + 17);
-  if (!best) { const c = pick(CH.flatMap((x) => Array(Math.ceil(Math.sqrt(x.n) / 10)).fill(x)), r), early = r() < 0.55, ago = early ? HERE_MIN + 1 + r() * (AWAKE_MIN - HERE_MIN - 2) : (1.1 + r() * 14) * AWAKE_MIN; best = { c, b: salonOf.get(c), at: LOAD_MS - (m.simAgo ?? ago) * 60000 }; if (best.at > LOAD_MS - HERE_MIN * 60000) c.at[m.name] = best.at; }
+  if (!best && m.simAgo == null && m.seen) best = { c: m.seen.c, b: salonOf.get(m.seen.c), at: LOAD_MS - m.seen.ago * 60000 };
+  if (!best && m.simAgo != null) { const c = pick(CH.flatMap((x) => Array(Math.ceil(Math.sqrt(x.n) / 10)).fill(x)), r); best = { c, b: salonOf.get(c), at: LOAD_MS - m.simAgo * 60000 }; if (best.at > LOAD_MS - HERE_MIN * 60000) c.at[m.name] = best.at; }
   m.last = best;
-  // messages of the day, for the podium (prod: Snapshot.top.talkers)
+  // messages of the day, for the podium: made up (prod: Snapshot.top.talkers)
   m.today = m.bot || !best || best.at < MIDNIGHT ? 0 : c_here(m) ? 6 + Math.floor(r() * 46 * Math.sqrt((m.ds.items.length + 4) / 40)) : 1 + Math.floor(r() * 9);
 }
 // connected players are members: their villager is them (prototype: the two simulated visitors, positions only)

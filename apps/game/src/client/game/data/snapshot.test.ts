@@ -1,0 +1,180 @@
+import { worldSnapshot, type WorldSnapshot } from "@archive-9/game-protocol/snapshot";
+import { describe, expect, it } from "vitest";
+import { devWorld } from "../../dev/worlds.ts";
+import * as data from "./server-data.js";
+import { dealItems, fromSnapshot, removedList, uniqueNames } from "./snapshot.js";
+
+interface Channel { id: string; name: string; cat: string | null; n: number; hp: number; hb: number; lively: number; here: string[]; ago: Record<string, number>; hereId: Record<string, string> }
+interface Dossier { id: string | null; name: string; items: number[] }
+interface World {
+  CH: Channel[];
+  DOSSIERS: Dossier[];
+  PEOPLE: { id: string; name: string; bot: boolean; inGuild: boolean; last: { c: Channel; ago: number } | null }[];
+  BOTS: Set<string>;
+  PRIVATE: number;
+  VOICE: [string, string[], number][];
+  DRAWERS: [string, string][];
+  DEC: Record<string, number>;
+  TASKS: { id: string; label: string; spent: number; cap: number | null; at: string }[];
+  PASS_CALLS: { n: number };
+  SKILLS: { n: number };
+  SKILL_NAMES: string[];
+  VERSIONS: [string, string][];
+  SERVER: { members: number; first: string; firstAt: number | null; busiest: [string, number, number]; last: [string, string]; oldest: [string, string]; spentAll: number };
+  removed: number;
+  status: string;
+  mood: [string, string, string];
+}
+const NOW = Date.parse("2026-12-30T10:00:00.000Z");
+const made = (name: string): WorldSnapshot => {
+  const world = devWorld(name, NOW);
+  if (!world) throw new Error(`no world named ${name}`);
+  return world;
+};
+const read = (snapshot: WorldSnapshot) => fromSnapshot(snapshot) as unknown as World;
+const allDifferent = (names: string[]) => {
+  expect(new Set(names).size).toBe(names.length);
+};
+
+describe("the made-up servers", () => {
+  it.each(["maquette", "vide", "gros", "ordinaire"])("%s is what the site could send", (name) => {
+    expect(worldSnapshot.safeParse(made(name)).error).toBeUndefined();
+  });
+
+  it("know no other name: the site answers those", () => {
+    expect(devWorld("site")).toBeNull();
+  });
+});
+
+describe("the design's server, read from its snapshot", () => {
+  const world = read(made("maquette"));
+
+  it("has its channels", () => {
+    expect(world.CH).toHaveLength(17);
+    expect(world.CH[0]).toEqual({
+      id: "130000003212018563",
+      name: "🧠┃agent-1",
+      cat: "AGENTS",
+      n: 8082,
+      hp: 9,
+      hb: 31,
+      lively: 1,
+      here: ["Nico", "Glyphrain", "Lou"],
+      ago: { Nico: 1, Glyphrain: 2, Lou: 9 },
+      hereId: { Nico: expect.stringMatching(/^13\d{16}$/) as string, Glyphrain: expect.any(String) as string, Lou: expect.any(String) as string },
+    });
+    expect(world.CH.map((c) => c.lively)).toEqual([1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]);
+    expect(world.CH[7]).toMatchObject({ name: "🎵┃wrapped-2026", cat: null, n: 252, hp: 2, hb: 0 });
+    expect(world.PRIVATE).toBe(3);
+    expect(world.VOICE).toEqual([["Vocal 1", [], 3], ["Vocal 2", [], 0]]);
+  });
+
+  it("has its dossiers, each fragment in the drawer the design drew", () => {
+    expect(world.DOSSIERS).toHaveLength(31);
+    expect(world.DOSSIERS.slice(0, 4).map((d) => [d.name, d.items.length])).toEqual([["Le Royaume", 312], ["Nico", 71], ["Lou", 58], ["Malik", 44]]);
+    // As the design wrote it: hash(name + i) % 7.
+    expect(world.DOSSIERS[1]?.items.slice(0, 12)).toEqual([6, 4, 3, 1, 5, 3, 2, 0, 1, 6, 0, 2]);
+    expect(world.DRAWERS[0]).toEqual(["Blagues internes", "#8a2a33"]);
+  });
+
+  it("has its figures", () => {
+    expect(world.DEC).toMatchObject({ ignored: 912, silent: 64, replied: 158, reacted: 27, offline: 0 });
+    expect(world.TASKS[1]).toEqual({ id: "reply", label: "réponses", spent: 0.31, cap: 1, at: "keep" });
+    expect(world.TASKS.map((t) => t.id)).toEqual(["triage", "reply", "analysis", "vision", "reflection", "embedding"]);
+    expect(world.PASS_CALLS.n).toBe(212);
+    expect(world.VERSIONS).toEqual([["cœur", "3.4 « Ambre »"], ["site", "2.9"], ["écran", "1.6"]]);
+    expect(world.SERVER).toMatchObject({ first: "14 août 2026", busiest: ["7 décembre", 1904, 17], members: 30, last: ["Élise", "17 décembre"], oldest: ["K7QX3M", "22 août"], spentAll: 41.87 });
+    expect([...world.BOTS]).toEqual(["Glyphrain", "Cum Slayer"]);
+    expect(world.mood).toEqual(["curieux", "#1d4f7a", "curious"]);
+    expect([world.SKILLS.n, world.SKILL_NAMES.length]).toEqual([23, 23]);
+  });
+});
+
+describe("names", () => {
+  it("keep the oldest as it is and number the others", () => {
+    const names = uniqueNames([{ id: "30000000000000000", name: "Tom" }, { id: "200000000000000000", name: "Tom" }, { id: "10000000000000000", name: "Tom" }, { id: "40000000000000000", name: "Tom (2)" }]);
+    expect(Object.fromEntries(names)).toEqual({ "10000000000000000": "Tom", "30000000000000000": "Tom (3)", "200000000000000000": "Tom (4)", "40000000000000000": "Tom (2)" });
+  });
+
+  it("never take one the game uses itself", () => {
+    const names = [...uniqueNames(["Le Royaume", "toi", "constructor", "__proto__"].map((name, i) => ({ id: `1000000000000000${i}`, name }))).values()];
+    expect(names).toEqual(["Le Royaume (2)", "toi (2)", "constructor (2)", "__proto__ (2)"]);
+  });
+
+  it.each(["gros", "ordinaire"])("are all different on %s", (name) => {
+    const world = read(made(name));
+    allDifferent(world.CH.map((c) => c.name));
+    allDifferent(world.PEOPLE.map((p) => p.name));
+    allDifferent(world.DOSSIERS.map((d) => d.name));
+  });
+});
+
+describe("a channel livelier than usual", () => {
+  const lively = (people: number, bots: number, usual: number) => {
+    const world = made("maquette");
+    const first = world.channels[0];
+    if (!first) throw new Error("no channel");
+    return read({ ...world, channels: [{ ...first, lastHour: { people, bots }, usual }] }).CH[0]?.lively;
+  };
+
+  it("had more messages in the last hour, bots included, than on average at this hour", () => {
+    expect(lively(2, 1, 2.9)).toBe(1);
+    expect(lively(2, 1, 3)).toBe(0);
+    expect(lively(0, 0, 0)).toBe(0);
+  });
+});
+
+describe("unusual servers", () => {
+  it("may be empty: the server's dossier is there all the same", () => {
+    const world = read(made("vide"));
+    expect(world.DOSSIERS).toEqual([{ id: null, name: "Le Royaume", items: [] }]);
+    expect([world.CH, world.VOICE, world.DRAWERS, world.PEOPLE]).toEqual([[], [], [], []]);
+    expect(world.TASKS.every((t) => t.spent === 0 && t.cap === null)).toBe(true);
+    expect(world.VERSIONS.map(([, label]) => label)).toEqual(["—", "—", "—"]);
+    expect(world.SERVER).toMatchObject({ first: "—", firstAt: null, busiest: ["—", 0, 0], last: ["—", "—"], oldest: ["—", "—"] });
+    expect(world.SKILL_NAMES).toHaveLength(1);
+  });
+
+  it("put the server's dossier first, whenever it was opened", () => {
+    const { DOSSIERS } = read(made("ordinaire"));
+    expect([DOSSIERS[0]?.name, DOSSIERS[0]?.items.length]).toEqual(["Le Royaume", 260]);
+    expect(DOSSIERS[1]?.name).toBe("Membre 1");
+  });
+
+  it("don't name the skills of private channels, but count them", () => {
+    const world = read(made("gros"));
+    expect([world.SKILLS.n, world.SKILL_NAMES.length, world.SKILL_NAMES.at(-1)]).toEqual([120, 120, "skill d'un salon privé"]);
+  });
+
+  it("only tell the last message of those who wrote in the last 24 h", () => {
+    const { PEOPLE } = read(made("gros"));
+    const lately = PEOPLE.flatMap((p) => (p.last ? [p.last.ago] : []));
+    expect(lately.length).toBeGreaterThan(0);
+    expect(lately.length).toBeLessThan(PEOPLE.length);
+    expect(Math.max(...lately)).toBeLessThan(24 * 60);
+  });
+});
+
+describe("the lists made from a count", () => {
+  it("deal every fragment to a drawer that has room", () => {
+    const items = dealItems("Nico", [0, 5, 0, 1, 90]);
+    expect([0, 1, 2, 3, 4].map((d) => items.filter((x) => x === d).length)).toEqual([0, 5, 0, 1, 90]);
+    expect(dealItems("Nico", [])).toEqual([]);
+  });
+
+  it("keep the design's removed fragments, the newest ones first to stay", () => {
+    const sample = [["AAAAAA", "3 nov."], ["BBBBBB", "4 nov."]];
+    expect(removedList(0, sample)).toEqual([]);
+    expect(removedList(1, sample)).toEqual([["BBBBBB", "4 nov."]]);
+    const four = removedList(4, sample) as [string, string][];
+    expect(four.slice(2)).toEqual(sample);
+    expect(four[0]?.[0]).toMatch(/^[A-Z2-9]{6}$/);
+  });
+});
+
+it("fills the data the game reads", () => {
+  data.init(made("maquette"));
+  expect((data.REMOVED as unknown[]).length).toBe(14);
+  expect(data.SEEN).toEqual({ images: 9, web: 11, voice: 3 });
+  expect(data.STATUS[0]).toMatch(/^Je relis la soirée/);
+});

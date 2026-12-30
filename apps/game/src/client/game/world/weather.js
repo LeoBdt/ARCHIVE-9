@@ -1,4 +1,5 @@
 import { $, DBG, REDUCED, T, V } from "../engine/boot.js";
+import { MOODS } from "../data/server-data.js";
 import { S, add, cam, hemi, hv, simT } from "../engine/three-setup.js";
 import { earR, snd } from "../sound/sound.js";
 import { groundAt } from "./land.js";
@@ -14,8 +15,6 @@ import { html, put } from "../../ui/html.ts";
 // Folded into four: sun and calm = clair, aurora = voilé, rain = pluie, storm and static = orage (a glitch is the one day it came apart).
 const WX_OF_FACE = { neutral: "clair", amused: "clair", curious: "voile", tired: "pluie", annoyed: "orage", angry: "orage", glitch: "orage" };
 export const weatherOfFace = (face) => WX_OF_FACE[face] ?? "clair";
-// the mockup's four moods (MOODS in 05-data.js) as the faces they would be in prod
-export const MOOD_FACE = ["curious", "neutral", "tired", "amused"];
 // g: how far the colours go grey · dk: how dark that grey is · fn/ff: fog near/far kept · sun/sh: sun strength and shadow kept · st: stars kept
 // rain, wind, mist, shade (the shadows of the clouds on the land): 0..1, read by 62-wx-fall.js and 73-wx-audio.js
 export const WX = [
@@ -29,7 +28,7 @@ export let WXI;
 // strike: the lightning under way (null = none, and then no light of it is left anywhere) · thunder: what is still to be heard, [when, metres, pan]
 // wet: the ground, slower than the rain both ways · gust: 0..1, on top of the weather's own wind
 export let WXS;
-const wxTarget = () => WXI[WXS.hand ?? weatherOfFace(WXS.face ?? MOOD_FACE[S.mood])];
+const wxTarget = () => WXI[WXS.hand ?? weatherOfFace(WXS.face ?? MOODS[S.mood][2])];
 
 /* --- lightning. Everything about a strike is worked out from the moment it struck (flashOf): nothing is left to count down,
    so taking the strike away (stormOff) takes all of its light away on the same frame --- */

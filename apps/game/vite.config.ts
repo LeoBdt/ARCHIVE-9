@@ -21,11 +21,30 @@ const devTickets: Plugin = {
   },
 };
 
+/** Made-up servers in the site's place (src/client/dev/worlds.ts), by ?monde=; a name it doesn't know goes to the site. */
+const devWorlds: Plugin = {
+  name: "dev-worlds",
+  apply: "serve",
+  configureServer(server) {
+    server.middlewares.use("/api/jeu/monde", (request, response, next) => {
+      const name = new URL(request.url ?? "/", "http://localhost").searchParams.get("monde") ?? "maquette";
+      server
+        .ssrLoadModule("/src/client/dev/worlds.ts")
+        .then((worlds) => {
+          const world = (worlds as { devWorld: (name: string) => unknown }).devWorld(name);
+          if (world) response.setHeader("Content-Type", "application/json").end(JSON.stringify(world));
+          else next();
+        })
+        .catch(next);
+    });
+  },
+};
+
 // Served by the site at /jeu, to those who may play. In development it takes the site's
 // port, so the site's server accepts its requests: run one or the other.
 export default defineConfig({
   base: "/jeu/",
-  plugins: [devTickets],
+  plugins: [devTickets, devWorlds],
   build: { outDir: "dist/client", emptyOutDir: true, assetsInlineLimit: 0 },
   server: { port: 5173, strictPort: true, proxy: { "/api": "http://localhost:3000", "/jeu/ws": { target: "http://localhost:8091", ws: true } } },
 });

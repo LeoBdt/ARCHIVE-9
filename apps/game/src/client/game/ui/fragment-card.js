@@ -23,7 +23,7 @@ export function fragInfo(s, k, dr) {
   const r = rng(hash(s.ds.name + k) + 1), who = s.ds.name === "Le Royaume" ? pick(["Nico", "Lou", "Malik", "Sacha", "Jade"], r) : s.ds.name;
   const day = new Date(Date.now() - Math.floor(r() * 60) * 86400000);
   const nat = NATURE[r() < 0.6 ? 0 : r() < 0.5 ? 1 : r() < 0.5 ? 2 : 3];
-  return { ref: Array.from({ length: 6 }, () => REF[Math.floor(r() * REF.length)]).join(""), text: pick(POOL[dr], r).replaceAll("{n}", who), nat, selon: pick(["Lou", "Nico", "Malik"], r), conf: 2 + Math.floor(r() * 4), when: `${day.getDate()} ${MONTHS[day.getMonth()]}`, where: pick(CH.filter((c) => c.n > 30), r)?.name ?? "un salon" };
+  return { ref: Array.from({ length: 6 }, () => REF[Math.floor(r() * REF.length)]).join(""), text: pick(POOL[dr % POOL.length], r).replaceAll("{n}", who), nat, selon: pick(["Lou", "Nico", "Malik"], r), conf: 2 + Math.floor(r() * 4), when: `${day.getDate()} ${MONTHS[day.getMonth()]}`, where: pick(CH.filter((c) => c.n > 30), r)?.name ?? "un salon" };
 }
 const natOf = (f) => (f.nat[0] === "SELON" ? `SELON ${f.selon.toUpperCase()}` : f.nat[0]);
 function openCard(s, k, dr) {

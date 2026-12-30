@@ -139,12 +139,14 @@ import { init as init161 } from "./admin/panel-status-log.js";
 import { init as init162 } from "./admin/panel-start.js";
 import { init as init163 } from "./engine/loop.js";
 
-export async function start(dev) {
+// `snapshot`: what the site says of the server (data/snapshot.js), checked before.
+export async function start(dev, snapshot) {
   init0();
   init1();
   init2();
-  init3();
+  init3(snapshot);
   init4();
+  dev?.["design-extras"]?.();
   dev?.["fill-dossiers"]?.();
   init6();
   init10();

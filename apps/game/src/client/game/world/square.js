@@ -168,7 +168,7 @@ export function init() {
 /* --- 11 + 14: the record mast, the podium of the day at its foot, on the square of the bourg --- */
 // prod: GET /api/royaume today.n, record { day, n, people } (the busiest day before today); the podium: Snapshot.top of the direct
 // (GET /api/screen/snapshot: talkers, the 3 humans who wrote most since midnight; channels, the 3 salons; repliedTo)
-RECORD = { day: SERVER.busiest[0], n: SERVER.busiest[1], people: 17 };
+RECORD = { day: SERVER.busiest[0], n: SERVER.busiest[1], people: SERVER.busiest[2] };
 // the square: a corner where the main road crosses a road of the bourg, the first one with nothing built on it (the salons interlock
 // between the two roads, so today it is north of the second crossing). Both roads are 6 wide: the corner starts past their kerbs
 SQUARE = (() => {
@@ -311,7 +311,7 @@ FETE_DAY = (() => { const f = hv("fete"); if (f && /^\d{4}-\d\d-\d\d$/.test(f)) 
 // It stands on the square, east of the main road, 2.3 m off it: its face to whoever walks up from the south gate, the guest book to whoever
 // leaves the castle. Room around it: #gcheck (body[data-gcheck])
 GATE_BOARD = { c: V(8, 0, 67), w: 3.4, h: 2.2, y: 1.15 };
-FIRST_DAY = new Date("2026-08-14T00:00:00");
+FIRST_DAY = new Date(new Date(SERVER.firstAt ?? Date.now()).toDateString());
 {
   const { c, w, h, y } = GATE_BOARD, x0 = c.x - w / 2, wood = "#5a3a1e";
   KEEP.push([x0 - 2, c.z - 7.5, x0 + w + 2, c.z + 7.5]); // nothing grows where you stand to read either face

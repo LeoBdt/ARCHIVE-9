@@ -1,0 +1,216 @@
+import { SNAPSHOT_VERSION, type WorldSnapshot } from "@archive-9/game-protocol/snapshot";
+import { hash, pick, rng } from "../game/engine/boot.js";
+
+// Made-up servers, as the site would describe them. The first is the design's, number for number: the world built from it is the reference.
+
+type Channel = WorldSnapshot["channels"][number];
+type Person = WorldSnapshot["people"][number];
+type Seen = [name: string, minutes: number];
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+/** The same made-up Discord ID for the same name, everywhere in the game. */
+const idOf = (name: string) => "13" + String(hash(name)).padStart(16, "0");
+const uuid = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
+const noDecision = { ignored: 0, silent: 0, replied: 0, reacted: 0, offline: 0, unit: 0 };
+
+function empty(now: number): WorldSnapshot {
+  return {
+    version: SNAPSHOT_VERSION,
+    at: new Date(now).toISOString(),
+    server: { id: null, name: null, firstMessageAt: null, today: { messages: 0, people: 0 }, record: null, members: { people: 0, bots: 0 }, lastArrival: null },
+    people: [],
+    channels: [],
+    privateChannels: 0,
+    voice: { channels: [], bot: null },
+    drawers: [],
+    dossiers: [],
+    fragments: { oldest: null, removed: 0 },
+    skills: { count: 0, list: [] },
+    today: { decisions: noDecision, images: 0, voiceWelcomes: 0 },
+    spending: { tasks: [], totalUsd: 0 },
+    releases: [],
+    bot: { paused: false, status: null, statusAt: null, mood: null, moodIcon: null, moodAt: null, startedAt: null },
+  };
+}
+
+function channel(now: number, name: string, category: string | null, n: number, people: number, bots: number, lively: boolean, here: Seen[], id = idOf(name)): Channel {
+  const byBots = category === "AGENTS" ? Math.floor(n * 0.6) : 0;
+  const lastHour = people + bots;
+  return {
+    id,
+    name,
+    category,
+    messages: { people: n - byBots, bots: byBots },
+    lastHour: { people, bots },
+    usual: lively ? lastHour / 2 : lastHour * 1.25,
+    lastAt: n > 0 ? new Date(now - (here[0]?.[1] ?? 600) * MINUTE).toISOString() : null,
+    hours: Array.from({ length: 24 }, (_, i) => (i === 23 ? lastHour : 0)),
+    here: here.map(([who, ago]) => ({ memberId: idOf(who), at: new Date(now - ago * MINUTE).toISOString() })),
+  };
+}
+
+/** Their last message: where they are « here », else for about half of them a salon drawn from their name, within the day. */
+function lastOf(now: number, name: string, channels: readonly Channel[]): Person["last"] {
+  const id = idOf(name);
+  const seen = channels.flatMap((c) => c.here.filter((h) => h.memberId === id).map((h) => ({ channelId: c.id, at: h.at }))).sort((a, b) => b.at.localeCompare(a.at))[0];
+  if (seen) return seen;
+  const r = rng(hash(name) + 17);
+  const weighed = channels.flatMap((c) => Array<Channel>(Math.ceil(Math.sqrt(c.messages.people + c.messages.bots) / 10)).fill(c));
+  if (weighed.length === 0) return null;
+  const { id: channelId } = pick(weighed, r) as Channel;
+  if (r() >= 0.55) return null;
+  return { channelId, at: new Date(now - (46 + r() * (24 * 60 - 47)) * MINUTE).toISOString() };
+}
+
+const person = (now: number, name: string, channels: readonly Channel[], over: Partial<Person> = {}): Person => ({ id: idOf(name), name, avatar: null, isBot: false, inGuild: true, last: lastOf(now, name, channels), ...over });
+
+/** A dossier of n fragments, spread over the drawers from its name. */
+function dossier(name: string, n: number, i: number, drawers: readonly { key: string }[]): WorldSnapshot["dossiers"][number] {
+  const counts: Record<string, number> = {};
+  for (let k = 0; k < n; k++) {
+    const key = drawers[hash(name + String(k)) % drawers.length]?.key;
+    if (key) counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return { memberId: idOf(name), openedAt: new Date(Date.UTC(2026, 7, 15) + i * DAY).toISOString(), drawers: counts };
+}
+
+const spending = (tasks: [task: string, spentUsd: number, passCalls: number, capUsd: number | null][]) => tasks.map(([task, spentUsd, passCalls, capUsd]) => ({ task, spentUsd, passCalls, capUsd }));
+const KINGDOM = "Le Royaume";
+
+function design(now: number): WorldSnapshot {
+  const rooms: [string, string | null, number, number, number, boolean, Seen[]][] = [
+    ["🧠┃agent-1", "AGENTS", 8082, 9, 31, true, [["Nico", 1], ["Glyphrain", 2], ["Lou", 9]]],
+    ["🎯┃agent-2", "AGENTS", 4000, 3, 12, false, [["Malik", 4], ["Glyphrain", 4]]],
+    ["🚀┃agent-3", "AGENTS", 2296, 0, 4, false, [["Cum Slayer", 12]]],
+    ["🧑‍💻┃tech", "TEXTUEL", 2277, 14, 0, true, [["Théo", 0], ["Yanis", 3], ["Bastien", 21]]],
+    ["🖍️┃blabla", "TEXTUEL", 1181, 11, 1, true, [["Lou", 2], ["Jade", 2], ["Kurt", 6], ["Inès", 33]]],
+    ["🍳┃cuisine", "TEXTUEL", 444, 0, 0, false, []],
+    ["📝┃reviews", "AGENTS", 276, 0, 0, false, []],
+    ["🎵┃wrapped-2026", null, 252, 2, 0, false, [["Camille", 8]]],
+    ["🏋️┃sport", "TEXTUEL", 158, 1, 0, false, [["Sacha", 38]]],
+    ["🗳️┃politique-2027", null, 66, 0, 0, false, []],
+    ["📸┃media", "TEXTUEL", 60, 0, 0, false, []],
+    ["💰┃finance", "TEXTUEL", 50, 0, 0, false, []],
+    ["🕹️┃game", "TEXTUEL", 35, 3, 0, true, [["Sacha", 5], ["Malik", 11]]],
+    ["🌞┃vacance", "TEXTUEL", 34, 0, 0, false, []],
+    ["✉️┃tier-list", "TEXTUEL", 17, 0, 0, false, []],
+    ["💚┃santé", "TEXTUEL", 16, 0, 0, false, []],
+    ["🎤┃musique", "TEXTUEL", 11, 0, 0, false, []],
+  ];
+  const channels = rooms.map(([name, category, n, people, bots, lively, here]) => channel(now, name, category, n, people, bots, lively, here));
+  const drawers = [["Blagues internes", "#8a2a33"], ["Anecdotes", "#1d4f7a"], ["Goûts", "#1f6a45"], ["Travail", "#7a5400"], ["Liens", "#5a3a1e"], ["Projets", "#3d2a4f"], ["Santé", "#26404f"]].map(([label = "", color = ""], i) => ({ key: `tiroir-${i}`, label, color, memberId: null }));
+  const fragments: [string, number][] = [[KINGDOM, 312], ["Nico", 71], ["Lou", 58], ["Malik", 44], ["Inès", 37], ["Sacha", 31], ["Jade", 24], ["Théo", 22], ["Kurt", 19], ["Yanis", 15], ["Camille", 12], ["Léa", 11], ["Hugo", 9], ["Maëlle", 9], ["Enzo", 8], ["Clara", 7], ["Tom", 6], ["Noé", 6], ["Sarah", 5], ["Jules", 5], ["Manon", 4], ["Axel", 4], ["Zoé", 3], ["Rayan", 3], ["Emma", 3], ["Loris", 2], ["Anaïs", 2], ["Bastien", 2], ["Élise", 1], ["Mathis", 1], ["Romane", 1]];
+  const bots = ["Glyphrain", "Cum Slayer"];
+  const skills = ["météo", "tier-list", "rappel", "dé", "sondage-vocal", "résumé-soirée", "anniversaires", "traduction-glyphrain", "pile-ou-face", "citation-du-jour", "wrapped", "compte-à-rebours", "recette", "blague-du-grille-pain", "qui-est-en-vocal", "classement", "horoscope-bidon", "minuteur", "définition", "note-de-frais", "playlist", "quiz", "planning-raid"];
+  return {
+    ...empty(now),
+    server: {
+      id: idOf(KINGDOM),
+      name: KINGDOM,
+      firstMessageAt: "2026-08-14T17:02:00.000Z",
+      today: { messages: 1161, people: 17 },
+      record: { day: "2026-12-07", messages: 1904, people: 17 },
+      members: { people: 30, bots: 2 },
+      lastArrival: { memberId: idOf("Élise"), at: "2026-12-17T18:00:00.000Z" },
+    },
+    people: [...fragments.slice(1).map(([name]) => person(now, name, channels)), ...bots.map((name) => person(now, name, channels, { isBot: true }))],
+    channels,
+    privateChannels: 3,
+    voice: { channels: ["Vocal 1", "Vocal 2"].map((name) => ({ id: idOf(name), name, category: "VOCAUX" })), bot: { channelId: idOf("Vocal 1"), people: 3 } },
+    drawers,
+    dossiers: fragments.map(([name, n], i) => dossier(name, n, i, drawers)),
+    fragments: { oldest: { ref: "K7QX3M", at: "2026-08-22T18:00:00.000Z" }, removed: 14 },
+    skills: { count: skills.length, list: skills.map((name, i) => ({ id: uuid(i), name })) },
+    today: { decisions: { ...noDecision, ignored: 912, silent: 64, replied: 158, reacted: 27 }, images: 9, voiceWelcomes: 3 },
+    spending: {
+      tasks: spending([["triage", 0.043, 0, 0.2], ["reply", 0.31, 150, 1], ["analysis", 0.046, 50, 0.1], ["reflection", 0.021, 12, null], ["vision", 0.012, 0, 0.1], ["embedding", 0.002, 0, null], ["voice", 0.06, 0, 0.5], ["web", 0.04, 0, 0.25]]),
+      totalUsd: 41.87,
+    },
+    releases: [
+      { kind: "core", label: "3.4 « Ambre »", at: "2026-12-19T20:00:00.000Z" },
+      { kind: "site", label: "2.9", at: "2026-12-18T20:00:00.000Z" },
+      { kind: "screen", label: "1.6", at: "2026-12-17T20:00:00.000Z" },
+    ],
+    bot: {
+      paused: false,
+      status: "Je relis la soirée de #blabla, il y a du lourd sur le sondage du vocal.",
+      statusAt: new Date(now - HOUR).toISOString(),
+      mood: "curieux",
+      moodIcon: "curious",
+      moodAt: new Date(now - HOUR).toISOString(),
+      startedAt: new Date(now - DAY).toISOString(),
+    },
+  };
+}
+
+/** The drawers every server starts with, then `more` of its own; the last `personal` of them belong to one person each. */
+function realDrawers(more: number, personal: readonly string[] = []): WorldSnapshot["drawers"] {
+  const base = [["Identité", "#e9e9ee"], ["Goûts", "#ff9f5a"], ["Jeux", "#7cc4ff"], ["Humour", "#f5c04a"], ["Habitudes", "#5ad1c9"], ["Projets", "#6ee7a8"], ["Liens", "#ff4757"], ["Anecdotes", "#ff7ab6"], ["Blagues internes", "#c4a0ff"], ["Façon d'écrire", "#a0b4ff"], ["Parcours", "#d6b38a"], ["Avis", "#9be36b"], ["Divers", "#b9b9c3"]];
+  return [
+    ...base.map(([label = "", color = ""], i) => ({ key: `base-${i}`, label, color, memberId: null })),
+    ...Array.from({ length: more }, (_, i) => ({ key: `plus-${i}`, label: `Tiroir ${i + 1}`, color: "#e6a1ff", memberId: null })),
+    ...personal.map((name, i) => ({ key: `perso-${i}`, label: `À part ${i + 1}`, color: "#7ae0ff", memberId: idOf(name) })),
+  ];
+}
+
+/** `rooms` channels and `members` people, a few of them talking now. */
+function crowd(now: number, rooms: number, members: number) {
+  const names = Array.from({ length: members }, (_, i) => `Membre ${i + 1}`);
+  const r = rng(41);
+  const channels = Array.from({ length: rooms }, (_, i) => {
+    const talking = i % 5 === 0;
+    const here: Seen[] = talking ? Array.from({ length: 1 + (i % 4) }, (_, k) => [names[(i * 7 + k * 3) % members] ?? "", k * 9 + 1]) : [];
+    return channel(now, `salon-${i + 1}`, i % 9 === 4 ? null : i % 7 === 0 ? "AGENTS" : "TEXTUEL", Math.floor(3 + r() ** 3 * 9000), talking ? 1 + (i % 12) : 0, 0, i % 10 === 0, here);
+  });
+  return { names, channels };
+}
+
+function big(now: number): WorldSnapshot {
+  const { names, channels } = crowd(now, 80, 150);
+  const drawers = realDrawers(4, names.slice(0, 3));
+  return {
+    ...design(now),
+    server: { ...design(now).server, members: { people: 150, bots: 2 }, lastArrival: { memberId: idOf("Membre 150"), at: new Date(now - DAY).toISOString() } },
+    people: [...names.map((name) => person(now, name, channels)), ...["Robot 1", "Robot 2"].map((name) => person(now, name, channels, { isBot: true }))],
+    channels,
+    privateChannels: 12,
+    voice: { channels: Array.from({ length: 6 }, (_, i) => ({ id: idOf(`Vocal ${i + 1}`), name: `Vocal ${i + 1}`, category: "VOCAUX" })), bot: { channelId: idOf("Vocal 5"), people: 8 } },
+    drawers,
+    dossiers: [dossier(KINGDOM, 2400, 0, drawers), ...names.map((name, i) => dossier(name, 1 + (hash(name) % 120), i + 1, drawers))],
+    fragments: { oldest: { ref: "K7QX3M", at: "2026-08-22T18:00:00.000Z" }, removed: 900 },
+    skills: { count: 120, list: Array.from({ length: 110 }, (_, i) => ({ id: uuid(i), name: `skill-${i + 1}` })) },
+    today: { decisions: { ignored: 6200, silent: 300, replied: 900, reacted: 120, offline: 4, unit: 60 }, images: 80, voiceWelcomes: 30 },
+  };
+}
+
+/** Everyday oddities: names shared by two, someone who left, someone without a dossier, a bot with one, hardly anything known of the bot, nobody talking. */
+function ordinary(now: number): WorldSnapshot {
+  const { names, channels: rooms } = crowd(now, 24, 44);
+  const quiet = rooms.map((c) => ({ ...c, here: [], lastHour: { people: 0, bots: 0 } }));
+  const channels = [...quiet, channel(now, "salon-3", "TEXTUEL", 12, 0, 0, false, [], idOf("another salon-3"))];
+  const drawers = realDrawers(0, names.slice(0, 2));
+  const twin = { ...person(now, "Membre 2, le second", channels), name: "Membre 2" };
+  return {
+    ...empty(now),
+    server: { ...design(now).server, name: "Un serveur", members: { people: 44, bots: 1 }, lastArrival: null },
+    people: [...names.map((name, i) => person(now, name, channels, { inGuild: i !== 5 })), twin, person(now, "Robot", channels, { isBot: true }), person(now, KINGDOM + " bis", channels, { name: KINGDOM })],
+    channels,
+    privateChannels: 5,
+    voice: { channels: ["Vocal", "Vocal du fond", "Musique"].map((name) => ({ id: idOf(name), name, category: null })), bot: null },
+    drawers,
+    dossiers: [...names.slice(0, 40).map((name, i) => dossier(name, 1 + (hash(name) % 60), i, drawers)), dossier("Robot", 6, 41, drawers), dossier(KINGDOM, 260, 42, drawers), dossier("Membre 2, le second", 5, 43, drawers)],
+    fragments: { oldest: { ref: "K7QX3M", at: "2026-08-22T18:00:00.000Z" }, removed: 240 },
+    skills: { count: 9, list: Array.from({ length: 7 }, (_, i) => ({ id: uuid(i), name: `skill-${i + 1}` })) },
+    today: { decisions: { ignored: 310, silent: 12, replied: 44, reacted: 6, offline: 0, unit: 3 }, images: 2, voiceWelcomes: 0 },
+    spending: { tasks: spending([["triage", 0.02, 40, 0.2], ["reply", 0.2, 30, 1], ["analysis", 0.01, 20, 0.1]]), totalUsd: 12.4 },
+    releases: [{ kind: "core", label: "Mirys", at: new Date(now - DAY).toISOString() }],
+  };
+}
+
+const WORLDS: Record<string, (now: number) => WorldSnapshot> = { maquette: design, vide: empty, gros: big, ordinaire: ordinary };
+
+export function devWorld(name: string, now = Date.now()): WorldSnapshot | null {
+  return WORLDS[name]?.(now) ?? null;
+}
