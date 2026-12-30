@@ -7,7 +7,7 @@ import { figThing, figUnit, figVox } from "../actors/figures.js";
 import { floorAt } from "../actors/physics.js";
 import { burst, salons } from "../data/flows.js";
 import { FX_GOLD, FX_SMOKE, FX_TX, fxDust, fxPut, fxRnd } from "../emotes/particles.js";
-import { cineEnd, cineStart } from "../ui/announce-queue.js";
+import { annBusy, cineEnd, cineStart } from "../ui/announce-queue.js";
 import { html, put } from "../../ui/html.ts";
 import { TXT } from "./texts.js";
 import { LAYER, ask, asked, el, hudShow, hush, letterOf, onScreen, say, unask } from "./page.js";
@@ -111,7 +111,8 @@ export const GUIDE = {
     if (G.leaving && simT > G.leaving) { const k = Math.min(1, (simT - G.leaving) / 0.5); u.scale.setScalar(1 - k); if (k >= 1) { const p = u.position; fxDust(p.x, p.y + 0.8, p.z, 14, 2, FX_SMOKE, FX_SMOKE, FX_TX); dispose(u); G.g = null; G.box.remove(); return; } }
     if (simT > G.until) G.box.classList.remove("on");
     const s = onScreen({ x: u.position.x, y: u.position.y + 2.3, z: u.position.z }); G.box.classList.toggle("away", !s); if (!s) return;
-    const w = G.box.offsetWidth, h = G.box.offsetHeight, x = Math.min(innerWidth - w / 2 - 12, Math.max(w / 2 + 12, s.x)), y = Math.max(h + 76, s.y); G.box.style.transform = `translate(${Math.round(x - w / 2)}px,${Math.round(y - h)}px)`; G.box.style.setProperty("--tip", `${Math.round(s.x - x)}px`);
+    const w = G.box.offsetWidth, h = G.box.offsetHeight, x = Math.min(innerWidth - w / 2 - 12, Math.max(w / 2 + 12, s.x)), y = Math.max(h + (annBusy() ? 235 : 76), s.y); // under a land's banner when there is one
+    G.box.style.transform = `translate(${Math.round(x - w / 2)}px,${Math.round(y - h)}px)`; G.box.style.setProperty("--tip", `${Math.round(s.x - x)}px`);
   },
 };
 

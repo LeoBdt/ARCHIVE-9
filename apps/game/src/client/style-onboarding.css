@@ -73,7 +73,7 @@ body.acc-bare .hud.tr button.acc-in{animation:acc-drop .4s steps(6) both}
 #acc .acc-say{position:absolute;left:50%;bottom:26px;display:flex;align-items:center;gap:14px;max-width:min(720px,92vw);padding:12px 20px 11px 14px;background:#e9e4d6;border:3px solid #5a3a1e;box-shadow:inset 0 0 0 2px #e9e4d6,5px 5px 0 #0a0a0d99;transform:translate(-50%,24px);opacity:0;visibility:hidden;transition:opacity .16s steps(3),transform .2s steps(4),visibility 0s .2s}
 #acc .acc-say.on{transform:translate(-50%,0);opacity:1;visibility:visible;transition-delay:0s}
 /* the game's own line of keys is back under it */
-body:not(.acc-bare,.intro) #acc .acc-say{bottom:76px}
+body:not(.acc-bare,.intro) #acc .acc-say{bottom:112px}
 /* over a scene, it sits astride the picture and its lower bar */
 body.intro #acc .acc-say{bottom:calc(9vh - 24px)}
 #acc .acc-face{position:relative;flex:none;width:44px;height:36px;margin-top:6px;background:#16161c;border:2px solid #26221d}

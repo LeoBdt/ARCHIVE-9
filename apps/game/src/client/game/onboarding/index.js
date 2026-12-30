@@ -138,7 +138,7 @@ function later(dt) {
 function free() {
   // walked away without choosing: that is a choice
   if (AFTER.freeOpen()) { if (AFTER.freeFar() > 16) AFTER.freePick(-1); return; }
-  if (simT - D.stepAt < (D.way ? D.wait : REDUCED ? 0 : 0.9) || (D.way && annBusy() && simT - D.stepAt < 8)) return; // the coins reach the purse first
+  if (simT - D.stepAt < (D.way ? D.wait : REDUCED ? 0 : 0.9)) return; // the coins reach the purse first
   say(TXT.free); AFTER.freeShow((q) => {
     PAGE.hush(); PAGE.hudShow("map"); PAGE.hudAway(false); if (q?.way) { THREAD.threadTo(q.way); D.dest = q; }
     say(q ? (q.way ? TXT.off : q.why) : TXT.mapSay, q ? 6000 : 7000); D.mapAt = simT + (q ? 6.5 : 0.3); send("chosen");
