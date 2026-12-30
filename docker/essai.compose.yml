@@ -13,11 +13,19 @@ services:
       SITE_URL: ${SITE_URL}
       GAME_SECRET: ${GAME_TRIAL_SECRET:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-    # Its memory is all it gets, swap included. When the machine runs short, production goes first
-    # for the processor and the trial is the first one killed.
+    # Its memory is all it gets, swap included. When the machine runs short, the trial is the first one killed.
     mem_limit: 128m
     memswap_limit: 128m
-    cpu_shares: 256
+    # Half a core: twice what the game takes with 60 people running (docs/site.md). The rest is production's, whatever this one does.
+    cpus: 0.5
+    # Threads count: a dozen at rest, and what the health check starts.
+    pids_limit: 64
+    # On the disk Postgres writes to. 2 MB are some 10,000 lines, and only the last 20 are ever read.
+    logging:
+      driver: json-file
+      options:
+        max-size: 1m
+        max-file: "2"
     oom_score_adj: 500
     read_only: true
     cap_drop: [ALL]

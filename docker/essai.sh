@@ -31,6 +31,9 @@ container() { trial ps -aq game-essai; }
 state() { docker inspect --format "$2" "$1" 2>/dev/null || true; }
 free_mb() { awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo; }
 
+# What .env gives a variable, without the quotes and spaces compose would drop too. Only ever compared.
+value() { sed -n "s/^$1=//p" .env | tail -n 1 | tr -d "\"'[:space:]"; }
+
 # Said once while it repeats.
 say() {
   [ "$COMMAND" = update ] || echo "$*"
@@ -46,10 +49,16 @@ stop() {
   say "stopped: $1"
 }
 
-# A version that doesn't hold: kept off until another one is pushed.
+# A version that doesn't hold: kept off until another one is pushed. $3: the image it replaced, if it isn't its own.
 give_up() {
+  local own one
+  own=$(state "$(container)" '{{.Image}}')
   trial logs --no-log-prefix --tail 20 >> "$LOG" 2>&1 || true
   trial down >/dev/null 2>&1 || true
+  # By its name last: after a build it may be the image of yet another version.
+  for one in "$own" "$3" "$(image)"; do
+    [ -z "$one" ] || docker image rm "$one" >/dev/null 2>&1 || true
+  done
   echo "$1" > "$FAILED"
   say "${1:0:7} $2: stopped, its last lines are in $LOG"
 }
@@ -74,7 +83,7 @@ follow() {
     if [ "$(state "$id" '{{.State.Running}}')" = true ]; then
       running=$(label "$old" revision)
     elif [ "$(state "$id" '{{.RestartCount}}')" -ge 3 ]; then
-      give_up "$(label "$old" revision)" "keeps crashing"
+      give_up "$(label "$old" revision)" "keeps crashing" ""
     fi
   fi
   if [ "$running" = "$head" ]; then
@@ -84,6 +93,9 @@ follow() {
   [ "$head" != "$(cat "$FAILED" 2>/dev/null)" ] || return 0
 
   grep -qE '^GAME_TRIAL_SECRET=.{32,}' .env || { say "GAME_TRIAL_SECRET is missing from .env, or too short"; return 0; }
+  # The version's code reads its secret: with the real game's, it could let people in there.
+  [ "$(value GAME_TRIAL_SECRET)" != "$(value GAME_SECRET)" ] || { say "GAME_TRIAL_SECRET and GAME_SECRET are the same secret: the trial needs its own"; return 0; }
+  [ "$(docker info --format '{{.MemoryLimit}} {{.PidsLimit}} {{.CPUCfsQuota}}' 2>/dev/null)" = "true true true" ] || { say "Docker can't limit memory, processes and processor here: a version that runs wild would slow the site down"; return 0; }
   docker network inspect archive-9-essai >/dev/null 2>&1 || { say "the site running here doesn't know trials yet: deploy main first"; return 0; }
   if [ -z "$running" ] && [ "$(free_mb)" -lt "$NEEDED_MB" ]; then
     say "${head:0:7} waits: under $NEEDED_MB MB of memory free"
@@ -95,7 +107,7 @@ follow() {
     trial pull -q >/dev/null 2>&1 || true
     [ "$(label "$img" revision)" = "$head" ] || { say "${head:0:7} waits: GitHub hasn't built it yet"; return 0; }
   fi
-  trial up -d --wait --wait-timeout 60 >/dev/null 2>&1 || { give_up "$head" "doesn't start"; return 0; }
+  trial up -d --wait --wait-timeout 60 >/dev/null 2>&1 || { give_up "$head" "doesn't start" "$old"; return 0; }
   rm -f "$FAILED"
   say "running: $(label "$img" version)"
   if [ -n "$old" ] && [ "$old" != "$(state "$(container)" '{{.Image}}')" ]; then docker image rm "$old" >/dev/null 2>&1 || true; fi

@@ -181,7 +181,7 @@ deploy_step() {
 
 `/jeu-essai` runs a version of the game that isn't finished, beside the real one, for the owner and the people they let in (see [A trial of the game](site.md#a-trial-of-the-game)). It follows the branch `essai` of this repository: pushing to it is all there is to do.
 
-It never touches production: it is another compose project (`archive-9-essai`), with its own image tag (`essai`), lock, log and limits, and the deploy job doesn't know it. It has no database, no internet and none of the site's secrets. Its script and compose file are the ones of `main`, never the trial's.
+It never touches production: it is another compose project (`archive-9-essai`), with its own image tag (`essai`), lock, log and limits, and the deploy job doesn't know it. It has no database, no internet and none of the site's secrets. Its script and compose file are the ones of `main`, never the trial's. It gets 128 MB, half a core, 64 threads and 2 MB of log at most ([limits](limits.md)).
 
 ### Once, on the host
 
@@ -190,9 +190,12 @@ It never touches production: it is another compose project (`archive-9-essai`), 
    ```sh
    free -m                    # the « available » column
    docker stats --no-stream
+   docker info --format '{{.MemoryLimit}} {{.PidsLimit}} {{.CPUCfsQuota}}'   # true true true
    ```
 
-2. The secret, in `.env`, then the site, which reads it when its container is created. That is a cut of a few seconds; the lock keeps the deploy job out meanwhile (`archive-9-deploy.lock` is the one of the reference install).
+   The last line says whether Docker can limit memory, processes and processor. Rootless, that needs cgroup v2 and the three controllers delegated to the user; without them the trial refuses to start.
+
+2. The secret, in `.env` and never the one of `GAME_SECRET` (the trial refuses to start with it), then the site, which reads it when its container is created. That is a cut of a few seconds; the lock keeps the deploy job out meanwhile (`archive-9-deploy.lock` is the one of the reference install).
 
    ```sh
    cd ~/ARCHIVE-9
@@ -222,11 +225,11 @@ A push to `essai` only builds the trial's image and replaces the container `game
 What the host does:
 
 - It runs a version only once the image carries the very commit of the branch. A build that fails changes nothing.
-- A version that doesn't start, or crashes three times, is stopped, with its last lines in `~/archive-9-essai.log`. It isn't tried again until another commit is pushed.
+- A version that doesn't start, or crashes three times, is stopped and its image removed, with its last lines in `~/archive-9-essai.log`. It isn't tried again until another commit is pushed.
 - Short of memory, it waits and looks again every minute. When GitHub doesn't answer, what runs goes on.
 - `docker/essai.sh status` says what runs and what is free. `off` stops the trial whatever the branch says, until `on`, which also tries a failed version again.
 
-Whoever can push to this repository can put a page in front of the owner and the people let in, signed in: the branch `essai` deserves the same care as `main`.
+Whoever can push to this repository can run code as the owner and the people let in: the branch `essai` is [trusted like `main`](site.md#a-trial-of-the-game).
 
 A trial changes the game, its page and its server. What it asks the site is answered by the site in production: a change to `apps/web`, or a migration, can't be tried this way.
 
