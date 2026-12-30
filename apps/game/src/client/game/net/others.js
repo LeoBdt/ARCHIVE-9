@@ -16,8 +16,8 @@ import { PN } from "../admin/panel.js";
 import { FIT, ROY, SHOPUI, petAlive, petBury, petHeel, petPuff } from "../shop/shop.js";
 
 /**
- * frozen: the keys don't move you (not connected). tick: run at each frame, once you have moved.
- * @type {{ frozen: boolean, tick: ((dt: number) => void) | null }}
+ * frozen: the keys don't move you (not connected). tick: run at each frame, once you have moved; now: the moment it shows.
+ * @type {{ frozen: boolean, tick: ((dt: number, now: number) => void) | null }}
  */
 export const NET = { frozen: false, tick: null };
 
@@ -53,14 +53,14 @@ export function dress(id, name, look) {
   const l = label(name, null, "who", () => !S.st, 45); l.obj = g; l.dy = 2.5;
   others.set(id, { g, l, ph: 0, place: null, pet: null, heel: null, moving: false, fast: false }); count();
 }
-export function place(id, pose, dt) {
+export function place(id, pose, dt, lived) {
   const o = others.get(id), g = o.g; o.moving = pose.motion === "walk" || pose.motion === "run"; o.fast = pose.motion === "run";
   if (o.place) { o.place.who = g; sitPose(g, o.place); }
   else {
     g.position.set(pose.x, pose.y, pose.z); g.rotation.y = pose.heading;
-    // the legs, as the loop moves yours
+    // the legs, as the loop moves yours; held back by the network, they stop where they are
     if (pose.motion === "air") { const L = g.userData.limbs; L[0].rotation.x = 0.6; L[1].rotation.x = -0.3; L[2].rotation.x = L[3].rotation.x = -2.4; }
-    else { if (o.moving) o.ph += dt * (6 + (o.fast ? RUN_SPEED : WALK_SPEED) * (surfaceAt(g.position) === "water" ? 0.55 : 1) * 0.55); stride(g, o.ph, o.moving ? 1 : 0); }
+    else { if (o.moving) o.ph += lived * (6 + (o.fast ? RUN_SPEED : WALK_SPEED) * (surfaceAt(g.position) === "water" ? 0.55 : 1) * 0.55); stride(g, o.ph, o.moving ? 1 : 0); }
   }
   if (o.pet) petHeel(o.pet, o.heel, g, dt, !o.moving, o.fast);
 }

@@ -1,37 +1,71 @@
 import { TICK_MS, type Pose } from "@archive-9/game-protocol/protocol";
+import { HELD_MAX_S } from "@archive-9/game-protocol/rules";
+import { Playout } from "./playout.ts";
 
-/** Others are shown this late, so there is always a next position to walk towards, even when one comes two ticks late. */
-export const DELAY_MS = 3 * TICK_MS;
-/** A longer silence than this is someone standing, not a position held up on the way. */
-const STILL_MS = 4 * TICK_MS;
 /** Further than this in one tick isn't a walk: they appear there. */
 const JUMP_M = 6;
+/**
+ * Longer than this between two of their pictures, their page was stuck: they paused, and nobody waits for it. Under it their page
+ * is only slow, and they walk on: on a machine drawing 10 pictures a second, 100 ms made them stop at each one.
+ */
+const STUCK_MS = 200;
+const HELD_MAX_MS = HELD_MAX_S * 1000;
 
-/** Where someone else was, tick by tick, and where to draw them in between. */
+interface Step {
+  at: number;
+  pose: Pose;
+  /** They stood where the step before says, until this one. */
+  held: boolean;
+}
+
+/** Someone else's positions on their own page's clock, and where to draw them in between, on ours. */
 export class Track {
-  #steps: { at: number; pose: Pose }[];
+  #steps: [Step, ...Step[]];
+  readonly #playout = new Playout();
+  #heardAt = -Infinity;
+  #shown = 0;
 
-  constructor(pose: Pose, at: number) {
-    this.#steps = [{ at, pose }];
+  /** Since when they stand there isn't known: whatever comes next is newer. */
+  constructor(pose: Pose) {
+    this.#steps = [{ at: -Infinity, pose, held: false }];
   }
 
-  add(pose: Pose, at: number): void {
-    const last = this.#steps.at(-1);
-    if (last && at <= last.at) return;
-    // Someone standing sends nothing: they were still there one tick ago.
-    if (last && at - last.at > STILL_MS) this.#steps.push({ at: at - TICK_MS, pose: last.pose });
-    this.#steps.push({ at, pose });
+  /** Where they stood at `at`, heard at `local`. */
+  add(pose: Pose, at: number, local: number): void {
+    const last = this.#steps.at(-1) ?? this.#steps[0];
+    if (at <= last.at) return;
+    // Someone standing sends nothing: they were still there one tick ago. Someone moving never stops sending.
+    const from = Math.max(last.at, at - (last.pose.motion === "still" ? TICK_MS : STUCK_MS));
+    if (from > last.at) this.#steps.push({ at: from, pose: last.pose, held: true });
+    this.#steps.push({ at, pose, held: false });
+    this.#heardAt = local;
+    this.#playout.heard(from, local);
+    // A hidden page draws nothing for hours: it keeps no more than what could still be shown.
+    while (this.#steps[1] && this.#steps[1].at < at - 2 * HELD_MAX_MS) this.#next();
   }
 
-  /** At the server's time `now`, minus the delay. */
-  at(now: number): Pose {
-    const time = now - DELAY_MS;
-    while (this.#steps[1] && this.#steps[1].at <= time) this.#steps.shift();
+  /** What to draw at `local`, and how much of their life went by since the last time, in milliseconds. */
+  at(local: number): { pose: Pose; lived: number } {
     const [from, to] = this.#steps;
-    if (!from) throw new Error("a track always keeps one step");
-    // Someone who left their tab mid-stride sends nothing more: they stand.
-    if (!to) return time - from.at > STILL_MS ? { ...from.pose, motion: "still" } : from.pose;
-    if (time <= from.at) return from.pose;
+    // Moving, and nothing for longer than a network explains: they stand there.
+    const gone = !to && (from.pose.motion === "still" || local - this.#heardAt > HELD_MAX_MS);
+    const newest = this.#steps.at(-1) ?? from;
+    const time = this.#playout.at(local, newest.at, gone ? Infinity : to?.held ? to.at : null);
+    const lived = Math.min(STUCK_MS, Math.max(0, time - this.#shown));
+    this.#shown = time;
+    while (this.#steps[1] && this.#steps[1].at <= time) this.#next();
+    const pose = this.#between(time);
+    return { pose: gone ? { ...pose, motion: "still" } : pose, lived };
+  }
+
+  #next(): void {
+    const [, next, ...rest] = this.#steps;
+    if (next) this.#steps = [next, ...rest];
+  }
+
+  #between(time: number): Pose {
+    const [from, to] = this.#steps;
+    if (!to || to.held || time <= from.at) return from.pose;
     const [a, b] = [from.pose, to.pose];
     if (Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) > JUMP_M) return a;
     const k = (time - from.at) / (to.at - from.at);

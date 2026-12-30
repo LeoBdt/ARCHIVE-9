@@ -1,13 +1,13 @@
 import type { Look, Pet } from "@archive-9/game-protocol/look";
-import { CLOSE, fromWire, toWire, type PlayedEmote, type Pose, type ServerMessage, type WirePlayer } from "@archive-9/game-protocol/protocol";
-import { ARRIVAL, RUN_SPEED, WARP_MS, WORLD } from "@archive-9/game-protocol/rules";
+import { CLOSE, fromWire, TICK_MS, toWire, type PlayedEmote, type Pose, type ServerMessage, type WirePlayer } from "@archive-9/game-protocol/protocol";
+import { ARRIVAL, HELD_MAX_S, RUN_SPEED, WARP_MS, WORLD } from "@archive-9/game-protocol/rules";
 import type { ClientMessage } from "@archive-9/game-protocol/client-message";
 import type { Ticket } from "@archive-9/game-protocol/ticket";
 
 /** Who still plays is asked again this often: someone who left the Discord server is out within two of these. */
 export const RENEW_MS = 60_000;
-/** Moves held back by a slow network arrive together: this many seconds of running are let through at once. */
-export const SPEED_SLACK_S = 2;
+/** The positions of the longest hold-up, sent on at once. */
+const PATH_MAX = Math.ceil((HELD_MAX_S * 1000) / TICK_MS);
 /** Where someone stood is kept this long after they leave: a cut connection resumes on the spot. */
 export const RESUME_MS = 5 * 60_000;
 
@@ -23,9 +23,8 @@ export interface Player {
   readonly name: string;
   readonly link: Link;
   pose: Pose;
-  /** Moved since the last tick, and when, as their page says. */
-  moved: boolean;
-  movedAt: number;
+  /** Where they went since the last tick, and when, as their page says: all of it, a hold-up on the way would cut the corners. */
+  path: { at: number; pose: Pose }[];
   /** Metres they may still cover, refilled as time passes. */
   reach: number;
   reachAt: number;
@@ -70,15 +69,14 @@ export class World {
     const resumed = seen && seen.until > now ? seen : null;
     const pose = resumed?.pose ?? { ...ARRIVAL, heading: Math.PI, motion: "still" };
     // Coming back doesn't refill the run, nor the warp: reconnecting in a loop would be a way to fly across.
-    const reach = resumed?.reach ?? RUN_SPEED * SPEED_SLACK_S;
+    const reach = resumed?.reach ?? RUN_SPEED * HELD_MAX_S;
     const player: Player = {
       id,
       memberId: ticket.memberId,
       name: ticket.name,
       link,
       pose,
-      moved: false,
-      movedAt: now,
+      path: [],
       reach,
       reachAt: resumed?.reachAt ?? now,
       warpAt: resumed?.warpAt ?? -Infinity,
@@ -136,7 +134,8 @@ export class World {
     // Sent before the correction reached the page.
     if (message.n !== player.back) return;
     const pose = fromWire(message.pose);
-    const most = RUN_SPEED * SPEED_SLACK_S;
+    // Moves held back by a slow network arrive together: that much running is let through at once.
+    const most = RUN_SPEED * HELD_MAX_S;
     player.reach = Math.min(most, player.reach + ((now - player.reachAt) / 1000) * RUN_SPEED);
     player.reachAt = now;
     const distance = Math.hypot(pose.x - player.pose.x, pose.z - player.pose.z);
@@ -152,9 +151,10 @@ export class World {
     if (message.t === "warp") player.warpAt = now;
     else player.reach -= distance;
     player.pose = pose;
-    player.moved = true;
-    // A page's reading of our clock is believed within what a slow network explains; past that, the move is from now.
-    player.movedAt = message.at <= now && now - message.at <= SPEED_SLACK_S * 1000 ? message.at : now;
+    // A page's reading of our clock is believed within what a slow network explains. A little ahead of ours, it still tells an even walk.
+    const held = HELD_MAX_S * 1000;
+    player.path.push({ at: Math.max(now - held, Math.min(now + held, message.at)), pose });
+    if (player.path.length > PATH_MAX) player.path.shift();
   }
 
   /** The first to ask for a place has it. */
@@ -176,8 +176,8 @@ export class World {
   tick(now: number): void {
     const moves: Extract<ServerMessage, { t: "moves" }>["moves"] = [];
     for (const player of this.#players.values()) {
-      if (player.moved) moves.push([player.id, Math.max(0, now - player.movedAt), ...toWire(player.pose)]);
-      player.moved = false;
+      for (const { at, pose } of player.path) moves.push([player.id, now - at, ...toWire(pose)]);
+      player.path = [];
       if (now - player.checkedAt > 2 * RENEW_MS) {
         this.leave(player, now);
         player.link.close(CLOSE.expired);

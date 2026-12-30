@@ -43,9 +43,13 @@ function join(): Promise<void> {
       },
     });
     const session = new Session(stage, (message) => connection.send(message));
-    stage.NET.tick = (dt: number) => {
-      session.frame(performance.now(), dt, playing);
+    stage.NET.tick = (dt: number, now: number) => {
+      session.frame(now, dt, playing);
     };
+    // A hidden page draws nothing, so you stop where you are: the others are told, or they would wait for the rest of your step.
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && playing) session.rest(performance.now());
+    });
     // Going to another page keeps this one asleep in the browser, connection open: the others would see you stand there for minutes.
     addEventListener("pagehide", () => {
       connection.stop();
