@@ -266,6 +266,26 @@ describe.skipIf(!url)("the game's world", () => {
       await set("channelDirectory", DIRECTORY);
     });
 
+    it("is worked out again for a new version, that the game asks it for", async () => {
+      const app = site();
+      const before = (await read(app)).world.releases.length;
+      const [added] = await conn.db.insert(schema.releases).values({ kind: "site", label: "2.9.1", sha: "nouvelle", createdAt: new Date(Date.now() - 3 * DAY) }).returning({ id: schema.releases.id });
+      changed("releases");
+      expect((await read(app)).world.releases).toHaveLength(before + 1);
+      if (added) await conn.db.delete(schema.releases).where(eq(schema.releases.id, added.id));
+    });
+
+    it("is worked out again for a page that starts listening: what happened while it loaded is in it", async () => {
+      const app = site();
+      const seen = Date.parse((await read(app)).world.at);
+      const stream = await ask(app, "/api/jeu/direct");
+      const opened = Date.now();
+      const { at } = (await read(app)).world;
+      await stream.body?.cancel();
+      expect(Date.parse(at)).toBeGreaterThan(seen);
+      expect(Date.parse(at)).toBeGreaterThanOrEqual(opened);
+    });
+
     it("tries again after a failure", async () => {
       const app = site();
       await set("listenedChannelIds", 5 as never);

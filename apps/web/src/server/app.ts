@@ -82,7 +82,7 @@ import { teamNow, teamView } from "./team.ts";
 import { serverTiming, step, timedJson, trackQueries } from "./timing.ts";
 import { canRemoveNote, journalLife, namedInLife, pastNotes, teamLife, teamMeeting, teamMeetings, unitChanges, unitFigures, unitNote } from "./unit-life.ts";
 import { waitingView } from "./waiting.ts";
-import { readWaiting, worldLive } from "./world-live.ts";
+import { worldWaitingRoom, worldLive } from "./world-live.ts";
 import { worldSnapshot } from "./world.ts";
 
 /** What the app needs from Better Auth, so tests can stand in for it. */
@@ -942,14 +942,15 @@ export function createApp(deps: AppDeps) {
         await next();
         return;
       }
-      return c.body(await world(), 200, { "content-type": "application/json" });
+      return c.body(await world.read(), 200, { "content-type": "application/json" });
     });
+    const waitingRoom = worldWaitingRoom(deps.db, { live: deps.live, secret: game.secret });
     app.get("/api/jeu/attente", async (c, next) => {
       if (!c.var.viewer.isOwner) {
         await next();
         return;
       }
-      return c.json(await readWaiting(deps.db, game.secret));
+      return c.body(await waitingRoom.read(), 200, { "content-type": "application/json" });
     });
     const happening = deps.live && worldLive(deps.db, { live: deps.live, secret: game.secret, onError: game.onError ?? (() => undefined) });
     app.get("/api/jeu/direct", async (c, next) => {
@@ -957,6 +958,8 @@ export function createApp(deps: AppDeps) {
         await next();
         return;
       }
+      // The page reads the snapshot again once connected: a kept one would miss what happened while it loaded.
+      world.renew();
       return streamSSE(c, async (stream) => {
         const unsubscribe = happening.subscribe((events) => {
           void stream.writeSSE({ event: "events", data: JSON.stringify(events) });

@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { ANALYSIS_TIMING, groupConversations, messageTokens, nextPass, type PassStepDone, type PublishedPass, type PublishedRead } from "@archive-9/core";
+import { ANALYSIS_TIMING, CONFIRMATION_MS, groupConversations, messageTokens, nextPass, type PassStepDone, type PublishedPass, type PublishedRead } from "@archive-9/core";
 import {
   liveActions,
   liveCalls,
@@ -19,7 +19,7 @@ import {
 } from "@archive-9/db";
 import { fallbackWhy, liveEvents, PASS_STEP_NAMES, worldWaiting, type LiveEvent, type LivePass, type WorldWaiting } from "@archive-9/game-protocol/live";
 import type { Live } from "./live.ts";
-import { naming, WORLD_CHANGES } from "./world.ts";
+import { naming, shared, WORLD_CHANGES, type Shared } from "./world.ts";
 
 /** One write is often several statements: the desk screen waits as long. */
 const DEBOUNCE_MS = 400;
@@ -27,6 +27,10 @@ const DEBOUNCE_MS = 400;
 const SWEEP_MS = 60_000;
 /** Two sweeps: a row written in a long transaction is dated from its start. */
 const LOOKBACK_MS = 120_000;
+/** An action is dated from when it was asked for, and its author has that long to confirm it. */
+const ACTIONS_LOOKBACK_MS = CONFIRMATION_MS + LOOKBACK_MS;
+/** The page asks no more often (REREAD_MS in the game's data/live.js): one player never gets the same answer twice. */
+const WAITING_KEPT_MS = 5_000;
 /** Messages waiting for the analysis that « En attente » reads too. */
 const PENDING_READ = 1_500;
 /** The bot's round when it hasn't said its own. */
@@ -43,22 +47,28 @@ interface Jobs {
   pass?: PublishedPass | null;
 }
 
-/** Who may see what, as it stands now. A private channel goes by its code; what can't be placed isn't told at all. */
+/** Who may see what, as it stands now. */
 interface Rights {
   open: ReadonlySet<string>;
-  room: (channelId: string) => string;
+  /**
+   * A public channel's ID, or a private one's code. Null for what the bot's list doesn't hold, a thread above all: neither the
+   * snapshot nor the Royaume page counts it in a channel, and nothing says whether it is private. What happens there isn't told.
+   */
+  room: (channelId: string) => string | null;
+  /** What stands for a private channel or message: the same after a restart, and nobody can try IDs until one fits. */
+  code: (id: string) => string;
   /** The bot writes these itself: one that names a private channel is left out. */
   told: (text: string | null) => string | null;
 }
 
-/** Private IDs become codes with the game's secret: the same after a restart, and nobody can try IDs until one fits. */
-const codeOf = (secret: string, id: string) => `p${createHmac("sha256", secret).update(`game-room:${id}`).digest("hex").slice(0, 16)}`;
-
 async function rightsNow(db: Database, secret: string): Promise<Rights> {
   const { channelDirectory } = await readSettings(db);
   const open = new Set(channelDirectory.filter((c) => c.isPublic === true).map((c) => c.id));
-  const namesPrivate = naming(channelDirectory.filter((c) => !open.has(c.id)));
-  return { open, room: (id) => (open.has(id) ? id : codeOf(secret, id)), told: (text) => (text && !namesPrivate(text) ? text : null) };
+  const hidden = channelDirectory.filter((c) => !open.has(c.id));
+  const closed = new Set(hidden.map((c) => c.id));
+  const namesPrivate = naming(hidden);
+  const code = (id: string) => `p${createHmac("sha256", secret).update(`game-room:${id}`).digest("hex").slice(0, 16)}`;
+  return { open, code, room: (id) => (open.has(id) ? id : closed.has(id) ? code(id) : null), told: (text) => (text && !namesPrivate(text) ? text : null) };
 }
 
 const isStep = (step: string | null): step is (typeof PASS_STEP_NAMES)[number] => PASS_STEP_NAMES.some((s) => s === step);
@@ -75,27 +85,37 @@ async function readPass(db: Database, { room }: Rights): Promise<LivePass> {
     step: isStep(step) ? step : null,
     done: steps.flatMap(([name, s]) => (isStep(name) && name !== step ? [{ step: name, worked: s.note !== "" }] : [])),
     packet: jobs?.packet ? { index: jobs.packet.index, of: jobs.packet.of } : null,
-    reading: (jobs?.reading ?? []).map((r) => ({ room: room(r.channelId), from: new Date(r.fromAt).toISOString(), to: new Date(r.toAt).toISOString() })),
+    reading: (jobs?.reading ?? []).flatMap((r) => {
+      const where = room(r.channelId);
+      return where ? [{ room: where, from: new Date(r.fromAt).toISOString(), to: new Date(r.toAt).toISOString() }] : [];
+    }),
   };
 }
 
 /** The conversations waiting for the analysis, as « En attente » counts them: whole in a public channel, only their size in a private one. */
-export async function readWaiting(db: Database, secret: string): Promise<WorldWaiting> {
+async function readWaiting(db: Database, secret: string): Promise<WorldWaiting> {
   const now = new Date();
   const rights = await rightsNow(db, secret);
   const selfId = (await readBotStateKey<Jobs>(db, "jobs"))?.selfId ?? "";
-  const [pass, pending, present] = await Promise.all([readPass(db, rights), selfId ? pendingMessages(db, selfId, now, PENDING_READ) : [], presentMembers(db)]);
+  const [pass, pending, present, catchUp] = await Promise.all([
+    readPass(db, rights),
+    selfId ? pendingMessages(db, selfId, now, PENDING_READ) : [],
+    presentMembers(db),
+    readBotStateKey<{ channelId: string; phase: string }>(db, "catchup"),
+  ]);
+  // The channel being caught up is read apart, thousands of messages at times.
+  const catching = catchUp && catchUp.phase !== "fini" ? catchUp.channelId : null;
   const listed = new Set(present.map((m) => m.id));
   return worldWaiting.parse({
     at: now.toISOString(),
     pass,
-    conversations: groupConversations(pending.filter((m) => m.guildId !== null), ANALYSIS_TIMING.finishedAfterMs).flatMap((list) => {
+    conversations: groupConversations(pending.filter((m) => m.guildId !== null && m.channelId !== catching), ANALYSIS_TIMING.finishedAfterMs).flatMap((list) => {
       const [first, last] = [list[0], list.at(-1)];
-      if (!first || !last) return [];
+      const room = first ? rights.room(first.channelId) : null;
+      if (!first || !last || room === null) return [];
       const seen = rights.open.has(first.channelId);
-      const room = rights.room(first.channelId);
       return [{
-        id: `${room}-${seen ? first.id : codeOf(secret, first.id)}`,
+        id: `${room}-${seen ? first.id : rights.code(first.id)}`,
         room,
         firstAt: first.createdAt.toISOString(),
         lastAt: last.createdAt.toISOString(),
@@ -107,6 +127,15 @@ export async function readWaiting(db: Database, secret: string): Promise<WorldWa
   } satisfies WorldWaiting);
 }
 
+/** The waiting room, one answer for every player. Never late on a right, nor on the round: its piles go when a pass has read them. */
+export function worldWaitingRoom(db: Database, deps: { live?: Live | undefined; secret: string }): Shared {
+  const waiting = shared(() => readWaiting(db, deps.secret), WAITING_KEPT_MS);
+  deps.live?.subscribe((type) => {
+    if (type === "bot_state" || WORLD_CHANGES.has(type)) waiting.renew();
+  });
+  return waiting;
+}
+
 /** What happened since `since`, with an ID to tell each once. */
 type Told = { id: string; event: LiveEvent }[];
 type Source = (db: Database, since: Date, rights: Rights, selfId: string) => Promise<Told>;
@@ -116,35 +145,38 @@ const NOT_TOOLS = new Set(["sendReply", "sendMessage", "addReaction", "staySilen
 const VOICE = "voice:";
 
 const SOURCES: Record<string, Source> = {
-  messages: async (db, since, { open, room }, selfId) =>
+  messages: async (db, since, { open, room, code }, selfId) =>
     (await liveMessages(db, since))
       // Its own answers are told with the decision they come from.
       .filter((m) => m.author !== selfId)
-      .map((m) => {
+      .flatMap((m): Told => {
+        const where = room(m.channel);
+        if (where === null) return [];
         const seen = open.has(m.channel);
-        return { id: m.id, event: { kind: "message", id: seen ? m.id : room(m.id), at: m.at.toISOString(), room: room(m.channel), memberId: seen && m.listed ? m.author : null, name: seen && !m.listed ? m.name : null, replyTo: seen ? m.reply_to : null } };
+        return [{ id: m.id, event: { kind: "message", id: seen ? m.id : code(m.id), at: m.at.toISOString(), room: where, memberId: seen && m.listed ? m.author : null, name: seen && !m.listed ? m.name : null, replyTo: seen ? m.reply_to : null } }];
       }),
-  decisions: async (db, since, { open, room, told }) =>
+  decisions: async (db, since, { open, room, code, told }) =>
     (await liveDecisions(db, since)).flatMap((d): Told => {
       const at = d.at.toISOString();
       const seen = open.has(d.channel);
       if (d.message.startsWith(VOICE)) return seen && d.listed && d.outcome === "replied" ? [{ id: d.id, event: { kind: "voice", at, memberId: d.author, channelId: d.channel } }] : [];
+      const where = room(d.channel);
       const tools = (d.tools ?? []).filter((t) => !NOT_TOOLS.has(t.tool));
       return [
         ...tools.map((t, i) => ({ id: `${d.id}-${String(i)}`, event: { kind: "tool" as const, at, tool: t.tool, file: seen ? told(t.file) : null, room: seen ? d.channel : null } })),
-        {
+        ...(where === null ? [] : [{
           id: d.id,
           event: {
-            kind: "decision",
-            message: seen ? d.message : room(d.message),
+            kind: "decision" as const,
+            message: seen ? d.message : code(d.message),
             at,
-            room: room(d.channel),
+            room: where,
             memberId: seen && d.listed ? d.author : null,
             outcome: d.outcome,
             reason: seen ? told(d.reason) : null,
             reply: d.link === null ? null : { id: seen ? d.sent : null, link: d.link, fallback: d.fallback === null ? null : fallbackWhy(d.fallback), costUsd: d.cost ?? 0, passUsd: d.pass },
           },
-        },
+        }]),
       ];
     }),
   ai_usage: async (db, since) => {
@@ -158,13 +190,12 @@ const SOURCES: Record<string, Source> = {
     (await liveFragments(db, since)).map((f) => ({ id: f.id, event: { kind: "fragment", at: f.at.toISOString(), ref: f.ref, memberId: f.member, drawer: f.drawer, room: f.channel !== null && open.has(f.channel) ? f.channel : null } })),
   fact_operations: async (db, since) => (await liveTidy(db, since)).map(({ id, at, op, member, to, ref, drawer }) => ({ id, event: { kind: "tidy", at: at.toISOString(), op, memberId: member, to, ref, drawer } })),
   relationship_events: async (db, since) => (await liveRelations(db, since)).map((r) => ({ id: r.id, event: { kind: "relation", at: r.at.toISOString(), memberId: r.member, affinity: r.affinity, trust: r.trust } })),
-  actions_log: async (db, since, { open }) => (await liveActions(db, since)).map((a) => ({ id: a.id, event: { kind: "tool", at: a.at.toISOString(), tool: a.tool, file: null, room: a.channel !== null && open.has(a.channel) ? a.channel : null } })),
+  // Dated from this reading, right after it was done: by the time it was asked for, the page would take it for old news.
+  actions_log: async (db, since, { open }) => (await liveActions(db, since)).map((a) => ({ id: a.id, event: { kind: "tool", at: new Date().toISOString(), tool: a.tool, file: null, room: a.channel !== null && open.has(a.channel) ? a.channel : null } })),
   skills: async (db, since, { open, told }) =>
     (await liveSkills(db, since)).flatMap((k): Told => ((k.channel === null || open.has(k.channel)) && told(k.name) !== null ? [{ id: k.id, event: { kind: "skill", at: k.at.toISOString(), skillId: k.id, name: k.name, memberId: k.author } }] : [])),
   capability_gaps: async (db, since) => (await liveGaps(db, since)).map((g) => ({ id: g.id, event: { kind: "gap", at: g.at.toISOString(), wish: g.wish } })),
 };
-/** A minute at most between a change here and the page asking for the snapshot again. */
-const isWorld = (type: string) => WORLD_CHANGES.has(type) || type === "releases" || type === "setting_changes";
 
 export interface WorldLive {
   /** `push` gets what happens from now on, the bot's round first. */
@@ -181,7 +212,7 @@ export function worldLive(db: Database, deps: { live: Live; secret: string; onEr
 
   const start = () => {
     const startedAt = Date.now();
-    // Per source, with the time it was told: forgotten once no reading can bring it back.
+    // Per source, until when: forgotten once no reading can bring it back.
     const seen = new Map<string, number>();
     const timers = new Map<string, NodeJS.Timeout>();
     let present: Map<string, unknown> | null = null;
@@ -204,6 +235,23 @@ export function worldLive(db: Database, deps: { live: Live; secret: string; onEr
         ...[...before.keys()].filter((id) => !now.has(id)).map((memberId) => ({ kind: "left" as const, at, memberId })),
       ];
     };
+    /** What a source holds that wasn't told yet. */
+    const read = async (type: string, source: Source, rights: Rights, since: number, keptMs: number) => {
+      const selfId = type === "messages" ? ((await readBotStateKey<Jobs>(db, "jobs"))?.selfId ?? "") : "";
+      const rows = await source(db, new Date(since), rights, selfId);
+      const now = Date.now();
+      const fresh = rows.filter((r) => !seen.has(`${type} ${r.id}`));
+      for (const r of fresh) seen.set(`${type} ${r.id}`, now + 2 * keptMs);
+      for (const [key, until] of seen) if (until < now) seen.delete(key);
+      return fresh.map((r) => r.event);
+    };
+    // An action asked for before the first player came may be confirmed after: those already done are only remembered.
+    let actionsKnown = false;
+    const pollActions = async (source: Source, rights: Rights) => {
+      const events = await read("actions_log", source, rights, Date.now() - ACTIONS_LOOKBACK_MS, ACTIONS_LOOKBACK_MS);
+      if (actionsKnown) publish(events);
+      actionsKnown = true;
+    };
     const poll = async (type: string) => {
       if (type === "members") {
         publish(await pollMembers());
@@ -220,13 +268,8 @@ export function worldLive(db: Database, deps: { live: Live; secret: string; onEr
       }
       const source = SOURCES[type];
       if (!source) return;
-      const now = Date.now();
-      const selfId = type === "messages" ? ((await readBotStateKey<Jobs>(db, "jobs"))?.selfId ?? "") : "";
-      const rows = await source(db, new Date(Math.max(startedAt, now - LOOKBACK_MS)), rights, selfId);
-      const fresh = rows.filter((r) => !seen.has(`${type} ${r.id}`));
-      for (const r of fresh) seen.set(`${type} ${r.id}`, now);
-      for (const [key, at] of seen) if (at < now - 2 * LOOKBACK_MS) seen.delete(key);
-      publish(fresh.map((r) => r.event));
+      if (type === "actions_log") await pollActions(source, rights);
+      else publish(await read(type, source, rights, Math.max(startedAt, Date.now() - LOOKBACK_MS), LOOKBACK_MS));
     };
     const schedule = (type: string) => {
       // The first of a burst sets the time: a busy channel never holds the rest back.
@@ -239,7 +282,7 @@ export function worldLive(db: Database, deps: { live: Live; secret: string; onEr
     };
     const all = [...Object.keys(SOURCES), "bot_state", "members"];
     const unsubscribe = deps.live.subscribe((type) => {
-      if (isWorld(type)) schedule("world");
+      if (WORLD_CHANGES.has(type)) schedule("world");
       if (all.includes(type)) schedule(type);
     });
     const sweep = setInterval(() => {
@@ -247,6 +290,7 @@ export function worldLive(db: Database, deps: { live: Live; secret: string; onEr
     }, SWEEP_MS);
     sweep.unref();
     schedule("members");
+    poll("actions_log").catch(deps.onError);
     return {
       stop: () => {
         stopped = true;

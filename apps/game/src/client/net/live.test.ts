@@ -37,7 +37,7 @@ afterEach(() => {
 describe("what happens, from the site", () => {
   it("hands over what it knows and drops what it doesn't", () => {
     const events = vi.fn();
-    siteLive.listen({ events, back: vi.fn() });
+    siteLive.listen({ events, open: vi.fn() });
     const [stream] = Stream.opened;
     expect(stream?.url).toBe("/api/jeu/direct");
     stream?.tell([{ kind: "gap", at: AT, wish: true }]);
@@ -45,27 +45,28 @@ describe("what happens, from the site", () => {
     expect(events.mock.calls).toEqual([[[{ kind: "gap", at: AT, wish: true }]]]);
   });
 
-  it("says when it is back, not when it first comes", () => {
-    const back = vi.fn();
-    siteLive.listen({ events: vi.fn(), back });
+  it("says each time it is connected, the first one included", () => {
+    const open = vi.fn();
+    siteLive.listen({ events: vi.fn(), open });
     const [stream] = Stream.opened;
+    expect(open).not.toHaveBeenCalled();
     stream?.dispatchEvent(new Event("open"));
-    expect(back).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledOnce();
     stream?.drop(false);
     expect(Stream.opened).toHaveLength(1);
     stream?.dispatchEvent(new Event("open"));
-    expect(back).toHaveBeenCalledOnce();
+    expect(open).toHaveBeenCalledTimes(2);
   });
 
   it("connects again when the browser gives up", () => {
-    const back = vi.fn();
-    siteLive.listen({ events: vi.fn(), back });
+    const open = vi.fn();
+    siteLive.listen({ events: vi.fn(), open });
     Stream.opened[0]?.dispatchEvent(new Event("open"));
     Stream.opened[0]?.drop(true);
     vi.advanceTimersByTime(15_000);
     expect(Stream.opened).toHaveLength(2);
     Stream.opened[1]?.dispatchEvent(new Event("open"));
-    expect(back).toHaveBeenCalledOnce();
+    expect(open).toHaveBeenCalledTimes(2);
   });
 
   it("has no waiting room when the site says no, or says something else", async () => {

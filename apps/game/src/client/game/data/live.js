@@ -71,6 +71,6 @@ LIVE.source = live?.source ?? null; LIVE.waiting = live?.waiting ?? null; readAt
 }
 // once the world stands (engine/loop.js)
 export function liveStart() {
-  LIVE.source?.listen({ events: tell, back: rereadAll });
+  LIVE.source?.listen({ events: tell, open: rereadAll });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && missed) { missed = false; rereadAll(); } });
 }

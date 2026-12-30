@@ -20,8 +20,8 @@ export interface LiveSource {
   /** Null when it can't be had: the world keeps what it shows. */
   world(): Promise<WorldSnapshot | null>;
   waiting(): Promise<WaitingRoom | null>;
-  /** `back`: connected again after a cut, so what happened meanwhile was missed. */
-  listen(on: { events: (events: LiveEvent[]) => void; back: () => void }): void;
+  /** `open`: connected, at first or again after a cut. What happened before was missed: while the page loaded, or during the cut. */
+  listen(on: { events: (events: LiveEvent[]) => void; open: () => void }): void;
 }
 
 async function waiting(): Promise<WaitingRoom | null> {
@@ -40,13 +40,9 @@ async function world(): Promise<WorldSnapshot | null> {
 }
 
 function listen(on: Parameters<LiveSource["listen"]>[0]): void {
-  let met = false;
   const connect = () => {
     const stream = new EventSource("/api/jeu/direct");
-    stream.addEventListener("open", () => {
-      if (met) on.back();
-      met = true;
-    });
+    stream.addEventListener("open", on.open);
     stream.addEventListener("events", (message) => {
       const read = liveEvents.safeParse(JSON.parse(String(message.data)));
       // A newer site than this page: the snapshot says the rest.

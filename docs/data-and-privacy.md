@@ -86,6 +86,7 @@ What happens while they play (`/api/jeu/direct`, `/api/jeu/attente`) follows the
 
 - In a public channel: who wrote, the bot's decision and its reason, and the text of the messages that wait for the analysis, as the site shows them.
 - In a private channel: that a message came, was decided or waits, and nothing else. No author, no text, no reason, no file. The channel and the message go by a code made with the game's secret, which can't be turned back into an ID.
+- In a thread: nothing. The bot stores what is said in the threads of its channels but doesn't publish them, so the site can't tell a private one from a public one. As on the Royaume page, a thread counts in the day's totals and in no channel.
 - Private messages with the bot are never in it, except what every call costs.
 - A reason, a file or a skill's name that names a private channel is left out.
 

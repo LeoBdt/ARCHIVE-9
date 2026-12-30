@@ -10,6 +10,8 @@ const url = process.env.TEST_DATABASE_URL;
 const [OWNER, TOM, SELF, GONE, OTHER_BOT] = ["100000000000000001", "100000000000000002", "100000000000000003", "100000000000000004", "100000000000000005"] as const;
 const SERVER = "900000000000000001";
 const [OPEN, SECRET, VOICE, SECRET_VOICE, DM] = ["200000000000000001", "200000000000000002", "200000000000000003", "200000000000000004", "300000000000000001"] as const;
+/** The bot stores what is said in a channel's threads, and lists none of them. */
+const THREAD = "200000000000000009";
 const SECRET_KEY = "s".repeat(32);
 const MIN = 60_000;
 const room = (id: string, name: string, more: Partial<BotSettings["channelDirectory"][number]> = {}) => ({ id, name, category: null, isPublic: true, ...more });
@@ -36,6 +38,7 @@ describe.skipIf(!url)("what happens, as the game is told", () => {
   const decided = (messageId: string, channelId: string, outcome: string, more: Partial<typeof schema.decisions.$inferInsert> = {}) =>
     conn.db.insert(schema.decisions).values({ messageId, channelId, channelName: "un salon", guildId: SERVER, authorId: TOM, outcome, ...more });
   const used = (task: "reply" | "triage", more: Partial<typeof schema.aiUsage.$inferInsert> = {}) => ({ runId: crypto.randomUUID(), task, provider: "openrouter", model: "m", costUsd: 0.25, durationMs: 1, status: "ok" as const, ...more });
+  const asked = (minutesAgo: number, status: "pending" | "done", tool: string) => ({ tool, tier: "controlled" as const, params: {}, status, createdAt: new Date(Date.now() - minutesAgo * MIN) });
   const of = <K extends LiveEvent["kind"]>(kind: K) => events.filter((e): e is Extract<LiveEvent, { kind: K }> => e.kind === kind);
   /** Everything told once these tables changed. */
   const told = async (...types: string[]) => {
@@ -55,6 +58,7 @@ describe.skipIf(!url)("what happens, as the game is told", () => {
     await saveSetting(conn.db, "channelDirectory", DIRECTORY, null);
     await saveSetting(conn.db, "listenedChannelIds", [OPEN, SECRET], null);
     await writeBotState(conn.db, "jobs", { selfId: SELF, nextTickAt: new Date(Date.now() + MIN).toISOString(), tickMs: 5 * MIN, step: null });
+    await conn.db.insert(schema.actionsLog).values(asked(5, "done", "createPoll"));
     stop = worldLive(conn.db, { live, secret: SECRET_KEY, onError: errors }).subscribe((more) => events.push(...more));
     await told();
   });
@@ -123,6 +127,35 @@ describe.skipIf(!url)("what happens, as the game is told", () => {
     expect(of("message").map((m) => m.id)).toContain(of("decision")[1]?.message);
   });
 
+  it("tells the newest of a burst, oldest first", async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 250; i++) ids.push(await say(TOM, OPEN, { ago: -i }));
+    await told("messages");
+    expect(of("message").map((m) => m.id)).toEqual(ids.slice(-200));
+  });
+
+  it("tells an action once it is confirmed, even asked long before, and none done before they came", async () => {
+    await conn.db.insert(schema.actionsLog).values([asked(9, "pending", "renameChannel"), asked(1, "pending", "setRole")]);
+    await told("actions_log");
+    expect(events).toEqual([]);
+    await conn.db.update(schema.actionsLog).set({ status: "done" }).where(eq(schema.actionsLog.tool, "renameChannel"));
+    const before = Date.now();
+    await told("actions_log");
+    expect(of("tool").map((t) => t.tool)).toEqual(["renameChannel"]);
+    // Dated when it was done: the page leaves out what is older than its snapshot.
+    expect(Date.parse(of("tool")[0]?.at ?? "")).toBeGreaterThanOrEqual(before);
+    await told("actions_log");
+    expect(events).toHaveLength(1);
+  });
+
+  it("says nothing of a thread: the site can't tell whether it is private", async () => {
+    const id = await say(TOM, THREAD);
+    await decided(id, THREAD, "replied", { reason: "on lui parle", details: { steps: [{ tool: "searchWeb", summary: "", output: { ok: true } }] } });
+    await told("messages", "decisions");
+    // What it used counts whatever the place, as in a private channel.
+    expect(events).toMatchObject([{ kind: "tool", tool: "searchWeb", room: null }]);
+  });
+
   it("welcomes in the public voice channels only", async () => {
     await decided("voice:a", VOICE, "replied");
     await decided("voice:b", SECRET_VOICE, "replied");
@@ -168,7 +201,7 @@ describe.skipIf(!url)("what happens, as the game is told", () => {
 
   it("follows the bot's round, private channels by their code", async () => {
     const at = new Date().toISOString();
-    const jobs = { selfId: SELF, nextTickAt: new Date(Date.now() + 4 * MIN).toISOString(), tickMs: 5 * MIN, step: "analyse", packet: { index: 1, of: 2, messages: 3, since: at }, reading: [OPEN, SECRET].map((channelId) => ({ channelId, rule: "done", fromAt: at, toAt: at, count: 2 })), pass: { startedAt: at, reflection: null, steps: { vecteurs: { ms: 5, note: "" }, résumés: { ms: 5, note: "1 rapport relu" } } } };
+    const jobs = { selfId: SELF, nextTickAt: new Date(Date.now() + 4 * MIN).toISOString(), tickMs: 5 * MIN, step: "analyse", packet: { index: 1, of: 2, messages: 3, since: at }, reading: [OPEN, SECRET, THREAD].map((channelId) => ({ channelId, rule: "done", fromAt: at, toAt: at, count: 2 })), pass: { startedAt: at, reflection: null, steps: { vecteurs: { ms: 5, note: "" }, résumés: { ms: 5, note: "1 rapport relu" } } } };
     await writeBotState(conn.db, "jobs", jobs);
     await told("bot_state");
     expect(of("pass")).toMatchObject([{ next: jobs.nextTickAt, tickMs: 5 * MIN, step: "analyse", packet: { index: 1, of: 2 }, done: [{ step: "vecteurs", worked: false }, { step: "résumés", worked: true }] }]);
@@ -210,6 +243,31 @@ describe.skipIf(!url)("what happens, as the game is told", () => {
       expect(hidden[0]?.count).toBeGreaterThan(1);
       expect(hidden[0]?.tokens).toBeGreaterThan(0);
       for (const secret of [SECRET, DM, "conseil-secret"]) expect(raw).not.toContain(secret);
+    });
+
+    it("leaves out the channel being caught up, as « En attente » does", async () => {
+      const rooms = async () => worldWaiting.parse(await (await site().request("/api/jeu/attente", { headers: { "x-test-user": OWNER } })).json()).conversations.map((c) => c.room);
+      await writeBotState(conn.db, "catchup", { channelId: OPEN, phase: "analyse" });
+      expect(await rooms()).toEqual([expect.stringMatching(/^p/)]);
+      await writeBotState(conn.db, "catchup", { channelId: OPEN, phase: "fini" });
+      expect(await rooms()).toContain(OPEN);
+    });
+
+    it("is worked out once for everyone, and again as soon as a right or the round changes", async () => {
+      const app = site();
+      const ask = async () => (await app.request("/api/jeu/attente", { headers: { "x-test-user": OWNER } })).text();
+      const [first, meanwhile] = await Promise.all([ask(), ask()]);
+      expect(meanwhile).toBe(first);
+      expect(await ask()).toBe(first);
+      changed("messages");
+      expect(await ask()).toBe(first);
+      let last = first;
+      for (const type of ["settings", "bot_state"]) {
+        changed(type);
+        const next = await ask();
+        expect(next).not.toBe(last);
+        last = next;
+      }
     });
 
     it.each(["/api/jeu/attente", "/api/jeu/direct"])("%s doesn't exist for anyone else, admins included", async (path) => {

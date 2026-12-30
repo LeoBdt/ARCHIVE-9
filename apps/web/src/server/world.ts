@@ -31,8 +31,8 @@ const DAY_MS = 24 * 60 * 60_000;
 /** What the snapshot shows reads in minutes and hours: fresher wouldn't show. */
 const WORLD_KEPT_MS = 60_000;
 
-/** The tables the snapshot can't be a minute late on. */
-export const WORLD_CHANGES: ReadonlySet<string> = new Set(["settings", "skills", "self_state_versions"]);
+/** The tables the snapshot can't be a minute late on: the game asks for it again when one changes. */
+export const WORLD_CHANGES: ReadonlySet<string> = new Set(["settings", "setting_changes", "skills", "self_state_versions", "releases"]);
 
 interface WorldDeps {
   timezone: string;
@@ -188,25 +188,39 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
   } satisfies WorldSnapshot);
 }
 
-/**
- * The snapshot as JSON, worked out once for everyone who asks within a minute, those who ask meanwhile included.
- * Each running site keeps its own: during an update two of them may differ by that minute.
- */
-export function worldSnapshot(db: Database, deps: WorldDeps): () => Promise<string> {
+export interface Shared {
+  read: () => Promise<string>;
+  /** The next to ask gets a new one. */
+  renew: () => void;
+}
+
+/** An answer as JSON, worked out once for everyone who asks within `keptMs`, those who ask meanwhile included. */
+export function shared(build: () => Promise<unknown>, keptMs: number): Shared {
   let kept: { json: Promise<string>; until: number } | null = null;
+  return {
+    read: () => {
+      if (kept && kept.until > Date.now()) return kept.json;
+      const fresh = { json: build().then((answer) => JSON.stringify(answer)), until: Date.now() + keptMs };
+      kept = fresh;
+      // A failure isn't kept: the next request tries again.
+      fresh.json.catch(() => {
+        if (kept === fresh) kept = null;
+      });
+      return fresh.json;
+    },
+    renew: () => {
+      kept = null;
+    },
+  };
+}
+
+/** The snapshot, kept a minute. Each running site keeps its own: during an update two of them may differ by that minute. */
+export function worldSnapshot(db: Database, deps: WorldDeps): Shared {
+  const world = shared(() => buildWorld(db, deps), WORLD_KEPT_MS);
   // Never late on what someone may no longer see: a channel made private is a setting, and /oublie-moi touches the skills.
   // Nor on what the game asks for again as it happens. Messages don't count: a busy evening would have it worked out at every request.
   deps.live?.subscribe((type) => {
-    if (WORLD_CHANGES.has(type)) kept = null;
+    if (WORLD_CHANGES.has(type)) world.renew();
   });
-  return () => {
-    if (kept && kept.until > Date.now()) return kept.json;
-    const fresh = { json: buildWorld(db, deps).then((world) => JSON.stringify(world)), until: Date.now() + WORLD_KEPT_MS };
-    kept = fresh;
-    // A failure isn't kept: the next request tries again.
-    fresh.json.catch(() => {
-      if (kept === fresh) kept = null;
-    });
-    return fresh.json;
-  };
+  return world;
 }
