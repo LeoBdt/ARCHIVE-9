@@ -166,7 +166,8 @@ The page then connects to `/jeu/ws`, which the proxy hands to the game's server.
 - `POST /api/jeu-essai/ticket` gives its tickets, signed with its own secret: they open nothing in the real game. Its connections go to `/jeu-essai/ws`.
 - **Real data, read-only**: its page calls the site's API as the owner. Any request from it that would change something is refused (403 `trial_read_only`), by the address of the page that asks. This guards against accidents in a version from this repository, not against hostile code.
 - **Its own progress**: saves in the browser get the prefix `a9-essai:`, so a trial starts from nothing and leaves the real progress alone.
-- **« Essai »** and the version stay in the bottom right corner.
+- **What is on** was decided when the version was built (`apps/game/src/client/trial/on.json`): the address changes nothing.
+- **« Essai »**, the version and the names of what is on stay in the bottom right corner.
 
 ## Shutdown
 

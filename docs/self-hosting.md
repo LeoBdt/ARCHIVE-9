@@ -224,8 +224,9 @@ It never touches production: it is another compose project (`archive-9-essai`), 
 
 ### Each time
 
-1. On GitHub: **Actions › Essai › Run workflow**, with a branch, a tag or a PR number. Or `gh workflow run essai.yml -f version=<branch>`. The version must be pushed to this repository and contain `docker/essai.Dockerfile`: merge `main` into an older branch first.
-2. Once it is green, on the host:
+1. In the branch, `apps/game/src/client/trial/on.json` lists what is on, each with its value and the name the banner shows. To change it, edit that file, commit and push.
+2. On GitHub: **Actions › Essai › Run workflow**, with a branch, a tag or a PR number. Or `gh workflow run essai.yml -f version=<branch>`. The version must be pushed to this repository and contain `docker/essai.Dockerfile`: merge `main` into an older branch first.
+3. Once it is green, on the host:
 
    ```sh
    ~/ARCHIVE-9/docker/essai.sh on       # starts it, or takes the version just built
@@ -233,7 +234,7 @@ It never touches production: it is another compose project (`archive-9-essai`), 
    ~/ARCHIVE-9/docker/essai.sh off      # stops it, removes its image
    ```
 
-3. Open `<SITE_URL>/jeu-essai`. The options of what is being tried go in the address, e.g. `/jeu-essai?ui=2`.
+4. Open `<SITE_URL>/jeu-essai`: everything listed is already on, and the banner says what.
 
 A version that doesn't start is stopped, with its last lines in `~/archive-9-essai.log`; it isn't tried again until another one is built, or `on` is run. One version runs at a time: building another replaces it.
 

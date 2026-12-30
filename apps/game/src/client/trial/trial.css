@@ -1,3 +1,4 @@
 /* Over everything, loading screen included, and never in the way of a click. */
-#trial{position:fixed;right:8px;bottom:8px;z-index:2147483647;margin:0;padding:3px 8px;pointer-events:none;background:#ffc46b;color:#0a0a0d;font:400 11px "JetBrains Mono",ui-monospace,monospace}
+#trial{position:fixed;right:8px;bottom:8px;z-index:2147483647;margin:0;padding:3px 8px;pointer-events:none;text-align:right;background:#ffc46b;color:#0a0a0d;font:400 11px "JetBrains Mono",ui-monospace,monospace}
 #trial b{font-weight:700}
+#trial span{display:block}

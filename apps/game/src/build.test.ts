@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { build, type Rolldown } from "vite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import on from "./client/trial/on.json" with { type: "json" };
 
 // What helps us build the game must not reach players: it lives in src/client/dev/ and src/client/game/dev/, loaded behind import.meta.env.DEV.
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -57,5 +58,8 @@ describe("the game's page, once built", () => {
     expect(html).not.toContain('"/jeu/');
     expect(code).toContain("/jeu-essai/");
     expect(code).not.toContain("only-for-the-game");
+    // What is on is decided by on.json: nothing left in the page reads its address, and no name is there for nothing.
+    for (const left of ["location.search", "location.hash", "document.URL", "searchParams", "URLSearchParams"]) expect(code.includes(left), left).toBe(false);
+    for (const name of Object.keys(on)) expect(code, name).toContain(`tried("${name}")`);
   }, 20_000);
 });
