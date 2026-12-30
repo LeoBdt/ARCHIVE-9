@@ -7,7 +7,7 @@ import { F, buildings } from "./buildings.js";
 import { player } from "../actors/people.js";
 import { FOLLOW } from "../camera/views.js";
 import { camRoom } from "../camera/camera.js";
-import { LUM, src } from "./lights.js";
+import { LUM, LUM0, src } from "./lights.js";
 import { SUBS, subById, zoneById } from "./places.js";
 import { ARCH, CELLAR, PLAN, cellarAisleAt, cutOut, inCellar } from "./archive-plan.js";
 import { buildShelves } from "./archive-shelves.js";
@@ -96,6 +96,7 @@ export function init() {
   if (!cellar) return;
   buildings.unshift(cellar);
   LUM.cellar = { name: cellar.name, col: "#ffc070", dose: 0.45, int: 1.1, warm: 0.1, min: 1.1 };
+  LUM0.cellar = { ...LUM.cellar }; // the other places' defaults were copied before this one existed (lights.js)
   for (const p of LAMPS) src(p, "#ffb45a", 26, 13, "cellar", "always", cellar);
   src(LAMPS.stair, "#ff9b3d", 16, 10, "archives", "always", null);
   const s = { id: "cellar", name: cellar.name, b: cellar, zone: zoneById.castle, under: true, shape: (p) => p.y < CELLAR.TOP && inCellar(p.x, p.z) };
