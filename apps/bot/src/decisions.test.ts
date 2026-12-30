@@ -1,4 +1,4 @@
-import { createDb } from "@archive-9/db";
+import { createDb, schema, setDmPrivate, upsertMember } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import type { Message } from "discord.js";
 import { pino } from "pino";
@@ -70,6 +70,81 @@ describe("toolSummary", () => {
 });
 
 const url = process.env.TEST_DATABASE_URL;
+
+describe.skipIf(!url)("Pipeline in a DM", () => {
+  let conn: ReturnType<typeof createDb>;
+  let drop: () => Promise<void>;
+  const LOU = "100000000000000001";
+  const settings = { value: { paused: false, debounceMs: 1, botLoopMax: 3, channelDirectory: [] }, budgets: () => ({ reply: 1 }), isListened: () => true };
+  let sent = 0;
+
+  function dm(content: string): Message {
+    const users = { has: () => false, some: () => false, filter: () => [], keys: () => [] };
+    const channel = { id: "dm", isDMBased: () => true, isThread: () => false, isSendable: () => true, sendTyping: () => Promise.resolve(), messages: { fetch: () => Promise.resolve(new Map()) } };
+    return {
+      id: `m${String(++sent)}`, content, createdAt: new Date(), author: { id: LOU, username: "lou", globalName: null, bot: false }, member: null,
+      channel, channelId: "dm", guildId: null, attachments: new Map(), embeds: [], reference: null, mentions: { users, repliedUser: null }, client: { channels: { cache: new Map() } },
+      reply: () => Promise.resolve({ id: "r1" }),
+    } as unknown as Message;
+  }
+  /** What the journal keeps of this message. */
+  async function decided(content: string) {
+    const message = dm(content);
+    const pipeline = new Pipeline({
+      db: conn.db, ai: {}, settings, log: pino({ level: "silent" }), selfId: "909", knownAiBotIds: new Set(), aliases: ["archive-9"], softAliases: [], timezone: "Europe/Paris",
+      server: { id: "g" }, agentsCategoryId: "500", version: "test", startedAt: new Date(), siteUrl: null, vision: {},
+    } as unknown as ConstructorParameters<typeof Pipeline>[0]);
+    await pipeline.handle(message);
+    // Written on the side.
+    return vi.waitFor(async () => {
+      const row = (await conn.db.select().from(schema.decisions)).find((d) => d.messageId === message.id);
+      if (!row) throw new Error("not recorded yet");
+      return row;
+    });
+  }
+  const failing = (speaks: boolean) =>
+    reply.mockImplementationOnce(async (_ai: unknown, _input: unknown, build: (ref: object, fallback: boolean) => Record<string, { execute: (input: unknown, o: unknown) => Promise<unknown> }>) => {
+      if (speaks) await build({ id: "m", provider: "openrouter", model: "m" }, false).sendReply?.execute({ content: "Attends." }, {});
+      return { ok: false, usage: [], skipped: [] };
+    });
+
+  beforeAll(async () => {
+    const test = await createTestDatabase(url ?? "");
+    drop = test.drop;
+    conn = createDb(test.url, { max: 3 });
+    await upsertMember(conn.db, { id: LOU, username: "lou", displayName: "Lou", isBot: false, isKnownAiBot: false });
+  });
+  afterAll(async () => {
+    await conn.close();
+    await drop();
+  });
+
+  it("marks every decision of a private DM, whatever goes wrong", async () => {
+    await setDmPrivate(conn.db, LOU, true);
+    failing(false);
+    expect(await decided("mon secret")).toMatchObject({ outcome: "offline", content: "mon secret", details: { private: true, context: expect.any(Array) as unknown } });
+    failing(true);
+    expect(await decided("encore un")).toMatchObject({ outcome: "replied", details: { private: true } });
+    settings.value.paused = true;
+    expect(await decided("en pause")).toMatchObject({ outcome: "ignored", details: { private: true } });
+    settings.value.paused = false;
+  });
+
+  it("keeps the mark when they open their DMs again before the answer", async () => {
+    await setDmPrivate(conn.db, LOU, true);
+    reply.mockImplementationOnce(async () => {
+      await setDmPrivate(conn.db, LOU, false);
+      return { ok: false, usage: [], skipped: [] };
+    });
+    expect((await decided("dit en privé")).details).toMatchObject({ private: true });
+  });
+
+  it("leaves an open DM unmarked", async () => {
+    await setDmPrivate(conn.db, LOU, false);
+    failing(false);
+    expect((await decided("rien de secret")).details).not.toHaveProperty("private");
+  });
+});
 
 describe.skipIf(!url)("Pipeline and its units", () => {
   let conn: ReturnType<typeof createDb>;

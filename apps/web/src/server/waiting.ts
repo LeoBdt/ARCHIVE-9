@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { ANALYSIS_TIMING, groupConversations, messageTokens, nextPass, passAfter, planConversation, reflectionPass, type PublishedPass, type PublishedRead, type ReflectionHours } from "@archive-9/core";
 import {
   aiCostSince,
@@ -15,6 +16,7 @@ import {
   type Database,
 } from "@archive-9/db";
 import type { WaitingConversation, WaitingView } from "../client/waiting-types.ts";
+import { codeOf } from "./world-dms.ts";
 
 interface JobsState {
   nextTickAt: string;
@@ -93,6 +95,9 @@ export interface WaitingContext {
   timezone: string;
   analysisCapUsd: number;
 }
+
+/** The page only tells conversations apart by their code: a new secret at each start is enough. */
+const CODE_SECRET = randomBytes(32).toString("hex");
 
 const iso = (t: number | null) => (t === null ? null : new Date(t).toISOString());
 
@@ -179,9 +184,10 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
       reflectionAt: anyReflection?.at ?? null,
       catchUp: catchup?.phase === "analyse" ? { endsAt: catchUpEnd } : null,
     });
+    const id = `${first?.channelId ?? ""}-${first?.id ?? ""}`;
     return {
-      id: `${first?.channelId ?? ""}-${first?.id ?? ""}`,
-      where: dm ? "Message privé" : `#${ctx.channelNames.get(first?.channelId ?? "") ?? "salon"}`,
+      id: readable ? id : codeOf(CODE_SECRET, dm ? "d" : "p", id),
+      where: dm ? "Message privé" : !readable ? "Salon privé" : `#${ctx.channelNames.get(first?.channelId ?? "") ?? "salon"}`,
       hidden: !readable,
       people: readable ? [...new Set(c.map((m) => m.authorName))] : [],
       firstAt: (first?.createdAt ?? now).toISOString(),

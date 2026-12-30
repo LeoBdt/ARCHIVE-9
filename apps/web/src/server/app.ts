@@ -669,7 +669,8 @@ export function createApp(deps: AppDeps) {
   const budgetPassCalls = async () => Object.fromEntries(await Promise.all(BUDGET_KEYS.map(async (k) => [k, await passCallsSince(deps.db, BUDGET_TASKS[k], new Date(Date.now() - DAY_MS))] as const))) as Record<BudgetKey, number>;
 
   app.get("/api/systeme", async (c) => {
-    const [data, settings, spent, passCalls, chains] = await Promise.all([systemOverview(deps.db), readSettings(deps.db), budgetSpent(), budgetPassCalls(), chainsState(deps.db)]);
+    const { open } = await channels();
+    const [data, settings, spent, passCalls, chains] = await Promise.all([systemOverview(deps.db, { ...c.var.viewer, open }), readSettings(deps.db), budgetSpent(), budgetPassCalls(), chainsState(deps.db)]);
     const caps = inForce(settings);
     const env = settings.envBudgets ?? {};
     const budgets = BUDGET_KEYS.map((key) => ({ key, inForce: caps[key], spent: spent[key], passCalls: passCalls[key], source: settings.budgets[key].source === "site" ? "site" : env[key] === undefined ? "default" : "env" }));
