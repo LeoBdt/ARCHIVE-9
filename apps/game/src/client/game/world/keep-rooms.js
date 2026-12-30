@@ -1,8 +1,7 @@
-import { V, hash, pick, rng } from "../engine/boot.js";
+import { V, pick, rng, hash } from "../engine/boot.js";
 import { BONDS, MIND, MOODS } from "../data/server-data.js";
-import { JOKES, madeUpNote, whyMoved } from "../data/made-up-mind.js";
 import { HASH, S, Vox, add, dispose, dyn, nearSolids, sh, solid } from "../engine/three-setup.js";
-import { LOG, note } from "../engine/labels.js";
+import { note } from "../engine/labels.js";
 import { snd } from "../sound/sound.js";
 import { fiche } from "../ui/info-sheet.js";
 import { SPC, SPR } from "../actors/units.js";
@@ -10,7 +9,7 @@ import { candle, hot, station } from "./buildings.js";
 import { archives, keep } from "./castle.js";
 import { showVeil } from "./chronicles-crypt.js";
 import { after, player } from "../actors/people.js";
-import { burst, events, fly, gone, reflect, stage } from "../data/flows.js";
+import { burst, fly, gone, stage } from "../data/flows.js";
 import { closeCard, redrawWhen } from "../ui/fragment-card.js";
 import { enterSt } from "../camera/views.js";
 import { SUBS, subById } from "./places.js";
@@ -19,7 +18,6 @@ import { storey } from "../camera/camera.js";
 import { html } from "../../ui/html.ts";
 import { SITE, siteWord } from "../../net/site.ts";
 import { moveKey } from "../../net/site-shapes.ts";
-import { jokeTint } from "@archive-9/game-protocol/mind";
 
 /* ---------- the keep's upper floor: ARCHIVE-9's room (the site's « Caboche » page) and the table of bonds (« Relations ») ---------- */
 // Up a stone stair behind the throne (three steps east along the north wall, a landing in the corner, 21 steps south along the east wall)
@@ -34,21 +32,21 @@ import { jokeTint } from "@archive-9/game-protocol/mind";
 // People: everyone he has a relation with, no cap. This week's changes: 7 days, 40 at most.
 const KCAP = { versions: 30, resolutions: 8, opinions: 10, runningJokes: 10, reviewed: 60, moves: 40, moods: 8 };
 const kR1 = (x) => Math.round(x * 10) / 10;
-// history: the versions, newest first; own: the words of one the game played by itself; state: what is known of its words without asking
+// history: the versions, newest first; state: what is known of its words without asking
 export let K_ESPRIT;
-const kEntry = (v, own = null) => ({ ...v, own, get state() { return own ?? SITE.mind.peek()?.versions.get(v.version) ?? {}; } });
-// what is on the wall: { p: its place in the version you arrived with } or, for one the game played, { text, at }; tint: a joke's colour
+const kEntry = (v) => ({ ...v, get state() { return SITE.mind.peek()?.versions.get(v.version) ?? {}; } });
+// what is on the wall: { p: its place in the version on show }; tint: a joke's colour
 let K_NOW;
 const K_LOST = "Je n'en ai plus le texte.";
 const kWord = (route) => { const h = route.read(); return h.data ? K_LOST : siteWord(h); };
-const kSays = (v) => v.own ?? SITE.mind.read().data?.versions.get(v.version) ?? null;
-const kText = (key, it, data = SITE.mind.read().data) => it.text ?? data?.versions.get(K_NOW.version)?.[key][it.p] ?? null;
+const kSays = (v) => SITE.mind.read().data?.versions.get(v.version) ?? null;
+const kText = (key, it, data = SITE.mind.read().data) => data?.versions.get(K_NOW.version)?.[key][it.p] ?? null;
 const kQuote = (key, it) => { const t = kText(key, it); return t === null ? kWord(SITE.mind) : `« ${t} »`; };
 // closeness on 0..100, as the site ranks people (Relations.tsx)
 const kClose = (p) => Math.round((p.affinity + 50 + p.trust * 2) / 2);
 let K_RELATIONS;
 const kFeeling = (p) => { const d = SITE.relations.read().data; return d ? d.feelings.get(p.id) ?? null : null; };
-const kReason = (m) => m.own ?? SITE.relations.read().data?.moves.get(moveKey(m)) ?? null;
+const kReason = (m) => SITE.relations.read().data?.moves.get(moveKey(m)) ?? null;
 const kReasonLine = (m) => { const w = kReason(m); return w ? `« ${w.reason} »` : kWord(SITE.relations); };
 
 /* --- formats, the site's own (format.ts, archive.ts) --- */
@@ -64,7 +62,6 @@ const K_SRC_COL = { initial: "#7a5400", reflection: "#8a1f2b", midday: "#1d4f7a"
 const kMood = (v) => kSays(v)?.mood || (K_ICON[v.icon] ?? K_ICON.neutral);
 // « depuis le dd/mm »: the oldest loaded version that holds the item (Mind.tsx sinceWhen: never more than the 30 versions back)
 function kSince(key, it) {
-  if (it.at) return `depuis le ${kDM(it.at)}`;
   const t = kText(key, it), v = t === null ? null : SITE.mind.read().data.history.findLast((x) => x.state[key].includes(t));
   return v ? `depuis le ${kDM(v.createdAt)}` : "";
 }
@@ -73,7 +70,7 @@ const kPages = () => K_ESPRIT.history.filter((v) => v.page);
 // what changed against the version before (archive.ts diffStates), in words: null while they are not there
 function kDiff(i) {
   const v = K_ESPRIT.history[i], before = K_ESPRIT.history[i + 1], s = kSays(v); if (!s) return null;
-  if (s.diff) return s.diff;
+
   if (!before) return { first: true, opinions: s.opinions.length, jokes: s.runningJokes.length };
   const p = kSays(before); if (!p) return null;
   const added = (k) => s[k].filter((x) => !p[k].includes(x)), removed = (k) => p[k].filter((x) => !s[k].includes(x));
@@ -363,31 +360,33 @@ function kWeek(shown = K_PAGE) {
 }
 
 /* --- live: a reflection writes a new version, a bond that moves lands on the string --- */
-// called by reflect() (55-flows.js) once the mood changed: one more band, one more mask, a new page
-export function kReflect() {
-  const H = K_ESPRIT.history, prev = H[0], t = new Date(), at = t.toISOString(), evening = t.getHours() >= 17 || t.getHours() < 5, [mood, , icon] = MOODS[S.mood], source = prev ? (evening ? "reflection" : "midday") : "initial";
-  // a joke comes, the oldest goes when the list is full (midday may change one joke; the evening two per list)
-  const jokes = K_NOW.runningJokes, known = SITE.mind.peek(), told = jokes.map((x) => kText("runningJokes", x, known)), j = JOKES.find((x) => !told.includes(x));
-  if (j) jokes.unshift({ text: j, at, tint: jokeTint(j) });
-  const out = jokes.length > KCAP.runningJokes ? jokes.pop() : null, outText = out && kText("runningJokes", out, known), diff = { res: [], add: j ? [["blague", j]] : [], del: outText ? [["blague", outText]] : [] };
-  H.unshift(kEntry({ version: (prev?.version ?? 0) + 1, label: (prev?.label ?? 0) + 0.5, source, createdAt: at, icon, page: true, changes: prev ? { resolutions: 0, added: j ? 1 : 0, removed: out ? 1 : 0 } : null },
-    { mood: `${mood}${prev ? "" : ", premier réveil"}`, notes: madeUpNote(source, hash(at)), resolutions: [], opinions: [], runningJokes: j ? [j] : [], diff: prev ? diff : null }));
-  if (H.length > KCAP.versions) H.pop();
-  note("esprit", `Version ${kLabel(H[0].label)} : ${mood}`); kDrawDesk(); kDrawMasks(); kDrawWall(); kDrawTapestry();
+// its mind and its relations, read again from the site. kRenew: true when there is a new version
+const kMind = () => {
+  K_ESPRIT = { history: MIND.history.map((v) => kEntry(v)), pending: MIND.pending, reviewed: MIND.reviewed, reflectionHours: MIND.hours };
+  K_NOW = { version: MIND.history[0]?.version, resolutions: Array.from({ length: MIND.lists.resolutions }, (_, p) => ({ p })), opinions: Array.from({ length: MIND.lists.opinions }, (_, p) => ({ p })), runningJokes: MIND.lists.jokes.map((tint, p) => ({ p, tint })) };
+};
+export function kRenew() {
+  const was = K_ESPRIT, top = MIND.history[0]; kMind(); const news = !!top && top.version !== was.history[0]?.version;
+  if (news) { SITE.mind.forget(); note("esprit", `Version ${kLabel(top.label)} : ${MOODS[S.mood][0]}`); }
+  if (news || was.pending !== K_ESPRIT.pending) { kDrawDesk(); kDrawMasks(); kDrawWall(); kDrawTapestry(); }
+  return news;
 }
-// a change in a relation: ±0.1 to ±0.5 on one axis or both (the analysis' scale), for 55-flows.js
-export function kMoveNew() { const st = () => (Math.random() < 0.35 ? 0 : kR1((Math.random() < 0.72 ? 1 : -1) * (1 + Math.floor(Math.random() * 5)) / 10)); let ad = st(), td = st(); if (!ad && !td) ad = 0.2; return { ad, td, sum: ad + td, txt: kStamps({ affinityDelta: ad, trustDelta: td }) }; }
+export function kBonds() { K_RELATIONS = { people: BONDS.people.map((p) => ({ ...p })), moves: [...BONDS.moves] }; }
+export const kDrawBonds = () => kDrawTable();
+// a change in a relation (event « relation »), as the string and the panels write it
+export const kMoveOf = (e) => ({ ad: e.affinity, td: e.trust, sum: e.affinity + e.trust, txt: kStamps({ affinityDelta: e.affinity, trustDelta: e.trust }) });
+// one more on the week's string, and the pawn's new place
+export function kBond(e, name) {
+  const p = K_RELATIONS.people.find((x) => x.id === e.memberId); SITE.relations.forget();
+  K_RELATIONS.moves.unshift({ memberId: e.memberId, name, affinityDelta: e.affinity, trustDelta: e.trust, createdAt: e.at }); if (K_RELATIONS.moves.length > KCAP.moves) K_RELATIONS.moves.pop();
+  if (p) { p.affinity = kR1(Math.max(-50, Math.min(50, p.affinity + e.affinity))); p.trust = kR1(Math.max(0, Math.min(50, p.trust + e.trust))); p.week = kR1(p.week + e.affinity); p.weekTrust = kR1(p.weekTrust + e.trust); }
+}
 // the bead came in through the keep's eye: it hangs on today's stretch of string, the pawn moves on the table
-export function kBead(bead, name, mv) {
-  const p = K_RELATIONS.people.find((x) => x.name === name), tr = bead.userData.tr;
-  if (!p) return gone(bead, `Lien avec ${name} : ${mv.txt}, noté`);
-  const today = kWeekDays()[6].length, z = -24.62 + 6 + 0.2 + (today % 4) * 0.2, y = KY + 1.38 - Math.floor(Math.min(today, 15) / 4) * 0.19;
+export function kBead(bead, name, mv, noted) {
+  const tr = bead.userData.tr, today = kWeekDays()[6].length, z = -24.62 + 6 + 0.2 + (today % 4) * 0.2, y = KY + 1.38 - Math.floor(Math.min(today, 15) / 4) * 0.19;
   if (tr) stage(tr, "week", "sur le fil « Cette semaine »");
   fly(bead, V(9.6, y + 0.05, z + 0.06), 1.8, 3, () => {
-    K_RELATIONS.moves.unshift({ memberId: p.id, name, affinityDelta: mv.ad, trustDelta: mv.td, own: { reason: whyMoved(mv.sum), sourceMessageId: String(Date.now()) }, createdAt: new Date().toISOString() });
-    if (K_RELATIONS.moves.length > KCAP.moves) K_RELATIONS.moves.pop();
-    p.affinity = kR1(Math.max(-50, Math.min(50, p.affinity + mv.ad))); p.trust = kR1(Math.max(0, Math.min(50, p.trust + mv.td))); p.week = kR1(p.week + mv.ad); p.weekTrust = kR1(p.weekTrust + mv.td);
-    kDrawTable(); note("link", `${name} : ${mv.txt}`); snd("bookPlace1", bead.position, 0.5); burst(bead.position, kBeadCol({ affinityDelta: mv.ad, trustDelta: mv.td }), 5, 1);
+    noted(); kDrawTable(); note("link", `${name} : ${mv.txt}`); snd("bookPlace1", bead.position, 0.5); burst(bead.position, kBeadCol({ affinityDelta: mv.ad, trustDelta: mv.td }), 5, 1);
     gone(bead, `Lien avec ${name} : ${mv.txt}, sur le fil de la semaine`);
   });
 }
@@ -403,9 +402,8 @@ export function init() {
 // the keep's ground (the admins' room is down there).
 // Nothing opens: downstairs the floor is a ceiling over the south half, upstairs it is the floor (storey(), 86-camera.js).
 
-K_ESPRIT = { history: MIND.history.map((v) => kEntry(v)), pending: MIND.pending, reviewed: MIND.reviewed, reflectionHours: MIND.hours };
-K_NOW = { version: MIND.history[0]?.version, resolutions: Array.from({ length: MIND.lists.resolutions }, (_, p) => ({ p })), opinions: Array.from({ length: MIND.lists.opinions }, (_, p) => ({ p })), runningJokes: MIND.lists.jokes.map((tint, p) => ({ p, tint })) };
-K_RELATIONS = { people: BONDS.people.map((p) => ({ ...p })), moves: [...BONDS.moves] };
+kMind();
+kBonds();
 KY = KU.y + 0.04;
 KFLOOR = (() => {
   const v = new Vox(), wood = "#4a2f18", dark = "#3a2a18", y = KU.y;
@@ -486,7 +484,7 @@ kDrawDesk(); kDrawMasks(); kDrawWall(); kDrawTapestry(); kDrawTable();
 { const kz = subById.keep?.zone; if (kz) { const s = { id: "keep-room", name: "La chambre d'ARCHIVE-9", b: keep, zone: kz, shape: (p) => p.y > KU.y - 1.2 && p.x > keep.x0 && p.x < keep.x0 + keep.w && p.z > keep.z0 && p.z < keep.z0 + keep.d }; SUBS.unshift(s); kz.subs.push(s); subById[s.id] = s; } }
 
 /* --- test hooks: up (you at the top of the stair), up=J (the J-th « poste » upstairs: 0 desk, 1 wall, 2 tapestry, 3 table), keepfree,
-   klive, kv=NAME (opens a card: journal, pending, reviewed, resolutions, opinions, runningJokes, version, versions, everyone, member, move, week) --- */
+   kv=NAME (opens a card: journal, pending, reviewed, resolutions, opinions, runningJokes, version, versions, everyone, member, move, week) --- */
 // keepfree: where you can stand in the keep (your middle, 35 cm from anything), on a 25 cm grid, in body[data-keepfree]:
 // the ground floor without the stair (v4), with it, and the upper floor
 {
@@ -494,11 +492,6 @@ kDrawDesk(); kDrawMasks(); kDrawWall(); kDrawTapestry(); kDrawTable();
   const kv = /(?:^|[#&])kv=(\w+)/.exec(HASH)?.[1], P0 = K_RELATIONS.people[0], M0 = K_RELATIONS.moves[0];
   const KV = { journal: () => kJournal(0), pending: () => kFeedback("pending"), reviewed: () => kFeedback("reviewed"), resolutions: () => kListVeil("resolutions"), opinions: () => kListVeil("opinions"), runningJokes: () => kListVeil("runningJokes"), version: () => K_ESPRIT.history[0] && kVersion(0), versions: () => kVersions(), everyone: () => kEveryone(), member: () => P0 && kMember(P0), move: () => M0 && kMove(M0), week: () => kWeek() };
   if (kv && KV[kv]) after(0.1, KV[kv]);
-  // klive: one reflection and one bond that moves, right away; what came of them in body[data-klive] 8 s later
-  if (/(?:^|[#&])klive(?:&|$)/.test(HASH)) after(0.1, () => {
-    const was = { moves: K_RELATIONS.moves.length, label: K_ESPRIT.history[0]?.label }, rnd = Math.random; reflect(); Math.random = () => 0.1; try { events(); } finally { Math.random = rnd; }
-    after(8, () => (document.body.dataset.klive = JSON.stringify({ was, moves: K_RELATIONS.moves.length, label: K_ESPRIT.history[0]?.label, today: kWeekDays()[6].length, link: LOG.link?.[0], esprit: LOG.esprit?.[0] })));
-  });
   if (u) { player.position.set(9.2, KU.y, -25.6); player.rotation.y = 0; if (u[1] != null) after(0.05, () => enterSt(KUP.list[+u[1]])); }
   if (HASH.includes("keepfree")) after(0.05, () => {
     const C = 0.25, area = (y, inside, skip) => { let n = 0, all = 0; for (let x = -10 + C / 2; x < 10; x += C) for (let z = -39 + C / 2; z < -15; z += C) { if (!inside(x, z)) continue; all++; if (![...nearSolids(x, z), ...dyn].some((q) => !skip.has(q) && hitsBody(q, x, z, y))) n++; } return [all * C * C, n * C * C]; };

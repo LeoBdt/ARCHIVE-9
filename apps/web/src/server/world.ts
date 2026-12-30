@@ -145,8 +145,11 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
       decisions: { ignored: 0, silent: 0, replied: 0, reacted: 0, offline: 0, unit: 0, ...decisions },
       images: figures.images,
       voiceWelcomes: figures.welcomes,
+      webSearches: figures.searches,
+      tidy: { move: figures.moved_today, merge: figures.merged_today, delete: figures.deleted_today },
       fallbacks: fallbacks.map(({ task, id, count, at, reason }) => ({ task, id, count, last: { at: at.toISOString(), why: fallbackWhy(reason) } })),
     },
+    notebook: { wishes: figures.wishes, gaps: figures.gaps },
     spending: {
       tasks: AI_TASKS.map((task) => {
         const cap = BUDGET_KEYS.find((key) => BUDGET_TASKS[key].includes(task));

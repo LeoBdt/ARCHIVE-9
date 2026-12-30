@@ -147,8 +147,13 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 - **Versions in the world's snapshot**: 500. Guards time, worked out. What the Versions page loads, where the game reads their notes: the chronicles' wall shows 33 and the shelf one register a month, none that couldn't be opened. About 75 bytes each. When reached: the oldest are neither on the wall nor on the shelf, as on the site. (`packages/db/src/repositories/releases.ts`)
 - **Versions of its mind**: 30. Guards context, worked out. Two reflections a day: about 15 days. The keep's tapestry shows 11 and the roll holds the rest; the Caboche page and the game read the same list. When reached: older ones stay in the database, not shown. (`packages/db/src/repositories/site-pages.ts`)
 - **The game's panels: waiting room / the rest / after a failure / waiting for an answer**: 1 min / 5 min / 30 s / 15 s. Guards time, worked out. The waiting room reads in minutes; the rest changes with a pass, every 5 min. A panel is redrawn twice a second: without a gap, a failure would be asked again each time. When reached: asked again at the next look; meanwhile the old one stays. (`apps/game/src/client/net/site.ts`)
+
+## Limits: the game, live
+
 - **What happens, told to the game: grouping / full reading / how far back it goes**: 0.4 s / 1 min / 2 min. Guards time, worked out. One action is written in several goes: the live screen waits as long. The full reading catches a lost notice from the database, and goes back twice its interval, as a row bears the time its writing began. When reached: a lost notice shows at the next reading. (`apps/web/src/server/world-live.ts`)
 - **Rows per reading of what happens, by table**: 200 lines. Guards time, worked out. Two minutes at 100 messages a minute, more than a busy evening: beyond that the town could no longer show each letter. When reached: the oldest aren't told; the snapshot's totals stay right. (`packages/db/src/repositories/world-live.ts`)
+- **Read again: world and waiting room / journal / after a cut**: 5 s / 1 min / 15 s. Guards time, worked out. A burst makes one reading; the Journal page's pace; a restart. When reached: what is shown stays. (`apps/game/src/client/game/data/live.js`)
+- **A letter that waits: for a decision / for its pile**: 90 s / 40 s. Guards time, picked by eye. It decides within seconds, or never when read with the next one. The pile's reading takes 15 s at worst. When reached: it goes on without. (`apps/game/src/client/game/data/flows.js`)
 
 ## Limits: discord
 

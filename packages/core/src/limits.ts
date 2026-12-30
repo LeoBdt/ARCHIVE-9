@@ -1,7 +1,7 @@
 // Every limit in the code, in one place: what it is, what it guards and where the number comes from.
 // Each entry names the line that sets it; a test checks that line is still there.
 
-export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "team", "game", "gameData", "discord"] as const;
+export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "team", "game", "gameData", "gameLive", "discord"] as const;
 export type LimitArea = (typeof LIMIT_AREAS)[number];
 
 export const LIMIT_GUARDS = ["cost", "time", "context", "safety", "discord"] as const;
@@ -48,6 +48,7 @@ export const LIMIT_LABELS = {
     team: ["Équipe", "Team"],
     game: ["Jeu", "Game"],
     gameData: ["Ce que le jeu lit", "What the game reads"],
+    gameLive: ["Le direct du jeu", "The game, live"],
     discord: ["Discord", "Discord"],
   },
   guards: {
@@ -427,12 +428,18 @@ export const LIMITS: Limit[] = [
   { id: "game-panels", area: "gameData", guards: "time", origin: "computed", value: [[1, "min"], [5, "min"], [30, "s"], [15, "s"]], where: at("apps/game/src/client/net/site.ts", "MINUTE_FRESH_MS = 60_000"),
     fr: { name: "Panneaux du jeu", detail: "salle d'attente / le reste / après un échec / attente d'une réponse", why: "La salle d'attente se lit en minutes ; le reste change au rythme d'une passe, toutes les 5 min. Un panneau se redessine deux fois par seconde : sans écart, un échec serait redemandé à chaque fois.", reached: "Redemandé au regard suivant ; en attendant, l'ancien reste affiché." },
     en: { name: "The game's panels: waiting room / the rest / after a failure / waiting for an answer", why: "The waiting room reads in minutes; the rest changes with a pass, every 5 min. A panel is redrawn twice a second: without a gap, a failure would be asked again each time.", reached: "Asked again at the next look; meanwhile the old one stays." } },
-  { id: "game-live", area: "gameData", guards: "time", origin: "computed", value: [[0.4, "s"], [1, "min"], [2, "min"]], where: at("apps/web/src/server/world-live.ts", "DEBOUNCE_MS = 400"),
+  { id: "game-live", area: "gameLive", guards: "time", origin: "computed", value: [[0.4, "s"], [1, "min"], [2, "min"]], where: at("apps/web/src/server/world-live.ts", "DEBOUNCE_MS = 400"),
     fr: { name: "Ce qui se passe, raconté au jeu", detail: "regroupement / relecture complète / jusqu'où elle remonte", why: "Une action s'écrit en plusieurs fois : l'écran direct attend autant. La relecture rattrape un avis de la base perdu, et remonte deux fois son écart, car une ligne porte l'heure du début de son écriture.", reached: "Un avis perdu se voit à la relecture suivante." },
     en: { name: "What happens, told to the game: grouping / full reading / how far back it goes", why: "One action is written in several goes: the live screen waits as long. The full reading catches a lost notice from the database, and goes back twice its interval, as a row bears the time its writing began.", reached: "A lost notice shows at the next reading." } },
-  { id: "game-live-rows", area: "gameData", guards: "time", origin: "computed", value: [[200, "lines"]], where: at("packages/db/src/repositories/world-live.ts", "ROWS_MAX = 200"),
+  { id: "game-live-rows", area: "gameLive", guards: "time", origin: "computed", value: [[200, "lines"]], where: at("packages/db/src/repositories/world-live.ts", "ROWS_MAX = 200"),
     fr: { name: "Lignes par relecture du direct", detail: "par table, les plus récentes", why: "Deux minutes à 100 messages par minute, plus qu'une soirée animée : au-delà, le bourg ne pourrait plus montrer chaque lettre.", reached: "Les plus anciennes ne sont pas racontées ; les totaux du relevé restent justes." },
     en: { name: "Rows per reading of what happens, by table", why: "Two minutes at 100 messages a minute, more than a busy evening: beyond that the town could no longer show each letter.", reached: "The oldest aren't told; the snapshot's totals stay right." } },
+  { id: "game-again", area: "gameLive", guards: "time", origin: "computed", value: [[5, "s"], [1, "min"], [15, "s"]], where: at("apps/game/src/client/game/data/live.js", "REREAD_MS = 5000"),
+    fr: { name: "Ce que la page du jeu relit", detail: "le monde et l'attente / le journal du jour / après une coupure", why: "Une rafale d'événements ne fait qu'une relecture ; le journal suit le rythme de la page Journal ; 15 s couvrent un redémarrage du site.", reached: "Ce qui est montré reste jusqu'à la relecture suivante." },
+    en: { name: "Read again: world and waiting room / journal / after a cut", why: "A burst makes one reading; the Journal page's pace; a restart.", reached: "What is shown stays." } },
+  { id: "game-letters", area: "gameLive", guards: "time", origin: "eye", value: [[90, "s"], [40, "s"]], where: at("apps/game/src/client/game/data/flows.js", "TRAY_S = 90"),
+    fr: { name: "Une lettre du jeu qui attend", detail: "la décision du bot / sa pile", why: "Le bot décide en quelques secondes, et ne dit rien d'un message lu avec le suivant. La pile vient de la relecture de l'attente, 15 s au pire.", reached: "La lettre continue sans décision, ou se range sans pile." },
+    en: { name: "A letter that waits: for a decision / for its pile", why: "It decides within seconds, or never when read with the next one. The pile's reading takes 15 s at worst.", reached: "It goes on without." } },
 
   // Discord
   { id: "discord-message", area: "discord", guards: "discord", origin: "imposed", value: [[2000, "chars"]], where: at("packages/core/src/content.ts", "DISCORD_MAX = 2_000"),

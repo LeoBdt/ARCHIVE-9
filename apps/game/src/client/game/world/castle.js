@@ -47,8 +47,11 @@ export function drawBin(k) {
 
 // La salle d'attente: one table per conversation waiting for the analysis, its pile and its three gauges
 // PACKET_TOKENS = ANALYSIS_TIMING.fullTokens (packages/core schedule.ts): a conversation that weighs a packet is read without waiting for its end
-export const PACKET_TOKENS = 8000, PASS_EVERY = 75; // prototype: a pass every 75 s (prod: jobs.nextTickAt)
-export const pass = { next: 25, step: null, packet: null, n: 0 };
+export const PACKET_TOKENS = 8000;
+// the bot's round: `at` when the next one starts (ms; null: it hasn't said), `next` the same on the game's clock. PASS_EVERY: seconds between two
+export let PASS_EVERY = 300;
+export const set_PASS_EVERY = (s) => (PASS_EVERY = s);
+export const pass = { at: null, step: null, packet: null, get next() { return simT + (this.at === null ? PASS_EVERY : (this.at - Date.now()) / 1000); } };
 export const mmss = (s) => { s = Math.max(0, Math.round(s)); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
 // the two rows stand against the north and south walls (their inner faces are z -7 and 7): 0.6 m further from the aisle than before, so that from
 // the door and from the aisle the gauges of the east tables (2.5 m high) no longer stand in front of the board of appointments and of the rack
@@ -59,8 +62,8 @@ let piles = null;
 export function drawTables() {
   if (piles) dispose(piles); const v = new Vox(); v.surf = false; // a data object carries no grain (31-figures.js)
   SLOTS_W.forEach((p, i) => {
-    const t = atTable(i), { x, z } = p; waiting.tlbl[i].set(!t ? "" : `${msgs(t.n)} · ${fr(t.tokens)} tokens`);
-    if (!t) return;
+    const t = atTable(i), { x, z } = p; waiting.tlbl[i].set(!t?.n ? "" : `${msgs(t.n)} · ${fr(t.tokens)} tokens`);
+    if (!t?.n) return;
     const per = Math.ceil(t.n / 26), n = Math.ceil(t.n / per);
     figPile(v, x, F + 0.8, z, n);
   });

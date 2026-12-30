@@ -65,10 +65,10 @@ export function drawSquare() {
   SQUARE.steps.forEach((s) => { const t = talkers[s.k], lk = t && looks(t[0]); s.grp.visible = !!lk; if (lk) { s.ctx.drawImage(lk.cvs, 0, 0); s.tex.needsUpdate = true; } });
 }
 // someone comes into a voice channel (55-flows.js): the Crieur's welcome falls from his balcony to that channel's tent, and he stands there.
-// ARCHIVE-9 follows the fullest channel, so that is where he welcomes. Prototype: he leaves after 90 s (prod: when Discord says so)
-export function joinVoice(n) {
-  if (!VOICE.length) return; let i = VOICE.findIndex(([, who]) => who.includes(n)); const isNew = i < 0;
-  if (isNew) i = VOICE.reduce((b, v, k) => (v[1].length > VOICE[b][1].length ? k : b), 0);
+// Without a known channel, the fullest one. Nobody says when they leave: they stand there 90 s
+export function joinVoice(n, channelId) {
+  if (!VOICE.length) return; let i = VOICE.findIndex(([, who]) => who.includes(n)); const isNew = i < 0, at = VOICE.findIndex((v) => v[3] === channelId);
+  if (isNew) i = at >= 0 ? at : VOICE.reduce((b, v, k) => (v[1].length > VOICE[b][1].length ? k : b), 0);
   const t = TENTS[i], m = mesh(0.3, 0.3, 0.3, "#ffb45a", true); m.position.set(0.9, 7, 51.6); add(m);
   fly(m, V(t.x, 2.2, t.z + 1), 1.3, 3, () => { burst(m.position, "#ffb45a", 8, 2); dispose(m); });
   if (isNew) { VOICE[i][1].push(n); placeAll(); after(90, () => { const k = VOICE[i][1].indexOf(n); if (k >= 0) VOICE[i][1].splice(k, 1); }); }

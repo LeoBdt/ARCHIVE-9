@@ -1,6 +1,6 @@
 import { $, DBG, REDUCED, T, DEVTOOLS, V, pick } from "./boot.js";
 import { loadPaint, loadStep } from "../ui/loading-screen.js";
-import { DRAWERS, OUT } from "../data/server-data.js";
+import { OUT } from "../data/server-data.js";
 import { HASH, R, S, SUN_DIR, UNIT, VIGNETTE, add, cam, dyn, ghost, hv, mesh, nearSolids, scene, simT, solids, sun, set_simT } from "./three-setup.js";
 import { lavTickBees } from "../world/lavender.js";
 import { placeLabels } from "./labels.js";
@@ -10,13 +10,14 @@ import { keyLineHtml } from "../ui/info-sheet.js";
 import { units } from "../actors/units.js";
 import { flamesTick } from "../world/flames.js";
 import { buildings, flags, orbs, outdoor, riders, smokers, stations } from "../world/buildings.js";
-import { EXT, PASS_EVERY, archives, atelier, drawGauges, gaugeAt, keep, pass, printery, signLb, signs, spells, treasury, tri, set_gaugeAt } from "../world/castle.js";
+import { EXT, PASS_EVERY, atelier, drawGauges, gaugeAt, keep, pass, printery, signLb, signs, spells, treasury, tri, set_gaugeAt } from "../world/castle.js";
 import { engineTick } from "../world/engine-room.js";
 import { FALL, boat, critters, sails } from "../world/surroundings.js";
 import { fallsTick } from "../world/waterfall.js";
 import { shopWorldTick } from "../shop/shop-building.js";
 import { bodies, movers, player, stride, timers, visitors } from "../actors/people.js";
-import { events, newMessage, runPass, sparks, stepMovers } from "../data/flows.js";
+import { sparks, stepMovers } from "../data/flows.js";
+import { LIVE, liveStart } from "../data/live.js";
 import { MOTES, clouds, lightRooms, moteBase, motes, roomLights, skyTick } from "../world/sky.js";
 import { FOLLOW, FOV, crumb, drawPanel, enterRoom, enterSt, follow, followTick, mapOpen, mates, setCap, stView, unfollow } from "../camera/views.js";
 import { toggleOpts } from "../ui/options.js";
@@ -46,7 +47,7 @@ import { html, put, update } from "../../ui/html.ts";
 // timed by that, an even walk is drawn uneven
 class FrameClock { was = performance.now(); getDelta(now = performance.now()) { const d = Math.max(0, now - this.was) / 1000; this.was = Math.max(this.was, now); return d; } }
 export let clk;
-export let msgAcc = 0, evAcc = 6, lineHtml = null;
+export let lineHtml = null;
 export let camTarget;
 let wantPos;
 export let wantLook;
@@ -62,18 +63,13 @@ export function setLine(text) {
   const line = S.tp || S.intro ? text : html`${text}${text ? " " : ""}<kbd>Alt</kbd> ce qui se clique`;
   if (String(line) === lineHtml) return; lineHtml = String(line); const el = $("#line"), h = keyLineHtml(line); el.style.display = h ? "flex" : "none"; put(el, h); // one pastille a key (29-fiche.js)
 }
-// the made-up pass (data/flows.js) takes fragments from the shelves and files them in seven drawers: a server with less has none yet
-const passHolds = () => DRAWERS.length >= 7 && archives.shelves.length > 1 && archives.shelves.filter((s) => s.ds.items.length > 3).length > 3;
 export function frame(now = performance.now()) {
   if (frame.hold) { frame.held = true; return; } // the entry is up, on black: the world waits (87-garde-3-jeu.js starts it again)
   // the entry is up over the pass: a picture every frame.slow ms (87-garde-4-fond.js)
   if (frame.slow) { const n = performance.now(); if (n - (frame.last ?? 0) < frame.slow) return void requestAnimationFrame(frame); frame.last = n; }
   const dt = Math.min(0.1, clk.getDelta(now)); set_simT(simT + (dt));
   for (let i = timers.length - 1; i >= 0; i--) if (timers[i].t <= simT) { const t = timers.splice(i, 1)[0]; t.fn(); }
-  // live: a message every ~1.4 s, an event every ~9 s, a pass when it is due
-  if ((msgAcc -= dt) <= 0) { msgAcc = 0.6 + Math.random() * 1.6; newMessage(); }
-  if ((evAcc -= dt) <= 0) { evAcc = 6 + Math.random() * 8; events(); }
-  if (!pass.step && simT >= pass.next && passHolds()) runPass();
+  LIVE.tick?.(dt); // development only: the made-up life (dev/made-up-life.js)
   stepMovers(dt);
   // player (frozen while you look at a « poste »)
   const k = S.keys, wet = surfaceAt(player.position) === "water", run = (k.has("shift") ? 15 : 8) * (wet ? 0.55 : 1);
@@ -237,9 +233,6 @@ export function frame(now = performance.now()) {
   requestAnimationFrame(frame);
 }
 
-// Assigned from other files.
-export const set_msgAcc = (v) => (msgAcc = v);
-export const set_evAcc = (v) => (evAcc = v);
 // headless Chrome draws very few frames while its clock runs ahead: a check runs the game's own frames itself, without drawing (as #introt does)
 export function spin(seconds) { const real = clk.getDelta, was = frame.noDraw; clk.getDelta = () => 0.05; frame.noDraw = true; for (let i = 0; i < seconds * 20; i++) frame(); clk.getDelta = real; frame.noDraw = was; }
 
@@ -255,7 +248,7 @@ cam.position.set(0, 26, 120);
 puffMat = new T.MeshBasicMaterial({ color: "#d9cfb6", transparent: true, opacity: 0.7 });
 // orb glow of AGENTS towers livelier than usual
 orbMeshes = orbs.map(({ c, p }) => { const m = mesh(1.1, 1.1, 1.1, c.lively ? "#c4a0ff" : "#3d2a4f", true); m.position.copy(p); m.userData.lively = c.lively; riders.push(m); return add(m); });
-lifeStart();
+lifeStart(); liveStart();
 document.addEventListener("visibilitychange", () => clk.getDelta());
 occInit(); ghost(player);
 // follow=FLOW follows the newest moving thing of that flow (message, reply, fragment, cost, tidy, file, web, tool, skill, link, well, member, ignored, analysis)

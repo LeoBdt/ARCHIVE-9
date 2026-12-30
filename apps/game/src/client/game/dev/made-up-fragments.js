@@ -1,6 +1,6 @@
 import { REF, hash, pick, rng } from "../engine/boot.js";
 
-// Fragments nobody wrote, for the day's ledger until it reads the journal, and for the made-up servers (dev/site.ts).
+// Fragments nobody wrote, for the made-up servers (dev/site.ts, made-up-day.js).
 const NATURE = [["FAIT", ""], ["SELON", "who"], ["POUR RIRE", ""], ["DÉDUIT ?", "dashed"]];
 const POOL = [
   ["On dit « faire un Théo » quand quelqu'un casse un truc en voulant l'améliorer ; ça vient de l'alim cramée en direct en vocal, et depuis personne n'overclocke quoi que ce soit sans qu'on le lui ressorte.", "« prêt samedi » veut dire jamais : ça vient du serveur Factorio de Sacha, annoncé prêt pour un samedi d'octobre, devenu une unité de temps.", "Le grille-pain de {n} « se prend pour un serveur » parce qu'il fait du bruit la nuit ; il a un surnom, une tier-list, et un salon où personne ne poste."],

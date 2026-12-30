@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { devSite } from "../dev/site.ts";
 import { devWorld } from "../dev/worlds.ts";
-import { dossierShape, meShape, mindShape, moveKey, placeShape, relationsShape, skillsShape, systemShape, versionsShape, waitingShape } from "./site-shapes.ts";
+import { affairShape, dossierShape, journalShape, meShape, mindShape, moveKey, placeShape, relationsShape, skillsShape, systemShape, versionsShape, waitingShape } from "./site-shapes.ts";
 
 const NOW = Date.parse("2026-12-30T10:00:00.000Z");
 const at = "2026-12-30T10:00:00.000Z";
@@ -104,5 +104,35 @@ describe("the waiting room", () => {
 
   it("may not know when the next reflection is", () => {
     expect(waitingShape.parse({ ...(ask("/waiting") as object), reflection: { at: null, kind: null, hour: 0, eveningAt: null } }).reflection.at).toBeNull();
+  });
+});
+
+describe("the journal", () => {
+  const row = { key: "run:1", at, kind: "reflection", unit: 9, what: "w", source: "s", costUsd: 0, passUsd: 0.1, via: "pass", private: null, messageId: null, discord: null, steps: [{ kind: "reflection", what: "w" }] };
+  const whole = (sections: unknown[], hero: unknown = null) => affairShape.parse({ ...row, hero, facts: null, calls: [], steps: [{ kind: "reflection", at, what: "w", costUsd: 0, model: null, durationMs: null, sections }] });
+
+  it("gives the day's rows", () => {
+    expect(journalShape.parse({ day: "2026-12-30", today: "2026-12-30", first: "2026-11-01", rows: [row] }).rows[0]).toMatchObject({ key: "run:1", at: NOW, via: "pass" });
+  });
+
+  it("turns every block of an affair into a paragraph or a list", () => {
+    const sections = whole([
+      { t: "long", h: "Carnet", text: "a" },
+      { t: "lock", text: "b" },
+      { t: "changes", items: [["ajout", "rien", "x", ""], ["blague", "x", "y", "parce que"]] },
+      { t: "feedback", items: [["Lou", "bof", "ADOPTÉ", ""]] },
+      { t: "list", items: ["z"], bad: true },
+    ]).steps[0]?.sections;
+    expect(sections).toEqual([{ t: "p", h: "Carnet", text: "a" }, { t: "p", text: "b" }, { t: "list", items: ["ajout : x", "blague : x → y (parce que)"] }, { t: "list", items: ["Lou : bof · ADOPTÉ"] }, { t: "list", items: ["z"] }]);
+  });
+
+  it("leaves what the models received and gave back, and blocks it doesn't know, to the site", () => {
+    expect(whole([{ t: "raw", h: "Ce que le modèle a reçu", text: "long" }, { t: "new" }]).steps[0]?.sections).toEqual([]);
+  });
+
+  it("reads the three heads of an affair", () => {
+    expect(whole([], { t: "convo", who: "Lou", whoId: "1", avatar: null, where: "#x", at: null, ask: "?", sent: "!" }).hero).toEqual({ talk: { who: "Lou", whoId: "1", at: null, ask: "?", sent: "!" } });
+    expect(whole([], { t: "diff", key: "Seuil", before: "1", after: "2" }).hero).toEqual({ block: { t: "p", h: "Seuil", text: "1 → 2" } });
+    expect(whole([], { t: "text", h: "En bref", icon: "bulb", text: "t" }).hero).toEqual({ block: { t: "p", h: "En bref", text: "t" } });
   });
 });

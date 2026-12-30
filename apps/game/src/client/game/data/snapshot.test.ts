@@ -61,6 +61,8 @@ describe("the design's server, read from its snapshot", () => {
     expect(world.CH[0]).toEqual({
       id: "130000003212018563",
       name: "🧠┃agent-1",
+      discordName: "🧠┃agent-1",
+      unheard: false,
       cat: "AGENTS",
       n: 8082,
       hours: { h: 11, usual: 20, today: expect.any(Array) as number[] },
@@ -74,7 +76,7 @@ describe("the design's server, read from its snapshot", () => {
     expect(world.CH.map((c) => c.lively)).toEqual([1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]);
     expect(world.CH[7]).toMatchObject({ name: "🎵┃wrapped-2026", cat: null, n: 252, hp: 2, hb: 0 });
     expect(world.PRIVATE).toBe(3);
-    expect(world.VOICE).toEqual([["Vocal 1", [], 3], ["Vocal 2", [], 0]]);
+    expect(world.VOICE).toEqual([["Vocal 1", [], 3, "130000003231091953"], ["Vocal 2", [], 0, "130000003180759096"]]);
   });
 
   it("has its dossiers, each fragment in the drawer the design drew", () => {

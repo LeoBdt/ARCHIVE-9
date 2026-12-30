@@ -21,6 +21,9 @@ const devTickets: Plugin = {
   },
 };
 
+/** The ?monde= of the page that asks. */
+const pageWorld = (referer = "") => (URL.canParse(referer) ? new URL(referer).searchParams.get("monde") : null);
+
 /** Made-up servers in the site's place (src/client/dev/worlds.ts), by ?monde=; a name it doesn't know goes to the site. */
 const devWorlds: Plugin = {
   name: "dev-worlds",
@@ -28,7 +31,8 @@ const devWorlds: Plugin = {
   configureServer(server) {
     server.middlewares.use("/api/jeu/monde", (request, response, next) => {
       const asked = new URL(request.url ?? "/", "http://localhost").searchParams;
-      const name = asked.get("monde") ?? "maquette";
+      // The page reads it again while you play, without the parameter.
+      const name = asked.get("monde") ?? pageWorld(request.headers.referer) ?? "maquette";
       server
         .ssrLoadModule("/src/client/dev/worlds.ts")
         .then((worlds) => {

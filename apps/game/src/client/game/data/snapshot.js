@@ -7,9 +7,11 @@ export const KINGDOM = "Le Royaume"; // the server's own dossier goes by this na
 // names the game keeps for itself, and those an empty object already answers to (CH[].at and CH[].ago are looked up by name)
 const RESERVED = [KINGDOM, "Toi", "toi", ...Object.getOwnPropertyNames(Object.prototype)];
 const older = (a, b) => a.id.length - b.id.length || (a.id < b.id ? -1 : 1);
-export function uniqueNames(list, same = (name) => name) {
-  const used = new Set(RESERVED), all = new Set(list.map((x) => same(x.name))), out = new Map();
+// `kept`: names already given in this visit, by id. They don't change under the game's feet.
+export function uniqueNames(list, same = (name) => name, kept = new Map()) {
+  const used = new Set([...RESERVED, ...[...kept.values()].map(same)]), all = new Set(list.map((x) => same(x.name))), out = new Map(kept);
   for (const { id, name } of [...list].sort(older)) {
+    if (kept.has(id)) continue;
     let shown = name; for (let k = 2; used.has(same(shown)) || (shown !== name && all.has(same(shown))); k++) shown = `${name} (${k})`;
     used.add(same(shown)); out.set(id, shown);
   }
@@ -47,13 +49,14 @@ export function dayHours(hours, usual, at) {
   return { h, usual, today: Array.from({ length: 24 }, (_, i) => (i <= h ? hours[23 - h + i] ?? 0 : 0)) };
 }
 
-export function fromSnapshot(w) {
+// `kept`: { names, rooms } of an earlier reading in the same visit
+export function fromSnapshot(w, kept = {}) {
   const now = Date.parse(w.at), ago = (at) => Math.max(0, (now - Date.parse(at)) / 60000);
-  const names = uniqueNames(w.people), rooms = uniqueNames(w.channels, short), tents = uniqueNames(w.voice.channels);
+  const names = uniqueNames(w.people, undefined, kept.names), rooms = uniqueNames(w.channels, short, kept.rooms), tents = uniqueNames(w.voice.channels);
   const CH = w.channels.map((c) => {
     const here = c.here.filter((h) => names.has(h.memberId)).map((h) => [names.get(h.memberId), h]);
     return {
-      id: c.id, name: rooms.get(c.id), cat: c.category, n: c.messages.people + c.messages.bots, hours: dayHours(c.hours, c.usual, now), hp: c.lastHour.people, hb: c.lastHour.bots, lively: lively(c.lastHour.people + c.lastHour.bots, c.usual),
+      id: c.id, name: rooms.get(c.id), discordName: c.name, unheard: !c.listened, cat: c.category, n: c.messages.people + c.messages.bots, hours: dayHours(c.hours, c.usual, now), hp: c.lastHour.people, hb: c.lastHour.bots, lively: lively(c.lastHour.people + c.lastHour.bots, c.usual),
       here: here.map(([n]) => n), ago: Object.fromEntries(here.map(([n, h]) => [n, ago(h.at)])), hereId: Object.fromEntries(here.map(([n, h]) => [n, h.memberId])),
     };
   });
@@ -81,6 +84,7 @@ export function fromSnapshot(w) {
   };
   const links = (task) => w.models.chains.find((c) => c.task === task)?.links ?? [];
   return {
+    at: now, NAMES: names, SERVER_ID: w.server.id,
     MIND, BONDS,
     CHAINS: Object.fromEntries(COLUMNS.map(([task]) => [task, links(task)])), // { id, calls, fallbacks } in the order they are tried; none: the bot says nothing of that task
     PAUSES: w.models.pauses,
@@ -90,8 +94,8 @@ export function fromSnapshot(w) {
     DRAWER_KEYS: w.drawers.map((d) => d.key),
     BOTS: new Set(PEOPLE.filter((p) => p.bot).map((p) => p.name)),
     PRIVATE: w.privateChannels,
-    // [name, who is there, how many when nobody says who]: only the channel ARCHIVE-9 sits in is known, and only its count
-    VOICE: w.voice.channels.map((c) => [tents.get(c.id), [], w.voice.bot?.channelId === c.id ? w.voice.bot.people : 0]),
+    // [name, who is there, how many when nobody says who, id]: only the channel ARCHIVE-9 sits in is known, and only its count
+    VOICE: w.voice.channels.map((c) => [tents.get(c.id), [], w.voice.bot?.channelId === c.id ? w.voice.bot.people : 0, c.id]),
     DEC: { ...w.today.decisions },
     TASKS: COLUMNS.map(([id, label, at]) => ({ id, label, ...spent(id), at })),
     OTHER_TASKS: { voice: spent("voice"), web: spent("web") }, // no column of their own
@@ -106,6 +110,7 @@ export function fromSnapshot(w) {
       last: last && names.has(last.memberId) ? [names.get(last.memberId), day(last.at)] : [NONE, NONE], oldest: oldest ? [oldest.ref, day(oldest.at)] : [NONE, NONE],
     },
     images: w.today.images, welcomes: w.today.voiceWelcomes, removed: w.fragments.removed,
+    webSearches: w.today.webSearches, tidy: w.today.tidy, notebook: w.notebook, fallbacks: w.today.fallbacks,
     status: w.bot.status ?? "",
     mood: w.bot.mood ? [w.bot.mood, MOOD_COLORS[w.bot.moodIcon] ?? MOOD_COLORS.neutral, w.bot.moodIcon ?? "neutral"] : ["inconnue", MOOD_COLORS.tired, "neutral"],
   };

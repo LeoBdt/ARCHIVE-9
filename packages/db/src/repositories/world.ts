@@ -93,16 +93,21 @@ export async function spendingByTask(db: Database, since: Date): Promise<Map<AiT
   return new Map(rows.map((r) => [r.task, { costUsd: r.costUsd, passCalls: r.passCalls }]));
 }
 
-/** Lone figures of the game's castle: what the tidy removed, today's images and voice welcomes, all the money spent. */
+/** Lone figures of the game's castle: what the tidy removed and did today, today's images, web searches and voice welcomes, the notebook, all the money spent. */
 export async function worldFigures(db: Database, timezone: string) {
   const today = sql`date_trunc('day', now() at time zone ${timezone}) at time zone ${timezone}`;
-  const [row] = await db.execute<{ removed: number; images: number; welcomes: number; spent: number }>(sql`
+  const tidied = (op: string) => sql`(select count(*)::int from fact_operations where op = ${op} and status in ('done', 'applied') and run in ('nightly', 'cleanup') and coalesce(decided_at, created_at) >= ${today})`;
+  const [row] = await db.execute<{ removed: number; images: number; welcomes: number; spent: number; moved_today: number; merged_today: number; deleted_today: number; searches: number; wishes: number; gaps: number }>(sql`
     select
       (select count(*)::int from fact_operations where op = 'delete' and status in ('done', 'applied') and run in ('nightly', 'cleanup')) as removed,
       (select count(*)::int from message_images where kind <> 'file' and description is not null and described_at >= ${today}) as images,
       (select count(*)::int from voice_welcomes where created_at >= ${today}) as welcomes,
-      (select coalesce(sum(cost_usd), 0)::float from ai_usage) as spent`);
-  return row ?? { removed: 0, images: 0, welcomes: 0, spent: 0 };
+      (select coalesce(sum(cost_usd), 0)::float from ai_usage) as spent,
+      ${tidied("move")} as moved_today, ${tidied("merge")} as merged_today, ${tidied("delete")} as deleted_today,
+      (select count(*)::int from ai_usage where task = 'web' and status = 'ok' and created_at >= ${today}) as searches,
+      (select count(*)::int from capability_gaps where kind = 'wish') as wishes,
+      (select count(*)::int from capability_gaps where kind <> 'wish') as gaps`);
+  return row ?? { removed: 0, images: 0, welcomes: 0, spent: 0, moved_today: 0, merged_today: 0, deleted_today: 0, searches: 0, wishes: 0, gaps: 0 };
 }
 
 /** The fragment noted first among those still there: a rewritten one keeps the date of its first version. */

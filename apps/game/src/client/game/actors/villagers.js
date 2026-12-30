@@ -11,7 +11,7 @@ import { SECRETS } from "../world/surroundings.js";
 import { GATE_BOARD, SQUARE, drawColumn, drawGate, drawSquare, whenFr } from "../world/square.js";
 import { BOND, MEMBERS, bondOf, dayFr, dossierTop, looks, memberOf } from "./member-looks.js";
 import { after, bodies, movers, person, player, salonSeat, seatSalon, stride, villagers, visitors } from "./people.js";
-import { newMessage, walk } from "../data/flows.js";
+import { walk } from "../data/flows.js";
 import { enterSt, follow, unfollow } from "../camera/views.js";
 import { PROGRESS, SUBS, ZONES, freshProgress, secretId } from "../world/places.js";
 import { freeBench, seatFree, villagerSit } from "./seats.js";
@@ -70,7 +70,7 @@ export function placeAll() {
       // whoever leaves gets up from where he sat (strollOut), the others keep their seats (seatSalon, 50-people.js)
       const left = (b.guests ?? []).filter((n) => !g.some((m) => m.name === n)).map((n) => [n, b.folk.find((p) => p.userData.name === n)?.position.clone()]);
       b.vkey = key; b.guests = g.map((m) => m.name); seatSalon(b); g.forEach((m) => (m.arrived = null));
-      for (const [n, at] of left) { const m = memberOf.get(n), p = want.get(m); if (at && (p === "walk" || p.startsWith("seat:"))) { const f = walker(m, at.setY(0)); f.userData.busy = true; walk(f, houseWay(b, at).reverse(), GO_SPEED, () => { f.userData.busy = false; if (f.userData.inb) goIn(f, f.userData.inb); else stroll(f); }); } }
+      for (const [n, at] of left) { const m = memberOf.get(n), p = want.get(m); if (at && (p === "walk" || p?.startsWith("seat:"))) { const f = walker(m, at.setY(0)); f.userData.busy = true; walk(f, houseWay(b, at).reverse(), GO_SPEED, () => { f.userData.busy = false; if (f.userData.inb) goIn(f, f.userData.inb); else stroll(f); }); } }
     }
   }
   VOICE.forEach(([, who], i) => {
@@ -148,6 +148,16 @@ export function wrote(b, who) {
   if (placeOf(m) !== was || !(b.guests ?? []).includes(who)) placeAll();
 }
 
+// someone came to the server, or left it, while you play
+export function settle(id, name) {
+  if (memberOf.has(name)) return; const m = { id, name, bot: false, ds: { id, name, items: [] }, seen: null, last: null, today: 0 }; MEMBERS.push(m); memberOf.set(name, m);
+}
+export function depart(name) {
+  const m = memberOf.get(name); if (!m) return; MEMBERS.splice(MEMBERS.indexOf(m), 1); memberOf.delete(name);
+  const f = walkers.get(name); if (f) { walkers.delete(name); unplace(f); } for (const [, who] of VOICE) if (who.includes(name)) who.splice(who.indexOf(name), 1);
+  placeAll();
+}
+
 /* --- the walk of those who wander: along the bourg's roads, from a door to the square to another door --- */
 // each road a line; a walker keeps to his side of it (lane, 1.6 off the middle of a 6 m road)
 let H_ROADS;
@@ -194,8 +204,7 @@ export function stroll(p) {
   else if (k < 0.65) to = V(SQUARE.c.x - 2 + r() * 4, 0, SQUARE.rz + SQUARE.sz * 3.6);
   else to = roadPoint(r);
   const bR = door ? door.road.z : roadOf(to);
-  // at a salon's door, now and then he writes there: he goes in (his place is that salon now) and his letter leaves from him
-  walk(p, roadWay(p, to, bR), 1.9 + (hash(p.userData.name) % 5) * 0.15, () => { if (door) p.lookAt(door.door.x, 0, door.door.z); if (door && r() < 0.25) return after(1, () => !p.userData.gone && newMessage(door, p.userData.name)); after(5 + r() * 12, () => stroll(p)); });
+  walk(p, roadWay(p, to, bR), 1.9 + (hash(p.userData.name) % 5) * 0.15, () => { if (door) p.lookAt(door.door.x, 0, door.door.z); after(5 + r() * 12, () => stroll(p)); });
 }
 
 /* --- players: a lantern in the hand, the name over the head (players only), the card of their game --- */

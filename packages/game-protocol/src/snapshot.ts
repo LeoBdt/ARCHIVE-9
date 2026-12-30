@@ -106,9 +106,14 @@ export const worldSnapshot = z.strictObject({
     decisions: z.strictObject({ ignored: count, silent: count, replied: count, reacted: count, offline: count, unit: count }),
     images: count,
     voiceWelcomes: count,
+    webSearches: count,
+    /** What the evening's tidy did to the fragments. */
+    tidy: z.strictObject({ move: count, merge: count, delete: count }),
     /** Calls another model than the chain's first one answered; `last`: the latest of them. */
     fallbacks: z.array(z.strictObject({ task: z.string(), id: z.string(), count, last: z.strictObject({ at: date, why: z.enum(FALLBACK_WHY) }) })),
   }),
+  /** What it couldn't do and the wishes it wrote down, since the beginning. */
+  notebook: z.strictObject({ wishes: count, gaps: count }),
 
   spending: z.strictObject({
     /** The last 24 h, as the caps count them. No cap: null. */

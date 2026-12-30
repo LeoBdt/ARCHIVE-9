@@ -32,12 +32,14 @@ import { init as i29 } from "./terrain-check.js";
 import { init as i30 } from "./graveyard-check.js";
 import { init as i31 } from "./ground-check.js";
 import { init as i32 } from "./design-extras.js";
+import { init as i33 } from "./made-up-life.js";
 import "./scope.js";
 import "./tools.js";
 
 export const dev = {
   "design-extras": i32,
   "fill-dossiers": i0,
+  "made-up-life": i33,
   "feedback-checks": i1,
   "zone-check": i2,
   "pick-check": i3,

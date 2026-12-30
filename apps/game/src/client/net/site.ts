@@ -1,8 +1,8 @@
 import type { z } from "zod";
-import { dossierShape, meShape, mindShape, placeShape, relationsShape, skillsShape, systemShape, versionsShape, waitingShape } from "./site-shapes.ts";
+import { type JournalCase, affairShape, dossierShape, journalShape, meShape, mindShape, placeShape, relationsShape, skillsShape, systemShape, versionsShape, waitingShape } from "./site-shapes.ts";
 
 // What the panels show, read from the site's own routes with the player's session: the site decides what they may see.
-// Nothing here is asked for before a panel needs it, and nothing the world is built from comes from here (net/world.ts).
+// Nothing here is asked for before a panel needs it, but the journal, whose day lies open in the world; and nothing the world is built from comes from here (net/world.ts).
 
 /** « En attente » reads in minutes: when the next reflection is, what waits. */
 const MINUTE_FRESH_MS = 60_000;
@@ -38,11 +38,7 @@ export class SiteRoute<T> {
   read(): Held<T> {
     const now = Date.now();
     const old = !this.#kept || now - this.#kept.at >= this.#freshMs;
-    if (old && !this.#asking && now - this.#failedAt >= RETRY_MS) {
-      this.#asking = this.#ask().finally(() => {
-        this.#asking = null;
-      });
-    }
+    if (old && now - this.#failedAt >= RETRY_MS) void this.#start();
     if (this.#kept) return { state: "ready", data: this.#kept.data };
     return { state: this.#asking ? "loading" : "failed" };
   }
@@ -52,10 +48,28 @@ export class SiteRoute<T> {
     return this.#kept?.data ?? null;
   }
 
+  /** Asks now, however fresh what is kept. Ends once the answer is there, or known to be missing. */
+  async renew(): Promise<Held<T>> {
+    await this.#start();
+    return this.#kept ? { state: "ready", data: this.#kept.data } : { state: "failed" };
+  }
+
+  /** What it says has changed: it is asked again at the next look. */
+  forget(): void {
+    this.#kept = null;
+  }
+
   /** Once the answer is there, or known to be missing. */
   async settled(): Promise<Held<T>> {
     if (this.read().state === "loading") await this.#asking;
     return this.read();
+  }
+
+  #start(): Promise<void> {
+    this.#asking ??= this.#ask().finally(() => {
+      this.#asking = null;
+    });
+    return this.#asking;
   }
 
   async #ask(): Promise<void> {
@@ -83,6 +97,15 @@ function byId<T>(path: string, shape: z.ZodType<T>): (id: string) => SiteRoute<T
   };
 }
 
+/** The affairs opened, of the day on show only. */
+const cases = { day: "", routes: new Map<string, SiteRoute<JournalCase>>() };
+function affair(day: string, key: string): SiteRoute<JournalCase> {
+  if (cases.day !== day) Object.assign(cases, { day, routes: new Map() });
+  const route = cases.routes.get(key) ?? new SiteRoute(`/api/journal/affair?day=${day}&key=${encodeURIComponent(key)}`, affairShape, PASS_FRESH_MS);
+  cases.routes.set(key, route);
+  return route;
+}
+
 export const SITE = {
   me: new SiteRoute("/api/me", meShape, PASS_FRESH_MS),
   skills: new SiteRoute("/api/skills", skillsShape, PASS_FRESH_MS),
@@ -93,4 +116,6 @@ export const SITE = {
   waiting: new SiteRoute("/api/waiting", waitingShape, MINUTE_FRESH_MS),
   dossier: byId("/api/dossiers/", dossierShape),
   message: byId("/api/messages/", placeShape),
+  journal: new SiteRoute("/api/journal", journalShape, MINUTE_FRESH_MS),
+  affair,
 };

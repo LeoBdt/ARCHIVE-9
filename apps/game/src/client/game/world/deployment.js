@@ -4,7 +4,7 @@ import { HASH, S, UNIT, Vox, add, mesh, simT } from "../engine/three-setup.js";
 import { feed, label } from "../engine/labels.js";
 import { snd } from "../sound/sound.js";
 import { units } from "../actors/units.js";
-import { A9, EXT, archives, atelier, keep, pass, printery, spells, treasury, tri, waiting } from "./castle.js";
+import { A9, EXT, archives, atelier, keep, printery, spells, treasury, tri, waiting } from "./castle.js";
 import { ENGINE_KEEPERS, MACHINE } from "./engine-room.js";
 import { CH_LECT, chronicleAdd, chronicles } from "./chronicles-crypt.js";
 import { after, movers, timers } from "../actors/people.js";
@@ -12,7 +12,7 @@ import { FLOWS, P, burst, fly, gone, hms, made, stage, thing, trace, walk } from
 import { SKYV, applySky, mixLook, mkLook, skyCur } from "./sky.js";
 import { optTab, toggleOpts } from "../ui/options.js";
 import { KEEPER_AT } from "../ui/portraits.js";
-import { evAcc, msgAcc, set_msgAcc, set_evAcc } from "../engine/loop.js";
+import { LIVE } from "../data/live.js";
 import { add as addHtml, html, put } from "../../ui/html.ts";
 
 const STARTS = ["No", "Ka", "Mi", "Ve", "Sy", "Lu", "Ny", "Sa", "Zé", "Ta", "Ri", "Ko", "Né", "Da", "Fi", "Ro"];
@@ -161,7 +161,7 @@ export function deployTick(dt) {
   const hold = run ? (t >= depAt("restarting") && t < depAt("awake")) || (t >= depAt("swap") && t < depAt("up")) : t < end;
   if (hold) {
     for (const m of movers) { const u = m.o.userData; if (u.tr || u.kind || u.unit != null) { movers.delete(m); d.held.add(m); } }
-    for (const x of timers) x.t += dt; set_msgAcc(Math.max(msgAcc, 0.5)); set_evAcc(Math.max(evAcc, 0.5)); pass.next += dt;
+    for (const x of timers) x.t += dt; LIVE.hold?.(dt);
     if (!d.hold) Object.assign(d, { spin0: EXT.spin, spinA0: EXT.spinA, wheel0: treasury.wheel.rotation.x });
     EXT.spin = d.spin0; EXT.spinA = d.spinA0; EXT.cogM.rotation.z = EXT.spin; EXT.cogA.rotation.z = EXT.spinA; treasury.wheel.rotation.x = d.wheel0;
   } else if (d.hold) { for (const m of d.held) movers.add(m); d.held.clear(); }

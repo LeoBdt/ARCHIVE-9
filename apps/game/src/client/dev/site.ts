@@ -1,5 +1,5 @@
 import { hash, pick, rng } from "../game/engine/boot.js";
-import { madeUpFragment } from "../game/data/made-up-fragments.js";
+import { madeUpFragment } from "../game/dev/made-up-fragments.js";
 import { fromSnapshot } from "../game/data/snapshot.js";
 import { DESIGN_RELEASES } from "./releases.ts";
 import { REFLECTION_HOURS } from "./mind.ts";

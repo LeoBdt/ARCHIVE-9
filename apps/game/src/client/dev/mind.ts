@@ -1,5 +1,5 @@
 import { parisHour } from "../game/data/snapshot.js";
-import { JOKES, madeUpNote, whyMoved } from "../game/data/made-up-mind.js";
+import { JOKES, madeUpNote, whyMoved } from "../game/dev/made-up-mind.js";
 import { hash, pick, rng } from "../game/engine/boot.js";
 
 // The bot's mind and its bonds on the made-up servers, as GET /api/esprit and GET /api/relations give them. The words and the draws are the design's.
