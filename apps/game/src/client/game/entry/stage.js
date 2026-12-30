@@ -11,7 +11,7 @@ import { html } from "../../ui/html.ts";
    front, a second one from behind draws its edges: dark or fair, it stands out. */
 const FOV = 28;
 // how the character is framed: camera height, distance, height looked at. A piece worn on the head is looked at from nearer
-const FRAMES = { body: [1.22, 6.5, 0.99], bust: [1.62, 3.7, 1.47], legs: [0.72, 4.3, 0.56] };
+const FRAMES = { body: [1.22, 6.5, 0.99], bust: [1.62, 3.7, 1.47], torso: [1.42, 4.7, 1.24], legs: [0.72, 4.3, 0.56] };
 let meadow, toy;
 function lights(sc) {
   sc.add(new T.HemisphereLight("#ffffff", "#6b7a44", 1.25)); const key = new T.DirectionalLight("#fff3dc", 2); key.position.set(-2.2, 4.2, 6); const rim = new T.DirectionalLight("#cfe6ff", 1.3); rim.position.set(3, 4, -5); sc.add(key, rim);
@@ -73,7 +73,9 @@ export function figure(host, name, skin, o = {}) {
   const place = () => { camera.position.set(0, at[0], at[1] * wide); camera.lookAt(0, at[2], 0); };
   place();
   const v = GARDE_VUES.v3(host, name, [{ s: skin }], { scene: meadow, camera, drag: true, wave: o.wave, hop: o.hop, spin: o.spin && !REDUCED, walk: 0.12, turn: (t) => turn + (REDUCED ? 0 : 0.14 * Math.sin(t * 0.55)),
-    frame: (_, t) => { const dt = last === null ? 0 : Math.min(0.1, t - last), k = REDUCED ? 1 : 1 - Math.exp(-dt * 9); last = t; for (let i = 0; i < 3; i++) at[i] += (want[i] - at[i]) * k; turn += (side - turn) * k; place(); } });
+    frame: (view, t) => { const dt = last === null ? 0 : Math.min(0.1, t - last), k = REDUCED ? 1 : 1 - Math.exp(-dt * 9); last = t; for (let i = 0; i < 3; i++) at[i] += (want[i] - at[i]) * k; turn += (side - turn) * k; place();
+      // the arm that waves comes in to the shoulder as it goes up: seen from this near, it would leave it
+      const arm = view.figs[0]?.fig.userData.limbs?.[3]; if (arm) { arm.userData.x0 ??= arm.position.x; arm.userData.y0 ??= arm.position.y; const up = Math.min(1, Math.abs(arm.rotation.z) / 1.6); arm.position.x = arm.userData.x0 - Math.sign(arm.userData.x0) * 0.17 * up; arm.position.y = arm.userData.y0 - 0.05 * up; } } });
   if (v) { v.look = (frame, back) => { want = [...FRAMES[frame]]; side = back ? Math.PI : 0; v.yaw = null; }; v.turnBy = (a) => { v.yaw = null; side += a; }; }
   return v;
 }

@@ -110,10 +110,10 @@
 .en-bits{position:absolute;inset:0;pointer-events:none;z-index:4}
 .en-bits i{position:absolute;left:0;top:0}
 /* ----- 3: the picture shown to a model ----- */
-.en-doors{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:20px}
-.en-doors section{position:relative;display:flex;flex-direction:column;padding:16px 20px 24px;background:var(--slip);box-shadow:0 0 0 2px var(--wood),0 7px 0 2px #5a3a1e40}
+.en-doors{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:16px}
+.en-doors section{position:relative;display:flex;flex-direction:column;padding:14px 20px 22px;background:var(--slip);box-shadow:0 0 0 2px var(--wood),0 7px 0 2px #5a3a1e40}
 .en-doors h5{font:700 24px/1.2 "Silkscreen",monospace;text-transform:uppercase}
-.en-trip{display:flex;align-items:center;gap:16px;height:84px;margin:8px 0 12px;padding:0 2px;border:solid var(--line);border-width:2px 0;border-style:dashed}
+.en-trip{display:flex;align-items:center;gap:16px;height:80px;margin:6px 0 10px;padding:0 2px;border:solid var(--line);border-width:2px 0;border-style:dashed}
 .en-trip .en-px{box-shadow:0 0 0 2px var(--wood)}
 .en-trip img:nth-child(2){height:24px}.en-trip .eye{height:35px}.en-trip .lock{height:40px!important}
 .en-doors ul{flex:1;padding-left:20px;font-size:14px;line-height:1.5;margin-bottom:16px}
@@ -180,7 +180,7 @@ figure.on>.en-photo>s{background:var(--wax)}
 .en-tally div{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 14px;padding:14px 16px 12px;background:var(--slip);border:2px solid var(--line)}
 .en-tally img{height:36px}
 .en-tally b{font:700 34px/1 "Silkscreen",monospace;color:var(--red)}
-.en-tally span{grid-column:1/3;font-size:14px;line-height:1.35}
+.en-tally span{grid-column:1/3;font-size:13px;line-height:1.35}
 /* ----- the profile picture changed ----- */
 .en-swap{display:flex;align-items:center;gap:34px;margin:26px 0 4px}
 .en-swap>img:not(.en-px){height:30px}
@@ -263,7 +263,8 @@ figure.on>.en-photo>s{background:var(--wax)}
 /* its price, on a tag; what is yours is stamped */
 .en-tile em{position:absolute;left:3px;top:3px;padding:3px 6px 1px;font:700 11px "Silkscreen",monospace;font-style:normal;white-space:nowrap}
 .en-tile.sold{border-top:5px solid var(--r)}
-.en-tile.sold em{left:auto;right:0;top:calc(var(--h)*1px - 17px);display:flex;align-items:center;gap:5px;background:var(--ink);color:#fff}
+.en-tile.sold em{position:static;align-self:stretch;display:flex;align-items:center;justify-content:center;gap:6px;height:17px;margin:0 -1px;padding:2px 0 0;font-size:12px;background:var(--ink);color:#fff}
+.en-tile.sold b{min-height:30px;padding:0}
 .en-tile em img{height:11px;background:none}
 .en-tile.mine em{left:auto;right:3px;color:var(--wax);background:#fbf8eee6;border:2px solid var(--wax);transform:rotate(-6deg)}
 .en-tiles.faces{padding-top:22px}

@@ -9,17 +9,17 @@ import { canvas, figure } from "./stage.js";
    en-rail2: what can be changed, each with a picture of yours. en-shelf: what is free (« La base ») and what the town's shop sells (« Au marché »),
    one at a time, so that a piece is shown large. en-tile: a piece, worn by you. Under the pointer it is tried on at once on the left; a click keeps it on.
    The camera goes to what is being changed: the head, the legs, your back. The rules (what is owned, on trial, saved) are the wardrobe's own. */
-const NEAR = { skin: "bust", hair: "bust", beard: "bust", glasses: "bust", head: "bust", legs: "legs", shoes: "legs" };
-const STAGE = [372, 416];
+const NEAR = { skin: "bust", hair: "bust", beard: "bust", glasses: "bust", head: "bust", top: "torso", extra: "torso", back: "torso", legs: "legs", shoes: "legs" };
+const STAGE = [372, 400];
 // few pieces: large ones. Two rows: taller pictures, so that the page is always full. [columns, picture w, picture h]
-const grid = (n) => (n <= 3 ? [3, 180, 250] : n <= 6 ? [3, 180, 146] : n <= 8 ? [4, 133, 146] : n <= 10 ? [5, 104, 146] : n <= 12 ? [6, 84, 146] : [6, 84, 84]);
+const grid = (n) => (n <= 3 ? [3, 180, 250] : n <= 6 ? [3, 180, 146] : n <= 8 ? [4, 133, 146] : n <= 10 ? [5, 104, 146] : n <= 12 ? [6, 84, 146] : [6, 84, 80]);
 
 export function closet(host, o) {
   const C = GARDE_UI.core, E = C.edNew(o), shelf = {}; let k = o.k, main = null, over = null, timer = 0;
   const api = { E, k, draw: (z) => { if (z) { k = z; mount(); } C.keepFocus(host, draw); }, refresh: () => main?.set([{ s: now() }]), act, key: (e) => C.edKey(E, e, api) }; host.__comp = api;
   const slot = () => C.slotOf(E.slot), price = (it) => (it?.rar ? GARDE_UI.WRAR[it.rar] : null);
   const onMarket = (sl) => shelf[sl.id] ?? !!C.pieceOf(sl, E.cur)?.rar;
-  const pic = (s, sl, w, h) => C.thumb(s, E.a, Math.round(w * k), Math.round(h * k), sl.cam + (h < 100 ? "+1.25" : "+1.08"), sl.back ? C.BACKYAW : C.FRONTYAW);
+  const pic = (s, sl, w, h) => C.thumb(s, E.a, Math.round(w * k), Math.round(h * k), sl.cam + (h < 70 ? "+1.4" : h < 100 ? "+1.25" : "+1.08"), sl.back ? C.BACKYAW : C.FRONTYAW);
   // hair and skin are chosen bare-headed: the hat is off as long as the page is open, in the pictures and on the left
   const bare = (sl, s) => { if (sl.id === "hair" || sl.id === "skin") C.setp(s, "head", "none"); return s; }, now = () => bare(slot(), C.clone(E.cur));
   const wearing = (sl, it) => { const s = C.clone(E.cur); C.setp(s, sl.p, it.id); return bare(sl, s); };
@@ -53,8 +53,8 @@ export function closet(host, o) {
     const sl = slot(), el = at(".en-pieces");
     // the skin has no piece: the same face in each of the game's five tones
     if (!sl.p) return put(el, html`${colours(sl)}<div class="en-tiles faces" data-css="--n:5">${C.WCOL.skin.map((c) => { const s = now(); s.skin = c; return html`<button type="button" class="en-tile${E.cur.skin === c ? " on" : ""}" data-a="col" data-g="f${c.slice(1)}" data-p="skin" data-c="${c}" data-fk="f-${c}" aria-label="Couleur ${c}" aria-pressed="${String(E.cur.skin === c)}"><img src="${pic(s, sl, 104, 190)}" width="104" height="190" alt=""></button>`; })}</div>`);
-    const free = C.freeOf(sl), paid = C.paidOf(sl), m = onMarket(sl), list = m ? paid : free, [cols, w, h] = grid(list.length), tab = (on, name, list, g) => html`<button type="button" class="${on ? "on" : ""}" data-a="shelf" data-g="${g}" data-fk="sh-${g}" aria-pressed="${String(on)}">${g === "1" ? html`<img src="${icon("coin")}" alt="">` : ""}${name}<i>${list.length}</i></button>`;
-    put(el, html`${colours(sl)}<div class="en-shelves">${tab(!m, "La base", free, "0")}${paid.length ? tab(m, "Au marché", paid, "1") : ""}${aside(sl)}</div><div class="en-tiles" data-css="--n:${cols};--h:${h}">${list.map((it) => tile(sl, it, w, h))}</div>`);
+    const free = C.freeOf(sl), paid = C.paidOf(sl), m = onMarket(sl), list = m ? paid : free, [cols, w, high] = grid(list.length), h = m ? high - 13 : high /* the price has its line */, tab = (on, name, list, g) => html`<button type="button" class="${on ? "on" : ""}" data-a="shelf" data-g="${g}" data-fk="sh-${g}" aria-pressed="${String(on)}">${g === "1" ? html`<img src="${icon("coin")}" alt="">` : ""}${name}<i>${list.length}</i></button>`;
+    put(el, html`${colours(sl)}<div class="en-shelves">${tab(!m, "La base", free, "0")}${paid.length ? tab(m, "Au marché", paid, "1") : ""}${aside(sl)}</div><div class="en-tiles" data-css="--n:${cols}">${list.map((it) => tile(sl, it, w, h))}</div>`);
   }
   // under the character: the piece looked at, and what is on trial with the one way out
   function plate() {

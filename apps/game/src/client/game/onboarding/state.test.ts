@@ -11,6 +11,12 @@ describe("the first minutes", () => {
     expect(end).toEqual({ v: 1, step: "done", word: "hello", learned: [], paid: true, end: "played", at: AT });
   });
 
+  it("go from the road straight to the boards when there is no letter to give", () => {
+    const walk: Onboarding = { ...fresh(), step: "walk" };
+    expect(next(walk, { t: "arrived" }, AT)).toMatchObject({ step: "free", paid: false });
+    expect(next(fresh(), { t: "arrived" }, AT).step).toBe("pass");
+  });
+
   it("ignore what does not belong to the step", () => {
     const state = play({ t: "mine" });
     for (const event of [{ t: "mine" }, { t: "landed" }, { t: "given" }, { t: "read" }, { t: "chosen" }] as Event[]) expect(next(state, event, AT)).toBe(state);

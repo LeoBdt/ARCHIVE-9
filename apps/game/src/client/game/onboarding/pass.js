@@ -50,7 +50,7 @@ const wordHtml = () => html`<header><img src="${PIC.letter()}" alt=""><h2>${TXT.
 <h3>${TXT.word}</h3><p>${TXT.wordLead}</p>
 <div class="acc-words">${WORDS.map((w) => html`<button type="button" data-a="word" data-w="${w}">${TXT.words[w]}</button>`)}</div>
 <p class="acc-note">${TXT.wordNote}</p>
-<footer><button type="button" class="acc-lk" data-a="back">${TXT.back}</button><button type="button" class="acc-lk" data-a="noword">${TXT.noWord}</button></footer>`;
+<footer>${P.alone ? "" : html`<button type="button" class="acc-lk" data-a="back">${TXT.back}</button>`}<button type="button" class="acc-lk" data-a="noword">${TXT.noWord}</button></footer>`;
 export function passDraw(step) {
   P.step = step; P.sealing = false; put(P.box, step === "word" ? wordHtml() : passHtml()); P.box.className = `acc-sheet ${step}`; void P.box.offsetWidth; P.box.classList.add("in");
 }
@@ -73,8 +73,9 @@ function act(name, button) {
     }, 420);
   }
 }
+// step "word" to begin with: the character was made in the entry just before, there is no pass to go back to
 export function passShow(step, send) {
-  P.send = send; P.on = true; P.turn = P.yaw = 0; if (!P.box) { P.box = el("acc-sheet"); P.box.setAttribute("role", "dialog"); P.box.onclick = (e) => { const b = e.target.closest("[data-a]"); if (b) act(b.dataset.a, b); }; }
+  P.send = send; P.alone = step === "word"; P.on = true; P.turn = P.yaw = 0; if (!P.box) { P.box = el("acc-sheet"); P.box.setAttribute("role", "dialog"); P.box.onclick = (e) => { const b = e.target.closest("[data-a]"); if (b) act(b.dataset.a, b); }; }
   LAYER.append(P.box); P.box.hidden = false; outfits(); wear(0, 0); document.body.classList.add("acc-pass"); fondOn(); light(true); passDraw(step); emoPlay(player, "salut");
 }
 export function passClose() { P.on = false; light(false); P.box.classList.remove("in"); const b = P.box; setTimeout(() => { if (!P.on) b.remove(); }, 400); document.body.classList.remove("acc-pass"); emoEnd(player); player.position.y = 0; P.leave = 0; }
@@ -87,7 +88,7 @@ export function passGate(e) {
   if (e.type === "keydown" && !e.metaKey && !e.ctrlKey) {
     const k = e.key;
     if (P.step === "pass" && (k === "ArrowLeft" || k === "ArrowRight")) act(k === "ArrowRight" ? "next" : "prev");
-    else if (P.step === "word" && k === "Escape") act("back");
+    else if (P.step === "word" && k === "Escape" && !P.alone) act("back");
     else if (P.step === "word" && WORDS[+k - 1]) act("word", P.box.querySelectorAll("[data-w]")[+k - 1]);
     else if (k === "Enter" && e.target.tagName !== "BUTTON" && P.step === "pass") act("mine");
     return false;
