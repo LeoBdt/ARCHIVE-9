@@ -9,6 +9,7 @@ import { player } from "../actors/people.js";
 import { FOLLOW, FOV, HALO } from "./views.js";
 import { inBox } from "../actors/physics.js";
 import { CAM_JAMB, CAM_THRESH, FOV_IN, ROOM_BACK, ROOM_HOLD, ROOM_OVER, ROOM_SLAB, ROOM_SWING, ROOM_TALL, ROOM_THICK, SLAB, camFix, camIn, doorAir, doorAnchor, gateU, gateV, roomSolve, swingFrom } from "./camera-rooms.js";
+import { TIGHT } from "./tight-hook.js";
 import { SEE } from "./see-player-base.js";
 import { camSee, seeOrbit } from "./see-player.js";
 import { RF, camGlideStart, camGliding } from "./glide.js";
@@ -278,6 +279,8 @@ export function camSolve(t, yaw, pitch, dist, dt) {
 }
 // the turn a wall asks for (camFix): fast while the camera is squeezed, gently else (ROOM_SWING); held ROOM_HOLD, then back like the rest
 export function camTurn(turn, dt, squeezed = CAM_MIN + 0.3) {
+  // (from one side to the other it goes the shortest way round, not back through the middle)
+  if (TIGHT.short && Math.abs(turn - CAM.turn) > Math.PI) CAM.turn += Math.sign(turn - CAM.turn) * 2 * Math.PI;
   if (Math.abs(turn) > Math.abs(CAM.turn) + 1e-3 || turn * CAM.turn < 0) { CAM.turnAt = simT; CAM.turn += (turn - CAM.turn) * (1 - Math.exp(-dt * (CAM.was < squeezed ? 20 : ROOM_SWING))); }
   else if (simT - CAM.turnAt > ROOM_HOLD) { CAM.turn += (turn - CAM.turn) * (1 - Math.exp(-dt * ROOM_BACK)); if (Math.abs(CAM.turn) < 0.002) CAM.turn = 0; }
 }
@@ -360,7 +363,7 @@ export function camWalk(held, sig = 1, dt = 0) {
 // the zoom you start with (CAM_ZOOM), nearer as you zoom in
 export const CAM_ZOOM = 27;
 export function camWish() {
-  if (CAM.b) return Math.max(CAM_MIN, CAM.b.cam.reach * Math.min(1, S.dist / CAM_ZOOM));
+  if (CAM.b) { const w = Math.max(CAM_MIN, CAM.b.cam.reach * Math.min(1, S.dist / CAM_ZOOM)); return TIGHT.wish?.(CAM.b.cam, w) ?? w; }
   return Math.min(S.dist, CAM.vol?.dist ?? 1e9);
 }
 

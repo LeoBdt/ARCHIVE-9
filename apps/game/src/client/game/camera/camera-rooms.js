@@ -4,6 +4,7 @@ import { tmp } from "../engine/labels.js";
 import { buildings } from "../world/buildings.js";
 import { inBox } from "../actors/physics.js";
 import { CAM, CAM_GAP, CAM_MIN, CAM_SLACK, CAM_TIGHT, CAM_TOP, OCC, boxLimit, camCap, camDir, camRoom, camTurn, spanT } from "./camera.js";
+import { TIGHT } from "./tight-hook.js";
 import { seeAng, seeRoom } from "./see-player.js";
 import { SW_OUTOLD } from "./glide-sweep.js";
 
@@ -166,7 +167,7 @@ export function roomRay(r, a, ray, want, g) {
 export const roomPitch = (p) => Math.min(CAM_TOP, Math.max(0.03, p));
 // how far the camera may go in the room: its walls, then the things that stand in it (a press, a shelf, a stair: never inside them; one that
 // stands wholly between you and the camera does not count, your silhouette shows). Through an open doorway the buildings across the street count too
-export function roomLim(r, a, ray, want, g) { return thinLim(a, ray, boxLimit(a, ray, r.close ? 0 : CAM.was, roomRay(r, a, ray, want, g), null, !g), r.swing && !SW.hard ? SWING_THIN : THIN_GAP); }
+export function roomLim(r, a, ray, want, g) { if (TIGHT.floor && r.swing) want = TIGHT.floor(a, ray, want); return thinLim(a, ray, boxLimit(a, ray, r.close ? 0 : CAM.was, roomRay(r, a, ray, want, g), TIGHT.beside?.(a, ray) ?? null, !g), r.swing && !SW.hard ? SWING_THIN : THIN_GAP); }
 // and never inside a thing drawn that is too thin to stop it (a bar hung under the ceiling, 0.24 thick: the camera passes it, under or over): where it
 // would end in one, it stops before it. THIN_GAP: twice what the tests call inside (0.05). Under 8 m, as there: longer is a wall's course, the room's own
 export const THIN_GAP = 0.1, THIN_P = { x: 0, y: 0, z: 0 };
@@ -186,6 +187,7 @@ export function thinLim(a, ray, lim, gap = THIN_GAP) {
 // free(yaw, pitch): how far the camera may go that way, up to `need`. Returns FIX = [what to add to your yaw, to your pitch, the room that leaves].
 // ROOM_TURNS steps of ROOM_TURN: up to 3π/4 and a step, the turn that frees a camera backed into a corner
 export const ROOM_TURN = 0.15, ROOM_TURNS = 17, ROOM_RISE = [0, 0.14, -0.14, 0.28, -0.28], ROOM_SIDE = 0.6, ROOM_SWING = 6, FIX = [0, 0, 0];
+const NOFIX = [0, 0, 0]; // (tight.js looks for room itself, but under your hand)
 export function camFix(free, yaw, pitch, need, rises = ROOM_RISE) {
   FIX[0] = FIX[1] = 0; FIX[2] = free(yaw, pitch); if (FIX[2] >= need) return FIX;
   // the rise it holds is kept, like the side: where a turn and a rise were worth the same, it took one then the other from a frame to the next (the camera hopped 0.3 m up and back)
@@ -207,8 +209,8 @@ function gatePitch(g, a, yaw, reach) {
 }
 // the camera in a room, or coming through its doorway. null: the subject is in the open and no pass is on (camSolve goes on)
 export function roomSolve(t, yaw, pitch, dist, dt) {
-  const r = CAM.b?.cam, sol = roomPlace(t, yaw, pitch, r?.swing ? nearGate(r, t, dist) : dist, dt);
-  if (r?.swing) SW.at = simT;
+  const r = CAM.b?.cam, sol = roomPlace(t, yaw, pitch + TIGHT.rise, r?.swing && !TIGHT.rail?.() ? nearGate(r, t, dist) : dist, dt);
+  if (r?.swing || (r && TIGHT.on && !TIGHT.busy())) SW.at = simT;
   return sol && r && simT - SW.at < SWING_AFTER && CAM.cutAt !== simT && !S.tp ? swing(r, sol, dt) : sol;
 }
 // TIGHT PLACES UNDER THE GROUND (a room that says `swing`: the archives' cellar and its stair, the sewers). Stairs 3 m wide and rooms of 5 m open on halls of
@@ -218,8 +220,8 @@ export function roomSolve(t, yaw, pitch, dist, dt) {
 // SWING_THIN: what hangs in the picture's way (a rib, an arch) is kept off by as much as the near plane shows, where it goes; THIN_GAP on its way
 // SWING_AFTER: the room above a stair takes the camera over: it finishes its way there. SWING_GATE: the distance asked at a doorway, and what each metre from it adds
 // SWING_FOLLOW: rule 10 there, 2.5 times as fast: a quarter turn in half a second, or four metres of walk
-export const SWING_FOLLOW = 3.5;
-const SW = { at: -9, hard: false, eye: 0, x: 0, y: 0, z: 0, was: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 } }, SWING_TURN = 5, SWING_RUN = 30, SWING_THIN = 0.6, SWING_AFTER = 1.2, SWING_SOON = [0.08, 0.16, 0.24, 0.32], SWING_GATE = [4, 1.5];
+export const SWING_FOLLOW = 3.5, SWING_TURN = 5;
+const SW = { at: -9, hard: false, eye: 0, x: 0, y: 0, z: 0, was: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 } }, SWING_RUN = 30, SWING_THIN = 0.6, SWING_AFTER = 1.2, SWING_SOON = [0.08, 0.16, 0.24, 0.32], SWING_GATE = [4, 1.5];
 // swing is the place's name: its rooms are one air, doorways included, whichever you stand in (so that no picture is the one where the camera changes rooms).
 // open: the air over a stair's mouth, and how low what the camera looks at may be for it to stay up there (the parapet hides you further down)
 function swingFree(own, x, y, z) {
@@ -266,11 +268,11 @@ function roomPlace(t, yaw, pitch, dist, dt) {
   if (!b) return null;
   const r = b.cam, a = roomAnchor(r, t, CAM.g), g = r.swing ? null : CAM.g; CAM.at.copy(a);
   // rule 8 in a room: hidden for a while, the camera goes round you inside the room (87-see2.js)
-  if (!g) { const own = seeRoom(r, a, pitch, dist, dt); if (own) return own; }
+  if (!g && !TIGHT.on) { const own = seeRoom(r, a, pitch, dist, dt); if (own) return own; }
   // in a doorway (of a room under the ground) the camera looks along it, under the lintel; else it keeps your pitch, and slides round you where a wall is too near
   // (what the street had added to your pitch to look over a house counts: it is that ray that must pass under the lintel)
   const yw = yaw + CAM.turn, low = g ? gatePitch(g, a, yw, CAM.was * Math.cos(Math.min(pitch, 0.5))) : null, dip = low !== null && low < pitch + Math.max(0, CAM.lift) && roomLim(r, a, camDir(yw, roomPitch(low)), CAM_MIN, g) >= Math.min(dist, CAM_MIN) - 0.02;
-  const need = Math.min(dist, CAM_MIN) - 0.01, fx = dip ? null : camFix((y, p) => roomLim(r, a, camDir(y, roomPitch(p)), need + 0.01, g), yaw, pitch, need);
+  const need = Math.min(dist, CAM_MIN) - 0.01, fx = dip ? null : TIGHT.on && !TIGHT.hand() ? NOFIX : camFix((y, p) => roomLim(r, a, camDir(y, roomPitch(p)), need + 0.01, g), yaw, pitch, need);
   let fix = dip ? low - pitch : fx[1], turn = dip ? 0 : fx[0]; const room = dip ? 0 : fx[2];
   // nothing asked by the walls: over the edge of a floor, a small rise rather than coming closer
   const edge = !dip && !fix && !turn && r.slabs.length ? edgeRise(r, a, yaw + CAM.turn, pitch, dist, g) : 0; if (edge) fix = edge;
