@@ -1,6 +1,6 @@
 import { $, T, V, hash, rng } from "../engine/boot.js";
 import { SKILLS, SKILL_IDS, SKILL_NAMES } from "../data/server-data.js";
-import { S, UNIT, Vox, add, dispose, hv, mesh, simT, solid } from "../engine/three-setup.js";
+import { S, UNIT, Vox, add, dispose, hv, simT, solid } from "../engine/three-setup.js";
 import { feed, note } from "../engine/labels.js";
 import { snd } from "../sound/sound.js";
 import { fiche, partLine } from "../ui/info-sheet.js";
@@ -13,6 +13,7 @@ import { burst, fly } from "../data/flows.js";
 import { KEEPER_AT } from "../ui/portraits.js";
 import { html } from "../../ui/html.ts";
 import { SITE, siteWord } from "../../net/site.ts";
+import { initSkillBooks, risingBook, shelfBook } from "./skill-books.js";
 
 /* ---------- waiting room: the board of appointments, the hourglass of the pass, the Greffier's desk (when a conversation is read); spell tower: the shelves and the apprentice's lectern ---------- */
 // Everything here mirrors what the site really has: GET /api/waiting (reflection, tidy, redo, vectors, requests, cooling, rules)
@@ -186,6 +187,8 @@ export function skillOf(k) {
 export const permanentSkills = () => { const l = SITE.skills.peek(); return l ? [...l.values(), ...SKILL_NEW].filter((s) => s?.kind === "permanent").length : SKILLS.permanent; };
 export const mySkills = () => { const l = SITE.skills.peek(), me = SITE.me.peek(); return l && me ? [...l.values()].filter((s) => s.authorId === me.id).length + SKILL_NEW.filter((s) => s?.mine).length : null; };
 const askSkills = () => { SITE.me.read(); return SITE.skills.read(); };
+// how the book k looks, on its shelf and on its way there
+export function bookLook(k) { const { p, along } = bookSlot(k), r = rng(hash("skill" + k)), hh = 0.55 + r() * 0.15; return { p, along, hh, c: SKILL_COLORS[(k * 5 + (k >> 2)) % 6], w: along === "z" ? [0.46, hh, 0.4] : [0.4, hh, 0.46] }; }
 let skBooks = null, skFrame = null, skFrameLevels = 0;
 function drawSkillFrame() {
   const L = skLevels(SKILLS.n); if (L === skFrameLevels) return; skFrameLevels = L; if (skFrame) dispose(skFrame);
@@ -206,10 +209,8 @@ export function drawBooks() {
   if (skBooks) dispose(skBooks); spells.hots.forEach((m) => { m.removeFromParent(); spells.books.hots.splice(spells.books.hots.indexOf(m), 1); }); spells.hots = [];
   const v = new Vox();
   for (let k = 0; k < SKILLS.n; k++) {
-    const { p, along } = bookSlot(k), r = rng(hash("skill" + k)), c = SKILL_COLORS[(k * 5 + (k >> 2)) % 6], hh = 0.55 + r() * 0.15, fresh = SKILL_NEW[k]?.at > Date.now() - 4000;
-    const w = along === "z" ? [0.46, hh, 0.4] : [0.4, hh, 0.46];
-    v.box(p.x, p.y, p.z, w[0], w[1], w[2], c);
-    if (along === "z") v.box(p.x + 0.46, p.y + 0.12, p.z + 0.08, 0.02, 0.08, 0.24, "#d9b84a"); else v.box(p.x + 0.08, p.y + 0.12, p.z + (p.z < 28 ? 0.46 : -0.02), 0.24, 0.08, 0.02, "#d9b84a");
+    const b = bookLook(k), { p, hh, w } = b, fresh = SKILL_NEW[k]?.at > Date.now() - 4000;
+    shelfBook(v, b);
     if (fresh) v.box(p.x - 0.02, p.y + hh, p.z - 0.02, w[0] + 0.04, 0.05, w[2] + 0.04, "#c4a0ff", true);
     spells.hots.push(hot(spells.books, p.x, p.y, p.z, w[0] + 0.14, hh, w[2] + 0.04, { quiet: true, tip: () => { const s = skillOf(k); return s.kind ? fiche(`« ${s.name} »`, s.kind === "permanent" ? "Toujours active" : "À déclencheur", ["Appris par", s.author, dayOf(s.at)], ["Servi", `${s.uses} fois`]) : fiche(`« ${s.name} »`, s.note); } }));
   }
@@ -228,7 +229,7 @@ const lectHtml = () => {
   const steps = LECT.steps.map((s) => html`<span class="rl ${s.kind}"><i>${s.kind === "error" ? "✗" : s.kind === "say" ? "»" : "✓"}</i>${s.kind === "say" ? "« " + s.text + " »" : s.text}</span>`);
   const wait = st === "working" ? html`<span class="rl wait"><i>▌</i>Je réfléchis…</span>` : "";
   const again = st === "done" || st === "failed" ? html`<button type="button" class="lect-again">${st === "done" ? "Lui apprendre autre chose" : "Réessayer"}</button>` : "";
-  const form = st === "idle" ? html`<label class="lect-l" for="teach">Ce que tu veux m'apprendre</label><textarea id="teach" rows="4" maxlength="600" placeholder="ex. : quand quelqu'un parle de la météo, réagis avec l'emoji qui va">${LECT.text}</textarea><button type="button" class="lect-go"${LECT.text.trim().length < 5 ? " disabled" : ""}>Lui apprendre</button>` : html`<span class="rl"><b>Ta demande</b> ${LECT.text}</span>`;
+  const form = st === "idle" ? html`<label class="lect-l" for="teach">Ce que tu veux m'apprendre</label><textarea id="teach" rows="4" maxlength="600" placeholder="ex. : quand quelqu'un parle de la météo, réagis avec l'emoji qui va"></textarea><button type="button" class="lect-go" disabled>Lui apprendre</button>` : html`<span class="rl"><b>Ta demande</b> ${LECT.text}</span>`;
   return html`${form}${steps}${wait}${again}`;
 };
 const lectStep = (kind, text) => { LECT.steps.push({ kind, text }); };
@@ -270,7 +271,7 @@ function lectSend() {
 }
 // the new book rises from the lectern, turns once and flies to its place on the shelves
 function bookRises(skill) {
-  const k = SKILLS.n, to = bookAtSlot(k).add(V(0.23, 0.3, 0.2)), m = mesh(0.46, 0.6, 0.4, "#c4a0ff", true); m.position.set(-40.4, F + 1.25, 25.9); add(m);
+  const k = SKILLS.n, to = bookAtSlot(k).add(V(0.23, 0.3, 0.2)), m = risingBook(bookLook(k), skill.kind); m.position.set(-40.4, F + 1.25, 25.9); add(m);
   snd("magic_3", m.position, 0.9); burst(m.position, "#c4a0ff", 8, 1.6);
   const t0 = simT;
   const up = () => { const t = simT - t0; if (t < 0.9) { m.position.y = F + 1.25 + t * 1.4; m.rotation.y = t * 7; return after(0.03, up); } fly(m, to, 1.3, 1.6, () => { SKILL_NEW[k] = skill; SKILLS.n++; spells.newAt = simT; drawBooks(); snd("bookPlace1", m.position, 0.9); burst(m.position, "#c4a0ff", 8, 1.6); m.removeFromParent(); feed(`Skill « ${skill.name} » apprise par ${skill.author}`); after(4, drawBooks); }); };
@@ -372,7 +373,7 @@ spells.books.detail = () => {
   return html`<span class="rl"><b>${n} skills</b> ${perm === null ? "" : `${perm} toujours actives, ${n - perm} à déclencheur. `}Le serveur en garde ${SKILL_LIMITS.total} au plus.</span>${last}`;
 };
 hot(spells.books, -44.9, 0, 24.3, 0.7, 3, 7.4, { tip: () => fiche("Les grimoires", [`skills sur ${skLevels(SKILLS.n)} étagères`, SKILLS.n]) });
-drawBooks();
+initSkillBooks(); drawBooks();
 // the lectern, by the north case: you stand south of it (the desk slopes down to you), the stool is the apprentice's
 {
   const v = new Vox(), wood = "#4a2f18", top = "#6b4527", x = -42, z = 25;
@@ -385,10 +386,10 @@ spells.lectern = station(spells, "Le pupitre de l'apprenti", V(-39, 3, 29.2), V(
 hot(spells.lectern, -42, 0, 25, 1.2, 1.9, 1.3, { tip: () => fiche("Le pupitre de l'apprenti", "Apprendre une skill à ARCHIVE-9", (askSkills(), mySkills() !== null) && ["Il t'en reste", `${Math.max(0, SKILL_LIMITS.perMember - mySkills())} sur ${SKILL_LIMITS.perMember}`]) });
 spells.lectern.detail = lectHtml;
 KEEPER_AT["Le pupitre de l'apprenti"] = 9;
-// typing in the form: the keys belong to the text (no walking), except Escape; the button wakes up at 5 characters (the site's minimum)
-$("#panel").addEventListener("keydown", (e) => { if (e.target.id === "teach" && e.key !== "Escape") e.stopPropagation(); });
-$("#panel").addEventListener("keyup", (e) => { if (e.target.id === "teach") e.stopPropagation(); });
-$("#panel").addEventListener("input", (e) => { if (e.target.id !== "teach") return; LECT.text = e.target.value; const b = $("#panel .lect-go"); if (b) b.disabled = LECT.text.trim().length < 5; });
+// what is typed is put in once the form is drawn: in its markup, each letter would draw the panel again. The button wakes up at 5 characters (the site's minimum)
+const lectGo = (el) => { const b = el.querySelector(".lect-go"); if (b) b.disabled = LECT.text.trim().length < 5; };
+spells.lectern.fill = (el) => { const t = el.querySelector("#teach"); if (t) t.value = LECT.text; lectGo(el); };
+$("#panel").addEventListener("input", (e) => { if (e.target.id !== "teach") return; LECT.text = e.target.value; lectGo($("#panel")); });
 $("#panel").addEventListener("click", (e) => { if (e.target.closest(".lect-go")) { lectSend(); snd("metalClick", null, 0.5); } else if (e.target.closest(".lect-again")) { if (LECT.state === "done") LECT.text = ""; LECT.state = "idle"; LECT.steps = []; snd("metalClick", null, 0.5); } });
 // test hook: lect=<text> sends that text from the lectern at load (the book then flies to the shelf)
 if (hv("lect")) { LECT.text = hv("lect"); lectSend(); }

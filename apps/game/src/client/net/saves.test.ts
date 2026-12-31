@@ -141,9 +141,9 @@ describe("what is found, told to the server", () => {
   const nothing = () => undefined;
   const start = () => {
     const saves = using({ ...EMPTY, notes: NOTES, found: [{ kind: "sub", id: "mill", at: AT }] });
-    const mine: Mine = { away: false, pose: pose(0), skin: null, pet: null, seat: null, emote: null };
+    const mine: Mine = { away: false, pose: pose(0), skin: null, pet: null, petPlayedAt: 0, seat: null, emote: null };
     const books: unknown[][] = [];
-    const session = new Session({ mine: () => mine, put: nothing, stand: nothing, dress: nothing, place: nothing, pet: nothing, sit: nothing, emote: nothing, drop: nothing, playing: nothing, book: (...args) => books.push(args), adopt: nothing }, send, saves);
+    const session = new Session({ mine: () => mine, put: nothing, stand: nothing, dress: nothing, place: nothing, pet: nothing, petPlays: nothing, sit: nothing, emote: nothing, drop: nothing, playing: nothing, book: (...args) => books.push(args), adopt: nothing }, send, saves);
     let time = 0;
     const frame = (ms = 17) => {
       session.frame((time += ms), ms / 1000, true);
@@ -205,14 +205,14 @@ describe("another machine changed the account meanwhile", () => {
   /** Their page, open since `SAVED`. */
   const open = (saved: GameAccount | null = SAVED) => {
     const saves = using(saved);
-    const mine: Mine = { away: false, pose: { x: 0, y: 0, z: 0, heading: 0, motion: "still" }, skin: LOOKS.old, pet: "renard", seat: null, emote: null };
+    const mine: Mine = { away: false, pose: { x: 0, y: 0, z: 0, heading: 0, motion: "still" }, skin: LOOKS.old, pet: "renard", petPlayedAt: 0, seat: null, emote: null };
     const adopted: Theirs[] = [];
     const adopt = (theirs: Theirs) => {
       adopted.push(theirs);
       if (theirs.look) mine.skin = theirs.look;
       if (theirs.pet !== undefined) mine.pet = theirs.pet;
     };
-    const session = new Session({ mine: () => mine, put: nothing, stand: nothing, dress: nothing, place: nothing, pet: nothing, sit: nothing, emote: nothing, drop: nothing, playing: nothing, book: nothing, adopt }, send, saves);
+    const session = new Session({ mine: () => mine, put: nothing, stand: nothing, dress: nothing, place: nothing, pet: nothing, petPlays: nothing, sit: nothing, emote: nothing, drop: nothing, playing: nothing, book: nothing, adopt }, send, saves);
     let time = 0;
     const later = (ms: number) => {
       session.frame((time += ms), 0.017, true);

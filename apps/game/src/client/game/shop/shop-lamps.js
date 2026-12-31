@@ -4,6 +4,7 @@ import { SHOPLIB } from "./shop-lib.js";
 import { SHOPW, SHOP_X, SHOP_Z } from "./shop-building.js";
 import { L_, src } from "../world/lights.js";
 import { SHOP_B } from "./shop.js";
+import { pool, poolGeometry, roundFloorPools } from "./shop-pools.js";
 
 /* ---------- the shop's lamps: what burns in it lights what is around it (82-lights.js) ----------
    Nine of the game's shared lights, the count a pet's two leave free inside a room (LPOOL: 11 beside your own), so none goes on or off as you walk:
@@ -32,12 +33,11 @@ export function init() {
   // It stands WALL_OUT from the wall, as the game's wall torches do (1.1 m): at the glass itself the wall behind would burn white
   const WALL_OUT = 1.1, lit = SHOP_LAMP.src.map((s) => s.p.clone()), spare = [...onWall], far = (c) => Math.min(...lit.map((q) => Math.hypot(q.x - c.x, q.z - c.z))); // (on the floor plan)
   for (let n = 0; n < 5 && spare.length; n++) { spare.sort((a, b) => far(b) - far(a)); const c = spare.shift(), [ax, at, way] = wallOf(c), p = c.clone(); if (ax) p.x = at + way * WALL_OUT; else p.z = at + way * WALL_OUT; lamp("wall", p); lit.push(c); }
-  // the pools on the walls: a fan behind each lantern, bright at the glass, nothing at its rim; it adds to what the wall already shows
+  // the pools on the walls, one behind each lantern; it adds to what the wall already shows
   // (1.3 m wide each way, 1 m up, 1.8 m down: a lantern lights under itself more than over its cap)
-  const pos = [], colr = [], N = 20, C = new T.Color("#7a5220"), OFF = 0.04;
-  for (const c of onWall) { const [ax, at, way] = wallOf(c), w = at + way * OFF; for (let i = 0; i < N; i++) { const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2, P = (a) => { const u = Math.cos(a) * 1.3, v = Math.sin(a) * (Math.sin(a) > 0 ? 1 : 1.8); return ax ? [w, c.y + v, c.z + u] : [c.x + u, c.y + v, w]; };
-    pos.push(...(ax ? [w, c.y, c.z] : [c.x, c.y, w]), ...P(a0), ...P(a1)); colr.push(C.r, C.g, C.b, 0, 0, 0, 0, 0, 0); } }
-  const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); geo.setAttribute("color", new T.Float32BufferAttribute(colr, 3));
+  const out = { p: [], c: [] }, C = new T.Color("#7a5220"), OFF = 0.04;
+  for (const c of onWall) { const [ax, at, way] = wallOf(c), w = at + way * OFF; pool(out, ax ? [w, c.y, c.z] : [c.x, c.y, w], (a) => { const u = Math.cos(a) * 1.3, v = Math.sin(a) * (Math.sin(a) > 0 ? 1 : 1.8); return ax ? [w, c.y + v, c.z + u] : [c.x + u, c.y + v, w]; }, [C.r, C.g, C.b]); }
+  const geo = poolGeometry(out); roundFloorPools();
   SHOP_LAMP.mat = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, side: T.DoubleSide, blending: T.CustomBlending, blendSrc: T.DstColorFactor, blendDst: T.OneFactor });
   const m = new T.Mesh(geo, SHOP_LAMP.mat); m.renderOrder = 2; m.raycast = () => { /* the pointer goes through */ }; add(m); SHOP_LAMP.pool = m; SHOP_LAMP.on = on; SHOP_LAMP.lans = lans.length; SHOP_LAMP.walls = onWall.length;
 }

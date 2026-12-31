@@ -11,7 +11,6 @@ import { emoOpts } from "../emotes/emotes.js";
 import { gardeOpts, gardeOptsWire } from "./wardrobe-game.js";
 import { optsLayout } from "./window-looks.js";
 import { optsReplay } from "./announce-queue.js";
-import { optsShop } from "../shop/shop.js";
 import { optsPets } from "../shop/pets-panel.js";
 import { html, put } from "../../ui/html.ts";
 
@@ -78,7 +77,7 @@ export let drawOpts = function () {
   // the numbers as text, to send them back once tuned by ear
   if ($("#mxcopy")) $("#mxcopy").onclick = (e) => { const t = JSON.stringify(OPT); const b = e.currentTarget; (navigator.clipboard?.writeText(t) ?? Promise.reject()).then(() => (b.textContent = "Copié"), () => prompt("Réglages", t)); };
   // what the other files add to it, in this order
-  optsLayout(); if (optTab === "dec") optsReplay(); optsShop(); optsPets();
+  optsLayout(); if (optTab === "dec") optsReplay(); optsPets();
 };
 export function toggleOpts() { const el = $("#opts"), on = el.style.display !== "block"; el.style.display = on ? "block" : "none"; if (on) drawOpts(); snd("metalClick", null, 0.5); }
 

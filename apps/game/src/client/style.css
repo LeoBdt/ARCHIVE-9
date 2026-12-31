@@ -78,7 +78,6 @@ body.st #c{cursor:crosshair}
 .ic{width:10px;height:10px;background:currentColor;flex:none}
 .ic.map{clip-path:polygon(0 10%,30% 0,70% 10%,100% 0,100% 90%,70% 100%,30% 90%,0 100%)}
 .ic.snd{clip-path:polygon(0 30%,30% 30%,60% 0,60% 100%,30% 70%,0 70%,0 30%,75% 30%,100% 30%,100% 70%,75% 70%,75% 30%)}
-.ic.sky{clip-path:polygon(30% 0,70% 0,70% 30%,100% 30%,100% 70%,70% 70%,70% 100%,30% 100%,30% 70%,0 70%,0 30%,30% 30%)}
 .ic.pix{background:linear-gradient(90deg,currentColor 40%,transparent 40% 60%,currentColor 60%);-webkit-mask:linear-gradient(currentColor 40%,transparent 40% 60%,currentColor 60%);mask:linear-gradient(#000 40%,transparent 40% 60%,#000 60%)}
 .tc{font:400 10px "Silkscreen",monospace;letter-spacing:.5px;text-transform:uppercase;padding:8px 12px 7px}
 .tc button{font:inherit;text-transform:inherit}
@@ -280,29 +279,6 @@ body.scope #scope{display:block}
 #bboard{position:fixed;inset:0;z-index:20;background:#0a0a0d;overflow:hidden}
 .bcell{position:absolute;width:100vw;height:100vh;transform:scale(.3333);transform-origin:0 0;overflow:hidden;background-size:cover;image-rendering:pixelated;outline:6px solid #0a0a0d}
 .bcell .bcap{position:absolute;left:0;bottom:0;padding:10px 20px 8px;background:#0a0a0d;font:400 32px "Silkscreen",monospace;color:#f5d76e;text-transform:uppercase;z-index:9}
-/* the loading screen: one line per real step, then the way in; the gate in the mountains drawn under it */
-#load{position:fixed;inset:0;z-index:20;background:#0a0a0d;display:flex;align-items:center;justify-content:center;transition:opacity .5s}
-#load.off{opacity:0;pointer-events:none}
-#load .land{position:absolute;left:0;right:0;bottom:0;width:100%;height:34vh;image-rendering:pixelated}
-#load .box{position:relative;width:min(380px,90vw);padding:16px 18px 16px;display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;filter:drop-shadow(4px 4px 0 #0a0a0d99)}
-#load .face{width:36px;height:30px;background:#16161c;border:2px solid #e9e9ee;position:relative}
-#load .face::before{content:"";position:absolute;left:5px;right:5px;top:9px;height:6px;background:#ff4757;animation:blink 5s steps(1) infinite}
-#load .face::after{content:"";position:absolute;left:14px;top:-8px;width:4px;height:6px;background:#ff4757}
-#load h1{margin:0;font:700 12px "Silkscreen",monospace;letter-spacing:1.5px;color:#ff4757}
-#load ol{grid-column:1/3;margin:14px 0 0;padding:0;list-style:none}
-#load li{display:grid;grid-template-columns:14px 1fr auto;column-gap:8px;align-items:center;padding:3px 0;font-size:12px;color:#e9e9ee}
-#load li::before{content:"";width:8px;height:8px;border:2px solid #e9e9ee}
-#load li b{font-weight:400}
-#load li span{color:#f5d76e}
-#load li.now::before{background:#ff4757;border-color:#ff4757;animation:ldot .8s steps(1) infinite}
-#load li.now b{color:#ff4757}
-#load li.done::before{background:#3ddc84;border-color:#3ddc84}
-@keyframes ldot{50%{opacity:.2}}
-#enter{grid-column:1/3;margin:14px 0 0;padding:8px 10px 7px;font:400 11px "Silkscreen",monospace;letter-spacing:1px;text-transform:uppercase;background:#0d0d12;color:#e9e9ee;border:2px solid #e9e9ee;cursor:pointer}
-#enter:hover,#enter:focus-visible{background:#ff4757;border-color:#ff4757;color:#0a0a0d;outline:0}
-#load.ready #enter{animation:lin .4s ease both}
-@keyframes lin{from{opacity:0;transform:translateY(4px)}}
-@media (prefers-reduced-motion:reduce){#load li.now::before,#load .face::before,#load.ready #enter{animation:none}}
 /* the arrival: black bands top and bottom, nothing of the interface, a word to skip it */
 #cine{position:fixed;inset:0;z-index:4;pointer-events:none}
 #cine i{position:absolute;left:0;right:0;height:9vh;background:#0a0a0d;transform:scaleY(0);transition:transform .7s ease}
@@ -599,9 +575,8 @@ body.dep-out .tl .dot{background:#8d8d98}
 #book .tabs button[aria-pressed=true]{background:#33333b;color:#e9e4d6}
 #book .aus{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:6px}
 #book .au{display:grid;grid-template-columns:40px 1fr;column-gap:9px;align-content:start;padding:8px 9px;border:2px solid #8a8474}
-#book .au img{width:40px;height:40px;grid-row:1/3;image-rendering:pixelated;background:#16161c;filter:brightness(0) invert(.32)}
+#book .au img{width:40px;height:40px;grid-row:1/3;image-rendering:pixelated;background:#16161c}
 #book .au.ok{border-color:#5a3a1e;box-shadow:inset 4px 0 0 #b3202f}
-#book .au.ok img{filter:none}
 #book .au b{font:700 10px "Silkscreen",monospace;letter-spacing:.5px;text-transform:uppercase}
 #book .au em{font-style:normal;font-size:11px;color:#33333b}
 #book .au.ok em{color:#8a1f2b}
@@ -652,7 +627,7 @@ body.dep-out .tl .dot{background:#8d8d98}
 .card.rel .pm:hover .go{visibility:visible}
 .card.rel .pg{margin-top:6px}
 .card.rel .hid{margin:12px 0 0}
-/* what can be clicked (66-point.js): one colour kept for it (#5ef1ff), the tip ends with what a click does, Alt names them all */
+/* what can be clicked (66-point.js): one colour kept for it (#5ef1ff), the tip ends with what a click does, F names them all */
 #tip .do{display:block;margin-top:4px;font-size:11px;color:#5ef1ff}
 #tip .do kbd{font:400 10px "Silkscreen",monospace;padding:1px 5px 0;margin-right:6px;background:#5ef1ff;color:#0a0a0d}
 #aidl{position:fixed;inset:0;pointer-events:none;z-index:3;display:none;overflow:hidden}
@@ -757,7 +732,6 @@ body.emowheel,body.emowheel *{cursor:none!important}
 #emow[data-pg="2"] em span{color:#6fd3ff}
 #emow[data-pg="3"] em s.on{background:#fff4d6}
 #emow[data-pg="3"] em span{background:linear-gradient(90deg,#ff4757,#f5d76e,#3ddc84,#6fd3ff,#c4a0ff);-webkit-background-clip:text;background-clip:text;color:transparent}
-#emow[data-pg="3"] canvas{filter:drop-shadow(0 0 0 #0000) drop-shadow(2px 0 0 #ff4757) drop-shadow(-2px 0 0 #6fd3ff)}
 #panel h2{padding-right:26px} /* the close button sits in that corner: a long title wraps before it, with or without the arrows */
 
 /* ================= the looks Léo picked on 25/12 (choix/interfaces.html): they come last and restyle what is above ================= */
@@ -800,9 +774,9 @@ kbd.kc.dk{background:#33333b!important;color:#e9e4d6!important;box-shadow:0 3px 
 /* the menu bar: icons by groups (map and notebook, sound and bots, sky weather pixels, options); the name shows under the one pointed at */
 .tr{gap:0;background:none;border:0;filter:drop-shadow(4px 4px 0 #0a0a0d99)}
 .tr button{order:9;position:relative;box-sizing:border-box;height:34px;min-width:34px;justify-content:center;gap:7px;padding:0 8px;margin-left:8px;background:#0d0d12;border:2px solid #e9e9ee;color:#e9e9ee}
-#bmap{order:1;margin-left:0}#bbook{order:2}#bsnd{order:3}#night{order:5}#bmeteo{order:6}#pix{order:7}#bopt{order:8}
-#bbook,#bmeteo,#pix{margin-left:0;border-left:0}
-#bmap,#bsnd,#night,#bmeteo{border-right-color:#33333b}
+#bmap{order:1;margin-left:0}#bbook{order:2}#bsnd{order:3}#pix{order:7}#bopt{order:8}
+#bbook{margin-left:0;border-left:0}
+#bmap{border-right-color:#33333b}
 .tr button span{display:none}
 .tr .ic{width:14px;height:14px}
 .tr kbd{font:400 10px/12px "Silkscreen",monospace;padding:3px 7px 2px;margin:0 0 3px;background:#e9e9ee;color:#0a0a0d;box-shadow:0 3px 0 #8d8d98}
@@ -1081,6 +1055,8 @@ body:not(.st):not(.fl) #line.bc{max-width:min(1100px,calc(100vw - 816px))}
 #book .aus{display:block;margin:0}
 #book .au,#book .au.ok{grid-template-columns:36px 1fr;gap:1px 10px;padding:7px 0 6px;border:0;border-top:2px solid #c9c1ab;box-shadow:none}
 #book .au img{width:36px;height:36px;grid-row:1/4}
+/* not met: its place kept in the notebook, like a picture to stick in */
+#book .aus .au:not(.ok) img{box-sizing:border-box;border:2px dashed #7a5a3a;background:#e4dac0;box-shadow:none}
 #book .au b{font-size:11px}
 #book .au em{font-size:12px;font-weight:700;color:#8a1f2b}
 #book .au p{grid-column:2;margin:0;font-size:12px}
@@ -1109,26 +1085,6 @@ body:not(.st):not(.fl) #line.bc{max-width:min(1100px,calc(100vw - 816px))}
 #maplg div{display:flex;align-items:center;gap:8px;padding:3px 0}
 #maplg i{box-sizing:border-box;width:11px;height:11px;flex:none;border:2px solid #e9e9ee}
 #maplg b{margin-left:auto;font-weight:700;color:#fff}
-/* the loading screen: a bar of one block a step, the step in hand named under it, the times of those over, then the way in */
-#load{box-sizing:border-box;padding-bottom:34vh}
-#load .box{display:flex;flex-direction:column;align-items:center;width:min(474px,90vw);padding:0;filter:none}
-#load .hd{display:flex;align-items:center;gap:16px;margin-bottom:26px}
-#load .hd .face{transform:scale(1.6);margin:0 12px;flex:none}
-#load h1{font:700 22px "Silkscreen",monospace;letter-spacing:3px}
-#load .bar{display:flex;gap:6px;width:100%}
-#load .bar i{flex:1;box-sizing:border-box;height:18px;border:2px solid #e9e9ee}
-#load .bar i.done{background:#e9e9ee}
-#load .bar i.now{background:#ff4757;border-color:#ff4757}
-#load .nw{display:flex;justify-content:space-between;align-items:baseline;gap:12px;width:100%;margin:12px 0 0;font-size:14px}
-#load .nw b{color:#fff}
-#load .nw span{font:700 12px "Silkscreen",monospace;text-transform:uppercase;color:#f5d76e;white-space:nowrap}
-#load ol{box-sizing:border-box;width:100%;margin:16px 0 0;padding:10px 0 0;border-top:2px solid #33333b}
-#load li{display:none;grid-template-columns:1fr auto;column-gap:20px;padding:1px 0}
-#load li.done,#load li.now:not(:has(span:empty)){display:grid}
-#load li::before{content:none}
-#load li.now b{color:#e9e9ee}
-#enter{margin:22px 0 0;padding:12px 24px 10px;background:#ff4757;color:#0a0a0d;border:0;box-shadow:0 5px 0 #a82a36;font:700 14px "Silkscreen",monospace;letter-spacing:2px}
-#enter:hover,#enter:focus-visible{background:#ff6b78;color:#0a0a0d}
 /* the emote wheel: the four pages by their names over it, each emote its icon, its name, its key; the one aimed at named in the middle */
 #emow b{display:flex;flex-direction:column;align-items:center;gap:7px;transform:translate(-50%,-50%);font:700 11px "Silkscreen",monospace;color:#fff}
 #emow b svg{display:block;fill:#f5d76e}
@@ -1172,7 +1128,6 @@ body:not(.st):not(.fl) #line.bc{max-width:min(1100px,calc(100vw - 816px))}
 .card.rel .adm .acts .ok{--pu:#744c28}
 .hud.tr button:hover,#enter:hover,#opts :not(.rdo)>button:not([data-tab],[data-lum],.esc):hover,#book :not(.tabs)>button:not(#bclose):hover,#track .made button:hover,#track .tk-m button:hover,#track .chain button:not(.ar):hover,#panel .pf [data-pg]:hover,#panel .lect-go:hover,#panel .lect-again:hover,.card.rel .adm .pk button:hover,.card.rel .adm .acts .ok:hover{transform:translateY(-1px)}
 .hud.tr button:active,#opts :not(.rdo)>button:not([data-tab],[data-lum],.esc):active,#book :not(.tabs)>button:not(#bclose):active,#track .made button:active,#track .tk-m button:active,#track .chain button:not(.ar):active,#panel .pf [data-pg]:active,#panel .lect-go:active,#panel .lect-again:active,.card.rel .adm .pk button:active,.card.rel .adm .acts .ok:active{transform:translateY(3px);box-shadow:0 0 0 transparent}
-#enter:active{transform:translateY(5px);box-shadow:0 0 0 transparent} /* its own shadow is 5px */
 /* a text button dips */
 .tc button,.card button:not(.row),#panel .more,#panel .lg-nav button,#panel .gr-path button,#panel .foot.esc,#track .foot.esc,#opts .rdo button,#bclose{transition:transform .07s}
 .tc button:active,.card button:not(.row):active,#panel .more:active,#panel .lg-nav button:active,#panel .gr-path button:active,#panel .foot.esc:active,#track .foot.esc:active,#opts .rdo button:active,#bclose:active{transform:translateY(2px)}
@@ -1198,7 +1153,6 @@ button:disabled,.card.rel .adm .pk button.on{transform:none!important;box-shadow
 #bpet[hidden]{display:none}
 #bpet .coin{width:24px;height:24px}
 #bpet:not([hidden])+#broy{margin-left:0;border-left:0}
-/* your pets (89-zz-pets.js): a small paper, as tall as what it holds */
 /* « Voir en vrai » (89-zz-shop-real.js): the emote's name and the way back, nothing else */
 #shopreal{position:fixed;z-index:25;left:16px;bottom:64px;display:flex;align-items:center;gap:16px;padding:10px 12px 12px 18px;background:#e9e4d6;color:#26221d;border:3px solid #5a3a1e;box-shadow:inset 0 0 0 2px #e9e4d6,inset 0 0 0 4px #c9b98f;font:14px/1.45 "JetBrains Mono",ui-monospace,Menlo,monospace;max-width:calc(100% - 32px);box-sizing:border-box}
 #shopreal[hidden]{display:none}
@@ -1208,8 +1162,6 @@ button:disabled,.card.rel .adm .pk button.on{transform:none!important;box-shadow
 #shopreal button:active{transform:translateY(3px);box-shadow:none}
 #shopreal button:focus-visible{outline:3px solid #1d6fd6;outline-offset:2px}
 body.shopreal #shopdelta{display:none}
-#shop.small{top:auto;width:min(400px,46%);max-height:calc(100% - 32px)}
-#shop.small .tiles{grid-template-columns:repeat(4,1fr)}
 #shopdelta{position:fixed;right:16px;top:60px;z-index:30;font:700 14px "JetBrains Mono",monospace;color:#f3f0e7;background:#0b0b10;padding:3px 8px;border:2px solid #fdc828}
 #shopsay{position:fixed;z-index:8;transform:translate(-50%,-100%);max-width:240px;background:#fbf8ee;color:#26221d;border:2px solid #26221d;padding:6px 10px;pointer-events:none;font:14px/1.45 "JetBrains Mono",monospace}
 #shop{position:fixed;z-index:25;right:16px;top:16px;bottom:16px;width:min(540px,46%);display:flex;flex-direction:column;background:#e9e4d6;color:#26221d;border:3px solid #5a3a1e;box-shadow:inset 0 0 0 2px #e9e4d6,inset 0 0 0 4px #c9b98f;font:14px/1.45 "JetBrains Mono",ui-monospace,Menlo,monospace}
@@ -1264,7 +1216,6 @@ body.shopreal #shopdelta{display:none}
 /* upright phone: the scene above, the paper below */
 @media (max-aspect-ratio:1/1){
   #shop{left:0;right:0;top:auto;bottom:0;width:auto;height:62%;border-width:3px 0 0}
-  #shop.small{width:auto;height:auto;max-height:62%}
   #shopreal{left:8px;right:8px;bottom:104px;max-width:none;justify-content:space-between} /* over the announcements' line (79 px tall, 14 px off the bottom) */
   #shop header{padding:12px 12px 8px 16px}#shop h2{font-size:16px}
   #shop .list{padding:0 12px 10px 16px}#shop .det{padding:10px 16px 14px;margin:0}

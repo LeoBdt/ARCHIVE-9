@@ -1,4 +1,5 @@
 import { $ } from "../engine/boot.js";
+import { onRelease } from "../engine/keys.js";
 
 /* ---------- skipping an animation: a key, the mouse or a finger HELD (Léo, 28/12), the button at the bottom right fills up meanwhile ----------
    One mechanism for all that takes the screen (GATEKEEP.fn, 88-arrival.js): the arrival, the three finales, the bird's flight, a map emote's wide shot.
@@ -31,8 +32,7 @@ export function holdGate(e, press, fn, still) {
 }
 
 export function init() {
-for (const t of ["blur", "pointercancel"]) addEventListener(t, holdOff);
-document.addEventListener("visibilitychange", () => document.hidden && holdOff());
+addEventListener("pointercancel", holdOff); onRelease(holdOff);
 for (const t of ["keydown", "keyup", "pointerup", "click", "pointerdown"]) addEventListener(t, (e) => {
   const H = HOLD; if (!H.eat) return; const key = H.eat[0] === "k";
   if (t === "pointerdown" || (t === "keydown" && !e.repeat && "k:" + holdKey(e) === H.eat)) { H.eat = null; return; } // a new press

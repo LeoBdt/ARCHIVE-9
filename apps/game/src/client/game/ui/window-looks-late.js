@@ -11,7 +11,7 @@ export const emoIcon = (rows) => html`<svg width="33" height="33" viewBox="0 0 1
 // the open page (premPage): each slice its icon, its name and its key, and the pages' names in the middle
 export function wheelNames() {
   const L = emoPage(), R_ = EW.r0 + (EW.r1 - EW.r0) * 0.52 + 3; // a label sits a little past the middle of its slice, where the slice is wide enough for it
-  emoEl.querySelectorAll("b").forEach((el, i) => { if (i >= L.length) return; const a = (i * Math.PI * 2) / L.length; el.style.left = Math.round((EW.n / 2 + Math.sin(a) * R_) * 2) + "px"; el.style.top = Math.round((EW.n / 2 - Math.cos(a) * R_) * 2) + "px"; put(el, html`${emoIcon(L[i].icon)}<span>${L[i].name}</span>${emoLocked(L[i]) ? EMO_LOCK : kc(i + 1)}`); el.classList.toggle("lk", emoLocked(L[i])); });
+  emoEl.querySelectorAll("b").forEach((el, i) => { if (i >= L.length) return; const a = (i * Math.PI * 2) / L.length; el.style.left = Math.round((EW.n / 2 + Math.sin(a) * R_) * 2) + "px"; el.style.top = Math.round((EW.n / 2 - Math.cos(a) * R_) * 2) + "px"; put(el, html`${L[i].face ?? emoIcon(L[i].icon)}<span>${L[i].name}</span>${emoLocked(L[i]) ? EMO_LOCK : L[i].tag ?? kc(i + 1)}`); el.classList.toggle("lk", emoLocked(L[i])); });
   const P = emoPages(), wt = emoEl.querySelector(".wt"); wt.classList.toggle("one", P.length < 2); put(wt.querySelector("div"), P.map((p, i) => html`<a${i === EMW.page ? html` class="on"` : ""}>${p.name}</a>`)); emoEl.style.setProperty("--acc", emoAcc());
 }
 

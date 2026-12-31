@@ -1,5 +1,6 @@
 import { biome } from "@archive-9/game-protocol/land";
 import { REDUCED, T, V, pick, rng } from "../engine/boot.js";
+import { LOADER } from "../ui/loading/loader.js";
 import { CH } from "../data/server-data.js";
 import { Vox, add, afterYou, h2, pixTex, sh, simT, solid, stone, vnoise } from "../engine/three-setup.js";
 import { g4In } from "../engine/grain-named.js";
@@ -13,6 +14,7 @@ import { treeBush, treeFir, treeLarch, treeLeafy } from "./trees.js";
 import { snd } from "../sound/sound.js";
 import { MAIN_W, PLAZA, ROADS, ROAD_X, SHOP_PATH, SHOP_PLOT, SLOTS, STREET_W, TOWN_CLEAR, TRAIL_W, onStreet, townLay } from "./town.js";
 import { plainAt, reliefAt, reliefLay } from "./relief.js";
+import { paveCourt } from "./court.js";
 import { CELLAR, archiveLay, cellarCut, underCellar } from "./archive-plan.js";
 import { passCarve } from "./pass-carve.js";
 import { rl2Dip, reliefGround } from "./relief-slopes.js";
@@ -89,7 +91,6 @@ export const GROUND = [["#38622f", "#3f6e36", "#447a3a", "#4a7f3e", "#528a44"], 
 // where nature must not grow (fields, yards, door paths, things built outdoors, where the map drops you): [x0, z0, x1, z1]
 export const KEEP = [[-100, -24, -92, -12], [-169, -74, -163, -68]];
 // flagstone lanes of the courtyard: from the gate to the keep, and to every door
-const inLane = (x, z) => (x >= -4 && x < 4 && z >= -14 && z < 48) || (z >= -2 && z < 2 && x >= -26 && x < 28) || (z >= 26 && z < 30 && x >= -36 && x < 26) || (x >= -18 && x < -14 && z >= -14 && z < 2) || (z >= -14 && z < -12 && x >= -36 && x < -14) || (x >= -36 && x < -34 && z >= -22 && z < -12) || (x >= 16 && x < 20 && z >= -38 && z < 2) || (z >= -38 && z < -34 && x >= 16 && x < 26) || (z >= -20 && z < -16 && x >= 16 && x < 30) || Math.hypot(x + 1, z + 1 - 12) < 7.5;
 // everything static and small (props, furniture) goes in `deco`, built once the world is laid out
 // flora: flowers, tufts, reeds, lily pads: you walk through them
 export let deco;
@@ -199,7 +200,7 @@ grassMat = (() => {
   v.top(-460, 0, -460, 920, 236, "#3f6e36").top(-460, 0, 224, 920, 236, "#3f6e36").top(-460, 0, -224, 236, 448, "#3f6e36").top(224, 0, -224, 236, 448, "#3f6e36");
   natOff(); natOn("cave");
   // the ground, one 4 × 4 tile at a time: its green says where you are (see biome). Nothing under the mountains, rock in the cave, 1 × 1 tiles around water
-  for (let x = -WORLD; x < WORLD; x += 4) for (let z = -WORLD; z < WORLD; z += 4) {
+  for (let x = -WORLD; x < WORLD; x += 4, LOADER.at("land", 0.05 + (0.35 * (x + WORLD)) / (2 * WORLD))) for (let z = -WORLD; z < WORLD; z += 4) {
     if (inMoat(x, z) || inCastle(x, z) || inSewer(x + 2, z + 2) || mountAt(x + 2, z + 2) > 0) continue;
     const n = vnoise(x / 30 + 7, z / 30 + 3) * 0.72 + vnoise(x / 9, z / 9) * 0.28 + (r() - 0.5) * 0.14, k = Math.max(0, Math.min(4, Math.floor(n * 5)));
     const c = CAVE.has(mIdx(x + 2, z + 2)) ? ["#3f444e", "#454a55", "#4a4f5a", "#454a55", "#50555f"][k] : GROUND[biome(x + 2 + (r() - 0.5) * 14, z + 2 + (r() - 0.5) * 14)][k];
@@ -222,13 +223,8 @@ grassMat = (() => {
     if (f) v.box(x, -1, z, 1, 1, 1, mountAt(x + 0.5, z + 0.5) > 0 ? "#4d545f" : "#5a4a32", false, f);
   }
   natOff();
-  SURF.auto = "flag"; // 12-surfaces.js: the flagstones of the yard, then the cobbles, then what is built over and under the moat
-  // courtyard paving: 2 × 2 slabs, darker flagstones on the lanes
-  for (let x = -CX; x < CX; x += 2) for (let z = -CZ; z < CZ; z += 2) {
-    if (x >= CRYPT_WELL[0] && x < CRYPT_WELL[2] && z >= CRYPT_WELL[1] && z < CRYPT_WELL[3]) continue;
-    // one tone for the yard and one for the lanes: the tile draws the flagstones, each its own tone (a slab of 2 m in its own colour under them was a grid)
-    for (const [a, b, c, d] of cellarCut([x, z, x + 2, z + 2])) v.top(a, 0, b, c - a, d - b, (inLane(x, z) ? "#958c77" : "#b6ac94"));
-  }
+  // the courtyard (court.js), then the cobbles, then what is built over and under the moat
+  paveCourt(v, gv, CRYPT_WELL);
   SURF.auto = "cobble";
   // cobbled roads: the main one from the drawbridge, then the streets (23-town.js). Kerbs on both sides, open at the crossings, the square and the doors;
   // a crossing is framed in dark stone, with a pale heart: you see it from afar, and on the map
@@ -280,7 +276,7 @@ grassMat = (() => {
     const bare = (x, z) => (x > -12 && x < 16 && z > -204 && z < -188) || (x > 168 && x < 184 && z > -28 && z < -12);
     const solidH = (i, j) => (i < 0 || j < 0 || i >= MN || j >= MN || out(MO + i * MC + 2, MO + j * MC + 2) ? 0 : CAVE.get(i + j * MN)?.[1] ?? MH[i + j * MN]);
     const parts = Array.from({ length: 17 }, () => ({ v: new Vox(), box: [1e9, 0, 1e9, -1e9, 0, -1e9] })), ROCK = ["#5d6470", "#535a66", "#666d78", "#6b5d52", "#5a616c", "#4d545f"];
-    for (let j = 0; j < MN; j++) for (let i = 0; i < MN; i++) {
+    for (let j = 0; j < MN; j++, LOADER.at("land", 0.5 + (0.3 * j) / MN)) for (let i = 0; i < MN; i++) {
       const k = i + j * MN, cv = CAVE.get(k), h = cv ? cv[1] : MH[k], x = MO + i * MC, z = MO + j * MC; if (!h || out(x + 2, z + 2)) continue;
       // a neighbour of another piece counts as open air: every piece is closed on its sides, so one that fades never shows a hollow (the cave's rock keeps its foot: see below)
       const pk = partAt(x + 2, z + 2), P = parts[pk], pv = P.v, n = h2(i * 0.37, j * 0.61), DIRS4 = [[i + 1, j, 1], [i - 1, j, 2], [i, j + 1, 16], [i, j - 1, 32]];
