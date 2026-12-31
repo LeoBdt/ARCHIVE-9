@@ -18,6 +18,7 @@ import { ARCH, PLAN, aisleAt } from "./archive-plan.js";
 import { buildShelves, drawShelf, nearLabel, rowLabels, shelfSlots, slotOf } from "./archive-shelves.js";
 import { buildCellar, indexFit } from "./archive-cellar.js";
 import { SQ } from "./squares-hook.js";
+import { MORE } from "./more-hook.js";
 import { TENTS, TENT_AT } from "./square-paving.js";
 import { brazierAt, flameAt, torchAt } from "./flames.js";
 import { drawEmblem, emblemCells } from "../engine/emoji-emblem.js";
@@ -205,7 +206,7 @@ export function init() {
   for (const x of [-3.4, 3.1]) v.box(x, 4.2, 50, 0.3, 1, 0.3, wood); }
   // the well (capability_gaps, wishes), in the middle of the plaza
   for (const [x, z, w, d] of [[-1.8, 10.2, 3.6, 0.7], [-1.8, 13.1, 3.6, 0.7], [-1.8, 10.9, 0.7, 2.2], [1.1, 10.9, 0.7, 2.2]]) { stone(v, x, 0, z, w, 1.1, d, st2, 8); solid(x, 0, z, w, 1.1, d); }
-  v.box(-1.1, 0, 10.9, 2.2, 0.5, 2.2, "#2a6a9c");
+  if (!MORE.well) v.box(-1.1, 0, 10.9, 2.2, 0.5, 2.2, "#2a6a9c");
   v.box(-1.75, 1.1, 11.85, 0.3, 2.5, 0.3, wood).box(1.45, 1.1, 11.85, 0.3, 2.5, 0.3, wood).box(-1.75, 3.3, 11.9, 3.5, 0.22, 0.22, wood).box(-2.3, 3.6, 10.5, 4.6, 0.3, 3, "#8a2a33").box(-1.7, 3.9, 11, 3.4, 0.3, 2, "#75232b").box(-0.25, 1.5, 11.75, 0.5, 0.5, 0.5, "#6b4527").box(-0.03, 2, 11.97, 0.06, 1.3, 0.06, "#c9a66b");
   if (SQ.court) SQ.court.build(v); else {
   // where the voice tents stood (they are on the square now, 46-square.js): a training yard. Sand in a low frame, three straw men, a rack of staves

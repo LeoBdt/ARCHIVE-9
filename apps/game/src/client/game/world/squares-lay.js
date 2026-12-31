@@ -3,8 +3,8 @@ import { solid } from "../engine/three-setup.js";
 import { g3Cloth } from "../engine/grain-fitted.js";
 import { natOff, natOn } from "../engine/surfaces-nature.js";
 import { SURF, surfAs, surfMean } from "../engine/surfaces.js";
-import { cellarCut, cutOut } from "./archive-plan.js";
-import { COBBLE, CX, CZ, GROUND } from "./land.js";
+import { cutOut } from "./archive-plan.js";
+import { COBBLE, CX, CZ, GROUND, cellarCut } from "./land.js";
 import { fmPatchTile } from "./shapes.js";
 
 /* ---------- what the castle's square is laid and furnished with (trial) ---------- */
