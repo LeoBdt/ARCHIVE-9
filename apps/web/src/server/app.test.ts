@@ -1,5 +1,5 @@
 import { DEFAULT_BUDGET_CHOICES, messageTokens } from "@archive-9/core";
-import { addUnitTask, applyAnalysis, createDb, createScreenKey, currentFacts, ensureWebRole, endUnitTask, grantSiteAdmin, openMeeting, readSettings, recordAiUsage, recordDecision, recordEvent, saveMeeting, saveMessage, saveSetting, schema, syncGuildMembers, takeDueTask, WEB_DB_ROLE, writeBotState, writeUnitNote } from "@archive-9/db";
+import { addUnitTask, applyAnalysis, createDb, createScreenKey, currentFacts, ensureWebRole, endUnitTask, grantSiteAdmin, openMeeting, readSettings, readTrialChoices, recordAiUsage, recordDecision, recordEvent, saveMeeting, saveMessage, saveSetting, saveTrialChoice, schema, syncGuildMembers, takeDueTask, WEB_DB_ROLE, writeBotState, writeUnitNote } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { eq } from "drizzle-orm";
 import { mkdtemp, writeFile } from "node:fs/promises";
@@ -635,6 +635,7 @@ describe.skipIf(!url)("site server", () => {
   });
 
   it("gives the site a database user that reads but can't rewrite the archives", async () => {
+    // Postgres shares its users between databases, and test files run side by side: only this one may set the site's.
     await ensureWebRole(conn.client, "testpassword123456");
     const web = new URL(testUrl);
     web.username = WEB_DB_ROLE;
@@ -645,6 +646,9 @@ describe.skipIf(!url)("site server", () => {
       expect(rows[0]?.n).toBeGreaterThan(0);
       await expect(site.client`delete from messages`).rejects.toThrow(/permission denied/);
       await site.client`insert into web_verification (id, identifier, value, expires_at) values ('v', 'i', 'x', now())`;
+      // What the owner chose for the game's trials, twice: added, then changed.
+      for (const choice of ["on", "off"]) await saveTrialChoice(site.db, "ui", choice, ["ui"], OWNER);
+      expect(await readTrialChoices(conn.db)).toEqual({ ui: "off" });
 
       // Settling a unit's notes is all it may do with them, even after a version that granted the whole table.
       await conn.client.unsafe(`grant insert, update on unit_notes to ${WEB_DB_ROLE}`);
