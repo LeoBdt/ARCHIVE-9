@@ -91,7 +91,7 @@ function heading(world: World, id: string, name: string, fragments: number) {
   const r = rng(hash(name) + 11);
   const firstSeenAt = iso(Date.UTC(2026, 7, 14) + Math.floor(r() * 125) * DAY);
   const others = world.people.filter((p) => !p.isBot && p.id !== id).map((p) => ({ name: p.name, w: r() })).sort((a, b) => b.w - a.w).slice(0, 3);
-  return { tagline: fragments ? (pick(TAGLINES, r) as string) : null, messages: Math.round((fragments + 3) * 37 + r() * 200), firstSeenAt, stats: id === world.server.id ? null : { peers: others.map((p, i) => ({ name: p.name, n: Math.round((fragments + 9) * (3 - i) * (0.6 + r() * 0.4)) })) } };
+  return { tagline: fragments ? (pick(TAGLINES, r) as string) : null, firstSeenAt, stats: id === world.server.id ? null : { peers: others.map((p, i) => ({ name: p.name, n: Math.round((fragments + 9) * (3 - i) * (0.6 + r() * 0.4)) })) } };
 }
 function dossier(world: World, id: string) {
   const { DOSSIERS } = fromSnapshot(world) as unknown as { DOSSIERS: { id: string | null; name: string; items: number[] }[] };

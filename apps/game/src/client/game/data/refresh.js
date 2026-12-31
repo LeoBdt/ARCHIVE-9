@@ -59,6 +59,6 @@ function forget(b) {
 function people(w) {
   const home = new Map(SALONS.map((b) => [b.c.id, b])), at = (ago) => vclock() - ago * 60000;
   for (const n of w.CH) { const c = home.get(n.id)?.c; if (c && !c.shut) for (const [name, ago] of Object.entries(n.ago)) c.at[name] = Math.max(c.at[name] ?? 0, at(ago)); }
-  for (const p of w.PEOPLE) { const m = memberOf.get(p.name), b = p.last && home.get(p.last.c.id); if (m) m.today = p.today; if (m && b && at(p.last.ago) > (m.last?.at ?? 0) + 60000) m.last = { c: b.c, b, at: at(p.last.ago) }; }
+  for (const p of w.PEOPLE) { const m = memberOf.get(p.name), b = p.last && home.get(p.last.c.id); if (m) { m.today = p.today; m.messages = p.messages; } if (m && b && at(p.last.ago) > (m.last?.at ?? 0) + 60000) m.last = { c: b.c, b, at: at(p.last.ago) }; }
   placeAll();
 }

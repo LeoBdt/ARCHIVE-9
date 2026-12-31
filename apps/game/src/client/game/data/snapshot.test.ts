@@ -271,6 +271,9 @@ describe("read again while you play", () => {
     const laid = data.TOOLS as [string, number][];
     data.readAgain({ ...before, today: { ...before.today, tools: [{ tool: "createPoll", count: 1 }, { tool: "searchWeb", count: 3 }, { tool: "makeFile", count: 1 }] } }, kept());
     expect(laid).toEqual([["makeFile", 1], ["searchWeb", 3], ["createPoll", 1]]);
+    // One the site no longer counts doesn't keep what was added while you played.
+    data.readAgain({ ...before, today: { ...before.today, tools: [{ tool: "searchWeb", count: 4 }] } }, kept());
+    expect(laid).toEqual([["makeFile", 0], ["searchWeb", 4], ["createPoll", 0]]);
   });
 
   it("says when the bot is away and which models rest", () => {

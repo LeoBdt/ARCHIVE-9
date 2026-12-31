@@ -130,7 +130,7 @@ function decided(e) {
   if (L.userData.tray != null) decide(L);
 }
 // its answer is a message of the salon too, that no event « message » tells
-function decisionCounts(e) { count(e.at, () => { DEC[e.outcome]++; if (e.outcome === "reacted") used("addReaction"); }); const c = e.reply && houseOf(e.room)?.c; if (c) wroteIn(c, e.at, true); }
+function decisionCounts(e) { count(e.at, () => { DEC[e.outcome]++; if (e.outcome === "reacted" && inPublic(e.room)) used("addReaction"); }); const c = e.reply && houseOf(e.room)?.c; if (c) wroteIn(c, e.at, true); }
 // a letter nobody said anything of after that long goes to wait like the others
 const TRAY_S = 90;
 function decide(L) {
@@ -369,6 +369,8 @@ function bond(e) {
   const l = label(`${sgn} ${name}`, v.position.clone().setY(3.2), "ev", () => !S.st, 90); after(5, () => l.kill());
 }
 // one more use today: a tool that had no place on the table of orders takes the next one, if there is one left
+// only what it does in a public channel counts, as on the site: what is told of a DM is for who may read it
+const inPublic = (room) => /^\d+$/.test(room ?? "");
 function used(tool) {
   const known = TOOLS.find((t) => t[0] === tool); if (known) known[1]++; else if (TOOLS.length < TOOLS_SHOWN) TOOLS.push([tool, 1]);
 }
@@ -379,7 +381,7 @@ export function layTools() {
 // it used a tool: makeFile and searchWeb have their own way, any other is an order that leaves the throne for the salon
 function tool(e) {
   const b = e.room && houseOf(e.room);
-  count(e.at, () => { used(e.tool); if (e.tool === "makeFile") { SEEN.files++; if (e.file) FILES.push(e.file); while (FILES.length > 5) FILES.shift(); } }); layTools();
+  if (inPublic(e.room)) count(e.at, () => { used(e.tool); if (e.tool === "makeFile") { SEEN.files++; if (e.file) FILES.push(e.file); while (FILES.length > 5) FILES.shift(); } }); layTools();
   if (e.tool === "makeFile") { // ARCHIVE-6 prints it, it leaves for the salon
     const name = e.file ?? "un fichier"; printery.pressAt = simT; A9[6].userData.busyAt = simT; snd("metalPot1", V(39.5, 1, -21.5), 0.9); after(0.7, () => snd("creak2", V(39.5, 1, -21.5), 0.7));
     if (b?.c) after(1.2, () => { const f = thing("file", V(39.5, 1.2, -21.4), {}); f.userData.tip = () => `Fichier ${name}`; f.userData.cap = () => html`<span class=k>${name}</span>, tiré par ARCHIVE-6, part vers ${b.c.name}`; const tr = trace(f, "file", name, [["Fichier", name], ["Salon", b.c.name], ["Outil", "makeFile"]], b.c.name); stage(tr, "print"); stage(tr, "road"); walk(f, [P(36, -18, 1), P(30, -18, 1), ...OUT_WAY(b)], 11, () => { stage(tr, "post"); gone(f, `${name} posé dans ${b.c.name}`); }); });
@@ -387,7 +389,7 @@ function tool(e) {
   } else if (e.tool === "searchWeb") { // ARCHIVE-5 sends a pigeon, it comes back to the keep
     const pg = thing("pigeon", V(52, 14.5, 48), {}); pg.userData.tip = () => "Le pigeon d'ARCHIVE-5"; pg.userData.cap = () => html`Recherche sur le web : le pigeon d'<span class=k>ARCHIVE-5</span>`;
     const tr = trace(pg, "web", "Le pigeon de l'Éclaireur", [["Outil", "searchWeb"], ["Demandé par", "ARCHIVE-9"]]); stage(tr, "send"); stage(tr, "search");
-    A9[5].userData.busyAt = simT; snd("cloth2", pg.position, 1.2); count(e.at, () => SEEN.web++); feed("Recherche sur le web par ARCHIVE-5");
+    A9[5].userData.busyAt = simT; snd("cloth2", pg.position, 1.2); if (inPublic(e.room)) count(e.at, () => SEEN.web++); feed("Recherche sur le web par ARCHIVE-5");
     fly(pg, V(170, 60, 150), 4, 20, () => { stage(tr, "back", "il revient vers le donjon"); fly(pg, V(0, 27, -27), 5, 30, () => { burst(pg.position, "#e9e9ee", 6); gone(pg, "Le pigeon est rentré au donjon avec sa réponse"); }); });
   } else {
     keep.readAt = simT; snd("knifeSlice", keep.mouth, 0.7); feed(b?.c ? `Action : ${e.tool} dans ${short(b.c.name)}` : `Action : ${e.tool}`); if (!b?.c) return; // nowhere to go that may be told

@@ -978,7 +978,8 @@ export function createApp(deps: AppDeps) {
     });
     app.get("/api/jeu/cimetiere/:day", async (c, next) => {
       const day = z.iso.date().safeParse(c.req.param("day"));
-      if (!day.success || !(await mayRead(c.var.viewer))) {
+      // Nothing is older than Discord, and the database has no year 0.
+      if (!day.success || day.data < "2015" || !(await mayRead(c.var.viewer))) {
         await next();
         return;
       }

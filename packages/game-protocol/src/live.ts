@@ -69,7 +69,7 @@ export const liveEvent = z.discriminatedUnion("kind", [
   /** `drawer`: where the fragment was; `to`: the drawer it moved to, in the same dossier. `grave`: what the graveyard keeps of a merge or a removal. */
   z.strictObject({ kind: z.literal("tidy"), at: date, op: z.enum(["move", "merge", "delete"]), memberId: id, to: z.string().nullable(), ref: z.string().nullable(), drawer: z.string().nullable(), grave: grave.nullable() }),
   z.strictObject({ kind: z.literal("relation"), at: date, memberId: id, affinity: z.number(), trust: z.number() }),
-  /** A tool it used; `file`: what makeFile made. */
+  /** A tool it used; `file`: what makeFile made. `room` is null in a DM, told only to who may read it. */
   z.strictObject({ kind: z.literal("tool"), at: date, tool: z.string(), file: z.string().nullable(), room: id.nullable() }),
   z.strictObject({ kind: z.literal("skill"), at: date, skillId: z.uuid(), name: z.string(), memberId: id.nullable() }),
   /** Something it couldn't do, or a wish. */

@@ -52,7 +52,8 @@ export const worldSnapshot = z.strictObject({
       inGuild: z.boolean(),
       /** Their last message of the last 24 h, in one of the channels below. */
       last: z.strictObject({ channelId: id, at: date }).nullable(),
-      /** Their messages since midnight in those channels. */
+      /** Their archived messages in those channels, and those since midnight. */
+      messages: count,
       today: count,
     }),
   ),
@@ -86,7 +87,7 @@ export const worldSnapshot = z.strictObject({
   voice: z.strictObject({
     /** The public ones. */
     channels: z.array(z.strictObject({ id, name: z.string(), category: z.string().nullable(), members: z.array(id) })),
-    /** Where ARCHIVE-9 sits, with how many people. Null in a private one too. */
+    /** Where ARCHIVE-9 sits, with how many people. Null in a private one, or when it stopped. */
     bot: z.strictObject({ channelId: id, people: count }).nullable(),
   }),
 

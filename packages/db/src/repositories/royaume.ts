@@ -290,9 +290,9 @@ export async function worldMessages(db: Database, opts: Omit<Opts, "listened" | 
       from ${serverMessages(true)} and m.created_at > ${new Date(now.getTime() - DAY_MS).toISOString()}::timestamptz and m.created_at <= ${moment.at}::timestamptz
       group by 1, 2`),
     readMembers(db),
-    db.execute<{ channel: string; author: string; n: number }>(sql`
-      select m.channel_id as channel, m.author_id as author, count(*)::int as n
-      from ${serverMessages(true)} and m.created_at >= ${dayStart(moment)} and m.created_at <= ${moment.at}::timestamptz group by 1, 2`),
+    db.execute<{ channel: string; author: string; n: number; today: number }>(sql`
+      select m.channel_id as channel, m.author_id as author, count(*)::int as n, (count(*) filter (where m.created_at >= ${dayStart(moment)}))::int as today
+      from ${serverMessages(true)} and m.created_at <= ${moment.at}::timestamptz group by 1, 2`),
   ]);
   const { today, record, firstAt, window } = dayFigures(dayRows, clock?.today ?? "");
   const known = new Map(opts.directory.map((c) => [c.id, c]));
@@ -324,8 +324,12 @@ export async function worldMessages(db: Database, opts: Omit<Opts, "listened" | 
   const shown = new Set(channels.map((c) => c.id));
   const lastOf = new Map<string, { channelId: string; at: Date }>();
   for (const { memberId, channelId, at } of latest) if (shown.has(channelId) && !lastOf.has(memberId)) lastOf.set(memberId, { channelId, at });
-  const todayOf = new Map<string, number>();
-  for (const r of authorRows) if (shown.has(r.channel)) todayOf.set(r.author, (todayOf.get(r.author) ?? 0) + r.n);
+  const wroteOf = new Map<string, { messages: number; today: number }>();
+  for (const r of authorRows) {
+    if (!shown.has(r.channel)) continue;
+    const before = wroteOf.get(r.author) ?? { messages: 0, today: 0 };
+    wroteOf.set(r.author, { messages: before.messages + r.n, today: before.today + r.today });
+  }
   return {
     now,
     today,
@@ -334,8 +338,8 @@ export async function worldMessages(db: Database, opts: Omit<Opts, "listened" | 
     channels,
     /** Each person's last message of the last 24 h, in the channels above only. */
     lastOf,
-    /** What each person wrote since midnight, there too. */
-    todayOf,
+    /** How many messages of each person are archived, there too, and those since midnight. */
+    wroteOf,
     privateChannels: channelRows.filter((r) => known.has(r.channel) && known.get(r.channel)?.isPublic !== true).length,
     members: { people: counts?.people ?? 0, bots: counts?.bots ?? 0 },
   };

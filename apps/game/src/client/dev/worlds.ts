@@ -118,7 +118,8 @@ function lastOf(now: number, name: string, channels: readonly Channel[]): Person
   return { channelId, at: new Date(now - (46 + r() * (24 * 60 - 47)) * MINUTE).toISOString() };
 }
 
-const person = (now: number, name: string, channels: readonly Channel[], over: Partial<Person> = {}, fragments = 0): Person => ({ id: idOf(name), name, avatar: null, isBot: false, inGuild: true, last: lastOf(now, name, channels), today: over.isBot ? 0 : wroteToday(now, name, channels, fragments), ...over });
+const wrote = (today: number, fragments: number) => ({ messages: today && today + (fragments + 3) * 37, today });
+const person = (now: number, name: string, channels: readonly Channel[], over: Partial<Person> = {}, fragments = 0): Person => ({ id: idOf(name), name, avatar: null, isBot: false, inGuild: true, last: lastOf(now, name, channels), ...wrote(over.isBot ? 0 : wroteToday(now, name, channels, fragments), fragments), ...over });
 
 /** When a dossier last changed, from its name: one in three within two days, the others over the months since it was opened. */
 function changedAt(now: number, name: string) {

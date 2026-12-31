@@ -8,7 +8,7 @@ import { Html } from "../../ui/html.ts";
 import { MEMBERS } from "../actors/member-looks.js";
 import { villagers, visitors } from "../actors/people.js";
 import { FLOW_OF } from "../data/flows.js";
-import { BURIED, FILES, HEALTH, TOOLS, VOICE } from "../data/server-data.js";
+import { BURIED, FILES, HEALTH, SEEN, TOOLS, VOICE } from "../data/server-data.js";
 import { buildings, outdoor } from "./buildings.js";
 import { MACHINE } from "./engine-room.js";
 import { grDay, grTree } from "./graveyard-register.js";
@@ -70,12 +70,17 @@ describe("the world of a real server", () => {
   live("counts a tool it uses, and hangs the file it makes", () => {
     const uses = () => (TOOLS as [string, number][]).find(([tool]) => tool === "makeFile")?.[1] ?? 0;
     const before = uses();
-    play("tool", { at: new Date(NOW + 1000).toISOString(), tool: "makeFile", file: "nouveau.pdf", room: null });
+    const room = server().channels[0]?.id;
+    play("tool", { at: new Date(NOW + 1000).toISOString(), tool: "makeFile", file: "nouveau.pdf", room });
     expect(uses()).toBe(before + 1);
     expect((FILES as string[]).at(-1)).toBe("nouveau.pdf");
     expect(tips("La table des ordres").join()).toContain("makeFile");
-    play("tool", { at: new Date(NOW - 1000).toISOString(), tool: "makeFile", file: null, room: null });
+    play("tool", { at: new Date(NOW - 1000).toISOString(), tool: "makeFile", file: null, room });
     expect(uses()).toBe(before + 1);
+    // In a DM, it is only told to who may read it: the site doesn't count it.
+    const web = SEEN.web;
+    for (const tool of ["makeFile", "searchWeb"]) play("tool", { at: new Date(NOW + 2000).toISOString(), tool, file: null, room: null });
+    expect([uses(), SEEN.web]).toEqual([before + 1, web]);
   });
 
   live("says a new version is on its way", () => {

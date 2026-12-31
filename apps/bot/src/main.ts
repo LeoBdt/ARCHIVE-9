@@ -46,7 +46,7 @@ import { Meetings } from "./units/meeting.ts";
 import { Orders } from "./units/orders.ts";
 import { describePending } from "./vision.ts";
 import { VoicePresence } from "./voice/presence.ts";
-import { VoiceRooms } from "./voice/rooms.ts";
+import { BEAT_MS, VoiceRooms } from "./voice/rooms.ts";
 import { Speech } from "./voice/speech.ts";
 
 const env = parseEnv();
@@ -255,10 +255,13 @@ const safely = (label: string, task: () => Promise<unknown>) => {
 };
 
 const voiceRooms = new VoiceRooms(db, log);
-function sayVoiceRooms() {
+function sayVoiceRooms(beat = false) {
   const guild = discord.guilds.cache.get(env.DISCORD_GUILD_ID);
-  if (guild) safely("voice rooms", () => voiceRooms.publish(guild));
+  if (guild) safely("voice rooms", () => voiceRooms.publish(guild, beat));
 }
+setInterval(() => {
+  sayVoiceRooms(true);
+}, BEAT_MS);
 
 /** A login takes a second or two; past this, voice goes on without 7. */
 const UNITS_WAIT_MS = 15_000;
@@ -508,8 +511,11 @@ discord.on(Events.VoiceStateUpdate, (before, after) => {
   if (after.guild.id === env.DISCORD_GUILD_ID) sayVoiceRooms();
 });
 // Back from a cut, people may have moved without a word.
-discord.on(Events.ShardReady, sayVoiceRooms);
-discord.on(Events.ShardResume, sayVoiceRooms);
+for (const back of [Events.ShardReady, Events.ShardResume] as const) {
+  discord.on(back, () => {
+    sayVoiceRooms();
+  });
+}
 
 discord.on(Events.GuildCreate, (guild) => {
   if (guild.id === env.DISCORD_GUILD_ID) safely("command registration", () => registerCommands(guild));
@@ -522,6 +528,8 @@ const channelsChanged = (channel: DMChannel | NonThreadGuildBasedChannel) => {
 discord.on(Events.ChannelCreate, channelsChanged);
 discord.on(Events.ChannelUpdate, (_old, channel) => {
   channelsChanged(channel);
+  // It may have turned private.
+  if (channel.isVoiceBased()) sayVoiceRooms();
 });
 discord.on(Events.ChannelDelete, channelsChanged);
 
@@ -571,6 +579,7 @@ async function shutdown(signal: string) {
   health.close();
   await accounts.stop();
   await discord.destroy();
+  await voiceRooms.stop();
   await introspector?.close();
   await closeDb();
   process.exit(0);

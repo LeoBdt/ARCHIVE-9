@@ -131,7 +131,7 @@ function villagerCard(m) {
   const lk = looks(n), a = affinityOf(n), [bl, bc] = BOND[bondOf(a ?? 0)], held = SITE.dossier(m.id).read(), t = held.data?.top;
   return html`${[html`<div class="vc"><img src="${lk.url}" alt=""><div><h2>${n}</h2>${!t ? html`<p class="tag">${siteWord(held)}</p>` : t.tagline ? html`<p class="tag">« ${t.tagline} »</p>` : ""}</div></div>`,
     html`<p class="bond" data-css="--c:${bc}"><i></i>${bl}<span>affinité ${(a ?? 0) > 0 ? "+" : ""}${a ?? 0}</span></p>`,
-    html`<dl><dt>Où</dt><dd>${whereNow(m)}</dd><dt>Dernier message</dt><dd>${lastLine(m)}</dd><dt>Fragments</dt><dd>${m.ds.items.length}</dd>${t ? html`<dt>Messages</dt><dd>${fr(t.messages)} archivés</dd><dt>Arrivé</dt><dd>le ${dayFr(new Date(t.since))}</dd>` : ""}</dl>`,
+    html`<dl><dt>Où</dt><dd>${whereNow(m)}</dd><dt>Dernier message</dt><dd>${lastLine(m)}</dd><dt>Fragments</dt><dd>${m.ds.items.length}</dd>${t ? html`<dt>Messages</dt><dd>${fr(m.messages)} archivés</dd><dt>Connu</dt><dd>depuis le ${dayFr(new Date(t.since))}</dd>` : ""}</dl>`,
     t?.peers.length ? html`<h3>Parle surtout avec</h3><p>${t.peers.map(([x, k]) => `${x} (${fr(k)})`).join(", ")}<br><em>réponses et mentions, 90 derniers jours</em></p>` : "",
     archives.shelves.some((s) => s.ds.name === n) ? html`<div class="made"><button data-shelf="${n}">Aller à son étagère</button></div>` : ""]}`;
 }

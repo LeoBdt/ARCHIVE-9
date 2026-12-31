@@ -370,7 +370,9 @@ describe.skipIf(!url)("the game's world", () => {
 
     it("says where ARCHIVE-9 sits when the voice channel is public", async () => {
       await writeBotState(conn.db, "voice", { channelId: VOICE, channel: "Vocal 1", people: 2, speaking: false, waiting: [] });
-      expect((await read()).world.voice).toEqual({ channels: [{ id: VOICE, name: "Vocal 1", category: null, members: [] }], bot: { channelId: VOICE, people: 2 } });
+      await writeBotState(conn.db, "voice_rooms", { at: new Date().toISOString(), rooms: [{ channelId: VOICE, members: [TOM] }] });
+      await writeBotState(conn.db, "jobs", { nextTickAt: new Date(Date.now() + 60_000).toISOString(), tickMs: 300_000, step: null });
+      expect((await read()).world.voice).toEqual({ channels: [{ id: VOICE, name: "Vocal 1", category: null, members: [TOM] }], bot: { channelId: VOICE, people: 1 } });
     });
 
     it("holds 30 versions of its mind and 200 relations", async () => {

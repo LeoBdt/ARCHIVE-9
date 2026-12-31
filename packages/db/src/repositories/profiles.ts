@@ -1,5 +1,6 @@
 import { and, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
+import { readBotStateKey, writeBotState } from "./events.ts";
 import { readTesters, saveTester } from "./settings.ts";
 import { aiExchanges, aiUsage, members, messages, profileFacts, profileSummaries, relationships, skills, factCorrections, feedback, memberPreferences, voiceWelcomes, decisions, botEvents, settingChanges, followUps, unitMeetings, unitNotes, unitTasks } from "../schema.ts";
 
@@ -107,6 +108,8 @@ export async function forgetMember(db: Database, memberId: string, how: { webhoo
       if (goneNotes.includes(String(rest.noteId)) || goneTasks.includes(String(rest.taskId)) || about(rest)) await tx.delete(botEvents).where(eq(botEvents.id, e.id));
       else if (about(reason)) await tx.update(botEvents).set({ data: { ...rest, reason: null } }).where(eq(botEvents.id, e.id));
     }
+    const seated = await readBotStateKey<{ at: string; rooms: { channelId: string; members: string[] }[] }>(tx, "voice_rooms");
+    if (seated?.rooms.some((r) => r.members.includes(memberId))) await writeBotState(tx, "voice_rooms", { ...seated, rooms: seated.rooms.map((r) => ({ ...r, members: r.members.filter((id) => id !== memberId) })) });
     // The journal keeps no trace of them: their decisions go, the events lose their name.
     await tx.delete(decisions).where(eq(decisions.authorId, memberId));
     await tx.update(botEvents).set({ memberId: null, data: {} }).where(eq(botEvents.memberId, memberId));

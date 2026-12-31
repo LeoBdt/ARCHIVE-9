@@ -92,9 +92,9 @@ export function readAgain(snapshot, kept) {
   SKILL_NAMES.splice(0, SKILL_NAMES.length, ...w.SKILL_NAMES); SKILL_IDS.splice(0, SKILL_IDS.length, ...w.SKILL_IDS);
   for (const t of TASKS) { const n = w.TASKS.find((x) => x.id === t.id); t.spent = n?.spent ?? 0; t.cap = n?.cap ?? null; }
   for (const k in OTHER_TASKS) OTHER_TASKS[k] = w.OTHER_TASKS[k];
-  // a tool keeps its place on the table: another one shows if there is room
+  // a tool keeps its place on the table, at 0 once the site no longer counts it: another one shows if there is room
   const read = new Map(w.TOOLS);
-  for (const t of TOOLS) { t[1] = read.get(t[0]) ?? t[1]; read.delete(t[0]); }
+  for (const t of TOOLS) { t[1] = read.get(t[0]) ?? 0; read.delete(t[0]); }
   for (const [tool, n] of read) if (TOOLS.length < TOOLS_SHOWN) TOOLS.push([tool, n]);
   for (const v of VOICE) { const n = w.VOICE.find((x) => x[3] === v[3]); v[1].splice(0, v[1].length, ...(n?.[1] ?? [])); v[2] = n?.[2] ?? 0; }
   return w;

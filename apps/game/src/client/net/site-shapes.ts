@@ -88,7 +88,6 @@ const STAMPS: Record<string, [text: string, style: string]> = { fact: ["FAIT", "
 export const dossierShape = z
   .object({
     tagline: z.string().nullable(),
-    messages: z.number(),
     firstSeenAt: date,
     /** Null for the server's own. */
     stats: z.object({ peers: z.array(z.object({ name: z.string(), n: z.number() })) }).nullable(),
@@ -107,7 +106,7 @@ export const dossierShape = z
       }),
     ),
   })
-  .transform(({ facts, tagline, messages, firstSeenAt, stats }) => {
+  .transform(({ facts, tagline, firstSeenAt, stats }) => {
     const cards = facts
       .sort((a, b) => a.number - b.number)
       .map((f) => ({
@@ -125,7 +124,7 @@ export const dossierShape = z
       }));
     return {
       drawers: Map.groupBy(cards, (card) => card.category),
-      top: { tagline, messages, since: ms(firstSeenAt), peers: (stats?.peers ?? []).slice(0, 3).map((p): [name: string, n: number] => [p.name, p.n]) },
+      top: { tagline, since: ms(firstSeenAt), peers: (stats?.peers ?? []).slice(0, 3).map((p): [name: string, n: number] => [p.name, p.n]) },
     };
   });
 

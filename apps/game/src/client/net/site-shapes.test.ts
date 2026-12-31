@@ -74,10 +74,10 @@ describe("its mind", () => {
 describe("a dossier", () => {
   const fact = { ref: "K7QX3M", category: "gouts", nature: "fact", confidence: 0.8, content: "t", reportedByName: null, sourceMessageId: "1", source: "https://discord.com/channels/1/2/3", number: 2, createdAt: at };
 
-  const head = { tagline: "Parle peu.", messages: 12, firstSeenAt: at, stats: { peers: ["Lou", "Jade", "Inès", "Théo"].map((name, i) => ({ name, n: 9 - i })) } };
+  const head = { tagline: "Parle peu.", firstSeenAt: at, stats: { peers: ["Lou", "Jade", "Inès", "Théo"].map((name, i) => ({ name, n: 9 - i })) } };
 
   it("is headed by what the site says of its person", () => {
-    expect(dossierShape.parse({ ...head, facts: [] }).top).toEqual({ tagline: "Parle peu.", messages: 12, since: NOW, peers: [["Lou", 9], ["Jade", 8], ["Inès", 7]] });
+    expect(dossierShape.parse({ ...head, facts: [] }).top).toEqual({ tagline: "Parle peu.", since: NOW, peers: [["Lou", 9], ["Jade", 8], ["Inès", 7]] });
     expect(dossierShape.parse({ ...head, tagline: null, stats: null, facts: [] }).top.peers).toEqual([]);
   });
 

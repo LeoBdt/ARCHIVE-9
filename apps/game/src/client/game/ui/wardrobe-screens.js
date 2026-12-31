@@ -12,7 +12,7 @@ import { SITE } from "../../net/site.ts";
 // asked for as soon as the entry opens, so that its last step, the pass, has it
 function memberSince() {
   const id = SITE.me.read().data?.id, top = id && SITE.dossier(id).read().data?.top;
-  return top ? `Membre du serveur depuis le ${new Date(top.since).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" })}` : "Membre du serveur";
+  return top ? `Connu d'ARCHIVE-9 depuis le ${new Date(top.since).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" })}` : "Membre du serveur";
 }
 
 /* ---------- the entry (A « Feuillet ») and the wardrobe (A « Rayons ») as Léo validated them, copied by tools/mkgarde.py ----------

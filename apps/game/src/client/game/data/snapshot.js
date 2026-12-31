@@ -65,7 +65,7 @@ export function fromSnapshot(w, kept = {}) {
   });
   const byId = new Map(CH.map((c) => [c.id, c]));
   // last: their last message of the last 24 h, { c: the channel, ago: minutes }; null: longer ago, or never
-  const PEOPLE = w.people.map((p) => ({ id: p.id, name: names.get(p.id), bot: p.isBot, inGuild: p.inGuild, avatar: p.avatar, today: p.today, last: p.last && byId.has(p.last.channelId) ? { c: byId.get(p.last.channelId), ago: ago(p.last.at) } : null }));
+  const PEOPLE = w.people.map((p) => ({ id: p.id, name: names.get(p.id), bot: p.isBot, inGuild: p.inGuild, avatar: p.avatar, messages: p.messages, today: p.today, last: p.last && byId.has(p.last.channelId) ? { c: byId.get(p.last.channelId), ago: ago(p.last.at) } : null }));
 
   const DRAWERS = w.drawers.map((d) => [d.label, d.color]);
   const dossier = (id, name, d) => ({ id, name, changedAt: d ? Date.parse(d.changedAt) : 0, summaryAt: d?.summaryAt ? Date.parse(d.summaryAt) : null, items: dealItems(name, w.drawers.map((x) => d?.drawers[x.key] ?? 0)) });
