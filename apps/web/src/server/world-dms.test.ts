@@ -231,11 +231,12 @@ describe.skipIf(!url)("the DMs, as each player is told", () => {
 
   it("shows the messages that wait to their author alone, as « En attente » does, and never after a switch to private", async () => {
     const id = await say(TOM, TOM_DM, MIN);
-    await say(SELF, TOM_DM);
+    // Each a moment ago: what is written in the very millisecond of the reading isn't waiting yet.
+    await say(SELF, TOM_DM, 3_000);
     // Kept from before she made them private.
-    await say(ZOE, ZOE_DM);
+    await say(ZOE, ZOE_DM, 2_000);
     // The bot wrote first: nobody can say whose it is.
-    await say(SELF, PAUL_DM);
+    await say(SELF, PAUL_DM, 1_000);
     const room = worldWaitingRoom(conn.db, { secret });
     const read = async (who: Who) => worldWaiting.parse(JSON.parse(await room.read(VIEWERS[who]))).conversations.map((c) => [c.count, c.messages.length]);
     expect(await read("owner")).toEqual([[2, 0], [1, 0], [1, 0]]);
