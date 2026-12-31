@@ -1,4 +1,5 @@
 import { REDUCED } from "../engine/boot.js";
+import { SHOW_KEY } from "../engine/keys.js";
 import { cam } from "../engine/three-setup.js";
 import { tmp } from "../engine/labels.js";
 import { html, put } from "../../ui/html.ts";
@@ -69,7 +70,7 @@ const keysOf = {
   back: () => cap(TXT.esc, true, "Escape"),
   give: () => cap("E", false, "e"),
   map: () => cap("M", false, "m"),
-  alt: () => html`<em>${TXT.hold}</em>${cap("Alt", true, "AltLeft")}`,
+  alt: () => html`<em>${TXT.hold}</em>${cap(SHOW_KEY.toUpperCase(), false, SHOW_KEY)}`,
   wave: () => html`<em>${TXT.hold}</em>${cap("B", false, "b")}`,
 };
 /** at(): the point of the world it stands by, or null for the bottom of the screen. act: what a click on it does. */
@@ -91,7 +92,7 @@ function askPlace() {
   const x = ASK.side > 0 ? s.x + 44 : s.x - 44 - w, y = Math.min(innerHeight - 170 - h, Math.max(70, s.y - h / 2));
   b.classList.toggle("left", ASK.side < 0); b.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
 }
-function press(e, down) { for (const k of ASK.box.querySelectorAll(".acc-key[data-code]")) if (k.dataset.code === e.code || k.dataset.code === e.key.toLowerCase() || (k.dataset.code === "ShiftLeft" && e.key === "Shift") || (k.dataset.code === "AltLeft" && e.key === "Alt")) k.classList.toggle("down", down); }
+function press(e, down) { for (const k of ASK.box.querySelectorAll(".acc-key[data-code]")) if (k.dataset.code === e.code || k.dataset.code === e.key.toLowerCase() || (k.dataset.code === "ShiftLeft" && e.key === "Shift")) k.classList.toggle("down", down); }
 
 /* --- the eyelids: they shut on ARCHIVE-9's eye and open on you --- */
 let lids;

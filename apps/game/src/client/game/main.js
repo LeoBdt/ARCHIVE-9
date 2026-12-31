@@ -3,6 +3,7 @@
 import { LOAD2 } from "./ui/loading2/switch.js";
 import { init as init0 } from "./engine/boot.js";
 import { init as init1 } from "./ui/wardrobe-gate.js";
+import { init as init1b } from "./engine/keys.js";
 import { init as init2 } from "./ui/loading-screen.js";
 import { init as init3 } from "./data/server-data.js";
 import { init as init4 } from "./data/channels.js";
@@ -148,6 +149,7 @@ export async function start(dev, snapshot, live, tried) {
   LOAD2.at("engine", 0.4);
   init0();
   init1();
+  init1b();
   init2();
   init3(snapshot);
   liveInit(live);

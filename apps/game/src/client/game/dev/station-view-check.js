@@ -35,7 +35,7 @@ if (hv("stocc")) onceIn(() => {
   document.body.dataset.stocc = `${st.name} | view y ${S.sy.toFixed(2)} p ${S.sp.toFixed(2)} d ${S.sd.toFixed(1)} fov ${S.fov} cam ${p.toArray().map((n) => n.toFixed(1))} box ${lo.map((n) => n.toFixed(1))} + ${sz.map((n) => n.toFixed(1))} | index ${ix}/${N2} | drawn ${dr}/${N2} (${[...who].map(([k, n]) => `${k} ×${n}`).join(", ")}) | drawn only: ${[...only].map(([k, e]) => `${k} ×${e.n} near ${e.at}`).join(" ; ")}`;
 });
 /* #stwhy=Name[&stroom=K]: for each part of that « poste » the mouse does not reach from its view, why (body[data-stwhy]):
-   at the 9 points Alt tries on it: `out` = off the screen, `decor` = the decor stands before it, else the name of what answers there instead. */
+   at the 9 points F tries on it: `out` = off the screen, `decor` = the decor stands before it, else the name of what answers there instead. */
 if (hv("stwhy")) onceIn(() => {
   const nm = decodeURIComponent(hv("stwhy")), rb = hv("stroom") ? PLACES[+hv("stroom")][2] : null, st = stations.find((s) => s.name.startsWith(nm) && (!rb || s.b === rb)); if (!st) return (document.body.dataset.stwhy = "no such poste");
   if (typeof arrivalEnd === "function" && S.intro) arrivalEnd();

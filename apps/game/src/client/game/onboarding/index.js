@@ -1,4 +1,5 @@
 import { DEVTOOLS, REDUCED } from "../engine/boot.js";
+import { SHOW_KEY } from "../engine/keys.js";
 import { S, cam, simT } from "../engine/three-setup.js";
 import { GATEKEEP } from "../ui/loading-screen.js";
 import { ARRIVE, ARR_PLAN, arrivalReset, arrivalSkip, arrivalStart, loadHide } from "../camera/arrival.js";
@@ -131,7 +132,7 @@ function give() { if (D.st.step !== "walk" || S.follow) return; learn("give"); s
 function later(dt) {
   if (D.st.end === "played" && (!learned("back") || asked() === "back") && followed(() => PAGE.hush())) return;
   if (D.st.end !== "played" || S.st || S.follow || mapOpen() || annBusy()) { if (["alt", "wave", "follow"].includes(asked())) unask(); D.met = 0; return; }
-  if (asked() === "alt") { if (S.keys.has("alt")) learn("alt"); else if (!S.room || simT - D.shownAt > 12) learn("alt", false); return; }
+  if (asked() === "alt") { if (S.keys.has(SHOW_KEY)) learn("alt"); else if (!S.room || simT - D.shownAt > 12) learn("alt", false); return; }
   if (asked() === "wave") { if (EMW.open || EMW.on.has(player)) learn("wave"); else if (simT - D.shownAt > 9) learn("wave", false); return; }
   if (asked() === "follow") { if (!D.target?.parent || !PAGE.onScreen(D.target.position, 60)) { unask(); PAGE.hush(); } else if (simT - D.shownAt > 9) { learn("follow", false); PAGE.hush(); } return; }
   if (asked() && asked() !== "walk") return;

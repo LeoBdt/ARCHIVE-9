@@ -1,4 +1,4 @@
-import { $, T, rng } from "../engine/boot.js";
+import { T, rng } from "../engine/boot.js";
 import { S, SKY_DISC, SPILL, SUN_DIR, SUN_LEN, UNIT, WIN_DARK, WIN_LIT, add, cam, hemi, hv, pixTex, scene, simT, sun } from "../engine/three-setup.js";
 import { nightOnly } from "./surroundings.js";
 import { lampPick, lightTick } from "./lights.js";
@@ -123,16 +123,13 @@ export let applySky = function (l) {
   orbMat.color.copy(l.orb); sunDisc.scale.setScalar(l.discS); sunDisc.visible = l.up; cloudMat.color.copy(l.cloud);
   motes.material.color.lerpColors(POLLEN, FIREFLY, l.lamp); motes.material.size = night ? 3 : 2; motes.material.opacity = 0.6 + 0.4 * l.lamp;
 };
-// which sky is wanted: the hour of Paris, or the phase picked with the « Ciel » button (seen at its own hour of today)
+// which sky is wanted: the hour of Paris, or the phase the owner looks at from his panel (Monde, « Lumières des heures »), seen at its own hour of today
 export function sky() {
   const H = phaseHours(), h = SKYV.mode ? (SKYV.mode === "night" ? H.nightStart + 2 : H.at[SKYV.mode]) : utcHour();
   S.phase = skyAt(skyTo, h, H); if (SKYV.mode) S.phase = SKYV.mode;
   SKYV.at = simT; SKYV.settle = 3;
   if (SKYV.first) { SKYV.first = false; mixLook(skyCur, skyTo, skyTo, 1); skyCur.up = skyTo.up; applySky(skyCur); SKYV.settle = 0; }
-  $("#night span").textContent = `Ciel : ${SKYV.mode ? PHASE[SKYV.mode].name.toLowerCase() : "heure de Paris"}`;
 }
-// the « Ciel » button: the hour of Paris, then each phase in turn
-export function nextSky() { const ids = PHASES.map((p) => p.id), i = ids.indexOf(SKYV.mode); SKYV.mode = SKYV.mode === null ? ids[1] : i === 0 ? null : ids[(i + 1) % ids.length]; sky(); }
 // every frame: the dome, the stars and the disc stay around the camera; the look glides to the wanted one (asked again every 30 s)
 export function skyTick(dt) {
   boardTick(); wxTick(dt);

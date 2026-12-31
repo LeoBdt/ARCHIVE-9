@@ -10,10 +10,10 @@ import { html, put } from "../../ui/html.ts";
 // so a choice added there, a secret more, a new page show up without a word here.
 
 /* --- the menu bar: icons by groups; the value beside the icon, the name under it when pointed at --- */
-// each button's own text stays the source (« Ciel : matin », « Carnet 7/8 », « Son coupé »): its name goes to data-l, its value to data-v
+// each button's own text stays the source (« Carnet 7/8 », « Son coupé »): its name goes to data-l, its value to data-v
 function menuSync() {
   for (const b of document.querySelectorAll(".hud.tr button")) {
-    const t = b.querySelector("span")?.textContent ?? "", m = /^(Ciel|Météo) : (.*)$/.exec(t) ?? /^(Carnet|Pixels) (.*)$/.exec(t), l = m ? m[1] : t, v = m ? m[2].slice(0, 1).toUpperCase() + m[2].slice(1) : "";
+    const t = b.querySelector("span")?.textContent ?? "", m = /^(Carnet|Pixels) (.*)$/.exec(t), l = m ? m[1] : t, v = m ? m[2].slice(0, 1).toUpperCase() + m[2].slice(1) : "";
     if (b.dataset.l !== l) b.dataset.l = l; if (b.dataset.v !== v) b.dataset.v = v;
   }
 }
@@ -41,7 +41,7 @@ export function bookLayout() {
   const left = document.createElement("div"), right = document.createElement("div"), top = document.createElement("div"), h3 = [...el.querySelectorAll("h3")];
   left.className = "bl"; left.append(el.querySelector("h2"));
   for (const b of [...tabs.children]) { const m = /^(.*) (\d+)\/(\d+)$/.exec(b.textContent); if (m) put(b, html`<small>${m[1]}</small><b>${m[2]} / ${m[3]}</b>${bookBar(+m[2], +m[3])}`); left.append(b); }
-  const forget = el.querySelector("#bforget"), close = el.querySelector("#bclose"); left.append(forget); put(close, html`${kc("Échap", "dk")}fermer`);
+  const close = el.querySelector("#bclose"); put(close, html`${kc("Échap", "dk")}fermer`);
   // the page's title: the lands' own count on the page of places (the tab counts the places), else the page's name
   top.className = "top"; put(top, html`<b>${{ sec: "Secrets", arch: "Les ARCHIVE" }[BOOK.page] ?? h3[0]?.textContent ?? ""}</b>`); top.append(close);
   tabs.remove(); act.remove(); h3.forEach((h) => h.remove());

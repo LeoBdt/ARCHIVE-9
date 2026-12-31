@@ -228,7 +228,7 @@ const lectHtml = () => {
   const steps = LECT.steps.map((s) => html`<span class="rl ${s.kind}"><i>${s.kind === "error" ? "✗" : s.kind === "say" ? "»" : "✓"}</i>${s.kind === "say" ? "« " + s.text + " »" : s.text}</span>`);
   const wait = st === "working" ? html`<span class="rl wait"><i>▌</i>Je réfléchis…</span>` : "";
   const again = st === "done" || st === "failed" ? html`<button type="button" class="lect-again">${st === "done" ? "Lui apprendre autre chose" : "Réessayer"}</button>` : "";
-  const form = st === "idle" ? html`<label class="lect-l" for="teach">Ce que tu veux m'apprendre</label><textarea id="teach" rows="4" maxlength="600" placeholder="ex. : quand quelqu'un parle de la météo, réagis avec l'emoji qui va">${LECT.text}</textarea><button type="button" class="lect-go"${LECT.text.trim().length < 5 ? " disabled" : ""}>Lui apprendre</button>` : html`<span class="rl"><b>Ta demande</b> ${LECT.text}</span>`;
+  const form = st === "idle" ? html`<label class="lect-l" for="teach">Ce que tu veux m'apprendre</label><textarea id="teach" rows="4" maxlength="600" placeholder="ex. : quand quelqu'un parle de la météo, réagis avec l'emoji qui va"></textarea><button type="button" class="lect-go" disabled>Lui apprendre</button>` : html`<span class="rl"><b>Ta demande</b> ${LECT.text}</span>`;
   return html`${form}${steps}${wait}${again}`;
 };
 const lectStep = (kind, text) => { LECT.steps.push({ kind, text }); };
@@ -385,10 +385,10 @@ spells.lectern = station(spells, "Le pupitre de l'apprenti", V(-39, 3, 29.2), V(
 hot(spells.lectern, -42, 0, 25, 1.2, 1.9, 1.3, { tip: () => fiche("Le pupitre de l'apprenti", "Apprendre une skill à ARCHIVE-9", (askSkills(), mySkills() !== null) && ["Il t'en reste", `${Math.max(0, SKILL_LIMITS.perMember - mySkills())} sur ${SKILL_LIMITS.perMember}`]) });
 spells.lectern.detail = lectHtml;
 KEEPER_AT["Le pupitre de l'apprenti"] = 9;
-// typing in the form: the keys belong to the text (no walking), except Escape; the button wakes up at 5 characters (the site's minimum)
-$("#panel").addEventListener("keydown", (e) => { if (e.target.id === "teach" && e.key !== "Escape") e.stopPropagation(); });
-$("#panel").addEventListener("keyup", (e) => { if (e.target.id === "teach") e.stopPropagation(); });
-$("#panel").addEventListener("input", (e) => { if (e.target.id !== "teach") return; LECT.text = e.target.value; const b = $("#panel .lect-go"); if (b) b.disabled = LECT.text.trim().length < 5; });
+// what is typed is put in once the form is drawn: in its markup, each letter would draw the panel again. The button wakes up at 5 characters (the site's minimum)
+const lectGo = (el) => { const b = el.querySelector(".lect-go"); if (b) b.disabled = LECT.text.trim().length < 5; };
+spells.lectern.fill = (el) => { const t = el.querySelector("#teach"); if (t) t.value = LECT.text; lectGo(el); };
+$("#panel").addEventListener("input", (e) => { if (e.target.id !== "teach") return; LECT.text = e.target.value; lectGo($("#panel")); });
 $("#panel").addEventListener("click", (e) => { if (e.target.closest(".lect-go")) { lectSend(); snd("metalClick", null, 0.5); } else if (e.target.closest(".lect-again")) { if (LECT.state === "done") LECT.text = ""; LECT.state = "idle"; LECT.steps = []; snd("metalClick", null, 0.5); } });
 // test hook: lect=<text> sends that text from the lectern at load (the book then flies to the shelf)
 if (hv("lect")) { LECT.text = hv("lect"); lectSend(); }

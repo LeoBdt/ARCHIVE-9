@@ -78,7 +78,6 @@ body.st #c{cursor:crosshair}
 .ic{width:10px;height:10px;background:currentColor;flex:none}
 .ic.map{clip-path:polygon(0 10%,30% 0,70% 10%,100% 0,100% 90%,70% 100%,30% 90%,0 100%)}
 .ic.snd{clip-path:polygon(0 30%,30% 30%,60% 0,60% 100%,30% 70%,0 70%,0 30%,75% 30%,100% 30%,100% 70%,75% 70%,75% 30%)}
-.ic.sky{clip-path:polygon(30% 0,70% 0,70% 30%,100% 30%,100% 70%,70% 70%,70% 100%,30% 100%,30% 70%,0 70%,0 30%,30% 30%)}
 .ic.pix{background:linear-gradient(90deg,currentColor 40%,transparent 40% 60%,currentColor 60%);-webkit-mask:linear-gradient(currentColor 40%,transparent 40% 60%,currentColor 60%);mask:linear-gradient(#000 40%,transparent 40% 60%,#000 60%)}
 .tc{font:400 10px "Silkscreen",monospace;letter-spacing:.5px;text-transform:uppercase;padding:8px 12px 7px}
 .tc button{font:inherit;text-transform:inherit}
@@ -599,9 +598,8 @@ body.dep-out .tl .dot{background:#8d8d98}
 #book .tabs button[aria-pressed=true]{background:#33333b;color:#e9e4d6}
 #book .aus{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:6px}
 #book .au{display:grid;grid-template-columns:40px 1fr;column-gap:9px;align-content:start;padding:8px 9px;border:2px solid #8a8474}
-#book .au img{width:40px;height:40px;grid-row:1/3;image-rendering:pixelated;background:#16161c;filter:brightness(0) invert(.32)}
+#book .au img{width:40px;height:40px;grid-row:1/3;image-rendering:pixelated;background:#16161c}
 #book .au.ok{border-color:#5a3a1e;box-shadow:inset 4px 0 0 #b3202f}
-#book .au.ok img{filter:none}
 #book .au b{font:700 10px "Silkscreen",monospace;letter-spacing:.5px;text-transform:uppercase}
 #book .au em{font-style:normal;font-size:11px;color:#33333b}
 #book .au.ok em{color:#8a1f2b}
@@ -652,7 +650,7 @@ body.dep-out .tl .dot{background:#8d8d98}
 .card.rel .pm:hover .go{visibility:visible}
 .card.rel .pg{margin-top:6px}
 .card.rel .hid{margin:12px 0 0}
-/* what can be clicked (66-point.js): one colour kept for it (#5ef1ff), the tip ends with what a click does, Alt names them all */
+/* what can be clicked (66-point.js): one colour kept for it (#5ef1ff), the tip ends with what a click does, F names them all */
 #tip .do{display:block;margin-top:4px;font-size:11px;color:#5ef1ff}
 #tip .do kbd{font:400 10px "Silkscreen",monospace;padding:1px 5px 0;margin-right:6px;background:#5ef1ff;color:#0a0a0d}
 #aidl{position:fixed;inset:0;pointer-events:none;z-index:3;display:none;overflow:hidden}
@@ -757,7 +755,6 @@ body.emowheel,body.emowheel *{cursor:none!important}
 #emow[data-pg="2"] em span{color:#6fd3ff}
 #emow[data-pg="3"] em s.on{background:#fff4d6}
 #emow[data-pg="3"] em span{background:linear-gradient(90deg,#ff4757,#f5d76e,#3ddc84,#6fd3ff,#c4a0ff);-webkit-background-clip:text;background-clip:text;color:transparent}
-#emow[data-pg="3"] canvas{filter:drop-shadow(0 0 0 #0000) drop-shadow(2px 0 0 #ff4757) drop-shadow(-2px 0 0 #6fd3ff)}
 #panel h2{padding-right:26px} /* the close button sits in that corner: a long title wraps before it, with or without the arrows */
 
 /* ================= the looks Léo picked on 25/12 (choix/interfaces.html): they come last and restyle what is above ================= */
@@ -800,9 +797,9 @@ kbd.kc.dk{background:#33333b!important;color:#e9e4d6!important;box-shadow:0 3px 
 /* the menu bar: icons by groups (map and notebook, sound and bots, sky weather pixels, options); the name shows under the one pointed at */
 .tr{gap:0;background:none;border:0;filter:drop-shadow(4px 4px 0 #0a0a0d99)}
 .tr button{order:9;position:relative;box-sizing:border-box;height:34px;min-width:34px;justify-content:center;gap:7px;padding:0 8px;margin-left:8px;background:#0d0d12;border:2px solid #e9e9ee;color:#e9e9ee}
-#bmap{order:1;margin-left:0}#bbook{order:2}#bsnd{order:3}#night{order:5}#bmeteo{order:6}#pix{order:7}#bopt{order:8}
-#bbook,#bmeteo,#pix{margin-left:0;border-left:0}
-#bmap,#bsnd,#night,#bmeteo{border-right-color:#33333b}
+#bmap{order:1;margin-left:0}#bbook{order:2}#bsnd{order:3}#pix{order:7}#bopt{order:8}
+#bbook{margin-left:0;border-left:0}
+#bmap{border-right-color:#33333b}
 .tr button span{display:none}
 .tr .ic{width:14px;height:14px}
 .tr kbd{font:400 10px/12px "Silkscreen",monospace;padding:3px 7px 2px;margin:0 0 3px;background:#e9e9ee;color:#0a0a0d;box-shadow:0 3px 0 #8d8d98}
@@ -1067,7 +1064,6 @@ body:not(.st):not(.fl) #line.bc{max-width:min(1100px,calc(100vw - 816px))}
 #book .bl button[aria-pressed=true],#book .bl button[data-pg]:hover{background:#33333b;color:#f3f0e7;border-color:#33333b}
 #book .bl button[aria-pressed=true] u i,#book .bl button[data-pg]:hover u i{background:#5a5a66}
 #book .bl button[aria-pressed=true] u i.ok,#book .bl button[data-pg]:hover u i.ok{background:#f5d76e}
-#bforget{margin-top:auto;padding:10px 0 0!important;border:0!important;background:none!important;color:#33333b!important;font:12px "JetBrains Mono",monospace!important;text-transform:none!important;text-align:left;text-decoration:underline;text-underline-offset:3px}
 #book .br{box-sizing:border-box;min-width:0;max-height:calc(92vh - 8px);overflow:auto;padding:16px 20px 14px}
 #book .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 #book .top>b{font:700 12px "Silkscreen",monospace;text-transform:uppercase;letter-spacing:1px}
@@ -1082,6 +1078,8 @@ body:not(.st):not(.fl) #line.bc{max-width:min(1100px,calc(100vw - 816px))}
 #book .aus{display:block;margin:0}
 #book .au,#book .au.ok{grid-template-columns:36px 1fr;gap:1px 10px;padding:7px 0 6px;border:0;border-top:2px solid #c9c1ab;box-shadow:none}
 #book .au img{width:36px;height:36px;grid-row:1/4}
+/* not met: its place kept in the notebook, like a picture to stick in */
+#book .aus .au:not(.ok) img{box-sizing:border-box;border:2px dashed #7a5a3a;background:#e4dac0;box-shadow:none}
 #book .au b{font-size:11px}
 #book .au em{font-size:12px;font-weight:700;color:#8a1f2b}
 #book .au p{grid-column:2;margin:0;font-size:12px}
@@ -1166,17 +1164,17 @@ body:not(.st):not(.fl) #line.bc{max-width:min(1100px,calc(100vw - 816px))}
 #volwhite{background:#f4f6fb;opacity:0}
 /* every button answers the finger; nothing else moves */
 /* a boxed button rests on a hard under-shadow (3px, the size of the key caps' one) and sinks onto it */
-.hud.tr button,#enter,#opts :not(.rdo)>button:not([data-tab],[data-lum],.esc),#book :not(.tabs)>button:not(#bforget,#bclose),#track .made button,#track .tk-m button,#track .chain button:not(.ar),#panel .pf [data-pg],#panel .lect-go,#panel .lect-again,.card.rel .adm .pk button,.card.rel .adm .acts .ok{transition:transform .07s,box-shadow .07s}
-.hud.tr button,#opts :not(.rdo)>button:not([data-tab],[data-lum],.esc),#book :not(.tabs)>button:not(#bforget,#bclose),#track .made button,#track .tk-m button,#track .chain button:not(.ar),#panel .pf [data-pg],#panel .lect-go,#panel .lect-again,.card.rel .adm .pk button,.card.rel .adm .acts .ok{box-shadow:0 3px 0 var(--pu,#8d8d98)}
+.hud.tr button,#enter,#opts :not(.rdo)>button:not([data-tab],[data-lum],.esc),#book :not(.tabs)>button:not(#bclose),#track .made button,#track .tk-m button,#track .chain button:not(.ar),#panel .pf [data-pg],#panel .lect-go,#panel .lect-again,.card.rel .adm .pk button,.card.rel .adm .acts .ok{transition:transform .07s,box-shadow .07s}
+.hud.tr button,#opts :not(.rdo)>button:not([data-tab],[data-lum],.esc),#book :not(.tabs)>button:not(#bclose),#track .made button,#track .tk-m button,#track .chain button:not(.ar),#panel .pf [data-pg],#panel .lect-go,#panel .lect-again,.card.rel .adm .pk button,.card.rel .adm .acts .ok{box-shadow:0 3px 0 var(--pu,#8d8d98)}
 #track .tk-m button,#panel .pf [data-pg]{--pu:#34858c}
 #book button,.card.rel .adm .pk button{--pu:#b0a78e}
 .card.rel .adm .acts .ok{--pu:#744c28}
-.hud.tr button:hover,#enter:hover,#opts :not(.rdo)>button:not([data-tab],[data-lum],.esc):hover,#book :not(.tabs)>button:not(#bforget,#bclose):hover,#track .made button:hover,#track .tk-m button:hover,#track .chain button:not(.ar):hover,#panel .pf [data-pg]:hover,#panel .lect-go:hover,#panel .lect-again:hover,.card.rel .adm .pk button:hover,.card.rel .adm .acts .ok:hover{transform:translateY(-1px)}
-.hud.tr button:active,#opts :not(.rdo)>button:not([data-tab],[data-lum],.esc):active,#book :not(.tabs)>button:not(#bforget,#bclose):active,#track .made button:active,#track .tk-m button:active,#track .chain button:not(.ar):active,#panel .pf [data-pg]:active,#panel .lect-go:active,#panel .lect-again:active,.card.rel .adm .pk button:active,.card.rel .adm .acts .ok:active{transform:translateY(3px);box-shadow:0 0 0 transparent}
+.hud.tr button:hover,#enter:hover,#opts :not(.rdo)>button:not([data-tab],[data-lum],.esc):hover,#book :not(.tabs)>button:not(#bclose):hover,#track .made button:hover,#track .tk-m button:hover,#track .chain button:not(.ar):hover,#panel .pf [data-pg]:hover,#panel .lect-go:hover,#panel .lect-again:hover,.card.rel .adm .pk button:hover,.card.rel .adm .acts .ok:hover{transform:translateY(-1px)}
+.hud.tr button:active,#opts :not(.rdo)>button:not([data-tab],[data-lum],.esc):active,#book :not(.tabs)>button:not(#bclose):active,#track .made button:active,#track .tk-m button:active,#track .chain button:not(.ar):active,#panel .pf [data-pg]:active,#panel .lect-go:active,#panel .lect-again:active,.card.rel .adm .pk button:active,.card.rel .adm .acts .ok:active{transform:translateY(3px);box-shadow:0 0 0 transparent}
 #enter:active{transform:translateY(5px);box-shadow:0 0 0 transparent} /* its own shadow is 5px */
 /* a text button dips */
-.tc button,.card button:not(.row),#panel .more,#panel .lg-nav button,#panel .gr-path button,#panel .foot.esc,#track .foot.esc,#opts .rdo button,#bforget,#bclose{transition:transform .07s}
-.tc button:active,.card button:not(.row):active,#panel .more:active,#panel .lg-nav button:active,#panel .gr-path button:active,#panel .foot.esc:active,#track .foot.esc:active,#opts .rdo button:active,#bforget:active,#bclose:active{transform:translateY(2px)}
+.tc button,.card button:not(.row),#panel .more,#panel .lg-nav button,#panel .gr-path button,#panel .foot.esc,#track .foot.esc,#opts .rdo button,#bclose{transition:transform .07s}
+.tc button:active,.card button:not(.row):active,#panel .more:active,#panel .lg-nav button:active,#panel .gr-path button:active,#panel .foot.esc:active,#track .foot.esc:active,#opts .rdo button:active,#bclose:active{transform:translateY(2px)}
 /* a row of a list shares its rule with the next one: the rule stays, the text dips inside (same height, 2px taken from the bottom padding) */
 .card.rel .row:active{padding:10px 0 6px}
 #panel .hk:active{padding:8px 8px 4px}

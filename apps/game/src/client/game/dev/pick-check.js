@@ -13,7 +13,7 @@ import { clk, frame, puffs } from "../engine/loop.js";
 /* ---------- test hooks: what the mouse reaches (rules above canReach, 65-views.js) ----------
    #pickcheck: from the middle of every room, both floors of the keep and a few spots outdoors, four ways round, a grid of clicks. body[data-pickcheck]:
    targets reached, `ailleurs` = those in another place than you, `à travers` = those with a drawn wall or pane before them (a real ray on the
-   scene's triangles, not the index olBlocked reads), `Alt en trop` / `Alt oublie` = what Alt shows and a click does not reach, and the reverse.
+   scene's triangles, not the index olBlocked reads), `F en trop` / `F oublie` = what F shows and a click does not reach, and the reverse.
    #stpick: every « poste » opened, how many of its parts can be reached from its own camera (body[data-stpick]). */
 const PICK_GRID = 24; // px between two tries: under the 28 px a villager's head takes at the default distance
 export function pickSettle(n = 6) { const real = clk.getDelta, was = frame.noDraw; clk.getDelta = () => 0.05; frame.noDraw = true; for (let i = 0; i < n; i++) frame(); clk.getDelta = real; frame.noDraw = was; scene.updateMatrixWorld(); OLX.at = -1e9; }
@@ -45,7 +45,7 @@ if (hk("pickcheck")) onceIn(() => {
   for (const [name, go] of spots) { go(); for (let k = 0; k < 4; k++) { S.yaw = S.cy = (k * Math.PI) / 2; pickSettle(); pickLook(name, r); } }
   player.position.copy(keep_.p); S.yaw = keep_.yaw;
   const say = (l) => `${l.length}${l.length ? " (" + [...new Set(l)].slice(0, 12).join(" ; ") + ")" : ""}`;
-  document.body.dataset.pickcheck = `${spots.length} lieux | ${r.n} cibles | ailleurs ${say(r.away)} | à travers ${say(r.through)} | Alt ${r.alt} (${r.ms.toFixed(0)} ms au pire) | Alt oublie ${say(r.miss)}`;
+  document.body.dataset.pickcheck = `${spots.length} lieux | ${r.n} cibles | ailleurs ${say(r.away)} | à travers ${say(r.through)} | F ${r.alt} (${r.ms.toFixed(0)} ms au pire) | F oublie ${say(r.miss)}`;
 });
 if (hk("stpick")) onceIn(() => {
   const out = [], alone = [], off = []; let n = 0, ok = 0, sideN = 0, sideOk = 0;

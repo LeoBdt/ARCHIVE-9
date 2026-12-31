@@ -1,4 +1,5 @@
 import { Html, html, markupOf, nodesOf } from "../../ui/html.ts";
+import { SHOW_KEY } from "../engine/keys.js";
 import { UI2 } from "../ui2/state.js";
 /* ---------- a fiche: what a thing says about itself, in parts (the bubble, the panel of a « poste », the follow panel lay them out) ---------- */
 // fiche(title, ...parts). A part is:
@@ -76,7 +77,7 @@ function trimmed(l) {
 }
 export function keyLineHtml(line, alt) {
   const { name, say, groups } = keyGroups(line);
-  if (alt) groups.push({ k: ["Alt"], a: "ce qui se clique", alt: true });
+  if (alt) groups.push({ k: [SHOW_KEY.toUpperCase()], a: "ce qui se clique", alt: true });
   if (!name && !groups.length) return "";
   const caps = (g, cls) => g.k.map((x) => (x === "ou" || x === "à" ? html`<i>${x}</i>` : kc(x, cls)));
   return html`${[name ? html`<div class="kt win"><b>${name}</b>${say ? html`<span>${say}</span>` : ""}</div>` : "",

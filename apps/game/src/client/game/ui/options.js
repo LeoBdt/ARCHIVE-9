@@ -1,4 +1,3 @@
-import { resetProgress } from "../world/places.js";
 import { $ } from "../engine/boot.js";
 import { HASH, S, SMOOTH, hv } from "../engine/three-setup.js";
 import { BUSES, applyMix, snd } from "../sound/sound.js";
@@ -11,7 +10,6 @@ import { emoOpts } from "../emotes/emotes.js";
 import { gardeOpts, gardeOptsWire } from "./wardrobe-game.js";
 import { optsLayout } from "./window-looks.js";
 import { optsReplay } from "./announce-queue.js";
-import { optsShop } from "../shop/shop.js";
 import { optsPets } from "../shop/pets-panel.js";
 import { html, put } from "../../ui/html.ts";
 
@@ -65,7 +63,7 @@ export let drawOpts = function () {
   const el = $("#opts"), slider = (grp, k, label) => html`<label>${label}</label><input type="range" min="0" max="150" step="5" value="${Math.round((OPT[grp][k] ?? 1) * 100)}" data-g="${grp}" data-k="${k}"><b>${pct(OPT[grp][k] ?? 1)}</b>`;
   put(el, html`${[html`<div class="tabs"><button data-tab="choix" aria-pressed="${String(optTab === "choix")}">Choix</button><button data-tab="mix" aria-pressed="${String(optTab === "mix")}">Mixage</button></div>`,
     optTab === "lum" ? lumOpts() : optTab !== "mix"
-      ? html`${CHOICES.filter((c) => (c[3] ?? "choix") === optTab).map(([title, key, list]) => html`<h3>${title}</h3><div class="row">${listOf(list).map(([v, l], i) => html`<button data-k="${key}" data-i="${i}" aria-pressed="${String(OPT[key] === v)}">${l}</button>`)}</div>`)}${optTab === "dec" ? html`<h3>Revoir</h3><div class="row">${REPLAY.map(([k, l]) => html`<button data-replay="${k}">${l}</button>`)}</div>` : html`${emoOpts()}${gardeOpts()}<div class="dev"><h3>Dev (maquette)</h3><div class="row"><button id="gentree">Rejouer l'entrée</button><button id="devfly" aria-pressed="${String(OPT.devFly)}">Voyage rapide toujours actif</button><button id="devreset">Remettre la progression à zéro</button><button id="mxcopy">Copier les réglages</button></div>${CHOICES.filter((c) => c[3] === "dev").map(([title, key, list]) => html`<h3>${title}</h3><div class="row">${listOf(list).map(([v, l], i) => html`<button data-k="${key}" data-i="${i}" aria-pressed="${String(OPT[key] === v)}">${l}</button>`)}</div>`)}</div>`}`
+      ? html`${CHOICES.filter((c) => (c[3] ?? "choix") === optTab).map(([title, key, list]) => html`<h3>${title}</h3><div class="row">${listOf(list).map(([v, l], i) => html`<button data-k="${key}" data-i="${i}" aria-pressed="${String(OPT[key] === v)}">${l}</button>`)}</div>`)}${optTab === "dec" ? html`<h3>Revoir</h3><div class="row">${REPLAY.map(([k, l]) => html`<button data-replay="${k}">${l}</button>`)}</div>` : html`${emoOpts()}${gardeOpts()}<div class="dev"><h3>Dev (maquette)</h3><div class="row"><button id="gentree">Rejouer l'entrée</button><button id="devfly" aria-pressed="${String(OPT.devFly)}">Voyage rapide toujours actif</button><button id="mxcopy">Copier les réglages</button></div>${CHOICES.filter((c) => c[3] === "dev").map(([title, key, list]) => html`<h3>${title}</h3><div class="row">${listOf(list).map(([v, l], i) => html`<button data-k="${key}" data-i="${i}" aria-pressed="${String(OPT[key] === v)}">${l}</button>`)}</div>`)}</div>`}`
       : html`<h3>Volumes</h3><div class="mx">${BUSES.map(([k, l]) => slider("mix", k, l))}</div><div class="row act"><button id="mxreset">Remettre le mixage d'origine</button></div>`]}`);
   el.querySelectorAll("[data-tab]").forEach((x) => (x.onclick = () => { optTab = x.dataset.tab; snd("metalClick", null, 0.4); drawOpts(); }));
   el.querySelectorAll("button[data-k]").forEach((x) => (x.onclick = () => { const [, key, list] = CHOICES.find((c) => c[1] === x.dataset.k); OPT[key] = listOf(list)[+x.dataset.i][0]; saveOpt(); if (!TRY[key]) snd("metalClick", null, 0.4); applyOpt(key); drawOpts(); }));
@@ -75,12 +73,10 @@ export let drawOpts = function () {
   gardeOptsWire(el); // the wardrobe and the entry: 87-garde-3-jeu.js
   if ($("#mxreset")) $("#mxreset").onclick = () => { for (const [k] of BUSES) OPT.mix[k] = MIX_DEF[k] ?? 1; applyMix(); saveOpt(); drawOpts(); };
   if ($("#devfly")) $("#devfly").onclick = () => { OPT.devFly = !OPT.devFly; saveOpt(); snd("metalClick", null, 0.4); drawOpts(); };
-  // asked twice, like « Tout oublier » in the notebook
-  if ($("#devreset")) $("#devreset").onclick = (e) => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Tout effacer pour de bon ?"; return; } resetProgress(); snd("metalLatch", null, 0.5); b.textContent = "Progression à zéro"; delete b.dataset.sure; };
   // the numbers as text, to send them back once tuned by ear
   if ($("#mxcopy")) $("#mxcopy").onclick = (e) => { const t = JSON.stringify(OPT); const b = e.currentTarget; (navigator.clipboard?.writeText(t) ?? Promise.reject()).then(() => (b.textContent = "Copié"), () => prompt("Réglages", t)); };
   // what the other files add to it, in this order
-  optsLayout(); if (optTab === "dec") optsReplay(); optsShop(); optsPets();
+  optsLayout(); if (optTab === "dec") optsReplay(); optsPets();
 };
 export function toggleOpts() { const el = $("#opts"), on = el.style.display !== "block"; el.style.display = on ? "block" : "none"; if (on) drawOpts(); snd("metalClick", null, 0.5); }
 
