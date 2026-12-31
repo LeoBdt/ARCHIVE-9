@@ -87,7 +87,7 @@ export function Hub({ viewer }: { viewer: Viewer }) {
           <span>dossiers, archives</span>
           <span className="door-url">/accueil</span>
         </button>
-        {viewer.game && <WayDoor way={viewer.game.door} inside={viewer.game.ways.length > 1} />}
+        {viewer.game && <WayDoor way={viewer.game.door} />}
       </div>
     </main>
   );

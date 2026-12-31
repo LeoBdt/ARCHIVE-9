@@ -1,6 +1,6 @@
 import { and, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
-import { readTesters, saveTester } from "./settings.ts";
+import { forgetTester } from "./settings.ts";
 import { aiExchanges, aiUsage, members, messages, profileFacts, profileSummaries, relationships, skills, factCorrections, feedback, memberPreferences, voiceWelcomes, decisions, botEvents, settingChanges, followUps, unitMeetings, unitNotes, unitTasks } from "../schema.ts";
 
 export async function profileOverview(db: Database, memberId: string) {
@@ -59,7 +59,7 @@ export async function forgetMember(db: Database, memberId: string, how: { webhoo
     await tx.delete(profileFacts).where(or(eq(profileFacts.memberId, memberId), eq(profileFacts.reportedBy, memberId)));
     await tx.delete(profileSummaries).where(eq(profileSummaries.memberId, memberId));
     await tx.delete(relationships).where(eq(relationships.memberId, memberId));
-    if (memberId in (await readTesters(tx))) await saveTester(tx, memberId, null, null);
+    await forgetTester(tx, memberId);
     await tx.delete(factCorrections).where(eq(factCorrections.memberId, memberId));
     await tx.delete(feedback).where(eq(feedback.authorId, memberId));
     await tx.delete(memberPreferences).where(eq(memberPreferences.memberId, memberId));

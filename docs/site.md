@@ -187,26 +187,29 @@ The page then connects to `/jeu/ws`, which the proxy hands to the game's server.
 
 `/jeu-essai` shows a version of the game being tried, beside the real one. It exists only when `GAME_TRIAL_SECRET` is set, for the owner and the people they let in. Anyone else, admins included, gets the answer of an address that doesn't exist, whether a trial runs or not. With none running, those let in read « Aucun essai en cours ». How to run one is in [Self-hosting](self-hosting.md#trying-a-version-of-the-game).
 
-| | `/jeu` | `/jeu-essai` | « Régler l'essai » | who may enter |
+| | `/jeu` | `/jeu-essai` | `/jeu-reglages` | who may enter |
 |---|---|---|---|---|
 | Owner | yes | yes | yes | yes |
-| Let in, « l'essai et ses réglages » | no | yes | yes | no |
-| Let in, « l'essai » | no | yes | no | no |
+| Let in, « joue et règle » | no | yes | yes | no |
+| Let in, « joue » | no | yes | no | no |
 | Anyone else | no | no | no | no |
 
 The server checks this at every request: page, files, ticket, settings. Taking someone out holds from their next request, and the site tells the trial's server, which closes their game at once. If that message doesn't get through, their game ends within two and a half minutes, like anyone's who may no longer play.
 
-- **The hub's third door**, « Le jeu », shows only to someone it leads somewhere. With one way behind it, it is that link; with several, it opens `/portes`: the game, the trial, « Régler l'essai » (`/portes/reglages`). These are ordinary links, since the game may only play sound after a click on one. `GET /api/me` carries the door, its words and its addresses for those people only.
-- **Who may enter** is set by the owner alone, at the bottom of « Régler l'essai »: a member of the server, by Discord ID, with one of the two levels. It is one row of `settings` (`game_testers`). `/oublie-moi` takes a member out of it.
+- **The hub's third door**, « Le jeu », shows only to someone it leads somewhere. With one way behind it, it is that link (`/jeu`, or `/jeu-essai`); with several, it opens `/jeu-choix`: the game, the trial, « Régler l'essai » (`/jeu-reglages`). The first two are ordinary links, since the game may only play sound after a click on one. `GET /api/me` carries the door, its words and its addresses for those people only: for anyone else `/jeu-choix` and `/jeu-reglages` are addresses the site doesn't know, and its code names neither.
+- **Who may enter** is set by the owner alone, in « Régler l'essai »: a member of the server, by Discord ID, who « joue » or « joue et règle ». It is one row of `settings` (`game_testers`). Another (`game_tester_dates`) keeps when each was let in, by whom, and when they last opened the trial; the owner alone reads it. `/oublie-moi` takes a member out of both.
 - The site checks who asks, then hands over the page and files of the trial's server (`game-essai`), under the site's own content security policy. It reads the page and the list of settings up to 64 KB ([`game-trial-list`](limits.md)). The trial's server never sees the session, and the site and the proxy drop any cookie it tries to set.
 - `POST /api/jeu-essai/ticket` gives its tickets, signed with its own secret: they open nothing in the real game. Its connections go to `/jeu-essai/ws`: before one reaches the trial's server, the proxy asks the site (`GET /api/jeu-essai/door`) whether this person may enter. With the site away, nobody does.
 - **Real data**: its page calls the site's API as the person playing, and reads the world like the real game does: `/api/jeu/monde`, `/api/jeu/direct` and `/api/jeu/attente` also answer the people let in, each with what they may see, even without `GAME_SECRET`. Taking someone out closes their stream within 25 s. Any request from it that would change something is refused (403 `trial_read_only`), by the address of the page that asks. This guards against accidents only: a page can hide or change the address it asks from.
 - **Trusted like `main`**: the trial's page runs on the site's own address with the visitor's session. Whatever its code does, it does as them: read what they may read, change what they may change, read the real game's saves, sign them out. So what is pushed to `essai` is trusted exactly as much as what is merged into `main`. The limits on its server protect the host, not the visitor; only another hostname for the trial would keep its page apart from their session.
 - **Its own progress**: saves in the browser get the prefix `a9-essai:`, so a trial starts from nothing and the game's code leaves the real progress alone.
-- **What is on** is set in « Régler l'essai » while the trial runs: each thing being tried can be turned off, and its variant picked. It applies when the trial's page is reloaded. The address changes nothing.
-  - The controls are what the running version declares (`trials.json`, read on the internal network), new ones on by default. With no trial running, or one that declares nothing readable, the page says so.
+- **What is on** is set in « Régler l'essai » while the trial runs: each thing being tried can be turned off, and its variant picked, or all of them put back to what the version starts with, or turned off. It applies when the trial's page is reloaded. The address changes nothing.
+  - The controls are what the running version declares (`trials.json`, read on the internal network), new ones on by default, with a sentence on what each changes when it has one. With no trial running, or one that declares nothing readable, the page says so.
   - The choices are one row of `settings` (`game_trials`), left out of the change history, the journal and what the bot can read of itself. The page gets them in a tag the site adds to it.
-  - A choice for something the running version doesn't declare is ignored, and dropped at the next change.
+  - Who changed what, and when, is a third row (`game_trial_log`, the last 200: [`game-trial-changes`](limits.md)), left out of the same places. Someone let in to set the trial reads the choices made, not who was let in or out.
+  - A choice for something the running version doesn't declare is ignored, and dropped at the next change. One for a variant that is gone counts as none: the trial is at its default, on the page and in the game. So a new version needs nothing done on the site, and a page left open follows it within 30 s.
+- **Its state** is at the top of that page: the version, its commit and when it was built (`trials.json`), when its server started, how many are connected and the memory it takes (`/jeu-essai/status`, which the site asks for on the internal network and the proxy leads nobody to). The trial says all this itself; what a version doesn't say isn't shown. Nothing on this page stops, starts or updates it: that is for the branch and [the host](self-hosting.md#trying-a-version-of-the-game).
+- **Starting over**: « Effacer et repartir de zéro » erases the saves with that prefix, in the browser it is clicked in.
 - **« Essai »** stays in the bottom right corner. It opens on the version, what is on, and for those who may, « Régler », which leads to the controls; the first click or key in the game folds it.
 
 ## Shutdown

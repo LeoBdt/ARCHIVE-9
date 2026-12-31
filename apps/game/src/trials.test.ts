@@ -24,14 +24,25 @@ describe("what a trial declares", () => {
       ["beau", { variants: { a: " " } }],
       ["beau", { variants: { a: "x" }, default: "on" }],
       ["beau", { name: "" }],
+      ["beau", { about: " " }],
     ];
     for (const [id, part] of wrong) expect(() => view(id, { name: "Rendu", load, ...part }), JSON.stringify([id, part])).toThrow(`trial ${id}`);
+  });
+
+  it("may say what it changes", () => {
+    expect(view("beau", { name: "Rendu", about: "La lumière.", load }).about).toBe("La lumière.");
+    expect(look).not.toHaveProperty("about");
   });
 
   it("follows the owner's choice, and falls back on the default when it doesn't know it", () => {
     expect([undefined, "leger", "off", "gone", "on"].map((choice) => variantOf(look, choice))).toEqual(["complet", "leger", "off", "complet", "complet"]);
     expect([undefined, "on", "off", "leger"].map((choice) => variantOf(plain, choice))).toEqual(["on", "on", "off", "on"]);
     expect([undefined, "on", "gone"].map((choice) => variantOf(shy, choice))).toEqual(["off", "on", "off"]);
+  });
+
+  it("starts from the choices made for another version, and keeps only those it has", () => {
+    const stored = readChoices('{"beau":"gone","ui":"leger","old":"on"}');
+    expect([look, plain, shy].map((it) => [it.id, variantOf(it, stored[it.id])])).toEqual([["beau", "complet"], ["ui", "on"], ["nuit", "off"]]);
   });
 
   it("follows the address on the development server", () => {

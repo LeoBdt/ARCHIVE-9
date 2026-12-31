@@ -20,8 +20,28 @@ const TYPES: Record<string, string> = {
 /** Where the site says, with a ticket in their name, that someone may no longer play. The proxy doesn't lead here. */
 export const EXPEL_PATH = "/jeu-essai/out";
 
+/** Where the site reads how this server is doing. The proxy doesn't lead here either. */
+export const STATUS_PATH = "/jeu-essai/status";
+
+/** What it says there: nothing of who plays. */
+export interface TrialStatus {
+  startedAt: string;
+  players: number;
+  /** In bytes; no `memoryMax` where nothing limits it. */
+  memory: number;
+  memoryMax: number | null;
+}
+
+const started = new Date();
+
+export function trialStatus(players: number): TrialStatus {
+  const max = process.constrainedMemory();
+  // Unlimited comes as 0, or as a number no machine has.
+  return { startedAt: started.toISOString(), players, memory: process.memoryUsage.rss(), memoryMax: max > 0 && max < 2 ** 50 ? max : null };
+}
+
 /** The page of a trial and its files, listed once at start-up: no address can reach anything else. The site decides who sees them. */
-export async function trialPages(dir: string, expel: (ticket: string) => boolean = () => false): Promise<RequestListener> {
+export async function trialPages(dir: string, expel: (ticket: string) => boolean = () => false, status?: () => TrialStatus): Promise<RequestListener> {
   const files = new Map<string, { file: string; size: number; type: string }>();
   for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
@@ -35,6 +55,10 @@ export async function trialPages(dir: string, expel: (ticket: string) => boolean
     if (request.method === "POST" && request.url === EXPEL_PATH) {
       request.resume();
       response.writeHead(expel(request.headers.authorization ?? "") ? 204 : 404).end();
+      return;
+    }
+    if (status && request.method === "GET" && request.url === STATUS_PATH) {
+      response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(status()));
       return;
     }
     const found = request.method === "GET" ? files.get(request.url ?? "") : undefined;

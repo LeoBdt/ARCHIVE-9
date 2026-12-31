@@ -9,7 +9,7 @@ import { budgetSpent, listEvents, noteBudgetReached } from "./events.ts";
 import { addFollowUps, dueFollowUps, expireFollowUps, markFollowUpsAsked, memberFollowUps } from "./follow-ups.ts";
 import { getMember, optedOutIds, upsertMember } from "./members.ts";
 import { deleteMessages, lastMessageAt, liveliestChannel, pendingInChannel, recentMessages, saveMessage, setMessageReactions, updateMessageContent } from "./messages.ts";
-import { readTesters, saveTester } from "./settings.ts";
+import { readTesterDates, readTesters, readTrialLog, saveAllTrials, saveTester } from "./settings.ts";
 import { forgetMember, optBackIn, profileOverview } from "./profiles.ts";
 import { memberContexts, recordInteraction } from "./relationships.ts";
 import { currentSelfState } from "./self-state.ts";
@@ -192,9 +192,12 @@ describe.skipIf(!url)("repositories", () => {
     ]);
     expect((await profileOverview(db, "1")).factCount).toBe(1);
 
-    for (const id of ["1", "2"]) await saveTester(db, id, "play", null);
+    for (const id of ["1", "2"]) await saveTester(db, id, "play", "1");
+    await saveAllTrials(db, "off", [], "1");
     await forgetMember(db, "1");
     expect(await readTesters(db)).toEqual({ "2": "play" });
+    expect(await readTesterDates(db)).toEqual({ "2": { since: expect.any(String) as string, by: null } });
+    expect(await readTrialLog(db)).toMatchObject([{ all: "off", by: null }, { member: "2", by: null }]);
     const overview = await profileOverview(db, "1");
     expect(overview).toMatchObject({ factCount: 0, messageCount: 0, summary: null, relationship: null });
     expect(overview.member?.optedOutAt).not.toBeNull();

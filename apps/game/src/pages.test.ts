@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { EXPEL_PATH, trialPages } from "./pages.ts";
+import { EXPEL_PATH, STATUS_PATH, trialPages, trialStatus } from "./pages.ts";
 import { createGameServer } from "./server.ts";
 
 let server: Server;
@@ -17,7 +17,7 @@ beforeAll(async () => {
   await writeFile(join(dir, "index.html"), "<title>Essai</title>");
   await writeFile(join(dir, "assets", "main-abc.js"), "play()");
   await writeFile(join(dir, "assets", "song-abc.mp3"), "0123456789");
-  server = createGameServer(await trialPages(dir, (ticket) => ticket === "good"));
+  server = createGameServer(await trialPages(dir, (ticket) => ticket === "good", () => trialStatus(3)));
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
@@ -40,6 +40,15 @@ describe("a trial's page", () => {
     const out = async (init: RequestInit) => (await fetch(url + EXPEL_PATH, init)).status;
     expect(await out({ method: "POST", headers: { authorization: "good" } })).toBe(204);
     expect([await out({ method: "POST", headers: { authorization: "bad" } }), await out({ method: "POST" }), await out({})]).toEqual([404, 404, 404]);
+  });
+
+  it("says how its server is doing", async () => {
+    const status = (await (await fetch(url + STATUS_PATH)).json()) as ReturnType<typeof trialStatus>;
+    expect(status.players).toBe(3);
+    expect(Date.now() - Date.parse(status.startedAt)).toBeGreaterThanOrEqual(0);
+    expect(status.memory).toBeGreaterThan(1024 * 1024);
+    expect(status.memoryMax === null || status.memoryMax >= status.memory).toBe(true);
+    expect((await fetch(url + STATUS_PATH, { method: "POST" })).status).toBe(404);
   });
 
   it("gives nothing else", async () => {

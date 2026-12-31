@@ -1,13 +1,13 @@
 import { fileURLToPath } from "node:url";
 import pino from "pino";
 import { parseGameEnv } from "./env.ts";
-import { trialPages } from "./pages.ts";
+import { trialPages, trialStatus } from "./pages.ts";
 import { closeGameServer, createGameServer } from "./server.ts";
 import { attachSocket, SOCKET_PATH, TRIAL_SOCKET_PATH } from "./socket.ts";
 
 const env = parseGameEnv();
 const log = pino({ level: env.LOG_LEVEL, base: { service: "game" } });
-const server = createGameServer(env.GAME_TRIAL ? await trialPages(fileURLToPath(new URL("../dist/trial", import.meta.url)), (ticket) => socket.expel(ticket)) : undefined);
+const server = createGameServer(env.GAME_TRIAL ? await trialPages(fileURLToPath(new URL("../dist/trial", import.meta.url)), (ticket) => socket.expel(ticket), () => trialStatus(socket.world.size)) : undefined);
 const socket = attachSocket(server, { secret: env.GAME_SECRET, origin: env.SITE_URL, path: env.GAME_TRIAL ? TRIAL_SOCKET_PATH : SOCKET_PATH, log: (what, text) => { log.info(what, text); } });
 
 server.on("error", (err) => {
