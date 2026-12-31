@@ -1,0 +1,10 @@
+/* the full screen, offered (game/ui/full-screen.js) */
+#bfull img{display:block;width:24px;height:24px;image-rendering:pixelated}
+#fulloffer{position:fixed;z-index:6;top:78px;right:20px;width:330px;box-sizing:border-box;padding:14px 16px;background:#fbf8ee;color:#26221d;border:3px solid #26221d;box-shadow:4px 4px 0 #0a0a0d99;font:700 13px/18px "JetBrains Mono",monospace}
+#fulloffer[hidden]{display:none}
+#fulloffer b{font:700 16px/18px "Silkscreen",monospace}
+#fulloffer p{margin:6px 0 12px}
+#fulloffer div{display:flex;gap:10px}
+#fulloffer button{min-height:32px;padding:4px 12px;border:2px solid #26221d;background:none;color:#26221d;font:inherit;cursor:pointer}
+#fulloffer .go{background:#26221d;color:#fbf8ee}
+#fulloffer button:is(:hover,:focus-visible){background:#ff4757;color:#0a0a0d;outline:0}

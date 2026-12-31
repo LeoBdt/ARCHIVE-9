@@ -23,10 +23,11 @@ html.ui2{
   kbd.kc.rd{border-image-source:var(--b-red);background:none!important}
   kbd.kc.cy{border-image-source:var(--b-cyan);background:none!important}
   kbd.kc.dk{border-image-source:var(--b-dark);background:none!important;color:#f3f0e7!important}
-  kbd.kc:is([data-k=clic],[data-k=glisser],[data-k=molette],[data-k=souris]){font:700 12px/14px var(--mono)!important;padding:0 2px 0 24px!important}
-  kbd.kc:is([data-k=clic],[data-k=glisser],[data-k=molette],[data-k=souris])::before{content:"";position:absolute;left:1px;top:-4px;width:18px;height:22px;background:var(--i-m-clic) 0 0/100% 100%;image-rendering:pixelated}
+  kbd.kc:is([data-k=clic],[data-k=glisser],[data-k="clic droit"],[data-k=molette],[data-k=souris]){font:700 12px/14px var(--mono)!important;padding:0 2px 0 24px!important}
+  kbd.kc:is([data-k=clic],[data-k=glisser],[data-k="clic droit"],[data-k=molette],[data-k=souris])::before{content:"";position:absolute;left:1px;top:-4px;width:18px;height:22px;background:var(--i-m-clic) 0 0/100% 100%;image-rendering:pixelated}
   kbd.kc[data-k=molette]::before{background-image:var(--i-m-molette)}
   kbd.kc[data-k=souris]::before{background-image:var(--i-m-souris)}
+  kbd.kc[data-k="clic droit"]::before{background-image:var(--i-m-droit)}
   kbd.kc[data-k=glisser]{padding-left:35px!important}
   kbd.kc[data-k=glisser]::before{width:30px;background-image:var(--i-m-glisser)}
 

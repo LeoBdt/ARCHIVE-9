@@ -120,8 +120,9 @@ export function targetOf(h) {
     if (h.part) return olGet("p" + olId(it) + ":" + h.part.box.join(","), () => olFromBoxes([partBox(h.part.box)]));
     return olGet("i" + olId(it), () => olFromBoxes(st.hots.filter((m) => m.userData.hot.item === it).map(hotBox)));
   }
+  if (h.part) return olGet("p" + olId(h.item) + ":" + h.part.box.join(","), () => olFromBoxes([partBox(h.part.box)]));
   // a « poste » seen from outside: all it holds, and its diamond
-  return olGet("s" + olId(st), () => { const t = st.hots.length ? olFromBoxes(st.hots.map(hotBox)) : { parts: [], meshes: [] }; if (!UI2.on) t.meshes.push([st.marker, olProxy(st.marker.geometry)]); return t; });
+  return olGet("s" + olId(st), () => { const t = st.hots.length ? olFromBoxes(st.hots.flatMap((m) => { const it = m.userData.hot.item; return it?.tight ? partsOf(it).map((q) => partBox(q.box)) : [hotBox(m)]; })) : { parts: [], meshes: [] }; if (!UI2.on) t.meshes.push([st.marker, olProxy(st.marker.geometry)]); return t; });
 }
 // is the line from o to p cut by the decor (its solid voxels and its panes, from the same index)?
 // What stands behind a wall, a window or a cupboard does not answer the mouse and is not named by F, indoors as outdoors
@@ -166,7 +167,7 @@ export function tipFor(h) {
   if (h.thing) return bubbleHtml(flowTip(h.thing), verbOf(h));
   if (h.door) return bubbleHtml(h.door.tip(), verbOf(h));
   if (!h.st) return "";
-  if (!h.item || S.st !== h.st) return bubbleHtml(fiche(h.st.name), "Ouvrir");
+  if (!h.item || S.st !== h.st) return bubbleHtml(h.part?.sheet ? h.part.tip() : fiche(h.st.name), "Ouvrir");
   // in a « poste »: an object with its line in the panel only says its name here (the line lights up and tells the rest)
   const full = h.part?.tip() ?? h.item.tip(h);
   return bubbleHtml(PANEL.rows.has(h.item) ? fiche(nameOf(full)) : full, verbOf(h));

@@ -89,7 +89,7 @@ const gyDry = () => BURIED.dryRun, gySame = (a, b) => parisDay(a) === parisDay(b
 const gyAwake = (who) => { const m = memberOf.get(who); return !!m?.last && m.last.at > vclock() - AWAKE_MIN * 60000; };
 const gyEpitaph = (o, word, ...more) => fiche(`#${o.ref}`, [word, "", `le ${gyDay(o.at)}`], GY_RUN[o.run] ?? GY_RUN.nightly, ["dossier de", o.who], o.drawer && ["Tiroir", o.drawer], o.merged.length ? ["Absorbe", `#${o.merged.join(", #")}`] : null, o.why && `Raison : ${o.why}`, ["Statut", GY_STATUS[o.status]], ...more);
 // the small parts of each « poste » (one part = one row), redrawn when the rows change, as in 83-small-parts.js
-const gyParts = (st, list) => { const item = { quiet: true, parts: list, tip: () => st.name, verb: () => (PIN.item === item ? "Détacher" : "Épingler"), click: (h) => pinItem(h) }, m = hot(st, 0, 0, 0, 1, 1, 1, item); m.scale.setScalar(0); return m; };
+const gyParts = (st, list, tight = false) => { const item = { quiet: true, tight, parts: list, tip: () => st.name, verb: () => (PIN.item === item ? "Détacher" : "Épingler"), click: (h) => pinItem(h) }, m = hot(st, 0, 0, 0, 1, 1, 1, item); m.scale.setScalar(0); return m; };
 let gyHots;
 const gyPlates = []; // the niches' painted plates, made once
 let gyFlame;
@@ -116,7 +116,9 @@ export function gySync() {
     if (week) { E(x + 0.86, 0.1, z + 0.42, 0.1, 0.26, 0.1, "#e9e4d6"); gyBox(e, x + 0.88, 0.36, z + 0.44, 0.06, 0.1, 0.06, "#ffc46b", "lamp"); }
     if (awake) for (const [a, c, col] of [[0.08, 1.5, "#f5d76e"], [0.3, 1.62, "#e9e9ee"], [0.52, 1.52, "#c4a0ff"]]) { E(x + a + 0.05, 0.1, z + c + 0.05, 0.05, 0.26, 0.05, "#2f6b34"); E(x + a, 0.34, z + c, 0.16, 0.13, 0.16, col); }
     GY.solids.push(gySolid(x + 0.1, 0, z, 0.9, 1.2, 0.3));
-    return { o, box: gyPart(x - 0.05, 0, z - 0.1, 1.2, 1.6, 2), tip: () => gyEpitaph(o, "Retiré", ["Pierre", GY_SHAPE[o.run] ?? GY_SHAPE.nightly], awake && `Fleurie : ${o.who} a écrit depuis moins de 24 h`) };
+    // the mouse finds the stone and its earth, not the air over them
+    const top = o.run === "cleanup" ? 0.82 + t : o.run === "analysis" ? 1.62 + t : o.run === "site" ? 1.15 + t : 1.2 + t;
+    return { o, box: gyPart(x - 0.05, 0, z - 0.1, 1.2, 1.6, 2), zones: [gyPart(x - 0.05, 0, z - 0.1, 1.2, top, 0.52), gyPart(x - 0.05, 0, z + 0.32, 1.2, 0.36, 1.55)], tip: () => gyEpitaph(o, "Retiré", ["Pierre", GY_SHAPE[o.run] ?? GY_SHAPE.nightly], awake && `Fleurie : ${o.who} a écrit depuis moins de 24 h`) };
   });
   for (const [x, z] of GY_PLOTS.slice(yard.length)) { gyTop(e, x, 0.02, z + 0.3, 1.1, 1.5, "#2f5230"); E(x + 0.45, 0, z, 0.2, 0.16, 0.2, "#8d8d98"); }
   // THE OSSUARY: a niche per month of what no longer lies in the yard; with more months than niches, the first holds the older ones
@@ -234,7 +236,7 @@ gyHot(OUT_ST.graves, 12.3, 1.2, GY.d, 0.7, 0.9, 0.2, { tip: () => fiche("Le cime
 gyHot(OUT_ST.vaults, 13.8, 3.9, 3.1, 2.4, 0.4, 0.2, { tip: () => fiche("Le caveau des fusions", GY.n.merged ? [`fusion${gyS(GY.n.merged)} depuis le début`, fr(GY.n.merged)] : "Aucune fusion depuis le début", GY.n.mergeWait ? ["en attente d'un admin", fr(GY.n.mergeWait)] : null) });
 gyHot(OUT_ST.digger, 28.3, 1.1, 20.9, 0.55, 0.85, 0.75, { tip: () => fiche("La lanterne du fossoyeur", gyDry() ? "Mode d'essai : ses fusions et suppressions attendent l'accord d'un admin" : "Il fusionne et supprime seul") });
 gyHot(OUT_ST.digger, 23.4, 0, 20.6, 2.2, 0.8, 0.9, { tip: () => fiche("La brouette", "Aujourd'hui", [`tombe${gyS(GY.n.today)} fraîche${gyS(GY.n.today)}`, fr(GY.n.today)], [`fusion${gyS(GY.n.mergedToday)} au caveau`, fr(GY.n.mergedToday)]) });
-gyHots = { graves: gyParts(OUT_ST.graves, () => GY.graves), vaults: gyParts(OUT_ST.vaults, () => GY.vaults), pits: gyParts(OUT_ST.digger, () => GY.pits) }; // the niches' painted plates, made once
+gyHots = { graves: gyParts(OUT_ST.graves, () => GY.graves, true), vaults: gyParts(OUT_ST.vaults, () => GY.vaults), pits: gyParts(OUT_ST.digger, () => GY.pits, true) }; // the niches' painted plates, made once
 gyFlame = mesh(0.16, 0.22, 0.16, "#ffc46b", true); gyFlame.position.copy(gyAt(28.57, 1.39, 21.17)); gyFlame.userData.key = "flame"; add(gyFlame);
 GY.lights.push([GY.x + 28.57, gyY() + 1.5, GY.z + 21.17, "#ffb45a", 10, 9, () => (S.isNight && gyDry() ? 1 : 0)]);
 GY.lights.push([GY.x + 26, gyY() + 1.8, GY.z + 17.6, "#5dffa0", 14, 12, () => (S.isNight && GY.pits.some((p) => p.o) ? 1 : 0)]);

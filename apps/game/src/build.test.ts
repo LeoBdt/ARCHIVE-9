@@ -19,10 +19,12 @@ const TRIED: RegExp[] = [
   /\/game\/entry\/(?!switch\.js)/,
   /\/game\/onboarding\/(?!switch\.js)/,
   /\/game\/world\/sewers(?!-hook\.js)/,
-  /\/game\/ui\/pointer-lock\.js/,
+  /\/game\/ui\/(pointer-lock|mouse-right|full-screen)\.js/,
+  /\/game\/ui\/fiches\//,
+  /\/game\/actors\/gait\.js/,
   /\/game\/camera\/tight\.js/,
   /\/game\/world\/(court-(more|relay|borders)|edge|grotto|well-room)\.js/,
-  /\/client\/style-(ui2|ui2-journey|entry|onboarding)\.css/,
+  /\/client\/style-(ui2|ui2-journey|entry|onboarding|fiches|full-screen)\.css/,
 ];
 
 async function page(mode: "production" | "trial") {
