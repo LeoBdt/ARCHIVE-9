@@ -1,6 +1,6 @@
 import { $, REDUCED, T, V } from "../engine/boot.js";
 import { UI2 } from "../ui2/state.js";
-import { S, UNIT, add, cam, cv, hv, nearSolids, resize, scene, simT } from "../engine/three-setup.js";
+import { HIT, S, UNIT, add, cam, cv, hv, nearSolids, resize, scene, simT } from "../engine/three-setup.js";
 import { LOG, tmp } from "../engine/labels.js";
 import { audioOn, master, snd } from "../sound/sound.js";
 import { groundAt, CRYPT } from "../world/land.js";
@@ -161,6 +161,16 @@ function drawTrack() {
   const el = $("#track"), o = S.follow; if (!o) { if (FOLLOW.html) { FOLLOW.html = ""; el.classList.remove("on"); } return; }
   const h = trackHtml(o); if (String(h) !== FOLLOW.html) { FOLLOW.html = String(h); put(el, h); el.classList.add("on"); fitPanel(el); }
 }
+// how far a thing goes along a direction, hat and all: every part of it that is drawn, as it stands now
+let UP, corner;
+export function reachOf(o, way) {
+  let far = -Infinity; o.updateWorldMatrix(true, true);
+  o.traverseVisible((m) => {
+    if (!m.isMesh || m.material === HIT) return; if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); const { min, max } = m.geometry.boundingBox;
+    for (let k = 0; k < 8; k++) far = Math.max(far, corner.set(k & 1 ? max.x : min.x, k & 2 ? max.y : min.y, k & 4 ? max.z : min.z).applyMatrix4(m.matrixWorld).dot(way));
+  });
+  return far;
+}
 // every frame: where the followed thing is, its halo in the flow's colour, the panel (four times a second), the view offset
 export function followTick(dt) {
   const o = S.follow, on = !!o;
@@ -169,7 +179,7 @@ export function followTick(dt) {
   HALO.visible = on && !!o.parent && !S.st;
   if (HALO.visible) {
     const u = HALO.userData; u.mat.color.set(o.userData.tr?.def.col ?? "#e9e9ee"); HALO.position.copy(FOLLOW.pos);
-    u.ring.rotation.y = REDUCED ? 0 : simT * 1.6; u.tip.position.y = 1.5 + (REDUCED ? 0 : Math.sin(simT * 3) * 0.12); u.tip.rotation.y = REDUCED ? 0.78 : simT * 2;
+    u.ring.rotation.y = REDUCED ? 0 : simT * 1.6; u.rest = Math.max(1.5, reachOf(o, UP) - FOLLOW.pos.y + 0.42); u.tip.position.y = u.rest + (REDUCED ? 0 : Math.sin(simT * 3) * 0.12); u.tip.rotation.y = REDUCED ? 0.78 : simT * 2;
   }
   if ((FOLLOW.acc -= dt) <= 0) {
     FOLLOW.acc = 0.25; FOLLOW.behind = on && o.parent && !S.room && !S.st ? behindOf(FOLLOW.pos) : null; drawTrack();
@@ -382,7 +392,7 @@ export const set_drag = (v) => (drag = v);
 export function init() {
 /* ---------- views: the kingdom, a room, a « poste » ---------- */
 ray = new T.Raycaster();
-ndc = new T.Vector2();
+ndc = new T.Vector2(); UP = new T.Vector3(0, 1, 0); corner = new T.Vector3();
 PICK_P = new T.Vector3();
 /* ---------- following a thing: the camera stays on it, the panel tells its whole way (past, now, next) ---------- */
 FOLLOW = { pos: new T.Vector3(), on: false, acc: 0, html: "" };
