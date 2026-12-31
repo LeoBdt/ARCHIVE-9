@@ -52,12 +52,14 @@ function Site() {
 
 function SignedIn({ viewer }: { viewer: Viewer }) {
   useEffect(() => startLive(queries), []);
-  const settings = viewer.game?.ways.find((way) => way.href.startsWith("/portes/"));
+  // Their addresses come with the viewer: for anyone else they are unknown ones.
+  const { door, ways = [] } = viewer.game ?? {};
+  const settings = ways.find((way) => way.inside);
   return (
     <>
       <Routes>
         <Route path="/" element={<Hub viewer={viewer} />} />
-        {viewer.game && <Route path="/portes" element={<Ways viewer={viewer} game={viewer.game} />} />}
+        {door?.inside && <Route path={door.href} element={<Ways viewer={viewer} door={door} ways={ways} />} />}
         {/* The site serves le direct itself, as its own page; only the mock stops here. */}
         {MOCK && <Route path="/direct" element={<DirectStub />} />}
         <Route
@@ -93,7 +95,7 @@ function SignedIn({ viewer }: { viewer: Viewer }) {
               <Route path="/admin/tiroirs" element={<Admin viewer={viewer} section="tiroirs" />} />
               <Route path="/admin/stockage" element={<Admin viewer={viewer} section="stockage" />} />
               <Route path="/admin/direct" element={<Admin viewer={viewer} section="direct" />} />
-              {settings && <Route path={settings.href} element={<WaysSettings viewer={viewer} title={settings.name} />} />}
+              {settings && <Route path={settings.href} element={<WaysSettings viewer={viewer} title={settings.name} back={door} />} />}
               <Route path="/memoire" element={<Navigate to="/caboche" replace />} />
               <Route path="/coulisses" element={<Navigate to="/systeme" replace />} />
               <Route path="/reglages" element={<Navigate to="/admin" replace />} />

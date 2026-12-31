@@ -23,7 +23,8 @@ Discord IDs are stored as `text`. Dates are `timestamptz`.
 | Notes, tasks and meetings of ARCHIVE-1 to 8 | forever, earlier versions included, except what `/oublie-moi` erases |
 | Follow-ups | until asked, or 7 days after their date |
 | Planned tidy operations nobody looked at | dismissed after 30 days |
-| Who may try the game being prepared: their Discord ID and how far they may go (`settings`, `game_testers`) | until the owner takes them out, or `/oublie-moi` |
+| Who may try the game being prepared: their Discord ID, how far they may go, when they were let in and by whom, when they last opened it (`settings`, `game_testers` and `game_tester_dates`; the owner alone reads the dates) | until the owner takes them out, or `/oublie-moi` |
+| What was changed there, by whom, and who was let in or out (`settings`, `game_trial_log`) | the last 200 changes; `/oublie-moi` erases those about the member and their name on the others |
 | Site sessions | 7 days |
 | Backups | `BACKUP_KEEP_DAYS` (7 by default) |
 

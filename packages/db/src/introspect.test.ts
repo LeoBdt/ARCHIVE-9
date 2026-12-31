@@ -5,7 +5,7 @@ import { createDb } from "./client.ts";
 import { describeIntrospection, ensureIntrospection, introspectProblem, type Introspector } from "./introspect.ts";
 import { recordAiUsage } from "./repositories/ai-usage.ts";
 import { recordDecision } from "./repositories/decisions.ts";
-import { saveSetting, saveTester, saveTrialChoice } from "./repositories/settings.ts";
+import { noteTrialOpened, saveAllTrials, saveSetting, saveTester, saveTrialChoice } from "./repositories/settings.ts";
 import { decisionTrail, healthReport, isSiteAdmin } from "./repositories/health.ts";
 import { upsertMember } from "./repositories/members.ts";
 import { createScreenKey } from "./repositories/live-screens.ts";
@@ -100,6 +100,8 @@ describe.skipIf(!url)("introspection", () => {
   it("doesn't see the game's trials, nor who may see them", async () => {
     await saveTrialChoice(db, "beau", "on", ["beau"], "1");
     await saveTester(db, "2", "play", "1");
+    await noteTrialOpened(db, "2");
+    await saveAllTrials(db, "off", ["beau"], "1");
     expect(await introspector.run("select key from settings where key like 'game_%'")).toMatchObject({ ok: true, rows: [] });
   });
 

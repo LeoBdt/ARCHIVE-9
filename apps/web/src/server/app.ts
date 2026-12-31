@@ -1064,7 +1064,8 @@ export function createApp(deps: AppDeps) {
     const mayPlay = async (c: Context) => (await visitor(c).catch(() => null))?.isOwner === true;
     const mayTry = async (c: Context) => {
       const who = await visitor(c).catch(() => null);
-      return who && (await trialLevel(deps.db, who).catch(() => null));
+      const level = who && (await trialLevel(deps.db, who).catch(() => null));
+      return level && { ...who, level };
     };
     if (game?.dir) gamePages(app, game.dir, mayPlay);
     if (trial) trialPages(app, deps.db, trial, mayTry);

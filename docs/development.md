@@ -97,11 +97,12 @@ Run `pnpm dev:screen` and `pnpm --filter @archive-9/screen dev:client`, or go th
 - **The panels' data**: Vite also answers the site's routes the panels read (`/api/me`, `/api/skills`, `/api/versions`, `/api/systeme`, `/api/waiting`, `/api/esprit`, `/api/relations`, `/api/dossiers/:id`, `/api/messages/:id`, `/api/jeu/cimetiere/:day`) for the same made-up server (`apps/game/src/client/dev/site.ts`). `?site=panne` makes them all fail, to see what the panels say then.
 - **Development tools** live in `apps/game/src/client/dev/` and `apps/game/src/client/game/dev/`, loaded behind `import.meta.env.DEV`. A test builds the page and fails if one of them, or an option read from the address, is in it.
 - **What is being tried** ships at `/jeu-essai` and never at `/jeu`: `pnpm --filter @archive-9/game build:trial` builds that page (`vite build --mode trial`, in `dist/trial`), `build` the real one.
-  - Each trial is one file in `apps/game/src/client/trial/trials/`, whose name is its id. It declares its French name, its variants if it has some, and how to load its code (`Trial` in `trial/declare.ts`). The page, the owner's controls on the site and the banner all follow from it.
+  - Each trial is one file in `apps/game/src/client/trial/trials/`, whose name is its id. It declares its French name, one sentence on what it changes (`about`, optional), its variants if it has some, and how to load its code (`Trial` in `trial/declare.ts`). The page, the owner's controls on the site and the banner all follow from it.
 
     ```ts
     export default {
       name: "Rendu",
+      about: "La lumière, les halos et la brume.",
       variants: { complet: "complet", leger: "léger" }, // the first is the default
       load: async (variant) => {
         const { install } = await import("../../game/look/index.js");

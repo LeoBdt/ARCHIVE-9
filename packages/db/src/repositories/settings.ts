@@ -195,43 +195,111 @@ export async function readSettings(db: Database): Promise<BotSettings> {
   return withNewEntries(result);
 }
 
-/** What is chosen for the trials of the game, by trial. Not a BotSettings: only those let into the trial hear about it, so no history, no journal, nothing in /api/settings. */
+/** What is chosen for the trials of the game, by trial. Not a BotSettings: only those let into the trial hear about it, so nothing in the settings' history, the journal or /api/settings. */
 export const TRIALS_KEY = "game_trials";
 /** Who the owner lets into the trial, and how far. Kept the same way, by Discord ID. */
 export const TESTERS_KEY = "game_testers";
+/** When each of them was let in, by whom, and when they last opened it. Apart from the levels, whose shape a version of the site run before this one still reads. */
+export const TESTER_DATES_KEY = "game_tester_dates";
+/** What was changed in all this, latest first. Not in setting_changes, which the journal shows to everyone. */
+export const TRIAL_LOG_KEY = "game_trial_log";
+/** The rows only the trial's pages may read. */
+export const TRIAL_KEYS = [TRIALS_KEY, TESTERS_KEY, TESTER_DATES_KEY, TRIAL_LOG_KEY] as const;
+
+/** Changes kept in that log: 200 × 200 bytes are 40 KB, read whole each time the page opens. */
+export const TRIAL_LOG_MAX = 200;
 
 /** "play": the trial. "settings": the trial, and what it shows. */
 export const TESTER_LEVELS = ["play", "settings"] as const;
 export type TesterLevel = (typeof TESTER_LEVELS)[number];
 
-export async function readTesters(db: Pick<Database, "select">): Promise<Record<string, TesterLevel>> {
-  const [row] = await db.select({ value: settings.value }).from(settings).where(eq(settings.key, TESTERS_KEY));
-  return (row?.value ?? {}) as Record<string, TesterLevel>;
+export interface TesterDates {
+  since?: string;
+  by?: string | null;
+  opened?: string;
 }
+
+/** A trial's names are kept as they were read: a later version may not have it any more. */
+export type TrialChange =
+  | { trial: string; from: string; to: string }
+  | { all: "default" | "off" }
+  | { member: string; from: TesterLevel | null; to: TesterLevel | null };
+export type LoggedChange = TrialChange & { at: string; by: string | null };
+
+async function readRow<T>(db: Pick<Database, "select">, key: string, empty: T): Promise<T> {
+  const [row] = await db.select({ value: settings.value }).from(settings).where(eq(settings.key, key));
+  return (row?.value ?? empty) as T;
+}
+
+export const readTesters = (db: Pick<Database, "select">) => readRow<Record<string, TesterLevel>>(db, TESTERS_KEY, {});
+export const readTesterDates = (db: Pick<Database, "select">) => readRow<Record<string, TesterDates>>(db, TESTER_DATES_KEY, {});
+export const readTrialChoices = (db: Pick<Database, "select">) => readRow<Record<string, string>>(db, TRIALS_KEY, {});
+export const readTrialLog = (db: Pick<Database, "select">) => readRow<LoggedChange[]>(db, TRIAL_LOG_KEY, []);
+
+const without = <T>(record: Record<string, T>, id: string) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== id));
 
 /** Lets someone in at that level, or out with null. */
 export async function saveTester(db: Pick<Database, "transaction">, memberId: string, level: TesterLevel | null, updatedBy: string | null): Promise<void> {
-  await changeRow<TesterLevel>(db, TESTERS_KEY, updatedBy, (testers) => {
-    const others = Object.entries(testers).filter(([id]) => id !== memberId);
-    return Object.fromEntries(level ? [...others, [memberId, level]] : others);
+  await db.transaction(async (tx) => {
+    const before = await changeRow<Record<string, TesterLevel>>(tx, TESTERS_KEY, updatedBy, {}, (testers) =>
+      level ? { ...without(testers, memberId), [memberId]: level } : without(testers, memberId));
+    const from = before?.[memberId] ?? null;
+    if (from === level) return;
+    await changeRow<Record<string, TesterDates>>(tx, TESTER_DATES_KEY, updatedBy, {}, (dates) => {
+      if (!level) return without(dates, memberId);
+      return from ? dates : { ...dates, [memberId]: { since: new Date().toISOString(), by: updatedBy } };
+    });
+    await logChange(tx, { member: memberId, from, to: level }, updatedBy);
   });
 }
 
-export async function readTrialChoices(db: Database): Promise<Record<string, string>> {
-  const [row] = await db.select({ value: settings.value }).from(settings).where(eq(settings.key, TRIALS_KEY));
-  return (row?.value ?? {}) as Record<string, string>;
-}
-
-/** Keeps one choice, and forgets those of trials that aren't `declared` any more. */
-export async function saveTrialChoice(db: Database, id: string, choice: string, declared: string[], updatedBy: string): Promise<void> {
-  await changeRow<string>(db, TRIALS_KEY, updatedBy, (choices) => ({ ...Object.fromEntries(Object.entries(choices).filter(([key]) => declared.includes(key))), [id]: choice }));
-}
-
-async function changeRow<T>(db: Pick<Database, "transaction">, key: string, updatedBy: string | null, change: (value: Record<string, T>) => Record<string, T>): Promise<void> {
+/** Someone let in opened the trial. Nothing for anyone else: they may have been taken out meanwhile. */
+export async function noteTrialOpened(db: Pick<Database, "transaction">, memberId: string): Promise<void> {
   await db.transaction(async (tx) => {
+    await tx.select({ key: settings.key }).from(settings).where(eq(settings.key, TESTERS_KEY)).for("update");
+    if (!(memberId in (await readTesters(tx)))) return;
+    await changeRow<Record<string, TesterDates>>(tx, TESTER_DATES_KEY, null, {}, (dates) => ({ ...dates, [memberId]: { ...dates[memberId], opened: new Date().toISOString() } }));
+  });
+}
+
+/** Everything these rows say of a member, for /oublie-moi. What they changed stays, without their name. */
+export async function forgetTester(db: Pick<Database, "transaction">, memberId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await changeRow<Record<string, TesterLevel>>(tx, TESTERS_KEY, null, null, (testers) => without(testers, memberId));
+    await changeRow<Record<string, TesterDates>>(tx, TESTER_DATES_KEY, null, null, (dates) =>
+      Object.fromEntries(Object.entries(without(dates, memberId)).map(([id, it]) => [id, it.by === memberId ? { ...it, by: null } : it])));
+    await changeRow<LoggedChange[]>(tx, TRIAL_LOG_KEY, null, null, (log) => log.filter((it) => !("member" in it && it.member === memberId)).map((it) => (it.by === memberId ? { ...it, by: null } : it)));
+  });
+}
+
+/** Keeps one choice, and forgets those of trials that aren't `declared` any more. `said`: how the log tells it. */
+export async function saveTrialChoice(db: Pick<Database, "transaction">, id: string, choice: string, declared: string[], updatedBy: string, said?: TrialChange): Promise<void> {
+  await db.transaction(async (tx) => {
+    await changeRow<Record<string, string>>(tx, TRIALS_KEY, updatedBy, {}, (choices) => ({ ...Object.fromEntries(Object.entries(choices).filter(([key]) => declared.includes(key))), [id]: choice }));
+    if (said) await logChange(tx, said, updatedBy);
+  });
+}
+
+/** Every trial at once: back to what each version starts with, or all of the `declared` ones off. */
+export async function saveAllTrials(db: Pick<Database, "transaction">, all: "default" | "off", declared: string[], updatedBy: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await changeRow<Record<string, string>>(tx, TRIALS_KEY, updatedBy, {}, () => (all === "off" ? Object.fromEntries(declared.map((id) => [id, "off"])) : {}));
+    await logChange(tx, { all }, updatedBy);
+  });
+}
+
+async function logChange(db: Pick<Database, "transaction">, change: TrialChange, by: string | null): Promise<void> {
+  await changeRow<LoggedChange[]>(db, TRIAL_LOG_KEY, by, [], (log) => [{ ...change, at: new Date().toISOString(), by }, ...log].slice(0, TRIAL_LOG_MAX));
+}
+
+/** Gives back what was there. `empty`: what the row starts from; null leaves alone a row that isn't there. */
+async function changeRow<T>(db: Pick<Database, "transaction">, key: string, updatedBy: string | null, empty: T | null, change: (value: T) => T): Promise<T | undefined> {
+  return db.transaction(async (tx) => {
     // Written first so there is a row to lock: two changes at once both stay.
-    await tx.insert(settings).values({ key, value: {}, updatedBy }).onConflictDoNothing();
+    if (empty !== null) await tx.insert(settings).values({ key, value: empty, updatedBy }).onConflictDoNothing();
     const [row] = await tx.select({ value: settings.value }).from(settings).where(eq(settings.key, key)).for("update");
-    await tx.update(settings).set({ value: change((row?.value ?? {}) as Record<string, T>), updatedBy, updatedAt: sql`now()` }).where(eq(settings.key, key));
+    if (!row) return undefined;
+    await tx.update(settings).set({ value: change(row.value as T), updatedBy, updatedAt: sql`now()` }).where(eq(settings.key, key));
+    return row.value as T;
   });
 }

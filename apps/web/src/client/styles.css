@@ -865,14 +865,6 @@ mark { background: var(--red-dim); color: var(--red-ink); padding: 0 2px; }
 .key:disabled { cursor: default; }
 .key:disabled:not(.on):hover { color: var(--faint); }
 
-.trial-list { background: #0e0e12; box-shadow: inset 0 0 0 2px #26262e; }
-.trial-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 10px 20px; align-items: center; padding: 12px 16px; border-bottom: 1px solid #1f1f26; }
-.trial-row:last-child { border-bottom: 0; }
-.trial-row .key, .tester-row .key { min-height: 38px; }
-.tester-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 16px; border-bottom: 1px solid #1f1f26; }
-.tester-row:last-child { border-bottom: 0; }
-@media (max-width: 720px) { .trial-row { grid-template-columns: 1fr; } }
-
 .badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 220px)); gap: 30px; padding-top: 14px; }
 .access-badge { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; background: #f3f0e7; color: var(--ink); padding: 0 16px 18px; transform: rotate(var(--tilt, 0deg)); box-shadow: 5px 5px 0 rgba(0, 0, 0, .45); }
 .badge-clip { position: absolute; top: -12px; left: calc(50% - 14px); width: 28px; height: 10px; background: #6b6b78; box-shadow: inset 0 -3px 0 #3a3a44; }
@@ -1066,7 +1058,7 @@ a.drawer-front:hover .drawer-handle { background: var(--text); }
 
 .doors.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
 a.door { text-decoration: none; }
-.door-art { width: 100%; aspect-ratio: 1024 / 600; display: grid; place-items: center; color: var(--yellow); background: #0c0b10; box-shadow: inset 0 0 0 2px #26262e; }
+.door-art { display: block; width: 100%; aspect-ratio: 128 / 75; background: #0c0b10; image-rendering: pixelated; }
 .door-way b { text-align: center; }
 .door-way:hover, .door-way:focus-visible { box-shadow: 0 -2px 0 0 var(--yellow), 0 2px 0 0 var(--yellow), -2px 0 0 0 var(--yellow), 2px 0 0 0 var(--yellow), 0 0 40px rgba(245, 192, 74, .18); }
 

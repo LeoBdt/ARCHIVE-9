@@ -487,6 +487,9 @@ export const LIMITS: Limit[] = [
   { id: "game-trial-log", area: "gameTrial", guards: "safety", origin: "computed", value: [[2, "MB"]], where: at("docker/essai.compose.yml", 'max-file: "2"'),
     fr: { name: "Journal de l'essai", detail: "sa taille", why: "Sur le disque de la base de données. 2 Mo font environ 10 000 lignes, et seules les 20 dernières sont lues.", reached: "Les plus anciennes lignes s'effacent." },
     en: { name: "A trial's log", why: "On the disk of the database. 2 MB are some 10,000 lines, and only the last 20 are read.", reached: "The oldest lines go." } },
+  { id: "game-trial-changes", area: "gameTrial", guards: "context", origin: "computed", value: [[200, ""]], where: at("packages/db/src/repositories/settings.ts", "TRIAL_LOG_MAX = 200"),
+    fr: { name: "Changements de l'essai", detail: "combien sont gardés", why: "200 fois 200 octets font 40 Ko, relus en entier à chaque ouverture de la page.", reached: "Le plus ancien s'efface." },
+    en: { name: "Changes of a trial kept", why: "200 times 200 bytes are 40 KB, read whole each time the page opens.", reached: "The oldest goes." } },
 
   // Discord
   { id: "discord-message", area: "discord", guards: "discord", origin: "imposed", value: [[2000, "chars"]], where: at("packages/core/src/content.ts", "DISCORD_MAX = 2_000"),

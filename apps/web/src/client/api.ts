@@ -14,6 +14,8 @@ export interface Way {
   name: string;
   text: string;
   icon: "keep" | "wrench" | "sliders";
+  /** A page of the site; the others are pages of their own. */
+  inside?: true;
 }
 
 export type FeedKind = "learned" | "action" | "skill" | "relation" | "memory" | "system";
@@ -625,12 +627,19 @@ export interface DirectView {
 
 /** What is being tried, set by those who may. Its words come with it: this code goes to everyone, and says nothing of it. */
 export interface TrialsView {
-  title: string;
   running: boolean;
-  version: string | null;
+  state: string;
+  version: { name: string; href: string | null } | null;
   link: { href: string; text: string } | null;
+  /** Each reads « value, label », or how long ago and when for a date. */
+  facts: { label: string; value?: string; at?: string; share?: number }[];
+  itemsTitle: string;
   says: string;
-  items: { id: string; name: string; choices: { id: string; name: string }[]; choice: string }[];
+  /** `first`: what the version starts with. */
+  items: { id: string; name: string; about: string | null; choices: { id: string; name: string }[]; choice: string; first: string }[];
+  saves: { prefix: string; title: string; text: string; before: string; button: string; ask: string; done: string; none: string };
+  logTitle: string;
+  log: { at: string; by: string | null; what: string; from: string | null; to: string }[];
 }
 
 export interface TesterRow {
@@ -639,6 +648,10 @@ export interface TesterRow {
   username: string | null;
   avatar: string | null;
   level: string | null;
+  /** Let in when and by whom, and when they last opened it; null before the site kept it. */
+  since: string | null;
+  by: string | null;
+  opened: string | null;
   /** Still on the server. */
   here: boolean;
 }
