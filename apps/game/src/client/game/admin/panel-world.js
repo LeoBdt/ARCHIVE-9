@@ -1,7 +1,7 @@
 import { MOODS } from "../data/server-data.js";
 import { S } from "../engine/three-setup.js";
 import { BUSES, applyMix } from "../sound/sound.js";
-import { WX, WXI, WXS, syncWxButton, weatherOfFace } from "../world/weather.js";
+import { WX, WXI, WXS, weatherOfFace } from "../world/weather.js";
 import { OPT, REPLAY, pct, saveOpt } from "../ui/options.js";
 import { AUDIO } from "../sound/audio.js";
 import { REPLAY_BIG } from "../ui/announce-queue.js";
@@ -43,7 +43,7 @@ PN_SLIDE = {
 };
 pnSection("monde", pnMonde, {
   mt(el) { PN.ui.mt = el.dataset.v; L_.force = null; pnDraw(); },
-  wx(el) { const to = el.dataset.v || null, was = WXS.hand; if (to === was) return; WXS.hand = to; syncWxButton(); pnLog("monde", "Météo pour tous", was ? WXI[was].name : "Humeur d'ARCHIVE-9", to ? WXI[to].name : "Humeur d'ARCHIVE-9"); pnDraw(); },
+  wx(el) { const to = el.dataset.v || null, was = WXS.hand; if (to === was) return; WXS.hand = to; pnLog("monde", "Météo pour tous", was ? WXI[was].name : "Humeur d'ARCHIVE-9", to ? WXI[to].name : "Humeur d'ARCHIVE-9"); pnDraw(); },
   // seen as a player sees it: the panel steps aside
   replayann(el) { pnClose(); bannerTry(el.dataset.k); },
   mix0() { for (const [k] of BUSES) if ((PN.s.mix[k] ?? 1) !== 1) pnLog("monde", PN_SLIDE.bus.name(k), pct(PN.s.mix[k]), pct(1)); for (const k in OPT.beds) if (OPT.beds[k] !== 1) pnLog("monde", PN_SLIDE.bed.name(k), pct(OPT.beds[k]), pct(1)); PN.s.mix = {}; OPT.beds = {}; applyMix(); saveOpt(); pnDraw(); },

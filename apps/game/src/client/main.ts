@@ -3,6 +3,10 @@ import "@fontsource/silkscreen/700.css";
 import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/700.css";
 import "./style.css";
+import "./style-loading.css";
+import "./style-pet-wheel.css";
+import "./game/ui/loading/screen.js";
+import { LOADER } from "./game/ui/loading/loader.js";
 import { Connection } from "./net/connection.ts";
 import { loadSaves, SAVES } from "./net/saves.ts";
 import { siteLive } from "./net/live.ts";
@@ -23,7 +27,9 @@ const mine = import.meta.env.DEV || import.meta.env.MODE === "trial" ? Promise.r
 // A made-up server plays its own life (game/dev/made-up-life.js).
 const source = made !== undefined && !made.includes("monde=site") ? null : siteLive;
 const waiting = source ? source.waiting() : Promise.resolve(null);
-const { start } = await import("./game/main.js");
+const code = import("./game/main.js");
+code.catch(LOADER.fail);
+const { start } = await code;
 const { LOAD } = await import("./game/ui/loading-screen.js");
 const stage = await import("./game/net/others.js");
 
@@ -74,6 +80,7 @@ function join(): Promise<void> {
 
 async function play(snapshot: WorldSnapshot): Promise<void> {
   const world = start(dev, snapshot, { source, waiting: await waiting }, tried);
+  world.catch(LOADER.fail);
   // null: a page in development without an account, which plays alone.
   if (askTicket !== null) {
     // The way in opens once the server is there too (loadDone, camera/arrival.js).

@@ -48,6 +48,7 @@ function empty(now: number): WorldSnapshot {
     tokenPass: null,
     costs: [],
     bot: { bornAt: null, alive: false, paused: false, status: null, statusAt: null, mood: null, moodIcon: null, moodAt: null, startedAt: null },
+    guestBook: [],
     databaseMs: 12,
   };
 }

@@ -211,6 +211,9 @@ describe("the game's world", () => {
     const emote = { id: "gigue", at: 1_000 };
     expect(ada.got.slice(-4)).toEqual([{ t: "look", id, look: LOOK }, { t: "pet", id, pet: "renard" }, { t: "sit", id, seat: 4 }, { t: "emote", id, emote }]);
     expect(me.last("look")).toBeUndefined();
+    // The same pet again is its gesture: told again.
+    world.receive(player, { t: "pet", pet: "renard" }, 1_100);
+    expect(ada.got.at(-1)).toEqual({ t: "pet", id, pet: "renard" });
     world.enter(ticket("3"), late.link, 2_000);
     expect(late.last("welcome")?.players[0]).toMatchObject({ id, look: LOOK, pet: "renard", seat: 4, emote });
     world.receive(player, { t: "emote", emote: null }, 2_100);

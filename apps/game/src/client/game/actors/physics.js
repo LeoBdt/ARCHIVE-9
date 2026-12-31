@@ -4,6 +4,7 @@ import { onStreet } from "../world/town.js";
 import { RL_CLIMB } from "../world/relief-slopes.js";
 import { CAVE, CZ, MZ, groundAt, inCastle, inSewer, inSludge, mIdx, mountAt, underCrypt } from "../world/land.js";
 import { underCellar } from "../world/archive-plan.js";
+import { onLawn } from "../world/court.js";
 import { PAVED } from "../world/square-paving.js";
 import { rugs } from "../world/buildings.js";
 import { player } from "./people.js";
@@ -35,6 +36,7 @@ export function surfaceAt(p) {
   const b = roomAt(p);
   if (b) return rugs.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) ? "carpet" : b.floorKind;
   if ((Math.abs(x) < 4.2 && z >= CZ && z < MZ) || (x > -108 && x < -98 && z > -19.2 && z < -16.4) || (x > -147.2 && x < -141.2 && z > -72.3 && z < -69.5 && p.y > -0.2)) return "wood";
+  if (onLawn(x, z) && p.y < g + 0.2) return "grass";
   if (inCastle(x, z) || (Math.abs(x) < 3.4 && z >= MZ && z < 208) || onStreet(x, z) || (x > 90 && x < 97 && z > 83 && z < 89) || PAVED.some(([a, b, c, d]) => x > a && x < c && z > b && z < d)) return "stone";
   // rock underfoot: the mountains, the cave, and whatever you climbed on
   if (mountAt(x, z) > 0.5 || p.y > g + 0.2 || CAVE.has(mIdx(x, z))) return "stone";

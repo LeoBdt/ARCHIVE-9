@@ -1,5 +1,5 @@
 import { $, T, V, fr, hash, pick, rng, short } from "../engine/boot.js";
-import { CH, SERVER, VOICE, seedOf } from "../data/server-data.js";
+import { CH, GUESTS, READ_AT, SERVER, VOICE, seedOf } from "../data/server-data.js";
 import { HASH, HIT, S, Vox, add, dispose, dyn, hv, mesh, simT } from "../engine/three-setup.js";
 import { snd } from "../sound/sound.js";
 import { ROADS } from "../world/town.js";
@@ -234,15 +234,16 @@ function playerCard(n) {
   return html`${[html`<div class="vc">${lk ? html`<img src="${lk.url}" alt="">` : ""}<div><h2>${n}</h2><p class="tag">joue en ce moment</p></div></div>`,
     html`<dl><dt>Contrées</dt><dd>${Object.keys(p.zones).length} sur ${ZONES.length}</dd><dt>Lieux</dt><dd>${sn} sur ${SUBS.length}</dd><dt>Secrets</dt><dd>${Object.keys(p.secrets).length} sur ${SECRETS.length}</dd><dt>Temps de jeu</dt><dd>${agoHm(p.playedS)}</dd><dt>À pied</dt><dd>${oneDec(p.walkedM / 1000)} km</dd>${last ? html`<dt>Dernière découverte</dt><dd>${last.text}, ${whenFr(last.at)}</dd>` : ""}</dl>`]}`;
 }
-// every player's discoveries, newest first: what the guest book shows (a secret keeps its name to itself)
-function discoveries(who, p) {
-  const zn = (id) => ZONES.find((z) => z.id === id)?.name, sn = (id) => SUBS.find((s) => s.id === id)?.name, L = [];
-  for (const [id, at] of Object.entries(p.zones)) if (zn(id)) L.push({ who, text: `contrée découverte : ${zn(id)}`, short: zn(id), at: new Date(at) });
-  for (const [id, at] of Object.entries(p.subs)) if (sn(id)) L.push({ who, text: `lieu découvert : ${sn(id)}`, short: sn(id), at: new Date(at) });
-  Object.values(p.secrets).sort().forEach((at, i) => L.push({ who, text: `secret trouvé (${i + 1} sur ${SECRETS.length})`, short: "un secret", at: new Date(at) }));
-  return L.sort((a, b) => b.at - a.at);
+// what was found, by its title: never when, where or how
+const TITLED = { zone: ["contrée découverte", (id) => ZONES.find((z) => z.id === id)?.name], sub: ["lieu découvert", (id) => SUBS.find((s) => s.id === id)?.name], secret: ["secret trouvé", (id) => SECRETS.find((s) => secretId(s) === id)?.name] };
+function titled(who, kind, id) { const [what, nameOf] = TITLED[kind], short = nameOf(id); return short ? [{ who, short, text: `${what} : ${short}` }] : []; }
+// one player's, newest first
+const discoveries = (who, p) => Object.entries({ zone: p.zones, sub: p.subs, secret: p.secrets }).flatMap(([kind, book]) => Object.entries(book).flatMap(([id, at]) => titled(who, kind, id).map((d) => ({ ...d, at: new Date(at) })))).sort((a, b) => b.at - a.at);
+// the guest book, newest first: the site's list (GUESTS), under what you found since it was read. Without accounts, only yours
+export function guestBook() {
+  const yours = discoveries("Toi", PROGRESS).filter((d) => !SAVES.account || d.at > READ_AT);
+  return [...[...yours, ...SIM_PLAYERS.flatMap((n) => discoveries(n, simProgress(n)))].sort((a, b) => b.at - a.at), ...GUESTS.flatMap((g) => titled(g.who, g.kind, g.id))];
 }
-export function guestBook() { return [...discoveries("Toi", PROGRESS), ...SIM_PLAYERS.flatMap((n) => discoveries(n, simProgress(n)))].sort((a, b) => b.at - a.at); }
 const villageTick = () => { placeAll(); after(2, villageTick); }, squareTick = () => { drawSquare(); drawColumn(); drawGate(); after(0.5, squareTick); };
 
 export function init() {

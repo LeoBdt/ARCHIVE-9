@@ -16,6 +16,7 @@ import { critters, far } from "./surroundings.js";
 import { MEMBERS, dayFr, looks } from "../actors/member-looks.js";
 import { after, player } from "../actors/people.js";
 import { guestBook, placeAll } from "../actors/villagers.js";
+import { GUEST_LINES } from "@archive-9/game-protocol/snapshot";
 import { burst, flapWings, fly } from "../data/flows.js";
 import { html } from "../../ui/html.ts";
 
@@ -117,13 +118,12 @@ export function drawColumn() {
 
 /* --- 10 + 38: the board of the kingdom at the south pass, the guest book on its back --- */
 // prod: GET /api/royaume (today.n, here[] of every salon once each = the site's « réveillés », members.people, firstAt);
-// the guest book: every player's discoveries (PROGRESS, saved with the Discord account): a route to add with the game, GET /api/jeu/discoveries
+// the guest book: the last things players found, who and what only (guestBook, actors/villagers.js)
 // It stands on the square, east of the main road, 2.3 m off it: its face to whoever walks up from the south gate, the guest book to whoever
 // leaves the castle. Room around it: #gcheck (body[data-gcheck])
 export let GATE_BOARD;
 // days since the first message kept (prod: royaume firstAt)
-// five lines: as many as the back holds at the size of the front's labels (8 px pixel font, 18 px a line, under the title)
-const GUEST_LINES = 5;
+// GUEST_LINES: as many as the back holds at the size of the front's labels (8 px pixel font, 18 px a line, under the title)
 let FIRST_DAY;
 function gateNumbers() {
   const awake = new Set(); for (const c of CH) for (const n of c.here) if (!BOTS.has(n)) awake.add(n);
@@ -141,7 +141,7 @@ export function drawGate() {
   if (key === GATE_BOARD.key) return; GATE_BOARD.key = key;
   for (const [P, title] of [[F, "LE ROYAUME"], [B, "LIVRE D'OR"]]) { const g = P.g; g.fillStyle = "#2b2b35"; g.fillRect(0, 0, P.cvs.width, P.cvs.height); g4Slate(g, P.cvs.width, P.cvs.height, 2); g.fillStyle = "#f5d76e"; g.font = PIXFONT(16, true); g.textBaseline = "top"; g.textAlign = "left"; g.fillText(title, 10, 8); g.fillStyle = "#4a4a58"; g.fillRect(10, 28, P.cvs.width - 20, 2); }
   nums.forEach(([v, l], k) => { const g = F.g, y = 36 + k * 24; g.textAlign = "right"; g.fillStyle = "#e9e9ee"; g.font = PIXFONT(16, true); g.fillText(fr(v).replace(/\u202f|\u00a0/g, " "), 96, y); g.textAlign = "left"; g.fillStyle = "#f5d76e"; g.font = PIXFONT(8); g.fillText(l, 104, y + 6); });
-  book.forEach((d, k) => { const g = B.g, y = 38 + k * 18; g.textAlign = "left"; g.fillStyle = "#e9e9ee"; g.font = PIXFONT(8); g.fillText(d.who.toUpperCase(), 10, y); g.fillStyle = "#f5d76e"; g.fillText(d.short.toUpperCase(), 66, y); });
+  book.forEach((d, k) => { const g = B.g, y = 38 + k * 18; g.textAlign = "left"; g.fillStyle = "#e9e9ee"; g.font = PIXFONT(8); const who = d.who.toUpperCase(), w = Math.min(g.measureText(who).width, 76), x = Math.max(66, 18 + w); g.fillText(who, 10, y, 76); g.fillStyle = "#f5d76e"; g.fillText(d.short.toUpperCase(), x, y, B.cvs.width - 10 - x); });
   if (!book.length) { B.g.fillStyle = "#e9e9ee"; B.g.font = PIXFONT(8); B.g.fillText("PAS ENCORE DE DÉCOUVERTE", 10, 40); }
   F.tex.needsUpdate = B.tex.needsUpdate = true;
 }
@@ -297,7 +297,7 @@ FETE_DAY = (() => { const f = hv("fete"); if (f && /^\d{4}-\d\d-\d\d$/.test(f)) 
 
 /* --- 10 + 38: the board of the kingdom at the south pass, the guest book on its back --- */
 // prod: GET /api/royaume (today.n, here[] of every salon once each = the site's « réveillés », members.people, firstAt);
-// the guest book: every player's discoveries (PROGRESS, saved with the Discord account): a route to add with the game, GET /api/jeu/discoveries
+// the guest book: the last things players found, who and what only (guestBook, actors/villagers.js)
 // It stands on the square, east of the main road, 2.3 m off it: its face to whoever walks up from the south gate, the guest book to whoever
 // leaves the castle. Room around it: #gcheck (body[data-gcheck])
 GATE_BOARD = { c: V(8, 0, 67), w: 3.4, h: 2.2, y: 1.15 };
@@ -321,6 +321,6 @@ FIRST_DAY = new Date(new Date(SERVER.firstAt ?? Date.now()).toDateString());
   row(front, 0, 5, c.z + 0.04, () => fiche("Le Royaume aujourd'hui", ["relevé à", "", new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })]));
   for (let k = 0; k < 4; k++) row(front, k + 1, 5, c.z + 0.04, () => rows()[k][2]);
   row(back, 0, GUEST_LINES + 1, c.z - 0.18, () => fiche("Le livre d'or", guestBook().length ? `les ${Math.min(GUEST_LINES, guestBook().length)} dernières découvertes des joueurs` : "personne n'a encore rien découvert"));
-  for (let k = 0; k < GUEST_LINES; k++) row(back, k + 1, GUEST_LINES + 1, c.z - 0.18, () => { const d = guestBook()[k]; return d ? fiche(d.who, d.text, whenFr(d.at)) : ""; });
+  for (let k = 0; k < GUEST_LINES; k++) row(back, k + 1, GUEST_LINES + 1, c.z - 0.18, () => { const d = guestBook()[k]; return d ? fiche(d.who, d.text) : ""; });
 }
 }

@@ -31,6 +31,7 @@ const empty: WorldSnapshot = {
   tokenPass: null,
   costs: [],
   bot: { bornAt: null, alive: false, paused: false, status: null, statusAt: null, mood: null, moodIcon: null, moodAt: null, startedAt: null },
+  guestBook: [],
   databaseMs: 0,
 };
 const channel: WorldSnapshot["channels"][number] = {
@@ -67,6 +68,9 @@ describe("the world's snapshot", () => {
     const stone = { id: "00000000-0000-4000-8000-000000000001", op: "delete", status: "done", run: "nightly", at, ref: "K7QX3M", memberId: TOM, drawer: "tastes", reason: null, merged: [] };
     expect(accepts({ ...empty, graves: { ...empty.graves, newest: [stone] } })).toBe(true);
     expect(accepts({ ...empty, graves: { ...empty.graves, newest: [{ ...stone, content: "Aime le café." }] } })).toBe(false);
+    const line = { memberId: TOM, kind: "secret", id: "la-grotte" };
+    expect(accepts({ ...empty, guestBook: [line] })).toBe(true);
+    expect(accepts({ ...empty, guestBook: [{ ...line, at }] })).toBe(false);
     expect(accepts({ ...empty, version: SNAPSHOT_VERSION - 1 })).toBe(false);
     expect(accepts({ ...empty, version: SNAPSHOT_VERSION + 1 })).toBe(false);
   });

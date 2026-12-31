@@ -1,13 +1,12 @@
-import { $, DBG, REDUCED, T, V } from "../engine/boot.js";
+import { DBG, REDUCED, T, V } from "../engine/boot.js";
 import { MOODS } from "../data/server-data.js";
 import { S, add, cam, hemi, hv, simT } from "../engine/three-setup.js";
-import { earR, snd } from "../sound/sound.js";
+import { earR } from "../sound/sound.js";
 import { groundAt } from "./land.js";
 import { SKYV, applySky, mixLook, mkLook, skyCur, set_applySky } from "./sky.js";
 import { wxGust, wxThunder } from "../sound/weather-audio.js";
 import { L_, globalLight } from "./lights.js";
 import { camTarget } from "../engine/loop.js";
-import { html, put } from "../../ui/html.ts";
 
 /* ---------- weather: four skies (clair, voilé, pluie fine, orage) on top of the nine moments of the day ---------- */
 // ONE value drives it: the face of its last reflection (self.icon, the same one the kiosk's « Météo de l'humeur » reads).
@@ -91,17 +90,12 @@ function wxLook(l) {
 // it glides from one weather to the next (about 3 s) and the day's look is put on again while anything moves
 let _applySky;
 
-// the « Météo » button: it follows the mood; a click picks each weather in turn, then goes back to the mood
-let bWx;
-export function syncWxButton() { const t = wxTarget(); bWx.querySelector("span").textContent = WXS.hand ? `Météo : ${t.name.toLowerCase()}` : `Météo : humeur (${t.name.toLowerCase()})`; }
-function nextWeather() { const ids = WX.map((w) => w.id), i = ids.indexOf(WXS.hand); WXS.hand = i === ids.length - 1 ? null : ids[i + 1]; syncWxButton(); }
-
 // every frame, before the sky's own (skyTick)
 export function wxTick(dt) {
   const to = wxTarget(), w = WXS.cur, k = 1 - Math.exp(-dt * 1.2); let moving = false;
   for (const n of WX_KEYS) { const d = to[n] - w[n]; if (Math.abs(d) > 0.002) { w[n] += d * k; moving = true; } else w[n] = to[n]; }
   // the weather turns, you go in or out, you take off or land: what was flashing is over
-  if (WXS.last !== to.id) { WXS.last = to.id; syncWxButton(); stormOff(true); WXS.nextBolt = 1.5; WXS.nextGust = 2; }
+  if (WXS.last !== to.id) { WXS.last = to.id; stormOff(true); WXS.nextBolt = 1.5; WXS.nextGust = 2; }
   if (WXS.room !== S.room) { WXS.room = S.room; stormOff(); }
   if (WXS.tp !== !!S.tp) { WXS.tp = !!S.tp; stormOff(true); }
   const storm = to.id === "orage", sky = !camTarget || camTarget.y > -1; // under the ground (crypt, sewers) no lightning is seen
@@ -139,11 +133,7 @@ WHITE = new T.Color("#ffffff");
 // it glides from one weather to the next (about 3 s) and the day's look is put on again while anything moves
 _applySky = applySky; set_applySky((l) => _applySky(wxLook(l)));
 
-// the « Météo » button: it follows the mood; a click picks each weather in turn, then goes back to the mood
-bWx = document.createElement("button"); bWx.id = "bmeteo"; put(bWx, html`<i class="ic sky"></i><span>Météo</span>`);
-$("#night").after(bWx);
-bWx.onclick = () => { nextWeather(); snd("metalClick", null, 0.5); };
 // prod: the site calls this with self.icon when a reflection lands
 // start on the right weather, without gliding
-{ const to = wxTarget(); Object.assign(WXS.cur, to); WXS.wet = Math.min(1, to.rain * 1.6); WXS.last = to.id; syncWxButton(); applySky(skyCur); }
+{ const to = wxTarget(); Object.assign(WXS.cur, to); WXS.wet = Math.min(1, to.rain * 1.6); WXS.last = to.id; applySky(skyCur); }
 }

@@ -180,19 +180,31 @@ export const SECRET_IDS = Object.keys(SECRETS);
 /** The one that gives the map its bird. */
 export const BIRD_SECRET = "le-pigeonnier-oublie";
 
-/** What the game lets you open from where you stand outdoors (canReach, camera/views.js). */
-const REACH_OUT = 90;
-/** The hall each unit works in. Two work outdoors, in sight from further away. */
+/** Between the crypt's vault and the keep's upper room: the floor the halls are entered by. */
+const onGroundFloor = (p: Point): boolean => p.y > -0.5 && p.y < 7.1;
+const roomOf = (id: keyof typeof HALLS): Shape => {
+  const room = hall(id);
+  return (p) => onGroundFloor(p) && room(p, 0);
+};
+/** A deck, by its edges: from the last steps up to it, a jump included, not from the ground under it. */
+const deck =
+  (x: number, z: number, w: number, d: number, floor: number): Shape =>
+  (p) =>
+    p.y > floor - 1.2 && p.y < floor + 2.5 && box(x, z, w, d)(p, 0);
+/**
+ * Where each unit is met: in its own room, or on its own deck. No margin for a late position here: the page says where it stands before
+ * it says who it met, and a metre and a half more would go through the walls.
+ */
 const UNITS: Record<string, Shape> = {
-  "1": hall("tri"),
-  "2": hall("atelier"),
-  "3": either(hall("archives"), cellar),
-  "4": hall("keep"),
-  "5": near(52, 48, REACH_OUT),
-  "6": hall("printery"),
-  "7": near(0, 50.9, REACH_OUT),
-  "8": hall("treasury"),
-  "9": hall("keep"),
+  "1": roomOf("tri"),
+  "2": roomOf("atelier"),
+  "3": roomOf("archives"),
+  "4": roomOf("keep"),
+  "5": deck(47.5, 43.5, 9, 9, 12.6),
+  "6": roomOf("printery"),
+  "7": deck(-4.1, 44.8, 8.2, 7.2, 5.5),
+  "8": roomOf("treasury"),
+  "9": roomOf("keep"),
 };
 export const ARCHIVE_IDS = Object.keys(UNITS);
 

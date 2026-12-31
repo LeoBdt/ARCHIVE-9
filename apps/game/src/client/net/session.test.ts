@@ -17,7 +17,7 @@ let session: Session;
 let time: number;
 
 const note = (name: string) => (...args: unknown[]) => void calls.push([name, ...args]);
-const stage: Stage = { mine: () => mine, put: note("put"), stand: note("stand"), dress: note("dress"), place: note("place"), pet: note("pet"), sit: note("sit"), emote: note("emote"), drop: note("drop"), playing: (ids) => { online = ids; }, book: note("book"), adopt: note("adopt") };
+const stage: Stage = { mine: () => mine, put: note("put"), stand: note("stand"), dress: note("dress"), place: note("place"), pet: note("pet"), petPlays: note("petPlays"), sit: note("sit"), emote: note("emote"), drop: note("drop"), playing: (ids) => { online = ids; }, book: note("book"), adopt: note("adopt") };
 const frame = (ms = TICK_MS) => {
   time += ms;
   session.frame(time, ms / 1000, true);
@@ -29,7 +29,7 @@ const enter = (players: WirePlayer[] = []) => {
 };
 
 beforeEach(() => {
-  mine = { away: false, pose: at(0), skin: { head: "crown" }, pet: null, seat: null, emote: null };
+  mine = { away: false, pose: at(0), skin: { head: "crown" }, pet: null, petPlayedAt: 0, seat: null, emote: null };
   [sent, calls, time] = [[], [], 5_000];
   session = new Session(stage, (message) => {
     sent.push(message);
@@ -111,6 +111,21 @@ describe("what the page says of you", () => {
       frame(1000 / hz);
     }
     expect(Math.abs(said("move").length / 4 - sends)).toBeLessThan(1);
+  });
+
+  it("says your pet again each time you have it play, and nothing of it after a new connection", () => {
+    mine.pet = "renard";
+    enter();
+    frame();
+    expect(said("pet")).toHaveLength(1);
+    mine.petPlayedAt = time + 1;
+    frame();
+    frame();
+    expect(said("pet")).toEqual([{ t: "pet", pet: "renard" }, { t: "pet", pet: "renard" }]);
+    enter();
+    frame();
+    frame();
+    expect(said("pet")).toHaveLength(3);
   });
 
   it("obeys the server", () => {
@@ -199,5 +214,24 @@ describe("what the page shows of the others", () => {
     frame();
     enter([]);
     expect(shown("drop")).toEqual([["drop", 2]]);
+  });
+});
+
+describe("someone else's pet", () => {
+  it("plays when it is said again, not when it comes or changes", () => {
+    enter([ADA]);
+    session.receive({ t: "pet", id: 2, pet: "renard" }, time);
+    frame();
+    session.receive({ t: "pet", id: 2, pet: "souris" }, time);
+    frame();
+    expect(shown("petPlays")).toEqual([]);
+    session.receive({ t: "pet", id: 2, pet: "souris" }, time);
+    frame();
+    frame();
+    expect(shown("petPlays")).toEqual([["petPlays", 2]]);
+    session.receive({ t: "pet", id: 2, pet: null }, time);
+    session.receive({ t: "pet", id: 2, pet: null }, time);
+    frame();
+    expect(shown("petPlays")).toHaveLength(1);
   });
 });
