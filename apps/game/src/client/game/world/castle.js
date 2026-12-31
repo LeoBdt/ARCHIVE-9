@@ -1,4 +1,5 @@
 import { T, V, fr, hash, pick, rng, short, usd } from "../engine/boot.js";
+import { drawerFit } from "./drawer-fit.js";
 import { DEC, DOSSIERS, DRAWERS, FILES, HEALTH, MOODS, OUT, PASS_CALLS, PAUSES, SEEN, SKILLS, STATUS, STEPS, TASKS, TIDY, TOOLS, VERSIONS, VOICE, WELL, seedOf } from "../data/server-data.js";
 import { S, Vox, add, dispose, h2, mesh, onTop, sh, simT, solid, stone } from "../engine/three-setup.js";
 import { g4In } from "../engine/grain-named.js";
@@ -405,11 +406,11 @@ atelier = (() => {
     if (i === 2) { for (let k = 0; k < 6; k++) deco.box(bx + 0.4 + (k % 2) * 0.05, y + k * 0.06, bz + 0.3, 1, 0.05, 0.8, k % 2 ? "#f3f0e7" : "#e0d9c6"); deco.box(bx + 1.8, y, bz + 0.5, 0.2, 0.3, 0.2, "#16161c").box(bx + 1.86, y + 0.3, bz + 0.56, 0.06, 0.6, 0.06, "#e9e9ee"); }
     if (i === 3) { deco.box(bx + 0.5, y, bz + 0.25, 1.1, 0.12, 0.9, "#8a1f2b").box(bx + 1.6, y, bz + 0.25, 1.1, 0.12, 0.9, "#8a1f2b").box(bx + 0.56, y + 0.12, bz + 0.3, 1, 0.04, 0.8, "#e9e4d6").box(bx + 1.64, y + 0.12, bz + 0.3, 1, 0.04, 0.8, "#e9e4d6"); candle(bx + 0.15, y, bz + 0.2); }
     if (i === 4) deco.box(bx + 0.8, y, bz + 0.9, 1.6, 1.5, 0.14, "#d9b84a").box(bx + 0.94, y + 0.14, bz + 0.86, 1.32, 1.22, 0.06, "#9fd0f0", true);
-    if (i === 5) { deco.box(bx + 0.5, y, bz + 0.4, 1.8, 1, 0.7, "#4a2f18"); DRAWERS.forEach(([, c], k) => deco.box(bx + 0.56 + (k % 4) * 0.43, y + 0.08 + Math.floor(k / 4) * 0.46, bz + 0.36, 0.38, 0.38, 0.05, c)); }
+    if (i === 5) { deco.box(bx + 0.5, y, bz + 0.4, 1.8, 1, 0.7, "#4a2f18"); const { cols, step, side } = drawerFit(DRAWERS.length); DRAWERS.forEach(([, c], k) => deco.box(bx + 0.56 + (k % cols) * step[0], y + 0.08 + Math.floor(k / cols) * step[1], bz + 0.36, side, side, 0.05, c)); }
     const lamp = mesh(0.4, 0.4, 0.4, "#3a3a44", true); lamp.position.set(bx + 3.25, y + 0.5, bz + 0.7); add(lamp); deco.box(bx + 3.17, y, bz + 0.62, 0.16, 0.3, 0.16, "#2b2b35");
     const bench = { st, lamp, state: "off", p: V(bx + 1.6, 1.2, bz + 0.7), lbl: stLabel(i < 3 ? b.all : b.all2, st, V(bx + 1.6, 2.7, bz + 0.7)) };
     b.benches.push(bench);
-    hot(i < 3 ? b.all : b.all2, bx, 0, bz, 3.6, 2.6, 1.4, { tip: () => fiche(`${i + 1}. ${st}`, ["Fait par", WHO[i]], html`<em>${{ off: "en attente", on: "en cours", done: "fini", idle: "rien à faire cette fois" }[bench.state]}</em>`) });
+    hot(i < 3 ? b.all : b.all2, bx, 0, bz, 3.6, 2.6, 1.4, { tip: () => fiche(`${i + 1}. ${st}`, ["Fait par", WHO[i]], i === 5 && ["Tiroirs", DRAWERS.length], html`<em>${{ off: "en attente", on: "en cours", done: "fini", idle: "rien à faire cette fois" }[bench.state]}</em>`) });
   });
   A9[2] = post(2, -43.7, 0, 5.7); b.home = V(-43.7, 0, 5.7);
   hot(b.greffe, -44.7, 0, 4.8, 2, 2.6, 1.8, { tip: () => unitTip(2, pass.packet ? `Paquet ${pass.packet[0]} sur ${pass.packet[1]} en cours` : ["Prochaine analyse dans", mmss(pass.next - simT)]) });

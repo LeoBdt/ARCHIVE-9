@@ -25,6 +25,9 @@ export function blocked(x, z, y) {
   return false;
 }
 export function floorAt(x, z, y) { let f = groundAt(x, z, y); for (const q of nearSolids(x, z)) if (over(q, x, z) && q[4] <= y + 0.36 && q[4] > f) f = q[4]; return f; }
+// where a frame's fall ends. Judged from where the feet were: on a slow frame you were already past a thin floor before it was looked at (through the
+// keep's into the crypt, through the court's into the archives' cellar)
+export const landAt = (x, z, was, y, ground) => floorAt(x, z, ground ? was : Math.max(was, y));
 // what is under someone's feet: grass, stone, wood, carpet or water (one set of footsteps each)
 export function surfaceAt(p) {
   const { x, z } = p, g = groundAt(x, z, p.y);
@@ -55,7 +58,7 @@ export function upDown(dt, jump) {
   const y0 = q.y; PH.vy -= 26 * dt; q.y += PH.vy * dt;
   // your head stops under what hangs over it: a ceiling, a slab
   if (q.y > y0) for (const s of nearSolids(q.x, q.z)) if (over(s, q.x, q.z) && s[1] >= y0 + 1.9 - 1e-6 && s[1] < q.y + 1.9) { q.y = s[1] - 1.9; PH.vy = 0; }
-  const f = floorAt(q.x, q.z, PH.ground ? y0 : q.y), v = PH.vy;
+  const f = landAt(q.x, q.z, y0, q.y, PH.ground), v = PH.vy;
   if (q.y <= f) { q.y = f; PH.vy = 0; PH.ground = true; return v; }
   if (q.y > f + 0.05) PH.ground = false;
   return 0;

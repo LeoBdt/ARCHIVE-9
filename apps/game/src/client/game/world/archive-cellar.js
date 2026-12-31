@@ -81,8 +81,9 @@ export function buildCellar(up) {
   torchAt(v, (wx0 + wx1) / 2, 2.4, c.z1 > sz1 + 1 ? sz1 + L : PLAN.zs - 1, "-z"); LAMPS.stair = V((wx0 + wx1) / 2, 2.6, zm);
 
   // the camera: the well from the reading room's ceiling to the cellar's floor while you are on its steps, then the hall, under its ribs
-  camRoom({ name: "l'escalier des archives", get closed() { return player.position.y > -0.2; } }, { box: [XS - 3, Y, sz0, wx1, 8.5, sz1], gates: [], under: true });
-  camRoom(b, { box: [x0, Y, z0, x1, TOP - 0.4, z1], gates: [], under: true });
+  const upstairs = [ARCH.X0 + 1.6, 0.6, ARCH.Z0 + 1.6, ARCH.X0 + ARCH.W - 1.6, 7.9, PLAN.zs - 1.6, 0.3];
+  camRoom({ name: "l'escalier des archives", get closed() { return player.position.y > -0.2; } }, { box: [XS - 3, Y, sz0, wx1, 8.5, sz1], gates: [], under: true, swing: "archives", open: [upstairs] });
+  camRoom(b, { box: [x0, Y, z0, x1, TOP - 0.4, z1], gates: [], under: true, swing: "archives", close: true, far: 7 });
 
   const shelves = buildShelves(b, c.places, { cx, Y, at: cellarAisleAt, from: up.shelves.length });
   // the units' way to a shelf down there, from the hub upstairs
