@@ -233,7 +233,7 @@ function CatchUp({ c, now }: { c: WaitingCatchUp; now: number }) {
       <div className="w-catch-h">
         <span className="w-badge">RATTRAPAGE</span>
         <b>
-          #{c.channel} : {c.total} messages
+          {c.channel === null ? "Salon privé" : `#${c.channel}`} : {c.total} messages
         </b>
         <small>
           lancé par {c.requester} {c.via === "site" ? "depuis le site" : "avec /rattraper"} à {hm(c.startedAt)}
@@ -508,13 +508,13 @@ export function Waiting() {
   else if (catching)
     say = (
       <>
-        Je rattrape <b>#{catching.channel}</b> : {catching.analysed} messages lus sur {catching.total}. Mes tours continuent, mais sans analyse : vos messages prêts passent juste après{endsAt ? <>, vers <b>{hm(endsAt)}</b></> : null}.
+        Je rattrape <b>{catching.channel === null ? "un salon privé" : `#${catching.channel}`}</b> : {catching.analysed} messages lus sur {catching.total}. Mes tours continuent, mais sans analyse : vos messages prêts passent juste après{endsAt ? <>, vers <b>{hm(endsAt)}</b></> : null}.
       </>
     );
   else if (c?.phase === "archivage")
     say = (
       <>
-        J'archive <b>#{c.channel}</b> pour le rattraper : {c.stored} messages rangés sur {c.found}.
+        J'archive <b>{c.channel === null ? "un salon privé" : `#${c.channel}`}</b> pour le rattraper : {c.stored} messages rangés sur {c.found}.
       </>
     );
   else if (readyMsgs)

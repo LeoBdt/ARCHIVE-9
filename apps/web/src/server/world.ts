@@ -104,8 +104,8 @@ function chainsOf(chains: readonly { task: string; models: string[] }[], usage: 
 async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<WorldSnapshot> {
   const settings = await readSettings(db);
   const directory = settings.channelDirectory;
-  const places = await channelPlaces(db, settings.listenedChannelIds);
   const open = new Set(directory.filter((c) => c.isPublic === true).map((c) => c.id));
+  const places = await channelPlaces(db, settings.listenedChannelIds);
   const steps = settings.liveScreen.milestones;
   const [messages, people, drawers, skills, memory, decisions, figures, oldest, spending, voice, releases, relations, usage, chains, pass, costs, fallbacks, tools, buriedLast, buried, reached, born, answerMs, rooms, jobs] = await Promise.all([
     worldMessages(db, { timezone, directory, listened: settings.listenedChannelIds, places }),
@@ -123,8 +123,8 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
     modelUsage(db),
     chainsState(db),
     tokenPassNow(db),
-    // What an answer in DM cost would say whose the sealed letter is.
-    costByPerson(db, null),
+    // Public channels only: the game shows what the other answers cost without a name, and this would give it.
+    costByPerson(db, { id: "", isAdmin: false, open }),
     fallbacksToday(db, timezone),
     toolsToday(db, timezone, [...open]),
     newestGraves(db, GRAVE_PLACES),

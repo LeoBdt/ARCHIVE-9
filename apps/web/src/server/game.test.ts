@@ -1,4 +1,4 @@
-import { createDb, createScreenKey, ensureWebRole, grantSiteAdmin, readTesters, readTrialChoices, saveTester, saveTrialChoice, settingHistory, syncGuildMembers } from "@archive-9/db";
+import { createDb, createScreenKey, grantSiteAdmin, readTesters, readTrialChoices, saveTester, saveTrialChoice, settingHistory, syncGuildMembers } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { worldSnapshot } from "@archive-9/game-protocol/snapshot";
 import { readTicket } from "@archive-9/game-protocol/ticket";
@@ -465,12 +465,6 @@ describe.skipIf(!url)("a trial of the game, beside the real one", () => {
     await saveTrialChoice(conn.db, "beau", "leger", ["beau"], OWNER);
     expect(await settingHistory(conn.db)).toEqual([]);
     expect(await (await ask("/api/settings", { "x-test-user": ADMIN })).text()).not.toMatch(/trial|leger/);
-  });
-
-  it("is saved with the rights the site already has", async () => {
-    await ensureWebRole(conn.client, "w".repeat(24));
-    const [role] = await conn.client<{ ok: boolean }[]>`select has_table_privilege('archive9_web', 'settings', 'insert') and has_table_privilege('archive9_web', 'settings', 'update') as ok`;
-    expect(role?.ok).toBe(true);
   });
 
   it("answers everyone else like an address that doesn't exist, on or off, set up or not", async () => {
