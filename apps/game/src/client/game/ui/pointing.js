@@ -2,6 +2,7 @@ import { $, T, V } from "../engine/boot.js";
 import { UI2 } from "../ui2/state.js";
 import { HASH, HIT, R, S, UNIT, VIGNETTE, add, cam, cv, hv, scene } from "../engine/three-setup.js";
 import { tmp } from "../engine/labels.js";
+import { onRelease } from "../engine/keys.js";
 import { snd } from "../sound/sound.js";
 import { Fiche, bubbleHtml, fiche } from "./info-sheet.js";
 import { MARK, buildings, stations } from "../world/buildings.js";
@@ -315,6 +316,7 @@ for (const b of buildings) if (b.closed) { const [x, z] = [b.x0 - 0.25, b.z0 + b
 AID = { key: false, force: hk("aid"), list: [], scan: null, where: null, at: -1e9, el: null, spans: [] };
 addEventListener("keydown", (e) => { if (e.key === "Alt") { e.preventDefault(); AID.key = true; AID.at = -1e9; } });
 addEventListener("keyup", (e) => { if (e.key === "Alt") { e.preventDefault(); AID.key = false; } });
+onRelease(() => (AID.key = false));
 addEventListener("blur", () => (AID.key = false));
 document.addEventListener("visibilitychange", () => document.hidden && (AID.key = false));
 // the points tried on a box: its middle, then the middles of its eight eighths

@@ -10,6 +10,7 @@ import { buildings } from "../world/buildings.js";
 import { found, secretNear } from "../world/surroundings.js";
 import { player } from "../actors/people.js";
 import { nextSky } from "../world/sky.js";
+import { fieldOf, onRelease } from "../engine/keys.js";
 import { closeCard } from "../ui/fragment-card.js";
 import { routeHtml } from "../ui/follow-route.js";
 import { OL, PIN, behindOf, fitPanel, hotBox, olBlocked, partBox, pinItem, pinText, readDoor, targetOf, tipFor } from "../ui/pointing.js";
@@ -195,6 +196,8 @@ function stStep(d) { const l = mates(S.st), i = l.indexOf(S.st); if (l.length > 
 // what a part says exactly, under its line in the panel
 const ptHtml = (x) => { const f = ficheOf(x); return f ? html`<b>${f.t}</b>${ficheBody(f)}` : ""; };
 export function drawPanel() {
+  // you are writing in it: drawn again, the field would be another one and the keys would go back to the game
+  if (S.st && S.st === PANEL.st && $("#panel").contains(document.activeElement) && fieldOf({ target: document.activeElement })) return; PANEL.st = S.st;
   const st = S.st, el = $("#panel"); if (!st) { if (panelHtml) { panelHtml = ""; el.classList.remove("on"); PANEL.rows.clear(); } return; }
   const seen = new Map(), items = []; PANEL.rows.clear();
   for (const m of st.hots) { const it = m.userData.hot.item; if (it?.quiet) continue; const t = it?.tip?.(); if (!t) continue; const key = String(t); if (!seen.has(key)) { seen.set(key, items.length); items.push([ficheOf(t), it.bars?.() ?? []]); } PANEL.rows.set(it, seen.get(key)); }
@@ -444,6 +447,7 @@ addEventListener("keydown", (e) => {
   if (k === "e" && !e.repeat && SIT.q) standUp(); else if (k === "e" && !e.repeat && !mapOpen() && secretNear()) found(secretNear()); else if (k === "e" && !mapOpen() && seatNear()) sitDown(seatNear()); else if (k === "e" && !S.room && !S.st && S.near) enterRoom(S.near);
   S.keys.add(k);
 });
+onRelease(() => S.keys.clear());
 addEventListener("keyup", (e) => { S.keys.delete(e.key.toLowerCase()); emoKeyUp(e.key.toLowerCase()); });
 // the bots themselves are always there (Léo, 28/12). The button counts their messages or not: letters, the houses' charts and counts, lit windows
 $("#night").onclick = () => { nextSky(); snd("metalClick", null, 0.5); };

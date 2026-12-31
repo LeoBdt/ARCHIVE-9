@@ -67,7 +67,7 @@ SHOPUI.pick.mes = null;
     shopLeave(); petFollow(id, at); petPuff(...at);
   });
   addEventListener("keydown", (e) => {
-    if (e.key.toLowerCase() !== PET_KEY || e.repeat || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")) return;
+    if (e.key.toLowerCase() !== PET_KEY || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     // (the key that cuts the arrival short reaches the game too: it opens nothing)
     if (!SHOPUI.open && !petPickTick.held && !mapOpen() && !bookOpen()) petPick();
   }, true);
