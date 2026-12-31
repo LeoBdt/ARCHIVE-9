@@ -2,6 +2,7 @@ import type { Trial } from "../declare.ts";
 
 export default {
   name: "Écran de chargement",
+  about: "Le tableau et le son qui font patienter pendant que le monde se construit.",
   variants: { cadre: "dans son cadre", plein: "tout l'écran" },
   // It is up before anything else loads.
   order: -3,

@@ -2,6 +2,7 @@ import type { Trial } from "../declare.ts";
 
 export default {
   name: "Égouts",
+  about: "Les souterrains sous les douves, avec leurs salles et leurs postes.",
   // After the loading screen, before the look, which lights them.
   order: -2,
   load: async () => {
