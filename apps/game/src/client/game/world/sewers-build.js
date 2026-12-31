@@ -192,7 +192,7 @@ export function buildRooms() {
     floor(v, w, R.sluiceDoor);
     room(R.sluice, () => { const [x0, z0, x1, z1, y, c] = R.sluice; wall(v, 1, x0 - 0.8, x0, 1, z0 - 0.8, z1 + 0.8, y - 1.3, c); wall(v, 1, x1, x1 + 0.8, -1, z0 - 0.8, z1 + 0.8, y - 1.3, c); wall(v, 0, z0 - 0.8, z0, 1, x0, x1, y - 1.3, c); wall(v, 0, z1, z1 + 1.2, -1, x0, x1, y - 1.3, c, [[R.sluiceDoor[0], R.sluiceDoor[2], R.sluiceDoor[5]]]); arch(v, 0, -40, 1, x0, x1, y + 4.6, c - 0.4, c); });
     for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, r = 1.75, x = 90 + Math.cos(a) * r, y = FL + 0.9 + Math.sin(a) * r; if (y < FL - 0.6) continue; B(v, x - 0.35, y - 0.35, -46, x + 0.35, y + 0.35, -45.1, k % 2 ? IRON2 : RUST); } B(w, 88.6, FL - 1, -45.98, 91.4, FL + 2.3, -45.9, "#050a0c");
-    for (const x of [86.2, 93.8]) { B(v, x - 0.3, FL, -44.6, x + 0.3, FL + 0.9, -44, IRON); B(v, x - 0.08, FL + 0.9, -44.4, x + 0.08, FL + 1.5, -44.2, IRON2); } // the wheels' feet (the wheels turn: sewers-life.js)
+    for (const x of [87, 93]) { B(v, x - 0.3, FL, -44.6, x + 0.3, FL + 0.9, -44, IRON); B(v, x - 0.08, FL + 0.9, -44.4, x + 0.08, FL + 1.5, -44.2, IRON2); } // the wheels' feet (the wheels turn: sewers-life.js)
     for (const [x, z, n, k] of [[83.7, -45.2, 8, 41], [96.3, -35, 7, 42], [96.2, -45.2, 6, 43]]) shrooms(w, x, FL, z, n, k);
     for (const l of LAMPS_AT.rooms) lamp(v, w, l);
   });

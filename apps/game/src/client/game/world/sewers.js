@@ -40,7 +40,7 @@ function build(all) { RL.scope = 0; try { do PARTS.shift()(); while (all && PART
 // the names over the doors, and the way out, said wherever one may look for it
 function signs(g) {
   const sign = (t, x, y, z, turn, w = 3) => { const b = board(w, 0.5); b.say([t]); b.position.set(x, y, z); b.rotation.y = turn; g.add(b); };
-  sign("SORTIE ↑", 68.5, -4.05, 30.78, Math.PI, 2); sign("SORTIE ↑", 92.1, -10.2, 30.98, Math.PI, 2); sign("LES BALLOTS", 101.7, -9.35, 11, -Math.PI / 2); sign("LA VANNE", 90, -8.3, -8.72, 0, 2.4);
+  sign("SORTIE ↑", 68.5, -4.05, 30.78, Math.PI, 2); sign("SORTIE ↑", 92.1, -10.2, 30.98, Math.PI, 2); sign("LES BALLOTS", 101.7, -9.35, 11, -Math.PI / 2); sign("LE NIVEAU DU JOUR", 90, -8.3, -8.72, 0, 4);
   sign("SORTIE", 90, -8.45, -10.42, Math.PI, 2); sign("SORTIE", 103.62, -9.35, 11, Math.PI / 2, 2); sign("SORTIE", 90, -8.75, -34.24, Math.PI, 2);
 }
 
