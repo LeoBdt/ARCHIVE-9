@@ -78,7 +78,6 @@ body.st #c{cursor:crosshair}
 .ic{width:10px;height:10px;background:currentColor;flex:none}
 .ic.map{clip-path:polygon(0 10%,30% 0,70% 10%,100% 0,100% 90%,70% 100%,30% 90%,0 100%)}
 .ic.snd{clip-path:polygon(0 30%,30% 30%,60% 0,60% 100%,30% 70%,0 70%,0 30%,75% 30%,100% 30%,100% 70%,75% 70%,75% 30%)}
-.ic.sky{clip-path:polygon(30% 0,70% 0,70% 30%,100% 30%,100% 70%,70% 70%,70% 100%,30% 100%,30% 70%,0 70%,0 30%,30% 30%)}
 .ic.pix{background:linear-gradient(90deg,currentColor 40%,transparent 40% 60%,currentColor 60%);-webkit-mask:linear-gradient(currentColor 40%,transparent 40% 60%,currentColor 60%);mask:linear-gradient(#000 40%,transparent 40% 60%,#000 60%)}
 .tc{font:400 10px "Silkscreen",monospace;letter-spacing:.5px;text-transform:uppercase;padding:8px 12px 7px}
 .tc button{font:inherit;text-transform:inherit}
@@ -798,9 +797,9 @@ kbd.kc.dk{background:#33333b!important;color:#e9e4d6!important;box-shadow:0 3px 
 /* the menu bar: icons by groups (map and notebook, sound and bots, sky weather pixels, options); the name shows under the one pointed at */
 .tr{gap:0;background:none;border:0;filter:drop-shadow(4px 4px 0 #0a0a0d99)}
 .tr button{order:9;position:relative;box-sizing:border-box;height:34px;min-width:34px;justify-content:center;gap:7px;padding:0 8px;margin-left:8px;background:#0d0d12;border:2px solid #e9e9ee;color:#e9e9ee}
-#bmap{order:1;margin-left:0}#bbook{order:2}#bsnd{order:3}#night{order:5}#bmeteo{order:6}#pix{order:7}#bopt{order:8}
-#bbook,#bmeteo,#pix{margin-left:0;border-left:0}
-#bmap,#bsnd,#night,#bmeteo{border-right-color:#33333b}
+#bmap{order:1;margin-left:0}#bbook{order:2}#bsnd{order:3}#pix{order:7}#bopt{order:8}
+#bbook{margin-left:0;border-left:0}
+#bmap{border-right-color:#33333b}
 .tr button span{display:none}
 .tr .ic{width:14px;height:14px}
 .tr kbd{font:400 10px/12px "Silkscreen",monospace;padding:3px 7px 2px;margin:0 0 3px;background:#e9e9ee;color:#0a0a0d;box-shadow:0 3px 0 #8d8d98}

@@ -9,7 +9,6 @@ import { UNITS } from "../actors/units.js";
 import { buildings } from "../world/buildings.js";
 import { found, secretNear } from "../world/surroundings.js";
 import { player } from "../actors/people.js";
-import { nextSky } from "../world/sky.js";
 import { fieldOf, onRelease } from "../engine/keys.js";
 import { closeCard } from "../ui/fragment-card.js";
 import { routeHtml } from "../ui/follow-route.js";
@@ -450,7 +449,6 @@ addEventListener("keydown", (e) => {
 onRelease(() => S.keys.clear());
 addEventListener("keyup", (e) => { S.keys.delete(e.key.toLowerCase()); emoKeyUp(e.key.toLowerCase()); });
 // the bots themselves are always there (Léo, 28/12). The button counts their messages or not: letters, the houses' charts and counts, lit windows
-$("#night").onclick = () => { nextSky(); snd("metalClick", null, 0.5); };
 $("#bsnd").onclick = (e) => { audioOn(); S.mute = !S.mute; if (master) master.gain.value = S.mute ? 0 : 0.8; MUS.muted = S.mute; e.currentTarget.setAttribute("aria-pressed", !S.mute); $("#bsnd span").textContent = S.mute ? "Son coupé" : "Son"; snd("metalClick", null, 0.5); };
 $("#bmap").onclick = () => toggleMap();
 $("#pix").onclick = () => { S.px = PIXELS[(PIXELS.indexOf(S.px) + 1) % PIXELS.length]; pixLabel(); resize(); snd("metalClick", null, 0.5); };

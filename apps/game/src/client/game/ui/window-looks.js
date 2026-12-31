@@ -10,10 +10,10 @@ import { html, put } from "../../ui/html.ts";
 // so a choice added there, a secret more, a new page show up without a word here.
 
 /* --- the menu bar: icons by groups; the value beside the icon, the name under it when pointed at --- */
-// each button's own text stays the source (« Ciel : matin », « Carnet 7/8 », « Son coupé »): its name goes to data-l, its value to data-v
+// each button's own text stays the source (« Carnet 7/8 », « Son coupé »): its name goes to data-l, its value to data-v
 function menuSync() {
   for (const b of document.querySelectorAll(".hud.tr button")) {
-    const t = b.querySelector("span")?.textContent ?? "", m = /^(Ciel|Météo) : (.*)$/.exec(t) ?? /^(Carnet|Pixels) (.*)$/.exec(t), l = m ? m[1] : t, v = m ? m[2].slice(0, 1).toUpperCase() + m[2].slice(1) : "";
+    const t = b.querySelector("span")?.textContent ?? "", m = /^(Carnet|Pixels) (.*)$/.exec(t), l = m ? m[1] : t, v = m ? m[2].slice(0, 1).toUpperCase() + m[2].slice(1) : "";
     if (b.dataset.l !== l) b.dataset.l = l; if (b.dataset.v !== v) b.dataset.v = v;
   }
 }
