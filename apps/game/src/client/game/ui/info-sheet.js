@@ -30,8 +30,10 @@ export const partLine = (x) => x.line ?? (x.g ? html`<em>${x.g[0]}</em> ${x.g[1]
 export const ficheOf = (x) => (x instanceof Fiche ? x : x ? fiche(x) : null);
 // the same fiche under a flow's name and colour
 export const ficheKind = (x, k, col) => { const f = ficheOf(x) ?? fiche(""); return Object.assign(new Fiche(String(f)), f, { k, col }); };
+// what a gesture is called, when it isn't the usual one (ui/mouse-right.js, being tried): its picture follows its name
+export const GESTURES = new Map();
 // a key cap (cls: rd the way out, cy what a click does, dk on a light ground, gd)
-export const kc = (t, cls = "") => (UI2.on ? html`<kbd class="kc${cls ? " " + cls : ""}" data-k="${String(t).toLowerCase()}">${t}</kbd>` : html`<kbd class="kc${cls ? " " + cls : ""}">${t}</kbd>`); // [ui2]
+export const kc = (said, cls = "", t = GESTURES.get(said) ?? said) => (UI2.on ? html`<kbd class="kc${cls ? " " + cls : ""}" data-k="${String(t).toLowerCase()}">${t}</kbd>` : html`<kbd class="kc${cls ? " " + cls : ""}">${t}</kbd>`); // [ui2]
 const textLen = (v) => (v instanceof Html ? String(v).replace(/<[^>]+>/g, "").replace(/&#?\w+;/g, "x") : String(v)).length;
 // the parts of a fiche as HTML: figures in a table (label, value, date), sentences, gauges; `bars`: an old item's bars ([fraction, colour]) under them
 export function ficheBody(f, bars = []) {

@@ -62,7 +62,10 @@ export function pickRay(list) {
     const o = h.object, u = o.userData; if (olBlocked(ray.ray.origin, h.point)) return fb ?? {};
     if (u.thing) return { thing: u.thing };
     if (u.door) return { door: u.door };
-    const { st, item } = u.hot; if (!S.st || !item) return { st, item: S.st ? undefined : item };
+    const { st, item } = u.hot;
+    // from outside too, some things answer by their parts only: a tomb, never the whole yard around it
+    if (!S.st && item?.tight) { const part = hotPart(item); if (part) return { st, item, part }; continue; }
+    if (!S.st || !item) return { st, item: S.st ? undefined : item };
     const hit = { st, item, point: h.point, object: o, part: hotPart(item) };
     // an object made of parts answers by its parts: between two of them there is nothing
     if (!hit.part && partsOf(item).length) continue;
@@ -86,7 +89,7 @@ export function wholeOf(st, item) {
 function hotPart(item) {
   const parts = partsOf(item); if (!parts.length) return null;
   const o = ray.ray.origin, d = ray.ray.direction; let best = null, bt = Infinity;
-  for (const p of parts) { const [x, y, z, w, h, dd] = p.box, t = hitT(o, d.x, d.y, d.z, [x, y, z, x + w, y + h, z + dd], 1e4); if (t < bt) { bt = t; best = p; } }
+  for (const p of parts) for (const [x, y, z, w, h, dd] of p.zones ?? [p.box]) { const t = hitT(o, d.x, d.y, d.z, [x, y, z, x + w, y + h, z + dd], 1e4); if (t < bt) { bt = t; best = p; } }
   return best;
 }
 // what the mouse points at lights up: one outline for everything that can be clicked (66-point.js), the whole object or only the part
@@ -225,7 +228,7 @@ export function drawPanel() {
     html`${st.line ? html`<p class="pq say">${st.line}</p>` : ""}${detail === null ? "" : html`<div class="pq">${detail}</div>`}`,
     chart.length ? html`<div class="chart">${chart.map(([l, v, c]) => html`<span>${l}</span>${bar([v / cmax, c])}<b>${v}</b>`)}</div>` : "",
     st.sheet?.() ?? "",
-    PIN.item?.quiet ? html`<div class="pinb">${ptHtml(pinText())}</div>` : "",
+    PIN.item?.quiet ? PIN.part?.sheet?.() ?? html`<div class="pinb">${ptHtml(pinText())}</div>` : "",
     html`<div class="its">${order.map((i) => block(items[i], i))}</div>`,
     html`${log.length ? html`<div class="log"><h3>Derniers passages</h3>${log}</div>` : ""}</div><div class="pf">${nav}<button class="foot esc">${kc("Échap", "rd")}revenir</button></div>`]}`;
   // more than 8 things: two columns of blocks (the engine room's dials are 9; one column would not fit a window 900 high)
@@ -442,7 +445,7 @@ cv.addEventListener("pointerup", (e) => {
   const h = hitAt(e);
   if (S.st) return h.st && !h.item ? enterSt(h.st) : h.item?.click ? h.item.click(h) : pinItem(h.item ? h : null);
   if (h.thing) return follow(h.thing);
-  if (h.st) return enterSt(h.st);
+  if (h.st) { enterSt(h.st); if (h.part?.sheet) pinItem(h); return; } // (a part with a sheet of its own: opened on it)
   if (h.door) return readDoor(h.door);
 });
 cv.addEventListener("pointerleave", () => { setHover(null); showTip(""); });

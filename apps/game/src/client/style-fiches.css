@@ -1,0 +1,26 @@
+/* Reworked cards (game/ui/fiches/): a removed fragment, ARCHIVE-9's panel, the table of orders. Under html.fiches, so that nothing reaches the page without them. */
+html.fiches{
+  /* a removed fragment takes the panel to itself */
+  #panel .body:has(.tomb)>:not(.tomb){display:none}
+  .tomb{font-size:13px;line-height:18px;color:#e9e9ee}
+  .tomb small,.a9 small{display:block;font:700 12px/16px "JetBrains Mono",monospace;color:#f5d76e}
+  .tb-h{display:flex;align-items:center;gap:14px;padding:14px 16px 12px;background:#16161c;border-bottom:2px solid #33333b}
+  .tb-h img{flex:none;width:64px;height:68px;image-rendering:pixelated}
+  #panel .tomb h3{margin:2px 0 4px;font:700 16px/18px "Silkscreen",monospace;letter-spacing:0;color:#fff}
+  #panel .tomb p{margin:0}
+  .tb-w{padding:11px 16px 12px;border-bottom:2px solid #33333b}
+  .tb-w p{padding-top:2px;color:#fff}
+  .tomb dl{display:grid;grid-template-columns:auto 1fr;gap:5px 16px;margin:0;padding:11px 16px 12px;border-bottom:2px solid #33333b}
+  .tomb dt{color:#f5d76e}
+  .tomb dd{margin:0;color:#fff}
+  .tomb dd i{display:inline-block;width:10px;height:10px;margin-right:8px;box-shadow:0 0 0 2px #0a0a0d}
+  #panel .tomb .tb-n{padding:10px 16px 11px}
+  /* ARCHIVE-9: its words as text, its figures a step smaller */
+  .a9-s{font-size:14px;line-height:21px;color:#fff}
+  #panel .a9 p{margin:0}
+  .a9-m{display:flex;gap:12px;margin-top:10px}
+  .a9-m i{flex:none;width:12px;margin:2px 0;box-shadow:0 0 0 2px #0a0a0d,inset 2px 2px 0 #ffffff59,inset -2px -2px 0 #00000059}
+  .a9-m p{font-size:13px;line-height:18px;color:#fff}
+  #panel .body:has(.a9) .pn b{font:700 16px/20px "Silkscreen",monospace}
+  #panel .body:has(.a9) .it.pu>p{color:#e9e9ee}
+}

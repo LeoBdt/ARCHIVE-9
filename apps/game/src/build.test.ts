@@ -21,9 +21,11 @@ const TRIED: RegExp[] = [
   /\/game\/ui\/loading2\/(?!switch\.js)/,
   /\/game\/world\/sewers(?!-hook\.js)/,
   /\/game\/shop\/pet-wheel\.js/,
-  /\/game\/ui\/pointer-lock\.js/,
+  /\/game\/ui\/(pointer-lock|mouse-right|full-screen)\.js/,
+  /\/game\/ui\/fiches\//,
+  /\/game\/actors\/gait\.js/,
   /\/game\/world\/squares-(?!hook\.js)/,
-  /\/client\/style-(ui2|ui2-journey|entry|onboarding|loading2|pet-wheel)\.css/,
+  /\/client\/style-(ui2|ui2-journey|entry|onboarding|loading2|pet-wheel|fiches|full-screen)\.css/,
 ];
 
 async function page(mode: "production" | "trial") {

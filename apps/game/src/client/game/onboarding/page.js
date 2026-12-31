@@ -1,3 +1,4 @@
+import { GESTURES } from "../ui/info-sheet.js";
 import { REDUCED } from "../engine/boot.js";
 import { SHOW_KEY } from "../engine/keys.js";
 import { cam } from "../engine/three-setup.js";
@@ -24,6 +25,7 @@ export const PIC = {
   arrow: () => sprite(["....r....", "...rrr...", "..rrrrr..", ".rrrrrrr.", "rrr.r.rrr", "rr..r..rr", "....r....", "....r....", "....r...."], { r: RED }),
   mouse: () => sprite(["..kkkkk..", ".kwwkwwk.", "kwwwkwwwk", "kwwwkwwwk", "kkkkkkkkk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", ".kwwwwwk.", "..kkkkk.."], { k: INK, w: PAPER }),
   click: () => sprite(["..kkkkk..", ".krrkwwk.", "krrrkwwwk", "krrrkwwwk", "kkkkkkkkk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", ".kwwwwwk.", "..kkkkk.."], { k: INK, w: PAPER, r: RED }),
+  right: () => sprite(["..kkkkk..", ".kwwkrrk.", "kwwwkrrrk", "kwwwkrrrk", "kkkkkkkkk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", ".kwwwwwk.", "..kkkkk.."], { k: INK, w: PAPER, r: RED }),
 };
 
 /** Where a point of the world is on the screen, or null behind you or out of it. */
@@ -64,7 +66,7 @@ export const letterOf = (code) => (LAYOUT[code] ?? code).toUpperCase();
 const cap = (name, wide = false, code = "") => html`<kbd class="acc-key${wide ? " wide" : ""}" data-code="${code}">${name}</kbd>`;
 const keysOf = {
   walk: () => html`<span class="acc-four">${["KeyW", "KeyA", "KeyS", "KeyD"].map((c) => cap(letterOf(c), false, c))}</span>`,
-  turn: () => html`<img class="acc-mouse drag" src="${PIC.click()}" alt="">${cap(TXT.drag, true)}`,
+  turn: () => { const other = GESTURES.get(TXT.drag); return html`<img class="acc-mouse drag" src="${other ? PIC.right() : PIC.click()}" alt="">${cap(other ?? TXT.drag, true)}`; },
   run: () => cap(TXT.shift, true, "ShiftLeft"),
   follow: () => html`<img class="acc-mouse" src="${PIC.click()}" alt="">${cap(TXT.click, true)}`,
   back: () => cap(TXT.esc, true, "Escape"),
