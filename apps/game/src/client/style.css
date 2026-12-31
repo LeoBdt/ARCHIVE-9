@@ -756,7 +756,6 @@ body.emowheel,body.emowheel *{cursor:none!important}
 #emow[data-pg="2"] em span{color:#6fd3ff}
 #emow[data-pg="3"] em s.on{background:#fff4d6}
 #emow[data-pg="3"] em span{background:linear-gradient(90deg,#ff4757,#f5d76e,#3ddc84,#6fd3ff,#c4a0ff);-webkit-background-clip:text;background-clip:text;color:transparent}
-#emow[data-pg="3"] canvas{filter:drop-shadow(0 0 0 #0000) drop-shadow(2px 0 0 #ff4757) drop-shadow(-2px 0 0 #6fd3ff)}
 #panel h2{padding-right:26px} /* the close button sits in that corner: a long title wraps before it, with or without the arrows */
 
 /* ================= the looks Léo picked on 25/12 (choix/interfaces.html): they come last and restyle what is above ================= */
