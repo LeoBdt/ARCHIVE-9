@@ -1,3 +1,4 @@
+import { SAVES } from "../../net/saves.ts";
 import { fr } from "../engine/boot.js";
 import { WITEMS } from "../actors/wear-pieces.js";
 import { WEAR_OWNED, wearKeep } from "../actors/wear-player.js";
@@ -54,7 +55,7 @@ function pnJoueur(p) {
 <dt>ROY gagnés en jeu</dt><dd>${roy(sum("gain"))}</dd><dt>ROY dépensés en jeu</dt><dd>${roy(sum("achat"))}</dd></dl>
 <h3>Objets<b>${fr(p.own.length)}</b></h3><div class="pn-list">${p.own.length ? p.own.map((k) => pnH`<div class="pn-li" data-f="own-${k}">${pnPic(k)}<b>${PN.label(k)}</b><button class="pn-b3" data-a="take" data-k="${k}" data-f="take-${k}">Reprendre</button></div>`) : pnH`<p class="pn-none">Aucun objet</p>`}</div>
 ${cat.length ? pnH`<div class="pn-acts pn-pad"><button class="pn-b2" data-a="gopen" data-f="gopen" aria-expanded="${!!PN.ui.gopen}">${PN.ui.gopen ? "Fermer le choix" : "Donner un objet"}</button></div>${PN.ui.gopen ? pnGift(cat) : ""}` : ""}
-<h3>Agir</h3><div class="pn-acts pn-pad">${p.on && !p.me ? pnH`<button class="pn-b2" data-a="kick" data-f="kick">Terminer sa partie</button>` : ""}<button class="pn-b2" data-a="wipe" data-f="wipe">Remettre sa progression à zéro</button>${p.me ? "" : p.barred ? pnH`<button class="pn-b2" data-a="unbar" data-f="bar">Lever l'exclusion</button>` : pnH`<button class="pn-b1 red" data-a="bar" data-f="bar">Exclure du jeu</button>`}</div>
+<h3>Agir</h3><div class="pn-acts pn-pad">${p.on && !p.me ? pnH`<button class="pn-b2" data-a="kick" data-f="kick">Terminer sa partie</button>` : ""}${p.me && SAVES.account ? "" : pnH`<button class="pn-b2" data-a="wipe" data-f="wipe">Remettre sa progression à zéro</button>`}${p.me ? "" : p.barred ? pnH`<button class="pn-b2" data-a="unbar" data-f="bar">Lever l'exclusion</button>` : pnH`<button class="pn-b1 red" data-a="bar" data-f="bar">Exclure du jeu</button>`}</div>
 ${p.me || p.barred ? "" : pnH`<div class="pn-add"><input type="text" data-i="why" data-f="why" value="${PN.ui.why ?? ""}" maxlength="200" placeholder="Raison de l'exclusion" aria-label="Raison de l'exclusion"></div>`}`;
 }
 const pnCur = () => pnPl(PN.ui.pl);

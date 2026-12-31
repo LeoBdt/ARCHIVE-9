@@ -1,5 +1,6 @@
 import { SEW } from "./sewers-hook.js";
 import { LOAD2 } from "../ui/loading2/switch.js";
+import { biome } from "@archive-9/game-protocol/land";
 import { REDUCED, T, V, pick, rng } from "../engine/boot.js";
 import { CH } from "../data/server-data.js";
 import { Vox, add, afterYou, h2, pixTex, sh, simT, solid, stone, vnoise } from "../engine/three-setup.js";
@@ -87,7 +88,7 @@ const partAt = (x, z) => (x >= -200 && x < -172 && z >= -104 && z < -64 ? 16 : M
 // how high the rock stands at (x, z) for the camera. In the cave its rock is open, cut at 2.2 like the walls of a room
 export const inCave = (p) => CAVE.has(mIdx(p.x, p.z));
 // the land changes as you walk: 0 meadows, 1 autumn woods (east), 2 dark pines (north-east), 3 birches and blossom (west), 4 orchards and farmland (south)
-export const biome = (x, z) => { const n = (vnoise(x / 46 + 11, z / 46 + 4) - 0.5) * 60, X = x + n, Z = z - n; return Math.hypot(x, z) < 78 ? 0 : X > 70 && Z > -20 ? 1 : X > 20 && Z < -70 ? 2 : X < -78 && Z < 40 ? 3 : Z > 128 ? 4 : 0; };
+export { biome };
 export const GROUND = [["#38622f", "#3f6e36", "#447a3a", "#4a7f3e", "#528a44"], ["#5a6a2f", "#657532", "#6f7d36", "#7a8438", "#868a3c"], ["#274a2c", "#2c5230", "#315a34", "#366238", "#3b6a3c"], ["#3f7a3e", "#478545", "#4f904b", "#589a52", "#62a45a"], ["#4a7a35", "#55853a", "#5f8f3f", "#6a9944", "#74a349"]];
 // where nature must not grow (fields, yards, door paths, things built outdoors, where the map drops you): [x0, z0, x1, z1]
 export const KEEP = [[-100, -24, -92, -12], [-169, -74, -163, -68]];

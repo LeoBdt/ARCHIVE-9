@@ -16,11 +16,13 @@ import { enterSt, follow, unfollow } from "../camera/views.js";
 import { PROGRESS, SUBS, ZONES, freshProgress, secretId } from "../world/places.js";
 import { freeBench, seatFree, villagerSit } from "./seats.js";
 import { html } from "../../ui/html.ts";
+import { SAVES } from "../../net/saves.ts";
 import { SITE, siteWord } from "../../net/site.ts";
 
 /* ---------- villagers: every member once, where the data puts him ---------- */
 // Where a member is: the first of these that holds.
 //   1. he plays the game right now: he IS his player (a lantern in his hand, his name over his head), never a villager too
+//      A member who never came into the game isn't met in it: none of the next ones holds for him
 //   2. he is in a voice channel: at the voice tents (voice is now; a message is minutes ago)
 //   3. he wrote less than 5 min ago (HOUSE_MIN, the owner's rule): in the house of the salon he wrote in last, at its table
 //   4. he wrote, or left the game, less than 24 rolling hours ago (AWAKE_MIN): he is out for a stroll, on the roads and the benches.
@@ -47,6 +49,7 @@ let VN;
 let SIM_PLAYERS;
 function placeOf(m) {
   if (m.playing) return "player";
+  if (!m.bot && !m.played) return "home";
   if (!m.bot) { const i = VOICE.findIndex(([, who]) => who.includes(m.name)); if (i >= 0) return "voice:" + i; }
   const L = m.last, ago = L?.b ? (vclock() - L.at) / 60000 : Infinity;
   if (ago < HOUSE_MIN) return "seat:" + L.c.id;
@@ -146,9 +149,11 @@ export function wrote(b, who) {
   if (placeOf(m) !== was || !(b.guests ?? []).includes(who)) placeAll();
 }
 
+// who plays right now, by their id: they come, their villager goes, and back
+export function plays(ids) { for (const m of MEMBERS) { m.playing = !m.bot && ids.has(m.id); if (m.playing) m.played = true; } placeAll(); }
 // someone came to the server, or left it, while you play
 export function settle(id, name) {
-  if (memberOf.has(name)) return; const m = { id, name, bot: false, ds: { id, name, items: [] }, seen: null, last: null, today: 0 }; MEMBERS.push(m); memberOf.set(name, m);
+  if (memberOf.has(name)) return; const m = { id, name, bot: false, ds: { id, name, items: [] }, seen: null, last: null, today: 0, played: !SAVES.account }; MEMBERS.push(m); memberOf.set(name, m);
 }
 export function depart(name) {
   const m = memberOf.get(name); if (!m) return; MEMBERS.splice(MEMBERS.indexOf(m), 1); memberOf.delete(name);

@@ -1,3 +1,4 @@
+import { SAVES } from "../../net/saves.ts";
 import { groundPoint } from "../world/land.js";
 import { $, T, V } from "../engine/boot.js";
 import { R, S, scene, simT } from "../engine/three-setup.js";
@@ -16,10 +17,12 @@ import { VOL } from "../camera/bird-flight.js";
 import { landingAt } from "./map-landing-banner.js";
 
 /* ---------- the map (M): every place by its name; a click takes you there once you have found the bird (46-dovecote.js) ---------- */
-export const birdFound = () => DOVE.secret.found || OPT.devFly;
+// with an account, the server lands nobody where they haven't been: this one does nothing then
+const devFly = () => OPT.devFly && !SAVES.account;
+export const birdFound = () => DOVE.secret.found || devFly();
 // the bird only flies where you have already been on foot: the land AND the place (Léo, 27/12); a pin that is no place of its own goes by its land.
 // The dev switch « voyage rapide » goes everywhere
-export const birdKnows = (zone, sub) => OPT.devFly || (sub ? !!PROGRESS.subs[sub.id] : !!PROGRESS.zones[zone.id]);
+export const birdKnows = (zone, sub) => devFly() || (sub ? !!PROGRESS.subs[sub.id] : !!PROGRESS.zones[zone.id]);
 const birdGoes = (pl) => birdKnows(landAt(groundPoint(pl[1].x, pl[1].z)), SUBS.find((s) => (pl[2] && s.b === pl[2]) || s.name === pl[0]));
 export const BIRD_NO = "Il faut d'abord y aller à pied";
 export const mapLine = (pl) => (birdFound() ? (pl ? (birdGoes(pl) ? pl[0] : BIRD_NO) : "Clic sur un lieu pour y aller") : pl ? `${pl[0]} : il manque l'oiseau pour y voler` : "Il manque l'oiseau pour voyager d'ici");

@@ -1,3 +1,4 @@
+import { SAVES } from "../../net/saves.ts";
 import { Vox, hv, vnoise } from "../engine/three-setup.js";
 import { ROADS, ROAD_X, SLOTS, STREET_ENDS, STREET_W } from "./town.js";
 import { BROOK, FIELDS, MX, MZ, groundAt, inWater, lineDist, mountAt, nearSewer } from "./land.js";
@@ -143,7 +144,7 @@ export function init() {
    covers their first steps). A new place built from its own ground function (46-graveyard.js) goes there too, and reads reliefAt() itself.
    What is not a box (a lamp's light, the sails, a secret's point) is lifted in 47-relief-after.js.
    #relief=off: none of this, the flat world as it was. Options → « Relief de la campagne ». #terrain and #reach: the checks (98-terraincheck.js). */
-RELIEF_ON = (() => { const h = hv("relief"); if (h) return h !== "off"; try { return JSON.parse(localStorage.getItem("a9-opts") ?? "{}").relief !== false; } catch { return true; } })();
+RELIEF_ON = (() => { const h = hv("relief"); if (h) return h !== "off"; try { return JSON.parse(SAVES.read("a9-opts") ?? "{}").relief !== false; } catch { return true; } })();
 if (RELIEF_ON) {
   const box0 = Vox.prototype.box;
   Vox.prototype.box = function (x, y, z, w, h, d, hex, glow, faces) {

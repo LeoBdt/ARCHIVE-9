@@ -7,6 +7,7 @@ import { devWorld, idOf } from "../../dev/worlds.ts";
 import { Html } from "../../ui/html.ts";
 import { MEMBERS } from "../actors/member-looks.js";
 import { villagers, visitors } from "../actors/people.js";
+import { figureOf, placeAll, plays } from "../actors/villagers.js";
 import { FLOW_OF } from "../data/flows.js";
 import { BURIED, FILES, HEALTH, SEEN, TOOLS, VOICE } from "../data/server-data.js";
 import { buildings, outdoor } from "./buildings.js";
@@ -60,6 +61,28 @@ describe("the world of a real server", () => {
     expect(visitors).toEqual([]);
     const today = new Map(server().people.map((p) => [p.id, p.today]));
     for (const m of MEMBERS as { id: string; bot: boolean; today: number }[]) expect(m.today).toBe(m.bot ? 0 : today.get(m.id));
+  });
+
+  live("has a member walk there once they have connected to the game, and gives them their place while they play", () => {
+    interface Member { id: string; name: string; bot: boolean; played: boolean }
+    const awake = (MEMBERS as Member[]).filter((m) => figureOf(m.name));
+    const [bots, members] = [awake.filter((m) => m.bot), awake.filter((m) => !m.bot)];
+    expect(members.length).toBeGreaterThan(2);
+    const there = () => members.filter((m) => figureOf(m.name)).map((m) => m.id);
+    for (const m of members) m.played = false;
+    placeAll();
+    expect(there()).toEqual([]);
+    expect(bots.every((m) => figureOf(m.name))).toBe(true);
+    const [first] = members;
+    if (!first) return;
+    // Coming in counts from then on; they are back in the world once they leave.
+    plays(new Set([first.id]));
+    expect(there()).toEqual([]);
+    plays(new Set());
+    expect(there()).toEqual([first.id]);
+    for (const m of members) m.played = true;
+    placeAll();
+    expect(there()).toHaveLength(members.length);
   });
 
   live("knows nothing of the host until it is told", () => {

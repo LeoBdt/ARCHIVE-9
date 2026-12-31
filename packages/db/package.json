@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./game-store": "./src/game-store.ts",
     "./test-utils": "./src/test-utils.ts"
   },
   "scripts": {

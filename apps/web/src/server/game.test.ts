@@ -1,4 +1,4 @@
-import { createDb, createScreenKey, grantSiteAdmin, noteTrialOpened, readTesterDates, readTesters, readTrialChoices, readTrialLog, saveTester, saveTrialChoice, settingHistory, syncGuildMembers, TRIAL_LOG_MAX } from "@archive-9/db";
+import { createDb, createScreenKey, gamePlayerIds, grantSiteAdmin, noteTrialOpened, readTesterDates, readTesters, readTrialChoices, readTrialLog, saveTester, saveTrialChoice, schema, settingHistory, syncGuildMembers, TRIAL_LOG_MAX } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { worldSnapshot } from "@archive-9/game-protocol/snapshot";
 import { readTicket } from "@archive-9/game-protocol/ticket";
@@ -52,7 +52,8 @@ describe.skipIf(!url)("the game, while only the owner may play", () => {
     await writeFile(join(site, "index.html"), "<!doctype html><title>ARCHIVE-9</title>");
     await writeFile(join(game, "index.html"), "<!doctype html><title>Le jeu</title>");
     await writeFile(join(game, "assets", "main-abc.js"), "play()");
-    app = createApp({ db: conn.db, auth: fakeAuth, ownerId: OWNER, clientDir: site, siteUrl: SITE, game: { dir: game, secret: SECRET } });
+    app = createApp({ db: conn.db, auth: fakeAuth, ownerId: OWNER, clientDir: site, siteUrl: SITE, game: { dir: game, secret: SECRET, saves: true } });
+    await saveTester(conn.db, MEMBER, "settings", OWNER);
   });
 
   afterAll(async () => {
@@ -91,7 +92,34 @@ describe.skipIf(!url)("the game, while only the owner may play", () => {
     expect((await ask("/api/jeu/ticket", { "x-test-user": OWNER, origin: "https://evil.example" }, "POST")).status).toBe(403);
   });
 
+  it("gives the owner their own game, checked, and nobody else's", async () => {
+    const mine = async () => (await (await ask("/api/jeu/compte", { "x-test-user": OWNER })).json());
+    const nothing = { found: [], look: null, pet: null, options: null, notes: null };
+    expect(await mine()).toEqual(nothing);
+    // Reading it isn't playing: they never came in.
+    expect(await gamePlayerIds(conn.db)).toEqual(new Set());
+    const at = new Date("2026-12-31T10:00:00.000Z");
+    await conn.db.insert(schema.gamePlayers).values([
+      { memberId: OWNER, pet: "renard", options: { amb: false }, look: { from: "another version" } },
+      { memberId: ADMIN, pet: "roy" },
+    ]);
+    await conn.db.insert(schema.gameDiscoveries).values([
+      { memberId: OWNER, kind: "secret", placeId: "la-grotte", foundAt: at },
+      { memberId: ADMIN, kind: "sub", placeId: "mill", foundAt: at },
+    ]);
+    expect(await mine()).toEqual({ ...nothing, pet: "renard", options: { amb: false }, found: [{ kind: "secret", id: "la-grotte", at: at.toISOString() }] });
+    // Neither named in the address nor asked for in any other way.
+    expect(await (await ask(`/api/jeu/compte?id=${ADMIN}`, { "x-test-user": OWNER })).json()).toMatchObject({ pet: "renard" });
+  });
+
+  it("has no account to give when the game keeps none", async () => {
+    const without = createApp({ db: conn.db, auth: fakeAuth, ownerId: OWNER, clientDir: null, siteUrl: SITE, game: { dir: null, secret: SECRET } });
+    const at = (path: string) => without.request(path, { headers: { origin: SITE, "x-test-user": OWNER } });
+    expect(await seen(await at("/api/jeu/compte"))).toEqual(await seen(await at("/api/nulle/compte")));
+  });
+
   it("answers everyone else like an address that doesn't exist", async () => {
+    // The member is let into the trial: the real game stays closed to them.
     const others = { nobody: {}, admin: { "x-test-user": ADMIN }, member: { "x-test-user": MEMBER }, left: { "x-test-user": LEFT }, kiosk: { cookie: kiosk } };
     const pairs = [
       ["/jeu", "/nulle", "GET"],
@@ -102,6 +130,9 @@ describe.skipIf(!url)("the game, while only the owner may play", () => {
       ["/api/jeu/ticket", "/api/nulle/ticket", "GET"],
       ["/api/jeu/monde", "/api/nulle/monde", "GET"],
       ["/api/jeu/monde", "/api/nulle/monde", "POST"],
+      ["/api/jeu/compte", "/api/nulle/compte", "GET"],
+      [`/api/jeu/compte?id=${OWNER}`, "/api/nulle/compte", "GET"],
+      ["/api/jeu/compte", "/api/nulle/compte", "POST"],
     ] as const;
     for (const [who, headers] of Object.entries(others)) {
       for (const [path, unknown, method] of pairs) {

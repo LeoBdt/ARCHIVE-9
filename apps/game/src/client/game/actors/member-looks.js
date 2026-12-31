@@ -63,7 +63,7 @@ export function init() {
 // prod: members where in_guild and not is_server (royaume.ts, members), each with members.avatar (the Discord hash, format.ts avatarUrl).
 // on the server now: those with a dossier in its order, those without one yet, the bots (one may have a dossier: it stays a bot)
 {
-  const by = new Map(PEOPLE.map((p) => [p.id, p])), here = PEOPLE.filter((p) => p.inGuild), filed = new Set(DOSSIERS.map((ds) => ds.id)), one = (p, ds) => ({ id: p.id, name: p.name, bot: p.bot, avatar: p.avatar ?? null, wrote: p.today ?? 0, messages: p.messages ?? 0, ds, seen: p.last });
+  const by = new Map(PEOPLE.map((p) => [p.id, p])), here = PEOPLE.filter((p) => p.inGuild), filed = new Set(DOSSIERS.map((ds) => ds.id)), one = (p, ds) => ({ id: p.id, name: p.name, bot: p.bot, avatar: p.avatar ?? null, wrote: p.today ?? 0, messages: p.messages ?? 0, ds, seen: p.last, played: p.played });
   MEMBERS = [...DOSSIERS.slice(1).map((ds) => [by.get(ds.id) ?? { ...ds, bot: false, inGuild: true, last: null }, ds]).filter(([p]) => p.inGuild && !p.bot).map(([p, ds]) => one(p, ds)),
     ...here.filter((p) => !p.bot && !filed.has(p.id)).map((p) => one(p, { id: p.id, name: p.name, items: [] })), ...here.filter((p) => p.bot).map((p) => one(p, null))];
 }

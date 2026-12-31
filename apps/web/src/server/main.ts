@@ -43,7 +43,7 @@ const app = createApp({
   siteUrl: env.SITE_URL,
   clientDir,
   screen: { url: env.SCREEN_URL, build: directBuild },
-  game: env.GAME_SECRET ? { secret: env.GAME_SECRET, dir: clientDir ? fileURLToPath(new URL("../../dist/jeu", import.meta.url)) : null, onError: gameUnread } : undefined,
+  game: env.GAME_SECRET ? { secret: env.GAME_SECRET, dir: clientDir ? fileURLToPath(new URL("../../dist/jeu", import.meta.url)) : null, saves: env.GAME_SAVES, onError: gameUnread } : undefined,
   trial: env.GAME_TRIAL_SECRET ? { secret: env.GAME_TRIAL_SECRET, url: env.GAME_TRIAL_URL, onError: gameUnread } : undefined,
   auth: {
     handler: (request) => auth.handler(request),

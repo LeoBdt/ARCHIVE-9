@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/client"
   },
   "dependencies": {
+    "@archive-9/db": "workspace:*",
     "@archive-9/game-protocol": "workspace:*",
     "pino": "^10.4.0",
     "ws": "8.23.4",

@@ -3,15 +3,16 @@ import { GRAIN, grainOf } from "./figures-grain.js";
 import { WITEMS, WSLOTS } from "./wear-pieces.js";
 import { WEAR_PIV, skinV2, wearFigure } from "./wear-figure.js";
 import { player } from "./people.js";
+import { SAVES } from "../../net/saves.ts";
 
-/* ---------- the player's own wardrobe: his skin and the pieces he owns, kept on this browser (prod: saved with his account) ----------
-   One entry in localStorage, "a9-garde": { skin (a v2 skin), owned (["slot:id", …]), entree (the entry was played), ia ("yes" | "no": his
+/* ---------- the player's own wardrobe: his skin and the pieces he owns, kept with his account (net/saves.ts; what he bought stays on this browser until the shop takes payments) ----------
+   One save, "a9-garde": { skin (a v2 skin), owned (["slot:id", …]), entree (the entry was played), ia ("yes" | "no": his
    answer about showing his picture to the model), res (what the model answered) }.
    The wardrobe (87-garde-*.js) and the shop (another lot) both go through the functions below. */
 const WEAR_STORE = "a9-garde";
 export let WEAR_SAVE;
 export let WEAR_OWNED;
-export const wearKeep = () => { WEAR_SAVE.owned = [...WEAR_OWNED]; try { localStorage.setItem(WEAR_STORE, JSON.stringify(WEAR_SAVE)); } catch { /* private mode */ } };
+export const wearKeep = () => { WEAR_SAVE.owned = [...WEAR_OWNED]; SAVES.keep(WEAR_STORE, JSON.stringify(WEAR_SAVE)); };
 
 // FOR THE SHOP. Is this piece the player's? A free piece always is; a paid one once it is in WEAR_OWNED (wearOwnAdd)
 export function wearOwns(slot, id) { const it = WITEMS[slot]?.find((x) => x.id === id); return !!it && (!it.rar || WEAR_OWNED.has(slot + ":" + id)); }
@@ -57,6 +58,6 @@ export function wearReskin(g, s) {
 export function wearHip(p) { return p.userData.hip ?? 0; }
 
 export function init() {
-WEAR_SAVE = (() => { try { return JSON.parse(localStorage.getItem(WEAR_STORE)) ?? {}; } catch { return {}; } })();
+WEAR_SAVE = (() => { try { return JSON.parse(SAVES.read(WEAR_STORE)) ?? {}; } catch { return {}; } })();
 WEAR_OWNED = new Set(WEAR_SAVE.owned ?? []);
 }

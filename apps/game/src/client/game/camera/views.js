@@ -1,3 +1,4 @@
+import { SAVES } from "../../net/saves.ts";
 import { $, REDUCED, T, V } from "../engine/boot.js";
 import { UI2 } from "../ui2/state.js";
 import { HIT, S, UNIT, add, cam, cv, hv, nearSolids, resize, scene, simT } from "../engine/three-setup.js";
@@ -357,7 +358,7 @@ export function enterSt(st) {
   if (S.st) leaveSt(false); unfollow(); S.st = st; PIN.item = PIN.part = PIN.hit = PIN.t = null; PANEL.from = 0; S.tr = 0.9; drawPanel();
   { const v = stView(st); Object.assign(S, { sc: v.c ?? st.look, sd: v.sd ?? 0, sd0: v.sd ?? 0, sy: v.sy, sp: v.sp, sy0: v.sy, sp0: v.sp, fov: v.fov ?? FOV, so: V(0, 0, 0) }); }
   st.enter?.(); player.visible = false; document.body.classList.add("st"); document.body.classList.toggle("scope", st.view === "scope"); $("#tip").style.display = "none"; snd("bookOpen", null, 0.6); crumb();
-  const k = archiveAt(st); if (k) metArchive(k);
+  const k = archiveAt(st); if (k && SAVES.counts("archive", String(k), player.position)) metArchive(k); // (not from afar, by a link: the server only takes a meeting where you stand)
 }
 export function leaveSt(sound = true) { const st = S.st; if (!st) return; st.leave?.(); S.st = null; PIN.item = PIN.part = PIN.hit = PIN.t = null; S.hot = null; setHover(null); S.tr = 0.9; player.visible = true; document.body.classList.remove("st", "scope"); $("#tip").style.display = "none"; if (sound) snd("bookClose", null, 0.6); crumb(); drawPanel(); }
 // you land far enough from the door wall for the camera to stand behind you in the room (86-camera.js): CAM_MIN + CAM_GAP + the wall, and a step

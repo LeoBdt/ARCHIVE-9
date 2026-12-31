@@ -1,3 +1,4 @@
+import { SAVES } from "../../net/saves.ts";
 import { $, REDUCED, T, V } from "../engine/boot.js";
 import { HANDS, HASH, R, S, cam, scene, simT } from "../engine/three-setup.js";
 import { AC, BUF, BUS, SFX, audioOn, roomAt, snd } from "../sound/sound.js";
@@ -45,7 +46,7 @@ export let SHOP_RAR; // the kingdom's music stops at its door and comes back aft
 // (its lamps: 89-zz-shop-lamps.js)
 
 /* --- ROY: what you have, what is yours, buying. THE ONE PLACE to wire the real thing (Royaume Games): balance, owns, buy --- */
-// Prototype: kept with the game's progress (PROGRESS.shop, 75-places.js), 24 650 ROY to try with.
+// Prototype: kept on this browser with the game's progress (PROGRESS.shop, 75-places.js), 24 650 ROY to try with; only the pet you called goes with the account. Its own reset is in Options, Dev.
 // { bal, own: { pet: [ids], emote: [ids] }, pet: the one out or null, moves: [{ at: ISO date, t, n, s }] (newest first) }
 // The outfits that are yours are not here: the wardrobe keeps them (wearOwns, 32-wear-6-joueur.js), and ROY asks it.
 const ROY_START = 24650;
@@ -435,7 +436,7 @@ ROY_PRICE = {
 ROY = {
   // a test balance or purchase from the address (#solde= #achat= #avec=) is never saved
   sim: /[#&](solde|achat|avec)=/.test(HASH), st: royFresh(), down: false,
-  load() { let p = null; try { p = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? "null")?.shop; } catch { /* no readable save: a fresh purse */ } if (p && !this.sim) { const f = royFresh(); this.st = { ...f, ...p, own: { ...f.own, ...p.own } }; } if (!this.sim) PROGRESS.shop = this.st; },
+  load() { let p = null; try { p = JSON.parse(SAVES.read(PROGRESS_KEY) ?? "null")?.shop; } catch { /* no readable save: a fresh purse */ } if (p && !this.sim) { const f = royFresh(); this.st = { ...f, ...p, own: { ...f.own, ...p.own } }; } if (!this.sim) PROGRESS.shop = this.st; },
   save() { if (!this.sim) saveProgress(); },
   get balance() { return this.st.bal; },
   // an outfit is "slot:id"

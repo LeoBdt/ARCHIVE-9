@@ -7,7 +7,7 @@ import { COLOR } from "./look.ts";
 // People and channels go by their Discord ID; names are only there to be shown.
 
 /** Goes up when a page built before the change could no longer read it. */
-export const SNAPSHOT_VERSION = 4;
+export const SNAPSHOT_VERSION = 5;
 
 const id = z.string().regex(/^\d{17,20}$/);
 const date = z.iso.datetime();
@@ -55,6 +55,8 @@ export const worldSnapshot = z.strictObject({
       /** Their archived messages in those channels, and those since midnight. */
       messages: count,
       today: count,
+      /** They came into the game at least once: who never did isn't met there. True for all when the site keeps no accounts. */
+      played: z.boolean(),
     }),
   ),
 

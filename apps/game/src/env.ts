@@ -10,6 +10,8 @@ const schema = z.object({
   GAME_SECRET: z.string().min(32),
   /** Set by the trial's image only: this server answers at /jeu-essai, page included. */
   GAME_TRIAL: z.stringbool().default(false),
+  /** The database, as archive9_game. Unset: nothing of a player is kept, their browser does it. */
+  GAME_DATABASE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
 });
 
 export type GameEnv = z.infer<typeof schema>;
