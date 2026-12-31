@@ -3,7 +3,7 @@ import { madeUpFragment } from "../game/dev/made-up-fragments.js";
 import { fromSnapshot } from "../game/data/snapshot.js";
 import { DESIGN_RELEASES } from "./releases.ts";
 import { REFLECTION_HOURS } from "./mind.ts";
-import { devBonds, devMind, devWorld, idOf } from "./worlds.ts";
+import { devBonds, devGraves, devMind, devWorld, idOf } from "./worlds.ts";
 
 // What the site's own routes would answer for the made-up servers of worlds.ts: Vite serves them in the site's place (vite.config.ts).
 
@@ -85,12 +85,22 @@ function waiting(world: string, now: number) {
 const NATURES: Record<string, string> = { FAIT: "fact", SELON: "reported", "POUR RIRE": "probable_joke", "DÉDUIT ?": "inference" };
 /** A made-up message's ID says its channel's place in the snapshot. */
 const messageId = (channel: number) => "14" + String(channel).padStart(16, "0");
+const TAGLINES = ["Casse tout en voulant l'améliorer, puis répare en direct.", "Toujours la première à lancer un sondage.", "Répond dans la minute, même à 3 h du matin.", "Le plus calme du serveur, jusqu'à ce qu'on parle de Factorio.", "Poste une recette par semaine dans #cuisine, personne ne la fait.", "Classe tout en tier-list, même les grille-pains.", "Vient surtout le soir et repart avec le dernier mot.", "Parle peu, mais toujours au bon moment.", "A un avis sur chaque alim et le donne.", "Revient après chaque absence comme s'il n'était jamais parti."];
+/** What heads a dossier: steady for a name. */
+function heading(world: World, id: string, name: string, fragments: number) {
+  const r = rng(hash(name) + 11);
+  const firstSeenAt = iso(Date.UTC(2026, 7, 14) + Math.floor(r() * 125) * DAY);
+  const others = world.people.filter((p) => !p.isBot && p.id !== id).map((p) => ({ name: p.name, w: r() })).sort((a, b) => b.w - a.w).slice(0, 3);
+  return { tagline: fragments ? (pick(TAGLINES, r) as string) : null, messages: Math.round((fragments + 3) * 37 + r() * 200), firstSeenAt, stats: id === world.server.id ? null : { peers: others.map((p, i) => ({ name: p.name, n: Math.round((fragments + 9) * (3 - i) * (0.6 + r() * 0.4)) })) } };
+}
 function dossier(world: World, id: string) {
   const { DOSSIERS } = fromSnapshot(world) as unknown as { DOSSIERS: { id: string | null; name: string; items: number[] }[] };
   const one = DOSSIERS.find((d) => d.id === id);
-  if (!one) return null;
+  const person = world.people.find((p) => p.id === id);
+  if (!one) return person ? { ...heading(world, id, person.name, 0), facts: [] } : null;
   const rooms = world.channels.map((c, i) => ({ i, name: c.name, n: c.messages.people + c.messages.bots })).filter((c) => c.n > 30);
   return {
+    ...heading(world, id, one.name, one.items.length),
     facts: one.items.map((drawer, k) => {
       const f = madeUpFragment(one.name, k, drawer, rooms.map((c) => c.name)) as { ref: string; text: string; nat: string[]; selon: string; conf: number; at: number; where: string };
       const source = messageId(rooms.find((c) => c.name === f.where)?.i ?? 0);
@@ -109,6 +119,8 @@ function message(world: World, id: string) {
 /** The answer to `/api` + path on that server. null: not found there. undefined: the site answers, not us. */
 export function devSite(path: string, name: string, now = Date.now()): unknown {
   const world = devWorld(name, now);
+  const [, day] = /^\/jeu\/cimetiere\/(\d{4}-\d\d-\d\d)$/.exec(path) ?? [];
+  if (world && day !== undefined) return devGraves(name, day, now);
   const [, route, id] = /^\/(me|skills|versions|systeme|waiting|esprit|relations|dossiers|messages)(?:\/(\w+))?$/.exec(path) ?? [];
   if (!world || !route || (route === "dossiers" || route === "messages") !== (id !== undefined)) return undefined;
   switch (route) {

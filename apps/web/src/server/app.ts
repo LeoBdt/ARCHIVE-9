@@ -83,7 +83,7 @@ import { serverTiming, step, timedJson, trackQueries } from "./timing.ts";
 import { canRemoveNote, journalLife, namedInLife, pastNotes, teamLife, teamMeeting, teamMeetings, unitChanges, unitFigures, unitNote } from "./unit-life.ts";
 import { waitingView } from "./waiting.ts";
 import { worldWaitingRoom, worldLive } from "./world-live.ts";
-import { worldSnapshot } from "./world.ts";
+import { gravesThatDay, worldSnapshot } from "./world.ts";
 
 /** What the app needs from Better Auth, so tests can stand in for it. */
 export interface AuthPort {
@@ -975,6 +975,14 @@ export function createApp(deps: AppDeps) {
         return;
       }
       return c.body(await world.read(c.var.viewer), 200, { "content-type": "application/json" });
+    });
+    app.get("/api/jeu/cimetiere/:day", async (c, next) => {
+      const day = z.iso.date().safeParse(c.req.param("day"));
+      if (!day.success || !(await mayRead(c.var.viewer))) {
+        await next();
+        return;
+      }
+      return c.json(await gravesThatDay(deps.db, day.data, timezone));
     });
     const waitingRoom = worldWaitingRoom(deps.db, { live: deps.live, secret: played.secret });
     app.get("/api/jeu/attente", async (c, next) => {

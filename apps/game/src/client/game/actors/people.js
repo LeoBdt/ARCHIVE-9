@@ -1,4 +1,4 @@
-import { $, REDUCED, V } from "../engine/boot.js";
+import { $, DEVTOOLS, REDUCED, V } from "../engine/boot.js";
 import { BOTS } from "../data/server-data.js";
 import { S, Vox, add, dispose, dyn, simT } from "../engine/three-setup.js";
 import { label, tmp } from "../engine/labels.js";
@@ -69,7 +69,7 @@ export function said(b, who) {
   return p.userData.inside ? [head, inDoor] : [head];
 }
 export let player;
-// other visitors of the site, seen live (prototype: two of them walk a loop; prod: positions relayed by WebSocket)
+// the other players: net/others.js adds them as they come. A made-up server has two who walk a loop (dev/design-extras.js)
 export let visitors;
 // those who walk around are in your way too
 export let bodies;
@@ -80,11 +80,7 @@ export function init() {
 // Returns the first points of the letter's way: [over the writer's head, just inside the door]
 BUBBLE = (() => { const v = new Vox(); v.box(-0.45, 0, -0.06, 0.9, 0.6, 0.12, "#f3f0e7", true).box(-0.12, -0.18, -0.06, 0.2, 0.18, 0.12, "#f3f0e7", true); for (const x of [-0.28, -0.06, 0.16]) v.box(x, 0.24, 0.06, 0.12, 0.12, 0.02, "#16161c", true); return v; })();
 player = person("toi", "#ff4757"); player.position.set(0, 0, 63); player.rotation.y = Math.PI; add(player);
-// other visitors of the site, seen live (prototype: two of them walk a loop; prod: positions relayed by WebSocket)
-visitors = [
-  { name: "Zoé", shirt: "#4aa3ff", legs: [[[V(2, 0, 50), V(2, 0, 40), V(10, 0, 30), V(22, 0, 28), V(30, 0, 28), V(31, 0, 31)], 6], [[V(27, 0, 28), V(18, 0, 26), V(8, 0, 16), V(5, 0, 2), V(1.6, 0, -11), V(1.6, 0, -20), V(3.4, 0, -27)], 8], [[V(1.6, 0, -18), V(1.6, 0, -11), V(5, 0, 4), V(4, 0, 30), V(2, 0, 44), V(6, 0, 62)], 3]] },
-  { name: "Tom", shirt: "#3ddc84", legs: [[[V(-30, 0, 86), V(-2, 0, 86), V(-2, 0, 60), V(-1.6, 0, 44), V(-12, 0, 28), V(-30, 0, 28), V(-38, 0, 28), V(-41, 0, 29.5)], 7], [[V(-36, 0, 28), V(-20, 0, 27), V(-16.5, 0, 2), V(-24, 0, 0), V(-30, 0, 0), V(-34, 0, 2)], 7], [[V(-27, 0, 0), V(-4, 0, 1), V(-1.6, 0, 44), V(-2, 0, 60), V(-2, 0, 86), V(-50, 0, 86), V(-50, 0, 83.4)], 5]] },
-].map((v, i) => { const p = person(v.name, v.shirt); p.position.copy(i ? V(-50, 0, 83.4) : V(6, 0, 62)); add(p); const l = label(v.name, null, "who", () => !S.st, 45); l.obj = p; l.dy = 2.5; let k = 0; const go = () => { const [pts, wait] = v.legs[k]; k = (k + 1) % v.legs.length; walk(p, pts.map((q) => q.clone()), 5.5, () => after(wait, go)); }; after(1 + i * 2, go); return p; });
+visitors = DEVTOOLS.strollers.map((v, i) => { const p = person(v.name, v.shirt); p.position.copy(v.from); add(p); const l = label(v.name, null, "who", () => !S.st, 45); l.obj = p; l.dy = 2.5; let k = 0; const go = () => { const [pts, wait] = v.legs[k]; k = (k + 1) % v.legs.length; walk(p, pts.map((q) => q.clone()), 5.5, () => after(wait, go)); }; after(1 + i * 2, go); return p; });
 { const n = visitors.length + 1; $("#heren").textContent = n; $("#here").textContent = n > 1 ? "visiteurs" : "visiteur"; }
 // those who walk around are in your way too
 bodies = [A9[2], A9[3], ...visitors].map((o) => { const q = [0, 0, 0, 0, 0, 0]; dyn.push(q); return [o, q]; });

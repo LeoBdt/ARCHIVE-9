@@ -14,10 +14,10 @@ export const today = () => { const d = new Date(); return `${d.getDate()} ${MONT
 // null: not there (yet), and why
 function fragOf(s, j, dr) {
   if (!s.ds.id) return { word: "Il n'est plus là." };
-  const held = SITE.dossier(s.ds.id).read(), f = held.data?.get(DRAWER_KEYS[dr])?.[j];
+  const held = SITE.dossier(s.ds.id).read(), f = held.data?.drawers.get(DRAWER_KEYS[dr])?.[j];
   return f ? { f } : { word: held.data ? "Il n'est plus là." : siteWord(held) };
 }
-const dayOf = (at) => { const d = new Date(at); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+export const dayOf = (at) => { const d = new Date(at); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 const fragTip = (s, j, dr) => { const { f, word } = fragOf(s, j, dr); return f ? fiche(`#${f.ref}`, [f.nat[0], DRAWERS[dr][0], dayOf(f.at)]) : fiche(DRAWERS[dr][0], word); };
 // a card opened before its answer came is drawn again with it, unless another one took its place
 export function redrawWhen(route, draw) {

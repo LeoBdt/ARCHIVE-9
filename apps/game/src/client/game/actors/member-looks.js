@@ -1,7 +1,8 @@
-import { T, pick, rng } from "../engine/boot.js";
-import { DOSSIERS, PEOPLE, seedOf } from "../data/server-data.js";
+import { DEVTOOLS, T, pick, rng } from "../engine/boot.js";
+import { BONDS, DOSSIERS, PEOPLE, seedOf } from "../data/server-data.js";
 import { sh } from "../engine/three-setup.js";
 import { MONTHS } from "../ui/fragment-card.js";
+import { SQUARE } from "../world/square.js";
 
 /* ---------- the members: one villager each, his looks read from his Discord avatar, the top of his dossier ---------- */
 // prod: members where in_guild and not is_server (royaume.ts, members), each with members.avatar (the Discord hash, format.ts avatarUrl).
@@ -9,11 +10,9 @@ export let MEMBERS;
 export let memberOf;
 
 // The picture: the site shows the 16 × 16 Discord avatar drawn big with hard pixels (Avatar.tsx, size 16). The game reads the same 256 pixels.
-// prod: img.crossOrigin = "anonymous", src = avatarUrl(id, hash, 16), drawn on a 16 × 16 canvas (the CDN must answer with CORS: to check in
-// phase 2, else the site relays the picture). No hash or a failed load: the site's square in avatarColor(id) (format.ts), same derivation.
-// Prototype: a stand-in picture drawn from the name (a background, a head, shoulders), so the derivation runs on something.
+// Until it is there, or for someone who has none: a stand-in drawn from their id (a background, a head, shoulders). Their clothes keep its colours.
 const AVA = 16, SKINS = ["#f1c9a5", "#e0ac85", "#c68863", "#8d5a3b", "#5c3a24"];
-export function mockAvatar(name) {
+export function standIn(name) {
   const r = rng(seedOf(name) + 5), c = document.createElement("canvas"); c.width = c.height = AVA; const g = c.getContext("2d");
   const bg = pick(["#1f4a5c", "#5c3a1f", "#2a4a2a", "#3a2a4a", "#4a2a33", "#3b2a5c", "#b3202f", "#1d4f7a", "#1f6a45", "#e0782a", "#7a5ab8", "#d9b84a", "#2a8a8a", "#c2527a", "#e9e4d6", "#26404f"], r);
   const skin = pick(SKINS, r), hair = pick(["#2b1d14", "#5a3a1e", "#a8642b", "#e3c16f", "#1a1a20", "#8a2a33"], r), top = pick(["#f3f0e7", "#16161c", "#b3202f", "#4aa3ff", "#3ddc84", "#f5d76e", "#6b6b75"], r);
@@ -43,27 +42,20 @@ const MEMBER_LOOKS = new Map();
 export function looks(name) {
   if (MEMBER_LOOKS.has(name)) return MEMBER_LOOKS.get(name);
   const m = memberOf.get(name); if (!m || m.bot) { MEMBER_LOOKS.set(name, null); return null; }
-  const cvs = mockAvatar(name), lk = { ...looksFrom(cvs, seedOf(name)), cvs, url: cvs.toDataURL() }; MEMBER_LOOKS.set(name, lk); return lk;
+  const cvs = standIn(name), lk = { ...looksFrom(cvs, seedOf(name)), cvs, url: cvs.toDataURL() }; MEMBER_LOOKS.set(name, lk);
+  if (m.avatar) picture(m, (img) => { const g = cvs.getContext("2d"); g.clearRect(0, 0, AVA, AVA); g.drawImage(img, 0, 0, AVA, AVA); lk.url = cvs.toDataURL(); SQUARE.key = null; });
+  return lk;
+}
+// their picture on Discord, which lets any page read it
+function picture(m, draw) {
+  const img = new Image(); img.crossOrigin = "anonymous"; img.onload = () => draw(img); img.src = `https://cdn.discordapp.com/avatars/${m.id}/${m.avatar}.png?size=16`;
 }
 
 // the bond: the three classes of the direct (apps/screen feed.ts: CLOSE = 20 on affinity -50..50; trust is not used). prod: GET /api/relations people[].affinity
 export const BOND = { close: ["Proche", "#3ddc84"], neutral: ["Neutre", "#e9e4d6"], tense: ["Tendu", "#ff9b3d"] };
 export const bondOf = (a) => (a >= 20 ? "close" : a >= 0 ? "neutral" : "tense");
-// The top of a dossier, as the site's Dossier page shows it (GET /api/dossiers/:id: tagline, fragments, firstSeenAt, stats.peers over 90 days).
-// Values made up, steady for a name.
-const TAGLINES = ["Casse tout en voulant l'améliorer, puis répare en direct.", "Toujours la première à lancer un sondage.", "Répond dans la minute, même à 3 h du matin.", "Le plus calme du serveur, jusqu'à ce qu'on parle de Factorio.", "Poste une recette par semaine dans #cuisine, personne ne la fait.", "Classe tout en tier-list, même les grille-pains.", "Vient surtout le soir et repart avec le dernier mot.", "Parle peu, mais toujours au bon moment.", "A un avis sur chaque alim et le donne.", "Revient après chaque absence comme s'il n'était jamais parti."];
-const AFFINITY = { Nico: 38, Lou: 44, Malik: 24, Kurt: -7, Inès: 12, Sacha: 27, Jade: 18, Théo: 9, Yanis: 21, Camille: 5, Bastien: -3, Zoé: 15, Tom: 31 };
-const TOPS = new Map();
-export function dossierTop(name) {
-  if (TOPS.has(name)) return TOPS.get(name);
-  const m = memberOf.get(name); if (!m || m.bot) return null;
-  const r = rng(seedOf(name) + 11), n = m.ds.items.length, since = new Date(Date.UTC(2026, 7, 14) + Math.floor(r() * 125) * 86400000);
-  const others = MEMBERS.filter((x) => !x.bot && x !== m).map((x) => [x, (x.ds.items.length + 4) * (0.3 + r())]).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  let top = 40 + Math.round((n + 6) * 3 * (0.5 + r()));
-  const peers = others.map(([x]) => { const k = top; top = Math.max(1, Math.round(top * (0.35 + r() * 0.4))); return [x.name, k]; });
-  const t = { frag: n, msgs: Math.round((n + 3) * 37 + r() * 200), since, tagline: pick(TAGLINES, r), affinity: AFFINITY[name] ?? Math.round(-12 + r() * 52), peers };
-  TOPS.set(name, t); return t;
-}
+/** What it feels for them, -50 to 50. Null: it has no bond with them yet. */
+export const affinityOf = (name) => (DEVTOOLS.affinity ? DEVTOOLS.affinity(name) : BONDS.people.find((p) => p.name === name)?.affinity ?? null);
 export const dayFr = (d) => `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() !== new Date().getFullYear() ? " " + d.getFullYear() : ""}`;
 
 export function init() {
@@ -71,7 +63,7 @@ export function init() {
 // prod: members where in_guild and not is_server (royaume.ts, members), each with members.avatar (the Discord hash, format.ts avatarUrl).
 // on the server now: those with a dossier in its order, those without one yet, the bots (one may have a dossier: it stays a bot)
 {
-  const by = new Map(PEOPLE.map((p) => [p.id, p])), here = PEOPLE.filter((p) => p.inGuild), filed = new Set(DOSSIERS.map((ds) => ds.id)), one = (p, ds) => ({ id: p.id, name: p.name, bot: p.bot, ds, seen: p.last });
+  const by = new Map(PEOPLE.map((p) => [p.id, p])), here = PEOPLE.filter((p) => p.inGuild), filed = new Set(DOSSIERS.map((ds) => ds.id)), one = (p, ds) => ({ id: p.id, name: p.name, bot: p.bot, avatar: p.avatar ?? null, wrote: p.today ?? 0, ds, seen: p.last });
   MEMBERS = [...DOSSIERS.slice(1).map((ds) => [by.get(ds.id) ?? { ...ds, bot: false, inGuild: true, last: null }, ds]).filter(([p]) => p.inGuild && !p.bot).map(([p, ds]) => one(p, ds)),
     ...here.filter((p) => !p.bot && !filed.has(p.id)).map((p) => one(p, { id: p.id, name: p.name, items: [] })), ...here.filter((p) => p.bot).map((p) => one(p, null))];
 }

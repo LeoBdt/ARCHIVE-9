@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { grave } from "./grave.ts";
 import { dmCode, FALLBACK_WHY } from "./live.ts";
 import { COLOR } from "./look.ts";
 
@@ -6,7 +7,7 @@ import { COLOR } from "./look.ts";
 // People and channels go by their Discord ID; names are only there to be shown.
 
 /** Goes up when a page built before the change could no longer read it. */
-export const SNAPSHOT_VERSION = 3;
+export const SNAPSHOT_VERSION = 4;
 
 const id = z.string().regex(/^\d{17,20}$/);
 const date = z.iso.datetime();
@@ -15,6 +16,8 @@ const usd = z.number().min(0);
 const hour = z.int().min(0).max(23);
 /** As many as the land by the east road holds. */
 export const HUTS_MAX = 3;
+/** The places in the graveyard: stones in the yard, vaults, pits (GY_PLOTS, GY_VAULTS and GY_PITS in world/graveyard.js). */
+export const GRAVE_PLACES = { stones: 50, vaults: 10, pits: 6 };
 /** The colours a running joke's pennant can have. */
 export const JOKE_TINTS = 6;
 const peopleAndBots = z.strictObject({ people: count, bots: count });
@@ -49,6 +52,8 @@ export const worldSnapshot = z.strictObject({
       inGuild: z.boolean(),
       /** Their last message of the last 24 h, in one of the channels below. */
       last: z.strictObject({ channelId: id, at: date }).nullable(),
+      /** Their messages since midnight in those channels. */
+      today: count,
     }),
   ),
 
@@ -80,8 +85,8 @@ export const worldSnapshot = z.strictObject({
 
   voice: z.strictObject({
     /** The public ones. */
-    channels: z.array(z.strictObject({ id, name: z.string(), category: z.string().nullable() })),
-    /** Where ARCHIVE-9 sits, with how many people: who they are isn't known. Null in a private one too. */
+    channels: z.array(z.strictObject({ id, name: z.string(), category: z.string().nullable(), members: z.array(id) })),
+    /** Where ARCHIVE-9 sits, with how many people. Null in a private one too. */
     bot: z.strictObject({ channelId: id, people: count }).nullable(),
   }),
 
@@ -94,6 +99,8 @@ export const worldSnapshot = z.strictObject({
       openedAt: date,
       /** When one of its fragments last came, changed, moved or went. */
       changedAt: date,
+      /** When its summary was last written. */
+      summaryAt: date.nullable(),
       /** Current fragments by drawer key; an empty drawer isn't there. */
       drawers: z.record(z.string(), count),
     }),
@@ -102,6 +109,19 @@ export const worldSnapshot = z.strictObject({
     oldest: z.strictObject({ ref: z.string(), at: date }).nullable(),
     /** Deleted by the tidy, for good. */
     removed: count,
+  }),
+
+  /** What the tidy, the analysis and the site removed or merged. */
+  graves: z.strictObject({
+    /** Merges and removals wait for an admin. */
+    dryRun: z.boolean(),
+    /** The newest of each kind, as many as the graveyard has places for. */
+    newest: z.array(grave),
+    /** Fragments removed by day, oldest first. */
+    days: z.array(z.strictObject({ day: z.iso.date(), count })),
+    merges: z.strictObject({ done: count, today: count, waiting: count }),
+    /** Removals an admin hasn't answered. */
+    waiting: count,
   }),
 
   /** `count` has them all, `permanent` those always on; one made for a private channel isn't listed. */
@@ -113,6 +133,10 @@ export const worldSnapshot = z.strictObject({
     images: count,
     voiceWelcomes: count,
     webSearches: count,
+    /** The tools it uses most, none of them private: how many times today. */
+    tools: z.array(z.strictObject({ tool: z.string(), count })).max(6),
+    /** Those it made; `names`: the last ones made in public, newest last. */
+    files: z.strictObject({ count, names: z.array(z.string()).max(5) }),
     /** What the evening's tidy did to the fragments. */
     tidy: z.strictObject({ move: count, merge: count, delete: count }),
     /** Calls another model than the chain's first one answered; `last`: the latest of them. */
@@ -126,6 +150,11 @@ export const worldSnapshot = z.strictObject({
     tasks: z.array(z.strictObject({ task: z.string(), spentUsd: usd, passCalls: count, capUsd: usd.nullable() })),
     totalUsd: usd,
   }),
+
+  /** The day a count went past one more step, oldest first; `big`: a rounder one. */
+  milestones: z.array(z.strictObject({ kind: z.enum(["facts", "relations", "skills", "versions"]), value: count, at: date, big: z.boolean() })),
+  /** Replies in a day that make one more. */
+  repliesMilestone: z.int().min(1),
 
   /** Newest first; `changes`: how many its notes have. What they say is on the Versions page. */
   releases: z.array(z.strictObject({ kind: z.enum(["core", "site", "screen"]), label: z.string(), at: date, changes: count })),
@@ -179,6 +208,10 @@ export const worldSnapshot = z.strictObject({
   costs: z.array(z.strictObject({ memberId: id, costUsd: usd, replies: count })),
 
   bot: z.strictObject({
+    /** Its first self state. */
+    bornAt: date.nullable(),
+    /** It still says what it does. */
+    alive: z.boolean(),
     paused: z.boolean(),
     status: z.string().nullable(),
     statusAt: date.nullable(),
@@ -187,6 +220,8 @@ export const worldSnapshot = z.strictObject({
     moodAt: date.nullable(),
     startedAt: date.nullable(),
   }),
+  /** How long the database took to answer. */
+  databaseMs: z.number().min(0),
 });
 
 export type WorldSnapshot = z.infer<typeof worldSnapshot>;

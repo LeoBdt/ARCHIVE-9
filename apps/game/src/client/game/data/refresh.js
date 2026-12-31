@@ -7,7 +7,7 @@ import { SETTINGS } from "../world/chronicles-crypt.js";
 import { closeHouse, renameHouse } from "../world/town-life.js";
 import { SALONS, placeAll, vclock } from "../actors/villagers.js";
 import { memberOf } from "../actors/member-looks.js";
-import { reflected, showMood } from "./flows.js";
+import { layTools, reflected, showMood } from "./flows.js";
 import { MSGS, MSG_OF } from "./replies.js";
 import { rereadWaiting } from "./live.js";
 import { showHuts } from "./huts.js";
@@ -24,7 +24,7 @@ export function showWorld(snapshot, readAgain, recount) {
   // a channel renamed on Discord takes its new name; the others, and everyone, keep the one they go by since you came
   const raw = new Map(snapshot.channels.map((c) => [c.id, c.name])), mood = MOODS[0].join(), status = STATUS[0];
   const w = readAgain(snapshot, { names: NAMES, rooms: new Map(CH.filter((c) => raw.get(c.id) === c.discordName).map((c) => [c.id, c.name])) });
-  const items = DOSSIERS.map((ds) => ds.items); for (const ds of DOSSIERS) ds.items = [...(w.DOSSIERS.find((d) => d.id === ds.id)?.items ?? [])];
+  const items = DOSSIERS.map((ds) => ds.items); for (const ds of DOSSIERS) { const n = w.DOSSIERS.find((d) => d.id === ds.id); ds.items = [...(n?.items ?? [])]; ds.summaryAt = n?.summaryAt ?? null; }
   const next = new Map(w.CH.map((c) => [c.id, c]));
   for (const c of CH) { const n = next.get(c.id); if (n) Object.assign(c, { n: n.n, hours: n.hours }, c.shut ? {} : { hp: n.hp, hb: n.hb, lively: n.lively }); }
   kBonds(); engineRenew(w.CHAINS);
@@ -33,7 +33,7 @@ export function showWorld(snapshot, readAgain, recount) {
   // a shelf keeps its scrolls where they lie when nothing moved
   DOSSIERS.forEach((ds, i) => { if (same(ds.items, items[i])) { ds.items = items[i]; return; } const s = archives.shelves.find((x) => x.ds === ds); if (s) drawShelf(s); });
   for (const k in OUT) drawBin(k);
-  treasury.cols.forEach(drawCol); drawBooks(); kDrawBonds();
+  treasury.cols.forEach(drawCol); drawBooks(); kDrawBonds(); layTools();
   if (kRenew()) reflected(); else if (mood !== MOODS[0].join() || status !== STATUS[0]) showMood();
   towns(next); people(w); showHuts(w.TALKING);
 }
@@ -59,6 +59,6 @@ function forget(b) {
 function people(w) {
   const home = new Map(SALONS.map((b) => [b.c.id, b])), at = (ago) => vclock() - ago * 60000;
   for (const n of w.CH) { const c = home.get(n.id)?.c; if (c && !c.shut) for (const [name, ago] of Object.entries(n.ago)) c.at[name] = Math.max(c.at[name] ?? 0, at(ago)); }
-  for (const p of w.PEOPLE) { const m = memberOf.get(p.name), b = p.last && home.get(p.last.c.id); if (m && b && at(p.last.ago) > (m.last?.at ?? 0) + 60000) m.last = { c: b.c, b, at: at(p.last.ago) }; }
+  for (const p of w.PEOPLE) { const m = memberOf.get(p.name), b = p.last && home.get(p.last.c.id); if (m) m.today = p.today; if (m && b && at(p.last.ago) > (m.last?.at ?? 0) + 60000) m.last = { c: b.c, b, at: at(p.last.ago) }; }
   placeAll();
 }

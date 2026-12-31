@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { devSite } from "../dev/site.ts";
 import { devWorld } from "../dev/worlds.ts";
-import { affairShape, dossierShape, journalShape, meShape, mindShape, moveKey, placeShape, relationsShape, skillsShape, systemShape, versionsShape, waitingShape } from "./site-shapes.ts";
+import { affairShape, dossierShape, gravesShape, journalShape, machineShape, meShape, mindShape, moveKey, placeShape, relationsShape, skillsShape, systemShape, versionsShape, waitingShape } from "./site-shapes.ts";
 
 const NOW = Date.parse("2026-12-30T10:00:00.000Z");
 const at = "2026-12-30T10:00:00.000Z";
@@ -17,7 +17,7 @@ describe("the made-up answers", () => {
   it("have as many fragments in each drawer as the snapshot says", () => {
     const first = devWorld("ordinaire", NOW)?.dossiers[0];
     const cards = dossierShape.parse(ask(`/dossiers/${first?.memberId ?? ""}`, "ordinaire"));
-    expect(Object.fromEntries([...cards].map(([key, list]) => [key, list.length]))).toEqual(first?.drawers);
+    expect(Object.fromEntries([...cards.drawers].map(([key, list]) => [key, list.length]))).toEqual(first?.drawers);
   });
 
   it.each(["maquette", "gros", "ordinaire"])("of %s have the words of what stands in the keep", (name) => {
@@ -74,16 +74,37 @@ describe("its mind", () => {
 describe("a dossier", () => {
   const fact = { ref: "K7QX3M", category: "gouts", nature: "fact", confidence: 0.8, content: "t", reportedByName: null, sourceMessageId: "1", source: "https://discord.com/channels/1/2/3", number: 2, createdAt: at };
 
+  const head = { tagline: "Parle peu.", messages: 12, firstSeenAt: at, stats: { peers: ["Lou", "Jade", "Inès", "Théo"].map((name, i) => ({ name, n: 9 - i })) } };
+
+  it("is headed by what the site says of its person", () => {
+    expect(dossierShape.parse({ ...head, facts: [] }).top).toEqual({ tagline: "Parle peu.", messages: 12, since: NOW, peers: [["Lou", 9], ["Jade", 8], ["Inès", 7]] });
+    expect(dossierShape.parse({ ...head, tagline: null, stats: null, facts: [] }).top.peers).toEqual([]);
+  });
+
   it("has its fragments by drawer, in the order they came", () => {
-    const cards = dossierShape.parse({ facts: [fact, { ...fact, ref: "AAAAAA", number: 1 }, { ...fact, category: "liens", ref: "BBBBBB" }] });
-    expect(cards.get("gouts")?.map((f) => f.ref)).toEqual(["AAAAAA", "K7QX3M"]);
-    expect(cards.get("liens")?.[0]).toMatchObject({ conf: 4, at: NOW, messageId: "1", nat: ["FAIT", ""], link: "https://discord.com/channels/1/2/3" });
+    const cards = dossierShape.parse({ ...head, facts: [fact, { ...fact, ref: "AAAAAA", number: 1 }, { ...fact, category: "liens", ref: "BBBBBB" }] });
+    expect(cards.drawers.get("gouts")?.map((f) => f.ref)).toEqual(["AAAAAA", "K7QX3M"]);
+    expect(cards.drawers.get("liens")?.[0]).toMatchObject({ conf: 4, at: NOW, messageId: "1", nat: ["FAIT", ""], link: "https://discord.com/channels/1/2/3" });
   });
 
   it("stamps who said it, and only links to Discord", () => {
-    const [card] = dossierShape.parse({ facts: [{ ...fact, nature: "reported", reportedByName: "Lou", source: "javascript:alert(1)" }] }).get("gouts") ?? [];
+    const [card] = dossierShape.parse({ ...head, facts: [{ ...fact, nature: "reported", reportedByName: "Lou", source: "javascript:alert(1)" }] }).drawers.get("gouts") ?? [];
     expect(card).toMatchObject({ nat: ["SELON LOU", ""], link: null });
   });
+});
+
+describe("the graveyard's register", () => {
+  it.each(["maquette", "gros", "ordinaire"])("has on each day of %s as many fragments as the snapshot counts", (name) => {
+    const all = devWorld(name, NOW)?.graves.days ?? [];
+    const days = all.filter((_, i) => i % Math.ceil(all.length / 4) === 0 || i === all.length - 1);
+    expect(days.length).toBeGreaterThan(0);
+    for (const { day, count } of days) expect(gravesShape.parse(ask(`/jeu/cimetiere/${day}`, name)), day).toHaveLength(count);
+  });
+});
+
+it("reads the host's gauges, some of which may be missing", () => {
+  const services = [{ name: "bot", ok: true }];
+  expect(machineShape.parse({ cpu: null, memory: { used: 1, total: 2 }, disk: null, temperature: null, uptime: 60, load: 0.2, history: [], services })).toEqual({ cpu: null, memory: { used: 1, total: 2 }, disk: null, temperature: null, uptime: 60, services });
 });
 
 describe("where a message was written", () => {

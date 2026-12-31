@@ -2,7 +2,7 @@ import { worldSnapshot, type WorldSnapshot } from "@archive-9/game-protocol/snap
 import { describe, expect, it } from "vitest";
 import { devWorld } from "../../dev/worlds.ts";
 import * as data from "./server-data.js";
-import { dayHours, dealItems, fromSnapshot, placesOf, removedList, uniqueNames } from "./snapshot.js";
+import { dayHours, dealItems, fromSnapshot, placesOf, uniqueNames } from "./snapshot.js";
 
 interface Day { h: number; usual: number | null; today: number[] }
 interface Channel { hours: Day; id: string; name: string; cat: string | null; n: number; hp: number; hb: number; lively: number; here: string[]; ago: Record<string, number>; hereId: Record<string, string> }
@@ -77,7 +77,7 @@ describe("the design's server, read from its snapshot", () => {
     expect(world.CH.map((c) => c.lively)).toEqual([1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]);
     expect(world.CH[7]).toMatchObject({ name: "🎵┃wrapped-2026", cat: null, n: 252, hp: 2, hb: 0 });
     expect(world.PRIVATE).toBe(3);
-    expect(world.VOICE).toEqual([["Vocal 1", [], 3, "130000003231091953"], ["Vocal 2", [], 0, "130000003180759096"]]);
+    expect(world.VOICE).toEqual([["Vocal 1", ["Lou", "Jade", "Kurt"], 3, "130000003231091953"], ["Vocal 2", [], 0, "130000003180759096"]]);
   });
 
   it("has its dossiers, each fragment in the drawer the design drew", () => {
@@ -194,7 +194,7 @@ describe("its mind and its bonds", () => {
 describe("unusual servers", () => {
   it("may be empty: the server's dossier is there all the same", () => {
     const world = read(made("vide"));
-    expect(world.DOSSIERS).toEqual([{ id: null, name: "Le Royaume", changedAt: 0, items: [] }]);
+    expect(world.DOSSIERS).toEqual([{ id: null, name: "Le Royaume", changedAt: 0, summaryAt: null, items: [] }]);
     expect([world.CH, world.VOICE, world.DRAWERS, world.PEOPLE]).toEqual([[], [], [], []]);
     expect(world.TASKS.every((t) => t.spent === 0 && t.cap === null)).toBe(true);
     expect(world.VERSIONS.map(([, label]) => label)).toEqual(["—", "—", "—"]);
@@ -228,21 +228,13 @@ describe("the lists made from a count", () => {
     expect([0, 1, 2, 3, 4].map((d) => items.filter((x) => x === d).length)).toEqual([0, 5, 0, 1, 90]);
     expect(dealItems("Nico", [])).toEqual([]);
   });
-
-  it("keep the design's removed fragments, the newest ones first to stay", () => {
-    const sample = [["AAAAAA", "3 nov."], ["BBBBBB", "4 nov."]];
-    expect(removedList(0, sample)).toEqual([]);
-    expect(removedList(1, sample)).toEqual([["BBBBBB", "4 nov."]]);
-    const four = removedList(4, sample) as [string, string][];
-    expect(four.slice(2)).toEqual(sample);
-    expect(four[0]?.[0]).toMatch(/^[A-Z2-9]{6}$/);
-  });
 });
 
 it("fills the data the game reads", () => {
   data.init(made("maquette"));
-  expect((data.REMOVED as unknown[]).length).toBe(14);
-  expect(data.SEEN).toEqual({ images: 9, web: 11, voice: 3 });
+  expect(data.SEEN).toEqual({ images: 9, web: 11, voice: 3, files: 4 });
+  expect(data.TOOLS).toEqual([["makeFile", 4], ["searchWeb", 11], ["createPoll", 2], ["renameChannel", 1], ["addReaction", 27], ["setReminder", 6]]);
+  expect(data.HEALTH).toEqual([["Discord", "connecté"], ["Base", "12 ms"], ["Modèles", "8 sur 8 répondent"]]);
   expect(data.STATUS[0]).toMatch(/^Je relis la soirée/);
 });
 
@@ -268,4 +260,32 @@ it("draws someone from their ID, so a new name doesn't change their face", () =>
   const drawn: number = data.seedOf(one.name) as number;
   data.init({ ...before, people: before.people.map((p) => (p.id === one.id ? { ...p, name: "Un autre nom" } : p)) });
   expect(data.seedOf("Un autre nom")).toBe(drawn);
+});
+
+describe("read again while you play", () => {
+  const kept = () => ({ names: data.NAMES as Map<string, string>, rooms: new Map() });
+
+  it("keeps each tool at its place on the table, and lays a new one where there is room", () => {
+    const before = made("ordinaire");
+    data.init(before);
+    const laid = data.TOOLS as [string, number][];
+    data.readAgain({ ...before, today: { ...before.today, tools: [{ tool: "createPoll", count: 1 }, { tool: "searchWeb", count: 3 }, { tool: "makeFile", count: 1 }] } }, kept());
+    expect(laid).toEqual([["makeFile", 1], ["searchWeb", 3], ["createPoll", 1]]);
+  });
+
+  it("says when the bot is away and which models rest", () => {
+    const before = made("maquette");
+    data.init(before);
+    data.readAgain({ ...before, bot: { ...before.bot, alive: false }, models: { chains: [{ task: "reply", links: [{ id: "a", calls: 1, fallbacks: 0 }, { id: "b", calls: 1, fallbacks: 1 }] }], pauses: [{ id: "a", reason: "pass_month", until: before.at }] } }, kept());
+    expect(data.HEALTH).toEqual([["Discord", "déconnecté, le bot ne répond pas"], ["Base", "12 ms"], ["Modèles", "1 sur 2 répond"]]);
+  });
+
+  it("moves people between the voice channels", () => {
+    const before = made("maquette");
+    data.init(before);
+    const [first, second] = data.VOICE as [string, string[], number, string][];
+    expect(first?.[1]).toEqual(["Lou", "Jade", "Kurt"]);
+    data.readAgain({ ...before, voice: { ...before.voice, channels: before.voice.channels.map((c, i) => ({ ...c, members: i ? [before.people[0]?.id ?? ""] : [] })) } }, kept());
+    expect([first?.[1], second?.[1]]).toEqual([[], [before.people[0]?.name]]);
+  });
 });

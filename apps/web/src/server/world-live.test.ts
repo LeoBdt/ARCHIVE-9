@@ -176,9 +176,11 @@ describe.skipIf(!url)("what happens, as the game is told", () => {
     // Written in one go: in no order.
     expect(of("fragment").map((f) => [f.memberId, f.drawer, f.room]).sort()).toEqual([[TOM, "tastes", OPEN], [TOM, "tastes", null]].sort());
     expect(of("tidy").map((t) => [t.op, t.drawer, t.to])).toEqual([["move", "tastes", "humor"], ["delete", "tastes", null]]);
+    // Its stone says why it went.
+    expect(of("tidy").map((t) => t.grave?.reason)).toEqual([undefined, "mal rangé"]);
     expect(of("relation")).toMatchObject([{ memberId: TOM, affinity: 0.5, trust: -0.1 }]);
     const raw = JSON.stringify(events);
-    for (const secret of [SECRET, hidden, "un fragment écrit", "mal rangé", "il a été gentil", GONE]) expect(raw).not.toContain(secret);
+    for (const secret of [SECRET, hidden, "un fragment écrit", "il a été gentil", GONE]) expect(raw).not.toContain(secret);
   });
 
   it("leaves out a skill made for a private channel or that names one", async () => {

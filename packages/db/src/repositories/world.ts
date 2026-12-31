@@ -1,7 +1,7 @@
 import type { AiTask } from "@archive-9/core";
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
-import { aiUsage, members, profileFacts, settingChanges } from "../schema.ts";
+import { aiUsage, members, profileFacts, profileSummaries, settingChanges } from "../schema.ts";
 import type { DecisionInput } from "./decisions.ts";
 import { dossierChangedAt } from "./site-pages.ts";
 
@@ -14,7 +14,7 @@ export interface WorldPerson {
   inGuild: boolean;
   joinedAt: Date | null;
   /** Null when nothing was ever noted about them. */
-  dossier: { openedAt: Date; changedAt: Date; drawers: Record<string, number> } | null;
+  dossier: { openedAt: Date; changedAt: Date; summaryAt: Date | null; drawers: Record<string, number> } | null;
 }
 
 /** Everyone the site lists and the server itself, with how many current fragments each drawer of their dossier holds. */
@@ -33,19 +33,21 @@ export async function worldPeople(db: Database): Promise<WorldPerson[]> {
       // Older versions and removed fragments count here: the date a dossier was opened never moves.
       first: sql<string | null>`min(${profileFacts.createdAt})`,
       last: dossierChangedAt,
+      summaryAt: profileSummaries.generatedAt,
     })
     .from(members)
     .leftJoin(profileFacts, eq(profileFacts.memberId, members.id))
+    .leftJoin(profileSummaries, eq(profileSummaries.memberId, members.id))
     .where(and(isNull(members.optedOutAt), or(members.isServer, eq(members.isBot, false), eq(members.isKnownAiBot, true))))
-    .groupBy(members.id, profileFacts.category)
+    .groupBy(members.id, profileFacts.category, profileSummaries.generatedAt)
     .orderBy(asc(members.id), asc(profileFacts.category));
   const people = new Map<string, WorldPerson>();
-  for (const { category, n, first, last, ...person } of rows) {
+  for (const { category, n, first, last, summaryAt, ...person } of rows) {
     const known = people.get(person.id) ?? { ...person, dossier: null };
     people.set(person.id, known);
     if (category === null || first === null || last === null) continue;
     const [openedAt, changedAt] = [new Date(first), new Date(last)];
-    known.dossier ??= { openedAt, changedAt, drawers: {} };
+    known.dossier ??= { openedAt, changedAt, summaryAt, drawers: {} };
     if (openedAt < known.dossier.openedAt) known.dossier.openedAt = openedAt;
     if (changedAt > known.dossier.changedAt) known.dossier.changedAt = changedAt;
     if (n > 0) known.dossier.drawers[category] = n;

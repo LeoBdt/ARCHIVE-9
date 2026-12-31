@@ -7,6 +7,13 @@ import { GARDE_SLOTS, GARDE_VUES } from "./wardrobe-views.js";
 import { gardeActive, gardeTile } from "./wardrobe-game.js";
 import { PET_KEY, petOwned } from "../shop/pets-panel.js";
 import { html, put } from "../../ui/html.ts";
+import { SITE } from "../../net/site.ts";
+
+// asked for as soon as the entry opens, so that its last step, the pass, has it
+function memberSince() {
+  const id = SITE.me.read().data?.id, top = id && SITE.dossier(id).read().data?.top;
+  return top ? `Membre du serveur depuis le ${new Date(top.since).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" })}` : "Membre du serveur";
+}
 
 /* ---------- the entry (A « Feuillet ») and the wardrobe (A « Rayons ») as Léo validated them, copied by tools/mkgarde.py ----------
    From notes/maquette-jeu/choix: skins/30-analyse.js and 40-avatars.js, onboarding2/24-analyse-hi.js, 50-base.js (helpers, the avatars'
@@ -520,6 +527,7 @@ const stepsOf = (st) => (st.chg ? ["photo", ...(why(st) ? [] : ["modele"]), "cho
 const STEP_NAME = (st) => ({ jeu: "Le jeu", perso: "Ton personnage", photo: "Ta nouvelle photo", modele: "L'IA", choix: "Lequel garder", retouche: "Garde-robe", entrer: st.chg ? "Reprendre" : "Entrer" });
 // → { h, lead, body, figs: [[key, label, skin]], keep, pic, pri: [label, action, class], links: [[label, action]] }
 function stepView(st, id) {
+  const since = memberSince();
   const a = st.a, w = why(st), opts = onbOpts(st), me = [[st.use, "", onbSkin(st)]], next = ["Continuer", "next", ""];
   const sent = st.consent === "yes" ? "Comme tu l'avais accepté, ta nouvelle photo est partie une fois chez l'IA." : a.avatar ? "Tu avais refusé l'envoi à l'IA : ta nouvelle photo n'est pas partie." : "Tu n'as plus de photo de profil : rien n'est parti.";
   switch (id) {
@@ -545,9 +553,9 @@ function stepView(st, id) {
     case "choix": return { h: "Lequel tu gardes ?", lead: "Tu pourras encore le retoucher juste après.", body: "", figs: opts, keep: true, pri: next, links: [] };
     case "retouche": return { h: "Envie d'une autre tenue ?", lead: `${PIECES} pièces t'attendent dans la garde-robe. Trois idées pour commencer :`,
       body: html`${ideas(st)}<div class="row1"><button class="b2" data-a="edit" data-fk="edit">Ouvrir la garde-robe</button><button class="lk" data-a="ideas" data-fk="ideas">D'autres idées</button>${st.edit ? html`<button class="lk" data-a="forget" data-fk="forget">Revenir au mien</button>` : ""}</div>`, figs: me, pri: next, links: [] };
-    // the last step is the pass: who enters, and what waits behind the gate. In prod: the member's Discord name, the day he joined the server,
+    // the last step is the pass: who enters, and what waits behind the gate. Still to come: the member's Discord name
     // and the game's own counts (secrets, places for today's channels, the nine ARCHIVE)
-    default: return { h: st.chg ? "C'est réglé" : "Ton laissez-passer", lead: "", body: html`${[html`<div class="pass"><div class="pass-p">${thImg(onbSkin(st), a, 96, 96, "head", FRONTYAW)}</div><div class="pass-t"><b>Toi</b><span>Membre du serveur depuis le 12 mars 2024</span></div>${px(a, 48)}</div>`,
+    default: return { h: st.chg ? "C'est réglé" : "Ton laissez-passer", lead: "", body: html`${[html`<div class="pass"><div class="pass-p">${thImg(onbSkin(st), a, 96, 96, "head", FRONTYAW)}</div><div class="pass-t"><b>Toi</b><span>${since}</span></div>${px(a, 48)}</div>`,
       st.chg ? "" : html`<h4>Ce qui t'attend</h4><div class="tally"><div><b>7</b>secrets à dévoiler</div><div><b>42</b>lieux à découvrir</div><div><b>9</b>ARCHIVE à rencontrer</div></div>`]}`, figs: me, wave: true, pri: [st.chg ? "Reprendre le jeu" : "Entrer dans le Royaume", "enter", "red"], links: [] };
   }
 }

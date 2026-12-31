@@ -1,5 +1,5 @@
 import { T, V, fr, hash, pick, rng, short, usd } from "../engine/boot.js";
-import { DEC, DOSSIERS, DRAWERS, FILES, HEALTH, MOODS, OUT, PASS_CALLS, SEEN, SKILLS, STATUS, STEPS, TASKS, TIDY, TOOLS, VERSIONS, VOICE, WELL, seedOf } from "../data/server-data.js";
+import { DEC, DOSSIERS, DRAWERS, FILES, HEALTH, MOODS, OUT, PASS_CALLS, PAUSES, SEEN, SKILLS, STATUS, STEPS, TASKS, TIDY, TOOLS, VERSIONS, VOICE, WELL, seedOf } from "../data/server-data.js";
 import { S, Vox, add, dispose, h2, mesh, onTop, sh, simT, solid, stone } from "../engine/three-setup.js";
 import { g4In } from "../engine/grain-named.js";
 import { SEATS } from "../actors/seats-list.js";
@@ -26,6 +26,7 @@ import { enterSt } from "../camera/views.js";
 import { talkHm } from "../data/replies.js";
 import { drawRack, pileCard, rackGauges } from "../data/piles.js";
 import { bookAtSlot, hourSand } from "./waiting-room-spell-tower.js";
+import { dayOf } from "../ui/fragment-card.js";
 import { html } from "../../ui/html.ts";
 
 /* --- the castle: walls, towers, gate, courtyard --- */
@@ -35,6 +36,8 @@ export function fireAt(x, y, z, s = 1) { return flameAt(x, y, z, s); }
 export const fires = [];
 export const A9 = {}; // the units at their posts
 export const OUT_ST = {};
+/** The bot is there and none of its models is in pause. */
+const allWell = () => HEALTH[0][1] === "connecté" && !PAUSES.length;
 
 // keep: ARCHIVE-9 himself, on his throne
 export let keep;
@@ -272,8 +275,7 @@ keep = (() => {
     if (i) { const skin = pick(SKIN, r), hair = pick(HAIR, r), shirt = pick(SHIRT, r); deco.box(x + 0.13, y + 0.12 * gy, z + 0.22 * gk, 0.03, 0.34 * gy, 0.71 * gk, shirt).box(x + 0.13, y + 0.46 * gy, z + 0.32 * gk, 0.03, 0.5 * gy, 0.5 * gk, skin).box(x + 0.14, y + 0.86 * gy, z + 0.3 * gk, 0.03, 0.16 * gy, 0.54 * gk, hair).box(x + 0.15, y + 0.66 * gy, z + 0.4 * gk, 0.02, 0.08 * gy, 0.08 * gk, "#1a1a20").box(x + 0.15, y + 0.66 * gy, z + 0.66 * gk, 0.02, 0.08 * gy, 0.08 * gk, "#1a1a20"); }
     else deco.box(x + 0.13, y + 0.12 * gy, z + 0.3 * gk, 0.03, 0.6 * gy, 0.55 * gk, "#8d8d98").box(x + 0.13, y + 0.72 * gy, z + 0.3 * gk, 0.03, 0.2 * gy, 0.15 * gk, "#8d8d98").box(x + 0.13, y + 0.72 * gy, z + 0.7 * gk, 0.03, 0.2 * gy, 0.15 * gk, "#8d8d98").box(x + 0.14, y + 0.12 * gy, z + 0.48 * gk, 0.03, 0.3 * gy, 0.2 * gk, "#b3202f", true);
     const glow = mesh(0.04, gh + 0.1, gw + 0.1, "#f5d76e", true); glow.position.set(x + 0.04, y + gh / 2, z + gw / 2); glow.visible = false; add(glow);
-    const day = 20 - (seedOf(ds.name) % 9);
-    hot(b.gallery, -10, y, z, 0.4, gh, gw, { tip: () => fiche(`Dossier ${i ? "de " + ds.name : "du Royaume"}`, ["fragments", ds.items.length], ["Résumé réécrit", "", `${day} déc.`]) });
+    hot(b.gallery, -10, y, z, 0.4, gh, gw, { tip: () => fiche(`Dossier ${i ? "de " + ds.name : "du Royaume"}`, ["fragments", ds.items.length], ds.summaryAt ? ["Résumé réécrit", "", dayOf(ds.summaryAt)] : null) });
     return { ds, glow };
   });
   A9[4] = post(4, -6.4, 0, -20.6, -Math.PI / 2);
@@ -282,11 +284,14 @@ keep = (() => {
   // the table of orders (east wall): the tools he used today
   table(7.6, -28.4, 1.8, 8.4);
   b.orders = station(b, "La table des ordres", V(4.4, 3.8, -24.2), V(8.6, 0.9, -24.2), { mark: V(8.5, 2.9, -24.2), line: "" });
-  TOOLS.forEach(([name], i) => {
+  b.laid = 0;
+  b.lay = (v) => { for (; b.laid < TOOLS.length; b.laid++) order(v, b.laid); };
+  const order = (v, i) => {
     const z = -27.9 + i * 1.32, c = ["#1d4f7a", "#1f6a45", "#7a5400", "#3d2a4f", "#b3202f", "#26404f"][i];
-    deco.box(8.05, F + 0.9, z, 0.9, 0.22, 0.5, "#e9e4d6").box(8.0, F + 0.9, z - 0.03, 0.12, 0.26, 0.56, c).box(8.88, F + 0.9, z - 0.03, 0.12, 0.26, 0.56, c).box(8.38, F + 1.12, z + 0.17, 0.24, 0.05, 0.16, "#b3202f");
-    hot(b.orders, 7.9, 0.9, z - 0.1, 1.2, 0.6, 0.7, { tip: () => fiche(name, ["fois aujourd'hui", TOOLS[i][1]]) });
-  });
+    v.box(8.05, F + 0.9, z, 0.9, 0.22, 0.5, "#e9e4d6").box(8.0, F + 0.9, z - 0.03, 0.12, 0.26, 0.56, c).box(8.88, F + 0.9, z - 0.03, 0.12, 0.26, 0.56, c).box(8.38, F + 1.12, z + 0.17, 0.24, 0.05, 0.16, "#b3202f");
+    hot(b.orders, 7.9, 0.9, z - 0.1, 1.2, 0.6, 0.7, { tip: () => fiche(TOOLS[i][0], ["fois aujourd'hui", TOOLS[i][1]]) });
+  };
+  b.lay(deco);
   candle(8.9, F + 0.9, -20.6); bookcase(-9.9, -17.6, 2.2, "z", 1, 2.6); chest(7.8, -17.4);
   // the throne
   b.throne = station(b, "Le trône d'ARCHIVE-9", V(0, 5.4, -21.5), V(0, 4.5, -36.3), { mark: V(0, 10.8, -36.3), log: "keep", line: "" });
@@ -325,7 +330,7 @@ tri = (() => {
   Object.keys(OUT).forEach((k, i) => {
     const p = V(28.8 + i * 4.2, F, 21.5); deco.box(p.x - 0.2, F, p.z - 0.1, 2.2, 0.2, 1.6, "#3a3a44").box(p.x - 0.2, F + 0.2, p.z - 0.1, 2.2, 0.5, 0.1, "#3a3a44").box(p.x - 0.2, F + 0.2, p.z - 0.1, 0.1, 0.5, 1.6, "#3a3a44").box(p.x + 1.9, F + 0.2, p.z - 0.1, 0.1, 0.5, 1.6, "#3a3a44");
     b.bins[k] = { p, mesh: null, lbl: stLabel(b.piles, "", V(p.x + 0.9, 3.4, p.z + 0.7)) }; solid(p.x - 0.2, 0, p.z - 0.1, 2.2, 2.6, 1.6);
-    hot(b.piles, p.x - 0.2, 0, p.z - 0.1, 2.2, 3.2, 1.6, { bars: () => [[DEC[k] / Math.max(1, Object.values(DEC).reduce((s, n) => s + n, 0)), OUT[k].col]], tip: () => fiche(`${OUT[k].label} · ${fr(DEC[k])}`, ...OUT[k].reasons.map((r) => "« " + r + " »")) });
+    hot(b.piles, p.x - 0.2, 0, p.z - 0.1, 2.2, 3.2, 1.6, { bars: () => [[DEC[k] / Math.max(1, Object.values(DEC).reduce((s, n) => s + n, 0)), OUT[k].col]], tip: () => fiche(`${OUT[k].label} · ${fr(DEC[k])}`) });
   });
   // the chute to the sewers, bookcases, a bench
   deco.box(42.2, F, 32.2, 2.6, 0.3, 0.3, "#3a3a44").box(42.2, F, 34.5, 2.6, 0.3, 0.3, "#3a3a44").box(42.2, F, 32.5, 0.3, 0.3, 2, "#3a3a44").box(44.5, F, 32.5, 0.3, 0.3, 2, "#3a3a44").top(42.5, F + 0.02, 32.5, 2, 2, "#0a0a0d");
@@ -488,12 +493,12 @@ treasury = (() => {
   for (let k = 0; k < 4; k++) deco.box(36.6 + k * 2.6, F + 2.6, -30.2, 0.3, 1.6, 0.3, "#8a6a3a").box(36.5 + k * 2.6, F + 4.2, -30.3, 0.5, 0.2, 0.5, "#d9b84a");
   solid(36, 0, -30.6, 9.4, 2.6, 1.4);
   b.console = station(b, "La console du Mécano", V(40.6, 3.2, -36.2), V(40.6, 1.6, -30.4), { mark: V(40.6, 4.2, -30.8) });
-  HEALTH.forEach(([n, val], i) => { deco.box(36.7 + i * 1.3, F + 1.5, -30.66, 0.7, 0.7, 0.06, "#16161c").box(36.85 + i * 1.3, F + 1.65, -30.7, 0.4, 0.4, 0.05, "#3ddc84", true); hot(b.console, 36.6 + i * 1.3, 1.4, -30.9, 0.9, 0.9, 0.4, { tip: () => fiche(n, val) }); });
-  VERSIONS.forEach(([n, val], i) => { deco.box(41.4 + i * 1.3, F + 1.45, -30.66, 1.1, 0.8, 0.06, "#e9e4d6").box(41.5 + i * 1.3, F + 1.95, -30.7, 0.9, 0.12, 0.05, "#33333b").box(41.5 + i * 1.3, F + 1.65, -30.7, 0.6, 0.1, 0.05, "#b3202f"); hot(b.console, 41.3 + i * 1.3, 1.4, -30.9, 1.2, 0.9, 0.4, { tip: () => fiche(`Version : ${n}`, val) }); });
+  HEALTH.forEach(([n], i) => { deco.box(36.7 + i * 1.3, F + 1.5, -30.66, 0.7, 0.7, 0.06, "#16161c").box(36.85 + i * 1.3, F + 1.65, -30.7, 0.4, 0.4, 0.05, "#3ddc84", true); hot(b.console, 36.6 + i * 1.3, 1.4, -30.9, 0.9, 0.9, 0.4, { tip: () => fiche(n, HEALTH[i][1]) }); });
+  VERSIONS.forEach(([n], i) => { deco.box(41.4 + i * 1.3, F + 1.45, -30.66, 1.1, 0.8, 0.06, "#e9e4d6").box(41.5 + i * 1.3, F + 1.95, -30.7, 0.9, 0.12, 0.05, "#33333b").box(41.5 + i * 1.3, F + 1.65, -30.7, 0.6, 0.1, 0.05, "#b3202f"); hot(b.console, 41.3 + i * 1.3, 1.4, -30.9, 1.2, 0.9, 0.4, { tip: () => fiche(`Version : ${n}`, VERSIONS[i][1]) }); });
   b.wheel = new T.Group(); for (let k = 0; k < 4; k++) { const m = mesh(0.22, 1.8, 0.14, "#d9b84a"); m.rotation.z = (k * Math.PI) / 4; b.wheel.add(m); } b.wheel.position.set(45.9, 1.5, -31.5); b.wheel.rotation.y = Math.PI / 2; add(b.wheel);
   deco.box(45.8, F, -31.7, 0.3, 1.5, 0.4, "#2b2b35");
   A9[8] = post(8, 40.6, 0, -32.8, 0);
-  hot(b.console, 39.6, 0, -33.6, 2, 2.6, 1.8, { tip: () => unitTip(8, "Tout répond. Rien à signaler.") });
+  hot(b.console, 39.6, 0, -33.6, 2, 2.6, 1.8, { tip: () => unitTip(8, ...(allWell() ? ["Tout répond. Rien à signaler."] : HEALTH.map(([n, val]) => [n, "", val]))) });
   chest(27.6, -31); chest(27.6, -41.4); barrel(46, -34.6);
   return b;
 })();
@@ -506,7 +511,7 @@ printery = (() => {
   // two dormers on the yard side, a paper loft's hatch under the ridge
   for (const z of [z0 + 2.2, z0 + d - 4.2]) top.box(x0 - 0.9, h + 0.9, z, 1.6, 1.5, 2, "#f3f0e7").box(x0 - 0.96, h + 1.15, z + 0.4, 0.06, 1, 1.2, "#ffffff", "lit").box(x0 - 1.1, h + 2.4, z - 0.2, 2.4, 0.3, 2.4, "#3d2a4f").box(x0 - 1.1, h + 2.7, z + 0.4, 2.4, 0.3, 1.2, "#342443");
   const b = { kind: "printery", x0, z0, w, d, h, roofH, side: "w", name: "L'imprimerie" };
-  b.tip = () => fiche("L'imprimerie", ["fichiers tirés", FILES.length], ["images regardées aujourd'hui", SEEN.images]);
+  b.tip = () => fiche("L'imprimerie", ["fichiers tirés", SEEN.files], ["images regardées aujourd'hui", SEEN.images]);
   finish(b, base, top);
   rug(31.4, -19.4, 6, 2.8, "#3d2a4f");
   // the press
@@ -514,11 +519,15 @@ printery = (() => {
   solid(37.6, 0, -22.4, 3.8, 3.8, 1.8);
   b.platen = mesh(2.8, 0.3, 1.2, "#2b2b35"); b.platen.position.set(39.5, 2.1, -21.5); add(b.platen);
   // the drying line: a sheet per file of the day, the last five (it is 5 m long, a sheet every 0.9)
-  const drying = FILES.slice(-5); for (let k = 0; k < drying.length; k++) deco.box(32.4 + k * 0.9, F + 2.2 - (k % 2) * 0.05, -22.86, 0.7, 0.9, 0.04, "#e9e4d6").box(32.5 + k * 0.9, F + 2.6, -22.82, 0.5, 0.06, 0.03, "#33333b"); deco.box(32, F + 3.1, -22.9, 5, 0.06, 0.06, "#c9a66b");
+  const hung = () => Math.min(5, FILES.length), sheet = (v, k) => v.box(32.4 + k * 0.9, F + 2.2 - (k % 2) * 0.05, -22.86, 0.7, 0.9, 0.04, "#e9e4d6").box(32.5 + k * 0.9, F + 2.6, -22.82, 0.5, 0.06, 0.03, "#33333b");
+  for (let k = 0; k < hung(); k++) sheet(deco, k);
+  deco.box(32, F + 3.1, -22.9, 5, 0.06, 0.06, "#c9a66b");
   for (let k = 0; k < 5; k++) deco.box(42.4 + (k % 2) * 0.04, F + k * 0.07, -22.3, 0.9, 0.06, 1.2, k % 2 ? "#e9e4d6" : "#e0d9c6"); solid(42.4, 0, -22.3, 0.95, 0.36, 1.2);
   b.press = station(b, "La presse", V(39.5, 3.2, -15.6), V(39.5, 1.6, -21.6), { mark: V(39.5, 4.6, -21.6), log: "print", line: "" });
-  hot(b.press, 37.5, 0, -22.5, 4, 3.8, 2, { tip: () => fiche("La presse", "Fichiers tirés aujourd'hui :", ...FILES) });
-  drying.forEach((f, k) => hot(b.press, 32.4 + k * 0.9, F + 2.1, -22.9, 0.7, 1.05, 0.12, { quiet: true, frame: false, tip: () => fiche(f, "Tiré aujourd'hui") }));
+  hot(b.press, 37.5, 0, -22.5, 4, 3.8, 2, { tip: () => fiche("La presse", ...(FILES.length ? ["Fichiers tirés aujourd'hui :", ...FILES] : [["fichiers tirés aujourd'hui", SEEN.files]])) });
+  const sheetTip = (k) => hot(b.press, 32.4 + k * 0.9, F + 2.1, -22.9, 0.7, 1.05, 0.12, { quiet: true, frame: false, tip: () => (FILES[k] ? fiche(FILES[k], "Tiré aujourd'hui") : "") });
+  for (b.hung = 0; b.hung < hung(); b.hung++) sheetTip(b.hung);
+  b.hang = (v) => { for (; b.hung < hung(); b.hung++) { sheet(v, b.hung); sheetTip(b.hung); } };
   A9[6] = post(6, 39.5, 0, -19.2, Math.PI); b.home = V(39.5, 0, -19.2);
   hot(b.press, 38.5, 0, -20.1, 2, 2.8, 1.8, { tip: () => unitTip(6, "Certifié conforme") });
   // the magnifying glass over a picture

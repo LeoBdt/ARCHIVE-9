@@ -13,7 +13,9 @@ function anything(written: string[]): unknown {
     height: 64,
     fillStyle: "#000000",
     childElementCount: 0,
-    firstChild: null,
+    get firstChild() {
+      return page;
+    },
     nextSibling: null,
     parentNode: null,
     parentElement: null,
@@ -29,6 +31,7 @@ function anything(written: string[]): unknown {
     getBoundingClientRect: () => ({ x: 0, y: 0, left: 0, top: 0, right: 64, bottom: 64, width: 64, height: 64 }),
     measureText: () => ({ width: 8 }),
     fillText: (text: string) => void written.push(text),
+    append: (...parts: unknown[]) => void written.push(...parts.filter((p) => typeof p === "string")),
     querySelector: () => page,
     querySelectorAll: () => [],
     [Symbol.toPrimitive]: () => 0,
@@ -53,9 +56,8 @@ function anything(written: string[]): unknown {
   return page;
 }
 
-/** Builds the world as production does: none of the development tools, no made-up life. */
-export async function buildWorld(snapshot: WorldSnapshot): Promise<{ written: string[] }> {
-  const written: string[] = [];
+/** Gives the code a page that agrees with everything, until `vi.unstubAllGlobals()`. */
+function openPage(written: string[]) {
   const page = anything(written);
   const names = ["document", "window", "history", "screen", "CSS", "MutationObserver", "ResizeObserver", "IntersectionObserver", "Image", "Audio", "AudioContext", "HTMLElement", "Element", "Path2D", "CSSStyleSheet"];
   for (const name of names) vi.stubGlobal(name, page);
@@ -67,6 +69,13 @@ export async function buildWorld(snapshot: WorldSnapshot): Promise<{ written: st
   vi.stubGlobal("innerWidth", 1440);
   vi.stubGlobal("innerHeight", 900);
   vi.stubGlobal("devicePixelRatio", 1);
+}
+
+/** Builds the world as production does: none of the development tools, no made-up life. `onPage` runs what needs the page once it stands. */
+export async function buildWorld(snapshot: WorldSnapshot | null): Promise<{ written: string[]; onPage: <R>(run: () => R) => R }> {
+  if (!snapshot) throw new Error("no such world");
+  const written: string[] = [];
+  openPage(written);
   // What the world puts off would run in the middle of the tests.
   const later: NodeJS.Timeout[] = [];
   for (const name of ["setTimeout", "setInterval"] as const) {
@@ -88,5 +97,15 @@ export async function buildWorld(snapshot: WorldSnapshot): Promise<{ written: st
   // The test tools would take a page that says yes to everything for a real one.
   vi.unstubAllGlobals();
   for (const id of later) clearTimeout(id);
-  return { written };
+  return {
+    written,
+    onPage: (run) => {
+      openPage(written);
+      try {
+        return run();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  };
 }

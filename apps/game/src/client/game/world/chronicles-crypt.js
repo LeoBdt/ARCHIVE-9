@@ -598,7 +598,7 @@ CHANNELS = [
 // GET /api/settings (SettingsView)
 SETTINGS = {
   paused: false, spontaneity: 2, showFallbackTag: true, showModelAlways: false, showWebSources: true, botLoopMax: 3,
-  listenedChannelIds: CHANNELS.filter((c) => !UNHEARD.includes(c.name) && !CH.some((x) => x.id === c.id && x.unheard)).map((c) => c.id), reflectionHours: { midday: 12, evening: 21 }, tidyDryRun: true, voicePresence: true,
+  listenedChannelIds: CHANNELS.filter((c) => { const own = CH.find((x) => x.id === c.id); return own ? !own.unheard : !UNHEARD.includes(c.name); }).map((c) => c.id), reflectionHours: { midday: 12, evening: 21 }, tidyDryRun: true, voicePresence: true,
   channels: CHANNELS, catchUp: { ready: [snow("🎤┃musique")], max: 1000 },
   budgets: {
     choices: { reply: { source: "env", usd: 1 }, triage: { source: "env", usd: 0.2 }, analysis: { source: "env", usd: 0.1 }, vision: { source: "env", usd: 0.1 }, voice: { source: "env", usd: 0.5 }, web: { source: "site", usd: 0.3 } },

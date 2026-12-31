@@ -1,4 +1,4 @@
-import { REF, hash, rng, short } from "../engine/boot.js";
+import { hash, short } from "../engine/boot.js";
 
 /* ---------- the site's snapshot (packages/game-protocol/src/snapshot.ts), in the shapes the game reads: server-data.js ---------- */
 // The game still looks people and channels up by name, so two that share one must differ: the oldest account or channel (the smallest id) keeps
@@ -32,13 +32,10 @@ const COLUMNS = [["triage", "tri", "tri"], ["reply", "réponses", "keep"], ["ana
 const MOOD_COLORS = { curious: "#1d4f7a", neutral: "#1f6a45", tired: "#6b6b75", amused: "#7a5400", annoyed: "#8a2a33", glitch: "#3d2a4f" };
 const HIDDEN_SKILL = "skill d'un salon privé"; // counted by the site, never named
 
-// how many fragments the tidy removed is real; their refs and dates are the design's own list, longer or shorter
-export function removedList(n, sample) {
-  return Array.from({ length: n }, (_, i) => {
-    const k = i - n + sample.length; if (k >= 0) return sample[k];
-    const r = rng(hash("removed" + (n - i)) + 1); return [Array.from({ length: 6 }, () => REF[Math.floor(r() * REF.length)]).join(""), `${1 + Math.floor(r() * 28)} ${r() < 0.5 ? "sept." : "oct."}`];
-  });
-}
+/** The day `at` falls on for the site, « 2026-12-20 ». */
+export const parisDay = (at) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(at);
+// a row of the graveyard (packages/game-protocol/src/grave.ts), with the names the game shows
+export const graveRow = (g, name, drawer) => ({ id: g.id, op: g.op, ref: g.ref, who: name ?? "quelqu'un", drawer, run: g.run, status: g.status, why: g.reason, at: Date.parse(g.at), merged: g.merged });
 
 // The last 24 h of a channel, laid on the hours of the day the snapshot was taken: hours[23] is the last 60 minutes, so what stands at « 14 h » is up
 // to an hour older than the clock says. What is left of yesterday isn't kept. Bots are counted with people: the site doesn't tell them apart here.
@@ -68,13 +65,13 @@ export function fromSnapshot(w, kept = {}) {
   });
   const byId = new Map(CH.map((c) => [c.id, c]));
   // last: their last message of the last 24 h, { c: the channel, ago: minutes }; null: longer ago, or never
-  const PEOPLE = w.people.map((p) => ({ id: p.id, name: names.get(p.id), bot: p.isBot, inGuild: p.inGuild, last: p.last && byId.has(p.last.channelId) ? { c: byId.get(p.last.channelId), ago: ago(p.last.at) } : null }));
+  const PEOPLE = w.people.map((p) => ({ id: p.id, name: names.get(p.id), bot: p.isBot, inGuild: p.inGuild, avatar: p.avatar, today: p.today, last: p.last && byId.has(p.last.channelId) ? { c: byId.get(p.last.channelId), ago: ago(p.last.at) } : null }));
 
   const DRAWERS = w.drawers.map((d) => [d.label, d.color]);
-  const dossier = (id, name, drawers, changedAt) => ({ id, name, changedAt: changedAt ? Date.parse(changedAt) : 0, items: dealItems(name, w.drawers.map((d) => drawers[d.key] ?? 0)) });
+  const dossier = (id, name, d) => ({ id, name, changedAt: d ? Date.parse(d.changedAt) : 0, summaryAt: d?.summaryAt ? Date.parse(d.summaryAt) : null, items: dealItems(name, w.drawers.map((x) => d?.drawers[x.key] ?? 0)) });
   const own = w.dossiers.find((d) => d.memberId === w.server.id);
   // the server's first (its place in the gallery and on the shelves), then the order they were opened in
-  const DOSSIERS = [dossier(w.server.id, KINGDOM, own?.drawers ?? {}, own?.changedAt), ...w.dossiers.filter((d) => d !== own && names.has(d.memberId)).map((d) => dossier(d.memberId, names.get(d.memberId), d.drawers, d.changedAt))];
+  const DOSSIERS = [dossier(w.server.id, KINGDOM, own), ...w.dossiers.filter((d) => d !== own && names.has(d.memberId)).map((d) => dossier(d.memberId, names.get(d.memberId), d))];
 
   const spent = (task) => { const t = w.spending.tasks.find((x) => x.task === task); return { spent: t?.spentUsd ?? 0, cap: t?.capUsd ?? null }; };
   const RELEASES = w.releases.map((r) => ({ kind: r.kind, label: r.label, createdAt: r.at, changes: r.changes })).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)); // newest first
@@ -88,6 +85,8 @@ export function fromSnapshot(w, kept = {}) {
     people: w.relations.people.filter((p) => known.has(p.memberId)).map(({ memberId, ...p }) => ({ id: memberId, name: names.get(memberId), isBot: known.get(memberId).bot, ...p })),
     moves: w.relations.moves.filter((m) => known.has(m.memberId)).map((m) => ({ memberId: m.memberId, name: names.get(m.memberId), affinityDelta: m.affinity, trustDelta: m.trust, createdAt: m.at })),
   };
+  const drawerOf = new Map(w.drawers.map((d) => [d.key, d.label]));
+  const models = new Set(w.models.chains.flatMap((c) => c.links.map((l) => l.id))), resting = new Set(w.models.pauses.map((p) => p.id)), up = [...models].filter((m) => !resting.has(m)).length;
   const links = (task) => w.models.chains.find((c) => c.task === task)?.links ?? [];
   return {
     at: now, NAMES: names, SERVER_ID: w.server.id,
@@ -102,8 +101,8 @@ export function fromSnapshot(w, kept = {}) {
     BOTS: new Set(PEOPLE.filter((p) => p.bot).map((p) => p.name)),
     PRIVATE: w.privateChannels,
     TALKING: w.huts, // the DMs under way: { room, memberId, name, lastAt }
-    // [name, who is there, how many when nobody says who, id]: only the channel ARCHIVE-9 sits in is known, and only its count
-    VOICE: w.voice.channels.map((c) => [tents.get(c.id), [], w.voice.bot?.channelId === c.id ? w.voice.bot.people : 0, c.id]),
+    // [name, who is there, how many when nobody says who (ARCHIVE-9's own count of the channel it sits in), id]
+    VOICE: w.voice.channels.map((c) => [tents.get(c.id), c.members.filter((m) => names.has(m)).map((m) => names.get(m)), w.voice.bot?.channelId === c.id ? w.voice.bot.people : 0, c.id]),
     DEC: { ...w.today.decisions },
     TASKS: COLUMNS.map(([id, label, at]) => ({ id, label, ...spent(id), at })),
     OTHER_TASKS: { voice: spent("voice"), web: spent("web") }, // no column of their own
@@ -117,7 +116,13 @@ export function fromSnapshot(w, kept = {}) {
       busiest: record ? [day(record.day + "T12:00:00Z"), record.messages, record.people] : [NONE, 0, 0],
       last: last && names.has(last.memberId) ? [names.get(last.memberId), day(last.at)] : [NONE, NONE], oldest: oldest ? [oldest.ref, day(oldest.at)] : [NONE, NONE],
     },
-    images: w.today.images, welcomes: w.today.voiceWelcomes, removed: w.fragments.removed,
+    TOOLS: w.today.tools.map((t) => [t.tool, t.count]), FILES: w.today.files.names, printed: w.today.files.count,
+    // what the engine room's three lamps say: is the bot there, how fast the database answers, how many models aren't in pause
+    HEALTH: [["Discord", w.bot.alive ? "connecté" : "déconnecté, le bot ne répond pas"], ["Base", `${Math.round(w.databaseMs)} ms`], ["Modèles", models.size ? `${up} sur ${models.size} répond${up > 1 ? "ent" : ""}` : "pas de nouvelles"]],
+    // newest: the rows the graveyard has places for; days: how many fragments were removed, by day, oldest first
+    BURIED: { dryRun: w.graves.dryRun, newest: w.graves.newest.map((g) => graveRow(g, g.memberId === w.server.id ? KINGDOM : names.get(g.memberId), drawerOf.get(g.drawer) ?? null)), days: w.graves.days.map((d) => ({ ...d })), merges: { ...w.graves.merges }, waiting: w.graves.waiting },
+    MILES: w.milestones.map((m) => ({ ...m, at: new Date(m.at) })), REPLIES_STEP: w.repliesMilestone, BORN_AT: w.bot.bornAt && Date.parse(w.bot.bornAt),
+    images: w.today.images, welcomes: w.today.voiceWelcomes,
     webSearches: w.today.webSearches, tidy: w.today.tidy, notebook: w.notebook, fallbacks: w.today.fallbacks,
     status: w.bot.status ?? "",
     mood: w.bot.mood ? [w.bot.mood, MOOD_COLORS[w.bot.moodIcon] ?? MOOD_COLORS.neutral, w.bot.moodIcon ?? "neutral"] : ["inconnue", MOOD_COLORS.tired, "neutral"],
