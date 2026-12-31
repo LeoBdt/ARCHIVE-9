@@ -1,5 +1,5 @@
 import { LEARNING_NOTES, METHOD_SCOPE, modelLabel, PRIVATE_DM_MARK, READ_MARK, routeLabel, SPONTANEITY_LEVELS, tallyTidy, tidyWords, WITHHELD_MARK, type SelfState, UNIT_IDS, UNIT_NAMES, unitOfCall, type UnitId } from "@archive-9/core";
-import { exchangesFor, type Database, type JournalRows, type UnitMeeting, type UnitTask } from "@archive-9/db";
+import { CLOSED_TEXT, closedFacts, closedMessages, exchangesFor, hideOperation, opens, type Database, type JournalRows, type UnitMeeting, type UnitTask } from "@archive-9/db";
 import type { JournalAffair, JournalCall, JournalHero, JournalKind, JournalRow, JournalSection, JournalStep } from "../client/journal-types.ts";
 import { bareTitle, dayMonth, hiddenPlan, hiddenTask, planTitle, taskTitle, type JournalLife, type Words } from "./unit-life.ts";
 
@@ -328,7 +328,40 @@ export const namedInRows = (rows: JournalRows): string[] => [
   ]),
 ];
 
+/** The day as this viewer may read it, without what was said in DMs closed to them; and the words left out. */
+function forViewer(rows: JournalRows, viewerId: string): { rows: JournalRows; hidden: string[] } {
+  const hidden = new Set<string>();
+  const shut = (id: string) => !opens(rows.closed.get(id), viewerId);
+  const hide = <T extends { id: string; content: string }>(row: T): T => {
+    if (!shut(row.id)) return row;
+    hidden.add(row.content);
+    return { ...row, content: CLOSED_TEXT };
+  };
+  const seen: JournalRows = {
+    ...rows,
+    facts: rows.facts.map(hide),
+    removed: rows.removed.map(hide),
+    corrections: rows.corrections.map((c) => {
+      if (!shut(c.id)) return c;
+      if (c.newContent) hidden.add(c.newContent);
+      return { ...hide(c), newContent: c.newContent && CLOSED_TEXT, reason: c.reason && CLOSED_TEXT };
+    }),
+    operations: rows.operations.map((o) => {
+      if (!shut(o.id)) return o;
+      // Not a card's value: « 25 » or a town is in too many exchanges to tell anything.
+      const { before, after, merged } = o.details;
+      for (const t of [o.content, before, after, ...(merged ?? []).map((m) => m.content)]) if (t) hidden.add(t);
+      return hideOperation(o);
+    }),
+    events: rows.events.map((e) => (e.kind === "fragment_source_deleted" && Array.isArray(e.data.fragments) ? { ...e, data: { ...e.data, fragments: (e.data.fragments as { id: string; content: string }[]).map(hide) } } : e)),
+  };
+  return { rows: seen, hidden: [...hidden] };
+}
+
 export interface Build {
+  /** What was left out for this viewer: an exchange that quotes it stays closed too. */
+  hidden: string[];
+  viewerId: string;
   affairs: JournalAffair[];
   /** What each dossier's tidy did, in words, by affair. */
   tidied: Map<string, string>;
@@ -356,7 +389,8 @@ function subjectOf(u: Usage): string {
 }
 
 /** Puts a day of raw rows together into the journal's affairs, latest first. */
-export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
+export function buildJournal(day: JournalRows, ctx: JournalContext): Build {
+  const { rows, hidden } = forViewer(day, ctx.viewer.id);
   const affairs: Draft[] = [];
   const life = ctx.life;
   /** Who did each affair, where its key alone doesn't say. */
@@ -707,7 +741,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     const base = { key: `dec:${d.id}`, at, costUsd: 0, passUsd: 0, via: null, calls: [] as JournalCall[], facts: null, hero: null, messageId: null, discord: null, private: null };
     const step = (what: string): JournalStep => ({ kind: "reply", at, what, costUsd: 0, model: null, durationMs: null, sections: d.reason ? [{ t: "p", h: "Raison", text: d.reason }] : [] });
     if (!canRead(d, ctx)) {
-      affairs.push({ ...base, ...privateStub(d, d.guildId === null ? "dm" : "channel"), steps: [step("")] });
+      affairs.push({ ...base, ...privateStub(d, d.guildId === null ? "dm" : "channel"), steps: [{ ...step(""), sections: [] }] });
       continue;
     }
     const author = d.authorName ?? "quelqu'un";
@@ -863,6 +897,8 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
   }
   list.sort((a, b) => b.at.localeCompare(a.at));
   return {
+    hidden,
+    viewerId: ctx.viewer.id,
     affairs: list.map((a) => ({ ...a, unit: units.get(a.key) ?? null })),
     tidied: new Map([...Map.groupBy(tidied, (t) => (partOf.has(t.key) ? `run:${partOf.get(t.key) ?? ""}` : t.key))].map(([key, done]) => [key, tidyWords(tallyTidy(done.flatMap((t) => t.ops).map(tallied)))])),
     usageIds,
@@ -1279,6 +1315,20 @@ export function journalList(affairs: JournalAffair[]): JournalRow[] {
   }));
 }
 
+/**
+ * Which of these exchanges hold something said in a DM closed to this viewer: a message or a fragment by its identifier, or
+ * words the day leaves out. A message that is gone without a trace only counts beside a private conversation.
+ */
+async function closedExchanges(db: Database, build: Build, texts: string[]): Promise<Set<number>> {
+  const found = texts.map((t) => ({ messages: [...t.matchAll(/#(\d{17,20})\b/g)].map((m) => m[1] ?? ""), refs: [...t.matchAll(/#([0-9A-HJKMNP-TV-Z]{6})\b/g)].map((m) => m[1] ?? "") }));
+  const [messages, facts] = await Promise.all([closedMessages(db, found.flatMap((f) => f.messages)), closedFacts(db, { refs: found.flatMap((f) => f.refs) })]);
+  return new Set(texts.flatMap((t, i) => {
+    const owners = (found[i]?.messages ?? []).flatMap((id) => messages.get(id) ?? []).filter((owner) => owner !== "" || t.includes("#message privé"));
+    const shut = !opens(owners, build.viewerId) || (found[i]?.refs ?? []).some((ref) => !opens(facts.get(ref), build.viewerId)) || build.hidden.some((h) => t.includes(h));
+    return shut ? [i] : [];
+  }));
+}
+
 /** One affair whole: its steps, and what the models received and gave back when the viewer may read it. */
 export async function journalAffair(db: Database, build: Build, key: string): Promise<JournalAffair | null> {
   const affair = build.affairs.find((a) => a.key === key);
@@ -1288,7 +1338,13 @@ export async function journalAffair(db: Database, build: Build, key: string): Pr
   const exchanges = await exchangesFor(db, ids);
   if (!exchanges.length) return affair;
   const raw: JournalSection[] = [];
-  for (const x of exchanges) {
+  const words = exchanges.map((x) => [x.request === null ? "" : rawRequest(x.request), rawSteps(x.steps), ...x.steps.map((s) => s.reasoning ?? ""), x.errorBody ?? ""].join("\n"));
+  const closed = await closedExchanges(db, build, words);
+  for (const [i, x] of exchanges.entries()) {
+    if (closed.has(i)) {
+      raw.push({ t: "p", h: "Ce que le modèle a reçu et renvoyé", text: "Il y a dedans des MP devenus privés : je ne le montre pas." });
+      continue;
+    }
     if (x.request !== null) raw.push({ t: "raw", h: "Ce que le modèle a reçu", text: rawRequest(x.request) });
     const out = rawSteps(x.steps);
     if (out) raw.push({ t: "raw", h: "Ce que le modèle a renvoyé", text: out });
