@@ -172,7 +172,7 @@ carve(-8, 168, 8, 304, 0); carve(-16, 184, -8, 204, atLeast(14)); carve(8, 184, 
 // outside the gate (88-arrival.js): the gorge you come by (16 wide, out to the plain), a forecourt 40 × 32 under the gate's wall (17 high: its rock is faced in 45-around.js), cliffs over both
 carve(-20, 212, 20, 244, 0); for (const s of [-1, 1]) { const a = (x0, x1) => (s < 0 ? [-x1, -x0] : [x0, x1]), c = (x0, z0, x1, z1, h) => carve(a(x0, x1)[0], z0, a(x0, x1)[1], z1, h); c(8, 204, 20, 212, 17); c(20, 200, 28, 248, atLeast(24)); c(8, 244, 20, 252, atLeast(24)); c(8, 252, 16, 304, atLeast(20)); }
 passCarve(); // 24-zz-pass-carve.js: the pass as a valley, the range's outer side
-MORE.carve?.();
+MORE.carve?.(); for (const l of MORE.lands) l.carve?.();
 carve(...SHOP_PLOT, 0); // the shop's plot, level with the road (23-town.js)
 carve(-64, -188, 64, -168, 0); carve(-12, -204, 16, -188, 12); carve(-28, -224, 32, -204, atLeast(22)); carve(-28, -204, -12, -188, atLeast(18)); carve(16, -204, 48, -188, atLeast(16));
 carve(-176, -104, -140, -64, 0); carve(-200, -104, -172, -64, atLeast(26)); carve(-188, -88, -172, -80, 0);

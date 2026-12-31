@@ -14,7 +14,7 @@ import { salons } from "../data/flows.js";
 import { leaveSt, mapOpen, shown, unfollow } from "../camera/views.js";
 import { OPT } from "./options.js";
 import { PROGRESS, SUBS, ZONES, landAt, locate } from "../world/places.js";
-import { BIRD_NO, MAP, PLACES, birdFound, birdKnows, mapLine, mapc, teleport, toggleMap } from "./map.js";
+import { BIRD_NO, BIRD_WALK, MAP, PLACES, birdFound, birdKnows, mapLine, mapc, teleport, toggleMap } from "./map.js";
 import { mapClean } from "../world/lights.js";
 import { VOL } from "../camera/bird-flight.js";
 import { add as addHtml, html, put } from "../../ui/html.ts";
@@ -283,7 +283,7 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
     visitors.forEach((v, i) => { const m = (M3.vis[i] ??= M3.visitor()); m.visible = true; m.position.set(v.position.x, top(v.position.x, v.position.z), v.position.z); }); for (let i = visitors.length; i < M3.vis.length; i++) M3.vis[i].visible = false; // (players come and go)
     const h = tg && M3.heads[tg.i]; M3.hi.visible = !!h; if (h) M3.hi.position.set(h[0], h[1] + 1.5 + Math.abs(Math.sin(t * 4)) * 2.5, h[2]);
     // the way the bird would take: a line of dots from you to the place under the mouse
-    const fly = !!h && birdFound() && birdKnows(tg.zone, tg.sub); M3.route.visible = fly;
+    const fly = !!h && birdFound() && birdKnows(tg.zone, tg.sub, tg.pl.walk); M3.route.visible = fly;
     if (fly) { const a = you.position, n = M3.route.count, H = clamp(tripLen(tg) * 0.28, 13, 38); for (let i = 0; i < n; i++) { const u = (i + ((t * 0.8) % 1)) / n; M4.makeTranslation(lerp(a.x, h[0], u), lerp(a.y + 8, h[1], u) + Math.sin(Math.PI * u) * H, lerp(a.z, h[2], u)); M3.route.setMatrixAt(i, M4); } M3.route.instanceMatrix.needsUpdate = true; }
     M3.r.render(M3.scene, cam); M3.tris = M3.r.info.render.triangles;
     // the sheet: the lands' names, the other visitors, you, the place under the mouse
@@ -298,13 +298,13 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
 
   /* --- beside the map: the place under the mouse, what a click does, then the lands and what you know of each --- */
   function panel(knock = false) {
-    const p = M3.hover, g = Z3.hover, hvEl = $("#maphv"), bird = birdFound(), goes = bird && (!p || birdKnows(p.zone, p.sub));
+    const p = M3.hover, g = Z3.hover, hvEl = $("#maphv"), bird = birdFound(), goes = bird && (!p || birdKnows(p.zone, p.sub, p.pl.walk));
     if (g) put(hvEl, html`<small>${g.l.length} lieux</small><span>${g.l.map((x) => placeName(x)).join(", ")}</span><div class="do">${kc("Clic", "dk")}s'approcher</div>`);
     else if (!p) put(hvEl, bird ? html`<span>${mapLine(null)}</span>` : html`<p class="no">${mapLine(null)}</p>`);
     else {
       const d = tripLen(p);
       put(hvEl, html`${[html`<small>Lieu</small><b>${placeName(p)}</b><span>${zoneName(p.zone)}</span><span>${Math.round(d)} m${goes ? ` · ${fr(VOL.dur(d).total)} s de vol` : ""}</span>`,
-        goes ? html`<div class="do">${kc("Clic", "dk")}y voler</div>` : bird ? html`<p class="no">${BIRD_NO}</p>` : html`<p class="no">Il manque l'oiseau pour y voler${knock ? ". Il est caché quelque part dans le Royaume" : ""}</p>`]}`);
+        goes ? html`<div class="do">${kc("Clic", "dk")}y voler</div>` : bird ? html`<p class="no">${p.pl.walk ? BIRD_WALK : BIRD_NO}</p>` : html`<p class="no">Il manque l'oiseau pour y voler${knock ? ". Il est caché quelque part dans le Royaume" : ""}</p>`]}`);
     }
     if (Z3.to > 1) { addHtml(hvEl, html`<button id="mapall">Voir toute la carte</button>`); $("#mapall").onclick = wholeMap; }
     if (OPT.devFly) addHtml(hvEl, html`<p class="no">Voyage de dev activé dans les options : l'oiseau va partout</p>`);
@@ -329,7 +329,7 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
     const [x, y] = mpos(e), g = boxAt(x, y); if (g?.l.length > 1) { snd("metalClick", null, 0.4); return nearTo(g); }
     const p = pickAt(x, y); if (!p) return;
     // a click on a pin: the bird takes you there, as on the old map (a place you know; else, or without the bird, the frame says what is missing)
-    if (!birdFound() || !birdKnows(p.zone, p.sub)) { setHover(p, true); return snd("metalLatch", null, 0.5, 0.7); }
+    if (!birdFound() || !birdKnows(p.zone, p.sub, p.pl.walk)) { setHover(p, true); return snd("metalLatch", null, 0.5, 0.7); }
     if (S.st) leaveSt(); unfollow(); teleport(p.to); if (mapOpen()) toggleMap();
   };
   box.onpointerleave = () => { if (!M3.drag) { Z3.hover = null; M3.hover = null; panel(); } };

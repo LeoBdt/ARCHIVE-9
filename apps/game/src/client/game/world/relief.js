@@ -1,3 +1,4 @@
+import { MORE } from "./more-hook.js";
 import { SAVES } from "../../net/saves.ts";
 import { Vox, hv, vnoise } from "../engine/three-setup.js";
 import { ROADS, ROAD_X, SLOTS, STREET_ENDS, STREET_W } from "./town.js";
@@ -38,6 +39,7 @@ export function reliefLay() {
   const boxD = (x, z, q) => Math.hypot(Math.max(q[0] - x, 0, x - q[2]), Math.max(q[1] - z, 0, z - q[3]));
   // --- flat at 0 ---
   const FLAT = [[94, 68, 112, 107], [-192, -106, -138, -62], [-144, 116, -124, 136]]; // the private cabins + 4 m, the graveyard's clearing + 2 m, the waterfall's glade + 2 m, the standing stones (their ring of 6.5 m, 10 m around its middle)
+  for (const l of MORE.lands) FLAT.push(...(l.flat ?? []));
   for (const s of SLOTS) FLAT.push([s.q[0] - 4, s.q[1] - 4, s.q[2] + 4, s.q[3] + 4]);
   for (const rz of ROADS) FLAT.push([ROAD_X[rz][0] - 2, rz - STREET_W - 2, ROAD_X[rz][1] + 2, rz + STREET_W + 2]);
   const flat = (x, z) => (Math.abs(x) < MX + 10 && Math.abs(z) < MZ + 10) || nearSewer(x, z) || (x > STREET_ENDS[0] - 2 && x < STREET_ENDS[1] + 2 && z >= MZ && z < 200) || (Math.abs(x) < 40 && z > 172)

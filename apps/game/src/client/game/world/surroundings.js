@@ -2,7 +2,7 @@ import { SEW } from "./sewers-hook.js";
 import { T, V, fr, pick, rng, usd } from "../engine/boot.js";
 import { onLawn } from "./court.js";
 import { CH, DEC, DOSSIERS, PRIVATE, SERVER } from "../data/server-data.js";
-import { HIT, S, UNIT, Vox, add, dispose, h2, mesh, nearSolids, sh, simT, solid, stone, vnoise } from "../engine/three-setup.js";
+import { GRID, HIT, S, UNIT, Vox, add, dispose, h2, mesh, nearSolids, sh, simT, solid, solids, stone, vnoise } from "../engine/three-setup.js";
 import { fleurLaid, fleurMark } from "./flower-ground.js";
 import { g4In } from "../engine/grain-named.js";
 import { SEATS } from "../actors/seats-list.js";
@@ -25,6 +25,7 @@ import { player } from "../actors/people.js";
 import { PROGRESS, saveProgress, secretId, zoneSettled } from "./places.js";
 import { secretShow } from "../ui/banners.js";
 import { surfaceAt } from "../actors/physics.js";
+import { landSays } from "./more-hook.js";
 import { html } from "../../ui/html.ts";
 
 /* ---------- the land around: the south pass, the belvedere, the waterfall and its cave, the graveyard, the mill, the farm, the standing stones ---------- */
@@ -65,50 +66,54 @@ export function scatter() {
   SURF.auto = false; // nature: no built surface (12-surfaces.js)
   const r = rng(11), FL = ["#b3202f", "#f5d76e", "#e9e9ee", "#c4a0ff"];
   natOn("scatter");
+  // where an outing stands (outings.js) the dice are thrown all the same, so that nothing else moves, and what they give is thrown away
+  const waste = new Vox(true), gone = []; waste.waste = true; waste.box = function (...a) { const n = solids.length; Vox.prototype.box.apply(this, a); gone.push(...solids.slice(n)); return this; };
+  const D = (x, z) => (landSays("felled", x, z) ? waste : deco), L = (x, z) => (landSays("felled", x, z) ? waste : flora);
   const clearOf = (x, z, m) => { for (const [dx, dz] of [[0, 0], [-m, -m], [m, -m], [-m, m], [m, m]]) for (const q of nearSolids(x + dx, z + dz)) if (q[1] < 2 && x + m > q[0] && x - m < q[3] && z + m > q[2] && z - m < q[5]) return false; return true; };
   // (the castle's lawns have their own grass, below: drawn from here, it would move everything else)
-  const wild = (x, z, m) => plainAt(x, z) && !onLawn(x, z) && surfaceAt({ x, y: 0, z }) === "grass" && !buildings.some((b) => x > b.x0 - m && x < b.x0 + b.w + m && z > b.z0 - m && z < b.z0 + b.d + m) && !onTrail(x, z, m) && !onBrook(x, z, m) && !KEEP.some(([a, b, c, d]) => x > a - m && x < c + m && z > b - m && z < d + m) && clearOf(x, z, m);
+  const wild = (x, z, m) => !landSays("taken", x, z) && plainAt(x, z) && !onLawn(x, z) && surfaceAt({ x, y: 0, z }) === "grass" && !buildings.some((b) => x > b.x0 - m && x < b.x0 + b.w + m && z > b.z0 - m && z < b.z0 + b.d + m) && !onTrail(x, z, m) && !onBrook(x, z, m) && !KEEP.some(([a, b, c, d]) => x > a - m && x < c + m && z > b - m && z < d + m) && clearOf(x, z, m);
   const treeOk = (x, z) => wild(x, z, 2.4) && !(Math.abs(x) < MX + 6 && Math.abs(z) < MZ + 6) && !(Math.abs(x) < 9 && z > 50) && !ROADS.some((rz) => Math.abs(z - rz) < 20 && x > ROAD_X[rz][0] - 8 && x < ROAD_X[rz][1] + 4) && !inTownClear(x, z) && !nearSewer(x, z);
   // willows by the water, then what the land grows: oaks and pines, maples in the east, dark pines in the north-east, blossom and birches in the west, apple trees in the south
   // under a crown the ground is darker, with what the tree drops: three flat patches, two triangles each
-  const shade = (x, z) => { const c = ["#2f5a2a", "#6b5a26", "#1f3f28", "#3a6e3a", "#3f6a2e"][biome(x, z)]; for (let k = 0; k < 3; k++) { const w = 2 + r() * 1.8, d = 2 + r() * 1.8, a = x - w / 2 + (r() - 0.5) * 1.6, b = z - d / 2 + (r() - 0.5) * 1.6; flora.top(a, 0.012 + k * 0.004, b, w, d, sh(c, 0.94 + k * 0.06)); } };
-  const tree = (x, z) => { shade(x, z); const b = biome(x, z), n = vnoise(x / 40, z / 40); if ([[5, 0], [-5, 0], [0, 5], [0, -5]].some(([a, c]) => inWater(x + a, z + c))) oak(x, z, r, deco, WILLOW); else if (b === 1) oak(x, z, r, deco, pick(AUTUMN, r)); else if (b === 2) (r() < 0.12 ? dead : pine)(x, z, r, deco, DARKPINE); else if (b === 3) { if (n > 0.5) oak(x, z, r, deco, BLOSSOM); else birch(x, z, r); } else if (b === 4) oak(x, z, r, deco, APPLE); else (n > 0.5 ? pine : oak)(x, z, r); };
+  const shade = (x, z) => { const c = ["#2f5a2a", "#6b5a26", "#1f3f28", "#3a6e3a", "#3f6a2e"][biome(x, z)]; for (let k = 0; k < 3; k++) { const w = 2 + r() * 1.8, d = 2 + r() * 1.8, a = x - w / 2 + (r() - 0.5) * 1.6, b = z - d / 2 + (r() - 0.5) * 1.6; L(x, z).top(a, 0.012 + k * 0.004, b, w, d, sh(c, 0.94 + k * 0.06)); } };
+  const tree = (x, z) => { shade(x, z); const b = biome(x, z), n = vnoise(x / 40, z / 40); if ([[5, 0], [-5, 0], [0, 5], [0, -5]].some(([a, c]) => inWater(x + a, z + c))) oak(x, z, r, D(x, z), WILLOW); else if (b === 1) oak(x, z, r, D(x, z), pick(AUTUMN, r)); else if (b === 2) (r() < 0.12 ? dead : pine)(x, z, r, D(x, z), DARKPINE); else if (b === 3) { if (n > 0.5) oak(x, z, r, D(x, z), BLOSSOM); else birch(x, z, r, D(x, z)); } else if (b === 4) oak(x, z, r, D(x, z), APPLE); else (n > 0.5 ? pine : oak)(x, z, r, D(x, z)); };
   // woods and clearings: trees gather where a slow noise says so
   for (let i = 0; i < 1500; i++) { const x = (r() - 0.5) * 420, z = (r() - 0.5) * 420; if (vnoise(x / 55 + 3, z / 55 + 8) > 0.4 && treeOk(x, z) && (biome(x, z) !== 4 || r() < 0.5)) tree(x, z); }
   for (let i = 0; i < 260; i++) { const x = 20 + r() * 190, z = -70 - r() * 140; if (biome(x, z) === 2 && treeOk(x, z)) tree(x, z); }
   for (let i = 0; i < 420; i++) {
     const x = (r() - 0.5) * 400, z = (r() - 0.5) * 400; if (!wild(x, z, 1.3)) continue; const b = biome(x, z);
-    if (r() < 0.55) bush(x, z, 0.7 + r() * 0.6, deco, b === 1 ? pick(["#c8622a", "#b3402a", "#d9a53a"], r) : b === 3 && r() < 0.5 ? "#e58fb1" : b === 2 ? "#23502c" : "#2f6b34");
-    else { const w = 0.9 + r(), hh = 0.5 + r() * 0.5, dd = 0.8 + r(); deco.box(x, 0, z, w, hh, dd, r() < 0.5 ? "#7d7d8c" : "#6b6b75"); if (b === 2 || r() < 0.3) flora.top(x + 0.1, hh + 0.01, z + 0.1, w * 0.5, dd * 0.6, "#4a7f3e"); }
+    if (r() < 0.55) bush(x, z, 0.7 + r() * 0.6, D(x, z), b === 1 ? pick(["#c8622a", "#b3402a", "#d9a53a"], r) : b === 3 && r() < 0.5 ? "#e58fb1" : b === 2 ? "#23502c" : "#2f6b34");
+    else { const w = 0.9 + r(), hh = 0.5 + r() * 0.5, dd = 0.8 + r(); D(x, z).box(x, 0, z, w, hh, dd, r() < 0.5 ? "#7d7d8c" : "#6b6b75"); if (b === 2 || r() < 0.3) L(x, z).top(x + 0.1, hh + 0.01, z + 0.1, w * 0.5, dd * 0.6, "#4a7f3e"); }
   }
   // flowers in patches: what grows depends on where you are (fallen leaves in the east, mushrooms under the dark pines, blossom in the west, sunflowers in the south)
   for (let i = 0; i < 300; i++) {
     const cx = (r() - 0.5) * 380, cz = (r() - 0.5) * 380; if (!wild(cx, cz, 0.3)) continue; const b = biome(cx, cz), c = pick(FL, r);
     for (let k = 0; k < 7; k++) {
       const x = cx + (r() - 0.5) * 5, z = cz + (r() - 0.5) * 5; if (!wild(x, z, 0.3)) continue;
-      fleurMark(x + 0.05, z + 0.05, flora); // laid as ever; taken away afterwards if it stands on hard ground (10-zz-fleurs.js)
-      if (b === 1) flora.top(x, 0.03, z, 0.34, 0.3, pick(["#e0913a", "#d9652f", "#edd05a", "#b3402a"], r));
-      else if (b === 2) flora.box(x, 0, z, 0.12, 0.22, 0.12, "#e9e4d6", false, 55).box(x - 0.12, 0.22, z - 0.12, 0.36, 0.16, 0.36, "#b3202f").box(x - 0.02, 0.38, z - 0.02, 0.1, 0.03, 0.1, "#f3f0e7", false, 55);
-      else if (b === 4 && k < 3) flora.box(x, 0, z, 0.1, 1.1, 0.1, "#3f6e36", false, 55).box(x - 0.17, 1.1, z - 0.04, 0.44, 0.44, 0.1, "#f5d76e").box(x - 0.05, 1.22, z + 0.06, 0.2, 0.2, 0.03, "#5a3a1e");
-      else flora.box(x, 0, z, 0.1, 0.3, 0.1, "#2f6b34", false, 55).box(x - 0.08, 0.3, z - 0.08, 0.26, 0.2, 0.26, b === 3 ? pick(["#f2a7c3", "#f9c4d8", "#e9e9ee"], r) : c);
-      fleurLaid(flora);
+      const f = L(x, z); if (f === flora) fleurMark(x + 0.05, z + 0.05, flora); // laid as ever; taken away afterwards if it stands on hard ground (10-zz-fleurs.js)
+      if (b === 1) f.top(x, 0.03, z, 0.34, 0.3, pick(["#e0913a", "#d9652f", "#edd05a", "#b3402a"], r));
+      else if (b === 2) f.box(x, 0, z, 0.12, 0.22, 0.12, "#e9e4d6", false, 55).box(x - 0.12, 0.22, z - 0.12, 0.36, 0.16, 0.36, "#b3202f").box(x - 0.02, 0.38, z - 0.02, 0.1, 0.03, 0.1, "#f3f0e7", false, 55);
+      else if (b === 4 && k < 3) f.box(x, 0, z, 0.1, 1.1, 0.1, "#3f6e36", false, 55).box(x - 0.17, 1.1, z - 0.04, 0.44, 0.44, 0.1, "#f5d76e").box(x - 0.05, 1.22, z + 0.06, 0.2, 0.2, 0.03, "#5a3a1e");
+      else f.box(x, 0, z, 0.1, 0.3, 0.1, "#2f6b34", false, 55).box(x - 0.08, 0.3, z - 0.08, 0.26, 0.2, 0.26, b === 3 ? pick(["#f2a7c3", "#f9c4d8", "#e9e9ee"], r) : c);
+      if (f === flora) fleurLaid(flora);
     }
   }
-  for (let i = 0; i < 1100; i++) { const x = (r() - 0.5) * 340, z = (r() - 0.5) * 340; if (!wild(x, z, 0.2)) continue; const b = biome(x, z); flora.box(x, 0, z, b === 2 ? 0.3 : 0.14, 0.3 + r() * 0.3, 0.14, b === 1 ? "#a89a3c" : b === 2 ? "#3d6e3a" : b === 3 ? "#6fb35a" : "#5b9a4c", false, 55); }
+  for (let i = 0; i < 1100; i++) { const x = (r() - 0.5) * 340, z = (r() - 0.5) * 340; if (!wild(x, z, 0.2)) continue; const b = biome(x, z); L(x, z).box(x, 0, z, b === 2 ? 0.3 : 0.14, 0.3 + r() * 0.3, 0.14, b === 1 ? "#a89a3c" : b === 2 ? "#3d6e3a" : b === 3 ? "#6fb35a" : "#5b9a4c", false, 55); }
   // tufts by the handful: thicker grass where a slow noise says so, so a meadow has clearings and rough patches
   for (let i = 0; i < 520; i++) {
     const cx = (r() - 0.5) * 360, cz = (r() - 0.5) * 360; if (vnoise(cx / 24 + 2, cz / 24 + 6) < 0.5 || !wild(cx, cz, 0.3)) continue; const b = biome(cx, cz), c = ["#4f8f45", "#93883a", "#376a3a", "#62a653", "#6b9a42"][b];
-    for (let k = 0; k < 5; k++) { const x = cx + (r() - 0.5) * 3.4, z = cz + (r() - 0.5) * 3.4; if (wild(x, z, 0.2)) flora.box(x, 0, z, 0.12, 0.2 + r() * 0.26, 0.12, r() < 0.5 ? c : sh(c, 1.12), false, 55); }
+    for (let k = 0; k < 5; k++) { const x = cx + (r() - 0.5) * 3.4, z = cz + (r() - 0.5) * 3.4; if (wild(x, z, 0.2)) L(x, z).box(x, 0, z, 0.12, 0.2 + r() * 0.26, 0.12, r() < 0.5 ? c : sh(c, 1.12), false, 55); }
   }
   // reeds on the shores, lily pads on the water, reeds and pebbles along the brook
   for (const [cx, cz, rx, rz, n] of [[-122, -18, 24, 17, 70], [POND[0], POND[1], POND[2], POND[3], 34]]) {
-    for (let i = 0; i < n; i++) { const a = r() * 6.283, x = cx + Math.cos(a) * (rx + 1.2), z = cz + Math.sin(a) * (rz + 1.2); if (!wild(x, z, 0.2)) continue; flora.box(x, 0, z, 0.15, 1 + r(), 0.15, "#6f8a3a", false, 55).box(x - 0.05, 1 + r() * 0.5, z - 0.05, 0.25, 0.4, 0.25, "#5a3a1e"); }
+    for (let i = 0; i < n; i++) { const a = r() * 6.283, x = cx + Math.cos(a) * (rx + 1.2), z = cz + Math.sin(a) * (rz + 1.2); if (!wild(x, z, 0.2)) continue; L(x, z).box(x, 0, z, 0.15, 1 + r(), 0.15, "#6f8a3a", false, 55).box(x - 0.05, 1 + r() * 0.5, z - 0.05, 0.25, 0.4, 0.25, "#5a3a1e"); }
     for (let i = 0; i < n / 3; i++) { const a = r() * 6.283, d = 0.3 + r() * 0.55, x = cx + Math.cos(a) * rx * d, z = cz + Math.sin(a) * rz * d; if (Math.hypot(x + 126, z + 18) < 5 || (x > -112 && z > -20 && z < -12)) continue; flora.top(x, -0.47, z, 0.9, 0.8, "#3f8a4a"); if (r() < 0.35) flora.box(x + 0.3, -0.47, z + 0.25, 0.3, 0.16, 0.3, "#f2a7c3"); }
   }
-  for (let i = 0; i < 46; i++) { const t = r() * (BROOK.length - 1) * 0.999, k = Math.floor(t), f = t - k, s = r() < 0.5 ? -1 : 1, x = BROOK[k][0] + (BROOK[k + 1][0] - BROOK[k][0]) * f + s * 2.6, z = BROOK[k][1] + (BROOK[k + 1][1] - BROOK[k][1]) * f; if (!plainAt(x, z) || !clearOf(x, z, 0.2)) continue; if (r() < 0.6) flora.box(x, 0, z, 0.15, 0.8 + r() * 0.6, 0.15, "#6f8a3a", false, 55); else flora.box(x, 0, z, 0.5, 0.16, 0.4, "#8d8d98"); }
+  for (let i = 0; i < 46; i++) { const t = r() * (BROOK.length - 1) * 0.999, k = Math.floor(t), f = t - k, s = r() < 0.5 ? -1 : 1, x = BROOK[k][0] + (BROOK[k + 1][0] - BROOK[k][0]) * f + s * 2.6, z = BROOK[k][1] + (BROOK[k + 1][1] - BROOK[k][1]) * f; if (!plainAt(x, z) || !clearOf(x, z, 0.2)) continue; if (r() < 0.6) L(x, z).box(x, 0, z, 0.15, 0.8 + r() * 0.6, 0.15, "#6f8a3a", false, 55); else L(x, z).box(x, 0, z, 0.5, 0.16, 0.4, "#8d8d98"); }
   // the lawns of the castle: a tuft here and there, more where it gathers
   { const q = rng(23), tuft = (x, z, h) => { if (onLawn(x, z) && clearOf(x, z, 0.2)) flora.box(x, 0, z, 0.13, 0.2 + q() * h, 0.13, q() < 0.5 ? "#4f8f45" : "#5b9a4c", false, 55); };
     for (let i = 0; i < 90; i++) { const x = (q() - 0.5) * 100, z = -12 + q() * 56.5; tuft(x, z, 0.3); if (vnoise(x / 9 + 2, z / 9 + 6) > 0.55) for (let k = 0; k < 4; k++) tuft(x + (q() - 0.5) * 3, z + (q() - 0.5) * 3, 0.22); } }
+  if (gone.length) { const out = new Set(gone), keep = (a) => { let n = 0; for (const q of a) if (!out.has(q)) a[n++] = q; a.length = n; }; keep(solids); for (const a of GRID.values()) keep(a); }
   natOff();
   SURF.auto = true;
 }

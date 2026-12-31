@@ -8,7 +8,7 @@ import { underCellar } from "../world/archive-plan.js";
 import { onLawn } from "../world/court.js";
 import { PAVED } from "../world/square-paving.js";
 import { rugs } from "../world/buildings.js";
-import { MORE } from "../world/more-hook.js";
+import { MORE, landUnder } from "../world/more-hook.js";
 import { player } from "./people.js";
 
 /* ---------- player physics ---------- */
@@ -37,7 +37,7 @@ export const landAt = (x, z, was, y, ground) => floorAt(x, z, ground ? was : Mat
 export function surfaceAt(p) {
   const { x, z } = p, g = groundAt(x, z, p.y);
   if (SEW.live && SEW.has(p)) return SEW.wet(x, z) && p.y < -14.2 ? "water" : "stone";
-  const under = MORE.under?.(p); if (under) return under;
+  const under = MORE.under?.(p) ?? landUnder(p); if (under) return under;
   if (g < -0.5 && p.y < g + 0.6) return (inSewer(x, z) && !inSludge(x, z)) || underCrypt(x, z) || underCellar(x, z, p.y) ? "stone" : "water";
   const b = roomAt(p);
   if (b) return rugs.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) ? "carpet" : b.floorKind;

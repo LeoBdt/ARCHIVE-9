@@ -31,6 +31,7 @@ import { MAP3 } from "../ui/map-relief.js";
 import { emoLine, emoTick } from "../emotes/emotes.js";
 import { PH, high, hitsBody, moveP, stepSnd, surfaceAt, upDown } from "../actors/physics.js";
 import { seatLine, seatTick } from "../actors/seats.js";
+import { landLine, landTick } from "../world/more-hook.js";
 import { CAM, camFloor, camFoot, camFootEase, camRegime, camSolve, camWalk, camWish, ghostTick, occInit } from "../camera/camera.js";
 import { FOND, fondTick } from "../ui/wardrobe-backdrop.js";
 import { FOV_IN, camGlideFree, camStation } from "../camera/camera-rooms.js";
@@ -100,6 +101,7 @@ export function frame(now = performance.now()) {
     { const foot = Math.floor(S.ph / Math.PI); if (moving && PH.ground && foot !== PH.foot && before.distanceTo(player.position) > 0.001) { stepSnd(player.position, null, 0.2); if (wet && !REDUCED) puff(player.position.clone().setY(SEW.live && player.position.y < -14 ? -14.35 : groundAt(player.position.x, player.position.z) < -2 ? -2.4 : -0.5), "#9fd0f0", 0.3); } PH.foot = foot; }
     for (const v of visitors) { const u = v.userData; u.last ??= v.position.clone(); if ((u.walked = (u.walked ?? 0) + u.last.distanceTo(v.position)) > 1.7) { u.walked = 0; stepSnd(v.position, v.position, 0.3); } u.last.copy(v.position); }
   }
+  landTick(dt); // the places made only to explore: what carries you, what you are doing there (world/outings.js)
   NET.tick?.(dt, now); // the other players: where they are, and where you are for them (net/others.js)
   // a followed thing that reached its end keeps the camera where it ended, with its last word on the panel, until you leave
   followTick(dt);
@@ -185,7 +187,7 @@ export function frame(now = performance.now()) {
   base.set(Math.round(base.x), 0, Math.round(base.z)); sun.position.copy(base).add(SUN_DIR); sun.target.position.copy(base);
   skyTick(dt);
   // one line at the bottom: what you follow, or what you can do right here
-  setLine(S.tp ? "" : shopLine() ? shopLine() : emoLine() ? emoLine() : S.follow ? html`${S.follow.userData.tr ? "" : html`<span>${S.cap ?? ""}</span>`}<kbd>Glisser</kbd> tourner <kbd>Molette</kbd> zoomer <kbd>Échap</kbd> revenir à moi` : S.st?.view === "scope" ? html`<kbd>Glisser</kbd> regarder <kbd>Molette</kbd> zoomer <kbd>Échap</kbd> revenir` : S.st ? html`<kbd>Glisser</kbd> tourner <kbd>Molette</kbd> zoomer <kbd>ZQSD</kbd> glisser${S.st.b && mates(S.st).length > 1 ? html` <kbd>Tab</kbd> poste suivant` : ""} <kbd>Échap</kbd> revenir` : seatLine() ? seatLine() : S.room ? html`<span class=k>${S.room.name}</span>${S.room.kind === "salon" ? ` : ${S.room.role()}` : ""} <kbd>Clic</kbd> un losange rouge <kbd>B</kbd> émotes${petLine()} <kbd>Échap</kbd> sortir` : S.near ? html`<kbd>E</kbd> entrer : ${S.near.name}` : !S.moved ? html`<kbd>ZQSD</kbd> marcher <kbd>Glisser</kbd> tourner <kbd>Clic</kbd> suivre ce qui bouge <kbd>M</kbd> la carte <kbd>B</kbd> émotes${petLine()}` : petKeyNew() ? petLine() : "");
+  setLine(S.tp ? "" : shopLine() ? shopLine() : emoLine() ? emoLine() : S.follow ? html`${S.follow.userData.tr ? "" : html`<span>${S.cap ?? ""}</span>`}<kbd>Glisser</kbd> tourner <kbd>Molette</kbd> zoomer <kbd>Échap</kbd> revenir à moi` : S.st?.view === "scope" ? html`<kbd>Glisser</kbd> regarder <kbd>Molette</kbd> zoomer <kbd>Échap</kbd> revenir` : S.st ? html`<kbd>Glisser</kbd> tourner <kbd>Molette</kbd> zoomer <kbd>ZQSD</kbd> glisser${S.st.b && mates(S.st).length > 1 ? html` <kbd>Tab</kbd> poste suivant` : ""} <kbd>Échap</kbd> revenir` : seatLine() ? seatLine() : landLine() ? landLine() : S.room ? html`<span class=k>${S.room.name}</span>${S.room.kind === "salon" ? ` : ${S.room.role()}` : ""} <kbd>Clic</kbd> un losange rouge <kbd>B</kbd> émotes${petLine()} <kbd>Échap</kbd> sortir` : S.near ? html`<kbd>E</kbd> entrer : ${S.near.name}` : !S.moved ? html`<kbd>ZQSD</kbd> marcher <kbd>Glisser</kbd> tourner <kbd>Clic</kbd> suivre ce qui bouge <kbd>M</kbd> la carte <kbd>B</kbd> émotes${petLine()}` : petKeyNew() ? petLine() : "");
   // little life
   const anim = !REDUCED;
   for (const u of units) { const d = u.userData, busy = simT - (d.busyAt ?? -9) < 1.6; d.body.position.y = anim ? Math.sin(simT * (busy ? 9 : 2) + d.ph) * d.px * (busy ? 1.2 : 0.7) : 0; d.eyes.visible = !anim || Math.sin(simT * 1.3 + d.ph * 3) > -0.96; }
