@@ -1,4 +1,6 @@
-import { accessList, namesFor, noteTrialOpened, readTesterDates, readTesters, readTrialChoices, readTrialLog, saveAllTrials, saveTester, saveTrialChoice, TESTER_LEVELS, type Database, type LoggedChange, type TesterLevel } from "@archive-9/db";
+import { accessList, namesFor, noteTrialOpened, readGameAccount, readTesterDates, readTesters, readTrialChoices, readTrialLog, saveAllTrials, saveTester, saveTrialChoice, TESTER_LEVELS, type Database, type LoggedChange, type TesterLevel } from "@archive-9/db";
+import { gameAccount, type GameAccount } from "@archive-9/game-protocol/account";
+import type { FoundKind } from "@archive-9/game-protocol/places";
 import { signTicket } from "@archive-9/game-protocol/ticket";
 import { serveStatic } from "@hono/node-server/serve-static";
 import type { Context, Env, Hono } from "hono";
@@ -12,6 +14,8 @@ export interface GameDeps {
   dir: string | null;
   /** Shared with the game's server, which reads the tickets signed here. */
   secret: string;
+  /** The game's server keeps the players' accounts: the page reads its own here, and only who came once is met in the game. */
+  saves?: boolean;
   /** What happens in the game couldn't be read this time. */
   onError?: (err: unknown) => void;
   /** How often an open stream says something and checks its viewer again. */
@@ -55,6 +59,19 @@ export function gamePages<E extends Env>(app: Hono<E>, dir: string, mayPlay: (c:
 export function gameTicket(deps: { secret: string }, member: { id: string; name: string; isOwner: boolean }): { ticket: string } {
   return { ticket: signTicket(deps.secret, { id: member.id, name: member.name, manyWindows: member.isOwner }) };
 }
+
+/** What the game holds of the person asking, for their page to start from. A field from another version counts as never chosen, as it does in the game's server. */
+export async function accountOf(db: Database, memberId: string): Promise<GameAccount> {
+  const saved = await readGameAccount(db, memberId);
+  return {
+    found: (saved?.found ?? []).map(({ kind, id, at }) => ({ kind: kind as FoundKind, id, at: at.toISOString() })),
+    look: account.look.safeParse(saved?.look).data ?? null,
+    pet: account.pet.safeParse(saved?.pet).data ?? null,
+    options: account.options.safeParse(saved?.options).data ?? null,
+    notes: account.notes.safeParse(saved?.notes).data ?? null,
+  };
+}
+const account = gameAccount.shape;
 
 export interface TrialDeps {
   /** The trial's server on the internal network: it brings its own page. */

@@ -1,0 +1,148 @@
+import { birdLands, LATE_M, housesOf, LAND_IDS, onArrivalWay, PLOTS, SECRET_IDS, standsAt, throughDoor, type FoundKind } from "@archive-9/game-protocol/places";
+import { toLook } from "@archive-9/game-protocol/look";
+import { gameOptions } from "@archive-9/game-protocol/account";
+import { beforeAll, describe, expect, it } from "vitest";
+import { buildWorld } from "../dev/no-browser.ts";
+import { devWorld } from "../dev/worlds.ts";
+import { vault } from "../game/world/chronicles-crypt.js";
+import { archiveAt } from "../game/world/finale-archives.js";
+import { buildings, outdoor, stations } from "../game/world/buildings.js";
+import { groundAt } from "../game/world/land.js";
+import { SECRETS } from "../game/world/surroundings.js";
+import { PROGRESS, SUBS, ZONES, locate, secretId } from "../game/world/places.js";
+import { PLACES_ALL } from "../game/world/town.js";
+import { WEAR_SAVE } from "../game/actors/wear-player.js";
+import { adopt, mine } from "../game/net/others.js";
+import { CHOICES, OPT } from "../game/ui/options.js";
+import { PLACES } from "../game/ui/map.js";
+
+interface Point { x: number; y: number; z: number }
+interface Place { id: string; name: string; zone: { id: string }; b?: Building; shape: (p: Point) => boolean }
+interface Building { kind: string; name: string; closed?: boolean; mid: Point; door: Point; out: Point; w: number; d: number }
+
+// The biggest made-up server: every plot taken, all the streets, the archives at their deepest with their cellar.
+// What the server believes must be what the game says, or someone would find a place and never keep it.
+const snapshot = devWorld("gros", Date.parse("2026-12-29T20:00:00.000Z"));
+if (!snapshot) throw new Error("no such world");
+const houses = housesOf(snapshot.channels);
+const at = (x: number, z: number, y: number): Point => ({ x, y, z });
+/** Where feet can be there: on the ground, and on what is built over or under it. */
+const levels = (x: number, z: number) => [groundAt(x, z), -7.2, 0, 8.3, 12];
+const around = (p: Point, r: number) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => ({ x: p.x + r * Math.cos((k * Math.PI) / 4), y: p.y, z: p.z + r * Math.sin((k * Math.PI) / 4) }));
+
+describe("where the server believes someone found something", () => {
+  let built: Awaited<ReturnType<typeof buildWorld>>;
+  beforeAll(async () => {
+    built = await buildWorld(snapshot);
+  }, 200_000);
+
+  it("knows every place of the game, and no other", () => {
+    expect((ZONES as { id: string }[]).map((z) => z.id).sort()).toEqual([...LAND_IDS].sort());
+    expect((SECRETS as object[]).map((s) => secretId(s) as string).sort()).toEqual([...SECRET_IDS].sort());
+    expect((PLACES_ALL as { q: number[] }[]).map((s) => s.q.slice(0, 2))).toEqual(PLOTS.map((p) => [...p]));
+    for (const id of ["nowhere", "salon-100000000000000000", "constructor", "salon-"]) expect(standsAt("sub", id, at(0, 0, 0), houses)).toBe(false);
+  });
+
+  it("agrees with the game everywhere someone can stand", () => {
+    const refused = new Set<string>();
+    const far = new Set<string>();
+    const seen = new Set<string>();
+    for (let x = -314; x <= 314; x += 2)
+      for (let z = -314; z <= 314; z += 2) {
+        if (Math.hypot(x, z) > 316) continue;
+        for (const y of levels(x, z)) {
+          const p = at(x + 0.37, z + 0.41, y);
+          const here: { zone: { id: string }; sub: { id: string } | null } = locate(p);
+          const is: [FoundKind, string][] = [["zone", here.zone.id], ...(here.sub ? [["sub", here.sub.id] as [FoundKind, string]] : [])];
+          for (const [kind, id] of is) {
+            seen.add(`${kind} ${id}`);
+            // The server may last have seen them a tenth of a second ago.
+            if (![p, ...around(p, LATE_M * 0.99)].every((q) => standsAt(kind, id, q, houses))) refused.add(`${kind} ${id}`);
+          }
+          // Those the server says yes to are at the place, or no more than a few steps from it.
+          for (const id of ["keep", "archives", "tri", "mill", "farm", "graveyard", "cave", "belvedere", "sewers", "well", "shop"]) {
+            if (!standsAt("sub", id, p, houses)) continue;
+            const place = (SUBS as Place[]).find((s) => s.id === id);
+            if (![0, 1, 2, 3].some((r) => around(p, r).some((q) => [q.y, q.y + 2, q.y - 2].some((h) => place?.shape({ ...q, y: h }))))) far.add(id);
+          }
+        }
+      }
+    expect([...refused]).toEqual([]);
+    expect([...far]).toEqual([]);
+    // Every place was walked through, but the crypt, an admin's.
+    const all = [...(ZONES as { id: string }[]).map((z) => `zone ${z.id}`), ...(SUBS as Place[]).map((s) => `sub ${s.id}`)];
+    expect(all.filter((id) => !seen.has(id))).toEqual([]);
+  }, 60_000);
+
+  it("gives a secret within its reach, not from further", () => {
+    for (const s of SECRETS as { at: Point; r: number }[]) {
+      const id = secretId(s) as string;
+      for (const q of around(s.at, s.r)) expect(standsAt("secret", id, q, houses)).toBe(true);
+      for (const q of around(s.at, s.r + LATE_M + 0.1)) expect(standsAt("secret", id, q, houses)).toBe(false);
+    }
+  });
+
+  it("lets a unit be met from where its « poste » opens", () => {
+    const met = new Set<string>();
+    for (const st of [...(stations as object[]), ...(outdoor as object[])] as { b?: Building; mark: Point }[]) {
+      const k = archiveAt(st) as number | null;
+      if (!k) continue;
+      met.add(String(k));
+      // Indoors, from anywhere in its room; outdoors, from as far as a click goes (canReach, camera/views.js).
+      const from = st.b ? [st.b.mid, st.b.door] : around({ ...st.mark, y: 0 }, 89);
+      for (const p of from) expect(standsAt("archive", String(k), p, houses), `unit ${String(k)}`).toBe(true);
+      if (st.b) expect(standsAt("archive", String(k), at(0, 100, 0), houses)).toBe(false);
+    }
+    expect([...met].sort()).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+  });
+
+  it("lets the bird land where the map sends it, once the place is known", () => {
+    const every = () => true;
+    for (const [name, to, b] of PLACES as [string, Point, Building?][]) {
+      expect(birdLands(to, every, houses), name).toBe(true);
+      const place = (SUBS as Place[]).find((s) => s.name === name || (b !== undefined && s.b === b));
+      const id = place?.id ?? (b === vault ? "crypt" : null);
+      const zone = (locate(to) as { zone: { id: string } }).zone.id;
+      expect(birdLands(to, (kind, found) => kind === "secret" || (id ? kind === "sub" && found === id : kind === "zone" && found === zone), houses), name).toBe(true);
+      expect(birdLands(to, (kind) => kind === "secret", houses), name).toBe(false);
+      expect(birdLands(to, (kind) => kind !== "secret", houses), name).toBe(false);
+    }
+    expect(birdLands(at(118, -108, 0), every, houses)).toBe(false);
+  });
+
+  it("takes what another machine changed", () => {
+    built.onPage(() => {
+      const look = toLook({ head: "crown", top: { style: "coat" } });
+      const at = "2026-12-31T10:00:00.000Z";
+      adopt({ look, pet: "renard", options: { amb: false, grain: "a", mix: { music: 0.3 } }, notes: { entered: true, photo: true, finales: { places: at }, petKey: "used", playedS: 900, walkedM: 40 } });
+      expect(OPT).toMatchObject({ amb: false, grain: "a", mix: { music: 0.3 } });
+      expect(WEAR_SAVE).toMatchObject({ entree: true, ia: "yes" });
+      expect(PROGRESS).toMatchObject({ finales: { places: at }, petKey: "used", playedS: 900, walkedM: 40 });
+      const now = mine();
+      expect(toLook(now.skin)).toEqual(look);
+      expect(now.pet).toBe("renard");
+      adopt({ pet: null });
+      expect(mine().pet).toBeNull();
+    });
+  });
+
+  it("keeps every Option a player can choose", () => {
+    const shapes = gameOptions.shape as Record<string, { safeParse: (value: unknown) => { success: boolean } }>;
+    const offered = (CHOICES as [string, string, [unknown, string][] | (() => [unknown, string][]), string?][]).filter((c) => c[3] !== "dev");
+    for (const [name, key, list] of offered) for (const [value] of typeof list === "function" ? list() : list) expect(shapes[key]?.safeParse(value).success, `${name} ${String(value)}`).toBe(true);
+    expect(new Set([...offered.map((c) => c[1]), "mix"])).toEqual(new Set(Object.keys(shapes)));
+  });
+
+  it("lets the doors do what they do", () => {
+    for (const b of (buildings as Building[]).filter((x) => !x.closed)) {
+      const deep = Math.max(0, (b.out.x ? b.w : b.d) / 2 - 5.5);
+      const inside = at(b.mid.x + b.out.x * deep, b.mid.z + b.out.z * deep, 0);
+      // S.near, engine/loop.js: E works 4.5 m from the door.
+      for (const from of around(b.door, 4.4)) expect(throughDoor(from, inside, houses), b.name).toBe(true);
+      const out = at(b.door.x + b.out.x * 2.1, b.door.z + b.out.z * 2.1, 0);
+      for (const from of [b.mid, inside]) expect(throughDoor(from, out, houses), b.name).toBe(true);
+    }
+    expect(throughDoor(at(0, 100, 0), at(0, -20, 0), houses)).toBe(false);
+    for (const z of [272, 232, 196]) expect(onArrivalWay(at(0, z, 0))).toBe(true);
+  });
+});

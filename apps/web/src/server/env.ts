@@ -21,6 +21,8 @@ const schema = z.object({
   SCREEN_URL: z.url().default("http://screen:8090"),
   /** Shared with the game's server. Empty: the site has no game. */
   GAME_SECRET: z.union([z.literal("").transform(() => undefined), z.string().min(32)]).optional(),
+  /** "on" when the game's server keeps the accounts in the database (compose sets both from GAME_DB_PASSWORD). Else each browser keeps its own. */
+  GAME_SAVES: z.stringbool().default(false).catch(false),
   /** Shared with the game's trial (/jeu-essai). Anything unusable counts as none: a trial never stops the site. */
   GAME_TRIAL_SECRET: z.string().min(32).optional().catch(undefined),
   /** The trial's server on the internal network. */

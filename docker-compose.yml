@@ -85,6 +85,7 @@ services:
       AGENTS_CATEGORY_ID:
       WEB_DB_PASSWORD: ${WEB_DB_PASSWORD:-}
       SCREEN_DB_PASSWORD: ${SCREEN_DB_PASSWORD:-}
+      GAME_DB_PASSWORD: ${GAME_DB_PASSWORD:-}
       MESSAGE_RETENTION_DAYS:
       SITE_URL: ${SITE_URL:-}
       SITE_OWNER_ID: ${SITE_OWNER_ID:-}
@@ -113,6 +114,8 @@ services:
       BOT_TIMEZONE: ${BOT_TIMEZONE:-Europe/Paris}
       # Empty: the site has no game
       GAME_SECRET: ${GAME_SECRET:-}
+      # On with the game's own database user: its server then keeps the accounts
+      GAME_SAVES: ${GAME_DB_PASSWORD:+on}
       # Empty: the site knows no trial of the game (docker/essai.compose.yml)
       GAME_TRIAL_SECRET: ${GAME_TRIAL_SECRET:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -159,7 +162,8 @@ services:
     networks: [db]
 
   # The game's server. Off unless COMPOSE_PROFILES=game is in .env; nothing else waits for it,
-  # so the site and le direct never depend on it. No published port, no internet.
+  # so the site and le direct never depend on it. No published port, no internet. It reads and
+  # writes the game's own tables, nothing else of the database.
   game:
     image: ${GAME_IMAGE:-ghcr.io/leobdt/archive-9-game:latest}
     profiles: [game]
@@ -167,9 +171,11 @@ services:
     environment:
       SITE_URL: ${SITE_URL}
       GAME_SECRET: ${GAME_SECRET:-}
+      # Empty without its password: each browser then keeps its player's progress
+      GAME_DATABASE_URL: ${GAME_DB_PASSWORD:+postgres://archive9_game:${GAME_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     mem_limit: 128m
-    networks: [game]
+    networks: [game, db]
 
   tunnel:
     image: cloudflare/cloudflared:2026.11.1

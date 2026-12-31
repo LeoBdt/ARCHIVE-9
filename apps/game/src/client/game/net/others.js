@@ -6,14 +6,19 @@ import { S, add, dispose } from "../engine/three-setup.js";
 import { label } from "../engine/labels.js";
 import { grainOf } from "../actors/figures-grain.js";
 import { wearFigure } from "../actors/wear-figure.js";
-import { WEAR_SAVE, wearReskin } from "../actors/wear-player.js";
+import { WEAR_SAVE, wearDress, wearKeep, wearReskin } from "../actors/wear-player.js";
 import { player, stride, visitors } from "../actors/people.js";
-import { giveLantern, stroll } from "../actors/villagers.js";
+import { giveLantern, plays, stroll } from "../actors/villagers.js";
 import { PH, surfaceAt } from "../actors/physics.js";
 import { SIT, seatPlaces, sitPose, standUp } from "../actors/seats.js";
 import { EMW, emoDef, emoEnd, emoPlay } from "../emotes/emotes.js";
 import { PN } from "../admin/panel.js";
-import { FIT, ROY, SHOPUI, petAlive, petBury, petHeel, petPuff } from "../shop/shop.js";
+import { PROGRESS, bookSet, saveProgress } from "../world/places.js";
+import { OPT, applyOpt, drawOpts, saveOpt } from "../ui/options.js";
+import { finalesSync } from "../ui/announce-queue.js";
+import { applyMix } from "../sound/sound.js";
+import { musicChosen } from "../sound/audio.js";
+import { FIT, ROY, SHOPUI, petAlive, petBury, petFollow, petHeel, petMine, petOf, petPuff } from "../shop/shop.js";
 
 /**
  * frozen: the keys don't move you (not connected). tick: run at each frame, once you have moved; now: the moment it shows.
@@ -41,6 +46,27 @@ export function mine() {
 }
 export function put(pose) { player.position.set(pose.x, pose.y, pose.z); player.rotation.y = pose.heading; PH.vy = 0; PH.ground = true; }
 export const stand = () => standUp();
+export const playing = plays;
+export const book = bookSet;
+/** @type {import("../../net/session.ts").Stage["adopt"]} */
+export function adopt({ look, pet, options, notes }) {
+  if (notes) {
+    WEAR_SAVE.entree = notes.entered; if (notes.photo !== null) WEAR_SAVE.ia = notes.photo ? "yes" : "no"; wearKeep();
+    const seen = Object.keys(PROGRESS.finales).length; Object.assign(PROGRESS.finales, notes.finales); if (Object.keys(PROGRESS.finales).length > seen) finalesSync(); if (notes.petKey !== null) PROGRESS.petKey = notes.petKey;
+    PROGRESS.playedS = Math.max(PROGRESS.playedS, notes.playedS); PROGRESS.walkedM = Math.max(PROGRESS.walkedM, notes.walkedM);
+    saveProgress();
+  }
+  if (options) {
+    const { music } = OPT; Object.assign(OPT, structuredClone(options)); saveOpt();
+    // the smoothing waits for the next load: the canvas is born with it
+    applyOpt(); applyMix(); if (OPT.music !== music) musicChosen(); if ($("#opts").style.display === "block") drawOpts();
+  }
+  if (look) wearDress(look);
+  if (pet !== undefined) {
+    if (pet && !petMine(petOf(pet))) ROY.st.own.pet.push(pet); // bought on another machine
+    petFollow(pet);
+  }
+}
 
 /* --- the others --- */
 export function dress(id, name, look) {

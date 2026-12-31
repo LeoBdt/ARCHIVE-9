@@ -1,3 +1,4 @@
+import { placesOf as placeOfRank } from "@archive-9/game-protocol/places";
 import { hash, short } from "../engine/boot.js";
 
 /* ---------- the site's snapshot (packages/game-protocol/src/snapshot.ts), in the shapes the game reads: server-data.js ---------- */
@@ -47,10 +48,7 @@ export function dayHours(hours, usual, at) {
 }
 
 // Which place each rank gets, in the ranks' order; the last ones have none when the land is full.
-export function placesOf(ranks, count) {
-  const own = new Set(ranks.filter((r) => r < count)), gaps = Array.from({ length: count }, (_, k) => k).filter((k) => !own.has(k));
-  return ranks.map((r) => (r < count ? r : gaps.shift())).filter((k) => k !== undefined);
-}
+export const placesOf = (ranks, count) => placeOfRank(ranks, count).filter((k) => k !== undefined);
 
 // `kept`: { names, rooms } of an earlier reading in the same visit
 export function fromSnapshot(w, kept = {}) {
@@ -65,7 +63,7 @@ export function fromSnapshot(w, kept = {}) {
   });
   const byId = new Map(CH.map((c) => [c.id, c]));
   // last: their last message of the last 24 h, { c: the channel, ago: minutes }; null: longer ago, or never
-  const PEOPLE = w.people.map((p) => ({ id: p.id, name: names.get(p.id), bot: p.isBot, inGuild: p.inGuild, avatar: p.avatar, messages: p.messages, today: p.today, last: p.last && byId.has(p.last.channelId) ? { c: byId.get(p.last.channelId), ago: ago(p.last.at) } : null }));
+  const PEOPLE = w.people.map((p) => ({ id: p.id, name: names.get(p.id), bot: p.isBot, inGuild: p.inGuild, avatar: p.avatar, messages: p.messages, today: p.today, played: p.played, last: p.last && byId.has(p.last.channelId) ? { c: byId.get(p.last.channelId), ago: ago(p.last.at) } : null }));
 
   const DRAWERS = w.drawers.map((d) => [d.label, d.color]);
   const dossier = (id, name, d) => ({ id, name, changedAt: d ? Date.parse(d.changedAt) : 0, summaryAt: d?.summaryAt ? Date.parse(d.summaryAt) : null, items: dealItems(name, w.drawers.map((x) => d?.drawers[x.key] ?? 0)) });

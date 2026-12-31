@@ -1,3 +1,4 @@
+import { SAVES } from "../../net/saves.ts";
 import { $ } from "../engine/boot.js";
 import { HASH, S } from "../engine/three-setup.js";
 import { audioOn } from "../sound/sound.js";
@@ -73,6 +74,6 @@ SHOPUI.pick.mes = null;
   }, true);
 } // seconds on screen, read time: a dozen words at 4 a second, and the clerk's own five seconds and a half (shopBuy) that start with it
 petHint = document.createElement("div"); petHint.id = "pethint"; petHint.hidden = true; document.body.append(petHint);
-try { PROGRESS.petKey = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? "null")?.petKey; } catch { /* no readable save: the default key */ }
+try { PROGRESS.petKey = JSON.parse(SAVES.read(PROGRESS_KEY) ?? "null")?.petKey; } catch { /* no readable save: the default key */ }
 if (/[#&]pethint/.test(HASH)) { ROY.sim = true; ROY.st = { ...royFresh(), own: { pet: ["renard"], emote: [] }, pet: "renard" }; delete PROGRESS.petKey; }
 }

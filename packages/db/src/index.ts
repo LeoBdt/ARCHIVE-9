@@ -42,3 +42,5 @@ export * from "./repositories/unit-days.ts";
 export * from "./repositories/world.ts";
 export * from "./repositories/world-castle.ts";
 export * from "./repositories/world-live.ts";
+export * from "./game-role.ts";
+export * from "./repositories/game-account.ts";

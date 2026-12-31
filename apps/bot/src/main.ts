@@ -25,6 +25,7 @@ import { AtWork } from "./at-work.ts";
 import { CatchUp } from "./catchup.ts";
 import { COMMANDS, handleInteraction } from "./commands.ts";
 import { parseEnv, routesFrom, unitTokens } from "./env.ts";
+import { prepareGameUser } from "./game-user.ts";
 import { startHealthServer } from "./health.ts";
 import { Ingest } from "./ingest.ts";
 import type { LearningDeps } from "./learning/analyse.ts";
@@ -91,6 +92,7 @@ if (env.SCREEN_DB_PASSWORD) {
   await ensureScreenRole(sqlClient, env.SCREEN_DB_PASSWORD);
   log.info("screen database user ready");
 }
+if (env.GAME_DB_PASSWORD) await prepareGameUser(sqlClient, env.GAME_DB_PASSWORD, log);
 // Its own code, read in conversations and during the evening investigation.
 const source = new SourceCode({ repo: env.GITHUB_REPO, sha: env.GIT_SHA });
 // The web: pages are read by its own code, searches go through the engine whose key is set.

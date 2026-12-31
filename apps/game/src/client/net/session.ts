@@ -3,7 +3,10 @@ import type { ClientMessage } from "@archive-9/game-protocol/client-message";
 import { toLook, type Emote, type Look, type Pet } from "@archive-9/game-protocol/look";
 import { fromWire, TICK_MS, toWire, type PlayedEmote, type Pose, type ServerMessage, type WirePlayer } from "@archive-9/game-protocol/protocol";
 import { SIGNS_PER_S, WARP_MS } from "@archive-9/game-protocol/rules";
+import { lookSchema, type GameAccount, type GameNotes, type GameOptions } from "@archive-9/game-protocol/account";
+import type { FoundKind } from "@archive-9/game-protocol/places";
 import { ServerClock } from "./clock.ts";
+import { SURE_MS, type Saves } from "./saves.ts";
 import { Track } from "./track.ts";
 
 /** Your own character, as the game holds it at this frame. */
@@ -35,9 +38,23 @@ export interface Stage {
   /** `late`: seconds since it began. `joined`: it was under way when you came in. */
   emote: (id: number, emote: Emote | null, late: number, joined: boolean) => void;
   drop: (id: number) => void;
+  /** Everyone in the game now, you included: nobody is a villager and a player at once. */
+  playing: (memberIds: ReadonlySet<string>) => void;
+  /** Something is in your book, with its date, or isn't after all (null). */
+  book: (kind: FoundKind, id: string, at: string | null) => void;
+  /** Changed on another machine: only what is given. */
+  adopt: (theirs: Theirs) => void;
+}
+
+export interface Theirs {
+  look?: Look;
+  pet?: Pet | null;
+  options?: GameOptions | null;
+  notes?: GameNotes;
 }
 
 interface Other {
+  memberId: string;
   name: string;
   track: Track;
   look: Look | null;
@@ -57,16 +74,24 @@ const WARP_GAP_MS = WARP_MS * 1.2;
 /** Half of what the server lets through at once: the rest is for what the network holds back. */
 const SIGNS_AT_ONCE = 5 * SIGNS_PER_S;
 
+/** The same text for the same look, wherever it comes from. */
+const lookText = (skin: unknown) => JSON.stringify(lookSchema.parse(toLook(skin)));
+
 const samePlace = (a: Pose, b: Pose) => Math.hypot(a.x - b.x, a.z - b.z) <= STEP_MAX_M;
 
 /** Tells the server what you do and shows what the others do, once a frame. */
 export class Session {
   readonly #stage: Stage;
   readonly #send: (message: ClientMessage) => boolean;
+  readonly #saves: Saves | null;
   readonly #clock = new ServerClock();
   readonly #others = new Map<number, Other>();
-  #me: { id: number; back: number } | null = null;
-  #told: { skin: unknown; pet: Pet | null; seat: number | null; emote: Mine["emote"] } = { skin: null, pet: null, seat: null, emote: null };
+  #me: { id: number; memberId: string; back: number } | null = null;
+  #told: { skin: unknown; pet: Pet | null | undefined; seat: number | null; emote: Mine["emote"] } = { skin: null, pet: null, seat: null, emote: null };
+  /** The look and the pet the server has, as far as this page knows: a difference is a change made here. Undefined: it never said. */
+  #base: { look?: string; pet?: Pet | null } = {};
+  /** Sent, and maybe lost with the connection. */
+  #flying: { at: number; base: { look?: string; pet?: Pet | null } }[] = [];
   #signs = new Allowance(SIGNS_PER_S, SIGNS_AT_ONCE, 0);
   #was: Pose | null = null;
   #warpDue = false;
@@ -75,9 +100,13 @@ export class Session {
   /** When the next move may leave. */
   #due = 0;
 
-  constructor(stage: Stage, send: (message: ClientMessage) => boolean) {
+  constructor(stage: Stage, send: (message: ClientMessage) => boolean, saves: Saves | null = null) {
     this.#stage = stage;
     this.#send = send;
+    this.#saves = saves;
+    const { look, pet } = saves?.worn ?? {};
+    if (look) this.#base.look = lookText(look);
+    if (pet !== undefined) this.#base.pet = pet;
   }
 
   /** The others here, for the page's own count and the tests. */
@@ -86,23 +115,35 @@ export class Session {
   }
 
   receive(message: ServerMessage, local: number): void {
-    const other = "id" in message ? this.#others.get(message.id) : undefined;
+    const other = "id" in message && typeof message.id === "number" ? this.#others.get(message.id) : undefined;
     switch (message.t) {
       case "welcome":
         for (const id of [...this.#others.keys()]) this.#drop(id);
         this.#clock.start(message.now, local);
-        this.#me = { id: message.id, back: 0 };
+        this.#me = { id: message.id, memberId: message.memberId, back: 0 };
         for (const player of message.players) this.#join(player);
         // A new connection knows nothing of us: where the game put us, not where the server thinks, then the rest.
         this.#told = { skin: null, pet: null, seat: null, emote: null };
         this.#signs = new Allowance(SIGNS_PER_S, SIGNS_AT_ONCE, local);
         this.#warpDue = true;
+        this.#catchUp(message.account);
+        this.#playing();
         break;
       case "join":
         this.#join(message.player);
+        this.#playing();
         break;
       case "leave":
         this.#drop(message.id);
+        this.#playing();
+        break;
+      case "found":
+        this.#saves?.settle(message.kind, message.id, true);
+        this.#stage.book(message.kind, message.id, message.at);
+        break;
+      case "unfound":
+        this.#saves?.settle(message.kind, message.id, false);
+        this.#stage.book(message.kind, message.id, null);
         break;
       case "moves":
         for (const [id, ago, ...pose] of message.moves) this.#others.get(id)?.track.add(fromWire(pose), message.now - ago, local);
@@ -129,6 +170,9 @@ export class Session {
         break;
       case "pong":
         this.#clock.add(message.at, message.now, local);
+        this.#saves?.heard(message.at);
+        for (const { base } of this.#flying.filter((f) => f.at < message.at - SURE_MS)) Object.assign(this.#base, base);
+        this.#flying = this.#flying.filter((f) => f.at >= message.at - SURE_MS);
         break;
       case "renew":
         break;
@@ -149,12 +193,39 @@ export class Session {
     if (this.#send({ t: "move", n: this.#me.back, at: this.#stamp(local), pose: toWire(pose) })) this.#was = pose;
   }
 
+  /** Another machine may have changed the account since: this page takes it, except for what it changed itself and couldn't say. */
+  #catchUp(account: GameAccount | null): void {
+    const mine = this.#stage.mine();
+    const kept = this.#saves?.begin(account);
+    this.#flying = [];
+    if (!account) return;
+    if (this.#saves?.account) for (const { kind, id, at } of account.found) this.#stage.book(kind, id, at);
+    const theirs: Theirs = { ...kept };
+    if (account.look) {
+      const [here, there] = [lookText(mine.skin), lookText(account.look)];
+      if (here !== there && (this.#base.look === undefined || here === this.#base.look)) theirs.look = account.look;
+      this.#base.look = there;
+    }
+    // Without notes it was never really used: no pet is then no choice.
+    if (account.pet !== null || account.notes) {
+      if (mine.pet !== account.pet && (this.#base.pet === undefined || mine.pet === this.#base.pet)) theirs.pet = account.pet;
+      this.#base.pet = account.pet;
+    }
+    // Put away while nobody could hear it.
+    if (account.pet !== null && mine.pet === null && theirs.pet === undefined) this.#told.pet = undefined;
+    if (Object.keys(theirs).length) this.#stage.adopt(theirs);
+  }
+
+  #playing(): void {
+    if (this.#me) this.#stage.playing(new Set([this.#me.memberId, ...[...this.#others.values()].map((o) => o.memberId)]));
+  }
+
   #stamp(local: number): number {
     return Math.max(0, Math.round(this.#clock.now(local)));
   }
 
-  #join({ id, name, pose, look, pet, seat, emote }: WirePlayer): void {
-    this.#others.set(id, { name, track: new Track(fromWire(pose)), look, pet, seat, emote, joined: emote, shown: { look: null, pet: null, seat: null, emote: null } });
+  #join({ id, memberId, name, pose, look, pet, seat, emote }: WirePlayer): void {
+    this.#others.set(id, { memberId, name, track: new Track(fromWire(pose)), look, pet, seat, emote, joined: emote, shown: { look: null, pet: null, seat: null, emote: null } });
   }
 
   #drop(id: number): void {
@@ -165,10 +236,19 @@ export class Session {
   #tell(me: { id: number; back: number }, mine: Mine, local: number): void {
     if (mine.away) this.rest(local);
     else this.#walk(me, mine.pose, local, this.#stamp(local));
+    // The server only believes what you find where it knows you stand.
+    if (!mine.away && !this.#warpDue) this.#saves?.claim(this.#send);
+    this.#saves?.tell(this.#send, local);
     const told = this.#told;
     const say = (message: ClientMessage) => this.#signs.take(local) && this.#send(message);
-    if (mine.skin !== told.skin && say({ t: "look", look: toLook(mine.skin) })) told.skin = mine.skin;
-    if (mine.pet !== told.pet && say({ t: "pet", pet: mine.pet })) told.pet = mine.pet;
+    if (mine.skin !== told.skin && say({ t: "look", look: toLook(mine.skin) })) {
+      told.skin = mine.skin;
+      this.#flying.push({ at: local, base: { look: lookText(mine.skin) } });
+    }
+    if (mine.pet !== told.pet && say({ t: "pet", pet: mine.pet })) {
+      told.pet = mine.pet;
+      this.#flying.push({ at: local, base: { pet: mine.pet } });
+    }
     if (mine.seat !== told.seat && say({ t: "sit", seat: mine.seat })) told.seat = mine.seat;
     if (mine.emote !== told.emote) {
       const emote = mine.emote && { id: mine.emote.id, at: this.#stamp(mine.emote.since) };

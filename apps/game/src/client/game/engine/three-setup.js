@@ -1,3 +1,5 @@
+import { SAVES } from "../../net/saves.ts";
+import { h2, vnoise } from "@archive-9/game-protocol/land";
 import { $, T, DEVTOOLS } from "./boot.js";
 import { FLEUR_LOW, FLEUR_TALL, fleurTile } from "../world/flower-ground.js";
 import { SURF, surfOf, surfAs } from "./surfaces.js";
@@ -117,8 +119,7 @@ export const mesh = (w, h, d, color, glow) => { const m = new T.Mesh(UNIT, glow 
 // stone: a course a metre (collisions and what hides you go by course), one colour: the tile draws the stones, each its tone
 export function stone(v, x, y, z, w, h, d, hex) { return surfAs(v, "stone", () => { for (let k = 0; k < h; k++) { const last = h - k <= 1.25; v.box(x, y + k, z, w, last ? h - k : 1, d, hex); if (last) break; } }); }
 // small value noise, for grass patches
-export const h2 = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
-export const vnoise = (x, z) => { const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, a = h2(ix, iz), b = h2(ix + 1, iz), c = h2(ix, iz + 1), d = h2(ix + 1, iz + 1); return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz; };
+export { h2, vnoise };
 // a pixel texture drawn in code (water, sky)
 export function pixTex(w, h, draw) { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); const t = new T.CanvasTexture(c); t.magFilter = t.minFilter = T.NearestFilter; t.generateMipmaps = false; t.colorSpace = T.SRGBColorSpace; return t; }
 
@@ -136,7 +137,7 @@ S = { px: 1, bots: false, night: HASH.includes("nuit") ? true : HASH.includes("j
 cv = $("#c");
 // smooth edges (4 samples a pixel where the card has them): on unless the Options say no (70-options.js, « Lissage »). A canvas takes it when it
 // is created and never after, so the choice is read here from the save and changing it loads the page again. #aa=0 / #aa=1: for a capture
-SMOOTH = hv("aa") ? hv("aa") !== "0" : (() => { try { return JSON.parse(localStorage.getItem("a9-opts") ?? "{}").smooth !== false; } catch { return true; } })();
+SMOOTH = hv("aa") ? hv("aa") !== "0" : (() => { try { return JSON.parse(SAVES.read("a9-opts") ?? "{}").smooth !== false; } catch { return true; } })();
 R = new T.WebGLRenderer({ canvas: cv, antialias: SMOOTH, powerPreference: "low-power" });
 R.setPixelRatio(1); R.shadowMap.enabled = true; R.shadowMap.type = T.BasicShadowMap;
 scene = new T.Scene();

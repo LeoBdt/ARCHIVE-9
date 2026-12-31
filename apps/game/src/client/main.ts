@@ -4,6 +4,7 @@ import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/700.css";
 import "./style.css";
 import { Connection } from "./net/connection.ts";
+import { loadSaves, SAVES } from "./net/saves.ts";
 import { siteLive } from "./net/live.ts";
 import { Session } from "./net/session.ts";
 import { loadWorld, type WorldSnapshot } from "./net/world.ts";
@@ -17,6 +18,8 @@ const askTicket = import.meta.env.DEV ? (await import("./dev/account.ts")).devTi
 // Asked for while the game's code loads: the world is built from it, all at once.
 const made = import.meta.env.DEV ? (await import("./dev/world.ts")).devWorldUrl() : undefined;
 const asked = loadWorld(made);
+// The real game only: a trial and development keep to their browser.
+const mine = import.meta.env.DEV || import.meta.env.MODE === "trial" ? Promise.resolve(true) : loadSaves();
 // A made-up server plays its own life (game/dev/made-up-life.js).
 const source = made !== undefined && !made.includes("monde=site") ? null : siteLive;
 const waiting = source ? source.waiting() : Promise.resolve(null);
@@ -49,7 +52,7 @@ function join(): Promise<void> {
         session.receive(message, performance.now());
       },
     });
-    const session = new Session(stage, (message) => connection.send(message));
+    const session = new Session(stage, (message) => connection.send(message), SAVES);
     stage.NET.tick = (dt: number, now: number) => {
       session.frame(now, dt, playing);
     };
@@ -59,6 +62,7 @@ function join(): Promise<void> {
     });
     // Going to another page keeps this one asleep in the browser, connection open: the others would see you stand there for minutes.
     addEventListener("pagehide", () => {
+      SAVES.tell((message) => connection.send(message), Infinity);
       connection.stop();
     });
     addEventListener("pageshow", (event) => {
@@ -82,6 +86,7 @@ async function play(snapshot: WorldSnapshot): Promise<void> {
   if (import.meta.env.DEV) document.body.dataset.up = "1";
 }
 
-const answer = await asked;
+const [answer, ready] = await Promise.all([asked, mine]);
 if (typeof answer === "string") showNotice(answer);
+else if (!ready) showNotice("unreachable");
 else await play(answer);

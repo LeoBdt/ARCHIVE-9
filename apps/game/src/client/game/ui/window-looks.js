@@ -41,7 +41,7 @@ export function bookLayout() {
   const left = document.createElement("div"), right = document.createElement("div"), top = document.createElement("div"), h3 = [...el.querySelectorAll("h3")];
   left.className = "bl"; left.append(el.querySelector("h2"));
   for (const b of [...tabs.children]) { const m = /^(.*) (\d+)\/(\d+)$/.exec(b.textContent); if (m) put(b, html`<small>${m[1]}</small><b>${m[2]} / ${m[3]}</b>${bookBar(+m[2], +m[3])}`); left.append(b); }
-  const forget = el.querySelector("#bforget"), close = el.querySelector("#bclose"); left.append(forget); put(close, html`${kc("Échap", "dk")}fermer`);
+  const close = el.querySelector("#bclose"); put(close, html`${kc("Échap", "dk")}fermer`);
   // the page's title: the lands' own count on the page of places (the tab counts the places), else the page's name
   top.className = "top"; put(top, html`<b>${{ sec: "Secrets", arch: "Les ARCHIVE" }[BOOK.page] ?? h3[0]?.textContent ?? ""}</b>`); top.append(close);
   tabs.remove(); act.remove(); h3.forEach((h) => h.remove());

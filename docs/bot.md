@@ -7,7 +7,7 @@
 1. Environment variables are read and validated with zod. The process exits if one is missing or invalid.
 2. Pending Drizzle migrations are applied.
 3. When Postgres has pgvector, the search index is set up (see [Search index](memory.md#search-index)).
-4. The site's and le direct's database users are created or updated, when `WEB_DB_PASSWORD` and `SCREEN_DB_PASSWORD` are set, and its own read-only introspection user and views are rebuilt (see [Database users](data-and-privacy.md#database-users)). If that fails, it starts anyway without `queryMyDatabase`.
+4. The site's, le direct's and the game's database users are created or updated, when `WEB_DB_PASSWORD`, `SCREEN_DB_PASSWORD` and `GAME_DB_PASSWORD` are set, and its own read-only introspection user and views are rebuilt (see [Database users](data-and-privacy.md#database-users)). A wrong `GAME_DB_PASSWORD` is logged and only keeps the game closed. If the introspection fails, it starts anyway without `queryMyDatabase`.
 5. Settings are loaded. On first start, `LISTENED_CHANNEL_IDS` seeds the listened channels.
 6. A health server listens on `HEALTH_PORT` (3001): `GET /health` returns 200 when Discord is connected and the database responds, 503 otherwise. Docker uses it as the healthcheck.
 7. The bot logs in to Discord. Once connected, it starts the learning jobs and the site request worker, writes the changelog of a new version, updates its bio and avatar when they differ, registers the guild commands, publishes the channel list for the site and syncs who is on the server.
