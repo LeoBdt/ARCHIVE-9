@@ -298,7 +298,8 @@ for (const a of AVATARS) prep(a);
 for (const a of AVATARS) if (!a.bot) { a.code = skinV2(a.code); if (a.redo) a.redo = skinV2(a.redo); }
 
 /* ---------- the player's own picture ---------- */
-// takes the place of the test avatar. me: { id, name, avatar (its Discord hash, null: none), defaultColor, cvs (16 × 16), hi (64 × 64), broken (it
+// takes the place of the test avatar. me: { id, name, avatar (its Discord hash, null: none), defaultColor, cvs (16 × 16), hi (64 × 64), photo
+// (the picture itself: { url, width, height }, the very file the model gets), broken (it
 // didn't load), off (nobody to ask), cap (the day's budget is spent), send (shows it to the model once they agree → the answer) }
 function meet(me, answer) {
   const a = { ...me, real: true, title: "", says: "", model: null }; prep(a); a.code = skinV2(a.code);
@@ -325,7 +326,8 @@ function changes(from, to) {
 
 const thumb = (s, a, w, h, cam, yaw) => GARDE_VUES.thumb(s, bare(s) + "|" + a.id, w, h, cam, yaw);
 const thImg = (s, a, w, h, cam, yaw) => html`<img class="th" src="${thumb(s, a, w, h, cam, yaw)}" width="${w}" height="${h}" alt="">`;
-const px = (a, size, cls = "") => html`<img class="px ${cls}" src="${a.url}" width="${size}" height="${size}" alt="">`;
+// a member's own picture as it is; the made-up ones are 16 points wide
+const px = (a, size, cls = "") => html`<img class="px ${a.photo ? "photo" : ""} ${cls}" src="${a.photo?.url ?? a.url}" width="${size}" height="${size}" alt="">`;
 
 // a component: its host carries it, clicks on [data-a] and keys are routed to the nearest one (99-main.js)
 const keepFocus = (host, fn) => { const had = host.contains(gardeActive()), k = had ? gardeActive().closest("[data-fk]")?.dataset.fk : null; fn(); if (had) ((k && host.querySelector(`[data-fk="${k}"]`)) || host.closest(".stage"))?.focus({ preventScroll: true }); };
@@ -490,7 +492,7 @@ function onbState(ctx) {
   const ex = ctx.ex, a = ctx.a, chg = ex.startsWith("change") || ex === "avis";
   const st = { a, ex, chg, step: 0, max: 0, consent: null, wait: false, res: null, use: "code", base: "code", ideas: 0, edit: null, req: false, done: false, alert: chg && ex !== "avis", later: false, mine: null, prev: null };
   // the model is asked again for each picture: a yes was for the one shown then
-  if (chg && a.real) { st.mine = clone(ctx.mine); st.prev = { url: ctx.prev ?? thumb(st.mine, a, 96, 96, "head", FRONTYAW) }; st.use = st.base = "mine"; }
+  if (chg && a.real) { st.mine = clone(ctx.mine); st.prev = ctx.prev ? { photo: ctx.prev } : { url: thumb(st.mine, a, 96, 96, "head", FRONTYAW) }; st.use = st.base = "mine"; }
   // already answered about this picture, the page was loaded again: nothing to ask
   if (a.real && a.verdict) { st.consent = "yes"; st.res = a.verdict; st.asked = true; if (st.res === "redo" && !chg) st.use = st.base = "model"; }
   if (chg && !a.real) {
@@ -533,7 +535,7 @@ function onbAsk(st, yes, draw) {
 }
 function reqHtml(st) {
   const a = st.a, ans = st.consent === "yes" && (st.res === "ok" || st.res === "redo");
-  return html`${[html`<div class="req"><header><h3>La requête</h3><button class="b2 sm" data-a="req" data-fk="reqx">Fermer</button></header><div class="req-g"><div><h4>Ce qui part</h4><div class="req-s">${px(a, 64)}<pre>Ta photo de profil, 512 × 512 px</pre></div><pre>${JSON.stringify(toLook(a.code))}</pre>`,
+  return html`${[html`<div class="req"><header><h3>La requête</h3><button class="b2 sm" data-a="req" data-fk="reqx">Fermer</button></header><div class="req-g"><div><h4>Ce qui part</h4><div class="req-s">${px(a, a.photo ? 128 : 64)}<pre>Ta photo de profil, ${a.photo?.width ?? 512} × ${a.photo?.height ?? 512} px</pre></div><pre>${JSON.stringify(toLook(a.code))}</pre>`,
     html`<h4>À qui</h4><pre>DeepSeek, tâche « vision »</pre><h4>La réponse</h4><pre>${ans ? answer2(a) : st.res === "down" ? "Aucune réponse" : "Pas encore de réponse"}</pre></div><div><h4>La consigne</h4><pre>${PROMPT2}</pre></div></div></div>`]}`;
 }
 function openEd(ctx, st, done) {
@@ -566,7 +568,7 @@ function stepView(st, id) {
   switch (id) {
     case "jeu": return { h: "Bienvenue au Royaume", lead: "Le Royaume, c'est le serveur en 3D.", body: html`<dl class="facts">${GAME_FACTS.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl><h4>Les touches</h4>${keyRow()}`, pic: true, figs: [], pri: next, links: [] };
     case "perso": return { h: "Voici ton personnage", lead: a.broken ? "Je n'arrive pas à lire ta photo de profil pour l'instant. Je t'ai habillé d'après ton identifiant." : w === "default" ? "Tu n'as pas de photo de profil sur Discord. Je t'ai habillé à la couleur de ton avatar par défaut, le reste vient de ton identifiant." : "Je l'ai fabriqué à partir de ta photo de profil.",
-      body: html`<div class="src">${px(a, 96)}<div><h4>${w === "default" ? "Les couleurs de ton avatar" : "Les couleurs de ta photo"}</h4><div class="pal">${a.pal.map((c) => html`<i data-css="--c:${c}"></i>`)}</div></div></div><p>Tu pourras tout changer dans la garde-robe.</p>`, figs: [["code", "", a.code]], wave: true, pri: next, links: [] };
+      body: html`<div class="src">${px(a, a.photo ? 128 : 96)}<div><h4>${w === "default" ? "Les couleurs de ton avatar" : "Les couleurs de ta photo"}</h4><div class="pal">${a.pal.map((c) => html`<i data-css="--c:${c}"></i>`)}</div></div></div><p>Tu pourras tout changer dans la garde-robe.</p>`, figs: [["code", "", a.code]], wave: true, pri: next, links: [] };
     case "photo": return { h: "Ta photo de profil a changé", lead: "Ton personnage ne bouge pas tant que tu n'as pas choisi.", body: html`<div class="swap big">${px(st.prev, 96)}<i></i>${px(a, 96)}</div><p>J'ai refait un personnage par le code. ${sent}</p>`, figs: [["mine", "Le tien aujourd'hui", st.mine], ["code", "Le nouveau, par le code", a.code]], pri: next, links: [] };
     case "modele": {
       const mo = a.model, req = [["Voir la requête", "req"]];

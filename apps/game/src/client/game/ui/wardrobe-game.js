@@ -14,6 +14,7 @@ import { pnPhotoCase } from "../admin/panel-characters.js";
 import { clk, frame } from "../engine/loop.js";
 import { addRules, html, put } from "../../ui/html.ts";
 import { DEFAULT_COLORS, defaultPicture, loadPicture, pictureUrl, readPortrait, REAL_PICTURE, sendPortrait } from "../../net/portrait.ts";
+import { PORTRAIT_PX } from "@archive-9/game-protocol/portrait";
 import { SITE } from "../../net/site.ts";
 
 /* ---------- the entry and the wardrobe in the game: when they open, what they do to the player, what they keep ----------
@@ -64,14 +65,14 @@ function gardeCas() { if (GARDE.me) return WEAR_SAVE.entree ? "change" : "premie
 // The player's own picture, read while the world loads: the way in waits for it, and never fails for it
 async function gardeMe() {
   const [me, known] = await Promise.all([SITE.me.settled(), readPortrait()]), { id = "0", name, avatar: seen = null } = me.data ?? {}, avatar = known ? known.avatar : seen;
-  const [hi, cvs] = await Promise.all([avatar ? loadPicture(pictureUrl(id, avatar, 64), 64) : null, loadPicture(pictureUrl(id, avatar, avatar ? 16 : 64), 16)]);
+  const url = pictureUrl(id, avatar, PORTRAIT_PX), [photo, hi, cvs] = await Promise.all([loadPicture(url), avatar ? loadPicture(pictureUrl(id, avatar, 64), 64) : null, loadPicture(pictureUrl(id, avatar, avatar ? 16 : 64), 16)]);
   const read = !avatar || (hi && cvs), defaultColor = DEFAULT_COLORS[defaultPicture(id)];
-  GARDE.me = GARDE_UI.meet({ id, name, avatar: read ? avatar : null, broken: !me.data || !read, defaultColor, cvs: (read && cvs) || gardePlain(defaultColor), hi, off: !known, cap: known?.cap, send: (look) => sendPortrait(avatar, look) }, read ? known?.answer : null);
+  GARDE.me = GARDE_UI.meet({ id, name, avatar: read ? avatar : null, broken: !me.data || !read, defaultColor, photo: read && photo ? { url, width: photo.width, height: photo.height } : null, cvs: (read && cvs) || gardePlain(defaultColor), hi, off: !known, cap: known?.cap, send: (look) => sendPortrait(avatar, look) }, read ? known?.answer : null);
   if (GARDE.me.broken || !WEAR_SAVE.entree) return;
   // they came in before this was kept: from now on, a change is one
   if (WEAR_SAVE.avatar === undefined) { WEAR_SAVE.avatar = avatar ?? ""; wearKeep(); }
   // the one before, if Discord still has it: else their character's head stands for it
-  else if (gardeChanged()) GARDE.prev = (await loadPicture(pictureUrl(id, WEAR_SAVE.avatar || null, WEAR_SAVE.avatar ? 16 : 64), 16))?.toDataURL();
+  else if (gardeChanged()) { const was = pictureUrl(id, WEAR_SAVE.avatar || null, PORTRAIT_PX); if (await loadPicture(was)) GARDE.prev = { url: was }; }
 }
 const gardePlain = (color) => { const c = Object.assign(document.createElement("canvas"), { width: 16, height: 16 }), g = c.getContext("2d"); g.fillStyle = color; g.fillRect(0, 0, 16, 16); return c; };
 // not the picture their character was settled on any more
