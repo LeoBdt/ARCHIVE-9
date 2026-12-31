@@ -36,6 +36,9 @@ export function withheldNote(kinds: readonly WithheldKind[]): string {
   return `${String(n)} info${n > 1 ? "s" : ""} écartée${n > 1 ? "s" : ""} ${WITHHELD_MARK} : ${labels}`;
 }
 
+/** Ends the detail of a call that looked at an image or a file of a private DM: until its answer is recorded, nothing else says whose it is. */
+export const PRIVATE_DM_MARK = "MP privé";
+
 /** The words every note of why the analysis read now starts with, so the journal finds it in a call's detail. */
 export const READ_MARK = "lu :";
 const READ_ORDER: ReadRule[] = ["done", "long", "full", "reflection", "catchup", "order"];

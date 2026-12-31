@@ -145,7 +145,7 @@ describe.skipIf(!url)("the game's world", () => {
       await db.insert(schema.tokenPassSnapshots).values({ grantedUsd: 5, remainingUsd: 3.5, monthEndsAt: new Date(Date.now() + 20 * DAY), windowLimitUsd: 1, windowUsedUsd: 0.25, windowStartedAt: new Date(Date.now() - 60 * MIN), windowEndsAt: new Date(Date.now() + 240 * MIN) });
       for (const [authorId, costUsd] of [[TOM, 0.5], [GONE, 0.7], [OTHER_BOT, 0.6]] as const) {
         const runId = crypto.randomUUID();
-        await db.insert(schema.decisions).values({ ...decided("replied", SECRET, "conseil-secret"), authorId, runId, createdAt: new Date(Date.now() - 3 * DAY) });
+        await db.insert(schema.decisions).values({ ...decided("replied", FIRST, "blabla"), authorId, runId, createdAt: new Date(Date.now() - 3 * DAY) });
         await db.insert(schema.aiUsage).values({ runId, task: "reply", provider: "openrouter", model: "m", costUsd, durationMs: 1, status: "ok", createdAt: new Date(Date.now() - 3 * DAY) });
       }
       await writeBotState(db, "voice", { channelId: SECRET_VOICE, channel: "Vocal caché", people: 2, speaking: false, waiting: [{ memberId: TOM, since: new Date().toISOString() }] });
@@ -284,6 +284,20 @@ describe.skipIf(!url)("the game's world", () => {
       await conn.db.delete(schema.aiUsage).where(eq(schema.aiUsage.runId, runId));
     });
 
+    it("moves nobody's cost for an answer in a private channel either, only the total", async () => {
+      const app = site();
+      const before = (await read(app)).world;
+      const runId = crypto.randomUUID();
+      await conn.db.insert(schema.aiUsage).values({ runId, task: "reply", provider: "openrouter", model: "m", costUsd: 0.125, durationMs: 1, status: "ok" });
+      await conn.db.insert(schema.decisions).values({ runId, messageId: "m3", channelId: SECRET, guildId: SERVER, authorId: TOM, outcome: "replied" });
+      changed("settings");
+      const after = (await read(app)).world;
+      expect(after.costs).toEqual(before.costs);
+      expect(after.spending.totalUsd).toBeCloseTo(before.spending.totalUsd + 0.125);
+      await conn.db.delete(schema.decisions).where(eq(schema.decisions.runId, runId));
+      await conn.db.delete(schema.aiUsage).where(eq(schema.aiUsage.runId, runId));
+    });
+
     it("doesn't date a dossier from what its member did in private", async () => {
       const app = site();
       const changedAt = async () => (await read(app)).world.dossiers.find((d) => d.memberId === OWNER)?.changedAt;
@@ -356,7 +370,9 @@ describe.skipIf(!url)("the game's world", () => {
 
     it("says where ARCHIVE-9 sits when the voice channel is public", async () => {
       await writeBotState(conn.db, "voice", { channelId: VOICE, channel: "Vocal 1", people: 2, speaking: false, waiting: [] });
-      expect((await read()).world.voice).toEqual({ channels: [{ id: VOICE, name: "Vocal 1", category: null }], bot: { channelId: VOICE, people: 2 } });
+      await writeBotState(conn.db, "voice_rooms", { at: new Date().toISOString(), rooms: [{ channelId: VOICE, members: [TOM] }] });
+      await writeBotState(conn.db, "jobs", { nextTickAt: new Date(Date.now() + 60_000).toISOString(), tickMs: 300_000, step: null });
+      expect((await read()).world.voice).toEqual({ channels: [{ id: VOICE, name: "Vocal 1", category: null, members: [TOM] }], bot: { channelId: VOICE, people: 1 } });
     });
 
     it("holds 30 versions of its mind and 200 relations", async () => {

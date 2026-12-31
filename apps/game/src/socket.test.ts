@@ -98,7 +98,9 @@ describe("the game's door", () => {
     client.write(`POST ${SOCKET_PATH} HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nContent-Length: 200000\r\n\r\n`);
     client.write(Buffer.alloc(100_000));
     client.resume();
-    await once(client, "close");
+    // Cut with bytes still unread, the connection may end by a reset: hung up all the same. once() would throw on it.
+    client.on("error", () => undefined);
+    await new Promise<void>((resolve) => client.once("close", () => { resolve(); }));
     const open = await new Promise<number>((resolve) => server.getConnections((_, count) => { resolve(count); }));
     expect(open).toBe(0);
   });

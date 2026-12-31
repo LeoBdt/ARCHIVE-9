@@ -1,7 +1,7 @@
 // Every limit in the code, in one place: what it is, what it guards and where the number comes from.
 // Each entry names the line that sets it; a test checks that line is still there.
 
-export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "team", "game", "gameData", "gameLive", "gameTrial", "discord"] as const;
+export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "team", "game", "gameData", "gameLive", "gamePlaces", "gameTrial", "discord"] as const;
 export type LimitArea = (typeof LIMIT_AREAS)[number];
 
 export const LIMIT_GUARDS = ["cost", "time", "context", "safety", "discord"] as const;
@@ -49,6 +49,7 @@ export const LIMIT_LABELS = {
     game: ["Jeu", "Game"],
     gameData: ["Ce que le jeu lit", "What the game reads"],
     gameLive: ["Le direct du jeu", "The game, live"],
+    gamePlaces: ["Les lieux du jeu", "The game's places"],
     gameTrial: ["Essai du jeu", "A trial of the game"],
     discord: ["Discord", "Discord"],
   },
@@ -441,9 +442,6 @@ export const LIMITS: Limit[] = [
   { id: "game-waiting", area: "gameLive", guards: "time", origin: "computed", value: [[5, "s"]], where: at("apps/web/src/server/world-live.ts", "WAITING_KEPT_MS = 5_000"),
     fr: { name: "L'attente, partagée entre les joueurs", detail: "durée de vie", why: "Une page ne la redemande pas plus souvent : elle n'a jamais deux fois la même, et tous partagent un seul calcul.", reached: "Recalculée à la demande suivante ; tout de suite quand un réglage ou la passe avance." },
     en: { name: "The waiting room, one answer for all players", why: "A page asks no more often, so it never gets the same one twice.", reached: "Worked out at the next request; at once when a setting or the round moves." } },
-  { id: "game-huts", area: "gameLive", guards: "time", origin: "computed", value: [[3, ""], [15, "min"]], where: at("packages/game-protocol/src/snapshot.ts", "HUTS_MAX = 3"),
-    fr: { name: "Cabanes des messages privés", detail: "nombre / silence qui en libère une", why: "Le terrain près de la route de l'est en porte trois. Le silence est celui qui termine une conversation pour l'analyse.", reached: "Une conversation de plus n'a pas de cabane tant qu'aucune ne se libère : ses lettres ne se voient pas, ses décisions comptent." },
-    en: { name: "The huts of private messages: how many / the silence that frees one", why: "The land by the east road holds three. The silence is what ends a conversation for the analysis.", reached: "One more conversation has no hut until one is free: its letters don't show, its decisions count." } },
   { id: "game-stream-check", area: "gameLive", guards: "safety", origin: "computed", value: [[25, "s"]], where: at("apps/web/src/server/app.ts", "HEARTBEAT_MS = 25_000"),
     fr: { name: "Droit d'écouter le direct du jeu, revérifié", detail: "écart", why: "Le signe de vie du flux, que Cloudflare couperait après 100 s de silence : deux petites requêtes par joueur.", reached: "Session finie, départ du serveur ou droits changés : le flux se ferme." },
     en: { name: "The right to listen to the game's stream, checked again", why: "The stream's own sign of life, as Cloudflare cuts a silent one after 100 s: two small queries per player.", reached: "Session over, gone from the server or other rights: the stream closes." } },
@@ -453,6 +451,27 @@ export const LIMITS: Limit[] = [
   { id: "game-letters", area: "gameLive", guards: "time", origin: "eye", value: [[90, "s"], [40, "s"]], where: at("apps/game/src/client/game/data/flows.js", "TRAY_S = 90"),
     fr: { name: "Une lettre du jeu qui attend", detail: "la décision du bot / sa pile", why: "Le bot décide en quelques secondes, et ne dit rien d'un message lu avec le suivant. La pile vient de la relecture de l'attente, 15 s au pire.", reached: "La lettre continue sans décision, ou se range sans pile." },
     en: { name: "A letter that waits: for a decision / for its pile", why: "It decides within seconds, or never when read with the next one. The pile's reading takes 15 s at worst.", reached: "It goes on without." } },
+  { id: "game-machine", area: "gamePlaces", guards: "time", origin: "computed", value: [[10, "s"], [30, ""]], where: at("apps/game/src/client/net/site.ts", "MACHINE_FRESH_MS = 10_000"),
+    fr: { name: "Chiffres de la machine", detail: "relecture / distance du cadran, en mètres", why: "L'écran direct les relit toutes les 3 s, mais il est seul : ici chaque joueur les demande. Au-delà de 30 m, soit toute la salle des machines, un cadran ne se lit plus.", reached: "Rien n'est demandé tant que personne n'est près des cadrans." },
+    en: { name: "The machine's figures: read again / distance from the dials, in metres", why: "The desk screen reads them every 3 s, but it is alone: here each player asks. Beyond 30 m, the whole engine room, a dial can't be read.", reached: "Nothing is asked for while nobody is near the dials." } },
+  { id: "game-orders", area: "gamePlaces", guards: "context", origin: "imposed", value: [[6, ""], [5, ""]], where: at("packages/db/src/repositories/world-castle.ts", "TOOLS_SHOWN = 6"),
+    fr: { name: "Outils et fichiers du donjon", detail: "outils les plus utilisés / derniers fichiers du jour", why: "La table des ordres a six places et le fil à sécher cinq feuilles.", reached: "Un outil moins utilisé n'est pas sur la table ; les fichiers plus anciens du jour sont comptés, pas suspendus." },
+    en: { name: "The keep's tools and files: most used tools / the day's last files", why: "The table of orders has six places and the drying line five sheets.", reached: "A tool used less isn't on the table; the day's older files are counted, not hung." } },
+  { id: "game-graves", area: "gamePlaces", guards: "context", origin: "imposed", value: [[50, ""], [10, ""], [6, ""]], where: at("packages/game-protocol/src/snapshot.ts", "GRAVE_PLACES = { stones: 50, vaults: 10, pits: 6 }"),
+    fr: { name: "Tombes du cimetière", detail: "retirés / fusions / en attente", why: "Les places du terrain : cinquante pierres, dix caveaux, six fosses.", reached: "Les plus anciennes n'ont pas de tombe ; le registre du cimetière les garde toutes, jour par jour." },
+    en: { name: "Graves: removed / merged / waiting", why: "The ground's places: fifty stones, ten vaults, six pits.", reached: "The oldest have no grave; the graveyard's register has them all, day by day." } },
+  { id: "game-deploy", area: "gamePlaces", guards: "time", origin: "computed", value: [[15, "min"]], where: at("packages/db/src/repositories/world-castle.ts", "DEPLOY_MS = 15 * 60_000"),
+    fr: { name: "Mise à jour en cours, dite au jeu", detail: "depuis sa dernière étape", why: "Le même délai que l'écran direct : une mise à jour dure quelques minutes.", reached: "Elle n'est plus annoncée comme en cours." },
+    en: { name: "An update under way, told to the game: since its last step", why: "The live screen's delay: an update takes a few minutes.", reached: "It is no longer told as under way." } },
+  { id: "game-bot-gone", area: "gamePlaces", guards: "time", origin: "computed", value: [[3, ""], [12, ""]], where: at("apps/web/src/server/world.ts", "MISSED_TICKS = 3"),
+    fr: { name: "Bot arrêté, vu du jeu", detail: "tours de retard / si un tour est en cours", why: "Un ou deux tours sautés arrivent au redémarrage ; une passe en cours retarde le suivant.", reached: "Le jeu le dit muet, et sa tente n'est plus la sienne." },
+    en: { name: "The bot stopped, seen from the game: rounds late / with one under way", why: "A restart skips one or two rounds, and a pass under way delays the next.", reached: "The game says it is silent, and no tent is his any more." } },
+  { id: "game-voice", area: "gamePlaces", guards: "time", origin: "computed", value: [[1, "min"], [3, "min"]], where: at("apps/web/src/server/world.ts", "VOICE_FRESH_MS = 3 * 60_000"),
+    fr: { name: "Présence en vocal", detail: "redite par le bot tant qu'il y a quelqu'un / crue par le site", why: "Une ligne écrite par minute, seulement s'il y a du monde. Trois redites manquées : le bot s'est arrêté, pas une base lente.", reached: "Les tentes se vident." },
+    en: { name: "Who is in voice: said again by the bot while someone is there / believed by the site", why: "One row written a minute, only when someone is there. Three missed: the bot stopped, it isn't a slow database.", reached: "The tents empty." } },
+  { id: "game-huts", area: "gamePlaces", guards: "time", origin: "computed", value: [[3, ""], [15, "min"]], where: at("packages/game-protocol/src/snapshot.ts", "HUTS_MAX = 3"),
+    fr: { name: "Cabanes des messages privés", detail: "nombre / silence qui en libère une", why: "Le terrain près de la route de l'est en porte trois. Le silence est celui qui termine une conversation pour l'analyse.", reached: "Une conversation de plus n'a pas de cabane tant qu'aucune ne se libère : ses lettres ne se voient pas, ses décisions comptent." },
+    en: { name: "The huts of private messages: how many / the silence that frees one", why: "The land by the east road holds three. The silence is what ends a conversation for the analysis.", reached: "One more conversation has no hut until one is free: its letters don't show, its decisions count." } },
   { id: "game-trial-memory", area: "gameTrial", guards: "safety", origin: "computed", value: [[128, "MB"], [384, "MB"]], where: at("docker/essai.sh", "NEEDED_MB=384"),
     fr: { name: "Essai du jeu", detail: "sa mémoire / mémoire libre pour le lancer", why: "Comme le vrai jeu, qui en prend 37 Mo. Pour le lancer, il faut aussi la place du second site que démarre une mise à jour : 256 Mo.", reached: "L'essai est coupé, ou ne démarre pas. Le reste ne bouge pas." },
     en: { name: "A trial of the game: its memory / free memory to start it", why: "The same as the real game, which takes 37 MB. Starting it also leaves room for the second site an update starts, 256 MB.", reached: "The trial is killed, or doesn't start. Nothing else moves." } },
@@ -468,6 +487,9 @@ export const LIMITS: Limit[] = [
   { id: "game-trial-log", area: "gameTrial", guards: "safety", origin: "computed", value: [[2, "MB"]], where: at("docker/essai.compose.yml", 'max-file: "2"'),
     fr: { name: "Journal de l'essai", detail: "sa taille", why: "Sur le disque de la base de données. 2 Mo font environ 10 000 lignes, et seules les 20 dernières sont lues.", reached: "Les plus anciennes lignes s'effacent." },
     en: { name: "A trial's log", why: "On the disk of the database. 2 MB are some 10,000 lines, and only the last 20 are read.", reached: "The oldest lines go." } },
+  { id: "game-trial-changes", area: "gameTrial", guards: "context", origin: "computed", value: [[200, ""]], where: at("packages/db/src/repositories/settings.ts", "TRIAL_LOG_MAX = 200"),
+    fr: { name: "Changements de l'essai", detail: "combien sont gardés", why: "200 fois 200 octets font 40 Ko, relus en entier à chaque ouverture de la page.", reached: "Le plus ancien s'efface." },
+    en: { name: "Changes of a trial kept", why: "200 times 200 bytes are 40 KB, read whole each time the page opens.", reached: "The oldest goes." } },
 
   // Discord
   { id: "discord-message", area: "discord", guards: "discord", origin: "imposed", value: [[2000, "chars"]], where: at("packages/core/src/content.ts", "DISCORD_MAX = 2_000"),

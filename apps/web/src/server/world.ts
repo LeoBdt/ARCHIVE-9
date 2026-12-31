@@ -1,12 +1,20 @@
 import { AI_TASKS, BUDGET_KEYS, BUDGET_TASKS, type Budgets } from "@archive-9/core";
 import {
+  bornAt,
   channelPlaces,
   costByPerson,
+  databaseMs,
   decisionsToday,
+  FILES_SHOWN,
   fallbacksToday,
+  graveCounts,
+  gravesOfDay,
   listCategories,
   memoryOverview,
+  milestones,
   modelUsage,
+  namesForgotten,
+  newestGraves,
   oldestFragment,
   readBotStateKey,
   readSettings,
@@ -15,15 +23,18 @@ import {
   skillsOverview,
   spendingByTask,
   tokenPassNow,
+  toolsToday,
   worldFigures,
   worldMessages,
   worldPeople,
   type BotSettings,
   type Database,
+  type Grave as GraveRow,
 } from "@archive-9/db";
+import { grave as graveShape, type Grave, type GravesOfDay } from "@archive-9/game-protocol/grave";
 import { fallbackWhy } from "@archive-9/game-protocol/live";
 import { mindOf } from "@archive-9/game-protocol/mind";
-import { SNAPSHOT_VERSION, worldSnapshot as schema, type WorldSnapshot } from "@archive-9/game-protocol/snapshot";
+import { GRAVE_PLACES, SNAPSHOT_VERSION, worldSnapshot as schema, type WorldSnapshot } from "@archive-9/game-protocol/snapshot";
 import type { JournalViewer } from "./journal.ts";
 import type { Live } from "./live.ts";
 import { chainsState } from "./pass.ts";
@@ -46,12 +57,43 @@ interface WorldDeps {
 
 const iso = (date: Date | string | null | undefined) => (date ? new Date(date).toISOString() : null);
 
-/** Says whether a text names one of these channels, as a whole word, or holds its ID. */
+/** Says whether a text names one of these channels, as a whole word, or holds its ID. The emoji before a name doesn't count, and its dashes may be spaces. */
 export function naming(channels: readonly { id: string; name: string }[]): (text: string) => boolean {
-  const words = channels.flatMap((c) => [c.id, c.name]).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const words = channels
+    .flatMap((c) => [c.id, c.name.replace(/^[^\p{L}\p{N}]+(?=[\p{L}\p{N}])/u, "")])
+    .filter(Boolean)
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[-_\s]+/g, "[-_\\s]+"));
   if (words.length === 0) return () => false;
   const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.join("|")})(?![\\p{L}\\p{N}])`, "iu");
   return (text) => pattern.test(text);
+}
+
+/** What the site may tell of a fragment removed or merged. A pass the game has no stone for is the evening's. */
+export function graveOf({ at, run, reason, ...row }: GraveRow, told: (text: string | null) => string | null): Grave {
+  const known = graveShape.shape.run.safeParse(run);
+  return { ...row, at: at.toISOString(), run: known.success ? known.data : "nightly", reason: told(reason) };
+}
+
+/** Who the bot saw in each voice channel (its bot_state.voice_rooms). */
+export interface VoiceRooms {
+  at: string;
+  rooms: { channelId: string; members: string[] }[];
+}
+/** The bot says it again every minute while someone is there (BEAT_MS): past three, it stopped. */
+const VOICE_FRESH_MS = 3 * 60_000;
+
+/** The public voice channels with who is in them, those the site lists only. Nobody once the bot no longer says it. */
+export function voiceMembers(seen: VoiceRooms | null, directory: BotSettings["channelDirectory"], lists: (id: string) => boolean): { channelId: string; members: string[] }[] {
+  const rooms = seen && Date.now() - Date.parse(seen.at) < VOICE_FRESH_MS ? seen.rooms : [];
+  return directory.filter((c) => c.voice === true && c.isPublic === true).map(({ id }) => ({ channelId: id, members: (rooms.find((r) => r.channelId === id)?.members ?? []).filter(lists) }));
+}
+
+/** Rounds missed before the bot is held for gone; one under way can last. */
+const MISSED_TICKS = 3;
+const LONG_ROUND_TICKS = 12;
+/** Whether the bot still says what it does: its next round isn't long overdue. */
+export function botAlive(jobs: { nextTickAt: string; tickMs: number; step: string | null } | null, now = Date.now()): boolean {
+  return jobs !== null && now < Date.parse(jobs.nextTickAt) + (jobs.step === null ? MISSED_TICKS : LONG_ROUND_TICKS) * jobs.tickMs;
 }
 
 /** The chains the bot publishes, each link with its calls. It keeps the search index's model out of them: that one is known by its calls. */
@@ -72,8 +114,10 @@ function chainsOf(chains: readonly { task: string; models: string[] }[], usage: 
 async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<WorldSnapshot> {
   const settings = await readSettings(db);
   const directory = settings.channelDirectory;
+  const open = new Set(directory.filter((c) => c.isPublic === true).map((c) => c.id));
   const places = await channelPlaces(db, settings.listenedChannelIds);
-  const [messages, people, drawers, skills, memory, decisions, figures, oldest, spending, voice, releases, relations, usage, chains, pass, costs, fallbacks] = await Promise.all([
+  const steps = settings.liveScreen.milestones;
+  const [messages, people, drawers, skills, memory, decisions, figures, oldest, spending, voice, releases, relations, usage, chains, pass, costs, fallbacks, tools, buriedLast, buried, reached, born, answerMs, rooms, jobs, forgotten] = await Promise.all([
     worldMessages(db, { timezone, directory, listened: settings.listenedChannelIds, places }),
     worldPeople(db),
     listCategories(db, "all"),
@@ -83,27 +127,39 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
     worldFigures(db, timezone),
     oldestFragment(db),
     spendingByTask(db, new Date(Date.now() - DAY_MS)),
-    readBotStateKey<{ channelId: string | null; people?: number }>(db, "voice"),
+    readBotStateKey<{ channelId: string | null }>(db, "voice"),
     releaseSizes(db),
     relationsOverview(db),
     modelUsage(db),
     chainsState(db),
     tokenPassNow(db),
-    // What an answer in DM cost would say whose the sealed letter is.
-    costByPerson(db, { dms: false }),
+    // Public channels only: the game shows what the other answers cost without a name, and this would give it.
+    costByPerson(db, { id: "", isAdmin: false, open }),
     fallbacksToday(db, timezone),
+    toolsToday(db, timezone, [...open]),
+    newestGraves(db, [...open], GRAVE_PLACES),
+    graveCounts(db, timezone),
+    milestones(db, { facts: steps.facts ?? 50, relations: steps.relations ?? 10, skills: steps.skills ?? 5, versions: steps.versions ?? 10 }),
+    bornAt(db),
+    databaseMs(db),
+    readBotStateKey<VoiceRooms>(db, "voice_rooms"),
+    readBotStateKey<Parameters<typeof botAlive>[0]>(db, "jobs"),
+    namesForgotten(db),
   ]);
 
-  const open = new Set(directory.filter((c) => c.isPublic === true).map((c) => c.id));
   const namesPrivate = naming(directory.filter((c) => !open.has(c.id)));
   /** The bot writes these itself: one that names a private channel is left out. */
   const told = (text: string | null | undefined) => (text && !namesPrivate(text) ? text : null);
+
+  const why = (text: string | null) => (text && !forgotten(text) ? told(text) : null);
 
   const server = people.find((p) => p.isServer);
   const listed = people.filter((p) => !p.isServer);
   const known = new Set(listed.map((p) => p.id));
   const newest = listed.filter((p) => p.inGuild && p.joinedAt).sort((a, b) => Number(b.joinedAt) - Number(a.joinedAt))[0];
   const voiceRooms = directory.filter((c) => c.voice === true && open.has(c.id));
+  const alive = botAlive(jobs);
+  const seated = new Map(voiceMembers(rooms, directory, (id) => known.has(id)).map((r) => [r.channelId, r.members]));
   const inForce = caps(settings);
   const mind = memory.history[0];
   const window = pass?.window;
@@ -122,7 +178,7 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
     },
     people: listed.map(({ id, name, avatar, isBot, inGuild }) => {
       const last = messages.lastOf.get(id);
-      return { id, name, avatar, isBot, inGuild, last: last ? { channelId: last.channelId, at: last.at.toISOString() } : null };
+      return { id, name, avatar, isBot, inGuild, last: last ? { channelId: last.channelId, at: last.at.toISOString() } : null, messages: messages.wroteOf.get(id)?.messages ?? 0, today: messages.wroteOf.get(id)?.today ?? 0 };
     }),
     channels: messages.channels.map((c) => ({
       ...c,
@@ -132,15 +188,16 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
     privateChannels: messages.privateChannels,
     huts: [],
     voice: {
-      channels: voiceRooms.map(({ id, name, category }) => ({ id, name, category })),
-      bot: voice?.channelId && voiceRooms.some((c) => c.id === voice.channelId) ? { channelId: voice.channelId, people: voice.people ?? 0 } : null,
+      channels: voiceRooms.map(({ id, name, category }) => ({ id, name, category, members: seated.get(id) ?? [] })),
+      bot: alive && voice?.channelId && voiceRooms.some((c) => c.id === voice.channelId) ? { channelId: voice.channelId, people: seated.get(voice.channelId)?.length ?? 0 } : null,
     },
     drawers: drawers.filter((d) => d.memberId === null || d.memberId === server?.id || known.has(d.memberId)).map(({ key, label, color, memberId }) => ({ key, label, color: color.toLowerCase(), memberId })),
     dossiers: people
       .flatMap((p) => (p.dossier ? [{ memberId: p.id, ...p.dossier }] : []))
       .sort((a, b) => a.openedAt.getTime() - b.openedAt.getTime() || a.memberId.localeCompare(b.memberId))
-      .map((d) => ({ ...d, openedAt: d.openedAt.toISOString(), changedAt: d.changedAt.toISOString() })),
+      .map((d) => ({ ...d, openedAt: d.openedAt.toISOString(), changedAt: d.changedAt.toISOString(), summaryAt: iso(d.summaryAt) })),
     fragments: { oldest: oldest && { ref: oldest.ref, at: oldest.at.toISOString() }, removed: figures.removed },
+    graves: { dryRun: settings.tidyDryRun, newest: buriedLast.map((g) => graveOf(g, why)), days: buried.days, merges: buried.merges, waiting: buried.waiting },
     skills: {
       count: skills.length,
       permanent: skills.filter((k) => k.kind === "permanent").length,
@@ -150,7 +207,9 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
       decisions: { ignored: 0, silent: 0, replied: 0, reacted: 0, offline: 0, unit: 0, ...decisions },
       images: figures.images,
       voiceWelcomes: figures.welcomes,
-      webSearches: figures.searches,
+      webSearches: tools.searches,
+      tools: tools.tools,
+      files: { count: tools.files.count, names: tools.files.names.filter((name) => told(name) !== null).slice(-FILES_SHOWN) },
       tidy: { move: figures.moved_today, merge: figures.merged_today, delete: figures.deleted_today },
       fallbacks: fallbacks.map(({ task, id, count, at, reason }) => ({ task, id, count, last: { at: at.toISOString(), why: fallbackWhy(reason) } })),
     },
@@ -163,6 +222,8 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
       }),
       totalUsd: figures.spent,
     },
+    milestones: reached.map(({ kind, value, at }) => ({ kind, value, at: at.toISOString(), big: kind === "facts" && value % Math.max(1, Math.round(steps.bigFacts ?? 100)) === 0 })),
+    repliesMilestone: Math.max(1, Math.round(steps.replies ?? 100)),
     releases: releases.map(({ kind, label, createdAt, changes }) => ({ kind, label, at: createdAt.toISOString(), changes })),
     mind: mindOf(memory, settings.reflectionHours),
     relations: {
@@ -182,6 +243,8 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
     // A bot the site doesn't list may be among them: its bag stays out.
     costs: costs.filter((p) => known.has(p.id)).map(({ id, costUsd, replies }) => ({ memberId: id, costUsd, replies })),
     bot: {
+      bornAt: iso(born),
+      alive,
       paused: settings.paused,
       status: settings.paused ? null : told(settings.statusLines[0]),
       statusAt: iso(settings.statusAt),
@@ -190,7 +253,17 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
       moodAt: iso(mind?.createdAt),
       startedAt: iso(settings.botVersion?.startedAt),
     },
+    databaseMs: answerMs,
   } satisfies WorldSnapshot);
+}
+
+/** The fragments removed on one day, as the register of the graveyard lists them. */
+export async function gravesThatDay(db: Database, day: string, timezone: string): Promise<GravesOfDay> {
+  const { channelDirectory } = await readSettings(db);
+  const namesPrivate = naming(channelDirectory.filter((c) => c.isPublic !== true));
+  const forgotten = await namesForgotten(db);
+  const graves = await gravesOfDay(db, channelDirectory.filter((c) => c.isPublic === true).map((c) => c.id), day, timezone);
+  return { day, graves: graves.map((g) => graveOf(g, (text) => (text && !namesPrivate(text) && !forgotten(text) ? text : null))) };
 }
 
 export interface Shared<T> {

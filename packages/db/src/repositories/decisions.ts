@@ -1,5 +1,6 @@
 import type { Database } from "../client.ts";
 import { decisions, type DecisionDetails } from "../schema.ts";
+import { dmPrivateIds } from "./fragments.ts";
 
 export interface DecisionInput {
   runId?: string | null;
@@ -16,8 +17,12 @@ export interface DecisionInput {
   interest?: number | null;
   content?: string | null;
   details?: DecisionDetails | null;
+  /** Known to be said in a private DM. A DM is checked again when recorded, so no caller can forget it. */
+  private?: boolean;
 }
 
 export async function recordDecision(db: Database, input: DecisionInput): Promise<void> {
-  await db.insert(decisions).values({ ...input, content: input.content ?? null });
+  const { private: known = false, ...row } = input;
+  const closed = known || (row.guildId === null && (await dmPrivateIds(db, [row.authorId])).has(row.authorId));
+  await db.insert(decisions).values({ ...row, content: row.content ?? null, details: closed ? { ...row.details, private: true } : row.details });
 }

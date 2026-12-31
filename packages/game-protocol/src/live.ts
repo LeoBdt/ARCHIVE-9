@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { grave } from "./grave.ts";
 
 // What the site tells the game while you play (GET /api/jeu/direct), and the messages waiting for the analysis (GET /api/jeu/attente).
 // As in the snapshot, only what this player may see. A private channel goes by a code of its own, never its name or ID, and so does a DM, which only
@@ -65,10 +66,10 @@ export const liveEvent = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("fragment"), at: date, ref: z.string(), memberId: id, drawer: z.string(), room: id.nullable() }),
   /** A dossier's summary was written again. */
   z.strictObject({ kind: z.literal("summary"), at: date, memberId: id }),
-  /** `drawer`: where the fragment was; `to`: the drawer it moved to, in the same dossier. */
-  z.strictObject({ kind: z.literal("tidy"), at: date, op: z.enum(["move", "merge", "delete"]), memberId: id, to: z.string().nullable(), ref: z.string().nullable(), drawer: z.string().nullable() }),
+  /** `drawer`: where the fragment was; `to`: the drawer it moved to, in the same dossier. `grave`: what the graveyard keeps of a merge or a removal. */
+  z.strictObject({ kind: z.literal("tidy"), at: date, op: z.enum(["move", "merge", "delete"]), memberId: id, to: z.string().nullable(), ref: z.string().nullable(), drawer: z.string().nullable(), grave: grave.nullable() }),
   z.strictObject({ kind: z.literal("relation"), at: date, memberId: id, affinity: z.number(), trust: z.number() }),
-  /** A tool it used; `file`: what makeFile made. */
+  /** A tool it used; `file`: what makeFile made. `room` is null in a DM, told only to who may read it. */
   z.strictObject({ kind: z.literal("tool"), at: date, tool: z.string(), file: z.string().nullable(), room: id.nullable() }),
   z.strictObject({ kind: z.literal("skill"), at: date, skillId: z.uuid(), name: z.string(), memberId: id.nullable() }),
   /** Something it couldn't do, or a wish. */
@@ -77,6 +78,10 @@ export const liveEvent = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("left"), at: date, memberId: id }),
   /** It welcomed someone in a public voice channel. */
   z.strictObject({ kind: z.literal("voice"), at: date, memberId: id, channelId: id }),
+  /** Who is in each public voice channel now, those the site lists. */
+  z.strictObject({ kind: z.literal("voiceRooms"), at: date, rooms: z.array(z.strictObject({ channelId: id, members: z.array(id) })) }),
+  /** Where the host stands with a new version of ARCHIVE-9; `version`: its name. */
+  z.strictObject({ kind: z.literal("deploy"), at: date, version: z.string().nullable(), step: z.enum(["pulled", "restarting", "up", "failed"]) }),
   livePass,
   /** Something the snapshot holds changed: ask for it again. */
   z.strictObject({ kind: z.literal("world"), at: date }),

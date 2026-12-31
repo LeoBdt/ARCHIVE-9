@@ -114,7 +114,12 @@ describe.skipIf(!caddy)("the proxy", () => {
   });
 
   it("sends the trial nothing else", async () => {
-    for (const path of ["/jeu-essai/ws", "/jeu-essai/out", "/jeu-essai/trials.json", "/jeu-essai/"]) expect((await fetch(`http://127.0.0.1:${String(port)}${path}`, { method: "POST", headers: { cookie: "session=let-in" } })).status, path).toBe(404);
+    for (const path of ["/jeu-essai/ws", "/jeu-essai/out", "/jeu-essai/trials.json", "/jeu-essai/status", "/jeu-essai/"]) expect((await fetch(`http://127.0.0.1:${String(port)}${path}`, { method: "POST", headers: { cookie: "session=let-in" } })).status, path).toBe(404);
+    expect(asked.filter((it) => it.to !== "site")).toEqual([]);
+  });
+
+  it("leaves the site's own pages about the game to the site", async () => {
+    for (const path of ["/jeu-choix", "/jeu-reglages", "/jeu-choix/ws", "/jeu-reglages/ws?v=1"]) expect(await upgrade(path, { cookie: "session=let-in" }), path).toContain(`unknown ${path}`);
     expect(asked.filter((it) => it.to !== "site")).toEqual([]);
   });
 

@@ -6,6 +6,8 @@
 export interface Trial {
   /** What the owner reads, in French. */
   name: string;
+  /** One sentence for them, in French: what it changes in the game. */
+  about?: string;
   /** The ways to try, by id, with what the owner reads. None: it is on or off. */
   variants?: Record<string, string>;
   /** Until the owner chooses. Otherwise on, with the first variant. */
@@ -25,6 +27,7 @@ export interface Trial {
 export interface TrialView {
   id: string;
   name: string;
+  about?: string;
   variants: { id: string; name: string }[];
   default: string;
 }
@@ -48,8 +51,8 @@ export function view(id: string, trial: Trial): TrialView {
   for (const key of [id, ...variants.map((it) => it.id)]) if (!ID.test(key)) throw new Error(`trial ${id}: "${key}" is not a usable id`);
   if (variants.some((it) => it.id === OFF || it.id === ON)) throw new Error(`trial ${id}: "${OFF}" and "${ON}" are taken`);
   if (![OFF, ...(variants.length ? variants.map((it) => it.id) : [ON])].includes(first)) throw new Error(`trial ${id}: no variant "${first}" to start with`);
-  if (![trial.name, ...variants.map((it) => it.name)].every((name) => typeof name === "string" && name.trim())) throw new Error(`trial ${id}: a name is missing`);
-  return { id, name: trial.name, variants, default: first };
+  if (![trial.name, trial.about ?? trial.name, ...variants.map((it) => it.name)].every((name) => typeof name === "string" && name.trim())) throw new Error(`trial ${id}: a name is missing`);
+  return { id, name: trial.name, ...(trial.about && { about: trial.about }), variants, default: first };
 }
 
 /**

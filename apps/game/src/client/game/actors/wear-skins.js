@@ -1,4 +1,4 @@
-import { pick, rng } from "../engine/boot.js";
+import { DEVTOOLS, pick, rng } from "../engine/boot.js";
 import { GATEKEEP } from "../ui/loading-screen.js";
 import { BOTS, seedOf } from "../data/server-data.js";
 import { HASH, S, add, cam, hv } from "../engine/three-setup.js";
@@ -13,16 +13,11 @@ import { player } from "./people.js";
 
 /* ---------- who wears what: the skin of everyone the game draws, and the builder the game calls (person()) ----------
    prod: a member's skin is the JSON saved with his account (the wardrobe, another lot); until he has one, it is read from his avatar.
-   Here: a member, a visitor, you: what the game drew from the avatar and the name until now (48-looks.js, 31-figures.js: same colours, same
-   clothes, same accessory), as a v2 skin. The bots, the ARCHIVE units and the two visitors have a skin written below.
+   Here: a member, you: what the game drew from the avatar and the name until now (48-looks.js, 31-figures.js: same colours, same
+   clothes, same accessory), as a v2 skin. The member bots: the grey shell and the blue light they had, their picture on the screen.
    */
-// the member bots: the grey shell and the blue light they had, their picture on the screen (prod: shell and trim read from the avatar)
-const WEAR_BOTS = { Glyphrain: { antenna: "single" }, "Cum Slayer": { antenna: "double" } };
-// the two visitors (other players: they have been through the wardrobe): what the name drew, and a piece or two of their own
-const WEAR_MORE = { "Zoé": { hair: { shape: "ponytail" }, shoes: "boots" }, Tom: { beard: "moustache", shoes: "clogs", shoeColor: "#6b4527" } };
-
 export function wearSkinOf(name, shirt) {
-  if (BOTS.has(name)) return { kind: "bot", shell: "#8d8d98", trim: "#7cc4ff", antenna: "single", face: name, ...WEAR_BOTS[name] };
+  if (BOTS.has(name)) return { kind: "bot", shell: "#8d8d98", trim: "#7cc4ff", antenna: "single", face: name, ...DEVTOOLS.wear[name] };
   if (name.startsWith("Foule ")) return wearMix(name);
   if (name === "toi" && WEAR_SAVE.skin) return WEAR_SAVE.skin; // what the player saved in his wardrobe: 32-wear-6-joueur.js
   // as figPerson drew him (31-figures.js): the same draws from the same name, in the same order
@@ -31,7 +26,7 @@ export function wearSkinOf(name, shirt) {
   shirt = lk?.shirt ?? shirt ?? pick(["#2a3a5c", "#3d2a4f", "#1f4a40", "#5a2a2a", "#4a4020", "#26404f", "#b3202f"], r);
   const pants = pick(FIG_TROUSERS, hr), style = Math.floor(hr() * 3), part = hr() < 0.5 ? -1 : 1, extra = Math.floor(hr() * 4), acc = extra === 1 ? pick(FIG_SCARF, hr) : "#b3202f";
   const s = { v: 2, skin, hair: { color: hair, shape: "short", part }, top: { color: shirt, style: ["waistcoat", "tunic", "braces"][style] }, trousers: pants, head: extra === 0 ? "hat" : "none", extra: ["none", "scarf", "apron", "satchel"][extra], accent: acc, accent2: acc };
-  const m = WEAR_MORE[name]; return m ? { ...s, ...m, hair: { ...s.hair, ...m.hair } } : s;
+  const m = DEVTOOLS.wear[name]; return m ? { ...s, ...m, hair: { ...s.hair, ...m.hair } } : s;
 }
 // #foule=N (31-zz-grain.js): the crowd wears everything, a mix drawn from the name, to see a square full of dressed players and what it costs
 function wearMix(name) {
@@ -56,7 +51,7 @@ if ((new RegExp("(?:^#|&)wearshow(?:[=&]|$)").test(HASH))) { const wsT = setInte
   const rot = dir + (hv("wearshow") === "dos" ? Math.PI : 0), ux = Math.sin(dir), uz = Math.cos(dir), base = { skin: "#e0ac85", hair: { color: "#5a3a1e", shape: "short", part: 1 }, top: { color: "#2a3a5c", style: "tunic" }, accent: "#b3202f", accent2: "#b3202f" };
   const put = (o, i, row) => { const side = (i - 7) * 1.2, out = 1.2 + row * 5; o.position.set(x + ux * out + uz * side, y, z + uz * out - ux * side); o.rotation.y = rot; add(o); };
   for (let n = 1; n <= 9; n++) put(unit(n), n - 1, 0);
-  [...BOTS, "toi", "Zoé", "Tom"].forEach((n, i) => put(wearPerson(n, { toi: "#ff4757", "Zoé": "#4aa3ff", Tom: "#3ddc84" }[n]), 9 + i * 0.9, 0));
+  [...BOTS, "toi", ...DEVTOOLS.strollers.map((v) => v.name)].forEach((n, i) => put(wearPerson(n, n === "toi" ? "#ff4757" : DEVTOOLS.strollers.find((v) => v.name === n)?.shirt), 9 + i * 0.9, 0));
   [{ extra: "flower" }, { extra: "medal" }, { extra: "bowtie" }, { extra: "bandolier" }, { legs: "skirt", trousers: "#7a5ab8" }, { shoes: "winged", legs: "shorts" }, { top: { color: "#26404f", style: "coat" } }, { back: "angel" }, { back: "fairy", accent2: "#7a5ab8" }, { back: "dragon" }, { back: "cape" }, { extra: "scarf" }, { extra: "lantern" }, { head: "halo" }, { head: "helm" }]
     .forEach((m, i) => put(grainOf(wearFigure({ ...base, ...m })), i, 1));
 }, 200); }

@@ -1,11 +1,12 @@
-import { createDb } from "@archive-9/db";
+import { PRIVATE_DM_MARK } from "@archive-9/core";
+import { createDb, schema, setDmPrivate, upsertMember } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import type { Message } from "discord.js";
 import { pino } from "pino";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const reply = vi.hoisted(() => vi.fn());
-vi.mock("@archive-9/ai", async (original) => ({ ...(await original<object>()), reply }));
+const { reply, seeImage, readFileText } = vi.hoisted(() => ({ reply: vi.fn(), seeImage: vi.fn(), readFileText: vi.fn() }));
+vi.mock("@archive-9/ai", async (original) => ({ ...(await original<object>()), reply, seeImage, readFileText }));
 
 const { describeRun, Pipeline, toolSummary } = await import("./pipeline.ts");
 
@@ -70,6 +71,95 @@ describe("toolSummary", () => {
 });
 
 const url = process.env.TEST_DATABASE_URL;
+
+describe.skipIf(!url)("Pipeline in a DM", () => {
+  let conn: ReturnType<typeof createDb>;
+  let drop: () => Promise<void>;
+  const LOU = "100000000000000001";
+  const settings = { value: { paused: false, debounceMs: 1, botLoopMax: 3, channelDirectory: [] }, budgets: () => ({ reply: 1 }), isListened: () => true };
+  let sent = 0;
+
+  function dm(content: string, attachments: object[] = []): Message {
+    const users = { has: () => false, some: () => false, filter: () => [], keys: () => [] };
+    const channel = { id: "dm", isDMBased: () => true, isThread: () => false, isSendable: () => true, sendTyping: () => Promise.resolve(), messages: { fetch: () => Promise.resolve(new Map()) } };
+    return {
+      id: `m${String(++sent)}`, content, createdAt: new Date(), author: { id: LOU, username: "lou", globalName: null, bot: false }, member: null,
+      channel, channelId: "dm", guildId: null, attachments: new Map(attachments.map((a, i) => [String(i), a])), embeds: [], reference: null, mentions: { users, repliedUser: null }, client: { channels: { cache: new Map() } },
+      reply: () => Promise.resolve({ id: "r1" }),
+    } as unknown as Message;
+  }
+  /** What the journal keeps of this message. */
+  async function decided(content: string, attachments: object[] = []) {
+    const message = dm(content, attachments);
+    const pipeline = new Pipeline({
+      db: conn.db, ai: {}, settings, log: pino({ level: "silent" }), selfId: "909", knownAiBotIds: new Set(), aliases: ["archive-9"], softAliases: [], timezone: "Europe/Paris",
+      server: { id: "g" }, agentsCategoryId: "500", version: "test", startedAt: new Date(), siteUrl: null, vision: { db: conn.db, ai: {}, log: pino({ level: "silent" }), budget: () => 1 },
+    } as unknown as ConstructorParameters<typeof Pipeline>[0]);
+    await pipeline.handle(message);
+    // Written on the side.
+    return vi.waitFor(async () => {
+      const row = (await conn.db.select().from(schema.decisions)).find((d) => d.messageId === message.id);
+      if (!row) throw new Error("not recorded yet");
+      return row;
+    });
+  }
+  const failing = (speaks: boolean) =>
+    reply.mockImplementationOnce(async (_ai: unknown, _input: unknown, build: (ref: object, fallback: boolean) => Record<string, { execute: (input: unknown, o: unknown) => Promise<unknown> }>) => {
+      if (speaks) await build({ id: "m", provider: "openrouter", model: "m" }, false).sendReply?.execute({ content: "Attends." }, {});
+      return { ok: false, usage: [], skipped: [] };
+    });
+
+  beforeAll(async () => {
+    const test = await createTestDatabase(url ?? "");
+    drop = test.drop;
+    conn = createDb(test.url, { max: 3 });
+    await upsertMember(conn.db, { id: LOU, username: "lou", displayName: "Lou", isBot: false, isKnownAiBot: false });
+  });
+  afterAll(async () => {
+    await conn.close();
+    await drop();
+  });
+
+  it("marks every decision of a private DM, whatever goes wrong", async () => {
+    await setDmPrivate(conn.db, LOU, true);
+    failing(false);
+    expect(await decided("mon secret")).toMatchObject({ outcome: "offline", content: "mon secret", details: { private: true, context: expect.any(Array) as unknown } });
+    failing(true);
+    expect(await decided("encore un")).toMatchObject({ outcome: "replied", details: { private: true } });
+    settings.value.paused = true;
+    expect(await decided("en pause")).toMatchObject({ outcome: "ignored", details: { private: true } });
+    settings.value.paused = false;
+  });
+
+  it("keeps the mark when they open their DMs again before the answer", async () => {
+    await setDmPrivate(conn.db, LOU, true);
+    reply.mockImplementationOnce(async () => {
+      await setDmPrivate(conn.db, LOU, false);
+      return { ok: false, usage: [], skipped: [] };
+    });
+    expect((await decided("dit en privé")).details).toMatchObject({ private: true });
+  });
+
+  it("keeps the images and files of a private DM with its answer", async () => {
+    await setDmPrivate(conn.db, LOU, true);
+    const seen = { description: "Un chat.", ref: null, usage: [{ task: "vision", provider: "openrouter", model: "m", upstreamProvider: null, fallbackReason: null, inputTokens: 1, outputTokens: 1, reasoningTokens: 0, costUsd: 0, durationMs: 1, status: "ok", error: null }] };
+    seeImage.mockResolvedValueOnce(seen);
+    readFileText.mockResolvedValueOnce(seen);
+    vi.stubGlobal("fetch", vi.fn((link: string) => Promise.resolve(new Response("du texte", { headers: { "content-type": link.endsWith(".png") ? "image/png" : "text/plain" } }))));
+    failing(false);
+    const decision = await decided("regarde", [{ id: "a1", url: "https://cdn.example/chat.png", name: "chat.png", contentType: "image/png", size: 8 }, { id: "a2", url: "https://cdn.example/notes.txt", name: "notes.txt", contentType: "text/plain", size: 8 }]);
+    vi.unstubAllGlobals();
+    const calls = (await conn.db.select().from(schema.aiUsage)).filter((u) => u.task === "vision");
+    expect(calls.map((u) => [u.runId, u.detail]).sort()).toEqual([[decision.runId, `fichier text · ${PRIVATE_DM_MARK}`], [decision.runId, `image image · ${PRIVATE_DM_MARK}`]]);
+    expect(await conn.db.select().from(schema.messageImages)).toEqual([]);
+  });
+
+  it("leaves an open DM unmarked", async () => {
+    await setDmPrivate(conn.db, LOU, false);
+    failing(false);
+    expect((await decided("rien de secret")).details).not.toHaveProperty("private");
+  });
+});
 
 describe.skipIf(!url)("Pipeline and its units", () => {
   let conn: ReturnType<typeof createDb>;

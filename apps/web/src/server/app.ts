@@ -83,7 +83,7 @@ import { serverTiming, step, timedJson, trackQueries } from "./timing.ts";
 import { canRemoveNote, journalLife, namedInLife, pastNotes, teamLife, teamMeeting, teamMeetings, unitChanges, unitFigures, unitNote } from "./unit-life.ts";
 import { waitingView } from "./waiting.ts";
 import { worldWaitingRoom, worldLive } from "./world-live.ts";
-import { worldSnapshot } from "./world.ts";
+import { gravesThatDay, worldSnapshot } from "./world.ts";
 
 /** What the app needs from Better Auth, so tests can stand in for it. */
 export interface AuthPort {
@@ -669,7 +669,8 @@ export function createApp(deps: AppDeps) {
   const budgetPassCalls = async () => Object.fromEntries(await Promise.all(BUDGET_KEYS.map(async (k) => [k, await passCallsSince(deps.db, BUDGET_TASKS[k], new Date(Date.now() - DAY_MS))] as const))) as Record<BudgetKey, number>;
 
   app.get("/api/systeme", async (c) => {
-    const [data, settings, spent, passCalls, chains] = await Promise.all([systemOverview(deps.db), readSettings(deps.db), budgetSpent(), budgetPassCalls(), chainsState(deps.db)]);
+    const { open } = await channels();
+    const [data, settings, spent, passCalls, chains] = await Promise.all([systemOverview(deps.db, { ...c.var.viewer, open }), readSettings(deps.db), budgetSpent(), budgetPassCalls(), chainsState(deps.db)]);
     const caps = inForce(settings);
     const env = settings.envBudgets ?? {};
     const budgets = BUDGET_KEYS.map((key) => ({ key, inForce: caps[key], spent: spent[key], passCalls: passCalls[key], source: settings.budgets[key].source === "site" ? "site" : env[key] === undefined ? "default" : "env" }));
@@ -975,6 +976,15 @@ export function createApp(deps: AppDeps) {
       }
       return c.body(await world.read(c.var.viewer), 200, { "content-type": "application/json" });
     });
+    app.get("/api/jeu/cimetiere/:day", async (c, next) => {
+      const day = z.iso.date().safeParse(c.req.param("day"));
+      // Nothing is older than Discord, and the database has no year 0.
+      if (!day.success || day.data < "2015" || !(await mayRead(c.var.viewer))) {
+        await next();
+        return;
+      }
+      return c.json(await gravesThatDay(deps.db, day.data, timezone));
+    });
     const waitingRoom = worldWaitingRoom(deps.db, { live: deps.live, secret: played.secret });
     app.get("/api/jeu/attente", async (c, next) => {
       if (!(await mayRead(c.var.viewer))) {
@@ -1054,7 +1064,8 @@ export function createApp(deps: AppDeps) {
     const mayPlay = async (c: Context) => (await visitor(c).catch(() => null))?.isOwner === true;
     const mayTry = async (c: Context) => {
       const who = await visitor(c).catch(() => null);
-      return who && (await trialLevel(deps.db, who).catch(() => null));
+      const level = who && (await trialLevel(deps.db, who).catch(() => null));
+      return level && { ...who, level };
     };
     if (game?.dir) gamePages(app, game.dir, mayPlay);
     if (trial) trialPages(app, deps.db, trial, mayTry);

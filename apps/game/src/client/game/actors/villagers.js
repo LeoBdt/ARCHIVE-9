@@ -9,13 +9,14 @@ import { buildings, oneDec } from "../world/buildings.js";
 import { OUT_ST, archives } from "../world/castle.js";
 import { SECRETS } from "../world/surroundings.js";
 import { GATE_BOARD, SQUARE, drawColumn, drawGate, drawSquare, whenFr } from "../world/square.js";
-import { BOND, MEMBERS, bondOf, dayFr, dossierTop, looks, memberOf } from "./member-looks.js";
+import { BOND, MEMBERS, affinityOf, bondOf, dayFr, looks, memberOf } from "./member-looks.js";
 import { after, bodies, movers, person, player, salonSeat, seatSalon, stride, villagers, visitors } from "./people.js";
 import { walk } from "../data/flows.js";
 import { enterSt, follow, unfollow } from "../camera/views.js";
 import { PROGRESS, SUBS, ZONES, freshProgress, secretId } from "../world/places.js";
 import { freeBench, seatFree, villagerSit } from "./seats.js";
 import { html } from "../../ui/html.ts";
+import { SITE, siteWord } from "../../net/site.ts";
 
 /* ---------- villagers: every member once, where the data puts him ---------- */
 // Where a member is: the first of these that holds.
@@ -27,9 +28,7 @@ import { html } from "../../ui/html.ts";
 //   5. longer ago: not shown at all, until he writes or plays. The gate board counts him among the members, not the awake.
 // The bots follow the same rule, and are always there (Léo, 28/12).
 // (`here` keeps the site's own 45 min, royaume.ts HERE_MS: the boards that say « here » read it, the villagers do not.)
-// prod: 2 needs the bot's VoicePresence (in its memory only today) written where the site reads it: a `voice` field on /api/royaume
-// ({ channelId, name, members: RoyaumePerson[] }). 4 needs each member's last message of the last 24 hours: /api/royaume `people`
-// ({ id, lastAt, lastChannelId, playedAt }; here[] only covers 45 min), and when he last left the game (the relay knows it: playedAt). 1 comes from the position relay.
+// 2 and 4 come with the snapshot (voice.channels[].members, people[].last), 1 from the players of the game server.
 const HERE_MIN = 45;
 const HOUSE_MIN = 5;
 export const AWAKE_MIN = 24 * 60;
@@ -44,8 +43,7 @@ let salonOf;
 // vn=N: exactly N members awake, their last messages spread over the 24 hours, denser near now (the cube of an even spread: 15 % of them under
 // 5 min, about what 40 awake members give on a busy evening). Members are made up past the sample's own; vn=0: everyone has been away for days
 let VN;
-function c_here(m) { return CH.some((c) => c.here.includes(m.name)); }
-// connected players are members: their villager is them (prototype: the two simulated visitors, positions only)
+// the players of a made-up server (dev/design-extras.js): empty for the real one
 let SIM_PLAYERS;
 function placeOf(m) {
   if (m.playing) return "player";
@@ -109,8 +107,8 @@ function unplace(p) {
 // what every member's figure carries: his bond on his left arm, the box the mouse finds, his short line, his card
 export function dressVillager(p) {
   const n = p.userData.name, m = memberOf.get(n); if (!m || p.userData.villager) return; p.userData.villager = true;
-  const t = dossierTop(n), L = p.userData.limbs;
-  if (t && L) { const band = mesh(0.22, 0.12, 0.28, BOND[bondOf(t.affinity)][1]); band.position.y = -0.16; band.castShadow = false; L[2].add(band); }
+  const L = p.userData.limbs;
+  if (!m.bot && L) { const band = mesh(0.22, 0.12, 0.28, BOND[bondOf(affinityOf(n) ?? 0)][1]); band.position.y = -0.16; band.castShadow = false; L[2].add(band); }
   const hit = new T.Mesh(new T.BoxGeometry(0.9, 2, 0.9), HIT); hit.position.y = 1; hit.userData.thing = p; p.add(hit);
   Object.assign(p.userData, { tip: () => fiche(n, whereNow(m)), cap: () => html`<span class=k>${n}</span> : ${whereNow(m)}`, card: () => villagerCard(m) });
 }
@@ -130,11 +128,11 @@ function lastLine(m) {
 function villagerCard(m) {
   const n = m.name;
   if (m.bot) return html`<h2>${n}</h2><p>Un bot du serveur, ${whereNow(m)}.</p><dl><dt>Dernier message</dt><dd>${lastLine(m)}</dd></dl>`;
-  const t = dossierTop(n), lk = looks(n), [bl, bc] = BOND[bondOf(t.affinity)];
-  return html`${[html`<div class="vc"><img src="${lk.url}" alt=""><div><h2>${n}</h2><p class="tag">« ${t.tagline} »</p></div></div>`,
-    html`<p class="bond" data-css="--c:${bc}"><i></i>${bl}<span>affinité ${t.affinity > 0 ? "+" : ""}${t.affinity}</span></p>`,
-    html`<dl><dt>Où</dt><dd>${whereNow(m)}</dd><dt>Dernier message</dt><dd>${lastLine(m)}</dd><dt>Fragments</dt><dd>${t.frag}</dd><dt>Messages</dt><dd>${fr(t.msgs)} archivés</dd><dt>Arrivé</dt><dd>le ${dayFr(t.since)}</dd></dl>`,
-    html`<h3>Parle surtout avec</h3><p>${t.peers.map(([x, k]) => `${x} (${fr(k)})`).join(", ")}<br><em>réponses et mentions, 90 derniers jours</em></p>`,
+  const lk = looks(n), a = affinityOf(n), [bl, bc] = BOND[bondOf(a ?? 0)], held = SITE.dossier(m.id).read(), t = held.data?.top;
+  return html`${[html`<div class="vc"><img src="${lk.url}" alt=""><div><h2>${n}</h2>${!t ? html`<p class="tag">${siteWord(held)}</p>` : t.tagline ? html`<p class="tag">« ${t.tagline} »</p>` : ""}</div></div>`,
+    html`<p class="bond" data-css="--c:${bc}"><i></i>${bl}<span>affinité ${(a ?? 0) > 0 ? "+" : ""}${a ?? 0}</span></p>`,
+    html`<dl><dt>Où</dt><dd>${whereNow(m)}</dd><dt>Dernier message</dt><dd>${lastLine(m)}</dd><dt>Fragments</dt><dd>${m.ds.items.length}</dd>${t ? html`<dt>Messages</dt><dd>${fr(m.messages)} archivés</dd><dt>Connu</dt><dd>depuis le ${dayFr(new Date(t.since))}</dd>` : ""}</dl>`,
+    t?.peers.length ? html`<h3>Parle surtout avec</h3><p>${t.peers.map(([x, k]) => `${x} (${fr(k)})`).join(", ")}<br><em>réponses et mentions, 90 derniers jours</em></p>` : "",
     archives.shelves.some((s) => s.ds.name === n) ? html`<div class="made"><button data-shelf="${n}">Aller à son étagère</button></div>` : ""]}`;
 }
 // his shelf in the archives, from the card (the same way a flow's « made » button opens a « poste »)
@@ -215,8 +213,7 @@ export function giveLantern(p) {
   v.box(-0.02, -0.8, -0.02, 0.04, 0.16, 0.04, "#2b2b35").box(-0.18, -0.86, -0.18, 0.36, 0.06, 0.36, "#2b2b35").box(-0.15, -1.2, -0.15, 0.3, 0.34, 0.3, "#ffc46b", "hand").box(-0.18, -1.26, -0.18, 0.36, 0.06, 0.36, "#2b2b35");
   L[3].add(v.build(false));
 }
-// the other players' game, as saved with their Discord account (prod: a route to add with the game, GET /api/jeu/progress/:memberId;
-// the relay only carries positions). Prototype: made up, shaped like PROGRESS (75-places.js)
+// the game of those players, shaped like PROGRESS (75-places.js)
 const SIM_PROGRESS = new Map();
 function simProgress(n) {
   if (SIM_PROGRESS.has(n)) return SIM_PROGRESS.get(n);
@@ -254,9 +251,7 @@ export function init() {
 //   5. longer ago: not shown at all, until he writes or plays. The gate board counts him among the members, not the awake.
 // The bots follow the same rule, and are always there (Léo, 28/12).
 // (`here` keeps the site's own 45 min, royaume.ts HERE_MS: the boards that say « here » read it, the villagers do not.)
-// prod: 2 needs the bot's VoicePresence (in its memory only today) written where the site reads it: a `voice` field on /api/royaume
-// ({ channelId, name, members: RoyaumePerson[] }). 4 needs each member's last message of the last 24 hours: /api/royaume `people`
-// ({ id, lastAt, lastChannelId, playedAt }; here[] only covers 45 min), and when he last left the game (the relay knows it: playedAt). 1 comes from the position relay.
+// 2 and 4 come with the snapshot (voice.channels[].members, people[].last), 1 from the players of the game server.
 VSPEED = Math.max(1, +hv("vfast") || 1);
 LOAD_MS = Date.now();
 MIDNIGHT = (() => { const d = new Date(), p = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d).split(":").map(Number); return LOAD_MS - (p[0] * 60 + p[1]) * 60000 - d.getSeconds() * 1000; })();
@@ -282,10 +277,9 @@ for (const m of MEMBERS) {
   if (!best && m.simAgo == null && m.seen) best = { c: m.seen.c, b: salonOf.get(m.seen.c), at: LOAD_MS - m.seen.ago * 60000 };
   if (!best && m.simAgo != null) { const c = pick(CH.flatMap((x) => Array(Math.ceil(Math.sqrt(x.n) / 10)).fill(x)), r); best = { c, b: salonOf.get(c), at: LOAD_MS - m.simAgo * 60000 }; if (best.at > LOAD_MS - HERE_MIN * 60000) c.at[m.name] = best.at; }
   m.last = best;
-  // messages of the day, for the podium: made up (prod: Snapshot.top.talkers)
-  m.today = m.bot || !best || best.at < MIDNIGHT ? 0 : c_here(m) ? 6 + Math.floor(r() * 46 * Math.sqrt((m.ds.items.length + 4) / 40)) : 1 + Math.floor(r() * 9);
+  m.today = m.bot ? 0 : m.wrote; // messages of the day, for the podium
 }
-// connected players are members: their villager is them (prototype: the two simulated visitors, positions only)
+// connected players are members: their villager is them
 SIM_PLAYERS = visitors.map((v) => v.userData.name);
 for (const n of SIM_PLAYERS) { const m = memberOf.get(n); if (m) m.playing = true; }
 tentFolk = VOICE.map(() => ({ key: "", folk: [] }));

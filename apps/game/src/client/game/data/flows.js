@@ -1,6 +1,6 @@
 import { SEW } from "../world/sewers-hook.js";
-import { REDUCED, T, V, fr, newRef, short, usd } from "../engine/boot.js";
-import { BOTS, DEC, DRAWERS, DRAWER_KEYS, MOODS, NAMES, OTHER_TASKS, OUT, PASS_CALLS, SEEN, SERVER, SKILLS, SKILL_IDS, SKILL_NAMES, STATUS, STEPS, TASKS, TIDY, TOOLS, WELL } from "./server-data.js";
+import { REDUCED, T, V, fr, short, usd } from "../engine/boot.js";
+import { BOTS, DEC, DRAWERS, DRAWER_KEYS, FILES, HEALTH, MOODS, NAMES, OTHER_TASKS, OUT, PASS_CALLS, SEEN, SERVER, SKILLS, SKILL_IDS, SKILL_NAMES, STATUS, STEPS, TASKS, TIDY, TOOLS, TOOLS_SHOWN, WELL } from "./server-data.js";
 import { HIT, MAT, S, UNIT, Vox, add, mesh, scene, simT } from "../engine/three-setup.js";
 import { feed, label, note, tmp } from "../engine/labels.js";
 import { SFX, snd } from "../sound/sound.js";
@@ -10,11 +10,10 @@ import { buildings, msgs } from "../world/buildings.js";
 import { A9, OUT_ST, SLOTS_W, archives, atelier, bookAt, drawBin, drawCol, drawShelf, keep, pass, printery, set_PASS_EVERY, slotOf, spells, treasury, tri, waiting } from "../world/castle.js";
 import { chainCall, chainLanded, routeLabel } from "../world/engine-room.js";
 import { drawHeap } from "../world/surroundings.js";
-import { grave, gyMerge } from "../world/graveyard.js";
-import { joinVoice } from "../world/square.js";
+import { grave } from "../world/graveyard.js";
+import { joinVoice, voiceNow } from "../world/square.js";
 import { after, movers, person, said, stride, villagers } from "../actors/people.js";
 import { depart, settle, wrote } from "../actors/villagers.js";
-import { today } from "../ui/fragment-card.js";
 import { setCap } from "../camera/views.js";
 import { MSG_OF, handTo, talkAnswer, talkNew } from "./replies.js";
 import { ROAD, landed, pileOf, rackSpot } from "./piles.js";
@@ -133,7 +132,7 @@ function decided(e) {
   if (L.userData.tray != null) decide(L);
 }
 // its answer is a message of the salon too, that no event « message » tells
-function decisionCounts(e) { count(e.at, () => { DEC[e.outcome]++; }); const c = e.reply && houseOf(e.room)?.c; if (c) wroteIn(c, e.at, true); }
+function decisionCounts(e) { count(e.at, () => { DEC[e.outcome]++; if (e.outcome === "reacted" && inPublic(e.room)) used("addReaction"); }); const c = e.reply && houseOf(e.room)?.c; if (c) wroteIn(c, e.at, true); }
 // a letter nobody said anything of after that long goes to wait like the others
 const TRAY_S = 90;
 function decide(L) {
@@ -287,7 +286,7 @@ export function analysed(cv) {
 // a dossier's summary was written again (event « summary »): its portrait lights up in the gallery
 function rewrite(e) {
   const pt = keep.portraits.find((x) => x.ds.id === e.memberId); A9[4].userData.busyAt = simT; if (!pt) return;
-  pt.glow.visible = true; after(4, () => (pt.glow.visible = false)); feed(`Résumé du dossier de ${pt.ds.name} réécrit`);
+  pt.ds.summaryAt = Date.parse(e.at); pt.glow.visible = true; after(4, () => (pt.glow.visible = false)); feed(`Résumé du dossier de ${pt.ds.name} réécrit`);
 }
 // new fragments (event « fragment »): ARCHIVE-2 takes up to eight at a time
 const NEW_FR = []; let leaving = false;
@@ -338,21 +337,21 @@ const lose = (ds, dr) => { const i = ds.items.lastIndexOf(dr); if (i >= 0) ds.it
 function tidy(e) {
   const from = archives.shelves.find((s) => s.ds.id === e.memberId), dr = DRAWER_KEYS.indexOf(e.drawer), dr2 = DRAWER_KEYS.indexOf(e.to);
   const did = () => count(e.at, () => { TIDY[e.op]++; if (!from || dr < 0) return; if (e.op !== "move") lose(from.ds, dr); else if (dr2 >= 0) { lose(from.ds, dr); from.ds.items.push(dr2); } });
-  if (!from || dr < 0 || (e.op === "move" && dr2 < 0)) return did(); // no shelf or no drawer for it here
+  if (!from || dr < 0 || (e.op === "move" && dr2 < 0)) { did(); if (e.grave) grave(e, nameOf(e.grave.memberId)); return; } // no shelf or no drawer for it here
   OPS.push({ ...e, from, dr, dr2, did }); if (!tidying) { tidying = true; tidyNext(null); }
 }
 function tidyNext(at) {
   const u = A9[3], o = OPS.shift();
   if (!o) return walk(u, [...front(at).reverse().slice(1), HUB(), archives.home.clone()], 6, () => { u.rotation.y = 0; tidying = false; if (OPS.length) { tidying = true; tidyNext(null); } });
-  const { op, from, dr, dr2, did } = o, ref = o.ref, name = from.ds.name, next = () => after(0.6, () => tidyNext(from));
+  const e_ = o, { op, from, dr, dr2, did } = o, ref = o.ref, name = from.ds.name, next = () => after(0.6, () => tidyNext(from));
   walk(u, at === from ? [] : between(at, from), 6, () => {
     faceShelf(u, from); did(); drawShelf(from);
     const s = thing("scroll", slotOf(from, dr), {}); s.userData.tip = () => `Rangement par ARCHIVE-3`; snd("bookFlip2", s.position, 0.6);
     const tr = trace(s, "tidy", { move: "Fragment déplacé", merge: "Fragments fusionnés", delete: "Fragment retiré" }[op], [...(ref ? [["Fragment", `#${ref}`]] : []), ["Dossier", name], ["Tiroir", DRAWERS[dr][0]], ...(op === "move" ? [["Vers", DRAWERS[dr2][0]]] : [])]); tr.branch = op; stage(tr, "take", `dossier de ${name}`);
-    if (op === "merge") { s.userData.cap = () => `Rangement : deux fragments de ${name} fusionnés en un`; feed(`Rangement : 2 fragments de ${name} fusionnés`); stage(tr, "merge", "deux fragments qui disaient la même chose"); gyMerge(name, DRAWERS[dr][0]); return fly(s, slotOf(from, dr), 1.2, 1, () => { burst(s.position, "#f5d76e", 5, 1.2); gone(s, `Fusionnés en un seul dans le dossier de ${name}`); next(); }); }
+    if (op === "merge") { s.userData.cap = () => `Rangement : deux fragments de ${name} fusionnés en un`; feed(`Rangement : 2 fragments de ${name} fusionnés`); stage(tr, "merge", "deux fragments qui disaient la même chose"); grave(e_, name); return fly(s, slotOf(from, dr), 1.2, 1, () => { burst(s.position, "#f5d76e", 5, 1.2); gone(s, `Fusionnés en un seul dans le dossier de ${name}`); next(); }); }
     fly(s, u.position.clone().setY(u.position.y + 2.4), 0.5, 0.4, () => {
       if (op === "move") { s.userData.cap = () => `Rangement : un fragment de ${name} passe du tiroir ${DRAWERS[dr][0]} au tiroir ${DRAWERS[dr2][0]}`; feed(`Rangement : déplacé de ${DRAWERS[dr][0]} vers ${DRAWERS[dr2][0]}`); stage(tr, "move", `vers le tiroir ${DRAWERS[dr2][0]}`); made(tr, "Voir son étagère", { st: from.st }); return fly(s, slotOf(from, dr2), 0.6, 0.6, () => { drawShelf(from); snd("bookFlip1", s.position, 0.6); gone(s, `Rangé dans le tiroir ${DRAWERS[dr2][0]} du dossier de ${name}`); next(); }); }
-      u.attach(s); s.userData.cap = () => `Rangement : un fragment de ${name} retiré, à la cheminée`; feed(`Rangement : un fragment de ${name} retiré`); stage(tr, "burn", "en route vers la cheminée"); walk(u, [...front(from).reverse().slice(1), HUB(), ...archives.fireSpot.way], 6, () => { faceTo(u, archives.hearth); scene.attach(s); fly(s, archives.hearth.clone(), 0.6, 0.8, () => { burst(archives.hearth, "#ff9b3d", 9, 2); snd("cloth3", archives.hearth, 0.9); grave(ref ?? newRef(), today(), false, name, DRAWERS[dr][0]); res(tr, "burn", "brûlé"); stage(tr, "grave", "une pierre de plus"); made(tr, "Voir le cimetière", { st: OUT_ST.graves }); gone(s, "Retiré pour de bon : il garde sa pierre au cimetière"); after(0.6, () => tidyNext(archives.fireSpot)); }); });
+      u.attach(s); s.userData.cap = () => `Rangement : un fragment de ${name} retiré, à la cheminée`; feed(`Rangement : un fragment de ${name} retiré`); stage(tr, "burn", "en route vers la cheminée"); walk(u, [...front(from).reverse().slice(1), HUB(), ...archives.fireSpot.way], 6, () => { faceTo(u, archives.hearth); scene.attach(s); fly(s, archives.hearth.clone(), 0.6, 0.8, () => { burst(archives.hearth, "#ff9b3d", 9, 2); snd("cloth3", archives.hearth, 0.9); grave(e_, name); res(tr, "burn", "brûlé"); stage(tr, "grave", "une pierre de plus"); made(tr, "Voir le cimetière", { st: OUT_ST.graves }); gone(s, "Retiré pour de bon : il garde sa pierre au cimetière"); after(0.6, () => tidyNext(archives.fireSpot)); }); });
     });
   });
 }
@@ -371,9 +370,20 @@ function bond(e) {
   fly(bead, V(0, 15.7, -13.2), 3.4, 14, () => { burst(bead.position, up ? "#3ddc84" : "#b3202f", 8, 2.4); snd("handleSmallLeather", bead.position, 0.6); kBead(bead, name, mv, noted); });
   const l = label(`${sgn} ${name}`, v.position.clone().setY(3.2), "ev", () => !S.st, 90); after(5, () => l.kill());
 }
+// one more use today: a tool that had no place on the table of orders takes the next one, if there is one left
+// only what it does in a public channel counts, as on the site: what is told of a DM is for who may read it
+const inPublic = (room) => /^\d+$/.test(room ?? "");
+function used(tool) {
+  const known = TOOLS.find((t) => t[0] === tool); if (known) known[1]++; else if (TOOLS.length < TOOLS_SHOWN) TOOLS.push([tool, 1]);
+}
+// what came since the castle was built is laid on the table of orders and hung on the drying line
+export function layTools() {
+  for (const [b, put] of [[keep, "lay"], [printery, "hang"]]) { const v = new Vox(); b[put](v); if (v.bx) add(v.build()); }
+}
 // it used a tool: makeFile and searchWeb have their own way, any other is an order that leaves the throne for the salon
 function tool(e) {
-  const b = e.room && houseOf(e.room), known = TOOLS.find((t) => t[0] === e.tool); if (known) known[1]++;
+  const b = e.room && houseOf(e.room);
+  if (inPublic(e.room)) count(e.at, () => { used(e.tool); if (e.tool === "makeFile") { SEEN.files++; if (e.file) FILES.push(e.file); while (FILES.length > 5) FILES.shift(); } }); layTools();
   if (e.tool === "makeFile") { // ARCHIVE-6 prints it, it leaves for the salon
     const name = e.file ?? "un fichier"; printery.pressAt = simT; A9[6].userData.busyAt = simT; snd("metalPot1", V(39.5, 1, -21.5), 0.9); after(0.7, () => snd("creak2", V(39.5, 1, -21.5), 0.7));
     if (b?.c) after(1.2, () => { const f = thing("file", V(39.5, 1.2, -21.4), {}); f.userData.tip = () => `Fichier ${name}`; f.userData.cap = () => html`<span class=k>${name}</span>, tiré par ARCHIVE-6, part vers ${b.c.name}`; const tr = trace(f, "file", name, [["Fichier", name], ["Salon", b.c.name], ["Outil", "makeFile"]], b.c.name); stage(tr, "print"); stage(tr, "road"); walk(f, [P(36, -18, 1), P(30, -18, 1), ...OUT_WAY(b)], 11, () => { stage(tr, "post"); gone(f, `${name} posé dans ${b.c.name}`); }); });
@@ -381,7 +391,7 @@ function tool(e) {
   } else if (e.tool === "searchWeb") { // ARCHIVE-5 sends a pigeon, it comes back to the keep
     const pg = thing("pigeon", V(52, 14.5, 48), {}); pg.userData.tip = () => "Le pigeon d'ARCHIVE-5"; pg.userData.cap = () => html`Recherche sur le web : le pigeon d'<span class=k>ARCHIVE-5</span>`;
     const tr = trace(pg, "web", "Le pigeon de l'Éclaireur", [["Outil", "searchWeb"], ["Demandé par", "ARCHIVE-9"]]); stage(tr, "send"); stage(tr, "search");
-    A9[5].userData.busyAt = simT; snd("cloth2", pg.position, 1.2); count(e.at, () => SEEN.web++); feed("Recherche sur le web par ARCHIVE-5");
+    A9[5].userData.busyAt = simT; snd("cloth2", pg.position, 1.2); if (inPublic(e.room)) count(e.at, () => SEEN.web++); feed("Recherche sur le web par ARCHIVE-5");
     fly(pg, V(170, 60, 150), 4, 20, () => { stage(tr, "back", "il revient vers le donjon"); fly(pg, V(0, 27, -27), 5, 30, () => { burst(pg.position, "#e9e9ee", 6); gone(pg, "Le pigeon est rentré au donjon avec sa réponse"); }); });
   } else {
     keep.readAt = simT; snd("knifeSlice", keep.mouth, 0.7); feed(b?.c ? `Action : ${e.tool} dans ${short(b.c.name)}` : `Action : ${e.tool}`); if (!b?.c) return; // nowhere to go that may be told
@@ -410,6 +420,13 @@ function voice(e) {
   const n = nameOf(e.memberId); if (!n) return; A9[7].userData.busyAt = simT; count(e.at, () => SEEN.voice++); burst(V(0.9, 7, 51.4), "#ff4757", 8, 2.6); snd("clothBelt", V(0, 7, 51), 1.2);
   feed(`ARCHIVE-7 accueille ${n} en vocal`); joinVoice(n, e.channelId);
 }
+// a new version of ARCHIVE-9 reaches the host: the console says it, and the page of the day
+const DEPLOY = { pulled: "les images sont téléchargées", restarting: "le bot redémarre", up: "tout répond", failed: "le nouveau site n'a pas démarré, l'ancien reste" };
+function deploy(e) {
+  if (e.step === "restarting") HEALTH[0][1] = "déconnecté, il redémarre"; else if (e.step !== "pulled") rereadWorld();
+  // told again when you come in: it is news for a minute
+  if (Date.now() - Date.parse(e.at) < 60000) feed(`Mise à jour : ${e.version && e.step === "pulled" ? `${e.version}, ` : ""}${DEPLOY[e.step]}`);
+}
 // a new member walks in through the wicket of the south pass
 function arrival(e) {
   const back = NAMES.has(e.memberId), n = meet(e.memberId, e.name); if (e.isBot) { BOTS.add(n); return; }
@@ -426,7 +443,7 @@ function departure(e) {
   const n = nameOf(e.memberId); if (!n) return; if (!BOTS.has(n)) count(e.at, () => SERVER.members--); depart(n);
 }
 // who shows what (packages/game-protocol/src/live.ts)
-export const FLOW_OF = { message: newMessage, decision: decided, call: spend, pass: showPass, summary: rewrite, fragment: newFragment, tidy, relation: bond, tool, skill, gap: well, voice, member: arrival, left: departure };
+export const FLOW_OF = { message: newMessage, decision: decided, call: spend, pass: showPass, summary: rewrite, fragment: newFragment, tidy, relation: bond, tool, skill, gap: well, voice, voiceRooms: (e) => voiceNow(e.rooms), deploy, member: arrival, left: departure };
 
 export function init() {
 GEO = {

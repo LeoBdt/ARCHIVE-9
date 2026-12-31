@@ -19,7 +19,7 @@ import { posteWad } from "./stations.js";
 import { brazierAt, flameAt, torchAt } from "./flames.js";
 import { buildings, flag, hot, station } from "./buildings.js";
 import { OUT_ST, fireAt, fires, torches } from "./castle.js";
-import { GRAVES } from "./graveyard.js";
+import { removed } from "./graveyard.js";
 import { player } from "../actors/people.js";
 import { PROGRESS, saveProgress, secretId, zoneSettled } from "./places.js";
 import { secretShow } from "../ui/banners.js";
@@ -247,7 +247,7 @@ tipBox(5.5, -0.9, 53.3, 1.6, 1.1, 1.1, () => fiche("Le coffre englouti", ["Dépe
 // things to find (one more in 46-dovecote.js): each one tells a line of the server's own history. What you found stays found on this browser
 SECRETS = [
   ["La grotte", V(-182, 0, -84), 6, "Derrière l'eau qui tombe, à l'ouest", () => `Le premier message gardé en mémoire date du ${SERVER.first}.`],
-  ["Le cimetière des fragments", V(118, 0, -108), 8, "Dans les bois sombres du nord-est", () => `${GRAVES.length} fragments retirés par le rangement depuis le début.`],
+  ["Le cimetière des fragments", V(118, 0, -108), 8, "Dans les bois sombres du nord-est", () => `${removed()} fragments retirés par le rangement depuis le début.`],
   ["Le belvédère", V(2, 12, -195), 9, "Tout en haut de l'escalier du nord", () => `${fr(CH.reduce((s, c) => s + c.n, 0))} messages et ${fr(DOSSIERS.reduce((s, x) => s + x.items.length, 0))} fragments dans le Royaume.`],
   ["La bouteille à la mer", V(-126, 0, -18), 3.2, "Sur l'îlot du lac", () => `Le plus vieux fragment encore rangé : #${SERVER.oldest[0]}, du ${SERVER.oldest[1]}.`],
   ["Le cercle de pierres", V(-134, 0, 126), 5, "Dans une clairière du sud-ouest, plus beau de nuit", () => `La journée la plus bavarde : le ${SERVER.busiest[0]}, ${fr(SERVER.busiest[1])} messages.`],

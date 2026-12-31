@@ -2,8 +2,9 @@ import * as THREE from "three";
 
 export let T;
 // What the tools of dev/ give the game, in development only: the options of the address (#…), the last error, and a look at the world
-// before its first frame. For players all three stay empty, so every test hook in the code is asleep.
-export const DEVTOOLS = { address: "", fault: "", pre: null, seed: null, arrival: "" };
+// before its first frame. For players all of it stays empty, so every test hook in the code is asleep.
+// strollers, wear, affinity, machine: what a made-up server adds to the world (dev/design-extras.js).
+export const DEVTOOLS = { address: "", fault: "", pre: null, seed: null, arrival: "", strollers: [], wear: {}, affinity: null, machine: false };
 
 /* ---------- helpers ---------- */
 export const $ = (s) => document.querySelector(s);
@@ -15,7 +16,6 @@ export const usd = (n) => n.toLocaleString("fr-FR", { minimumFractionDigits: 2, 
 export const V = (x, y, z) => new T.Vector3(x, y, z);
 export const short = (ch) => ch.replace("┃", " ");
 export const REF = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-export const newRef = () => Array.from({ length: 6 }, () => pick([...REF])).join("");
 export let DBG;
 export let REDUCED;
 

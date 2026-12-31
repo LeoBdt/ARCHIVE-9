@@ -20,6 +20,7 @@ export const LIVE_TYPES = new Set([
   "bot_events",
   "setting_changes",
   "bot_state",
+  "deploy_steps",
   "ai_usage",
   "follow_ups",
   "messages",

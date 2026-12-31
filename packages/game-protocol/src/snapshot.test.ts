@@ -17,17 +17,21 @@ const empty: WorldSnapshot = {
   drawers: [],
   dossiers: [],
   fragments: { oldest: null, removed: 0 },
+  graves: { dryRun: false, newest: [], days: [], merges: { done: 0, today: 0, waiting: 0 }, waiting: 0 },
   skills: { count: 0, permanent: 0, list: [] },
-  today: { decisions: { ignored: 0, silent: 0, replied: 0, reacted: 0, offline: 0, unit: 0 }, images: 0, voiceWelcomes: 0, webSearches: 0, tidy: { move: 0, merge: 0, delete: 0 }, fallbacks: [] },
+  today: { decisions: { ignored: 0, silent: 0, replied: 0, reacted: 0, offline: 0, unit: 0 }, images: 0, voiceWelcomes: 0, webSearches: 0, tools: [], files: { count: 0, names: [] }, tidy: { move: 0, merge: 0, delete: 0 }, fallbacks: [] },
   notebook: { wishes: 0, gaps: 0 },
   spending: { tasks: [], totalUsd: 0 },
+  milestones: [],
+  repliesMilestone: 100,
   releases: [],
   mind: { hours: { midday: 12, evening: 22 }, versions: [], lists: { resolutions: 0, opinions: 0, jokes: [] }, feedback: { pending: 0, reviewed: [] } },
   relations: { people: [], moves: [] },
   models: { chains: [], pauses: [] },
   tokenPass: null,
   costs: [],
-  bot: { paused: false, status: null, statusAt: null, mood: null, moodIcon: null, moodAt: null, startedAt: null },
+  bot: { bornAt: null, alive: false, paused: false, status: null, statusAt: null, mood: null, moodIcon: null, moodAt: null, startedAt: null },
+  databaseMs: 0,
 };
 const channel: WorldSnapshot["channels"][number] = {
   id: ROOM,
@@ -47,19 +51,22 @@ const accepts = (snapshot: unknown) => worldSnapshot.safeParse(snapshot).success
 describe("the world's snapshot", () => {
   it("may be a server where nothing happened yet, or a full one", () => {
     expect(accepts(empty)).toBe(true);
-    expect(accepts({ ...empty, channels: [channel], dossiers: [{ memberId: TOM, openedAt: at, changedAt: at, drawers: { tastes: 2 } }] })).toBe(true);
+    expect(accepts({ ...empty, channels: [channel], dossiers: [{ memberId: TOM, openedAt: at, changedAt: at, summaryAt: null, drawers: { tastes: 2 } }] })).toBe(true);
   });
 
   it("refuses a name in place of an ID", () => {
     expect(accepts({ ...empty, channels: [{ ...channel, id: "blabla" }] })).toBe(false);
     expect(accepts({ ...empty, channels: [{ ...channel, here: [{ memberId: "Tom", at }] }] })).toBe(false);
-    expect(accepts({ ...empty, dossiers: [{ memberId: "Tom", openedAt: at, changedAt: at, drawers: {} }] })).toBe(false);
+    expect(accepts({ ...empty, dossiers: [{ memberId: "Tom", openedAt: at, changedAt: at, summaryAt: null, drawers: {} }] })).toBe(false);
   });
 
   it("refuses anything it doesn't know, so nothing slips in unseen", () => {
     expect(accepts({ ...empty, privateNames: ["secret"] })).toBe(false);
     expect(accepts({ ...empty, channels: [{ ...channel, topic: "Parlez ici." }] })).toBe(false);
     expect(accepts({ ...empty, relations: { people: [{ memberId: TOM, affinity: 1, trust: 25, week: 0, weekTrust: 0, feeling: "Drôle." }], moves: [] } })).toBe(false);
+    const stone = { id: "00000000-0000-4000-8000-000000000001", op: "delete", status: "done", run: "nightly", at, ref: "K7QX3M", memberId: TOM, drawer: "tastes", reason: null, merged: [] };
+    expect(accepts({ ...empty, graves: { ...empty.graves, newest: [stone] } })).toBe(true);
+    expect(accepts({ ...empty, graves: { ...empty.graves, newest: [{ ...stone, content: "Aime le café." }] } })).toBe(false);
     expect(accepts({ ...empty, version: SNAPSHOT_VERSION - 1 })).toBe(false);
     expect(accepts({ ...empty, version: SNAPSHOT_VERSION + 1 })).toBe(false);
   });

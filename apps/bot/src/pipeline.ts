@@ -352,7 +352,7 @@ export class Pipeline {
     desk?.heard(message);
     const exchange = this.lastExchange.get(message.channelId);
     const unit = desk?.called(message);
-    const see = async () => (await this.see(message, false)).texts;
+    const see = async () => (await this.see(message)).texts;
     if (desk && unit) {
       // They turned to someone else: what they write next isn't a follow-up to it.
       if (exchange) exchange.interrupted = true;
@@ -639,6 +639,8 @@ export class Pipeline {
       const { db, ai, selfId, settings, log } = this.deps;
       const isDm = target.guildId === null;
       const inAgents = isInAgents(target.channel, this.deps.agentsCategoryId);
+      // As it stood when they wrote: opening their DMs meanwhile doesn't open this one.
+      const dmPrivate = isDm && (await dmPrivateIds(db, [target.author.id])).has(target.author.id);
       const base = (): DecisionInput => ({
         runId: run.runId,
         messageId: target.id,
@@ -653,6 +655,7 @@ export class Pipeline {
         reason: run.trigger ?? null,
         content: target.content,
         details: run.triage ? { triage: run.triage } : null,
+        private: dmPrivate,
       });
       const spent = await aiCostSince(db, ["reply"], new Date(Date.now() - DAY_MS));
       const budget = this.deps.settings.budgets().reply;
@@ -668,8 +671,7 @@ export class Pipeline {
           return false;
         }
       }
-      const dmPrivate = isDm && (await dmPrivateIds(db, [target.author.id])).has(target.author.id);
-      const seen = await this.see(target, dmPrivate);
+      const seen = await this.see(target, dmPrivate ? run.runId : undefined);
       const history = isDm
         ? [...(await target.channel.messages.fetch({ limit: REPLY_WINDOW })).values()].map((m) => toTranscript(m, selfId))
         : await recentMessages(db, target.channelId, selfId, REPLY_WINDOW);
@@ -865,7 +867,6 @@ export class Pipeline {
           freeOnly: overBudget,
         }),
         memory: { messages: elsewhere.reduce((n, p) => n + p.messages.length, 0), places: elsewhere.map((p) => p.where), mood: selfState.mood },
-        ...(dmPrivate ? { private: true } : {}),
         },
       });
       log.info(
@@ -920,7 +921,7 @@ export class Pipeline {
       }
       for (const asker of new Set(words.map(by))) {
         const theirs = words.filter((w) => by(w) === asker);
-        void desk.giveWord(asker, theirs, asker === target ? said : null, () => this.directory(), async () => (await this.see(asker, false)).texts);
+        void desk.giveWord(asker, theirs, asker === target ? said : null, () => this.directory(), async () => (await this.see(asker)).texts);
       }
     } catch (err) {
       this.deps.log.error({ err, messageId: target.id }, "units not called");
@@ -951,9 +952,10 @@ export class Pipeline {
   /**
    * Looks at the images and reads the files it hasn't seen yet: the target's first, then the
    * channel's last half hour. The target's files are also read whole, for this reply only.
-   * A private DM isn't stored: its images and files are looked at on the spot and returned, never kept.
+   * A private DM isn't stored: its images and files are looked at on the spot and returned, never kept,
+   * and those calls go with the answer's run (`privateRun`).
    */
-  private async see(target: Message, dmPrivate: boolean): Promise<Seen> {
+  private async see(target: Message, privateRun?: string): Promise<Seen> {
     const { vision, db } = this.deps;
     const seen: Seen = { images: [], files: [], texts: new Map() };
     try {
@@ -972,14 +974,14 @@ export class Pipeline {
         }),
       );
       for (const [id, file] of loaded) seen.texts.set(id, file.text);
-      if (dmPrivate) {
+      if (privateRun !== undefined) {
         const allowed = attachments.length > 0 && (await visionAllowed(vision));
-        const looked = allowed ? await Promise.all(attachments.filter((a) => a.kind !== "file").map((i) => describeImage(vision, { ...i, content: target.content }, false))) : [];
+        const looked = allowed ? await Promise.all(attachments.filter((a) => a.kind !== "file").map((i) => describeImage(vision, { ...i, content: target.content }, privateRun))) : [];
         seen.images = looked.filter((d): d is string => Boolean(d));
         seen.files = await Promise.all(
           files.map(async (f) => {
             const file = loaded.get(f.id);
-            const summary = file && allowed ? await describeFile(vision, { ...f, content: target.content }, false, file) : null;
+            const summary = file && allowed ? await describeFile(vision, { ...f, content: target.content }, { loaded: file, privateRun }) : null;
             return { id: f.id, name: f.name ?? "sans nom", summary, problem: problems.get(f.id) ?? null };
           }),
         );

@@ -1,5 +1,5 @@
 import { DEVTOOLS, hash, pick, rng } from "../engine/boot.js";
-import { BOTS, CH, CHAINS, DOSSIERS, DRAWER_KEYS, DRAWERS, NAMES, OUT, TASKS, TOOLS } from "../data/server-data.js";
+import { BOTS, CH, CHAINS, DOSSIERS, DRAWER_KEYS, DRAWERS, NAMES, TASKS } from "../data/server-data.js";
 import { S, hv, simT } from "../engine/three-setup.js";
 import { LIVE, houseOf, nameOf, tell } from "../data/live.js";
 import { salons } from "../data/flows.js";
@@ -9,7 +9,8 @@ import { after } from "../actors/people.js";
 import { MEMBERS, memberOf } from "../actors/member-looks.js";
 import { strollersOf } from "../actors/villagers.js";
 import { deployAuto } from "../world/deployment.js";
-import { SAID, dayDecision, dayFragment, dayPacket, dayReflection, daySummary, dayTidy, dayTool, dayVoice, madeUpJournal } from "./made-up-day.js";
+import { WHY_MERGED, WHY_REMOVED } from "../../dev/graves.ts";
+import { REASONS, SAID, dayDecision, dayFragment, dayPacket, dayReflection, daySummary, dayTidy, dayTool, dayVoice, madeUpJournal } from "./made-up-day.js";
 
 /* ---------- the life of a made-up server (development only): the design's own draws, told as the site tells the real one ---------- */
 // It sends the events of packages/game-protocol/src/live.ts and gives the waiting room of GET /api/jeu/attente, so the world shows them by the
@@ -124,7 +125,7 @@ function decide(m, room, c) {
   const outcome = toMe ? "replied" : c?.cat === "AGENTS" ? (r < 0.45 ? "replied" : r < 0.55 ? "silent" : r < 0.95 ? "ignored" : "reacted") : r < 0.8 ? "ignored" : r < 0.88 ? "silent" : r < 0.95 ? "replied" : "reacted";
   const tri = call("triage", 0.00004 + Math.random() * 0.00004); let reply = null;
   if (outcome === "replied") { const id = newId(); reply = { id: seen ? id : null, ...call("reply", 0.0015 + Math.random() * 0.002) }; reply.text = seen ? answer(m.who, Math.random) : undefined; put(room, { id, who: "ARCHIVE-9", at: Date.now(), reply: m, text: reply.text }); }
-  const reason = toMe ? "réponse à son message" : pick(OUT[outcome].reasons), { text: sent, ...told } = reply ?? {};
+  const reason = toMe ? "réponse à son message" : pick(REASONS[outcome]), { text: sent, ...told } = reply ?? {};
   tell([{ kind: "decision", message: m.id, at: iso(), room, memberId: seen ? idOf(m.who) : null, outcome, reason: seen ? reason : null, reply: reply && (seen ? told : { ...told, link: null, fallback: null }) }]);
   dayDecision(houseOf(room), m, outcome, reason, tri, reply, sent);
 }
@@ -167,8 +168,9 @@ function analyse(end) {
 function tidy(end) {
   const ops = ["move", "merge", "delete"], one = () => {
     const op = ops.shift(); if (!op) return end();
-    const ds = pick(DOSSIERS.filter((d) => d.items.length > 3)), dr = ds.items.at(-1), to = op === "move" ? (dr + 1 + Math.floor(Math.random() * 6)) % 7 : null, ref = newRef(); tell([{ kind: "tidy", at: iso(), op, memberId: ds.id, drawer: DRAWER_KEYS[dr], to: to === null ? null : DRAWER_KEYS[to], ref }]); after(6, one);
-    dayTidy(ds.name, op === "move" ? `#${ref} déplacé de ${DRAWERS[dr][0]} vers ${DRAWERS[to][0]}` : op === "merge" ? `#${newRef()} fusionné dans #${ref}` : `#${ref} retiré`);
+    const ds = pick(DOSSIERS.filter((d) => d.items.length > 3)), dr = ds.items.at(-1), to = op === "move" ? (dr + 1 + Math.floor(Math.random() * 6)) % 7 : null, ref = newRef(); const grave = op === "move" ? null : { id: crypto.randomUUID(), op, status: "done", run: "nightly", at: iso(), ref, memberId: ds.id, drawer: DRAWER_KEYS[dr], reason: pick(op === "merge" ? WHY_MERGED : WHY_REMOVED), merged: op === "merge" ? [newRef()] : [] };
+    tell([{ kind: "tidy", at: iso(), op, memberId: ds.id, drawer: DRAWER_KEYS[dr], to: to === null ? null : DRAWER_KEYS[to], ref, grave }]); after(6, one);
+    dayTidy(ds.name, op === "move" ? `#${ref} déplacé de ${DRAWERS[dr][0]} vers ${DRAWERS[to][0]}` : op === "merge" ? `#${grave.merged[0]} fusionné dans #${ref}` : `#${ref} retiré`);
   }; one();
 }
 
@@ -181,6 +183,12 @@ function reflect() {
   tell([{ kind: "world", at: iso() }]); after(1, () => dayReflection(paid));
 }
 
+// someone comes into the first voice channel, or leaves it
+function inVoice(memberId, there) {
+  world = { ...world, voice: { ...world.voice, channels: world.voice.channels.map((c, i) => (i ? c : { ...c, members: [...c.members.filter((m) => m !== memberId), ...(there ? [memberId] : [])] })) } };
+  tell([{ kind: "voiceRooms", at: iso(), rooms: world.voice.channels.map((c) => ({ channelId: c.id, members: c.members })) }]);
+}
+
 /* --- everything else, one every ten seconds or so --- */
 const COMING = ["Noa", "Lina", "Gabin", "Ambre", "Timéo", "Romy"], FILES = ["regles-du-vocal.pdf", "resume-soiree-19-12.pdf", "tier-list-grille-pains.pdf", "planning-raid.pdf"];
 function other() {
@@ -190,11 +198,11 @@ function other() {
   if (r < 0.22) { const m = pick(MEMBERS.filter((x) => x.id && (S.bots || !x.bot))), affinity = st(), trust = st(); if (m) tell([{ kind: "relation", at, memberId: m.id, affinity: affinity || trust ? affinity : 0.2, trust }]); }
   else if (r < 0.34) { const file = pick(FILES); tell([{ kind: "tool", at, tool: "makeFile", file, room }]); dayTool("makeFile", file); }
   else if (r < 0.46) { tell([{ kind: "tool", at, tool: "searchWeb", file: null, room }]); dayTool("searchWeb"); }
-  else if (r < 0.56) { const tool = TOOLS[2 + Math.floor(Math.random() * 4)][0]; tell([{ kind: "tool", at, tool, file: null, room }]); dayTool(tool); }
+  else if (r < 0.56) { const tool = pick(["createPoll", "renameChannel", "addReaction", "setReminder"]); tell([{ kind: "tool", at, tool, file: null, room }]); dayTool(tool); }
   else if (r < 0.66) tell([{ kind: "skill", at, skillId: crypto.randomUUID(), name: pick(["resume-de-soiree", "tier-list", "recette-express"]), memberId: idOf(pick(["Lou", "Nico", "Sacha"])) }]);
   else if (r < 0.76) tell([{ kind: "gap", at, wish: Math.random() < 0.4 }]);
   else if (r < 0.84) deployAuto(); // #autodeploy plays one now and then
-  else if (r < 0.92) { const memberId = idOf(pick(["Sacha", "Malik", "Inès"])); if (memberId) { tell([{ kind: "voice", at, memberId, channelId: world.voice.channels[0]?.id ?? newId() }]); dayVoice(nameOf(memberId)); } }
+  else if (r < 0.92) { const memberId = idOf(pick(["Sacha", "Malik", "Inès"])); if (memberId) { inVoice(memberId, true); after(90, () => inVoice(memberId, false)); tell([{ kind: "voice", at, memberId, channelId: world.voice.channels[0]?.id ?? newId() }]); dayVoice(nameOf(memberId)); } }
   else { const name = COMING.find((x) => !memberOf.has(x) && idOf(x) === null); if (name) tell([{ kind: "member", at, memberId: newId(), name, avatar: null, isBot: false }]); }
 }
 

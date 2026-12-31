@@ -8,7 +8,7 @@
 - Images, GIFs and files of those messages, at most 4 images and 4 files per message, with what ARCHIVE-9 understood of each: a description, or a summary of a text or PDF file. The files themselves are not kept (see [Images and files](bot.md#images-and-files)).
 - What it learns: facts, summaries, relationships, its own state (see [Memory](memory.md)). Any subject can become a fact (health, orientation, religion, politics, origins, an address, a phone number); only passwords, keys (API, licences, access codes) and bank details are never noted, nor copied from a file's summary. Who may see a fact depends on where it was learned, never on its subject.
 - What it decided about each message, every AI call with its cost, and every controlled action.
-- Nothing from voice channels: it joins them deafened and hears nothing. Its welcomes there are decisions like its replies, and `voice_welcomes` keeps who it welcomed, when, what it said, and which fragment it read. A welcome only reads a fragment written on the site or learned in a channel every human in the voice channel can see, never one from a DM. Its text goes to OpenRouter to be spoken, only to hosts that don't keep or train on it, like the rest of what its models read.
+- Nothing from voice channels: it joins them deafened and hears nothing. It notes who is in the public voice channels at this moment, for the game: no private channel, nobody who used `/oublie-moi`, no history. The note is overwritten at each move, emptied when the bot stops, and believed for 3 minutes ([`game-voice`](limits.md)). Its welcomes there are decisions like its replies, and `voice_welcomes` keeps who it welcomed, when, what it said, and which fragment it read. A welcome only reads a fragment written on the site or learned in a channel every human in the voice channel can see, never one from a DM. Its text goes to OpenRouter to be spoken, only to hosts that don't keep or train on it, like the rest of what its models read.
 
 Discord IDs are stored as `text`. Dates are `timestamptz`.
 
@@ -23,7 +23,8 @@ Discord IDs are stored as `text`. Dates are `timestamptz`.
 | Notes, tasks and meetings of ARCHIVE-1 to 8 | forever, earlier versions included, except what `/oublie-moi` erases |
 | Follow-ups | until asked, or 7 days after their date |
 | Planned tidy operations nobody looked at | dismissed after 30 days |
-| Who may try the game being prepared: their Discord ID and how far they may go (`settings`, `game_testers`) | until the owner takes them out, or `/oublie-moi` |
+| Who may try the game being prepared: their Discord ID, how far they may go, when they were let in and by whom, when they last opened it (`settings`, `game_testers` and `game_tester_dates`; the owner alone reads the dates) | until the owner takes them out, or `/oublie-moi` |
+| What was changed there, by whom, and who was let in or out (`settings`, `game_trial_log`) | the last 200 changes; `/oublie-moi` erases those about the member and their name on the others |
 | Site sessions | 7 days |
 | Backups | `BACKUP_KEEP_DAYS` (7 by default) |
 
@@ -49,16 +50,19 @@ Deleting a member row cascades to their messages, facts, summary and relationshi
 ## Private DMs
 
 - `/mp-prives` keeps a member's DMs out of the archive (theirs and ARCHIVE-9's answers), and can erase the earlier ones with the facts learned only from them. Run again, it lets DMs be archived again.
-- ARCHIVE-9 still answers, from the conversation read on Discord. Those replies show in the journal to that member only, admins included.
-- The images and files of a private DM are looked at on the spot and never stored.
+- ARCHIVE-9 still answers, from the conversation read on Discord. What it decides about them shows in the journal to that member only, even when it couldn't answer: nobody else reads it, admins included. A message written while their DMs were private stays so if they open them later.
+- The images and files of a private DM are looked at on the spot and never stored. In the journal, the calls that looked at them are part of the answer and follow its rule: what the model received and wrote shows to that member only.
 - It only concerns DMs: the dossier still opens in voice welcomes, which never read DM fragments anyway.
 - Everyone else gets a fixed line, added by the code to ARCHIVE-9's first reply in their DMs, saying DMs are archived and how to keep them out.
 
 ## Who sees what
 
 - The site is for members only: someone the bot sees on the server, checked again on every API call.
-- Messages show on the site when their channel is public. A member also finds their own DMs in search; admins find all DMs.
+- Messages show on the site when their channel is public. A member also finds their own DMs in search; admins find all DMs. The replies search finds are those the viewer may read in the journal.
 - In the journal, a reply in a public channel shows to everyone, one in a private channel to its author and admins, a DM to its member and admins, a private DM to its member alone. Others see only that it happened. What a model received and gave back follows the same rule; for work without a conversation (analysis, reflection), admins only. See [Journal](site.md#journal).
+- « En attente » shows a DM to its member alone, and a private channel to admins: the others get its size and its times, with a code that changes when the site restarts instead of its IDs, and no name. A catch-up of a private channel, or the private voice channel ARCHIVE-9 sits in, isn't named to them either, nor who waits there for a welcome; whoever waits there sees it.
+- In « Coûts et tokens », what each person cost counts only the replies the viewer may read in the journal: the others show there with their cost and no name, and the two figures compared would give it. The totals by day, task and model count everything, for everyone.
+- When a dossier last changed is when a fragment was last written or removed. What went with a member's erased DMs doesn't move it.
 - A follow-up noted from a DM is only brought up in DMs.
 - Only the owner sees who may try the game being prepared; the journal, the setting changes and what ARCHIVE-9 reads of itself leave it out.
 - Live updates carry only the kind of change, never content.
@@ -82,12 +86,16 @@ Only the owner can open the game; the people they let into [a trial](site.md#a-t
 - Of its mind, only figures: when each version was written, its face, how many things changed, how many resolutions and opinions it has, a colour per running joke, how much feedback waits and the verdict of the rest, how many wishes and gaps its notebook holds. Of its relations, the affinity, the trust and this week's changes. What it wrote (past moods, notes, opinions, jokes, feelings, reasons) and what members told it stay on the Caboche and Relations pages; the game reads them there, with the player's own session, when they look.
 - What the Système page shows everyone: the model chains and their calls, the Token Pass, and the few people whose replies cost most.
 - Private channels are a number. Their name and ID are never there, nor who writes in them: « who is there » and a member's last message only look at the public channels shown. A skill made for a private channel is counted, not listed, and a status, a mood or a skill's name that names one is left out.
-- An opted-out member isn't in it.
+- Of a fragment removed or merged: when, by which pass, its reference, whose dossier, which drawer and why. Never what it said. The reason only shows when every message the fragment was read from, and those of the fragments a merge took in, is still archived in a public channel. One from a DM, a private channel or a thread hides it, and so does a message that is gone (deleted, or erased by `/mp-prives`) or a fragment without a source. It is also left out when it holds the fragment's exact words, or names a private channel or someone who used `/oublie-moi`. A reason that says the same thing in other words isn't recognised: what it tells was said in public.
+- The tools it used, its web searches and the files it made: those of public channels only.
+- How many messages each person has in the public channels shown, in all and today. Their site page counts the private ones and the DMs too.
+- Who is in a public voice channel, stages included. A private one is neither named nor counted.
+- An opted-out member isn't in it, nor among those in voice.
 
 What happens while they play (`/api/jeu/direct`, `/api/jeu/attente`) follows the same rule, with the rights as they stand when it is told:
 
 - In a public channel: who wrote, the bot's decision and its reason, and the text of the messages that wait for the analysis, as the site shows them.
-- In a private channel: that a message came, was decided or waits, and nothing else. No author, no text, no reason, no file. The channel and the message go by a code made with the game's secret (the trial's, on a site without the game), which can't be turned back into an ID.
+- In a private channel: that a message came, was sorted, left in silence or answered, or waits, and what the answer cost. No author, no text, no reason, no model, no tool, no file, for admins too. The channel and the message go by a code made with the game's secret (the trial's, on a site without the game), which can't be turned back into an ID.
 - In a thread: nothing. The bot stores what is said in the threads of its channels but doesn't publish them, so the site can't tell a private one from a public one. As on the Royaume page, a thread counts in the day's totals and in no channel.
 - In a private conversation with the bot: what the site's Journal shows of it to this player, by the same rule (`canRead`). The member it is with sees it whole. The site's admins, owner included, do too, unless the member made their DMs private. Everyone else sees that a letter went out and what became of it (sorted, silent or answered), with no name, no text, no reason and no tool; in the snapshot, that a hut is taken. Only its decisions count, as in the Journal: a message shows once it is decided, and one set aside while the bot is paused never does. The conversation goes by a code, another one for each conversation, and not the same for who may read it and for the others: knowing whose one was says nothing of the next. Neither the model nor why another answered is said of an answer they can't read; every model call is told on its own, without what it was for.
 
@@ -96,7 +104,7 @@ What happens while they play (`/api/jeu/direct`, `/api/jeu/attente`) follows the
   | The owner, an admin | whose, reason, tools | a letter, no name | everything |
   | A member | a letter, no name | a letter, no name | everything |
 
-  What waits for the analysis follows « En attente » instead: the text to its author alone, how many messages to the others. Its pile has a code of its own, tied to no hut. Decisions from before a member made their DMs private are closed to the others too. The people whose replies cost most are counted without their DMs, and a dossier's last change leaves out what its member erased with their DMs. The fragments that come from a DM aren't told as they are written.
+  What waits for the analysis follows « En attente » instead: the text to its author alone, how many messages to the others. Its pile has a code of its own, tied to no hut. Decisions from before a member made their DMs private are closed to the others too. The people whose replies cost most are counted on their replies in public channels only, the same for every player, and a dossier's last change leaves out what its member erased with their DMs. The fragments that come from a DM aren't told as they are written.
 - A reason, a file or a skill's name that names a private channel is left out.
 
 The day's ledger isn't in either: the game reads the site's Journal with the player's own session, and shows what that page would show them.
@@ -154,7 +162,7 @@ ARCHIVE-9 can read its own database through views, for site admins who ask (`que
 | `ai_exchanges` | for each AI call, what the model received and what came back, step by step, or the provider's error |
 | `bot_events` | the journal's events: restarts, status, budget reached, catch-ups, access, commands, problems; some for admins only, some private to one member |
 | `setting_changes` | every change of a setting: before, after, who |
-| `bot_state` | what the bot is doing, for « En attente »: its jobs and next passes, the pass running step by step and the last one, the next purge, the packet being analysed, why the analysis is paused, the voice queue, a running catch-up and its progress; and for « L'équipe », who works on what (where, for whom, how much, never what was said) and which accounts are connected; who speaks next in a meeting; the version of each unit's Discord profile, and the bio and line it wrote |
+| `bot_state` | what the bot is doing, for « En attente »: its jobs and next passes, the pass running step by step and the last one, the next purge, the packet being analysed, why the analysis is paused, the voice queue, who is in each public voice channel now (overwritten at each move), a running catch-up and its progress; and for « L'équipe », who works on what (where, for whom, how much, never what was said) and which accounts are connected; who speaks next in a meeting; the version of each unit's Discord profile, and the bio and line it wrote |
 | `unit_tasks` | orders given to ARCHIVE-1 to 8 and tasks their meeting planned: what, about whom or which channel, who asked, when, and the result; private when asked in a DM |
 | `unit_notes` | what each of them keeps: memory, who it is becoming, method, with the reason, the member it is about, who decided and the version it replaces |
 | `unit_meetings` | their meetings: each unit's day, every turn, the plan |

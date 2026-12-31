@@ -1,8 +1,11 @@
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "../client.ts";
+import { members, profileFacts } from "../schema.ts";
 import { createTestDatabase } from "../test-utils.ts";
 import { addFeedback } from "./feedback.ts";
 import { factCounts } from "./journal.ts";
+import { eraseDmHistory } from "./fragments.ts";
 import { applyAnalysis, correctOwnFact, type AnalysisWrite } from "./learning.ts";
 import { ensureServerProfile, upsertMember } from "./members.ts";
 import { saveMessage } from "./messages.ts";
@@ -52,6 +55,25 @@ describe.skipIf(!url)("site pages", () => {
 
   it("counts a dossier's fragments for the evening tidy", async () => {
     expect((await factCounts(db, ["100000000000000001"])).get("100000000000000001")).toMatchObject({ facts: 1, changed: true });
+  });
+
+  it("doesn't say when someone erased their DMs, nor that one said again what was known", async () => {
+    const ANA = "100000000000000009";
+    await upsertMember(db, { id: ANA, username: "ana", displayName: "Ana", isBot: false, isKnownAiBot: false });
+    await saveMessage(db, { id: "dm1", guildId: null, channelId: "dm-ana", authorId: ANA, content: "je déménage", replyToId: null, mentionedIds: [], createdAt: new Date() });
+    const at = new Date(Date.now() - 5 * DAY);
+    const fact = { memberId: ANA, category: "games", nature: "fact" as const, confidence: 0.9, createdAt: at, updatedAt: at };
+    const [, open] = await db.insert(profileFacts).values([{ ...fact, content: "Déménage.", sourceMessageIds: ["dm1"] }, { ...fact, content: "Aime le thé.", sourceMessageIds: ["m1"] }]).returning({ id: profileFacts.id });
+    const changedAt = async () => new Date((await listDossiers(db, "ana"))[0]?.changedAt ?? 0).getTime();
+    expect(await changedAt()).toBe(at.getTime());
+    await db.update(profileFacts).set({ updatedAt: new Date() }).where(eq(profileFacts.id, open?.id ?? ""));
+    expect(await changedAt()).toBe(at.getTime());
+    expect((await eraseDmHistory(db, ANA)).facts).toBe(1);
+    expect(await changedAt()).toBe(at.getTime());
+    // Any other removal is a change.
+    await db.update(profileFacts).set({ deletedAt: new Date(), deletedBy: ANA }).where(eq(profileFacts.id, open?.id ?? ""));
+    expect(await changedAt()).toBeGreaterThan(at.getTime());
+    await db.delete(members).where(eq(members.id, ANA));
   });
 
   it("lists dossiers, findable by a former name, without utility bots", async () => {

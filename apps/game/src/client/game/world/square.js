@@ -1,5 +1,5 @@
 import { T, V, fr, rng, short } from "../engine/boot.js";
-import { BOTS, CH, DEC, DOSSIERS, RELEASES, SERVER, SKILLS, VOICE } from "../data/server-data.js";
+import { BORN_AT, BOTS, CH, DEC, MILES, NAMES, REPLIES_STEP, SERVER, VOICE } from "../data/server-data.js";
 import { HASH, S, Vox, add, dispose, hv, mesh, sh, simT, solid, solids, stone } from "../engine/three-setup.js";
 import { SURF } from "../engine/surfaces.js";
 import { g3Cloth, g3Fit } from "../engine/grain-fitted.js";
@@ -65,28 +65,26 @@ export function drawSquare() {
   if (key === SQUARE.key) return; SQUARE.key = key;
   SQUARE.steps.forEach((s) => { const t = talkers[s.k], lk = t && looks(t[0]); s.grp.visible = !!lk; if (lk) { s.ctx.drawImage(lk.cvs, 0, 0); s.tex.needsUpdate = true; } });
 }
-// someone comes into a voice channel (55-flows.js): the Crieur's welcome falls from his balcony to that channel's tent, and he stands there.
-// Without a known channel, the fullest one. Nobody says when they leave: they stand there 90 s
+// someone comes into a voice channel (55-flows.js): the Crieur's welcome falls from his balcony to that channel's tent
 export function joinVoice(n, channelId) {
-  if (!VOICE.length) return; let i = VOICE.findIndex(([, who]) => who.includes(n)); const isNew = i < 0, at = VOICE.findIndex((v) => v[3] === channelId);
-  if (isNew) i = at >= 0 ? at : VOICE.reduce((b, v, k) => (v[1].length > VOICE[b][1].length ? k : b), 0);
+  if (!VOICE.length) return; const at = VOICE.findIndex((v) => v[3] === channelId), i = at >= 0 ? at : Math.max(0, VOICE.findIndex(([, who]) => who.includes(n)));
   const t = TENTS[i], m = mesh(0.3, 0.3, 0.3, "#ffb45a", true); m.position.set(0.9, 7, 51.6); add(m);
   fly(m, V(t.x, 2.2, t.z + 1), 1.3, 3, () => { burst(m.position, "#ffb45a", 8, 2); dispose(m); });
-  if (isNew) { VOICE[i][1].push(n); placeAll(); after(90, () => { const k = VOICE[i][1].indexOf(n); if (k >= 0) VOICE[i][1].splice(k, 1); }); }
+}
+// who is in each voice channel now (event « voiceRooms »): they stand by its tent
+export function voiceNow(rooms) {
+  for (const v of VOICE) { const r = rooms.find((x) => x.channelId === v[3]); v[1].splice(0, v[1].length, ...(r?.members ?? []).map((id) => NAMES.get(id)).filter(Boolean)); v[2] = v[1].length; }
+  placeAll();
 }
 
 /* --- 24 + 25: the column of milestones before the keep, his cake on the days of his age --- */
-// Steps (packages/db settings.ts live_screen.milestones, defaults): fragments every 50 (every 100: the big one), relations every 10,
-// skills every 5, core versions every 10; replies: once a day, when the day's replies pass 100 (apps/screen milestones.ts milestoneOf).
-// The site stores none of them: the screen counts them in memory (/api/direct lastMilestone is null). prod: a table milestones
-// (kind, value, reached_at) written when one is crossed, and GET /api/milestones. Here: dates spread over his life, made up.
-const MILESTONE = { facts: 50, bigFacts: 100, relations: 10, skills: 5, replies: 100, versions: 10 };
+// The steps are the live screen's (settings live_screen.milestones); the site works out the day each was reached. Replies: once a day.
 const MILE_KIND = { facts: ["Fragments", "#e9e4d6"], relations: ["Liens", "#3ddc84"], skills: ["Skills", "#c4a0ff"], versions: ["Versions du noyau", "#b3202f"] };
 // a ring is 0.1 high every 0.2: two screen pixels apart at the camera's usual 27 m (one pixel there is 0.084 m at Pixels ×3).
 // The shaft (4.4 m) holds the 22 latest; the plinth counts them all
 const COLUMN = { shaft: 4.4, pitch: 0.2, y0: 1.1 };
-// his birth: the first version of himself (prod: min(created_at) of self_state_versions, Snapshot.born); here the first core release
-const BORN = () => new Date(Math.min(...RELEASES.filter((r) => r.kind === "core").map((r) => +new Date(r.createdAt)), +new Date("2026-09-02T18:12:00")));
+// his birth: the first version of himself; today for one who has none yet
+const BORN = () => new Date(BORN_AT ?? Date.now());
 // the day the column lives in (fete / fete=YYYY-MM-DD: pretend it is his next fête, or that day)
 let FETE_DAY;
 // apps/screen shared/milestones.ts ageTitle + calendar.ts monthlyBirthday: the monthly day (a 31st falls on the last day of shorter months), then every 100 days
@@ -103,18 +101,11 @@ function age() {
   const f = feteOn(born, day), days = Math.round((new Date(day.getFullYear(), day.getMonth(), day.getDate()) - new Date(born.getFullYear(), born.getMonth(), born.getDate())) / 864e5);
   return { days, fete: f?.[0] ?? null, candles: Math.min(12, f?.[1] ?? 0), next };
 }
-// every milestone reached for good, oldest first: { kind, value, at, big }
-function milestones() {
-  const born = BORN().getTime(), now = Date.now(), L = [];
-  const counts = { facts: DOSSIERS.reduce((s, d) => s + d.items.length, 0), relations: MEMBERS.filter((m) => !m.bot).length, skills: SKILLS.n, versions: RELEASES.filter((r) => r.kind === "core").length };
-  for (const k in MILE_KIND) { const step = MILESTONE[k], n = counts[k]; for (let v = step; v <= n; v += step) L.push({ kind: k, value: v, big: k === "facts" && v % MILESTONE.bigFacts === 0, at: new Date(born + (now - born - 864e5) * (v / n) ** 0.85) }); }
-  return L.sort((a, b) => a.at - b.at);
-}
 const mileLine = (m) => `${MILE_KIND[m.kind][0]} : ${fr(m.value)}, le ${dayFr(m.at)}`;
-const columnDetail = () => { const L = milestones(), last = L.slice(-6).reverse(); return L.length ? html`Les derniers paliers :<br>${last.map((m, i) => html`${i ? html`<br>` : ""}${mileLine(m)}`)}${L.length > 6 ? html`<br>et ${L.length - 6} plus anciens` : ""}` : "Pas encore de palier."; };
+const columnDetail = () => { const L = MILES, last = L.slice(-6).reverse(); return L.length ? html`Les derniers paliers :<br>${last.map((m, i) => html`${i ? html`<br>` : ""}${mileLine(m)}`)}${L.length > 6 ? html`<br>et ${L.length - 6} plus anciens` : ""}` : "Pas encore de palier."; };
 export function drawColumn() {
-  const L = milestones(), a = age(), key = `${L.length}${a.candles}${DEC.replied >= MILESTONE.replies}`;
-  COLUMN.day.visible = DEC.replied >= MILESTONE.replies;
+  const L = MILES, a = age(), key = `${L.length}${a.candles}${DEC.replied >= REPLIES_STEP}`;
+  COLUMN.day.visible = DEC.replied >= REPLIES_STEP;
   if (key === COLUMN.key) return; COLUMN.key = key;
   const { x, z } = COLUMN.at, shown_ = L.slice(-COLUMN.rings), v = new Vox();
   shown_.forEach((m, i) => { const y = COLUMN.y0 + 0.1 + i * COLUMN.pitch; v.box(x - 0.58, y, z - 0.58, 1.16, 0.1, 1.16, m.big ? "#f5d76e" : MILE_KIND[m.kind][1], m.big); });
@@ -297,8 +288,8 @@ COLUMN.at = SQ.court?.column ? V(SQ.court.column[0], 0, SQ.court.column[1]) : ke
   cake.add(cv.build()); cake.position.set(x, top + 0.55, z); cake.visible = false; add(cake); COLUMN.cake = cake;
   const st = station(null, "La colonne des paliers", V(x + 7.5, 4.4, z + 5), V(x, 3, z), { quiet: true, line: "", detail: () => columnDetail() });
   OUT_ST.column = st;
-  hot(st, x - 0.62, COLUMN.y0, z - 0.62, 1.24, COLUMN.shaft, 1.24, { parts: () => COLUMN.parts ?? [], tip: () => { const L = milestones(); return fiche(`${L.length} paliers en tout`, Object.entries(MILE_KIND).map(([k, [n]]) => [n, L.filter((m) => m.kind === k).length])); } });
-  hot(st, x - 0.95, top, z - 0.95, 1.9, 0.6, 1.9, { tip: () => { const r = DEC.replied; return fiche("Les réponses du jour", ["depuis minuit", fr(r)], r >= MILESTONE.replies ? `le palier de ${MILESTONE.replies} est passé` : ["palier à", MILESTONE.replies]); } });
+  hot(st, x - 0.62, COLUMN.y0, z - 0.62, 1.24, COLUMN.shaft, 1.24, { parts: () => COLUMN.parts ?? [], tip: () => { const L = MILES; return fiche(`${L.length} paliers en tout`, Object.entries(MILE_KIND).map(([k, [n]]) => [n, L.filter((m) => m.kind === k).length])); } });
+  hot(st, x - 0.95, top, z - 0.95, 1.9, 0.6, 1.9, { tip: () => { const r = DEC.replied; return fiche("Les réponses du jour", ["depuis minuit", fr(r)], r >= REPLIES_STEP ? `le palier de ${REPLIES_STEP} est passé` : ["palier à", REPLIES_STEP]); } });
   hot(st, x - 1.6, 0, z - 1.6, 3.2, 1.1, 3.2, { tip: () => { const a = age(); return fiche(`Né le ${dayFr(BORN())}`, ["jours", a.days], a.fete ? ["aujourd'hui", a.fete] : ["Prochaine fête", a.next[0], dayFr(a.next[1])]); } });
   COLUMN.cakeHot = hot(st, x - 0.75, top + 0.55, z - 0.75, 1.5, 1.4, 1.5, { tip: () => { const a = age(); return a.fete ? fiche(`Sa fête : ${a.fete}`, ["Né le", "", dayFr(BORN())]) : ""; } });
 }

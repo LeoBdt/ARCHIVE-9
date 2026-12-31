@@ -1,5 +1,5 @@
 import { DEFAULT_BUDGET_CHOICES, messageTokens } from "@archive-9/core";
-import { addUnitTask, applyAnalysis, createDb, createScreenKey, currentFacts, ensureWebRole, endUnitTask, grantSiteAdmin, openMeeting, readSettings, recordAiUsage, recordDecision, recordEvent, saveMeeting, saveMessage, saveSetting, schema, syncGuildMembers, takeDueTask, WEB_DB_ROLE, writeBotState, writeUnitNote } from "@archive-9/db";
+import { addUnitTask, applyAnalysis, createDb, createScreenKey, currentFacts, ensureWebRole, endUnitTask, grantSiteAdmin, openMeeting, readSettings, readTrialChoices, recordAiUsage, recordDecision, recordEvent, saveMeeting, saveMessage, saveSetting, saveTrialChoice, schema, syncGuildMembers, takeDueTask, WEB_DB_ROLE, writeBotState, writeUnitNote } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { eq } from "drizzle-orm";
 import { mkdtemp, writeFile } from "node:fs/promises";
@@ -274,6 +274,42 @@ describe.skipIf(!url)("site server", () => {
     expect(replies(forMember).map((r) => r.private)).toEqual(["channel", "dm"]);
     const forOwner = (await (await get("/api/journal", OWNER)).json()) as Day;
     expect(replies(forOwner).map((r) => r.private)).toEqual([null, null]);
+  });
+
+  it("counts for each person only the answers the viewer may read", async () => {
+    const people = { TOM: MEMBER, MAX: "100000000000000004" };
+    await saveSetting(conn.db, "channelDirectory", [{ id: "pub", name: "général", isPublic: true }, { id: "staff", name: "staff", isPublic: false }] as never, null);
+    const answer = async (authorId: string, guildId: string | null, channelId: string, costUsd: number, details: { private?: boolean } | null = null) => {
+      const runId = crypto.randomUUID();
+      await conn.db.insert(schema.aiUsage).values({ runId, task: "reply", provider: "openrouter", model: "m", costUsd, durationMs: 1, status: "ok" });
+      await conn.db.insert(schema.decisions).values({ runId, messageId: runId, channelId, guildId, authorId, outcome: "replied", details });
+      return runId;
+    };
+    const runs = [
+      await answer(people.TOM, "g", "pub", 1),
+      await answer(people.TOM, "g", "staff", 2),
+      await answer(people.TOM, null, "dm-tom", 4),
+      await answer(people.TOM, null, "dm-tom", 8, { private: true }),
+      await answer(people.MAX, null, "dm-max", 16),
+    ];
+    const seenBy = async (viewer: string) => {
+      const view = (await (await get("/api/systeme", viewer)).json()) as { byPerson: { id: string; costUsd: number; replies: number }[]; last24: { costUsd: number } };
+      return { people: view.byPerson.filter((p) => p.costUsd > 0).map((p) => [p.id, p.costUsd, p.replies]), total: view.last24.costUsd };
+    };
+    const [tom, max, owner] = [await seenBy(people.TOM), await seenBy(people.MAX), await seenBy(OWNER)];
+    // Tom was made admin above: his own too, private or not.
+    expect(tom.people).toEqual([[people.MAX, 16, 1], [people.TOM, 15, 4]]);
+    expect(max.people).toEqual([[people.MAX, 16, 1], [people.TOM, 1, 1]]);
+    // An admin reads open DMs and private channels, not a private DM.
+    expect(owner.people).toEqual([[people.MAX, 16, 1], [people.TOM, 7, 3]]);
+    // The money spent is the same for everyone.
+    expect([tom.total, max.total]).toEqual([owner.total, owner.total]);
+    expect(owner.total).toBeGreaterThanOrEqual(31);
+    for (const run of runs) {
+      await conn.db.delete(schema.decisions).where(eq(schema.decisions.runId, run));
+      await conn.db.delete(schema.aiUsage).where(eq(schema.aiUsage.runId, run));
+    }
+    await saveSetting(conn.db, "channelDirectory", [], null);
   });
 
   it("counts the menu's badges like the technique page", async () => {
@@ -599,6 +635,7 @@ describe.skipIf(!url)("site server", () => {
   });
 
   it("gives the site a database user that reads but can't rewrite the archives", async () => {
+    // Postgres shares its users between databases, and test files run side by side: only this one may set the site's.
     await ensureWebRole(conn.client, "testpassword123456");
     const web = new URL(testUrl);
     web.username = WEB_DB_ROLE;
@@ -609,6 +646,9 @@ describe.skipIf(!url)("site server", () => {
       expect(rows[0]?.n).toBeGreaterThan(0);
       await expect(site.client`delete from messages`).rejects.toThrow(/permission denied/);
       await site.client`insert into web_verification (id, identifier, value, expires_at) values ('v', 'i', 'x', now())`;
+      // What the owner chose for the game's trials, twice: added, then changed.
+      for (const choice of ["on", "off"]) await saveTrialChoice(site.db, "ui", choice, ["ui"], OWNER);
+      expect(await readTrialChoices(conn.db)).toEqual({ ui: "off" });
 
       // Settling a unit's notes is all it may do with them, even after a version that granted the whole table.
       await conn.client.unsafe(`grant insert, update on unit_notes to ${WEB_DB_ROLE}`);

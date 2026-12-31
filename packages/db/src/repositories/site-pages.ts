@@ -26,6 +26,12 @@ const memberName = sql<string>`coalesce(${members.displayName}, ${members.userna
 const listed = and(isNull(members.optedOutAt), eq(members.isServer, false), or(eq(members.isBot, false), eq(members.isKnownAiBot, true)));
 const currentFact = and(isNull(profileFacts.supersededBy), isNull(profileFacts.deletedAt));
 
+/**
+ * When a dossier last got or lost a fragment, over its rows of `profile_facts`. Not `updated_at`: a DM that says again what
+ * was known moves it. Nor what went with someone's DMs, when they closed them.
+ */
+export const dossierChangedAt = sql<string | null>`greatest(max(${profileFacts.createdAt}), max(${profileFacts.deletedAt}) filter (where ${profileFacts.deletedBy} is distinct from 'mp-prives'))`;
+
 const aliasesOf = (m: { username: string; displayName: string | null; nameHistory: { name: string }[] }) => {
   const name = m.displayName ?? m.username;
   return [...new Set([m.username, ...m.nameHistory.map((h) => h.name)])].filter((n) => n !== name);
@@ -49,7 +55,7 @@ export async function listDossiers(db: Database, query = "", limit = 400) {
       trust: relationships.trust,
       facts: sql<number>`(select count(*)::int from profile_facts f where f.member_id = ${members.id} and f.superseded_by is null and f.deleted_at is null)`,
       messages: sql<number>`(select count(*)::int from messages m where m.author_id = ${members.id})`,
-      changedAt: sql<string | null>`(select max(f.updated_at) from profile_facts f where f.member_id = ${members.id})`,
+      changedAt: sql<string | null>`(select ${dossierChangedAt} from profile_facts where ${profileFacts.memberId} = ${members.id})`,
     })
     .from(members)
     .leftJoin(profileSummaries, eq(profileSummaries.memberId, members.id))
@@ -419,8 +425,22 @@ export async function modelUsage(db: Database) {
     .orderBy(desc(sql`count(*)`));
 }
 
-/** The 8 people whose replies cost most over 14 days; `dms`: those in DM too. */
-export async function costByPerson(db: Database, { dms = true } = {}) {
+/** Who looks at what the Journal holds, and the channels everyone may read. */
+export interface DecisionReader {
+  id: string;
+  isAdmin: boolean;
+  open: ReadonlySet<string>;
+}
+
+/** The decisions the Journal lets them read (`canRead`). The others show there with their cost and no name: counted for someone, they would name them. */
+export const readableBy = ({ id, isAdmin, open }: DecisionReader) =>
+  or(
+    eq(decisions.authorId, id),
+    isAdmin ? or(isNotNull(decisions.guildId), sql`${decisions.details}->>'private' is distinct from 'true'`) : and(isNotNull(decisions.guildId), inArray(decisions.channelId, [...open])),
+  );
+
+/** The 8 people whose replies cost most over 14 days, among those this reader may read. */
+export async function costByPerson(db: Database, reader: DecisionReader) {
   return db
     .select({
       id: author.id,
@@ -432,14 +452,14 @@ export async function costByPerson(db: Database, { dms = true } = {}) {
     .from(decisions)
     .innerJoin(aiUsage, eq(aiUsage.runId, decisions.runId))
     .innerJoin(author, eq(author.id, decisions.authorId))
-    .where(and(gte(decisions.createdAt, new Date(Date.now() - 14 * DAY_MS)), isNull(author.optedOutAt), dms ? undefined : isNotNull(decisions.guildId)))
+    .where(and(gte(decisions.createdAt, new Date(Date.now() - 14 * DAY_MS)), isNull(author.optedOutAt), readableBy(reader)))
     .groupBy(author.id, author.displayName, author.username, author.avatar)
     .orderBy(desc(sql`4`))
     .limit(8);
 }
 
 /** The system page: what it costs, by day, task, model and person, and its versions. */
-export async function systemOverview(db: Database) {
+export async function systemOverview(db: Database, reader: DecisionReader) {
   const month = new Date(Date.now() - 30 * DAY_MS);
   const day = new Date(Date.now() - DAY_MS);
   const [daily, byModel, byPerson, [last24], [speed], core, site, days, sources, snapshot] = await Promise.all([
@@ -461,7 +481,7 @@ export async function systemOverview(db: Database) {
       .groupBy(sql`1`, aiUsage.task)
       .orderBy(sql`1`),
     modelUsage(db),
-    costByPerson(db),
+    costByPerson(db, reader),
     db
       .select({
         costUsd: sql<number>`coalesce(sum(${aiUsage.costUsd}), 0)::float`,

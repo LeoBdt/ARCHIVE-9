@@ -5,7 +5,7 @@ import { figVox } from "./figures.js";
 import { skSh } from "./skin-shade.js";
 import { WDRAW, WITEMS } from "./wear-pieces.js";
 import { wearAnimAdd } from "./wear-motion.js";
-import { mockAvatar } from "./member-looks.js";
+import { standIn } from "./member-looks.js";
 
 /* ---------- a v2 skin (a small JSON) -> the character the game draws. The same JSON gives the same character: nothing is drawn at random ----------
    The build and the pivots are the ones the game always had (hips 0.7, shoulders 1.38: stride(), the seats and the emotes move it the same).
@@ -94,7 +94,7 @@ function wearBotDraw(c, o, limb) {
   // the head: a case, its two rims, two ears, the screen
   c.b.box(-0.3, 1.42, -0.25, 0.6, 0.52, 0.5, "#2b2b35").box(-0.31, 1.92, -0.26, 0.62, 0.04, 0.52, shell).box(-0.31, 1.4, -0.26, 0.62, 0.03, 0.52, shell);
   c.b.box(-0.34, 1.6, -0.06, 0.04, 0.16, 0.12, trim).box(0.3, 1.6, -0.06, 0.04, 0.16, 0.12, trim);
-  const cv = o.face && typeof mockAvatar === "function" ? mockAvatar(o.face) : null;
+  const cv = o.face && standIn(o.face);
   if (cv) {
     // runs of one colour -> as few lit plates as a simple sweep finds; only their front is drawn
     const d = cv.getContext("2d").getImageData(0, 0, 16, 16).data, at = (i, j) => (d[(j * 16 + i) * 4 + 3] < 128 ? null : (d[(j * 16 + i) * 4] << 16) | (d[(j * 16 + i) * 4 + 1] << 8) | d[(j * 16 + i) * 4 + 2]), done = new Uint8Array(256), p = 0.46 / 16;

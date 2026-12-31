@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { ANALYSIS_TIMING, groupConversations, messageTokens, nextPass, passAfter, planConversation, reflectionPass, type PublishedPass, type PublishedRead, type ReflectionHours } from "@archive-9/core";
 import {
   aiCostSince,
@@ -15,6 +16,7 @@ import {
   type Database,
 } from "@archive-9/db";
 import type { WaitingConversation, WaitingView } from "../client/waiting-types.ts";
+import { codeOf } from "./world-dms.ts";
 
 interface JobsState {
   nextTickAt: string;
@@ -94,6 +96,9 @@ export interface WaitingContext {
   analysisCapUsd: number;
 }
 
+/** The page only tells conversations apart by their code: a new secret at each start is enough. */
+const CODE_SECRET = randomBytes(32).toString("hex");
+
 const iso = (t: number | null) => (t === null ? null : new Date(t).toISOString());
 
 /** The pass as published, with the name of the dossier the tidy is on. */
@@ -164,10 +169,14 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
   const [cards, counts] = await Promise.all([memberCards(db, [...people]), factCounts(db, tidyIds)]);
   const person = (id: string) => ({ memberId: id, name: cards.get(id)?.name ?? "quelqu'un", avatar: cards.get(id)?.avatar ?? null });
 
+  const mayName = (channelId: string | null) => ctx.viewer.isAdmin || ctx.open.has(channelId ?? "");
+  // Who waits in a voice channel can see it.
+  const inVoice = voice !== null && (mayName(voice.channelId) || voice.waiting.some((w) => w.memberId === ctx.viewer.id));
+
   const convs: WaitingConversation[] = conversations.map((c) => {
     const first = c[0];
     const dm = first?.guildId === null;
-    const readable = dm ? c.some((m) => m.authorId === ctx.viewer.id) : ctx.open.has(first?.channelId ?? "") || ctx.viewer.isAdmin;
+    const readable = dm ? c.some((m) => m.authorId === ctx.viewer.id) : mayName(first?.channelId ?? null);
     const plan = planConversation(c, {
       now: t,
       next: next ?? t,
@@ -179,9 +188,10 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
       reflectionAt: anyReflection?.at ?? null,
       catchUp: catchup?.phase === "analyse" ? { endsAt: catchUpEnd } : null,
     });
+    const id = `${first?.channelId ?? ""}-${first?.id ?? ""}`;
     return {
-      id: `${first?.channelId ?? ""}-${first?.id ?? ""}`,
-      where: dm ? "Message privé" : `#${ctx.channelNames.get(first?.channelId ?? "") ?? "salon"}`,
+      id: readable ? id : codeOf(CODE_SECRET, dm ? "d" : "p", id),
+      where: dm ? "Message privé" : !readable ? "Salon privé" : `#${ctx.channelNames.get(first?.channelId ?? "") ?? "salon"}`,
       hidden: !readable,
       people: readable ? [...new Set(c.map((m) => m.authorName))] : [],
       firstAt: (first?.createdAt ?? now).toISOString(),
@@ -210,7 +220,7 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
     budget: { spentUsd: spent, capUsd: ctx.analysisCapUsd },
     analysis: jobs?.step === "analyse" ? { packet: withExpected(jobs.packet ?? null), read: jobs.read ?? 0 } : null,
     catchup: catchup && {
-      channel: catchup.channel,
+      channel: mayName(catchup.channelId) ? catchup.channel : null,
       requester: person(catchup.requesterId).name,
       via: catchup.via,
       startedAt: catchup.startedAt,
@@ -246,7 +256,9 @@ export async function waitingView(db: Database, ctx: WaitingContext): Promise<Wa
     redo: redo.map((r) => ({ ...person(r.memberId), corrected: r.corrected, removed: r.removed })),
     vectors,
     requests: requests.map((r) => ({ id: r.id, label: REQUEST_LABEL[r.kind] ?? r.kind, by: person(r.requesterId), at: r.createdAt.toISOString(), status: r.status })),
-    voice: voice?.channel ? { channel: voice.channel, waiting: voice.waiting.map((w) => ({ ...person(w.memberId), since: w.since })) } : null,
+    voice: voice?.channel
+      ? { channel: inVoice ? voice.channel : "Salon privé", waiting: voice.waiting.map((w) => ({ ...(inVoice ? person(w.memberId) : { memberId: codeOf(CODE_SECRET, "p", `voice:${w.memberId}`), name: "quelqu'un", avatar: null }), since: w.since })) }
+      : null,
     cooling: jobs?.cooling ?? [],
   };
 }
