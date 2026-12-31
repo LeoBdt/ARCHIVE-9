@@ -63,7 +63,7 @@ let SHOP_ORDER;
 // the rarities' colours, dark enough for cream paper
 export const SHOP_DEEP = { commun: ["#6f6757", "#fff"], peu: ["#2c7a2a", "#fff"], rare: ["#1d64b4", "#fff"], epique: ["#7a35bd", "#fff"], legendaire: ["#e0a01a", "#26221d"], donne: ["#b3202f", "#fff"] };
 // never sold: given by what you did in the game, read from your real progress
-const SHOP_GIVEN = { cle: ["Quand tous les secrets sont trouvés", () => SECRETS.length > 0 && SECRETS.every((s) => s.found)], mini9: ["Après les 9 ARCHIVE rencontrés", () => Object.keys(PROGRESS.archives).length >= 9] };
+export const SHOP_GIVEN = { cle: ["Quand tous les secrets sont trouvés", () => SECRETS.length > 0 && SECRETS.every((s) => s.found)], mini9: ["Après les 9 ARCHIVE rencontrés", () => Object.keys(PROGRESS.archives).length >= 9] };
 export const petOf = (id) => SHOP_FAM.find((f) => f.id === id), petPrice = (d) => ROY_PRICE.pet[d.rar], petMine = (d) => ROY.owns("pet", d.id) || !!SHOP_GIVEN[d.id]?.[1]();
 export const petTall = (d) => (d.perch === "hover" ? Math.max(d.h, 1) : d.h);
 // the emotes for sale: the three paid pages of the wheel, as they are (85-emotes2-premium.js, 85-emotes3-zone.js, 85-emotes4-map.js)

@@ -242,7 +242,7 @@ export function emoAnswers(p, id, sure = false) {
   for (const q of [...visitors, ...walkers.values()]) if (near(q) && (sure || Math.random() < 0.5)) after(sure ? 0 : 0.3 + Math.random() * 0.4, () => { if (near(q) && (!d.len || EMW.on.get(p)?.d === d)) emoPlay(q, back, { answer: true, to: p, dur: d.len ? (16 * 60) / d.bpm : undefined }); });
 }
 export function emoTick(dt) {
-  if (EMW.open && !emoCan()) emoClose(false);
+  if (EMW.open && !(EMW.src?.can ?? emoCan)()) emoClose(false);
   if (EMW.on.has(player) && (emoStop() || EMO_WALK.some((k) => S.keys.has(k)))) emoEnd(player);
   for (const [p, e] of [...EMW.on]) {
     e.s += dt; if (!p.parent || e.s >= e.dur) { emoEnd(p); continue; }
@@ -275,17 +275,22 @@ export function emoDraw() {
     dot(x, y, r > r1 - 1.2 || r < r0 + 1.2 || side < 2.7 ? (LK[i] && i !== EMW.pick ? "#55555f" : "#e9e9ee") : i === EMW.pick ? (LK[i] ? "#33333b" : emoAcc()) : LK[i] ? "#1c1c22" : "#0d0d12");
   }
   if (UI2.wheel) UI2.wheel(c, LK); else c.putImageData(im, 0, 0); // [ui2]
-  put(emoEl.querySelector("p"), EMW.pick < 0 ? html`<strong>Annuler</strong>` : LK[EMW.pick] ? html`<small>Bloquée</small><strong>${emoPage()[EMW.pick].name}</strong><small class="pr">${roy(emoShop(emoPage()[EMW.pick].id).price)}<br>à la boutique</small>` : html`<small>Jouer</small><strong>${emoPage()[EMW.pick].name}</strong>`); premDraw();
+  put(emoEl.querySelector("p"), EMW.src ? EMW.src.says(emoPage()[EMW.pick]) : EMW.pick < 0 ? html`<strong>Annuler</strong>` : LK[EMW.pick] ? html`<small>Bloquée</small><strong>${emoPage()[EMW.pick].name}</strong><small class="pr">${roy(emoShop(emoPage()[EMW.pick].id).price)}<br>à la boutique</small>` : html`<small>Jouer</small><strong>${emoPage()[EMW.pick].name}</strong>`); premDraw();
 }
-export function emoOpen() {
-  if (!emoPages().length) return; // every emote switched off (admin panel): no wheel
-  Object.assign(EMW, { open: true, pick: -1, x: 0, y: 0 }); S.keys.clear(); set_drag(null); cv.style.cursor = "grab"; setHover(null); showTip("");
-  emoEl.querySelector("i").style.transform = ""; emoEl.classList.add("on"); document.body.classList.add("emowheel"); premPage(EMW.used ?? 0); emoDraw(); snd("metalClick", null, 0.3);
+// src: something else than the emotes to choose from, on the same wheel (shop/pet-wheel.js). { of: its name, key: the one held, click: a click chooses,
+// can(), pages() as emoPages gives them, page: the one it opens at, locked(it), says(it or undefined): the words in the middle, line(): the help line, pick(it) }
+export function emoOpen(src = null) {
+  EMW.src = src; if (!emoPages().length) { EMW.src = null; return; } // every emote switched off (admin panel): no wheel
+  emoEl.dataset.of = src?.of ?? "emotes"; Object.assign(EMW, { open: true, pick: -1, x: 0, y: 0 }); S.keys.clear(); set_drag(null); cv.style.cursor = "grab"; setHover(null); showTip("");
+  emoEl.querySelector("i").style.transform = ""; emoEl.classList.add("on"); document.body.classList.add("emowheel"); premPage(src ? src.page : EMW.used ?? 0); emoDraw(); snd("metalClick", null, 0.3);
 }
 export function emoClose(play) {
   if (!EMW.open) return; EMW.open = false; emoEl.classList.remove("on"); document.body.classList.remove("emowheel");
-  if (play && EMW.pick >= 0) { EMW.used = EMW.page; if (emoLocked(emoPage()[EMW.pick])) return snd("metalLatch", null, 0.3); emoPlay(player, emoPage()[EMW.pick].id); }
+  const src = EMW.src, it = play ? emoPage()[EMW.pick] : null, shut = it && emoLocked(it); if (it && !src) EMW.used = EMW.page; EMW.src = null;
+  if (shut) snd("metalLatch", null, 0.3); else if (it) { if (src) src.pick(it); else emoPlay(player, it.id); }
 }
+// chosen while the wheel stays up: a locked one leaves it there, its price in the middle
+function emoChoose() { if (EMW.pick >= 0 && emoLocked(emoPage()[EMW.pick])) { emoDraw(); snd("metalLatch", null, 0.3); } else emoClose(true); }
 function emoAim(dx, dy) {
   const max = EW.r1 * 2, l0 = Math.hypot((EMW.x += dx), (EMW.y += dy)); if (l0 > max) { EMW.x *= max / l0; EMW.y *= max / l0; }
   const l = Math.min(l0, max), was = EMW.pick; EMW.pick = l < EW.r0 * 2 ? -1 : Math.round((Math.atan2(EMW.x, -EMW.y) / (Math.PI * 2)) * emoPage().length + emoPage().length) % emoPage().length;
@@ -294,12 +299,12 @@ function emoAim(dx, dy) {
 // the keys (called first by the game's own listeners, 65-views.js): true = the wheel took it. The digits by their place: on a French keyboard they need no shift
 export function emoKey(e, k) {
   if (!EMW.open) { if (k !== EMO_KEY || e.repeat || e.metaKey || e.ctrlKey || e.altKey || !emoCan()) return false; emoOpen(); return true; }
-  const n = /^(?:Digit|Numpad)([1-8])$/.exec(e.code ?? ""); if (n) { if (n[1] <= emoPage().length) { EMW.pick = n[1] - 1; if (emoLocked(emoPage()[EMW.pick])) { emoDraw(); snd("metalLatch", null, 0.3); } else emoClose(true); /* a locked one: the wheel stays, its price in the middle */ } } else if (k === "escape") emoClose(false); else if (k === "a" || k === "e" || k === "tab") premFlip(k === "a" || e.shiftKey ? -1 : 1);
+  const n = /^(?:Digit|Numpad)([1-8])$/.exec(e.code ?? ""); if (n) { if (n[1] <= emoPage().length) { EMW.pick = n[1] - 1; emoChoose(); } } else if (k === "enter" && EMW.src?.click) emoChoose(); else if (k === "escape") emoClose(false); else if (k === "a" || k === "e" || k === "tab") premFlip(k === "a" || e.shiftKey ? -1 : 1);
   if (k === "tab") e.preventDefault(); return true;
 }
-export function emoKeyUp(k) { if (k === EMO_KEY) emoClose(true); }
+export function emoKeyUp(k) { if (k === (EMW.src?.key ?? EMO_KEY)) emoClose(true); }
 // the line at the bottom, and the list in Options
-export const emoLine = () => (EMW.open ? html`<kbd>Souris</kbd> ou <kbd>1</kbd>${emoPage().length > 1 ? html` à <kbd>${emoPage().length}</kbd>` : ""} choisir${emoPages().length > 1 ? html` <kbd>A</kbd> <kbd>E</kbd> ou <kbd>Molette</kbd> changer de page` : ""} <kbd>Échap</kbd> annuler` : zmLine() ? zmLine() : EMW.on.has(player) && !S.follow ? html`<kbd>ZQSD</kbd> arrêter <kbd>B</kbd> une autre émote` : null);
+export const emoLine = () => (EMW.open && EMW.src ? EMW.src.line() : EMW.open ? html`<kbd>Souris</kbd> ou <kbd>1</kbd>${emoPage().length > 1 ? html` à <kbd>${emoPage().length}</kbd>` : ""} choisir${emoPages().length > 1 ? html` <kbd>A</kbd> <kbd>E</kbd> ou <kbd>Molette</kbd> changer de page` : ""} <kbd>Échap</kbd> annuler` : zmLine() ? zmLine() : EMW.on.has(player) && !S.follow ? html`<kbd>ZQSD</kbd> arrêter <kbd>B</kbd> une autre émote` : null);
 export const emoOpts = () => html`<h3>Émotes</h3><div class="emol"><span><kbd>B</kbd>maintenu, puis</span>${EMOTES.filter((d) => pnOn("emote", d.id)).map((d, i) => html`<span><kbd>${i + 1}</kbd>${d.name}</span>`)}</div>${premOpts()}`;
 export function emoBeside() { visitors.forEach((v, i) => { const at = player.position.clone().add(V(i ? 2.3 : -2.3, 0, i ? -0.6 : 0.4)); v.position.copy(at); for (const m of movers) if (m.o === v && m.curve) { m.curve = new T.CatmullRomCurve3([at, m.curve.getPointAt(1)]); m.len = m.curve.getLength(); m.s = 0; } }); }
 
@@ -314,7 +319,7 @@ put(emoEl, html`<div class="in"><canvas width="${EW.n}" height="${EW.n}"></canva
 document.body.append(emoEl);
 onRelease(() => emoClose(false));
 // while it is open the mouse belongs to it: nothing reaches the world, the camera or the buttons
-for (const type of ["pointermove", "pointerdown", "pointerup", "click", "dblclick", "wheel", "contextmenu"]) addEventListener(type, (e) => { if (!EMW.open) return; e.stopImmediatePropagation(); if (type !== "pointermove") e.preventDefault(); else emoAim(e.movementX ?? 0, e.movementY ?? 0); if (type === "wheel") premFlip(e.deltaY < 0 ? -1 : 1, true); }, { capture: true, passive: false });
+for (const type of ["pointermove", "pointerdown", "pointerup", "click", "dblclick", "wheel", "contextmenu"]) addEventListener(type, (e) => { if (!EMW.open) return; e.stopImmediatePropagation(); if (type !== "pointermove") e.preventDefault(); else emoAim(e.movementX ?? 0, e.movementY ?? 0); if (type === "wheel") premFlip(e.deltaY < 0 ? -1 : 1, true); if (type === "click" && EMW.src?.click) emoChoose(); }, { capture: true, passive: false });
 
 /* --- test hooks ---
    emote=ID: you play it, Zoé and Tom are brought beside you and answer. emote=ID&who=Name: that player or stroller plays it. emowheel[=N]: the wheel open, on slice N
