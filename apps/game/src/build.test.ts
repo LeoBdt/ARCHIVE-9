@@ -23,6 +23,7 @@ const TRIED: RegExp[] = [
   /\/game\/shop\/pet-wheel\.js/,
   /\/game\/ui\/pointer-lock\.js/,
   /\/game\/world\/squares-(?!hook\.js)/,
+  /\/game\/camera\/tight\.js/,
   /\/client\/style-(ui2|ui2-journey|entry|onboarding|loading2|pet-wheel)\.css/,
 ];
 

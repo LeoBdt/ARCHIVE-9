@@ -69,6 +69,7 @@ function place() {
   part("l'escalier des égouts, en bas", landing, [{ s: "e", a0: STAIR.z0, a1: STAIR.z1, y1: -2.4, depth: 0.3, yard: open }], [[66.4, -4.2, 32.6, 71, -2, 35.6], [71, -3.4, 32.6, 72.6, -2, 35.6]]);
   part("l'escalier des égouts", open, [{ s: "e", a0: STAIR.z0, a1: STAIR.z1, y1: 3.2, depth: 0.8 }], [], [[40, 1, 0, 140, 60, 80]]);
   part("la cachette", air(ROOMS.hide)); part("les ballots", air(ROOMS.store)); part("la galerie", vault, [gate("n", ROOMS.sluiceDoor, 0, 1.2, air(ROOMS.sluice))]); part("la vanne", air(ROOMS.sluice));
+  SEW.veil = [62.3, WL, -3.75, 63.25, -4.6, 1.75]; // (the great fall, falls() in sewers-light.js)
   // for the look: where the stone is, and what lies on the water
   SEW.box = { x: 53, y: -17, z: -48, w: 64, h: 18, d: 86 }; SEW.mist = [[0.050, 0.046, 0.028], 0.5, WL]; SEW.root = root;
   SEW.sky = [(HOLE[0] + HOLE[2]) / 2, (HOLE[1] + HOLE[3]) / 2, (HOLE[2] - HOLE[0]) / 2, 0.9]; const airs = ["hall", "hide", "store", "gallery", "sluice", "landing"].map((k) => { const r = ROOMS[k]; return [[r[0], r[4], r[1]], [r[2], r[5], r[3]]]; });
