@@ -1,12 +1,13 @@
 import { SEW } from "./sewers-hook.js";
 
 /* ---------- the plan of the new sewers: one large cistern, and small places off it ----------
-   Nothing here draws. x goes east, z south, y up; the town's ground is 0. A floor is found by where you are AND how deep you are, so the meadow over
-   the vaults stays a plain meadow: no lid, no hole in it but the stair's.
+   Nothing here draws. x goes east, z south, y up; the town's ground is 0. A floor is yours only while your feet are under the ceiling of its room, so
+   the meadow over the vaults stays a plain meadow, and the moat's bed (-1.1) over the hideout the moat's bed: no hole in them but the stair's.
    the stair (open to the sky) → the landing → a balcony halfway up the great cistern → its flight → the quays
    off the cistern: the hideout behind the waterfall (west), the store of the bales (east), the gallery (north) and the sluice room at its end */
 export const FL = -14, WL = -14.4, BED = -15, BAL = -8, CEIL = -2;
 export const STAIR = { x0: 70.4, x1: 83.6, z0: 32.6, z1: 35.6, n: 24, run: 0.55, sky: 74.5 }; // sky: open above from there on
+const LID = -2.4; // the highest the stone over the stair begins (sewers-build.js)
 export const HOLE = [73.5, 21, 78.5, 26]; // the grate, right over the heap
 export const HEAP = [76, 23.5], ISLE = 4.4;
 export const FLIGHT = { x0: 80, x1: 90.8, z0: 28.4, z1: 31, n: 18, run: 0.6 };
@@ -31,13 +32,16 @@ export const wet = (x, z) => {
   return x >= 89 && x < 91 && z >= -38 && z < -5;
 };
 const under = (x, z, y) => {
+  const r = R.find((q) => inR(q, x, z)); if (!r || y >= r[5]) return null;
   if (inR(BALCONY, x, z) && y > BAL - 0.9) return BAL;
   if (x >= FLIGHT.x0 && x < FLIGHT.x1 && z >= FLIGHT.z0 && z < FLIGHT.z1) return BAL - ((BAL - FL) / FLIGHT.n) * (Math.floor((x - FLIGHT.x0) / FLIGHT.run) + 1);
-  for (const r of R) if (inR(r, x, z)) return r[4] === FL && wet(x, z) ? BED : r[4];
-  return null;
+  return r[4] === FL && wet(x, z) ? BED : r[4];
 };
 export const stairAt = (x, z) => x >= STAIR.x0 && x < STAIR.x1 && z >= STAIR.z0 && z < STAIR.z1;
-SEW.ground = (x, z, y) => (stairAt(x, z) ? (BAL / STAIR.n) * (Math.floor((STAIR.x1 - x) / STAIR.run - 1e-9) + 1) : y < -0.9 ? under(x, z, y) : null);
-SEW.has = (p) => p.y < -1 && (stairAt(p.x, p.z) || under(p.x, p.z, p.y) !== null);
+export const stairY = (x) => (BAL / STAIR.n) * (Math.floor((STAIR.x1 - x) / STAIR.run - 1e-9) + 1);
+// the stair's lower half goes under the meadow: over its lid you are on the grass
+const onStair = (x, z, y) => stairAt(x, z) && (x >= STAIR.sky || y < LID);
+SEW.ground = (x, z, y) => (onStair(x, z, y) ? stairY(x) : under(x, z, y));
+SEW.has = (p) => p.y < -1 && (onStair(p.x, p.z, p.y) || under(p.x, p.z, p.y) !== null);
 SEW.wet = (x, z) => wet(x, z);
 SEW.out = [63.4, -5.2, 22];

@@ -47,7 +47,7 @@ let RUSTLE;
 // It is reached by a stair well in the court, along the keep's east wall (open to the sky), then a passage under that wall.
 export const CRYPT = { x0: -10, x1: 10, z0: -38, z1: -14, y: -5, top: -0.5 };
 // where the ground is the crypt's floor: the room, the passage (its ceiling at -2), the stair well
-export let CRYPT_WAYS;
+export const CRYPT_WAYS = [[CRYPT.x0, CRYPT.z0, CRYPT.x1, CRYPT.z1], [10, -33, 12.5, -30], [12.5, -33.5, 15.5, -18.5]];
 // the castle's foundation stops over all of it (walls included); the court's paving only over the well
 const CRYPT_CUT = [-10.5, -38.5, 16, -13.5], CRYPT_WELL = [12, -34, 16, -18];
 export const inCrypt = (x, z) => x >= CRYPT.x0 && x < CRYPT.x1 && z >= CRYPT.z0 && z < CRYPT.z1;
@@ -157,8 +157,6 @@ export const groundPoint = (x, z) => ({ x, y: groundAt(x, z), z });
 export function init() {
 CROP_U = { uP: { value: new T.Vector3(0, -99, 0) }, uT: { value: 0 }, uW: { value: 1 } };
 RUSTLE = { t: -1, at: 0, last: new T.Vector3() };
-// where the ground is the crypt's floor: the room, the passage (its ceiling at -2), the stair well
-CRYPT_WAYS = [[CRYPT.x0, CRYPT.z0, CRYPT.x1, CRYPT.z1], [10, -33, 12.5, -30], [12.5, -33.5, 15.5, -18.5]];
 townLay(CH.map((c, i) => c.place ?? i)); archiveLay();
 // the foot of the mountains wanders between 174 and 198 from the keep; never across a trail
 for (let j = 0; j < MN; j++) for (let i = 0; i < MN; i++) {

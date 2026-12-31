@@ -12,7 +12,7 @@ import { OUT_ST } from "./castle.js";
 import { critters, tipBox } from "./surroundings.js";
 import { RL } from "./relief.js";
 import { SEW } from "./sewers-hook.js";
-import { BAL, CEIL, FL, HEAP, HOLE, ROOMS, STAIR, WL, stairAt } from "./sewers-plan.js";
+import { BAL, CEIL, FL, HEAP, HOLE, ROOMS, STAIR, WL, stairAt, stairY } from "./sewers-plan.js";
 import { board, buildHall, buildRooms, buildSquare, buildWell, heapSize, sewerSolids } from "./sewers-build.js";
 import { beam, beamTick, falls, sewerLights, water, waterTick, waters } from "./sewers-light.js";
 import { LINE, dataTick, drawHeap2, heapTip, startData, startHeap } from "./sewers-data.js";
@@ -72,7 +72,7 @@ function place() {
   SEW.box = { x: 53, y: -17, z: -48, w: 64, h: 18, d: 86 }; SEW.mist = [[0.050, 0.046, 0.028], 0.5, WL]; SEW.root = root;
   SEW.sky = [(HOLE[0] + HOLE[2]) / 2, (HOLE[1] + HOLE[3]) / 2, (HOLE[2] - HOLE[0]) / 2, 0.9]; const airs = ["hall", "hide", "store", "gallery", "sluice", "landing"].map((k) => { const r = ROOMS[k]; return [[r[0], r[4], r[1]], [r[2], r[5], r[3]]]; });
   SEW.air = (p) => airs.find(([a, b]) => p.x > a[0] && p.x < b[0] && p.z > a[2] && p.z < b[2]) ?? airs[0];
-  SEW.solid = (x, y, z) => y < 0 && !(stairAt(x, z) && y > SEW.ground(x, z, y)) && !(x > HOLE[0] && x < HOLE[2] && z > HOLE[1] && z < HOLE[3] && y > CEIL) && !Object.values(ROOMS).some((r) => inAny(r, x, y, z));
+  SEW.solid = (x, y, z) => y < 0 && !(stairAt(x, z) && y > stairY(x)) && !(x > HOLE[0] && x < HOLE[2] && z > HOLE[1] && z < HOLE[3] && y > CEIL) && !Object.values(ROOMS).some((r) => inAny(r, x, y, z));
 }
 
 export function init() {
