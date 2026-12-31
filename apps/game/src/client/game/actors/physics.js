@@ -51,6 +51,18 @@ export function moveP(dx, dz) {
     if (!blocked(q.x + dx / n, q.z, q.y)) q.x += dx / n; if (!blocked(q.x, q.z + dz / n, q.y)) q.z += dz / n;
   }
 }
+// up and down for one frame. Returns how fast you were falling when you landed, else 0
+export function upDown(dt, jump) {
+  const q = player.position; if (jump && PH.ground) { PH.vy = 9; PH.ground = false; }
+  // a step is judged from where your feet were before gravity pulled this frame: slow frames climb the same steps as fast ones
+  const y0 = q.y; PH.vy -= 26 * dt; q.y += PH.vy * dt;
+  // your head stops under what hangs over it: a ceiling, a slab
+  if (q.y > y0) for (const s of nearSolids(q.x, q.z)) if (over(s, q.x, q.z) && s[1] >= y0 + 1.9 - 1e-6 && s[1] < q.y + 1.9) { q.y = s[1] - 1.9; PH.vy = 0; }
+  const f = landAt(q.x, q.z, y0, q.y, PH.ground), v = PH.vy;
+  if (q.y <= f) { q.y = f; PH.vy = 0; PH.ground = true; return v; }
+  if (q.y > f + 0.05) PH.ground = false;
+  return 0;
+}
 export const inBox = (q, p, m = 0) => p.x > q[0] - m && p.x < q[3] + m && p.y > q[1] - m && p.y < q[4] + m && p.z > q[2] - m && p.z < q[5] + m;
 // does a ray cross a box, and how far
 export function hitT(o, dx, dy, dz, q, max) {

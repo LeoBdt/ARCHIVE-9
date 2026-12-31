@@ -1,6 +1,8 @@
-import { ANALYSIS_TIMING, CONFIRMATION_MS, groupConversations, messageTokens, nextPass, type PassStepDone, type PublishedPass, type PublishedRead } from "@archive-9/core";
+import { ANALYSIS_TIMING, CONFIRMATION_MS, groupConversations, messageTokens, nextPass, versionName, type PassStepDone, type PublishedPass, type PublishedRead } from "@archive-9/core";
 import {
+  deployNow,
   dmChannels,
+  gravesOf,
   liveActions,
   liveCalls,
   liveDecisions,
@@ -11,17 +13,19 @@ import {
   liveSkills,
   liveSummaries,
   liveTidy,
+  namesForgotten,
   pendingMessages,
   presentMembers,
   readBotStateKey,
   readSettings,
+  type BotSettings,
   type Database,
 } from "@archive-9/db";
 import { fallbackWhy, liveEvents, PASS_STEP_NAMES, worldWaiting, type LiveEvent, type LivePass, type WorldWaiting } from "@archive-9/game-protocol/live";
 import { hiddenOutcome, type JournalViewer } from "./journal.ts";
 import type { Live } from "./live.ts";
 import { codeOf, dmRooms, readsDm, type Dm } from "./world-dms.ts";
-import { naming, shared, WORLD_CHANGES, type PerPlayer } from "./world.ts";
+import { graveOf, naming, shared, voiceMembers, WORLD_CHANGES, type PerPlayer, type VoiceRooms } from "./world.ts";
 
 /** One write is often several statements: the desk screen waits as long. */
 const DEBOUNCE_MS = 400;
@@ -65,6 +69,7 @@ interface Rights {
   dmRooms: () => ReturnType<typeof dmRooms>;
   /** The bot writes these itself: one that names a private channel is left out. */
   told: (text: string | null) => string | null;
+  directory: BotSettings["channelDirectory"];
 }
 
 async function rightsNow(db: Database, secret: string): Promise<Rights> {
@@ -74,7 +79,7 @@ async function rightsNow(db: Database, secret: string): Promise<Rights> {
   const closed = new Set(hidden.map((c) => c.id));
   const namesPrivate = naming(hidden);
   const code = (id: string) => codeOf(secret, "p", id);
-  return { open, code, dmPile: (id, firstAt) => codeOf(secret, "d", `wait:${id}:${firstAt}`), dmRooms: () => dmRooms(db, secret), room: (id) => (open.has(id) ? id : closed.has(id) ? code(id) : null), told: (text) => (text && !namesPrivate(text) ? text : null) };
+  return { directory: channelDirectory, open, code, dmPile: (id, firstAt) => codeOf(secret, "d", `wait:${id}:${firstAt}`), dmRooms: () => dmRooms(db, secret), room: (id) => (open.has(id) ? id : closed.has(id) ? code(id) : null), told: (text) => (text && !namesPrivate(text) ? text : null) };
 }
 
 const isStep = (step: string | null): step is (typeof PASS_STEP_NAMES)[number] => PASS_STEP_NAMES.some((s) => s === step);
@@ -98,6 +103,19 @@ async function readPass(db: Database, { room, dmPile }: Rights): Promise<LivePas
       return where ? [{ room: where, from: new Date(r.fromAt).toISOString(), to: new Date(r.toAt).toISOString() }] : [];
     }),
   };
+}
+
+/** Who is in the public voice channels. */
+async function readVoiceRooms(db: Database, { directory }: Rights): Promise<Extract<LiveEvent, { kind: "voiceRooms" }>["rooms"]> {
+  const [rooms, present] = await Promise.all([readBotStateKey<VoiceRooms>(db, "voice_rooms"), presentMembers(db)]);
+  const listed = new Set(present.map((m) => m.id));
+  return voiceMembers(rooms, directory, (id) => listed.has(id));
+}
+
+/** Where the new version under way stands, if there is one. */
+async function readDeploy(db: Database): Promise<LiveEvent | null> {
+  const now = await deployNow(db);
+  return now && { kind: "deploy", at: now.at.toISOString(), version: versionName(now.sha), step: now.step };
 }
 
 type Waiting = WorldWaiting["conversations"][number];
@@ -218,7 +236,8 @@ const SOURCES: Record<string, Source> = {
       const where = room(d.channel);
       const tools = (d.tools ?? []).filter((t) => !NOT_TOOLS.has(t.tool));
       return [
-        ...tools.map((t, i) => ({ id: `${d.id}-${String(i)}`, event: { kind: "tool" as const, at, tool: t.tool, file: seen ? told(t.file) : null, room: seen ? d.channel : null } })),
+        // A tool would tell what a private conversation is about.
+        ...(seen ? tools : []).map((t, i) => ({ id: `${d.id}-${String(i)}`, event: { kind: "tool" as const, at, tool: t.tool, file: told(t.file), room: d.channel } })),
         ...(where === null ? [] : [{
           id: d.id,
           event: {
@@ -227,9 +246,9 @@ const SOURCES: Record<string, Source> = {
             at,
             room: where,
             memberId: seen && d.listed ? d.author : null,
-            outcome: d.outcome,
+            outcome: seen ? d.outcome : hiddenOutcome(d.outcome),
             reason: seen ? told(d.reason) : null,
-            reply: reply && { id: seen ? d.sent : null, ...reply },
+            reply: reply && (seen ? { id: d.sent, ...reply } : { ...reply, id: null, link: null, fallback: null }),
           },
         }]),
       ];
@@ -244,10 +263,15 @@ const SOURCES: Record<string, Source> = {
   },
   profile_facts: async (db, since, { open }) =>
     (await liveFragments(db, since)).map((f) => ({ id: f.id, event: { kind: "fragment", at: f.at.toISOString(), ref: f.ref, memberId: f.member, drawer: f.drawer, room: f.channel !== null && open.has(f.channel) ? f.channel : null } })),
-  fact_operations: async (db, since) => (await liveTidy(db, since)).map(({ id, at, op, member, to, ref, drawer }) => ({ id, event: { kind: "tidy", at: at.toISOString(), op, memberId: member, to, ref, drawer } })),
+  fact_operations: async (db, since, { open, told }) => {
+    const rows = await liveTidy(db, since);
+    const forgotten = await namesForgotten(db);
+    const graves = new Map((await gravesOf(db, [...open], rows.filter((o) => o.op !== "move").map((o) => o.id))).map((g) => [g.id, graveOf(g, (text) => (text && !forgotten(text) ? told(text) : null))]));
+    return rows.map(({ id, at, op, member, to, ref, drawer }) => ({ id, event: { kind: "tidy", at: at.toISOString(), op, memberId: member, to, ref, drawer, grave: graves.get(id) ?? null } }));
+  },
   relationship_events: async (db, since) => (await liveRelations(db, since)).map((r) => ({ id: r.id, event: { kind: "relation", at: r.at.toISOString(), memberId: r.member, affinity: r.affinity, trust: r.trust } })),
   // Dated from this reading, right after it was done: by the time it was asked for, the page would take it for old news.
-  actions_log: async (db, since, { open }) => (await liveActions(db, since)).map((a) => ({ id: a.id, event: { kind: "tool", at: new Date().toISOString(), tool: a.tool, file: null, room: a.channel !== null && open.has(a.channel) ? a.channel : null } })),
+  actions_log: async (db, since, { open }) => (await liveActions(db, since)).flatMap((a): Told => (a.channel !== null && open.has(a.channel) ? [{ id: a.id, event: { kind: "tool", at: new Date().toISOString(), tool: a.tool, file: null, room: a.channel } }] : [])),
   skills: async (db, since, { open, told }) =>
     (await liveSkills(db, since)).flatMap((k): Told => ((k.channel === null || open.has(k.channel)) && told(k.name) !== null ? [{ id: k.id, event: { kind: "skill", at: k.at.toISOString(), skillId: k.id, name: k.name, memberId: k.author } }] : [])),
   capability_gaps: async (db, since) => (await liveGaps(db, since)).map((g) => ({ id: g.id, event: { kind: "gap", at: g.at.toISOString(), wish: g.wish } })),
@@ -273,6 +297,8 @@ export function worldLive(db: Database, deps: { live: Live; secret: string; onEr
     const timers = new Map<string, NodeJS.Timeout>();
     let present: Map<string, unknown> | null = null;
     let lastPass = "";
+    let lastRooms = "";
+    let lastDeploy = "";
     let stopped = false;
 
     const publish = (happened: Happened[]) => {
@@ -315,13 +341,20 @@ export function worldLive(db: Database, deps: { live: Live; secret: string; onEr
         publish((await pollMembers()).map((event) => ({ event })));
         return;
       }
+      if (type === "deploy_steps") {
+        const deploy = await readDeploy(db);
+        if (deploy && JSON.stringify(deploy) !== lastDeploy) publish([{ event: deploy }]);
+        lastDeploy = JSON.stringify(deploy);
+        return;
+      }
       const rights = await rightsNow(db, deps.secret);
       if (type === "bot_state") {
-        const pass = await readPass(db, rights);
+        const [pass, rooms] = await Promise.all([readPass(db, rights), readVoiceRooms(db, rights)]);
         // The bot also writes there what the game doesn't show.
-        if (JSON.stringify(pass) === lastPass) return;
+        if (JSON.stringify(pass) !== lastPass) publish([{ event: pass }]);
         lastPass = JSON.stringify(pass);
-        publish([{ event: pass }]);
+        if (JSON.stringify(rooms) !== lastRooms) publish([{ event: { kind: "voiceRooms", at: new Date().toISOString(), rooms } }]);
+        lastRooms = JSON.stringify(rooms);
         return;
       }
       const source = SOURCES[type];
@@ -338,7 +371,7 @@ export function worldLive(db: Database, deps: { live: Live; secret: string; onEr
         else poll(type).catch(deps.onError);
       }, DEBOUNCE_MS));
     };
-    const all = [...Object.keys(SOURCES), "bot_state", "members"];
+    const all = [...Object.keys(SOURCES), "bot_state", "deploy_steps", "members"];
     const unsubscribe = deps.live.subscribe((type) => {
       if (WORLD_CHANGES.has(type)) schedule("world");
       if (all.includes(type)) schedule(type);
@@ -363,8 +396,8 @@ export function worldLive(db: Database, deps: { live: Live; secret: string; onEr
     subscribe: (viewer, push) => {
       listeners.set(push, viewer);
       running ??= start();
-      rightsNow(db, deps.secret).then((rights) => readPass(db, rights)).then((pass) => {
-        if (listeners.has(push)) push(liveEvents.parse([pass]));
+      rightsNow(db, deps.secret).then((rights) => Promise.all([readPass(db, rights), readDeploy(db)])).then((now) => {
+        if (listeners.has(push)) push(liveEvents.parse(now.filter((e) => e !== null)));
       }).catch(deps.onError);
       return () => {
         listeners.delete(push);

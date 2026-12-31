@@ -1,6 +1,8 @@
-import { REF, T, V, fr, hash, pick, rng } from "../engine/boot.js";
-import { DOSSIERS, DRAWERS, REMOVED, TIDY } from "../data/server-data.js";
-import { GRID, S, Vox, add, dispose, h2, hv, mesh, sh, simT, solid, solids, stone } from "../engine/three-setup.js";
+import { T, V, fr, pick, rng } from "../engine/boot.js";
+import { BURIED, DRAWERS, DRAWER_KEYS, MIND } from "../data/server-data.js";
+import { graveRow, parisDay } from "../data/snapshot.js";
+import { count } from "../data/live.js";
+import { GRID, S, Vox, add, dispose, h2, mesh, sh, simT, solid, solids, stone } from "../engine/three-setup.js";
 import { SEATS } from "../actors/seats-list.js";
 import { note } from "../engine/labels.js";
 import { snd } from "../sound/sound.js";
@@ -12,7 +14,6 @@ import { hot, station } from "./buildings.js";
 import { OUT_ST } from "./castle.js";
 import { critters, nightOnly, tipBox } from "./surroundings.js";
 import { PIXFONT, paintedPlane } from "./square.js";
-import { SETTINGS, TECH } from "./chronicles-crypt.js";
 import { memberOf } from "../actors/member-looks.js";
 import { after, player } from "../actors/people.js";
 import { AWAKE_MIN, vclock } from "../actors/villagers.js";
@@ -39,7 +40,7 @@ import { mkBird } from "./built-details.js";
    So the triangles do not grow with the numbers: about 14 000 at most, whatever was removed (body[data-gy] says how many now).
    RELIEF: everything here is placed from GY (x, z: the north-west corner) through gyY(), the ground's height (GY.y0 today). Raise the
    place or terrace it there, nowhere else.
-   Hashes: tombes=N (removals), fusions=N (merges), fosses=N (pits waiting). */
+   Only the newest of each come one by one (as many as there are places, GRAVE_PLACES in packages/game-protocol): the rest are counts, by day. */
 export const GY = { x: 103, z: -122, w: 30, d: 23, y0: 0, lights: [], key: null, mesh: [], solids: [], graves: [], vaults: [], pits: [], months: [], n: {} };
 export const gyY = () => GY.y0 + reliefAt(GY.x + GY.w / 2, GY.z + GY.d / 2); // one height for the whole yard: its pad on the knoll (24-relief.js), 0 with #relief=off
 // local metres (x east, z south, from the north-west corner) to the world
@@ -53,64 +54,55 @@ export const gyHot = (st, x, y, z, w, h, d, item) => { const [a, b, c] = gyPart(
 const gyUnsolid = (q) => { const i = solids.indexOf(q); if (i >= 0) solids.splice(i, 1); for (const a of GRID.values()) { const j = a.indexOf(q); if (j >= 0) a.splice(j, 1); } }; // nothing grows in the yard, nor before the gate (you see it from the trail)
 
 // the plots: five rows of twelve, less the caveau's forecourt and the gravedigger's corner
-const GY_PLOTS = [];
+export const GY_PLOTS = [];
 // niches: the ossuary is 8.8 long, a niche and its pier 1.075 · vaults: 5 doors of 1.3 on the caveau's 10 m, two rows under its cornice
 // pits: 3 of 1 m across the corner's 6 m, two rows before the tools
-const GY_NICHES = 8, GY_VAULTS = 10, GY_PITS = 6, GY_WEEK = 7;
+const GY_NICHES = 8, GY_WEEK = 7;
+export const GY_VAULTS = 10, GY_PITS = 6;
 export const GY_M = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."], GY_MONTH = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
 // the Journal's words for a pass and a status (apps/web/src/server/journal.ts)
 export const GY_RUN = { nightly: "Rangement", cleanup: "Grand ménage des dossiers", analysis: "Analyse", site: "Après une correction" };
 export const GY_STATUS = { done: "fait", applied: "appliqué par un admin", planned: "en attente d'un admin" };
 const GY_SHAPE = { nightly: "stèle ronde", cleanup: "dalle basse", analysis: "obélisque", site: "planche de bois" };
 
-/* --- the sample (prod: GET /api/journal rows `operations`, with the removed fragment's drawer joined) --- */
-// the prototype's clock: its data is frozen on the evening of the last pass, so « today » is that day (prod: the real one)
-let GY_T0;
-export let GY_T1;
-export const GY_WHY = ["Contredit par un message plus récent.", "Dit deux fois dans le même dossier.", "C'est passé, la date est derrière.", "Trop vague pour servir.", "Réglé depuis, un autre fragment le dit.", "Une blague prise pour un fait.", "Ne parle pas de cette personne."];
-const GY_WHY2 = ["Les deux disent la même chose.", "Le second contient le premier.", "Même goût, dit deux fois."];
-const gyRef = (r) => Array.from({ length: 6 }, () => REF[Math.floor(r() * REF.length)]).join("");
-// (the reason by its own hash: drawn sixth from dice whose seeds are a step apart, the seven merges all had the first one)
-export function gyMock(op, i, at, ref) {
-  const r = rng(hash(op + i) + 5), who = (DOSSIERS[1 + Math.floor(r() * r() * (DOSSIERS.length - 1))] ?? DOSSIERS[0]).name, x = r();
-  return { id: op + i, op, ref: ref ?? gyRef(r), who, drawer: DRAWERS[Math.floor(r() * DRAWERS.length)]?.[0] ?? null, run: x < 0.72 ? "nightly" : x < 0.84 ? "cleanup" : x < 0.95 ? "analysis" : "site",
-    status: r() < 0.8 ? "done" : "applied", why: (r(), (op === "merge" ? GY_WHY2 : GY_WHY)[hash("why" + op + i) % (op === "merge" ? GY_WHY2 : GY_WHY).length]), at, merged: op === "merge" ? Array.from({ length: 1 + (r() < 0.3) + (r() < 0.1) }, () => gyRef(r)) : [] };
+/* --- the rows: what the site says of each (BURIED, server-data.js), and what the tidy does while you play --- */
+/** Every fragment removed since the beginning. */
+export const removed = () => BURIED.days.reduce((n, d) => n + d.count, 0);
+// the tidying removed a fragment, or merged some (data/flows.js, event « tidy »): a stone, a vault. The row may be here already, or not told
+export function grave(e, who) {
+  const o = e.grave && graveRow(e.grave, who, DRAWERS[DRAWER_KEYS.indexOf(e.grave.drawer)]?.[0] ?? null); if (!o) return;
+  count(e.at, () => {
+    if (BURIED.newest.some((x) => x.id === o.id)) return; BURIED.newest.push(o);
+    if (o.status === "planned") { if (o.op === "merge") BURIED.merges.waiting++; else BURIED.waiting++; return; }
+    if (o.op === "merge") { BURIED.merges.done++; BURIED.merges.today++; return; }
+    const day = parisDay(o.at), last = BURIED.days.at(-1); if (last?.day === day) last.count++; else BURIED.days.push({ day, count: 1 });
+  });
+  note("grave", o.op === "merge" ? `#${o.merged.join(", #")} fusionné${gyS(o.merged.length)} dans #${o.ref}` : `#${o.ref} retiré`);
 }
-// n dates from the first day to the last pass, the last `today` of them on that evening
-export const gyDates = (n, today, seed) => { const r = rng(seed); return Array.from({ length: n }, (_, i) => (i >= n - today ? GY_T1 + (i - n + today) * 60000 : GY_T0 + r() * (GY_T1 - 86400000 - GY_T0))).sort((a, b) => a - b); };
-// what waits for an admin, and what he applied: the crypt's own list (47-chronicles-admin.js)
-const gyTech = () => GY.planned ?? TECH.operations.filter((o) => (o.op === "delete" || o.op === "merge") && o.status !== "dismissed" && o.status !== "failed").map((o) => ({ id: o.id, op: o.op, ref: o.ref, who: o.memberName, drawer: null, run: o.run, status: o.status, why: o.reason, at: Date.parse(o.decidedAt ?? o.createdAt), merged: (o.details.merged ?? []).map((m) => m.ref) }));
-const gyAll = () => [...GY.ops, ...gyTech()];
-export let GRAVES; // every fragment removed: the secret's line counts them (45-around.js)
-// the tidying removed one (55-flows.js), or merged two: a stone, a vault
-export function grave(ref, when, quiet, who, drawer) {
-  GY.ops.push({ ...gyMock("delete", GY.ops.length, GY.now + 60000, ref), status: "done", run: "nightly", ...(who ? { who, drawer } : {}) }); GY.key = null;
-  if (!quiet) note("grave", `#${ref} retiré`);
-}
-export function gyMerge(who, drawer) { const o = gyMock("merge", GY.ops.length, GY.now + 60000); GY.ops.push({ ...o, status: "done", run: "nightly", who, drawer }); GY.key = null; note("grave", `#${o.merged.join(", #")} fusionné${o.merged.length > 1 ? "s" : ""} dans #${o.ref}`); }
 
 /* --- what never changes: walls, gate, alleys, the caveau, the ossuary, the old tree, the corner's tools --- */
 let gyV;
 let gyP;
-export const gyS = (n) => (n > 1 ? "s" : ""), gyDay = (t) => { const d = new Date(t); return `${d.getDate()} ${GY_M[d.getMonth()]} ${d.getFullYear()}`; };
-const gyDry = () => GY.planned ? true : SETTINGS.tidyDryRun, gySame = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+export const gyS = (n) => (n > 1 ? "s" : ""), gyDate = (day) => { const [y, m, d] = day.split("-"); return `${+d} ${GY_M[+m - 1]} ${y}`; }, gyDay = (t) => gyDate(parisDay(t));
+const gyDry = () => BURIED.dryRun, gySame = (a, b) => parisDay(a) === parisDay(b);
 // its person wrote in the last 24 hours (52-villagers.js: the same rule shows or hides a villager)
 const gyAwake = (who) => { const m = memberOf.get(who); return !!m?.last && m.last.at > vclock() - AWAKE_MIN * 60000; };
-const gyEpitaph = (o, word, ...more) => fiche(`#${o.ref}`, [word, "", `le ${gyDay(o.at)}`], GY_RUN[o.run] ?? GY_RUN.nightly, ["dossier de", o.who], o.drawer && ["Tiroir", o.drawer], o.merged.length ? ["Absorbe", `#${o.merged.join(", #")}`] : null, `Raison : ${o.why}`, ["Statut", GY_STATUS[o.status]], ...more);
+const gyEpitaph = (o, word, ...more) => fiche(`#${o.ref}`, [word, "", `le ${gyDay(o.at)}`], GY_RUN[o.run] ?? GY_RUN.nightly, ["dossier de", o.who], o.drawer && ["Tiroir", o.drawer], o.merged.length ? ["Absorbe", `#${o.merged.join(", #")}`] : null, o.why && `Raison : ${o.why}`, ["Statut", GY_STATUS[o.status]], ...more);
 // the small parts of each « poste » (one part = one row), redrawn when the rows change, as in 83-small-parts.js
 const gyParts = (st, list) => { const item = { quiet: true, parts: list, tip: () => st.name, verb: () => (PIN.item === item ? "Détacher" : "Épingler"), click: (h) => pinItem(h) }, m = hot(st, 0, 0, 0, 1, 1, 1, item); m.scale.setScalar(0); return m; };
 let gyHots;
 const gyPlates = []; // the niches' painted plates, made once
 let gyFlame;
 
+// « 2026-12-20 »: the month as one number
+export const gyMonth = (day) => +day.slice(0, 4) * 12 + +day.slice(5, 7) - 1;
 export function gySync() {
-  const all = gyAll(), key = all.map((o) => o.id + o.status[0] + (gyAwake(o.who) ? 1 : 0)).join(); if (key === GY.key) return; GY.key = key;
-  const now = (GY.now = all.reduce((t, o) => Math.max(t, o.at), GY_T1)), v = new Vox(), e = new Vox(); e.surf = false;
+  const all = BURIED.newest, key = [parisDay(Date.now()), removed(), BURIED.waiting, ...Object.values(BURIED.merges), ...all.map((o) => o.id + o.status[0] + (gyAwake(o.who) ? 1 : 0))].join(); if (key === GY.key) return; GY.key = key;
+  const now = Date.now(), v = new Vox(), e = new Vox(); e.surf = false;
   const B = (...a) => gyBox(v, ...a), E = (...a) => gyBox(e, ...a);
   for (const q of GY.solids) gyUnsolid(q); GY.solids = []; GY.mesh.forEach(dispose);
   // THE YARD: the newest removals, oldest first; the plots left are open
-  const dead = all.filter((o) => o.op === "delete" && o.status !== "planned").sort((a, b) => a.at - b.at), yard = dead.slice(-GY_PLOTS.length), old = dead.slice(0, dead.length - yard.length);
-  GRAVES.length = 0; GRAVES.push(...dead);
+  const dead = all.filter((o) => o.op === "delete" && o.status !== "planned").sort((a, b) => a.at - b.at), yard = dead.slice(-GY_PLOTS.length), total = removed(), old = total - yard.length;
   GY.graves = yard.map((o, i) => {
     const [x, z] = GY_PLOTS[i], t = h2(i, 7) * 0.3, days = (now - o.at) / 86400000, fresh = gySame(o.at, now), week = days < GY_WEEK, awake = gyAwake(o.who), band = DRAWERS.find((d) => d[0] === o.drawer)?.[1] ?? "#c9a36a"; let f = 0.26, by = 0.62 + t;
     if (o.run === "cleanup") { B(x, 0, z - 0.05, 1.1, 0.5, 0.42, "#7d7d8c"); B(x + 0.1, 0.5, z, 0.9, 0.32 + t, 0.3, "#8d8d98"); f = 0.3; by = 0.6; }
@@ -128,10 +120,11 @@ export function gySync() {
   });
   for (const [x, z] of GY_PLOTS.slice(yard.length)) { gyTop(e, x, 0.02, z + 0.3, 1.1, 1.5, "#2f5230"); E(x + 0.45, 0, z, 0.2, 0.16, 0.2, "#8d8d98"); }
   // THE OSSUARY: a niche per month of what no longer lies in the yard; with more months than niches, the first holds the older ones
-  const byMonth = (l) => { const m = new Map(); for (const o of l) { const d = new Date(o.at), k = d.getFullYear() * 12 + d.getMonth(); m.set(k, (m.get(k) ?? 0) + 1); } return [...m].sort((a, b) => a[0] - b[0]); };
+  const inYard = new Map(); for (const o of yard) { const d = parisDay(o.at); inYard.set(d, (inYard.get(d) ?? 0) + 1); }
+  const byMonth = (less) => { const m = new Map(); for (const { day, count: n } of BURIED.days) { const k = gyMonth(day), left = n - (less?.get(day) ?? 0); if (left > 0) m.set(k, (m.get(k) ?? 0) + left); } return [...m].sort((a, b) => a[0] - b[0]); };
   const fold = (l) => (l.length <= GY_NICHES ? l.map(([k, n]) => [k, n, false]) : [[l[l.length - GY_NICHES][0], l.slice(0, l.length - GY_NICHES + 1).reduce((s, x) => s + x[1], 0), true], ...l.slice(l.length - GY_NICHES + 1).map(([k, n]) => [k, n, false])]);
-  const name = (k, short) => `${(short ? GY_M : GY_MONTH)[k % 12]} ${Math.floor(k / 12)}`, niches = fold(byMonth(old));
-  GY.months = fold(byMonth(dead)).map(([k, n, more]) => [(more ? "Jusqu'à " : "") + name(k, true), n]);
+  const name = (k, short) => `${(short ? GY_M : GY_MONTH)[k % 12]} ${Math.floor(k / 12)}`, niches = fold(byMonth(inYard));
+  GY.months = fold(byMonth()).map(([k, n, more]) => [(more ? "Jusqu'à " : "") + name(k, true), n]);
   niches.forEach(([k, n, more], i) => {
     const x = 0.8 + i * 1.075; B(x + 0.26, 0.5, 1.12, 0.36, 0.4, 0.36, "#8a7a5a"); B(x + 0.2, 0.9, 1.06, 0.48, 0.08, 0.48, "#6b5d42"); B(x + 0.33, 0.98, 1.19, 0.22, 0.1, 0.22, "#8a7a5a");
     const P = (gyPlates[i] ??= (() => { const p = paintedPlane(64, 40, 0.8, 0.5); p.m.position.copy(gyAt(x + 0.44, 1.75, 0.97)); p.m.userData.key = "plate"; return add(p.m), p; })()), g = P.g;
@@ -143,9 +136,9 @@ export function gySync() {
   const nicheParts = niches.map(([k, n, more], i) => ({ box: gyPart(0.8 + i * 1.075, 0.5, 0.95, 0.875, 1.7, 0.75), tip: () => fiche(more ? `Jusqu'à ${name(k).toLowerCase()}` : name(k), [`fragment${gyS(n)} retiré${gyS(n)} à l'ossuaire`, fr(n)]) }));
   GY.graves.push(...nicheParts);
   // THE CAVEAU: the newest merges, top row first; a vault that waits for an admin stands ajar
-  const merges = all.filter((o) => o.op === "merge").sort((a, b) => b.at - a.at), fit = (l, n) => (l.length <= n ? l : [...l.slice(0, n - 1), { more: l.length - n + 1 }]), VG = "#4a5a52";
+  const merges = all.filter((o) => o.op === "merge").sort((a, b) => b.at - a.at), merged = BURIED.merges.done + BURIED.merges.waiting, fit = (l, all_, n) => (all_ <= n ? l : [...l.slice(0, n - 1), { more: all_ - n + 1 }]), VG = "#4a5a52";
   GY.vaults = []; for (let s = 0; s < GY_VAULTS; s++) {
-    const o = fit(merges, GY_VAULTS)[s], x = 10.45 + (s % 5) * 1.9, y = s < 5 ? 2.05 : 0.55;
+    const o = fit(merges, merged, GY_VAULTS)[s], x = 10.45 + (s % 5) * 1.9, y = s < 5 ? 2.05 : 0.55;
     B(x - 0.05, y + 1.15, 3, 1.4, 0.09, 0.1, "#9a9aa6"); B(x, y, 3, 1.3, 1.15, 0.03, "#14141a"); if (!o) continue;
     if (o.more) { B(x, y, 3.03, 1.3, 1.15, 0.05, VG); B(x + 0.25, y + 0.4, 3.08, 0.8, 0.36, 0.02, "#c9a36a"); GY.vaults.push({ box: gyPart(x, y, 3, 1.3, 1.15, 0.25), tip: () => fiche(`Et ${fr(o.more)} autre${gyS(o.more)} fusion${gyS(o.more)}`) }); continue; }
     if (o.status === "planned") B(x + 0.85, y, 3.03, 0.5, 1.15, 0.07, VG); else { B(x, y, 3.03, 1.3, 1.15, 0.05, VG); B(x + 0.6, y + 0.3, 3.08, 0.1, 0.16, 0.03, "#c9a36a"); }
@@ -155,7 +148,7 @@ export function gySync() {
   }
   // THE CORNER: an open pit per removal that waits, its earth beside it, a stake with its tag
   const wait = all.filter((o) => o.op === "delete" && o.status === "planned").sort((a, b) => b.at - a.at);
-  GY.pits = fit(wait, GY_PITS).map((o, s) => {
+  GY.pits = fit(wait, BURIED.waiting, GY_PITS).map((o, s) => {
     const x = 23.5 + (s % 3) * 1.9, z = s < 3 ? 15.5 : 18;
     gyTop(e, x, 0.04, z, 1, 1.9, "#15110c"); for (const [a, c, w, d] of [[-0.12, -0.12, 1.24, 0.12], [-0.12, 1.9, 1.24, 0.12], [-0.12, 0, 0.12, 1.9], [1, 0, 0.12, 1.9]]) E(x + a, 0, z + c, w, 0.1, d, "#5a4a32");
     E(x + 1.12, 0, z + 0.3, 0.5, 0.34, 1.2, "#4a3520"); E(x + 1.2, 0.34, z + 0.5, 0.34, 0.16, 0.7, "#5a4226"); E(x + 0.46, 0, z - 0.3, 0.09, 0.95, 0.09, "#4a2f18"); E(x + 0.3, 0.6, z - 0.2, 0.42, 0.28, 0.03, o.more ? "#c9a36a" : "#e9e4d6");
@@ -163,12 +156,12 @@ export function gySync() {
   });
   if (!wait.length) GY.pits = [{ box: gyPart(25.9, 0, 20.5, 1.5, 1.95, 1.3), tip: () => fiche("Aucune fosse ouverte", "Rien n'attend l'accord d'un admin") }];
   GY.mesh = [add(v.build()), add(e.build())];
-  GY.n = { dead: dead.length, yard: yard.length, old: old.length, merged: merges.filter((o) => o.status !== "planned").length, mergeWait: merges.filter((o) => o.status === "planned").length, wait: wait.length, today: dead.filter((o) => gySame(o.at, now)).length, mergedToday: merges.filter((o) => o.status !== "planned" && gySame(o.at, now)).length };
+  GY.n = { dead: total, yard: yard.length, old, merged: BURIED.merges.done, mergeWait: BURIED.merges.waiting, wait: BURIED.waiting, today: BURIED.days.find((d) => d.day === parisDay(now))?.count ?? 0, mergedToday: BURIED.merges.today };
   // each parts' box holds its parts (what the « poste » frames)
   const bb = new T.Box3(), a = new T.Vector3();
   for (const k in gyHots) { const m = gyHots[k]; bb.makeEmpty(); for (const { box: [x, y, z, w, h, d] } of GY[k]) { bb.expandByPoint(a.set(x, y, z)); bb.expandByPoint(a.set(x + w, y + h, z + d)); } if (bb.isEmpty()) m.scale.setScalar(0); else { bb.getCenter(m.position); bb.getSize(m.scale); } }
   const tris = (g) => { let n = 0; g.traverse((m) => m.isMesh && (n += m.geometry.attributes.position.count / 3)); return n; };
-  document.body.dataset.gy = `${GY_PLOTS.length} places | ${dead.length} retirés : ${yard.length} en terre, ${old.length} à l'ossuaire en ${niches.length} niches (${niches.map((x) => x[1]).join(" + ")}) | fusions ${merges.length} en ${GY.vaults.length} caveaux | fosses ${wait.length} en ${GY.pits.filter((p) => p.o).length} | triangles ${GY.mesh.reduce((s, g) => s + tris(g), 0)} qui changent, ${GY.fixed.reduce((n, g) => n + tris(g), 0)} fixes`;
+  document.body.dataset.gy = `${GY_PLOTS.length} places | ${total} retirés : ${yard.length} en terre, ${old} à l'ossuaire en ${niches.length} niches (${niches.map((x) => x[1]).join(" + ")}) | fusions ${merged} en ${GY.vaults.length} caveaux | fosses ${BURIED.waiting} en ${GY.pits.filter((p) => p.o).length} | triangles ${GY.mesh.reduce((s, g) => s + tris(g), 0)} qui changent, ${GY.fixed.reduce((n, g) => n + tris(g), 0)} fixes`;
 }
 
 export function init() {
@@ -178,21 +171,6 @@ for (const [j, z] of [5.6, 8.5, 12.9, 15.8, 18.7].entries()) for (const x of [1.
   if (j >= 3 && x >= 23.2) continue;
   GY_PLOTS.push([x, z]);
 }
-
-/* --- the sample (prod: GET /api/journal rows `operations`, with the removed fragment's drawer joined) --- */
-// the prototype's clock: its data is frozen on the evening of the last pass, so « today » is that day (prod: the real one)
-GY_T0 = new Date(2026, 7, 14, 21, 30).getTime();
-GY_T1 = new Date(2026, 11, 20, 23, 40).getTime();
-GY.ops = [];
-{
-  const N = hv("tombes"), M = hv("fusions"), K = hv("fosses");
-  if (N != null) gyDates(Math.max(0, +N || 0), TIDY.delete, 61).forEach((at, i) => GY.ops.push(gyMock("delete", i, at)));
-  else REMOVED.forEach(([ref, when], i) => { const [d, m] = when.split(" "), today = i >= REMOVED.length - TIDY.delete; GY.ops.push(gyMock("delete", i, today ? GY_T1 + i * 60000 : new Date(2026, GY_M.indexOf(m), +d, 23, 40).getTime(), ref)); });
-  // seven merges in the sample, three of them today (TIDY.merge)
-  gyDates(M != null ? Math.max(0, +M || 0) : 7, TIDY.merge, 62).forEach((at, i) => GY.ops.push(gyMock("merge", i, at)));
-  if (K != null) GY.planned = Array.from({ length: Math.max(0, +K || 0) }, (_, i) => ({ ...gyMock("delete", 9000 + i, GY_T1 + 180000 + i * 1000), id: "pit" + i, status: "planned", run: "nightly" }));
-}
-GRAVES = GY.ops.filter((o) => o.op === "delete");
 
 /* --- what never changes: walls, gate, alleys, the caveau, the ossuary, the old tree, the corner's tools --- */
 gyV = new Vox();
@@ -279,6 +257,6 @@ document.fonts?.ready.then(() => (GY.key = null)); // the plates again, once the
   }
   // (not a counted secret) the owl is there at night only: it knows when the gravedigger comes
   { const o = new Vox(), p = gyAt(24.86, 6.6, 2.76); o.box(p.x, p.y, p.z, 0.3, 0.42, 0.28, "#6b5d42").box(p.x - 0.03, p.y + 0.36, p.z + 0.02, 0.36, 0.1, 0.24, "#4a3f2c").box(p.x + 0.04, p.y + 0.24, p.z + 0.28, 0.08, 0.08, 0.02, "#f5d76e", true).box(p.x + 0.18, p.y + 0.24, p.z + 0.28, 0.08, 0.08, 0.02, "#f5d76e", true);
-    const g = add(o.build(false)), t = tipBox(p.x - 0.1, p.y - 0.05, p.z - 0.1, 0.5, 0.6, 0.5, () => fiche("La chouette", `Le rangement passe chaque soir, après la réflexion de ${SETTINGS.reflectionHours.evening} h`)); g.visible = t.visible = false; nightOnly.push(g, t); }
+    const g = add(o.build(false)), t = tipBox(p.x - 0.1, p.y - 0.05, p.z - 0.1, 0.5, 0.6, 0.5, () => fiche("La chouette", `Le rangement passe chaque soir, après la réflexion de ${MIND.hours.evening} h`)); g.visible = t.visible = false; nightOnly.push(g, t); }
 }
 }

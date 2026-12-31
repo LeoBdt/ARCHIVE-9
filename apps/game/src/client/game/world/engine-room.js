@@ -1,4 +1,4 @@
-import { REDUCED, T, V, fr, usd } from "../engine/boot.js";
+import { DEVTOOLS, REDUCED, T, V, fr, usd } from "../engine/boot.js";
 import { CHAINS as LINKS, COSTS, FALLBACKS, OTHER_TASKS, PAUSES, TASKS, TOKEN_PASS } from "../data/server-data.js";
 import { HASH, Vox, add, dispose, hv, mesh, simT, solids } from "../engine/three-setup.js";
 import { note } from "../engine/labels.js";
@@ -14,6 +14,7 @@ import { count } from "../data/live.js";
 import { html } from "../../ui/html.ts";
 import { SITE, siteWord } from "../../net/site.ts";
 import { redrawWhen } from "../ui/fragment-card.js";
+import { player } from "../actors/people.js";
 
 /* ---------- la salle des machines, round 2: what the room did not show yet (model chains, the Token Pass, who costs most, limits, the server, the caps) ---------- */
 // floor=K: how much floor of a room is left to walk on (read it in body[data-floor]); K = the room's index in PLACES (default: the machine room).
@@ -159,6 +160,14 @@ function capLevel() { let m = 0; for (const b of BUDGETS) if (b.inForce) m = Mat
 
 // every frame (90-loop.js): the valves' lights, the boiler's needles, its smoke, the flag
 let BOILER_TOP;
+// the site is asked only while you are close enough to read the boiler, which gives no news of what it doesn't share
+const NEAR_BOILER = 30;
+function readMachine() {
+  if (simT < boiler.next) return; boiler.next = simT + 1;
+  if (player.position.distanceTo(BOILER_TOP) > NEAR_BOILER) return;
+  const now = SITE.machine.read().data; MACHINE.known = !!now; if (!now || now === MACHINE.from) return;
+  Object.assign(MACHINE, now, { from: now, readAt: Date.now(), services: MACHINE.services.map((s) => ({ name: s.name, ok: now.services.find((x) => x.name === s.name)?.ok ?? false })) });
+}
 export function engineTick(dt) {
   for (const vl of valves) {
     vl.flash = Math.max(0, vl.flash - dt * 0.7);
@@ -166,8 +175,9 @@ export function engineTick(dt) {
     vl.lamp.material.color.set(base).lerp(VC.set(vl.col), vl.flash);
   }
   const B = boiler, M = MACHINE;
-  // made up: the host idles, the pass and every call warm it up (prod: the reading every 2 s)
-  if (simT > B.next && M.known && !M.frozen) { B.next = simT + 2; M.readAt = Date.now(); M.cpu = Math.min(100, 5 + (M.boost ?? 0) + (pass.step ? 30 : 0) + 30 * Math.max(0, 1 - (simT - (treasury.paidAt ?? -9)) / 3) + Math.random() * 6); M.memory.used = Math.min(M.memory.total, M.memory.used + (Math.random() - 0.5) * 4e7); M.temperature = 41 + M.cpu * 0.28; M.uptime += 2; }
+  if (!DEVTOOLS.machine) readMachine();
+  // a made-up host idles, the pass and every call warm it up
+  else if (simT > B.next && M.known && !M.frozen) { B.next = simT + 2; M.readAt = Date.now(); M.cpu = Math.min(100, 5 + (M.boost ?? 0) + (pass.step ? 30 : 0) + 30 * Math.max(0, 1 - (simT - (treasury.paidAt ?? -9)) / 3) + Math.random() * 6); M.memory.used = Math.min(M.memory.total, M.memory.used + (Math.random() - 0.5) * 4e7); M.temperature = 41 + M.cpu * 0.28; M.uptime += 2; }
   const cpu = M.known ? M.cpu ?? 0 : 0; B.a += (2.1 - (cpu / 100) * 4.2 - B.a) * Math.min(1, dt * 4); B.needle.rotation.z = B.a;
   const mem = M.memory ? M.memory.used / M.memory.total : 0, tc = M.temperature == null ? 0 : Math.min(1, Math.max(0, (M.temperature - 20) / 70));
   B.level.scale.y = Math.max(0.02, mem * 1.64); B.level.position.y = 0.47 + B.level.scale.y / 2; B.heat.scale.y = Math.max(0.02, tc * 1.6); B.heat.position.y = 0.5 + B.heat.scale.y / 2;
@@ -190,7 +200,8 @@ TPASS = readPass();
 // the six daily caps over the last 24 h (packages/core/src/budgets.ts). Four of them have a column here; voice and web do not.
 BUDGETS = [["reply", "réponses"], ["triage", "tri"], ["analysis", "analyse"], ["vision", "images"], ["voice", "vocal"], ["web", "recherche web"]].map(([key, label]) => ({ key, label, get inForce() { return TASKS.find((t) => t.id === key)?.cap ?? OTHER_TASKS[key]?.cap; }, get spent() { return TASKS.find((t) => t.id === key)?.spent ?? OTHER_TASKS[key].spent; } }));
 // GET /api/screen/machine (le direct's « La machine », relayed by the site for anyone signed in): the host every 2 s, the services every 10 s
-MACHINE = { cpu: 12, memory: { used: 2.9e9, total: 7.8e9 }, disk: { used: 61e9, total: 234e9 }, temperature: 47, uptime: 19 * 86400 + 4 * 3600, load: 0.4, history: [], services: [{ name: "postgres", ok: true }, { name: "bot", ok: true }, { name: "web", ok: true }], readAt: Date.now(), known: true };
+const NO_READING = { cpu: null, memory: null, disk: null, temperature: null, uptime: null, services: ["postgres", "bot", "web"].map((name) => ({ name, ok: true })), readAt: null, known: false };
+MACHINE = !DEVTOOLS.machine ? NO_READING : { cpu: 12, memory: { used: 2.9e9, total: 7.8e9 }, disk: { used: 61e9, total: 234e9 }, temperature: 47, uptime: 19 * 86400 + 4 * 3600, services: [{ name: "postgres", ok: true }, { name: "bot", ok: true }, { name: "web", ok: true }], readAt: Date.now(), known: true };
 VC = new T.Color();
 {
   const v = new Vox(), z = -42.05, y = F + 4.96, cu = "#b87333";
@@ -286,12 +297,12 @@ boiler = (() => {
   const needle = new T.Group(), nm = mesh(0.05, 0.3, 0.02, "#b3202f", true); nm.position.y = 0.13; needle.add(nm); needle.position.set(27.55, 1.33, z + 0.07); add(needle);
   const level = mk(0.12, 1, 0.03, "#4aa3ff", 27, 0.47, z + 0.06), heat = mk(0.08, 1, 0.03, "#b3202f", 29.17, 0.5, z + 0.07);
   const lamps = MACHINE.services.map((s, i) => mk(0.24, 0.16, 0.2, "#3ddc84", 27.45 + i * 0.6, 2.5, -25.92));
-  const gb = (n) => `${(n / 1e9).toFixed(1).replace(".", ",")} Go`, since = () => `relevé à ${hm(MACHINE.readAt)}`;
+  const gb = (n) => `${(n / 1e9).toFixed(1).replace(".", ",")} Go`, since = () => (MACHINE.readAt ? `relevé à ${hm(MACHINE.readAt)}` : "pas de nouvelles");
   hot(st, 27.1, 0.85, z - 0.1, 0.9, 0.95, 0.3, { tip: () => fiche("Pression : le processeur", ["sur les 2 dernières secondes", MACHINE.cpu == null ? "inconnu" : `${Math.round(MACHINE.cpu)} %`, since()]) });
   hot(st, 26.82, 0.4, z - 0.1, 0.34, 1.8, 0.3, { tip: () => fiche("Niveau : la mémoire", ...(MACHINE.memory ? [[`sur ${gb(MACHINE.memory.total)}`, gb(MACHINE.memory.used), since()]] : ["inconnue", since()])) });
-  hot(st, 29.02, 0.35, z - 0.1, 0.3, 1.85, 0.3, { tip: () => fiche("Thermomètre", ...(MACHINE.temperature == null ? ["pas de capteur", since()] : [["le capteur le plus chaud", `${Math.round(MACHINE.temperature)} °C`, since()]])) });
+  hot(st, 29.02, 0.35, z - 0.1, 0.3, 1.85, 0.3, { tip: () => fiche("Thermomètre", ...(MACHINE.temperature == null ? [MACHINE.readAt ? "pas de capteur" : "inconnue", since()] : [["le capteur le plus chaud", `${Math.round(MACHINE.temperature)} °C`, since()]])) });
   MACHINE.services.forEach((s, i) => hot(st, 27.25 + i * 0.6, 2.25, -26.1, 0.42, 0.4, 0.4, { tip: () => fiche(`Lampe : ${SERVICE_FR[s.name]}`, ["vérifié toutes les 10 s", !MACHINE.known ? "pas de nouvelles" : s.ok ? "répond" : "ne répond pas"]) }));
-  hot(st, 26.8, 0, -27.8, 2.6, 2.3, 1.9, { frame: false, tip: () => fiche("La chaudière", ["Allumée depuis", `${Math.floor(MACHINE.uptime / 86400)} j ${Math.floor((MACHINE.uptime % 86400) / 3600)} h`], ["Disque", MACHINE.disk ? `${gb(MACHINE.disk.used)} sur ${gb(MACHINE.disk.total)}` : "inconnu"]) });
+  hot(st, 26.8, 0, -27.8, 2.6, 2.3, 1.9, { frame: false, tip: () => fiche("La chaudière", ["Allumée depuis", MACHINE.uptime == null ? "inconnu" : `${Math.floor(MACHINE.uptime / 86400)} j ${Math.floor((MACHINE.uptime % 86400) / 3600)} h`], ["Disque", MACHINE.disk ? `${gb(MACHINE.disk.used)} sur ${gb(MACHINE.disk.total)}` : "inconnu"]) });
   return { st, needle, level, heat, lamps, a: 0, next: 0 };
 })();
 

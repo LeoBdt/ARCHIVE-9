@@ -1,4 +1,5 @@
 import "./no-eval.ts";
+import { gravesOfDay } from "@archive-9/game-protocol/grave";
 import { z } from "zod";
 
 // What the game reads of each of the site's routes, and the shape its panels want it in. Only the fields used are checked: the site can add others.
@@ -6,6 +7,13 @@ import { z } from "zod";
 const date = z.iso.datetime();
 const ms = (at: string) => Date.parse(at);
 const msOrNull = date.nullable().transform((at) => (at === null ? null : ms(at)));
+
+const share = z.object({ used: z.number(), total: z.number() }).nullable();
+/** /api/screen/machine: the host everything runs on. */
+export const machineShape = z.object({ cpu: z.number().nullable(), memory: share, disk: share, temperature: z.number().nullable(), uptime: z.number().nullable(), services: z.array(z.object({ name: z.string(), ok: z.boolean() })) });
+
+/** /api/jeu/cimetiere/:day, newest first. */
+export const gravesShape = gravesOfDay.transform((day) => day.graves);
 
 /** /api/me */
 export const meShape = z.object({ id: z.string() });
@@ -76,9 +84,13 @@ export const relationsShape = z
   .transform(({ people, moves }) => ({ feelings: new Map(people.map((p) => [p.id, p.feeling])), moves: new Map(moves.map((m) => [moveKey(m), { reason: m.reason, sourceMessageId: m.sourceMessageId }])) }));
 
 const STAMPS: Record<string, [text: string, style: string]> = { fact: ["FAIT", ""], probable_joke: ["POUR RIRE", ""], inference: ["DÉDUIT ?", "dashed"] };
-/** /api/dossiers/:id: its fragments by drawer key, in the order they came. */
+/** /api/dossiers/:id: its fragments by drawer key, in the order they came, and what heads it. */
 export const dossierShape = z
   .object({
+    tagline: z.string().nullable(),
+    firstSeenAt: date,
+    /** Null for the server's own. */
+    stats: z.object({ peers: z.array(z.object({ name: z.string(), n: z.number() })) }).nullable(),
     facts: z.array(
       z.object({
         ref: z.string(),
@@ -94,7 +106,7 @@ export const dossierShape = z
       }),
     ),
   })
-  .transform(({ facts }) => {
+  .transform(({ facts, tagline, firstSeenAt, stats }) => {
     const cards = facts
       .sort((a, b) => a.number - b.number)
       .map((f) => ({
@@ -110,7 +122,10 @@ export const dossierShape = z
         /** The message on Discord. */
         link: f.source?.startsWith("https://discord.com/channels/") ? f.source : null,
       }));
-    return Map.groupBy(cards, (card) => card.category);
+    return {
+      drawers: Map.groupBy(cards, (card) => card.category),
+      top: { tagline, since: ms(firstSeenAt), peers: (stats?.peers ?? []).slice(0, 3).map((p): [name: string, n: number] => [p.name, p.n]) },
+    };
   });
 
 /** /api/messages/:id: the channel it was written in. The site also names a channel whose messages it hides: that name stops here. */

@@ -1,36 +1,44 @@
-import { $, fr, hash } from "../engine/boot.js";
-import { REMOVED, TIDY } from "../data/server-data.js";
-import { S, Vox, add, h2, hv } from "../engine/three-setup.js";
+import { $, fr } from "../engine/boot.js";
+import { BURIED, DRAWERS, DRAWER_KEYS, NAMES, SERVER_ID } from "../data/server-data.js";
+import { KINGDOM, graveRow } from "../data/snapshot.js";
+import { S, Vox, add, hv } from "../engine/three-setup.js";
 import { snd } from "../sound/sound.js";
 import { fiche } from "../ui/info-sheet.js";
 import { station } from "./buildings.js";
 import { OUT_ST } from "./castle.js";
-import { GRAVES, GY, GY_MONTH, GY_RUN, GY_STATUS, GY_T1, GY_WHY, gyAt, gyBox, gyDates, gyDay, gyHot, gyMock, gyS, gySolid, gyStone } from "./graveyard.js";
+import { GY, GY_MONTH, GY_RUN, GY_STATUS, gyAt, gyBox, gyDate, gyHot, gyMonth, gyS, gySolid, gyStone, removed } from "./graveyard.js";
 import { drawPanel, set_panelHtml } from "../camera/views.js";
 import { overflows } from "../ui/pointing.js";
 import { talkHm } from "../data/replies.js";
 import { KEEPER_AT } from "../ui/portraits.js";
 import { add as addHtml, html, put } from "../../ui/html.ts";
+import { SITE, siteWord } from "../../net/site.ts";
 
 export const GR = { path: [], from: 0, to: 0, back: [], v: 0, key: null, tree: [], yard: new Set() };
-// the months, the newest first; in each its days, the newest first; in each its fragments, the newest first
+// the months, the newest first; in each its days, the newest first. A day's fragments are read when it is opened
 export function grTree() {
-  const key = `${GRAVES.length} ${GRAVES.at(-1)?.id ?? ""} ${GY.key?.length ?? 0}`; if (key === GR.key) return GR.tree; GR.key = key;
+  const key = `${BURIED.days.length} ${BURIED.days.at(-1)?.day ?? ""} ${removed()} ${GY.key?.length ?? 0}`; if (key === GR.key) return GR.tree; GR.key = key;
   const M = new Map();
-  for (const o of GRAVES) { const d = new Date(o.at), mk = d.getFullYear() * 12 + d.getMonth(); let m = M.get(mk); if (!m) M.set(mk, (m = { k: mk, n: 0, days: new Map() })); m.n++; let l = m.days.get(d.getDate()); if (!l) m.days.set(d.getDate(), (l = { d: d.getDate(), list: [] })); l.list.push(o); }
-  GR.yard = new Set(GY.graves.map((p) => p.o).filter(Boolean));
-  return (GR.tree = [...M.values()].sort((a, b) => b.k - a.k).map((m) => ({ k: m.k, n: m.n, days: [...m.days.values()].sort((a, b) => b.d - a.d).map((l) => ({ d: l.d, list: l.list.sort((a, b) => b.at - a.at) })) })));
+  for (const { day, count } of BURIED.days) { const k = gyMonth(day); let m = M.get(k); if (!m) M.set(k, (m = { k, n: 0, days: [] })); m.n += count; m.days.push({ d: day, n: count }); }
+  GR.yard = new Set(GY.graves.map((p) => p.o?.id).filter(Boolean));
+  return (GR.tree = [...M.values()].reverse().map((m) => ({ ...m, days: m.days.reverse() })));
+}
+// the fragments of a day, as the site gives them; until then they are the word that says so
+export function grDay(d) {
+  const held = SITE.graves(d.d, d.n).read(), drawer = (k) => DRAWERS[DRAWER_KEYS.indexOf(k)]?.[0] ?? null;
+  return held.data ? { list: held.data.map((g) => graveRow(g, g.memberId === SERVER_ID ? KINGDOM : NAMES.get(g.memberId), drawer(g.drawer))) } : { list: [], word: siteWord(held) };
 }
 const grMonth = (k) => `${GY_MONTH[k % 12]} ${Math.floor(k / 12)}`, grN = (n) => `${fr(n)} fragment${gyS(n)}`;
 // where the book is open: [] the months, [month] its days, [month, day] its fragments. A place that is gone (the data changed) closes
 export function grAt() {
   const T = grTree(), m = GR.path.length ? T.find((x) => x.k === GR.path[0]) : null, d = m && GR.path.length > 1 ? m.days.find((x) => x.d === GR.path[1]) : null;
   if ((GR.path.length && !m) || (GR.path.length > 1 && !d)) { GR.path = []; GR.from = 0; GR.back = []; return { T, list: T, lvl: 0 }; }
-  return d ? { T, m, d, list: d.list, lvl: 2 } : m ? { T, m, list: m.days, lvl: 1 } : { T, list: T, lvl: 0 };
+  return d ? { T, m, d, ...grDay(d), lvl: 2 } : m ? { T, m, list: m.days, lvl: 1 } : { T, list: T, lvl: 0 };
 }
 const grRow = (x, i, lvl) => lvl === 0 ? html`<button type="button" class="lg-row gr-g" data-gr-open="${x.k}"><b>${grMonth(x.k)}</b><span class="c">${grN(x.n)}</span></button>`
-  : lvl === 1 ? html`<button type="button" class="lg-row gr-g" data-gr-open="${x.d}"><b>${gyDay(x.list[0].at)}</b><span class="c">${grN(x.list.length)}</span></button>`
-  : html`<div class="lg-row gr-f" data-gr-f="${i}"><time>${talkHm(x.at)}</time><span class="w"><b>#${x.ref}</b><small>dossier de ${x.who}${x.drawer ? ` · ${x.drawer}` : ""}</small><small>Raison : ${x.why}</small><small>${GY_RUN[x.run] ?? GY_RUN.nightly} · ${GY_STATUS[x.status]} · ${GR.yard.has(x) ? "en terre" : "à l'ossuaire"}</small></span></div>`;
+  : lvl === 1 ? html`<button type="button" class="lg-row gr-g" data-gr-open="${x.d}"><b>${gyDate(x.d)}</b><span class="c">${grN(x.n)}</span></button>`
+  : html`<div class="lg-row gr-f" data-gr-f="${i}"><time>${talkHm(x.at)}</time><span class="w"><b>#${x.ref}</b><small>dossier de ${x.who}${x.drawer ? ` · ${x.drawer}` : ""}</small>${x.why ? html`<small>Raison : ${x.why}</small>` : ""}<small>${GY_RUN[x.run] ?? GY_RUN.nightly} · ${GY_STATUS[x.status]} · ${GR.yard.has(x.id) ? "en terre" : "à l'ossuaire"}</small></span></div>`;
+const grKey = (k) => (k.includes("-") ? k : +k); // a day, or a month's number
 function grGo(open, up, pg) {
   if (open != null) { GR.path.push(open); GR.from = 0; GR.back = []; }
   else if (up != null) { GR.path.length = up; GR.from = 0; GR.back = []; }
@@ -49,23 +57,8 @@ export function init() {
    0 (it says so), a few, thirty a day, thousands. The yard and the three « postes » keep their look.
    Lists: a page is what the panel holds in this window (lines are added until the next would not fit, as the day's ledger does, 81-ledger.js):
    « Afficher plus » / « Revenir », nothing scrolls, no text is cut.
-   PROD: the months and the days with their counts are one GROUP BY on fact_operations (op delete, status done or applied); the lines of a
-   day are fetched when that day is opened (the Journal's own rows). Nothing here needs every row at once.
-   Hashes: graves=N (how many were removed; same as tombes=N), gravesday=R (R a day on average, the newest today: N then says how far back
-   they go), gr=1|2 (the register opened on its newest month, on its newest day), grcheck (body[data-gyreg]: the numbers, and every page
-   of the register turned). */
-{
-  const N = hv("graves"), R = hv("gravesday");
-  if (N != null || R != null) {
-    const n = Math.max(0, Math.floor(+(N ?? hv("tombes") ?? REMOVED.length) || 0)), rate = R != null ? Math.max(0, +R || 0) : 0, at = [];
-    // R a day: each day takes 0.4 to 1.6 times R (a quiet day, a big tidy), a minute apart before the evening's pass, back from today
-    if (rate > 0) for (let d = 0; at.length < n && d < 36500; d++) { const x = rate * (0.4 + 1.2 * h2(d, 61)), k = Math.min(n - at.length, Math.floor(x) + (h2(d, 7) < x % 1 ? 1 : 0)); for (let i = 0; i < k; i++) at.push(GY_T1 - d * 86400000 - i * 60000); }
-    else at.push(...gyDates(n, Math.min(n, TIDY.delete), 61));
-    at.sort((a, b) => a - b);
-    GY.ops = GY.ops.filter((o) => o.op !== "delete"); at.forEach((t, i) => GY.ops.push({ ...gyMock("delete", i, t), why: GY_WHY[hash("why" + i) % GY_WHY.length] })); // (gyMock's own draw gives every stone the first reason)
-    GRAVES.length = 0; GRAVES.push(...GY.ops.filter((o) => o.op === "delete")); GY.key = null;
-  }
-}
+   The months and the days with their counts come with the world; the lines of a day are fetched when that day is opened.
+   Test hooks: gr=1|2 (the register opened on its newest month, on its newest day), grcheck (dev/graveyard-check.js). */
 // the lectern: a stone foot, a post, a desk of dark wood, the book open on it (its pages towards the yard)
 {
   const v = new Vox(), x = 7.95, z = 2.4;
@@ -77,18 +70,18 @@ export function init() {
   add(v.build()); gySolid(x, 0, z, 0.9, 1.25, 0.7);
 }
 OUT_ST.register = station(null, "Le registre des retraits", gyAt(8.4, 2.7, 6.4), gyAt(8.4, 1.2, 2.75), { mark: gyAt(8.4, 2.5, 2.75), line: "", leave: () => Object.assign(GR, { path: [], from: 0, back: [] }) });
-gyHot(OUT_ST.register, 7.9, 0, 2.35, 1, 1.35, 0.8, { quiet: true, tip: () => fiche("Le registre des retraits", GRAVES.length ? [`fragment${gyS(GRAVES.length)} retiré${gyS(GRAVES.length)} depuis le début`, fr(GRAVES.length)] : "Aucun fragment retiré depuis le début") });
+gyHot(OUT_ST.register, 7.9, 0, 2.35, 1, 1.35, 0.8, { quiet: true, tip: () => fiche("Le registre des retraits", removed() ? [`fragment${gyS(removed())} retiré${gyS(removed())} depuis le début`, fr(removed())] : "Aucun fragment retiré depuis le début") });
 setTimeout(() => { KEEPER_AT["Le registre des retraits"] = 3; }, 0); // ARCHIVE-3 keeps it, as the rest of the graveyard (78-say.js is read after this file)
 
 OUT_ST.register.sheet = () => {
-  const { m, d, lvl } = grAt(), all = GRAVES.length;
-  const path = lvl ? html`<div class="gr-path"><button type="button" data-gr-up="0">Tous les mois</button><span>›</span>${lvl > 1 ? html`<button type="button" data-gr-up="1">${grMonth(m.k)}</button><span>›</span><b>${gyDay(d.list[0].at)}</b>` : html`<b>${grMonth(m.k)}</b>`}</div>` : "";
-  const n = lvl === 2 ? d.list.length : lvl ? m.n : all, head = all ? html`<div class="gr-h"><b>${lvl === 2 ? `Retirés le ${gyDay(d.list[0].at)}` : lvl ? `Retirés en ${grMonth(m.k).toLowerCase()}` : "Retirés depuis le début"}</b><span>${grN(n)}</span></div>` : "";
-  return html`<div class="lg gr" data-v="${GR.v} ${GR.key} ${GR.path.join(",")} ${GR.from} ${innerWidth} ${innerHeight}">${path}${head}<div class="lg-rows"></div><div class="lg-nav"></div></div>`;
+  const { m, d, lvl, list, word } = grAt(), all = removed();
+  const path = lvl ? html`<div class="gr-path"><button type="button" data-gr-up="0">Tous les mois</button><span>›</span>${lvl > 1 ? html`<button type="button" data-gr-up="1">${grMonth(m.k)}</button><span>›</span><b>${gyDate(d.d)}</b>` : html`<b>${grMonth(m.k)}</b>`}</div>` : "";
+  const n = lvl === 2 ? d.n : lvl ? m.n : all, head = all ? html`<div class="gr-h"><b>${lvl === 2 ? `Retirés le ${gyDate(d.d)}` : lvl ? `Retirés en ${grMonth(m.k).toLowerCase()}` : "Retirés depuis le début"}</b><span>${grN(n)}</span></div>` : "";
+  return html`<div class="lg gr" data-v="${GR.v} ${word ?? list.length} ${GR.key} ${GR.path.join(",")} ${GR.from} ${innerWidth} ${innerHeight}">${path}${head}<div class="lg-rows"></div><div class="lg-nav"></div></div>`;
 };
 OUT_ST.register.fill = (el) => {
-  const box = el.querySelector(".lg-rows"), nav = el.querySelector(".lg-nav"), { list: L, lvl } = grAt();
-  if (!L.length) { nav.remove(); put(box, html`<p class="lg-none">Aucun fragment retiré depuis le début.</p>`); return; }
+  const box = el.querySelector(".lg-rows"), nav = el.querySelector(".lg-nav"), { list: L, lvl, word } = grAt();
+  if (!L.length) { nav.remove(); put(box, html`<p class="lg-none">${word ?? "Aucun fragment retiré depuis le début."}</p>`); return; }
   const say = (to) => { put(nav, html`${GR.from ? html`<button type="button" data-pg="back">Revenir</button>` : ""}<span>${fr(GR.from + 1)} à ${fr(to)} sur ${fr(L.length)}</span>${to < L.length ? html`<button type="button" data-pg="more">Afficher plus</button>` : ""}`); };
   GR.from = Math.min(GR.from, L.length - 1); say(GR.from + 1); let i = GR.from;
   for (; i < L.length; i++) { addHtml(box, grRow(L[i], i, lvl)); if (i > GR.from && overflows(el)) { box.lastElementChild.remove(); break; } }
@@ -96,7 +89,7 @@ OUT_ST.register.fill = (el) => {
 };
 $("#panel").addEventListener("click", (e) => {
   if (S.st !== OUT_ST.register) return; const o = e.target.closest("[data-gr-open]"), u = e.target.closest("[data-gr-up]"), p = e.target.closest("[data-pg]"); if (!o && !u && !p) return;
-  snd("bookFlip2", null, 0.4); grGo(o ? +o.dataset.grOpen : null, u ? +u.dataset.grUp : null, p?.dataset.pg);
+  snd("bookFlip2", null, 0.4); grGo(o ? grKey(o.dataset.grOpen) : null, u ? +u.dataset.grUp : null, p?.dataset.pg);
 });
 // #gr=1|2: the book opened on its newest month, on its newest day (for a picture; #ost= opens the « poste »)
 { const g = +(hv("gr") ?? 0), T = g ? grTree() : []; if (T[0]) GR.path = g > 1 ? [T[0].k, T[0].days[0].d] : [T[0].k]; }

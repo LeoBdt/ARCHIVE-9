@@ -1,11 +1,14 @@
+import type { Grave } from "@archive-9/game-protocol/grave";
 import type { z } from "zod";
-import { type JournalCase, affairShape, dossierShape, journalShape, meShape, mindShape, placeShape, relationsShape, skillsShape, systemShape, versionsShape, waitingShape } from "./site-shapes.ts";
+import { type JournalCase, affairShape, dossierShape, gravesShape, journalShape, machineShape, meShape, mindShape, placeShape, relationsShape, skillsShape, systemShape, versionsShape, waitingShape } from "./site-shapes.ts";
 
 // What the panels show, read from the site's own routes with the player's session: the site decides what they may see.
 // Nothing here is asked for before a panel needs it, but the journal, whose day lies open in the world; and nothing the world is built from comes from here (net/world.ts).
 
 /** « En attente » reads in minutes: when the next reflection is, what waits. */
 const MINUTE_FRESH_MS = 60_000;
+/** The host's gauges: its services are checked as often. */
+const MACHINE_FRESH_MS = 10_000;
 /** The rest is written by a pass, one every 5 minutes, or changes less often. */
 const PASS_FRESH_MS = 5 * 60_000;
 /** Before asking again after a failure: a panel is redrawn twice a second. */
@@ -97,6 +100,14 @@ function byId<T>(path: string, shape: z.ZodType<T>): (id: string) => SiteRoute<T
   };
 }
 
+/** The day of the graveyard's register on show. `count`: how many it holds, a new one is asked for again. */
+let graves: { key: string; route: SiteRoute<Grave[]> } | null = null;
+function gravesOf(day: string, count: number): SiteRoute<Grave[]> {
+  const key = `${day} ${String(count)}`;
+  if (graves?.key !== key) graves = { key, route: new SiteRoute(`/api/jeu/cimetiere/${day}`, gravesShape, PASS_FRESH_MS) };
+  return graves.route;
+}
+
 /** The affairs opened, of the day on show only. */
 const cases = { day: "", routes: new Map<string, SiteRoute<JournalCase>>() };
 function affair(day: string, key: string): SiteRoute<JournalCase> {
@@ -118,4 +129,7 @@ export const SITE = {
   message: byId("/api/messages/", placeShape),
   journal: new SiteRoute("/api/journal", journalShape, MINUTE_FRESH_MS),
   affair,
+  graves: gravesOf,
+  /** Only there when the owner shares « la machine ». */
+  machine: new SiteRoute("/api/screen/machine", machineShape, MACHINE_FRESH_MS),
 };

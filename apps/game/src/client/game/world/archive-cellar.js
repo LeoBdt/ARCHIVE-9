@@ -32,10 +32,10 @@ export function buildCellar(up) {
   };
   b.tip = () => fiche(b.name, ["dossiers", c.places.length]); b.role = () => "les dossiers que rien n'a changé depuis longtemps";
 
-  // floor, walls, ceiling (its underside only)
+  // floor, walls, ceiling (its underside only, and what stops your head)
   for (let x = x0; x < x1; x += 2) for (let z = z0; z < z1; z += 2) v.top(x, Y, z, Math.min(2, x1 - x), Math.min(2, z1 - z), (Math.round((x - x0) / 2) + Math.round((z - z0) / 2)) % 2 ? "#5a5a64" : "#64646e");
   stone(v, x0 - 0.5, Y, z0 - 0.5, x1 - x0 + 1, H, 0.5, wall); stone(v, x0 - 0.5, Y, z1, x1 - x0 + 1, H, 0.5, wall); stone(v, x0 - 0.5, Y, z0, 0.5, H, z1 - z0, wall); stone(v, x1, Y, z0, 0.5, H, z1 - z0, wall);
-  for (const [p, q, r, t] of cutOut([x0 - 0.5, z0 - 0.5, x1 + 0.5, z1 + 0.5], c.cut)) v.box(p, TOP, q, r - p, 0.02, t - q, "#4a4a55", false, 8);
+  for (const [p, q, r, t] of cutOut([x0 - 0.5, z0 - 0.5, x1 + 0.5, z1 + 0.5], c.cut)) { v.box(p, TOP, q, r - p, 0.02, t - q, "#4a4a55", false, 8); solid(p, TOP, q, r - p, -TOP, t - q); }
 
   // a rib over every double row of shelves, on two pilasters, and a stepped arch over the nave and against the walls; a torch at both ends of every
   // aisle, a lantern over the nave
@@ -61,6 +61,7 @@ export function buildCellar(up) {
   for (let i = 0; i < STEPS - 1; i++) {
     v.box(XS + i * RUN, Y, sz0, RUN, top(i) - Y, CELLAR.WIDE, i % 2 ? "#7d7d8c" : "#74747f");
     const h = Math.min(TOP, top(i) + 1) - Y; v.box(XS + i * RUN, Y, sz0 - L, RUN, h, L, sw).box(XS + i * RUN, Y, sz1, RUN, h, L, sw);
+    for (const z of [sz0 - L, sz1]) solid(XS + i * RUN, Y, z, RUN, H, L); // up to the ceiling for the body: nobody climbs on it
   }
   stone(v, wx0 - L, Y, sz0 - L, L, H, CELLAR.WIDE + 2 * L, sw);
   for (const [x, z, w, d] of [[wx0 - L, sz0 - L, wx1 - wx0 + 2 * L, L], [wx0 - L, sz1, wx1 - wx0 + 2 * L, L], [wx0 - L, sz0, L, CELLAR.WIDE], [wx1, sz0, L, CELLAR.WIDE]]) stone(v, x, TOP, z, w, F - TOP, d, sw);

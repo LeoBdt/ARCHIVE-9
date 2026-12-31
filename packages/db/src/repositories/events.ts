@@ -64,7 +64,7 @@ export async function listEvents(db: Database, options: { kinds?: BotEventKind[]
 }
 
 /** What the bot holds in memory, for « En attente ». Every write tells the site. */
-export async function writeBotState(db: Database, key: string, value: unknown): Promise<void> {
+export async function writeBotState(db: Pick<Database, "insert">, key: string, value: unknown): Promise<void> {
   await db
     .insert(botState)
     .values({ key, value })
@@ -81,7 +81,7 @@ export async function caughtUp(db: Database, channelId: string): Promise<boolean
   return row !== undefined;
 }
 
-export async function readBotStateKey<T>(db: Database, key: string): Promise<T | null> {
+export async function readBotStateKey<T>(db: Pick<Database, "select">, key: string): Promise<T | null> {
   const [row] = await db.select({ value: botState.value }).from(botState).where(eq(botState.key, key));
   return (row?.value as T | undefined) ?? null;
 }

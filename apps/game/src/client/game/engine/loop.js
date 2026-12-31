@@ -26,7 +26,7 @@ import { arrive, toggleBook, zoneTick } from "../world/places.js";
 import { PLACES, TP, drawMap, teleport, toggleMap, tpTick } from "../ui/map.js";
 import { MAP3 } from "../ui/map-relief.js";
 import { emoLine, emoTick } from "../emotes/emotes.js";
-import { PH, high, hitsBody, landAt, moveP, stepSnd, surfaceAt } from "../actors/physics.js";
+import { PH, high, hitsBody, moveP, stepSnd, surfaceAt, upDown } from "../actors/physics.js";
 import { seatLine, seatTick } from "../actors/seats.js";
 import { CAM, camFloor, camFoot, camFootEase, camRegime, camSolve, camWalk, camWish, ghostTick, occInit } from "../camera/camera.js";
 import { FOND, fondTick } from "../ui/wardrobe-backdrop.js";
@@ -85,11 +85,7 @@ export function frame(now = performance.now()) {
       const dx = -Math.sin(yaw) * f + Math.cos(yaw) * sd, dz = -Math.cos(yaw) * f - Math.sin(yaw) * sd, l = Math.hypot(dx, dz);
       moveP((dx / l) * run * dt, (dz / l) * run * dt); player.rotation.y = Math.atan2(dx, dz); moving = true;
     }
-    if (k.has(" ") && PH.ground) { PH.vy = 9; PH.ground = false; }
-    // a step is judged from where your feet were before gravity pulled this frame: slow frames climb the same steps as fast ones
-    const y0 = player.position.y; PH.vy -= 26 * dt; player.position.y += PH.vy * dt;
-    const fl = landAt(player.position.x, player.position.z, y0, player.position.y, PH.ground);
-    if (player.position.y <= fl) { player.position.y = fl; if (PH.vy < -6) stepSnd(player.position, null, 0.4, 0.8); PH.vy = 0; PH.ground = true; } else if (player.position.y > fl + 0.05) PH.ground = false;
+    if (upDown(dt, k.has(" ")) < -6) stepSnd(player.position, null, 0.4, 0.8);
     S.ph = (S.ph ?? 0) + dt * (moving ? 6 + run * 0.55 : 0);
     if (PH.ground) stride(player, S.ph, moving ? 1 : 0); else { const L = player.userData.limbs; L[0].rotation.x = 0.6; L[1].rotation.x = -0.3; L[2].rotation.x = L[3].rotation.x = -2.4; }
     { const r = Math.hypot(player.position.x, player.position.z); if (r > RIM) { player.position.x *= RIM / r; player.position.z *= RIM / r; } }

@@ -1,6 +1,6 @@
 import { skinV2 } from "../actors/wear-figure.js";
 import { wearSkinOf } from "../actors/wear-skins.js";
-import { looks, mockAvatar } from "../actors/member-looks.js";
+import { looks, standIn } from "../actors/member-looks.js";
 import { ZONES } from "../world/places.js";
 import { MAP, MW, mapShot } from "../ui/map.js";
 import { emoDef } from "../emotes/emotes.js";
@@ -15,7 +15,7 @@ import { pnCatalog } from "./panel-players.js";
    A land: the kingdom's map cut around it. A member: his Discord avatar (prod: avatarUrl, as the site), and the character drawn from it. */
 const pnImg = (cls, url, pic) => pnH`<img class="pn-pic ${cls}" src="${url}" ${pic ? pnH`data-pic="${pic}"` : ""} alt="">`;
 const PN_AVA = new Map(), PN_LAND = new Map();
-export const pnAva = (name) => { let u = PN_AVA.get(name); if (!u) PN_AVA.set(name, (u = looks(name)?.url ?? mockAvatar(name).toDataURL())); return pnImg("ava", u); };
+export const pnAva = (name) => { let u = PN_AVA.get(name); if (!u) PN_AVA.set(name, (u = looks(name)?.url ?? standIn(name).toDataURL())); return pnImg("ava", u); };
 export const pnChar = (name) => pnImg("", GARDE_VUES.thumb(skinV2(wearSkinOf(name)), "pn|" + name, 84, 84, "head", 0.4));
 // the map from above, taken once (80-map.js): 70 m around the land's middle, what tells one from another at 40 px
 const LAND_M = 70;

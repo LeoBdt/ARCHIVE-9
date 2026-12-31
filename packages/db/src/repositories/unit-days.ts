@@ -447,6 +447,12 @@ function namedAmong(names: readonly string[]): (text: string) => boolean {
   };
 }
 
+/** Whether a text names someone who used /oublie-moi. */
+export async function namesForgotten(db: Database): Promise<(text: string) => boolean> {
+  const gone = await db.select({ username: members.username, displayName: members.displayName }).from(members).where(isNotNull(members.optedOutAt));
+  return namedAmong(gone.flatMap((m) => [m.username, m.displayName ?? ""]));
+}
+
 const ENDED: Partial<Record<UnitTask["status"], string>> = { done: "Tâche faite", failed: "Tâche ratée", cancelled: "Tâche annulée" };
 
 /** Whole lines only, the first ones first, up to what its memory weighs: its day never outweighs who it is. */
@@ -471,9 +477,7 @@ export async function unitDays(db: Database, since: Date, units: readonly UnitId
   const all = await endedUnitTasks(db, since);
   const ended = await describeTasks(db, all);
   // Someone who left could still be named in a reason or an error.
-  const gone = (await db.select({ username: members.username, displayName: members.displayName }).from(members).where(isNotNull(members.optedOutAt)))
-    .flatMap((m) => [m.username, m.displayName ?? ""]);
-  const named = namedAmong(gone);
+  const named = await namesForgotten(db);
   const result: UnitDay[] = [];
   for (const unit of UNITS.filter((u) => units.includes(u))) {
     const own = await DAYS[unit](source);

@@ -1,7 +1,7 @@
 import { createDb, saveMessage, saveSetting, saveTester, schema, syncGuildMembers, writeBotState, type BotSettings } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { worldWaiting, type LiveEvent } from "@archive-9/game-protocol/live";
-import { eq } from "drizzle-orm";
+import { eq, ne } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, type AuthPort } from "./app.ts";
 import { worldLive } from "./world-live.ts";
@@ -109,16 +109,18 @@ describe.skipIf(!url)("what happens, as the game is told", () => {
     ];
     await decided(open, OPEN, "replied", { runId, reason: "on lui parle", content: "ce que quelqu'un a dit", details: { steps, sent: "sa réponse" } });
     await decided(hidden, SECRET, "replied", { runId, reason: "on parle de lui", details: { steps } });
+    await decided(hidden, SECRET, "reacted");
     await decided(open, OPEN, "ignored", { reason: "comme dans conseil-secret" });
     await decided(open, OPEN, "ignored", { authorId: GONE });
     await told("decisions", "ai_usage");
     const reply = { link: "gateway:deepseek", fallback: "error", costUsd: 0, passUsd: 0.01 };
     expect(of("decision")).toMatchObject([
       { message: open, room: OPEN, memberId: TOM, outcome: "replied", reason: "on lui parle", reply: { id: "500000000000000001", ...reply } },
-      { memberId: null, outcome: "replied", reason: null, reply: { id: null, ...reply } },
+      { memberId: null, outcome: "replied", reason: null, reply: { id: null, link: null, fallback: null, costUsd: 0, passUsd: 0.01 } },
+      { memberId: null, outcome: "replied", reason: null },
       { message: open, outcome: "ignored", reason: null, reply: null },
     ]);
-    expect(of("tool").map((t) => [t.tool, t.file, t.room])).toEqual([["searchWeb", null, OPEN], ["makeFile", "liste.pdf", OPEN], ["searchWeb", null, null], ["makeFile", null, null]]);
+    expect(of("tool").map((t) => [t.tool, t.file, t.room])).toEqual([["searchWeb", null, OPEN], ["makeFile", "liste.pdf", OPEN]]);
     expect(of("call").map((c) => [c.task, c.link, c.fallback, c.passUsd])).toEqual([["triage", "openrouter:m", null, null], ["reply", "gateway:deepseek", "error", 0.01]]);
     const raw = JSON.stringify(events);
     for (const secret of [SECRET, "conseil-secret", hidden, DM, "sa réponse", "ce que quelqu'un a dit", "on parle de lui"]) expect(raw).not.toContain(secret);
@@ -135,10 +137,13 @@ describe.skipIf(!url)("what happens, as the game is told", () => {
   });
 
   it("tells an action once it is confirmed, even asked long before, and none done before they came", async () => {
-    await conn.db.insert(schema.actionsLog).values([asked(9, "pending", "renameChannel"), asked(1, "pending", "setRole")]);
+    const [there, hidden] = [await say(TOM, OPEN), await say(TOM, SECRET)];
+    await told("messages");
+    events.length = 0;
+    await conn.db.insert(schema.actionsLog).values([{ ...asked(9, "pending", "renameChannel"), sourceMessageId: there }, { ...asked(9, "pending", "lockChannel"), sourceMessageId: hidden }, asked(1, "pending", "setRole")]);
     await told("actions_log");
     expect(events).toEqual([]);
-    await conn.db.update(schema.actionsLog).set({ status: "done" }).where(eq(schema.actionsLog.tool, "renameChannel"));
+    await conn.db.update(schema.actionsLog).set({ status: "done" }).where(ne(schema.actionsLog.tool, "setRole"));
     const before = Date.now();
     await told("actions_log");
     expect(of("tool").map((t) => t.tool)).toEqual(["renameChannel"]);
@@ -152,8 +157,7 @@ describe.skipIf(!url)("what happens, as the game is told", () => {
     const id = await say(TOM, THREAD);
     await decided(id, THREAD, "replied", { reason: "on lui parle", details: { steps: [{ tool: "searchWeb", summary: "", output: { ok: true } }] } });
     await told("messages", "decisions");
-    // What it used counts whatever the place, as in a private channel.
-    expect(events).toMatchObject([{ kind: "tool", tool: "searchWeb", room: null }]);
+    expect(events).toEqual([]);
   });
 
   it("welcomes in the public voice channels only", async () => {
@@ -176,9 +180,11 @@ describe.skipIf(!url)("what happens, as the game is told", () => {
     // Written in one go: in no order.
     expect(of("fragment").map((f) => [f.memberId, f.drawer, f.room]).sort()).toEqual([[TOM, "tastes", OPEN], [TOM, "tastes", null]].sort());
     expect(of("tidy").map((t) => [t.op, t.drawer, t.to])).toEqual([["move", "tastes", "humor"], ["delete", "tastes", null]]);
+    // Its stone says why it went.
+    expect(of("tidy").map((t) => t.grave?.reason)).toEqual([undefined, "mal rangé"]);
     expect(of("relation")).toMatchObject([{ memberId: TOM, affinity: 0.5, trust: -0.1 }]);
     const raw = JSON.stringify(events);
-    for (const secret of [SECRET, hidden, "un fragment écrit", "mal rangé", "il a été gentil", GONE]) expect(raw).not.toContain(secret);
+    for (const secret of [SECRET, hidden, "un fragment écrit", "il a été gentil", GONE]) expect(raw).not.toContain(secret);
   });
 
   it("leaves out a skill made for a private channel or that names one", async () => {

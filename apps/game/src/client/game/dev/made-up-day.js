@@ -1,5 +1,5 @@
 import { pick, rng, short } from "../engine/boot.js";
-import { BOTS, DEC, DRAWERS, FILES, NAMES, OUT, PASS_CALLS, REMOVED, SEEN, TASKS, TIDY, TOOLS, VOICE } from "../data/server-data.js";
+import { BOTS, DEC, DRAWERS, FILES, NAMES, OUT, PASS_CALLS, BURIED, SEEN, TASKS, TIDY, TOOLS, VOICE } from "../data/server-data.js";
 import { hv } from "../engine/three-setup.js";
 import { buildings } from "../world/buildings.js";
 import { archives } from "../world/castle.js";
@@ -8,6 +8,13 @@ import { BUDGETS, CHAINS, TPASS, routeLabel } from "../world/engine-room.js";
 import { K_ESPRIT } from "../world/keep-rooms.js";
 import { salons } from "../data/flows.js";
 import { madeUpFragment } from "./made-up-fragments.js";
+
+export const REASONS = {
+  ignored: ["personne ne lui parle", "suite d'échange entre eux", "une blague entre eux, il reste dehors", "on parle de lui, pas à lui", "rien à ajouter"],
+  silent: ["la question est déjà réglée", "lu, rien à ajouter d'utile"],
+  replied: ["on lui parle", "mention", "dans AGENTS, il répond librement", "réponse à son message"],
+  reacted: ["une réaction suffit"],
+};
 
 /* ---------- the journal of a made-up server (development only): the design's own day, then what made-up-life.js plays ---------- */
 // It answers what net/site.ts does for GET /api/journal and GET /api/journal/affair (net/site-shapes.ts: journalShape, affairShape).
@@ -66,7 +73,7 @@ function dayBefore() {
   const busy = (t) => { const h = ((t - t0) / 3600e3) % 24; return h < 2 ? 0.5 : h < 8 ? 0.08 : h < 17 ? 0.6 : 1; };
   const someTime = (end) => { for (let i = 0; i < 60; i++) { const t = t0 + r() * Math.max(1, end - t0); if (r() < busy(t)) return t; } return end; };
   const C = (task, detail) => lgCall(task, 0, null, detail, r), left = { ...DEC }, out = [], open = salons(), people = (b) => (b.guests ?? []).filter((n) => !BOTS.has(n));
-  const decide_ = (o, at, who, b, msg = null) => { left[o]--; const lo = { ignored: 0, silent: 4, replied: 7, reacted: 5 }[o]; return { at, who, b, out: o, msg, reason: pick(OUT[o].reasons, r), tri: C("triage"), reply: o === "ignored" ? null : C("reply"), interest: lo + Math.floor(r() * 3), tools: [], webs: [] }; };
+  const decide_ = (o, at, who, b, msg = null) => { left[o]--; const lo = { ignored: 0, silent: 4, replied: 7, reacted: 5 }[o]; return { at, who, b, out: o, msg, reason: pick(REASONS[o], r), tri: C("triage"), reply: o === "ignored" ? null : C("reply"), interest: lo + Math.floor(r() * 3), tools: [], webs: [] }; };
   // the messages the salons still show: same decision as when you follow them (67-replies.js restOf)
   for (const m of said(open)) { if (m.at < t0) continue; m.dec ??= m.b.c.cat === "AGENTS" ? "ignored" : pick(["ignored", "ignored", "ignored", "silent", "reacted"], r); if (left[m.dec] > 0) out.push(decide_(m.dec, m.at, m.who, m.b, m)); }
   const first = Math.max(t0, Math.min(now, ...out.map((d) => d.at))), privs = buildings.filter((x) => x.kind === "private"), names = [...new Set(open.flatMap(people))];
@@ -99,7 +106,7 @@ function dayBefore() {
     const one = (f) => { if (!who.length) return; const i = k++ % who.length; ops[i].push(f(who[i], ref(who[i], k), i)); };
     for (let i = 0; i < TIDY.move; i++) one((n, f, j) => `#${f.ref} déplacé de ${D_(i + j)} vers ${D_(i + j + 2)}`);
     for (let i = 0; i < TIDY.merge; i++) one((n, f) => `#${ref(n, k + 9).ref} fusionné dans #${f.ref} : « ${f.text} »`);
-    for (let i = 0; i < TIDY.delete; i++) one((n, f) => `#${(REMOVED.at(-1 - i) ?? [f.ref])[0]} retiré : « ${f.text} »`);
+    for (let i = 0; i < TIDY.delete; i++) one((n, f) => `#${(BURIED.newest.filter((g) => g.op === "delete" && g.status !== "planned").at(-1 - i)?.ref ?? f.ref)} retiré : « ${f.text} »`);
     who.forEach((n, i) => { const c = C("analysis", `rangement ${n}`), at = t0 + day * 0.9 + i * 40000; bg.push([[c], () => lgTidyOf(n, at, ops[i], c)]); });
     // the site's summary of the evening: one line for all its dossiers, its cost is theirs (tidyWords)
     if (who.length) bg.push([[], () => { const at = t0 + day * 0.9 + 80001, L = bg.flatMap(([cs]) => cs).filter((c) => c.task.includes("rangement")), a = lgAffair({ at, kind: "fragment", what: `Bilan du rangement : ${who.length} dossiers, ${TIDY.merge + TIDY.delete} fragments en moins, ${TIDY.move} changés de tiroir`, source: "Rangement", calls: [], steps: who.map((n, i) => lgStep("fragment", t0 + day * 0.9 + i * 40000, `Rangement : ${n}`, L[i], [])) }); a.costUsd = L.reduce((x, c) => x + c.costUsd, 0); return a; }]);
