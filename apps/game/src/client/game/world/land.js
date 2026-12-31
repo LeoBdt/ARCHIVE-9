@@ -15,8 +15,9 @@ import { treeBush, treeFir, treeLarch, treeLeafy } from "./trees.js";
 import { snd } from "../sound/sound.js";
 import { MAIN_W, PLAZA, ROADS, ROAD_X, SHOP_PATH, SHOP_PLOT, SLOTS, STREET_W, TOWN_CLEAR, TRAIL_W, onStreet, townLay } from "./town.js";
 import { plainAt, reliefAt, reliefLay } from "./relief.js";
-import { CELLAR, archiveLay, cellarCut, underCellar } from "./archive-plan.js";
+import { CELLAR, archiveLay, cellarCut as cellarHole, cutOut, underCellar } from "./archive-plan.js";
 import { SQ } from "./squares-hook.js";
+import { MORE } from "./more-hook.js";
 import { passCarve } from "./pass-carve.js";
 import { rl2Dip, reliefGround } from "./relief-slopes.js";
 import { posteBarrel, posteCrate, posteLamp } from "./stations.js";
@@ -50,6 +51,8 @@ let RUSTLE;
 export const CRYPT = { x0: -10, x1: 10, z0: -38, z1: -14, y: -5, top: -0.5 };
 // where the ground is the crypt's floor: the room, the passage (its ceiling at -2), the stair well
 export const CRYPT_WAYS = [[CRYPT.x0, CRYPT.z0, CRYPT.x1, CRYPT.z1], [10, -33, 12.5, -30], [12.5, -33.5, 15.5, -18.5]];
+// what is laid flat over the castle's holes: the cellar's stair, and the well when it is one (well-room.js)
+export const cellarCut = (r) => (MORE.well ? cellarHole(r).flatMap((q) => cutOut(q, MORE.well)) : cellarHole(r));
 // the castle's foundation stops over all of it (walls included); the court's paving only over the well
 const CRYPT_CUT = [-10.5, -38.5, 16, -13.5], CRYPT_WELL = [12, -34, 16, -18];
 export const inCrypt = (x, z) => x >= CRYPT.x0 && x < CRYPT.x1 && z >= CRYPT.z0 && z < CRYPT.z1;
@@ -81,7 +84,7 @@ const townDist = (x, z) => { let d = 1e9; for (const [a, b, c, e] of TOWN_CLEAR)
 const carve = (x0, z0, x1, z1, h) => { for (let x = x0; x < x1; x += MC) for (let z = z0; z < z1; z += MC) { const k = mIdx(x + 2, z + 2); if (k >= 0) MH[k] = typeof h === "function" ? h(MH[k]) : h; } };
 const atLeast = (n) => (h) => Math.max(h, n); // 24-relief.js: the height of the open land, once the town and the rock are known
 // y: where your feet are. Only the archives' cellar and the new sewers ask: the courtyard and the meadow lie over them
-export const groundAt = (x, z, y = 0) => (SEW.live && SEW.ground(x, z, y) !== null ? SEW.ground(x, z, y) : groundOf(x, z, y));
+export const groundAt = (x, z, y = 0) => (SEW.live && SEW.ground(x, z, y) !== null ? SEW.ground(x, z, y) : MORE.ground?.(x, z, y) ?? groundOf(x, z, y));
 const groundOf = (x, z, y) => (underCellar(x, z, y) ? CELLAR.FLOOR : inMoat(x, z) ? -1.1 : inWater(x, z) ? -0.9 : !SEW.live && inSludge(x, z) ? -2.75 : !SEW.live && inSewer(x, z) ? -2 : underCrypt(x, z) ? CRYPT.y : mountAt(x, z) || reliefAt(x, z));
 // the mountains are built in seventeen pieces that fade one by one: sixteen slices of the ring, and the rock around the cave
 const partAt = (x, z) => (x >= -200 && x < -172 && z >= -104 && z < -64 ? 16 : Math.floor(((Math.atan2(z, x) + Math.PI) / (2 * Math.PI)) * 16) % 16);
@@ -170,10 +173,12 @@ carve(-8, 168, 8, 304, 0); carve(-16, 184, -8, 204, atLeast(14)); carve(8, 184, 
 // outside the gate (88-arrival.js): the gorge you come by (16 wide, out to the plain), a forecourt 40 × 32 under the gate's wall (17 high: its rock is faced in 45-around.js), cliffs over both
 carve(-20, 212, 20, 244, 0); for (const s of [-1, 1]) { const a = (x0, x1) => (s < 0 ? [-x1, -x0] : [x0, x1]), c = (x0, z0, x1, z1, h) => carve(a(x0, x1)[0], z0, a(x0, x1)[1], z1, h); c(8, 204, 20, 212, 17); c(20, 200, 28, 248, atLeast(24)); c(8, 244, 20, 252, atLeast(24)); c(8, 252, 16, 304, atLeast(20)); }
 passCarve(); // 24-zz-pass-carve.js: the pass as a valley, the range's outer side
+MORE.carve?.();
 carve(...SHOP_PLOT, 0); // the shop's plot, level with the road (23-town.js)
 carve(-64, -188, 64, -168, 0); carve(-12, -204, 16, -188, 12); carve(-28, -224, 32, -204, atLeast(22)); carve(-28, -204, -12, -188, atLeast(18)); carve(16, -204, 48, -188, atLeast(16));
 carve(-176, -104, -140, -64, 0); carve(-200, -104, -172, -64, atLeast(26)); carve(-188, -88, -172, -80, 0);
 for (let x = -188; x < -172; x += MC) for (let z = -88; z < -80; z += MC) CAVE.set(mIdx(x + 2, z + 2), [5.2, 26]);
+MORE.cave?.();
 carve(-148, 112, -120, 140, 0); carve(20, 136, 96, 168, 0); carve(100, -124, 136, -92, 0); carve(168, -28, 184, -12, 8);
 reliefLay();
 // everything static and small (props, furniture) goes in `deco`, built once the world is laid out
