@@ -23,7 +23,7 @@ import { emoKey, emoKeyUp } from "../emotes/emotes.js";
 import { hitT } from "../actors/physics.js";
 import { SIT, seatNear, sitDown, standUp } from "../actors/seats.js";
 import { CAM_FLOOR, CAM_GAP, CAM_TALL, CAM_THICK, rockAt } from "./camera.js";
-import { CAM_THRESH, camStation, roomAnchor, roomOf, roomRay } from "./camera-rooms.js";
+import { CAM_THRESH, camStation, roomAnchor, roomRay, stRoom } from "./camera-rooms.js";
 import { SW_OUTOLD, doorKey } from "./glide-sweep.js";
 import { SHOPUI } from "../shop/shop.js";
 import { archiveAt, metArchive } from "../world/finale-archives.js";
@@ -276,7 +276,7 @@ export function stView(st) {
     for (let k = 0; k < 8; k++) { const q = [k & 1 ? half.x : -half.x, k & 2 ? half.y : -half.y, k & 4 ? half.z : -half.z], dot = (v) => q[0] * v[0] + q[1] * v[1] + q[2] * v[2]; d = Math.max(d, dot(n) + Math.max(Math.abs(dot(r)) / th, Math.abs(dot(u)) / tv)); }
     return Math.max(3, d * FRAME_MARGIN);
   };
-  const sp0 = Math.min(1.2, Math.max(0.1, Math.asin(d0.y / d0.length()))), room = st.b ? roomOf(st.b) : null;
+  const sp0 = Math.min(1.2, Math.max(0.1, Math.asin(d0.y / d0.length()))), room = st.b ? stRoom(st.b, st.look) : null;
   const dirOf = (sy, sp) => [Math.sin(sy) * Math.cos(sp), Math.sin(sp), Math.cos(sy) * Math.cos(sp)];
   // `fit: false`: the author's own camera, as long as it holds everything
   // (and only if the room gives it that distance: brought closer by a wall, it held less than everything)

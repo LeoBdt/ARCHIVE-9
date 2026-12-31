@@ -308,8 +308,14 @@ function passSolve(P, t, yaw, pitch, dist) {
   return [ray, lim];
 }
 // the camera of a « poste » stays in its room too: along its own line of sight, closer if the room ends before
+// the room a « poste » is in: a building of several rooms (the sewers) keeps its postes in one list, what each looks at says where it stands
+export function stRoom(b, look) {
+  const r = roomOf(b); if (!r?.swing) return r;
+  const part = inBox(r.box, look) ? b : camRoom.under.find((p) => p.cam.swing === r.swing && inBox(roomOf(p).box, look)), own = part ? roomOf(part) : r;
+  return (own.alone ??= { ...own, swing: null }); // it looks from that room, not from the next one through the door
+}
 export function camStation(b, look, pos) {
-  const r = roomOf(b); if (!r) return 1;
+  const r = stRoom(b, look); if (!r) return 1;
   const a = roomAnchor(r, look, null), d = pos.distanceTo(look); if (d < 0.01) return 1;
   const ray = [(pos.x - look.x) / d, (pos.y - look.y) / d, (pos.z - look.z) / d], lim = roomRay(r, a, ray, d, null);
   pos.set(a.x + ray[0] * lim, a.y + ray[1] * lim, a.z + ray[2] * lim);

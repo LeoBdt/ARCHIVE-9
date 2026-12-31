@@ -55,7 +55,7 @@ function place() {
   { const m = hp.hots[0], q = 2 * heapSize(DEC.ignored); m.scale.set(q, 2.6, q); m.position.set(HEAP[0], FL + 1.3, HEAP[1]); m.userData.hot.item.tip = heapTip; }
   st.store = station(sewers, "Les ballots par salon", V(105.4, -10.9, 11), V(114, -12.6, 11), { ...o, mark: V(113, -10.6, 11) });
   st.line = station(sewers, "La corde à linge", V(71, -11.6, 24.4), V(71, -12, LINE.z), { ...o, mark: V(71, -10.9, LINE.z), log: "tri" });
-  st.level = station(sewers, "Le niveau du jour", V(91.5, -11, -37.6), V(94.6, -11, -45.2), { ...o, mark: V(95, -7.4, -45) });
+  st.level = station(sewers, "Le niveau du jour", V(91.2, -10.6, -35.6), V(91.6, -11.4, -45.2), { ...o, mark: V(95, -7.4, -45) });
   SEATS.push({ x: 56.4, y: FL + 0.56, z: -1.2, yaw: Math.PI / 2, w: 3.6 }, { x: 75.95, y: 0.54, z: 20.2, yaw: 0, w: 3 }, { x: 75.95, y: 0.54, z: 28.9, yaw: Math.PI, w: 3 });
   tipBox(64.2, 0, 25.8, 3.6, 3.9, 4.4, () => fiche("Le tuyau du Tri", "Ce qu'il ignore descend par ici."));
   tipBox(HOLE[0], -0.2, HOLE[1], 5, 0.3, 5, () => fiche("La grille", "En dessous, le tas du jour.", "L'escalier est de l'autre côté du bord."));
