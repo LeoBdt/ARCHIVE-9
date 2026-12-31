@@ -13,7 +13,7 @@ import { PH, surfaceAt } from "../actors/physics.js";
 import { SIT, seatPlaces, sitPose, standUp } from "../actors/seats.js";
 import { EMW, emoDef, emoEnd, emoPlay } from "../emotes/emotes.js";
 import { PN } from "../admin/panel.js";
-import { FIT, ROY, SHOPUI, petAlive, petBury, petHeel, petPuff } from "../shop/shop.js";
+import { FIT, PETS, ROY, SHOPUI, petAlive, petBury, petHeel, petPuff } from "../shop/shop.js";
 
 /**
  * frozen: the keys don't move you (not connected). tick: run at each frame, once you have moved; now: the moment it shows.
@@ -37,7 +37,7 @@ export function mine() {
   const e = SHOPUI.open || SHOPUI.real ? null : EMW.on.get(player) ?? null;
   if (e !== last.played) { last.played = e; last.emote = e && { id: e.d.id, since: performance.now() - e.t * 1000 }; }
   const skin = WEAR_SAVE.skin ?? (FIT.on?.startsWith("podium:") ? FIT.base : player.userData.wear);
-  return { away, pose: { x: p.x, y: p.y, z: p.z, heading: player.rotation.y, motion }, skin, pet: ROY.st.pet ?? null, seat: SIT.q ? seatPlaces().indexOf(SIT.q) : null, emote: last.emote };
+  return { away, pose: { x: p.x, y: p.y, z: p.z, heading: player.rotation.y, motion }, skin, pet: ROY.st.pet ?? null, petPlayedAt: PETS.playedAt ?? 0, seat: SIT.q ? seatPlaces().indexOf(SIT.q) : null, emote: last.emote };
 }
 export function put(pose) { player.position.set(pose.x, pose.y, pose.z); player.rotation.y = pose.heading; PH.vy = 0; PH.ground = true; }
 export const stand = () => standUp();
@@ -70,6 +70,7 @@ export function pet(id, name) {
   const def = PN.fam.find((f) => f.id === name); if (!def) return;
   o.heel = { away: 0, rest: 0, emo: false }; o.pet = petAlive(def, [p.x - 0.9, p.y, p.z + 0.3], o.g.rotation.y, 1, true); o.pet.s.small = false; petPuff(p.x - 0.9, p.y, p.z + 0.3);
 }
+export function petPlays(id) { const m = others.get(id).pet; if (m) m.s.act = 0; }
 export function sit(id, seat) {
   const o = others.get(id), q = seat === null ? null : seatPlaces()[seat] ?? null;
   if (o.place && o.place.who === o.g) o.place.who = null;

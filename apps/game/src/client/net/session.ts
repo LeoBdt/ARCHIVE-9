@@ -14,6 +14,8 @@ export interface Mine {
   /** The skin you wear: another object once it changes. */
   skin: unknown;
   pet: Pet | null;
+  /** When you last had it play its gesture, on the page's clock; 0: never. */
+  petPlayedAt: number;
   seat: number | null;
   /** Another object for each emote you play; `since` on the page's clock. */
   emote: { id: Emote; since: number } | null;
@@ -31,6 +33,8 @@ export interface Stage {
   /** `lived`: seconds of their life since the last frame. None while the network holds them back. */
   place: (id: number, pose: Pose, dt: number, lived: number) => void;
   pet: (id: number, pet: Pet | null) => void;
+  /** Their pet plays its gesture. */
+  petPlays: (id: number) => void;
   sit: (id: number, seat: number | null) => void;
   /** `late`: seconds since it began. `joined`: it was under way when you came in. */
   emote: (id: number, emote: Emote | null, late: number, joined: boolean) => void;
@@ -44,6 +48,8 @@ interface Other {
   pet: Pet | null;
   seat: number | null;
   emote: PlayedEmote | null;
+  /** Their pet was told to play, and hasn't yet here. */
+  petPlays: boolean;
   /** The emote they were playing when we came in. */
   joined: PlayedEmote | null;
   /** What their figure shows now. */
@@ -66,7 +72,7 @@ export class Session {
   readonly #clock = new ServerClock();
   readonly #others = new Map<number, Other>();
   #me: { id: number; back: number } | null = null;
-  #told: { skin: unknown; pet: Pet | null; seat: number | null; emote: Mine["emote"] } = { skin: null, pet: null, seat: null, emote: null };
+  #told: { skin: unknown; pet: Pet | null; petPlayedAt: number; seat: number | null; emote: Mine["emote"] } = { skin: null, pet: null, petPlayedAt: 0, seat: null, emote: null };
   #signs = new Allowance(SIGNS_PER_S, SIGNS_AT_ONCE, 0);
   #was: Pose | null = null;
   #warpDue = false;
@@ -94,7 +100,7 @@ export class Session {
         this.#me = { id: message.id, back: 0 };
         for (const player of message.players) this.#join(player);
         // A new connection knows nothing of us: where the game put us, not where the server thinks, then the rest.
-        this.#told = { skin: null, pet: null, seat: null, emote: null };
+        this.#told = { skin: null, pet: null, petPlayedAt: local, seat: null, emote: null };
         this.#signs = new Allowance(SIGNS_PER_S, SIGNS_AT_ONCE, local);
         this.#warpDue = true;
         break;
@@ -111,7 +117,10 @@ export class Session {
         if (other) other.look = message.look;
         break;
       case "pet":
-        if (other) other.pet = message.pet;
+        if (!other) break;
+        // The pet they already have, said again: it plays its gesture.
+        other.petPlays = message.pet !== null && message.pet === other.pet;
+        other.pet = message.pet;
         break;
       case "emote":
         if (other) other.emote = message.emote;
@@ -154,7 +163,7 @@ export class Session {
   }
 
   #join({ id, name, pose, look, pet, seat, emote }: WirePlayer): void {
-    this.#others.set(id, { name, track: new Track(fromWire(pose)), look, pet, seat, emote, joined: emote, shown: { look: null, pet: null, seat: null, emote: null } });
+    this.#others.set(id, { name, track: new Track(fromWire(pose)), look, pet, petPlays: false, seat, emote, joined: emote, shown: { look: null, pet: null, seat: null, emote: null } });
   }
 
   #drop(id: number): void {
@@ -169,6 +178,7 @@ export class Session {
     const say = (message: ClientMessage) => this.#signs.take(local) && this.#send(message);
     if (mine.skin !== told.skin && say({ t: "look", look: toLook(mine.skin) })) told.skin = mine.skin;
     if (mine.pet !== told.pet && say({ t: "pet", pet: mine.pet })) told.pet = mine.pet;
+    if (mine.petPlayedAt > told.petPlayedAt && mine.pet === told.pet && say({ t: "pet", pet: mine.pet })) told.petPlayedAt = mine.petPlayedAt;
     if (mine.seat !== told.seat && say({ t: "sit", seat: mine.seat })) told.seat = mine.seat;
     if (mine.emote !== told.emote) {
       const emote = mine.emote && { id: mine.emote.id, at: this.#stamp(mine.emote.since) };
@@ -207,6 +217,8 @@ export class Session {
     this.#stage.place(id, pose, dt, lived / 1000);
     if (other.pet !== shown.pet) this.#stage.pet(id, other.pet);
     shown.pet = other.pet;
+    if (other.petPlays) this.#stage.petPlays(id);
+    other.petPlays = false;
     const { emote } = other;
     if (emote !== shown.emote) this.#stage.emote(id, emote?.id ?? null, emote ? Math.max(0, now - emote.at) / 1000 : 0, emote === other.joined);
     shown.emote = emote;

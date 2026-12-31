@@ -24,8 +24,8 @@ export function petPaper() {
   return html`${[html`${shopHead("Mes familiers", false)}<div class="list"><div class="tiles">${tiles}</div></div><section class="det" data-css="--r:${SHOP_DEEP[d.rar][0]};--rk:${SHOP_DEEP[d.rar][1]}"><h3>${d.name}<i>${SHOP_RAR[d.rar].name}</i></h3><div class="acts">`,
     html`${out ? html`<button class="b2" data-a="leave">Ranger${out === pk ? "" : " " + petOf(out).name}</button>` : ""}${out === pk ? html`<button class="b1" aria-disabled="true">Avec toi</button>` : html`<button class="b1" data-a="call">Appeler</button>`}</div></section>`]}`;
 }
-// the pets chosen on a wheel instead (shop/pet-wheel.js, only being tried): it puts here how to open it
-export const PET_HOOK = { open: null };
+// the pets chosen on a wheel instead (shop/pet-wheel.js, only being tried): it puts here how to open it, and its own line in Options
+export const PET_HOOK = { open: null, opts: null };
 // held: by its key, which is still down
 export const petPick = (held = false) => { audioOn(); petKeyKnown(); if (PET_HOOK.open) { if (!SHOPUI.open && !S.intro && !S.tp && petOwned().length) PET_HOOK.open(held); return; } if (SHOPUI.open === "mes") shopLeave(); else if (!SHOPUI.open && !S.intro && !S.tp && petOwned().length) { petPics(); shopEnter("mes"); } };
 // the one you call arrives beside you, on your left, in its puff
@@ -57,7 +57,7 @@ function petHintTick() {
 
 // Options, beside the emotes' keys: the same one
 export function optsPets() {
-  if (optTab !== "choix" || !petOwned().length) return; const at = $("#gwear")?.closest(".row")?.previousElementSibling ?? $("#opts .dev"); addHtml(at, html`<h3>Familiers</h3><div class="emol"><span>${kc(PET_KEY.toUpperCase())}${PET_HOOK.open ? "maintenu, puis" : ""} appeler ou ranger un familier</span></div>`, "beforebegin");
+  if (optTab !== "choix" || !petOwned().length) return; const at = $("#gwear")?.closest(".row")?.previousElementSibling ?? $("#opts .dev"); addHtml(at, html`<h3>Familiers</h3><div class="emol"><span>${kc(PET_KEY.toUpperCase())}${PET_HOOK.open ? "maintenu, puis" : ""} appeler ou ranger un familier</span></div>${PET_HOOK.opts?.()}`, "beforebegin");
 }
 
 export function init() {
