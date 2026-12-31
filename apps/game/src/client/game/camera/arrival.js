@@ -19,8 +19,8 @@ import { FIN_BANNER_S, finBanner, fxMat, fxMesh, fxOut, fxSolid } from "../world
 import { SRC, haloSrc, halos } from "../world/lights.js";
 import { FXF, FXG, FX_BIRD, FX_EMBER, FX_GOLD, FX_SMOKE, FX_TX, fxBall, fxCutOwn, fxDust, fxPut, fxRnd } from "../emotes/particles.js";
 import { stepSnd } from "../actors/physics.js";
-import { gardeEntryFirst } from "../ui/wardrobe-game.js";
 import { base, camTarget, clk, frame } from "../engine/loop.js";
+import * as ONB from "../onboarding/index.js";
 
 /* ---------- the arrival: a short directed scene. You come up the pass by the light of its braziers, the gate wakes, its portcullis is hauled up,
    the leaves open on the light, the camera climbs between the towers: the kingdom. Then it comes back down behind you and the welcome drops ---------- */
@@ -40,7 +40,7 @@ const ARRIVE_OK = /^(jour|nuit|dbg|snd|admin|proprio|phase=.*|ui=.*|px=.*|aa=.*|
 // from, stop: where you start and where you wait (z); speed, run: m/s before and after `go`; seen: the z where the heads see you; walk, lift, open,
 // go: seconds; top: how long the camera stays up; cam: its keys before it climbs, [t, x, y, z, the point it looks at: x, y, z];
 // rise: the climb, the same keys counted from `go`; the last two keys (down behind you) are worked out from your own camera (arrivalPath)
-const ARR_PLAN = {
+export const ARR_PLAN = {
   first: { from: 272, stop: 224, speed: 8, run: 11, seen: 246, walk: 0.3, lift: 6, open: 8.3, go: 9.5, top: 1.2, down: 2,
     cam: [[0, 1.2, 2, 285.5, 0, 3.5, 262], [1.7, 2.1, 2.3, 272.5, 0, 4.5, 250], [3.4, -1.8, 3, 256, 0, 7, 222], [5, -2.6, 2.3, 243, 0, 8.5, 214], [6.4, 2.4, 1.7, 233.5, 0, 8, 213], [8.3, 3.2, 2.6, 230, 0.5, 4.6, 212], [9.5, 0, 3.2, 229, 0, 4.2, 204]],
     rise: [[0.9, 0, 7.5, 226, 0, 6, 196], [1.7, 0, 16.5, 216, 0, 9, 170], [2.5, 0, 25, 206, 0, 8, 120], [3.3, 0, 36, 197, -6, 6, 60]], drift: [0, 38, 193, -6, 5, 40] },
@@ -69,7 +69,7 @@ const arrCue = (key, kind, rate = 1, db = 0) => { if (ARRIVE.cues[key]) return; 
 export let GATE_LEAVES;
 let GATE_Q;
 let GATE_AT;
-function setGate(k) { ARRIVE.gate = k; for (const g of GATE_LEAVES) g.rotation.y = -g.userData.s * ARR_LEAF * k; GATE_Q[3] = k > 0.05 ? GATE_Q[0] : GATE.x + GATE.w; }
+export function setGate(k) { ARRIVE.gate = k; for (const g of GATE_LEAVES) g.rotation.y = -g.userData.s * ARR_LEAF * k; GATE_Q[3] = k > 0.05 ? GATE_Q[0] : GATE.x + GATE.w; }
 function gateTo(open) { if (ARRIVE.gateTo === open) return; ARRIVE.gateTo = open; if (open) { snd("metalLatch", GATE_AT, 0.9); after(0.15, () => { snd(SFX.open, GATE_AT, 1, 0.62); snd("creak2", GATE_AT, 0.5, 0.8); }); } else snd(SFX.close, GATE_AT, 1, 0.6); }
 /* --- what the arrival moves at the gate: the portcullis and what hauls it, the fires of the way and of the towers, the eyes (two stone heads,
    the lintel), two banners, the light that comes through the open leaves --- */
@@ -125,7 +125,7 @@ export function arrivalSetup() {
   document.body.classList.add("intro"); $("#cine").classList.add("on");
 }
 // you, the gate and the camera put where the plan starts
-function arrivalReset() {
+export function arrivalReset() {
   const A = ARRIVE, P = A.plan;
   // where you end: the usual camera behind you stands 3 m inside the towers' north face, between the pass's walls
   A.from.set(GATE.x + GATE.w / 2, 0, P.from); A.to.set(A.from.x, 0, 200.5 - A.dist0 * Math.cos(A.pitch0)); arrivalPath(A);
@@ -134,13 +134,14 @@ function arrivalReset() {
   Object.assign(S, { yaw: 0, cy: 0, pitch: A.pitch0, cp: A.pitch0, dist: A.dist0, cd: A.dist0 });
   setGate(0); passAll(A.back); camTarget.copy(A.from).y += 1.5;
 }
-function arrivalStart() {
+export function arrivalStart() {
   const A = ARRIVE; A.phase = "play"; A.t = 0; A.at = performance.now();
   if (REDUCED) arrivalSkip();
 }
 // seen again from Options > Découvertes: the same scene from its start, wherever you were (a room is left first). You end where it ends:
 // inside the south gate, the gate shut behind you, your own camera behind you
 export function arrivalReplay(back) {
+  ARRIVE.quiet = false;
   const A = ARRIVE; if (S.intro) return;
   if (S.room) exitRoom();
   A.back = back; A.plan = ARR_PLAN[back ? "back" : "first"]; A.pitch0 = S.pitch; A.dist0 = S.dist;
@@ -203,7 +204,7 @@ export function arrivalCam(pos, look) {
 function arrivalBanner() {
   const A = ARRIVE; if (A.banner) return; A.banner = true;
   // the welcome first (76-banners.js), read before the land is counted; it holds the screen (ZN.until), so the land's own banner comes a moment after it left
-  welcomeShow(welcomeCtx(A.back));
+  if (!A.quiet) welcomeShow(welcomeCtx(A.back));
   // the zone and the place you end in, settled by hand (zoneTick waits for the arrival to end): written in the notebook, not announced.
   // The welcome is the news of the arrival; two more banners over the first steps were too much at once (Léo, 28/12)
   const r = locate(A.to);
@@ -227,8 +228,8 @@ export function arrivalEnd() {
 // what a key or a click does in front of the game: the way in, then skipping the arrival (the same press never does both)
 const ARR_MOD = new Set(["shift", "control", "alt", "meta", "capslock", "tab"]);
 // the loading screen first shows its way out, then calls back
-function arrivalEnter() { if (LOADER.leave(arrivalEnter)) return; audioOn(); if (gardeEntryFirst(arrivalEnter)) return; arrivalStart(); loadHide(); }
-function loadHide() { const el = $("#load"); if (!ARRIVE.plays) { el.classList.add("off"); setTimeout(() => (el.style.display = "none"), 600); } if (ARRIVE.phase !== "play") GATEKEEP.on = false; }
+function arrivalEnter() { if (LOADER.leave(arrivalEnter)) return; audioOn(); ONB.start(); }
+export function loadHide() { const el = $("#load"); if (!ARRIVE.plays) { el.classList.add("off"); setTimeout(() => (el.style.display = "none"), 600); } if (ARRIVE.phase !== "play") GATEKEEP.on = false; }
 // the last step is over: the way in opens once the sounds and (prod) the server are there
 export async function loadDone() {
   await PRELOAD.all; await Promise.all(LOAD.waits); LOAD.done = true;
@@ -314,6 +315,7 @@ ARR_DUST2 = new T.Color("#8a7f66");
 ARR_SNOW = new T.Color("#e9e9ee");
 ARRIVE.skip = arrivalSkip;
 GATEKEEP.fn = (e) => {
+  const ours = ONB.gate(e); if (ours !== null) return ours; // the first letter's sheet
   const press = (e.type === "pointerdown" && e.button === 0) || (e.type === "keydown" && !e.repeat && !e.metaKey && !e.ctrlKey && !ARR_MOD.has((e.key ?? "").toLowerCase()));
   // a finale's own cutscene (74-queue.js): held, the press skips it (75-hold.js)
   if (CINE.cur && CINE.cur !== ARRIVE) { const s = CINE.cur; if (s.now?.(e)) return false; return holdGate(e, press, (by) => s.skip?.(by), () => CINE.cur === s); }

@@ -408,26 +408,6 @@ function p3Boiler() {
   p3Hang(v);
 }
 
-/* --- 13. the sewers (25-land.js): the big pipe's arch in courses of brick, a bar across its grille, a grille on the small one, a sluice wheel, moss at the water --- */
-function p3Sewers() {
-  const v = p3Vox("Les égouts"), BR = "#6b4a3a", xf = 64.7; v.surf = false;
-  for (const z of [25.8, 29.4]) for (let k = 0; k < 6; k++) v.box(xf, -2 + k * 0.25 + 0.01, z + (k % 2 ? 0.02 : 0.1), 0.03, 0.22, k % 2 ? 0.76 : 0.6, sh(BR, 0.9 + p3r(k, z) * 0.3), false, 63 & ~2);
-  for (let k = 0; k < 11; k++) v.box(xf, -0.48, 25.82 + k * 0.4, 0.03 + (k === 5 ? 0.03 : 0), 0.46, 0.36, sh(k === 5 ? "#7d7d8c" : BR, 0.9 + p3r(k, 7) * 0.3), false, 63 & ~2);
-  v.box(64.22, -1.3, 26.6, 0.05, 0.1, 2.8, P_IRON, false, 63 & ~2).box(64.22, -0.75, 26.6, 0.05, 0.1, 2.8, P_IRON, false, 63 & ~2);
-  for (let k = 0; k < 4; k++) v.box(71.6 + k * 0.25, -1.4, 20.56, 0.06, 0.9, 0.06, "#7a4a2a", false, 63 & ~12);
-  v.box(71.5, -1.0, 20.62, 1, 0.07, 0.04, P_IRON, false, 63 & ~32);
-  for (let k = 0; k < 5; k++) v.box(71.2 + (k % 2 ? 0.02 : 0.2), -1.6 + k * 0.26 + 0.01, 20.5, k % 2 ? 0.3 : 0.24, 0.23, 0.03, sh(BR, 0.9 + p3r(k, 3) * 0.3), false, 63 & ~32).box(72.8 - (k % 2 ? 0.32 : 0.44), -1.6 + k * 0.26 + 0.01, 20.5, k % 2 ? 0.3 : 0.24, 0.23, 0.03, sh(BR, 0.9 + p3r(k, 4) * 0.3), false, 63 & ~32);
-  // the sluice: a post on the ledge south of the pipe, a red wheel, a screw down to the water
-  v.box(64.86, -2, 30.5, 0.14, 1.3, 0.14, P_IRON2, false, P_NOFOOT).box(64.83, -0.7, 30.47, 0.2, 0.06, 0.2, P_IRON, false, 63).box(65.0, -1.0, 30.545, 0.12, 0.05, 0.05, P_IRON, false, 63).box(65.12, -1.2, 30.54, 0.04, 0.45, 0.06, "#b3202f").box(65.12, -1.005, 30.345, 0.04, 0.06, 0.45, "#b3202f");
-  // outfalls in the north and west walls (a rusted stub, its dark mouth, the green it leaves down the wall), a ladder down to the ledge
-  for (const x of [66.6, 75.6, 80.4]) v.box(x, -0.95, 20, 0.34, 0.34, 0.3, "#7a4a2a", false, 63 & ~32).box(x + 0.07, -0.88, 20.3, 0.2, 0.2, 0.012, "#0a0a0d", false, 16).box(x + 0.09, -2, 20, 0.16, 1.05, 0.02, "#5a6b2a", false, 63 & ~32 & ~8).box(x + 0.02, -2, 20.02, 0.3, 0.3, 0.02, "#46541f", false, 63 & ~32 & ~8);
-  for (const z of [22.4, 32.6]) v.box(64, -0.95, z, 0.3, 0.34, 0.34, "#7a4a2a", false, 63 & ~2).box(64.3, -0.88, z + 0.07, 0.012, 0.2, 0.2, "#0a0a0d", false, 1).box(64, -2, z + 0.09, 0.02, 1.05, 0.16, "#5a6b2a", false, 63 & ~2 & ~8);
-  p3m(v, "wood", () => { for (const x of [78.3, 78.84]) v.box(x, -2, 20.02, 0.07, 2.2, 0.07, "#5a3a1e", false, P_NOFOOT); });
-  for (let k = 0; k < 7; k++) v.box(78.37, -1.8 + k * 0.3, 20.035, 0.47, 0.05, 0.04, "#6b4527", false, 63 & ~3);
-  p3Moss(v, 0, xf + 0.03, 25.85, 26.55, -2, -1.5, 3, 61); p3Moss(v, 0, xf + 0.03, 29.45, 30.15, -2, -1.5, 3, 62); p3Moss(v, 2, 20.53, 71.2, 72.8, -1.6, -1.2, 3, 63);
-  p3Hang(v);
-}
-
 /* --- 14. the register of removals (46-zz-graves.js): a stepped foot, collars on the shaft, brackets under the desk, a chain to the book, a lantern on an arm --- */
 function p3Register() {
   const v = p3Vox("Le registre des retraits"), X = GY.x, Z = GY.z, y0 = gyY(), b = (x, y, z, w, h, d, c, glow, faces) => v.box(X + x, y0 + y, Z + z, w, h, d, c, glow, faces);
@@ -496,7 +476,7 @@ function p3Rules() {
 export function init() {
 /*RUN*/
 p3Well(); p3Graveyard(); p3Board(); p3Crier(); p3Piles();
-  p3Engine(); p3Boiler(); p3Sewers(); p3Register(); p3Chronicles(); p3Tapestry(); p3Rules();
+  p3Engine(); p3Boiler(); p3Register(); p3Chronicles(); p3Tapestry(); p3Rules();
   for (const b of buildings) if (b.kind === "salon") p3DayBoard(b);
   { const fill0 = fillVault; set_fillVault(() => { fill0(); p3Vault(); }); p3Vault(); }
 }

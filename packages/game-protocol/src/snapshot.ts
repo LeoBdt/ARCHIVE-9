@@ -8,7 +8,7 @@ import { PLACE_ID } from "./account.ts";
 // People and channels go by their Discord ID; names are only there to be shown.
 
 /** Goes up when a page built before the change could no longer read it. */
-export const SNAPSHOT_VERSION = 6;
+export const SNAPSHOT_VERSION = 7;
 
 const id = z.string().regex(/^\d{17,20}$/);
 const date = z.iso.datetime();
@@ -226,8 +226,8 @@ export const worldSnapshot = z.strictObject({
     moodAt: date.nullable(),
     startedAt: date.nullable(),
   }),
-  /** The last things players found, newest first: who and what. Neither when nor from where is told. */
-  guestBook: z.array(z.strictObject({ memberId: id, kind: z.enum(["zone", "sub", "secret"]), id: PLACE_ID })).max(GUEST_LINES),
+  /** The last things players found, newest first: who and what. A secret says only that it is one, its name is a hint. Neither when nor from where is told. */
+  guestBook: z.array(z.union([z.strictObject({ memberId: id, kind: z.enum(["zone", "sub"]), id: PLACE_ID }), z.strictObject({ memberId: id, kind: z.literal("secret") })])).max(GUEST_LINES),
   /** How long the database took to answer. */
   databaseMs: z.number().min(0),
 });

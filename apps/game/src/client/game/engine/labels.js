@@ -3,6 +3,7 @@ import { cam } from "./three-setup.js";
 import { snd } from "../sound/sound.js";
 import { olDraw } from "../ui/pointing.js";
 import { html, put } from "../../ui/html.ts";
+import { placeLabel } from "../ui2/labels.js";
 
 /* ---------- labels (DOM, crisp over the pixel scene): only where they matter ---------- */
 // a label shows when its `when()` is true: the station you look at, a visitor close by, an event
@@ -25,7 +26,7 @@ export function placeLabels() {
     tmp.project(cam);
     if (tmp.z > 1 || d > l.max) { l.el.style.display = "none"; continue; }
     l.el.style.display = "";
-    l.el.style.transform = `translate(${((tmp.x + 1) / 2) * innerWidth}px,${((1 - tmp.y) / 2) * innerHeight}px) translate(-50%,-100%)`;
+    placeLabel(l);
   }
   olDraw(); // what can be clicked, outlined over the scene just drawn (66-point.js)
 }

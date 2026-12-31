@@ -29,6 +29,7 @@ export function petPickTick() { petHintTick(); petPickTick.held = !!S.intro || !
    PROGRESS.petKey: "used" once you did; else the number of pets you had when the slip was last shown.
    #pethint: the slip as if the fox had just been bought (nothing is kept) */
 const PET_HINT_S = 9; // seconds on screen, read time: a dozen words at 4 a second, and the clerk's own five seconds and a half (shopBuy) that start with it
+const PET_HINT_GAP = 26, PET_HINT_SIDE = 20; // px: room for its arrow and its frame, which stands out of it
 let petHint;
 function petKeyKnown() { petHint.hidden = true; if (PROGRESS.petKey === "used") return; PROGRESS.petKey = "used"; saveProgress(); }
 export const petKeyNew = () => PROGRESS.petKey !== "used" && petOwned().length > 0;
@@ -41,8 +42,8 @@ function petHintTick() {
   const got = petOf(ROY.st.pet) ?? L.at(-1); PROGRESS.petKey = n; saveProgress(); petPics();
   put(petHint, html`<img src="${PETS.pics[got.id] ?? PET_ICON}" alt=""${PETS.pics[got.id] ? "" : html` data-css="filter:brightness(.2)"`}><div><b>${got.name} est à toi</b><p>${kc(PET_KEY.toUpperCase(), "dk")}maintenu pour l'appeler ou le ranger</p></div>`);
   petHint.hidden = false; petHint.until = performance.now() + PET_HINT_S * 1000;
-  // under its button, inside the window
-  const r = SHOPUI.petBtn.getBoundingClientRect(), w = petHint.offsetWidth, x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)); petHint.style.left = Math.round(x) + "px"; petHint.style.top = Math.round(r.bottom + 12) + "px"; petHint.style.setProperty("--a", Math.round(Math.max(10, Math.min(w - 22, r.left + r.width / 2 - x - 6))) + "px");
+  // under its button, as far from the bar as the panels are, and in line with their right edge
+  const r = SHOPUI.petBtn.getBoundingClientRect(), w = petHint.offsetWidth, x = Math.max(PET_HINT_SIDE, Math.min(innerWidth - w - PET_HINT_SIDE, r.left + r.width / 2 - w / 2)); petHint.style.left = Math.round(x) + "px"; petHint.style.top = Math.round(r.bottom + PET_HINT_GAP) + "px"; petHint.style.setProperty("--a", Math.round(Math.max(10, Math.min(w - 22, r.left + r.width / 2 - x - 6))) + "px");
 }
 
 // Options, beside the emotes' keys: the same one

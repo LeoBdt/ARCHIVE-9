@@ -8,7 +8,9 @@ import premiumCode from "../emotes/premium.js?raw";
 import zoneCode from "../emotes/zone.js?raw";
 import * as boot from "../engine/boot.js";
 import * as shop from "../shop/shop-lib.js";
-import { RIM } from "../world/land.js";
+import { CELLAR } from "../world/archive-plan.js";
+import { CRYPT, RIM } from "../world/land.js";
+import { BED } from "../world/sewers-plan.js";
 
 // The server refuses what isn't in the protocol's lists: a piece, a pet or an emote added to the game is added there too.
 describe("the protocol's lists and the game's", () => {
@@ -40,5 +42,10 @@ describe("the protocol's lists and the game's", () => {
 
   it("end the world at the same place", () => {
     expect(RIM).toBe(WORLD.radius);
+  });
+
+  it("let you stand on the lowest ground there is", () => {
+    // The server puts back whoever goes lower: a place dug deeper than this can't be entered.
+    expect(WORLD.bottom).toBeLessThanOrEqual(Math.min(CRYPT.y, CELLAR.FLOOR, BED));
   });
 });

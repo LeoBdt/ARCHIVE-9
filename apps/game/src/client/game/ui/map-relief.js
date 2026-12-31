@@ -1,4 +1,5 @@
 import { $, REDUCED, T, V } from "../engine/boot.js";
+import { MAP_LABEL, MAP_UNKNOWN, mapHi, mapInk, mapPin, mapTag } from "../ui2/map.js";
 import { CH } from "../data/server-data.js";
 import { R, S, hv, scene, simT } from "../engine/three-setup.js";
 import { snd } from "../sound/sound.js";
@@ -194,22 +195,19 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
      Two heads closer than 16 px (less than one head between them) become one box with their number; a click on it brings the model nearer until the
      closest two stand 24 px apart (WCAG 2.5.8, the smallest target), and the pins are themselves again. Measured in px of the page, at the turn
      and tilt you look from: as the map opens the closest two are 17 px apart (0, 17, 40 or 80 channels), so nothing is grouped then; tilted, 60 houses fall to 8 */
-  const HEAD_PX = 8, PACK_PX = 16, CLEAR_PX = 24, NEAR_MAX = 8;
-  // px of the 640 sheet for a metre at the middle of the map as it opens, and px of the page for one of the sheet
-  const PPM = MS / (2 * Math.tan((13 * Math.PI) / 180) * 1075), onPage = () => (box.clientWidth || MS) / MS;
+  const PACK_PX = 16, CLEAR_PX = 24, NEAR_MAX = 8;
+  // px of the page for one of the 640 sheet
+  const onPage = () => (box.clientWidth || MS) / MS;
   // the model A of the choice page: its camera, its turn, its pins
   const A = {
     base: -9, edge: [74, 60, 48], fov: 26, dist: 1075, at: [0, 4, 16], orbit: { yaw: 0.7, pitch: [0.6, 1.25], start: 1.0 }, youTag: 16,
-    label: { fg: "#fff", halo: "#0a0a0d", px: 10 }, labelUnknown: { fg: "#0a0a0d", halo: "#e9e9ee", px: 10 },
+    label: MAP_LABEL, labelUnknown: MAP_UNKNOWN,
     // what you know stands tall and coloured, what you never entered is a grey stud
-    pin(list, x, y, z, p, known) {
-      if (!known) { list.push([x, y, z, 2.4, 2.4, 2.4, "#8d8d98"]); return [x, y + 2.4, z]; }
-      const s = Math.max(p.salon ? 3.4 : 5.6, HEAD_PX / (PPM * onPage())), st = p.salon ? 4 : 8; list.push([x, y, z, 1.2, st, 1.2, "#16161c"], [x, y + st, z, s, s, s, p.salon ? "#f3f0e7" : "#f5d76e"]); return [x, y + st + s, z];
-    },
+    pin: mapPin,
     visitor(list, x, y, z) { list.push([x, y, z, 0.9, 6, 0.9, "#16161c"], [x, y + 6, z, 3, 3, 3, "#4aa3ff"]); },
     // you: a pole and an arrow lying flat, pointing +z, then turned the way you look
     you: () => [[0, 0, 0, 0.9, 9, 0.9, "#16161c"], ...[[0, 9, -2, 2.6, 1.6, 6], [0, 9, 2, 7, 1.6, 2], [0, 9, 4, 5, 1.6, 2], [0, 9, 6, 3, 1.6, 2], [0, 9, 7.6, 1.2, 1.6, 1.2]].map((b) => [...b, "#ff4757"])],
-    hi: () => [[0, 0, 0, 7, 7, 7, "#ff4757"]],
+    hi: mapHi,
   };
   const Z3 = { k: 1, to: 1, at: [0, 0], groups: [], hover: null }; // how near (1: the whole map), towards which point, the boxes of packed pins
   const M3 = { r: null, scene: null, cam: null, yaw: 0, pitch: A.orbit.start, F: null, P: [], heads: [], scr: [], hi: null, route: null, spin: [], vis: null, sig: "", hover: null, drag: null, run: false, ms: 0, tris: 0 };
@@ -241,15 +239,7 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
   }
 
   /* --- drawing helpers of the sheet (640 × 640) --- */
-  function tag(text, x, y, { fg = "#e9e9ee", bg = "#0d0d12", bd = "#e9e9ee", px = 10, up = 22 } = {}) {
-    oc.font = `${px}px "Silkscreen",monospace`; const t = text.toUpperCase(), w = Math.ceil(oc.measureText(t).width) + 12, h = px + 8;
-    const u = Math.round(clamp(x - w / 2, 4, MS - 4 - w)), v = Math.round(y - up - h < 4 ? y + up - 6 : y - up - h);
-    oc.fillStyle = bg; oc.fillRect(u, v, w, h); oc.strokeStyle = bd; oc.lineWidth = 2; oc.strokeRect(u + 1, v + 1, w - 2, h - 2); oc.fillStyle = fg; oc.textAlign = "left"; oc.textBaseline = "middle"; oc.fillText(t, u + 6, v + h / 2 + 1);
-  }
-  function inkText(text, x, y, { fg = "#fff", halo = "#0a0a0d", px = 10, bold = true, ls = 1 } = {}) {
-    oc.font = `${bold ? 700 : 400} ${px}px "Silkscreen",monospace`; oc.textAlign = "center"; oc.textBaseline = "middle"; if ("letterSpacing" in oc) oc.letterSpacing = ls + "px";
-    const t = text.toUpperCase(); oc.lineJoin = "miter"; oc.lineWidth = 4; oc.strokeStyle = halo; oc.strokeText(t, Math.round(x), Math.round(y)); oc.fillStyle = fg; oc.fillText(t, Math.round(x), Math.round(y)); if ("letterSpacing" in oc) oc.letterSpacing = "0px";
-  }
+  const tag = (text, x, y, o) => mapTag(oc, MS, text, x, y, o), inkText = (text, x, y, o) => mapInk(oc, text, x, y, o);
   // which pins are packed right now: each joins the first box less than PACK_PX away, else starts its own. The box stands on its first pin, so two are never closer
   function packPins() {
     const min = PACK_PX / onPage(), G = [];

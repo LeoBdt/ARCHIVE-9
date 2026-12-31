@@ -3,6 +3,7 @@ import { GC, HASH, S, nearSolids, simT } from "../engine/three-setup.js";
 import { tmp } from "../engine/labels.js";
 import { buildings } from "../world/buildings.js";
 import { inBox } from "../actors/physics.js";
+import { SEW } from "../world/sewers-hook.js";
 import { CAM, CAM_GAP, CAM_MIN, CAM_SLACK, CAM_TIGHT, CAM_TOP, OCC, boxLimit, camCap, camDir, camRoom, camTurn, spanT } from "./camera.js";
 import { seeAng, seeRoom } from "./see-player.js";
 import { SW_OUTOLD } from "./glide-sweep.js";
@@ -166,7 +167,9 @@ export function roomRay(r, a, ray, want, g) {
 export const roomPitch = (p) => Math.min(CAM_TOP, Math.max(0.03, p));
 // how far the camera may go in the room: its walls, then the things that stand in it (a press, a shelf, a stair: never inside them; one that
 // stands wholly between you and the camera does not count, your silhouette shows). Through an open doorway the buildings across the street count too
-export function roomLim(r, a, ray, want, g) { return thinLim(a, ray, boxLimit(a, ray, r.close ? 0 : CAM.was, roomRay(r, a, ray, want, g), null, !g), r.swing && !SW.hard ? SWING_THIN : THIN_GAP); }
+export function roomLim(r, a, ray, want, g) { return fallLim(a, ray, thinLim(a, ray, boxLimit(a, ray, r.close ? 0 : CAM.was, roomRay(r, a, ray, want, g), null, !g), r.swing && !SW.hard ? SWING_THIN : THIN_GAP)); }
+// the great fall of the sewers is no solid, you walk through its spray, but nothing sees through it: for the camera it is a wall
+const fallLim = (a, ray, lim) => { const q = SEW.veil, sp = q && !inBox(q, a, CAM_GAP) && spanT(a, ray[0], ray[1], ray[2], q, CAM_GAP, lim); return sp ? sp[0] : lim; };
 // and never inside a thing drawn that is too thin to stop it (a bar hung under the ceiling, 0.24 thick: the camera passes it, under or over): where it
 // would end in one, it stops before it. THIN_GAP: twice what the tests call inside (0.05). Under 8 m, as there: longer is a wall's course, the room's own
 export const THIN_GAP = 0.1, THIN_P = { x: 0, y: 0, z: 0 };

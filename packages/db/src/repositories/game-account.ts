@@ -20,8 +20,11 @@ export async function gamePlayerIds(db: Database): Promise<Set<string>> {
   return new Set((await db.select({ id: gamePlayers.memberId }).from(gamePlayers)).map((p) => p.id));
 }
 
+/** What the guest book says of one find: a secret's name is a hint, so it stays here. */
+export type Discovery = { memberId: string; kind: "zone" | "sub"; id: string } | { memberId: string; kind: "secret" };
+
 /** The last lands, places and secrets found by these people, newest first. A channel's house only shows while its channel is among `channels`. */
-export async function lastDiscoveries(db: Database, people: readonly string[], channels: readonly string[], count: number): Promise<{ memberId: string; kind: "zone" | "sub" | "secret"; id: string }[]> {
+export async function lastDiscoveries(db: Database, people: readonly string[], channels: readonly string[], count: number): Promise<Discovery[]> {
   const rows = await db
     .select({ memberId: gameDiscoveries.memberId, kind: gameDiscoveries.kind, id: gameDiscoveries.placeId })
     .from(gameDiscoveries)
@@ -36,5 +39,5 @@ export async function lastDiscoveries(db: Database, people: readonly string[], c
     // A place and its land are found in the same step: always in the same order.
     .orderBy(desc(gameDiscoveries.foundAt), asc(gameDiscoveries.kind), asc(gameDiscoveries.placeId))
     .limit(count);
-  return rows as { memberId: string; kind: "zone" | "sub" | "secret"; id: string }[];
+  return rows.map(({ memberId, kind, id }) => (kind === "secret" ? { memberId, kind } : { memberId, kind: kind as "zone" | "sub", id }));
 }

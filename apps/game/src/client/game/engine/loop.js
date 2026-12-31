@@ -1,4 +1,6 @@
+import { SEW } from "../world/sewers-hook.js";
 import { $, DBG, REDUCED, T, DEVTOOLS, V, pick } from "./boot.js";
+import { drawGems } from "../ui2/markers.js";
 import { loadPaint, loadStep } from "../ui/loading-screen.js";
 import { LOADER } from "../ui/loading/loader.js";
 import { OUT } from "../data/server-data.js";
@@ -6,7 +8,7 @@ import { HASH, R, S, SUN_DIR, UNIT, VIGNETTE, add, cam, dyn, ghost, hv, mesh, ne
 import { lavTickBees } from "../world/lavender.js";
 import { placeLabels } from "./labels.js";
 import { SFX, ear, earR, snd } from "../sound/sound.js";
-import { RIM, groundAt, sludge, water } from "../world/land.js";
+import { RIM, groundAt, water } from "../world/land.js";
 import { keyLineHtml } from "../ui/info-sheet.js";
 import { units } from "../actors/units.js";
 import { flamesTick } from "../world/flames.js";
@@ -41,7 +43,10 @@ import { lifeStart } from "../world/town-life.js";
 import { petKeyNew, petLine } from "../shop/pets-panel.js";
 import { NET } from "../net/others.js";
 import { camGlide } from "../camera/glide-sweep.js";
+import * as ONB from "../onboarding/index.js";
+import { helloCam } from "../entry/hello.js";
 import { html, put, update } from "../../ui/html.ts";
+import { draw } from "../look/index.js";
 import { SHOW_KEY } from "./keys.js";
 import { skillBooksFrame } from "../world/skill-books.js";
 
@@ -92,7 +97,7 @@ export function frame(now = performance.now()) {
     S.ph = (S.ph ?? 0) + dt * (moving ? 6 + run * 0.55 : 0);
     if (PH.ground) stride(player, S.ph, moving ? 1 : 0); else { const L = player.userData.limbs; L[0].rotation.x = 0.6; L[1].rotation.x = -0.3; L[2].rotation.x = L[3].rotation.x = -2.4; }
     { const r = Math.hypot(player.position.x, player.position.z); if (r > RIM) { player.position.x *= RIM / r; player.position.z *= RIM / r; } }
-    { const foot = Math.floor(S.ph / Math.PI); if (moving && PH.ground && foot !== PH.foot && before.distanceTo(player.position) > 0.001) { stepSnd(player.position, null, 0.2); if (wet && !REDUCED) puff(player.position.clone().setY(groundAt(player.position.x, player.position.z) < -2 ? -2.4 : -0.5), "#9fd0f0", 0.3); } PH.foot = foot; }
+    { const foot = Math.floor(S.ph / Math.PI); if (moving && PH.ground && foot !== PH.foot && before.distanceTo(player.position) > 0.001) { stepSnd(player.position, null, 0.2); if (wet && !REDUCED) puff(player.position.clone().setY(SEW.live && player.position.y < -14 ? -14.35 : groundAt(player.position.x, player.position.z) < -2 ? -2.4 : -0.5), "#9fd0f0", 0.3); } PH.foot = foot; }
     for (const v of visitors) { const u = v.userData; u.last ??= v.position.clone(); if ((u.walked = (u.walked ?? 0) + u.last.distanceTo(v.position)) > 1.7) { u.walked = 0; stepSnd(v.position, v.position, 0.3); } u.last.copy(v.position); }
   }
   NET.tick?.(dt, now); // the other players: where they are, and where you are for them (net/others.js)
@@ -138,6 +143,8 @@ export function frame(now = performance.now()) {
   }
   if (S.intro) arrivalCam(wantPos, wantLook);
   camGlide(wantPos, wantLook, dt);
+  ONB.camera(wantPos, wantLook, dt);
+  helloCam(wantPos, wantLook, dt);
   shopCam(wantPos, wantLook, dt); // a section of the shop looked at (89-shop.js)
   // (a « poste » opened by the address, #st #ost #gr: the camera is there at once. Eased, a capture drawn a few frames after loading showed it on
   // its way: the register's lectern from above its paved floor, the camera at 56, 20, 2 for #ost=14)
@@ -204,20 +211,20 @@ export function frame(now = performance.now()) {
     keep.moodFlags.forEach((m, i) => (m.rotation.z = Math.sin(simT * 1.4 + i) * 0.02));
     orbMeshes.forEach((m, i) => { m.rotation.y = simT * 0.8; if (m.userData.lively) m.position.y += Math.sin(simT * 2 + i) * 0.004; });
     if (Math.random() < dt * 2.5 * smokers.length) puff(pick(smokers));
-    water.offset.set(simT * 0.02, simT * 0.012); sludge.offset.set(simT * 0.008, Math.sin(simT * 0.3) * 0.02);
+    water.offset.set(simT * 0.02, simT * 0.012);
     for (const c of critters) c.tick(dt);
     sails.rotation.z = simT * 0.5; lavTickBees(dt); fallsTick(dt, player.position.distanceToSquared(FALL) < 8100); boat.position.y = -0.6 + Math.sin(simT * 1.1) * 0.03; boat.rotation.z = Math.sin(simT * 0.8) * 0.03;
-    if (Math.random() < dt * 1.2) puff(V(67 + Math.random() * 14, -2.3, 23.5 + Math.random() * 9), "#9bb04a", 0.35);
     clouds.forEach((c) => { c.position.x += c.userData.v * dt; if (c.position.x > 340) c.position.x = -340; });
     const mp = motes.geometry.attributes.position;
     for (let i = 0; i < MOTES; i++) { const m = moteBase[i], x = m[0] + Math.sin(simT * 0.4 * m[4] + m[3]) * 3 + simT * 0.3 * m[4], z = m[2] + Math.cos(simT * 0.3 * m[4] + m[3] * 2) * 3; mp.setXYZ(i, base.x + ((((x - base.x) % 70) + 70) % 70) - 35, m[1] + Math.sin(simT * 0.7 + m[3]) * 0.6, base.z + ((((z - base.z) % 70) + 70) % 70) - 35); }
     mp.needsUpdate = true;
   }
-  engineTick(dt); deployTick(dt); emoTick(dt);
+  engineTick(dt); deployTick(dt); emoTick(dt); ONB.tick(dt);
   for (const p of puffs) { p.position.y += dt * 1.2; p.position.x += dt * 0.6; p.scale.multiplyScalar(1 + dt * 0.4); p.material.opacity -= dt * 0.22; if (p.material.opacity <= 0) { p.removeFromParent(); puffs.delete(p); } }
   for (const s of sparks) { s.userData.v.y -= 9 * dt; s.position.addScaledVector(s.userData.v, dt); if ((s.userData.life -= dt) <= 0) { s.removeFromParent(); sparks.delete(s); } }
   // the red diamonds: only in the room you are in (or outdoors, close by), never while you look at a « poste »
   for (const st of stations) { const m = st.marker; m.visible = !VIGNETTE && !S.follow && (st.on?.() ?? true) && (S.st ? st !== S.st && !!st.b && st.b === S.st.b : st.b ? st.b === S.room : !S.room && m.position.distanceTo(player.position) < 70); if (m.visible) { m.position.y = st.my + Math.sin(simT * 2.4 + st.my) * 0.12; m.rotation.y = simT * 1.5; } }
+  drawGems();
   if (simT - gaugeAt > 0.5) { set_gaugeAt(simT); drawGauges(); drawPanel(); lightRooms(); ambTick(); }
   if (!S.intro) zoneTick(dt);
   for (const l of roomLights) l.intensity += (l.userData.to - l.intensity) * (1 - Math.exp(-dt * 4));
@@ -227,8 +234,8 @@ export function frame(now = performance.now()) {
   if (DBG && !DEVTOOLS.fault) document.title = `cam ${cam.position.toArray().map((x) => x.toFixed(1))} p ${player.position.toArray().map((x) => x.toFixed(2))} room ${S.room?.name} st ${S.st?.name} n ${movers.size} solids ${solids.length} tris ${R.info.render.triangles}`;
   skillBooksFrame();
   if (frame.noDraw) return;
-  if (FOND.k > 0) { fondTick(dt); R.render(scene, cam); FOND.tris = R.info.render.triangles; } else
-  R.render(scene, cam);
+  if (FOND.k > 0) { fondTick(dt); draw(); FOND.tris = R.info.render.triangles; } else
+  draw();
   placeLabels();
   requestAnimationFrame(frame);
 }

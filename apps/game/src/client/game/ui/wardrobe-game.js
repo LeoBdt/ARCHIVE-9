@@ -1,11 +1,11 @@
 import { $, DEVTOOLS } from "../engine/boot.js";
+import { kitRules } from "../ui2/entry.js";
 import { GARDE_GATE } from "./wardrobe-gate.js";
 import { GATEKEEP, LOAD } from "./loading-screen.js";
 import { HASH, S, cam, hv } from "../engine/three-setup.js";
 import { WEAR_SAVE, wearDress, wearKeep, wearPlayerSkin } from "../actors/wear-player.js";
 import { player } from "../actors/people.js";
 import { toggleOpts } from "./options.js";
-import { GARDE_CSS } from "./wardrobe-css.js";
 import { GARDE_VUES } from "./wardrobe-views.js";
 import { GARDE_UI } from "./wardrobe-screens.js";
 import { FOND, fondMode, fondOff, fondOn, fondWarm } from "./wardrobe-backdrop.js";
@@ -13,34 +13,29 @@ import { ARRIVE } from "../camera/arrival.js";
 import { pnPhotoCase } from "../admin/panel-characters.js";
 import { clk, frame } from "../engine/loop.js";
 import { addRules, html, put } from "../../ui/html.ts";
+import { replay } from "../onboarding/index.js";
+import { TXT } from "../onboarding/texts.js";
+import { BOOKLET_CSS, play, wardrobe } from "../entry/index.js";
 import { DEFAULT_COLORS, defaultPicture, loadPicture, pictureUrl, readPortrait, REAL_PICTURE, sendPortrait } from "../../net/portrait.ts";
 import { PORTRAIT_PX } from "@archive-9/game-protocol/portrait";
 import { SITE } from "../../net/site.ts";
 
 /* ---------- the entry and the wardrobe in the game: when they open, what they do to the player, what they keep ----------
-   The two screens are the validated page's (87-garde-2-ecrans.js, its stylesheet in 87-garde-0-css.js). They are mounted in a shadow root
-   over the game: none of their class names meets the game's style.css, and the game's global button rules do not reach them (their own
-   buttons sink when pressed, as written in their stylesheet). Their screen is the page's: 1120 × 640 in the middle, the game dimmed around.
-   While one is open the game hears no key and no click (01-garde-gate.js).
+   The two screens are the booklet (entry/). They are mounted in a shadow root over the game: none of their class names meets the game's style.css, and the
+   game's global button rules do not reach them. Their screen is drawn for 1240 × 700 and scaled whole, the game dimmed around.
+   While one is open the game hears no key and no click (wardrobe-gate.js).
    - The entry: once, the first time someone comes in, between the loading screen's button and the arrival. « Entrer dans le Royaume » puts
      the chosen character on the player, keeps it, and the arrival plays. After that the game opens straight on the arrival.
      Options, « Dev (maquette) », « Rejouer l'entrée » plays it again (a temporary line).
      Another profile picture since: the same place asks which character to keep (the case « change »).
    - The wardrobe: Options, « Mon personnage », « Ouvrir la garde-robe ». « Enregistrer » dresses the player in the world at once and keeps
-     the skin. A paid piece that is not owned can be tried on, not saved (wearOwns, 32-wear-6-joueur.js).
+     the skin. A paid piece that is not owned can be tried on, not saved (wearOwns, wear-player.js).
    Test hooks: #entree (or #entree=panne, plafond, change, change-non) forces the entry once the world stands; #intro&entree plays it where
    a first visit meets it, before the arrival; #garde opens the wardrobe (#garde=modele: as after a « yes » to the model);
    #gdo=next,yes,wear:head:crown… clicks [data-a] (and [data-g]) one after the other, every 0.9 s, then body[data-gaudit] says what overflows
    the screen or is clipped (the page's own audit), body[data-gmiss] what could not be clicked, body[data-gstate] where things stand.
    No other hash is touched: without « entree » or « garde » in it, a hash that holds a test word never meets these screens. */
 export const GARDE = { host: null, root: null, stage: null, scr: null, flow: null };
-// what the game's frame changes in the page's stylesheet: the stage is the whole window, with nothing of its own behind
-const GARDE_CSS_JEU = `
-:host{all:initial}
-.stage{position:fixed;inset:0;height:auto;background:none;color:#e9e9ee;font:13px/1.45 "JetBrains Mono",ui-monospace,Menlo,monospace;outline:0!important}
-.shade{inset:-3000px}
-/* over the pass (87-garde-4-fond.js) the entry's shade is a quarter, the wardrobe's four fifths: the sheet is opaque, the shade only keeps the picture quieter than it; #voile=hex tries another */
-.stage.col .shade{background:var(--voile,#0a0a0d40)}`;
 export function gardeActive() { return GARDE.root?.activeElement ?? null; }
 // noir (the entry): "noir", nothing of the game shows behind and the game does not run, its frame is held until the screen goes;
 // "col", the pass in its mist behind the shade (87-garde-4-fond.js)
@@ -49,16 +44,18 @@ function gardeMount(shade, noir) {
   const host = document.createElement("div"); host.id = "garde"; host.style.cssText = "position:fixed;inset:0;z-index:60" + (noir === "noir" ? ";background:#000" : "");
   if (noir === "noir") frame.hold = true; else if (noir === "col") fondOn();
   const root = host.attachShadow({ mode: "open" });
-  addRules(GARDE_CSS + GARDE_CSS_JEU, root);
-  put(root, html`<div class="stage${noir === "col" ? " col" : ""}" tabindex="0"${noir === "col" && hv("voile") ? html` data-css="--voile:#0a0a0d${hv("voile")}"` : ""}><div class="scr">${shade ? html`<div class="shade"></div>` : ""}<div class="flow"></div></div></div>`);
+  addRules(BOOKLET_CSS, root); kitRules(root);
+  put(root, html`<div class="stage book${noir === "col" ? " col" : ""}" tabindex="0"><div class="scr">${shade ? html`<div class="shade"></div>` : ""}<div class="flow"></div></div></div>`);
   document.body.append(host);
   Object.assign(GARDE, { host, root, stage: root.querySelector(".stage"), scr: root.querySelector(".scr"), flow: root.querySelector(".flow") });
-  S.keys.clear(); GARDE_GATE.on = true; GARDE.stage.focus({ preventScroll: true });
+  S.keys.clear(); GARDE_GATE.on = true; GARDE_GATE.fn = heard; GARDE.stage.focus({ preventScroll: true });
 }
 function gardeUnmount() {
   if (!GARDE.host) return;
   if (frame.hold) { frame.hold = false; if (frame.held) { frame.held = false; clk.getDelta(); requestAnimationFrame(frame); } }
-  fondOff(); GARDE.host.remove(); GARDE_VUES.rest(); Object.assign(GARDE, { host: null, root: null, stage: null, scr: null, flow: null }); GARDE_GATE.on = false; }
+  fondOff(); GARDE.host.remove(); GARDE_VUES.rest(); gardeLeave();
+}
+function gardeLeave() { Object.assign(GARDE, { host: null, root: null, stage: null, scr: null, flow: null }); GARDE_GATE.on = false; }
 
 // #entree=noir is a backdrop, not a case
 function gardeCas() { if (GARDE.me) return WEAR_SAVE.entree ? "change" : "premier"; const c = hv("entree"); return !c || c === "noir" ? pnPhotoCase() : c; } // pnPhotoCase: « plafond » when the owner stopped the pictures or the day's budget is spent (admin panel)
@@ -80,14 +77,16 @@ const gardeChanged = () => !!GARDE.me && !GARDE.me.broken && !GARDE.later && !!W
 // the entry. ex: the case (premier: a first visit). then: what follows once the player is in
 function gardeEntree(ex, then) {
   const U = GARDE_UI, fond = fondMode(); gardeMount(false, fond);
-  U.onbA(GARDE.flow, { a: U.AVATARS[U.ST.ava], ex, scr: GARDE.scr, mine: wearPlayerSkin(), prev: GARDE.prev,
+  play(GARDE.flow, { a: U.AVATARS[U.ST.ava], ex, scr: GARDE.scr, mine: wearPlayerSkin(), prev: GARDE.prev,
     // « Plus tard »: their character stays, and the question comes back at the next visit
     ...(GARDE.me ? { later: () => { GARDE.later = true; gardeUnmount(); then?.(); } } : {}), done: (st) => {
     Object.assign(WEAR_SAVE, { entree: true, ia: st.consent ?? WEAR_SAVE.ia, res: st.res });
     if (GARDE.me && !GARDE.me.broken) WEAR_SAVE.avatar = GARDE.me.avatar ?? "";
     wearDress(U.onbSkin(st)); if (fond !== "col") { gardeUnmount(); return then?.(); }
     // over the pass: the arrival starts under the sheet, which fades in half a second
-    const host = GARDE.host; host.style.transition = "opacity .5s"; host.style.opacity = 0; fondOff(); then?.(); setTimeout(() => { if (GARDE.host === host) gardeUnmount(); }, 500);
+    const host = GARDE.host; Object.assign(host.style, { transition: "opacity .5s", opacity: 0, pointerEvents: "none" }); setTimeout(() => { host.remove(); if (!GARDE.host) GARDE_VUES.rest(); }, 500);
+    // what follows may put its own sheet over the pass: nothing of ours touches it any more
+    fondOff(); gardeLeave(); then?.();
   } });
 }
 // called by the way in (arrivalEnter, 88-arrival.js) with itself: true when the entry takes the player first, and calls back when he is through
@@ -100,14 +99,16 @@ export function gardeEntryFirst(then) {
   gardeEntree(gardeCas(), () => { $("#cine").style.visibility = ""; then(); }); GARDE.ms = performance.now() - t0; return true;
 }
 // the wardrobe, on the player's own skin. The model's character is offered when he said yes to the model and it drew another one
-function gardeOuvre() {
+export function gardeOuvre(then) {
   const U = GARDE_UI, a = U.AVATARS[U.ST.ava], mo = (GARDE.me || WEAR_SAVE.ia === "yes") && a.verdict === "redo"; gardeMount(true);
-  U.EDITORS.A(GARDE.flow, { a, start: wearPlayerSkin(), model: mo ? a.redo : null, modelNote: !a.avatar ? "Pas de photo à envoyer" : GARDE.me && !a.verdict ? "Pas d'avis de l'IA sur cette photo" : !GARDE.me && WEAR_SAVE.ia !== "yes" ? "Photo non envoyée à l'IA" : "L'IA a validé celui du code", onSave: (s) => wearDress(s), onClose: gardeUnmount });
+  const o = { a, start: wearPlayerSkin(), model: mo ? a.redo : null, onSave: (s) => wearDress(s), onClose: () => { gardeUnmount(); then?.(); } };
+  wardrobe(GARDE.flow, GARDE.scr, o);
 }
 // Options (70-options.js): the wardrobe's line, and the one the entry points at: another character from the picture, the model's opinion with it
-export function gardeOpts() { return html`<h3>Mon personnage</h3><div class="row"><button id="gwear">Ouvrir la garde-robe</button>${GARDE.me?.avatar ? html`<button id="gphoto">Refaire d'après ma photo</button>` : ""}</div>`; }
+export function gardeOpts() { return html`<h3>Mon personnage</h3><div class="row"><button id="gwear">Ouvrir la garde-robe</button>${GARDE.me?.avatar ? html`<button id="gphoto">Refaire d'après ma photo</button>` : ""}<button id="gaccueil">${TXT.replay}</button></div>`; }
 export function gardeOptsWire(el) {
   const w = el.querySelector("#gwear"), r = el.querySelector("#gentree"), again = el.querySelector("#gphoto");
+  el.querySelector("#gaccueil").onclick = replay;
   GARDE_VUES.warm(); // the Options are open: the wardrobe may be next
   if (w) w.onclick = () => { toggleOpts(); gardeOuvre(); };
   if (r) r.onclick = () => { toggleOpts(); gardeEntree(pnPhotoCase()); };
@@ -116,9 +117,6 @@ export function gardeOptsWire(el) {
 
 /* ----- test hooks ----- */
 // the page's audit (99-main.js): what leaves the screen, what is cut by its own box
-// The size of a slot's pictures, 7 tiles a row. The panel is 530 px high: 8 of padding, the colours (69 at most), a title per group (31 each),
-// 6 between rows; a tile is its picture + 35 (its name, its frame). Three rows fit at the page's 66 px; four (the fullest slots) need 58.
-export function gardeTile(free, paid) { return Math.ceil(free / 7) + Math.ceil(paid / 7) > 3 ? 58 : 66; }
 function gardeAudit() {
   const out = [], box = GARDE.stage.getBoundingClientRect();
   for (const el of GARDE.scr.querySelectorAll("*")) {
@@ -131,10 +129,8 @@ function gardeAudit() {
   return [...new Set(out)].slice(0, 14).join(" | ") || "none";
 }
 
-export function init() {
-if (REAL_PICTURE) LOAD.waits.push(gardeMe().catch((e) => console.error("picture:", e)));
 // every key and click, from the gate. A click on [data-a] goes to the component that carries it; a key to the wardrobe when it is open, else to the entry
-GARDE_GATE.fn = (e) => {
+function heard(e) {
   if (!GARDE.root) return;
   const t = e.composedPath()[0], el = t instanceof Element ? t : null, inside = !!el && GARDE.root.contains(el);
   if (e.type.startsWith("pointer") || e.type === "dblclick") GARDE_VUES.pointer(e, el);
@@ -148,14 +144,16 @@ GARDE_GATE.fn = (e) => {
     const comp = GARDE.scr.querySelector(".edlayer")?.__comp ?? GARDE.flow.__comp;
     if (comp?.key?.({ key: e.key, target: inside ? el : GARDE.stage })) e.preventDefault();
   }
-};
+}
 
+export function init() {
+if (REAL_PICTURE) LOAD.waits.push(gardeMe().catch((e) => console.error("picture:", e)));
 // a first visit meets the entry right after the loading screen: its renderer and shaders are made while that screen is up
 // (no test hash, or the entry's own: a check of something else does not pay for it)
 if ((!WEAR_SAVE.entree) && (DEVTOOLS.address.length < 2 || HASH.includes("entree"))) setTimeout(() => { GARDE_VUES.warm(); if (fondMode() === "col") fondWarm(); }, 0);
 if (/(?:^#|&)(entree|garde|gdo)(?:[=&]|$)/.test(HASH)) {
   const todo = (hv("gdo") ?? "").split(",").filter(Boolean), miss = [];
-  const state = () => JSON.stringify({ open: !!GARDE.host, window: [innerWidth, innerHeight], screen: GARDE.scr ? (({ width, height, left, top }) => [width, height, left, top].map(Math.round))(GARDE.scr.getBoundingClientRect()) : null, views: GARDE_VUES.VIEWS.size, entree: !!WEAR_SAVE.entree, ia: WEAR_SAVE.ia ?? null, trials: GARDE.root?.querySelector(".wtry-h b")?.textContent ?? null, saveOff: GARDE.root?.querySelector('[data-a="save"]')?.getAttribute("aria-disabled") ?? null, arrival: ARRIVE.phase, held: !!frame.hold, fond: [FOND.on, FOND.tris, +FOND.k.toFixed(2), cam.far, FOND.hid?.length ?? null, Math.round(FOND.ms)], back: GARDE.host?.style.background ?? null, player: player.userData.wear ? [player.userData.wear.head, player.userData.wear.top.style, player.userData.wear.back] : null });
+  const state = () => JSON.stringify({ open: !!GARDE.host, window: [innerWidth, innerHeight], screen: GARDE.scr ? (({ width, height, left, top }) => [width, height, left, top].map(Math.round))(GARDE.scr.getBoundingClientRect()) : null, views: GARDE_VUES.VIEWS.size, entree: !!WEAR_SAVE.entree, ia: WEAR_SAVE.ia ?? null, trials: GARDE.root?.querySelector(".en-try b")?.textContent ?? null, saveOff: GARDE.root?.querySelector('[data-a="save"]')?.getAttribute("aria-disabled") ?? null, arrival: ARRIVE.phase, held: !!frame.hold, fond: [FOND.on, FOND.tris, +FOND.k.toFixed(2), cam.far, FOND.hid?.length ?? null, Math.round(FOND.ms)], back: GARDE.host?.style.background ?? null, player: player.userData.wear ? [player.userData.wear.head, player.userData.wear.top.style, player.userData.wear.back] : null });
   // what a click costs, ms: the time its own handler took + the longest gap between two frames until the next click, then the longest single
   // piece of this screen's own work in that time (a character built, a view drawn, one small picture, a frame's share of pictures, a frame
   // of views). "open": the screen's first show. Behind the wardrobe the world's own frame is in the gap too.

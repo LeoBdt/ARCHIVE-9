@@ -31,7 +31,7 @@ const houses = housesOf(snapshot.channels);
 const groundAt = groundOf as (x: number, z: number, y?: number) => number;
 const at = (x: number, z: number, y: number): Point => ({ x, y, z });
 /** Where feet can be there: on the ground, and on what is built over or under it. */
-const levels = (x: number, z: number) => [groundAt(x, z), -7.2, 0, 8.3, 12];
+const levels = (x: number, z: number) => [groundAt(x, z), -14, -7.2, 0, 8.3, 12];
 const around = (p: Point, r: number) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => ({ x: p.x + r * Math.cos((k * Math.PI) / 4), y: p.y, z: p.z + r * Math.sin((k * Math.PI) / 4) }));
 
 describe("where the server believes someone found something", () => {
@@ -173,6 +173,14 @@ describe("where the server believes someone found something", () => {
       const out = at(b.door.x + b.out.x * 2.1, b.door.z + b.out.z * 2.1, 0);
       for (const from of [b.mid, inside]) expect(throughDoor(from, out, houses), b.name).toBe(true);
     }
+    // The sewers are left from any of their rooms, the sluice at the far end too, and entered at the foot of the stair.
+    const [sewers] = (buildings as (Building & { kind: string; foot: [number, number, number] })[]).filter((b) => b.kind === "sewers");
+    if (!sewers) throw new Error("no sewers");
+    const { door, foot } = sewers;
+    const head = at(door.x + 2.1, door.z, 0);
+    for (const [x, y, z] of [[90, -14, -40], [88, -14, -20], [110, -14, 11], [58, -14, -1], [82, -14, 11], foot] as [number, number, number][]) expect(throughDoor(at(x, z, y), head, houses), String([x, z])).toBe(true);
+    for (const from of around(door, 4.4)) expect(throughDoor(from, at(foot[0], foot[2], foot[1]), houses)).toBe(true);
+    expect(throughDoor(at(90, -40, 0), head, houses)).toBe(false);
     expect(throughDoor(at(0, 100, 0), at(0, -20, 0), houses)).toBe(false);
     for (const z of [272, 232, 196]) expect(onArrivalWay(at(0, z, 0))).toBe(true);
   });

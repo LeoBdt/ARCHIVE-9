@@ -199,12 +199,14 @@ describe.skipIf(!url)("the game's world", () => {
       const book = (await read(app())).world.guestBook;
       expect(book).toEqual([
         { memberId: TOM, kind: "sub", id: `salon-${FIRST}` },
-        { memberId: OWNER, kind: "secret", id: "la-grotte" },
+        { memberId: OWNER, kind: "secret" },
         { memberId: TOM, kind: "sub", id: "mill" },
         { memberId: TOM, kind: "zone", id: "town" },
       ]);
       await conn.db.insert(schema.gameDiscoveries).values([found(TOM, "sub", "well", 8), found(TOM, "sub", "lake", 9)]);
-      expect((await read(app())).world.guestBook.map((g) => g.id)).toEqual(["lake", "well", `salon-${FIRST}`, "la-grotte", "mill"]);
+      const later = await read(app());
+      expect(later.world.guestBook.map((g) => (g.kind === "secret" ? "a secret" : g.id))).toEqual(["lake", "well", `salon-${FIRST}`, "a secret", "mill"]);
+      expect(later.raw).not.toContain("grotte");
       await conn.db.delete(schema.gamePlayers);
     });
 

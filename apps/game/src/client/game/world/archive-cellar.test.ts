@@ -43,7 +43,7 @@ describe("a world with a cellar", () => {
     let lowest = { x: 0, y: 0, z: 0 };
     for (let x = -WORLD.radius + 0.5; x < WORLD.radius; x++)
       for (let z = -WORLD.radius + 0.5; z < WORLD.radius; z++) {
-        const y = land.groundAt(x, z, -Infinity);
+        const y = (land.groundAt as (x: number, z: number, y?: number) => number)(x, z, -Infinity);
         if (y < lowest.y) lowest = { x, y, z };
       }
     expect(lowest.y).toBeLessThanOrEqual(CELLAR.FLOOR);

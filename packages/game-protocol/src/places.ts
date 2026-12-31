@@ -117,7 +117,21 @@ function inTown(p: Point, m: number, houses: Houses): boolean {
   });
 }
 
-const sewers = box(59, 15, 30, 26);
+/** The square over the sewers, part of the castle. */
+const sewerSquare = box(59, 15, 30, 26);
+/** The top of their stair, where one goes in and comes out. */
+const stairHead = box(83.6, 32.6, 5, 3);
+/** Under it and the meadow (world/sewers-plan.js in the client): the stair and its landing, the cistern, the hideout, the store, the gallery, the sluice. */
+const under =
+  (top: number, room: Shape): Shape =>
+  (p, m) =>
+    // The meadow over the cistern is at 0, the stair's first step at -0.33.
+    p.y < Math.min(top + m, -0.1) && room(p, m);
+const sewers = either(
+  under(-1, either(box(66.4, 31, 17.2, 4.6), box(62, -9, 40, 40))),
+  under(-8.8, either(box(55.5, -6.5, 6.5, 11), box(102, 4, 12.4, 14), box(87, -34.2, 6, 25.2))),
+  under(-6, box(83, -46, 14, 11.8)),
+);
 const TENTS = [
   [-17.5, 66.5],
   [-10, 66.5],
@@ -133,7 +147,7 @@ const SPOTS: Record<string, { land: string; shape: Shape }> = {
   "keep-room": { land: "castle", shape: (p, m) => p.y > 7.1 - m && hall("keep")(p, m) },
   cellar: { land: "castle", shape: cellar },
   crypt: { land: "castle", shape: crypt },
-  sewers: { land: "castle", shape: (p, m) => p.y < -1 + m && sewers(p, m) },
+  sewers: { land: "castle", shape: sewers },
   drawbridge: { land: "castle", shape: box(-6, 48, 12, 11) },
   well: { land: "castle", shape: near(0, 12, 5) },
   "voice-tents": { land: "town", shape: either(...TENTS.map(([x, z]) => box(x - 4, z - 4, 8, 8))) },
@@ -154,7 +168,7 @@ const SPOTS: Record<string, { land: string; shape: Shape }> = {
 export const FOOTHILLS_FROM = 170;
 
 const LANDS: Record<string, (p: Point, m: number, houses: Houses) => boolean> = {
-  castle: either(box(-60, -56, 120, 112), box(-6, 56, 12, 3), sewers),
+  castle: either(box(-60, -56, 120, 112), box(-6, 56, 12, 3), sewerSquare),
   town: inTown,
   foothills: (p, m) => Math.hypot(p.x, p.z) > FOOTHILLS_FROM - m,
   "rust-woods": landIs(1),
@@ -276,7 +290,7 @@ export const onArrivalWay = (p: Point): boolean => Math.abs(p.x - ARRIVAL.x) < 3
 /** In and out of the same building: a door puts you a few metres past its threshold. */
 export function throughDoor(from: Point, to: Point, houses: Houses): boolean {
   const both = (shape: Shape) => shape(from, DOOR_M) && shape(to, DOOR_M);
-  return Object.keys(HALLS).some((id) => both(hall(id as keyof typeof HALLS))) || both(either(cellar, hall("archives"))) || both(either(crypt, box(12, -34, 7, 16))) || [...houses.values()].some((n) => both(plot(n)));
+  return Object.keys(HALLS).some((id) => both(hall(id as keyof typeof HALLS))) || both(either(cellar, hall("archives"))) || both(either(crypt, box(12, -34, 7, 16))) || both(either(sewers, stairHead)) || [...houses.values()].some((n) => both(plot(n)));
 }
 /** From the doorstep where the game offers the door to the furthest it leaves you behind it. */
 const DOOR_M = 6;

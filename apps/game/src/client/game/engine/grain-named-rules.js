@@ -7,7 +7,7 @@ import { NS_M } from "./surfaces-nature.js";
 
 /* ---------- grain4: what is laid where, one name each (10-zz-grain4.js). All off: nothing here runs and the world is the one of grain3 ----------
    No geometry: tiles on the boxes that are there, drawings fitted to one box (the attribute g3, 12-zz-grain3.js), and the painted textures
-   (moat, sludge, boards) painted finer. The places wrapped in g4In() say their tile themselves; g4Any() knows the few that a shape and a colour tell. */
+   (moat, boards) painted finer. The places wrapped in g4In() say their tile themselves; g4Any() knows the few that a shape and a colour tell. */
 const G4_IRON = new Set(["#2b2b35", "#3a3a44", "#33333b"]);
 function g4Any(v, hex, w, h, d) {
   if (v.surf === false || NS_M) return null;
@@ -33,16 +33,6 @@ export function g4Water(tex) {
     for (let i = 0; i < 26; i++) { c.fillStyle = "#9fd0f0"; g4Run(c, n, R_(n), R_(n), 3 + R_(5), 1); }
   });
   tex.minFilter = T.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = Math.min(4, R.capabilities.getMaxAnisotropy()); // finer than a pixel far away: without its smaller copies it would shimmer
-}
-// the sewers' sludge: 5.8 m in 96 texels. Its greens, slicks with a pale rim, bubbles
-export function g4Sludge(tex) {
-  g4Repaint(tex, 96, (c, n) => {
-    const r = rng(21), R_ = (k) => Math.floor(r() * k); c.fillStyle = "#5a6b2a"; c.fillRect(0, 0, n, n);
-    for (let i = 0; i < 70; i++) { c.fillStyle = r() < 0.5 ? "#6f7a2e" : "#46541f"; const x = R_(n), y = R_(n), w = 6 + R_(14), h = 2 + R_(4); g4Run(c, n, x, y, w, h); g4Run(c, n, x + 2, y - 1, w - 4, h + 2); }
-    for (let i = 0; i < 90; i++) { c.fillStyle = r() < 0.5 ? "#63742c" : "#505f25"; g4Run(c, n, R_(n), R_(n), 3 + R_(8), 1); }
-    for (let i = 0; i < 16; i++) { const x = R_(n), y = R_(n), k = 3 + R_(3); c.fillStyle = "#46541f"; g4Run(c, n, x, y, k, k); c.fillStyle = "#9bb04a"; g4Run(c, n, x, y - 1, k, 1); g4Run(c, n, x - 1, y, 1, k - 1); }
-  });
-  tex.minFilter = T.LinearMipmapLinearFilter; tex.generateMipmaps = true;
 }
 // a slate under what is written on a board: veins, old chalk wiped off. px: how many of the canvas's points one of the slate's takes. Kept once per
 // size (a board is drawn again each time its numbers move)

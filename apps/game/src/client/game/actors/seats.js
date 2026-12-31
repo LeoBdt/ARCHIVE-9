@@ -36,7 +36,7 @@ export function sitDown(q) { SIT.q = q; q.who = player; SIT.held = true; PH.vy =
 export function standUp() {
   const q = SIT.q; if (!q) return; SIT.q = null; q.who = null; stride(player, 0, 0);
   // in front of the bench; if someone stands there, on either side; else on the bench itself
-  const y = groundAt(q.out.x, q.out.z), fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), at = [[0, 0], [fz * 0.8, -fx * 0.8], [-fz * 0.8, fx * 0.8]].map(([a, b]) => [q.out.x + a, q.out.z + b]).find(([x, z]) => !blocked(x, z, floorAt(x, z, y + 0.36)));
+  const y = groundAt(q.out.x, q.out.z, q.y - 0.5), fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), at = [[0, 0], [fz * 0.8, -fx * 0.8], [-fz * 0.8, fx * 0.8]].map(([a, b]) => [q.out.x + a, q.out.z + b]).find(([x, z]) => !blocked(x, z, floorAt(x, z, y + 0.36)));
   if (at) player.position.set(at[0], floorAt(at[0], at[1], y + 0.36), at[1]); else player.position.y = q.y;
 }
 // called by the loop before your walk: true while you are seated. The key you came with must be let go first: only a new press gets you up
