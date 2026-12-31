@@ -20,6 +20,7 @@ const TRIED: RegExp[] = [
   /\/game\/onboarding\/(?!switch\.js)/,
   /\/game\/ui\/loading2\/(?!switch\.js)/,
   /\/game\/world\/sewers(?!-hook\.js)/,
+  /\/game\/world\/squares-(?!hook\.js)/,
   /\/client\/style-(ui2|ui2-journey|entry|onboarding|loading2)\.css/,
 ];
 
