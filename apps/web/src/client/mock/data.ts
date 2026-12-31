@@ -37,11 +37,11 @@ const days = (n: number) => min(n * 1440);
 
 export const VIEWER: Viewer = { id: "100", name: "Alex", avatar: null, isAdmin: true, isOwner: true, optedOut: false,
   game: {
-    door: { href: "/portes", name: "Le jeu", text: "le Royaume en 3D", icon: "keep" },
+    door: { href: "/jeu-choix", inside: true, name: "Le jeu", text: "le Royaume en 3D", icon: "keep" },
     ways: [
       { href: "/jeu", name: "Le jeu", text: "la version en ligne", icon: "keep" },
       { href: "/jeu-essai", name: "L'essai", text: "la version en préparation", icon: "wrench" },
-      { href: "/portes/reglages", name: "Régler l'essai", text: "ce qui est allumé, qui peut entrer", icon: "sliders" },
+      { href: "/jeu-reglages", inside: true, name: "Régler l'essai", text: "ce qui est allumé, qui peut entrer", icon: "sliders" },
     ],
   },
 };
@@ -509,24 +509,59 @@ export function settings(): SettingsView {
 
 export function trials(): TrialsView {
   const off = { id: "off", name: "éteint" };
+  const on = { id: "on", name: "allumé" };
   return {
-    title: "Essai du jeu",
+    title: "L'essai",
     running: true,
-    version: "jeu-etape-8 1a2b3c4",
-    link: { href: "/jeu-essai", text: "Ouvrir l'essai" },
-    says: "Recharge la page de l'essai pour voir un changement.",
+    state: "EN MARCHE",
+    link: { href: "/jeu-essai", text: "Jouer l'essai" },
+    facts: [
+      { label: "Version", value: "jeu-essai-assemblage 1a2b3c4", href: "#" },
+      { label: "Construite", at: hours(5) },
+      { label: "Démarrée", at: hours(4.9) },
+      { label: "Joueurs connectés", value: "2" },
+      { label: "Mémoire de son serveur", value: "61 Mo sur 128", share: 0.48 },
+    ],
+    itemsTitle: "Ce qui est allumé",
+    says: "Un changement se voit en rechargeant la page de l'essai.",
     items: [
-      { id: "ui", name: "Interface", choices: [off, { id: "on", name: "allumé" }], choice: "on" },
-      { id: "beau", name: "Rendu", choices: [off, { id: "leger", name: "léger" }, { id: "complet", name: "complet" }], choice: "complet" },
+      { id: "chargement", name: "Écran de chargement", about: null, choices: [off, { id: "cadre", name: "dans son cadre" }, { id: "plein", name: "tout l'écran" }], choice: "plein", first: "cadre" },
+      { id: "egouts", name: "Égouts", about: null, choices: [off, on], choice: "on", first: "on" },
+      { id: "beau", name: "Rendu", about: "La lumière chaude, les halos et la brume, en version complète ou allégée.", choices: [off, { id: "complet", name: "complet" }, { id: "leger", name: "léger" }], choice: "complet", first: "complet" },
+      { id: "accueil", name: "Accueil et livret d'entrée", about: null, choices: [off, on], choice: "off", first: "on" },
+      { id: "arrivee", name: "Arrivée", about: null, choices: [off, { id: "a", name: "A, la lettre à porter au château" }, { id: "b", name: "B, les touches dans les pierres" }, { id: "c", name: "C, ARCHIVE-1 en guide" }, { id: "d", name: "D, en lettre volante" }], choice: "a", first: "a" },
+      { id: "ui", name: "Interface", about: null, choices: [off, on], choice: "on", first: "on" },
+    ],
+    saves: {
+      prefix: "a9-essai:",
+      title: "La partie de l'essai",
+      text: "Progression, tenues et options, gardées dans ce navigateur. La vraie partie est rangée à part, et reste.",
+      before: "Ferme d'abord la page de l'essai : en se fermant, elle enregistre sa partie.",
+      button: "Repartir de zéro",
+      ask: "Effacer la partie de l'essai dans ce navigateur ?",
+      done: "C'est effacé : l'essai recommence du début.",
+      none: "Rien d'enregistré ici.",
+    },
+    logTitle: "Derniers changements",
+    log: [
+      { at: min(12), by: "Alex", what: "Écran de chargement", from: "dans son cadre", to: "tout l'écran" },
+      { at: hours(3), by: "Maëlle", what: "Accueil et livret d'entrée", from: "allumé", to: "éteint" },
+      { at: hours(4), by: "Alex", what: "Tout", from: null, to: "par défaut" },
+      { at: days(1), by: "Alex", what: "Clara", from: "n'entre pas", to: "joue" },
+      { at: days(2), by: "Alex", what: "Maëlle", from: "joue", to: "joue et règle" },
     ],
   };
 }
 
 export function testers(): TestersView {
+  const dates: Record<string, Pick<TestersView["people"][number], "level" | "since" | "by" | "opened">> = {
+    "111": { level: "settings", since: days(3), by: "Alex", opened: hours(3) },
+    "117": { level: "play", since: days(1), by: "Alex", opened: null },
+  };
   return {
-    title: "Qui peut entrer dans l'essai",
-    levels: [{ id: "play", name: "l'essai" }, { id: "settings", name: "l'essai et ses réglages" }],
-    people: PEOPLE.filter((p) => !p.isBot && p.id !== "100").map((p) => ({ id: p.id, name: p.name, username: p.username, avatar: null, level: p.id === "111" ? "settings" : p.id === "117" ? "play" : null, here: true })),
+    title: "Qui peut y entrer",
+    levels: [{ id: "play", name: "joue" }, { id: "settings", name: "joue et règle" }],
+    people: PEOPLE.filter((p) => !p.isBot && p.id !== "100").map((p) => ({ id: p.id, name: p.name, username: p.username, avatar: null, ...(dates[p.id] ?? { level: null, since: null, by: null, opened: null }), here: true })),
   };
 }
 

@@ -166,6 +166,7 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 - **A trial's page and list of settings, as the site reads them**: 64 KB. Guards safety, worked out. Its page is 9 KB, and 64 KB are some 200 trials with five variants each. Counted once unpacked: an answer without end would take the site's memory. When reached: the page says nothing is being tried, or the trial can't be set. (`apps/web/src/server/game.ts`)
 - **A trial's processor and threads: share of a core / threads**: 50 % / 64. Guards safety, worked out. Twice what the game takes with 60 people running (23 %). 11 threads at rest and 17 at most were measured. When reached: the trial slows down, or opens no more threads. Nothing else moves. (`docker/essai.compose.yml`)
 - **A trial's log**: 2 MB. Guards safety, worked out. On the disk of the database. 2 MB are some 10,000 lines, and only the last 20 are read. When reached: the oldest lines go. (`docker/essai.compose.yml`)
+- **Changes of a trial kept**: 200. Guards context, worked out. 200 times 200 bytes are 40 KB, read whole each time the page opens. When reached: the oldest goes. (`packages/db/src/repositories/settings.ts`)
 
 ## Limits: discord
 

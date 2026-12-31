@@ -66,7 +66,7 @@ describe("the game's page, once built", () => {
     expect(code).toContain(CHOICES);
     // The site offers every trial this version declares, and those only.
     const declared = await readTrials(fileURLToPath(new URL("client/trial/trials", import.meta.url)));
-    expect(trials).toEqual([{ version: "a-branch 1234567", trials: declared }]);
+    expect(trials).toEqual([{ version: "a-branch 1234567", builtAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) as string, trials: declared }]);
     expect(modules.flatMap((id) => /\/trial\/trials\/(.+)\.ts$/.exec(id)?.[1] ?? []).sort()).toEqual(declared.map((it) => it.id).sort());
   }, 20_000);
 });

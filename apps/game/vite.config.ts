@@ -85,7 +85,7 @@ const trialPage: Plugin = {
   name: "trial-page",
   async generateBundle() {
     const trials = await readTrials(fileURLToPath(new URL("src/client/trial/trials", import.meta.url)));
-    this.emitFile({ type: "asset", fileName: "trials.json", source: JSON.stringify({ version: VERSION, trials }) });
+    this.emitFile({ type: "asset", fileName: "trials.json", source: JSON.stringify({ version: VERSION, builtAt: new Date().toISOString(), trials }) });
   },
   transformIndexHtml: { order: "pre", handler: () => [{ tag: "script", attrs: { type: "module", src: "/src/client/trial/index.ts" }, injectTo: "head-prepend" }] },
 };

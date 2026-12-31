@@ -24,8 +24,14 @@ describe("what a trial declares", () => {
       ["beau", { variants: { a: " " } }],
       ["beau", { variants: { a: "x" }, default: "on" }],
       ["beau", { name: "" }],
+      ["beau", { about: " " }],
     ];
     for (const [id, part] of wrong) expect(() => view(id, { name: "Rendu", load, ...part }), JSON.stringify([id, part])).toThrow(`trial ${id}`);
+  });
+
+  it("may say what it changes", () => {
+    expect(view("beau", { name: "Rendu", about: "La lumière.", load }).about).toBe("La lumière.");
+    expect(look).not.toHaveProperty("about");
   });
 
   it("follows the owner's choice, and falls back on the default when it doesn't know it", () => {
