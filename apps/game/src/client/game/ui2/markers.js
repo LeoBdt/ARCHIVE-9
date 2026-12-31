@@ -1,8 +1,9 @@
 import { REDUCED, T } from "../engine/boot.js";
 import { HIT, R, S, cam, scene, simT } from "../engine/three-setup.js";
+import { labels } from "../engine/labels.js";
 import { player } from "../actors/people.js";
 import { stations } from "../world/buildings.js";
-import { HALO } from "../camera/views.js";
+import { HALO, reachOf } from "../camera/views.js";
 import { GEM_FRAMES, GEM_H, GEM_OLD, GEM_RED, GEM_W, GEM_WHITE, gem } from "./gem.js";
 import { INK } from "./art.js";
 import { UI2 } from "./state.js";
@@ -48,7 +49,7 @@ void main() {
 
 const KEY = "a9-ui2-seen";
 let mesh = null, at, look, tint, seen, last = null;
-const col = { c: null, white: null }, v = { p: null };
+const col = { c: null, white: null }, v = { p: null, up: null, at: null };
 const idOf = (st) => `${st.b?.name ?? "dehors"}/${(st.b?.stations ?? stations).indexOf(st)}`;
 // three draws from Math.random for the id of all it makes: the game's own draws must not move because of the stones
 function apart(f) { const kept = Math.random; Math.random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32; try { f(); } finally { Math.random = kept; } }
@@ -62,7 +63,7 @@ function make() {
   for (const st of stations) { st.gem = st.marker.scale.x > 0; st.marker.material = HIT; st.marker.rotation.set(0, 0, 0); }
   HALO.userData.tip.visible = false; // the followed thing's own small cube: a white stone takes its place
   try { seen = new Set(JSON.parse(localStorage.getItem(KEY) ?? "[]")); } catch { seen = new Set(); }
-  col.c = new T.Color(); col.white = new T.Color("#ffffff"); v.p = new T.Vector3();
+  col.c = new T.Color(); col.white = new T.Color("#ffffff"); v.p = new T.Vector3(); v.up = new T.Vector3(); v.at = new T.Vector3();
 }
 // how many of the screen's pixels for one of the stone's: 1 far, 2 in a room, 3 close; it only changes once well past the mark, and grows with the window
 function sizeOf(o, d) {
@@ -70,7 +71,12 @@ function sizeOf(o, d) {
   if (k > 2 && d > NEAR * 1.08) k = 2; if (k < 3 && d < NEAR * 0.92) k = 3; if (k > 1 && d > FAR * 1.05) k = 1; if (k < 2 && d < FAR * 0.95) k = 2;
   o.gemK = k; return Math.max(1, Math.round((k * tall) / S.px));
 }
-let n = 0;
+// a player's name stands over the head too: how far its top goes above the point the stone starts from
+function nameTop(up, d) {
+  for (const l of labels) if (l.obj === S.follow && l.el.style.display !== "none") return v.at.copy(l.obj.position).setY(l.obj.position.y + l.dy).sub(v.p).dot(up) + (l.el.offsetHeight * 2 * Math.tan((cam.fov * Math.PI) / 360) * d) / innerHeight;
+  return 0;
+}
+let n = 0, rise = 0, held = null;
 function put(p, row, frame, k, a, c = col.white) { at.setXYZ(n, p.x, p.y, p.z); look.setXYZW(n, frame, row, k, a); tint.setXYZ(n, c.r, c.g, c.b); n++; }
 UI2.markers = () => {
   if (!mesh) apart(make);
@@ -88,8 +94,13 @@ UI2.markers = () => {
     put(m.position, on ? ROWS.hover : seen.has(idOf(st)) ? ROWS.seen : ROWS.fresh, glint ? GEM_FRAMES + (f % 32) : f % GEM_FRAMES, k, away > FADE[0] ? 1 - (away - FADE[0]) / (FADE[1] - FADE[0]) : 1);
   }
   if (HALO.visible) {
-    const tip = HALO.userData.tip; v.p.copy(HALO.position).y += tip.position.y + 0.25; const d = v.p.distanceTo(cam.position);
-    put(v.p, ROWS.white, REDUCED ? 0 : Math.floor(simT * 8) % GEM_FRAMES, sizeOf(tip, d * 1.3), 1, col.c.copy(HALO.userData.mat.color));
+    // the stone keeps its size on the screen: its foot goes over the highest point you see of the thing, a hat's brim from above as well as its top from the side
+    const tip = HALO.userData.tip, up = v.up.set(0, 1, 0).applyQuaternion(cam.quaternion), bob = tip.position.y - HALO.userData.rest;
+    v.p.copy(HALO.position).y += HALO.userData.rest - 0.42; const d = v.p.distanceTo(cam.position), k = sizeOf(tip, d * 1.3);
+    // (eased: seen from above, a step's swinging arms must not shake it)
+    const want = Math.max(0, reachOf(S.follow, up) - v.p.dot(up), nameTop(up, d)); rise = held === S.follow ? rise + (want - rise) * 0.15 : want; held = S.follow;
+    v.p.addScaledVector(up, rise + (GEM_H - 9 + 4 + (bob / 0.12) * 2) * k * unit * d);
+    put(v.p, ROWS.white, REDUCED ? 0 : Math.floor(simT * 8) % GEM_FRAMES, k, 1, col.c.copy(HALO.userData.mat.color));
   }
   mesh.geometry.instanceCount = n; mesh.visible = n > 0;
   at.needsUpdate = look.needsUpdate = tint.needsUpdate = true;
