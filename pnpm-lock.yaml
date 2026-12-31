@@ -236,6 +236,9 @@ importers:
 
   apps/game:
     dependencies:
+      '@archive-9/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@archive-9/game-protocol':
         specifier: workspace:*
         version: link:../../packages/game-protocol

@@ -1,3 +1,4 @@
+import { SAVES } from "../../net/saves.ts";
 import { spin } from "../engine/loop.js";
 import { $, V } from "../engine/boot.js";
 import { HASH, S, hv } from "../engine/three-setup.js";
@@ -200,7 +201,7 @@ AUDIO.sounds.arch_minor = [["arch_minor", 0, 0.15]];
   // Options > Découvertes > « Secret : son »: the new one comes first and becomes the choice once; the two before stay offered
   const ch = CHOICES.find((x) => x[1] === "secret");
   if (ch && Array.isArray(ch[2]) && !ch[2].some(([v]) => v === "secret_gem")) ch[2].unshift(["secret_gem", "Arbre à cloches"]);
-  let saved = null; try { saved = JSON.parse(localStorage.getItem("a9-opts") ?? "{}").secret; } catch { /* no readable save */ }
+  let saved = null; try { saved = JSON.parse(SAVES.read("a9-opts") ?? "{}").secret; } catch { /* no readable save */ }
   if (OPT.u2snd !== 1 || saved === "secret_gem") { OPT.secret = "secret_gem"; if (OPT.u2snd !== 1) { OPT.u2snd = 1; saveOpt(); } }
 }
 

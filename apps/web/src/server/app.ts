@@ -75,7 +75,7 @@ import type { Live } from "./live.ts";
 import { join } from "node:path";
 import { hideNames, KIOSK_COOKIE, kioskKey, pageSettings, ScreenRegistry, screenSettings } from "./direct.ts";
 import { closeWhenDraining, type Drain } from "./drain.ts";
-import { fromTrial, gameDoor, gamePages, gameTicket, TRIAL_DOOR, TRIAL_TICKET, trialControls, trialLevel, trialPages, type GameDeps, type TrialDeps } from "./game.ts";
+import { accountOf, fromTrial, gameDoor, gamePages, gameTicket, TRIAL_DOOR, TRIAL_TICKET, trialControls, trialLevel, trialPages, type GameDeps, type TrialDeps } from "./game.ts";
 import { screenRelay, type ScreenRelayDeps } from "./screen.ts";
 import { buildJournal, journalAffair, journalList, namedInRows } from "./journal.ts";
 import { teamNow, teamView } from "./team.ts";
@@ -952,6 +952,16 @@ export function createApp(deps: AppDeps) {
     });
   };
   if (game) ticketFor("/api/jeu/ticket", game.secret, (viewer) => viewer.isOwner);
+  // Their own game and nobody else's. Without accounts, the address doesn't exist and the page keeps to its browser.
+  if (game?.saves) {
+    app.get("/api/jeu/compte", async (c, next) => {
+      if (!c.var.viewer.isOwner) {
+        await next();
+        return;
+      }
+      return c.json(await accountOf(deps.db, c.var.viewer.id));
+    });
+  }
   if (trial) {
     const mayEnter = async (viewer: Viewer) => (await trialLevel(deps.db, viewer)) !== null;
     ticketFor(TRIAL_TICKET, trial.secret, mayEnter);
@@ -968,7 +978,7 @@ export function createApp(deps: AppDeps) {
   const played = game ?? trial;
   if (played) {
     const mayRead = async (viewer: { id: string; isOwner: boolean }) => viewer.isOwner || (trial !== undefined && (await trialLevel(deps.db, viewer)) !== null);
-    const world = worldSnapshot(deps.db, { timezone, caps: inForce, live: deps.live, secret: played.secret });
+    const world = worldSnapshot(deps.db, { timezone, caps: inForce, live: deps.live, secret: played.secret, accounts: game?.saves === true });
     app.get("/api/jeu/monde", async (c, next) => {
       if (!(await mayRead(c.var.viewer))) {
         await next();

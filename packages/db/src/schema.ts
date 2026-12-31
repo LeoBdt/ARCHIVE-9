@@ -31,6 +31,7 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   real,
   smallint,
   text,
@@ -992,4 +993,47 @@ export const unitMeetings = pgTable(
     endedAt: timestamptz(),
   },
   (t) => [index().on(t.startedAt)],
+);
+
+/** Who came into the game, and what it keeps of them. A row appears the first time they connect. */
+export const gamePlayers = pgTable("game_players", {
+  memberId: text()
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  firstPlayedAt: createdAt(),
+  /** The character they wear, the pet beside them, their Options, what the page remembers: checked by the game's server (game-protocol/account.ts). */
+  look: jsonb(),
+  pet: text(),
+  options: jsonb(),
+  notes: jsonb(),
+  /** Where they last stood. */
+  pose: jsonb(),
+});
+
+/** What each player found, once each: lands, places, secrets, units. */
+export const gameDiscoveries = pgTable(
+  "game_discoveries",
+  {
+    memberId: text()
+      .notNull()
+      .references(() => gamePlayers.memberId, { onDelete: "cascade" }),
+    kind: text().notNull(),
+    placeId: text().notNull(),
+    foundAt: timestamptz().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.kind, t.placeId] })],
+);
+
+/** What each player owns: pieces, emotes, pets. Nothing fills it before the shop takes payments. */
+export const gameItems = pgTable(
+  "game_items",
+  {
+    memberId: text()
+      .notNull()
+      .references(() => gamePlayers.memberId, { onDelete: "cascade" }),
+    kind: text().notNull(),
+    itemId: text().notNull(),
+    gotAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.kind, t.itemId] })],
 );

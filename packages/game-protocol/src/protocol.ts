@@ -1,7 +1,9 @@
+import type { Found } from "./account.ts";
 import type { Emote, Look, Pet } from "./look.ts";
+import type { FoundKind } from "./places.ts";
 
 /** Raised with every change an open page wouldn't understand: it is then asked to reload. */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** The subprotocol both sides name; the ticket travels next to it, so nobody connects without one. */
 export const SUBPROTOCOL = "a9-jeu";
@@ -27,6 +29,8 @@ export type WirePose = [x: number, y: number, z: number, degrees: number, motion
 
 export interface WirePlayer {
   id: number;
+  /** Whose figure it is among the people of the snapshot. */
+  memberId: string;
   name: string;
   pose: WirePose;
   /** Null until their page says it, just after it connects. */
@@ -44,8 +48,8 @@ export interface PlayedEmote {
 }
 
 export type ServerMessage =
-  /** The first one: who you are, where you stand, who is here. */
-  | { t: "welcome"; id: number; now: number; pose: WirePose; players: WirePlayer[] }
+  /** The first one: who you are, where you stand, who is here. `found`: everything the account holds, or null when this server keeps none. */
+  | { t: "welcome"; id: number; memberId: string; now: number; pose: WirePose; players: WirePlayer[]; found: Found[] | null }
   | { t: "join"; player: WirePlayer }
   | { t: "leave"; id: number }
   /** Everyone who moved since the last tick. `ago`: how long before `now` they stood there, by their own page's reading of the server's clock; below 0 when it reads ahead. Several for one person, in order, when they came together. */
@@ -55,6 +59,10 @@ export type ServerMessage =
   /** Also tells someone to stand up, when the place they took was already someone's. */
   | { t: "sit"; id: number; seat: number | null }
   | { t: "emote"; id: number; emote: PlayedEmote | null }
+  /** In the account now. Also for something they had already. */
+  | { t: "found"; kind: FoundKind; id: string; at: string }
+  /** They weren't there: it isn't. */
+  | { t: "unfound"; kind: FoundKind; id: string }
   /** That move was refused: stand here, and number the next ones `n`. */
   | { t: "back"; n: number; pose: WirePose }
   /** Ask the site for a new ticket: this one ends soon. */

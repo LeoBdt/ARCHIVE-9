@@ -2,7 +2,9 @@ import type { Look, Pet } from "@archive-9/game-protocol/look";
 import { CLOSE, fromWire, TICK_MS, toWire, type PlayedEmote, type Pose, type ServerMessage, type WirePlayer } from "@archive-9/game-protocol/protocol";
 import { ARRIVAL, HELD_MAX_S, RUN_SPEED, WARP_MS, WORLD } from "@archive-9/game-protocol/rules";
 import type { ClientMessage } from "@archive-9/game-protocol/client-message";
+import { birdLands, onArrivalWay, standsAt, throughDoor } from "@archive-9/game-protocol/places";
 import type { Ticket } from "@archive-9/game-protocol/ticket";
+import type { Account } from "./accounts.ts";
 
 /** Who still plays is asked again this often: someone who left the Discord server is out within two of these. */
 export const RENEW_MS = 60_000;
@@ -22,6 +24,8 @@ export interface Player {
   readonly memberId: string;
   readonly name: string;
   readonly link: Link;
+  /** Null when this server keeps none: a trial, or no database. Discoveries then stay on their page. */
+  readonly account: Account | null;
   pose: Pose;
   /** Where they went since the last tick, and when, as their page says: all of it, a hold-up on the way would cut the corners. */
   path: { at: number; pose: Pose }[];
@@ -60,7 +64,7 @@ export class World {
     return [...this.#players.values()].some((p) => p.memberId === memberId);
   }
 
-  enter(ticket: Ticket, link: Link, now: number): Player {
+  enter(ticket: Ticket, link: Link, now: number, account: Account | null = null): Player {
     const others = [...this.#players.values()].filter((p) => p.memberId === ticket.memberId);
     if (!ticket.manyWindows) {
       for (const old of others) {
@@ -72,7 +76,8 @@ export class World {
     const seen = this.#left.get(ticket.memberId);
     this.#left.delete(ticket.memberId);
     const resumed = seen && seen.until > now ? seen : null;
-    const pose = resumed?.pose ?? { ...ARRIVAL, heading: Math.PI, motion: "still" };
+    // The account remembers for longer, a new server included: their page is still where it was.
+    const pose = resumed?.pose ?? account?.pose ?? { ...ARRIVAL, heading: Math.PI, motion: "still" };
     // Coming back doesn't refill the run, nor the warp: reconnecting in a loop would be a way to fly across.
     const reach = resumed?.reach ?? RUN_SPEED * HELD_MAX_S;
     const player: Player = {
@@ -80,6 +85,7 @@ export class World {
       memberId: ticket.memberId,
       name: ticket.name,
       link,
+      account,
       pose,
       path: [],
       reach,
@@ -93,7 +99,7 @@ export class World {
       checkedAt: now,
       asked: false,
     };
-    send(player, { t: "welcome", id, now, pose: toWire(pose), players: [...this.#players.values()].map(wirePlayer) });
+    send(player, { t: "welcome", id, memberId: ticket.memberId, now, pose: toWire(pose), players: [...this.#players.values()].map(wirePlayer), found: account?.found ?? null });
     this.#tell({ t: "join", player: wirePlayer(player) });
     this.#players.set(id, player);
     return player;
@@ -114,14 +120,27 @@ export class World {
       case "warp":
         this.#move(player, message, now);
         break;
-      // Whether they own what they wear, play or bring along isn't known here yet: any piece, emote or pet of the game's lists
-      // goes through. The check comes with the discoveries (plan step 4) and the purse (plan step 6).
+      case "found":
+        this.#found(player, message, now);
+        break;
+      case "options":
+        player.account?.change({ options: message.options });
+        break;
+      case "notes":
+        player.account?.note(message.notes, now);
+        break;
+      // Whether they bought what they wear, play or bring along isn't known here yet: any piece and any emote of the game's lists
+      // goes through, and any pet that is for sale. The check comes with the purse (plan step 6).
       case "look":
         player.look = message.look;
+        player.account?.change({ look: message.look });
         this.#tell({ t: "look", id: player.id, look: message.look }, player);
         break;
       case "pet":
+        // Not theirs yet: nobody sees it, and the one they had stays in the account.
+        if (player.account && !player.account.mayHave(message.pet)) break;
         player.pet = message.pet;
+        player.account?.change({ pet: message.pet });
         this.#tell({ t: "pet", id: player.id, pet: message.pet }, player);
         break;
       case "emote":
@@ -146,20 +165,40 @@ export class World {
     const distance = Math.hypot(pose.x - player.pose.x, pose.z - player.pose.z);
     // A centimetre more than the edge: positions are rounded to it.
     const outside = Math.hypot(pose.x, pose.z) > WORLD.radius + 0.01 || pose.y < WORLD.bottom || pose.y > WORLD.top;
-    // A warp goes anywhere in the world, once a second. When the server knows the places (plan step 4), only to one of them.
-    const refused = message.t === "warp" ? now - player.warpAt < WARP_MS : distance > player.reach;
+    // The game's own ways are the only ones that take someone further than they can run, once a second.
+    const carried = message.t === "warp" && this.#leads(player, pose);
+    const refused = carried ? now - player.warpAt < WARP_MS : distance > player.reach;
     if (outside || refused) {
       player.back++;
       send(player, { t: "back", n: player.back, pose: toWire(player.pose) });
       return;
     }
-    if (message.t === "warp") player.warpAt = now;
+    if (carried) player.warpAt = now;
     else player.reach -= distance;
     player.pose = pose;
+    player.account?.change({ pose });
     // A page's reading of our clock is believed within what a slow network explains. A little ahead of ours, it still tells an even walk.
     const held = HELD_MAX_S * 1000;
     player.path.push({ at: Math.max(now - held, Math.min(now + held, message.at)), pose });
     if (player.path.length > PATH_MAX) player.path.shift();
+  }
+
+  /** Whether the game has a way from where they stand to there: the arrival, a door, the bird. Without accounts it can't tell, and any place will do. */
+  #leads({ account, pose: from }: Player, to: Pose): boolean {
+    if (!account) return true;
+    return onArrivalWay(to) || throughDoor(from, to, account.houses()) || birdLands(to, (kind, id) => account.has(kind, id) !== undefined, account.houses());
+  }
+
+  /** Theirs if they stand there: the page's word isn't enough. All their windows hear it. */
+  #found(player: Player, { kind, id }: Extract<ClientMessage, { t: "found" }>, now: number): void {
+    const { account } = player;
+    if (!account) return;
+    if (!account.has(kind, id) && !standsAt(kind, id, player.pose, account.houses())) {
+      send(player, { t: "unfound", kind, id });
+      return;
+    }
+    const { at } = account.discover(kind, id, now);
+    for (const each of this.#players.values()) if (each.account === account) send(each, { t: "found", kind, id, at });
   }
 
   /** The first to ask for a place has it. */
@@ -205,4 +244,4 @@ function send(player: Player, message: ServerMessage): void {
   player.link.send(JSON.stringify(message));
 }
 
-const wirePlayer = ({ id, name, pose, look, pet, seat, emote }: Player): WirePlayer => ({ id, name, pose: toWire(pose), look, pet, seat, emote });
+const wirePlayer = ({ id, memberId, name, pose, look, pet, seat, emote }: Player): WirePlayer => ({ id, memberId, name, pose: toWire(pose), look, pet, seat, emote });

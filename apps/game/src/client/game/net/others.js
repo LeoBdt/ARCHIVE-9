@@ -8,11 +8,12 @@ import { grainOf } from "../actors/figures-grain.js";
 import { wearFigure } from "../actors/wear-figure.js";
 import { WEAR_SAVE, wearReskin } from "../actors/wear-player.js";
 import { player, stride, visitors } from "../actors/people.js";
-import { giveLantern, stroll } from "../actors/villagers.js";
+import { giveLantern, plays, stroll } from "../actors/villagers.js";
 import { PH, surfaceAt } from "../actors/physics.js";
 import { SIT, seatPlaces, sitPose, standUp } from "../actors/seats.js";
 import { EMW, emoDef, emoEnd, emoPlay } from "../emotes/emotes.js";
 import { PN } from "../admin/panel.js";
+import { bookSet } from "../world/places.js";
 import { FIT, ROY, SHOPUI, petAlive, petBury, petHeel, petPuff } from "../shop/shop.js";
 
 /**
@@ -41,6 +42,8 @@ export function mine() {
 }
 export function put(pose) { player.position.set(pose.x, pose.y, pose.z); player.rotation.y = pose.heading; PH.vy = 0; PH.ground = true; }
 export const stand = () => standUp();
+export const playing = plays;
+export const book = bookSet;
 
 /* --- the others --- */
 export function dress(id, name, look) {

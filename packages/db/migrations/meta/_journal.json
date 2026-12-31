@@ -281,6 +281,13 @@
       "when": 1798679079604,
       "tag": "0039_private_dm_images",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798710444418,
+      "tag": "0040_game_accounts",
+      "breakpoints": true
     }
   ]
 }

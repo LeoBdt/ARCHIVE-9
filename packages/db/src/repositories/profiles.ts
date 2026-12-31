@@ -2,7 +2,7 @@ import { and, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { readBotStateKey, writeBotState } from "./events.ts";
 import { forgetTester } from "./settings.ts";
-import { aiExchanges, aiUsage, members, messages, profileFacts, profileSummaries, relationships, skills, factCorrections, feedback, memberPreferences, voiceWelcomes, decisions, botEvents, settingChanges, followUps, unitMeetings, unitNotes, unitTasks } from "../schema.ts";
+import { aiExchanges, aiUsage, members, messages, profileFacts, profileSummaries, relationships, skills, factCorrections, feedback, memberPreferences, voiceWelcomes, decisions, botEvents, settingChanges, followUps, gamePlayers, unitMeetings, unitNotes, unitTasks } from "../schema.ts";
 
 export async function profileOverview(db: Database, memberId: string) {
   const [[member], [facts], [msgs], [summary], [relation]] = await Promise.all([
@@ -66,6 +66,8 @@ export async function forgetMember(db: Database, memberId: string, how: { webhoo
     await tx.delete(memberPreferences).where(eq(memberPreferences.memberId, memberId));
     await tx.delete(voiceWelcomes).where(eq(voiceWelcomes.memberId, memberId));
     await tx.delete(followUps).where(eq(followUps.memberId, memberId));
+    // Their game: the discoveries and the objects go with it.
+    await tx.delete(gamePlayers).where(eq(gamePlayers.memberId, memberId));
     // What the models read or wrote about them goes too: their replies' calls, and any exchange naming them.
     const [who] = await tx.select({ username: members.username, displayName: members.displayName }).from(members).where(eq(members.id, memberId));
     // A webhook wears a real member's name: only its ID points at it, or their data would go with it.

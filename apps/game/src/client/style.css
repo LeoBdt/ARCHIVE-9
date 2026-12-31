@@ -1067,7 +1067,6 @@ body:not(.st):not(.fl) #line.bc{max-width:min(1100px,calc(100vw - 816px))}
 #book .bl button[aria-pressed=true],#book .bl button[data-pg]:hover{background:#33333b;color:#f3f0e7;border-color:#33333b}
 #book .bl button[aria-pressed=true] u i,#book .bl button[data-pg]:hover u i{background:#5a5a66}
 #book .bl button[aria-pressed=true] u i.ok,#book .bl button[data-pg]:hover u i.ok{background:#f5d76e}
-#bforget{margin-top:auto;padding:10px 0 0!important;border:0!important;background:none!important;color:#33333b!important;font:12px "JetBrains Mono",monospace!important;text-transform:none!important;text-align:left;text-decoration:underline;text-underline-offset:3px}
 #book .br{box-sizing:border-box;min-width:0;max-height:calc(92vh - 8px);overflow:auto;padding:16px 20px 14px}
 #book .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 #book .top>b{font:700 12px "Silkscreen",monospace;text-transform:uppercase;letter-spacing:1px}
@@ -1166,17 +1165,17 @@ body:not(.st):not(.fl) #line.bc{max-width:min(1100px,calc(100vw - 816px))}
 #volwhite{background:#f4f6fb;opacity:0}
 /* every button answers the finger; nothing else moves */
 /* a boxed button rests on a hard under-shadow (3px, the size of the key caps' one) and sinks onto it */
-.hud.tr button,#enter,#opts :not(.rdo)>button:not([data-tab],[data-lum],.esc),#book :not(.tabs)>button:not(#bforget,#bclose),#track .made button,#track .tk-m button,#track .chain button:not(.ar),#panel .pf [data-pg],#panel .lect-go,#panel .lect-again,.card.rel .adm .pk button,.card.rel .adm .acts .ok{transition:transform .07s,box-shadow .07s}
-.hud.tr button,#opts :not(.rdo)>button:not([data-tab],[data-lum],.esc),#book :not(.tabs)>button:not(#bforget,#bclose),#track .made button,#track .tk-m button,#track .chain button:not(.ar),#panel .pf [data-pg],#panel .lect-go,#panel .lect-again,.card.rel .adm .pk button,.card.rel .adm .acts .ok{box-shadow:0 3px 0 var(--pu,#8d8d98)}
+.hud.tr button,#enter,#opts :not(.rdo)>button:not([data-tab],[data-lum],.esc),#book :not(.tabs)>button:not(#bclose),#track .made button,#track .tk-m button,#track .chain button:not(.ar),#panel .pf [data-pg],#panel .lect-go,#panel .lect-again,.card.rel .adm .pk button,.card.rel .adm .acts .ok{transition:transform .07s,box-shadow .07s}
+.hud.tr button,#opts :not(.rdo)>button:not([data-tab],[data-lum],.esc),#book :not(.tabs)>button:not(#bclose),#track .made button,#track .tk-m button,#track .chain button:not(.ar),#panel .pf [data-pg],#panel .lect-go,#panel .lect-again,.card.rel .adm .pk button,.card.rel .adm .acts .ok{box-shadow:0 3px 0 var(--pu,#8d8d98)}
 #track .tk-m button,#panel .pf [data-pg]{--pu:#34858c}
 #book button,.card.rel .adm .pk button{--pu:#b0a78e}
 .card.rel .adm .acts .ok{--pu:#744c28}
-.hud.tr button:hover,#enter:hover,#opts :not(.rdo)>button:not([data-tab],[data-lum],.esc):hover,#book :not(.tabs)>button:not(#bforget,#bclose):hover,#track .made button:hover,#track .tk-m button:hover,#track .chain button:not(.ar):hover,#panel .pf [data-pg]:hover,#panel .lect-go:hover,#panel .lect-again:hover,.card.rel .adm .pk button:hover,.card.rel .adm .acts .ok:hover{transform:translateY(-1px)}
-.hud.tr button:active,#opts :not(.rdo)>button:not([data-tab],[data-lum],.esc):active,#book :not(.tabs)>button:not(#bforget,#bclose):active,#track .made button:active,#track .tk-m button:active,#track .chain button:not(.ar):active,#panel .pf [data-pg]:active,#panel .lect-go:active,#panel .lect-again:active,.card.rel .adm .pk button:active,.card.rel .adm .acts .ok:active{transform:translateY(3px);box-shadow:0 0 0 transparent}
+.hud.tr button:hover,#enter:hover,#opts :not(.rdo)>button:not([data-tab],[data-lum],.esc):hover,#book :not(.tabs)>button:not(#bclose):hover,#track .made button:hover,#track .tk-m button:hover,#track .chain button:not(.ar):hover,#panel .pf [data-pg]:hover,#panel .lect-go:hover,#panel .lect-again:hover,.card.rel .adm .pk button:hover,.card.rel .adm .acts .ok:hover{transform:translateY(-1px)}
+.hud.tr button:active,#opts :not(.rdo)>button:not([data-tab],[data-lum],.esc):active,#book :not(.tabs)>button:not(#bclose):active,#track .made button:active,#track .tk-m button:active,#track .chain button:not(.ar):active,#panel .pf [data-pg]:active,#panel .lect-go:active,#panel .lect-again:active,.card.rel .adm .pk button:active,.card.rel .adm .acts .ok:active{transform:translateY(3px);box-shadow:0 0 0 transparent}
 #enter:active{transform:translateY(5px);box-shadow:0 0 0 transparent} /* its own shadow is 5px */
 /* a text button dips */
-.tc button,.card button:not(.row),#panel .more,#panel .lg-nav button,#panel .gr-path button,#panel .foot.esc,#track .foot.esc,#opts .rdo button,#bforget,#bclose{transition:transform .07s}
-.tc button:active,.card button:not(.row):active,#panel .more:active,#panel .lg-nav button:active,#panel .gr-path button:active,#panel .foot.esc:active,#track .foot.esc:active,#opts .rdo button:active,#bforget:active,#bclose:active{transform:translateY(2px)}
+.tc button,.card button:not(.row),#panel .more,#panel .lg-nav button,#panel .gr-path button,#panel .foot.esc,#track .foot.esc,#opts .rdo button,#bclose{transition:transform .07s}
+.tc button:active,.card button:not(.row):active,#panel .more:active,#panel .lg-nav button:active,#panel .gr-path button:active,#panel .foot.esc:active,#track .foot.esc:active,#opts .rdo button:active,#bclose:active{transform:translateY(2px)}
 /* a row of a list shares its rule with the next one: the rule stays, the text dips inside (same height, 2px taken from the bottom padding) */
 .card.rel .row:active{padding:10px 0 6px}
 #panel .hk:active{padding:8px 8px 4px}

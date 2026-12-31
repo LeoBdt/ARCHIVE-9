@@ -1,4 +1,4 @@
-import { resetProgress } from "../world/places.js";
+import { SAVES } from "../../net/saves.ts";
 import { $ } from "../engine/boot.js";
 import { HASH, S, SMOOTH, hv } from "../engine/three-setup.js";
 import { BUSES, applyMix, snd } from "../sound/sound.js";
@@ -15,7 +15,7 @@ import { optsShop } from "../shop/shop.js";
 import { optsPets } from "../shop/pets-panel.js";
 import { html, put } from "../../ui/html.ts";
 
-/* ---------- options: looks and sounds to try, and the mixing desk (kept on this browser; with the Discord account in the real game) ---------- */
+/* ---------- options: looks and sounds to try, and the mixing desk (kept with the account, net/saves.ts) ---------- */
 export const OPT = { devFly: false, bots: false, music: "*", musicRate: "normal", amb: true, relief: true, smooth: true, admin: "", secret: "secret_heal", mix: {}, beds: {}, v: 4 };
 // a save from before the rotation existed held the old default (one looping piece): it moves to the rotation.
 // Before v4 (Léo's picks of 21/12, fourth round) the discoveries had other sounds and a choice of looks: what was decided is gone from the save, what is still a choice takes its new default
@@ -32,7 +32,7 @@ const OPT_OLD = ["discover", "sub", "known", "secret", "finale", "grave", "bnZon
 // - the interface: its loudest take (a book shut, -23) was over most of the world's. At 45 % (-7 dB) it is at -30, 6 dB under the world's loudest.
 // Set in dB by the tables and already in order, left at 100 %: ambience, weather, discoveries, emotes and the bird's journey (their own fader now)
 const MIX_DEF = { music: 0.2, steps: 0.5, world: 0.35, ui: 0.45 }, MIX_WAS = { music: 0.2 };
-export const saveOpt = () => { try { localStorage.setItem("a9-opts", JSON.stringify(OPT)); } catch { /* storage refused: kept for this visit only */ } };
+export const saveOpt = () => { SAVES.keep("a9-opts", JSON.stringify(OPT)); };
 export const CHOICES = [
   ["Musique", "music", [["", "Aucune"], ["*", "Toutes, tour à tour"], ["town-theme", "Town Theme"], ["the-old-tower-inn", "The Old Tower Inn"], ["minstrel-dance", "Minstrel Dance"], ["the-bards-tale", "The Bard's Tale"], ["exploration", "Exploration"], ["harvest-season", "Harvest Season"], ["market-day", "Market Day"], ["rejoicing", "Rejoicing"], ["kings-feast", "King's Feast"], ["lament-for-a-warriors-soul", "Lament for a Warrior's Soul"], ["rising-moon", "Rising Moon"], ["a-new-town", "A New Town"]]],
   ["Silences entre deux morceaux", "musicRate", [["rare", "Longs"], ["normal", "Moyens"], ["often", "Courts"]]],
@@ -65,7 +65,7 @@ export let drawOpts = function () {
   const el = $("#opts"), slider = (grp, k, label) => html`<label>${label}</label><input type="range" min="0" max="150" step="5" value="${Math.round((OPT[grp][k] ?? 1) * 100)}" data-g="${grp}" data-k="${k}"><b>${pct(OPT[grp][k] ?? 1)}</b>`;
   put(el, html`${[html`<div class="tabs"><button data-tab="choix" aria-pressed="${String(optTab === "choix")}">Choix</button><button data-tab="mix" aria-pressed="${String(optTab === "mix")}">Mixage</button></div>`,
     optTab === "lum" ? lumOpts() : optTab !== "mix"
-      ? html`${CHOICES.filter((c) => (c[3] ?? "choix") === optTab).map(([title, key, list]) => html`<h3>${title}</h3><div class="row">${listOf(list).map(([v, l], i) => html`<button data-k="${key}" data-i="${i}" aria-pressed="${String(OPT[key] === v)}">${l}</button>`)}</div>`)}${optTab === "dec" ? html`<h3>Revoir</h3><div class="row">${REPLAY.map(([k, l]) => html`<button data-replay="${k}">${l}</button>`)}</div>` : html`${emoOpts()}${gardeOpts()}<div class="dev"><h3>Dev (maquette)</h3><div class="row"><button id="gentree">Rejouer l'entrée</button><button id="devfly" aria-pressed="${String(OPT.devFly)}">Voyage rapide toujours actif</button><button id="devreset">Remettre la progression à zéro</button><button id="mxcopy">Copier les réglages</button></div>${CHOICES.filter((c) => c[3] === "dev").map(([title, key, list]) => html`<h3>${title}</h3><div class="row">${listOf(list).map(([v, l], i) => html`<button data-k="${key}" data-i="${i}" aria-pressed="${String(OPT[key] === v)}">${l}</button>`)}</div>`)}</div>`}`
+      ? html`${CHOICES.filter((c) => (c[3] ?? "choix") === optTab).map(([title, key, list]) => html`<h3>${title}</h3><div class="row">${listOf(list).map(([v, l], i) => html`<button data-k="${key}" data-i="${i}" aria-pressed="${String(OPT[key] === v)}">${l}</button>`)}</div>`)}${optTab === "dec" ? html`<h3>Revoir</h3><div class="row">${REPLAY.map(([k, l]) => html`<button data-replay="${k}">${l}</button>`)}</div>` : html`${emoOpts()}${gardeOpts()}<div class="dev"><h3>Dev (maquette)</h3><div class="row"><button id="gentree">Rejouer l'entrée</button>${SAVES.account ? "" : html`<button id="devfly" aria-pressed="${String(OPT.devFly)}">Voyage rapide toujours actif</button>`}<button id="mxcopy">Copier les réglages</button></div>${CHOICES.filter((c) => c[3] === "dev").map(([title, key, list]) => html`<h3>${title}</h3><div class="row">${listOf(list).map(([v, l], i) => html`<button data-k="${key}" data-i="${i}" aria-pressed="${String(OPT[key] === v)}">${l}</button>`)}</div>`)}</div>`}`
       : html`<h3>Volumes</h3><div class="mx">${BUSES.map(([k, l]) => slider("mix", k, l))}</div><div class="row act"><button id="mxreset">Remettre le mixage d'origine</button></div>`]}`);
   el.querySelectorAll("[data-tab]").forEach((x) => (x.onclick = () => { optTab = x.dataset.tab; snd("metalClick", null, 0.4); drawOpts(); }));
   el.querySelectorAll("button[data-k]").forEach((x) => (x.onclick = () => { const [, key, list] = CHOICES.find((c) => c[1] === x.dataset.k); OPT[key] = listOf(list)[+x.dataset.i][0]; saveOpt(); if (!TRY[key]) snd("metalClick", null, 0.4); applyOpt(key); drawOpts(); }));
@@ -75,8 +75,6 @@ export let drawOpts = function () {
   gardeOptsWire(el); // the wardrobe and the entry: 87-garde-3-jeu.js
   if ($("#mxreset")) $("#mxreset").onclick = () => { for (const [k] of BUSES) OPT.mix[k] = MIX_DEF[k] ?? 1; applyMix(); saveOpt(); drawOpts(); };
   if ($("#devfly")) $("#devfly").onclick = () => { OPT.devFly = !OPT.devFly; saveOpt(); snd("metalClick", null, 0.4); drawOpts(); };
-  // asked twice, like « Tout oublier » in the notebook
-  if ($("#devreset")) $("#devreset").onclick = (e) => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Tout effacer pour de bon ?"; return; } resetProgress(); snd("metalLatch", null, 0.5); b.textContent = "Progression à zéro"; delete b.dataset.sure; };
   // the numbers as text, to send them back once tuned by ear
   if ($("#mxcopy")) $("#mxcopy").onclick = (e) => { const t = JSON.stringify(OPT); const b = e.currentTarget; (navigator.clipboard?.writeText(t) ?? Promise.reject()).then(() => (b.textContent = "Copié"), () => prompt("Réglages", t)); };
   // what the other files add to it, in this order
@@ -89,7 +87,7 @@ export const set_drawOpts = (v) => (drawOpts = v);
 
 
 export function init() {
-try { const saved = JSON.parse(localStorage.getItem("a9-opts") ?? "{}"); if (!("musicRate" in saved)) delete saved.music; if (saved.v !== 4) for (const k of OPT_OLD) Reflect.deleteProperty(saved, k); delete saved.ui; Object.assign(OPT, saved, { v: 4 }); } catch { /* no readable save: the defaults */ }
+try { const saved = JSON.parse(SAVES.read("a9-opts") ?? "{}"); if (!("musicRate" in saved)) delete saved.music; if (saved.v !== 4) for (const k of OPT_OLD) Reflect.deleteProperty(saved, k); delete saved.ui; Object.assign(OPT, saved, { v: 4 }); } catch { /* no readable save: the defaults */ }
 // a save whose faders were never moved (all at 100 %, or at the default of before 28/12) takes the new default once; one that was moved is the player's: it stays
 { const still = (def) => BUSES.every(([k]) => !(k in OPT.mix) || OPT.mix[k] === (def[k] ?? 1)); if (OPT.mixV !== 2 && (still({}) || still(MIX_WAS))) OPT.mix = {}; }
 OPT.mixV = 2;

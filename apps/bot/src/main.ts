@@ -6,6 +6,7 @@ import {
   currentSelfState,
   ensureIntrospection,
   ensureServerProfile,
+  ensureGameRole,
   ensureScreenRole,
   ensureVectorStore,
   ensureWebRole,
@@ -90,6 +91,10 @@ if (env.WEB_DB_PASSWORD) {
 if (env.SCREEN_DB_PASSWORD) {
   await ensureScreenRole(sqlClient, env.SCREEN_DB_PASSWORD);
   log.info("screen database user ready");
+}
+if (env.GAME_DB_PASSWORD) {
+  await ensureGameRole(sqlClient, env.GAME_DB_PASSWORD);
+  log.info("game database user ready");
 }
 // Its own code, read in conversations and during the evening investigation.
 const source = new SourceCode({ repo: env.GITHUB_REPO, sha: env.GIT_SHA });

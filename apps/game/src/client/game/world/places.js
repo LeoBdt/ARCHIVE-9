@@ -16,6 +16,7 @@ import { bookFinale } from "./finale-secrets.js";
 import { bookPlaces } from "./finale-places.js";
 import { ARCH_N, archCount, bookArchives } from "./finale-archives.js";
 import { landingBanner } from "../ui/map-landing-banner.js";
+import { SAVES } from "../../net/saves.ts";
 import { bookLayout } from "../ui/window-looks.js";
 import { html, put } from "../../ui/html.ts";
 
@@ -53,8 +54,8 @@ const SUB_EXIT_M = 3; // same rule for a sub-zone at a walk (8 × 0.4 = 3.2), pe
 const PASS_S = 1.4; // a sub-zone you already know only shows once you stayed 1.4 s: the walk across the longest one you just pass through (the drawbridge, 11 m at 8 m/s)
 const AWAY_S = 30; // a place greets you again after 30 s away: 240 m at a walk, more than the widest zone, so you really went somewhere else
 
-// What the player has done, one serialisable object. Prototype: kept on this browser.
-// Real game: saved with the Discord account, and shown on the person's dossier at the bureau (game stats).
+// What the player has done, one serialisable object. Kept with the account (net/saves.ts), which holds what
+// the server confirmed; on this browser when the site keeps none.
 // { v: 1, zones: { "castle": "2026-12-21T10:02:11.000Z" }, subs: { "tri": "…" }, secrets: { "la-grotte": "…" }, playedS: 5400, walkedM: 12800 }
 // zones / subs / secrets: id → ISO date of the discovery. playedS: seconds in the game. walkedM: metres walked.
 // archives: number of the ARCHIVE unit → ISO date you met it (78-archives.js). finales: secrets / places / archives → ISO date its finale played (74-queue.js).
@@ -63,13 +64,20 @@ export const freshProgress = () => ({ v: 1, zones: {}, subs: {}, secrets: {}, ar
 // test hooks that make up a progress (lastsecret, lastplace, met=, metall, annq): nothing of it is saved
 let PROGRESS_SIM;
 export let PROGRESS;
-export function saveProgress() { if (ZN.dry || PROGRESS_SIM) return; try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(PROGRESS)); } catch { /* storage refused: kept for this visit only */ } }
+export function saveProgress() { if (ZN.dry || PROGRESS_SIM) return; SAVES.keep(PROGRESS_KEY, JSON.stringify(PROGRESS)); }
+// the server's word on something found: its date, or null when it doesn't count (you weren't there). Said quietly: what you found by yourself was announced
+export function bookSet(kind, id, at) {
+  const book = PROGRESS[{ zone: "zones", sub: "subs", secret: "secrets", archive: "archives" }[kind]]; if (at) book[id] = at; else Reflect.deleteProperty(book, id);
+  if (kind === "secret") for (const s of SECRETS) if (secretId(s) === id) s.found = !!at;
+  carnet();
+}
 function loadProgress() {
   const stamp = new Date().toISOString();
   try {
-    const p = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? "null");
+    const p = JSON.parse(SAVES.read(PROGRESS_KEY) ?? "null");
     if (p?.v === 1) { for (const k of ["zones", "subs", "secrets", "archives", "finales"]) Object.assign(PROGRESS[k], p[k]); PROGRESS.playedS = +p.playedS || 0; PROGRESS.walkedM = +p.walkedM || 0; }
     // before v3i: two lists of French names (a9-zones mixed zones and places, a9-secrets). Their dates are unknown: the day of the move.
+    if (SAVES.account) { for (const s of SECRETS) s.found = !!PROGRESS.secrets[secretId(s)]; return; }
     const oldZ = JSON.parse(localStorage.getItem("a9-zones") ?? "null"), oldS = JSON.parse(localStorage.getItem("a9-secrets") ?? "null");
     if (Array.isArray(oldZ)) for (const n of oldZ) { const z = ZONES.find((x) => x.name === n) ?? (n === "La cour du château" ? zoneById.castle : null), s = SUBS.find((x) => x.name === n); if (z) PROGRESS.zones[z.id] ??= stamp; if (s) { PROGRESS.subs[s.id] ??= stamp; PROGRESS.zones[s.zone.id] ??= stamp; } }
     if (Array.isArray(oldS)) for (const n of oldS) { const s = SECRETS.find((x) => x.name === n); if (s) PROGRESS.secrets[secretId(s)] ??= stamp; }
@@ -77,8 +85,8 @@ function loadProgress() {
   } catch { /* no readable save: a fresh start */ }
   for (const s of SECRETS) s.found = !!PROGRESS.secrets[secretId(s)];
 }
-// the one reset (« Tout oublier »): everything PROGRESS holds, what waits in the queue, and what the finales left in the world
-export function forgetProgress() { Object.assign(PROGRESS, freshProgress()); ANN.q.length = 0; ANN.owed = 0; for (const s of SECRETS) s.found = s.late = false; Object.assign(ZN, { zone: null, sub: null, candZ: null, candS: null, left: {}, wait: { zone: null, sub: null } }); saveProgress(); finalesSync(); }
+// the one reset, never a player's: a tool of dev/. Everything PROGRESS holds, what waits in the queue, and what the finales left in the world
+function forgetProgress() { Object.assign(PROGRESS, freshProgress()); ANN.q.length = 0; ANN.owed = 0; for (const s of SECRETS) s.found = s.late = false; Object.assign(ZN, { zone: null, sub: null, candZ: null, candS: null, left: {}, wait: { zone: null, sub: null } }); saveProgress(); finalesSync(); }
 
 // where you stand right now: the land (zone) and, inside it, the smaller place (sub), or null. Read by the ambience and the music.
 export const WHERE = { zone: null, sub: null };
@@ -171,13 +179,9 @@ export function drawBook() {
     arch: [`ARCHIVE ${archCount()}/${ARCH_N}`, bookArchives],
     lieux: [`Lieux ${sn}/${SUBS.length}`, () => html`<h3>Contrées : ${zn} sur ${ZONES.length}</h3><h3 class="r">Lieux : ${sn} sur ${SUBS.length}</h3>${bookPlaces()}${ZONES.map(zone)}`],
   };
-  put($("#book .in"), html`<h2>Carnet</h2><div class="tabs">${Object.entries(pages).map(([k, [l]]) => html`<button data-pg="${k}" aria-pressed="${String(k === BOOK.page)}">${l}</button>`)}</div>${pages[BOOK.page][1]()}<div class="act"><button id="bforget">Tout oublier</button><button id="bclose">Fermer</button></div>`);
+  put($("#book .in"), html`<h2>Carnet</h2><div class="tabs">${Object.entries(pages).map(([k, [l]]) => html`<button data-pg="${k}" aria-pressed="${String(k === BOOK.page)}">${l}</button>`)}</div>${pages[BOOK.page][1]()}<div class="act"><button id="bclose">Fermer</button></div>`);
   $("#book .in").querySelectorAll("[data-pg]").forEach((x) => (x.onclick = () => { BOOK.page = x.dataset.pg; snd("bookFlip2", null, 0.5); drawBook(); }));
   $("#bclose").onclick = toggleBook;
-  $("#bforget").onclick = (e) => {
-    if (!e.currentTarget.dataset.sure) { e.currentTarget.dataset.sure = 1; e.currentTarget.textContent = "Oublier pour de bon ?"; return; }
-    forgetProgress(); carnet();
-  };
   bookLayout();
 }
 export function toggleBook() { const el = $("#book"), on = !bookOpen(); el.style.display = on ? "flex" : "none"; if (on) drawBook(); snd(on ? "bookOpen" : "bookClose", null, 0.6); }

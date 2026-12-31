@@ -13,6 +13,7 @@ flowchart LR
   BOT --> PG[(postgres)]
   WEB[web] --> PG
   SCR[screen] --> PG
+  GAME --> PG
   BK[backup] -->|daily pg_dump| PG
   U[Browsers and kiosks] --> CF[Cloudflare]
   CF --> T[tunnel]
@@ -31,15 +32,16 @@ flowchart LR
 | `bot` | `ghcr.io/<owner>/archive-9-bot` | 448 MB | `db`, `egress` | the Discord process (ARCHIVE-9 and the accounts of ARCHIVE-1 to 8), the learning jobs and the site's requests |
 | `web` | `ghcr.io/<owner>/archive-9-web` | 256 MB | `db`, `egress`, `essai` | the site: API, login and the built client |
 | `screen` | `ghcr.io/<owner>/archive-9-screen` | 128 MB | `db` | le direct's server, relayed by the site at `/direct` |
-| `game` | `ghcr.io/<owner>/archive-9-game` | 128 MB | `game` | the game's server, off unless the `game` profile is on: who is in it and where they stand, over WebSocket |
+| `game` | `ghcr.io/<owner>/archive-9-game` | 128 MB | `game`, `db` | the game's server, off unless the `game` profile is on: who is in it, where they stand and what they found, over WebSocket; keeps each player's game in the database |
 | `game-essai` | `ghcr.io/<owner>/archive-9-game:essai` | 128 MB | `essai` | a version of the game being tried at `/jeu-essai`, page and server together, off most of the time. It is not in `docker-compose.yml`: it is a compose project of its own ([`docker/essai.compose.yml`](../docker/essai.compose.yml)) |
 | `proxy` | `caddy`, pinned version | 64 MB | `egress`, `game`, `essai` | relays to every running `web` container ([`docker/Caddyfile`](../docker/Caddyfile)), so an update starts the new one before stopping the old one; sends the game's connections to `game` |
 | `tunnel` | `cloudflare/cloudflared`, pinned version | 128 MB | `egress` | Cloudflare Tunnel to `proxy:80` |
 | `backup` | `postgres:18-alpine` | 64 MB | `db` | `pg_dump` at start-up then every 24 h, keeps `BACKUP_KEEP_DAYS` days |
 
-- `db` is an internal network with no internet access. `postgres`, `screen` and `backup` are only on it. `game` is another one, between `proxy` and the game, and `essai` a third, between `web`, `proxy` and a trial of the game. From there the trial reaches neither the database nor the internet, nor the real game directly. It can reach `web` and `proxy`, like any visitor without a session, and has no ticket the real game accepts.
+- `db` is an internal network with no internet access. `postgres`, `screen` and `backup` are only on it. `game` is another one, between `proxy` and the game (which is also on `db`), and `essai` a third, between `web`, `proxy` and a trial of the game. From there the trial reaches neither the database nor the internet, nor the real game directly. It can reach `web` and `proxy`, like any visitor without a session, and has no ticket the real game accepts.
 - No service publishes a port. The only way in is the tunnel, and it only reaches `proxy`, which only reaches `web`, `game` and `game-essai`.
 - `web` and `screen` wait for `bot` to be healthy: the bot creates their database users at start-up.
+- `game` waits for no service: the site only sends players to it once it can read the database, and until the bot has made its user, whoever tries to come in is turned away and their page tries again.
 - No service waits for `game`: stopped or broken, the site and le direct go on without it.
 - `bot`, `web`, `screen` and `game` each answer `GET /health`, which Docker uses as the healthcheck.
 
@@ -61,7 +63,7 @@ How to run them is in [Self-hosting](self-hosting.md).
 | `core` | pure domain logic: ingress decision, bot loop guard, debouncer, transcript formatting, name matching, conversation grouping, relationship steps, self state limits, job schedules, fragment references, search query parsing, the sprite, voice channel choice, the welcome queue and its fragment draw, WAV and raw PCM handling, the daily caps, the list of every limit (`limits.ts`, checked against the code by a test) |
 | `ai` | provider setup, fallback runtime with cooldowns, the tasks (triage, reply, analysis, summary, reflection, tidy, vision, file summaries, status line, changelog, skill check, voice welcome), embeddings, prompts |
 | `db` | Drizzle schema, migrations and repositories |
-| `game-protocol` | what the site and the game's server share: the tickets that let someone in, the messages, the speeds |
+| `game-protocol` | what the site and the game's server share: the tickets that let someone in, the messages, the speeds, the places and what counts as standing in one, the shape of a player's saved game |
 | `config` | shared tsconfig and ESLint |
 
 Dependencies flow one way: `apps → packages`. `core` depends on no other package. Among the packages, `db` is the only one that runs SQL; `apps/screen` also runs its own read queries. The one link between apps is the site's client, which builds le direct's page and borrows its drawing and sound code from `apps/screen`.

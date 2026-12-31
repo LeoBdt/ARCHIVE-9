@@ -142,6 +142,11 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 - **Moving somewhere at once**: 1 s. Guards safety, worked out. A door, the map, the arrival: the game never chains two within a second. Without a gap it would be running without limit. When reached: the player is put back where they were. (`packages/game-protocol/src/rules.ts`)
 - **Look, pet, bench and emote: per second / at once**: 2 / 20. Guards safety, worked out. Each goes to everyone and redraws a character: with 60 players, 26 Mbit/s at worst. A stalled network may deliver 10 s at once. When reached: the page waits its turn; past that, the connection is cut. (`packages/game-protocol/src/rules.ts`)
 
+## Limits: the players' games
+
+- **A player's game, put in the database: position, look, Options / the page sending its Options**: 10 s / 1 s. Guards time, worked out. At most 6 small writes a second with 60 players. A discovery is written at once, and the rest too when the player leaves. A fader being dragged counts once a second. When reached: a server that falls loses those 10 s at most, never a discovery already in the database. (`apps/game/src/accounts.ts`)
+- **Waiting for one's game on arrival**: 30 s. Guards time, worked out. The same wait as for getting in: a lost request shouldn't leave the page empty for good. When reached: the page says so and offers to reload, rather than show a game that isn't theirs. (`apps/game/src/client/net/saves.ts`)
+
 ## Limits: what the game reads
 
 - **The world's snapshot**: 1 min. Guards time, worked out. What it shows reads in minutes and hours (here for 2 min, the last hour): fresher wouldn't show, and all players share one computation. When reached: worked out again at the next request; at once when a setting, the channel list, a skill, its mind or a version changes, and for a page that starts listening. (`apps/web/src/server/world.ts`)

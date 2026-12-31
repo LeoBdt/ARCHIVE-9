@@ -1,7 +1,7 @@
 // Every limit in the code, in one place: what it is, what it guards and where the number comes from.
 // Each entry names the line that sets it; a test checks that line is still there.
 
-export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "team", "game", "gameData", "gameLive", "gamePlaces", "gameTrial", "discord"] as const;
+export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "team", "game", "gameSaves", "gameData", "gameLive", "gamePlaces", "gameTrial", "discord"] as const;
 export type LimitArea = (typeof LIMIT_AREAS)[number];
 
 export const LIMIT_GUARDS = ["cost", "time", "context", "safety", "discord"] as const;
@@ -47,6 +47,7 @@ export const LIMIT_LABELS = {
     skills: ["Skills", "Skills"],
     team: ["Équipe", "Team"],
     game: ["Jeu", "Game"],
+    gameSaves: ["Les parties du jeu", "The players' games"],
     gameData: ["Ce que le jeu lit", "What the game reads"],
     gameLive: ["Le direct du jeu", "The game, live"],
     gamePlaces: ["Les lieux du jeu", "The game's places"],
@@ -421,6 +422,12 @@ export const LIMITS: Limit[] = [
   { id: "game-signs", area: "game", guards: "safety", origin: "computed", value: [[2, ""], [20, ""]], where: at("packages/game-protocol/src/rules.ts", "SIGNS_PER_S = 2"),
     fr: { name: "Tenue, familier, banc et émote", detail: "par seconde / d'un coup", why: "Chacun part à tout le monde et fait redessiner un personnage : à 60 joueurs, 26 Mbit/s au pire. Un réseau bloqué peut livrer 10 s d'un coup.", reached: "La page attend son tour ; au-delà, la connexion est coupée." },
     en: { name: "Look, pet, bench and emote: per second / at once", why: "Each goes to everyone and redraws a character: with 60 players, 26 Mbit/s at worst. A stalled network may deliver 10 s at once.", reached: "The page waits its turn; past that, the connection is cut." } },
+  { id: "game-save", area: "gameSaves", guards: "time", origin: "computed", value: [[10, "s"], [1, "s"]], where: at("apps/game/src/accounts.ts", "SAVE_MS = 10_000"),
+    fr: { name: "Partie d'un joueur, mise en base", detail: "position, tenue, Options / envoi des Options par la page", why: "Au plus 6 petites écritures par seconde à 60 joueurs. Une découverte s'écrit tout de suite, le reste aussi au départ du joueur. Un curseur qu'on fait glisser ne compte qu'une fois par seconde.", reached: "Un serveur qui tombe perd au plus ces 10 s, jamais une découverte déjà confirmée en base." },
+    en: { name: "A player's game, put in the database: position, look, Options / the page sending its Options", why: "At most 6 small writes a second with 60 players. A discovery is written at once, and the rest too when the player leaves. A fader being dragged counts once a second.", reached: "A server that falls loses those 10 s at most, never a discovery already in the database." } },
+  { id: "game-account", area: "gameSaves", guards: "time", origin: "computed", value: [[30, "s"]], where: at("apps/game/src/client/net/saves.ts", "WAIT_MS = 30_000"),
+    fr: { name: "Attente de sa partie en arrivant", detail: "avant de renoncer", why: "La même attente que pour entrer : une demande perdue ne doit pas laisser la page vide pour de bon.", reached: "La page le dit et propose de recharger, plutôt que de montrer une partie qui n'est pas la sienne." },
+    en: { name: "Waiting for one's game on arrival", why: "The same wait as for getting in: a lost request shouldn't leave the page empty for good.", reached: "The page says so and offers to reload, rather than show a game that isn't theirs." } },
   { id: "game-snapshot", area: "gameData", guards: "time", origin: "computed", value: [[1, "min"]], where: at("apps/web/src/server/world.ts", "WORLD_KEPT_MS = 60_000"),
     fr: { name: "Relevé du monde", detail: "durée de vie", why: "Ce qu'il montre se lit en minutes et en heures (« là depuis 2 min », la dernière heure) : plus frais ne se verrait pas, et tous les joueurs partagent un seul calcul.", reached: "Recalculé à la demande suivante ; tout de suite quand un réglage, la liste des salons, un skill, sa caboche ou une version change, et pour une page qui se met à écouter." },
     en: { name: "The world's snapshot", why: "What it shows reads in minutes and hours (here for 2 min, the last hour): fresher wouldn't show, and all players share one computation.", reached: "Worked out again at the next request; at once when a setting, the channel list, a skill, its mind or a version changes, and for a page that starts listening." } },

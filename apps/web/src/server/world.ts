@@ -7,6 +7,7 @@ import {
   decisionsToday,
   FILES_SHOWN,
   fallbacksToday,
+  gamePlayerIds,
   graveCounts,
   gravesOfDay,
   listCategories,
@@ -53,6 +54,8 @@ interface WorldDeps {
   caps: (settings: BotSettings) => Budgets;
   live?: Live | undefined;
   secret: string;
+  /** The game keeps accounts: it knows who came once. */
+  accounts?: boolean;
 }
 
 const iso = (date: Date | string | null | undefined) => (date ? new Date(date).toISOString() : null);
@@ -111,13 +114,13 @@ function chainsOf(chains: readonly { task: string; models: string[] }[], usage: 
 }
 
 /** The game's world as any member may see it: a private channel is counted, never named. The huts are each player's own. */
-async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<WorldSnapshot> {
+async function buildWorld(db: Database, { timezone, caps, accounts }: WorldDeps): Promise<WorldSnapshot> {
   const settings = await readSettings(db);
   const directory = settings.channelDirectory;
   const open = new Set(directory.filter((c) => c.isPublic === true).map((c) => c.id));
   const places = await channelPlaces(db, settings.listenedChannelIds);
   const steps = settings.liveScreen.milestones;
-  const [messages, people, drawers, skills, memory, decisions, figures, oldest, spending, voice, releases, relations, usage, chains, pass, costs, fallbacks, tools, buriedLast, buried, reached, born, answerMs, rooms, jobs, forgotten] = await Promise.all([
+  const [messages, people, drawers, skills, memory, decisions, figures, oldest, spending, voice, releases, relations, usage, chains, pass, costs, fallbacks, tools, buriedLast, buried, reached, born, answerMs, rooms, jobs, forgotten, players] = await Promise.all([
     worldMessages(db, { timezone, directory, listened: settings.listenedChannelIds, places }),
     worldPeople(db),
     listCategories(db, "all"),
@@ -145,6 +148,7 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
     readBotStateKey<VoiceRooms>(db, "voice_rooms"),
     readBotStateKey<Parameters<typeof botAlive>[0]>(db, "jobs"),
     namesForgotten(db),
+    accounts ? gamePlayerIds(db) : null,
   ]);
 
   const namesPrivate = naming(directory.filter((c) => !open.has(c.id)));
@@ -178,7 +182,7 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
     },
     people: listed.map(({ id, name, avatar, isBot, inGuild }) => {
       const last = messages.lastOf.get(id);
-      return { id, name, avatar, isBot, inGuild, last: last ? { channelId: last.channelId, at: last.at.toISOString() } : null, messages: messages.wroteOf.get(id)?.messages ?? 0, today: messages.wroteOf.get(id)?.today ?? 0 };
+      return { id, name, avatar, isBot, inGuild, last: last ? { channelId: last.channelId, at: last.at.toISOString() } : null, messages: messages.wroteOf.get(id)?.messages ?? 0, today: messages.wroteOf.get(id)?.today ?? 0, played: players?.has(id) ?? true };
     }),
     channels: messages.channels.map((c) => ({
       ...c,

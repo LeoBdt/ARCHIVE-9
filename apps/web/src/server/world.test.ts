@@ -171,6 +171,15 @@ describe.skipIf(!url)("the game's world", () => {
       expect(raw).not.toContain("partie");
     });
 
+    it("says who came into the game at least once, once it keeps accounts", async () => {
+      const played = (w: WorldSnapshot) => w.people.filter((p) => p.played).map((p) => p.id);
+      expect(played(world)).toEqual(world.people.map((p) => p.id));
+      await conn.db.insert(schema.gamePlayers).values({ memberId: TOM });
+      const kept = createApp({ db: conn.db, auth, ownerId: OWNER, clientDir: null, siteUrl: "https://archive.example.org", game: { dir: null, secret: "s".repeat(32), saves: true } });
+      expect(played((await read(kept)).world)).toEqual([TOM]);
+      await conn.db.delete(schema.gamePlayers);
+    });
+
     it("keeps the channels in the order they were added, silent ones included", () => {
       expect(world.channels.map((c) => c.id)).toEqual([SECOND, FIRST, QUIET]);
       expect(world.channels[2]).toMatchObject({ messages: { people: 0, bots: 0 }, lastAt: null, here: [], usual: 0 });

@@ -6,12 +6,13 @@ import { readTicket, UsedTickets } from "@archive-9/game-protocol/ticket";
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
+import { Accounts, type Account, type Store } from "./accounts.ts";
 import { World, type Player } from "./world.ts";
 
 export const SOCKET_PATH = "/jeu/ws";
 /** A trial's, beside the real one. */
 export const TRIAL_SOCKET_PATH = "/jeu-essai/ws";
-/** The longest message is a look, 390 bytes with the longest name of every piece. */
+/** The longest message is a look, 390 bytes with the longest name of every piece; every option set makes 320. */
 export const MESSAGE_MAX_BYTES = 1_024;
 /** A page sends 60 moves a second, and a few words. */
 export const MESSAGES_PER_S = 120;
@@ -32,6 +33,8 @@ export interface SocketDeps {
   /** The site's address: no other page may connect. */
   origin: string;
   path?: string;
+  /** Where the accounts are kept. Without it, nothing of a player outlives their visit here. */
+  store?: Store | undefined;
   /** Milliseconds that never go back. */
   now?: () => number;
   /** Who left and why, and which pages of ours were turned away. */
@@ -44,6 +47,8 @@ export interface GameSocket {
   expel: (ticket: string) => boolean;
   /** Tells every page the server stops: they reconnect to the next one. */
   stop: () => void;
+  /** Everything written, once nobody plays any more. */
+  saved: () => Promise<void>;
   /** Cuts the ones that didn't leave. */
   cut: () => void;
 }
@@ -52,8 +57,11 @@ export interface GameSocket {
  * Lets people in at /jeu/ws, a ticket in hand. Any refusal is a plain 404, which the proxy
  * replaces with the site's own answer: from outside, the address doesn't exist.
  */
-export function attachSocket(server: Server, { secret, origin, path: at = SOCKET_PATH, now = () => Math.round(performance.timeOrigin + performance.now()), log = () => undefined }: SocketDeps): GameSocket {
+export function attachSocket(server: Server, { secret, origin, path: at = SOCKET_PATH, store, now = () => Math.round(performance.timeOrigin + performance.now()), log = () => undefined }: SocketDeps): GameSocket {
   const world = new World();
+  const accounts = store && new Accounts(store, (err) => {
+    log({ err }, "account not written, tried again");
+  });
   const used = new UsedTickets();
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MESSAGE_MAX_BYTES, perMessageDeflate: false, handleProtocols: () => SUBPROTOCOL });
   const alive = new WeakSet<WebSocket>();
@@ -77,15 +85,51 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
     return { ticket, version: new URLSearchParams(query).get("v") };
   };
 
+  const refuse = (socket: Duplex) => {
+    socket.on("error", () => undefined);
+    // A request that goes on sending a body would otherwise keep the connection open.
+    socket.once("finish", () => socket.destroy());
+    socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+  };
+
   server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     const entry = enter(request);
     if (!entry) {
-      socket.on("error", () => undefined);
-      // A request that goes on sending a body would otherwise keep the connection open.
-      socket.once("finish", () => socket.destroy());
-      socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+      refuse(socket);
       return;
     }
+    if (!accounts || entry.version !== String(PROTOCOL_VERSION)) {
+      welcome(request, socket, head, entry, null);
+      return;
+    }
+    const gone = () => undefined;
+    socket.on("error", gone);
+    accounts.open(entry.ticket.memberId, now()).then(
+      (account) => {
+        socket.off("error", gone);
+        if (!socket.destroyed && !stopped) welcome(request, socket, head, entry, account);
+        else {
+          void accounts.close(entry.ticket.memberId);
+          socket.destroy();
+        }
+      },
+      (err: unknown) => {
+        // Their page tries again by itself. Letting them in without their game would lose what they do next.
+        log({ err }, "turned away, account unread");
+        refuse(socket);
+      },
+    );
+  });
+
+  function welcome(request: IncomingMessage, socket: Duplex, head: Buffer, entry: NonNullable<ReturnType<typeof enter>>, account: Account | null) {
+    let left = false;
+    const leave = () => {
+      if (left || !account) return;
+      left = true;
+      void accounts?.close(account.memberId);
+    };
+    // Also when the connection drops before it is one.
+    socket.once("close", leave);
     sockets.handleUpgrade(request, socket, head, (ws) => {
       ws.on("error", () => undefined);
       if (entry.version !== String(PROTOCOL_VERSION)) {
@@ -108,17 +152,18 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
           ws.close(code);
         },
       };
-      const player = world.enter(entry.ticket, link, now());
+      const player = world.enter(entry.ticket, link, now(), account);
       log({ player: player.id, players: world.size }, "player in");
       alive.add(ws);
       ws.on("pong", () => alive.add(ws));
       ws.on("close", (code) => {
         world.leave(player, now());
+        leave();
         log({ player: player.id, players: world.size, code, why: cuts.get(ws) }, "player out");
       });
       listen(ws, player);
     });
-  });
+  }
 
   function listen(ws: WebSocket, player: Player) {
     const messages = new Allowance(MESSAGES_PER_S, MESSAGES_BURST, now());
@@ -133,6 +178,8 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
       }
       if (message.t !== "renew") {
         world.receive(player, message, time);
+        // What is found is kept at once.
+        if (message.t === "found" && player.account) void accounts?.write(player.memberId);
         return;
       }
       const ticket = readTicket(secret, message.ticket);
@@ -156,7 +203,9 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
     world.expel(ticket.memberId);
     return true;
   };
+  let stopped = false;
   const stop = () => {
+    stopped = true;
     clearInterval(ticking);
     clearInterval(beating);
     for (const ws of sockets.clients) ws.close(1001);
@@ -164,5 +213,8 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
   const cut = () => {
     for (const ws of sockets.clients) ws.terminate();
   };
-  return { world, expel, stop, cut };
+  const saved = async () => {
+    await accounts?.stop();
+  };
+  return { world, expel, stop, cut, saved };
 }

@@ -7,16 +7,17 @@ import { Session, type Mine, type Stage } from "./session.ts";
 
 const at = (x: number, motion: Pose["motion"] = "still"): Pose => ({ x, y: 0, z: 0, heading: 0, motion });
 const LOOK: Look = toLook({ head: "hat" });
-const ADA: WirePlayer = { id: 2, name: "ada", pose: toWire(at(0)), look: LOOK, pet: null, seat: null, emote: null };
+const ADA: WirePlayer = { id: 2, memberId: "20", name: "ada", pose: toWire(at(0)), look: LOOK, pet: null, seat: null, emote: null };
 
 let mine: Mine;
 let sent: ClientMessage[];
 let calls: unknown[][];
+let online: ReadonlySet<string>;
 let session: Session;
 let time: number;
 
 const note = (name: string) => (...args: unknown[]) => void calls.push([name, ...args]);
-const stage: Stage = { mine: () => mine, put: note("put"), stand: note("stand"), dress: note("dress"), place: note("place"), pet: note("pet"), sit: note("sit"), emote: note("emote"), drop: note("drop") };
+const stage: Stage = { mine: () => mine, put: note("put"), stand: note("stand"), dress: note("dress"), place: note("place"), pet: note("pet"), sit: note("sit"), emote: note("emote"), drop: note("drop"), playing: (ids) => { online = ids; }, book: note("book") };
 const frame = (ms = TICK_MS) => {
   time += ms;
   session.frame(time, ms / 1000, true);
@@ -24,7 +25,7 @@ const frame = (ms = TICK_MS) => {
 const said = (t: ClientMessage["t"]) => sent.filter((message) => message.t === t);
 const shown = (name: string) => calls.filter(([call]) => call === name);
 const enter = (players: WirePlayer[] = []) => {
-  session.receive({ t: "welcome", id: 1, now: 100_000 + time, pose: toWire(at(9)), players }, time);
+  session.receive({ t: "welcome", id: 1, memberId: "10", found: null, now: 100_000 + time, pose: toWire(at(9)), players }, time);
 };
 
 beforeEach(() => {
@@ -156,6 +157,7 @@ describe("what the page shows of the others", () => {
     enter([{ ...ADA, look: null }]);
     frame();
     expect(calls).toEqual([]);
+    expect(online).toEqual(new Set(["10", "20"]));
     session.receive({ t: "look", id: 2, look: LOOK }, time);
     frame();
     frame();
@@ -188,6 +190,7 @@ describe("what the page shows of the others", () => {
     expect(calls.at(-1)?.slice(0, 4)).toEqual(["place", 2, at(3, "run"), 0.2]);
     session.receive({ t: "leave", id: 2 }, time);
     expect(calls.at(-1)).toEqual(["drop", 2]);
+    expect(online).toEqual(new Set(["10"]));
     expect(session.size).toBe(0);
   });
 
