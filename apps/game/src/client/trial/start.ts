@@ -34,6 +34,7 @@ export async function startTrials(): Promise<() => Promise<void>> {
     const then = await attempt(name, () => trial.load(variant, asked));
     if (typeof then === "function") ready.push(() => attempt(name, then as () => unknown));
   }
+  document.documentElement.dataset.tried = "";
   return async () => {
     for (const run of ready) await run();
   };

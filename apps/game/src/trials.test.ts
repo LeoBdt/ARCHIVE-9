@@ -2,8 +2,8 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { askedVariant, readChoices, variantOf, view, type Trial } from "./client/trial/declare.ts";
-import { readTrials } from "./trials.ts";
+import { askedVariant, coverRule, readChoices, variantOf, view, type Trial } from "./client/trial/declare.ts";
+import { readCovers, readTrials } from "./trials.ts";
 
 const load = () => Promise.resolve(undefined);
 const look = view("beau", { name: "Rendu", variants: { complet: "complet", leger: "léger" }, load });
@@ -42,6 +42,21 @@ describe("what a trial declares", () => {
   it("reads what the site wrote, or nothing", () => {
     expect(readChoices('{"beau":"leger","ui":2}')).toEqual({ beau: "leger" });
     for (const text of [undefined, null, "", "{", "null", "3"]) expect(readChoices(text)).toEqual({});
+  });
+});
+
+describe("what the first picture leaves out", () => {
+  it("is what a trial that is on replaces, by default or by choice", () => {
+    expect(coverRule(look, "#a > *")).toBe(`html:not([data-tried]):not(:has(meta[name="trial-choices"][content*='"beau":"off"'])) #a > *{visibility:hidden}`);
+    expect(coverRule(shy, "#a")).toBe(`html:not([data-tried]):has(meta[name="trial-choices"][content*='"nuit":"']):not(:has(meta[name="trial-choices"][content*='"nuit":"off"'])) #a{visibility:hidden}`);
+  });
+
+  it("comes from the declarations: a trial that is gone hides nothing", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "a9-trials-"));
+    await writeFile(join(dir, "ui.ts"), 'export default { name: "Interface", load: () => {} };');
+    expect(await readCovers(dir)).toBe("");
+    await writeFile(join(dir, "ecran.ts"), 'export default { name: "Écran", covers: "#load > *", load: () => {} };');
+    expect(await readCovers(dir)).toContain("#load > *{visibility:hidden}");
   });
 });
 
