@@ -50,3 +50,29 @@ describe("the keys and what is typed", () => {
     expect(light).toHaveBeenCalledOnce();
   });
 });
+
+describe("a key whose release is never heard", () => {
+  const letGo = vi.fn();
+  onRelease(letGo);
+
+  it("is let go when Alt or Cmd takes the keyboard away", () => {
+    for (const key of ["Alt", "AltGraph", "Meta"]) {
+      letGo.mockClear();
+      const preventDefault = vi.fn();
+      expect(press(field("BODY"), key, { preventDefault }), key).toBe(false);
+      expect(letGo, key).toHaveBeenCalledOnce();
+      expect(preventDefault.mock.calls.length, key).toBe(key === "Alt" ? 1 : 0);
+    }
+  });
+
+  it("isn't heard at all when it belongs to a shortcut, but its release is", () => {
+    for (const held of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }]) {
+      expect(press(field("BODY"), "m", held)).toBe(true);
+      expect(press(field("BODY"), "m", { ...held, type: "keyup" })).toBe(false);
+    }
+    expect(press(field("BODY"), "Z", { shiftKey: true })).toBe(false);
+    letGo.mockClear();
+    press(field("BODY"), "Control", { ctrlKey: true });
+    expect(letGo).not.toHaveBeenCalled();
+  });
+});

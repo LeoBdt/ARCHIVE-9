@@ -2,7 +2,7 @@ import { $, T, V } from "../engine/boot.js";
 import { UI2 } from "../ui2/state.js";
 import { HASH, HIT, R, S, UNIT, VIGNETTE, add, cam, cv, hv, scene } from "../engine/three-setup.js";
 import { tmp } from "../engine/labels.js";
-import { onRelease } from "../engine/keys.js";
+import { SHOW_KEY, onRelease } from "../engine/keys.js";
 import { snd } from "../sound/sound.js";
 import { Fiche, bubbleHtml, fiche } from "./info-sheet.js";
 import { MARK, buildings, stations } from "../world/buildings.js";
@@ -15,7 +15,7 @@ import { put } from "../../ui/html.ts";
 /* ---------- what can be clicked, and how it says so: one outline, one cursor, one tip with its verb ---------- */
 // One rule everywhere (the kingdom, a room, a « poste »): what answers a click lights up under the mouse with a crisp pixel outline in ONE
 // colour kept for that (OL_COL, used for nothing else), the cursor becomes a hand, and a small tip names it with what a click does
-// (« Clic Ouvrir »). Decor never reacts. Hold Alt (Option on a Mac): everything that can be clicked in view lights up at once, with its name.
+// (« Clic Ouvrir »). Decor never reacts. Hold F (SHOW_KEY): everything that can be clicked in view lights up at once, with its name.
 // The outline comes from the object's real boxes: the voxels of the Vox meshes that lie in its hot box (most of each voxel inside it), or its
 // own meshes for what moves and for buildings. They are drawn flat into a mask at the scene's own resolution, then one pass rings the mask:
 // 1 px of colour, 1 px of dark around it, a faint tint inside. At ×2 or ×3 that is a pixel-crisp line, and it costs one small draw.
@@ -124,7 +124,7 @@ export function targetOf(h) {
   return olGet("s" + olId(st), () => { const t = st.hots.length ? olFromBoxes(st.hots.map(hotBox)) : { parts: [], meshes: [] }; if (!UI2.on) t.meshes.push([st.marker, olProxy(st.marker.geometry)]); return t; });
 }
 // is the line from o to p cut by the decor (its solid voxels and its panes, from the same index)?
-// What stands behind a wall, a window or a cupboard does not answer the mouse and is not named by Alt, indoors as outdoors
+// What stands behind a wall, a window or a cupboard does not answer the mouse and is not named by F, indoors as outdoors
 let OL_D;
 export function olBlocked(o, p) {
   olIndex(); const d = OL_D.subVectors(p, o), len = d.length(); if (len < 1.5) return false; d.divideScalar(len);
@@ -179,7 +179,7 @@ export function pinItem(h) {
   set_panelHtml(""); drawPanel();
 }
 export const pinText = () => (!PIN.item ? "" : PIN.part ? PIN.part.tip() : PIN.hit ? PIN.item.tip(PIN.hit) : PIN.item.tip());
-/* --- hold Alt: everything clickable in view, outlined and named --- */
+/* --- hold F: everything clickable in view, outlined and named --- */
 let AID;
 const aidOn = () => (AID.key || AID.force) && !S.tp && !VIGNETTE;
 // exactly what a click would reach from here: each candidate is tried with the mouse's own ray (pickRay, 65-views.js) at a few points of it
@@ -219,7 +219,7 @@ function* aidScan(out = []) {
   }
   return out;
 }
-// all at once (the checks), or a slice of each frame while Alt is held: AID_MS of a 16 ms frame. The first round shows as it is found, nearest first
+// all at once (the checks), or a slice of each frame while F is held: AID_MS of a 16 ms frame. The first round shows as it is found, nearest first
 const AID_MS = 5;
 export function aidList() { const it = aidScan(); let r; do r = it.next(); while (!r.done); return r.value; }
 function aidTick() {
@@ -307,18 +307,16 @@ OL_C = new T.Color();
 // the flat white the mask is drawn with; every proxy shares it
 OL_MAT = new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide, depthTest: false, depthWrite: false });
 // is the line from o to p cut by the decor (its solid voxels and its panes, from the same index)?
-// What stands behind a wall, a window or a cupboard does not answer the mouse and is not named by Alt, indoors as outdoors
+// What stands behind a wall, a window or a cupboard does not answer the mouse and is not named by F, indoors as outdoors
 OL_D = new T.Vector3();
 OL_RAY = new T.Raycaster();
 // a private salon's door stays shut: it says what the salon is
 for (const b of buildings) if (b.closed) { const [x, z] = [b.x0 - 0.25, b.z0 + b.d / 2]; const m = new T.Mesh(UNIT, HIT); m.scale.set(0.45, 2.7, 2.5); m.position.set(x, 1.35, z); m.userData.door = b; b.knock = add(m); }
-/* --- hold Alt: everything clickable in view, outlined and named --- */
+/* --- hold F: everything clickable in view, outlined and named --- */
 AID = { key: false, force: hk("aid"), list: [], scan: null, where: null, at: -1e9, el: null, spans: [] };
-addEventListener("keydown", (e) => { if (e.key === "Alt") { e.preventDefault(); AID.key = true; AID.at = -1e9; } });
-addEventListener("keyup", (e) => { if (e.key === "Alt") { e.preventDefault(); AID.key = false; } });
+addEventListener("keydown", (e) => { if (e.key.toLowerCase() === SHOW_KEY && !e.repeat) { AID.key = true; AID.at = -1e9; } });
+addEventListener("keyup", (e) => { if (e.key.toLowerCase() === SHOW_KEY) AID.key = false; });
 onRelease(() => (AID.key = false));
-addEventListener("blur", () => (AID.key = false));
-document.addEventListener("visibilitychange", () => document.hidden && (AID.key = false));
 // the points tried on a box: its middle, then the middles of its eight eighths
 AID_AT = [[0.5, 0.5, 0.5], ...[0.25, 0.75].flatMap((x) => [0.75, 0.25].flatMap((y) => [0.25, 0.75].map((z) => [x, y, z])))];
 /* --- the draw: after the scene (placeLabels calls it), into a mask, then one ring pass over the canvas --- */
@@ -336,7 +334,7 @@ OL_PASS = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
   transparent: true, depthTest: false, depthWrite: false,
 }));
 OL_PASS.frustumCulled = false; OL_PS = new T.Scene(); OL_PS.add(OL_PASS); OL_PC = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-/* --- test hooks: #hoverat=x,y (the mouse rests there), #aid (as if Alt were held), #icheck (body[data-icheck]: what can be clicked without
+/* --- test hooks: #hoverat=x,y (the mouse rests there), #aid (as if F were held), #icheck (body[data-icheck]: what can be clicked without
    saying so, what says something without a click) --- */
 { const at = hv("hoverat"); if (at) { const [x, y] = at.split(",").map(Number); setInterval(() => { cv.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y, bubbles: true })); document.body.dataset.hover = tipEl.textContent; }, 200); } }
 if (hk("icheck")) after(0.5, () => {

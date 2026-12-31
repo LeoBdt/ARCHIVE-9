@@ -32,9 +32,7 @@ export function holdGate(e, press, fn, still) {
 }
 
 export function init() {
-for (const t of ["blur", "pointercancel"]) addEventListener(t, holdOff);
-onRelease(holdOff);
-document.addEventListener("visibilitychange", () => document.hidden && holdOff());
+addEventListener("pointercancel", holdOff); onRelease(holdOff);
 for (const t of ["keydown", "keyup", "pointerup", "click", "pointerdown"]) addEventListener(t, (e) => {
   const H = HOLD; if (!H.eat) return; const key = H.eat[0] === "k";
   if (t === "pointerdown" || (t === "keydown" && !e.repeat && "k:" + holdKey(e) === H.eat)) { H.eat = null; return; } // a new press

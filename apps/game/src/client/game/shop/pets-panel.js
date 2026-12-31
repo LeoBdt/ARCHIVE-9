@@ -13,7 +13,7 @@ import { add as addHtml, html, put } from "../../ui/html.ts";
 /* ---------- your pets, away from the shop: a small paper to call one or put it away (89-shop.js) ----------
    Only for who owns one: with none, there is no key, no button and no word in the help line. */
 // P: read by nobody else; pressed again it closes the paper (89-shop.js, where an open paper keeps the keys)
-//  (walking takes ZQSD, WASD and the arrows; the rest: B C E M R Tab Alt Enter Escape, the digits)
+//  (walking takes ZQSD, WASD and the arrows; the rest: B C E F M R Tab Enter Escape, the digits)
 export const PET_KEY = "p";
 export const petOwned = () => SHOP_FAM.filter(petMine);
 export const petLine = () => (petOwned().length ? html` <kbd>${PET_KEY.toUpperCase()}</kbd> familiers` : "");

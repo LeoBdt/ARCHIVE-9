@@ -650,7 +650,7 @@ body.dep-out .tl .dot{background:#8d8d98}
 .card.rel .pm:hover .go{visibility:visible}
 .card.rel .pg{margin-top:6px}
 .card.rel .hid{margin:12px 0 0}
-/* what can be clicked (66-point.js): one colour kept for it (#5ef1ff), the tip ends with what a click does, Alt names them all */
+/* what can be clicked (66-point.js): one colour kept for it (#5ef1ff), the tip ends with what a click does, F names them all */
 #tip .do{display:block;margin-top:4px;font-size:11px;color:#5ef1ff}
 #tip .do kbd{font:400 10px "Silkscreen",monospace;padding:1px 5px 0;margin-right:6px;background:#5ef1ff;color:#0a0a0d}
 #aidl{position:fixed;inset:0;pointer-events:none;z-index:3;display:none;overflow:hidden}

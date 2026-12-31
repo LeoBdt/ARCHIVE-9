@@ -312,7 +312,7 @@ emoV = new T.Vector3();
 emoEl = document.createElement("div"); emoEl.id = "emow";
 put(emoEl, html`<div class="in"><canvas width="${EW.n}" height="${EW.n}"></canvas>${EMOTES.map((d, i) => { const a = (i * Math.PI) / 4, R_ = EW.r0 + (EW.r1 - EW.r0) * 0.55; return html`<b data-css="left:${Math.round((EW.n / 2 + Math.sin(a) * R_) * 2)}px;top:${Math.round((EW.n / 2 - Math.cos(a) * R_ + 3) * 2)}px"><kbd>${i + 1}</kbd><br>${d.name}</b>`; })}<p>Annuler</p><i></i></div>`);
 document.body.append(emoEl);
-addEventListener("blur", () => emoClose(false)); onRelease(() => emoClose(false));
+onRelease(() => emoClose(false));
 // while it is open the mouse belongs to it: nothing reaches the world, the camera or the buttons
 for (const type of ["pointermove", "pointerdown", "pointerup", "click", "dblclick", "wheel", "contextmenu"]) addEventListener(type, (e) => { if (!EMW.open) return; e.stopImmediatePropagation(); if (type !== "pointermove") e.preventDefault(); else emoAim(e.movementX ?? 0, e.movementY ?? 0); if (type === "wheel") premFlip(e.deltaY < 0 ? -1 : 1, true); }, { capture: true, passive: false });
 

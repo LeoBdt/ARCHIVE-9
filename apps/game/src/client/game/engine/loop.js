@@ -47,6 +47,7 @@ import { ONB } from "../onboarding/switch.js";
 import { ENTRY } from "../entry/switch.js";
 import { html, put, update } from "../../ui/html.ts";
 import { LOOK } from "../look/hook.js";
+import { SHOW_KEY } from "./keys.js";
 
 /* ---------- loop ---------- */
 // The browser's own time for a frame, the same distance apart at each picture. When its code starts varies by a whole frame on a busy machine:
@@ -66,7 +67,7 @@ export function puff(p, color = null, s = 0.8) { const m = new T.Mesh(UNIT, puff
 export let orbMeshes; // the houses' own life: sites, new names, shutters (89-town-life.js)
 export function setLine(text) {
   // it always ends with the key that shows what can be clicked
-  const line = S.tp || S.intro ? text : html`${text}${text ? " " : ""}<kbd>Alt</kbd> ce qui se clique`;
+  const line = S.tp || S.intro ? text : html`${text}${text ? " " : ""}<kbd>${SHOW_KEY.toUpperCase()}</kbd> ce qui se clique`;
   if (String(line) === lineHtml) return; lineHtml = String(line); const el = $("#line"), h = keyLineHtml(line); el.style.display = h ? "flex" : "none"; put(el, h); // one pastille a key (29-fiche.js)
 }
 export function frame(now = performance.now()) {
