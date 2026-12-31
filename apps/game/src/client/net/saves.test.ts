@@ -4,7 +4,7 @@ import { toLook } from "@archive-9/game-protocol/look";
 import { toWire, type Pose } from "@archive-9/game-protocol/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadSaves, Saves, SAVES } from "./saves.ts";
-import { Session, type Mine } from "./session.ts";
+import { Session, type Mine, type Theirs } from "./session.ts";
 
 const AT = "2026-12-31T10:00:00.000Z";
 const EMPTY: GameAccount = { found: [], look: null, pet: null, options: null, notes: null };
@@ -59,7 +59,7 @@ describe("with an account", () => {
     browser.set("a9-opts", JSON.stringify({ amb: true, relief: false, admin: "owner" }));
     const look = toLook({ head: "hat" });
     const saves = using({ found: [{ kind: "sub", id: "mill", at: AT }], look, pet: "renard", options: { amb: false, mix: { music: 0.4 } }, notes: NOTES });
-    expect(read(saves, "a9-progress")).toEqual({ ...PROGRESS, subs: { mill: AT }, playedS: 60, walkedM: 90, shop: { bal: 12, own: { pet: ["roy"], emote: [] }, pet: "renard" } });
+    expect(read(saves, "a9-progress")).toEqual({ ...PROGRESS, subs: { mill: AT }, playedS: 60, walkedM: 90, shop: { bal: 12, own: { pet: ["roy", "renard"], emote: [] }, pet: "renard" } });
     expect(read(saves, "a9-garde")).toEqual({ skin: look, owned: ["head:crown"], entree: true, ia: "no" });
     expect(read(saves, "a9-opts")).toMatchObject({ amb: false, mix: { music: 0.4 }, relief: false, admin: "owner" });
   });
@@ -117,13 +117,13 @@ describe("what is found, told to the server", () => {
     const saves = using({ ...EMPTY, notes: NOTES, found: [{ kind: "sub", id: "mill", at: AT }] });
     const mine: Mine = { away: false, pose: pose(0), skin: null, pet: null, seat: null, emote: null };
     const books: unknown[][] = [];
-    const session = new Session({ mine: () => mine, put: nothing, stand: nothing, dress: nothing, place: nothing, pet: nothing, sit: nothing, emote: nothing, drop: nothing, playing: nothing, book: (...args) => books.push(args) }, send, saves);
+    const session = new Session({ mine: () => mine, put: nothing, stand: nothing, dress: nothing, place: nothing, pet: nothing, sit: nothing, emote: nothing, drop: nothing, playing: nothing, book: (...args) => books.push(args), adopt: nothing }, send, saves);
     let time = 0;
     const frame = (ms = 17) => {
       session.frame((time += ms), ms / 1000, true);
     };
     const welcome = () => {
-      session.receive({ t: "welcome", id: 1, memberId: "1", now: 0, pose: toWire(pose(0)), players: [], found: [{ kind: "sub", id: "mill", at: AT }] }, time);
+      session.receive({ t: "welcome", id: 1, memberId: "1", now: 0, pose: toWire(pose(0)), players: [], account: { ...EMPTY, notes: NOTES, found: [{ kind: "sub", id: "mill", at: AT }] } }, time);
     };
     const find = (secrets: object) => {
       saves.keep("a9-progress", JSON.stringify({ ...PROGRESS, subs: { mill: AT }, secrets }));
@@ -169,6 +169,106 @@ describe("what is found, told to the server", () => {
     find({ "la-grotte": AT, "la-borne-zero": AT });
     frame();
     expect(claims()).toHaveLength(4);
+  });
+});
+
+describe("another machine changed the account meanwhile", () => {
+  const nothing = () => undefined;
+  const LOOKS = { old: toLook({ head: "hat" }), other: toLook({ head: "crown" }), mine: toLook({ head: "beret" }) };
+  const SAVED: GameAccount = { ...EMPTY, look: LOOKS.old, pet: "renard", options: { amb: true, bots: true }, notes: NOTES };
+  /** Their page, open since `SAVED`. */
+  const open = (saved: GameAccount | null = SAVED) => {
+    const saves = using(saved);
+    const mine: Mine = { away: false, pose: { x: 0, y: 0, z: 0, heading: 0, motion: "still" }, skin: LOOKS.old, pet: "renard", seat: null, emote: null };
+    const adopted: Theirs[] = [];
+    const adopt = (theirs: Theirs) => {
+      adopted.push(theirs);
+      if (theirs.look) mine.skin = theirs.look;
+      if (theirs.pet !== undefined) mine.pet = theirs.pet;
+    };
+    const session = new Session({ mine: () => mine, put: nothing, stand: nothing, dress: nothing, place: nothing, pet: nothing, sit: nothing, emote: nothing, drop: nothing, playing: nothing, book: nothing, adopt }, send, saves);
+    let time = 0;
+    const later = (ms: number) => {
+      session.frame((time += ms), 0.017, true);
+    };
+    const connect = (account: GameAccount | null) => {
+      sent = [];
+      session.receive({ t: "welcome", id: 1, memberId: "1", now: 0, pose: toWire(mine.pose), players: [], account }, time);
+      later(2_000);
+      return adopted.at(-1);
+    };
+    const heard = () => {
+      session.receive({ t: "pong", at: time, now: time }, time);
+    };
+    return { saves, mine, connect, later, heard };
+  };
+  const said = (t: ClientMessage["t"]) => sent.filter((m) => m.t === t);
+  const FINALE = { secrets: AT };
+  const ELSEWHERE: GameAccount = { ...SAVED, look: LOOKS.other, pet: "roy", options: { amb: false, bots: true }, notes: { ...NOTES, photo: true, finales: FINALE, playedS: 500 } };
+
+  it("takes it all, and sends nothing old over it", () => {
+    const page = open();
+    page.connect(SAVED);
+    page.later(2_000);
+    page.heard();
+    expect(page.connect(ELSEWHERE)).toEqual({ look: LOOKS.other, pet: "roy", options: ELSEWHERE.options, notes: ELSEWHERE.notes });
+    expect(said("options")).toEqual([]);
+    expect(said("notes")).toEqual([]);
+    expect(said("look")).toEqual([{ t: "look", look: LOOKS.other }]);
+    expect(said("pet")).toEqual([{ t: "pet", pet: "roy" }]);
+  });
+
+  it("keeps what this page changed and couldn't say, and takes the rest", () => {
+    const page = open();
+    page.connect(SAVED);
+    page.heard();
+    // The network is gone, and the page goes on.
+    page.saves.keep("a9-opts", JSON.stringify({ amb: true, bots: false }));
+    page.mine.skin = LOOKS.mine;
+    expect(page.connect(ELSEWHERE)).toEqual({ pet: "roy", options: { amb: false, bots: false }, notes: ELSEWHERE.notes });
+    expect(said("options")).toEqual([{ t: "options", options: { amb: false, bots: false } }]);
+    expect(said("look")).toEqual([{ t: "look", look: LOOKS.mine }]);
+  });
+
+  it("says again what left on a connection that never answered", () => {
+    const page = open();
+    page.connect(SAVED);
+    page.later(5_000);
+    page.saves.keep("a9-opts", JSON.stringify({ amb: true, bots: false }));
+    page.mine.pet = null;
+    page.later(2_000);
+    expect(said("options")).toHaveLength(1);
+    // The server never read it: this account doesn't have it.
+    expect(page.connect(SAVED)).toMatchObject({ options: { amb: true, bots: false } });
+    expect(said("options")).toHaveLength(1);
+    expect(said("pet")).toEqual([{ t: "pet", pet: null }]);
+    // This time it did, and it was changed elsewhere since.
+    page.later(2_000);
+    page.heard();
+    expect(page.connect(SAVED)).toMatchObject({ pet: "renard", options: SAVED.options });
+  });
+
+  it("doesn't let what came from the browser win over a choice made elsewhere", () => {
+    browser.set("a9-opts", JSON.stringify({ amb: true, bots: true }));
+    browser.set("a9-garde", JSON.stringify({ skin: LOOKS.old, entree: true, ia: "no" }));
+    const page = open(EMPTY);
+    for (const name of ["a9-opts", "a9-garde"] as const) page.saves.read(name);
+    expect(page.connect(ELSEWHERE)).toMatchObject({ look: LOOKS.other, options: ELSEWHERE.options, notes: { photo: true, finales: FINALE } });
+    expect(said("options")).toEqual([]);
+  });
+
+  it("takes the entry from the browser even when a look came first", () => {
+    // A page open before the accounts were only sent its look.
+    browser.set("a9-garde", JSON.stringify({ skin: LOOKS.old, entree: true, ia: "yes" }));
+    const saves = using({ ...EMPTY, look: LOOKS.other });
+    expect(read(saves, "a9-garde")).toMatchObject({ skin: LOOKS.other, entree: true, ia: "yes" });
+    saves.tell(send, 0);
+    expect(sent).toMatchObject([{ t: "notes", notes: { entered: true, photo: true } }]);
+  });
+
+  it("owns the pet that follows them, bought on another machine", () => {
+    expect(read(using(SAVED), "a9-progress").shop).toEqual({ own: { emote: [], pet: ["renard"] }, pet: "renard" });
+    expect(read(using({ ...SAVED, pet: "cle" }), "a9-progress").shop).toEqual({ pet: "cle" });
   });
 });
 

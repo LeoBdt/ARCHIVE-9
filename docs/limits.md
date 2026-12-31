@@ -144,7 +144,7 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 
 ## Limits: the players' games
 
-- **A player's game, put in the database: position, look, Options / the page sending its Options**: 10 s / 1 s. Guards time, worked out. At most 6 small writes a second with 60 players. A discovery is written at once, and the rest too when the player leaves. A fader being dragged counts once a second. When reached: a server that falls loses those 10 s at most, never a discovery already in the database. (`apps/game/src/accounts.ts`)
+- **A player's game, put in the database: position, look, Options / the page sending its Options**: 10 s / 1 s. Guards time, worked out. At most 6 small writes a second with 60 players. A discovery is written at once, and the rest too when the player leaves. A fader being dragged counts once a second. When reached: a server that falls loses those 10 s at most, never a confirmed discovery. (`apps/game/src/accounts.ts`)
 - **Waiting for one's game on arrival**: 30 s. Guards time, worked out. The same wait as for getting in: a lost request shouldn't leave the page empty for good. When reached: the page says so and offers to reload, rather than show a game that isn't theirs. (`apps/game/src/client/net/saves.ts`)
 
 ## Limits: what the game reads

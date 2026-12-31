@@ -40,7 +40,7 @@ The purge runs every 6 hours (see [Purge](memory.md#purge)).
 - their summary, relationship, corrections, feedback, preferences, voice welcomes and follow-ups;
 - their decisions, and what the models read or wrote about them (the exchanges of their replies, and any exchange naming them); journal events lose their name and data, setting changes who made them;
 - the notes ARCHIVE-1 to 8 wrote about them, the orders they gave or that were about them, and what meetings said of them; a method keeps its rule but loses a reason that names or quotes them, and a unit's bio or status line that names them goes at once;
-- their skills, their name history, their place among those who may try the game being prepared, and their game: progress, character, pet, Options and what they own. If they are playing at that moment, nothing more of them is written.
+- their skills, their name history, their place among those who may try the game being prepared, and their game: progress, character, pet, Options and what they own. If they are playing at that moment, nothing more of them is written, and the game's server closes their game and lets go of it within 10 seconds or so.
 
 They are then opted out: no more archiving, no more replies. Run again when opted out, `/oublie-moi` offers to come back, starting from zero. `/mondossier` also offers to opt back in.
 

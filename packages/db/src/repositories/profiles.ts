@@ -45,6 +45,8 @@ function mentions(id: string, words: string[]): (value: unknown) => boolean {
  */
 export async function forgetMember(db: Database, memberId: string, how: { webhook?: boolean } = {}): Promise<void> {
   await db.transaction(async (tx) => {
+    // Whatever is being written about them elsewhere waits, then finds them gone (the game's server lets someone in: game-store.ts).
+    await tx.select({ id: members.id }).from(members).where(eq(members.id, memberId)).for("update");
     // Read before it goes: a unit may have quoted it word for word, without their name. A single word is no quote.
     const facts = await tx.select({ content: profileFacts.content }).from(profileFacts).where(or(eq(profileFacts.memberId, memberId), eq(profileFacts.reportedBy, memberId)));
     const fixes = await tx.select({ content: factCorrections.content, after: factCorrections.newContent, reason: factCorrections.reason }).from(factCorrections).where(eq(factCorrections.memberId, memberId));

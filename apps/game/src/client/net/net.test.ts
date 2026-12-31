@@ -134,7 +134,7 @@ describe("the connection", () => {
   let seen: Status[];
   let ticket: () => Promise<string | null>;
   let connection: Connection;
-  const welcome: ServerMessage = { t: "welcome", memberId: "1", found: null, id: 1, now: 0, pose: [0, 0, 0, 0, 0], players: [] };
+  const welcome: ServerMessage = { t: "welcome", memberId: "1", account: null, id: 1, now: 0, pose: [0, 0, 0, 0, 0], players: [] };
   const last = () => {
     const socket = sockets.at(-1);
     if (!socket) throw new Error("no socket");

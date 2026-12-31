@@ -1,4 +1,5 @@
 import { birdLands, LATE_M, housesOf, LAND_IDS, onArrivalWay, PLOTS, SECRET_IDS, standsAt, throughDoor, type FoundKind } from "@archive-9/game-protocol/places";
+import { toLook } from "@archive-9/game-protocol/look";
 import { gameOptions } from "@archive-9/game-protocol/account";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildWorld } from "../dev/no-browser.ts";
@@ -8,9 +9,11 @@ import { archiveAt } from "../game/world/finale-archives.js";
 import { buildings, outdoor, stations } from "../game/world/buildings.js";
 import { groundAt } from "../game/world/land.js";
 import { SECRETS } from "../game/world/surroundings.js";
-import { SUBS, ZONES, locate, secretId } from "../game/world/places.js";
+import { PROGRESS, SUBS, ZONES, locate, secretId } from "../game/world/places.js";
 import { PLACES_ALL } from "../game/world/town.js";
-import { CHOICES } from "../game/ui/options.js";
+import { WEAR_SAVE } from "../game/actors/wear-player.js";
+import { adopt, mine } from "../game/net/others.js";
+import { CHOICES, OPT } from "../game/ui/options.js";
 import { PLACES } from "../game/ui/map.js";
 
 interface Point { x: number; y: number; z: number }
@@ -28,8 +31,9 @@ const levels = (x: number, z: number) => [groundAt(x, z), -7.2, 0, 8.3, 12];
 const around = (p: Point, r: number) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => ({ x: p.x + r * Math.cos((k * Math.PI) / 4), y: p.y, z: p.z + r * Math.sin((k * Math.PI) / 4) }));
 
 describe("where the server believes someone found something", () => {
+  let built: Awaited<ReturnType<typeof buildWorld>>;
   beforeAll(async () => {
-    await buildWorld(snapshot);
+    built = await buildWorld(snapshot);
   }, 200_000);
 
   it("knows every place of the game, and no other", () => {
@@ -104,6 +108,22 @@ describe("where the server believes someone found something", () => {
       expect(birdLands(to, (kind) => kind !== "secret", houses), name).toBe(false);
     }
     expect(birdLands(at(118, -108, 0), every, houses)).toBe(false);
+  });
+
+  it("takes what another machine changed", () => {
+    built.onPage(() => {
+      const look = toLook({ head: "crown", top: { style: "coat" } });
+      const at = "2026-12-31T10:00:00.000Z";
+      adopt({ look, pet: "renard", options: { amb: false, grain: "a", mix: { music: 0.3 } }, notes: { entered: true, photo: true, finales: { places: at }, petKey: "used", playedS: 900, walkedM: 40 } });
+      expect(OPT).toMatchObject({ amb: false, grain: "a", mix: { music: 0.3 } });
+      expect(WEAR_SAVE).toMatchObject({ entree: true, ia: "yes" });
+      expect(PROGRESS).toMatchObject({ finales: { places: at }, petKey: "used", playedS: 900, walkedM: 40 });
+      const now = mine();
+      expect(toLook(now.skin)).toEqual(look);
+      expect(now.pet).toBe("renard");
+      adopt({ pet: null });
+      expect(mine().pet).toBeNull();
+    });
   });
 
   it("keeps every Option a player can choose", () => {

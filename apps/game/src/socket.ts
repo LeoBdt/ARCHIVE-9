@@ -59,9 +59,20 @@ export interface GameSocket {
  */
 export function attachSocket(server: Server, { secret, origin, path: at = SOCKET_PATH, store, now = () => Math.round(performance.timeOrigin + performance.now()), log = () => undefined }: SocketDeps): GameSocket {
   const world = new World();
-  const accounts = store && new Accounts(store, (err) => {
-    log({ err }, "account not written, tried again");
-  });
+  const accounts =
+    store &&
+    new Accounts(store, {
+      failed: (err) => {
+        log({ err }, "account not written, tried again");
+      },
+      stored: (account, found) => {
+        world.confirm(account, found);
+      },
+      gone: (memberId) => {
+        world.forget(memberId, now());
+        log({ players: world.size }, "account erased, player out");
+      },
+    });
   const used = new UsedTickets();
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MESSAGE_MAX_BYTES, perMessageDeflate: false, handleProtocols: () => SUBPROTOCOL });
   const alive = new WeakSet<WebSocket>();
@@ -109,7 +120,7 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
         socket.off("error", gone);
         if (!socket.destroyed && !stopped) welcome(request, socket, head, entry, account);
         else {
-          void accounts.close(entry.ticket.memberId);
+          void accounts.close(account);
           socket.destroy();
         }
       },
@@ -126,7 +137,7 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
     const leave = () => {
       if (left || !account) return;
       left = true;
-      void accounts?.close(account.memberId);
+      void accounts?.close(account);
     };
     // Also when the connection drops before it is one.
     socket.once("close", leave);
@@ -177,9 +188,7 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
         return;
       }
       if (message.t !== "renew") {
-        world.receive(player, message, time);
-        // What is found is kept at once.
-        if (message.t === "found" && player.account) void accounts?.write(player.memberId);
+        if (world.receive(player, message, time)) void accounts?.write(player.memberId);
         return;
       }
       const ticket = readTicket(secret, message.ticket);

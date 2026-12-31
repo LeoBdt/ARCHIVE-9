@@ -90,7 +90,7 @@ Each cap can also be set in Réglages on the site, by the owner only, who picks 
 |---|---|---|---|
 | `COMPOSE_PROFILES` | no | | `game` turns the game's server on, which then needs `GAME_SECRET`; without it, the service doesn't exist. One line only: several profiles are a comma list (`screen,game`) |
 | `GAME_SECRET` | no | | signs the tickets the site gives and the game's server reads: 32 characters or more (`openssl rand -hex 32`); empty, the site has no game |
-| `GAME_DB_PASSWORD` | no | | password of the game's database user, created by the bot: 16 or more letters and digits (`openssl rand -hex 24`). With it, each player's progress, character and Options are kept in the database; empty, each browser keeps its own and nothing is checked. After adding it: `docker compose up -d bot web game` |
+| `GAME_DB_PASSWORD` | no | | password of the game's database user, created by the bot: 16 or more letters and digits (`openssl rand -hex 24`). With it, each player's progress, character and Options are kept in the database; empty, each browser keeps its own and nothing is checked. A malformed one doesn't stop the bot, which logs « no database user for the game »; the game then lets nobody in until it is right. After adding it: `docker compose up -d bot web game` |
 | `GAME_IMAGE` | no | `ghcr.io/leobdt/archive-9-game:latest` | the image it runs |
 | `GAME_TRIAL_SECRET` | no | | signs the tickets of a [trial](#trying-a-version-of-the-game): 32 characters or more, never the value of `GAME_SECRET`. Empty, too short or the same, the site has no trial and starts all the same |
 | `GAME_TRIAL_IMAGE` | no | `ghcr.io/leobdt/archive-9-game:essai` | the image a trial runs |

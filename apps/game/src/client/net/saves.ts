@@ -1,4 +1,4 @@
-import { gameAccount, gameNotes, gameOptions, type Found, type GameAccount, type GameNotes, type GameOptions } from "@archive-9/game-protocol/account";
+import { gameAccount, gameNotes, gameOptions, PET_NEEDS, type GameAccount, type GameNotes, type GameOptions } from "@archive-9/game-protocol/account";
 import type { ClientMessage } from "@archive-9/game-protocol/client-message";
 import { standsAt, type FoundKind } from "@archive-9/game-protocol/places";
 
@@ -14,6 +14,8 @@ const BOOKS = { zone: "zones", sub: "subs", secret: "secrets", archive: "archive
 const KINDS = Object.keys(BOOKS) as FoundKind[];
 /** Options and notes leave no more often than this: a fader being dragged is one change. */
 const SEND_MS = 1_000;
+/** What was sent this long before a ping had left before it: a frame's own time may be a little behind. */
+export const SURE_MS = 1_000;
 const NOTHING: GameNotes = { entered: false, photo: null, finales: {}, petKey: null, playedS: 0, walkedM: 0 };
 
 const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -25,6 +27,11 @@ const parse = (text: string | null): Json => {
     return {};
   }
 };
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** Field by field: what changed here since `base` stays, the rest is theirs. */
+function merged(mine: Json, base: Json, theirs: Json): Json {
+  return Object.fromEntries([...new Set([...Object.keys(mine), ...Object.keys(theirs)])].map((key) => [key, same(mine[key], base[key]) ? theirs[key] : mine[key]]));
+}
 const keyOf = (kind: string, id: string) => `${kind} ${id}`;
 
 /** What the account may hold of the page's options: the rest stays here. */
@@ -44,6 +51,10 @@ export class Saves {
   #notes = NOTHING;
   #options: GameOptions | null = null;
   readonly #due = new Set<"options" | "notes">();
+  /** What the server has, as far as this page knows: a difference is a change made here. */
+  #base: { options: GameOptions | null; notes: GameNotes } = { options: null, notes: NOTHING };
+  /** Sent, and maybe lost with the connection. */
+  #flying: { at: number; base: Partial<{ options: GameOptions; notes: GameNotes }> }[] = [];
   #sentAt = -Infinity;
 
   /** Null: this browser keeps it all. */
@@ -51,6 +62,9 @@ export class Saves {
     this.#account = account;
     this.#notes = account?.notes ?? NOTHING;
     this.#options = account?.options ?? null;
+    this.#base = { options: this.#options, notes: this.#notes };
+    this.#flying = [];
+    this.#due.clear();
     this.#known.clear();
     for (const { kind, id } of account?.found ?? []) this.#known.add(keyOf(kind, id));
   }
@@ -59,9 +73,14 @@ export class Saves {
     return this.#account !== null;
   }
 
-  /** The first time someone comes in with an account, their character and their Options come from the browser they had them in. Never what they found. */
+  /** The first time someone comes in with an account, their character and their Options come from the browser they had them in. Never what they found. A look alone may come from a page that was open before the accounts were. */
   get #first(): boolean {
-    return this.#account !== null && this.#account.look === null && this.#account.notes === null;
+    return this.#account !== null && this.#account.notes === null;
+  }
+
+  /** The look and the pet it had when the page opened. Undefined: none was ever kept. */
+  get worn(): { look: GameAccount["look"] | undefined; pet: GameAccount["pet"] | undefined } {
+    return { look: this.#account?.look ?? undefined, pet: this.#first ? (this.#account?.pet ?? undefined) : this.#account?.pet };
   }
 
   read(name: SaveName): string | null {
@@ -74,18 +93,24 @@ export class Saves {
       case "a9-progress": {
         const books = Object.fromEntries(KINDS.map((kind) => [BOOKS[kind], Object.fromEntries(account.found.filter((f) => f.kind === kind).map((f) => [f.id, f.at]))]));
         const { finales, petKey, playedS, walkedM } = notes;
-        const shop = isObject(here.shop) || account.pet ? { shop: { ...objectOf(here.shop), ...(this.#first ? {} : { pet: account.pet }) } } : {};
+        const { pet } = account;
+        const shop = isObject(here.shop) || pet ? { shop: { ...withPet(objectOf(here.shop), pet), ...(this.#first && !pet ? {} : { pet }) } } : {};
         return JSON.stringify({ v: 1, ...books, finales, playedS, walkedM, ...(petKey === null ? {} : { petKey }), ...shop });
       }
       case "a9-garde": {
         const { owned, res } = here;
         if (!this.#first) return JSON.stringify({ skin: account.look ?? undefined, owned, res, entree: notes.entered, ia: notes.photo === null ? undefined : notes.photo ? "yes" : "no" });
         this.#garde(here);
-        return text;
+        // These come from the browser: anything the account gets elsewhere meanwhile wins over them.
+        this.#base.notes = this.#notes;
+        return account.look ? JSON.stringify({ ...here, skin: account.look }) : text;
       }
       case "a9-opts": {
         if (this.#options) return JSON.stringify({ ...here, ...this.#options, mix: this.#options.mix ?? {}, v: 4, mixV: 2 });
-        if (text !== null) this.#choose(here);
+        if (text !== null) {
+          this.#choose(here);
+          this.#base.options = this.#options;
+        }
         return text;
       }
     }
@@ -148,11 +173,31 @@ export class Saves {
     return !this.#account || standsAt(kind, id, at, new Map());
   }
 
-  /** A connection opens: everything it hasn't confirmed is said again. */
-  begin(found: readonly Found[] | null): void {
+  /**
+   * A connection opens: what it hasn't confirmed is said again, and what was changed on another machine meanwhile is taken.
+   * Returns the Options and the notes the page must now hold, null when it keeps its own.
+   */
+  begin(theirs: GameAccount | null): { options: GameOptions | null; notes: GameNotes } | null {
     for (const claim of this.#claims.values()) claim.sent = false;
-    for (const { kind, id } of found ?? []) this.settle(kind, id, true);
-    if (this.#account) for (const what of ["options", "notes"] as const) if (what === "notes" || this.#options) this.#due.add(what);
+    for (const { kind, id } of theirs?.found ?? []) this.settle(kind, id, true);
+    this.#flying = [];
+    if (!this.#account || !theirs) return null;
+    if (theirs.options) {
+      const { options: base } = this.#base;
+      this.#options = base && this.#options ? pickOptions(merged(this.#options, base, theirs.options)) : theirs.options;
+    }
+    if (theirs.notes) this.#notes = bothNotes(this.#notes, this.#base.notes, theirs.notes);
+    this.#due.clear();
+    if (this.#options && !same(this.#options, theirs.options)) this.#due.add("options");
+    if (!same(this.#notes, theirs.notes)) this.#due.add("notes");
+    this.#base = { options: theirs.options ?? this.#base.options, notes: theirs.notes ?? this.#base.notes };
+    return { options: this.#options, notes: this.#notes };
+  }
+
+  /** The server answered a ping that left then: it has read what was sent before it. */
+  heard(at: number): void {
+    for (const { base } of this.#flying.filter((f) => f.at < at - SURE_MS)) Object.assign(this.#base, base);
+    this.#flying = this.#flying.filter((f) => f.at >= at - SURE_MS);
   }
 
   /** The server's answer. */
@@ -174,10 +219,34 @@ export class Saves {
   /** Options and notes, `now` on the page's clock. Infinity: right away, the page is closing. */
   tell(send: Send, now: number): void {
     if (!this.#due.size || now - this.#sentAt < SEND_MS) return;
-    if (this.#due.has("options") && this.#options && send({ t: "options", options: this.#options })) this.#due.delete("options");
-    if (this.#due.has("notes") && send({ t: "notes", notes: this.#notes })) this.#due.delete("notes");
+    if (this.#due.has("options") && this.#options && send({ t: "options", options: this.#options })) this.#left(now, { options: this.#options });
+    if (this.#due.has("notes") && send({ t: "notes", notes: this.#notes })) this.#left(now, { notes: this.#notes });
     if (now !== Infinity) this.#sentAt = now;
   }
+
+  #left(at: number, base: Partial<{ options: GameOptions; notes: GameNotes }>): void {
+    for (const what of Object.keys(base) as (keyof typeof base)[]) this.#due.delete(what);
+    this.#flying.push({ at, base });
+  }
+}
+
+/** Two pages' notes: what was seen on either was seen, and time only grows. */
+function bothNotes(mine: GameNotes, base: GameNotes, theirs: GameNotes): GameNotes {
+  return gameNotes.parse({
+    ...merged(mine, base, theirs),
+    entered: mine.entered || theirs.entered,
+    finales: { ...mine.finales, ...theirs.finales },
+    playedS: Math.max(mine.playedS, theirs.playedS),
+    walkedM: Math.max(mine.walkedM, theirs.walkedM),
+  });
+}
+
+/** The pet that follows you is yours on every machine, even bought on another: the purse stays in its browser until the shop takes payments. */
+function withPet(shop: Json, pet: GameAccount["pet"]): Json {
+  if (!pet || PET_NEEDS[pet]) return shop;
+  const own = objectOf(shop.own);
+  const pets = Array.isArray(own.pet) ? (own.pet as unknown[]) : [];
+  return pets.includes(pet) ? shop : { ...shop, own: { emote: [], ...own, pet: [...pets, pet] } };
 }
 
 /** The browser's own storage, which may be refused: what goes there then lasts for this visit only. */

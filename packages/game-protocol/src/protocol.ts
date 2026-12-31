@@ -1,4 +1,4 @@
-import type { Found } from "./account.ts";
+import type { GameAccount } from "./account.ts";
 import type { Emote, Look, Pet } from "./look.ts";
 import type { FoundKind } from "./places.ts";
 
@@ -48,8 +48,8 @@ export interface PlayedEmote {
 }
 
 export type ServerMessage =
-  /** The first one: who you are, where you stand, who is here. `found`: everything the account holds, or null when this server keeps none. */
-  | { t: "welcome"; id: number; memberId: string; now: number; pose: WirePose; players: WirePlayer[]; found: Found[] | null }
+  /** The first one: who you are, where you stand, who is here. `account`: what it holds now, another machine may have changed it; null when this server keeps none. */
+  | { t: "welcome"; id: number; memberId: string; now: number; pose: WirePose; players: WirePlayer[]; account: GameAccount | null }
   | { t: "join"; player: WirePlayer }
   | { t: "leave"; id: number }
   /** Everyone who moved since the last tick. `ago`: how long before `now` they stood there, by their own page's reading of the server's clock; below 0 when it reads ahead. Several for one person, in order, when they came together. */
@@ -59,7 +59,7 @@ export type ServerMessage =
   /** Also tells someone to stand up, when the place they took was already someone's. */
   | { t: "sit"; id: number; seat: number | null }
   | { t: "emote"; id: number; emote: PlayedEmote | null }
-  /** In the account now. Also for something they had already. */
+  /** In the database now. Also for something they had already. */
   | { t: "found"; kind: FoundKind; id: string; at: string }
   /** They weren't there: it isn't. */
   | { t: "unfound"; kind: FoundKind; id: string }

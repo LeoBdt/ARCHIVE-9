@@ -17,7 +17,7 @@ let session: Session;
 let time: number;
 
 const note = (name: string) => (...args: unknown[]) => void calls.push([name, ...args]);
-const stage: Stage = { mine: () => mine, put: note("put"), stand: note("stand"), dress: note("dress"), place: note("place"), pet: note("pet"), sit: note("sit"), emote: note("emote"), drop: note("drop"), playing: (ids) => { online = ids; }, book: note("book") };
+const stage: Stage = { mine: () => mine, put: note("put"), stand: note("stand"), dress: note("dress"), place: note("place"), pet: note("pet"), sit: note("sit"), emote: note("emote"), drop: note("drop"), playing: (ids) => { online = ids; }, book: note("book"), adopt: note("adopt") };
 const frame = (ms = TICK_MS) => {
   time += ms;
   session.frame(time, ms / 1000, true);
@@ -25,7 +25,7 @@ const frame = (ms = TICK_MS) => {
 const said = (t: ClientMessage["t"]) => sent.filter((message) => message.t === t);
 const shown = (name: string) => calls.filter(([call]) => call === name);
 const enter = (players: WirePlayer[] = []) => {
-  session.receive({ t: "welcome", id: 1, memberId: "10", found: null, now: 100_000 + time, pose: toWire(at(9)), players }, time);
+  session.receive({ t: "welcome", id: 1, memberId: "10", account: null, now: 100_000 + time, pose: toWire(at(9)), players }, time);
 };
 
 beforeEach(() => {

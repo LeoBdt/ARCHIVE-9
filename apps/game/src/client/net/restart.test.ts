@@ -50,7 +50,7 @@ it("brings the player back where they stood when the game's server is replaced",
     },
   });
   const mine = { away: false, pose: HERE, skin: null, pet: null, seat: null, emote: null };
-  const session = new Session({ mine: () => mine, put: nothing, stand: nothing, dress: nothing, place: nothing, pet: nothing, sit: nothing, emote: nothing, drop: nothing, playing: nothing, book: nothing }, (message: ClientMessage) => connection.send(message));
+  const session = new Session({ mine: () => mine, put: nothing, stand: nothing, dress: nothing, place: nothing, pet: nothing, sit: nothing, emote: nothing, drop: nothing, playing: nothing, book: nothing, adopt: nothing }, (message: ClientMessage) => connection.send(message));
   const frames = setInterval(() => {
     session.frame(performance.now(), TICK_MS / 1000, seen.at(-1) === "playing");
   }, TICK_MS);

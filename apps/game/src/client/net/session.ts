@@ -3,9 +3,10 @@ import type { ClientMessage } from "@archive-9/game-protocol/client-message";
 import { toLook, type Emote, type Look, type Pet } from "@archive-9/game-protocol/look";
 import { fromWire, TICK_MS, toWire, type PlayedEmote, type Pose, type ServerMessage, type WirePlayer } from "@archive-9/game-protocol/protocol";
 import { SIGNS_PER_S, WARP_MS } from "@archive-9/game-protocol/rules";
+import { lookSchema, type GameAccount, type GameNotes, type GameOptions } from "@archive-9/game-protocol/account";
 import type { FoundKind } from "@archive-9/game-protocol/places";
 import { ServerClock } from "./clock.ts";
-import type { Saves } from "./saves.ts";
+import { SURE_MS, type Saves } from "./saves.ts";
 import { Track } from "./track.ts";
 
 /** Your own character, as the game holds it at this frame. */
@@ -41,6 +42,15 @@ export interface Stage {
   playing: (memberIds: ReadonlySet<string>) => void;
   /** Something is in your book, with its date, or isn't after all (null). */
   book: (kind: FoundKind, id: string, at: string | null) => void;
+  /** Changed on another machine: only what is given. */
+  adopt: (theirs: Theirs) => void;
+}
+
+export interface Theirs {
+  look?: Look;
+  pet?: Pet | null;
+  options?: GameOptions | null;
+  notes?: GameNotes;
 }
 
 interface Other {
@@ -64,6 +74,9 @@ const WARP_GAP_MS = WARP_MS * 1.2;
 /** Half of what the server lets through at once: the rest is for what the network holds back. */
 const SIGNS_AT_ONCE = 5 * SIGNS_PER_S;
 
+/** The same text for the same look, wherever it comes from. */
+const lookText = (skin: unknown) => JSON.stringify(lookSchema.parse(toLook(skin)));
+
 const samePlace = (a: Pose, b: Pose) => Math.hypot(a.x - b.x, a.z - b.z) <= STEP_MAX_M;
 
 /** Tells the server what you do and shows what the others do, once a frame. */
@@ -74,7 +87,11 @@ export class Session {
   readonly #clock = new ServerClock();
   readonly #others = new Map<number, Other>();
   #me: { id: number; memberId: string; back: number } | null = null;
-  #told: { skin: unknown; pet: Pet | null; seat: number | null; emote: Mine["emote"] } = { skin: null, pet: null, seat: null, emote: null };
+  #told: { skin: unknown; pet: Pet | null | undefined; seat: number | null; emote: Mine["emote"] } = { skin: null, pet: null, seat: null, emote: null };
+  /** The look and the pet the server has, as far as this page knows: a difference is a change made here. Undefined: it never said. */
+  #base: { look?: string; pet?: Pet | null } = {};
+  /** Sent, and maybe lost with the connection. */
+  #flying: { at: number; base: { look?: string; pet?: Pet | null } }[] = [];
   #signs = new Allowance(SIGNS_PER_S, SIGNS_AT_ONCE, 0);
   #was: Pose | null = null;
   #warpDue = false;
@@ -87,6 +104,9 @@ export class Session {
     this.#stage = stage;
     this.#send = send;
     this.#saves = saves;
+    const { look, pet } = saves?.worn ?? {};
+    if (look) this.#base.look = lookText(look);
+    if (pet !== undefined) this.#base.pet = pet;
   }
 
   /** The others here, for the page's own count and the tests. */
@@ -106,8 +126,7 @@ export class Session {
         this.#told = { skin: null, pet: null, seat: null, emote: null };
         this.#signs = new Allowance(SIGNS_PER_S, SIGNS_AT_ONCE, local);
         this.#warpDue = true;
-        this.#saves?.begin(message.found);
-        if (this.#saves?.account) for (const { kind, id, at } of message.found ?? []) this.#stage.book(kind, id, at);
+        this.#catchUp(message.account);
         this.#playing();
         break;
       case "join":
@@ -151,6 +170,9 @@ export class Session {
         break;
       case "pong":
         this.#clock.add(message.at, message.now, local);
+        this.#saves?.heard(message.at);
+        for (const { base } of this.#flying.filter((f) => f.at < message.at - SURE_MS)) Object.assign(this.#base, base);
+        this.#flying = this.#flying.filter((f) => f.at >= message.at - SURE_MS);
         break;
       case "renew":
         break;
@@ -169,6 +191,29 @@ export class Session {
     if (!this.#me || !this.#was || this.#was.motion === "still" || this.#warpDue) return;
     const pose: Pose = { ...this.#was, motion: "still" };
     if (this.#send({ t: "move", n: this.#me.back, at: this.#stamp(local), pose: toWire(pose) })) this.#was = pose;
+  }
+
+  /** Another machine may have changed the account since: this page takes it, except for what it changed itself and couldn't say. */
+  #catchUp(account: GameAccount | null): void {
+    const mine = this.#stage.mine();
+    const kept = this.#saves?.begin(account);
+    this.#flying = [];
+    if (!account) return;
+    if (this.#saves?.account) for (const { kind, id, at } of account.found) this.#stage.book(kind, id, at);
+    const theirs: Theirs = { ...kept };
+    if (account.look) {
+      const [here, there] = [lookText(mine.skin), lookText(account.look)];
+      if (here !== there && (this.#base.look === undefined || here === this.#base.look)) theirs.look = account.look;
+      this.#base.look = there;
+    }
+    // Without notes it was never really used: no pet is then no choice.
+    if (account.pet !== null || account.notes) {
+      if (mine.pet !== account.pet && (this.#base.pet === undefined || mine.pet === this.#base.pet)) theirs.pet = account.pet;
+      this.#base.pet = account.pet;
+    }
+    // Put away while nobody could hear it.
+    if (account.pet !== null && mine.pet === null && theirs.pet === undefined) this.#told.pet = undefined;
+    if (Object.keys(theirs).length) this.#stage.adopt(theirs);
   }
 
   #playing(): void {
@@ -196,8 +241,14 @@ export class Session {
     this.#saves?.tell(this.#send, local);
     const told = this.#told;
     const say = (message: ClientMessage) => this.#signs.take(local) && this.#send(message);
-    if (mine.skin !== told.skin && say({ t: "look", look: toLook(mine.skin) })) told.skin = mine.skin;
-    if (mine.pet !== told.pet && say({ t: "pet", pet: mine.pet })) told.pet = mine.pet;
+    if (mine.skin !== told.skin && say({ t: "look", look: toLook(mine.skin) })) {
+      told.skin = mine.skin;
+      this.#flying.push({ at: local, base: { look: lookText(mine.skin) } });
+    }
+    if (mine.pet !== told.pet && say({ t: "pet", pet: mine.pet })) {
+      told.pet = mine.pet;
+      this.#flying.push({ at: local, base: { pet: mine.pet } });
+    }
     if (mine.seat !== told.seat && say({ t: "sit", seat: mine.seat })) told.seat = mine.seat;
     if (mine.emote !== told.emote) {
       const emote = mine.emote && { id: mine.emote.id, at: this.#stamp(mine.emote.since) };

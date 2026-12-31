@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createDb } from "../client.ts";
 import { ensureGameRole, GAME_DB_ROLE } from "../game-role.ts";
 import { gameDiscoveries, gameItems, gamePlayers, members, settingChanges, settings } from "../schema.ts";
@@ -72,6 +73,47 @@ describe.skipIf(!base)("what the game keeps of a player", () => {
     expect(await gamePlayerIds(db)).toEqual(new Set(["1"]));
     await optBackIn(owner.db, "2");
     expect(await game.enter("2")).toMatchObject({ found: [], pet: null });
+  });
+
+  it.each([["who never came", false], ["who has an account", true]])("keeps nothing of someone %s and comes in during their erasure", async (_, known) => {
+    const { db, client } = owner;
+    if (known) await game.enter("3");
+    // The erasure reads the units' notes after it erased the game: held there, it isn't over.
+    const { promise: over, resolve: release } = Promise.withResolvers<undefined>();
+    const { promise: held, resolve: hold } = Promise.withResolvers<undefined>();
+    const holding = client.begin(async (tx) => {
+      await tx`lock table unit_notes in access exclusive mode`;
+      hold(undefined);
+      await over;
+    });
+    await held;
+    const waiting = (count: number) =>
+      vi.waitFor(async () => {
+        const [row] = await client<{ n: number }[]>`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`;
+        expect(row?.n).toBe(count);
+      }, 5_000);
+    const erasing = forgetMember(db, "3");
+    await waiting(1);
+    const entering = game.enter("3");
+    await waiting(2);
+    release(undefined);
+    await Promise.all([holding, erasing]);
+    expect(await entering).toBeNull();
+    expect(await gamePlayerIds(db)).toEqual(new Set(["1", "2"]));
+    await optBackIn(db, "3");
+  });
+
+  it("takes nothing for someone who opted out, whatever row is left", async () => {
+    const { db } = owner;
+    await game.enter("3");
+    expect(await game.remaining(["1", "3", "999"])).toEqual(new Set(["1", "3"]));
+    await db.update(members).set({ optedOutAt: at(1) }).where(eq(members.id, "3"));
+    expect(await game.save("3", { pet: "roy" })).toBe(false);
+    await game.discover("3", [{ kind: "sub", id: "mill", at: at(1) }]);
+    expect((await db.select().from(gameDiscoveries)).filter((d) => d.memberId === "3")).toEqual([]);
+    expect(await game.remaining(["1", "3"])).toEqual(new Set(["1"]));
+    expect(await game.enter("3")).toBeNull();
+    expect(await gamePlayerIds(db)).toEqual(new Set(["1", "2"]));
   });
 
   it("keeps nothing of someone the bot doesn't know", async () => {

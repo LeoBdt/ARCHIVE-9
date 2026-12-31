@@ -1,5 +1,6 @@
 import type { Look, Pet } from "@archive-9/game-protocol/look";
 import { CLOSE, fromWire, TICK_MS, toWire, type PlayedEmote, type Pose, type ServerMessage, type WirePlayer } from "@archive-9/game-protocol/protocol";
+import type { Found } from "@archive-9/game-protocol/account";
 import { ARRIVAL, HELD_MAX_S, RUN_SPEED, WARP_MS, WORLD } from "@archive-9/game-protocol/rules";
 import type { ClientMessage } from "@archive-9/game-protocol/client-message";
 import { birdLands, onArrivalWay, standsAt, throughDoor } from "@archive-9/game-protocol/places";
@@ -60,6 +61,16 @@ export class World {
     for (const player of this.#players.values()) if (player.memberId === memberId) player.link.close(CLOSE.expired);
   }
 
+  /** Someone erased: their windows close, and where they stood goes too. */
+  forget(memberId: string, now: number): void {
+    for (const player of [...this.#players.values()]) {
+      if (player.memberId !== memberId) continue;
+      this.leave(player, now);
+      player.link.close(CLOSE.expired);
+    }
+    this.#left.delete(memberId);
+  }
+
   has(memberId: string): boolean {
     return [...this.#players.values()].some((p) => p.memberId === memberId);
   }
@@ -99,7 +110,7 @@ export class World {
       checkedAt: now,
       asked: false,
     };
-    send(player, { t: "welcome", id, memberId: ticket.memberId, now, pose: toWire(pose), players: [...this.#players.values()].map(wirePlayer), found: account?.found ?? null });
+    send(player, { t: "welcome", id, memberId: ticket.memberId, now, pose: toWire(pose), players: [...this.#players.values()].map(wirePlayer), account: account?.toPage() ?? null });
     this.#tell({ t: "join", player: wirePlayer(player) });
     this.#players.set(id, player);
     return player;
@@ -111,7 +122,8 @@ export class World {
     this.#tell({ t: "leave", id: player.id });
   }
 
-  receive(player: Player, message: Exclude<ClientMessage, { t: "renew" }>, now: number): void {
+  /** True when they found something new: it is written at once. */
+  receive(player: Player, message: Exclude<ClientMessage, { t: "renew" }>, now: number): boolean {
     switch (message.t) {
       case "ping":
         send(player, { t: "pong", at: message.at, now });
@@ -121,8 +133,7 @@ export class World {
         this.#move(player, message, now);
         break;
       case "found":
-        this.#found(player, message, now);
-        break;
+        return this.#found(player, message, now);
       case "options":
         player.account?.change({ options: message.options });
         break;
@@ -152,8 +163,14 @@ export class World {
         this.#sit(player, message.seat);
         break;
     }
+    return false;
   }
 
+  /**
+   * The speed is checked along the ground only. The server knows neither the walls nor the ground: a modified page may cross a wall, or
+   * say it is upstairs or underground from the right spot. A limit on how fast the height changes would only slow it down, since a fall
+   * from a mountain is fast and a stair climbed at a run nearly as much. So what is above or below a spot is only as sure as the spot.
+   */
   #move(player: Player, message: Extract<ClientMessage, { t: "move" | "warp" }>, now: number): void {
     // Sent before the correction reached the page.
     if (message.n !== player.back) return;
@@ -189,16 +206,28 @@ export class World {
     return onArrivalWay(to) || throughDoor(from, to, account.houses()) || birdLands(to, (kind, id) => account.has(kind, id) !== undefined, account.houses());
   }
 
-  /** Theirs if they stand there: the page's word isn't enough. All their windows hear it. */
-  #found(player: Player, { kind, id }: Extract<ClientMessage, { t: "found" }>, now: number): void {
+  /** Theirs if they stand there: the page's word isn't enough. It hears back once the database has it (`confirm`). */
+  #found(player: Player, { kind, id }: Extract<ClientMessage, { t: "found" }>, now: number): boolean {
     const { account } = player;
-    if (!account) return;
-    if (!account.has(kind, id) && !standsAt(kind, id, player.pose, account.houses())) {
-      send(player, { t: "unfound", kind, id });
-      return;
+    if (!account) return false;
+    const known = account.has(kind, id);
+    if (known) {
+      if (!account.isFresh(known)) send(player, { t: "found", ...known });
+      return false;
     }
-    const { at } = account.discover(kind, id, now);
-    for (const each of this.#players.values()) if (each.account === account) send(each, { t: "found", kind, id, at });
+    if (!standsAt(kind, id, player.pose, account.houses())) {
+      send(player, { t: "unfound", kind, id });
+      return false;
+    }
+    const found = account.discover(kind, id, now);
+    if (account.kept) return true;
+    this.confirm(account, [found]);
+    return false;
+  }
+
+  /** What they found is theirs for good: all their windows hear it. */
+  confirm(account: Account, found: readonly Found[]): void {
+    for (const player of this.#players.values()) if (player.account === account) for (const each of found) send(player, { t: "found", ...each });
   }
 
   /** The first to ask for a place has it. */

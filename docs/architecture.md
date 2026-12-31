@@ -38,7 +38,8 @@ flowchart LR
 | `tunnel` | `cloudflare/cloudflared`, pinned version | 128 MB | `egress` | Cloudflare Tunnel to `proxy:80` |
 | `backup` | `postgres:18-alpine` | 64 MB | `db` | `pg_dump` at start-up then every 24 h, keeps `BACKUP_KEEP_DAYS` days |
 
-- `db` is an internal network with no internet access. `postgres`, `screen` and `backup` are only on it. `game` is another one, between `proxy` and the game (which is also on `db`), and `essai` a third, between `web`, `proxy` and a trial of the game. From there the trial reaches neither the database nor the internet, nor the real game directly. It can reach `web` and `proxy`, like any visitor without a session, and has no ticket the real game accepts.
+- `db` is an internal network with no internet access. `postgres`, `screen` and `backup` are only on it. `game` is another one, between `proxy` and the game, and `essai` a third, between `web`, `proxy` and a trial of the game. From there the trial reaches neither the database nor the internet, nor the real game directly. It can reach `web` and `proxy`, like any visitor without a session, and has no ticket the real game accepts.
+- The game's server is also on `db`, for the players' accounts. From there it can reach Postgres, as its own user, and `screen`, whose `/api/snapshot` asks for no login: what le direct shows, read by the one server that players talk to without going through the site.
 - No service publishes a port. The only way in is the tunnel, and it only reaches `proxy`, which only reaches `web`, `game` and `game-essai`.
 - `web` and `screen` wait for `bot` to be healthy: the bot creates their database users at start-up.
 - `game` waits for no service: the site only sends players to it once it can read the database, and until the bot has made its user, whoever tries to come in is turned away and their page tries again.
