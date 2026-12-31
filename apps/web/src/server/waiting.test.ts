@@ -1,5 +1,6 @@
-import { createDb, saveMessage, syncGuildMembers, writeBotState } from "@archive-9/db";
+import { createDb, saveMessage, schema, syncGuildMembers, writeBotState } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
+import { inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { waitingView } from "./waiting.ts";
 
@@ -40,6 +41,26 @@ describe.skipIf(!url)("the conversations of « En attente »", () => {
     const ids = view.conversations.map((c) => c.id);
     expect(new Set(ids).size).toBe(3);
     expect((await read(MAX)).conversations.map((c) => c.id)).toEqual(ids);
+  });
+
+  it("names a private channel being caught up, or where it sits in voice, only to who may see it", async () => {
+    const at = new Date().toISOString();
+    const count = { asked: 1, total: 1, analysed: 0, facts: 0, costUsd: 0, capUsd: 1 };
+    const publish = async (channelId: string, channel: string) => {
+      await writeBotState(conn.db, "catchup", { channelId, channel, requesterId: MAX, via: "site", startedAt: at, phase: "archivage", finishedAt: null, ...count });
+      await writeBotState(conn.db, "voice", { channelId, channel, speaking: false, waiting: [{ memberId: TOM, since: at }] });
+    };
+    await publish(STAFF, "staff");
+    const { catchup, voice } = await read(MAX);
+    expect(catchup).toMatchObject({ channel: null, total: 1 });
+    expect(voice).toMatchObject({ channel: "Salon privé", waiting: [{ name: "quelqu'un", avatar: null, since: at }] });
+    for (const secret of ["staff", STAFF, TOM]) expect(JSON.stringify({ catchup, voice })).not.toContain(secret);
+    // An admin, and who is in there.
+    expect(await read(MAX, true)).toMatchObject({ catchup: { channel: "staff" }, voice: { channel: "staff", waiting: [{ memberId: TOM, name: "tom" }] } });
+    expect((await read(TOM)).voice).toMatchObject({ channel: "staff", waiting: [{ memberId: TOM }] });
+    await publish(PUBLIC, "général");
+    expect(await read(MAX)).toMatchObject({ catchup: { channel: "général" }, voice: { channel: "général", waiting: [{ memberId: TOM }] } });
+    await conn.db.delete(schema.botState).where(inArray(schema.botState.key, ["catchup", "voice"]));
   });
 
   it("hides someone else's DM from an admin, and nothing from its author", async () => {

@@ -425,22 +425,22 @@ export async function modelUsage(db: Database) {
     .orderBy(desc(sql`count(*)`));
 }
 
-/** Who looks at the costs, and the channels everyone may read. */
-export interface CostReader {
+/** Who looks at what the Journal holds, and the channels everyone may read. */
+export interface DecisionReader {
   id: string;
   isAdmin: boolean;
   open: ReadonlySet<string>;
 }
 
 /** The decisions the Journal lets them read (`canRead`). The others show there with their cost and no name: counted for someone, they would name them. */
-const readableBy = ({ id, isAdmin, open }: CostReader) =>
+export const readableBy = ({ id, isAdmin, open }: DecisionReader) =>
   or(
     eq(decisions.authorId, id),
     isAdmin ? or(isNotNull(decisions.guildId), sql`${decisions.details}->>'private' is distinct from 'true'`) : and(isNotNull(decisions.guildId), inArray(decisions.channelId, [...open])),
   );
 
-/** The 8 people whose replies cost most over 14 days, among those this reader may read; without a reader, all but DMs. */
-export async function costByPerson(db: Database, reader: CostReader | null) {
+/** The 8 people whose replies cost most over 14 days, among those this reader may read. */
+export async function costByPerson(db: Database, reader: DecisionReader) {
   return db
     .select({
       id: author.id,
@@ -452,14 +452,14 @@ export async function costByPerson(db: Database, reader: CostReader | null) {
     .from(decisions)
     .innerJoin(aiUsage, eq(aiUsage.runId, decisions.runId))
     .innerJoin(author, eq(author.id, decisions.authorId))
-    .where(and(gte(decisions.createdAt, new Date(Date.now() - 14 * DAY_MS)), isNull(author.optedOutAt), reader ? readableBy(reader) : isNotNull(decisions.guildId)))
+    .where(and(gte(decisions.createdAt, new Date(Date.now() - 14 * DAY_MS)), isNull(author.optedOutAt), readableBy(reader)))
     .groupBy(author.id, author.displayName, author.username, author.avatar)
     .orderBy(desc(sql`4`))
     .limit(8);
 }
 
 /** The system page: what it costs, by day, task, model and person, and its versions. */
-export async function systemOverview(db: Database, reader: CostReader) {
+export async function systemOverview(db: Database, reader: DecisionReader) {
   const month = new Date(Date.now() - 30 * DAY_MS);
   const day = new Date(Date.now() - DAY_MS);
   const [daily, byModel, byPerson, [last24], [speed], core, site, days, sources, snapshot] = await Promise.all([

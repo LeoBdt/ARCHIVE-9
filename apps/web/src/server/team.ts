@@ -1,7 +1,7 @@
 import { BUDGET_TASKS, type Budgets, routeLabel, tallyTidy, TIDY_BUDGET_USD, UNIT_CAPS, UNIT_IDS, unitOfCall, WITHHELD_MARK, type PublishedRead, type UnitId, type UnitJob } from "@archive-9/core";
 import { aiCostSince, blockedBots, journalRows, memberCards, namesFor, readBotState, readBotStateKey, settingBefore, summaryCounts, type Database, type JournalRows } from "@archive-9/db";
 import type { TeamNow, TeamUnit, TeamView, TeamWork } from "../client/team-types.ts";
-import { buildJournal, canRead, modelOf, namedInRows, unitIn, type JournalContext } from "./journal.ts";
+import { buildJournal, canRead, lookedWhat, modelOf, namedInRows, unitIn, type JournalContext } from "./journal.ts";
 import type { ModelsState } from "./pass.ts";
 import { heldMeeting, journalLife, namedInLife } from "./unit-life.ts";
 
@@ -100,6 +100,8 @@ export function teamUnits(rows: JournalRows, blocked: Awaited<ReturnType<typeof 
       else if (d.outcome === "offline") add(9, d.createdAt, `Réponse toute faite à ${who} ${place(d)} : aucun modèle disponible`, key, true);
       else add(9, d.createdAt, `Silence ${place(d)}${silence ? ` : ${silence}` : ""}`, key);
     }
+    // Only a private DM's come with their answer: the others are told on their own below.
+    for (const u of (runs.get(d.runId ?? "") ?? []).filter((x) => x.task === "vision" && x.status === "ok")) add(6, u.createdAt, `${lookedWhat(u.detail)} pour une réponse ${hidden(d)}`, key);
     for (const step of steps) {
       const refusal = field(step.output, "refused");
       if (step.tool === "searchWeb") {
@@ -145,9 +147,7 @@ export function teamUnits(rows: JournalRows, blocked: Awaited<ReturnType<typeof 
     if (a.unit === null || a.key.startsWith("dec:") || (list && decisionByRun.has(a.key.slice(4)))) continue;
     if (a.unit === 6) {
       const detail = list?.[0]?.detail ?? "";
-      const file = detail.startsWith("fichier");
-      const what = file ? `Fichier lu : ${detail.slice(8).toUpperCase()}` : detail === "image gif" ? "GIF regardé" : detail === "image embed" ? "Image d'un lien regardée" : "Image regardée";
-      add(6, a.at, bad ? (file ? "Fichier illisible, aucun modèle n'a répondu" : "Image illisible, aucun modèle n'a répondu") : what, a.key, bad);
+      add(6, a.at, bad ? `${detail.startsWith("fichier") ? "Fichier" : "Image"} illisible, aucun modèle n'a répondu` : lookedWhat(detail), a.key, bad);
     } else if (a.unit === 3) {
       if (a.key.startsWith("tidy:")) continue;
       const words = tidied.get(a.key);
