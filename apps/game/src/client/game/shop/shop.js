@@ -4,7 +4,7 @@ import { AC, BUF, BUS, SFX, audioOn, roomAt, snd } from "../sound/sound.js";
 import { inMoat, inWater } from "../world/land.js";
 import { WDRAW, WITEMS } from "../actors/wear-pieces.js";
 import { skinV2 } from "../actors/wear-figure.js";
-import { WEAR_OWNED, wearKeep, wearOwnAdd, wearOwns, wearPlayerSkin, wearPutOn, wearReskin } from "../actors/wear-player.js";
+import { wearOwnAdd, wearOwns, wearPlayerSkin, wearPutOn, wearReskin } from "../actors/wear-player.js";
 import { SHOPLIB } from "./shop-lib.js";
 import { signLb } from "../world/castle.js";
 import { SECRETS, secretNear } from "../world/surroundings.js";
@@ -45,7 +45,7 @@ export let SHOP_RAR; // the kingdom's music stops at its door and comes back aft
 // (its lamps: 89-zz-shop-lamps.js)
 
 /* --- ROY: what you have, what is yours, buying. THE ONE PLACE to wire the real thing (Royaume Games): balance, owns, buy --- */
-// Prototype: kept with the game's progress (PROGRESS.shop, 75-places.js), 24 650 ROY to try with. « Tout oublier » leaves it; its own reset is in Options, Dev.
+// Prototype: kept with the game's progress (PROGRESS.shop, 75-places.js), 24 650 ROY to try with.
 // { bal, own: { pet: [ids], emote: [ids] }, pet: the one out or null, moves: [{ at: ISO date, t, n, s }] (newest first) }
 // The outfits that are yours are not here: the wardrobe keeps them (wearOwns, 32-wear-6-joueur.js), and ROY asks it.
 const ROY_START = 24650;
@@ -417,15 +417,6 @@ export function shopTick(dt) {
   if (U.say <= 0 || !o?.getWorldPosition || S.room !== SHOP_B) { if (!el.hidden) el.hidden = true; } else { const v = o.getWorldPosition(shopTick.v ??= new T.Vector3()); v.y += 2.25; v.project(cam); const x = ((v.x + 1) / 2) * innerWidth, y = ((1 - v.y) / 2) * innerHeight; el.hidden = v.z > 1 || x < 0 || x > innerWidth; el.style.left = Math.min(innerWidth - 130, Math.max(130, x)) + "px"; el.style.top = Math.max(86, y) + "px"; }
 }
 
-/* --- Options, Dev: the shop back to its first day (the purchases, the pet out, the test balance) --- */
-// (the pieces bought go back too: the wardrobe has no way to give one back, so its list is emptied here; what you wear stays on you)
-function shopReset() { petFollow(null); ROY.reset(); WEAR_OWNED.clear(); wearKeep(); PETS.disp = null; petStock(false); petStock(!!PETS.near); shopDraw(false); }
-
-// Options: the row that gives the purchases back
-export function optsShop() {
-  const row = $("#opts .dev .row"); if (!row) return; const b = document.createElement("button"); b.id = "devshop"; b.textContent = "Remettre la boutique à zéro"; b.onclick = () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Rendre les achats et les 24\u202f650 ROY ?"; return; } shopReset(); snd("metalLatch", null, 0.5); b.textContent = "Boutique à zéro"; delete b.dataset.sure; }; row.append(b);
-}
-
 export function init() {
 /* ---------- the shop, lived in: the wallet (ROY), the sections and their papers, the pets that follow you, its music ----------
    The building is 46-zz-shop.js, the pets and their runtime 36-shop-lib.js (generated). Nothing here calls Royaume Games: ROY is the one
@@ -452,7 +443,6 @@ ROY = {
   give(kind, id) { if (kind === "outfit") wearOwnAdd(...id.split(":")); else this.st.own[kind].push(id); },
   // the real one: the movement is written first, paid, and only then the thing is given. Here it is paid at once
   async buy(kind, id, price, name) { if (this.down || this.owns(kind, id) || price > this.st.bal) return false; this.st.bal -= price; this.give(kind, id); this.st.moves.unshift({ at: new Date().toISOString(), t: name, n: -price, s: SHOP_B.name }); this.save(); return true; },
-  reset() { Object.assign(this.st, royFresh()); this.save(); },
 };
 ROY.load();
 // the coin, 12 px (the mockup's own pixels)

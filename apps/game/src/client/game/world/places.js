@@ -78,8 +78,8 @@ function loadProgress() {
   } catch { /* no readable save: a fresh start */ }
   for (const s of SECRETS) s.found = !!PROGRESS.secrets[secretId(s)];
 }
-// the one reset (« Tout oublier »): everything PROGRESS holds, what waits in the queue, and what the finales left in the world
-export function forgetProgress() { Object.assign(PROGRESS, freshProgress()); ANN.q.length = 0; ANN.owed = 0; for (const s of SECRETS) s.found = s.late = false; Object.assign(ZN, { zone: null, sub: null, candZ: null, candS: null, left: {}, wait: { zone: null, sub: null } }); saveProgress(); finalesSync(); }
+// the one reset, never a player's: the owner's panel and the tools of dev/. Everything PROGRESS holds, what waits in the queue, what the finales left in the world
+function forgetProgress() { Object.assign(PROGRESS, freshProgress()); ANN.q.length = 0; ANN.owed = 0; for (const s of SECRETS) s.found = s.late = false; Object.assign(ZN, { zone: null, sub: null, candZ: null, candS: null, left: {}, wait: { zone: null, sub: null } }); saveProgress(); finalesSync(); }
 
 // where you stand right now: the land (zone) and, inside it, the smaller place (sub), or null. Read by the ambience and the music.
 export const WHERE = { zone: null, sub: null };
@@ -172,13 +172,9 @@ export function drawBook() {
     arch: [`ARCHIVE ${archCount()}/${ARCH_N}`, bookArchives],
     lieux: [`Lieux ${sn}/${SUBS.length}`, () => html`<h3>Contrées : ${zn} sur ${ZONES.length}</h3><h3 class="r">Lieux : ${sn} sur ${SUBS.length}</h3>${bookPlaces()}${ZONES.map(zone)}`],
   };
-  put($("#book .in"), html`<h2>Carnet</h2><div class="tabs">${Object.entries(pages).map(([k, [l]]) => html`<button data-pg="${k}" aria-pressed="${String(k === BOOK.page)}">${l}</button>`)}</div>${pages[BOOK.page][1]()}<div class="act"><button id="bforget">Tout oublier</button><button id="bclose">Fermer</button></div>`);
+  put($("#book .in"), html`<h2>Carnet</h2><div class="tabs">${Object.entries(pages).map(([k, [l]]) => html`<button data-pg="${k}" aria-pressed="${String(k === BOOK.page)}">${l}</button>`)}</div>${pages[BOOK.page][1]()}<div class="act"><button id="bclose">Fermer</button></div>`);
   $("#book .in").querySelectorAll("[data-pg]").forEach((x) => (x.onclick = () => { BOOK.page = x.dataset.pg; snd("bookFlip2", null, 0.5); drawBook(); }));
   $("#bclose").onclick = toggleBook;
-  $("#bforget").onclick = (e) => {
-    if (!e.currentTarget.dataset.sure) { e.currentTarget.dataset.sure = 1; e.currentTarget.textContent = "Oublier pour de bon ?"; return; }
-    forgetProgress(); carnet();
-  };
   bookLayout();
 }
 export function toggleBook() { const el = $("#book"), on = !bookOpen(); el.style.display = on ? "flex" : "none"; if (on) drawBook(); snd(on ? "bookOpen" : "bookClose", null, 0.6); }

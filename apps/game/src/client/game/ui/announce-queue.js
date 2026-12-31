@@ -83,7 +83,7 @@ export function finaleOwed(id) {
 }
 // seeing one again (Options > Découvertes, bn=): nothing is counted, what it leaves in the world goes back to what you earned
 export function finaleReplay(id, freeze = null) { if (freeze != null) return FINALES[id].show(freeze); announce("finale", () => FINALES[id].show(), { tag: id }); }
-// everything the finales leave in the world, put in line with PROGRESS (after a load, after « Tout oublier »)
+// everything the finales leave in the world, put in line with PROGRESS (after a load, after a reset)
 export function finalesSync() { for (const f of Object.values(FINALES)) f.sync?.(); }
 
 /* --- test hook annq: a place you know, a place, a land, a secret (and with annq=fin the last secret, so its finale too) all at the same instant.
