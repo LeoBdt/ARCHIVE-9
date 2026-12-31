@@ -3,6 +3,7 @@ import { ME } from "../world/waiting-room-spell-tower.js";
 import { html } from "../../ui/html.ts";
 import { icon } from "./art.js";
 import { TXT } from "./texts.js";
+import { GARDE_UI } from "../ui/wardrobe-screens.js";
 
 /* ---------- the few pieces the entry's screens are made of ----------
    en-book: the open booklet (leather, two pages, the red thread in the fold) · en-photo: a picture stuck on the page, held by its corners ·
@@ -15,10 +16,12 @@ export const link = (label, act, o = {}) => html`<button type="button" class="en
 export const stamp = (word) => html`<i class="en-stamp">${word}</i>`;
 export const photo = (inside, cls = "") => html`<div class="en-photo ${cls}">${inside}<s></s><s></s><s></s><s></s></div>`;
 export const avatar = (a, size) => html`<img class="en-px" src="${a.url}" width="${size}" height="${size}" alt="">`;
-/** The member's name, as it is shown everywhere in the game. */
-export const myName = () => hv("moi") ?? ME.name;
+/** The member's name, as it is shown everywhere in the game: their own once the site said who they are. */
+export const myName = (a) => a?.name ?? hv("moi") ?? ME.name;
+/** Since when the bot knows them; a test avatar keeps the sample line. */
+export const since = (a) => (a?.real ? GARDE_UI.core.memberSince() : TXT.since);
 const size = (name) => (name.length > 24 ? "xs" : name.length > 14 ? "sm" : "");
 /** Who the booklet belongs to: the picture, the name, the day. */
-export const holder = (a) => html`<div class="en-holder">${avatar(a, 56)}<div><b class="${size(myName())}">${myName()}</b><span>${TXT.since}</span></div></div>`;
+export const holder = (a) => html`<div class="en-holder">${avatar(a, 56)}<div><b class="${size(myName(a))}">${myName(a)}</b><span>${since(a)}</span></div></div>`;
 export const nameSize = size;
 export const steps = (list, at, max, names, fresh) => html`<nav class="en-steps">${list.map((s, i) => html`<button type="button" data-a="goto" data-g="${i}" data-fk="g-${i}" class="${i === at ? "on" : i < at ? "past" : ""}${fresh && i === at - 1 ? " new" : ""}" aria-disabled="${String(i > max)}"${i === at ? html` aria-current="step"` : ""}><i><img src="${icon(s, i < at ? "#c8232f" : i === at ? "#fbf8ee" : "#26221d")}" alt=""></i><span>${names[s]}</span></button>`)}</nav>`;

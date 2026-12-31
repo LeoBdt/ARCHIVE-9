@@ -1,7 +1,7 @@
 // Every limit in the code, in one place: what it is, what it guards and where the number comes from.
 // Each entry names the line that sets it; a test checks that line is still there.
 
-export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "team", "game", "gameSaves", "gameData", "gameLive", "gamePlaces", "gameTrial", "discord"] as const;
+export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "team", "game", "gameSaves", "gameData", "gameLive", "gamePlaces", "gamePortrait", "gameTrial", "discord"] as const;
 export type LimitArea = (typeof LIMIT_AREAS)[number];
 
 export const LIMIT_GUARDS = ["cost", "time", "context", "safety", "discord"] as const;
@@ -51,6 +51,7 @@ export const LIMIT_LABELS = {
     gameData: ["Ce que le jeu lit", "What the game reads"],
     gameLive: ["Le direct du jeu", "The game, live"],
     gamePlaces: ["Les lieux du jeu", "The game's places"],
+    gamePortrait: ["Le personnage du jeu", "A player's character"],
     gameTrial: ["Essai du jeu", "A trial of the game"],
     discord: ["Discord", "Discord"],
   },
@@ -479,6 +480,21 @@ export const LIMITS: Limit[] = [
   { id: "game-huts", area: "gamePlaces", guards: "time", origin: "computed", value: [[3, ""], [15, "min"]], where: at("packages/game-protocol/src/snapshot.ts", "HUTS_MAX = 3"),
     fr: { name: "Cabanes des messages privés", detail: "nombre / silence qui en libère une", why: "Le terrain près de la route de l'est en porte trois. Le silence est celui qui termine une conversation pour l'analyse.", reached: "Une conversation de plus n'a pas de cabane tant qu'aucune ne se libère : ses lettres ne se voient pas, ses décisions comptent." },
     en: { name: "The huts of private messages: how many / the silence that frees one", why: "The land by the east road holds three. The silence is what ends a conversation for the analysis.", reached: "One more conversation has no hut until one is free: its letters don't show, its decisions count." } },
+  { id: "game-portrait-budget", area: "gamePortrait", guards: "cost", origin: "eye", value: [[50, "%"]], where: at("packages/game-protocol/src/portrait.ts", "PORTRAIT_SHARE = 0.5"),
+    fr: { name: "Photos de profil montrées à l'IA", detail: "part du budget des images sur 24 h", why: "Sans part à elles, une soirée d'arrivées dans le jeu rendrait le bot aveugle aux images du serveur jusqu'au lendemain. Le prix d'une photo n'est pas encore mesuré : à revoir avec les premières.", reached: "« Plafond du jour atteint » : rien ne part, le personnage du code reste." },
+    en: { name: "Profile pictures shown to the model: share of the pictures' budget over 24 h", why: "Without a share of their own, an evening of newcomers would leave the bot blind to the server's pictures until the next day. What one costs isn't measured yet: to look at again with the first ones.", reached: "Nothing is sent, and the code's character stays." } },
+  { id: "game-portrait-day", area: "gamePortrait", guards: "cost", origin: "eye", value: [[3, ""]], where: at("packages/game-protocol/src/portrait.ts", "PORTRAITS_A_DAY = 3"),
+    fr: { name: "Demandes d'un membre à l'IA", detail: "par 24 h", why: "Une réponse est gardée tant que la photo ne change pas : une seule suffit, les deux autres sont pour une panne. Le Token Pass répond pour 0 $, le budget seul ne les arrêterait pas.", reached: "« Assez pour aujourd'hui » : rien ne part." },
+    en: { name: "A member's requests to the model over 24 h", why: "An answer is kept as long as the picture is the same: one is enough, the two others are for a failure. The Token Pass answers for 0 $, so the budget alone wouldn't stop them.", reached: "Nothing is sent." } },
+  { id: "game-portrait-wait", area: "gamePortrait", guards: "time", origin: "computed", value: [[60, "s"], [20, "s"], [10, "s"]], where: at("packages/game-protocol/src/portrait.ts", "PORTRAIT_WAIT_MS = 60_000"),
+    fr: { name: "Attente de l'IA sur une photo", detail: "en tout / par modèle / relecture des demandes", why: "15 s au plus pour télécharger la photo et deux modèles DeepSeek à la suite font 55 s. La relecture rattrape un avis de la base perdu pendant que la page attend encore.", reached: "« L'IA n'a pas répondu », et la demande n'est plus jamais envoyée." },
+    en: { name: "Waiting for the model on a picture: in all / per model / requests read again", why: "15 s at most to download it and two DeepSeek models in a row make 55 s. Reading again catches a lost notice while the page still waits.", reached: "The page says it didn't answer, and the request is never sent afterwards." } },
+  { id: "game-portrait-size", area: "gamePortrait", guards: "context", origin: "eye", value: [[512, ""], [3000, "tokens"], [200, "chars"]], where: at("packages/game-protocol/src/portrait.ts", "PORTRAIT_PX = 512"),
+    fr: { name: "Photo envoyée et réponse", detail: "côté en pixels / tokens / ce qu'elle a vu", why: "Un visage s'y lit, une photo de profil n'est guère plus grande. Les tokens sont ceux d'une image du serveur. On lui demande 120 caractères : au-delà de 200, la phrase sortirait de la feuille.", reached: "La réponse est refusée en entier, jamais coupée : au modèle suivant." },
+    en: { name: "The picture sent and the answer: side in pixels / tokens / what it saw", why: "A face reads at that size, and a profile picture is hardly bigger. The tokens are those of any picture. It is asked for 120 characters: past 200 the sentence would leave the sheet.", reached: "The whole answer is refused, never cut: on to the next model." } },
+  { id: "game-portrait-page", area: "gamePortrait", guards: "time", origin: "eye", value: [[10, "s"], [1.5, "s"], [3, ""]], where: at("apps/game/src/client/net/portrait.ts", "READ_MS = 10_000"),
+    fr: { name: "Photo de profil, lue par le jeu", detail: "avant d'entrer sans elle / écart entre deux regards / demandes à la fois", why: "L'entrée attend la photo pendant le chargement. Une IA répond en quelques secondes. Trois à la fois : une demande qui traîne ne retient pas les autres.", reached: "Le personnage est tiré de l'identifiant, et la page le dit." },
+    en: { name: "The profile picture, read by the game: before coming in without it / between two looks / requests at once", why: "The way in waits for it during the loading. A model answers in a few seconds. Three at once: one that hangs doesn't hold the others.", reached: "The character comes from the ID, and the page says so." } },
   { id: "game-trial-memory", area: "gameTrial", guards: "safety", origin: "computed", value: [[128, "MB"], [384, "MB"]], where: at("docker/essai.sh", "NEEDED_MB=384"),
     fr: { name: "Essai du jeu", detail: "sa mémoire / mémoire libre pour le lancer", why: "Comme le vrai jeu, qui en prend 37 Mo. Pour le lancer, il faut aussi la place du second site que démarre une mise à jour : 256 Mo.", reached: "L'essai est coupé, ou ne démarre pas. Le reste ne bouge pas." },
     en: { name: "A trial of the game: its memory / free memory to start it", why: "The same as the real game, which takes 37 MB. Starting it also leaves room for the second site an update starts, 256 MB.", reached: "The trial is killed, or doesn't start. Nothing else moves." } },

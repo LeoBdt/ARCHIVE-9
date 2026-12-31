@@ -40,6 +40,11 @@ export async function upsertMember(db: Database, input: MemberInput): Promise<vo
     });
 }
 
+/** Their new Discord picture. Nothing for someone unknown, or who asked to be forgotten. */
+export async function setAvatar(db: Database, id: string, avatar: string | null): Promise<void> {
+  await db.update(members).set({ avatar }).where(and(eq(members.id, id), isNull(members.optedOutAt)));
+}
+
 /** Adds a member seen only in history, leaving an existing row untouched. */
 export async function ensureMember(db: Database, input: MemberInput): Promise<void> {
   const name = input.displayName ?? input.username;

@@ -12,9 +12,14 @@ export interface GameDiscovery {
   at: Date;
 }
 
+/** The kind of the paid pieces in `game_items`. */
+export const PIECE = "piece";
+
 /** What the game keeps of someone, as it was written: whoever reads it checks the shapes (game-protocol/account.ts). */
 export interface SavedGame {
   found: GameDiscovery[];
+  /** The paid pieces they own, "head:crown". */
+  owned: string[];
   look: unknown;
   pet: string | null;
   options: unknown;
@@ -24,7 +29,7 @@ export interface SavedGame {
 
 export type GameChange = Partial<Record<"look" | "pet" | "options" | "notes" | "pose", unknown>>;
 
-/** An entry asks two things, a save two: a few connections serve the 60 players the game holds. */
+/** An entry asks a few things, a save two: a few connections serve the 60 players the game holds. */
 const CONNECTIONS = 3;
 
 export type GameStore = ReturnType<typeof openGameStore>;
@@ -39,7 +44,7 @@ export function openGameStore(url: string) {
           insert into game_players (member_id) select id from members where id = ${memberId} and opted_out_at is null
           on conflict do nothing`;
         // Asked again: an erasure under way made the insert wait, and is over now (forgetMember).
-        const [player] = await tx<Omit<SavedGame, "found">[]>`
+        const [player] = await tx<Omit<SavedGame, "found" | "owned">[]>`
           select look, pet, options, notes, pose from game_players join members on members.id = member_id and opted_out_at is null
           where member_id = ${memberId}`;
         if (!player) {
@@ -47,7 +52,8 @@ export function openGameStore(url: string) {
           return null;
         }
         const found = await tx<GameDiscovery[]>`select kind, place_id as id, found_at as at from game_discoveries where member_id = ${memberId} order by found_at`;
-        return { ...player, found: [...found] };
+        const owned = await tx<{ id: string }[]>`select item_id as id from game_items where member_id = ${memberId} and kind = ${PIECE}`;
+        return { ...player, found: [...found], owned: owned.map((o) => o.id) };
       });
     },
 

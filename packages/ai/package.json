@@ -12,6 +12,7 @@
     "@ai-sdk/gateway": "4.0.155",
     "@ai-sdk/groq": "^4.0.87",
     "@archive-9/core": "workspace:*",
+    "@archive-9/game-protocol": "workspace:*",
     "@openrouter/ai-sdk-provider": "^3.1.0",
     "ai": "^7.0.182",
     "zod": "^4.6.7"

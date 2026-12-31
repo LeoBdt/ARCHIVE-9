@@ -12,6 +12,7 @@
     "./look": "./src/look.ts",
     "./mind": "./src/mind.ts",
     "./places": "./src/places.ts",
+    "./portrait": "./src/portrait.ts",
     "./protocol": "./src/protocol.ts",
     "./rules": "./src/rules.ts",
     "./snapshot": "./src/snapshot.ts",

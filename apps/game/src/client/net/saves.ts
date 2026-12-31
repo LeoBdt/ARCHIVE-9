@@ -1,5 +1,6 @@
-import { gameAccount, gameNotes, gameOptions, PET_NEEDS, type GameAccount, type GameNotes, type GameOptions } from "@archive-9/game-protocol/account";
+import { gameAccount, gameNotes, gameOptions, lookSchema, PET_NEEDS, type GameAccount, type GameNotes, type GameOptions } from "@archive-9/game-protocol/account";
 import type { ClientMessage } from "@archive-9/game-protocol/client-message";
+import { ownLook, toLook, type Look } from "@archive-9/game-protocol/look";
 import { standsAt, type FoundKind } from "@archive-9/game-protocol/places";
 
 // Where the game keeps what it remembers, under the three names it always used. With an account, what the server knows comes from it
@@ -28,6 +29,8 @@ const parse = (text: string | null): Json => {
   }
 };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** The same text for the same look, wherever it comes from. */
+export const lookText = (look: Look) => JSON.stringify(lookSchema.parse(look));
 /** Field by field: what changed here since `base` stays, the rest is theirs. */
 function merged(mine: Json, base: Json, theirs: Json): Json {
   return Object.fromEntries([...new Set([...Object.keys(mine), ...Object.keys(theirs)])].map((key) => [key, same(mine[key], base[key]) ? theirs[key] : mine[key]]));
@@ -45,6 +48,8 @@ function pickOptions(from: Json): GameOptions {
 
 export class Saves {
   #account: GameAccount | null = null;
+  /** The paid pieces the server knows to be theirs. */
+  #owned: ReadonlySet<string> = new Set();
   /** What the server confirmed, and what it hasn't answered yet: `sent` on the connection under way. */
   readonly #known = new Set<string>();
   readonly #claims = new Map<string, { kind: FoundKind; id: string; sent: boolean }>();
@@ -60,6 +65,7 @@ export class Saves {
   /** Null: this browser keeps it all. */
   use(account: GameAccount | null): void {
     this.#account = account;
+    this.#owned = new Set(account?.owned);
     this.#notes = account?.notes ?? NOTHING;
     this.#options = account?.options ?? null;
     this.#base = { options: this.#options, notes: this.#notes };
@@ -83,6 +89,12 @@ export class Saves {
     return { look: this.#account?.look ?? undefined, pet: this.#first ? (this.#account?.pet ?? undefined) : this.#account?.pet };
   }
 
+  /** A skin as the others may see it: without the pieces bought in this browser, which the server doesn't know until the shop takes payments. */
+  shown(skin: unknown): Look {
+    const look = toLook(skin);
+    return this.#account ? ownLook(look, this.#owned) : look;
+  }
+
   read(name: SaveName): string | null {
     const text = local.get(name);
     const account = this.#account;
@@ -98,8 +110,11 @@ export class Saves {
         return JSON.stringify({ v: 1, ...books, finales, playedS, walkedM, ...(petKey === null ? {} : { petKey }), ...shop });
       }
       case "a9-garde": {
-        const { owned, res } = here;
-        if (!this.#first) return JSON.stringify({ skin: account.look ?? undefined, owned, res, entree: notes.entered, ia: notes.photo === null ? undefined : notes.photo ? "yes" : "no" });
+        const { res, worn } = here;
+        const owned = this.#owned.size ? [...new Set([...(Array.isArray(here.owned) ? (here.owned as unknown[]) : []), ...this.#owned])] : here.owned;
+        // What they wear here, as long as it is the account's look with what this browser bought.
+        const skin = account.look && isObject(worn) && lookText(this.shown(worn)) === lookText(account.look) ? worn : account.look;
+        if (!this.#first) return JSON.stringify({ skin: skin ?? undefined, owned, res, avatar: notes.avatar, entree: notes.entered, ia: notes.photo === null ? undefined : notes.photo ? "yes" : "no" });
         this.#garde(here);
         // These come from the browser: anything the account gets elsewhere meanwhile wins over them.
         this.#base.notes = this.#notes;
@@ -136,7 +151,8 @@ export class Saves {
       case "a9-garde":
         // The character itself leaves with what the others see of you.
         this.#garde(all);
-        local.set(name, JSON.stringify({ ...here, owned: all.owned, res: all.res }));
+        // The first time, all of it stays here too until the account has it: the game's server may be down.
+        local.set(name, JSON.stringify({ ...(this.#first ? { ...here, ...all } : {}), owned: all.owned, res: all.res, ...(isObject(all.skin) && lookText(toLook(all.skin)) !== lookText(this.shown(all.skin)) ? { worn: toLook(all.skin) } : {}) }));
         break;
       case "a9-opts":
         this.#choose(all);
@@ -146,7 +162,7 @@ export class Saves {
   }
 
   #garde(save: Json): void {
-    this.#note({ entered: save.entree === true, photo: save.ia === "yes" ? true : save.ia === "no" ? false : null });
+    this.#note({ ...(typeof save.avatar === "string" ? { avatar: save.avatar } : {}), entered: save.entree === true, photo: save.ia === "yes" ? true : save.ia === "no" ? false : null });
   }
 
   #note(more: Partial<GameNotes>): void {
@@ -182,6 +198,7 @@ export class Saves {
     for (const { kind, id } of theirs?.found ?? []) this.settle(kind, id, true);
     this.#flying = [];
     if (!this.#account || !theirs) return null;
+    this.#owned = new Set(theirs.owned);
     if (theirs.options) {
       const { options: base } = this.#base;
       this.#options = base && this.#options ? pickOptions(merged(this.#options, base, theirs.options)) : theirs.options;

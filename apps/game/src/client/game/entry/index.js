@@ -50,7 +50,7 @@ function play(host, ctx) {
     if (st.alert) return put(host, alertCard(st));
     const S = C.stepsOf(st), id = S[st.step], V = C.stepView(st, id), name = id + "|" + V.h, fresh = name !== shown, onward = st.step > seen; shown = name; seen = Math.max(seen, st.step);
     // what follows the two pictures of « Ta photo de profil a changé »: the paragraph the entry writes there
-    if (id === "photo") V.tail = html`<p>J'ai refait un personnage par le code. ${st.consent === "yes" ? "Comme tu l'avais accepté, ta nouvelle photo est partie une fois chez l'IA." : st.a.avatar ? "Tu avais refusé l'envoi à l'IA : ta nouvelle photo n'est pas partie." : "Tu n'as plus de photo de profil : rien n'est parti."}</p>`;
+    if (id === "photo") V.tail = html`<p>J'ai refait un personnage par le code. ${V.sent}</p>`;
     const wide = id === "choix";
     put(host, html`<div class="en-book${fresh ? " fresh" : ""}" data-step="${id}"><div class="en-cover"><i></i><i></i><i></i><i></i></div><div class="en-pages${wide ? " wide" : ""}">
 ${wide ? "" : html`<div class="en-l">${left(V, id)}</div>`}${steps(S, st.step, st.max, C.STEP_NAME(st), fresh && onward)}
@@ -85,6 +85,8 @@ ${foot(V)}</div>${st.req ? request(st) : ""}</div>`);
     if (leaving) return true;
     if (hi) { if (name === "hello") { leaving = true; host.querySelector(".en-hello").classList.add("out"); helloEnd(() => { leaving = hi = false; draw(); }); } return true; }
     if (name === "edit") { openCloset(); return true; }
+    // « Plus tard »: the game takes the booklet away, nothing is left to draw
+    if (name === "later" && ctx.later) removeEventListener("resize", resized);
     // the pass is stamped, you jump, then the gate. SOUND: the stamp (0.1 s after the click), two short notes with the jump
     if (name === "enter" && !REDUCED) { leaving = true; const book = host.querySelector(".en-book"); book.classList.add("signed"); const s = C.stepView(st, "entrer").figs[0]; setTimeout(() => figure(host, "f-" + s[0], s[2], { wave: true, hop: true }), 180); setTimeout(() => { leaving = false; C.onbAct(ctx, st, api, name, g); }, 950); return true; }
     return C.onbAct(ctx, st, api, name, g);

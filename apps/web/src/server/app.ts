@@ -75,6 +75,8 @@ import type { Live } from "./live.ts";
 import { join } from "node:path";
 import { hideNames, KIOSK_COOKIE, kioskKey, pageSettings, ScreenRegistry, screenSettings } from "./direct.ts";
 import { closeWhenDraining, type Drain } from "./drain.ts";
+import { portraitAsk } from "@archive-9/game-protocol/portrait";
+import { askForPortrait, readPortraitState } from "./portrait.ts";
 import { accountOf, fromTrial, gameDoor, gamePages, gameTicket, TRIAL_DOOR, TRIAL_TICKET, trialControls, trialLevel, trialPages, type GameDeps, type TrialDeps } from "./game.ts";
 import { screenRelay, type ScreenRelayDeps } from "./screen.ts";
 import { buildJournal, journalAffair, journalList, namedInRows } from "./journal.ts";
@@ -960,6 +962,26 @@ export function createApp(deps: AppDeps) {
         return;
       }
       return c.json(await accountOf(deps.db, c.var.viewer.id));
+    });
+  }
+  // Their profile picture, shown to the model once they agree. For the others the address doesn't exist, whatever they send.
+  if (game) {
+    const portraits = { db: deps.db, caps: inForce };
+    app.get("/api/jeu/portrait", async (c, next) => {
+      if (!c.var.viewer.isOwner) {
+        await next();
+        return;
+      }
+      return c.json(await readPortraitState(portraits, c.var.viewer.id));
+    });
+    app.post("/api/jeu/portrait", async (c, next) => {
+      if (!c.var.viewer.isOwner) {
+        await next();
+        return;
+      }
+      const body = portraitAsk.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: "invalid" }, 400);
+      return c.json(await askForPortrait(portraits, c.var.viewer.id, body.data));
     });
   }
   if (trial) {

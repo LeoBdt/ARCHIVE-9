@@ -124,6 +124,8 @@ Attachments and link previews (Tenor, Giphy…) are stored in `message_images`, 
 - The files of the message being answered are also given whole to the reply (cut past 4,000 characters, like the message itself), never stored.
 - Audio, video and other formats are stored with their name only and shown as `[fichier « nom », pas lu : audio]`; so are files over the size limit. Nothing is downloaded for them.
 
+- A player's profile picture, for their character in the game, is looked at when they ask for it on the page ([what is sent](data-and-privacy.md#in-the-game)). The request comes through `game_portraits`; the answer is checked against the game's free pieces before it is kept. These take half of the cap below at most ([`game-portrait-budget`](limits.md)).
+
 Spending (images and files together) is capped by the images and files cap (0.1 $ by default, see [AI providers](#ai-providers)) over 24 hours. An image or a file that couldn't be read is not retried. The images and files of a private DM are looked at on the spot and never stored; those calls are recorded in the answer's run (`ai_usage.run_id`).
 
 ## Tools

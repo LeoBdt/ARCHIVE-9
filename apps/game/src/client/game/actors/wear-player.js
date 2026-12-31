@@ -7,7 +7,7 @@ import { SAVES } from "../../net/saves.ts";
 
 /* ---------- the player's own wardrobe: his skin and the pieces he owns, kept with his account (net/saves.ts; what he bought stays on this browser until the shop takes payments) ----------
    One save, "a9-garde": { skin (a v2 skin), owned (["slot:id", …]), entree (the entry was played), ia ("yes" | "no": his
-   answer about showing his picture to the model), res (what the model answered) }.
+   answer about showing his picture to the model), res (what the model answered), avatar (the picture his character was settled on, "" for none) }.
    The wardrobe (87-garde-*.js) and the shop (another lot) both go through the functions below. */
 const WEAR_STORE = "a9-garde";
 export let WEAR_SAVE;

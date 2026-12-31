@@ -1,4 +1,4 @@
-import { EMOTES as KNOWN, PETS, PIECES } from "@archive-9/game-protocol/look";
+import { EMOTES as KNOWN, PAID, PETS, PIECES } from "@archive-9/game-protocol/look";
 import { WORLD } from "@archive-9/game-protocol/rules";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as pieces from "../actors/wear-pieces.js";
@@ -22,8 +22,10 @@ describe("the protocol's lists and the game's", () => {
   });
 
   it("have the same pieces", () => {
-    const items = pieces.WITEMS as Record<string, { id: string }[]>;
+    const items = pieces.WITEMS as Record<string, { id: string; rar?: string }[]>;
     expect(Object.fromEntries(Object.entries(items).map(([slot, list]) => [slot, list.map(({ id }) => id)]))).toEqual(PIECES);
+    // The server lets everyone wear what the wardrobe gives, and nobody what the shop sells.
+    expect(Object.fromEntries(Object.entries(items).map(([slot, list]) => [slot, list.filter(({ rar }) => rar).map(({ id }) => id)]))).toEqual(PAID);
   });
 
   it("have the same pets", () => {

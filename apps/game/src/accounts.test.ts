@@ -22,7 +22,7 @@ const LEO = "100000000000000001";
 const SALON = "200000000000000001";
 const ticket = (memberId = LEO): Ticket => ({ id: randomUUID(), memberId, name: "leo", manyWindows: true, expiresAt: 0 });
 const pose = (x: number, z: number, y = 0): Pose => ({ x, y, z, heading: 0, motion: "still" });
-const EMPTY: SavedGame = { found: [], look: null, pet: null, options: null, notes: null, pose: null };
+const EMPTY: SavedGame = { found: [], owned: [], look: null, pet: null, options: null, notes: null, pose: null };
 const NOTES: GameNotes = { entered: true, photo: false, finales: {}, petKey: null, playedS: 0, walkedM: 0 };
 
 /** A database in memory. */
@@ -146,6 +146,28 @@ describe("what discoveries open", () => {
     expect(both.account.pet).toBe("mini9");
     both.say({ t: "pet", pet: null });
     expect(both.account.pet).toBeNull();
+  });
+
+  it("shows and keeps no paid piece they don't own", async () => {
+    const { say, player, account, world } = await playing({ owned: ["head:crown"] });
+    const others: ServerMessage[] = [];
+    world.enter(ticket("100000000000000002"), { send: (text: string) => others.push(JSON.parse(text) as ServerMessage), close: () => undefined }, 0);
+    const [free, theirs] = [toLook({ head: "cap" }), toLook({ head: "crown" })];
+    say({ t: "look", look: free });
+    // A modified page: one that isn't theirs, alone or beside one that is.
+    for (const wrong of [{ head: "wizard" }, { head: "crown", back: "dragon" }, { top: { style: "plate" } }, { hair: { shape: "twin" } }]) say({ t: "look", look: toLook(wrong) });
+    expect(player.look).toEqual(free);
+    expect(account.look).toEqual(free);
+    say({ t: "look", look: theirs });
+    expect(others.filter((m) => m.t === "look").map((m) => m.look)).toEqual([free, theirs]);
+    expect(account.look).toEqual(theirs);
+  });
+
+  it("takes off what was saved before it was checked", async () => {
+    const { account } = await playing({ owned: ["back:dragon"], look: toLook({ head: "crown", back: "dragon", glasses: "round" }) });
+    expect(account.toPage()).toMatchObject({ owned: ["back:dragon"], look: toLook({ back: "dragon", glasses: "round" }) });
+    // Whoever has no account any more owns nothing either.
+    expect((await playing(null)).account.mayWear(toLook({ head: "crown" }))).toBe(false);
   });
 
   it("lets the bird carry only who found it, to a place they know", async () => {
