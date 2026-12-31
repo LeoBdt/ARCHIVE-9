@@ -15,6 +15,7 @@ import { snd } from "../sound/sound.js";
 import { MAIN_W, PLAZA, ROADS, ROAD_X, SHOP_PATH, SHOP_PLOT, SLOTS, STREET_W, TOWN_CLEAR, TRAIL_W, onStreet, townLay } from "./town.js";
 import { plainAt, reliefAt, reliefLay } from "./relief.js";
 import { CELLAR, archiveLay, cellarCut, underCellar } from "./archive-plan.js";
+import { SQ } from "./squares-hook.js";
 import { passCarve } from "./pass-carve.js";
 import { rl2Dip, reliefGround } from "./relief-slopes.js";
 import { posteBarrel, posteCrate, posteLamp } from "./stations.js";
@@ -226,7 +227,8 @@ grassMat = (() => {
   natOff();
   SURF.auto = "flag"; // 12-surfaces.js: the flagstones of the yard, then the cobbles, then what is built over and under the moat
   // courtyard paving: 2 × 2 slabs, darker flagstones on the lanes
-  for (let x = -CX; x < CX; x += 2) for (let z = -CZ; z < CZ; z += 2) {
+  if (SQ.court) SQ.court.pave(v, gv, CRYPT_WELL);
+  else for (let x = -CX; x < CX; x += 2) for (let z = -CZ; z < CZ; z += 2) {
     if (x >= CRYPT_WELL[0] && x < CRYPT_WELL[2] && z >= CRYPT_WELL[1] && z < CRYPT_WELL[3]) continue;
     // one tone for the yard and one for the lanes: the tile draws the flagstones, each its own tone (a slab of 2 m in its own colour under them was a grid)
     for (const [a, b, c, d] of cellarCut([x, z, x + 2, z + 2])) v.top(a, 0, b, c - a, d - b, (inLane(x, z) ? "#958c77" : "#b6ac94"));

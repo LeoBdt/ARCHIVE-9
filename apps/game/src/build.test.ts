@@ -22,6 +22,7 @@ const TRIED: RegExp[] = [
   /\/game\/world\/sewers(?!-hook\.js)/,
   /\/game\/shop\/pet-wheel\.js/,
   /\/game\/ui\/pointer-lock\.js/,
+  /\/game\/world\/squares-(?!hook\.js)/,
   /\/client\/style-(ui2|ui2-journey|entry|onboarding|loading2|pet-wheel)\.css/,
 ];
 

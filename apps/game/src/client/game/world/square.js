@@ -9,6 +9,7 @@ import { snd } from "../sound/sound.js";
 import { MAIN_W, ROADS } from "./town.js";
 import { KEEP, barrel, crate, deco, groundAt, lantern, oak } from "./land.js";
 import { fiche } from "../ui/info-sheet.js";
+import { SQ } from "./squares-hook.js";
 import { TENTS, bench, fountain } from "./square-paving.js";
 import { buildings, dayTotal, flags, hot, msgsFig, outdoor, station } from "./buildings.js";
 import { OUT_ST, keep } from "./castle.js";
@@ -280,7 +281,7 @@ SQUARE = (() => {
 }
 COLUMN.rings = Math.floor(COLUMN.shaft / COLUMN.pitch);
 // before the keep, left of its door, off the lanes
-COLUMN.at = keep.door.clone().add(V(-7.5, 0, 5.5));
+COLUMN.at = SQ.court?.column ? V(SQ.court.column[0], 0, SQ.court.column[1]) : keep.door.clone().add(V(-7.5, 0, 5.5));
 {
   const { x, z } = COLUMN.at, top = COLUMN.y0 + COLUMN.shaft;
   if (!clearOfBuildings([x - 1.6, z - 1.6, x + 1.6, z + 1.6], 0.5)) console.warn("the column of milestones stands in a building");
