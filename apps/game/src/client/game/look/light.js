@@ -6,6 +6,7 @@ import { camTarget } from "../engine/loop.js";
 import { WX, WXS } from "../world/weather.js";
 import { LUM, LUM0, L_ } from "../world/lights.js";
 import { deepHere } from "./rooms.js";
+import { shopLit } from "./shop-light.js";
 import { FOG_FROM, ST, U, full, on } from "./state.js";
 
 /* ---------- the light of each hour, and of each weather ----------
@@ -77,6 +78,6 @@ export function lightFrame() {
   near = scene.fog?.near ?? 0;
   if (S.room || deepHere()) { U.lkFogL.value = 900; U.lkMist.value = 0; } if (deepHere()) { U.lkCon.value = 0.6; U.lkExp.value = 1.12; } // (no hour down there: the same grade by day and by night)
   // the ground sends back the sun that falls on it
-  U.lkBounce.value.copy(sun.color).multiply(G).multiplyScalar(on("lumiere") ? sun.intensity * 0.075 * (S.room ? 0.4 : 1) : 0);
+  U.lkBounce.value.copy(sun.color).multiply(G).multiplyScalar(on("lumiere") ? sun.intensity * 0.075 * (shopLit() ? 0.12 : S.room ? 0.4 : 1) : 0);
   U.lkRim.value.copy(hemi.color).lerp(sun.color, 0.35).multiplyScalar(0.55 + 0.25 * l.lamp + (full() ? 0.1 : 0)).multiplyScalar(S.room ? 0.4 : 1); // (indoors there is no sky behind anyone)
 }
