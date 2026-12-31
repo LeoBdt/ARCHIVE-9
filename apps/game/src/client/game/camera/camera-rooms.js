@@ -41,7 +41,7 @@ export function roomOf(b) {
   if (r && !r.reach) {
     const q = r.box; r.b = b; r.slabs = b.slabs ?? []; r.gates ??= [];
     // its reach: from the middle of the room the camera stands at the wall, along its length
-    r.reach = Math.max(CAM_MIN, Math.max(q[3] - q[0], q[5] - q[2]) / 2);
+    r.reach = r.far ?? Math.max(CAM_MIN, Math.max(q[3] - q[0], q[5] - q[2]) / 2);
     r.pitch = [0.1, Math.max(0.3, Math.asin(Math.min(1, (q[4] - CAM_GAP - q[1] - 1.5) / CAM_ROOMY)))];
     for (const g of r.gates) { g.r = r; g.ax = g.s === "e" || g.s === "w" ? 0 : 2; g.sg = g.s === "s" || g.s === "e" ? 1 : -1; g.in = g.sg > 0 ? q[g.ax + 3] : q[g.ax]; }
   }
@@ -129,6 +129,7 @@ export function stairTurn(r, a, yaw, pitch, dist, g) {
 }
 // may a camera stand there: in the room's air; with a doorway open (g), in that doorway and beyond it too
 export function roomFree(r, x, y, z, g) {
+  if (r.swing) return swingFree(r, x, y, z);
   const q = r.box, m = CAM_GAP, e = m + SLAB.ahead;
   for (const s of r.slabs) if (x > s[0] - e && x < s[3] + e && y > s[1] - e && y < s[4] + e && z > s[2] - e && z < s[5] + e) return false;
   if (x >= q[0] + m && x <= q[3] - m && z >= q[2] + m && z <= q[5] - m && y <= q[4] - m) return true;
@@ -152,6 +153,7 @@ export function roomAnchor(r, t, g) {
 }
 // from a (in the room's air) along a ray: how far the camera may go
 export function roomRay(r, a, ray, want, g) {
+  SW.eye = a.y;
   const free = (s) => roomFree(r, a.x + ray[0] * s, a.y + ray[1] * s, a.z + ray[2] * s, g);
   // on a stair beside a slab the start itself may be within CAM_GAP of it: the air begins a little further
   let s0 = 0; while (!free(s0)) { if ((s0 += 0.15) > 1.2) return 0; }
@@ -164,15 +166,15 @@ export function roomRay(r, a, ray, want, g) {
 export const roomPitch = (p) => Math.min(CAM_TOP, Math.max(0.03, p));
 // how far the camera may go in the room: its walls, then the things that stand in it (a press, a shelf, a stair: never inside them; one that
 // stands wholly between you and the camera does not count, your silhouette shows). Through an open doorway the buildings across the street count too
-export function roomLim(r, a, ray, want, g) { return thinLim(a, ray, boxLimit(a, ray, CAM.was, roomRay(r, a, ray, want, g), null, !g)); }
+export function roomLim(r, a, ray, want, g) { return thinLim(a, ray, boxLimit(a, ray, r.close ? 0 : CAM.was, roomRay(r, a, ray, want, g), null, !g), r.swing && !SW.hard ? SWING_THIN : THIN_GAP); }
 // and never inside a thing drawn that is too thin to stop it (a bar hung under the ceiling, 0.24 thick: the camera passes it, under or over): where it
 // would end in one, it stops before it. THIN_GAP: twice what the tests call inside (0.05). Under 8 m, as there: longer is a wall's course, the room's own
 export const THIN_GAP = 0.1, THIN_P = { x: 0, y: 0, z: 0 };
-export function thinLim(a, ray, lim) {
+export function thinLim(a, ray, lim, gap = THIN_GAP) {
   for (let i = 0; i < 3; i++) {
     const c = THIN_P; c.x = a.x + ray[0] * lim; c.y = a.y + ray[1] * lim; c.z = a.z + ray[2] * lim; let to = lim;
     const k = (Math.floor(c.x / GC) + 512) * 1024 + Math.floor(c.z / GC) + 512;
-    for (const L of [OCC.grid.get(k), OCC.live.grid.get(k)]) if (L) for (const e of L) { const q = e.q; if (inBox(q, c, THIN_GAP) && Math.max(q[3] - q[0], q[5] - q[2]) < 8 && !inBox(q, a, THIN_GAP)) { const sp = spanT(a, ray[0], ray[1], ray[2], q, THIN_GAP, lim); if (sp) to = Math.min(to, sp[0] - 0.01); } }
+    for (const L of [OCC.grid.get(k), OCC.live.grid.get(k)]) if (L) for (const e of L) { const q = e.q; if (inBox(q, c, gap) && Math.max(q[3] - q[0], q[5] - q[2]) < 8 && !inBox(q, a, gap)) { const sp = spanT(a, ray[0], ray[1], ray[2], q, gap, lim); if (sp) to = Math.min(to, sp[0] - 0.01); } }
     if (to >= lim) break; lim = Math.max(0, to);
   }
   return lim;
@@ -205,12 +207,59 @@ function gatePitch(g, a, yaw, reach) {
 }
 // the camera in a room, or coming through its doorway. null: the subject is in the open and no pass is on (camSolve goes on)
 export function roomSolve(t, yaw, pitch, dist, dt) {
+  const r = CAM.b?.cam, sol = roomPlace(t, yaw, pitch, dist, dt);
+  if (r?.swing) SW.at = simT;
+  return sol && r && simT - SW.at < SWING_AFTER && CAM.cutAt !== simT && !S.tp ? swing(r, sol, dt) : sol;
+}
+// TIGHT PLACES UNDER THE GROUND (a room that says `swing`: the archives' cellar and its stair). A stair 3 m wide opens on a hall of
+// 40: solved frame by frame, the camera changed ends of the stair in one picture (120 degrees) and fell from 20 m to 4. What roomPlace finds is where it goes;
+// it gets there round you, SWING_TURN and SWING_RUN at most, in the free air of each ray: nearer at once when a wall asks for it, never through it.
+// far: the longest distance, when half the room's length is too much · close: never beyond what stands in it (the shelves: an aisle is seen from the aisle)
+// SWING_THIN: what hangs in the picture's way (a rib, an arch) is kept off by as much as the near plane shows, where it goes; THIN_GAP on its way
+// SWING_AFTER: the room above a stair takes the camera over: it finishes its way there.
+// SWING_FOLLOW: rule 10 there, 2.5 times as fast: a quarter turn in half a second, or four metres of walk
+export const SWING_FOLLOW = 3.5;
+const SW = { at: -9, hard: false, eye: 0, x: 0, y: 0, z: 0, was: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 } }, SWING_TURN = 5, SWING_RUN = 30, SWING_THIN = 0.6, SWING_AFTER = 1.2, SWING_SOON = [0.08, 0.16, 0.24, 0.32];
+// swing is the place's name: its rooms are one air, whichever you stand in (so that no picture is the one where the camera changes rooms).
+// open: the air over a stair's mouth, and how low what the camera looks at may be for it to stay up there (the parapet hides you further down)
+function swingFree(own, x, y, z) {
+  const m = CAM_GAP; let free = false;
+  for (const b of camRoom.under) {
+    const r = roomOf(b), q = r.box; if (r.swing !== own.swing) continue;
+    for (const s of r.slabs) if (x > s[0] - m && x < s[3] + m && y > s[1] - m && y < s[4] + m && z > s[2] - m && z < s[5] + m) return false;
+    if (free) continue;
+    if (x >= q[0] + m && x <= q[3] - m && z >= q[2] + m && z <= q[5] - m && y >= q[1] && y <= q[4] - m) free = true;
+    for (const o of r.open ?? []) if (x >= o[0] && x <= o[3] && y >= o[1] && y <= o[4] && z >= o[2] && z <= o[5] && SW.eye > (o[6] ?? -99)) free = true;
+  }
+  return free;
+}
+// where the camera is from what it looks at, told before that moves (camSolve)
+export const swingFrom = (c, at) => { SW.x = c.x - at.x; SW.y = c.y - at.y; SW.z = c.z - at.z; };
+function swing(r, [ray, dist], dt) {
+  const d0 = Math.hypot(SW.x, SW.y, SW.z); if (d0 < 0.05) return [ray, dist];
+  const y0 = Math.atan2(SW.x, SW.z), p0 = Math.asin(SW.y / d0), y1 = Math.atan2(ray[0], ray[2]), p1 = Math.asin(ray[1]), dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)), dp = p1 - p0;
+  const most = SWING_TURN * dt, run = SWING_RUN * dt, k = Math.min(1, most / Math.max(1e-6, Math.hypot(dy * Math.cos(p0), dp))), to = camDir(y0 + dy * k, p0 + dp * k);
+  // (what comes in the way within SWING_SOON, as you walk and as it turns: nearer a little at a time before, not all at once on it)
+  let ask = dist; const now = CAM.at, { v, was } = SW, e = Math.hypot(now.x - was.x, now.z - was.z) > 1 ? 0 : 1 - Math.exp(-dt * 20);
+  for (const c of ["x", "y", "z"]) { v[c] = e ? v[c] + ((now[c] - was[c]) / dt - v[c]) * e : 0; was[c] = now[c]; }
+  for (const T of SWING_SOON) {
+    const p = { x: now.x + v.x * T, y: now.y + v.y * T, z: now.z + v.z * T }, h = Math.min(1, k + (k < 1 ? (T / dt) * k : 0)), to = camDir(y0 + dy * h, p0 + dp * h);
+    // (down a stair the vault comes down on you: from a little lower, if it is already there)
+    const l = roomLim(r, p, to, dist, null) || ((p.y -= 0.8), roomLim(r, p, to, dist, null));
+    if (l > 0) ask = Math.min(ask, Math.max(CAM_MIN / 3, l) + SWING_RUN * T * 0.8);
+  }
+  let d = d0 + Math.max(-run, Math.min(run, ask - d0));
+  if (k < 1 || d > dist + 0.01) { SW.hard = true; d = Math.min(d, Math.max(CAM_TIGHT, roomLim(r, CAM.at, to, d, null))); SW.hard = false; }
+  CAM.cap = CAM.was = d; if (d < dist - 0.01) CAM.free = false;
+  return [to, d];
+}
+function roomPlace(t, yaw, pitch, dist, dt) {
   const b = CAM.b, was = CAM.lastG ?? null; CAM.lastG = CAM.g;
   // he just left a doorway: if the camera is still on the other side, it follows him through
-  if (was && !CAM.g && !CAM.pass && CAM.cutAt !== simT && !S.tp) CAM.pass = { g: was, b: was.r.b, side: b === was.r.b ? "in" : "out", t0: simT, over: null };
+  if (was && !b?.cam.swing && !CAM.g && !CAM.pass && CAM.cutAt !== simT && !S.tp) CAM.pass = { g: was, b: was.r.b, side: b === was.r.b ? "in" : "out", t0: simT, over: null };
   if (CAM.pass) { const out = passSolve(CAM.pass, t, yaw + CAM.turn, pitch, dist); if (out) return out; CAM.pass = null; }
   if (!b) return null;
-  const r = b.cam, g = CAM.g, a = roomAnchor(r, t, g); CAM.at.copy(a);
+  const r = b.cam, a = roomAnchor(r, t, CAM.g), g = r.swing ? null : CAM.g; CAM.at.copy(a);
   // rule 8 in a room: hidden for a while, the camera goes round you inside the room (87-see2.js)
   if (!g) { const own = seeRoom(r, a, pitch, dist, dt); if (own) return own; }
   // in a doorway (of a room under the ground) the camera looks along it, under the lintel; else it keeps your pitch, and slides round you where a wall is too near
