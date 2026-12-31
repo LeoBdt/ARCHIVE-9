@@ -9,7 +9,7 @@ import { g3Cloth, g3Fit } from "../engine/grain-fitted.js";
 import { g4Crystal, g4Marks, g4Throne } from "./built-details.js";
 import { FM } from "./shapes.js";
 import { label } from "../engine/labels.js";
-import { CX, CZ, KEEP, banner, barrel, bush, crate, deco, lantern, oak, planter } from "./land.js";
+import { CX, CZ, KEEP, banner, barrel, crate, deco } from "./land.js";
 import { fiche } from "../ui/info-sheet.js";
 import { post, unitTip } from "../actors/units.js";
 import { figBin, figPile } from "../actors/figures.js";
@@ -17,7 +17,7 @@ import { posteStamp, posteTri } from "./stations.js";
 import { ARCH, PLAN, aisleAt } from "./archive-plan.js";
 import { buildShelves, drawShelf, nearLabel, rowLabels, shelfSlots, slotOf } from "./archive-shelves.js";
 import { buildCellar, indexFit } from "./archive-cellar.js";
-import { SQ } from "./squares-hook.js";
+import { buildCourt } from "./court.js";
 import { TENTS, TENT_AT } from "./square-paving.js";
 import { brazierAt, flameAt, torchAt } from "./flames.js";
 import { drawEmblem, emblemCells } from "../engine/emoji-emblem.js";
@@ -207,22 +207,7 @@ export function init() {
   for (const [x, z, w, d] of [[-1.8, 10.2, 3.6, 0.7], [-1.8, 13.1, 3.6, 0.7], [-1.8, 10.9, 0.7, 2.2], [1.1, 10.9, 0.7, 2.2]]) { stone(v, x, 0, z, w, 1.1, d, st2, 8); solid(x, 0, z, w, 1.1, d); }
   v.box(-1.1, 0, 10.9, 2.2, 0.5, 2.2, "#2a6a9c");
   v.box(-1.75, 1.1, 11.85, 0.3, 2.5, 0.3, wood).box(1.45, 1.1, 11.85, 0.3, 2.5, 0.3, wood).box(-1.75, 3.3, 11.9, 3.5, 0.22, 0.22, wood).box(-2.3, 3.6, 10.5, 4.6, 0.3, 3, "#8a2a33").box(-1.7, 3.9, 11, 3.4, 0.3, 2, "#75232b").box(-0.25, 1.5, 11.75, 0.5, 0.5, 0.5, "#6b4527").box(-0.03, 2, 11.97, 0.06, 1.3, 0.06, "#c9a66b");
-  if (SQ.court) SQ.court.build(v); else {
-  // where the voice tents stood (they are on the square now, 46-square.js): a training yard. Sand in a low frame, three straw men, a rack of staves
-  v.box(-28.6, 0, 34.8, 16.2, 0.1, 8.2, "#6b4527"); for (let x = 0; x < 16; x += 2) for (let z = 0; z < 8; z += 2) v.top(-28.5 + x, 0.11, 34.9 + z, 2, 2, ["#b8a274", "#ad976a", "#c0ab7e"][Math.floor(h2(x + 3, z) * 3)]);
-  for (const x of [-26.2, -20.6, -15]) { v.box(x - 0.1, 0, 40.9, 0.2, 2, 0.2, wood).box(x - 0.8, 1.3, 40.92, 1.6, 0.16, 0.16, wood).box(x - 0.32, 0.7, 40.7, 0.64, 0.95, 0.6, "#d9b84a").box(x - 0.24, 1.75, 40.76, 0.48, 0.44, 0.48, "#c9a63a").box(x - 0.34, 1.1, 40.68, 0.68, 0.1, 0.64, "#8a2a33"); solid(x - 0.35, 0, 40.7, 0.7, 2.1, 0.6); }
-  v.box(-31.3, 0, 36, 0.2, 1.3, 0.2, wood).box(-31.3, 0, 40.4, 0.2, 1.3, 0.2, wood).box(-31.32, 1.1, 36, 0.24, 0.12, 4.6, "#6b4527"); for (let k = 0; k < 6; k++) v.box(-31.05, 0.05, 36.5 + k * 0.7, 0.1, 1.9, 0.1, k % 2 ? "#8a6a3a" : "#7a5a3a"); solid(-31.35, 0, 36, 0.45, 1.3, 4.6);
-  // courtyard: lanterns along the lanes, planters, barrels, a cart
-  for (const z of [36, 20, 4, -9]) { lantern(-4.3, z, v); lantern(4.05, z, v); }
-  torches.push(V(4.2, 3.2, 36), V(-4.2, 3.2, 4), V(4.2, 3.2, -9), V(0, 5, -30));
-  planter(-8.5, -12.6, 3.4, 1.6, v); planter(5.1, -12.6, 3.4, 1.6, v); planter(-9, 8, 2.4, 2.4, v); planter(6.6, 14, 2.4, 2.4, v);
-  barrel(22.4, 33.6, v); barrel(23.6, 34.4, v); crate(22.2, 35.8, 1.1, 0, v); crate(23.7, 36, 0.8, 0, v); crate(22.4, 35.9, 0.7, 1.1, v);
-  barrel(-24.6, 11.4, v); barrel(-23.5, 11.8, v); crate(21.5, -10.6, 1, 0, v); barrel(24, -26.5, v);
-  v.box(8.6, 0.7, 36, 3.4, 0.5, 1.9, wood).box(8.6, 1.2, 36, 0.14, 0.6, 1.9, "#6b4527").box(11.86, 1.2, 36, 0.14, 0.6, 1.9, "#6b4527").box(8.9, 1.2, 36.2, 2.8, 0.5, 1.5, "#d9b84a").box(12, 0.8, 36.4, 1.8, 0.12, 0.12, wood).box(12, 0.8, 37.4, 1.8, 0.12, 0.12, wood);
-  for (const [x, z] of [[9, 35.7], [11, 35.7], [9, 37.9], [11, 37.9]]) v.box(x, 0, z, 0.9, 0.9, 0.2, "#2b2b35"); solid(8.6, 0, 35.7, 3.4, 1.7, 2.4);
-  for (const x of [13, 17, 21, -22, -18, -14]) bush(x, 44.2, 1, v);
-  oak(42, 41.5, rng(4), v); oak(-42, 40, rng(6), v); oak(-40, 14.5, rng(8), v); oak(22, 14, rng(12), v);
-  }
+  buildCourt(v); torches.push(V(0, 5, -30)); // the light of the keep's back
   add(v.build()); pieces.forEach(([pv]) => add(pv.build()));
 }
 OUT_ST.well = station(null, "Le puits", V(5, 3.8, 18), V(0, 1, 12), { mark: V(0, 5.4, 12), line: "" });

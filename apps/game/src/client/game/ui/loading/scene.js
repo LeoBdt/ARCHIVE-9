@@ -8,8 +8,8 @@ const STONE = { a: "#7d7d8c", b: "#6b6b75", c: "#5f5f69", hi: "#9a9aa8", lo: "#4
 const HALF = "#a6afdc"; // the half-light, before the first image
 
 export class Scene {
-  constructor(L, sky, full = false) {
-    this.L = L; this.sky = sky; this.full = full; const { W, H, v } = L;
+  constructor(L, sky) {
+    this.L = L; this.sky = sky; const { W, H, v } = L;
     this.cx = v.x + v.w / 2; this.hz = v.y + Math.round(v.h * 0.66); this.W = W; this.H = H;
     this.pieces = []; this.born = new Map(); this.lamps = [];
     this.lit = sky.tint; this.dim = mul(sky.tint, HALF);
@@ -78,7 +78,7 @@ export class Scene {
   paintSky() {
     const { W, H, hz, sky } = this, n = 9, to = Math.max(40, hz - 6), band = [];
     for (let i = 0; i < n; i++) { const f = (i / (n - 1)) * 2, j = Math.min(1, Math.floor(f)); band.push(mix(sky.sky[j], sky.sky[j + 1], f - j)); }
-    const from = this.full ? 0 : Math.max(0, this.L.v.y - 26), p = new Pen(W, H); p.r(0, 0, W, H, band[0]);
+    const from = Math.max(0, this.L.v.y - 26), p = new Pen(W, H); p.r(0, 0, W, H, band[0]);
     for (let y = from; y < H; y++) { const f = clamp((y - from) / (to - from)) * (n - 1), i = Math.floor(f), t = f - i; p.r(0, y, W, 1, band[i]); if (i < n - 1 && t > 0.55) p.dots(0, y, W, 1, band[i + 1], (t - 0.55) / 0.45); }
     this.skyCv = p.cv; this.band = band;
     const r = draws(12); this.stars = Array.from({ length: 90 }, () => [Math.floor(r() * W), Math.floor(r() * (hz - 30)), r(), r() < 0.12]);

@@ -94,7 +94,9 @@ Only the owner can open the game; the people they let into [a trial](site.md#a-t
 - An opted-out member isn't in it, nor among those in voice.
 - Whether each person has connected to the game at least once: only those walk in it as villagers. So a villager tells the other players that this member has played, and nothing about when or how much.
 
-What a player found, their Options and their time played go to them alone (`GET /api/jeu/compte` answers with the asker's own, whoever they are). The others see their character, their pet and where they are while they play.
+- The last five lands, places and secrets players found, on the square's guest book: the player's name and the name of what they found, newest first. Neither the date, nor where it is, nor how it was found. A channel's house only shows while its channel is public, and someone who used `/oublie-moi` isn't there.
+
+The rest of what a player found, their Options and their time played go to them alone (`GET /api/jeu/compte` answers with the asker's own, whoever they are). The others see their character, their pet and where they are while they play.
 
 What happens while they play (`/api/jeu/direct`, `/api/jeu/attente`) follows the same rule, with the rights as they stand when it is told:
 

@@ -1,19 +1,15 @@
-import * as T from "three";
+import { REDUCED, T } from "../engine/boot.js";
 import { Vox, cam, h2, sh, simT } from "../engine/three-setup.js";
-import { EXT, spells } from "../world/castle.js";
-import { drawBooks } from "../world/waiting-room-spell-tower.js";
-import { LOOK } from "./hook.js";
-import { glowOf } from "./wear.js";
-import { ST, any } from "./state.js";
+import { EXT, spells } from "./castle.js";
 
 /* ---------- the spell tower's things, seen from close by ----------
    The orb (what ARCHIVE-9 knows how to do, over its stand; its big sister is on the roof), the book that leaves the lectern when a skill is accepted,
-   the one that comes from the keep when a skill is learned in a conversation, and the books on the shelves. They were bare boxes, or nearly. Same sizes, one drawing each as before: only what is on them is new. */
+   the one that comes from the keep when a skill is learned in a conversation, and the books on the shelves. One drawing each. */
 
 /* --- the orb: a ball of violet glass in 9 × 9 × 9 cells between two brass caps: a night sky, darker at the foot, a paler veil across it and a few stars --- */
-const N = 9, GLASS = ["#4a2f8f", "#6440b4", "#8259d6", "#a87ff2", "#f1e4ff"].map((h) => new T.Color(h)), BRASS = ["#d9b84a", "#ffe9a0"].map((h) => new T.Color(h));
+const N = 9, GLASS_HEX = ["#4a2f8f", "#6440b4", "#8259d6", "#a87ff2", "#f1e4ff"], BRASS_HEX = ["#d9b84a", "#ffe9a0"];
 function orbGeometry() {
-  const p = [], n = [], c = [], mid = (N - 1) / 2, out = (x, y, z) => Math.hypot(x - mid, y - mid, z - mid) > 4.45, col = new T.Color();
+  const GLASS = GLASS_HEX.map((h) => new T.Color(h)), BRASS = BRASS_HEX.map((h) => new T.Color(h)), p = [], n = [], c = [], mid = (N - 1) / 2, out = (x, y, z) => Math.hypot(x - mid, y - mid, z - mid) > 4.45, col = new T.Color();
   const SIDES = [[1, 0, 0, 0.86], [-1, 0, 0, 0.8], [0, 1, 0, 1.12], [0, -1, 0, 0.58], [0, 0, 1, 0.94], [0, 0, -1, 0.74]];
   for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) for (let z = 0; z < N; z++) {
     if (out(x, y, z)) continue; const cap = Math.abs(y - mid) > 3.5, star = y > 2 && h2(x * 13 + y * 5, z * 11 + y * 3) > 0.93;
@@ -28,7 +24,7 @@ function orbGeometry() {
 }
 
 /* --- a book. o: { w: depth, spine to edge · hh · t: thickness · c }, its spine towards +x, around its own middle --- */
-// the mark of a skill, on both boards: a bolt when words set it off, a star when it is always on, a plain spark while nobody said which. Its colour goes over white: it glows in the full tier
+// the mark of a skill, on both boards: a bolt when words set it off, a star when it is always on, a plain spark while nobody said which. Its colour goes over white, so that it stays bright in the shade
 const MARK = { triggered: ["....#..", "...##..", "..##...", ".#####.", "...##..", "..##...", "..#...."], permanent: ["...#...", ".#.#.#.", "..###..", "#######", "..###..", ".#.#.#.", "...#..."], any: ["...#...", "...#...", "..###..", "###.###", "..###..", "...#...", "...#..."] };
 const PAPER = "#e9e0c8", GOLD = "#d9b84a", HOT = 2.6;
 function book({ w, hh, t, c }, kind) {
@@ -43,7 +39,7 @@ function book({ w, hh, t, c }, kind) {
   const g = v.build(false), a = g.children[0].geometry.attributes.color; for (let i = from; i < a.array.length; i++) a.array[i] *= HOT; g.children[0].receiveShadow = false; return g;
 }
 // the same one on its shelf, where it shows its spine, its top and a little of its sides. face: the way the spine looks
-function shelved(v, { p, w, hh, along, c }) {
+export function shelfBook(v, { p, w, hh, along, c }) {
   const out = along === "z" ? 0 : p.z < 28 ? 1 : 2, [dx, dz] = [w[0], w[2]], t = out ? dx : dz, d = out ? dz : dx, dark = sh(c, 0.72);
   // a box told from the spine: e in from it, y up, a across
   const put = (e, y, a, de, h, da, hex) => (out === 0 ? v.box(p.x + d - e - de, p.y + y, p.z + a, de, h, da, hex) : out === 1 ? v.box(p.x + a, p.y + y, p.z + d - e - de, da, h, de, hex) : v.box(p.x + a, p.y + y, p.z + e, da, h, de, hex));
@@ -52,17 +48,18 @@ function shelved(v, { p, w, hh, along, c }) {
 }
 
 /* --- on its way: the book turns its spine to the room as it nears its place, and neither it nor the orb comes against the eye --- */
-const D = new T.Vector3(), Q = new T.Quaternion(), NEAR = 2.2; let flying = null, lift = 0, last = 0; const onRoad = new Set();
-function lectern(b, kind) {
+const NEAR = 2.2; let D, Q, flying = null, lift = 0, last = 0; const onRoad = new Set();
+export function risingBook(b, kind) {
   const g = new T.Group(), inner = book({ w: 0.46, hh: b.hh, t: 0.4, c: b.c }, kind); inner.userData.turn = b.along === "z" ? 0 : b.p.z < 28 ? -Math.PI / 2 : Math.PI / 2; g.add(inner); flying = { g, inner, at: simT }; return g;
 }
 // the one that comes on foot from the keep, for a skill learned in a conversation: the traveller of the game (data/flows.js) with this book on
-function carried(o, b) { const m = book({ w: 0.46, hh: b.hh, t: 0.4, c: b.c }).children[0]; for (const old of [...o.children]) if (old !== o.userData.hit) { old.traverse((x) => x.geometry?.dispose()); old.removeFromParent(); } o.add(m); onRoad.add({ o, m, y: b.hh / 2 }); }
+export function carriedBook(o, b) { const m = book({ w: 0.46, hh: b.hh, t: 0.4, c: b.c }).children[0]; for (const old of [...o.children]) if (old !== o.userData.hit) { old.traverse((x) => x.geometry?.dispose()); old.removeFromParent(); } o.add(m); onRoad.add({ o, m, y: b.hh / 2 }); }
 // where a thing must be drawn, in its own frame, to stay NEAR metres from the eye
 function away(o, k) { D.copy(o.position).sub(cam.position); const d = D.length(), push = Math.max(0, NEAR - d) * k; return (d > 0.01 ? D.multiplyScalar(push / d) : D.set(0, push, 0)).applyQuaternion(Q.copy(o.quaternion).invert()); }
 const RISE = 0.9, FLY = 1.3; // (the seconds bookRises gives it)
-export function skillsFrame() {
-  const dt = Math.min(0.1, Math.max(0, simT - last)); last = simT; if (!any()) return;
+// (every frame, once everything moved: engine/loop.js)
+export function skillBooksFrame() {
+  const dt = Math.min(0.1, Math.max(0, simT - last)); last = simT;
   if (flying && !flying.g.parent && simT > flying.at + 0.2) { flying.inner.traverse((m) => m.geometry?.dispose()); flying = null; }
   if (flying) {
     const { g, inner, at } = flying, k = Math.min(1, Math.max(0, (simT - at - RISE) / FLY)), e = k * k * (3 - 2 * k); inner.rotation.set(0, e * (inner.userData.turn - (g.rotation.y % (2 * Math.PI)) + (g.rotation.y > 3 ? 2 * Math.PI : 0)), Math.sin(Math.PI * k) * 0.3);
@@ -70,9 +67,11 @@ export function skillsFrame() {
   }
   for (const c of onRoad) { if (!c.o.parent) { onRoad.delete(c); continue; } c.m.position.copy(away(c.o, 1)); c.m.position.y += c.y; }
   // the view of the books stands a metre and a half from the orb, right behind it: it goes up out of the way, and comes down again
-  const o = spells.orb, want = Math.hypot(o.position.x - cam.position.x, o.position.z - cam.position.z) < 2.6 && cam.position.y < 4.5 ? 1 : 0; lift += (want - lift) * (1 - Math.exp(-dt * 5)); o.position.y += lift * 1.7;
+  const o = spells.orb, want = Math.hypot(o.position.x - cam.position.x, o.position.z - cam.position.z) < 2.6 && cam.position.y < 4.5 ? 1 : 0, was = lift; lift += (want - lift) * (1 - Math.exp(-dt * 5));
+  o.position.y += (REDUCED ? lift - was : lift) * 1.7; // (the loop sets its height anew each frame, but for those who asked for less motion)
 }
-export function initSkills() {
-  const geo = orbGeometry(), mat = new T.MeshBasicMaterial({ vertexColors: true }), orbs = [spells.orb, EXT.orb], own = orbs.map((o) => [o.geometry, o.material]); glowOf(mat, 1.35); let was = false;
-  ST.listen.push(() => { const now = any(); if (now === was) return; was = now; LOOK.book = now ? lectern : null; LOOK.shelf = now ? shelved : null; LOOK.carried = now ? carried : null; orbs.forEach((o, i) => { [o.geometry, o.material] = now ? [geo, mat] : own[i]; }); drawBooks(); });
+export function initSkillBooks() {
+  D = new T.Vector3(); Q = new T.Quaternion();
+  const geometry = orbGeometry(), material = new T.MeshBasicMaterial({ vertexColors: true });
+  for (const o of [spells.orb, EXT.orb]) Object.assign(o, { geometry, material });
 }

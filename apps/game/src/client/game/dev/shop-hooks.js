@@ -5,7 +5,7 @@ import { player } from "../actors/people.js";
 import { enterRoom } from "../camera/views.js";
 import { hk } from "../ui/pointing.js";
 import { FIT, PETS, ROY, SHOPUI, SHOP_AREA, SHOP_B, fitGet, fitOf, petFollow, petOf, petPresent, shopBuy, shopDraw, shopEnter, shopNear, shopSec } from "../shop/shop.js";
-import { petPick } from "../shop/pets-panel.js";
+import { petWheel } from "../shop/pet-wheel.js";
 import { clk, frame } from "../engine/loop.js";
 
 
@@ -17,7 +17,7 @@ export async function init() {
    &choix=<id>          that pet or emote picked · &etape=ask  the confirmation shown · &scene  its scene or its preview playing
    #achat=<id>          buys that pet, emote or piece (top:coat; &mettre puts it on) at once (pets and emotes never saved; a piece is kept by the wardrobe) · #solde=N  that balance (never saved) · #avec=<id>  that pet out with you
    #bourse              the wallet open, wherever you are
-   #mesfamiliers        the paper of your own pets open (with #achat=<pet> or #avec=<pet>: nothing is owned otherwise)
+   #mesfamiliers        the pets' wheel open (with #achat=<pet> or #avec=<pet>: nothing is owned otherwise)
    #shopcheck           body[data-shopcheck]: the scripted walk and the measures (tools/attr.sh "jour&dbg&shopcheck" shopcheck 200000) */
 {
   const run = (s) => { const real = clk.getDelta; for (let i = 0; i < s * 20; i++) { clk.getDelta = () => 0.05; frame.noDraw = true; frame(); } clk.getDelta = real; frame.noDraw = false; };
@@ -29,7 +29,7 @@ export async function init() {
   if (hv("achat")) { const id = hv("achat"), pet = petOf(id), sec = pet ? "familiers" : id.includes(":") ? "tenues" : "emotes"; goSec(sec); if (sec === "tenues") SHOPUI.pick.tenues = id; shopEnter(sec); SHOPUI.pick[sec] = id; if (pet) petPresent(); SHOPUI.step = "ask"; shopDraw(); shopBuy(); await null; await null; if (hk("mettre")) SHOPUI.el.querySelector('[data-a="wear"]')?.click(); run(1.5); }
   const r = hv("rayon"); if (r && shopSec(r)) { goSec(r); if (hv("choix")) SHOPUI.pick[r] = hv("choix"); shopEnter(r); if (SHOPUI.open) { if (hv("etape")) SHOPUI.step = hv("etape"); if (hk("scene")) SHOPUI.el.querySelector('[data-a="look"]')?.click(); shopDraw(); } run(1.5); }
   if (hk("bourse")) { shopEnter("bourse"); run(0.3); }
-  if (hk("mesfamiliers")) { petPick(); run(0.3); }
+  if (hk("mesfamiliers")) { petWheel(false); run(0.3); }
   // #shopzones: which section E opens at each point of the floor, every 0.25 m (rows north to south, the door wall on the left).
   // F C E T: familiers, comptoir, emotes, tenues · a small letter: the section's own standing point · '.': none · '#': a piece, a pillar · 'o': a show stand
   if (hk("shopzones")) { const q = SHOP_B.cam.box, x0 = SHOP_X, R_ = 0.3, rows = [], L = { familiers: "F", comptoir: "C", emotes: "E", tenues: "T" }, cnt = {};

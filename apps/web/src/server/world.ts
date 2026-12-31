@@ -8,6 +8,7 @@ import {
   FILES_SHOWN,
   fallbacksToday,
   gamePlayerIds,
+  lastDiscoveries,
   graveCounts,
   gravesOfDay,
   listCategories,
@@ -35,7 +36,7 @@ import {
 import { grave as graveShape, type Grave, type GravesOfDay } from "@archive-9/game-protocol/grave";
 import { fallbackWhy } from "@archive-9/game-protocol/live";
 import { mindOf } from "@archive-9/game-protocol/mind";
-import { GRAVE_PLACES, SNAPSHOT_VERSION, worldSnapshot as schema, type WorldSnapshot } from "@archive-9/game-protocol/snapshot";
+import { GRAVE_PLACES, GUEST_LINES, SNAPSHOT_VERSION, worldSnapshot as schema, type WorldSnapshot } from "@archive-9/game-protocol/snapshot";
 import type { JournalViewer } from "./journal.ts";
 import type { Live } from "./live.ts";
 import { chainsState } from "./pass.ts";
@@ -167,6 +168,7 @@ async function buildWorld(db: Database, { timezone, caps, accounts }: WorldDeps)
   const inForce = caps(settings);
   const mind = memory.history[0];
   const window = pass?.window;
+  const guestBook = accounts ? await lastDiscoveries(db, [...known], messages.channels.map((c) => c.id), GUEST_LINES) : [];
 
   return schema.parse({
     version: SNAPSHOT_VERSION,
@@ -257,6 +259,7 @@ async function buildWorld(db: Database, { timezone, caps, accounts }: WorldDeps)
       moodAt: iso(mind?.createdAt),
       startedAt: iso(settings.botVersion?.startedAt),
     },
+    guestBook,
     databaseMs: answerMs,
   } satisfies WorldSnapshot);
 }

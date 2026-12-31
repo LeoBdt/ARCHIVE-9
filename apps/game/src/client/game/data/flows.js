@@ -22,7 +22,7 @@ import { hutFor } from "./huts.js";
 import { count, houseOf, meet, nameOf, rereadWaiting, rereadWorld, roomName } from "./live.js";
 import { kBead, kBond, kDrawBonds, kMoveOf } from "../world/keep-rooms.js";
 import { bookLook, drawBooks } from "../world/waiting-room-spell-tower.js";
-import { LOOK } from "../look/hook.js";
+import { carriedBook } from "../world/skill-books.js";
 import { mkBird } from "../world/built-details.js";
 import { html } from "../../ui/html.ts";
 
@@ -403,7 +403,7 @@ function tool(e) {
 // a new book for the tower
 function skill(e) {
   const { name } = e, who = nameOf(e.memberId) ?? "ARCHIVE-9";
-  const bk = thing("book", keep.mouth.clone(), {}); LOOK.carried?.(bk, bookLook(SKILLS.n)); bk.userData.tip = () => `Skill « ${name} »`; bk.userData.cap = () => html`Nouveau skill <span class=k>« ${name} »</span> appris par ${who}`;
+  const bk = thing("book", keep.mouth.clone(), {}); carriedBook(bk, bookLook(SKILLS.n)); bk.userData.tip = () => `Skill « ${name} »`; bk.userData.cap = () => html`Nouveau skill <span class=k>« ${name} »</span> appris par ${who}`;
   const tr = trace(bk, "skill", `Skill « ${name} »`, [["Skill", name], ["Appris par", who]]); stage(tr, "learn"); stage(tr, "road"); made(tr, "Voir les grimoires", { st: spells.books });
   // listed by the site already, or put in its place now: those of private channels, never named, stay last
   const shelve = () => { if (SKILL_IDS.includes(e.skillId)) return; SKILLS.n++; SKILL_NAMES.splice(SKILL_IDS.length, 0, name); SKILL_IDS.push(e.skillId); };

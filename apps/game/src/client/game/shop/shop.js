@@ -30,7 +30,7 @@ import { CAM_GAP, CAM_MIN } from "../camera/camera.js";
 import { GARDE_SLOTS, GARDE_VUES } from "../ui/wardrobe-views.js";
 import { FOV_IN } from "../camera/camera-rooms.js";
 import { VOL } from "../camera/bird-flight.js";
-import { PET_KEY, petPaper, petPickTick } from "./pets-panel.js";
+import { petPickTick } from "./pets-panel.js";
 import { shopLampTick } from "./shop-lamps.js";
 import { shopReal, shopRealEnd, shopRealTick } from "./shop-emote-preview.js";
 import { PN } from "../admin/panel.js";
@@ -198,7 +198,7 @@ function petTick(dt) {
   { const n = Object.keys(PROGRESS.secrets).length; if (n > PETS.secretN) m.s.secret = 0; PETS.secretN = n; } // you find a secret, it knows
   petHeel(m, PETS, player, dt, !S.keys.size || !!SIT.q, S.keys.has("shift")); petLamp(0, m);
 }
-// a pet at the heels of its owner: you, or another player (net/others.js). F: what it remembers (away, rest, emo); idle: the owner stands, fast: they run
+// a pet at the heels of its owner: you, or another player (net/others.js). F: what it remembers (away, rest); idle: the owner stands, fast: they run
 export function petHeel(m, F, who, dt, idle, fast) {
   const p = who.position, sn = Math.sin(who.rotation.y), cs = Math.cos(who.rotation.y), at = (r, f) => [p.x + cs * r + sn * f, p.z - sn * r + cs * f];
   F.rest = idle ? (F.rest ?? 0) + dt : 0;
@@ -211,8 +211,6 @@ export function petHeel(m, F, who, dt, idle, fast) {
   const gy = petFloor(m.x, m.z, Math.max(m.y, p.y) + 0.4); m.y += (gy - m.y) * (1 - Math.exp(-(gy > m.y ? 16 : 9) * dt));
   const to = m.v > 0.5 ? Math.atan2(dx, dz) : who.rotation.y + 2.2; m.yaw += Math.atan2(Math.sin(to - m.yaw), Math.cos(to - m.yaw)) * (1 - Math.exp(-7 * dt));
   m.s.sit += ((F.rest > 1.5 && m.s.act < 0 && m.v < 0.4 ? 1 : 0) - m.s.sit) * (1 - Math.exp(-3 * dt));
-  // its owner dances, it plays its own gesture once
-  const emo = EMW.on.has(who); if (emo && !F.emo && m.s.act < 0) m.s.act = 0; F.emo = emo;
   m.o.root.position.set(m.x, m.y, m.z); m.o.root.rotation.y = m.yaw;
   // its legs keep the pace of a pet's own run (5.2 m/s in the mockup) when it runs after you faster
   petLive(m, dt, Math.min(1, Math.max(0, (m.v - 0.15) / 1.05)), Math.min(m.v, 5.2), who);
@@ -285,7 +283,7 @@ function shopWallet() {
 export function shopDraw(full = true) {
   const p = SHOPUI.el, o = SHOPUI.open; document.body.classList.toggle("shopopen", !!o); shopPurse(); if (!o) { p.hidden = true; return; } p.hidden = !!SHOPUI.real;
   const top = p.querySelector(".list")?.scrollTop ?? 0, fk = document.activeElement?.dataset?.id;
-  put(p, o === "familiers" ? shopPets() : o === "emotes" ? shopEmotes() : o === "tenues" ? shopOutfits() : o === "mes" ? petPaper() : shopWallet()); p.classList.toggle("small", o === "mes"); const l = p.querySelector(".list"); if (l) l.scrollTop = top;
+  put(p, o === "familiers" ? shopPets() : o === "emotes" ? shopEmotes() : o === "tenues" ? shopOutfits() : shopWallet()); const l = p.querySelector(".list"); if (l) l.scrollTop = top;
   if (fk) p.querySelector(`[data-id="${fk}"]`)?.focus({ preventScroll: true }); if (full) p.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
 }
 // where the camera stands to look at what a section shows: before it, on the side you stand, inside the room (nothing opens)
@@ -410,7 +408,7 @@ export function shopTick(dt) {
   // the gesture of the emote picked, again and again, a second of rest between two
   if (U.open === "emotes" && U.view) { player.position.y = U.view.f[1]; PH.vy = 0; PH.ground = true; if (!EMW.on.has(player)) { U.prev = null; if ((U.rest -= dt) <= 0) { U.rest = 1; shopPreview(U.pick.emotes); } } }
   shopRealTick();
-  if (U.open && U.open !== "bourse" && U.open !== "mes" && !U.real && S.room !== SHOP_B) shopLeave();
+  if (U.open && U.open !== "bourse" && !U.real && S.room !== SHOP_B) shopLeave();
   if (S.sign === SHOP_B) signLb.pos.copy(SHOP_B.signAt);
   petTick(dt); prepTick(); shopMusic(); shopPurse(); petPickTick(); shopLampTick();
   // the clerk's words, over his head
@@ -454,7 +452,7 @@ royCoin = html`<img class="coin" src="${ROY_PIC}" alt="">`;
 SHOP_ORDER = Object.keys(SHOP_RAR); SHOP_FAM.sort((a, b) => SHOP_ORDER.indexOf(a.rar) - SHOP_ORDER.indexOf(b.rar));
 // the emotes for sale: the three paid pages of the wheel, as they are (85-emotes2-premium.js, 85-emotes3-zone.js, 85-emotes4-map.js)
 SHOP_EMO = [["premium", "Premium", PREMIUM, "#b8860b"], ["zone", "Zone", ZONE_EM, "#1d64b4"], ["map", "Carte", MAP_EM, "#7a35bd"]];
-PETS = { stalls: [], shown: null, mate: null, disp: null, pics: {}, secretN: Object.keys(PROGRESS.secrets).length, away: 0, emo: false };
+PETS = { stalls: [], shown: null, mate: null, disp: null, pics: {}, secretN: Object.keys(PROGRESS.secrets).length, away: 0, playedAt: 0 };
 // a pet's light is one of the game's shared lamps (a real one of its own would recompile every material): one for yours, one for the stand
 PET_L = [0, 1].map(() => { const s = src(V(0, -99, 0), "#ffffff", 0, 6, null, () => s.k ?? 0); s.k = 0; return s; });
 /* --- the bird's journey (88-zz-vol.js) with a pet: it is taken along, each by what it is (its own data: gait, h) ---
@@ -509,7 +507,7 @@ SHOP_AREA = (() => {
 // keys: E opens the section you stand at; a paper open keeps every key for itself (Escape: one step back, then closed)
 addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
-  if (SHOPUI.open) { e.stopImmediatePropagation(); if (k === "escape") { if (SHOPUI.real) shopRealEnd(); else if (SHOPUI.step === "ask") { SHOPUI.step = null; shopDraw(false); } else if (SHOPUI.step !== "pay") shopLeave(); } if (k === PET_KEY && SHOPUI.open === "mes" && !e.repeat) shopLeave(); if (k === " " || k.startsWith("arrow")) { if (!e.target.closest?.("#shop")) e.preventDefault(); } return; }
+  if (SHOPUI.open) { e.stopImmediatePropagation(); if (k === "escape") { if (SHOPUI.real) shopRealEnd(); else if (SHOPUI.step === "ask") { SHOPUI.step = null; shopDraw(false); } else if (SHOPUI.step !== "pay") shopLeave(); } if (k === " " || k.startsWith("arrow")) { if (!e.target.closest?.("#shop")) e.preventDefault(); } return; }
   if (k === "e" && !e.repeat && SHOPUI.near && !mapOpen() && !bookOpen() && !secretNear()) { e.stopImmediatePropagation(); audioOn(); shopEnter(SHOPUI.near.id); }
 }, true);
 AUDIO.mean.shop_bell = -20;

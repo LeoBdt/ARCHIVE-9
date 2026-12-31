@@ -2,7 +2,7 @@ import { SEW } from "../world/sewers-hook.js";
 import { $, DBG, REDUCED, T, DEVTOOLS, V, pick } from "./boot.js";
 import { UI2 } from "../ui2/state.js";
 import { loadPaint, loadStep } from "../ui/loading-screen.js";
-import { LOAD2 } from "../ui/loading2/switch.js";
+import { LOADER } from "../ui/loading/loader.js";
 import { OUT } from "../data/server-data.js";
 import { HASH, R, S, SUN_DIR, UNIT, VIGNETTE, add, cam, dyn, ghost, hv, mesh, nearSolids, scene, simT, solids, sun, set_simT } from "./three-setup.js";
 import { lavTickBees } from "../world/lavender.js";
@@ -48,6 +48,7 @@ import { ENTRY } from "../entry/switch.js";
 import { html, put, update } from "../../ui/html.ts";
 import { LOOK } from "../look/hook.js";
 import { SHOW_KEY } from "./keys.js";
+import { skillBooksFrame } from "../world/skill-books.js";
 
 /* ---------- loop ---------- */
 // The browser's own time for a frame, the same distance apart at each picture. When its code starts varies by a whole frame on a busy machine:
@@ -232,6 +233,7 @@ export function frame(now = performance.now()) {
   { const d = new Date(); $("#clockt").textContent = d.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" }); $("#clock").textContent = d.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long" }) + ", Paris"; }
   if (DBG) $("#clock").textContent = (DEVTOOLS.fault ?? "") + " " + document.title;
   if (DBG && !DEVTOOLS.fault) document.title = `cam ${cam.position.toArray().map((x) => x.toFixed(1))} p ${player.position.toArray().map((x) => x.toFixed(2))} room ${S.room?.name} st ${S.st?.name} n ${movers.size} solids ${solids.length} tris ${R.info.render.triangles}`;
+  skillBooksFrame();
   if (frame.noDraw) return;
   if (FOND.k > 0) { fondTick(dt); if (LOOK.draw) LOOK.draw(dt); else R.render(scene, cam); FOND.tris = R.info.render.triangles; } else
   if (LOOK.draw) LOOK.draw(dt); else // the new look, when it is asked for (look/)
@@ -279,6 +281,6 @@ if (hv("sim") && !HASH.includes("raw")) { for (let i = 0; i < 40; i++) { clk.get
 DEVTOOLS.pre?.(); // the tools look at the world here, before its first frame
 arrivalSetup(); loadStep("image"); await loadPaint();
 // (#warm: as for a player, with test hooks)
-{ const warm = ARRIVE.plays || /[#&]warm/.test(HASH); if (warm) MAP3.warm.send(); frame(); LOAD2.at("image", 0.9); if (warm) { await loadPaint(); MAP3.warm.make(); } }
+{ const warm = ARRIVE.plays || /[#&]warm/.test(HASH); if (warm) MAP3.warm.send(); frame(); LOADER.at("image", 0.9); if (warm) { await loadPaint(); MAP3.warm.make(); } }
 loadStep(null); loadDone();
 }

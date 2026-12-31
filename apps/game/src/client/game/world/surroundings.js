@@ -1,5 +1,6 @@
 import { SEW } from "./sewers-hook.js";
 import { T, V, fr, pick, rng, usd } from "../engine/boot.js";
+import { onLawn } from "./court.js";
 import { CH, DEC, DOSSIERS, PRIVATE, SERVER } from "../data/server-data.js";
 import { HIT, S, UNIT, Vox, add, dispose, h2, mesh, nearSolids, sh, simT, solid, stone, vnoise } from "../engine/three-setup.js";
 import { fleurLaid, fleurMark } from "./flower-ground.js";
@@ -65,7 +66,8 @@ export function scatter() {
   const r = rng(11), FL = ["#b3202f", "#f5d76e", "#e9e9ee", "#c4a0ff"];
   natOn("scatter");
   const clearOf = (x, z, m) => { for (const [dx, dz] of [[0, 0], [-m, -m], [m, -m], [-m, m], [m, m]]) for (const q of nearSolids(x + dx, z + dz)) if (q[1] < 2 && x + m > q[0] && x - m < q[3] && z + m > q[2] && z - m < q[5]) return false; return true; };
-  const wild = (x, z, m) => plainAt(x, z) && surfaceAt({ x, y: 0, z }) === "grass" && !buildings.some((b) => x > b.x0 - m && x < b.x0 + b.w + m && z > b.z0 - m && z < b.z0 + b.d + m) && !onTrail(x, z, m) && !onBrook(x, z, m) && !KEEP.some(([a, b, c, d]) => x > a - m && x < c + m && z > b - m && z < d + m) && clearOf(x, z, m);
+  // (the castle's lawns have their own grass, below: drawn from here, it would move everything else)
+  const wild = (x, z, m) => plainAt(x, z) && !onLawn(x, z) && surfaceAt({ x, y: 0, z }) === "grass" && !buildings.some((b) => x > b.x0 - m && x < b.x0 + b.w + m && z > b.z0 - m && z < b.z0 + b.d + m) && !onTrail(x, z, m) && !onBrook(x, z, m) && !KEEP.some(([a, b, c, d]) => x > a - m && x < c + m && z > b - m && z < d + m) && clearOf(x, z, m);
   const treeOk = (x, z) => wild(x, z, 2.4) && !(Math.abs(x) < MX + 6 && Math.abs(z) < MZ + 6) && !(Math.abs(x) < 9 && z > 50) && !ROADS.some((rz) => Math.abs(z - rz) < 20 && x > ROAD_X[rz][0] - 8 && x < ROAD_X[rz][1] + 4) && !inTownClear(x, z) && !nearSewer(x, z);
   // willows by the water, then what the land grows: oaks and pines, maples in the east, dark pines in the north-east, blossom and birches in the west, apple trees in the south
   // under a crown the ground is darker, with what the tree drops: three flat patches, two triangles each
@@ -104,6 +106,9 @@ export function scatter() {
     for (let i = 0; i < n / 3; i++) { const a = r() * 6.283, d = 0.3 + r() * 0.55, x = cx + Math.cos(a) * rx * d, z = cz + Math.sin(a) * rz * d; if (Math.hypot(x + 126, z + 18) < 5 || (x > -112 && z > -20 && z < -12)) continue; flora.top(x, -0.47, z, 0.9, 0.8, "#3f8a4a"); if (r() < 0.35) flora.box(x + 0.3, -0.47, z + 0.25, 0.3, 0.16, 0.3, "#f2a7c3"); }
   }
   for (let i = 0; i < 46; i++) { const t = r() * (BROOK.length - 1) * 0.999, k = Math.floor(t), f = t - k, s = r() < 0.5 ? -1 : 1, x = BROOK[k][0] + (BROOK[k + 1][0] - BROOK[k][0]) * f + s * 2.6, z = BROOK[k][1] + (BROOK[k + 1][1] - BROOK[k][1]) * f; if (!plainAt(x, z) || !clearOf(x, z, 0.2)) continue; if (r() < 0.6) flora.box(x, 0, z, 0.15, 0.8 + r() * 0.6, 0.15, "#6f8a3a", false, 55); else flora.box(x, 0, z, 0.5, 0.16, 0.4, "#8d8d98"); }
+  // the lawns of the castle: a tuft here and there, more where it gathers
+  { const q = rng(23), tuft = (x, z, h) => { if (onLawn(x, z) && clearOf(x, z, 0.2)) flora.box(x, 0, z, 0.13, 0.2 + q() * h, 0.13, q() < 0.5 ? "#4f8f45" : "#5b9a4c", false, 55); };
+    for (let i = 0; i < 90; i++) { const x = (q() - 0.5) * 100, z = -12 + q() * 56.5; tuft(x, z, 0.3); if (vnoise(x / 9 + 2, z / 9 + 6) > 0.55) for (let k = 0; k < 4; k++) tuft(x + (q() - 0.5) * 3, z + (q() - 0.5) * 3, 0.22); } }
   natOff();
   SURF.auto = true;
 }

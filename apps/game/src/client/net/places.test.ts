@@ -1,4 +1,4 @@
-import { birdLands, LATE_M, housesOf, LAND_IDS, onArrivalWay, PLOTS, SECRET_IDS, standsAt, throughDoor, type FoundKind } from "@archive-9/game-protocol/places";
+import { ARCHIVE_IDS, birdLands, LATE_M, housesOf, LAND_IDS, onArrivalWay, PLOTS, SECRET_IDS, standsAt, throughDoor, type FoundKind } from "@archive-9/game-protocol/places";
 import { toLook } from "@archive-9/game-protocol/look";
 import { gameOptions } from "@archive-9/game-protocol/account";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -8,6 +8,9 @@ import { vault } from "../game/world/chronicles-crypt.js";
 import { archiveAt } from "../game/world/finale-archives.js";
 import { buildings, outdoor, stations } from "../game/world/buildings.js";
 import { groundAt as groundOf } from "../game/world/land.js";
+import { A9 } from "../game/world/castle.js";
+import { onLawn } from "../game/world/court.js";
+import { floorAt } from "../game/actors/physics.js";
 import { SECRETS } from "../game/world/surroundings.js";
 import { PROGRESS, SUBS, ZONES, locate, secretId } from "../game/world/places.js";
 import { PLACES_ALL } from "../game/world/town.js";
@@ -73,7 +76,8 @@ describe("where the server believes someone found something", () => {
     // Every place was walked through, but the crypt, an admin's.
     const all = [...(ZONES as { id: string }[]).map((z) => `zone ${z.id}`), ...(SUBS as Place[]).map((s) => `sub ${s.id}`)];
     expect(all.filter((id) => !seen.has(id))).toEqual([]);
-  }, 60_000);
+    // 37 to 74 s on the CI's machines for the same work: as long as the world gets above.
+  }, 200_000);
 
   it("gives a secret within its reach, not from further", () => {
     for (const s of SECRETS as { at: Point; r: number }[]) {
@@ -83,18 +87,44 @@ describe("where the server believes someone found something", () => {
     }
   });
 
-  it("lets a unit be met from where its « poste » opens", () => {
-    const met = new Set<string>();
-    for (const st of [...(stations as object[]), ...(outdoor as object[])] as { b?: Building; mark: Point }[]) {
+  it("lets a unit be met at its feet, on its own floor", () => {
+    const met = new Map<string, Building | undefined>();
+    for (const st of [...(stations as object[]), ...(outdoor as object[])] as { b?: Building }[]) {
       const k = archiveAt(st) as number | null;
-      if (!k) continue;
-      met.add(String(k));
-      // Indoors, from anywhere in its room; outdoors, from as far as a click goes (canReach, camera/views.js).
-      const from = st.b ? [st.b.mid, st.b.door] : around({ ...st.mark, y: 0 }, 89);
-      for (const p of from) expect(standsAt("archive", String(k), p, houses), `unit ${String(k)}`).toBe(true);
-      if (st.b) expect(standsAt("archive", String(k), at(0, 100, 0), houses)).toBe(false);
+      if (k) met.set(String(k), st.b);
     }
-    expect([...met].sort()).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+    expect([...met.keys()].sort()).toEqual(ARCHIVE_IDS);
+    const feet = Object.fromEntries(Object.entries(A9 as Record<string, { position: Point }>).map(([k, u]) => [k, u.position]));
+    const may = (k: string, p: Point) => standsAt("archive", k, p, houses);
+    for (const [k, b] of met) {
+      const foot = feet[k];
+      if (!foot) throw new Error(`no unit ${k}`);
+      // The throne is on a dais: you stand below it.
+      const y = b ? 0 : foot.y;
+      if (!b) expect(floorAt(foot.x - 2, foot.z, y + 0.3), `unit ${k}'s deck`).toBeCloseTo(y, 1);
+      for (const p of around({ ...foot, y }, 1)) expect(may(k, p), `unit ${k}, at its feet`).toBe(true);
+      // The floors above and below.
+      for (const h of [-7.2, 8.3, ...(b ? [] : [0, foot.y - 2])]) expect(may(k, { ...foot, y: h }), `unit ${k} from ${String(h)} m`).toBe(false);
+      if (!b) {
+        for (const p of around(foot, 7)) expect(may(k, p), `unit ${k}, off its deck`).toBe(false);
+        continue;
+      }
+      // Anywhere in the room, never through its walls.
+      const [w, d] = [b.w / 2, b.d / 2];
+      for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const) {
+        expect(may(k, at(b.mid.x + i * (w - 1), b.mid.z + j * (d - 1), 0)), `unit ${k}, in its room`).toBe(true);
+        expect(may(k, at(b.mid.x + i * (w + 0.3), b.mid.z + j * (d + 0.3), 0)), `unit ${k}, behind its wall`).toBe(false);
+      }
+    }
+    // From one unit's feet, only those of the same room.
+    const together = Object.entries(feet).map(([k, p]) => ARCHIVE_IDS.filter((id) => may(id, met.get(k) ? { ...p, y: 0 } : p)));
+    expect(together).toEqual([["1"], ["2"], ["3"], ["4", "9"], ["5"], ["6"], ["7"], ["8"], ["4", "9"]]);
+  });
+
+  it("has the castle's lawns inside its walls only", () => {
+    expect(onLawn(-14, 14)).toBe(true);
+    expect(onLawn(0, 28)).toBe(false);
+    for (let x = -300; x <= 300; x += 3) for (let z = -300; z <= 300; z += 3) if (Math.abs(x) > 50 || Math.abs(z) > 48) expect(onLawn(x, z)).toBe(false);
   });
 
   it("lets the bird land where the map sends it, once the place is known", () => {

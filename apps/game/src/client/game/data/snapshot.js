@@ -120,6 +120,7 @@ export function fromSnapshot(w, kept = {}) {
     // newest: the rows the graveyard has places for; days: how many fragments were removed, by day, oldest first
     BURIED: { dryRun: w.graves.dryRun, newest: w.graves.newest.map((g) => graveRow(g, g.memberId === w.server.id ? KINGDOM : names.get(g.memberId), drawerOf.get(g.drawer) ?? null)), days: w.graves.days.map((d) => ({ ...d })), merges: { ...w.graves.merges }, waiting: w.graves.waiting },
     MILES: w.milestones.map((m) => ({ ...m, at: new Date(m.at) })), REPLIES_STEP: w.repliesMilestone, BORN_AT: w.bot.bornAt && Date.parse(w.bot.bornAt),
+    GUESTS: w.guestBook.filter((g) => names.has(g.memberId)).map((g) => ({ ...g, who: names.get(g.memberId) })), // { memberId, who, kind, id }, newest first
     images: w.today.images, welcomes: w.today.voiceWelcomes,
     webSearches: w.today.webSearches, tidy: w.today.tidy, notebook: w.notebook, fallbacks: w.today.fallbacks,
     status: w.bot.status ?? "",

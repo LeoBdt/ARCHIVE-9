@@ -54,6 +54,7 @@ export const SEEN = { images: 0, web: 0, voice: 0, files: 0 }; // today
 // the server's own history (messages, guild members, profile_facts, ai_usage)
 export let SERVER; // first, last, busiest, oldest: ready to be read; firstAt: ms
 export let BURIED; // what the tidying took out for good: { dryRun, newest: its rows, days: [{ day, count }], merges: { done, today, waiting }, waiting } (world/graveyard.js)
+export let GUESTS; // the last things players found: { memberId, who, kind, id }, newest first
 export let MILES; // the steps its counts went past: { kind, value, at, big }, oldest first
 export let REPLIES_STEP; // the replies of a day that make one more
 export let BORN_AT; // ms: its first self state (null: not born yet)
@@ -73,7 +74,7 @@ fill(fromSnapshot(snapshot));
 }
 // what is counted since midnight, and what is read again while you play
 function counters(w) {
-  ({ fallbacks: FALLBACKS, MIND, BONDS, PAUSES, TOKEN_PASS, COSTS, BURIED, MILES, REPLIES_STEP, BORN_AT } = w);
+  ({ fallbacks: FALLBACKS, MIND, BONDS, PAUSES, TOKEN_PASS, COSTS, BURIED, GUESTS, MILES, REPLIES_STEP, BORN_AT } = w);
   SEEN.images = w.images; SEEN.voice = w.welcomes; SEEN.web = w.webSearches; SEEN.files = w.printed;
   Object.assign(TIDY, w.tidy); WELL.wish = w.notebook.wishes; WELL.gap = w.notebook.gaps; STATUS[0] = w.status; MOODS[0] = w.mood;
   FILES.splice(0, FILES.length, ...w.FILES); HEALTH.splice(0, HEALTH.length, ...w.HEALTH); VERSIONS.splice(0, VERSIONS.length, ...w.VERSIONS);

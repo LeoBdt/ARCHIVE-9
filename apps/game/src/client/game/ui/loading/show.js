@@ -12,15 +12,15 @@ const LEAVE_S = [0.42, 1.02]; // into the eye, then the picture falls apart over
 const ease = (t) => t * t * (3 - 2 * t);
 
 export class Show {
-  constructor(canvas, { L, date, sky, still, full }) {
-    this.cv = canvas; this.c = pen(canvas); this.sky = moment(new Date(date), sky); this.still = still; this.full = full;
+  constructor(canvas, { L, date, sky, still }) {
+    this.cv = canvas; this.c = pen(canvas); this.sky = moment(new Date(date), sky); this.still = still;
     this.real = Object.fromEntries(STEPS.map((s) => [s, 0])); this.shown = { ...this.real }; this.snd = [0, 1, 0]; this.t0 = null; this.last = 0; this.over = {};
     this.look = [0, 0]; this.px = 0; this.py = 0; this.light = 0; this.wake = 0; this.eye = null; this.left = null; this.failed = false; this.isReady = false;
     this.size(L);
   }
   size(L) {
     this.L = L; if (this.cv.width !== L.W || this.cv.height !== L.H) { this.cv.width = L.W; this.cv.height = L.H; } this.c.imageSmoothingEnabled = false; this.eye = null;
-    this.view = this.shot = null; this.scene = this.full || this.still ? new Scene(L, this.sky, this.full) : null; if (!this.full) { this.paintWall(); this.paintHead(); }
+    this.view = this.shot = null; this.scene = this.still ? new Scene(L, this.sky) : null; this.paintWall(); this.paintHead();
   }
   /* --- the archives behind: a drawer for each sound --- */
   paintWall() {
@@ -92,7 +92,6 @@ export class Show {
     if (S.image >= 1) this.light = this.still ? 1 : Math.min(1, this.light + dt / 0.7);
     this.wake = this.still ? 1 : clamp(now / 0.5); this.px += (this.look[0] - this.px) * Math.min(1, dt * 5); this.py += (this.look[1] - this.py) * Math.min(1, dt * 5);
     if (this.left !== null) return this.leave(now);
-    if (this.full) { this.scene.draw(this.c, now, S, this.light, this.px, this.still); return false; }
     this.front(this.c, now, true); return false;
   }
   front(c, now, scene) {
@@ -150,12 +149,12 @@ export class Show {
   leave(now) {
     const { c, L } = this, { W, H, v } = L, t = now - this.left, [t1, t2] = LEAVE_S; if (t >= t2) { c.clearRect(0, 0, W, H); return true; }
     const fx = this.scene.eye.x + this.scene.eye.w / 2, fy = this.scene.eye.y + this.scene.eye.h / 2;
-    if (!this.full && !this.shot) { const p = new Pen(W, H); this.front(p.c, now, false); p.c.clearRect(v.x, v.y, v.w, v.h); this.shot = p.cv; const q = new Pen(W, H); this.scene.draw(q.c, now, this.shown, 1, this.px, this.still); this.view = q.cv; }
+    if (!this.shot) { const p = new Pen(W, H); this.front(p.c, now, false); p.c.clearRect(v.x, v.y, v.w, v.h); this.shot = p.cv; const q = new Pen(W, H); this.scene.draw(q.c, now, this.shown, 1, this.px, this.still); this.view = q.cv; }
     const z1 = 1 + 0.5 * ease(clamp(t / t1)) + 1.4 * clamp((t - t1 * 0.6) / (t2 - t1 * 0.6)) ** 2; // the kingdom comes closer
     c.imageSmoothingEnabled = false; const blow = (img, z, x, y) => c.drawImage(img, Math.round(x - x * z), Math.round(y - y * z), Math.round(W * z), Math.round(H * z));
-    if (this.full) this.scene.draw(c, now, this.shown, 1, this.px, this.still); else blow(this.view, z1, fx, fy);
+    blow(this.view, z1, fx, fy);
     const e = this.scene.eye, ew = e.w * 0.68 * z1, eh = Math.max(2, e.h * 0.36 * z1); c.fillStyle = K.red; c.fillRect(Math.round(fx - ew / 2), Math.round(fy - eh / 2), Math.round(ew), Math.round(eh));
-    if (!this.full && t < t1) blow(this.shot, 1 + 5.5 * (t / t1) ** 2.4, v.x + v.w / 2, v.y + v.h / 2);
+    if (t < t1) blow(this.shot, 1 + 5.5 * (t / t1) ** 2.4, v.x + v.w / 2, v.y + v.h / 2);
     if (t < t1 * 0.72) return false;
     const k = (t - t1 * 0.72) / (t2 - t1 * 0.72), B = 8, far = Math.hypot(W, H) / 2; for (let y = 0; y < H; y += B) for (let x = 0; x < W; x += B) { const d = (Math.hypot(x + 4 - fx, (y + 4 - fy) * 1.2) / far) * 0.86 + bayer(x / B, y / B) * 0.14, q = k * 1.12 - d; if (q > 0.07) c.clearRect(x, y, B, B); else if (q > 0.035) { c.fillStyle = K.red; c.fillRect(x, y, B, B); } else if (q > 0) { c.fillStyle = "#e9e4d6"; c.fillRect(x + 1, y + 1, B - 2, B - 2); } }
     return false;

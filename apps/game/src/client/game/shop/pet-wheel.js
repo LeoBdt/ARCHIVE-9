@@ -1,17 +1,16 @@
-import "../../style-pet-wheel.css";
 import { bookOpen } from "../world/places.js";
 import { mapOpen } from "../camera/views.js";
 import { $ } from "../engine/boot.js";
 import { S } from "../engine/three-setup.js";
 import { onRelease } from "../engine/keys.js";
-import { kc } from "../ui/info-sheet.js";
 import { EMW, emoOpen } from "../emotes/emotes.js";
 import { emoPages } from "../emotes/premium.js";
 import { snd } from "../sound/sound.js";
 import { html } from "../../ui/html.ts";
-import { PET_HOOK, PET_KEY, petCall } from "./pets-panel.js";
+import { player } from "../actors/people.js";
+import { PET_KEY } from "./pets-panel.js";
 import { wheelNames } from "../ui/window-looks-late.js";
-import { PETS, ROY, SHOPUI, SHOP_FAM, SHOP_GIVEN, SHOP_RAR, petFollow, petMine, petOf, petPics, petPrice, petPuff, roy } from "./shop.js";
+import { PETS, ROY, SHOPUI, SHOP_FAM, SHOP_GIVEN, SHOP_RAR, petFloor, petFollow, petMine, petOf, petPics, petPrice, petPuff, roy } from "./shop.js";
 
 /* ---------- the pets on the emotes' wheel: P held, a page a rarity, letting go calls the one you point at. P pressed: yours plays its gesture ----------
    The wheel is the emotes' own (emoOpen, emotes/emotes.js): the same aim, digits and pages. Its button in the top bar opens it too: a click chooses then. */
@@ -63,6 +62,8 @@ export function says(it) {
   if (petMine(it.d)) return html`<small>${ROY.st.pet === it.id ? "Ranger" : "Appeler"}</small>${name}`;
   return html`<small>Bloqué</small>${name}<small class="pr">${petPrice(it.d) ? html`${roy(petPrice(it.d))}<br>à la boutique` : SHOP_GIVEN[it.id]?.[0]}</small>`;
 }
+// the one you call arrives beside you, on your left, in its puff
+function petCall(id) { const p = player.position, y = player.rotation.y, x = p.x - Math.cos(y) * 0.9, z = p.z + Math.sin(y) * 0.9, at = [x, petFloor(x, z, p.y + 0.5), z]; petFollow(id, at); petPuff(...at); }
 function pick({ id }) {
   if (ROY.st.pet !== id) { petCall(id); return; }
   const o = PETS.mate?.o.root.position; if (o) petPuff(o.x, o.y, o.z); petFollow(null); snd("metalClick", null, 0.3);
@@ -81,12 +82,12 @@ function open(held) {
 let press = 0; // the timer of a P that is down and hasn't chosen yet
 const unpress = () => { clearTimeout(press); press = 0; };
 function down() { if (EMW.open || !can()) return; unpress(); press = setTimeout(() => { press = 0; open(true); }, PET_HOLD_MS); }
-// the gesture it plays when you dance; the others see it too (net/others.js, mine). One at a time: pressed again meanwhile, it finishes
+// its own gesture; the others see it too (net/others.js, mine). One at a time: pressed again meanwhile, it finishes
 function play() { const m = PETS.mate; if (!m || m.s.act >= 0 || !can()) return; m.s.act = 0; PETS.playedAt = performance.now(); }
 
-export function init() {
-  PET_HOOK.open = (held) => { if (held) down(); else open(false); };
-  PET_HOOK.opts = () => html`<div class="emol"><span>${kc(PET_KEY.toUpperCase())}animer ton familier</span></div>`;
+/** held: by its key, which is still down. Otherwise by its button, and a click chooses. */
+export const petWheel = (held) => { if (held) down(); else open(false); };
+export function initPetWheel() {
   // (typing in a field never gets here: engine/keys.js)
   addEventListener("keyup", (e) => { if (press && e.key.toLowerCase() === PET_KEY) { unpress(); play(); } });
   onRelease(unpress);

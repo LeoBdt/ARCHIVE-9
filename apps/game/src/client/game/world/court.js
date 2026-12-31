@@ -1,9 +1,9 @@
 import { rng } from "../engine/boot.js";
 import { barrel, bush, crate, lantern, oak, planter } from "./land.js";
 import { bench } from "./square-paving.js";
-import { cart, flowers, ring, sack } from "./squares-lay.js";
+import { cart, flowers, lay, ring, sack } from "./court-lay.js";
 
-/* ---------- « Les chemins du courrier »: a garden cut by the ways the letters really take (trial) ----------
+/* ---------- « Les chemins du courrier »: a garden cut by the ways the letters really take ----------
    Nothing is drawn for show: a way is paved because something travels on it (the routes of data/flows.js), 4 m wide, the main one as wide as the
    gate. What no letter ever crosses has grown green. All the ways meet around the well. */
 const WAYS = [ // the points are those of data/flows.js; the first is half as wide again
@@ -50,17 +50,22 @@ const at = (x, z) => {
   for (const [a, b] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) if (green(x + a, z + b)) return "dark";
   return Math.abs(x) < 4 && z > -12 && z < 48 ? "pale" : "yard";
 };
-export const ways = {
-  at, column: null,
-  build(v) {
-    // the lamps stand on the grass where two ways part, never on a way; none is more than 10 m from the next (two pools of 5 m: POOLR)
-    for (const [x, z] of [[-4.8, 38], [4.8, 24.5], [-4.8, 30.6], [-4.8, 22.6], [11.8, 27], [18.4, 24], [11.2, 17], [-8.6, 15.6], [-8.6, 5.4], [11.2, 5.4], [17.4, 8.6], [-17, 3.6], [-17.4, -4.6], [11.4, -4.4], [-4.3, -9], [4.3, -9], [-13, 31]]) lantern(x - 0.12, z - 0.12, v);
-    oak(12.6, 38, rng(4), v); oak(19, 35, rng(6), v); oak(-12.2, 37.8, rng(8), v); oak(-20, 40, rng(12), v); oak(-29, 38, rng(4), v); oak(-13.4, 20.6, rng(6), v); oak(-17.4, 11.4, rng(8), v); oak(-28, 19.6, rng(12), v); oak(19.6, 14, rng(4), v); oak(-14.6, -5.2, rng(12), v);
-    bench(-9.6, 10.5, Math.PI / 2, 2.2, v); bench(9.4, 13, -Math.PI / 2, 2.2, v); bench(-14, 25.4, 0, 2.2, v);
-    for (const [x, z, s] of [[-7, 34, 1], [-8.6, 41.6, 1.1], [16.4, 41.4, 1], [-16.6, 34, 0.9], [-24.6, 34.4, 1], [-11, 17, 0.8], [-22, 15.4, 1], [18.6, 18, 0.8], [-10.6, -4.8, 0.8]]) bush(x, z, s, v);
-    for (const [x, z, w, d] of [[-6.4, 35.6, 1, 4], [-12, 22.6, 4, 1], [-15.6, 6, 1, 4], [17, 11.4, 1, 3]]) flowers(v, x, z, w, d, ["#b3202f", "#f5d76e", "#e9e9ee", "#c4a0ff"]);
-    planter(-8.5, -12.6, 3.4, 1.6, v); planter(5.1, -12.6, 3.4, 1.6, v);
-    cart(v, 22, 40.6); barrel(22.4, 33.6, v); barrel(23.6, 34.4, v); crate(22.2, 36, 1.1, 0, v); crate(23.7, 36.2, 0.8, 0, v); crate(22.4, 36.1, 0.7, 1.1, v); sack(v, 24.9, 36.4);
-    barrel(-24.6, 8.4, v); barrel(-23.5, 8.8, v); crate(21.5, -10.6, 1, 0, v);
-  },
-};
+let kind = null;
+/** The floor of the whole square. stair: the hole of the crypt's. */
+export function paveCourt(v, grass, stair) { kind = lay(v, grass, at, stair); }
+/** Is it a lawn there? */
+export const onLawn = (x, z) => x > GREEN[0] && x < GREEN[2] && z > GREEN[1] && z < GREEN[3] && kind?.(x, z) === "lawn";
+/** What stands on it. */
+export function buildCourt(v) {
+  // the lamps stand on the grass where two ways part, never on a way; none is more than 10 m from the next (two pools of 5 m: POOLR)
+  for (const [x, z] of [[-4.8, 38], [4.8, 24.5], [-4.8, 30.6], [-4.8, 22.6], [11.8, 27], [18.4, 24], [11.2, 17], [-8.6, 15.6], [-8.6, 5.4], [11.2, 5.4], [17.4, 8.6], [-17, 3.6], [-17.4, -4.6], [11.4, -4.4], [-4.3, -9], [4.3, -9], [-13, 31]]) lantern(x - 0.12, z - 0.12, v);
+  oak(12.6, 38, rng(4), v); oak(19, 35, rng(6), v); oak(-12.2, 37.8, rng(8), v); oak(-20, 40, rng(12), v); oak(-29, 38, rng(4), v); oak(-13.4, 20.6, rng(6), v); oak(-17.4, 11.4, rng(8), v); oak(-28, 19.6, rng(12), v); oak(19.6, 14, rng(4), v); oak(-14.6, -5.2, rng(12), v);
+  bench(-9.6, 10.5, Math.PI / 2, 2.2, v); bench(9.4, 13, -Math.PI / 2, 2.2, v); bench(-14, 25.4, 0, 2.2, v);
+  for (const [x, z, s] of [[-7, 34, 1], [-8.6, 41.6, 1.1], [16.4, 41.4, 1], [-16.6, 34, 0.9], [-24.6, 34.4, 1], [-11, 17, 0.8], [-22, 15.4, 1], [18.6, 18, 0.8], [-10.6, -4.8, 0.8]]) bush(x, z, s, v);
+  for (const [x, z, w, d] of [[-6.4, 35.6, 1, 4], [-12, 22.6, 4, 1], [-15.6, 6, 1, 4], [17, 11.4, 1, 3]]) flowers(v, x, z, w, d, ["#b3202f", "#f5d76e", "#e9e9ee", "#c4a0ff"]);
+  planter(-8.5, -12.6, 3.4, 1.6, v); planter(5.1, -12.6, 3.4, 1.6, v);
+  cart(v, 22, 40.6); barrel(22.4, 33.6, v); barrel(23.6, 34.4, v); crate(22.2, 36, 1.1, 0, v); crate(23.7, 36.2, 0.8, 0, v); crate(22.4, 36.1, 0.7, 1.1, v); sack(v, 24.9, 36.4);
+  barrel(-24.6, 8.4, v); barrel(-23.5, 8.8, v); crate(21.5, -10.6, 1, 0, v);
+  // behind the houses: three trees, a barrel
+  barrel(24, -26.5, v); oak(42, 41.5, rng(4), v); oak(-42, 40, rng(6), v); oak(-40, 14.5, rng(8), v);
+}
