@@ -238,7 +238,8 @@ describe.skipIf(!url)("a trial of the game, beside the real one", () => {
 
   interface View {
     running: boolean;
-    facts: { label: string; value?: string; at?: string; href?: string; share?: number }[];
+    version: { name: string; href: string | null } | null;
+    facts: { label: string; value?: string; at?: string; share?: number }[];
     log: { by: string | null; what: string; from: string | null; to: string }[];
     items: { id: string; choice: string; choices: { id: string }[] }[];
   }
@@ -256,7 +257,7 @@ describe.skipIf(!url)("a trial of the game, beside the real one", () => {
     const view = await controls();
     expect(view.running).toBe(true);
     // A version from before it could say more: its name, and its commit.
-    expect(view.facts).toEqual([{ label: "Version", value: "a-branch 1234567", href: "https://github.com/LeoBdt/ARCHIVE-9/commit/1234567" }]);
+    expect([view.version, view.facts]).toEqual([{ name: "a-branch 1234567", href: "https://github.com/LeoBdt/ARCHIVE-9/commit/1234567" }, []]);
     expect(view.items.map((it) => [it.id, it.choice, it.choices.map((one) => one.id)])).toEqual([
       ["beau", "complet", ["off", "complet", "leger"]],
       ["ui", "on", ["off", "on"]],
@@ -287,14 +288,17 @@ describe.skipIf(!url)("a trial of the game, beside the real one", () => {
 
   it("keeps the settings page whole when the trial is stopped or broken", async () => {
     up = false;
-    expect(await controls()).toMatchObject({ running: false, facts: [], link: null, says: "Aucun essai ne tourne.", items: [] });
+    expect(await controls()).toMatchObject({ running: false, version: null, facts: [], link: null, says: "Aucun essai ne tourne.", items: [] });
     up = true;
-    for (list of ["", "{", "[]", '{"version":1,"trials":[]}', '{"version":"a","trials":[{"id":"x"}]}', JSON.stringify({ ...LIST, version: "v".repeat(TRIAL_TEXT_MAX) })]) {
+    for (list of ["", "{", "[]", '{"version":1,"trials":[]}', '{"version":"a","trials":[{"id":"x"}]}', JSON.stringify({ ...LIST, version: "v".repeat(TRIAL_TEXT_MAX) }), JSON.stringify({ ...LIST, trials: [{ ...LIST.trials[0], default: "gone" }] })]) {
       expect(await controls(), list.slice(0, 40)).toMatchObject({ running: true, says: "Cet essai ne dit pas ce qu'on peut y régler.", items: [] });
       expect((await ask("/api/settings", owner)).status).toBe(200);
+      // The rest of the page goes on: who enters, and who may be added.
+      expect((await ask("/api/settings/trials/people", owner)).status).toBe(200);
+      expect((await choose({ all: "default" })).status).toBe(409);
     }
     list = JSON.stringify({ version: "a", trials: [] });
-    expect(await controls()).toMatchObject({ running: true, facts: [{ label: "Version", value: "a" }], items: [] });
+    expect(await controls()).toMatchObject({ running: true, version: { name: "a", href: null }, facts: [], items: [] });
   });
 
   it("says when the version was built, how its server is doing, and nothing it didn't say", async () => {
@@ -303,17 +307,51 @@ describe.skipIf(!url)("a trial of the game, beside the real one", () => {
     status = JSON.stringify({ startedAt: "2026-12-30T10:05:00.000Z", players: 2, memory: 64 * 1024 * 1024, memoryMax: 128 * 1024 * 1024 });
     const view = await controls();
     expect(view.items).toMatchObject([{ id: "beau", about: "La lumière.", first: "complet" }]);
-    expect(view.facts.slice(1)).toEqual([
-      { label: "Construite", at: "2026-12-30T10:00:00.000Z" },
-      { label: "Démarrée", at: "2026-12-30T10:05:00.000Z" },
-      { label: "Joueurs connectés", value: "2" },
-      { label: "Mémoire de son serveur", value: "64 Mo sur 128", share: 0.5 },
+    expect(view.facts).toEqual([
+      { label: "construite", at: "2026-12-30T10:00:00.000Z" },
+      { label: "démarrée", at: "2026-12-30T10:05:00.000Z" },
+      { label: "joueurs connectés", value: "2" },
+      { label: "de mémoire, sur 128", value: "64 Mo", share: 0.5 },
     ]);
-    for (status of ["{", "[]", '{"startedAt":"yesterday","players":1,"memory":1,"memoryMax":null}', '{"startedAt":"2026-12-30T10:05:00.000Z","players":-1,"memory":1,"memoryMax":null}', "a".repeat(TRIAL_TEXT_MAX + 1)]) expect((await controls()).facts.map((it) => it.label), status.slice(0, 40)).toEqual(["Version", "Construite"]);
+    for (status of ["{", "[]", '{"startedAt":"yesterday","players":1,"memory":1,"memoryMax":null}', '{"startedAt":"2026-12-30T10:05:00.000Z","players":-1,"memory":1,"memoryMax":null}', "a".repeat(TRIAL_TEXT_MAX + 1)]) expect((await controls()).facts.map((it) => it.label), status.slice(0, 40)).toEqual(["construite"]);
     // A date that isn't one costs only itself.
     list = JSON.stringify({ ...LIST, builtAt: "soon" });
-    expect((await controls()).facts.map((it) => it.label)).toEqual(["Version"]);
+    expect((await controls()).facts.map((it) => it.label)).toEqual([]);
     status = "";
+  });
+
+  it("follows a new version by itself, whatever was chosen for the one before", async () => {
+    up = true;
+    const [beau, ui] = LIST.trials;
+    const items = async () => (await controls()).items.map((it) => [it.id, it.choice, (it as unknown as { first: string }).first]);
+    list = JSON.stringify(LIST);
+    await choose({ all: "default" });
+    await choose({ id: "beau", choice: "leger" });
+    await choose({ id: "ui", choice: "off" });
+    const logged = (await controls()).log.slice(0, 2);
+    expect(logged).toMatchObject([{ what: "Interface", to: "éteint" }, { what: "Rendu", to: "léger" }]);
+
+    // One variant gone, one trial gone, a new one: each at its default, so nothing reads as changed.
+    const nuit = { id: "nuit", name: "Nuit", variants: [], default: "off" };
+    list = JSON.stringify({ ...LIST, trials: [{ ...beau, variants: [{ id: "complet", name: "complet" }, { id: "brume", name: "brume" }] }, nuit] });
+    expect(await items()).toEqual([["beau", "complet", "complet"], ["nuit", "off", "off"]]);
+    // The page handed to the game carries what was stored, and the game falls back the same way (trials.test.ts).
+    expect(JSON.parse((await chosen()) ?? "")).toEqual({ beau: "leger", ui: "off" });
+    // The history keeps the words of its time, though nothing declares them any more.
+    expect((await controls()).log.slice(0, 2)).toEqual(logged);
+    // A page opened before the new version can't choose what is gone.
+    expect((await choose({ id: "beau", choice: "leger" })).status).toBe(409);
+    expect((await choose({ id: "ui", choice: "on" })).status).toBe(409);
+    // The first change is told from the default in force, and drops the trial that is gone.
+    const after = (await (await choose({ id: "beau", choice: "brume" })).json()) as View;
+    expect(after.log[0]).toMatchObject({ what: "Rendu", from: "complet", to: "brume" });
+    expect(await readTrialChoices(conn.db)).toEqual({ beau: "brume" });
+
+    // Its variants all gone, then the trial that had none gets some.
+    list = JSON.stringify({ ...LIST, trials: [{ ...beau, variants: [], default: "on" }, { ...ui, variants: [{ id: "a", name: "A" }], default: "a" }] });
+    await saveTrialChoice(conn.db, "ui", "on", ["beau", "ui"], OWNER);
+    expect(await items()).toEqual([["beau", "on", "on"], ["ui", "a", "a"]]);
+    await choose({ all: "default" });
   });
 
   it("puts every trial back to what it starts with, or off, and logs who did what", async () => {

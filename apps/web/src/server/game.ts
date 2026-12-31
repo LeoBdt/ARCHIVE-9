@@ -197,7 +197,11 @@ export function trialPages<E extends Env>(app: Hono<E>, db: Database, trial: Tri
 const trialList = z.object({
   version: z.string(),
   builtAt: z.iso.datetime().optional().catch(undefined),
-  trials: z.array(z.object({ id: z.string(), name: z.string(), about: z.string().optional(), variants: z.array(z.object({ id: z.string(), name: z.string() })), default: z.string() })),
+  trials: z.array(
+    z
+      .object({ id: z.string(), name: z.string(), about: z.string().optional(), variants: z.array(z.object({ id: z.string(), name: z.string() })), default: z.string() })
+      .refine((it) => choicesOf(it).some((one) => one.id === it.default)),
+  ),
 });
 type TrialList = z.infer<typeof trialList>;
 
@@ -229,7 +233,8 @@ async function askJson(trial: TrialDeps, path: string): Promise<unknown> {
 }
 
 /** Every trial can be off; without variants, it is only on or off. */
-const choicesOf = (it: TrialList["trials"][number]) => [{ id: "off", name: "éteint" }, ...(it.variants.length ? it.variants : [{ id: "on", name: "allumé" }])];
+const choicesOf = (it: { variants: { id: string; name: string }[] }) => [{ id: "off", name: "éteint" }, ...(it.variants.length ? it.variants : [{ id: "on", name: "allumé" }])];
+/** A choice this version doesn't have counts as none, as in the game (variantOf, apps/game/src/client/trial/declare.ts). */
 const chosenOf = (it: TrialList["trials"][number], saved: Record<string, string>) => choicesOf(it).find((one) => one.id === saved[it.id])?.id ?? it.default;
 const choiceName = (it: TrialList["trials"][number], id: string) => choicesOf(it).find((one) => one.id === id)?.name ?? id;
 
@@ -240,22 +245,25 @@ const SAVES = "a9-essai:";
 const COMMIT = "https://github.com/LeoBdt/ARCHIVE-9/commit/";
 const MB = 1024 * 1024;
 
-/** What is known of the running version: a line only when it says so itself. */
+/** What its server says of itself, each line reading « value, label »: a version that says nothing has none. */
 async function factsOf(trial: TrialDeps, list: TrialList) {
   const status = trialStatus.safeParse(await askJson(trial, "/jeu-essai/status")).data;
-  const commit = /(?:^| )([0-9a-f]{7})$/.exec(list.version)?.[1];
   const mb = (bytes: number) => String(Math.round(bytes / MB));
   return [
-    { label: "Version", value: list.version, ...(commit && { href: COMMIT + commit }) },
-    ...(list.builtAt ? [{ label: "Construite", at: list.builtAt }] : []),
+    ...(list.builtAt ? [{ at: list.builtAt, label: "construite" }] : []),
     ...(status
       ? [
-          { label: "Démarrée", at: status.startedAt },
-          { label: "Joueurs connectés", value: String(status.players) },
-          { label: "Mémoire de son serveur", value: status.memoryMax ? `${mb(status.memory)} Mo sur ${mb(status.memoryMax)}` : `${mb(status.memory)} Mo`, ...(status.memoryMax && { share: Math.min(1, status.memory / status.memoryMax) }) },
+          { at: status.startedAt, label: "démarrée" },
+          { value: String(status.players), label: status.players > 1 ? "joueurs connectés" : "joueur connecté" },
+          { value: `${mb(status.memory)} Mo`, label: status.memoryMax ? `de mémoire, sur ${mb(status.memoryMax)}` : "de mémoire", ...(status.memoryMax && { share: Math.min(1, status.memory / status.memoryMax) }) },
         ]
       : []),
   ];
+}
+
+function versionOf(list: TrialList) {
+  const commit = /(?:^| )([0-9a-f]{7})$/.exec(list.version)?.[1];
+  return { name: list.version, href: commit ? COMMIT + commit : null };
 }
 
 /** A change as it reads: what, from what, to what. */
@@ -280,10 +288,10 @@ export function trialControls(app: Hono<{ Variables: { viewer: Viewer } }>, db: 
     const told = log.filter((it) => viewer.isOwner || !("member" in it));
     const names = await namesFor(db, [...new Set(told.flatMap((it) => [...(it.by ? [it.by] : []), ...("member" in it ? [it.member] : [])]))]);
     return {
-      title: "L'essai",
       running,
       state: running ? "EN MARCHE" : "ARRÊTÉ",
       link: running ? { href: "/jeu-essai", text: "Jouer l'essai" } : null,
+      version: read && versionOf(read),
       facts,
       itemsTitle: "Ce qui est allumé",
       says: typeof list === "string" ? SAYS[list] : list.trials.length ? "Un changement se voit en rechargeant la page de l'essai." : SAYS.empty,
@@ -291,12 +299,12 @@ export function trialControls(app: Hono<{ Variables: { viewer: Viewer } }>, db: 
       saves: {
         prefix: SAVES,
         title: "La partie de l'essai",
-        text: "Progression, tenues et options, gardées dans ce navigateur. La vraie partie est rangée à part, et reste.",
-        before: "Ferme d'abord la page de l'essai : en se fermant, elle enregistre sa partie.",
-        button: "Repartir de zéro",
+        text: "Progression, tenues et options, dans ce navigateur. La vraie partie est à part, et reste.",
+        before: "Ferme d'abord la page de l'essai : elle enregistre en se fermant.",
+        button: "Effacer et repartir de zéro",
         ask: "Effacer la partie de l'essai dans ce navigateur ?",
         done: "C'est effacé : l'essai recommence du début.",
-        none: "Rien d'enregistré ici.",
+        none: "Rien d'enregistré pour l'instant.",
       },
       logTitle: "Derniers changements",
       log: told.map((it) => changeText(it, names)),

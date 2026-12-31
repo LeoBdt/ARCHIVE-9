@@ -627,11 +627,12 @@ export interface DirectView {
 
 /** What is being tried, set by those who may. Its words come with it: this code goes to everyone, and says nothing of it. */
 export interface TrialsView {
-  title: string;
   running: boolean;
   state: string;
+  version: { name: string; href: string | null } | null;
   link: { href: string; text: string } | null;
-  facts: { label: string; value?: string; at?: string; href?: string; share?: number }[];
+  /** Each reads « value, label », or how long ago and when for a date. */
+  facts: { label: string; value?: string; at?: string; share?: number }[];
   itemsTitle: string;
   says: string;
   /** `first`: what the version starts with. */

@@ -207,9 +207,9 @@ The server checks this at every request: page, files, ticket, settings. Taking s
   - The controls are what the running version declares (`trials.json`, read on the internal network), new ones on by default, with a sentence on what each changes when it has one. With no trial running, or one that declares nothing readable, the page says so.
   - The choices are one row of `settings` (`game_trials`), left out of the change history, the journal and what the bot can read of itself. The page gets them in a tag the site adds to it.
   - Who changed what, and when, is a third row (`game_trial_log`, the last 200: [`game-trial-changes`](limits.md)), left out of the same places. Someone let in to set the trial reads the choices made, not who was let in or out.
-  - A choice for something the running version doesn't declare is ignored, and dropped at the next change.
+  - A choice for something the running version doesn't declare is ignored, and dropped at the next change. One for a variant that is gone counts as none: the trial is at its default, on the page and in the game. So a new version needs nothing done on the site, and a page left open follows it within 30 s.
 - **Its state** is at the top of that page: the version, its commit and when it was built (`trials.json`), when its server started, how many are connected and the memory it takes (`/jeu-essai/status`, which the site asks for on the internal network and the proxy leads nobody to). The trial says all this itself; what a version doesn't say isn't shown. Nothing on this page stops, starts or updates it: that is for the branch and [the host](self-hosting.md#trying-a-version-of-the-game).
-- **Starting over**: « Repartir de zéro » erases the saves with that prefix, in the browser it is clicked in.
+- **Starting over**: « Effacer et repartir de zéro » erases the saves with that prefix, in the browser it is clicked in.
 - **« Essai »** stays in the bottom right corner. It opens on the version, what is on, and for those who may, « Régler », which leads to the controls; the first click or key in the game folds it.
 
 ## Shutdown

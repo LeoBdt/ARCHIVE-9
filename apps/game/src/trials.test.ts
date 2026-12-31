@@ -40,6 +40,11 @@ describe("what a trial declares", () => {
     expect([undefined, "on", "gone"].map((choice) => variantOf(shy, choice))).toEqual(["off", "on", "off"]);
   });
 
+  it("starts from the choices made for another version, and keeps only those it has", () => {
+    const stored = readChoices('{"beau":"gone","ui":"leger","old":"on"}');
+    expect([look, plain, shy].map((it) => [it.id, variantOf(it, stored[it.id])])).toEqual([["beau", "complet"], ["ui", "on"], ["nuit", "off"]]);
+  });
+
   it("follows the address on the development server", () => {
     expect([null, "1", "leger", "off"].map((asked) => askedVariant(look, asked))).toEqual(["off", "complet", "leger", "off"]);
     expect([null, "2", "off"].map((asked) => askedVariant(shy, asked))).toEqual(["off", "on", "off"]);

@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import "../ways.css";
 import { getJson, HttpError, postJson, type TesterRow, type TestersView, type TrialsView, type Viewer, type Way } from "../api.ts";
 import { Avatar } from "../components/Avatar.tsx";
-import { Switch, Tape } from "../components/Console.tsx";
+import { Switch } from "../components/Console.tsx";
 import { DoorArt } from "../components/DoorArt.tsx";
 import { PixelIcon } from "../components/PixelIcon.tsx";
 import { ago, when } from "../format.ts";
@@ -12,8 +13,8 @@ import { Soon } from "./Soon.tsx";
 
 // The words and the addresses of these pages come from the server, with the viewer: this code goes to everyone, and says nothing of where the doors lead.
 
-/** Lists show this many, then « Afficher plus », as everywhere on the site. */
-const STEP = 8;
+/** Lists show this many, then « Afficher plus », as everywhere on the site. The members come three on a line. */
+const STEP = 6;
 const OFF = "off";
 
 /** A door that is an ordinary link: the page behind may only play sound after a real click on one. */
@@ -66,8 +67,8 @@ export function WaysSettings({ viewer, title, back }: { viewer: Viewer; title: s
   // Taken out while the page was open: it is like any address that doesn't exist.
   if (error instanceof HttpError) return <Soon />;
   return (
-    <main className="page cascade">
-      <div className="section-head unit-head">
+    <main className="page cascade ws">
+      <div className="ws-title">
         <h1 className="page-title">{title}</h1>
         {back && (
           <Link to={back.href} className="button-ghost small">
@@ -76,13 +77,20 @@ export function WaysSettings({ viewer, title, back }: { viewer: Viewer; title: s
         )}
       </div>
       {data ? (
-        <div className="console">
-          <StateUnit data={data} />
-          <TrialsUnit data={data} />
-          {viewer.isOwner && <TestersUnit onSaved={() => void client.invalidateQueries({ queryKey: ["trials"] })} />}
-          <LogUnit data={data} />
-          <SavesUnit saves={data.saves} />
-        </div>
+        <>
+          <State data={data} />
+          <div className="ws-cols">
+            <div className="ws-col">
+              {/* With nothing running, or nothing it can tell, the state above has said it all. */}
+              {data.version && <Trials data={data} />}
+              {viewer.isOwner && <Testers onSaved={() => void client.invalidateQueries({ queryKey: ["trials"] })} />}
+            </div>
+            <div className="ws-col">
+              <Log data={data} />
+              <Saves saves={data.saves} />
+            </div>
+          </div>
+        </>
       ) : (
         <div aria-busy="true" />
       )}
@@ -90,52 +98,119 @@ export function WaysSettings({ viewer, title, back }: { viewer: Viewer; title: s
   );
 }
 
-function StateUnit({ data }: { data: TrialsView }) {
+function Part({ id, title, count, children }: { id: string; title: string; count?: string | undefined; children: ReactNode }) {
   return (
-    <section className="console-unit" aria-labelledby="u-state">
-      <Tape id="u-state">{data.title}</Tape>
-      <div className="trial-top">
-        <span className={`lamp${data.running ? "" : " off"}`} aria-hidden="true" />
-        <b className="unit-state">{data.state}</b>
-        {data.link && (
-          <a className="button" href={data.link.href} target="_blank" rel="noopener">
-            <PixelIcon name="right" size={12} />
-            {data.link.text}
-          </a>
+    <section aria-labelledby={id}>
+      <div className="ws-head">
+        <h2 id={id}>{title}</h2>
+        {count && <span>{count}</span>}
+      </div>
+      <div className="ws-panel">{children}</div>
+    </section>
+  );
+}
+
+interface Choice {
+  id: string;
+  /** On the button, and in full where there is room for it. */
+  short: string;
+  name: string;
+}
+
+/** One control for one choice among a few. */
+function Segments({ label, choices, value, disabled = false, onPick, onHint }: { label: string; choices: Choice[]; value: string | null; disabled?: boolean; onPick: (id: string) => void; onHint?: (id: string | null) => void }) {
+  return (
+    <span
+      className="ws-seg"
+      role="radiogroup"
+      aria-label={label}
+      onPointerLeave={() => onHint?.(null)}
+    >
+      {choices.map((it) => (
+        <button
+          key={it.id}
+          type="button"
+          role="radio"
+          aria-checked={it.id === value}
+          aria-label={it.name}
+          className={it.id === OFF ? "none" : undefined}
+          disabled={disabled}
+          onPointerEnter={(e) => {
+            if (e.pointerType === "mouse") onHint?.(it.id);
+          }}
+          onFocus={(e) => {
+            if (e.currentTarget.matches(":focus-visible")) onHint?.(it.id);
+          }}
+          onBlur={() => onHint?.(null)}
+          onClick={() => {
+            if (it.id !== value) onPick(it.id);
+          }}
+        >
+          {it.short}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+function State({ data }: { data: TrialsView }) {
+  return (
+    <section className="ws-state" aria-label={data.state}>
+      <DoorArt scene="wrench" />
+      <div className="ws-now">
+        <span className="ws-lamp">
+          <i className={`lamp${data.running ? "" : " off"}`} aria-hidden="true" />
+          <b>{data.state}</b>
+        </span>
+        {data.version ? (
+          <span>
+            Version{" "}
+            {data.version.href ? (
+              <a href={data.version.href} target="_blank" rel="noopener noreferrer">
+                {data.version.name}
+              </a>
+            ) : (
+              data.version.name
+            )}
+          </span>
+        ) : (
+          <span>{data.says}</span>
         )}
       </div>
+      {data.link && (
+        <a className="button ws-play" href={data.link.href} target="_blank" rel="noopener">
+          {data.link.text}
+        </a>
+      )}
       {data.facts.length > 0 && (
-        <dl className="trial-facts">
+        <ul className="plain ws-facts">
           {data.facts.map((it) => (
-            <div key={it.label}>
-              <dt>{it.label}</dt>
-              <dd>
-                {it.href ? (
-                  <a href={it.href} target="_blank" rel="noopener noreferrer">
-                    {it.value}
-                  </a>
-                ) : (
-                  <span>{it.at ? when(it.at) : it.value}</span>
-                )}
-                {it.at && <span>{ago(it.at)}</span>}
+            <li key={it.label}>
+              <b>
+                {it.at ? ago(it.at) : it.value}
                 {it.share !== undefined && (
-                  <span className={`trial-bar${it.share > 0.8 ? " high" : ""}`} aria-hidden="true">
-                    {Array.from({ length: 16 }, (_, i) => (
-                      <i key={i} className={i < Math.round((it.share ?? 0) * 16) ? "on" : undefined} />
-                    ))}
-                  </span>
+                  <i className={`ws-meter${it.share > 0.8 ? " high" : ""}`} aria-hidden="true">
+                    <i style={{ width: `${String(Math.round(it.share * 100))}%` }} />
+                  </i>
                 )}
-              </dd>
-            </div>
+              </b>
+              <span>{it.at ? `${it.label} ${when(it.at)}` : it.label}</span>
+            </li>
           ))}
-        </dl>
+        </ul>
       )}
     </section>
   );
 }
 
+/** « A, la lettre à porter » is « A » on its button when they are all written that way. */
+function shortNames(choices: { id: string; name: string }[]): Choice[] {
+  const letters = choices.map((it) => /^(\S{1,2}), /.exec(it.name)?.[1]);
+  return choices.map((it, i) => ({ ...it, short: letters.every(Boolean) ? (letters[i] ?? it.name) : it.name }));
+}
+
 /** Applied at the click: nothing here reaches the members. */
-function TrialsUnit({ data }: { data: TrialsView }) {
+function Trials({ data }: { data: TrialsView }) {
   const client = useQueryClient();
   const [ask, setAsk] = useState<{ text: string; all: "default" | "off" } | null>(null);
   const save = useMutation({
@@ -145,66 +220,28 @@ function TrialsUnit({ data }: { data: TrialsView }) {
     },
     onError: () => client.invalidateQueries({ queryKey: ["trials"] }),
   });
-  const choose = (id: string, choice: string) => {
-    if (!save.isPending) save.mutate({ id, choice });
-  };
-  const nameOf = (it: TrialsView["items"][number], id: string) => it.choices.find((one) => one.id === id)?.name ?? id;
+  // Shown at the click, before the site has answered.
+  const items = data.items.map((it) => (save.isPending && "id" in save.variables && save.variables.id === it.id ? { ...it, choice: save.variables.choice } : it));
+  const on = items.filter((it) => it.choice !== OFF).length;
   return (
-    <section className="console-unit" aria-labelledby="u-trials">
-      <Tape id="u-trials">{data.itemsTitle}</Tape>
-      {data.items.length > 0 && (
-        <div className="trial-list">
-          {data.items.map((it) => {
-            const variants = it.choices.filter((one) => one.id !== OFF);
-            const on = it.choice !== OFF;
-            return (
-              <div key={it.id} className="trial-row">
-                <Switch
-                  on={on}
-                  label={it.name}
-                  onClick={() => {
-                    choose(it.id, on ? OFF : it.first === OFF ? (variants[0]?.id ?? OFF) : it.first);
-                  }}
-                />
-                <div className="trial-what">
-                  <b id={`trial-${it.id}`}>{it.name}</b>
-                  {it.about && <p>{it.about}</p>}
-                  {variants.length > 1 && (
-                    <span className="keys" role="radiogroup" aria-labelledby={`trial-${it.id}`}>
-                      {variants.map((one) => (
-                        <button
-                          key={one.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={it.choice === one.id}
-                          className={`key${it.choice === one.id ? " on" : ""}`}
-                          onClick={() => {
-                            if (it.choice !== one.id) choose(it.id, one.id);
-                          }}
-                        >
-                          <i className="led" aria-hidden="true" />
-                          {one.name}
-                        </button>
-                      ))}
-                    </span>
-                  )}
-                  {it.choice !== it.first && <span className="trial-moved">Changé, par défaut : {nameOf(it, it.first)}</span>}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-      <div className="trial-foot">
-        <p className="soft small" role="status">
-          {save.isError ? "Rien n'a changé : réessaie." : data.says}
-        </p>
-        {data.items.length > 0 && (
+    <Part id="ws-trials" title={data.itemsTitle} count={items.length ? `${String(on)} sur ${String(items.length)}` : undefined}>
+      {items.map((it) => (
+        <TrialRow
+          key={it.id}
+          it={it}
+          onPick={(choice) => {
+            if (!save.isPending) save.mutate({ id: it.id, choice });
+          }}
+        />
+      ))}
+      <div className="ws-foot">
+        <p role="status">{save.isError ? "Rien n'a changé : réessaie." : data.says}</p>
+        {items.length > 0 && (
           <>
-            <button type="button" className="button-ghost small" disabled={save.isPending || data.items.every((it) => it.choice === it.first)} onClick={() => { setAsk({ text: "Tout remettre par défaut ?", all: "default" }); }}>
+            <button type="button" className="button-ghost small" disabled={save.isPending || items.every((it) => it.choice === it.first)} onClick={() => { setAsk({ text: "Tout remettre par défaut ?", all: "default" }); }}>
               Tout remettre par défaut
             </button>
-            <button type="button" className="button-ghost small" disabled={save.isPending || data.items.every((it) => it.choice === OFF)} onClick={() => { setAsk({ text: "Tout éteindre ?", all: "off" }); }}>
+            <button type="button" className="button-ghost small" disabled={save.isPending || on === 0} onClick={() => { setAsk({ text: "Tout éteindre ?", all: "off" }); }}>
               Tout éteindre
             </button>
           </>
@@ -221,45 +258,84 @@ function TrialsUnit({ data }: { data: TrialsView }) {
           }}
         />
       )}
-    </section>
+    </Part>
   );
 }
 
-function LogUnit({ data }: { data: TrialsView }) {
+function TrialRow({ it, onPick }: { it: TrialsView["items"][number]; onPick: (choice: string) => void }) {
+  const [hint, setHint] = useState<string | null>(null);
+  const variants = shortNames(it.choices.filter((one) => one.id !== OFF));
+  const choices: Choice[] = [...it.choices.filter((one) => one.id === OFF).map((one) => ({ ...one, short: one.name })), ...variants];
+  const lettered = variants.some((one) => one.short !== one.name);
+  const [only] = variants;
+  const first = choices.find((one) => one.id === it.first);
+  const changed = it.choice !== it.first;
+  return (
+    <div className={`ws-row${changed ? " changed" : ""}`}>
+      <div className="ws-text">
+        <span className="ws-name">
+          <b>{it.name}</b>
+          {changed && first && (
+            <button type="button" className="ws-back" title={`Par défaut : ${first.name}`} onClick={() => { onPick(it.first); }}>
+              Remettre « {first.short} »
+            </button>
+          )}
+        </span>
+        {it.about && <span>{it.about}</span>}
+        {/* The letters say nothing by themselves: the one chosen in full, or the one pointed at. */}
+        {lettered && <span className="ws-chosen">{choices.find((one) => one.id === (hint ?? it.choice))?.name}</span>}
+      </div>
+      {variants.length > 1 ? (
+        <Segments label={it.name} choices={choices} value={it.choice} onPick={onPick} onHint={setHint} />
+      ) : (
+        <Switch
+          on={it.choice !== OFF}
+          label={it.name}
+          onClick={() => {
+            onPick(it.choice === OFF ? (only?.id ?? OFF) : OFF);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function More({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className="button-ghost small ws-more" onClick={onClick}>
+      Afficher plus
+    </button>
+  );
+}
+
+function Log({ data }: { data: TrialsView }) {
   const [shown, setShown] = useState(STEP);
   return (
-    <section className="console-unit w4" aria-labelledby="u-log">
-      <Tape id="u-log">{data.logTitle}</Tape>
-      {data.log.length === 0 ? (
-        <p className="soft small">Aucun changement pour l'instant.</p>
-      ) : (
-        <ul className="plain trial-log">
+    <Part id="ws-log" title={data.logTitle}>
+      {data.log.length === 0 && <p className="ws-none">Aucun changement pour l'instant.</p>}
+      {data.log.length > 0 && (
+        <ul className="plain ws-log">
           {data.log.slice(0, shown).map((it, i) => (
             <li key={`${it.at}-${String(i)}`}>
-              <time dateTime={it.at}>{when(it.at)}</time>
-              <span>{it.by ?? "Quelqu'un"}</span>
-              <span>
-                <b>{it.what}</b> : {it.from && (
+              <b>{it.what}</b>
+              <span className="ws-moved">
+                {it.from && (
                   <>
-                    {it.from} <PixelIcon name="arrow" size={11} label="devient" />{" "}
+                    <span>{it.from}</span> <PixelIcon name="arrow" size={11} label="devient" />{" "}
                   </>
                 )}
-                <b>{it.to}</b>
+                {it.to}
+              </span>
+              <span>
+                <time dateTime={it.at}>{when(it.at)}</time>
+                {it.by && ` par ${it.by}`}
               </span>
             </li>
           ))}
         </ul>
       )}
       {data.log.length > shown && <More onClick={() => { setShown(shown + STEP); }} />}
-    </section>
-  );
-}
-
-function More({ onClick }: { onClick: () => void }) {
-  return (
-    <button type="button" className="button-ghost small" style={{ alignSelf: "flex-start" }} onClick={onClick}>
-      Afficher plus
-    </button>
+    </Part>
   );
 }
 
@@ -272,18 +348,21 @@ function savedNames(prefix: string): string[] {
 }
 
 /** What the page behind the door saved in this browser: under its own prefix, so nothing else goes with it. */
-function SavesUnit({ saves }: { saves: TrialsView["saves"] }) {
+function Saves({ saves }: { saves: TrialsView["saves"] }) {
   const [ask, setAsk] = useState(false);
   const [done, setDone] = useState(false);
   const any = savedNames(saves.prefix).length > 0;
   return (
-    <section className="console-unit w2" aria-labelledby="u-saves">
-      <Tape id="u-saves">{saves.title}</Tape>
-      <p className="soft small" style={{ margin: 0 }}>{saves.text}</p>
-      <p className="soft small" role="status" style={{ margin: 0 }}>{any ? saves.before : done ? saves.done : saves.none}</p>
-      <button type="button" className="button-ghost small" style={{ alignSelf: "flex-start" }} disabled={!any} onClick={() => { setAsk(true); }}>
-        {saves.button}
-      </button>
+    <Part id="ws-saves" title={saves.title}>
+      <div className="ws-saves">
+        <p>{saves.text}</p>
+        <p role="status">{any ? saves.before : done ? saves.done : saves.none}</p>
+        {any && (
+          <button type="button" className="button-ghost" onClick={() => { setAsk(true); }}>
+            {saves.button}
+          </button>
+        )}
+      </div>
       {ask && (
         <Confirm
           text={saves.ask}
@@ -296,15 +375,16 @@ function SavesUnit({ saves }: { saves: TrialsView["saves"] }) {
           }}
         />
       )}
-    </section>
+    </Part>
   );
 }
 
 /** Who may enter, and how far: the owner's alone. */
-function TestersUnit({ onSaved }: { onSaved: () => void }) {
+function Testers({ onSaved }: { onSaved: () => void }) {
   const client = useQueryClient();
   const { data } = useQuery({ queryKey: ["testers"], queryFn: () => getJson<TestersView>("/api/settings/trials/people"), refetchInterval: 30_000 });
   const [q, setQ] = useState("");
+  const [people, setPeople] = useState(STEP);
   const [shown, setShown] = useState(STEP);
   const [ask, setAsk] = useState<{ text: string; id: string; level: string | null } | null>(null);
   const save = useMutation({
@@ -319,64 +399,28 @@ function TestersUnit({ onSaved }: { onSaved: () => void }) {
   const needle = q.trim().toLowerCase();
   const inside = data.people.filter((it) => it.level !== null);
   const others = data.people.filter((it) => it.level === null && (!needle || [it.name, it.username ?? "", it.id].some((v) => v.toLowerCase().includes(needle))));
-  const handle = (it: TesterRow) => (it.here ? `@${it.username ?? ""}` : "N'est plus sur le serveur");
+  const levels = data.levels.map((it) => ({ ...it, short: it.name }));
   return (
-    <section className="console-unit" aria-labelledby="u-testers">
-      <Tape id="u-testers">{data.title}</Tape>
-      {inside.length === 0 ? (
-        <p className="soft small">Personne d'autre que le propriétaire.</p>
-      ) : (
-        <ul className="plain trial-list">
-          {inside.map((it) => (
-            <li key={it.id} className="tester-row">
-              <Avatar id={it.id} name={it.name} hash={it.avatar} size={40} />
-              <span className="tester-who">
-                <b>{it.name}</b>
-                <span>{handle(it)}</span>
-                <span>{it.since ? `Accès donné ${when(it.since)}${it.by ? ` par ${it.by}` : ""}` : "Accès donné avant que le site en garde la date"}</span>
-                <span>{it.opened ? `Dernière ouverture ${when(it.opened)}` : "Aucune ouverture notée"}</span>
-              </span>
-              <span className="keys" role="radiogroup" aria-label={`Accès de ${it.name}`}>
-                {data.levels.map((level) => (
-                  <button
-                    key={level.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={it.level === level.id}
-                    className={`key${it.level === level.id ? " on" : ""}`}
-                    disabled={!it.here}
-                    onClick={() => {
-                      if (it.level !== level.id) setAsk({ text: `${it.name} ${level.name} ?`, id: it.id, level: level.id });
-                    }}
-                  >
-                    <i className="led" aria-hidden="true" />
-                    {level.name}
-                  </button>
-                ))}
-              </span>
-              <button type="button" className="button-ghost small" onClick={() => { setAsk({ text: `Retirer l'accès de ${it.name} ?`, id: it.id, level: null }); }}>
-                Retirer
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+    <Part id="ws-testers" title={data.title} count={inside.length ? `${String(inside.length)} ${inside.length > 1 ? "personnes" : "personne"}` : undefined}>
+      {inside.length === 0 && <p className="ws-none">Personne d'autre que le propriétaire.</p>}
+      {inside.slice(0, people).map((it) => (
+        <TesterLine key={it.id} it={it} levels={levels} onAsk={(text, level) => { setAsk({ text, id: it.id, level }); }} />
+      ))}
+      {inside.length > people && <More onClick={() => { setPeople(people + STEP); }} />}
       {save.isError && (
-        <p className="soft small" role="status">
+        <p className="ws-none" role="status">
           Rien n'a changé : réessaie.
         </p>
       )}
-      <div className="section-head unit-head">
-        <h2 id="testers-others" style={{ fontSize: 15 }}>
-          Les autres membres
-        </h2>
-        <label htmlFor="testers-q" className="sr-only">
+      <div className="ws-add">
+        <h3 id="ws-others">Laisser entrer quelqu'un</h3>
+        <label htmlFor="ws-q" className="sr-only">
           Chercher un membre
         </label>
         <input
-          id="testers-q"
+          id="ws-q"
           type="search"
-          className="search px-dim push-right"
+          className="search px-dim"
           placeholder="Chercher un membre"
           value={q}
           onChange={(e) => {
@@ -384,23 +428,22 @@ function TestersUnit({ onSaved }: { onSaved: () => void }) {
             setShown(STEP);
           }}
         />
+        <ul className="plain" aria-labelledby="ws-others">
+          {others.slice(0, shown).map((it) => (
+            <li key={it.id}>
+              <button type="button" aria-label={`Laisser entrer ${it.name}`} onClick={() => { setAsk({ text: `Laisser entrer ${it.name} ?`, id: it.id, level: data.levels[0]?.id ?? null }); }}>
+                <Avatar id={it.id} name={it.name} hash={it.avatar} size={32} />
+                <span>
+                  <b>{it.name}</b>
+                  <span>@{it.username}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {others.length === 0 && <p>{needle ? "Personne à ce nom parmi les autres membres." : "Tous les membres peuvent déjà entrer."}</p>}
+        {others.length > shown && <More onClick={() => { setShown(shown + STEP); }} />}
       </div>
-      <ul className="plain trial-others" aria-labelledby="testers-others">
-        {others.slice(0, shown).map((it) => (
-          <li key={it.id}>
-            <Avatar id={it.id} name={it.name} hash={it.avatar} size={32} />
-            <span className="tester-who">
-              <b>{it.name}</b>
-              <span>{handle(it)}</span>
-            </span>
-            <button type="button" className="button-ghost small" onClick={() => { setAsk({ text: `Laisser entrer ${it.name} ?`, id: it.id, level: data.levels[0]?.id ?? null }); }}>
-              Laisser entrer
-            </button>
-          </li>
-        ))}
-      </ul>
-      {others.length === 0 && <p className="soft small">{needle ? "Personne à ce nom." : "Tout le monde est déjà entré."}</p>}
-      {others.length > shown && <More onClick={() => { setShown(shown + STEP); }} />}
       {ask && (
         <Confirm
           text={ask.text}
@@ -412,6 +455,34 @@ function TestersUnit({ onSaved }: { onSaved: () => void }) {
           }}
         />
       )}
-    </section>
+    </Part>
+  );
+}
+
+function TesterLine({ it, levels, onAsk }: { it: TesterRow; levels: Choice[]; onAsk: (text: string, level: string | null) => void }) {
+  return (
+    <div className="ws-row ws-who">
+      <Avatar id={it.id} name={it.name} hash={it.avatar} size={40} />
+      <div className="ws-text">
+        <span className="ws-name">
+          <b>{it.name}</b>
+          <span>{it.here ? `@${it.username ?? ""}` : "n'est plus sur le serveur"}</span>
+        </span>
+        <span>{it.opened ? `Dernière ouverture ${when(it.opened)}` : "Aucune ouverture notée"}</span>
+        <span>{it.since ? `Accès donné ${when(it.since)}${it.by ? ` par ${it.by}` : ""}` : "Accès donné avant que le site en garde la date"}</span>
+      </div>
+      <Segments
+        label={`Accès de ${it.name}`}
+        choices={levels}
+        value={it.level}
+        disabled={!it.here}
+        onPick={(id) => {
+          onAsk(`${it.name} ${levels.find((level) => level.id === id)?.name ?? id} ?`, id);
+        }}
+      />
+      <button type="button" className="button-ghost small" onClick={() => { onAsk(`Retirer l'accès de ${it.name} ?`, null); }}>
+        Retirer
+      </button>
+    </div>
   );
 }
