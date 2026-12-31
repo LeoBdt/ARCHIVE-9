@@ -26,6 +26,7 @@ import { deepFrame, initDeep } from "./deep.js";
 import { deepHere, roomFrame } from "./rooms.js";
 import { initSkills, skillsFrame } from "./skills.js";
 import { initPools } from "./pools.js";
+import { initShopLight } from "./shop-light.js";
 
 /* ---------- the new look of the game, over the old one ----------
    install("leger" | "complet" | "avant"), once, on a finished world and before its first frame; then setTier (state.js) at any time. No box is added to
@@ -38,7 +39,7 @@ export const measures = { volume: volumeStat, palette: paletteStat, tiles: tiles
 function start(tier) {
   initUniforms(); initLight(); initSky(); initWater(); initPost();
   glowOf(GLOW, 1.75); glowOf(LAMPS, 4.2); glowOf(HANDS, 3.2); scene.traverse((o) => { if (o.isInstancedMesh && o.userData.flame) glowOf(o.material, FLAME); });
-  initTextures(); initWind(); if (SEW.on) initDeep(); initGrass(); initLife(); initSkills(); initPools(); installWear(); bakeVolume(); initPalette(grassMat); initMirror(); halo(); mirrorHide.push(grassMesh()); ST.listen.push(staleAbove);
+  initTextures(); initWind(); if (SEW.on) initDeep(); initGrass(); initLife(); initSkills(); initPools(); initShopLight(); installWear(); bakeVolume(); initPalette(grassMat); initMirror(); halo(); mirrorHide.push(grassMesh()); ST.listen.push(staleAbove);
   LOOK.draw = draw; setTier(tier in TIERS ? tier : "complet");
 }
 // the glow round a lamp is a picture of four hard rings on 16 squares: in a picture that has haze it reads as steps. Here it falls off smoothly
