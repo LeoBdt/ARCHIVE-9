@@ -555,6 +555,9 @@ html.ui2{
   #pn .pn-pick>button{border:2px solid transparent;border-image:var(--f-plate-dim) 12 fill / 6px / 0;background:none}
   #pn .pn-pick>button:is(:hover,[aria-pressed=true]){border-image-source:var(--f-plate-red);background:none;color:#fff}
   #pn .pn-prev{border:2px solid #8d8d98}
+  /* narrow: the sections go above, not beside */
+  #pn[data-view=aside] .pn-in{grid-template-columns:1fr}
+  #pn[data-view=aside] .pn-nav{border-right:0;box-shadow:none}
   #pn[data-view=aside] .pn-nav button,#pn[data-view=aside] .pn-nav button[aria-pressed=true]{font:700 12px/14px var(--mono);padding:9px 4px 8px;border-right:2px solid var(--dark);border-bottom:2px solid var(--dark)}
   #pn[data-view=aside] .pn-nav button::before{content:none}
   #pn[data-view=aside] .pn-nav button[aria-pressed=true]{box-shadow:inset 0 -4px 0 var(--red)}
