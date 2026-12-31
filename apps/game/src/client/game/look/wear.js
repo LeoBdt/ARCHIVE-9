@@ -3,6 +3,7 @@ import { MAT, R, scene } from "../engine/three-setup.js";
 import { PARS, VOL } from "./glsl.js";
 import { ABOVE } from "./above.js";
 import { MIRROR } from "./mirror.js";
+import { POOLS } from "./pools.js";
 import { ST, U, any, full, on, shaderKey } from "./state.js";
 
 /* ---------- how a material of the game takes the look ----------
@@ -161,7 +162,9 @@ function wear(m, s) {
     if (on("perso") && m.map && voxel) o.late = "{ float e = 1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0); lkC += lkRim * (e * e * 0.7 + 0.03) * (0.22 + diffuseColor.rgb); }";
     // what is written on a panel is read, not dazzled by
     if (m.emissiveMap && m.emissiveMap === m.map && full()) o.late = (o.late ?? "") + "lkC = min(lkC, vec3(1.0));";
-  } else if (full()) { head += "uniform float lkGl;\n"; o.glow = true; }
+  } else if (full()) { head += "uniform float lkGl;\n"; o.glow = true;
+    // the shop's pools of light multiply what is under them, by so much on SCREEN values: this picture is linear, where the same number gives half the light
+    if (POOLS.has(m)) o.late = "lkC = max(lkC, 0.0); lkC = mix(pow(1.0 + pow(lkC, vec3(0.4545)), vec3(2.2)) - 1.0, lkC, lkOut);"; }
   sp?.(s, o);
   if (m.isMeshLambertMaterial) { // (after the family's own part: it may have read the 3D picture already)
     if (o.vq) o.def.push("LK_VQ"); head += VOL + o.def.map((d) => `#define ${d}\n`).join("") + (o.vq ? "vec4 lkVq = vec4(0.0, 0.0, 0.0, 1.0);\n" : "") + (o.head ?? "");
@@ -184,6 +187,8 @@ function wrap(m) {
 const plain = new WeakSet();
 export function wearAll(root = scene) {
   root.traverse((o) => { for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) {
+    // the full tier keeps the distance in the picture's alpha: light laid on a wall must leave it alone, or the wall counts as nearer there and the contact shadows stop at the edge of the pool
+    if (m.blending === T.CustomBlending && m.blendSrcAlpha === null) { m.blendSrcAlpha = T.ZeroFactor; m.blendDstAlpha = T.OneFactor; }
     if (Object.prototype.hasOwnProperty.call(m, "onBeforeCompile") || special.has(m) || (m.isShaderMaterial && !m.userData.own) || glows.has(m)) wrap(m); else if (!plain.has(m)) { plain.add(m); list.add(m); }
     // a figure takes the voxels' hook when it is drawn (figures-grain.js), and its key asks the voxels' key
   } });

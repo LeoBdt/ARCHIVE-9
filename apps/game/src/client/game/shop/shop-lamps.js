@@ -10,7 +10,7 @@ import { SHOP_B } from "./shop.js";
    the hearth, the two lanterns over the nave, the stage's footlights, and five wall lanterns spread over the three walls. Every wall lantern
    also paints a warm pool on its wall (one mesh for the ten), and the mockup's own pools lie on the floor under each at night.
    By day they burn at SHOP_LAMP.day of their night strength: the windows do the rest. */
-const SHOP_LAMP = { day: 0.5, src: [], mat: null,
+export const SHOP_LAMP = { day: 0.5, src: [], mat: null,
   hearth: { col: "#ff9a4a", i: 12, d: 9 }, nave: { col: "#ffc27a", i: 10, d: 9 }, stage: { col: "#ffb96a", i: 8, d: 6 }, wall: { col: "#ffb45a", i: 3.5, d: 6 } };
 // (every frame, from shopTick)
 export function shopLampTick() { SHOP_LAMP.mat.color.setScalar(SHOP_LAMP.on()); }
