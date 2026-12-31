@@ -38,17 +38,6 @@ html.ui2{
   .ic.pix{background-image:var(--i-pixels)}
   .ic.opt{background-image:var(--i-options)}
   .ic.pan{background-image:var(--i-crown)}
-  #night .ic{background-image:var(--i-hour)}
-  #night[data-v^=Mat] .ic,#night[data-v^=Aub] .ic{background-image:var(--i-dawn)}
-  #night[data-v^=Mid] .ic,#night[data-v^=Jou] .ic{background-image:var(--i-noon)}
-  #night[data-v^=Soi] .ic,#night[data-v^=Cou] .ic{background-image:var(--i-dusk)}
-  #night[data-v^=Nui] .ic{background-image:var(--i-night)}
-  #bmeteo .ic{background-image:var(--i-noon)}
-  #bmeteo[data-v*=oil] .ic{background-image:var(--i-veil)}
-  #bmeteo[data-v*=uag] .ic,#bmeteo[data-v*=ouv] .ic,#bmeteo[data-v*=rum] .ic,#bmeteo[data-v*=ris] .ic{background-image:var(--i-cloud)}
-  #bmeteo[data-v*=lui] .ic,#bmeteo[data-v*=verse] .ic{background-image:var(--i-rain)}
-  #bmeteo[data-v*=rag] .ic{background-image:var(--i-storm)}
-  #bmeteo[data-v*=eig] .ic{background-image:var(--i-snow)}
 
   /* ---------- the title block ---------- */
   .tl.win{min-width:262px}
@@ -71,8 +60,8 @@ html.ui2{
   /* ---------- the menu bar: plates side by side ---------- */
   .tr{filter:drop-shadow(4px 4px 0 #0a0a0d8c)}
   .hud.tr button,.hud.tr button[aria-pressed]{height:36px;min-width:36px;margin-left:8px;padding:0 6px;gap:6px;border:2px solid transparent;border-image:var(--b-ink) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;box-shadow:none;transition:none}
-  .hud.tr button#bmap,.hud.tr button#bbook,.hud.tr button#bmeteo,.hud.tr button#pix,.hud.tr #bpet:not([hidden])+#broy{margin-left:0}
-  .hud.tr button#bbook{margin-left:2px}.hud.tr button#bmeteo,.hud.tr button#pix{margin-left:2px}
+  .hud.tr button#bmap,.hud.tr button#bbook,.hud.tr #bpet:not([hidden])+#broy{margin-left:0}
+  .hud.tr button#bbook{margin-left:2px}
   .hud.tr button::after{font:700 12px var(--mono);color:#fff;padding-right:4px}
   .hud.tr button[aria-pressed=false]::after{content:none}
   .hud.tr button:hover,.hud.tr button:focus-visible{border-image-source:var(--b-red);transform:none;color:var(--dark);outline:0}
@@ -365,7 +354,7 @@ html.ui2{
   #book .allsec i{width:14px;height:18px;margin:0;transform:none;box-shadow:none;background:var(--g-s-gold) 0 0/14px 18px no-repeat}
   #book .allsec b{font:400 16px/18px var(--px);letter-spacing:0}
   #book :is(button):focus-visible{outline:2px solid #1d6fd6;outline-offset:3px}
-  #bforget:hover,#bclose:hover{color:#b3202f!important}
+  #bclose:hover{color:#b3202f!important}
 
   /* ---------- the shop's paper, your pets, « Voir en vrai » ---------- */
   #shop,#shopreal{border:10px solid transparent;border-image:var(--f-leather) 36 / 18px / 2px round;background:var(--t-paper) 0 0/96px;background-clip:padding-box;box-shadow:none;image-rendering:pixelated}
