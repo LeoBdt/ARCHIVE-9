@@ -1,3 +1,4 @@
+import { PRIVATE_DM_MARK } from "@archive-9/core";
 import type { JournalRows, UnitMeeting, UnitTask } from "@archive-9/db";
 import { describe, expect, it } from "vitest";
 import { buildJournal, type JournalContext } from "./journal.ts";
@@ -82,6 +83,33 @@ describe("buildJournal", () => {
     expect(buildJournal(rows({ usage: [usage("r3", "reply")], decisions: [dm] }), admin).affairs[0]?.private).toBeNull();
     const secret = decision("r4", { guildId: null, channelId: "200000000000000002", details: { private: true } });
     expect(buildJournal(rows({ usage: [usage("r4", "reply")], decisions: [secret] }), admin).affairs[0]?.private).toBe("dm");
+  });
+
+  describe("the images of a private DM", () => {
+    const image = usage("r8", "vision", { detail: `image image · ${PRIVATE_DM_MARK}`, model: "yeux" });
+    const dm = decision("r8", { guildId: null, details: { sent: "Beau chat.", private: true } });
+
+    it("show with the answer to its member, as their own step", () => {
+      const { affairs, rawAllowed, usageIds } = buildJournal(rows({ usage: [image, usage("r8", "reply")], decisions: [dm] }), ctx({ id: dm.authorId, isAdmin: false }));
+      expect(affairs).toHaveLength(1);
+      expect(affairs[0]?.steps).toMatchObject([{ kind: "vision", what: "Image regardée", costUsd: 0.01 }, { kind: "reply", costUsd: 0.01 }]);
+      expect(new Set(affairs[0]?.steps.map((x) => x.model)).size).toBe(2);
+      expect(rawAllowed.has("run:r8")).toBe(true);
+      expect(usageIds.get("run:r8")).toContain(image.id);
+    });
+
+    it("open nothing to an admin, before the answer is decided either", () => {
+      for (const decisions of [[dm], []]) {
+        const { affairs, rawAllowed } = buildJournal(rows({ usage: [image], decisions }), admin);
+        expect(affairs).toMatchObject([{ private: "dm", source: "Message privé" }]);
+        expect(rawAllowed.size).toBe(0);
+      }
+    });
+
+    it("still count for ARCHIVE-6, without a name", () => {
+      const units = teamUnits(rows({ usage: [image, usage("r8", "reply")], decisions: [dm] }), [], admin, { summaries: { total: 0, stale: 0 }, version: null });
+      expect(units.find((u) => u.id === 6)?.works.map((w) => w.what)).toEqual(["Image regardée pour une réponse en MP"]);
+    });
   });
 
   it("shows its author their own DM", () => {

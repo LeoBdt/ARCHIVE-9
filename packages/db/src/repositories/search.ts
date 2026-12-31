@@ -1,8 +1,10 @@
 import { meaningQuery, type SearchKind, type SearchMode, type SearchQuery } from "@archive-9/core";
 import { sql, type SQL } from "drizzle-orm";
 import type { Database } from "../client.ts";
+import { decisions } from "../schema.ts";
 import { vectorLiteral } from "./vectors.ts";
 import { mergedTarget } from "./fragments.ts";
+import { readableBy } from "./site-pages.ts";
 
 export interface SearchViewer {
   id: string;
@@ -304,17 +306,19 @@ export async function searchArchives(db: Database, q: SearchQuery, viewer: Searc
         order by k.created_at desc limit ${Math.min(limit, 12)}`)
       : [];
 
-  const dm = viewer.isAdmin
-    ? sql`(d.guild_id is not null or d.author_id = ${viewer.id} or coalesce((d.details->>'private')::boolean, false) = false)`
-    : sql`(d.guild_id is not null or d.author_id = ${viewer.id})`;
   const journal =
     others && wants(q, "journal") && hasWords
       ? await db.execute<JournalHit & Record<string, unknown>>(sql`
-        select d.id, d.message_id as "messageId", d.channel_name as "channelName", coalesce(a.display_name, a.username) as "authorName",
-          d.content, d.details->>'sent' as sent, d.created_at as "createdAt"
-        from decisions d join members a on a.id = d.author_id
-        ${where([sql`d.outcome = 'replied'`, dm, matches(sql`(coalesce(d.content, '') || ' ' || coalesce(d.details->>'sent', ''))`, q), personIds.length ? sql`d.author_id in (${inList(personIds)})` : null])}
-        order by d.created_at desc limit ${Math.min(limit, 12)}`)
+        select ${decisions.id}, ${decisions.messageId} as "messageId", ${decisions.channelName} as "channelName", coalesce(a.display_name, a.username) as "authorName",
+          ${decisions.content}, ${decisions.details}->>'sent' as sent, ${decisions.createdAt} as "createdAt"
+        from ${decisions} join members a on a.id = ${decisions.authorId}
+        ${where([
+          sql`${decisions.outcome} = 'replied'`,
+          readableBy({ ...viewer, open: new Set(options.publicChannelIds) }),
+          matches(sql`(coalesce(${decisions.content}, '') || ' ' || coalesce(${decisions.details}->>'sent', ''))`, q),
+          personIds.length ? sql`${decisions.authorId} in (${inList(personIds)})` : null,
+        ])}
+        order by ${decisions.createdAt} desc limit ${Math.min(limit, 12)}`)
       : [];
 
   const relations =

@@ -72,6 +72,7 @@ function chainsOf(chains: readonly { task: string; models: string[] }[], usage: 
 async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<WorldSnapshot> {
   const settings = await readSettings(db);
   const directory = settings.channelDirectory;
+  const open = new Set(directory.filter((c) => c.isPublic === true).map((c) => c.id));
   const places = await channelPlaces(db, settings.listenedChannelIds);
   const [messages, people, drawers, skills, memory, decisions, figures, oldest, spending, voice, releases, relations, usage, chains, pass, costs, fallbacks] = await Promise.all([
     worldMessages(db, { timezone, directory, listened: settings.listenedChannelIds, places }),
@@ -89,12 +90,11 @@ async function buildWorld(db: Database, { timezone, caps }: WorldDeps): Promise<
     modelUsage(db),
     chainsState(db),
     tokenPassNow(db),
-    // What an answer in DM cost would say whose the sealed letter is.
-    costByPerson(db, null),
+    // Public channels only: the game shows what the other answers cost without a name, and this would give it.
+    costByPerson(db, { id: "", isAdmin: false, open }),
     fallbacksToday(db, timezone),
   ]);
 
-  const open = new Set(directory.filter((c) => c.isPublic === true).map((c) => c.id));
   const namesPrivate = naming(directory.filter((c) => !open.has(c.id)));
   /** The bot writes these itself: one that names a private channel is left out. */
   const told = (text: string | null | undefined) => (text && !namesPrivate(text) ? text : null);

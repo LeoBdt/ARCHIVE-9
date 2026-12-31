@@ -51,16 +51,16 @@ Deleting a member row cascades to their messages, facts, summary and relationshi
 
 - `/mp-prives` keeps a member's DMs out of the archive (theirs and ARCHIVE-9's answers), and can erase the earlier ones with the facts learned only from them. Run again, it lets DMs be archived again.
 - ARCHIVE-9 still answers, from the conversation read on Discord. What it decides about them shows in the journal to that member only, even when it couldn't answer: nobody else reads it, admins included. A message written while their DMs were private stays so if they open them later.
-- The images and files of a private DM are looked at on the spot and never stored.
+- The images and files of a private DM are looked at on the spot and never stored. In the journal, the calls that looked at them are part of the answer and follow its rule: what the model received and wrote shows to that member only.
 - It only concerns DMs: the dossier still opens in voice welcomes, which never read DM fragments anyway.
 - Everyone else gets a fixed line, added by the code to ARCHIVE-9's first reply in their DMs, saying DMs are archived and how to keep them out.
 
 ## Who sees what
 
 - The site is for members only: someone the bot sees on the server, checked again on every API call.
-- Messages show on the site when their channel is public. A member also finds their own DMs in search; admins find all DMs.
+- Messages show on the site when their channel is public. A member also finds their own DMs in search; admins find all DMs. The replies search finds are those the viewer may read in the journal.
 - In the journal, a reply in a public channel shows to everyone, one in a private channel to its author and admins, a DM to its member and admins, a private DM to its member alone. Others see only that it happened. What a model received and gave back follows the same rule; for work without a conversation (analysis, reflection), admins only. See [Journal](site.md#journal).
-- « En attente » shows a DM to its member alone, and a private channel to admins: the others get its size and its times, with a code that changes when the site restarts instead of its IDs, and no name.
+- « En attente » shows a DM to its member alone, and a private channel to admins: the others get its size and its times, with a code that changes when the site restarts instead of its IDs, and no name. A catch-up of a private channel, or the private voice channel ARCHIVE-9 sits in, isn't named to them either, nor who waits there for a welcome; whoever waits there sees it.
 - In « Coûts et tokens », what each person cost counts only the replies the viewer may read in the journal: the others show there with their cost and no name, and the two figures compared would give it. The totals by day, task and model count everything, for everyone.
 - When a dossier last changed is when a fragment was last written or removed. What went with a member's erased DMs doesn't move it.
 - A follow-up noted from a DM is only brought up in DMs.
@@ -100,7 +100,7 @@ What happens while they play (`/api/jeu/direct`, `/api/jeu/attente`) follows the
   | The owner, an admin | whose, reason, tools | a letter, no name | everything |
   | A member | a letter, no name | a letter, no name | everything |
 
-  What waits for the analysis follows « En attente » instead: the text to its author alone, how many messages to the others. Its pile has a code of its own, tied to no hut. Decisions from before a member made their DMs private are closed to the others too. The people whose replies cost most are counted without their DMs, and a dossier's last change leaves out what its member erased with their DMs. The fragments that come from a DM aren't told as they are written.
+  What waits for the analysis follows « En attente » instead: the text to its author alone, how many messages to the others. Its pile has a code of its own, tied to no hut. Decisions from before a member made their DMs private are closed to the others too. The people whose replies cost most are counted on their replies in public channels only, the same for every player, and a dossier's last change leaves out what its member erased with their DMs. The fragments that come from a DM aren't told as they are written.
 - A reason, a file or a skill's name that names a private channel is left out.
 
 The day's ledger isn't in either: the game reads the site's Journal with the player's own session, and shows what that page would show them.

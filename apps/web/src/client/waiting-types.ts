@@ -62,7 +62,8 @@ export interface WaitingPacket {
 }
 
 export interface WaitingCatchUp {
-  channel: string;
+  /** Null for a private channel the viewer may not see. */
+  channel: string | null;
   requester: string;
   via: "discord" | "site";
   startedAt: string;
