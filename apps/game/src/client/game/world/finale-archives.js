@@ -10,7 +10,7 @@ import { CINE_CUT, FINALES, annCut, announce, cineDip, cineEnd, cineStart, final
 import { PROGRESS, saveProgress } from "./places.js";
 import { bannerPlay, bnDate, bnLetters, lookOf, strikeStep } from "../ui/banners.js";
 import { FX_SHOWS, beamSet, fxClamp, fxMat, fxMesh, fxOut, fxRun, fxSmooth, lightBeam } from "./finale-secrets.js";
-import { keeperOf, portrait } from "../ui/portraits.js";
+import { keeperOf, portrait, unmet } from "../ui/portraits.js";
 import { base } from "../engine/loop.js";
 import { u2Sign } from "../ui/banners-big-moments.js";
 import { html, put } from "../../ui/html.ts";
@@ -47,7 +47,7 @@ export function meetShow(k, tried = false) {
 
 /* --- the notebook's page: nine portraits, met or not, their names and what they do --- */
 export function bookArchives() {
-  const row = (k) => { const at = PROGRESS.archives[k]; return html`<div class="au${at ? " ok" : ""}"><img src="${portrait(k)}" alt=""><b>${archName(k)}</b><em>${at ? `Rencontré le ${bnDate(at)}` : `Pas encore rencontré : ${archWhere(k)}`}</em><p>${UNITS[k][1]}</p></div>`; };
+  const row = (k) => { const at = PROGRESS.archives[k]; return html`<div class="au${at ? " ok" : ""}"><img src="${at ? portrait(k) : unmet(k)}" alt=""><b>${archName(k)}</b><em>${at ? `Rencontré le ${bnDate(at)}` : `Pas encore rencontré : ${archWhere(k)}`}</em><p>${UNITS[k][1]}</p></div>`; };
   return html`<h3>Les ARCHIVE : ${archCount()} sur ${ARCH_N}</h3>${archAll() ? html`<div class="allsec"><i></i><b>Les neuf rencontrées le ${archDate()}</b><p>Neuf veilleuses brûlent au pied de mon trône.</p></div>` : ""}<div class="aus">${Object.keys(UNITS).map(row)}</div>`;
 }
 

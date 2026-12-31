@@ -599,9 +599,8 @@ body.dep-out .tl .dot{background:#8d8d98}
 #book .tabs button[aria-pressed=true]{background:#33333b;color:#e9e4d6}
 #book .aus{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:6px}
 #book .au{display:grid;grid-template-columns:40px 1fr;column-gap:9px;align-content:start;padding:8px 9px;border:2px solid #8a8474}
-#book .au img{width:40px;height:40px;grid-row:1/3;image-rendering:pixelated;background:#16161c;filter:brightness(0) invert(.32)}
+#book .au img{width:40px;height:40px;grid-row:1/3;image-rendering:pixelated;background:#16161c}
 #book .au.ok{border-color:#5a3a1e;box-shadow:inset 4px 0 0 #b3202f}
-#book .au.ok img{filter:none}
 #book .au b{font:700 10px "Silkscreen",monospace;letter-spacing:.5px;text-transform:uppercase}
 #book .au em{font-style:normal;font-size:11px;color:#33333b}
 #book .au.ok em{color:#8a1f2b}
@@ -1081,6 +1080,8 @@ body:not(.st):not(.fl) #line.bc{max-width:min(1100px,calc(100vw - 816px))}
 #book .aus{display:block;margin:0}
 #book .au,#book .au.ok{grid-template-columns:36px 1fr;gap:1px 10px;padding:7px 0 6px;border:0;border-top:2px solid #c9c1ab;box-shadow:none}
 #book .au img{width:36px;height:36px;grid-row:1/4}
+/* not met: its place kept in the notebook, like a picture to stick in */
+#book .aus .au:not(.ok) img{box-sizing:border-box;border:2px dashed #7a5a3a;background:#e4dac0;box-shadow:none}
 #book .au b{font-size:11px}
 #book .au em{font-size:12px;font-weight:700;color:#8a1f2b}
 #book .au p{grid-column:2;margin:0;font-size:12px}
