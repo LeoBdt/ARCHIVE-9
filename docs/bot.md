@@ -124,7 +124,7 @@ Attachments and link previews (Tenor, Giphy…) are stored in `message_images`, 
 - The files of the message being answered are also given whole to the reply (cut past 4,000 characters, like the message itself), never stored.
 - Audio, video and other formats are stored with their name only and shown as `[fichier « nom », pas lu : audio]`; so are files over the size limit. Nothing is downloaded for them.
 
-Spending (images and files together) is capped by the images and files cap (0.1 $ by default, see [AI providers](#ai-providers)) over 24 hours. An image or a file that couldn't be read is not retried. The images and files of a private DM are looked at on the spot and never stored.
+Spending (images and files together) is capped by the images and files cap (0.1 $ by default, see [AI providers](#ai-providers)) over 24 hours. An image or a file that couldn't be read is not retried. The images and files of a private DM are looked at on the spot and never stored; those calls are recorded in the answer's run (`ai_usage.run_id`).
 
 ## Tools
 

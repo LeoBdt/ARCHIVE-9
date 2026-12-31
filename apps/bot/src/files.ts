@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Worker } from "node:worker_threads";
+import { PRIVATE_DM_MARK } from "@archive-9/core";
 import { readFileText } from "@archive-9/ai";
 import { recordAiUsage, saveImageDescription, type PendingImage } from "@archive-9/db";
 import type { VisionDeps } from "./vision.ts";
@@ -131,15 +132,20 @@ export async function loadFile(url: string, name: string | null): Promise<Loaded
   return { format, text: text.slice(0, READ_CHARS), totalChars: text.length };
 }
 
+/** How the journal files a call that looked at something: on its own, or with the answer it was for in a private DM, under the same rule. */
+export const lookedAt = (detail: string, privateRun?: string) => (privateRun ? { runId: privateRun, detail: `${detail} · ${PRIVATE_DM_MARK}` } : { runId: randomUUID(), detail });
+
 /**
  * Reads one file once, stores what it understood (or why it couldn't), and returns it.
- * `loaded` is the file already fetched, for the message being answered.
+ * `loaded` is the file already fetched, for the message being answered. `privateRun` is the run of an answer in a private DM: nothing is stored.
  */
-export async function describeFile(deps: VisionDeps, file: PendingImage, store = true, loaded?: LoadedFile): Promise<string | null> {
+export async function describeFile(deps: VisionDeps, file: PendingImage, { loaded, privateRun }: { loaded?: LoadedFile | undefined; privateRun?: string } = {}): Promise<string | null> {
+  const store = privateRun === undefined;
   try {
     const content = loaded ?? (await loadFile(file.url, file.name));
     const outcome = await readFileText(deps.ai, { name: file.name ?? "sans nom", ...content, caption: file.content });
-    await recordAiUsage(deps.db, outcome.usage.map((u) => ({ ...u, runId: randomUUID(), detail: `fichier ${content.format}` })));
+    const filed = lookedAt(`fichier ${content.format}`, privateRun);
+    await recordAiUsage(deps.db, outcome.usage.map((u) => ({ ...u, ...filed })));
     if (store) await saveImageDescription(deps.db, file.id, { description: outcome.description, model: outcome.ref?.model ?? null, error: outcome.description ? null : "aucun modèle n'a pu le lire" });
     return outcome.description;
   } catch (error) {

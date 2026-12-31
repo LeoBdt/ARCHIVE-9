@@ -1,10 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { seeImage, type AiRuntime, type ImageFrame } from "@archive-9/ai";
 import { budgetSpent, recordAiUsage, saveImageDescription, type Database, type PendingImage } from "@archive-9/db";
 import { GifReader } from "omggif";
 import { during, type AtWork } from "./at-work.ts";
 import { png } from "./discord/avatar.ts";
-import { describeFile, type LoadedFile } from "./files.ts";
+import { describeFile, lookedAt, type LoadedFile } from "./files.ts";
 import type { Logger } from "./logger.ts";
 
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -63,12 +62,17 @@ export async function visionAllowed(deps: VisionDeps): Promise<boolean> {
   return !(await budgetSpent(deps.db, "vision", deps.budget()));
 }
 
-/** Looks at one image once, stores what it understood (or why it couldn't), and returns it. */
-export async function describeImage(deps: VisionDeps, image: PendingImage, store = true): Promise<string | null> {
+/**
+ * Looks at one image once, stores what it understood (or why it couldn't), and returns it.
+ * `privateRun` is the run of an answer in a private DM: nothing is stored.
+ */
+export async function describeImage(deps: VisionDeps, image: PendingImage, privateRun?: string): Promise<string | null> {
+  const store = privateRun === undefined;
   try {
     const { frames, gif } = await loadFrames(image.url);
     const outcome = await seeImage(deps.ai, { frames, kind: gif ? "gif" : image.kind === "embed" ? "embed" : "image", caption: image.content, name: image.name });
-    await recordAiUsage(deps.db, outcome.usage.map((u) => ({ ...u, runId: randomUUID(), detail: `image ${image.kind}` })));
+    const filed = lookedAt(`image ${image.kind}`, privateRun);
+    await recordAiUsage(deps.db, outcome.usage.map((u) => ({ ...u, ...filed })));
     if (store) await saveImageDescription(deps.db, image.id, { description: outcome.description, model: outcome.ref?.model ?? null, error: outcome.description ? null : "aucun modèle n'a pu la lire" });
     return outcome.description;
   } catch (error) {
@@ -92,7 +96,7 @@ export async function describePending(deps: VisionDeps, images: PendingImage[], 
     }
     const three = images.slice(i, i + 3);
     const batch = await during(deps.atWork, { unit: 6, kind: "look", count: three.length }, () =>
-      Promise.all(three.map((image) => (image.kind === "file" ? describeFile(deps, image, true, loaded?.get(image.id)) : describeImage(deps, image)))),
+      Promise.all(three.map((image) => (image.kind === "file" ? describeFile(deps, image, { loaded: loaded?.get(image.id) }) : describeImage(deps, image)))),
     );
     seen += batch.filter(Boolean).length;
   }

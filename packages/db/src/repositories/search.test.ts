@@ -1,6 +1,7 @@
 import { parseSearchQuery } from "@archive-9/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Database } from "../client.ts";
+import { decisions } from "../schema.ts";
 import { createTestDatabase } from "../test-utils.ts";
 import { dossierFacts, rewriteFact } from "./fragments.ts";
 import { applyAnalysis, type AnalysisWrite } from "./learning.ts";
@@ -146,5 +147,33 @@ describe.skipIf(!url)("search by meaning", () => {
     expect(near.map((f) => f.id)).not.toContain(pasta?.id);
     expect(await dropStaleEmbeddings(db)).toBe(1);
     expect(await dropStaleEmbeddings(db)).toBe(0);
+  });
+});
+
+describe.skipIf(!url)("what the search finds in the journal", () => {
+  const MAX = "100000000000000003";
+  let conn: ReturnType<typeof createDb>;
+  let drop: () => Promise<void>;
+
+  beforeAll(async () => {
+    const test = await createTestDatabase(url ?? "");
+    drop = test.drop;
+    conn = createDb(test.url, { max: 2 });
+    for (const [id, username] of [[TOM, "tom"], [LEA, "lea"], [MAX, "max"]] as const) await upsertMember(conn.db, { id, username, displayName: null, isBot: false, isKnownAiBot: false });
+    const answer = (messageId: string, guildId: string | null, channelId: string, details: { private?: boolean } = {}) => ({ messageId, guildId, channelId, channelName: channelId, authorId: TOM, outcome: "replied", content: "une histoire de girafe", details: { sent: "La girafe dort debout.", ...details } });
+    await conn.db.insert(decisions).values([answer("public", "g", "c"), answer("staff", "g", "staff"), answer("dm", null, "dm"), answer("closed", null, "dm", { private: true })]);
+  });
+  afterAll(async () => {
+    await conn.close();
+    await drop();
+  });
+
+  it("is what the Journal lets the viewer read", async () => {
+    const found = async (id: string, isAdmin = false, publicChannelIds = ["c"]) =>
+      (await searchArchives(conn.db, parseSearchQuery("girafe"), { id, isAdmin }, { publicChannelIds })).journal.map((j) => j.messageId).sort();
+    expect(await found(LEA)).toEqual(["public"]);
+    expect(await found(LEA, false, [])).toEqual([]);
+    expect(await found(MAX, true)).toEqual(["dm", "public", "staff"]);
+    expect(await found(TOM)).toEqual(["closed", "dm", "public", "staff"]);
   });
 });

@@ -1,4 +1,4 @@
-import { LEARNING_NOTES, METHOD_SCOPE, modelLabel, READ_MARK, routeLabel, SPONTANEITY_LEVELS, tallyTidy, tidyWords, WITHHELD_MARK, type SelfState, UNIT_IDS, UNIT_NAMES, unitOfCall, type UnitId } from "@archive-9/core";
+import { LEARNING_NOTES, METHOD_SCOPE, modelLabel, PRIVATE_DM_MARK, READ_MARK, routeLabel, SPONTANEITY_LEVELS, tallyTidy, tidyWords, WITHHELD_MARK, type SelfState, UNIT_IDS, UNIT_NAMES, unitOfCall, type UnitId } from "@archive-9/core";
 import { exchangesFor, type Database, type JournalRows, type UnitMeeting, type UnitTask } from "@archive-9/db";
 import type { JournalAffair, JournalCall, JournalHero, JournalKind, JournalRow, JournalSection, JournalStep } from "../client/journal-types.ts";
 import { bareTitle, dayMonth, hiddenPlan, hiddenTask, planTitle, taskTitle, type JournalLife, type Words } from "./unit-life.ts";
@@ -282,6 +282,14 @@ function privateStub(d: Decision, priv: "dm" | "channel") {
 
 /** What a call of the analysis or the tidy was about, without the note after « · ». */
 const pieceOf = (detail: string) => detail.split(" · ")[0] ?? detail;
+/** The calls of an answer that aren't the answer itself. */
+const BESIDE: ReadonlySet<string> = new Set(["triage", "web", "vision"]);
+/** What a call of ARCHIVE-6 looked at, in words. */
+export function lookedWhat(detail: string | null): string {
+  const piece = pieceOf(detail ?? "");
+  if (piece.startsWith("fichier")) return `Fichier lu : ${piece.slice(8).toUpperCase()}`;
+  return piece === "image gif" ? "GIF regardé" : piece === "image embed" ? "Image d'un lien regardée" : "Image regardée";
+}
 /** The note the bot left on a failed call: cut in two, or when its messages come back. */
 const noteOf = (detail: string | null) =>
   [LEARNING_NOTES.cutInTwo, LEARNING_NOTES.pendingUntil, LEARNING_NOTES.pendingNextPass, LEARNING_NOTES.tidyNextEvening, LEARNING_NOTES.reflectionAgain, LEARNING_NOTES.reflectionUntil].some((n) => detail?.includes(n))
@@ -401,9 +409,9 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
     // A reflection's own call leads its run, not the investigation before it.
     const reflection = list.filter(isReflectionCall);
     const head = reflection.find((u) => u.status === "ok") ?? reflection.at(-1);
-    const main = head ?? ok.find((u) => u.task === "reply") ?? ok.find((u) => u.task !== "web") ?? ok[0] ?? last;
+    const main = head ?? ok.find((u) => u.task === "reply") ?? ok.find((u) => u.task !== "web" && u.task !== "vision") ?? ok[0] ?? last;
     const at = iso(main.createdAt);
-    const modelCall = list.find((u) => u.task !== "triage" && u.task !== "web" && u.status === "ok") ?? main;
+    const modelCall = list.find((u) => !BESIDE.has(u.task) && u.status === "ok") ?? main;
     const base = {
       key: `run:${runId}`,
       at,
@@ -452,6 +460,8 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
           sections,
         });
       }
+      // What it looked at for this answer: in a private DM only, elsewhere those calls stand alone.
+      for (const u of list.filter((x) => x.task === "vision" && x.status === "ok")) steps.push({ kind: "vision", at: iso(u.createdAt), what: lookedWhat(u.detail), costUsd: u.costUsd ?? 0, model: modelOf(u), durationMs: u.durationMs, sections: [] });
       const tools = toolSteps(d, at);
       steps.push(...tools.steps, ...failedSteps(list.filter((u) => u.task !== "triage")));
       const src = `${where(d, ctx)} · ${author}`;
@@ -460,7 +470,7 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
         affairs.push({ ...base, ...link, kind: "triage", what: `${author} : pas pour moi, intérêt ${String(d.interest ?? "?")}/10`, source: src, steps: steps.length ? steps : [] });
         continue;
       }
-      const replyUse = list.filter((u) => u.task !== "triage" && u.task !== "web");
+      const replyUse = list.filter((u) => !BESIDE.has(u.task));
       const sections: JournalSection[] = [];
       if (d.details?.context?.length) sections.push({ t: "list", h: "Ce que j'avais en tête", items: d.details.context });
       if (d.details?.reasoning) sections.push({ t: "long", h: "Mon raisonnement", text: d.details.reasoning });
@@ -472,6 +482,12 @@ export function buildJournal(rows: JournalRows, ctx: JournalContext): Build {
         ? { t: "convo", who: author, whoId: d.authorId, avatar: d.authorAvatar, where: where(d, ctx), at: d.askedAt ? iso(d.askedAt) : null, ask: d.content, sent: d.details?.sent ?? null }
         : null;
       affairs.push({ ...base, ...link, kind: voice ? "voice" : "reply", what, source: voice ? where(d, ctx) : src, steps, hero });
+      continue;
+    }
+
+    // Looked at for an answer in a private DM that isn't recorded yet, or never was: nobody can tell here whose it is.
+    if (list.some((u) => u.detail?.endsWith(PRIVATE_DM_MARK))) {
+      affairs.push({ ...base, kind: "vision", what: "Image ou fichier regardé en MP", source: "Message privé", private: "dm", steps: [{ kind: "vision", at, what: "", costUsd: base.costUsd, model: modelOf(main), durationMs: duration(list), sections: [] }] });
       continue;
     }
 
