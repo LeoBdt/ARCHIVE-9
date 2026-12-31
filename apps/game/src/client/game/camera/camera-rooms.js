@@ -207,20 +207,20 @@ function gatePitch(g, a, yaw, reach) {
 }
 // the camera in a room, or coming through its doorway. null: the subject is in the open and no pass is on (camSolve goes on)
 export function roomSolve(t, yaw, pitch, dist, dt) {
-  const r = CAM.b?.cam, sol = roomPlace(t, yaw, pitch, dist, dt);
+  const r = CAM.b?.cam, sol = roomPlace(t, yaw, pitch, r?.swing ? nearGate(r, t, dist) : dist, dt);
   if (r?.swing) SW.at = simT;
   return sol && r && simT - SW.at < SWING_AFTER && CAM.cutAt !== simT && !S.tp ? swing(r, sol, dt) : sol;
 }
-// TIGHT PLACES UNDER THE GROUND (a room that says `swing`: the archives' cellar and its stair). A stair 3 m wide opens on a hall of
-// 40: solved frame by frame, the camera changed ends of the stair in one picture (120 degrees) and fell from 20 m to 4. What roomPlace finds is where it goes;
+// TIGHT PLACES UNDER THE GROUND (a room that says `swing`: the archives' cellar and its stair, the sewers). Stairs 3 m wide and rooms of 5 m open on halls of
+// 40: solved frame by frame, the camera changed ends of a stair in one picture (120 degrees) and fell from 20 m to 2.5 at a doorway. What roomPlace finds is where it goes;
 // it gets there round you, SWING_TURN and SWING_RUN at most, in the free air of each ray: nearer at once when a wall asks for it, never through it.
 // far: the longest distance, when half the room's length is too much · close: never beyond what stands in it (the shelves: an aisle is seen from the aisle)
 // SWING_THIN: what hangs in the picture's way (a rib, an arch) is kept off by as much as the near plane shows, where it goes; THIN_GAP on its way
-// SWING_AFTER: the room above a stair takes the camera over: it finishes its way there.
+// SWING_AFTER: the room above a stair takes the camera over: it finishes its way there. SWING_GATE: the distance asked at a doorway, and what each metre from it adds
 // SWING_FOLLOW: rule 10 there, 2.5 times as fast: a quarter turn in half a second, or four metres of walk
 export const SWING_FOLLOW = 3.5;
-const SW = { at: -9, hard: false, eye: 0, x: 0, y: 0, z: 0, was: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 } }, SWING_TURN = 5, SWING_RUN = 30, SWING_THIN = 0.6, SWING_AFTER = 1.2, SWING_SOON = [0.08, 0.16, 0.24, 0.32];
-// swing is the place's name: its rooms are one air, whichever you stand in (so that no picture is the one where the camera changes rooms).
+const SW = { at: -9, hard: false, eye: 0, x: 0, y: 0, z: 0, was: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 } }, SWING_TURN = 5, SWING_RUN = 30, SWING_THIN = 0.6, SWING_AFTER = 1.2, SWING_SOON = [0.08, 0.16, 0.24, 0.32], SWING_GATE = [4, 1.5];
+// swing is the place's name: its rooms are one air, doorways included, whichever you stand in (so that no picture is the one where the camera changes rooms).
 // open: the air over a stair's mouth, and how low what the camera looks at may be for it to stay up there (the parapet hides you further down)
 function swingFree(own, x, y, z) {
   const m = CAM_GAP; let free = false;
@@ -230,11 +230,16 @@ function swingFree(own, x, y, z) {
     if (free) continue;
     if (x >= q[0] + m && x <= q[3] - m && z >= q[2] + m && z <= q[5] - m && y >= q[1] && y <= q[4] - m) free = true;
     for (const o of r.open ?? []) if (x >= o[0] && x <= o[3] && y >= o[1] && y <= o[4] && z >= o[2] && z <= o[5] && SW.eye > (o[6] ?? -99)) free = true;
+    for (const g of r.gates) { const u = ((g.ax ? z : x) - g.in) * g.sg, v = g.ax ? x : z; if (u >= -m - 0.001 && u <= g.depth + m && v >= g.a0 + m && v <= g.a1 - m && y >= q[1] && y <= g.y1 - m) free = true; }
   }
   return free;
 }
 // where the camera is from what it looks at, told before that moves (camSolve)
 export const swingFrom = (c, at) => { SW.x = c.x - at.x; SW.y = c.y - at.y; SW.z = c.z - at.z; };
+function nearGate(r, t, dist) {
+  for (const g of r.gates) if (g.yard) { const u = Math.max(0, -gateU(g, t)), v = Math.max(0, gateV(g, t)); dist = Math.min(dist, SWING_GATE[0] + SWING_GATE[1] * Math.hypot(u, v)); }
+  return dist;
+}
 function swing(r, [ray, dist], dt) {
   const d0 = Math.hypot(SW.x, SW.y, SW.z); if (d0 < 0.05) return [ray, dist];
   const y0 = Math.atan2(SW.x, SW.z), p0 = Math.asin(SW.y / d0), y1 = Math.atan2(ray[0], ray[2]), p1 = Math.asin(ray[1]), dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)), dp = p1 - p0;
@@ -303,8 +308,14 @@ function passSolve(P, t, yaw, pitch, dist) {
   return [ray, lim];
 }
 // the camera of a « poste » stays in its room too: along its own line of sight, closer if the room ends before
+// the room a « poste » is in: a building of several rooms (the sewers) keeps its postes in one list, what each looks at says where it stands
+export function stRoom(b, look) {
+  const r = roomOf(b); if (!r?.swing) return r;
+  const part = inBox(r.box, look) ? b : camRoom.under.find((p) => p.cam.swing === r.swing && inBox(roomOf(p).box, look)), own = part ? roomOf(part) : r;
+  return (own.alone ??= { ...own, swing: null }); // it looks from that room, not from the next one through the door
+}
 export function camStation(b, look, pos) {
-  const r = roomOf(b); if (!r) return 1;
+  const r = stRoom(b, look); if (!r) return 1;
   const a = roomAnchor(r, look, null), d = pos.distanceTo(look); if (d < 0.01) return 1;
   const ray = [(pos.x - look.x) / d, (pos.y - look.y) / d, (pos.z - look.z) / d], lim = roomRay(r, a, ray, d, null);
   pos.set(a.x + ray[0] * lim, a.y + ray[1] * lim, a.z + ray[2] * lim);

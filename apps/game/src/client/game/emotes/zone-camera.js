@@ -1,6 +1,7 @@
 import { REDUCED, T, V } from "../engine/boot.js";
 import { GATEKEEP } from "../ui/loading-screen.js";
 import { HASH, S, cam, hv, scene } from "../engine/three-setup.js";
+import { onRelease } from "../engine/keys.js";
 import { groundAt } from "../world/land.js";
 import { secretNear } from "../world/surroundings.js";
 import { after, movers, player, visitors } from "../actors/people.js";
@@ -110,8 +111,8 @@ ZC_M = new T.Matrix4();
   scene.onBeforeRender = function (...x) { b.apply(this, x); if (ZCAM.k > 0 && scene.fog) { on = true; n0 = scene.fog.near; f0 = scene.fog.far; const k = eEase(ZCAM.k) * (ZCAM.D ?? 0); scene.fog.near = n0 + k; scene.fog.far = f0 + k * 2; } };
   scene.onAfterRender = function (...x) { if (on) { on = false; scene.fog.near = n0; scene.fog.far = f0; } a.apply(this, x); }; }
 addEventListener("keydown", (e) => { if (e.repeat && ZW_DOWN.has(e.key.toLowerCase())) e.stopImmediatePropagation(); else ZW_DOWN.delete(e.key.toLowerCase()); }, true);
-addEventListener("keyup", (e) => ZW_DOWN.delete(e.key.toLowerCase()), true);
-addEventListener("keydown", (e) => { if (e.key.toLowerCase() !== "r" || e.repeat || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")) return; zwWatch(); });
+addEventListener("keyup", (e) => ZW_DOWN.delete(e.key.toLowerCase()), true); onRelease(() => ZW_DOWN.clear());
+addEventListener("keydown", (e) => { if (e.key.toLowerCase() !== "r" || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; zwWatch(); });
 // test hooks
 after(0.5, () => {
   const by = hv("emoby"); if (!by) return; const [id, dx = 8, dz = 0] = by.split(","), v = visitors[0], at = player.position.clone().add(V(+dx, 0, +dz)); at.y = groundAt(at.x, at.z);

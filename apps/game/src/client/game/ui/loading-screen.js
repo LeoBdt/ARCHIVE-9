@@ -1,21 +1,20 @@
 import { soundBytes } from "../sound/files.js";
 import { BUF, SND } from "../sound/sound.js";
 import { html, put } from "../../ui/html.ts";
+import { LOADER } from "./loading/loader.js";
 
-/* ---------- the loading screen: what really loads, one line per step, then the way in (88-arrival.js) ---------- */
-// Every line is a real step with its measured time; nothing moves on its own. The page shows the first line before any script runs.
+/* ---------- the loading screen: what really loads, one line per step, then the way in (camera/arrival.js). Its picture and its sounds: loading/ ---------- */
+// Every line is a real step with its measured time; nothing moves on its own.
 // Steps: engine (the page, three.js, the renderer), land, castle, around (the world, built in that order by the files 25 to 85),
 // image (the first frame: every shader is compiled there), sounds (decoded beside the world, 24-loading.js).
-// Prod: one more line waits for the server before the way in opens, LOAD.wait("live", ...) with the snapshot (/api/royaume)
-// and the first event of /api/live (its `ready`). The page.html list then gets <li data-s="live"><b>Les nouvelles du serveur</b>.
+// LOAD.waits: what the way in waits for besides (the server's answer, main.ts).
 export const LOAD = { cur: "engine", t0: 0, on: true, waits: [], done: false };
 const loadLi = (id) => document.querySelector(`#load li[data-s="${id}"]`);
 const loadMs = (ms) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} s`);
-function loadSet(id, state, text) { const li = loadLi(id); if (!li) return; li.className = state; if (text != null) li.querySelector("span").textContent = text; loadBar(); }
-// the bar: one block a step, the first one not over is named under it with its rank (the sounds decode beside the others: their count shows in the list)
-function loadBar() {
-  const lis = [...document.querySelectorAll("#load li")], at = lis.findIndex((li) => li.className !== "done"), bar = document.querySelector("#load .bar"), nw = document.querySelector("#load .nw");
-  put(bar, lis.map((li, i) => html`<i class="${li.className === "done" ? "done" : i === at ? "now" : ""}"></i>`));
+function loadSet(id, state, text) { const li = loadLi(id); if (!li) return; li.className = state; if (text != null) li.querySelector("span").textContent = text; loadNow(); LOADER.set(id, state, text); }
+// the first step not over is named with its rank (the sounds decode beside the others: their count shows in the list)
+function loadNow() {
+  const lis = [...document.querySelectorAll("#load li")], at = lis.findIndex((li) => li.className !== "done"), nw = document.querySelector("#load .nw");
   nw.style.display = at < 0 ? "none" : ""; if (at >= 0) put(nw, html`<b>${lis[at].querySelector("b").textContent}</b><span>${at + 1} sur ${lis.length}</span>`);
 }
 // the current step is over (its time is written), `next` begins (null: the last one is over)
@@ -37,7 +36,7 @@ export function preloadSounds() {
   loadSet("sounds", "now", `0 sur ${names.length}`);
   PRELOAD.all = Promise.all(names.map((name) => {
     PRELOAD.pending.add(name);
-    return soundBytes(name).then((bytes) => ctx.decodeAudioData(bytes)).then((b) => { BUF[name] ??= b; }).catch(() => { /* a sound that can't load stays silent */ }).finally(() => { PRELOAD.pending.delete(name); one(); });
+    return soundBytes(name).then((bytes) => ctx.decodeAudioData(bytes)).then((b) => { BUF[name] ??= b; }).catch(() => { LOADER.lost(name); /* a sound that can't load stays silent */ }).finally(() => { PRELOAD.pending.delete(name); one(); });
   }));
 }
 // While it loads and while the arrival plays, keys and clicks go to the screen in front, never to the game behind it.

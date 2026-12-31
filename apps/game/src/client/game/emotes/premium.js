@@ -384,9 +384,10 @@ export let PREMIUM;
 let EMO_ALL;
 const EMO_KINDS = [["Émotes", "#ff4757", () => EMOTES], ["Premium", "#f5d76e", () => PREMIUM], ["Zone", "#6fd3ff", () => ZONE_EM], ["Carte", "#fff4d6", () => MAP_EM]];
 export function emoPages() {
+  if (EMW.src) return EMW.src.pages();
   return EMO_KINDS.flatMap(([name, acc, all], k) => { const L = all().filter((d) => pnOn("emote", d.id)), n = Math.ceil(L.length / 8); return Array.from({ length: n }, (_, i) => ({ k, acc, name: n > 1 ? `${name} ${i + 1}` : name, list: L.slice(i * 8, i * 8 + 8) })); });
 }
-export const emoLocked = (d) => !EMO_ALL && !EMOTES.includes(d) && !ROY.owns("emote", d.id);
+export const emoLocked = (d) => EMW.src ? EMW.src.locked(d) : !EMO_ALL && !EMOTES.includes(d) && !ROY.owns("emote", d.id);
 export const emoAt = () => { const P = emoPages(); return P[Math.min(EMW.page, P.length - 1)]; }, emoPage = () => emoAt().list, emoAcc = () => emoAt().acc;
 // a padlock of 7 × 8 points
 export const EMO_LOCK = html`<svg class="lock" width="14" height="16" viewBox="0 0 7 8" shape-rendering="crispEdges"><path d="M2 0h3v1h1v2h1v5h-7v-5h1v-2h1zM2 1v2h3v-2zM3 5v2h1v-2z" fill-rule="evenodd"/></svg>`;

@@ -1,4 +1,5 @@
 import { T, hash } from "../engine/boot.js";
+import { onLawn } from "./court.js";
 import { HIT, NONE, Vox, add, afterYou, nearSolids, onTop, scene, sh, vnoise } from "../engine/three-setup.js";
 import { fleurOk } from "./flower-ground.js";
 import { g4In } from "../engine/grain-named.js";
@@ -185,7 +186,7 @@ function fmLand(free) {
   const stRects = outdoor.flatMap((st) => st.hots.map((m) => [m.position.x - m.scale.x / 2 - 0.6, m.position.z - m.scale.z / 2 - 0.6, m.position.x + m.scale.x / 2 + 0.6, m.position.z + m.scale.z / 2 + 0.6]));
   const inR = (L, x, z, m) => L.some(([a, b, c, d]) => x > a - m && x < c + m && z > b - m && z < d + m);
   const clearOf = (x, z, m) => { const g = groundAt(x, z); for (const [dx, dz] of [[0, 0], [-m, -m], [m, -m], [-m, m], [m, m]]) for (const q of nearSolids(x + dx, z + dz)) if (q[1] < g + 2 && q[4] > g - 0.2 && x + m > q[0] && x - m < q[3] && z + m > q[2] && z - m < q[5]) return false; return true; };
-  const wild = (x, z, m) => plainAt(x, z) && surfaceAt({ x, y: groundAt(x, z), z }) === "grass" && !path.has(key(Math.floor(x), Math.floor(z))) && inField(x, z) < 0 && !buildings.some((b) => x > b.x0 - m - 0.5 && x < b.x0 + b.w + m + 0.5 && z > b.z0 - m - 0.5 && z < b.z0 + b.d + m + 0.5)
+  const wild = (x, z, m) => plainAt(x, z) && !onLawn(x, z) && surfaceAt({ x, y: groundAt(x, z), z }) === "grass" && !path.has(key(Math.floor(x), Math.floor(z))) && inField(x, z) < 0 && !buildings.some((b) => x > b.x0 - m - 0.5 && x < b.x0 + b.w + m + 0.5 && z > b.z0 - m - 0.5 && z < b.z0 + b.d + m + 0.5)
     && !inR(KEEP, x, z, m) && !inR(RL.manual, x, z, m) && !inR(stRects, x, z, 0) && !inR(LATER, x, z, m) && !onBrook(x, z, m) && !onStreet(x, z, 0.45) && !(Math.abs(x) < MAIN_W + 0.45 && z >= MZ && z < 208) && !SEATS.some((s) => Math.hypot(s.x - x, s.z - z) < 1.2) && clearOf(x, z, Math.max(m, 0.15));
   // how far every metre is from a way or from water (cells, two sweeps): what grows is denser there
   const near = new Uint8Array(N * N).fill(200), wet = new Uint8Array(N * N);

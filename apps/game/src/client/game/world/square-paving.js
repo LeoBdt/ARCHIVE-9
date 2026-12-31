@@ -2,6 +2,7 @@ import { VOICE } from "../data/server-data.js";
 import { solid } from "../engine/three-setup.js";
 import { SEATS } from "../actors/seats-list.js";
 import { surfMean, surfAs } from "../engine/surfaces.js";
+import { cutOut } from "./archive-plan.js";
 import { MAIN_W, PLAZA } from "./town.js";
 import { COBBLE, KEEP, MZ, deco } from "./land.js";
 import { g3Fit } from "../engine/grain-fitted.js";
@@ -14,11 +15,26 @@ export let PAVED;
 // balcony, open to the south. Two on the west half; the third and fourth take the east side; a fifth and more share the last one (its line names them all)
 export const TENT_AT = [[-17.5, 66.5], [-10, 66.5], [18, 66.5], [18, 77]];
 export let TENTS;
-export function layPlaza() {
-  const [x0, z0, x1, z1] = PLAZA, pal = ["#a39b88", "#b5ac97", "#aaa18d", "#9a927f"]; KEEP.push([x0 - 1, z0 - 1, x1 + 1, z1 + 1]);
+/* --- its floor, laid once ---
+   One field of flagstones on each side of the road, in one tone: the tile draws the slabs, each a little different. A course of setts a metre wide
+   holds each field in, along its edges and along the road, in the dark stone that frames the streets' crossings. The same course goes around the
+   fountain, which is set in the floor. Nothing else is drawn: a line is there because something begins or ends. */
+const FIELD = ["#a39b88", "#b5ac97", "#aaa18d", "#9a927f"], EDGE = 1, Y = 0.08;
+const FOUNTAIN = [-15.1, 74.6, -9.9, 79.8]; // its basin (square.js)
 
-  // slabs of one metre, a darker band every sixth: the square has a drawing, not a noise
-  for (let x = x0; x < x1; x++) for (let z = z0; z < z1; z++) if (Math.abs(x + 0.5) > MAIN_W) deco.top(x, 0.08, z, 1, 1, surfMean(x === x0 || x === x1 - 1 || z === z0 || z === z1 - 1 || (x - x0) % 6 === 5 || (z - z0) % 6 === 5 ? COBBLE.frame : pal));
+const setts = (x0, z0, x1, z1) => surfAs(deco, "cobble", () => deco.top(x0, Y, z0, x1 - x0, z1 - z0, surfMean(COBBLE.frame)));
+// a course around a rectangle, inside it or outside
+function course([x0, z0, x1, z1], e) {
+  const [a, b, c, d] = e > 0 ? [x0, z0, x1, z1] : [x0 + e, z0 + e, x1 - e, z1 - e], w = Math.abs(e);
+  setts(a, b, c, b + w); setts(a, d - w, c, d); setts(a, b + w, a + w, d - w); setts(c - w, b + w, c, d - w);
+}
+export function layPlaza() {
+  const [x0, z0, x1, z1] = PLAZA, around = [FOUNTAIN[0] - EDGE, FOUNTAIN[1] - EDGE, FOUNTAIN[2] + EDGE, FOUNTAIN[3] + EDGE]; KEEP.push([x0 - 1, z0 - 1, x1 + 1, z1 + 1]);
+  for (const half of [[x0, z0, -MAIN_W, z1], [MAIN_W, z0, x1, z1]]) {
+    course(half, EDGE);
+    for (const [a, b, c, d] of cutOut([half[0] + EDGE, half[1] + EDGE, half[2] - EDGE, half[3] - EDGE], around)) surfAs(deco, "flag", () => deco.top(a, Y, b, c - a, d - b, surfMean(FIELD)));
+  }
+  course(FOUNTAIN, -EDGE);
 }
 // a stone basin with a column and a bowl (water stays still: it is not the moat's texture)
 export function fountain(cx, cz) {

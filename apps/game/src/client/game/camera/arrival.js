@@ -1,5 +1,6 @@
 import { $, REDUCED, T, V } from "../engine/boot.js";
 import { GATEKEEP, LOAD, PRELOAD } from "../ui/loading-screen.js";
+import { LOADER } from "../ui/loading/loader.js";
 import { HASH, S, UNIT, VIGNETTE, Vox, add, dyn, hv, simT } from "../engine/three-setup.js";
 import { tmp2 } from "../engine/labels.js";
 import { AC, BUF, BUS, SFX, audioOn, cueHush, snd } from "../sound/sound.js";
@@ -225,16 +226,17 @@ export function arrivalEnd() {
 }
 // what a key or a click does in front of the game: the way in, then skipping the arrival (the same press never does both)
 const ARR_MOD = new Set(["shift", "control", "alt", "meta", "capslock", "tab"]);
-function arrivalEnter() { audioOn(); if (gardeEntryFirst(arrivalEnter)) return; arrivalStart(); loadHide(); }
-function loadHide() { const el = $("#load"); el.classList.add("off"); setTimeout(() => (el.style.display = "none"), 600); if (ARRIVE.phase !== "play") GATEKEEP.on = false; }
+// the loading screen first shows its way out, then calls back
+function arrivalEnter() { if (LOADER.leave(arrivalEnter)) return; audioOn(); if (gardeEntryFirst(arrivalEnter)) return; arrivalStart(); loadHide(); }
+function loadHide() { const el = $("#load"); if (!ARRIVE.plays) { el.classList.add("off"); setTimeout(() => (el.style.display = "none"), 600); } if (ARRIVE.phase !== "play") GATEKEEP.on = false; }
 // the last step is over: the way in opens once the sounds and (prod) the server are there
 export async function loadDone() {
   await PRELOAD.all; await Promise.all(LOAD.waits); LOAD.done = true;
   if (!ARRIVE.plays) return loadHide();
-  $("#enter").hidden = false; $("#load").classList.add("ready");
+  $("#enter").hidden = false; LOADER.ready();
   if (hv("intro") === "hold") return;
-  // no click needed when the browser already lets the sound play (prod: you came from the site's hub by a click), nor for #intro
-  if (HASH.includes("intro") || navigator.userActivation?.hasBeenActive) arrivalEnter();
+  // its button, and nothing else (but #intro)
+  if (HASH.includes("intro")) arrivalEnter();
   const jump = +hv("introt"); if (jump && ARRIVE.phase === "play") { const real = clk.getDelta; clk.getDelta = () => 0.05; frame.noDraw = true; for (let i = 0; i < jump * 20; i++) frame(); clk.getDelta = real; frame.noDraw = false; }
 }
 
@@ -318,8 +320,8 @@ GATEKEEP.fn = (e) => {
   if (ARRIVE.phase === "play") {
     return holdGate(e, press && performance.now() - ARRIVE.at > 400, arrivalSkip, () => ARRIVE.phase === "play");
   }
-  if (press && LOAD.done && ARRIVE.phase === "wait" && !$("#enter").hidden) arrivalEnter();
-  return false;
+  if (LOADER.enters(e) && LOAD.done && ARRIVE.phase === "wait" && !$("#enter").hidden) arrivalEnter();
+  return LOADER.lets(e);
 }; // a first visit meets the entry first: 87-garde-3-jeu.js
 // a sound context made without a click (#intro) starts at the next one
 addEventListener("pointerdown", () => { if (AC?.state === "suspended") AC.resume(); }, { capture: true });

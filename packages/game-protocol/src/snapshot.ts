@@ -2,12 +2,13 @@ import { z } from "zod";
 import { grave } from "./grave.ts";
 import { dmCode, FALLBACK_WHY } from "./live.ts";
 import { COLOR } from "./look.ts";
+import { PLACE_ID } from "./account.ts";
 
 // What the game needs to build its world, the same for everyone but the huts: only what any member may see on the site.
 // People and channels go by their Discord ID; names are only there to be shown.
 
 /** Goes up when a page built before the change could no longer read it. */
-export const SNAPSHOT_VERSION = 5;
+export const SNAPSHOT_VERSION = 6;
 
 const id = z.string().regex(/^\d{17,20}$/);
 const date = z.iso.datetime();
@@ -18,6 +19,8 @@ const hour = z.int().min(0).max(23);
 export const HUTS_MAX = 3;
 /** The places in the graveyard: stones in the yard, vaults, pits (GY_PLOTS, GY_VAULTS and GY_PITS in world/graveyard.js). */
 export const GRAVE_PLACES = { stones: 50, vaults: 10, pits: 6 };
+/** The lines of the guest book on the square (world/square.js). */
+export const GUEST_LINES = 5;
 /** The colours a running joke's pennant can have. */
 export const JOKE_TINTS = 6;
 const peopleAndBots = z.strictObject({ people: count, bots: count });
@@ -223,6 +226,8 @@ export const worldSnapshot = z.strictObject({
     moodAt: date.nullable(),
     startedAt: date.nullable(),
   }),
+  /** The last things players found, newest first: who and what. Neither when nor from where is told. */
+  guestBook: z.array(z.strictObject({ memberId: id, kind: z.enum(["zone", "sub", "secret"]), id: PLACE_ID })).max(GUEST_LINES),
   /** How long the database took to answer. */
   databaseMs: z.number().min(0),
 });

@@ -1,0 +1,9 @@
+/* the pets on the emotes' wheel (game/shop/pet-wheel.js): pictures instead of drawn signs, longer names, one page a rarity */
+#emow[data-of=pets] b{gap:4px;width:116px}
+#emow[data-of=pets] b span{white-space:normal;text-transform:none;font:700 12px/14px "JetBrains Mono",monospace;letter-spacing:0}
+#emow[data-of=pets] b img{display:block;width:56px;height:56px;image-rendering:pixelated;filter:drop-shadow(0 2px 0 #0a0a0d)}
+#emow[data-of=pets] b.lk img{filter:grayscale(1) brightness(.8)}
+#emow[data-of=pets] b img[src=""]{visibility:hidden}
+#emow[data-of=pets] b .with{padding:2px 6px;background:var(--acc);color:#0a0a0d;font:700 11px/13px "JetBrains Mono",monospace}
+#emow[data-of=pets] b.on .with{background:#0a0a0d;color:#fff}
+#emow[data-of=pets] .wt a{padding-left:10px;padding-right:10px}

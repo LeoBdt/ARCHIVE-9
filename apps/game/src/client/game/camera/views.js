@@ -9,7 +9,7 @@ import { UNITS } from "../actors/units.js";
 import { buildings } from "../world/buildings.js";
 import { found, secretNear } from "../world/surroundings.js";
 import { player } from "../actors/people.js";
-import { nextSky } from "../world/sky.js";
+import { fieldOf, onRelease } from "../engine/keys.js";
 import { closeCard } from "../ui/fragment-card.js";
 import { routeHtml } from "../ui/follow-route.js";
 import { OL, PIN, behindOf, fitPanel, hotBox, olBlocked, partBox, pinItem, pinText, readDoor, targetOf, tipFor } from "../ui/pointing.js";
@@ -23,7 +23,7 @@ import { emoKey, emoKeyUp } from "../emotes/emotes.js";
 import { hitT } from "../actors/physics.js";
 import { SIT, seatNear, sitDown, standUp } from "../actors/seats.js";
 import { CAM_FLOOR, CAM_GAP, CAM_TALL, CAM_THICK, rockAt } from "./camera.js";
-import { CAM_THRESH, camStation, roomAnchor, roomOf, roomRay } from "./camera-rooms.js";
+import { CAM_THRESH, camStation, roomAnchor, roomRay, stRoom } from "./camera-rooms.js";
 import { SW_OUTOLD, doorKey } from "./glide-sweep.js";
 import { SHOPUI } from "../shop/shop.js";
 import { archiveAt, metArchive } from "../world/finale-archives.js";
@@ -34,7 +34,7 @@ import { Html, html, put, update } from "../../ui/html.ts";
 export let ray;
 export let ndc;
 export const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
-// WHAT CAN BE REACHED, and nothing else (the mouse and Alt both ask here):
+// WHAT CAN BE REACHED, and nothing else (the mouse and F both ask here):
 // 1. what is in the place you look at: the same room, or the open when you are in the open (S.room; a stall without walls is the open);
 // 2. in an opened « poste », its own parts and the diamonds of its neighbours, never the big thing itself (wholeOf);
 // 3. nothing behind a wall, a window or a piece of furniture: the ray stops at the first solid or glass box (olBlocked, 66-point.js).
@@ -205,6 +205,8 @@ function stStep(d) { const l = mates(S.st), i = l.indexOf(S.st); if (l.length > 
 // what a part says exactly, under its line in the panel
 const ptHtml = (x) => { const f = ficheOf(x); return f ? html`<b>${f.t}</b>${ficheBody(f)}` : ""; };
 export function drawPanel() {
+  // you are writing in it: drawn again, the field would be another one and the keys would go back to the game
+  if (S.st && S.st === PANEL.st && $("#panel").contains(document.activeElement) && fieldOf({ target: document.activeElement })) return; PANEL.st = S.st;
   const st = S.st, el = $("#panel"); if (!st) { if (panelHtml) { panelHtml = ""; el.classList.remove("on"); PANEL.rows.clear(); } return; }
   const seen = new Map(), items = []; PANEL.rows.clear();
   for (const m of st.hots) { const it = m.userData.hot.item; if (it?.quiet) continue; const t = it?.tip?.(); if (!t) continue; const key = String(t); if (!seen.has(key)) { seen.set(key, items.length); items.push([ficheOf(t), it.bars?.() ?? []]); } PANEL.rows.set(it, seen.get(key)); }
@@ -251,7 +253,7 @@ const ST_TRY = 60;
 let ST_A;
 let ST_B;
 // ST_AT: where a thing of a « poste » is looked for behind another one of its things: its middle and the middles of its eight eighths (the nine
-// points Alt tries first, AID_AT), then its eight corners, a twentieth in (a screen behind a unit often shows by one edge only)
+// points F tries first, AID_AT), then its eight corners, a twentieth in (a screen behind a unit often shows by one edge only)
 let ST_AT;
 // would a « poste » camera in the open stand in a building (its roof too), a big thing, the rock or the ground
 function stInside(x, y, z) {
@@ -276,7 +278,7 @@ export function stView(st) {
     for (let k = 0; k < 8; k++) { const q = [k & 1 ? half.x : -half.x, k & 2 ? half.y : -half.y, k & 4 ? half.z : -half.z], dot = (v) => q[0] * v[0] + q[1] * v[1] + q[2] * v[2]; d = Math.max(d, dot(n) + Math.max(Math.abs(dot(r)) / th, Math.abs(dot(u)) / tv)); }
     return Math.max(3, d * FRAME_MARGIN);
   };
-  const sp0 = Math.min(1.2, Math.max(0.1, Math.asin(d0.y / d0.length()))), room = st.b ? roomOf(st.b) : null;
+  const sp0 = Math.min(1.2, Math.max(0.1, Math.asin(d0.y / d0.length()))), room = st.b ? stRoom(st.b, st.look) : null;
   const dirOf = (sy, sp) => [Math.sin(sy) * Math.cos(sp), Math.sin(sp), Math.cos(sy) * Math.cos(sp)];
   // `fit: false`: the author's own camera, as long as it holds everything
   // (and only if the room gives it that distance: brought closer by a wall, it held less than everything)
@@ -286,7 +288,7 @@ export function stView(st) {
   const boxes = [], done = new Set();
   for (const m of st.hots) { const it = m.userData.hot.item; if (!it || it.frame === false || wholeOf(st, it)) continue; const parts = partsOf(it); if (!parts.length) boxes.push(Object.assign(hotBox(m), { it })); else if (!done.has(it)) { done.add(it); for (const part of parts) boxes.push(Object.assign(partBox(part.box), { it })); } }
   // its own things stand before each other too (a unit at his console): the first box on the mouse's line takes the click, unless it has none and
-  // the one behind has (pickRay); a thing made of parts answers by its parts only. One counts as hidden when another is first at the nine points Alt
+  // the one behind has (pickRay); a thing made of parts answers by its parts only. One counts as hidden when another is first at the nine points F
   // tries on it; then by how much of it is covered (ST_AT), so that the view where it shows most is taken
   const own = [], had = new Set();
   for (const m of st.hots) { const it = m.userData.hot.item; if (!it || !shown(m) || wholeOf(st, it)) continue; const parts = partsOf(it), act = !!(it.click || it.root); if (!parts.length) own.push([it, act, hotBox(m)]); else if (!had.has(it)) { had.add(it); for (const part of parts) own.push([it, act, partBox(part.box)]); } }
@@ -414,7 +416,7 @@ ST_TURNS = [0, ...Array.from({ length: 9 }, (_, k) => [(k + 1) * 0.35, -(k + 1) 
 ST_A = new T.Vector3();
 ST_B = new T.Vector3();
 // ST_AT: where a thing of a « poste » is looked for behind another one of its things: its middle and the middles of its eight eighths (the nine
-// points Alt tries first, AID_AT), then its eight corners, a twentieth in (a screen behind a unit often shows by one edge only)
+// points F tries first, AID_AT), then its eight corners, a twentieth in (a screen behind a unit often shows by one edge only)
 ST_AT = [[0.5, 0.5, 0.5], ...[0.25, 0.75, 0.05, 0.95].flatMap((x, i) => (i < 2 ? [0.25, 0.75] : [0.05, 0.95]).flatMap((y) => (i < 2 ? [0.25, 0.75] : [0.05, 0.95]).map((z) => [x, y, z])))];
 tipEl = $("#tip");
 cv.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, moved: 0 }; cv.setPointerCapture(e.pointerId); if (!S.st) cv.style.cursor = "grabbing"; });
@@ -451,11 +453,13 @@ addEventListener("keydown", (e) => {
   if (k === "m") toggleMap();
   if (k === "c") toggleBook();
   if (k === "e" && !e.repeat && SIT.q) standUp(); else if (k === "e" && !e.repeat && !mapOpen() && secretNear()) found(secretNear()); else if (k === "e" && !mapOpen() && seatNear()) sitDown(seatNear()); else if (k === "e" && !S.room && !S.st && S.near) enterRoom(S.near);
-  S.keys.add(k);
+  S.keys.add(k); if (e.code) DOWN.set(e.code, k);
 });
-addEventListener("keyup", (e) => { S.keys.delete(e.key.toLowerCase()); emoKeyUp(e.key.toLowerCase()); });
+onRelease(() => { S.keys.clear(); DOWN.clear(); });
+// (the letter a key gives may have changed since it went down: it is let go as what it was)
+const DOWN = new Map();
+addEventListener("keyup", (e) => { S.keys.delete(e.key.toLowerCase()); S.keys.delete(DOWN.get(e.code)); DOWN.delete(e.code); emoKeyUp(e.key.toLowerCase()); });
 // the bots themselves are always there (Léo, 28/12). The button counts their messages or not: letters, the houses' charts and counts, lit windows
-$("#night").onclick = () => { nextSky(); snd("metalClick", null, 0.5); };
 $("#bsnd").onclick = (e) => { audioOn(); S.mute = !S.mute; if (master) master.gain.value = S.mute ? 0 : 0.8; MUS.muted = S.mute; e.currentTarget.setAttribute("aria-pressed", !S.mute); $("#bsnd span").textContent = S.mute ? "Son coupé" : "Son"; snd("metalClick", null, 0.5); };
 $("#bmap").onclick = () => toggleMap();
 $("#pix").onclick = () => { S.px = PIXELS[(PIXELS.indexOf(S.px) + 1) % PIXELS.length]; pixLabel(); resize(); snd("metalClick", null, 0.5); };

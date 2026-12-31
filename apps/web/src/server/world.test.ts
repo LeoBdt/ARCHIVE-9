@@ -180,6 +180,34 @@ describe.skipIf(!url)("the game's world", () => {
       await conn.db.delete(schema.gamePlayers);
     });
 
+    it("puts the last things players found in the guest book: who and what, nothing more", async () => {
+      expect(world.guestBook).toEqual([]);
+      await conn.db.insert(schema.gamePlayers).values([{ memberId: TOM }, { memberId: OWNER }, { memberId: GONE }]);
+      const at = (minute: number) => new Date(Date.UTC(2026, 11, 31, 10, minute));
+      const found = (memberId: string, kind: string, placeId: string, minute: number) => ({ memberId, kind, placeId, foundAt: at(minute) });
+      await conn.db.insert(schema.gameDiscoveries).values([
+        found(TOM, "zone", "town", 1),
+        found(TOM, "sub", "mill", 2),
+        found(OWNER, "secret", "la-grotte", 3),
+        found(TOM, "sub", `salon-${FIRST}`, 4),
+        // A channel that turned private, a unit, someone who opted out.
+        found(TOM, "sub", `salon-${SECRET}`, 5),
+        found(TOM, "archive", "3", 6),
+        found(GONE, "sub", "farm", 7),
+      ]);
+      const app = () => createApp({ db: conn.db, auth, ownerId: OWNER, clientDir: null, siteUrl: "https://archive.example.org", game: { dir: null, secret: "s".repeat(32), saves: true } });
+      const book = (await read(app())).world.guestBook;
+      expect(book).toEqual([
+        { memberId: TOM, kind: "sub", id: `salon-${FIRST}` },
+        { memberId: OWNER, kind: "secret", id: "la-grotte" },
+        { memberId: TOM, kind: "sub", id: "mill" },
+        { memberId: TOM, kind: "zone", id: "town" },
+      ]);
+      await conn.db.insert(schema.gameDiscoveries).values([found(TOM, "sub", "well", 8), found(TOM, "sub", "lake", 9)]);
+      expect((await read(app())).world.guestBook.map((g) => g.id)).toEqual(["lake", "well", `salon-${FIRST}`, "la-grotte", "mill"]);
+      await conn.db.delete(schema.gamePlayers);
+    });
+
     it("keeps the channels in the order they were added, silent ones included", () => {
       expect(world.channels.map((c) => c.id)).toEqual([SECOND, FIRST, QUIET]);
       expect(world.channels[2]).toMatchObject({ messages: { people: 0, bots: 0 }, lastAt: null, here: [], usual: 0 });
