@@ -475,6 +475,12 @@ GRAIN = (() => {
     base.onBeforeRender = (r, s, camera) => { if (camera === cam) { f.seen = frameNo; live.add(f); } };
     fresh.push(f);
   }
+  // a figure drawn once, out of the world (a small picture): its drawing printed at once. At that size the relief can't be told from it
+  function print(g) {
+    if (mode() === "a") return;
+    const f = { g, parts: null, mat: null, C: false, D: false, near: false };
+    partsOf(f); if (buildC(f)) g.userData.grain = f;
+  }
   function tick(camera) {
     frameNo++; const md = mode(), t0 = performance.now(); let built = 0; pending = 0;
     // building is spread: 4 ms a frame at most (a quarter of a frame at 60 a second), one figure at least
@@ -582,6 +588,6 @@ GRAIN = (() => {
     document.body.dataset.graincheck = JSON.stringify({ tenues: combos.size, ...res, bad });
   }, 200); }
 
-  return { add, live, mode, free, count, tick };
+  return { add, live, mode, free, count, tick, print };
 })();
 }

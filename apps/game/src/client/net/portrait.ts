@@ -57,8 +57,8 @@ export const pictureUrl = (id: string, avatar: string | null, size: number): str
 export const defaultPicture = (id: string): number => (/^\d+$/.test(id) ? Number((BigInt(id) >> 22n) % 6n) : 0);
 export const DEFAULT_COLORS = ["#5865f2", "#757e8a", "#3ba55c", "#faa61a", "#ed4245", "#eb459f"] as const;
 
-/** A picture drawn at that many pixels a side, that the page may read. Null when it doesn't come. */
-export function loadPicture(url: string, side: number): Promise<HTMLCanvasElement | null> {
+/** A picture drawn at that many pixels a side (its own size without), that the page may read. Null when it doesn't come. */
+export function loadPicture(url: string, side?: number): Promise<HTMLCanvasElement | null> {
   return new Promise((resolve) => {
     const image = new Image();
     const timer = setTimeout(() => { resolve(null); }, READ_MS);
@@ -68,8 +68,8 @@ export function loadPicture(url: string, side: number): Promise<HTMLCanvasElemen
     };
     image.crossOrigin = "anonymous";
     image.onload = () => {
-      const canvas = Object.assign(document.createElement("canvas"), { width: side, height: side });
-      canvas.getContext("2d", { willReadFrequently: true })?.drawImage(image, 0, 0, side, side);
+      const canvas = Object.assign(document.createElement("canvas"), { width: side ?? image.naturalWidth, height: side ?? image.naturalHeight });
+      canvas.getContext("2d", { willReadFrequently: true })?.drawImage(image, 0, 0, canvas.width, canvas.height);
       end(canvas);
     };
     image.onerror = () => { end(null); };

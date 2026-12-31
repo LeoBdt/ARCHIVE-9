@@ -25,6 +25,8 @@ const WEAR_HEAD = new Set(["hair", "beard", "glasses", "head", "face", "unit"]);
 // an old skin (v1: beard and glasses are booleans, no legs / shoes / back) -> v2, every field present. A v2 skin comes back unchanged.
 export function skinV2(s) {
   const o = JSON.parse(JSON.stringify(s ?? {}));
+  // a kind is for bots and units: the character the entry reads from a picture came as « human », and kept the flat face
+  if (o.kind === "human") delete o.kind;
   o.skin ??= "#e0ac85"; o.hair = { color: "#5a3a1e", shape: "short", part: 1, ...o.hair }; o.top = { color: "#2a3a5c", style: "tunic", ...o.top };
   o.beard = o.beard === true ? "full" : o.beard || "none"; o.glasses = o.glasses === true ? "square" : o.glasses || "none";
   o.head ??= "none"; o.extra ??= "none"; o.trousers ??= "#3a2f2a";
