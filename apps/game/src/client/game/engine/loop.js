@@ -31,7 +31,7 @@ import { MAP3 } from "../ui/map-relief.js";
 import { emoLine, emoTick } from "../emotes/emotes.js";
 import { PH, high, hitsBody, moveP, stepSnd, surfaceAt, upDown } from "../actors/physics.js";
 import { seatLine, seatTick } from "../actors/seats.js";
-import { landLine, landTick } from "../world/more-hook.js";
+import { MORE, landLine, landTick } from "../world/more-hook.js";
 import { CAM, camFloor, camFoot, camFootEase, camRegime, camSolve, camWalk, camWish, ghostTick, occInit } from "../camera/camera.js";
 import { FOND, fondTick } from "../ui/wardrobe-backdrop.js";
 import { FOV_IN, camGlideFree, camStation } from "../camera/camera-rooms.js";
@@ -157,7 +157,7 @@ export function frame(now = performance.now()) {
   // gliding to a « poste » or back: the camera rises fast and comes down late, so it passes over the low walls, not through them
   if (S.tr > 0 && kk < 1) { const p = cam.position, ky = 1 - Math.exp(-dt * (wantPos.y < p.y ? 3.5 : 13)); p.x += (wantPos.x - p.x) * kk; p.z += (wantPos.z - p.z) * kk; p.y += (wantPos.y - p.y) * ky; }
   else cam.position.lerp(wantPos, kk);
-  curLook.lerp(wantLook, kk); cam.lookAt(curLook);
+  curLook.lerp(wantLook, kk); cam.lookAt(curLook); MORE.look?.(dt);
   { const to = S.tp?.fov ?? (S.st ? S.fov : CAM.b || CAM.out ? FOV_IN : FOV); if (Math.abs(cam.fov - to) > 0.01) { cam.fov += (to - cam.fov) * (1 - Math.exp(-dt * 10)); cam.updateProjectionMatrix(); } }
   cam.updateMatrixWorld();
   ghostTick();

@@ -17,7 +17,7 @@ import { MAIN_W, PLAZA, ROADS, ROAD_X, SHOP_PATH, SHOP_PLOT, SLOTS, STREET_W, TO
 import { plainAt, reliefAt, reliefLay } from "./relief.js";
 import { paveCourt } from "./court.js";
 import { CELLAR, archiveLay, cellarCut as cellarHole, cutOut, underCellar } from "./archive-plan.js";
-import { MORE } from "./more-hook.js";
+import { MORE, landSays } from "./more-hook.js";
 import { passCarve } from "./pass-carve.js";
 import { rl2Dip, reliefGround } from "./relief-slopes.js";
 import { posteBarrel, posteCrate, posteLamp } from "./stations.js";
@@ -280,7 +280,7 @@ grassMat = (() => {
     natOn("rock");
     const out = (x, z) => Math.hypot(x, z) > 300 && (Math.abs(x) > WORLD || Math.abs(z) > WORLD);
     // no pine on what is built on the rock: the belvedere, the old watchtower
-    const bare = (x, z) => (x > -12 && x < 16 && z > -204 && z < -188) || (x > 168 && x < 184 && z > -28 && z < -12);
+    const bare = (x, z) => (x > -12 && x < 16 && z > -204 && z < -188) || (x > 168 && x < 184 && z > -28 && z < -12) || landSays("taken", x, z);
     const solidH = (i, j) => (i < 0 || j < 0 || i >= MN || j >= MN || out(MO + i * MC + 2, MO + j * MC + 2) ? 0 : CAVE.get(i + j * MN)?.[1] ?? MH[i + j * MN]);
     const parts = Array.from({ length: 17 }, () => ({ v: new Vox(), box: [1e9, 0, 1e9, -1e9, 0, -1e9] })), ROCK = ["#5d6470", "#535a66", "#666d78", "#6b5d52", "#5a616c", "#4d545f"];
     for (let j = 0; j < MN; j++, LOADER.at("land", 0.5 + (0.3 * j) / MN)) for (let i = 0; i < MN; i++) {
