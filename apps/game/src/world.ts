@@ -140,9 +140,11 @@ export class World {
       case "notes":
         player.account?.note(message.notes, now);
         break;
-      // Whether they bought what they wear, play or bring along isn't known here yet: any piece and any emote of the game's lists
-      // goes through, and any pet that is for sale. The check comes with the purse (plan step 6).
+      // Whether they bought what they play or bring along isn't known here yet: any emote of the game's lists goes through,
+      // and any pet that is for sale. The check comes with the purse (plan step 6).
       case "look":
+        // A paid piece that isn't theirs: tried on, it stays on their own screen.
+        if (player.account && !player.account.mayWear(message.look)) break;
         player.look = message.look;
         player.account?.change({ look: message.look });
         this.#tell({ t: "look", id: player.id, look: message.look }, player);

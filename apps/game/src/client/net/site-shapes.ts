@@ -16,7 +16,7 @@ export const machineShape = z.object({ cpu: z.number().nullable(), memory: share
 export const gravesShape = gravesOfDay.transform((day) => day.graves);
 
 /** /api/me */
-export const meShape = z.object({ id: z.string() });
+export const meShape = z.object({ id: z.string(), name: z.string().optional(), avatar: z.string().nullish() });
 
 /** /api/skills, by ID. Without their names: private channels' skills are in it, the snapshot leaves them out. */
 export const skillsShape = z

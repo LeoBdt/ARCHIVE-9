@@ -7,7 +7,7 @@ import { loadSaves, Saves, SAVES } from "./saves.ts";
 import { Session, type Mine, type Theirs } from "./session.ts";
 
 const AT = "2026-12-31T10:00:00.000Z";
-const EMPTY: GameAccount = { found: [], look: null, pet: null, options: null, notes: null };
+const EMPTY: GameAccount = { found: [], owned: [], look: null, pet: null, options: null, notes: null };
 const NOTES = { entered: true, photo: false, finales: {}, petKey: null, playedS: 60, walkedM: 90 };
 const PROGRESS = { v: 1, zones: {}, subs: {}, secrets: {}, archives: {}, finales: {}, playedS: 0, walkedM: 0 };
 
@@ -58,7 +58,7 @@ describe("with an account", () => {
     browser.set("a9-garde", JSON.stringify({ skin: { head: "crown" }, owned: ["head:crown"], entree: false }));
     browser.set("a9-opts", JSON.stringify({ amb: true, relief: false, admin: "owner" }));
     const look = toLook({ head: "hat" });
-    const saves = using({ found: [{ kind: "sub", id: "mill", at: AT }], look, pet: "renard", options: { amb: false, mix: { music: 0.4 } }, notes: NOTES });
+    const saves = using({ found: [{ kind: "sub", id: "mill", at: AT }], owned: [], look, pet: "renard", options: { amb: false, mix: { music: 0.4 } }, notes: NOTES });
     expect(read(saves, "a9-progress")).toEqual({ ...PROGRESS, subs: { mill: AT }, playedS: 60, walkedM: 90, shop: { bal: 12, own: { pet: ["roy", "renard"], emote: [] }, pet: "renard" } });
     expect(read(saves, "a9-garde")).toEqual({ skin: look, owned: ["head:crown"], entree: true, ia: "no" });
     expect(read(saves, "a9-opts")).toMatchObject({ amb: false, mix: { music: 0.4 }, relief: false, admin: "owner" });
@@ -76,14 +76,40 @@ describe("with an account", () => {
     expect(sent).toEqual([{ t: "options", options: { amb: false } }, { t: "notes", notes: { ...NOTES, photo: true, playedS: 0, walkedM: 0 } }]);
   });
 
+  it("keeps the first visit's character here until the account has it", () => {
+    browser.set("a9-garde", JSON.stringify({ skin: { head: "hat" }, entree: true, ia: "yes" }));
+    const saves = using(EMPTY);
+    const save = read(saves, "a9-garde");
+    saves.keep("a9-garde", JSON.stringify({ ...save, avatar: "3f1c" }));
+    // The game's server never answered, and the page is loaded again.
+    expect(read(using(EMPTY), "a9-garde")).toMatchObject({ skin: { head: "hat" }, entree: true, ia: "yes", avatar: "3f1c" });
+  });
+
   it("keeps in the browser only what the account doesn't take", () => {
     const saves = using({ ...EMPTY, notes: NOTES, options: {} });
     saves.keep("a9-progress", JSON.stringify({ ...PROGRESS, secrets: { "la-grotte": AT }, shop: { bal: 5 } }));
     saves.keep("a9-garde", JSON.stringify({ skin: { head: "crown" }, owned: ["head:crown"], entree: true }));
     saves.keep("a9-opts", JSON.stringify({ amb: false, relief: true, v: 4 }));
     expect(inBrowser("a9-progress")).toEqual({ shop: { bal: 5 } });
-    expect(inBrowser("a9-garde")).toEqual({ owned: ["head:crown"] });
+    expect(inBrowser("a9-garde")).toEqual({ owned: ["head:crown"], worn: toLook({ head: "crown" }) });
     expect(inBrowser("a9-opts")).toEqual({ relief: true, v: 4 });
+  });
+
+  it("wears here what this browser bought, and shows the others what the server knows", () => {
+    const paid = toLook({ head: "crown", back: "dragon", glasses: "round" });
+    const known = toLook({ back: "dragon", glasses: "round" });
+    const account = { ...EMPTY, notes: NOTES, owned: ["back:dragon"] };
+    const saves = using(account);
+    expect(saves.shown(paid)).toEqual(known);
+    saves.keep("a9-garde", JSON.stringify({ skin: paid, owned: ["head:crown"], entree: true, avatar: "3f1c" }));
+    // The next visit: the same clothes, and both pieces are theirs.
+    expect(read(using({ ...account, look: known }), "a9-garde")).toMatchObject({ skin: paid, owned: ["head:crown", "back:dragon"] });
+    // Changed on another machine meanwhile: that one wins.
+    expect(read(using({ ...account, look: toLook({ head: "cap" }) }), "a9-garde")).toMatchObject({ skin: toLook({ head: "cap" }) });
+    // Without accounts nobody checks.
+    expect(using(null).shown(paid)).toEqual(paid);
+    saves.tell(send, 0);
+    expect(sent).toMatchObject([{ t: "notes", notes: { avatar: "3f1c" } }]);
   });
 
   it("sends a change once, and no more than one a second", () => {
@@ -174,7 +200,7 @@ describe("what is found, told to the server", () => {
 
 describe("another machine changed the account meanwhile", () => {
   const nothing = () => undefined;
-  const LOOKS = { old: toLook({ head: "hat" }), other: toLook({ head: "crown" }), mine: toLook({ head: "beret" }) };
+  const LOOKS = { old: toLook({ head: "hat" }), other: toLook({ head: "cap" }), mine: toLook({ head: "beret" }) };
   const SAVED: GameAccount = { ...EMPTY, look: LOOKS.old, pet: "renard", options: { amb: true, bots: true }, notes: NOTES };
   /** Their page, open since `SAVED`. */
   const open = (saved: GameAccount | null = SAVED) => {
