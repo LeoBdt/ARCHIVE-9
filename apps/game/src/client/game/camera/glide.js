@@ -7,7 +7,7 @@ import { hk } from "../ui/pointing.js";
 import { ZCAM } from "../emotes/zone-camera.js";
 import { inBox } from "../actors/physics.js";
 import { CAM, CAM_GAP, CAM_HOP, CAM_MIN, CAM_TALL, CAM_THICK, GHOSTS, OCC, camDir, camWish } from "./camera.js";
-import { CAM_JAMB, CAM_PASS, CAM_ROOMY, CAM_THRESH, ROOM_TURN, THIN_GAP, gateU, roomAnchor, roomFree, roomLim, roomOf, roomPitch } from "./camera-rooms.js";
+import { CAM_JAMB, CAM_PASS, CAM_ROOMY, CAM_THRESH, ROOM_TURN, SWING_FOLLOW, THIN_GAP, gateU, roomAnchor, roomFree, roomLim, roomOf, roomPitch } from "./camera-rooms.js";
 import { SEE, SEE_EASE, SEE_RAMP } from "./see-player-base.js";
 import { SEEP, seeAng } from "./see-player.js";
 import { camTarget, curLook } from "../engine/loop.js";
@@ -48,13 +48,13 @@ export function roomFollow(dt) {
   const R = RF, P = player.position, fresh = simT - R.at > dt + 1e-6, step = Math.hypot(P.x - R.px, P.z - R.pz); R.at = simT; R.px = P.x; R.pz = P.z;
   // your hand: any change of the yaw that is not this turn's own
   if (R.yaw !== null && S.yaw !== R.yaw) { R.hand = simT; R.to = null; R.v = 0; R.room = 0; }
-  if (!R.on || fresh || step > CAM_HOP || !CAM.b || CAM.g || CAM.door || CAM.pass || CAM.cutAt === simT || SEE.own || S.follow || S.st || S.tp || S.intro || ZCAM.ph) {
+  if (!R.on || fresh || step > CAM_HOP || !CAM.b || (CAM.g && !CAM.b.cam.swing) || CAM.door || CAM.pass || CAM.cutAt === simT || SEE.own || S.follow || S.st || S.tp || S.intro || ZCAM.ph) {
     if (SEE.own && R.h !== null) R.bh = R.h; else if (!CAM.b) R.bh = null;
     R.to = null; R.v = 0; R.tx = P.x; R.tz = P.z; R.h = null; R.side = 0; R.yaw = S.yaw; return;
   }
   // the way you walk: from a point dragged RF_ARM behind you (a step back, a turn on the spot give no way until you are RF_ARM further)
   // (a room may ask for a longer way before the camera turns, b.rfArm: the shop, where you step round a stand every two metres, 46-zz-shop.js)
-  const ARM = CAM.b.rfArm ?? RF_ARM, dx = P.x - R.tx, dz = P.z - R.tz, d = Math.hypot(dx, dz); if (d > ARM) { R.tx = P.x - (dx / d) * ARM; R.tz = P.z - (dz / d) * ARM; }
+  const ARM = CAM.b.rfArm ?? (CAM.b.cam.swing ? 1 : RF_ARM), dx = P.x - R.tx, dz = P.z - R.tz, d = Math.hypot(dx, dz); if (d > ARM) { R.tx = P.x - (dx / d) * ARM; R.tz = P.z - (dz / d) * ARM; }
   R.h = d >= ARM - 1e-3 ? Math.atan2(dx, dz) : null;
   if (R.bh !== null && R.h !== null && seeAng(R.h, R.bh) > 0.5) R.bh = null;
   if (R.h !== null && step > 1e-4 && R.bh === null && simT - R.hand >= 2 * SEEP.wait) {
@@ -63,7 +63,7 @@ export function roomFollow(dt) {
     if (R.to !== null || Math.abs(to - S.yaw) > RF_MIN) { if (R.to === null) R.turns++; R.to = to; }
   }
   if (R.to !== null) {
-    const a = R.to - S.yaw, m = Math.abs(a), rate = SEEP.rate; R.v = Math.min(rate, R.v + (rate * dt) / SEE_RAMP);
+    const a = R.to - S.yaw, m = Math.abs(a), rate = CAM.b.cam.swing ? SWING_FOLLOW : SEEP.rate; R.v = Math.min(rate, R.v + (rate * dt) / SEE_RAMP);
     const s = m < 0.005 ? a : Math.sign(a) * Math.min(m, Math.min(R.v, SEE_EASE * m + 0.05) * dt);
     // (the eased yaw turns with it: the camera is not behind this turn; the tests read the camera's own turns in SEE.sum; rule 8 must not take it for a hand)
     S.yaw += s; S.cy += s; R.sum += s; R.room += s; SEE.sum += s; if (SEE.yaw != null) SEE.yaw += s; if (m < 0.005) { R.to = null; R.v = 0; }

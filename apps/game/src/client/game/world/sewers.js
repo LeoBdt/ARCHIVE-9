@@ -61,13 +61,14 @@ function place() {
   tipBox(HOLE[0], -0.2, HOLE[1], 5, 0.3, 5, () => fiche("La grille", "En dessous, le tas du jour.", "L'escalier est de l'autre côté du bord."));
   tipBox(101.2, FL + 1.3, 8.6, 0.8, 3.2, 0.7, () => fiche("Ignorer", "C'est ne pas répondre. Ce qui s'écrit dans un salon que j'écoute reste dans mes archives."));
   // the camera: one room of air per place (camera-rooms.js). The cistern first, it owns its four doorways
+  const vault = [ROOMS.gallery[0] + 0.4, FL, ROOMS.gallery[1], ROOMS.gallery[2] - 0.4, -9.7, ROOMS.gallery[3]]; // the gallery under its ribs
   const gate = (s, r, along, depth, yard) => ({ s, a0: r[along], a1: r[along + 2], y1: r[5], depth, yard }), air = (r) => [r[0], r[4], r[1], r[2], r[5], r[3]], landing = [ROOMS.landing[0], BAL, STAIR.z0, STAIR.sky, -2.6, STAIR.z1], open = [STAIR.sky, BAL, STAIR.z0, STAIR.x1, 40, STAIR.z1];
-  camRoom(sewers, { box: [hx0, FL, hz0, hx1, CEIL - 0.3, hz1], gates: [gate("s", ROOMS.pass, 0, 1.6, landing), gate("w", ROOMS.hideDoor, 1, 1, air(ROOMS.hide)), gate("e", ROOMS.storeDoor, 1, 1.4, air(ROOMS.store)), gate("n", ROOMS.galleryDoor, 0, 1.4, air(ROOMS.gallery))], under: true });
+  camRoom(sewers, { box: [hx0, FL, hz0, hx1, CEIL - 1.3, hz1], gates: [gate("s", ROOMS.pass, 0, 1.6, landing), gate("w", ROOMS.hideDoor, 1, 1, air(ROOMS.hide)), gate("e", ROOMS.storeDoor, 1, 1.4, air(ROOMS.store)), gate("n", ROOMS.galleryDoor, 0, 1.4, vault)], under: true, swing: "sewers", far: 12 });
   sewers.slabs = [[62, BAL - 0.6, 27, 80, BAL, 31]];
-  const part = (name, box, gates = [], slabs = []) => camRoom({ name, slabs }, { box, gates, under: true });
+  const part = (name, box, gates = [], slabs = [], over = []) => camRoom({ name, slabs }, { box, gates, under: true, swing: "sewers", open: over });
   part("l'escalier des égouts, en bas", landing, [{ s: "e", a0: STAIR.z0, a1: STAIR.z1, y1: -2.4, depth: 0.3, yard: open }], [[66.4, -4.2, 32.6, 71, -2, 35.6], [71, -3.4, 32.6, 72.6, -2, 35.6]]);
-  part("l'escalier des égouts", open, [{ s: "e", a0: STAIR.z0, a1: STAIR.z1, y1: 3.2, depth: 0.8 }]);
-  part("la cachette", air(ROOMS.hide)); part("les ballots", air(ROOMS.store)); part("la galerie", air(ROOMS.gallery), [gate("n", ROOMS.sluiceDoor, 0, 1.2, air(ROOMS.sluice))]); part("la vanne", air(ROOMS.sluice));
+  part("l'escalier des égouts", open, [{ s: "e", a0: STAIR.z0, a1: STAIR.z1, y1: 3.2, depth: 0.8 }], [], [[40, 1, 0, 140, 60, 80]]);
+  part("la cachette", air(ROOMS.hide)); part("les ballots", air(ROOMS.store)); part("la galerie", vault, [gate("n", ROOMS.sluiceDoor, 0, 1.2, air(ROOMS.sluice))]); part("la vanne", air(ROOMS.sluice));
   // for the look: where the stone is, and what lies on the water
   SEW.box = { x: 53, y: -17, z: -48, w: 64, h: 18, d: 86 }; SEW.mist = [[0.050, 0.046, 0.028], 0.5, WL]; SEW.root = root;
   SEW.sky = [(HOLE[0] + HOLE[2]) / 2, (HOLE[1] + HOLE[3]) / 2, (HOLE[2] - HOLE[0]) / 2, 0.9]; const airs = ["hall", "hide", "store", "gallery", "sluice", "landing"].map((k) => { const r = ROOMS[k]; return [[r[0], r[4], r[1]], [r[2], r[5], r[3]]]; });

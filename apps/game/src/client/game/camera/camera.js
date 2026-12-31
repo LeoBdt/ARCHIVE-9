@@ -8,7 +8,7 @@ import { buildings } from "../world/buildings.js";
 import { player } from "../actors/people.js";
 import { FOLLOW, FOV, HALO } from "./views.js";
 import { inBox } from "../actors/physics.js";
-import { CAM_JAMB, CAM_THRESH, FOV_IN, ROOM_BACK, ROOM_HOLD, ROOM_OVER, ROOM_SLAB, ROOM_SWING, ROOM_TALL, ROOM_THICK, SLAB, camFix, camIn, doorAir, doorAnchor, gateU, gateV, roomSolve } from "./camera-rooms.js";
+import { CAM_JAMB, CAM_THRESH, FOV_IN, ROOM_BACK, ROOM_HOLD, ROOM_OVER, ROOM_SLAB, ROOM_SWING, ROOM_TALL, ROOM_THICK, SLAB, camFix, camIn, doorAir, doorAnchor, gateU, gateV, roomSolve, swingFrom } from "./camera-rooms.js";
 import { SEE } from "./see-player-base.js";
 import { camSee, seeOrbit } from "./see-player.js";
 import { RF, camGlideStart, camGliding } from "./glide.js";
@@ -225,7 +225,7 @@ export const camDir = (yaw, p) => { const c = Math.cos(p); return [Math.sin(yaw)
 // (what it looks at, kept CAM_GAP off the walls in a room)
 export function camSolve(t, yaw, pitch, dist, dt) {
   const vol = CAM.vol; if (CAM.cap === null) { CAM.cap = dist; CAM.was = dist; } camOutTick(t);
-  CAM.at.copy(t); camSpeed(t, yaw, dt);
+  swingFrom(cam.position, CAM.at); CAM.at.copy(t); camSpeed(t, yaw, dt);
   // in a room, or on the way through its doorway (87-rooms.js)
   const sol = roomSolve(t, yaw, pitch, dist, dt); if (sol) return sol;
   // hidden behind a big thing for a while: it turns (S.yaw), lifts a little (SEE.lift) or comes to your side of it (87-see.js)
@@ -298,7 +298,8 @@ export function camRegime(p) {
   tmp2.set(p.x, CAM.foot ?? p.y, p.z); const was = CAM.b;
   camIn(tmp2); if (CAM.b !== was) CAM.pullAt = CAM.liftAt = -9;
   // into a building or out of one: the camera does not travel through the wall, it cuts (once the pitch of the new place is known, below)
-  const cut = CAM.b !== was && ((was && !was.cam.under) || (CAM.b && !CAM.b.cam.under));
+  // (between a room and the stair that goes down from it there is no wall: it swings, camera-rooms.js)
+  const cut = CAM.b !== was && !CAM.b?.cam.swing && !was?.cam.swing && ((was && !was.cam.under) || (CAM.b && !CAM.b.cam.under));
   CAM.vol = CAM.b || S.st || S.tp || S.follow ? null : CAM_VOLS.find((v) => v.in(tmp2)) ?? null;
   const range = CAM.b ? CAM.b.cam.pitch : CAM.vol?.pitch;
   if (range) { CAM.pitch0 ??= S.pitch; S.pitch = Math.min(range[1], Math.max(range[0], S.pitch)); }
