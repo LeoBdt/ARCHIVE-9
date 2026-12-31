@@ -3,10 +3,10 @@ import type { ClientMessage } from "@archive-9/game-protocol/client-message";
 import { toLook, type Emote, type Look, type Pet } from "@archive-9/game-protocol/look";
 import { fromWire, TICK_MS, toWire, type PlayedEmote, type Pose, type ServerMessage, type WirePlayer } from "@archive-9/game-protocol/protocol";
 import { SIGNS_PER_S, WARP_MS } from "@archive-9/game-protocol/rules";
-import { lookSchema, type GameAccount, type GameNotes, type GameOptions } from "@archive-9/game-protocol/account";
+import type { GameAccount, GameNotes, GameOptions } from "@archive-9/game-protocol/account";
 import type { FoundKind } from "@archive-9/game-protocol/places";
 import { ServerClock } from "./clock.ts";
-import { SURE_MS, type Saves } from "./saves.ts";
+import { lookText, SURE_MS, type Saves } from "./saves.ts";
 import { Track } from "./track.ts";
 
 /** Your own character, as the game holds it at this frame. */
@@ -74,9 +74,6 @@ const WARP_GAP_MS = WARP_MS * 1.2;
 /** Half of what the server lets through at once: the rest is for what the network holds back. */
 const SIGNS_AT_ONCE = 5 * SIGNS_PER_S;
 
-/** The same text for the same look, wherever it comes from. */
-const lookText = (skin: unknown) => JSON.stringify(lookSchema.parse(toLook(skin)));
-
 const samePlace = (a: Pose, b: Pose) => Math.hypot(a.x - b.x, a.z - b.z) <= STEP_MAX_M;
 
 /** Tells the server what you do and shows what the others do, once a frame. */
@@ -105,7 +102,7 @@ export class Session {
     this.#send = send;
     this.#saves = saves;
     const { look, pet } = saves?.worn ?? {};
-    if (look) this.#base.look = lookText(look);
+    if (look) this.#base.look = lookText(this.#look(look));
     if (pet !== undefined) this.#base.pet = pet;
   }
 
@@ -193,6 +190,11 @@ export class Session {
     if (this.#send({ t: "move", n: this.#me.back, at: this.#stamp(local), pose: toWire(pose) })) this.#was = pose;
   }
 
+  /** What the others see of a skin: the server refuses a piece it doesn't know to be yours. */
+  #look(skin: unknown): Look {
+    return this.#saves?.shown(skin) ?? toLook(skin);
+  }
+
   /** Another machine may have changed the account since: this page takes it, except for what it changed itself and couldn't say. */
   #catchUp(account: GameAccount | null): void {
     const mine = this.#stage.mine();
@@ -202,7 +204,7 @@ export class Session {
     if (this.#saves?.account) for (const { kind, id, at } of account.found) this.#stage.book(kind, id, at);
     const theirs: Theirs = { ...kept };
     if (account.look) {
-      const [here, there] = [lookText(mine.skin), lookText(account.look)];
+      const [here, there] = [lookText(this.#look(mine.skin)), lookText(account.look)];
       if (here !== there && (this.#base.look === undefined || here === this.#base.look)) theirs.look = account.look;
       this.#base.look = there;
     }
@@ -241,9 +243,9 @@ export class Session {
     this.#saves?.tell(this.#send, local);
     const told = this.#told;
     const say = (message: ClientMessage) => this.#signs.take(local) && this.#send(message);
-    if (mine.skin !== told.skin && say({ t: "look", look: toLook(mine.skin) })) {
+    if (mine.skin !== told.skin && say({ t: "look", look: this.#look(mine.skin) })) {
       told.skin = mine.skin;
-      this.#flying.push({ at: local, base: { look: lookText(mine.skin) } });
+      this.#flying.push({ at: local, base: { look: lookText(this.#look(mine.skin)) } });
     }
     if (mine.pet !== told.pet && say({ t: "pet", pet: mine.pet })) {
       told.pet = mine.pet;

@@ -44,3 +44,4 @@ export * from "./repositories/world-castle.ts";
 export * from "./repositories/world-live.ts";
 export * from "./game-role.ts";
 export * from "./repositories/game-account.ts";
+export * from "./repositories/portraits.ts";

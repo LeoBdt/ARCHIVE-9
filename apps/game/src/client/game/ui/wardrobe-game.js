@@ -1,8 +1,8 @@
 import { $, DEVTOOLS } from "../engine/boot.js";
 import { GARDE_GATE } from "./wardrobe-gate.js";
-import { GATEKEEP } from "./loading-screen.js";
+import { GATEKEEP, LOAD } from "./loading-screen.js";
 import { HASH, S, cam, hv } from "../engine/three-setup.js";
-import { WEAR_SAVE, wearDress, wearPlayerSkin } from "../actors/wear-player.js";
+import { WEAR_SAVE, wearDress, wearKeep, wearPlayerSkin } from "../actors/wear-player.js";
 import { player } from "../actors/people.js";
 import { toggleOpts } from "./options.js";
 import { GARDE_CSS } from "./wardrobe-css.js";
@@ -13,6 +13,8 @@ import { ARRIVE } from "../camera/arrival.js";
 import { pnPhotoCase } from "../admin/panel-characters.js";
 import { clk, frame } from "../engine/loop.js";
 import { addRules, html, put } from "../../ui/html.ts";
+import { DEFAULT_COLORS, defaultPicture, loadPicture, pictureUrl, readPortrait, REAL_PICTURE, sendPortrait } from "../../net/portrait.ts";
+import { SITE } from "../../net/site.ts";
 
 /* ---------- the entry and the wardrobe in the game: when they open, what they do to the player, what they keep ----------
    The two screens are the validated page's (87-garde-2-ecrans.js, its stylesheet in 87-garde-0-css.js). They are mounted in a shadow root
@@ -22,6 +24,7 @@ import { addRules, html, put } from "../../ui/html.ts";
    - The entry: once, the first time someone comes in, between the loading screen's button and the arrival. « Entrer dans le Royaume » puts
      the chosen character on the player, keeps it, and the arrival plays. After that the game opens straight on the arrival.
      Options, « Dev (maquette) », « Rejouer l'entrée » plays it again (a temporary line).
+     Another profile picture since: the same place asks which character to keep (the case « change »).
    - The wardrobe: Options, « Mon personnage », « Ouvrir la garde-robe ». « Enregistrer » dresses the player in the world at once and keeps
      the skin. A paid piece that is not owned can be tried on, not saved (wearOwns, 32-wear-6-joueur.js).
    Test hooks: #entree (or #entree=panne, plafond, change, change-non) forces the entry once the world stands; #intro&entree plays it where
@@ -57,12 +60,30 @@ function gardeUnmount() {
   fondOff(); GARDE.host.remove(); GARDE_VUES.rest(); Object.assign(GARDE, { host: null, root: null, stage: null, scr: null, flow: null }); GARDE_GATE.on = false; }
 
 // #entree=noir is a backdrop, not a case
-function gardeCas() { const c = hv("entree"); return !c || c === "noir" ? pnPhotoCase() : c; } // pnPhotoCase: « plafond » when the owner stopped the pictures or the day's budget is spent (admin panel)
+function gardeCas() { if (GARDE.me) return WEAR_SAVE.entree ? "change" : "premier"; const c = hv("entree"); return !c || c === "noir" ? pnPhotoCase() : c; } // pnPhotoCase: « plafond » when the owner stopped the pictures or the day's budget is spent (admin panel)
+// The player's own picture, read while the world loads: the way in waits for it, and never fails for it
+async function gardeMe() {
+  const [me, known] = await Promise.all([SITE.me.settled(), readPortrait()]), { id = "0", name, avatar: seen = null } = me.data ?? {}, avatar = known ? known.avatar : seen;
+  const [hi, cvs] = await Promise.all([avatar ? loadPicture(pictureUrl(id, avatar, 64), 64) : null, loadPicture(pictureUrl(id, avatar, avatar ? 16 : 64), 16)]);
+  const read = !avatar || (hi && cvs), defaultColor = DEFAULT_COLORS[defaultPicture(id)];
+  GARDE.me = GARDE_UI.meet({ id, name, avatar: read ? avatar : null, broken: !me.data || !read, defaultColor, cvs: (read && cvs) || gardePlain(defaultColor), hi, off: !known, cap: known?.cap, send: (look) => sendPortrait(avatar, look) }, read ? known?.answer : null);
+  if (GARDE.me.broken || !WEAR_SAVE.entree) return;
+  // they came in before this was kept: from now on, a change is one
+  if (WEAR_SAVE.avatar === undefined) { WEAR_SAVE.avatar = avatar ?? ""; wearKeep(); }
+  // the one before, if Discord still has it: else their character's head stands for it
+  else if (gardeChanged()) GARDE.prev = (await loadPicture(pictureUrl(id, WEAR_SAVE.avatar || null, WEAR_SAVE.avatar ? 16 : 64), 16))?.toDataURL();
+}
+const gardePlain = (color) => { const c = Object.assign(document.createElement("canvas"), { width: 16, height: 16 }), g = c.getContext("2d"); g.fillStyle = color; g.fillRect(0, 0, 16, 16); return c; };
+// not the picture their character was settled on any more
+const gardeChanged = () => !!GARDE.me && !GARDE.me.broken && !GARDE.later && !!WEAR_SAVE.entree && WEAR_SAVE.avatar !== undefined && WEAR_SAVE.avatar !== (GARDE.me.avatar ?? "");
 // the entry. ex: the case (premier: a first visit). then: what follows once the player is in
 function gardeEntree(ex, then) {
   const U = GARDE_UI, fond = fondMode(); gardeMount(false, fond);
-  U.onbA(GARDE.flow, { a: U.AVATARS[U.ST.ava], ex, scr: GARDE.scr, done: (st) => {
-    Object.assign(WEAR_SAVE, { entree: true, ia: st.consent, res: st.res });
+  U.onbA(GARDE.flow, { a: U.AVATARS[U.ST.ava], ex, scr: GARDE.scr, mine: wearPlayerSkin(), prev: GARDE.prev,
+    // « Plus tard »: their character stays, and the question comes back at the next visit
+    ...(GARDE.me ? { later: () => { GARDE.later = true; gardeUnmount(); then?.(); } } : {}), done: (st) => {
+    Object.assign(WEAR_SAVE, { entree: true, ia: st.consent ?? WEAR_SAVE.ia, res: st.res });
+    if (GARDE.me && !GARDE.me.broken) WEAR_SAVE.avatar = GARDE.me.avatar ?? "";
     wearDress(U.onbSkin(st)); if (fond !== "col") { gardeUnmount(); return then?.(); }
     // over the pass: the arrival starts under the sheet, which fades in half a second
     const host = GARDE.host; host.style.transition = "opacity .5s"; host.style.opacity = 0; fondOff(); then?.(); setTimeout(() => { if (GARDE.host === host) gardeUnmount(); }, 500);
@@ -71,7 +92,7 @@ function gardeEntree(ex, then) {
 // called by the way in (arrivalEnter, 88-arrival.js) with itself: true when the entry takes the player first, and calls back when he is through
 export function gardeEntryFirst(then) {
   const forced = HASH.includes("entree") && !GARDE.played;
-  if (!forced && (WEAR_SAVE.entree || HASH.includes("intro"))) return false;
+  if (!forced && ((WEAR_SAVE.entree && !gardeChanged()) || HASH.includes("intro"))) return false;
   // black behind the sheet (Léo, 28/12): the loading screen goes, the arrival's own frame (its bars, its « passer ») waits, and the arrival
   // only starts once the player is through
   GARDE.played = true; $("#load").style.visibility = "hidden"; $("#cine").style.visibility = "hidden"; const t0 = performance.now();
@@ -79,16 +100,17 @@ export function gardeEntryFirst(then) {
 }
 // the wardrobe, on the player's own skin. The model's character is offered when he said yes to the model and it drew another one
 function gardeOuvre() {
-  const U = GARDE_UI, a = U.AVATARS[U.ST.ava], mo = WEAR_SAVE.ia === "yes" && a.verdict === "redo"; gardeMount(true);
-  U.EDITORS.A(GARDE.flow, { a, start: wearPlayerSkin(), model: mo ? a.redo : null, modelNote: !a.avatar ? "Pas de photo à envoyer" : WEAR_SAVE.ia !== "yes" ? "Photo non envoyée à l'IA" : "L'IA a validé celui du code", onSave: (s) => wearDress(s), onClose: gardeUnmount });
+  const U = GARDE_UI, a = U.AVATARS[U.ST.ava], mo = (GARDE.me || WEAR_SAVE.ia === "yes") && a.verdict === "redo"; gardeMount(true);
+  U.EDITORS.A(GARDE.flow, { a, start: wearPlayerSkin(), model: mo ? a.redo : null, modelNote: !a.avatar ? "Pas de photo à envoyer" : GARDE.me && !a.verdict ? "Pas d'avis de l'IA sur cette photo" : !GARDE.me && WEAR_SAVE.ia !== "yes" ? "Photo non envoyée à l'IA" : "L'IA a validé celui du code", onSave: (s) => wearDress(s), onClose: gardeUnmount });
 }
-// Options (70-options.js): the wardrobe's line, and the temporary one that plays the entry again
-export function gardeOpts() { return html`<h3>Mon personnage</h3><div class="row"><button id="gwear">Ouvrir la garde-robe</button></div>`; }
+// Options (70-options.js): the wardrobe's line, and the one the entry points at: another character from the picture, the model's opinion with it
+export function gardeOpts() { return html`<h3>Mon personnage</h3><div class="row"><button id="gwear">Ouvrir la garde-robe</button>${GARDE.me?.avatar ? html`<button id="gphoto">Refaire d'après ma photo</button>` : ""}</div>`; }
 export function gardeOptsWire(el) {
-  const w = el.querySelector("#gwear"), r = el.querySelector("#gentree");
+  const w = el.querySelector("#gwear"), r = el.querySelector("#gentree"), again = el.querySelector("#gphoto");
   GARDE_VUES.warm(); // the Options are open: the wardrobe may be next
   if (w) w.onclick = () => { toggleOpts(); gardeOuvre(); };
   if (r) r.onclick = () => { toggleOpts(); gardeEntree(pnPhotoCase()); };
+  if (again) again.onclick = () => { toggleOpts(); gardeEntree("avis"); };
 }
 
 /* ----- test hooks ----- */
@@ -109,6 +131,7 @@ function gardeAudit() {
 }
 
 export function init() {
+if (REAL_PICTURE) LOAD.waits.push(gardeMe().catch((e) => console.error("picture:", e)));
 // every key and click, from the gate. A click on [data-a] goes to the component that carries it; a key to the wardrobe when it is open, else to the entry
 GARDE_GATE.fn = (e) => {
   if (!GARDE.root) return;

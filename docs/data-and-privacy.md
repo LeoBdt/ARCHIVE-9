@@ -26,6 +26,7 @@ Discord IDs are stored as `text`. Dates are `timestamptz`.
 | Who may try the game being prepared: their Discord ID, how far they may go, when they were let in and by whom, when they last opened it (`settings`, `game_testers` and `game_tester_dates`; the owner alone reads the dates) | until the owner takes them out, or `/oublie-moi` |
 | What was changed there, by whom, and who was let in or out (`settings`, `game_trial_log`) | the last 200 changes; `/oublie-moi` erases those about the member and their name on the others |
 | A player's game (`game_players`, `game_discoveries`, `game_items`): when they first came in, what they found and when, their character, their pet, the Options they chose, where they last stood, how long they played and how far they walked. `game_items` is for what they will buy, and stays empty until the shop takes payments | until `/oublie-moi` |
+| A profile picture shown to the model for their character (`game_portraits`): the name Discord gives the picture, the character the page made of it, the model's (pieces, colours, the kind of subject and one sentence on what it saw), what it cost and when. Never the picture | the last request until `/oublie-moi`, the others a day |
 | Site sessions | 7 days |
 | Backups | `BACKUP_KEEP_DAYS` (7 by default) |
 
@@ -40,7 +41,7 @@ The purge runs every 6 hours (see [Purge](memory.md#purge)).
 - their summary, relationship, corrections, feedback, preferences, voice welcomes and follow-ups;
 - their decisions, and what the models read or wrote about them (the exchanges of their replies, and any exchange naming them); journal events lose their name and data, setting changes who made them;
 - the notes ARCHIVE-1 to 8 wrote about them, the orders they gave or that were about them, and what meetings said of them; a method keeps its rule but loses a reason that names or quotes them, and a unit's bio or status line that names them goes at once;
-- their skills, their name history, their place among those who may try the game being prepared, and their game: progress, character, pet, Options and what they own. If they are playing at that moment, nothing more of them is written, and the game's server closes their game and lets go of it within 10 seconds or so.
+- their skills, their name history, their place among those who may try the game being prepared, and their game: progress, character, pet, Options, what they own, and what the model said of their profile picture. A picture about to be sent isn't. If they are playing at that moment, nothing more of them is written, and the game's server closes their game and lets go of it within 10 seconds or so.
 
 They are then opted out: no more archiving, no more replies. Run again when opted out, `/oublie-moi` offers to come back, starting from zero. `/mondossier` also offers to opt back in.
 
@@ -96,6 +97,14 @@ Only the owner can open the game; the people they let into [a trial](site.md#a-t
 
 What a player found, their Options and their time played go to them alone (`GET /api/jeu/compte` answers with the asker's own, whoever they are). The others see their character, their pet and where they are while they play.
 
+**Their profile picture.** The page reads it at Discord, in the player's browser, and makes the character itself. A model only sees it if the member clicks « Envoyer à l'IA », for that picture: another one is asked for again. Refusing sends nothing.
+
+- What leaves: the picture at 512 × 512 (a moving one, its first image), the character's pieces and colours, and the instructions the page shows behind « Voir la requête ». No name, no ID, no message.
+- Who gets it: the DeepSeek models of the `vision` route, through the same providers and hosts as the pictures posted on the server (Vercel, or OpenRouter and whoever runs the model for it, told not to keep it). If the first one fails, the next one gets it too. A model from anyone else in that route is never sent one: that isn't what the member agreed to.
+- What comes back only counts if it is made of the game's own free pieces and of colours. The model is told to describe the picture, not to guess who it is, nor an age, a gender or an origin.
+- What it says goes to that member alone (`GET /api/jeu/portrait` answers with the asker's own). The journal, open to all members, counts the call like any other picture, without whose it is, what was sent or what came back; so do the costs.
+- The account keeps their yes or no, and the name of the picture their character was settled on, to notice that it changed.
+
 What happens while they play (`/api/jeu/direct`, `/api/jeu/attente`) follows the same rule, with the rights as they stand when it is told:
 
 - In a public channel: who wrote, the bot's decision and its reason, and the text of the messages that wait for the analysis, as the site shows them.
@@ -118,7 +127,7 @@ The day's ledger isn't in either: the game reads the site's Journal with the pla
 | User | Used by | Rights |
 |---|---|---|
 | `POSTGRES_USER` | `bot`, `backup` | owns the schema; the bot runs the migrations and creates the users below |
-| `archive9_web` | `web` | reads every table; writes its login tables (`web_user`, `web_session`, `web_account`, `web_verification`), `site_admins` and `screen_keys`; inserts and updates `profile_facts`, `fact_corrections`, `settings`, `self_state_versions`, `site_requests`, `skills`, `fact_operations` and `capability_gaps`; updates only the decision of `unit_notes` (`status`, `decided_at`, `decided_by`, `ended_at`) |
+| `archive9_web` | `web` | reads every table; writes its login tables (`web_user`, `web_session`, `web_account`, `web_verification`), `site_admins` and `screen_keys`; inserts and updates `profile_facts`, `fact_corrections`, `settings`, `self_state_versions`, `site_requests`, `skills`, `fact_operations`, `capability_gaps` and `game_portraits` (what a member asks for); updates only the decision of `unit_notes` (`status`, `decided_at`, `decided_by`, `ended_at`) |
 | `archive9_introspect` | `bot` | reads only the views of the `introspect` schema, see [below](#introspection) |
 | `archive9_screen` | `screen` | reads only the columns listed in [`packages/db/src/screen-role.ts`](../packages/db/src/screen-role.ts) (no message, fragment, skill or notebook text), plus the `screen_budgets` and `screen_tidy` views (the caps in force; the tidy's operations with each merge's count), writes nothing |
 | `archive9_game` | `game` | reads and writes `game_players`, `game_discoveries` and `game_items`; reads the `id` and `opted_out_at` of `members`, and the `game_channels` view (the ID and rank of the public text channels, nothing of the private ones). No message, no fragment, no name |

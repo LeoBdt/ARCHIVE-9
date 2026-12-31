@@ -51,7 +51,7 @@ export const book = bookSet;
 /** @type {import("../../net/session.ts").Stage["adopt"]} */
 export function adopt({ look, pet, options, notes }) {
   if (notes) {
-    WEAR_SAVE.entree = notes.entered; if (notes.photo !== null) WEAR_SAVE.ia = notes.photo ? "yes" : "no"; wearKeep();
+    WEAR_SAVE.entree = notes.entered; if (notes.photo !== null) WEAR_SAVE.ia = notes.photo ? "yes" : "no"; if (notes.avatar !== undefined) WEAR_SAVE.avatar = notes.avatar; wearKeep();
     const seen = Object.keys(PROGRESS.finales).length; Object.assign(PROGRESS.finales, notes.finales); if (Object.keys(PROGRESS.finales).length > seen) finalesSync(); if (notes.petKey !== null) PROGRESS.petKey = notes.petKey;
     PROGRESS.playedS = Math.max(PROGRESS.playedS, notes.playedS); PROGRESS.walkedM = Math.max(PROGRESS.walkedM, notes.walkedM);
     saveProgress();

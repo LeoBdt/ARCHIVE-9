@@ -1,7 +1,9 @@
 import { createDb, createScreenKey, gamePlayerIds, grantSiteAdmin, noteTrialOpened, readTesterDates, readTesters, readTrialChoices, readTrialLog, saveTester, saveTrialChoice, schema, settingHistory, syncGuildMembers, TRIAL_LOG_MAX } from "@archive-9/db";
 import { createTestDatabase } from "@archive-9/db/test-utils";
+import { toLook } from "@archive-9/game-protocol/look";
 import { worldSnapshot } from "@archive-9/game-protocol/snapshot";
 import { readTicket } from "@archive-9/game-protocol/ticket";
+import { eq } from "drizzle-orm";
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { createServer, type RequestListener, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -9,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, gzipSync } from "node:zlib";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp, type AuthPort } from "./app.ts";
 import { fromTrial, SETTINGS_PAGE, TRIAL_TEXT_MAX, WAYS_PAGE } from "./game.ts";
 import { parseWebEnv } from "./env.ts";
@@ -94,7 +96,7 @@ describe.skipIf(!url)("the game, while only the owner may play", () => {
 
   it("gives the owner their own game, checked, and nobody else's", async () => {
     const mine = async () => (await (await ask("/api/jeu/compte", { "x-test-user": OWNER })).json());
-    const nothing = { found: [], look: null, pet: null, options: null, notes: null };
+    const nothing = { found: [], owned: [], look: null, pet: null, options: null, notes: null };
     expect(await mine()).toEqual(nothing);
     // Reading it isn't playing: they never came in.
     expect(await gamePlayerIds(conn.db)).toEqual(new Set());
@@ -110,6 +112,49 @@ describe.skipIf(!url)("the game, while only the owner may play", () => {
     expect(await mine()).toEqual({ ...nothing, pet: "renard", options: { amb: false }, found: [{ kind: "secret", id: "la-grotte", at: at.toISOString() }] });
     // Neither named in the address nor asked for in any other way.
     expect(await (await ask(`/api/jeu/compte?id=${ADMIN}`, { "x-test-user": OWNER })).json()).toMatchObject({ pet: "renard" });
+  });
+
+  describe("their picture and the model", () => {
+    const CODE = toLook({ skin: "#e0ac85" });
+    const portrait = async (body?: unknown) => {
+      const response = await app.request("/api/jeu/portrait", { method: body === undefined ? "GET" : "POST", headers: { origin: SITE, "x-test-user": OWNER, "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      return { status: response.status, body: await response.json() };
+    };
+    const rows = () => conn.db.select().from(schema.gamePortraits);
+    beforeAll(async () => {
+      await conn.db.update(schema.members).set({ avatar: "3f1c" }).where(eq(schema.members.id, OWNER));
+    });
+    beforeEach(() => conn.db.delete(schema.gamePortraits));
+
+    it("asks for nothing until they agree, and once when they do", async () => {
+      expect(await portrait()).toEqual({ status: 200, body: { avatar: "3f1c", cap: false, answer: null } });
+      expect(await rows()).toEqual([]);
+      const waiting = { avatar: "3f1c", cap: false, answer: { state: "waiting", subject: null, says: null, look: null } };
+      expect((await portrait({ avatar: "3f1c", look: CODE })).body).toEqual(waiting);
+      expect((await portrait({ avatar: "3f1c", look: CODE })).body).toEqual(waiting);
+      expect(await rows()).toMatchObject([{ memberId: OWNER, avatar: "3f1c", code: CODE, status: "waiting" }]);
+      await conn.db.update(schema.gamePortraits).set({ status: "redo", look: { ...CODE, head: "cap" }, subject: "person", says: "Une casquette.", costUsd: 0.001 });
+      const answer = { state: "redo", subject: "person", says: "Une casquette.", look: { ...CODE, head: "cap" } };
+      expect((await portrait({ avatar: "3f1c", look: CODE })).body).toMatchObject({ answer });
+      expect((await portrait()).body).toMatchObject({ answer });
+      expect(await rows()).toHaveLength(1);
+    });
+
+    it("takes no paid piece, no address and no picture of someone else", async () => {
+      for (const wrong of [null, {}, { avatar: "3f1c", look: { ...CODE, head: "crown" } }, { avatar: "3f1c/../x", look: CODE }, { avatar: "3f1c", look: CODE, memberId: ADMIN }]) expect((await portrait(wrong)).status).toBe(400);
+      expect((await portrait({ avatar: "bbbb", look: CODE })).body).toMatchObject({ avatar: "3f1c", answer: { state: "gone" } });
+      expect(await rows()).toEqual([]);
+    });
+
+    it("says when the day's budget is spent, or their own requests", async () => {
+      await conn.db.insert(schema.gamePortraits).values({ memberId: ADMIN, avatar: "aa", code: CODE, status: "ok", costUsd: 0.05 });
+      expect((await portrait()).body).toMatchObject({ cap: true, answer: null });
+      expect((await portrait({ avatar: "3f1c", look: CODE })).body).toMatchObject({ answer: { state: "cap" } });
+      expect(await rows()).toHaveLength(1);
+      await conn.db.delete(schema.gamePortraits);
+      await conn.db.insert(schema.gamePortraits).values([1, 2, 3].map(() => ({ memberId: OWNER, avatar: "3f1c", code: CODE, status: "down" })));
+      expect((await portrait({ avatar: "3f1c", look: CODE })).body).toMatchObject({ answer: { state: "many" } });
+    });
   });
 
   it("has no account to give when the game keeps none", async () => {
@@ -133,6 +178,8 @@ describe.skipIf(!url)("the game, while only the owner may play", () => {
       ["/api/jeu/compte", "/api/nulle/compte", "GET"],
       [`/api/jeu/compte?id=${OWNER}`, "/api/nulle/compte", "GET"],
       ["/api/jeu/compte", "/api/nulle/compte", "POST"],
+      ["/api/jeu/portrait", "/api/nulle/portrait", "GET"],
+      ["/api/jeu/portrait", "/api/nulle/portrait", "POST"],
     ] as const;
     for (const [who, headers] of Object.entries(others)) {
       for (const [path, unknown, method] of pairs) {

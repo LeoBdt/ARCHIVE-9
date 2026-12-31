@@ -64,7 +64,7 @@ How to run them is in [Self-hosting](self-hosting.md).
 | `core` | pure domain logic: ingress decision, bot loop guard, debouncer, transcript formatting, name matching, conversation grouping, relationship steps, self state limits, job schedules, fragment references, search query parsing, the sprite, voice channel choice, the welcome queue and its fragment draw, WAV and raw PCM handling, the daily caps, the list of every limit (`limits.ts`, checked against the code by a test) |
 | `ai` | provider setup, fallback runtime with cooldowns, the tasks (triage, reply, analysis, summary, reflection, tidy, vision, file summaries, status line, changelog, skill check, voice welcome), embeddings, prompts |
 | `db` | Drizzle schema, migrations and repositories |
-| `game-protocol` | what the site and the game's server share: the tickets that let someone in, the messages, the speeds, the places and what counts as standing in one, the shape of a player's saved game |
+| `game-protocol` | what the site and the game's server share: the tickets that let someone in, the messages, the speeds, the places and what counts as standing in one, the shape of a player's saved game, what a character can wear and what the model is asked about it (shared with the bot) |
 | `config` | shared tsconfig and ESLint |
 
 Dependencies flow one way: `apps → packages`. `core` depends on no other package. Among the packages, `db` is the only one that runs SQL; `apps/screen` also runs its own read queries. The one link between apps is the site's client, which builds le direct's page and borrows its drawing and sound code from `apps/screen`.
