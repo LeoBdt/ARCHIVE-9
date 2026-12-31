@@ -29,15 +29,15 @@ export const honour = {
   at, column: [-CRATE[0], CRATE[1]],
   build(v) {
     // the lamps: a pool of light is 5 m wide (POOLR), so one every 8 m on each side of the way leaves no dark between two. At the ring they step
-    // aside with it, and the last pair stands at the forecourt's corners, where the braziers take over. One more by each bed
-    for (const [x, z] of [[5.2, 40], [5.2, 32], [5.2, 24], [7.2, 16.5], [7.2, 7.5], [10.5, -2.2], [19.4, 11.5], [14.2, 34.2]]) for (const s of [-1, 1]) lantern(s * x - 0.12, z - 0.12, v);
+    // aside with it, and the last pair stands at the forecourt's corners; two flank the door, one is by each bed
+    for (const [x, z] of [[5.2, 40], [5.2, 32], [5.2, 24], [7.2, 16.5], [7.2, 7.5], [10.5, -2.2], [4.3, -9], [19.4, 11.5], [14.2, 34.2]]) for (const s of [-1, 1]) lantern(s * x - 0.12, z - 0.12, v);
     for (const b of BEDS) bed(v, b, ["#b3202f", "#d9b84a", "#e9e9ee"]);
     // a tree in the middle of each corner bed; three in a row along the sides, a crown (3.8 m) apart
-    for (const s of [-1, 1]) { oak(s * 16.5, 39.2, rng(4), v); for (const [x, z] of TREES) { oak(s * x, z, rng(40), v); pit(v, s * x, z, PIT); } for (const z of [7.9, 11.5, 15.1]) oak(s * 22.75, z, rng(40), v); }
+    for (const s of [-1, 1]) { oak(s * 16.5, 39.2, rng(4), v); for (const [x, z] of TREES) { oak(s * x, z, rng(40), v); pit(v, s * x, z, PIT); } for (const z of [7.8, 11.4, 15.1]) oak(s * 22.75, z, rng(40), v); }
     // benches: two that face the well, two that face the way to the Tri and to the spells
     for (const s of [-1, 1]) { bench(s * 9.2, 12, -s * Math.PI / 2, 2.2, v); bench(s * 16.5, 34.6, Math.PI, 2.2, v); }
     // the forecourt: flower boxes against the keep's wall and at the feet of its towers, a standard on each side
-    planter(-8.5, -12.6, 3.4, 1.6, v); planter(5.1, -12.6, 3.4, 1.6, v); planter(-13.7, -10.7, 3.4, 1.2, v); planter(10.3, -10.7, 3.4, 1.2, v);
+    planter(-8.5, -12.6, 3.4, 1.6, v); planter(5.1, -12.6, 3.4, 1.6, v); planter(-13.7, -10.7, 3.4, 1.6, v); planter(10.3, -10.7, 3.4, 1.6, v);
     for (const s of [-1, 1]) for (const z of [36, 20.5]) standard(v, s * 5.2, z, "#8a1f2b");
     // what the Tri receives is by the Tri, out of the picture: the cart, the barrels, the crates
     cart(v, 22, 40.6); barrel(22.4, 33.6, v); barrel(23.6, 34.4, v); crate(22.2, 36, 1.1, 0, v); crate(23.7, 36.2, 0.8, 0, v); crate(22.4, 36.1, 0.7, 1.1, v); sack(v, 24.9, 36.4); sack(v, 24.7, 37.4, 0.9);

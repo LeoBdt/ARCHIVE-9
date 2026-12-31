@@ -1,7 +1,7 @@
 import { rng } from "../engine/boot.js";
 import { barrel, bush, crate, lantern, oak, planter } from "./land.js";
 import { bench } from "./square-paving.js";
-import { cart, flowers, inside, ring, sack } from "./squares-lay.js";
+import { cart, flowers, ring, sack } from "./squares-lay.js";
 
 /* ---------- « Les chemins du courrier »: a garden cut by the ways the letters really take (trial) ----------
    Nothing is drawn for show: a way is paved because something travels on it (the routes of data/flows.js), 4 m wide, the main one as wide as the
@@ -54,8 +54,8 @@ export const ways = {
   at, column: null,
   build(v) {
     // the lamps stand on the grass where two ways part, never on a way; none is more than 10 m from the next (two pools of 5 m: POOLR)
-    for (const [x, z] of [[-4.8, 38], [4.8, 24.5], [-4.8, 30.6], [-4.8, 22.6], [11.8, 27], [18.4, 24], [11.2, 17], [-8.6, 15.6], [-8.6, 5.4], [11.2, 5.4], [17.4, 8.6], [-17, 3.6], [-17.4, -4.6], [11.4, -4.4], [-13, 31]]) lantern(x - 0.12, z - 0.12, v);
-    oak(12.6, 38, rng(4), v); oak(19, 35, rng(6), v); oak(-12, 37.6, rng(8), v); oak(-20, 40, rng(12), v); oak(-29, 38, rng(4), v); oak(-13.4, 20.6, rng(6), v); oak(-17.4, 11.4, rng(8), v); oak(-28, 19.6, rng(12), v); oak(19.6, 14, rng(4), v); oak(-14.6, -5.2, rng(12), v);
+    for (const [x, z] of [[-4.8, 38], [4.8, 24.5], [-4.8, 30.6], [-4.8, 22.6], [11.8, 27], [18.4, 24], [11.2, 17], [-8.6, 15.6], [-8.6, 5.4], [11.2, 5.4], [17.4, 8.6], [-17, 3.6], [-17.4, -4.6], [11.4, -4.4], [-4.3, -9], [4.3, -9], [-13, 31]]) lantern(x - 0.12, z - 0.12, v);
+    oak(12.6, 38, rng(4), v); oak(19, 35, rng(6), v); oak(-12.2, 37.8, rng(8), v); oak(-20, 40, rng(12), v); oak(-29, 38, rng(4), v); oak(-13.4, 20.6, rng(6), v); oak(-17.4, 11.4, rng(8), v); oak(-28, 19.6, rng(12), v); oak(19.6, 14, rng(4), v); oak(-14.6, -5.2, rng(12), v);
     bench(-9.6, 10.5, Math.PI / 2, 2.2, v); bench(9.4, 13, -Math.PI / 2, 2.2, v); bench(-14, 25.4, 0, 2.2, v);
     for (const [x, z, s] of [[-7, 34, 1], [-8.6, 41.6, 1.1], [16.4, 41.4, 1], [-16.6, 34, 0.9], [-24.6, 34.4, 1], [-11, 17, 0.8], [-22, 15.4, 1], [18.6, 18, 0.8], [-10.6, -4.8, 0.8]]) bush(x, z, s, v);
     for (const [x, z, w, d] of [[-6.4, 35.6, 1, 4], [-12, 22.6, 4, 1], [-15.6, 6, 1, 4], [17, 11.4, 1, 3]]) flowers(v, x, z, w, d, ["#b3202f", "#f5d76e", "#e9e9ee", "#c4a0ff"]);
