@@ -797,7 +797,6 @@ kbd.kc.dk{background:#33333b!important;color:#e9e4d6!important;box-shadow:0 3px 
 #line .kr{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 10px}
 #line .kr>span{display:flex;align-items:center;gap:8px;background:#0d0d12;border:2px solid #e9e9ee;padding:5px 10px 5px 6px;font-size:12px;white-space:nowrap;box-shadow:3px 3px 0 #0a0a0d99}
 #line .kr>span.esc{border-color:#ff4757}
-#line .kr>span.alt{border-color:#5ef1ff}
 #line .ks{display:flex;align-items:center;gap:4px;padding-bottom:3px}
 #line .ks i{font-style:normal;padding-top:3px}
 /* it never runs under the till roll (374 wide with its edge, 22 from the right, 12 of air): centred, it stops short of it on both sides */

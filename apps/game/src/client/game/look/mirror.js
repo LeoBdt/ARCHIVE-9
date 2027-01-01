@@ -10,6 +10,8 @@ import { cameraUniforms } from "./view.js";
    moat's (-0.5), or under the rain the paving's, where the puddles are. What is on the other plane reads the same picture, half a metre off: seen from
    where you stand it does not show. A lake behind the houses is not worth a second kingdom: the graphics card is asked, picture after picture, whether
    any of the water shows (the answer comes a picture or two late). Without this family the water walks a ray over the heights instead (above.js), which costs less and shows less. */
+/** The pool of the room under the well (world/well-room.js says when one is there): another plane, the same mirror. */
+export const WELL_MIRROR = { on: false, y: -12.22, cells: [[-4, 8]] };
 const LAKE = -0.5, PAVE = 0.08, CELL = 8, FAR = 150; // FAR: beyond it a surface is a few pixels high
 let rt = null, spots = null, paved = null; const eye = new T.PerspectiveCamera(), FR = new T.Frustum(), M = new T.Matrix4(), BOX = new T.Box3(), A = new T.Vector3(), B = new T.Vector3(), N = new T.Vector4(), Q = new T.Vector4(), PL = new T.Plane(), UP = new T.Vector3(0, 1, 0);
 const none = new T.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); none.needsUpdate = true;
@@ -36,7 +38,8 @@ function wet() {
 }
 function inSight() {
   if (sheet) sheet.visible = false; if (S.room || !FALL_U.uTop.value) return false; if (!spots) wet();
-  FR.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); if (WXS.wet > 0.05) return true;
+  FR.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  if (WELL_MIRROR.on) { const y = WELL_MIRROR.y, [x, z] = WELL_MIRROR.cells[0]; return FR.intersectsBox(BOX.set(A.set(x, y - 0.1, z), B.set(x + CELL, y + 0.1, z + CELL))); } if (WXS.wet > 0.05) return true;
   const near = spots.some(([x, z]) => (x - U.lkO.value.x) ** 2 + (z - U.lkO.value.z) ** 2 < FAR * FAR && FR.intersectsBox(BOX.set(A.set(x, LAKE - 0.1, z), B.set(x + CELL, LAKE + 0.1, z + CELL)))); return near && shows();
 }
 /* What it costs is the things drawn a second time, not their pixels (a mirror four times smaller saves next to nothing). So: only the part of the picture
@@ -50,7 +53,7 @@ function list() {
   scene.traverse((o) => { if (!o.isMesh || !o.frustumCulled) return; const g = o.isInstancedMesh ? o : o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); S3.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); things.push(o); put.push(S3.center.x, S3.center.y, S3.center.z, S3.radius); }); round = Float32Array.from(put);
 }
 function thin(h) { // h: pixels a metre covers at one metre
-  list(); kept.length = 0; const { x, y, z } = U.lkO.value; for (let i = 0, k = 0; i < things.length; i++, k += 4) { const r = (round[k + 3] * 2 * h) / SMALL; if ((round[k] - x) ** 2 + (round[k + 1] - y) ** 2 + (round[k + 2] - z) ** 2 > r * r) { kept.push(things[i], things[i].layers.mask); things[i].layers.mask = 0; } }
+  list(); kept.length = 0; const { x, y, z } = U.lkO.value; for (let i = 0, k = 0; i < things.length; i++, k += 4) { const r = (round[k + 3] * 2 * h) / (WELL_MIRROR.on ? SMALL / 4 : SMALL); /* (a room: its candles count) */ if ((round[k] - x) ** 2 + (round[k + 1] - y) ** 2 + (round[k + 2] - z) ** 2 > r * r) { kept.push(things[i], things[i].layers.mask); things[i].layers.mask = 0; } }
 }
 const thick = () => { for (let i = 0; i < kept.length; i += 2) kept[i].layers.mask = kept[i + 1]; };
 // the rectangle of the picture that holds every square of water in sight (0..1), with room for the ripples' tilt
@@ -64,13 +67,13 @@ function rect(cells, y, reach) {
 export function drop() { WAS.on = false; if (sheet) sheet.visible = false; rt?.dispose(); rt = null; U.lkMir.value = none; U.lkMirOn.value = 0; }
 // turn: false when this picture is the shadows' one. Says whether it drew
 export function mirrorFrame(w, h, turn) {
-  U.lkMirOn.value = 0; const had = WAS.on; WAS.on = false; if (!inSight()) return false; const y = WXS.wet > 0.05 ? PAVE : LAKE, o = U.lkO.value; if (o.y < y + 0.2) return false;
+  U.lkMirOn.value = 0; const had = WAS.on; WAS.on = false; if (!inSight()) return false; const y = WELL_MIRROR.on ? WELL_MIRROR.y : WXS.wet > 0.05 ? PAVE : LAKE, o = U.lkO.value; if (o.y < y + 0.2) return false;
   if (!turn && had && rt?.width === w >> 1 && rt.height === h >> 1 && WAS.y === y && WAS.p.distanceToSquared(o) < 1 && WAS.d.dot(U.lkZ.value) > 0.995) { WAS.on = true; U.lkMirOn.value = 2; return false; } // (a camera that jumps cannot wait)
   if (!rt || rt.width !== w >> 1 || rt.height !== h >> 1) { rt?.dispose(); rt = new T.WebGLRenderTarget(w >> 1, h >> 1, { type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter }); }
   // the eye put as far under the plane as it is over it, looking up the same way
   A.copy(o); A.y = 2 * y - A.y; const f = B.copy(U.lkZ.value); f.y = -f.y; eye.position.copy(A); eye.up.set(0, 1, 0).applyQuaternion(cam.quaternion); eye.up.y = -eye.up.y; eye.up.negate(); eye.lookAt(A.x + f.x, A.y + f.y, A.z + f.z); eye.updateMatrixWorld(); eye.projectionMatrix.copy(cam.projectionMatrix);
   U.lkMirM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
-  rect(y === LAKE ? spots : paved.concat(spots), y, FAR); const x0 = Math.floor(RECT[0] * rt.width), y0 = Math.floor(RECT[1] * rt.height), x1 = Math.ceil(RECT[2] * rt.width), y1 = Math.ceil(RECT[3] * rt.height); if (x1 - x0 < 2 || y1 - y0 < 2) return false;
+  rect(WELL_MIRROR.on ? WELL_MIRROR.cells : y === LAKE ? spots : paved.concat(spots), y, FAR); const x0 = Math.floor(RECT[0] * rt.width), y0 = Math.floor(RECT[1] * rt.height), x1 = Math.ceil(RECT[2] * rt.width), y1 = Math.ceil(RECT[3] * rt.height); if (x1 - x0 < 2 || y1 - y0 < 2) return false;
   rt.viewport.set(x0, y0, x1 - x0, y1 - y0); rt.scissor.copy(rt.viewport); rt.scissorTest = true; U.lkMirR.value.set((x0 + 1) / rt.width, (y0 + 1) / rt.height, (x1 - 1) / rt.width, (y1 - 1) / rt.height);
   cameraUniforms(eye, rt.width, rt.height); // (the whole picture's: a pixel keeps its place)
   { const kx = rt.width / (x1 - x0), ky = rt.height / (y1 - y0), cx = 1 - (2 * x0) / rt.width, cy = 1 - (2 * y0) / rt.height; eye.projectionMatrix.premultiply(M.set(kx, 0, 0, kx * cx - 1, 0, ky, 0, ky * cy - 1, 0, 0, 1, 0, 0, 0, 0, 1)); }

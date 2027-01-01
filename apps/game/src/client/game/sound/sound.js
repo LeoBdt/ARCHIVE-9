@@ -1,4 +1,4 @@
-import { SOUND_FILES, soundBytes } from "./files.js";
+import { LATER, SOUND_FILES, soundBytes } from "./files.js";
 import { T, pick } from "../engine/boot.js";
 import { PRELOAD } from "../ui/loading-screen.js";
 import { S } from "../engine/three-setup.js";
@@ -27,8 +27,14 @@ export function audioOn() {
   AC = new AudioContext(); master = AC.createGain(); master.gain.value = S.mute ? 0 : 0.8; master.connect(AC.destination);
   for (const [k] of BUSES) if (k !== "music") { const n = BUS_NODE[k] ?? k; BUS[n] = AC.createGain(); BUS[n].connect(n === "main" ? master : BUS.main); }
   applyMix(); setInterval(audioTick, 50);
-  for (const name of Object.keys(SND)) { if (BUF[name] || PRELOAD.pending.has(name)) continue; soundBytes(name).then((bytes) => AC.decodeAudioData(bytes)).then((b) => (BUF[name] = b)).catch(() => { /* a sound that can't load stays silent */ }); }
+  for (const name of Object.keys(SND)) { if (!LATER.has(name) && !PRELOAD.pending.has(name)) soundLater(name); }
   applyOpt("start");
+}
+// one sound now, if it is not here yet: asked once
+const asked = new Set();
+export function soundLater(name) {
+  if (!AC || BUF[name] || asked.has(name)) return; asked.add(name);
+  soundBytes(name).then((bytes) => AC.decodeAudioData(bytes)).then((b) => (BUF[name] = b)).catch(() => { /* a sound that can't load stays silent */ });
 }
 // at = where it happens in the world: quieter with distance, panned left or right of the camera, muffled through a wall.
 // null = interface sound. A list of names = one of them at random.

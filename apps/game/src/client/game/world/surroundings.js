@@ -3,6 +3,8 @@ import { T, V, fr, pick, rng, usd } from "../engine/boot.js";
 import { onLawn } from "./court.js";
 import { CH, DEC, DOSSIERS, PRIVATE, SERVER } from "../data/server-data.js";
 import { HIT, S, UNIT, Vox, add, h2, mesh, nearSolids, sh, simT, solid, stone, vnoise } from "../engine/three-setup.js";
+import { caller } from "../sound/animals.js";
+import { bloom, planted, sunflower, waterLily } from "./flowers.js";
 import { fleurLaid, fleurMark } from "./flower-ground.js";
 import { g4In } from "../engine/grain-named.js";
 import { SEATS } from "../actors/seats-list.js";
@@ -75,7 +77,7 @@ function reeds(v, x, z, h, tails) {
 // nature goes in last, where nothing else stands: on grass, off the roads, the trails and the water, clear of every collision box
 export function scatter() {
   SURF.auto = false; // nature: no built surface (12-surfaces.js)
-  const r = rng(11), FL = ["#b3202f", "#f5d76e", "#e9e9ee", "#c4a0ff"];
+  const r = rng(11), FL = ["red", "gold", "white", "violet"];
   natOn("scatter");
   const clearOf = (x, z, m) => { for (const [dx, dz] of [[0, 0], [-m, -m], [m, -m], [-m, m], [m, m]]) for (const q of nearSolids(x + dx, z + dz)) if (q[1] < 2 && x + m > q[0] && x - m < q[3] && z + m > q[2] && z - m < q[5]) return false; return true; };
   // (the castle's lawns have their own grass, below: drawn from here, it would move everything else)
@@ -101,8 +103,8 @@ export function scatter() {
       fleurMark(x + 0.05, z + 0.05, flora); // laid as ever; taken away afterwards if it stands on hard ground (10-zz-fleurs.js)
       if (b === 1) flora.top(x, 0.03, z, 0.34, 0.3, pick(["#e0913a", "#d9652f", "#edd05a", "#b3402a"], r));
       else if (b === 2) flora.box(x, 0, z, 0.12, 0.22, 0.12, "#e9e4d6", false, 55).box(x - 0.12, 0.22, z - 0.12, 0.36, 0.16, 0.36, "#b3202f").box(x - 0.02, 0.38, z - 0.02, 0.1, 0.03, 0.1, "#f3f0e7", false, 55);
-      else if (b === 4 && k < 3) flora.box(x, 0, z, 0.1, 1.1, 0.1, "#3f6e36", false, 55).box(x - 0.17, 1.1, z - 0.04, 0.44, 0.44, 0.1, "#f5d76e").box(x - 0.05, 1.22, z + 0.06, 0.2, 0.2, 0.03, "#5a3a1e");
-      else flora.box(x, 0, z, 0.1, 0.3, 0.1, "#2f6b34", false, 55).box(x - 0.08, 0.3, z - 0.08, 0.26, 0.2, 0.26, b === 3 ? pick(["#f2a7c3", "#f9c4d8", "#e9e9ee"], r) : c);
+      else if (b === 4 && k < 3) sunflower(flora, x + 0.05, z + 0.05);
+      else bloom(flora, x + 0.05, z + 0.05, b === 3 ? pick(["pink", "pink", "white"], r) : c);
       fleurLaid(flora);
     }
   }
@@ -115,11 +117,11 @@ export function scatter() {
   // reeds on the shores, lily pads on the water, reeds and pebbles along the brook
   for (const [cx, cz, rx, rz, n] of [[-122, -18, 24, 17, 70], [POND[0], POND[1], POND[2], POND[3], 34]]) {
     for (let i = 0; i < n; i++) { const a = r() * 6.283, x = cx + Math.cos(a) * (rx + 1.2), z = cz + Math.sin(a) * (rz + 1.2); if (!wild(x, z, 0.2)) continue; const h = 0.85 + r() * 0.35 + r() * 0.15; reeds(flora, x, z, h, 1 + Math.floor(h2(z, x) * 3)); }
-    for (let i = 0; i < n / 3; i++) { const a = r() * 6.283, d = 0.3 + r() * 0.55, x = cx + Math.cos(a) * rx * d, z = cz + Math.sin(a) * rz * d; if (Math.hypot(x + 126, z + 18) < 5 || (x > -112 && z > -20 && z < -12)) continue; flora.top(x, -0.47, z, 0.9, 0.8, "#3f8a4a"); if (r() < 0.35) flora.box(x + 0.3, -0.47, z + 0.25, 0.3, 0.16, 0.3, "#f2a7c3"); }
+    for (let i = 0; i < n / 3; i++) { const a = r() * 6.283, d = 0.3 + r() * 0.55, x = cx + Math.cos(a) * rx * d, z = cz + Math.sin(a) * rz * d; if (Math.hypot(x + 126, z + 18) < 5 || (x > -112 && z > -20 && z < -12)) continue; flora.top(x, -0.47, z, 0.9, 0.8, "#3f8a4a"); if (r() < 0.35) waterLily(flora, x + 0.45, -0.47, z + 0.4); }
   }
   for (let i = 0; i < 46; i++) { const t = r() * (BROOK.length - 1) * 0.999, k = Math.floor(t), f = t - k, s = r() < 0.5 ? -1 : 1, x = BROOK[k][0] + (BROOK[k + 1][0] - BROOK[k][0]) * f + s * 2.6, z = BROOK[k][1] + (BROOK[k + 1][1] - BROOK[k][1]) * f; if (!plainAt(x, z) || !clearOf(x, z, 0.2)) continue; if (r() < 0.6) reeds(flora, x, z, 0.6 + r() * 0.35, 0); else flora.box(x, 0, z, 0.5, 0.16, 0.4, "#8d8d98"); }
   // the lawns of the castle: a tuft here and there, more where it gathers
-  { const q = rng(23), tuft = (x, z, h) => { if (onLawn(x, z) && clearOf(x, z, 0.2)) flora.box(x, 0, z, 0.13, 0.2 + q() * h, 0.13, q() < 0.5 ? "#4f8f45" : "#5b9a4c", false, 55); };
+  { const q = rng(23), tuft = (x, z, h) => { if (onLawn(x, z) && clearOf(x, z, 0.2)) planted(flora, x + 0.065, z + 0.065, () => flora.box(x, 0, z, 0.13, 0.2 + q() * h, 0.13, q() < 0.5 ? "#4f8f45" : "#5b9a4c", false, 55)); };
     for (let i = 0; i < 90; i++) { const x = (q() - 0.5) * 100, z = -12 + q() * 56.5; tuft(x, z, 0.3); if (vnoise(x / 9 + 2, z / 9 + 6) > 0.55) for (let k = 0; k < 4; k++) tuft(x + (q() - 0.5) * 3, z + (q() - 0.5) * 3, 0.22); } }
   natOff();
   SURF.auto = true;
@@ -240,7 +242,7 @@ FALL = V(-171, 0, -84); // the falling water itself: 45-zz-cascade.js
   deco.box(71, 0, 129, 2.4, 0.5, 0.9, "#6b4527"); far.box(71.15, 0.3, 129.1, 2.1, 0.22, 0.7, "#2a6a9c"); KEEP.push([68, 126, 92.5, 158]);
   for (let k = 0; k < 5; k++) {
     const v = new Vox(); g4Sheep(v);
-    const g = add(v.build()), r = rng(60 + k); g.position.set(73 + r() * 7.5, 0, 131 + r() * 7.5); g.rotation.y = r() * 6; let to = g.position.clone(), wait = r() * 6;
+    const g = add(v.build()), r = rng(60 + k); caller("sheep", g.position); g.position.set(73 + r() * 7.5, 0, 131 + r() * 7.5); g.rotation.y = r() * 6; let to = g.position.clone(), wait = r() * 6;
     critters.push({ tick: (dt) => { if ((wait -= dt) > 0) return; const dx = to.x - g.position.x, dz = to.z - g.position.z, l = Math.hypot(dx, dz); if (l < 0.15) { to = V(72.5 + Math.random() * 8, 0, 131 + Math.random() * 7.8); wait = 2 + Math.random() * 7; g.position.y = 0; return; } const s = Math.min(1, (dt * 1.1) / l); g.position.x += dx * s; g.position.z += dz * s; g.rotation.y = Math.atan2(dx, dz); g.position.y = Math.abs(Math.sin(simT * 7 + k)) * 0.06; } });
   }
 }
@@ -254,7 +256,7 @@ FALL = V(-171, 0, -84); // the falling water itself: 45-zz-cascade.js
   tipBox(-128.2, 0.1, -16.8, 1, 0.8, 1.4, () => fiche("La bouteille à la mer", ["Le plus vieux fragment encore rangé", `#${SERVER.oldest[0]}`, SERVER.oldest[1]]));
   const v = new Vox(); v.box(-0.7, 0, -1.6, 1.4, 0.5, 3.2, "#6b4527").box(-0.5, 0.3, -1.4, 1, 0.22, 2.8, "#4a2f18").box(-0.7, 0.5, -1.6, 0.12, 0.12, 3.2, "#8a6a3a").box(0.58, 0.5, -1.6, 0.12, 0.12, 3.2, "#8a6a3a").box(-0.6, 0.4, -0.2, 1.2, 0.1, 0.4, "#8a6a3a").box(0.5, 0.56, -0.6, 1.5, 0.08, 0.14, "#c9a66b");
   boat = add(v.build()); boat.position.set(-105.5, -0.6, -14.9); solid(-106.2, -1, -16.5, 1.4, 1, 3.2);
-  for (let k = 0; k < 3; k++) { const d = new Vox(); d.box(-0.25, 0, -0.4, 0.5, 0.35, 0.8, k ? "#8a6a3a" : "#e9e9ee").box(-0.15, 0.3, 0.25, 0.3, 0.35, 0.3, k ? "#1f6a45" : "#e9e9ee").box(-0.08, 0.42, 0.55, 0.16, 0.08, 0.18, "#ff9b3d"); const g = add(d.build(false)), swim = () => { const a = simT * 0.16 + k * 0.5, rx = 7 - k, rz = 4.5 - k * 0.5; g.position.set(-116 + Math.cos(a) * rx, -0.52 + Math.sin(simT * 2 + k) * 0.02, -24 + Math.sin(a) * rz); g.rotation.y = Math.atan2(-Math.sin(a) * rx, Math.cos(a) * rz); }; swim(); critters.push({ tick: swim }); }
+  for (let k = 0; k < 3; k++) { const d = new Vox(); d.box(-0.25, 0, -0.4, 0.5, 0.35, 0.8, k ? "#8a6a3a" : "#e9e9ee").box(-0.15, 0.3, 0.25, 0.3, 0.35, 0.3, k ? "#1f6a45" : "#e9e9ee").box(-0.08, 0.42, 0.55, 0.16, 0.08, 0.18, "#ff9b3d"); const g = add(d.build(false)), swim = () => { const a = simT * 0.16 + k * 0.5, rx = 7 - k, rz = 4.5 - k * 0.5; g.position.set(-116 + Math.cos(a) * rx, -0.52 + Math.sin(simT * 2 + k) * 0.02, -24 + Math.sin(a) * rz); g.rotation.y = Math.atan2(-Math.sin(a) * rx, Math.cos(a) * rz); }; swim(); critters.push({ tick: swim }); caller("duck", g.position); }
 }
 // an old watchtower on its rock in the east: its fire never goes out. And by the drawbridge's east side, something half out of the water
 { stone(far, 173, 8, -23, 6, 7, 6, "#6b6b75", 12); far.box(173, 15, -23, 2, 2.2, 6, "#6b6b75").box(177, 15, -23, 2, 1.2, 2, "#7d7d8c").box(175, 15, -19, 2, 0.8, 2, "#6b6b75").box(175.4, 15, -21, 1.2, 0.5, 1.2, "#2b2b35"); fires.push(fireAt(176, 15.5, -20.4, 1.3)); }

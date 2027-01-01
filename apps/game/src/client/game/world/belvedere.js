@@ -4,6 +4,7 @@ import { SEATS } from "../actors/seats-list.js";
 import { surfAs } from "../engine/surfaces.js";
 import { NS_M, natOff, natOn, set_NS_M } from "../engine/surfaces-nature.js";
 import { TREE_FAM, treeLeafy } from "./trees.js";
+import { bloom } from "./flowers.js";
 import { RL } from "./relief.js";
 import { AUTUMN } from "./land.js";
 import { fiche } from "../ui/info-sheet.js";
@@ -21,11 +22,11 @@ export function init() {
    kingdom below, a compass laid in the paving, a maple in the corner, ivy, moss and flowers. The steps come up at (12, -186.5): the way to the
    spyglass, and the middle where the bird lands (2, -195), stay clear. Built last, with its own dice: nothing laid before it moves. */
 {
-  const v = new Vox(), tree = new Vox(), r = rng(1228), Y = 12.03, W1 = "#6b4527", W2 = "#4a2f18", ST = "#8d8d98", ST2 = "#6b6b75", BR = "#d9b84a", BR2 = "#b8862e", FL = ["#b3202f", "#f5d76e", "#e9e9ee", "#c4a0ff"];
+  const v = new Vox(), tree = new Vox(), r = rng(1228), Y = 12.03, W1 = "#6b4527", W2 = "#4a2f18", ST = "#8d8d98", ST2 = "#6b6b75", BR = "#d9b84a", BR2 = "#b8862e", FL = ["red", "gold", "white", "violet"];
   v.soft = tree.soft = true; tree.surf = false;
   const scope0 = RL.scope; RL.scope = 0; // all of it stands on the ledge: nothing follows the meadow's relief below (24-relief.js)
   const leaves = (fn) => { const was = NS_M; set_NS_M(TREE_FAM.leaf3); try { fn(); } finally { set_NS_M(was); } }, grass = (fn) => { natOn("wild"); try { fn(); } finally { natOff(); } };
-  const flower = (x, y, z) => v.box(x, y, z, 0.0625, 0.25, 0.0625, "#2f6b34").box(x - 0.0625, y + 0.25, z - 0.0625, 0.1875, 0.125, 0.1875, pick(FL, r));
+  const flower = (x, y, z, s = 1) => bloom(v, x, z, pick(FL, r), y, s);
   const clump = (x, z, s, c, y = Y) => leaves(() => { v.box(x - 0.6 * s, y, z - 0.5 * s, 1.2 * s, 0.7 * s, s, c).box(x - 0.35 * s, y + 0.7 * s, z - 0.3 * s, 0.75 * s, 0.3 * s, 0.65 * s, sh(c, 1.18)).box(x + 0.6 * s, y, z - 0.3 * s, 0.35 * s, 0.4 * s, 0.6 * s, sh(c, 0.9)).box(x - 0.25 * s, y, z + 0.5 * s, 0.6 * s, 0.35 * s, 0.3 * s, sh(c, 1.08)); });
 
   // the spyglass: a stone foot, a brass fork, a tube in three draws that looks south; its small end is where you stand
@@ -92,7 +93,7 @@ export function init() {
     for (let z = -203; z < -190; z += 1) { v.box(-12, 12, z, 0.4 + r() * 1.2, 0.07 + r() * 0.05, 1, "#4a7f3e"); if (z < -192) { const w = 0.3 + r() * 0.8; v.box(16 - w, 12, z, w, 0.07 + r() * 0.05, 1, "#4a7f3e"); } }
   });
   for (const [x, z, s, c] of [[-11, -202.6, 1.1, "#2f6b34"], [-8.7, -203.2, 0.8, "#3a7a3a"], [-11.3, -197.3, 0.8, "#3a7a3a"], [-11.2, -192.6, 0.7, "#2f6b34"], [4.8, -203.2, 0.9, "#3a7a3a"], [7.2, -203.3, 1.1, "#2f6b34"], [15.1, -195.2, 0.8, "#3a7a3a"], [14.9, -203.2, 0.8, "#2f6b34"]]) clump(x, z, s, c);
-  for (let i = 0; i < 34; i++) { const west = i % 3 === 0; if (west) flower(-11.8 + r() * 1.1, 12.08, -202 + r() * 11); else flower(3.6 + r() * 6, 12.08, -203.9 + r() * 1.2); }
+  for (let i = 0; i < 34; i++) { const west = i % 3 === 0; if (west) flower(-11.8 + r() * 1.1, 12.02, -202 + r() * 11); else flower(3.6 + r() * 6, 12.02, -203.9 + r() * 1.2); }
 
   // ivy down the rock: strands of unequal length from the top of the back wall and of the west one
   leaves(() => {
@@ -101,7 +102,7 @@ export function init() {
   });
 
   // flower boxes on the rail: seen from the meadow below as well
-  for (const x of [-10.4, -4.4, 1.6, 4.6, 7.6]) { v.box(x, 12.62, -188.2, 1.8, 0.3, 0.32, W1).box(x + 0.06, 12.9, -188.14, 1.68, 0.03, 0.2, "#4a3a26"); leaves(() => v.box(x + 0.1, 12.92, -188.16, 1.6, 0.12, 0.24, "#3a7a3a").box(x + 0.2, 12.5, -187.88, 0.4, 0.45, 0.08, "#3a7a3a").box(x + 1.1, 12.38, -187.88, 0.45, 0.57, 0.08, "#2f6b34")); for (let i = 0; i < 7; i++) flower(x + 0.15 + i * 0.23, 12.95, -188.06 + r() * 0.06); }
+  for (const x of [-10.4, -4.4, 1.6, 4.6, 7.6]) { v.box(x, 12.62, -188.2, 1.8, 0.3, 0.32, W1).box(x + 0.06, 12.9, -188.14, 1.68, 0.03, 0.2, "#4a3a26"); leaves(() => v.box(x + 0.1, 12.92, -188.16, 1.6, 0.12, 0.24, "#3a7a3a").box(x + 0.2, 12.5, -187.88, 0.4, 0.45, 0.08, "#3a7a3a").box(x + 1.1, 12.38, -187.88, 0.45, 0.57, 0.08, "#2f6b34")); for (let i = 0; i < 7; i++) flower(x + 0.15 + i * 0.23, 12.95, -188.06 + r() * 0.06, 0.6); }
   add(v.build()); add(tree.build()); RL.scope = scope0;
 }
 }

@@ -1,3 +1,4 @@
+import { potFlower } from "./flowers.js";
 import { T, V, fr, hash, pick, rng, short, usd } from "../engine/boot.js";
 import { drawerFit } from "./drawer-fit.js";
 import { DEC, DOSSIERS, DRAWERS, FILES, HEALTH, MOODS, OUT, PASS_CALLS, PAUSES, SEEN, SKILLS, STATUS, STEPS, TASKS, TIDY, TOOLS, VERSIONS, VOICE, WELL, seedOf } from "../data/server-data.js";
@@ -151,7 +152,7 @@ export const NO_EMBLEM = [".wwwwww.", "wwwwwwww", "wkwkwkww", "wwwwwwww", ".wwww
 let PROPS;
 // The thing by the wall is only drawn by hand (PROPS): a glyph is a flat picture, it says nothing of a shape to build. Every other emoji, and a name
 // without one, gets the stone tub of flowers; the emblem over the door tells the house apart. A rename changes the emblem, never the thing.
-const NO_PROP = (P) => { P(2.8, 0, 0.5, 1.2, 0.6, 1.2, "#7d7d8c"); P(2.95, 0.6, 0.65, 0.9, 0.05, 0.9, "#4a3a26"); P(3.1, 0.65, 0.8, 0.2, 0.4, 0.2, "#3a7d44"); P(3.05, 1.05, 0.75, 0.3, 0.25, 0.3, "#ff9aa2"); P(3.5, 0.65, 1.1, 0.2, 0.3, 0.2, "#3a7d44"); P(3.45, 0.95, 1.05, 0.3, 0.25, 0.3, "#f5d76e"); };
+const NO_PROP = (P) => { P(2.8, 0, 0.5, 1.2, 0.6, 1.2, "#7d7d8c"); P(2.95, 0.6, 0.65, 0.9, 0.05, 0.9, "#4a3a26"); P(3, 0.65, 0.7, 0.8, 0.1, 0.8, "#35703a"); for (const [x, z, name, h] of [[3.15, 0.85, "pink", 0.42], [3.62, 0.88, "violet", 0.34], [3.2, 1.33, "white", 0.3], [3.62, 1.32, "gold", 0.4], [3.4, 1.1, "red", 0.5]]) potFlower((dx, y, dz, w, hh, d, c) => P(x + dx - w / 2, 0.65 + y, z + dz - d / 2, w, hh, d, c), name, h, h); };
 export let signLb; // from 26 m down to 4.5 m of the door: nearer, the line at the bottom says the name
 // outside, things move with what happens inside
 export let EXT;
@@ -601,7 +602,7 @@ PROPS = emojiMap({
   "🕹️": (P) => { P(2.8, 0, 0.6, 0.8, 0.8, 0.8, "#f3f0e7"); P(3.1, 0.3, 1.4, 0.2, 0.2, 0.03, "#16161c"); P(2.9, 0.8, 0.7, 0.18, 0.02, 0.18, "#16161c"); P(3.32, 0.8, 1.12, 0.18, 0.02, 0.18, "#16161c"); P(3.8, 0, 0.9, 0.55, 0.55, 0.55, "#b3202f"); P(3.98, 0.55, 1.08, 0.18, 0.02, 0.18, "#f3f0e7"); },
   "🌞": (P) => { P(3.4, 0, 0.9, 0.1, 2.6, 0.1, "#e9e9ee"); P(2.5, 2.6, 0.02, 1.9, 0.14, 1.9, "#f5d76e"); P(2.9, 2.74, 0.42, 1.1, 0.14, 1.1, "#ff9b3d"); P(2.7, 0, 0.5, 0.7, 0.3, 1.3, "#1d4f7a"); P(2.7, 0.3, 0.5, 0.7, 0.5, 0.2, "#1d4f7a"); },
   "✉️": (P) => { P(3, 0, 0.6, 0.2, 1, 0.2, "#6b4527"); P(2.7, 1, 0.4, 0.8, 0.5, 0.6, "#b3202f"); P(2.9, 1.2, 1, 0.4, 0.06, 0.03, "#16161c"); P(3.5, 1.3, 0.6, 0.06, 0.4, 0.06, "#f5d76e"); P(3.8, 0, 0.5, 0.7, 0.5, 0.7, "#c9a66b"); P(3.9, 0.5, 0.6, 0.5, 0.35, 0.5, "#b89558"); },
-  "💚": (P) => { P(2.5, 0, 0.4, 2.1, 0.4, 1.2, "#6b4527"); P(2.6, 0.4, 0.5, 1.9, 0.04, 1, "#4a3a26"); for (let k = 0; k < 6; k++) { P(2.72 + (k % 3) * 0.62, 0.44, 0.62 + Math.floor(k / 3) * 0.5, 0.3, 0.3 + (k % 2) * 0.12, 0.3, k % 2 ? "#3a7d44" : "#2e6b3a"); if (k % 2) P(2.78 + (k % 3) * 0.62, 0.86, 0.68 + Math.floor(k / 3) * 0.5, 0.18, 0.14, 0.18, "#f3f0e7"); } },
+  "💚": (P) => { P(2.5, 0, 0.4, 2.1, 0.4, 1.2, "#6b4527"); P(2.6, 0.4, 0.5, 1.9, 0.04, 1, "#4a3a26"); for (let k = 0; k < 6; k++) { P(2.72 + (k % 3) * 0.62, 0.44, 0.62 + Math.floor(k / 3) * 0.5, 0.3, 0.3 + (k % 2) * 0.12, 0.3, k % 2 ? "#3a7d44" : "#2e6b3a"); if (k % 2) potFlower((dx, y, dz, w, hh, d, c) => P(2.87 + (k % 3) * 0.62 + dx - w / 2, 0.8 + y, 0.77 + Math.floor(k / 3) * 0.5 + dz - d / 2, w, hh, d, c), "white", 0.1, k / 6, 0.7, false); } },
   "🎤": (P) => { P(2.4, 0, 0.3, 2.3, 0.3, 1.4, "#6b4527"); P(3.5, 0.3, 0.9, 0.08, 1.3, 0.08, "#2b2b35"); P(3.44, 1.6, 0.84, 0.2, 0.26, 0.2, "#8d8d98"); P(3.3, 0.3, 0.75, 0.5, 0.06, 0.4, "#2b2b35"); P(2.5, 0.3, 1.5, 0.25, 0.25, 0.2, "#f5d76e", true); P(4.4, 0.3, 1.5, 0.25, 0.25, 0.2, "#ff9aa2", true); },
 });
 for (const b of buildings) {
@@ -627,7 +628,7 @@ for (const b of buildings) {
     // houses: a porch, a bench with flowers, or the winter's wood
     const D = (dx, y, dz, w, h, d, col) => deco.box(b.mid.x + dx, y, o > 0 ? zW + dz : zW - dz - d, w, h, d, col);
     if (hs % 3 === 0) { for (const dx of [-2.3, 2.1]) D(dx, 0, 1.5, 0.2, 2.9, 0.2, "#4a2f18"); for (let i = 0; i < 3; i++) B(-2.7, 3.3 - i * 0.2, 0.2 + i * 0.6, 5.4, 0.2, 0.64, i % 2 ? sh(b.roofC, 0.85) : b.roofC); }
-    else if (hs % 3 === 1) { SEATS.push({ x: b.mid.x - 3.65, y: 0.54, z: zW + o * 0.7, yaw: o > 0 ? 0 : Math.PI, w: 1.9 }); D(-4.6, 0.4, 0.3, 1.9, 0.14, 0.7, "#6b4527"); D(-4.5, 0, 0.4, 0.16, 0.4, 0.5, "#4a2f18"); D(-2.96, 0, 0.4, 0.16, 0.4, 0.5, "#4a2f18"); D(-4.6, 0.54, 0.3, 1.9, 0.6, 0.12, "#5a3a1e"); D(-2.5, 0, 0.3, 0.6, 0.5, 0.6, "#8a4a3a"); D(-2.4, 0.5, 0.4, 0.4, 0.3, 0.4, "#3a7d44"); D(-2.35, 0.8, 0.45, 0.3, 0.2, 0.3, ["#ff9aa2", "#f5d76e", "#c4a0ff"][hs % 3 + (hs >> 4) % 2]); }
+    else if (hs % 3 === 1) { SEATS.push({ x: b.mid.x - 3.65, y: 0.54, z: zW + o * 0.7, yaw: o > 0 ? 0 : Math.PI, w: 1.9 }); D(-4.6, 0.4, 0.3, 1.9, 0.14, 0.7, "#6b4527"); D(-4.5, 0, 0.4, 0.16, 0.4, 0.5, "#4a2f18"); D(-2.96, 0, 0.4, 0.16, 0.4, 0.5, "#4a2f18"); D(-4.6, 0.54, 0.3, 1.9, 0.6, 0.12, "#5a3a1e"); D(-2.5, 0, 0.3, 0.6, 0.5, 0.6, "#8a4a3a"); D(-2.44, 0.5, 0.36, 0.48, 0.08, 0.48, "#35703a"); for (const [x, z, h] of [[-2.32, 0.46, 0.34], [-2.06, 0.5, 0.26], [-2.2, 0.74, 0.42]]) potFlower((dx, y, dz, w, hh, d, c) => D(x + dx - w / 2, 0.5 + y, z + dz - d / 2, w, hh, d, c), ["pink", "gold", "violet"][hs % 3 + (hs >> 4) % 2], h, h * 2 % 1, 0.85); }
     else { for (let r = 0; r < 3; r++) { D(-4.6, r * 0.4, 0.3, 1.9 - r * 0.4, 0.4, 1, r % 2 ? "#6b4527" : "#5a3a1e"); for (let j = 0; j < 4 - r; j++) D(-4.52 + j * 0.44, r * 0.4 + 0.06, 1.3, 0.34, 0.28, 0.03, "#c9a66b"); } D(-2.5, 0, 0.5, 0.5, 0.5, 0.5, "#5a3a1e"); D(-2.44, 0.5, 0.7, 0.06, 0.5, 0.1, "#8d8d98"); D(-2.44, 0.94, 0.56, 0.06, 0.1, 0.4, "#6b4527"); }
     { const x = b.mid.x - 4.8, z = o > 0 ? zW : zW - 1.9; KEEP.push([x, z, x + 2.9, z + 1.9]); }
   }

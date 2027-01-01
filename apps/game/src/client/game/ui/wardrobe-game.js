@@ -1,7 +1,7 @@
 import { $, DEVTOOLS } from "../engine/boot.js";
 import { kitRules } from "../ui2/entry.js";
 import { GARDE_GATE } from "./wardrobe-gate.js";
-import { GATEKEEP, LOAD } from "./loading-screen.js";
+import { GATEKEEP, LOAD, onceIn } from "./loading-screen.js";
 import { HASH, S, cam, hv } from "../engine/three-setup.js";
 import { WEAR_SAVE, wearDress, wearKeep, wearPlayerSkin } from "../actors/wear-player.js";
 import { player } from "../actors/people.js";
@@ -12,10 +12,11 @@ import { FOND, fondMode, fondOff, fondOn, fondWarm } from "./wardrobe-backdrop.j
 import { ARRIVE } from "../camera/arrival.js";
 import { pnPhotoCase } from "../admin/panel-characters.js";
 import { clk, frame } from "../engine/loop.js";
+import { shopAhead } from "../shop/shop.js";
 import { addRules, html, put } from "../../ui/html.ts";
 import { replay } from "../onboarding/index.js";
 import { TXT } from "../onboarding/texts.js";
-import { BOOKLET_CSS, play, wardrobe } from "../entry/index.js";
+import { BOOKLET_CSS, play, wardrobe, wardrobeAhead } from "../entry/index.js";
 import { DEFAULT_COLORS, defaultPicture, loadPicture, pictureUrl, readPortrait, REAL_PICTURE, sendPortrait } from "../../net/portrait.ts";
 import { PORTRAIT_PX } from "@archive-9/game-protocol/portrait";
 import { SITE } from "../../net/site.ts";
@@ -101,9 +102,11 @@ export function gardeEntryFirst(then) {
 // the wardrobe, on the player's own skin. The model's character is offered when he said yes to the model and it drew another one
 export function gardeOuvre(then) {
   const U = GARDE_UI, a = U.AVATARS[U.ST.ava], mo = (GARDE.me || WEAR_SAVE.ia === "yes") && a.verdict === "redo"; gardeMount(true);
-  const o = { a, start: wearPlayerSkin(), model: mo ? a.redo : null, onSave: (s) => wearDress(s), onClose: () => { gardeUnmount(); then?.(); } };
+  const o = { a, start: wearPlayerSkin(), model: mo ? a.redo : null, onSave: (s) => wearDress(s), onClose: () => { gardeUnmount(); gardeAhead(); then?.(); } };
   wardrobe(GARDE.flow, GARDE.scr, o);
 }
+// its pictures and the shop's, drawn once you are in, when there is time: the first opening does not wait for them
+export function gardeAhead() { if (!GARDE.host) wardrobeAhead({ a: GARDE_UI.AVATARS[GARDE_UI.ST.ava], start: wearPlayerSkin() }); }
 // Options (70-options.js): the wardrobe's line, and the one the entry points at: another character from the picture, the model's opinion with it
 export function gardeOpts() { return html`<h3>Mon personnage</h3><div class="row"><button id="gwear">Ouvrir la garde-robe</button>${GARDE.me?.avatar ? html`<button id="gphoto">Refaire d'après ma photo</button>` : ""}<button id="gaccueil">${TXT.replay}</button></div>`; }
 export function gardeOptsWire(el) {
@@ -147,6 +150,7 @@ function heard(e) {
 }
 
 export function init() {
+onceIn(() => { GARDE_VUES.warm(); gardeAhead(); shopAhead(); });
 if (REAL_PICTURE) LOAD.waits.push(gardeMe().catch((e) => console.error("picture:", e)));
 // a first visit meets the entry right after the loading screen: its renderer and shaders are made while that screen is up
 // (no test hash, or the entry's own: a check of something else does not pay for it)

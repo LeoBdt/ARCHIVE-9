@@ -6,6 +6,7 @@ import { g3Cloth, g3Fit } from "../engine/grain-fitted.js";
 import { g4Slate } from "../engine/grain-named-rules.js";
 import { g4Rope, mkBird } from "./built-details.js";
 import { snd } from "../sound/sound.js";
+import { caller } from "../sound/animals.js";
 import { MAIN_W, ROADS } from "./town.js";
 import { KEEP, barrel, crate, deco, groundAt, lantern, oak } from "./land.js";
 import { fiche } from "../ui/info-sheet.js";
@@ -239,7 +240,7 @@ SQUARE = (() => {
     if (kind.blooms) for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { // six tin buckets, five cut flowers in each: stem, bloom, heart, a leaf
       const px = tx + 0.1 + i * 0.36, pz = tz + 0.09 + j * 0.37, c = kind.blooms[(i + j) % kind.blooms.length];
       b(px, y1, pz, 0.28, 0.2, 0.28, "#7d8590"); b(px - 0.012, y1 + 0.17, pz - 0.012, 0.304, 0.04, 0.304, "#9aa3ae");
-      for (const [u, v, h] of [[0.03, 0.03, 0.2], [0.17, 0.05, 0.27], [0.05, 0.17, 0.24], [0.17, 0.17, 0.17], [0.1, 0.1, 0.33]]) { const hh = h + r() * 0.04; b(px + u + 0.03, y1 + 0.21, pz + v + 0.03, 0.03, hh, 0.03, "#3f7a35"); b(px + u + 0.06, y1 + 0.21 + hh * 0.5, pz + v + 0.02, 0.06, 0.02, 0.04, "#4f8a3a"); b(px + u, y1 + 0.21 + hh, pz + v, 0.09, 0.07, 0.09, c); b(px + u + 0.03, y1 + 0.28 + hh, pz + v + 0.03, 0.03, 0.02, 0.03, c === "#f5d76e" ? "#b8862e" : "#f5d76e"); }
+      for (const [u, v, h] of [[0.03, 0.03, 0.2], [0.17, 0.05, 0.27], [0.05, 0.17, 0.24], [0.17, 0.17, 0.17], [0.1, 0.1, 0.33]]) { const hh = h + r() * 0.04; b(px + u + 0.03, y1 + 0.21, pz + v + 0.03, 0.03, hh, 0.03, "#3f7a35"); b(px + u + 0.06, y1 + 0.21 + hh * 0.5, pz + v + 0.02, 0.06, 0.02, 0.04, "#4f8a3a"); b(px + u - 0.02, y1 + 0.21 + hh, pz + v + 0.02, 0.13, 0.05, 0.05, c); b(px + u + 0.02, y1 + 0.21 + hh, pz + v - 0.02, 0.05, 0.051, 0.13, c); b(px + u + 0.015, y1 + 0.235 + hh, pz + v + 0.015, 0.06, 0.04, 0.06, sh(c, 1.12)); b(px + u + 0.03, y1 + 0.28 + hh, pz + v + 0.03, 0.03, 0.02, 0.03, c === "#f5d76e" ? "#b8862e" : "#f5d76e"); }
     }
     if (kind.cheese) { // a whole wheel, one with a quarter cut out (its paste showing, the knife beside it), a row of small rounds, one in red wax
       const [paste, rind] = kind.cheese, wx = tx + 0.64;
@@ -265,7 +266,7 @@ SQUARE = (() => {
   for (const x of [-4.83, 4.82]) for (const z of [61.1, 71.7, 82.3]) far.box(x - 0.06, 3.3, z - 0.06, 0.12, 0.6, 0.12, "#2b2b35");
   // four pigeons by the fountain: they peck, and leave when you come
   for (const [x, z, a] of [[-10.6, 73.2, 1], [-14.4, 73.4, 4], [-15.2, 81, 2], [-9, 74.6, 5]]) {
-    const c = mkBird("#8d8d98", "#6b6b75"), home = V(x, 0.1, z); c.position.copy(home); c.rotation.y = a; add(c); let away = false;
+    const c = mkBird("#8d8d98", "#6b6b75"), home = V(x, 0.1, z); c.position.copy(home); c.rotation.y = a; add(c); let away = false; caller("dove", home, () => !away);
     critters.push({ tick: () => { if (away) return; c.rotation.x = Math.max(0, Math.sin(simT * 5 + a * 3)) * (Math.sin(simT * 0.7 + a) > 0 ? 0.5 : 0); if (S.tp || player.position.distanceTo(home) > 4) return; away = true; c.rotation.x = 0; snd("cloth2", home, 0.6); fly(c, home.clone().add(V(8 - a * 4, 14, -22)), 2.4, 4, () => after(12, () => fly(c, home, 3, 5, () => { away = false; flapWings(c, 0); c.rotation.set(0, a, 0); }))); } });
   }
 }

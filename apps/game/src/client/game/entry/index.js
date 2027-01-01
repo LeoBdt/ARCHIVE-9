@@ -6,7 +6,8 @@ import { art, icon } from "./art.js";
 import { alertCard, body, request } from "./steps.js";
 import { b1, b2, holder, link, photo, stamp, steps } from "./parts.js";
 import { canvas, figure, kingdom } from "./stage.js";
-import { closet } from "./closet.js";
+import { closet, closetPictures } from "./closet.js";
+import { GARDE_VUES } from "../ui/wardrobe-views.js";
 import { helloEnd, helloHtml, helloOpen, helloStart, helloWrite } from "./hello.js";
 
 /* ---------- the entry: a booklet of the Royaume, open before the gate ----------
@@ -21,7 +22,7 @@ const fit = () => Math.round(Math.min(2.4, Math.max(0.6, Math.min((innerWidth - 
 const dress = (root) => { for (const [name, value] of Object.entries(art())) root.style.setProperty(name, value); };
 
 export function play(host, ctx) {
-  const C = GARDE_UI.core, st = C.onbState(ctx); let k = scale(), shown = null, seen = -1, room = null, leaving = false;
+  const C = GARDE_UI.core, st = C.onbState(ctx); let k = scale(), shown = null, ready = "", seen = -1, room = null, leaving = false;
   const root = ctx.scr.parentElement; dress(root);
   const size = () => { k = scale(); ctx.scr.style.zoom = k; }; size();
   const resized = () => { if (st.done) return; size(); if (room) room.draw(k); else draw(); }; addEventListener("resize", resized);
@@ -54,6 +55,8 @@ export function play(host, ctx) {
 ${wide ? "" : html`<div class="en-l">${left(V, id)}</div>`}${steps(S, st.step, st.max, C.STEP_NAME(st), fresh && onward)}
 ${wide ? spread(V) : html`<section class="en-r"><h3>${V.h}</h3>${V.lead ? html`<p class="en-lead">${V.lead}</p>` : ""}${body(st, id, V, k)}</section><div class="en-fold"></div>`}
 ${foot(V)}</div>${st.req ? request(st) : ""}</div>`);
+    // the wardrobe is one click away from a character: its pictures, for the one that is kept
+    if (!st.done && id !== "jeu" && id !== "photo") { const s = JSON.stringify(GARDE_UI.onbSkin(st)); if (s !== ready) { ready = s; GARDE_VUES.ahead("wardrobe", () => closetPictures({ a: st.a, start: GARDE_UI.onbSkin(st) }, k)); } }
     if (id === "jeu") return toy();
     const born = id === "perso" && fresh && onward && !REDUCED; if (born) fromPhoto();
     for (const [f, , s] of V.figs) {
@@ -112,5 +115,8 @@ export function wardrobe(host, scr, o) {
   const layer = document.createElement("div"); layer.className = "en-layer edlayer"; host.append(layer);
   room = closet(layer, { ...o, k, onClose: () => { removeEventListener("resize", resized); layer.remove(); o.onClose(); } });
 }
+
+/** Its pictures, drawn before it opens, when there is time. */
+export const wardrobeAhead = (o) => GARDE_VUES.ahead("wardrobe", () => closetPictures(o, scale()));
 
 export { BOOKLET_CSS };

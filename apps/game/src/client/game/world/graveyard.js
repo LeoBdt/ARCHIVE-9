@@ -1,3 +1,4 @@
+import { potFlower } from "./flowers.js";
 import { T, V, fr, pick, rng } from "../engine/boot.js";
 import { BURIED, DRAWERS, DRAWER_KEYS, MIND } from "../data/server-data.js";
 import { graveRow, parisDay } from "../data/snapshot.js";
@@ -6,7 +7,8 @@ import { GRID, S, Vox, add, dispose, h2, mesh, sh, simT, solid, solids, stone } 
 import { SEATS } from "../actors/seats-list.js";
 import { note } from "../engine/labels.js";
 import { snd } from "../sound/sound.js";
-import { reliefAt } from "./relief.js";
+import { call, caller } from "../sound/animals.js";
+import { RL, reliefAt } from "./relief.js";
 import { KEEP, lanterns } from "./land.js";
 import { fiche } from "../ui/info-sheet.js";
 import { posteLamp } from "./stations.js";
@@ -43,11 +45,13 @@ import { mkBird } from "./built-details.js";
    Only the newest of each come one by one (as many as there are places, GRAVE_PLACES in packages/game-protocol): the rest are counts, by day. */
 export const GY = { x: 103, z: -122, w: 30, d: 23, y0: 0, lights: [], key: null, mesh: [], solids: [], graves: [], vaults: [], pits: [], months: [], n: {} };
 export const gyY = () => GY.y0 + reliefAt(GY.x + GY.w / 2, GY.z + GY.d / 2); // one height for the whole yard: its pad on the knoll (24-relief.js), 0 with #relief=off
+// the yard's own height is in what it lays: the land's is not added to it, not even to the alley's last metres and the gate's caps, past the yard's edge (they stood 2 m up)
+const own = (fn) => { const was = RL.scope; RL.scope = 0; try { return fn(); } finally { RL.scope = was; } };
 // local metres (x east, z south, from the north-west corner) to the world
-export const gyBox = (v, x, y, z, w, h, d, c, glow, faces) => v.box(GY.x + x, gyY() + y, GY.z + z, w, h, d, c, glow, faces);
+export const gyBox = (v, x, y, z, w, h, d, c, glow, faces) => own(() => v.box(GY.x + x, gyY() + y, GY.z + z, w, h, d, c, glow, faces));
 const gyTop = (v, x, y, z, w, d, c) => gyBox(v, x, y, z, w, 0, d, c, false, 4);
-export const gyStone = (v, x, y, z, w, h, d, c, seed) => stone(v, GY.x + x, gyY() + y, GY.z + z, w, h, d, c, seed);
-export const gySolid = (x, y, z, w, h, d) => solid(GY.x + x, gyY() + y, GY.z + z, w, h, d);
+export const gyStone = (v, x, y, z, w, h, d, c, seed) => own(() => stone(v, GY.x + x, gyY() + y, GY.z + z, w, h, d, c, seed));
+export const gySolid = (x, y, z, w, h, d) => own(() => solid(GY.x + x, gyY() + y, GY.z + z, w, h, d));
 export const gyAt = (x, y, z) => V(GY.x + x, gyY() + y, GY.z + z);
 const gyPart = (x, y, z, w, h, d) => [GY.x + x, gyY() + y, GY.z + z, w, h, d];
 export const gyHot = (st, x, y, z, w, h, d, item) => { const [a, b, c] = gyPart(x, y, z, w, h, d); return hot(st, a, b, c, w, h, d, item); };
@@ -114,7 +118,7 @@ export function gySync() {
     if (fresh) { E(x, 0, z + 0.32, 1.1, 0.26, 1.5, "#4a3520"); E(x + 0.2, 0.26, z + 0.6, 0.6, 0.1, 0.9, "#5a4226"); E(x + 1.12, 0, z + 1.2, 0.22, 0.14, 0.26, "#4a3520"); }
     else E(x, 0, z + 0.32, 1.1, week ? 0.15 : 0.1, 1.5, week ? "#5a4a32" : "#35603a");
     if (week) { E(x + 0.86, 0.1, z + 0.42, 0.1, 0.26, 0.1, "#e9e4d6"); gyBox(e, x + 0.88, 0.36, z + 0.44, 0.06, 0.1, 0.06, "#ffc46b", "lamp"); }
-    if (awake) for (const [a, c, col] of [[0.08, 1.5, "#f5d76e"], [0.3, 1.62, "#e9e9ee"], [0.52, 1.52, "#c4a0ff"]]) { E(x + a + 0.05, 0.1, z + c + 0.05, 0.05, 0.26, 0.05, "#2f6b34"); E(x + a, 0.34, z + c, 0.16, 0.13, 0.16, col); }
+    if (awake) for (const [a, c, name, h] of [[0.16, 1.58, "gold", 0.24], [0.42, 1.68, "white", 0.3], [0.68, 1.56, "violet", 0.2]]) potFlower((dx, y, dz, w, hh, d, col) => E(x + a + dx - w / 2, 0.1 + y, z + c + dz - d / 2, w, hh, d, col), name, h, h2(x + a, z), 0.7);
     GY.solids.push(gySolid(x + 0.1, 0, z, 0.9, 1.2, 0.3));
     // the mouse finds the stone and its earth, not the air over them
     const top = o.run === "cleanup" ? 0.82 + t : o.run === "analysis" ? 1.62 + t : o.run === "site" ? 1.15 + t : 1.2 + t;
@@ -254,11 +258,11 @@ document.fonts?.ready.then(() => (GY.key = null)); // the plates again, once the
   } });
   // the crows leave when you come, and come back
   for (const [x, y, z] of [[26.6, 3.26, 2.9], [23.5, 4.14, 2.92]]) {
-    const c = mkBird("#1a1a20", "#2b2b35"), home = gyAt(x, y, z); c.position.copy(home); c.rotation.y = 2; c.userData.kind = "pigeon"; add(c); let away = false;
-    critters.push({ tick: () => { if (away || S.tp || player.position.distanceTo(home) > 9) return; away = true; snd("cloth2", home, 1); fly(c, home.clone().add(V(30, 22, -40)), 3.5, 8, () => after(16, () => fly(c, home, 4, 10, () => { away = false; flapWings(c, 0); c.rotation.set(0, 2, 0); }))); } });
+    const c = mkBird("#1a1a20", "#2b2b35"), home = gyAt(x, y, z); c.position.copy(home); c.rotation.y = 2; c.userData.kind = "pigeon"; add(c); let away = false; caller("crow", c.position, () => !away);
+    critters.push({ tick: () => { if (away || S.tp || player.position.distanceTo(home) > 9) return; away = true; snd("cloth2", home, 1); call("crow", c.position); fly(c, home.clone().add(V(30, 22, -40)), 3.5, 8, () => after(16, () => fly(c, home, 4, 10, () => { away = false; flapWings(c, 0); c.rotation.set(0, 2, 0); }))); } });
   }
   // (not a counted secret) the owl is there at night only: it knows when the gravedigger comes
   { const o = new Vox(), p = gyAt(24.86, 6.6, 2.76); o.box(p.x, p.y, p.z, 0.3, 0.42, 0.28, "#6b5d42").box(p.x - 0.03, p.y + 0.36, p.z + 0.02, 0.36, 0.1, 0.24, "#4a3f2c").box(p.x + 0.04, p.y + 0.24, p.z + 0.28, 0.08, 0.08, 0.02, "#f5d76e", true).box(p.x + 0.18, p.y + 0.24, p.z + 0.28, 0.08, 0.08, 0.02, "#f5d76e", true);
-    const g = add(o.build(false)), t = tipBox(p.x - 0.1, p.y - 0.05, p.z - 0.1, 0.5, 0.6, 0.5, () => fiche("La chouette", `Le rangement passe chaque soir, après la réflexion de ${MIND.hours.evening} h`)); g.visible = t.visible = false; nightOnly.push(g, t); }
+    caller("owl", p, () => S.isNight); const g = add(o.build(false)), t = tipBox(p.x - 0.1, p.y - 0.05, p.z - 0.1, 0.5, 0.6, 0.5, () => fiche("La chouette", `Le rangement passe chaque soir, après la réflexion de ${MIND.hours.evening} h`)); g.visible = t.visible = false; nightOnly.push(g, t); }
 }
 }

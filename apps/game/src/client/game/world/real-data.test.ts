@@ -98,7 +98,7 @@ describe("the world of a real server", () => {
     play("tool", { at: new Date(NOW + 1000).toISOString(), tool: "makeFile", file: "nouveau.pdf", room });
     expect(uses()).toBe(before + 1);
     expect((FILES as string[]).at(-1)).toBe("nouveau.pdf");
-    expect(tips("La table des ordres").join()).toContain("makeFile");
+    expect(tips("La table des ordres").join()).toContain("fichiers créés");
     play("tool", { at: new Date(NOW - 1000).toISOString(), tool: "makeFile", file: null, room });
     expect(uses()).toBe(before + 1);
     // In a DM, it is only told to who may read it: the site doesn't count it.

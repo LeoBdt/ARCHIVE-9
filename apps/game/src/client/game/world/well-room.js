@@ -15,11 +15,14 @@ import { water } from "./land.js";
 import { LUM, LUM0, L_, src } from "./lights.js";
 import { RL } from "./relief.js";
 import { critters, tipBox } from "./surroundings.js";
+import { DEPTH, floats, springWater, treasures } from "./well-treasures.js";
+import { WELL_MIRROR } from "../look/mirror.js";
 
 /* ---------- the room under the well ----------
    What is thrown in the court's well falls here: a gold coin for each wish it noted, a silver one for each thing it could not do (WELL, the same two
    counts the well itself says). They lie in a round pool, under the only light of day there is, before a head of ARCHIVE-9 that listens.
    You fall in by the well, onto its pail. The pail is the way up as well: step off it, step back on, and it is hauled to the kerb.
+   Someone keeps the place: what fills it is in well-treasures.js.
    Nothing else is under there: the crypt ends at z -14, the archives' cellar at x -16, the sewers begin at x 55. */
 export const FL = -12, BED = -12.7, WL = -12.22, LOW = -5; // floor, the pool's bed, its water, where the shaft opens in the vault
 const CZ = 12, R = 9, POOL = 3.6, PLINTH = 1.35, PAIL = 0.8, RIM = 1.12, UP = 2.6;
@@ -35,7 +38,7 @@ const roof = (o) => LOW - Math.min(3.2, Math.floor(Math.max(0, o - 1.6) * 0.9) *
 const air = (x, y, z, m) => {
   const a = Math.abs(x), b = Math.abs(z - CZ), o = oct(x, z);
   if (a < 4 - m && z > HEAD_Z + m && z < CZ - R + 2) return y < (o + m < R ? roof(o + m + 0.5) : o - m < R ? Math.min(NOOK, roof(R)) : NOOK) - m + 1e-3;
-  return Math.max(a, b) < R - m && (a + b) * 0.7071 < R - 0.7071 - m && y < roof(o + m + 0.5) - m + 1e-3;
+  return Math.max(a, b) < R - DEPTH - m && (a + b) * 0.7071 < R - 0.7071 - m && y < roof(o + m + 0.5) - m + 1e-3;
 };
 // a step under the water all round, against the bank and against the plinth: one walks out of the pool anywhere
 const STEP = (FL + BED) / 2, stepAt = (o) => o >= POOL - 0.5 || o < PLINTH + 0.5;
@@ -61,20 +64,19 @@ let root; const tips = [], W = { coins: null, n: -1, k: 0, rope: null, bucket: n
 export function init() {
   root = new T.Group(); RL.scope = 0;
   try {
-    const g = built(); root.add(g[0], g[1]); root.add(pool()); W.bucket = bucket(); root.add(W.bucket); root.add(shaft(), gleam()); coins();
+    const g = built(); root.add(g[0], g[1]); root.add(pool()); W.bucket = bucket(); root.add(W.bucket); root.add(shaft(), gleam()); coins(); W.floats = floats(root);
     tips.push(tipBox(-POOL, BED, CZ - POOL, 2 * POOL, 0.75, 2 * POOL, () => fiche("Au fond du puits", ["vœux notés", WELL.wish], ["choses qu'il n'a pas su faire", WELL.gap], "Une pièce d'or pour un vœu, une d'argent pour un manque.")),
       tipBox(-PAIL, FL, CZ - PAIL, 2 * PAIL, 1.5, 2 * PAIL, () => fiche("Le seau", "Monte dedans, il te ramène en haut.")),
       tipBox(-3, FL, CZ - R - 3.4, 6, 5, 1.6, () => fiche("Celui qui écoute", "Tout ce qu'on dit au-dessus du puits arrive ici.")));
   } finally { RL.scope = null; }
   add(root); add(W.rope); add(lid()); root.visible = false; for (const t of tips) t.removeFromParent();
-  light();
   camRoom({ name: "la chambre du puits" }, { box: [-R, FL, HEAD_Z, R, LOW, CZ + R], far: R, gates: [], under: true, cut: true, top: FL + 4, air, holds: (p) => p.y < WELL_TOP - 1.9 && below(p) });
   critters.push({ tick });
 }
 
 /* --- the masonry: an octagon of 18 m, a stepped vault that rises to the shaft, eight pillars, the pool, the head in its nook --- */
 function built() {
-  const v = new Vox(), far = new Vox(), st = ["#6f7480", "#666b77", "#5e636f", "#747986"], dk = "#4c505c", lt = "#8a8f9c";
+  light(); const v = new Vox(), far = new Vox(), st = ["#6f7480", "#666b77", "#5e636f", "#747986"], dk = "#4c505c", lt = "#8a8f9c";
   for (let x = -11; x < 11; x++) for (let z = CZ - 14; z < CZ + 11; z++) {
     const cx = x + 0.5, cz = z + 0.5, n = h2(x, z);
     if (!inRoom(cx, cz)) { if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => inRoom(cx + a, cz + b))) stone(v, x, FL - 1, z, 1, LOW - FL + 1.4, 1, st[Math.floor(n * 4)]); continue; }
@@ -103,8 +105,9 @@ function built() {
   for (const [x, z] of [[-7.6, CZ + 1.5], [-7.7, CZ + 0.9], [7.6, CZ - 1.3], [7.4, CZ - 0.6], [7.7, CZ + 0.1], [-3, CZ + 7.8], [-2.4, CZ + 7.7]]) candle(x, FL, z, 0.2 + h2(x, z) * 0.35);
   torchAt2(v, -8.97, CZ + 3.2, "+x"); torchAt2(v, 8.97, CZ + 3.2, "-x");
   // what came down in time: roots through the vault, moss at the foot of the walls, a few stones
-  natOn("dead"); for (let i = 0; i < 34; i++) { const a = h2(i, 4) * 6.28, r = 2 + h2(i, 6) * 5.6, x = Math.cos(a) * r, z = CZ + Math.sin(a) * r, l = 0.5 + h2(i, 9) * 1.9, y = roof(oct(x, z)); far.box(x, y - l, z, 0.1, l + 0.1, 0.1, "#5a4632").box(x + 0.1, y - l * 0.6, z, 0.07, l * 0.6, 0.07, "#4a3a2a"); } natOff();
+  natOn("dead"); for (let i = 0; i < 12; i++) { const a = h2(i, 4) * 6.28, r = 2 + h2(i, 6) * 5.6, x = Math.cos(a) * r, z = CZ + Math.sin(a) * r, l = 0.5 + h2(i, 9) * 1.9, y = roof(oct(x, z)); far.box(x, y - l, z, 0.1, l + 0.1, 0.1, "#5a4632").box(x + 0.1, y - l * 0.6, z, 0.07, l * 0.6, 0.07, "#4a3a2a"); } natOff();
   natOn("bush"); for (let i = 0; i < 70; i++) { const a = h2(i, 14) * 6.28, x = Math.cos(a) * 8.6, z = CZ + Math.sin(a) * 8.6; if (oct(x, z) > R - 0.2 || nook(x, z)) continue; far.box(x - 0.3, FL, z - 0.3, 0.2 + h2(i, 3) * 0.45, 0.04 + h2(i, 7) * 0.09, 0.2 + h2(i, 2) * 0.4, i % 2 ? "#2f4f3a" : "#284636"); } for (const s of [-1, 1]) for (let i = 0; i < 5; i++) far.box(s > 0 ? 1.0 : -1.08, -4.6 + i * 0.9, CZ - 0.9 + h2(i, s) * 1.4, 0.08, 0.5, 0.4, "#3f6e4a"); natOff();
+  treasures(v, far, { FL, WL, BED, LOW, CZ, R, POOL, oct, roof, lamp: (x, y, z, c, i, d) => lamp(x, y, z, c, i, d, 1) });
   return [v.build(), far.build(false)];
 }
 function torchAt2(v, x, z, out) { root.add(torchAt(v, x, FL + 2.6, z, out)); }
@@ -129,9 +132,11 @@ function lid() {
 /* --- the water, and the coins under it --- */
 function pool() {
   const shape = [], u = []; for (let i = -8; i < 8; i++) for (let j = -8; j < 8; j++) { const x = i / 2, z = CZ + j / 2; if (oct(x + 0.25, z + 0.25) >= POOL) continue; for (const [a, b] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) { shape.push(x + a / 2, WL, z + b / 2); u.push((x + a / 2) / 4, (z + b / 2) / 4); } }
+  const run = springWater({ FL, WL, CZ, R, POOL }), quad = (at, s, t) => { for (const [a, b] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) { shape.push(...at(a, b)); u.push((a * s) / 4, (b * t) / 4); } };
+  for (const [x, y, z, w, d] of run.flat) quad((a, b) => [x + a * w, y, z + b * d], w, d); for (const [x, y0, y1, z, w] of run.fall) quad((a, b) => [x + a * w, y1 - b * (y1 - y0), z], w, y1 - y0);
   const g = new T.BufferGeometry(), n = new Float32Array(shape.length); for (let i = 1; i < n.length; i += 3) n[i] = 1; g.setAttribute("position", new T.Float32BufferAttribute(shape, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(n, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(u, 2));
-  const map = water.clone(); map.needsUpdate = true; // (its own: the look turns the kingdom's water into a mirror of the sky)
-  const m = new T.Mesh(g, new T.MeshLambertMaterial({ map, transparent: true, opacity: 0.66, depthWrite: false, color: "#1d7f9e" })); m.renderOrder = 4; m.raycast = () => { /* the pointer goes through */ }; return m;
+  const map = water.clone(); map.needsUpdate = true; W.stream = map; // (its own: the kingdom's water holds the sky, this one holds the room: look/water.js)
+  const m = new T.Mesh(g, new T.MeshLambertMaterial({ map, transparent: true, opacity: 0.66, depthWrite: false, color: "#1d7f9e" })); m.renderOrder = 4; m.userData.wellWater = true; m.raycast = () => { /* the pointer goes through */ }; return m;
 }
 const MAX = 600, GOLD = new T.Color("#ffcf4a"), SILVER = new T.Color("#c8d8ea");
 function coins() {
@@ -149,7 +154,7 @@ function drawCoins() {
 const ray = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, side: T.DoubleSide, blending: T.AdditiveBlending });
 function shaft() {
   const p = [], c = []; for (let i = 0; i < 5; i++) for (const ax of [0, 1]) { const t = -0.9 + i * 0.45, top = (u) => (ax ? [t, u * 1.05] : [u * 1.05, t]), low = (u) => (ax ? [t * 1.7, u * 1.9] : [u * 1.9, t * 1.7]);
-    for (const [u, y] of [[-1, 1], [-1, 0], [1, 0], [-1, 1], [1, 0], [1, 1]]) { const [x, z] = y ? top(u) : low(u), k = y ? 0.085 : 0.012; p.push(x, y ? LOW + 0.4 : WL, CZ + z); c.push(k * 0.85, k * 0.95, k * 1.1); } }
+    for (const [u, y] of [[-1, 1], [-1, 0], [1, 0], [-1, 1], [1, 0], [1, 1]]) { const [x, z] = y ? top(u) : low(u), k = y ? 0.05 : 0.006; p.push(x, y ? LOW + 0.4 : WL, CZ + z); c.push(k * 1.1, k, k * 0.82); } }
   const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(p, 3)); g.setAttribute("color", new T.Float32BufferAttribute(c, 3)); const m = new T.Mesh(g, ray); m.renderOrder = 6; m.raycast = () => { /* the pointer goes through */ }; return m;
 }
 // ripples of light on the vault, over the pool only and gone at its bank: two drawings that slide one over the other
@@ -160,11 +165,11 @@ function gleam() {
   for (const s of [1, -1]) { const map = t.clone(); map.needsUpdate = true; const m = new T.Mesh(g, new T.MeshBasicMaterial({ map, color: "#1b262b", vertexColors: true, transparent: true, depthWrite: false, fog: false, side: T.DoubleSide, blending: T.AdditiveBlending })); m.renderOrder = 6; m.raycast = () => { /* the pointer goes through */ }; o.add(m); W.shine.push([map, s]); }
   return o;
 }
+const on = (k = 1) => () => W.k * k, lamp = (x, y, z, col, i, d, f = 0, o = on()) => (src(V(x, y, z), col, i, d, "puits", o).fl = f);
 function light() {
-  const own = { name: "La chambre du puits", col: "#7fd0e8", dose: 0.5, int: 1, warm: 0, haze: 0.8, min: 0.2, hem: 0.12 }; LUM.puits = own; LUM0.puits = { ...own };
-  const on = (k = 1) => () => W.k * k, lamp = (x, y, z, col, i, d, f = 0, o = on()) => (src(V(x, y, z), col, i, d, "puits", o).fl = f);
-  lamp(0, FL + 3.4, CZ, "#b4dcff", 24, 13, 0, () => W.k * (1 - 0.55 * L_.lamp)); lamp(0, WL + 0.35, CZ + 2.3, "#ffc04a", 1.6, 4); lamp(0, WL + 0.35, CZ - 2.3, "#ffc04a", 1.6, 4); lamp(0, FL + 1.5, CZ - R + 0.6, "#ff9a4a", 15, 8, 1);
-  for (const s of [-1, 1]) lamp(s * 7.9, FL + 3.3, CZ + 3.2, "#ff9b3d", 17, 9, 1); lamp(0, FL + 3.4, CZ - R - 0.5, "#ff4757", 5, 5);
+  const own = { name: "La chambre du puits", col: "#a8d4e8", dose: 0.3, int: 1, warm: 0.1, haze: 0.95, min: 0.34, hem: 0.2 }; LUM.puits = own; LUM0.puits = { ...own };
+  lamp(0, FL + 3.4, CZ, "#cfe2ff", 15, 13, 0, () => W.k * (1 - 0.55 * L_.lamp)); lamp(0, WL + 0.35, CZ + 2.3, "#ffc04a", 2.2, 4.5); lamp(0, WL + 0.35, CZ - 2.3, "#ffc04a", 2.2, 4.5); lamp(0, FL + 1.5, CZ - R + 0.6, "#ff9a4a", 15, 8, 1);
+  for (const s of [-1, 1]) lamp(s * 7.9, FL + 3.3, CZ + 3.2, "#ff9b3d", 14, 8, 1); lamp(0, FL + 3.4, CZ - R - 0.5, "#ff4757", 5, 5); lamp(0, FL + 2.4, CZ + R - 1.6, "#ffe0b0", 9, 6);
 }
 
 /* --- every frame: the pail, what shows, the place's own light --- */
@@ -185,6 +190,6 @@ function tick(dt) {
   const deep = under && p.y < LOW + 1.5; W.k += ((deep ? 1 : 0) - W.k) * (1 - Math.exp(-dt * 6)); if (W.k < 0.01) W.k = 0;
   if (deep) L_.force = "puits"; else if (L_.force === "puits") L_.force = null;
   const top = 3.3, low = pail.y + 2.35; W.rope.visible = top > low; W.rope.scale.y = Math.max(0.05, top - low); W.rope.position.y = (top + low) / 2; if (!REDUCED) W.map.offset.set(simT * 0.02, simT * 0.013);
-  if (!root.visible) return; drawCoins(); W.bucket.position.y = pail.y;
+  WELL_MIRROR.on = deep; if (!root.visible) return; W.floats({ WL, CZ }); if (!REDUCED) W.stream.offset.set(0, -simT * 0.05); drawCoins(); W.bucket.position.y = pail.y;
   ray.color.setScalar(1 - 0.6 * L_.lamp); const t = REDUCED ? 0 : simT; W.shine.forEach(([m, s]) => m.offset.set(s * t * 0.021, t * 0.017 * s + (s > 0 ? 0 : 0.37)));
 }

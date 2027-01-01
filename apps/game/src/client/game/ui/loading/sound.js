@@ -26,7 +26,7 @@ const MEAN = { strings: -14.8, harp: -17.9, gong: -13.1, thump: -19.6, horn: -15
 const TRIM = -5.8; // all of it, in dB
 const ROOT = [0, 5, 7, 8, 10, 12], TUNE = [7, 9, 11, 12, 14, 16]; // of each step, in semitones over D
 const LAST = ROOT.length - 1, APART = 0.38; // seconds between two chords at least
-const AHEAD = 7; // seconds set in advance on the audio's own clock: the page's thread is busy building the world
+const AHEAD = 20; // seconds set in advance on the audio's own clock: the page's thread builds the world in one piece of 3 to 5 s on a laptop, and a slower machine takes several times that
 const up = (n) => 2 ** (n / 12);
 // nothing under 0.8, then rounded off below 1: a few instruments at once never crackle
 const CEILING = Float32Array.from({ length: 4097 }, (_, i) => { const x = (i / 2048 - 1) * 4, a = Math.abs(x); return a < 0.8 ? x : Math.sign(x) * (0.8 + 0.18 * Math.tanh((a - 0.8) / 0.18)); });

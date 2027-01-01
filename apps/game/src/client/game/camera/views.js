@@ -228,7 +228,7 @@ export function drawPanel() {
     html`${st.line ? html`<p class="pq say">${st.line}</p>` : ""}${detail === null ? "" : html`<div class="pq">${detail}</div>`}`,
     chart.length ? html`<div class="chart">${chart.map(([l, v, c]) => html`<span>${l}</span>${bar([v / cmax, c])}<b>${v}</b>`)}</div>` : "",
     st.sheet?.() ?? "",
-    PIN.item?.quiet ? html`<div class="pinb">${ptHtml(pinText())}</div>` : "",
+    PIN.item?.quiet ? PIN.part?.sheet?.() ?? html`<div class="pinb">${ptHtml(pinText())}</div>` : "",
     html`<div class="its">${order.map((i) => block(items[i], i))}</div>`,
     html`${log.length ? html`<div class="log"><h3>Derniers passages</h3>${log}</div>` : ""}</div><div class="pf">${nav}<button class="foot esc">${kc("Échap", "rd")}revenir</button></div>`]}`;
   // more than 8 things: two columns of blocks (the engine room's dials are 9; one column would not fit a window 900 high)
@@ -445,7 +445,7 @@ cv.addEventListener("pointerup", (e) => {
   const h = hitAt(e);
   if (S.st) return h.st && !h.item ? enterSt(h.st) : h.item?.click ? h.item.click(h) : pinItem(h.item ? h : null);
   if (h.thing) return follow(h.thing);
-  if (h.st) return enterSt(h.st);
+  if (h.st) { enterSt(h.st); if (h.part?.sheet) pinItem(h); return; } // (a part with a sheet of its own: opened on it)
   if (h.door) return readDoor(h.door);
 });
 cv.addEventListener("pointerleave", () => { setHover(null); showTip(""); });

@@ -1,9 +1,10 @@
+import { bloom } from "./flowers.js";
 import { SEW } from "./sewers-hook.js";
 import { biome } from "@archive-9/game-protocol/land";
 import { REDUCED, T, V, pick, rng } from "../engine/boot.js";
 import { LOADER } from "../ui/loading/loader.js";
 import { CH } from "../data/server-data.js";
-import { Vox, add, afterYou, h2, pixTex, sh, simT, solid, stone, vnoise } from "../engine/three-setup.js";
+import { Vox, add, h2, pixTex, sh, simT, solid, stone, vnoise } from "../engine/three-setup.js";
 import { g4In } from "../engine/grain-named.js";
 import { tileMap } from "../engine/tiles.js";
 import { SURF, surfAs, surfMean } from "../engine/surfaces.js";
@@ -106,7 +107,7 @@ export const crate = (x, z, s = 1, y = 0, v = deco) => { posteCrate(v, x, z, s, 
 export const lanterns = [];
 export const bush = (x, z, s = 1, v = deco, c = "#2f6b34") => { return treeBush(x, z, s, v, c);  };
 export const lantern = (x, z, v = deco) => { posteLamp((...a) => v.box(...a), x, 0, z); solid(x, 0, z, 0.25, 3.2, 0.25); lanterns.push(V(x + 0.12, 2.9, z + 0.12)); };
-export const planter = (x, z, w, d, v = deco) => { v.box(x, 0, z, w, 0.5, d, "#7d7d8c").box(x + 0.2, 0.5, z + 0.2, w - 0.4, 0.05, d - 0.4, "#4a3a26"); solid(x, 0, z, w, 0.5, d); const r = rng(Math.round(x * 13 + z * 7) + 500); for (let i = 0; i < w * d * 1.6; i++) { const fx = x + 0.3 + r() * (w - 0.8), fz = z + 0.3 + r() * (d - 0.8); v.box(fx, 0.55, fz, 0.12, 0.3, 0.12, "#2f6b34").box(fx - 0.06, 0.85, fz - 0.06, 0.24, 0.2, 0.24, pick(["#b3202f", "#f5d76e", "#e9e9ee", "#c4a0ff"], r)); } };
+export const planter = (x, z, w, d, v = deco) => { v.box(x, 0, z, w, 0.5, d, "#7d7d8c").box(x + 0.2, 0.5, z + 0.2, w - 0.4, 0.05, d - 0.4, "#4a3a26"); solid(x, 0, z, w, 0.5, d); const r = rng(Math.round(x * 13 + z * 7) + 500); for (let i = 0; i < w * d * 1.6; i++) { const fx = x + 0.3 + r() * (w - 0.8), fz = z + 0.3 + r() * (d - 0.8); bloom(v, fx, fz, pick(["red", "gold", "white", "violet"], r), 0.55); } };
 export const banner = (x, y, z, along, c, v = deco, len = 4) => surfAs(v, (hex) => (hex === c ? "cloth" : undefined), () => { if (along === "x") v.box(x, y - len, z, 1.4, len, 0.12, c).box(x, y - len - 0.4, z, 0.5, 0.4, 0.12, c).box(x + 0.9, y - len - 0.4, z, 0.5, 0.4, 0.12, c).box(x - 0.15, y, z - 0.05, 1.7, 0.18, 0.22, "#5a3a1e"); else v.box(x, y - len, z, 0.12, len, 1.4, c).box(x, y - len - 0.4, z, 0.12, 0.4, 0.5, c).box(x, y - len - 0.4, z + 0.9, 0.12, 0.4, 0.5, c).box(x - 0.05, y, z - 0.15, 0.22, 0.18, 1.7, "#5a3a1e"); });
 // trees: [trunk, leaves, lighter, darker, top]. Oaks in the meadows, maples in the east, cherry blossom and birches in the west, apple trees in the south
 export const OAK = ["#5a3a1e", "#2f6b34", "#3a7a3a", "#285c30", "#4a8a44"], BLOSSOM = ["#4a2f2a", "#e58fb1", "#f2a7c3", "#cc7a9c", "#f9c4d8"], APPLE = ["#5a3a1e", "#3a7a3a", "#4a8a44", "#2f6b34", "#58994e"], WILLOW = ["#5a4a2e", "#7aad42", "#8fbf4a", "#6a9a3a", "#a4cc5a"];
@@ -119,8 +120,12 @@ export const fence = (x0, z0, x1, z1, v = deco) => g3Built(() => { if (x0 === x1
 // (the tile draws the setts, each its tone: a whole metre in the way's mean colour. The ruts run along the streets, x, and along the main road, z)
 const PAVE = 0.08, laid = new Set(), mIdx1 = (x, z) => (x + 512) * 1024 + z + 512;
 export const cobble = (x, z, v = deco, pal = COBBLE.main) => {  SURF.run = pal === COBBLE.street ? 0 : 2; v.top(x, PAVE, z, 1, 1, surfMean(pal)); SURF.run = null; laid.add(mIdx1(x, z)); return v; };
-/** How high the paving is drawn there (the ground under it counts as 0 for who walks). */
+// flagstones laid elsewhere than by cobble(), at the same height
+export function paveLaid(x0, z0, x1, z1) { for (let x = Math.floor(x0); x < x1; x++) for (let z = Math.floor(z0); z < z1; z++) laid.add(mIdx1(x, z)); }
+/** How high the paving is drawn there: the ground under it counts as 0. */
 export const paveAt = (x, z) => (laid.has(mIdx1(Math.floor(x), Math.floor(z))) ? PAVE : 0);
+/** What feet rest on there, when the floor is at f: the paving, over the bare flat ground only (not under it, nor on what stands on it). */
+export const paved = (x, z, f) => (Math.abs(f) < 0.01 ? paveAt(x, z) : f);
 // the ways by rank, the paler the higher: the main road, the streets, the frame and the heart of a crossing, the kerbs; a trail and its verge
 export const COBBLE = { bed: "#7a7262", main: ["#a89f8b", "#c2b79e", "#b3aa95", "#9a927f"], street: ["#968e7c", "#aba18a", "#a0977f", "#8b8371"], frame: ["#6f685a", "#787061"], heart: ["#d2c9b2", "#c8bea5"], kerb: ["#6b6b75", "#5f5f69"] };
 export const EARTH = { path: ["#b59c6c", "#a98f60", "#bfa779"], verge: ["#5c5334", "#544b2f"] };
@@ -141,24 +146,11 @@ export function cropMat(c, depth) {
   };
   return m;
 }
-// one field of one crop: tufts on rows across the soil, each a little bigger or smaller, a little lighter or darker
-function cropField(c, fx, fz, fw, fd, seed) {
-  const v = new Vox(), h = c.h, NB = 55; // no bottom face
-  if (c.kind === "cereal") v.box(-0.2, 0, -0.2, 0.4, 0.72 * h, 0.4, c.stalk, false, NB).box(-0.24, 0.62 * h, -0.24, 0.48, 0.38 * h, 0.48, c.head, false, NB).box(-0.05, h, -0.05, 0.1, 0.12, 0.1, c.head, false, NB);
-  else v.box(-0.42, 0.02, -0.12, 0.84, 0.16, 0.24, sh(c.stalk, 0.85), false, NB).box(-0.12, 0.02, -0.42, 0.24, 0.16, 0.84, sh(c.stalk, 0.85), false, NB).box(-0.3, 0, -0.3, 0.6, 0.3, 0.6, c.stalk, false, NB).box(-0.21, 0.3, -0.21, 0.42, 0.15, 0.42, c.head, false, NB);
-  const geo = v.build(false).children[0].geometry, r = rng(77 + seed), spots = [];
-  for (let z = fz + c.row / 2; z < fz + fd; z += c.row) for (let x = fx + c.step / 2; x < fx + fw; x += c.step) spots.push([x + (r() - 0.5) * 0.16, z + (r() - 0.5) * 0.12]);
-  const m = new T.InstancedMesh(geo, cropMat(c, false), spots.length), M = new T.Matrix4(), q = new T.Quaternion(), s = new T.Vector3(), p = new T.Vector3(), tint = new T.Color();
-  spots.forEach(([x, z], k) => { const g = 0.85 + r() * 0.3; m.setMatrixAt(k, M.compose(p.set(x, 0.02 + reliefAt(x, z), z), q, s.set(0.9 + r() * 0.2, g, 0.9 + r() * 0.2))); m.setColorAt(k, tint.setScalar(0.88 + r() * 0.2)); });
-  m.customDepthMaterial = cropMat(c, true); m.castShadow = m.receiveShadow = true;
-  // your position for the bend, the clock for the wind; walking in tall crops rustles (once per frame, whichever field is drawn first)
-  m.onBeforeRender = () => {
-    CROP_U.uP.value.copy(player.position); CROP_U.uT.value = REDUCED ? 0 : simT;
-    if (RUSTLE.t === simT) return; RUSTLE.t = simT; const p0 = player.position, f = inField(p0.x, p0.z), moved = RUSTLE.last.distanceTo(p0); RUSTLE.last.copy(p0);
-    if (f >= 0 && CROPS[f].h >= 0.7 && moved > 0.02 && simT - RUSTLE.at > 0.32) { RUSTLE.at = simT; snd(pick(["cloth1", "cloth2", "cloth3"]), null, 0.16, 1.25 + Math.random() * 0.3); }
-  };
-  // drawn after you: what stands in front of your legs hides them, it never shows your dithered shape through (see ghost)
-  add(afterYou(m));
+// before a crop is drawn: your position for the bend, the clock for the wind; walking in tall crops rustles (once per frame, whichever field is drawn first)
+export function cropFrame() {
+  CROP_U.uP.value.copy(player.position); CROP_U.uT.value = REDUCED ? 0 : simT;
+  if (RUSTLE.t === simT) return; RUSTLE.t = simT; const p0 = player.position, f = inField(p0.x, p0.z), moved = RUSTLE.last.distanceTo(p0); RUSTLE.last.copy(p0);
+  if (f >= 0 && CROPS[f].h >= 0.7 && moved > 0.02 && simT - RUSTLE.at > 0.32) { RUSTLE.at = simT; snd(pick(["cloth1", "cloth2", "cloth3"]), null, 0.16, 1.25 + Math.random() * 0.3); }
 }
 export const groundPoint = (x, z) => ({ x, y: groundAt(x, z), z });
 
@@ -310,7 +302,7 @@ grassMat = (() => {
   { const g = gv.build(false).children[0], p = g.geometry.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i) / 16; uv[i * 2 + 1] = p.getZ(i) / 16; } g.geometry.setAttribute("uv", new T.BufferAttribute(uv, 2)); g.material = grassMat; add(g); }
   // the lake's jetty (trees, bushes, rocks and flowers come last: see scatter)
   g3Built(() => { for (let k = 0; k < 9; k++) deco.box(-99 - k, 0.05, -19, 0.9, 0.2, 2.4, k % 2 ? "#5a3a1e" : "#6b4527"); }); solid(-107.1, -1, -19, 9, 1.25, 2.4);
-  // the fields: furrowed soil (in flora: drawn after you, so it never dithers your feet), crops you walk in (see CROPS), a fence with a gate, a haystack
+  // the fields: furrowed soil (in flora: drawn after you, so it never dithers your feet), crops you walk in (wheat.js, vegetables.js), a fence with a gate, a haystack
   FIELDS.forEach(([fx, fz, fw, fd], i) => {
     const c = CROPS[i], [gs, ga] = c.gate, G = 1.6; // the gate: 3.2 wide, on the side that faces the way in
     solid(fx + fw + 3, 0, fz + 3, 2.6, 1.6, 2.6); KEEP.push([fx - 2, fz - 2, fx + fw + 7, fz + fd + 2]);
@@ -321,8 +313,6 @@ grassMat = (() => {
     side("n", fx - 1, fz - 1, fx + fw, fz - 1); side("s", fx - 1, fz + fd + 1, fx + fw, fz + fd + 1); side("w", fx - 1, fz - 1, fx - 1, fz + fd + 1); side("e", fx + fw, fz - 1, fx + fw, fz + fd + 1);
 
     g4In("paille", () => "thatch3", () => deco.box(fx + fw + 3, 0, fz + 3, 2.6, 1.6, 2.6, "#d9b84a").box(fx + fw + 3.4, 1.6, fz + 3.4, 1.8, 0.8, 1.8, "#c9a63a"));
-
-    cropField(c, fx, fz, fw, fd, i);
   });
   // water: one pixel texture that drifts (moat, lake)
   const tex = pixTex(32, 32, (c) => { c.fillStyle = "#2a6a9c"; c.fillRect(0, 0, 32, 32); const r3 = rng(9); for (let i = 0; i < 26; i++) { c.fillStyle = r3() < 0.5 ? "#3f86b8" : "#235a86"; c.fillRect(Math.floor(r3() * 28), Math.floor(r3() * 32), 2 + Math.floor(r3() * 4), 1); } for (let i = 0; i < 5; i++) { c.fillStyle = "#9fd0f0"; c.fillRect(Math.floor(r3() * 30), Math.floor(r3() * 32), 2, 1); } });
