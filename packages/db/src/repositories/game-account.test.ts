@@ -165,7 +165,7 @@ describe.skipIf(!base)("what the game keeps of a player", () => {
 
   it("gives the game's user its own tables, and no more", async () => {
     const { client } = asGame;
-    for (const query of ["select * from messages", "select * from profile_facts", "select username from members", "select * from settings", "select * from setting_changes", "update members set opted_out_at = null", "delete from members", "insert into bot_events (kind, summary) values ('x', 'x')", "delete from game_moves", "delete from game_paid_out"]) {
+    for (const query of ["select * from messages", "select * from profile_facts", "select username from members", "select * from settings", "select * from setting_changes", "update members set opted_out_at = null", "delete from members", "insert into bot_events (kind, summary) values ('x', 'x')", "delete from game_moves"]) {
       await expect(client.unsafe(query), query).rejects.toThrow(/permission denied/);
     }
     await expect(client`select id, opted_out_at from members where id = '1'`).resolves.toHaveLength(1);

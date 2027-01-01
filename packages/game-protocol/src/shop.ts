@@ -73,8 +73,8 @@ export interface PurseMove {
   amount: number;
   /** ISO, when it was asked for. */
   at: string;
-  /** Null once it is done. Else why it isn't: no answer yet, the bank is empty, the game gave all it may in a day. */
-  waits: "answer" | "bank" | "cap" | null;
+  /** done: paid. answer: nobody answered yet. bank: the bank is empty, the reward stays due. refused: a purchase that wasn't paid, nothing was taken. */
+  state: "done" | "answer" | "bank" | "refused";
 }
 
 export interface Purse {

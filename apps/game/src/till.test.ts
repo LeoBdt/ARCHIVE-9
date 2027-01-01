@@ -2,7 +2,8 @@ import { createDb, ensureGameRole, forgetMember, GAME_DB_ROLE, schema } from "@a
 import { openGameStore, type GameStore } from "@archive-9/db/game-store";
 import { createTestDatabase } from "@archive-9/db/test-utils";
 import { SECRET_IDS } from "@archive-9/game-protocol/places";
-import { priceOf, REWARDS, type Purse } from "@archive-9/game-protocol/shop";
+import { ITEM_NAMES } from "@archive-9/game-protocol/item-names";
+import { ITEM_KINDS, priceOf, REWARDS, type Purse } from "@archive-9/game-protocol/shop";
 import { setTimeout as wait } from "node:timers/promises";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { royApi } from "./roy.ts";
@@ -43,7 +44,6 @@ describe.skipIf(!base)("purchases and rewards", () => {
   });
   beforeEach(async () => {
     await owner.client`truncate game_players cascade`;
-    await owner.client`do $$ begin if to_regclass('game_paid_out') is not null then truncate game_paid_out; end if; end $$`;
     lines = [];
     await owner.client`update members set opted_out_at = null`;
     await store.enter(LEO);
@@ -85,7 +85,7 @@ describe.skipIf(!base)("purchases and rewards", () => {
     const till = open();
     expect(await buy(till)).toBe("given");
     await once();
-    expect(told.at(-1)).toMatchObject({ shop: "open", balance: RICH - PRICE, owned: { pet: [PET.id] }, moves: [{ ...PET, amount: -PRICE, waits: null }] });
+    expect(told.at(-1)).toMatchObject({ shop: "open", balance: RICH - PRICE, owned: { pet: [PET.id] }, moves: [{ ...PET, amount: -PRICE, state: "done" }] });
     expect(await buy(till)).toBe("owned");
     await once();
   });
@@ -116,7 +116,7 @@ describe.skipIf(!base)("purchases and rewards", () => {
       const end = await buy(till);
       if (end !== "given") {
         expect(await pets()).toEqual([]);
-        expect((await till.purse(LEO)).moves).toMatchObject([{ ...PET, waits: "answer" }]);
+        expect((await till.purse(LEO)).moves).toMatchObject([{ ...PET, state: "answer" }]);
         await wait(LATE_MS * 2);
         await later(till);
       }
@@ -206,10 +206,12 @@ describe.skipIf(!base)("purchases and rewards", () => {
     await later(till);
     expect(await moves()).toMatchObject([{ status: "refused", why: "funds" }]);
     expect(await pets()).toEqual([]);
+    expect((await till.purse(LEO)).moves).toMatchObject([{ ...PET, state: "refused" }]);
     // Refused for good: the next purchase is another one.
     service.balances.set(LEO, RICH);
     expect(await buy(till)).toBe("given");
     await once();
+    expect((await till.purse(LEO)).moves).toMatchObject([{ ...PET, state: "done" }]);
   });
 
   it("doesn't give a purchase up on a refusal that comes seconds after a lost sending", async () => {
@@ -284,51 +286,15 @@ describe.skipIf(!base)("purchases and rewards", () => {
     service.bank = REWARDS.secret - 1;
     const till = open();
     await till.won(LEO, secrets(1));
-    await expect.poll(async () => (await till.purse(LEO)).moves).toMatchObject([{ kind: "secret", waits: "bank" }]);
+    await expect.poll(async () => (await till.purse(LEO)).moves).toMatchObject([{ kind: "secret", state: "bank" }]);
     expect(service.of(LEO)).toBe(RICH);
     service.bank = 1_000;
     await later(till);
     expect(service.of(LEO)).toBe(RICH + REWARDS.secret);
   });
 
-  it("never gives more than the day's sum, to everyone, whatever the number of servers", async () => {
-    const cap = REWARDS.secret * 3;
-    const first = open({ cap });
-    const all = [first, open({ cap }), open({ cap })];
-    await Promise.all(all.map((till, n) => till.won(n % 2 ? LEO : ADA, secrets(4, n === 2 ? 4 : 0))));
-    await Promise.all(all.map((till) => later(till)));
-    await Promise.all(all.map((till) => till.sweep()));
-    expect(service.applied).toHaveLength(3);
-    const waiting = [...(await first.purse(LEO)).moves, ...(await first.purse(ADA)).moves].filter((m) => m.waits);
-    expect(waiting).toHaveLength(9);
-    expect(waiting.every((m) => m.waits === "cap")).toBe(true);
-    // The next day.
-    await owner.client`update game_moves set sent_at = sent_at - interval '25 hours'`;
-    await owner.client`update game_paid_out set hour = hour - interval '25 hours'`;
-    await later(first);
-    expect(service.applied).toHaveLength(6);
-  });
 
-  it("counts what it gave to people erased since", async () => {
-    const till = open({ cap: REWARDS.secret * 2 });
-    await till.won(LEO, secrets(2));
-    await expect.poll(() => service.applied.length).toBe(2);
-    await forgetMember(owner.db, LEO);
-    await till.won(ADA, secrets(2));
-    await later(till);
-    expect(service.applied).toHaveLength(2);
-    expect((await till.purse(ADA)).moves.map((m) => m.waits)).toEqual(["cap", "cap"]);
-  });
 
-  it("gives its room back to what was surely not paid", async () => {
-    const till = open({ cap: REWARDS.secret });
-    service.bank = 0;
-    await till.won(LEO, secrets(1));
-    await expect.poll(async () => (await moves())[0]?.why).toBe("bank");
-    service.bank = 1_000;
-    await till.won(ADA, secrets(1));
-    await expect.poll(() => service.applied.length).toBe(1);
-  });
 
   it("writes rewards without a key, and pays them once there is one", async () => {
     await open({ roy: null }).won(LEO, [{ kind: "letter", id: "first" }]);
@@ -355,8 +321,16 @@ describe("what a movement says", () => {
     expect(new Set([id, rewardId(ADA, "secret", "la-grotte"), rewardId(LEO, "letter", "la-grotte")]).size).toBe(3);
   });
 
-  it("never names a secret: anyone may read it", () => {
+  it("names what was bought, and never a secret: anyone may read it", () => {
     for (const id of SECRET_IDS) expect(reasonOf({ way: "reward", kind: "secret", id })).toBe("Secret trouvé dans le jeu d'ARCHIVE-9");
-    expect(reasonOf({ way: "purchase", ...PET })).toMatch(/^Familier \(.+\) à la boutique/);
+    expect(reasonOf({ way: "reward", kind: "letter", id: "first" })).toBe("Première lettre remise dans le jeu d'ARCHIVE-9");
+    expect(reasonOf({ way: "purchase", kind: "pet", id: "bloop" })).toBe("Familier « Bloop » acheté dans le jeu d'ARCHIVE-9");
+    expect(reasonOf({ way: "purchase", kind: "emote", id: "etoiles" })).toBe("Émote « Pluie d'étoiles » achetée dans le jeu d'ARCHIVE-9");
+    for (const kind of ITEM_KINDS)
+      for (const [id, name] of Object.entries(ITEM_NAMES[kind])) {
+        const reason = reasonOf({ way: "purchase", kind, id });
+        expect(reason).toContain(`« ${name} »`);
+        expect(reason.length).toBeLessThanOrEqual(200);
+      }
   });
 });

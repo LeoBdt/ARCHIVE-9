@@ -15,6 +15,7 @@
     "./portrait": "./src/portrait.ts",
     "./protocol": "./src/protocol.ts",
     "./rules": "./src/rules.ts",
+    "./item-names": "./src/item-names.ts",
     "./shop": "./src/shop.ts",
     "./snapshot": "./src/snapshot.ts",
     "./ticket": "./src/ticket.ts"

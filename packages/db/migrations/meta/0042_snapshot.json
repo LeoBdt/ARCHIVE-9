@@ -1,5 +1,5 @@
 {
-  "id": "b3961230-86c0-4333-a3bc-85e16050f5cb",
+  "id": "71d82f37-7707-44d4-b2bd-26b4fa66b4f7",
   "prevId": "240c42f4-8a0a-4b1c-96bc-a1348ce76908",
   "version": "7",
   "dialect": "postgresql",
@@ -1833,31 +1833,6 @@
           "value": "\"game_moves\".\"status\" in ('pending', 'applied', 'refused')"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.game_paid_out": {
-      "name": "game_paid_out",
-      "schema": "",
-      "columns": {
-        "hour": {
-          "name": "hour",
-          "type": "timestamp with time zone",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "amount": {
-          "name": "amount",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.game_players": {

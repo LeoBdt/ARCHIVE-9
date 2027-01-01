@@ -175,12 +175,12 @@ describe("where the server believes someone found something", () => {
       const at = "2027-01-01T10:00:00.000Z";
       const prices = structuredClone(PRICES);
       prices.pet.rare = 12_000;
-      const waiting = { kind: "pet", id: "nuage", amount: -10_000, at, waits: "answer" } as const;
-      PURSE.receive({ shop: "open", kept: true, balance: 1_234, prices, owned: { piece: ["head:crown"], emote: ["dragon"], pet: [] }, moves: [waiting, { kind: "secret", id: "la-grotte", amount: 150, at, waits: null }, { kind: "emote", id: "dragon", amount: -16_000, at, waits: null }] });
+      const waiting = { kind: "pet", id: "nuage", amount: -10_000, at, state: "answer" } as const;
+      PURSE.receive({ shop: "open", kept: true, balance: 1_234, prices, owned: { piece: ["head:crown"], emote: ["dragon"], pet: [] }, moves: [waiting, { kind: "secret", id: "la-grotte", amount: 150, at, state: "done" }, { kind: "emote", id: "dragon", amount: -16_000, at, state: "done" }, { kind: "piece", id: "hair:twin", amount: -300, at, state: "refused" }] });
       expect(shop).toMatchObject({ balance: 1_234, shop: "open", down: false });
       expect(ROY_PRICE).toMatchObject({ pet: { rare: 12_000, donne: 0 } });
       expect([shop.owns("outfit", "head:crown"), shop.owns("emote", "dragon"), shop.owns("pet", "renard"), shop.waits("pet", "nuage")]).toEqual([true, true, false, true]);
-      expect(shop.st.moves).toMatchObject([{ n: -10_000, s: "en attente de Royaume Games" }, { t: "La grotte", n: 150 }, { n: -16_000 }]);
+      expect(shop.st.moves).toMatchObject([{ n: -10_000, t: expect.stringMatching(/^Familier /) as string, s: "en attente de Royaume Games" }, { t: "Secret trouvé : La grotte", n: 150, s: "reçu" }, { t: "Émote Dragon", n: -16_000 }, { t: "Tenue Couettes", off: true, s: "refusé, rien n'a été payé" }]);
       expect(shop.letterDue(true)).toBe(true);
       // The page can't give itself anything.
       shop.give("pet", "renard");

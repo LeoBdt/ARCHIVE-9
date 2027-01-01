@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { ASK_MS, PurseLink } from "./purse.ts";
 
 const purse = (more: Partial<Purse> = {}): Purse => ({ shop: "open", kept: true, balance: 500, prices: PRICES, owned: nothingOwned(), moves: [], ...more });
-const LETTER = { kind: "letter", id: "first", amount: 150, at: "2027-01-01T00:00:00.000Z", waits: null } as const;
+const LETTER = { kind: "letter", id: "first", amount: 150, at: "2027-01-01T00:00:00.000Z", state: "done" } as const;
 
 let sent: ClientMessage[];
 let link: PurseLink;
@@ -48,7 +48,7 @@ describe("the page's side of the purse", () => {
     link.cut();
     link.tell(send, 0);
     expect(sent).toEqual([{ t: "letter" }, { t: "letter" }]);
-    link.receive(purse({ moves: [{ ...LETTER, waits: "bank" }] }));
+    link.receive(purse({ moves: [{ ...LETTER, state: "bank" }] }));
     link.cut();
     link.letter();
     link.tell(send, 0);

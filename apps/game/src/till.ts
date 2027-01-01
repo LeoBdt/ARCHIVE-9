@@ -1,15 +1,14 @@
 import type { GameMove, GameStore } from "@archive-9/db/game-store";
-import { priceOf, PRICES, rankOf, REWARDS, type DealEnd, type ItemKind, type Purse, type PurseMove, type RewardKind } from "@archive-9/game-protocol/shop";
+import { ITEM_NAMES } from "@archive-9/game-protocol/item-names";
+import { priceOf, PRICES, REWARDS, type DealEnd, type ItemKind, type Purse, type PurseMove, type RewardKind } from "@archive-9/game-protocol/shop";
 import { createHash, randomUUID } from "node:crypto";
 import type { Roy } from "./roy.ts";
 
-/** Everything the game gives in 24 h, to everyone: it comes out of the bank all the Kingdom's games share. */
-export const REWARDS_A_DAY = 24_000;
 /** What waits is looked at this often. */
 export const SWEEP_MS = 5_000;
 /** A movement being sent belongs to its server for this long: two sendings and a reading of 10 pages, 4 s each, and a margin. */
 export const HOLD_MS = 60_000;
-/** An answer that doesn't come is asked for again after 5 s, 10 s, 20 s… up to this. An empty bank and a full day too. */
+/** An answer that doesn't come is asked for again after 5 s, 10 s, 20 s… up to this. An empty bank too. */
 export const AGAIN_MAX_MS = 10 * 60_000;
 /** A balance read this recently is believed when the purse is opened. */
 export const BALANCE_FRESH_MS = 5_000;
@@ -30,7 +29,6 @@ export interface TillDeps {
   here: (memberId: string) => boolean;
   log?: (what: Record<string, unknown>, text: string) => void;
   now?: () => number;
-  cap?: number;
 }
 
 /**
@@ -46,12 +44,13 @@ export function rewardId(memberId: string, kind: RewardKind, id: string): string
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join("-");
 }
 
-const RANKS: Record<string, string> = { commun: "commun", peu: "peu commun", rare: "rare", epique: "épique", legendaire: "légendaire", premium: "premium", zone: "de zone", map: "de carte" };
-/** Anyone may read it on the service's page of transactions: a secret's name is a hint, so it stays here. */
+const KINDS: Record<ItemKind, [what: string, bought: string]> = { piece: ["Tenue", "achetée"], emote: ["Émote", "achetée"], pet: ["Familier", "acheté"] };
+/** 200 characters at most there, and anyone may read it on the page of transactions: a secret's name is a hint, so it stays here. */
 export function reasonOf({ way, kind, id }: Pick<GameMove, "way" | "kind" | "id">): string {
-  if (way === "reward") return kind === "secret" ? "Secret trouvé dans le jeu d'ARCHIVE-9" : "Première lettre dans le jeu d'ARCHIVE-9";
-  const what = { piece: "Tenue", emote: "Émote", pet: "Familier" }[kind as ItemKind];
-  return `${what} (${RANKS[rankOf(kind as ItemKind, id) ?? ""] ?? "hors catalogue"}) à la boutique du jeu d'ARCHIVE-9`;
+  if (way === "reward") return kind === "secret" ? "Secret trouvé dans le jeu d'ARCHIVE-9" : "Première lettre remise dans le jeu d'ARCHIVE-9";
+  const [what, bought] = KINDS[kind as ItemKind];
+  // Taken off the shop since it was asked for: its name here is all that is left.
+  return `${what} « ${ITEM_NAMES[kind as ItemKind][id] ?? id} » ${bought} dans le jeu d'ARCHIVE-9`;
 }
 
 /**
@@ -73,7 +72,7 @@ export class Till {
   #stopped = false;
 
   constructor(deps: TillDeps) {
-    this.#deps = { log: () => undefined, now: () => performance.now(), cap: REWARDS_A_DAY, ...deps };
+    this.#deps = { log: () => undefined, now: () => performance.now(), ...deps };
     this.#sweeping = setInterval(() => void this.sweep(), SWEEP_MS);
     this.#sweeping.unref();
   }
@@ -127,7 +126,7 @@ export class Till {
         id: m.id,
         amount: m.way === "purchase" ? -m.amount : m.amount,
         at: m.createdAt.toISOString(),
-        waits: !m.pending ? null : m.why === "bank" || m.why === "cap" ? m.why : "answer",
+        state: m.status === "applied" ? "done" : m.status === "refused" ? "refused" : m.why === "bank" ? "bank" : "answer",
       })),
     };
   }
@@ -194,14 +193,10 @@ export class Till {
   }
 
   async #pay(roy: Roy, id: string, memberId: string): Promise<DealEnd> {
-    const { store, cap, log } = this.#deps;
+    const { store, log } = this.#deps;
     this.#silent = false;
-    const move = await store.leave(id, { holdMs: HOLD_MS, cap, capMs: AGAIN_MAX_MS });
-    if (move === null) return "waiting";
-    if (move === "cap") {
-      log({ move: id, cap }, "the game gave all it may in a day: a reward waits");
-      return "waiting";
-    }
+    const move = await store.leave(id, HOLD_MS);
+    if (!move) return "waiting";
     const answer = await roy.pay(move.way, { id, memberId, amount: move.amount, reason: reasonOf(move) });
     this.#silent = answer.paid === null;
     const again = Math.min(AGAIN_MAX_MS, SWEEP_MS * 2 ** Math.min(move.tries, 20));

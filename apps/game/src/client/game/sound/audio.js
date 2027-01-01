@@ -158,6 +158,8 @@ AUDIO = {
     amb_birds: -30.8, amb_crickets: -33.8, amb_fire: -29.2, amb_river: -15.6, amb_wind: -30.3, amb_grave: -24.4, amb_sewer: -23.8, amb_drip: -27, amb_dungeon: -27.5, amb_clock: -24.5, amb_crowd: -14.7, amb_steam: -13.6,
     acc_anvil: -19.6, acc_nightbird: -4.4, acc_frog: -12.2, creak1: -25.8,
     discover_horn: -14.4, secret_heal: -19.9, secret_chimes: -28.6, bell_3: -22.6, bell_4: -32.3, magic_3: -19, chop: -18.5, handleCoins: -28.8,
+    // made by the page (shop/roy-count.js)
+    roy_paid: -20.7, roy_spent: -17.6,
     // recorded instruments (sons/README.md): a place found, a secret's rise and stroke, the welcome, the finale, the graveyard
     sub_flute: -10.9, known_marimba: -13.2,
     secret_rise: -20.7, secret_thump: -19.6, welcome_horn: -14.2, finale_orchestra: -17.4, amb_gwhisper: -17.6, amb_gtonal: -16,

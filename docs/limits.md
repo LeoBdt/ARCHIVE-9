@@ -183,7 +183,6 @@ Where the number comes from: **measured on a bench**, **set after prod** (someth
 
 ## Limits: the game's roy
 
-- **What the game gives in 24 h, to all players, counted by whole hours**: 24,000 ROY. Guards cost, worked out. 20 players finding the 8 secrets on the same day, at 150 ROY each. It comes out of the bank all the Kingdom's games share. When reached: the reward stays due, and leaves as soon as there is room. (`apps/game/src/till.ts`)
 - **An answer from the ROY service: per try / tries in a row**: 4 s / 2. Guards time, worked out. It answers in tens of ms, and a player is waiting at the counter. When reached: the movement waits and leaves again with the same number: it is paid once. (`apps/game/src/roy.ts`)
 - **A ROY movement without an answer, sent again: first delay / at most**: 5 s / 10 min. Guards time, worked out. It doubles each time: a cut of a second hardly shows, and a night's failure makes 6 requests an hour per movement. When reached: it leaves again, for as long as it takes. (`apps/game/src/till.ts`)
 - **A ROY movement kept for the server that sends it**: 60 s. Guards safety, worked out. Two tries and 10 pages of transactions to read, 4 s each, make 48 s. A refused purchase waits as long after a lost sending, which may still arrive. When reached: that server stopped: another one takes it over, with the same number. (`apps/game/src/till.ts`)

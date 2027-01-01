@@ -45,7 +45,7 @@ export function answerDrop() { A.done = null; A.box?.remove(); }
 export function answerTake() {
   const done = A.done; if (!done) return; A.done = null;
   if (!A.paid) {
-    // the coins go to the purse, which comes back on screen to receive them. SOUND: coins (SFX.coin), one by one
+    // the coins go to the purse, which comes back on screen to receive them. SOUND: the purse's own, when it is paid (ROY)
     hudShow("purse"); const from = A.box.querySelector(".coin").getBoundingClientRect(), to = document.querySelector("#broy").getBoundingClientRect();
     if (!REDUCED) for (let i = 0; i < 7; i++) { const c = el("acc-coin"); put(c, royCoin); c.style.cssText = `left:${from.left}px;top:${from.top}px;--x:${to.left + to.width / 2 - from.left - 12}px;--y:${to.top + 8 - from.top}px;--w:${i * 70}ms`; LAYER.append(c); setTimeout(() => c.remove(), 1400); }
     ROY.letter(TXT.reason, PAY); setTimeout(shopPurse, REDUCED ? 0 : 600);

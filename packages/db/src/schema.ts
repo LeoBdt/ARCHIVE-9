@@ -1081,12 +1081,6 @@ export const gameMoves = pgTable(
 );
 
 /**
- * What the game sent out in rewards, by the hour (UTC), to hold its daily sum. It names nobody, so an erasure leaves it: the bank has paid
- * all the same. One that surely wasn't paid is taken off.
- */
-export const gamePaidOut = pgTable("game_paid_out", { hour: timestamptz().primaryKey(), amount: integer().notNull() });
-
-/**
  * Someone agreed to show their profile picture to the model: the site asks, the bot answers. The picture itself is never kept.
  * Their last answer stays, the others go after a day.
  */
