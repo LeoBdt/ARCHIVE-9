@@ -60,6 +60,8 @@ export function priceOf(kind: ItemKind, id: string, prices = PRICES): number | n
 
 /** What the game pays, in ROY: once per secret, and once for the first letter. */
 export const REWARDS = { secret: 150, letter: 150 } as const;
+/** The letter is answered at the castle: whoever claims its reward has found it. The page alone says the letter was read. */
+export const LETTER_NEEDS = { kind: "zone", id: "castle" } as const;
 export type RewardKind = keyof typeof REWARDS;
 
 export type Owned = Record<ItemKind, string[]>;

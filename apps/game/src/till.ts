@@ -1,4 +1,4 @@
-import type { GameMove, GameStore } from "@archive-9/db/game-store";
+import type { GameMove, GameStore, LeavingMove } from "@archive-9/db/game-store";
 import { ITEM_NAMES } from "@archive-9/game-protocol/item-names";
 import { priceOf, PRICES, REWARDS, type DealEnd, type ItemKind, type Purse, type PurseMove, type RewardKind } from "@archive-9/game-protocol/shop";
 import { createHash, randomUUID } from "node:crypto";
@@ -10,6 +10,8 @@ export const SWEEP_MS = 5_000;
 export const HOLD_MS = 60_000;
 /** An answer that doesn't come is asked for again after 5 s, 10 s, 20 s… up to this. An empty bank too. */
 export const AGAIN_MAX_MS = 10 * 60_000;
+/** A purchase still without an answer after this is sent no more: the player's own list at the service says how it ended. */
+export const GIVE_UP_MS = 10 * 60_000;
 /** A balance read this recently is believed when the purse is opened. */
 export const BALANCE_FRESH_MS = 5_000;
 /** A server that stops waits this long for what it sent. What is left, the next one finishes. */
@@ -56,7 +58,8 @@ export function reasonOf({ way, kind, id }: Pick<GameMove, "way" | "kind" | "id"
 /**
  * Purchases and rewards. Each is written with its number, sent, and only counts once the ROY service said it is applied; then what was
  * bought is given in the same transaction that says so. Whatever stops in between (an answer lost, this server, the database) leaves it
- * waiting, and it is sent again with the same number, which the service applies once.
+ * waiting, and it is sent again with the same number, which the service applies once. A purchase isn't for ever: past `GIVE_UP_MS`, it is
+ * given if the service has it among theirs, and refused for good if not.
  */
 export class Till {
   readonly #deps: Required<TillDeps>;
@@ -195,8 +198,9 @@ export class Till {
   async #pay(roy: Roy, id: string, memberId: string): Promise<DealEnd> {
     const { store, log } = this.#deps;
     this.#silent = false;
-    const move = await store.leave(id, HOLD_MS);
+    const move = await store.leave(id, { holdMs: HOLD_MS, giveUpMs: GIVE_UP_MS });
     if (!move) return "waiting";
+    if (move.old) return this.#end(roy, move);
     const answer = await roy.pay(move.way, { id, memberId, amount: move.amount, reason: reasonOf(move) });
     this.#silent = answer.paid === null;
     const again = Math.min(AGAIN_MAX_MS, SWEEP_MS * 2 ** Math.min(move.tries, 20));
@@ -211,15 +215,7 @@ export class Till {
     }
     if (paid) {
       this.#seen(memberId, answer.paid ? answer.balance : null);
-      const settled = await store.settle(id, memberId);
-      if (settled === "gone") {
-        log({ move: id, way: move.way, kind: move.kind, amount: move.amount }, "ROY paid for a game erased meanwhile, nothing kept");
-        return "gone";
-      }
-      // Another server wrote its end: `buy` reads what is theirs.
-      if (settled === "before") return "waiting";
-      log({ move: id, way: move.way, kind: move.kind, amount: move.amount }, "ROY movement applied");
-      return "given";
+      return this.#settle(move);
     }
     if (paid === null || answer.paid !== false) {
       await store.postpone(id, { why: "answer", afterMs: again, unpaid: false });
@@ -234,6 +230,38 @@ export class Till {
     await store.refuse(id, answer.why);
     this.#balances.delete(memberId);
     return answer.why === "funds" ? "funds" : answer.why === "key" ? "closed" : "down";
+  }
+
+  /** It is paid: what was bought is given. */
+  async #settle({ move: id, memberId, way, kind, amount }: GameMove): Promise<DealEnd> {
+    const { store, log } = this.#deps;
+    const settled = await store.settle(id, memberId);
+    if (settled === "gone") {
+      log({ move: id, way, kind, amount }, "ROY paid for a game erased meanwhile, nothing kept");
+      return "gone";
+    }
+    // Another server wrote its end: `buy` reads what is theirs.
+    if (settled === "before") return "waiting";
+    log({ move: id, way, kind, amount }, "ROY movement applied");
+    return "given";
+  }
+
+  /** The end of a purchase that waited too long. Nothing is sent: it is only looked for. */
+  async #end(roy: Roy, move: LeavingMove): Promise<DealEnd> {
+    const { store, log } = this.#deps;
+    const { move: id, memberId, lostMs } = move;
+    const paid = await roy.knows(memberId, id, move.createdAt);
+    this.#silent = paid === null;
+    this.#balances.delete(memberId);
+    if (paid) return this.#settle(move);
+    // The list can't be read, or the last sending may still arrive.
+    if (paid === null || (lostMs !== null && lostMs < HOLD_MS)) {
+      await store.postpone(id, { why: "answer", afterMs: HOLD_MS, unpaid: false });
+      return "waiting";
+    }
+    await store.refuse(id, "late");
+    log({ move: id, way: move.way, kind: move.kind, amount: move.amount }, "ROY purchase given up, it was never paid");
+    return "down";
   }
 
   /** The balance an answer brought. Without one, the next reading asks for it. */

@@ -232,6 +232,79 @@ describe.skipIf(!base)("purchases and rewards", () => {
     await once();
   });
 
+  /** Asked for more than ten minutes ago, and last sent more than a minute ago. */
+  const old = async () => {
+    await aged();
+    await owner.client`update game_moves set created_at = created_at - interval '11 min' where status = 'pending'`;
+  };
+  const sent = () => service.asked.length;
+
+  it("gives up a purchase that waited ten minutes and was never paid, without sending it again", async () => {
+    const till = open();
+    service.next = ["down", "down"];
+    expect(await buy(till)).toBe("waiting");
+    await old();
+    await later(till);
+    expect(await moves()).toMatchObject([{ status: "refused", why: "late" }]);
+    expect([sent(), service.applied, service.of(LEO), await pets()]).toEqual([0, [], RICH, []]);
+    expect(told.at(-1)?.moves).toMatchObject([{ ...PET, state: "refused" }]);
+    // For good, and the next one is another purchase.
+    await later(till);
+    expect(sent()).toBe(0);
+    expect(await buy(till)).toBe("given");
+    await once();
+  });
+
+  it("gives what was paid, found in the player's list after ten minutes", async () => {
+    const till = open();
+    service.next = ["lost", "lost"];
+    expect(await buy(till)).toBe("waiting");
+    const before = sent();
+    await old();
+    await later(till);
+    await once();
+    expect(sent()).toBe(before);
+  });
+
+  it("decides nothing after ten minutes while the list can't be read", async () => {
+    const till = open();
+    service.next = ["lost", "lost"];
+    expect(await buy(till)).toBe("waiting");
+    await old();
+    service.mood = "down";
+    for (let n = 0; n < 3; n++) await later(till);
+    expect(await moves()).toMatchObject([{ status: "pending" }]);
+    // Nothing left since: the last sending keeps its date.
+    expect(await owner.client`select 1 from game_moves where sent_at < now() - interval '60 s'`).toHaveLength(1);
+    service.mood = "ok";
+    await later(till);
+    await once();
+  });
+
+  it("doesn't give up, even after ten minutes, a purchase sent less than a minute ago", async () => {
+    const till = open();
+    service.next = ["down", "down"];
+    expect(await buy(till)).toBe("waiting");
+    await owner.client`update game_moves set created_at = created_at - interval '11 min'`;
+    await later(till);
+    expect(await moves()).toMatchObject([{ status: "pending" }]);
+    // The held sending arrives now.
+    const [row] = await owner.client<{ id: string }[]>`select id from game_moves`;
+    service.applied.push({ transactionID: row?.id ?? "", discordID: LEO, amount: PRICE, reason: "" });
+    service.balances.set(LEO, RICH - PRICE);
+    await aged();
+    await later(till);
+    await once();
+    expect(sent()).toBe(0);
+  });
+
+  it("never gives a reward up, however long it waits", async () => {
+    await open({ roy: null }).won(LEO, secrets(1));
+    await old();
+    await later(open());
+    expect(service.of(LEO)).toBe(RICH + REWARDS.secret);
+  });
+
   it("says nothing was given to someone erased during their payment", async () => {
     let opened: () => void = () => undefined;
     service.gate = new Promise((resolve) => (opened = resolve));
@@ -292,9 +365,6 @@ describe.skipIf(!base)("purchases and rewards", () => {
     await later(till);
     expect(service.of(LEO)).toBe(RICH + REWARDS.secret);
   });
-
-
-
 
   it("writes rewards without a key, and pays them once there is one", async () => {
     await open({ roy: null }).won(LEO, [{ kind: "letter", id: "first" }]);

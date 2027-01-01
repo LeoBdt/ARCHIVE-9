@@ -432,6 +432,31 @@ describe.skipIf(!base)("a game in the real database", () => {
     expect(await readGameAccount(owner.db, LEO)).toBeNull();
   });
 
+  it("pays the letter to whoever found the castle, on whatever visit they claim it", async () => {
+    await owner.client`update members set opted_out_at = null`;
+    const service = await fakeRoy({ player: 1_000 });
+    const visit = async (paid: number) => {
+      const game = await start(url, royApi({ url: service.url, key: KEY }));
+      const { got, say } = await game.enter();
+      const purses = () => got.filter((m) => m.t === "purse");
+      await vi.waitFor(() => { expect(purses()).toHaveLength(1); });
+      say({ t: "letter" });
+      say({ t: "purse" });
+      await vi.waitFor(() => { expect(purses().length).toBeGreaterThan(1); });
+      await vi.waitFor(() => { expect(purses().at(-1)?.purse.balance).toBe(1_000 + paid); });
+      await game.stop();
+      expect(service.applied).toHaveLength(paid ? 1 : 0);
+      expect(await owner.client`select 1 from game_moves where kind = 'letter'`).toHaveLength(paid ? 1 : 0);
+    };
+    await visit(0);
+    await owner.client`insert into game_discoveries (member_id, kind, place_id, found_at) values (${LEO}, 'zone', 'castle', now())`;
+    await visit(REWARDS.letter);
+    await visit(REWARDS.letter);
+    await service.close();
+    // The next test begins again, the castle found.
+    await owner.client`delete from game_moves`;
+  });
+
   it("pays a secret and a letter once, and sells to both windows at once", async () => {
     await owner.client`update members set opted_out_at = null`;
     const service = await fakeRoy({ player: 20_000 });

@@ -34,8 +34,11 @@ export interface GameMove extends GameItem {
   tries: number;
   createdAt: Date;
 }
-/** One that is about to leave. `lostMs`: how long ago it left before, when nobody knows how that ended; else null. */
-export type LeavingMove = GameMove & { lostMs: number | null };
+/**
+ * One that is about to leave. `lostMs`: how long ago it left before, when nobody knows how that ended; else null. `old`: a purchase that
+ * waited too long to be sent again.
+ */
+export type LeavingMove = GameMove & { lostMs: number | null; old: boolean };
 
 /** What the game keeps of someone, as it was written: whoever reads it checks the shapes (game-protocol/account.ts). */
 export interface SavedGame {
@@ -147,13 +150,19 @@ export function openGameStore(url: string) {
       return there.id ? { move: there.id } : "owned";
     },
 
-    /** Takes a movement to send it: nobody else sends it for `holdMs`, and it is written that it left. Null when it is settled, being sent or not due. */
-    async leave(id: string, holdMs: number): Promise<LeavingMove | null> {
+    /**
+     * Takes a movement to send it: nobody else does for `holdMs`, and it is written that it left. Null when it is settled, being sent or not
+     * due. A purchase older than `giveUpMs` is taken but doesn't leave: once old it always is, so its last sending stays the last.
+     */
+    async leave(id: string, { holdMs, giveUpMs }: { holdMs: number; giveUpMs: number }): Promise<LeavingMove | null> {
       return sql.begin(async (tx) => {
         const [found] = await tx<LeavingMove[]>`
-          select ${move}, (extract(epoch from now() - sent_at) * 1000)::float8 as "lostMs" from game_moves
+          select ${move}, (extract(epoch from now() - sent_at) * 1000)::float8 as "lostMs",
+            way = 'purchase' and created_at <= now() - ${giveUpMs} * interval '1 ms' as old
+          from game_moves
           where id = ${id} and status = 'pending' and next_at <= now() for update skip locked`;
-        if (found) await tx`update game_moves set sent_at = now(), tries = tries + 1, next_at = now() + ${holdMs} * interval '1 ms' where id = ${id}`;
+        if (found) await tx`update game_moves 
+          set sent_at = case when ${found.old} then sent_at else now() end, tries = tries + 1, next_at = now() + ${holdMs} * interval '1 ms' where id = ${id}`;
         return found ?? null;
       });
     },

@@ -1,7 +1,7 @@
 import { Allowance } from "@archive-9/game-protocol/allowance";
 import { CLOSE, PROTOCOL_VERSION, SUBPROTOCOL, TICK_MS, type ServerMessage } from "@archive-9/game-protocol/protocol";
 import { readClientMessage } from "@archive-9/game-protocol/client-message";
-import { nothingOwned, PRICES, type Purse } from "@archive-9/game-protocol/shop";
+import { LETTER_NEEDS, nothingOwned, PRICES, type Purse } from "@archive-9/game-protocol/shop";
 import { SIGNS_BURST, SIGNS_PER_S } from "@archive-9/game-protocol/rules";
 import { readTicket, UsedTickets } from "@archive-9/game-protocol/ticket";
 import type { IncomingMessage, Server } from "node:http";
@@ -256,6 +256,8 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
           else answer({ t: "purse", purse: NO_PURSE });
           return;
         case "letter":
+          // Not yet: nothing is answered, and their page asks again (net/purse.ts).
+          if (!player.account?.has(LETTER_NEEDS.kind, LETTER_NEEDS.id)) return;
           pursue(counter?.won(memberId, [{ kind: "letter", id: "first" }]).then(() => showPurse(memberId, answer)));
           return;
         case "buy": {

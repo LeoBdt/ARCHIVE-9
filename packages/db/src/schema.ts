@@ -1057,7 +1057,7 @@ export const gameMoves = pgTable(
     amount: integer().notNull(),
     /** pending, applied or refused. A reward is never refused: it stays due. */
     status: text().notNull().default("pending"),
-    /** Why it waits (answer, bank, cap), or why it was refused. */
+    /** Why it waits (answer, bank), or why it was refused. */
     why: text(),
     tries: integer().notNull().default(0),
     createdAt: createdAt(),
