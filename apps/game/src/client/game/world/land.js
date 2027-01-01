@@ -20,7 +20,7 @@ import { CELLAR, archiveLay, cellarCut as cellarHole, cutOut, underCellar } from
 import { edgeCarve } from "./edge.js";
 import { gardenDig } from "./grotto.js";
 import { WELL_HOLE, wellGround } from "./well-room.js";
-import { MORE, landSays } from "./more-hook.js";
+import { MORE, landGround, landSays } from "./more-hook.js";
 import { passCarve } from "./pass-carve.js";
 import { rl2Dip, reliefGround } from "./relief-slopes.js";
 import { posteBarrel, posteCrate, posteLamp } from "./stations.js";
@@ -86,7 +86,7 @@ const townDist = (x, z) => { let d = 1e9; for (const [a, b, c, e] of TOWN_CLEAR)
 const carve = (x0, z0, x1, z1, h) => { for (let x = x0; x < x1; x += MC) for (let z = z0; z < z1; z += MC) { const k = mIdx(x + 2, z + 2); if (k >= 0) MH[k] = typeof h === "function" ? h(MH[k]) : h; } };
 const atLeast = (n) => (h) => Math.max(h, n); // 24-relief.js: the height of the open land, once the town and the rock are known
 // y: where your feet are. Only the archives' cellar and the sewers ask: the courtyard and the meadow lie over them
-export const groundAt = (x, z, y = 0) => (SEW.live ? SEW.ground(x, z, y) : null) ?? wellGround(x, z, y) ?? groundOf(x, z, y);
+export const groundAt = (x, z, y = 0) => (SEW.live ? SEW.ground(x, z, y) : null) ?? wellGround(x, z, y) ?? landGround(x, z, y) ?? groundOf(x, z, y);
 const groundOf = (x, z, y) => (underCellar(x, z, y) ? CELLAR.FLOOR : inMoat(x, z) ? -1.1 : inWater(x, z) ? -0.9 : underCrypt(x, z) ? CRYPT.y : mountAt(x, z) || reliefAt(x, z));
 // the mountains are built in seventeen pieces that fade one by one: sixteen slices of the ring, and the rock around the cave
 const partAt = (x, z) => (x >= -200 && x < -172 && z >= -104 && z < -64 ? 16 : Math.floor(((Math.atan2(z, x) + Math.PI) / (2 * Math.PI)) * 16) % 16);

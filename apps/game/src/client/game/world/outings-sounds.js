@@ -28,6 +28,20 @@ const MAKE = {
   wake: () => made(4.6, (a) => { tone(a, 48, 1.5, 0.004, 0.5, 0, 0.9); noise(a, 300, 7, 0.003, 0.14); for (const [r, k] of [[1, 0.5], [1.5, 0.34], [2, 0.3], [3, 0.16]]) PARTS.slice(0, 6).forEach(([q, l, d], i) => tone(a, 110 * r * q, k * l * 0.7, 0.006, 2.4 * d, 0.02 + r * 0.03 + i * 0.001)); noise(a, 1100, 0.8, 0.5, 1.2, 0.1); }),
   crown: () => made(4.2, (a) => { [220, 277.2, 329.6, 440, 554.4, 659.3].forEach((f, i) => { PARTS.slice(0, 5).forEach(([q, l, d]) => { tone(a, f * q, l * (0.42 - i * 0.04), 0.004, 1.9 * d, i * 0.11); tone(a, f * q + 0.7, l * (0.3 - i * 0.03), 0.004, 1.9 * d, i * 0.11); }); }); tone(a, 110, 0.5, 0.2, 1.5, 0.3); }),
   wheel: () => made(0.5, (a) => { for (let i = 0; i < 9; i++) { const at = i * 0.05 * (1 + i * 0.03); tone(a, 150 + (i % 3) * 14, 0.5 * (1 - i / 11), 0.004, 0.02, at); noise(a, 700, 1.1 * (1 - i / 11), 0.004, 0.02, at, 5 + i); } }),
+  // the cave: a nest that wakes (a breath, a fifth that opens), one that goes back to sleep, all of them together
+  glow: () => made(2.2, (a) => { noise(a, 700, 1.1, 0.25, 0.5); for (const [f, k, t] of [[220, 0.5, 0], [330.4, 0.4, 0.09], [440.6, 0.3, 0.18], [660, 0.12, 0.26]]) { tone(a, f, k, 0.12, 0.7, t); tone(a, f + 0.9, k * 0.7, 0.12, 0.7, t); } }),
+  drowse: () => made(1.4, (a) => { noise(a, 480, 1, 0.1, 0.4); tone(a, 330, 0.4, 0.06, 0.4); tone(a, 247, 0.45, 0.08, 0.5, 0.2); tone(a, 165, 0.4, 0.1, 0.5, 0.4); }),
+  vault: () => made(5.4, (a) => { noise(a, 420, 2.4, 0.9, 1.4); [110, 165, 220, 277.2, 330, 440, 554.4, 660].forEach((f, i) => { const k = 0.5 - i * 0.045; tone(a, f, k, 0.5, 2, i * 0.16); tone(a, f + 0.6 + i * 0.1, k * 0.8, 0.5, 2, i * 0.16); }); }),
+  // the cable: a turn of the crank on its ratchet, the cabin that comes home, a lever, the wheel that carries the rope
+  crank: () => made(0.7, (a) => { for (let i = 0; i < 6; i++) { const at = i * 0.085; tone(a, 128 + (i % 2) * 22, 0.55, 0.003, 0.03, at, 0.3); noise(a, 950, 1.3, 0.002, 0.016, at, 9 + i); } tone(a, 74, 0.5, 0.05, 0.3); }),
+  dock: () => made(1.1, (a) => { tone(a, 62, 1, 0.003, 0.14, 0, 0.6); noise(a, 620, 4, 0.002, 0.05); tone(a, 196, 0.3, 0.003, 0.3, 0.02); tone(a, 293, 0.16, 0.003, 0.22, 0.02); noise(a, 800, 1.4, 0.003, 0.04, 0.16, 23); }),
+  lever: () => made(0.34, (a) => { tone(a, 156, 0.8, 0.002, 0.04, 0, 0.5); noise(a, 1100, 1.8, 0.002, 0.02); tone(a, 311, 0.25, 0.002, 0.07, 0.05); noise(a, 700, 1.2, 0.002, 0.03, 0.07, 19); }),
+  ride: () => made(2.4, (a) => { noise(a, 260, 3.2, 0.5, 1.2); tone(a, 98, 0.3, 0.5, 1); tone(a, 98.8, 0.3, 0.5, 1); for (let i = 0; i < 6; i++) noise(a, 540, 0.9, 0.01, 0.05, 0.2 + i * 0.32, 41 + i); }),
+  // the sunken village: a sluice that gives, the water that goes, its great bell
+  sluice: () => made(1.5, (a) => { for (let i = 0; i < 7; i++) tone(a, 92 + (i % 3) * 17, 0.5, 0.02, 0.09, i * 0.13, 0.15); noise(a, 380, 3, 0.03, 0.5); tone(a, 55, 0.7, 0.3, 0.5, 0.7); }),
+  drain: () => made(6.4, (a) => { noise(a, 520, 5, 1, 2.2); noise(a, 1300, 0.7, 1.4, 1.8, 0.2, 77); noise(a, 120, 6, 0.8, 2.4, 0, 5); for (let i = 0; i < 9; i++) tone(a, 150 + ((i * 53) % 90), 0.16, 0.03, 0.12, 0.8 + i * 0.45, 0.4); }),
+  splash: () => made(0.7, (a) => { noise(a, 560, 3, 0.006, 0.09); noise(a, 420, 3, 0.02, 0.2, 0.04, 13); tone(a, 190, 0.3, 0.01, 0.06, 0.03, 0.5); }),
+  toll: () => bell(174.6, 4.2),
 };
 for (let n = 0; n < 15; n++) MAKE["step" + n] = () => made(1.3, (a) => { tone(a, note(n), 0.7, 0.01, 0.34); tone(a, note(n) * 2, 0.12, 0.01, 0.2); noise(a, 420, 1.2, 0.004, 0.04); });
 export const SOUNDS = Object.keys(MAKE), samples = (name) => MAKE[name]();

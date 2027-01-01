@@ -11,6 +11,7 @@ import { WXS } from "../world/weather.js";
 import { FOLLOW } from "../camera/views.js";
 import { OPT } from "../ui/options.js";
 import { WXA, wxBeds, wxHush, wxIn, wxMusic } from "./weather-audio.js";
+import { landHears } from "../world/more-hook.js";
 import { WHERE, locate } from "../world/places.js";
 
 /* ---------- sound design: every level and every rule of the music, the ambience and the cues, in one table ---------- */
@@ -62,7 +63,7 @@ function placeGuess(p) {
   if (((p.x + 122.5) / 34) ** 2 + ((p.z + 18.5) / 27) ** 2 < 1) g.push("lake");
   return g;
 }
-export function placeKeys() { const p = earAt(), b = roomAt(p), w = earWhere(); return [w.sub?.id, b && (AUDIO.kinds[b.kind] ?? b.kind), ...placeGuess(p), w.zone?.id].filter(Boolean); }
+export function placeKeys() { const p = earAt(), b = roomAt(p), w = earWhere(); return [landHears(p), w.sub?.id, b && (AUDIO.kinds[b.kind] ?? b.kind), ...placeGuess(p), w.zone?.id].filter(Boolean); }
 function placeAmb(keys = placeKeys()) { for (const k of keys) if (AUDIO.places[k]) return AUDIO.places[k]; return roomAt(earAt()) ? AUDIO.places.room : AUDIO.places.outdoors; }
 
 /* --- music: not all the time. A piece, a long silence, another piece; some places hush it and it picks up where it stopped --- */
