@@ -11,7 +11,7 @@ import { CAVE, MH, mIdx } from "./land.js";
 import { LUM, LUM0, L_ } from "./lights.js";
 import { MORE } from "./more-hook.js";
 import { fillHollows, hud, keep, kept, lamp, lantern, light, mix, nearWay, outing, raise, sign, soft, tone, way } from "./outings.js";
-import { Glow, ceremony, clamp, out, playing, smooth, spray } from "./outings-finish.js";
+import { Glow, Lit, PICTURES, Rays, SHAPES, ceremony, clamp, out, playing, smooth, spray } from "./outings-finish.js";
 import { play } from "./outings-sounds.js";
 import { CELLS, LAKE, NESTS, SLEEP, STONES, cellAt, holds, route } from "./worms-plan.js";
 
@@ -35,8 +35,8 @@ const ROCK = ["#4a505c", "#434955", "#525966", "#4f5059", "#3f4550"];
 
 export function init() {
   const own = { name: L.name, col: "#6fb8e8", dose: 0.4, int: 0.05, warm: 0, min: 0.24, hem: 0.35 }; LUM.worms = own; LUM0.worms = { ...own }; MORE.deep.worms = [[0.02, 0.1, 0.17], 0.7, 0];
-  raise(L, (v, far, near) => { vault(v); mouth(v, far, near); columns(v); shore(v, near); nests(v); miner(v, far, near); way(v, WAY, 1.3); for (const [x, z] of [[-107.4, 33], [-124, 31.4], [-143, 38.6], [-161, 36.4], [-177.4, 43.6]]) lamp(L, v, x, z); });
-  sign(L, -106.4, 27.8, "Les vers luisants", [-122, 34]); worms(); lake(); bud(); flies = new Glow(420, L.root); done = kept("worms").done === true; if (done) { lit.fill(true); front.fill(99); level.fill(1); open = 1; climb = 999; }
+  raise(L, (v, far, near) => { vault(v); mouth(v, far, near); columns(v); shore(v, near); nests(v); miner(v, near); way(v, WAY, 1.3); for (const [x, z] of [[-107.4, 33], [-124, 31.4], [-143, 38.6], [-161, 36.4], [-177.4, 43.6]]) lamp(L, v, x, z); });
+  sign(L, -106.4, 27.8, "Les vers luisants", [-122, 34]); worms(); lake(); bud(); flies = new Glow(420, L.root); hearts(); done = kept("worms").done === true; if (done) { lit.fill(true); front.fill(99); level.fill(1); open = 1; climb = 999; }
   L.offer = offer; L.note = note; L.step = step;
 }
 
@@ -146,6 +146,12 @@ function nests(v) {
     solid(x - 0.55, 0.6, z - 0.55, 1.1, 1.7, 1.1); light(L, x + a * 1.6, 2, z + b * 1.6, 30, i > 5 ? 17 : 12, TINT[i], () => level[i] * U.all.value); }); v.auto = true;
   light(L, -211, 7.5, 38, 30, 18, "#8fc8ff", () => level[6] * 0.7 * U.all.value); light(L, -215.8, 6.4, 45, 26, 16, "#7af0d0", () => level[7] * 0.7 * U.all.value); light(L, BUD[0], 2.4, BUD[1], 46, 20, "#ffdc9a", () => heart);
 }
+// what beats in them: an egg of light in each pod; one in the bud, with the light it sends up once it is open; one in the miner's lamp
+let eggs = null, core = null, shaft = null; const HEARTS = 5;
+function hearts() {
+  eggs = new Lit(L.root, NESTS.length * HEARTS, SHAPES.egg(), PICTURES.egg(), { glow: 1.7, asleep: "#1b2630", halo: 1.5 }); core = new Lit(L.root, 1, SHAPES.egg(), PICTURES.egg(), { glow: 2.1, halo: 5 }); shaft = new Rays(2, L.root);
+  const m = new Lit(L.near, 1, new T.BoxGeometry(0.22, 0.32, 0.2), PICTURES.flame(), { glow: 1.6, halo: 1.6 }); m.put(0, LAMP.at.x, 0.86, LAMP.at.z).shine(0, 1, "#c8f58a", 0.5).end();
+}
 /* --- the bud: eight petals around a light --- */
 let petals = [], open = 0, heart = 0;
 function bud() {
@@ -155,17 +161,17 @@ function bud() {
 }
 
 /* --- what a miner left behind the pillars --- */
-function miner(v, far, near) {
+function miner(v, near) {
   const [x, , z] = LAMP.at.toArray(); surfAs(v, "wood", () => { v.box(x - 0.45, 0, z - 0.4, 0.9, 0.62, 0.8, "#6b4a30"); for (const a of [-0.42, 0.32]) v.box(x + a, -0.01, z - 0.43, 0.1, 0.65, 0.86, "#4f3622"); v.box(x + 0.75, 0, z - 0.1, 0.1, 1.5, 0.1, "#8a6a4a"); v.box(-212.9, 0, 27.3, 0.3, 3.2, 0.3, "#5a4232").box(-215.4, 0, 27.3, 0.3, 3.2, 0.3, "#5a4232").box(-215.6, 3.1, 27.2, 3.2, 0.34, 0.5, "#6b4a30"); });
   near.box(x + 0.42, 1.36, z - 0.12, 0.8, 0.1, 0.14, "#7c838e").box(x + 1.18, 1.3, z - 0.1, 0.16, 0.08, 0.1, "#9aa2ae"); near.box(x - 0.2, 0.62, z - 0.16, 0.4, 0.07, 0.34, "#8a6a3a").box(x - 0.17, 1.02, z - 0.13, 0.34, 0.1, 0.28, "#a8803e").box(x - 0.08, 1.12, z - 0.05, 0.16, 0.1, 0.12, "#8a6a3a"); for (const [a, b] of [[-0.18, -0.14], [0.13, -0.14], [-0.18, 0.1], [0.13, 0.1]]) near.box(x + a, 0.68, z + b, 0.05, 0.36, 0.05, "#a8803e");
-  soft(() => far.box(x - 0.07, 0.76, z - 0.05, 0.14, 0.12, 0.12, "#d8ff8a", true)); light(L, x, 1.3, z - 0.3, 8, 5, "#c8f58a", "always");
+  light(L, x, 1.3, z - 0.3, 8, 5, "#c8f58a", "always");
 }
 
 /* --- waking them --- */
 const lit = NESTS.map(() => false), left = NESTS.map(() => 0), level = new Float32Array(9), front = new Float32Array(9); let done = false, show = null, flies = null, climb = 0, said = 0, hint = 0, trails = [];
 const count = () => lit.filter(Boolean).length;
 function wake(i) {
-  lit[i] = true; left[i] = SLEEP; front[i] = 0; const n = NESTS[i], k = kept("worms"); play("glow", null, 0.55, 0.84 + i * 0.045); burst(V(n.at[0] + n.out[0] * 0.6, 1.5, n.at[1] + n.out[1] * 0.6), TINT[i], 16, 2.2); if (!k.taught) { k.taught = true; keep(); hint = 9; }
+  lit[i] = true; left[i] = SLEEP; front[i] = 0; const n = NESTS[i], k = kept("worms"); play("nest", null, 0.55, 0.84 + i * 0.045); burst(V(n.at[0] + n.out[0] * 0.6, 1.5, n.at[1] + n.out[1] * 0.6), TINT[i], 16, 2.2); if (!k.taught) { k.taught = true; keep(); hint = 9; }
   for (const to of n.next) if (!lit[to]) trails.push({ line: route(i, to), t: 0, col: TINT[to] });
   if (count() === NESTS.length) play("rung", null, 0.3, 0.7);
 }
@@ -187,7 +193,7 @@ function bloom() {
   const [x, z] = BUD, eye = [-163, 15, 62];
   show = ceremony({ len: B.len, draw: finish, done: () => { show = null; done = true; open = 1; climb = 999; U.all.value = 1; U.wave.value = -99; U.hung.value = 1.7; },
     keys: [[1, x + 5.4, 2.1, z - 3.4, x, 1.5, z], [B.hit, x + 4.6, 1.9, z - 2.8, x, 1.7, z], [3.4, x + 5.6, 2, z - 4.6, x, 4.6, z + 0.6], ...[0.03, 0.02].map((q) => [B.cut - q, x + 6.6, 1.9, z + 1.6, x - 1, 7.6, z - 0.4]), ...[0, 0.01].map((q) => [B.cut + q, ...eye, -184, 7, 44]), [7.4, -160, 16, 61, -186, 13, 47], [9.6, -138, 19, 62, -198, 24, 57], [B.len, -131, 20, 63, -200, 25, 59]],
-    cues: [[0, () => play("gather", null, 0.4)], [B.hit, () => { play("wake", null, 0.5); play("vault", null, 0.6); }], [B.rise, () => play("glow", null, 0.4, 1.3)], [B.cut - 0.25, () => cineDip()], [B.climb, () => play("crown", null, 0.5)]],
+    cues: [[0, () => play("gather", null, 0.4)], [B.hit, () => { play("wake", null, 0.5); play("vault", null, 0.6); }], [B.rise, () => play("nest", null, 0.4, 1.3)], [B.cut - 0.25, () => cineDip()], [B.climb, () => play("crown", null, 0.5)]],
     sign: { at: B.sign, title: "La grotte est éveillée", counts: [[`${NESTS.length} / ${NESTS.length}`, "nids"], ["1", "fleur"]], date: "", say: first ? "Sa lumière grimpe maintenant sur la montagne. Elle y restera." : "Sa lumière grimpe toujours sur la montagne." } });
 }
 function finish(t) {
@@ -213,9 +219,10 @@ function step(dt) {
   beings.visible = seen || climb > 0; level[RIVER] = climb > 0 ? 1 : 0; front[RIVER] = climb; U.lit.value.set(level); U.front.value.set(front); U.t.value = REDUCED ? 0 : simT % 1000;
   for (const { o, inner, i } of petals) { const a = clamp(open * 1.15 - (i % 8) * 0.018); o.rotation.x = -(inner ? 0.72 : 1.16) * a + 0.1 * (1 - a) + (REDUCED ? 0 : Math.sin(simT * 0.9 + i) * 0.02 * a); o.scale.setScalar(0.94 + 0.16 * a); }
   flies.begin(); if (t !== null) sparks(t); if (seen && (t === null || t < B.cut)) {
-    NESTS.forEach((n, i) => { const beat = Math.max(0, Math.sin(simT * 2.1 + i)) ** 8 + 0.35 * Math.max(0, Math.sin(simT * 2.1 + i - 0.7)) ** 8, s = lit[i] ? 0.3 : 0.13 + 0.09 * beat; for (const [a, y, w] of PODS.slice(0, 5)) { const q = s * (0.3 + w * 0.7); flies.put(n.at[0] + n.out[0] * w * 0.14 + n.out[1] * a, 1.45 + y, n.at[1] + n.out[1] * w * 0.14 + n.out[0] * a, q, q, q, TINT[i], 0, lit[i] ? 0.25 * level[i] : 0); } });
-    if (open > 0.05) { flies.put(BUD[0], 1.25 + 0.06 * Math.sin(simT * 1.4), BUD[1], 0.44 * open, 0.44 * open, 0.44 * open, "#ffe2a0", simT * 0.5, 0.4); for (let i = 0; i < 26; i++) { const u = (h2(i, 71) + simT * (0.04 + h2(i, 72) * 0.04)) % 1, a = h2(i, 73) * 6.283 + simT * 0.3, s = 0.07 * Math.sin(u * 3.14) * open; flies.put(BUD[0] + Math.cos(a) * (0.4 + u * 2.4), 1.2 + u * 5, BUD[1] + Math.sin(a) * (0.4 + u * 2.4), s, s, s, gold[i % 5], a, 0.2); } }
+    NESTS.forEach((n, i) => { const beat = Math.max(0, Math.sin(simT * 2.1 + i)) ** 8 + 0.35 * Math.max(0, Math.sin(simT * 2.1 + i - 0.7)) ** 8, k = Math.max(lit[i] ? 0.5 + 0.6 * level[i] : 0, 0.16 + 0.3 * beat); for (let j = 0; j < HEARTS; j++) { const [a, y, w] = PODS[j], q = w * (0.72 + 0.08 * beat + 0.1 * level[i]); eggs.put(i * HEARTS + j, n.at[0] + n.out[0] * w * 0.1 + n.out[1] * a, 1.45 + y, n.at[1] + n.out[1] * w * 0.1 + n.out[0] * a, j, q, q * 1.15, q).shine(i * HEARTS + j, k * U.all.value, TINT[i], 0.55); } }); eggs.end();
+    core.put(0, BUD[0], 1.3 + 0.06 * Math.sin(simT * 1.4), BUD[1], simT * 0.5, 0.2 + 0.5 * clamp(open), 0.3 + 0.7 * clamp(open)).shine(0, clamp(open) + heart * 0.4, "#ffe2a0", 0.5).end();
+    if (open > 0.05) { for (let i = 0; i < 26; i++) { const u = (h2(i, 71) + simT * (0.04 + h2(i, 72) * 0.04)) % 1, a = h2(i, 73) * 6.283 + simT * 0.3, s = 0.07 * Math.sin(u * 3.14) * open; flies.put(BUD[0] + Math.cos(a) * (0.4 + u * 2.4), 1.2 + u * 5, BUD[1] + Math.sin(a) * (0.4 + u * 2.4), s, s, s, gold[i % 5], a, 0.2); } }
     for (const q of trails) { q.t += dt; let gone = true; for (let i = 0; i < 9; i++) { const at = along(q.line, Math.max(0, q.t * 7.5 - i * 0.55)); if (!at) continue; gone = false; const s = 0.15 - i * 0.013; flies.put(at[0] + Math.sin(q.t * 5 + i) * 0.16, 1.5 + Math.sin(q.t * 3.1 + i * 0.5) * 0.25, at[1] + Math.cos(q.t * 4 + i) * 0.16, s, s, s, q.col, 0, 0.35); } q.gone = gone; } trails = trails.filter((q) => !q.gone);
-  } flies.end();
+  } flies.end(); shaft.begin(simT); if (seen && open > 0.3 && (t === null || t < B.cut)) { const k = (open - 0.3) / 0.7; shaft.put(BUD[0], 1.4, BUD[1], 0.55, 8.6 * k, "#ffd98a", 0.5 * k); shaft.put(BUD[0], 1.2, BUD[1], 1.7, 7 * k, "#8fe8ff", 0.2 * k); } shaft.end();
   const soon = NESTS.reduce((m, n, i) => (lit[i] && !holds(lit, i) ? Math.min(m, left[i]) : m), 99); hud(here && !show && !(done && count() === 8) && count() > 0 ? [["Nids éveillés", `${count()} / ${NESTS.length}`], ...(soon < 99 ? [["Rendort dans", `${Math.ceil(soon)} s`]] : [])] : null);
 }
