@@ -1,7 +1,7 @@
 import * as T from "three";
 import { scene } from "../engine/three-setup.js";
 import { inGarden } from "../world/court.js";
-import { PLANTED } from "../world/court-borders.js";
+import { BEDS, PLANTED } from "../world/court-borders.js";
 import { flora, groundAt } from "../world/land.js";
 import { U, later } from "./state.js";
 import { wearVoxel } from "./wear.js";
@@ -14,12 +14,12 @@ import { wearVoxel } from "./wear.js";
    in FOOT-ths of a metre (one byte: two metres either way). */
 const COURT = 40, PLANT = 0.55, FOOT = 64;
 function plants() {
-  const V = new T.Vector3();
-  scene.traverse((o) => { if (!o.userData.bx || o.userData.bx !== flora.bx) return; for (const m of o.children) { const g = m.geometry, p = g?.attributes.position; if (!p) continue; m.updateWorldMatrix(true, false); const f = g.attributes.nsFam ?? new T.BufferAttribute(new Uint8Array(p.count), 1);
-    for (let i = 0; i < p.count; i++) { if (f.getX(i)) continue; V.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); const h = V.y - groundAt(V.x, V.z); if (h > 0.12 && h < 4) f.setX(i, (inGarden(V.x, V.z) ? COURT : 14) + Math.min(20, Math.round((h / 1.4) * 20))); } g.setAttribute("nsFam", f); f.needsUpdate = true;
+  const V = new T.Vector3(), beds = new Map([[flora.bx, PLANTED], ...BEDS]);
+  scene.traverse((o) => { const grown = o.userData.bx && beds.get(o.userData.bx); if (!grown) return; for (const m of o.children) { const g = m.geometry, p = g?.attributes.position; if (!p) continue; m.updateWorldMatrix(true, false); const f = g.attributes.nsFam ?? new T.BufferAttribute(new Uint8Array(p.count), 1);
+    for (let i = 0, k = 0; i < p.count; i++) { if (f.getX(i)) continue; V.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); if (grown !== PLANTED) while (i >= (grown[k]?.[1] ?? Infinity)) k++; const own = grown !== PLANTED && grown[k], h = V.y - (own ? own[4] : groundAt(V.x, V.z)); if (h > 0.12 && h < 4) f.setX(i, (own || inGarden(V.x, V.z) ? COURT : 14) + Math.min(20, Math.round((h / 1.4) * 20))); } g.setAttribute("nsFam", f); f.needsUpdate = true;
     if (m.userData.key !== "a") continue;
     const foot = new Int8Array(p.count * 2), step = (v) => Math.max(-127, Math.min(127, Math.round(v * FOOT)));
-    for (const [from, to, x, z] of PLANTED) for (let i = from; i < to; i++) { foot[2 * i] = step(x - p.getX(i)); foot[2 * i + 1] = step(z - p.getZ(i)); }
+    for (const [from, to, x, z] of grown) for (let i = from; i < to; i++) { foot[2 * i] = step(x - p.getX(i)); foot[2 * i + 1] = step(z - p.getZ(i)); }
     g.setAttribute("lkFoot", new T.BufferAttribute(foot, 2)); } });
 }
 export function initWind() {
