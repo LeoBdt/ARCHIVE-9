@@ -24,6 +24,14 @@ import { tipBox } from "./surroundings.js";
 
 /* --- the bay: a floor level with the kingdom's, and the rock around it stepped back so that it is a hollow, not a well. The range behind stays whole --- */
 const LEDGE = [8, 14, 22, 30, 38, 46, 56, 64];
+/* a hollow in the cut rock, lower than all there is around it, would keep who falls in (a jump gives 1.56 m, a step of rock is 2): each is filled to
+   where it spills. cells: index -> [x, z]; wall(x, z): a cell one can't leave by, whatever its height */
+export function fillHollows(cells, wall) {
+  const spill = new Map(); for (const k of cells.keys()) if (MH[k]) spill.set(k, Infinity);
+  const at = (x, z) => { const k = mIdx(x, z); return k < 0 || wall?.(x, z) ? Infinity : (spill.get(k) ?? MH[k]); };
+  for (let again = true; again; ) { again = false; for (const [k, s] of spill) { const [x, z] = cells.get(k), n = Math.max(MH[k], Math.min(at(x - 4, z), at(x + 4, z), at(x, z - 4), at(x, z + 4))); if (n < s) { spill.set(k, n); again = true; } } }
+  for (const [k, s] of spill) if (s < Infinity) MH[k] = s;
+}
 export function bay([x0, z0, x1, z1], inside) {
   const was = new Set(), R = LEDGE.length, H = 4;
   return {
@@ -32,6 +40,7 @@ export function bay([x0, z0, x1, z1], inside) {
       const cells = []; for (let x = Math.floor(x0 / H) * H + 2; x < x1; x += H) for (let z = Math.floor(z0 / H) * H + 2; z < z1; z += H) if (inside(x, z)) cells.push([x, z]);
       const best = new Map(); for (const [x, z] of cells) for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) { const k = mIdx(x + i * H, z + j * H), d = Math.round(Math.hypot(i, j)); if (k >= 0 && d <= R && d < (best.get(k)?.[0] ?? 99)) best.set(k, [d, x + i * H, z + j * H]); }
       for (const [k, [d, x, z]] of best) { if (!MH[k]) continue; if (!d) { was.add(k); MH[k] = 0; } else MH[k] = Math.max(4, Math.min(MH[k], LEDGE[d - 1] + 2 * Math.round(h2(x * 0.37, z * 0.61) * 3 - 1.5))); }
+      fillHollows(new Map([...best].map(([k, [, x, z]]) => [k, [x, z]])));
     },
   };
 }

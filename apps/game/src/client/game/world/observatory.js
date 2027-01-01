@@ -12,7 +12,7 @@ import { fiche } from "../ui/info-sheet.js";
 import { MH, mIdx } from "./land.js";
 import { L_ } from "./lights.js";
 import { MORE } from "./more-hook.js";
-import { hud, keep, kept, lamp, light, mix, nearWay, outing, raise, seat, sign, tone, way } from "./outings.js";
+import { fillHollows, hud, keep, kept, lamp, light, mix, nearWay, outing, raise, seat, sign, tone, way } from "./outings.js";
 import { play } from "./outings-sounds.js";
 import { tipBox } from "./surroundings.js";
 
@@ -31,6 +31,8 @@ const L = outing({
   carve() { // the foot of the flight becomes meadow, the shelf is levelled, the rock around is stepped to both
     const zero = [], flat = []; for (let x = 82; x < 190; x += 4) for (let z = -210; z < -110; z += 4) { const k = mIdx(x, z); if (k < 0) continue; if (shelf(x, z)) { flat.push([x, z]); MH[k] = TOP; cells.add(k); } else if (open(x, z)) { zero.push([x, z]); if (MH[k]) { MH[k] = 0; cells.add(k); } } }
     for (let x = 82; x < 190; x += 4) for (let z = -210; z < -110; z += 4) { const k = mIdx(x, z); if (k < 0 || !MH[k] || cells.has(k)) continue; const d = (l) => Math.round(Math.min(...l.map(([a, b]) => Math.hypot(a - x, b - z))) / 4), a = d(zero), b = d(flat), n = 2 * Math.round(h2(x * 0.37, z * 0.61) * 2 - 1); if (b <= 3 || a <= 1) rim.add(k); if (a <= LEDGE.length) MH[k] = Math.max(4, Math.min(MH[k], LEDGE[a - 1] + n)); if (b <= 4 && (z < CZ - 2 || x > CX + 6)) MH[k] = Math.max(MH[k], TOP + [6, 12, 18, 24][b - 1] + n); else if (b <= 2) MH[k] = Math.min(MH[k], TOP - 4); }
+    const around = new Map(); for (let x = 82; x < 190; x += 4) for (let z = -210; z < -110; z += 4) { const k = mIdx(x, z); if (k >= 0 && !cells.has(k)) around.set(k, [x, z]); }
+    fillHollows(around, (x, z) => x > LEG2.x0 && x < LEG2.x1 && z > LEG2.z0 && z < LEG2.z1); // the second leg stands there, a wall
   },
   felled: (x, z) => (x > 103 && x < 164 && z < -125) || nearWay(WAY, 3)(x, z),
   under: (p) => (p.y > TOP - 0.5 && Math.hypot(p.x - CX, p.z - CZ) < R - 0.6 ? "wood" : p.y > 0.4 && p.x > 107 ? "stone" : null),
