@@ -28,6 +28,7 @@ export type { DecisionDetails, ReleaseItem, RequestStep, ScreenOverrides } from 
 export * from "./web-role.ts";
 export * from "./repositories/fragments.ts";
 export * from "./repositories/images.ts";
+export * from "./repositories/private-dms.ts";
 export * from "./repositories/vectors.ts";
 export * from "./repositories/search.ts";
 export * from "./repositories/technique.ts";

@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { actionsLog, members, profileFacts, profileSummaries, relationshipEvents, relationships, selfStateVersions, siteAdmins, skills } from "../schema.ts";
+import { hideReasons } from "./private-dms.ts";
 
 export interface SiteViewer {
   id: string;
@@ -64,7 +65,7 @@ function actionText(tool: string, params: Record<string, unknown>): string {
 }
 
 /** Everything the home page shows, in one call. */
-export async function homeOverview(db: Database, limits = { members: 9, skills: 3, feed: 7 }) {
+export async function homeOverview(db: Database, viewerId: string | null = null, limits = { members: 9, skills: 3, feed: 7 }) {
   const [counts] = await db.execute<{ messages: number; facts: number; dossiers: number; skills: number }>(sql`
     select
       (select count(*)::int from messages) as messages,
@@ -107,12 +108,12 @@ export async function homeOverview(db: Database, limits = { members: 9, skills: 
     .orderBy(desc(skills.usageCount), desc(skills.createdAt))
     .limit(limits.skills);
 
-  const feed = await recentEvents(db, limits.feed);
+  const feed = await recentEvents(db, limits.feed, viewerId);
   return { counts: counts ?? { messages: 0, facts: 0, dossiers: 0, skills: 0 }, closest, skills: topSkills, feed };
 }
 
 /** What ARCHIVE-9 learned, did and decided lately, newest first. */
-export async function recentEvents(db: Database, n: number): Promise<FeedEvent[]> {
+export async function recentEvents(db: Database, n: number, viewerId: string | null = null): Promise<FeedEvent[]> {
   const [facts, actions, taught, relations, memories] = await Promise.all([
     db
       .select({ at: profileFacts.createdAt, name: memberName, content: profileFacts.content })
@@ -135,12 +136,13 @@ export async function recentEvents(db: Database, n: number): Promise<FeedEvent[]
       .orderBy(desc(skills.createdAt))
       .limit(n),
     db
-      .select({ at: relationshipEvents.createdAt, name: memberName, delta: relationshipEvents.affinityDelta, trust: relationshipEvents.trustDelta, reason: relationshipEvents.reason })
+      .select({ at: relationshipEvents.createdAt, name: memberName, delta: relationshipEvents.affinityDelta, trust: relationshipEvents.trustDelta, reason: relationshipEvents.reason, sourceMessageId: relationshipEvents.sourceMessageId })
       .from(relationshipEvents)
       .innerJoin(members, eq(members.id, relationshipEvents.memberId))
       .where(visible)
       .orderBy(desc(relationshipEvents.createdAt))
-      .limit(n),
+      .limit(n)
+      .then((moves) => hideReasons(db, moves, viewerId)),
     db
       .select({ at: selfStateVersions.createdAt, state: selfStateVersions.state, source: selfStateVersions.source })
       .from(selfStateVersions)

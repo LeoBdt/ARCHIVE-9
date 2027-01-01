@@ -4,6 +4,7 @@ import type { Database } from "../client.ts";
 import { decisions } from "../schema.ts";
 import { vectorLiteral } from "./vectors.ts";
 import { mergedTarget } from "./fragments.ts";
+import { closedMessages, opens } from "./private-dms.ts";
 import { readableBy } from "./site-pages.ts";
 
 export interface SearchViewer {
@@ -262,7 +263,8 @@ export async function searchArchives(db: Database, q: SearchQuery, viewer: Searc
   const visible = options.channelId
     ? sql`m.channel_id = ${options.channelId}`
     : viewer.isAdmin
-    ? sql`(${publicOnes} or m.guild_id is null)`
+    ? // Not those of someone who made their DMs private: the bot's answers there are in the same channel.
+      sql`(${publicOnes} or (m.guild_id is null and not exists (select 1 from messages o join members p on p.id = o.author_id where o.channel_id = m.channel_id and p.id <> ${viewer.id} and p.dm_private_at is not null)))`
     : sql`(${publicOnes} or (m.guild_id is null and exists (select 1 from messages o where o.channel_id = m.channel_id and o.author_id = ${viewer.id})))`;
   const attached = sql`(select string_agg(case when i.kind = 'file' then coalesce(i.name, '') || ' ' else '' end || coalesce(i.description, ''), ' ') from message_images i where i.message_id = m.id)`;
   const messageText = matches(sql`(m.content || ' ' || coalesce(${attached}, ''))`, q, sql`m.content`);
@@ -323,13 +325,20 @@ export async function searchArchives(db: Database, q: SearchQuery, viewer: Searc
 
   const relations =
     others && wants(q, "relations") && (hasWords || personIds.length)
-      ? await db.execute<RelationHit & Record<string, unknown>>(sql`
+      ? await db.execute<RelationHit & { sourceMessageId: string | null } & Record<string, unknown>>(sql`
         select e.member_id as "memberId", coalesce(m.display_name, m.username) as "memberName",
-          e.affinity_delta::float8 as "affinityDelta", e.trust_delta::float8 as "trustDelta", e.reason, e.created_at as "createdAt"
+          e.affinity_delta::float8 as "affinityDelta", e.trust_delta::float8 as "trustDelta", e.reason, e.source_message_id as "sourceMessageId", e.created_at as "createdAt"
         from relationship_events e join members m on m.id = e.member_id
         ${where([matches(sql`e.reason`, q), personIds.length ? sql`e.member_id in (${inList(personIds)})` : null, ...period(sql`e.created_at`, q)])}
         order by e.created_at desc limit ${Math.min(limit, 12)}`)
       : [];
 
-  return { fragments, messages: [...messages], dossiers: [...dossiers], skills: [...skills], journal: [...journal], relations: [...relations], people };
+  // A reason read in a closed DM isn't found: that it matches would already tell something.
+  const closed = await closedMessages(db, relations.flatMap((r) => r.sourceMessageId ?? []));
+  const told = relations.flatMap(({ sourceMessageId, ...r }) => {
+    const owner = sourceMessageId === null ? undefined : closed.get(sourceMessageId);
+    return owner === undefined || opens([owner], viewer.id) ? [r] : [];
+  });
+
+  return { fragments, messages: [...messages], dossiers: [...dossiers], skills: [...skills], journal: [...journal], relations: told, people };
 }
