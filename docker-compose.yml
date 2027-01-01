@@ -163,7 +163,7 @@ services:
 
   # The game's server. Off unless COMPOSE_PROFILES=game is in .env; nothing else waits for it,
   # so the site and le direct never depend on it. No published port. It reads and writes
-  # the game's own tables, nothing else of the database, and goes out only to the ROY service.
+  # the game's own tables, nothing else of the database. It can reach the internet, for the ROY service.
   game:
     image: ${GAME_IMAGE:-ghcr.io/leobdt/archive-9-game:latest}
     profiles: [game]
@@ -178,8 +178,8 @@ services:
       ROY_API_KEY: ${ROY_API_KEY:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     mem_limit: 128m
-    # egress: to ask the ROY service, and nothing else
-    networks: [game, db, egress]
+    # game-out: for the ROY service. Nothing here keeps it to that one address
+    networks: [game, db, game-out]
 
   tunnel:
     image: cloudflare/cloudflared:2026.11.1
@@ -231,6 +231,8 @@ networks:
   egress:
   game:
     internal: true
+  # The game's own way out to the internet: no other service is on it
+  game-out:
   # Where a trial of the game plugs in, from its own compose file. Empty the rest of the time.
   essai:
     name: archive-9-essai

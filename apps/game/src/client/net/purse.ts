@@ -3,6 +3,9 @@ import { nothingOwned, type DealEnd, type ItemKind, type Owned, type Purse } fro
 
 // The purse, as the server tells it. Nothing here decides anything: the page asks, and shows what comes back.
 
+/** A purse or a letter without an answer for this long is asked for again. The server waits 4 s for a balance, then reads the database. */
+export const ASK_MS = 10_000;
+
 /** cut: the connection dropped before the answer. If the purchase left, the next purse says how it ended. */
 export type BuyEnd = DealEnd | "cut";
 
@@ -33,6 +36,18 @@ export class PurseLink {
   #asked: "no" | "wanted" | "sent" = "no";
   #deal: { kind: ItemKind; id: string; price: number; sent: boolean; end: (end: BuyEnd) => void } | null = null;
   #letter: "no" | "wanted" | "sent" = "no";
+  /** When each was sent, on the page's clock. Null: at the next look. */
+  #askedAt: number | null = null;
+  #letterAt: number | null = null;
+  /** The last time, nothing came back. */
+  silent = false;
+
+  /** A connection opens: the server sends the purse by itself. */
+  begin(): void {
+    if (this.madeUp) return;
+    this.#asked = "sent";
+    this.#askedAt = null;
+  }
 
   /** What the account says is theirs, before the purse itself is there. */
   own(owned: Owned): void {
@@ -47,6 +62,7 @@ export class PurseLink {
     this.purse = purse;
     this.owned = purse.owned;
     this.#asked = "no";
+    this.silent = false;
     if (this.letterPaid || !purse.kept) this.#letter = "no";
     this.changed(was);
   }
@@ -64,7 +80,7 @@ export class PurseLink {
   }
   /** The balance was asked for, and isn't there yet. */
   get asking(): boolean {
-    return this.#asked !== "no";
+    return this.#asked !== "no" && !this.silent;
   }
 
   /** One at a time: the paper waits for the end of it. */
@@ -75,7 +91,9 @@ export class PurseLink {
 
   /** The balance again: it also moves in the other games. */
   ask(): void {
-    if (!this.madeUp && this.#asked === "no") this.#asked = "wanted";
+    if (this.madeUp || (this.#asked !== "no" && !this.silent)) return;
+    this.#asked = "wanted";
+    this.silent = false;
   }
 
   /** The first letter's pay. Asked again on each connection until the purse shows it; the server pays it once. */
@@ -88,10 +106,24 @@ export class PurseLink {
     return this.purse?.moves.some((m) => m.kind === "letter") ?? false;
   }
 
-  tell(send: Send): void {
-    if (this.#asked === "wanted" && send({ t: "purse" })) this.#asked = "sent";
+  /** `now` on the page's clock. */
+  tell(send: Send, now: number): void {
+    if (this.#asked === "sent" && now - (this.#askedAt ??= now) > ASK_MS) {
+      // Without any purse yet, it goes on asking; the button to ask at once is there meanwhile.
+      this.#asked = this.purse ? "no" : "wanted";
+      this.silent = true;
+      this.changed(this.purse);
+    }
+    if (this.#letter === "sent" && now - (this.#letterAt ??= now) > ASK_MS) this.#letter = "wanted";
+    if (this.#asked === "wanted" && send({ t: "purse" })) {
+      this.#asked = "sent";
+      this.#askedAt = now;
+    }
     // Once the purse is there: most often it says it was paid long ago.
-    if (this.#letter === "wanted" && this.purse && send({ t: "letter" })) this.#letter = "sent";
+    if (this.#letter === "wanted" && this.purse && send({ t: "letter" })) {
+      this.#letter = "sent";
+      this.#letterAt = now;
+    }
     const deal = this.#deal;
     if (deal && !deal.sent && send({ t: "buy", kind: deal.kind, id: deal.id, price: deal.price })) deal.sent = true;
   }

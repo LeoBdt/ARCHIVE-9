@@ -97,6 +97,8 @@ Each cap can also be set in Réglages on the site, by the owner only, who picks 
 | `GAME_TRIAL_SECRET` | no | | signs the tickets of a [trial](#trying-a-version-of-the-game): 32 characters or more, never the value of `GAME_SECRET`. Empty, too short or the same, the site has no trial and starts all the same |
 | `GAME_TRIAL_IMAGE` | no | `ghcr.io/leobdt/archive-9-game:essai` | the image a trial runs |
 
+The `game` container has internet access through its own network, `game-out`, to reach the ROY service. Docker doesn't restrict it to that address: for that, add a rule to the host's firewall (the `DOCKER-USER` chain of iptables, for instance).
+
 ### Voice variables
 
 | Variable | Required | Default | What it is |

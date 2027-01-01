@@ -1,5 +1,5 @@
 {
-  "id": "61452d16-ef8a-416c-93e9-a57a4f8a84f1",
+  "id": "b3961230-86c0-4333-a3bc-85e16050f5cb",
   "prevId": "240c42f4-8a0a-4b1c-96bc-a1348ce76908",
   "version": "7",
   "dialect": "postgresql",
@@ -1799,22 +1799,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "game_moves_paid_out": {
-          "name": "game_moves_paid_out",
-          "columns": [
-            {
-              "expression": "sent_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"game_moves\".\"way\" = 'reward'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -1839,8 +1823,41 @@
         "game_moves_amount": {
           "name": "game_moves_amount",
           "value": "\"game_moves\".\"amount\" > 0"
+        },
+        "game_moves_way": {
+          "name": "game_moves_way",
+          "value": "\"game_moves\".\"way\" in ('purchase', 'reward')"
+        },
+        "game_moves_status": {
+          "name": "game_moves_status",
+          "value": "\"game_moves\".\"status\" in ('pending', 'applied', 'refused')"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.game_paid_out": {
+      "name": "game_paid_out",
+      "schema": "",
+      "columns": {
+        "hour": {
+          "name": "hour",
+          "type": "timestamp with time zone",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.game_players": {

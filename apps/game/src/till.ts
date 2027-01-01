@@ -207,15 +207,22 @@ export class Till {
     const again = Math.min(AGAIN_MAX_MS, SWEEP_MS * 2 ** Math.min(move.tries, 20));
     let { paid } = answer;
     // It says no, after a sending nobody heard the end of: that one may have paid, and emptied the purse. Their own list tells.
-    if (answer.paid === false && (move.unsure || answer.unsure)) paid = await roy.knows(memberId, id, move.createdAt);
-    // Not in the list, but the lost one left seconds ago and may still arrive: a purchase isn't given up before it is surely dead.
-    if (paid === false && answer.paid === false && answer.unsure && move.way === "purchase") {
+    if (answer.paid === false && (move.lostMs !== null || answer.unsure)) paid = await roy.knows(memberId, id, move.createdAt);
+    // Not in the list, but a lost sending this recent may still arrive: a purchase isn't given up before it is surely dead.
+    const recent = answer.paid === false && (answer.unsure || (move.lostMs !== null && move.lostMs < HOLD_MS));
+    if (paid === false && recent && move.way === "purchase") {
       await store.postpone(id, { why: "answer", afterMs: HOLD_MS, unpaid: false });
       return "waiting";
     }
     if (paid) {
       this.#seen(memberId, answer.paid ? answer.balance : null);
-      await store.settle(id);
+      const settled = await store.settle(id, memberId);
+      if (settled === "gone") {
+        log({ move: id, way: move.way, kind: move.kind, amount: move.amount }, "ROY paid for a game erased meanwhile, nothing kept");
+        return "gone";
+      }
+      // Another server wrote its end: `buy` reads what is theirs.
+      if (settled === "before") return "waiting";
       log({ move: id, way: move.way, kind: move.kind, amount: move.amount }, "ROY movement applied");
       return "given";
     }

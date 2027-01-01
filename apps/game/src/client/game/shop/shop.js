@@ -265,7 +265,7 @@ const royShut = (then, closed = "") => (ROY.shop === "closed" ? `La caisse n'est
 const royRetry = () => (ROY.shop === "down" && !PURSE.asking && !PURSE.madeUp ? html`<button class="b2" data-a="retry">Réessayer</button>` : "");
 // what one thing for sale says and offers. Three weights on one row: b3 a look, b2 a way back, b1 the one that counts
 // (item: what ROY.waits asks)
-const SAID = { price: "Son prix vient de changer. Regarde le nouveau avant d'acheter.", funds: "Ton solde a changé, l'achat n'est pas passé. Rien n'a été payé.", unsold: "Ce n'est plus à vendre. Rien n'a été payé.", cut: "La connexion s'est coupée. Si l'achat est parti, il se terminera tout seul, sans payer deux fois." };
+const SAID = { gone: "Ton jeu vient d'être effacé, et cet achat avec.", price: "Son prix vient de changer. Regarde le nouveau avant d'acheter.", funds: "Ton solde a changé, l'achat n'est pas passé. Rien n'a été payé.", unsold: "Ce n'est plus à vendre. Rien n'a été payé.", cut: "La connexion s'est coupée. Si l'achat est parti, il se terminera tout seul, sans payer deux fois." };
 function shopDeal({ name, tag, tagCol, mine, price, given, lines, look, own, item }) {
   const lack = price - ROY.balance, st = PURSE.buying ? "pay" : SHOPUI.step, b3 = look ? html`<button class="b3" data-a="look">${look}</button>` : ""; let msg = "", acts;
   if (mine) acts = html`${b3}${own ?? html`<button class="b1" aria-disabled="true">À toi</button>`}`;
@@ -454,7 +454,7 @@ ROY = {
   // a test balance or purchase from the address (#solde= #achat= #avec=) is never saved
   sim: /[#&](solde|achat|avec)=/.test(HASH), st: royFresh(),
   // open, down or closed, as the server says; wait: it said nothing yet. A made-up purse is open, or down when the admin panel says so
-  get shop() { const m = PURSE.madeUp; return m ? (m.down ? "down" : "open") : PURSE.purse?.shop ?? "wait"; },
+  get shop() { const m = PURSE.madeUp; return m ? (m.down ? "down" : "open") : PURSE.purse?.shop ?? (PURSE.silent ? "down" : "wait"); },
   get down() { return this.shop !== "open"; },
   set down(v) { if (PURSE.madeUp) PURSE.madeUp.down = v; },
   load() {

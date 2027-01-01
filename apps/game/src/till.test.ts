@@ -24,6 +24,7 @@ describe.skipIf(!base)("purchases and rewards", () => {
   let service: FakeRoy;
   let tills: Till[];
   let told: Purse[];
+  let lines: string[];
 
   beforeAll(async () => {
     test = await createTestDatabase(base ?? "");
@@ -42,6 +43,9 @@ describe.skipIf(!base)("purchases and rewards", () => {
   });
   beforeEach(async () => {
     await owner.client`truncate game_players cascade`;
+    await owner.client`do $$ begin if to_regclass('game_paid_out') is not null then truncate game_paid_out; end if; end $$`;
+    lines = [];
+    await owner.client`update members set opted_out_at = null`;
     await store.enter(LEO);
     await store.enter(ADA);
     service = await fakeRoy({ player: RICH });
@@ -55,7 +59,7 @@ describe.skipIf(!base)("purchases and rewards", () => {
 
   const open = (deps: Partial<TillDeps> = {}) => {
     const roy = royApi({ url: service.url, key: KEY, tryMs: LATE_MS / 2 });
-    const till = new Till({ store, roy, here: () => true, changed: (_, purse) => told.push(purse), ...deps });
+    const till = new Till({ store, roy, here: () => true, changed: (_, purse) => told.push(purse), log: (_, text) => lines.push(text), ...deps });
     tills.push(till);
     return till;
   };
@@ -68,6 +72,8 @@ describe.skipIf(!base)("purchases and rewards", () => {
     await owner.client`update game_moves set next_at = now() - interval '1 s' where status = 'pending'`;
     await till.sweep();
   };
+  /** What was sent is now too old to arrive. */
+  const aged = () => owner.client`update game_moves set sent_at = sent_at - interval '61 s' where status = 'pending'`;
   /** Paid once, given once. */
   const once = async () => {
     expect(service.applied).toHaveLength(1);
@@ -196,6 +202,7 @@ describe.skipIf(!base)("purchases and rewards", () => {
     });
     expect(await buy(emptied)).toBe("waiting");
     expect(await moves()).toMatchObject([{ status: "pending" }]);
+    await aged();
     await later(till);
     expect(await moves()).toMatchObject([{ status: "refused", why: "funds" }]);
     expect(await pets()).toEqual([]);
@@ -203,6 +210,37 @@ describe.skipIf(!base)("purchases and rewards", () => {
     service.balances.set(LEO, RICH);
     expect(await buy(till)).toBe("given");
     await once();
+  });
+
+  it("doesn't give a purchase up on a refusal that comes seconds after a lost sending", async () => {
+    const till = open();
+    service.next = ["down", "down"];
+    expect(await buy(till)).toBe("waiting");
+    service.balances.set(LEO, 10);
+    // The next look, 5 s later: the first sending may still be held somewhere.
+    await later(till);
+    expect(await moves()).toMatchObject([{ status: "pending" }]);
+    // It arrives, and is found.
+    const [held] = service.asked;
+    service.balances.set(LEO, RICH - PRICE);
+    const [row] = await owner.client<{ id: string }[]>`select id from game_moves`;
+    service.applied.push({ transactionID: row?.id ?? "", discordID: LEO, amount: PRICE, reason: held?.reason ?? "" });
+    await aged();
+    await later(till);
+    await once();
+  });
+
+  it("says nothing was given to someone erased during their payment", async () => {
+    let opened: () => void = () => undefined;
+    service.gate = new Promise((resolve) => (opened = resolve));
+    const till = open();
+    const buying = buy(till);
+    await expect.poll(() => service.asked.length).toBe(1);
+    await forgetMember(owner.db, LEO);
+    opened();
+    expect(await buying).toBe("gone");
+    expect(lines).not.toContain("ROY movement applied");
+    expect(await moves()).toEqual([]);
   });
 
   it("a purse too small, a changed price, a thing nobody sells, no key: nothing leaves", async () => {
@@ -266,8 +304,30 @@ describe.skipIf(!base)("purchases and rewards", () => {
     expect(waiting.every((m) => m.waits === "cap")).toBe(true);
     // The next day.
     await owner.client`update game_moves set sent_at = sent_at - interval '25 hours'`;
+    await owner.client`update game_paid_out set hour = hour - interval '25 hours'`;
     await later(first);
     expect(service.applied).toHaveLength(6);
+  });
+
+  it("counts what it gave to people erased since", async () => {
+    const till = open({ cap: REWARDS.secret * 2 });
+    await till.won(LEO, secrets(2));
+    await expect.poll(() => service.applied.length).toBe(2);
+    await forgetMember(owner.db, LEO);
+    await till.won(ADA, secrets(2));
+    await later(till);
+    expect(service.applied).toHaveLength(2);
+    expect((await till.purse(ADA)).moves.map((m) => m.waits)).toEqual(["cap", "cap"]);
+  });
+
+  it("gives its room back to what was surely not paid", async () => {
+    const till = open({ cap: REWARDS.secret });
+    service.bank = 0;
+    await till.won(LEO, secrets(1));
+    await expect.poll(async () => (await moves())[0]?.why).toBe("bank");
+    service.bank = 1_000;
+    await till.won(ADA, secrets(1));
+    await expect.poll(() => service.applied.length).toBe(1);
   });
 
   it("writes rewards without a key, and pays them once there is one", async () => {
@@ -284,7 +344,6 @@ describe.skipIf(!base)("purchases and rewards", () => {
     expect(await buy(till)).toBe("closed");
     expect(await moves()).toEqual([]);
     expect(service.asked).toEqual([]);
-    await owner.client`update members set opted_out_at = null`;
   });
 });
 

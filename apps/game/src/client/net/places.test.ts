@@ -169,6 +169,9 @@ describe("where the server believes someone found something", () => {
       const shop = ROY as { balance: number; shop: string; down: boolean; st: { moves: unknown[] }; owns: (kind: string, id: string) => boolean; waits: (kind: string, id: string) => boolean; give: (kind: string, id: string) => void; letterDue: (paidHere: boolean) => boolean };
       expect(shop).toMatchObject({ balance: 0, shop: "wait", down: true });
       expect(shop.letterDue(false)).toBe(false);
+      // The server never answered: the shop says so, and offers to ask again.
+      PURSE.silent = true;
+      expect(shop.shop).toBe("down");
       const at = "2027-01-01T10:00:00.000Z";
       const prices = structuredClone(PRICES);
       prices.pet.rare = 12_000;

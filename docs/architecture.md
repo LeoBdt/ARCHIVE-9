@@ -32,14 +32,14 @@ flowchart LR
 | `bot` | `ghcr.io/<owner>/archive-9-bot` | 448 MB | `db`, `egress` | the Discord process (ARCHIVE-9 and the accounts of ARCHIVE-1 to 8), the learning jobs and the site's requests |
 | `web` | `ghcr.io/<owner>/archive-9-web` | 256 MB | `db`, `egress`, `essai` | the site: API, login and the built client |
 | `screen` | `ghcr.io/<owner>/archive-9-screen` | 128 MB | `db` | le direct's server, relayed by the site at `/direct` |
-| `game` | `ghcr.io/<owner>/archive-9-game` | 128 MB | `game`, `db`, `egress` | the game's server, off unless the `game` profile is on: who is in it, where they stand and what they found, over WebSocket; keeps each player's game in the database, and pays and charges ROY through Royaume Games |
+| `game` | `ghcr.io/<owner>/archive-9-game` | 128 MB | `game`, `db`, `game-out` | the game's server, off unless the `game` profile is on: who is in it, where they stand and what they found, over WebSocket; keeps each player's game in the database, and pays and charges ROY through Royaume Games |
 | `game-essai` | `ghcr.io/<owner>/archive-9-game:essai` | 128 MB | `essai` | a version of the game being tried at `/jeu-essai`, page and server together, off most of the time. It is not in `docker-compose.yml`: it is a compose project of its own ([`docker/essai.compose.yml`](../docker/essai.compose.yml)) |
 | `proxy` | `caddy`, pinned version | 64 MB | `egress`, `game`, `essai` | relays to every running `web` container ([`docker/Caddyfile`](../docker/Caddyfile)), so an update starts the new one before stopping the old one; sends the game's connections to `game` |
 | `tunnel` | `cloudflare/cloudflared`, pinned version | 128 MB | `egress` | Cloudflare Tunnel to `proxy:80` |
 | `backup` | `postgres:18-alpine` | 64 MB | `db` | `pg_dump` at start-up then every 24 h, keeps `BACKUP_KEEP_DAYS` days |
 
 - `db` is an internal network with no internet access. `postgres`, `screen` and `backup` are only on it. `game` is another one, between `proxy` and the game, and `essai` a third, between `web`, `proxy` and a trial of the game. From there the trial reaches neither the database nor the internet, nor the real game directly. It can reach `web` and `proxy`, like any visitor without a session, and has no ticket the real game accepts.
-- The game's server is also on `egress`, to reach Royaume Games' ROY service, whose key it alone holds; a trial has neither.
+- The game's server also has `game-out`, a network of its own with internet access, to reach Royaume Games' ROY service, whose key it alone holds. No other service is on it. It isn't restricted to that one address (see [Game variables](self-hosting.md#game-variables)). A trial has neither the network nor the key.
 - The game's server is also on `db`, for the players' accounts. From there it can reach Postgres, as its own user, and `screen`, whose `/api/snapshot` asks for no login: what le direct shows, read by the one server that players talk to without going through the site.
 - No service publishes a port. The only way in is the tunnel, and it only reaches `proxy`, which only reaches `web`, `game` and `game-essai`.
 - `web` and `screen` wait for `bot` to be healthy: the bot creates their database users at start-up.

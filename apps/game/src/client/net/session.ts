@@ -132,6 +132,7 @@ export class Session {
         this.#told = { skin: null, pet: null, petPlayedAt: local, seat: null, emote: null };
         this.#signs = new Allowance(SIGNS_PER_S, SIGNS_AT_ONCE, local);
         this.#warpDue = true;
+        this.#purse?.begin();
         this.#catchUp(message.account);
         this.#playing();
         break;
@@ -264,7 +265,7 @@ export class Session {
     this.#saves?.tell(this.#send, local);
     const told = this.#told;
     const say = (message: ClientMessage) => this.#signs.take(local) && this.#send(message);
-    this.#purse?.tell(say);
+    this.#purse?.tell(say, local);
     if (mine.skin !== told.skin && say({ t: "look", look: this.#look(mine.skin) })) {
       told.skin = mine.skin;
       this.#flying.push({ at: local, base: { look: lookText(this.#look(mine.skin)) } });

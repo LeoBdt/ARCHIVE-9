@@ -92,6 +92,6 @@ export interface Purse {
 
 /**
  * How a purchase ended. given: paid, and theirs. waiting: the payment left and nobody knows yet, it ends by itself.
- * All the others: nothing was paid. funds: not enough ROY. price: it changed, the purse that comes with it has the new one.
+ * gone: paid, and their game was erased meanwhile, the purchase with it. All the others: nothing was paid. funds: not enough ROY. price: it changed, the purse that comes with it has the new one.
  */
-export type DealEnd = "given" | "waiting" | "owned" | "funds" | "price" | "unsold" | "down" | "closed";
+export type DealEnd = "given" | "waiting" | "gone" | "owned" | "funds" | "price" | "unsold" | "down" | "closed";

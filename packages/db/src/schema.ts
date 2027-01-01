@@ -1069,14 +1069,22 @@ export const gameMoves = pgTable(
   },
   (t) => [
     check("game_moves_amount", sql`${t.amount} > 0`),
+    // The two indexes below go by these words: another one would escape them.
+    check("game_moves_way", sql`${t.way} in ('purchase', 'reward')`),
+    check("game_moves_status", sql`${t.status} in ('pending', 'applied', 'refused')`),
     // One reward per member and per secret, whatever happens to it.
     uniqueIndex("game_moves_one_reward").on(t.memberId, t.kind, t.itemId).where(sql`${t.way} = 'reward'`),
     // One purchase of a thing at a time, and none once it is paid: a double click finds the first.
     uniqueIndex("game_moves_one_purchase").on(t.memberId, t.kind, t.itemId).where(sql`${t.way} = 'purchase' and ${t.status} <> 'refused'`),
     index("game_moves_due").on(t.nextAt).where(sql`${t.status} = 'pending'`),
-    index("game_moves_paid_out").on(t.sentAt).where(sql`${t.way} = 'reward'`),
   ],
 );
+
+/**
+ * What the game sent out in rewards, by the hour (UTC), to hold its daily sum. It names nobody, so an erasure leaves it: the bank has paid
+ * all the same. One that surely wasn't paid is taken off.
+ */
+export const gamePaidOut = pgTable("game_paid_out", { hour: timestamptz().primaryKey(), amount: integer().notNull() });
 
 /**
  * Someone agreed to show their profile picture to the model: the site asks, the bot answers. The picture itself is never kept.

@@ -34,11 +34,16 @@ export interface GameMove extends GameItem {
   tries: number;
   createdAt: Date;
 }
-/** One that is about to leave. `unsure`: it left before, and nobody knows how that ended. */
-export type LeavingMove = GameMove & { unsure: boolean };
+/** One that is about to leave. `lostMs`: how long ago it left before, when nobody knows how that ended; else null. */
+export type LeavingMove = GameMove & { lostMs: number | null };
 
 /** The sums given in a day are counted one at a time, by all servers: any number will do, as long as nothing else locks it. */
 const REWARDS_LOCK = 20_270_101;
+
+/** The hour a movement is counted in (`game_paid_out`). */
+const HOUR_OF = (sql: postgres.Sql | postgres.TransactionSql) => sql`date_trunc('hour', sent_at, 'UTC')`;
+/** An hour that began after this may hold something sent in the last 24 h. */
+const DAY_AGO = (sql: postgres.Sql | postgres.TransactionSql) => sql`now() - interval '25 hours'`;
 
 /** What the game keeps of someone, as it was written: whoever reads it checks the shapes (game-protocol/account.ts). */
 export interface SavedGame {
@@ -152,36 +157,47 @@ export function openGameStore(url: string) {
 
     /**
      * Takes a movement to send it: nobody else sends it for `holdMs`, and it is written that it left. Null when it is settled, being sent
-     * or not due; "cap" when rewards already left for `cap` in the last 24 h: it then waits `capMs`.
+     * or not due; "cap" when rewards already left for `cap` in the last 24 h (whole hours: a little more than that): it then waits `capMs`.
      */
     async leave(id: string, { holdMs, cap, capMs }: { holdMs: number; cap: number; capMs: number }): Promise<LeavingMove | "cap" | null> {
       return sql.begin(async (tx) => {
         const [found] = await tx<LeavingMove[]>`
-          select ${move}, sent_at is not null as unsure from game_moves where id = ${id} and status = 'pending' and next_at <= now() for update skip locked`;
+          select ${move}, (extract(epoch from now() - sent_at) * 1000)::float8 as "lostMs" from game_moves where id = ${id} and status = 'pending' and next_at <= now() for update skip locked`;
         if (!found) return null;
         if (found.way === "reward") {
           await tx`select pg_advisory_xact_lock(${REWARDS_LOCK})`;
-          // Those nobody is sure of count: they may have been paid.
+          // Those nobody is sure of count: they may have been paid. This one too if it left before, and it isn't counted twice.
           const [day] = await tx<{ sum: number }[]>`
-            select coalesce(sum(amount), 0)::int as sum from game_moves where way = 'reward' and sent_at > now() - interval '24 hours' and id <> ${id}`;
+            select (coalesce((select sum(amount) from game_paid_out where hour > ${DAY_AGO(tx)}), 0)
+              - coalesce((select amount from game_moves where id = ${id} and ${HOUR_OF(tx)} > ${DAY_AGO(tx)}), 0))::int as sum`;
           if ((day?.sum ?? 0) + found.amount > cap) {
             await tx`update game_moves set why = 'cap', next_at = now() + ${capMs} * interval '1 ms' where id = ${id}`;
             return "cap";
           }
+          await tx`update game_paid_out p set amount = p.amount - m.amount from game_moves m where m.id = ${id} and p.hour = ${HOUR_OF(tx)}`;
+          await tx`
+            insert into game_paid_out (hour, amount) values (date_trunc('hour', now(), 'UTC'), ${found.amount})
+            on conflict (hour) do update set amount = game_paid_out.amount + excluded.amount`;
         }
         await tx`update game_moves set sent_at = now(), tries = tries + 1, next_at = now() + ${holdMs} * interval '1 ms' where id = ${id}`;
         return found;
       });
     },
 
-    /** It was applied: what was bought is theirs, in the same breath. False when it was settled already, or its member erased. */
-    async settle(id: string): Promise<boolean> {
+    /**
+     * It was applied: what was bought is theirs, in the same breath. "before": it was settled already. "gone": its member was erased
+     * meanwhile, and nothing of it is left to write.
+     */
+    async settle(id: string, memberId: string): Promise<"now" | "before" | "gone"> {
       return sql.begin(async (tx) => {
-        const [done] = await tx<(GameItem & { memberId: string; way: string })[]>`
-          update game_moves set status = 'applied', why = null, settled_at = now() where id = ${id} and status = 'pending'
-          returning member_id as "memberId", way, kind, item_id as id`;
-        if (done?.way === "purchase") await tx`insert into game_items (member_id, kind, item_id) values (${done.memberId}, ${done.kind}, ${done.id}) on conflict do nothing`;
-        return done !== undefined;
+        // The player first, then the movement, as an erasure takes them: the other way round, each would wait for the other.
+        const [player] = await tx`select 1 from game_players where member_id = ${memberId} for key share`;
+        if (!player) return "gone";
+        const [done] = await tx<(GameItem & { way: string })[]>`
+          update game_moves set status = 'applied', why = null, settled_at = now() where id = ${id} and member_id = ${memberId} and status = 'pending'
+          returning way, kind, item_id as id`;
+        if (done?.way === "purchase") await tx`insert into game_items (member_id, kind, item_id) values (${memberId}, ${done.kind}, ${done.id}) on conflict do nothing`;
+        return done ? "now" : "before";
       });
     },
 
@@ -190,11 +206,16 @@ export function openGameStore(url: string) {
       await sql`update game_moves set status = 'refused', why = ${why}, sent_at = null, settled_at = now() where id = ${id} and status = 'pending' and way = 'purchase'`;
     },
 
-    /** Later. `unpaid`: it was surely not applied. */
+    /** Later. `unpaid`: it was surely not applied, and the day's sum gets its room back. */
     async postpone(id: string, { why, afterMs, unpaid }: { why: string; afterMs: number; unpaid: boolean }): Promise<void> {
-      await sql`
-        update game_moves set why = ${why}, next_at = now() + ${afterMs} * interval '1 ms', sent_at = case when ${unpaid} then null else sent_at end
-        where id = ${id} and status = 'pending'`;
+      await sql.begin(async (tx) => {
+        const [row] = await tx<{ counted: boolean }[]>`select way = 'reward' and sent_at is not null as counted from game_moves where id = ${id} and status = 'pending' for update`;
+        if (!row) return;
+        if (unpaid && row.counted) await tx`update game_paid_out p set amount = p.amount - m.amount from game_moves m where m.id = ${id} and p.hour = ${HOUR_OF(tx)}`;
+        await tx`
+          update game_moves set why = ${why}, next_at = now() + ${afterMs} * interval '1 ms', sent_at = case when ${unpaid} then null else sent_at end
+          where id = ${id}`;
+      });
     },
 
     /** Those to send now, the oldest first: what never got an answer, what is still owed, what a stopped server left behind. */
