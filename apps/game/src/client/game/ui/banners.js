@@ -11,7 +11,6 @@ import { placesDone } from "../world/finale-places.js";
 import { meetCtx, meetShow } from "../world/finale-archives.js";
 import { portrait } from "./portraits.js";
 import { ME } from "../world/waiting-room-spell-tower.js";
-import { arrivalReplay } from "../camera/arrival.js";
 import { U2, ecWorld } from "./banners-big-moments.js";
 import { html, put } from "../../ui/html.ts";
 
@@ -184,7 +183,6 @@ export function bannerTry(m) {
   if (m === "meet") return meetShow(9, true);
   if (m === "many") return annMany();
   if (FINALES[m]) return finaleReplay(m);
-  if (m === "arrival" || m === "arrivalback") return arrivalReplay(m === "arrivalback");
   showBanner(m === "zone" ? "zone-first" : m === "sub" ? "sub-first" : m === "knownzone" ? "zone" : "sub", m === "sub" || m === "known" ? s : z, true);
 }
 

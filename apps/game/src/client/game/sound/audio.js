@@ -252,8 +252,8 @@ AUDIO = {
     "lieux-open": { id: "lieux_open", db: -20, duck: true }, "lieux-seal": { id: "lieux_seal", db: -22 }, "lieux-note": { id: "lieux_note", db: -25 }, "lieux-close": { id: "lieux_close", db: -15, duck: true },
     // the nine ARCHIVE: one horn note each up the scale of D, then the chord of D by horns and trumpets on a timpani roll
     "arch-note": { id: "arch_note", db: -23 }, "arch-chord": { id: "arch_chord", db: -15, duck: true },
-    // the gate of the arrival: a gong under each statue's eyes, the winch of the portcullis
-    "gate-gong": { id: "gate_gong", db: -25 }, "gate-winch": { id: "gate_winch", db: -27 },
+    // the south gate: the winch of its portcullis
+    "gate-winch": { id: "gate_winch", db: -27 },
     welcome: { id: "welcome", db: -21, duck: true },
   },
   // a choice = one or more samples, each [name, offset in dB, seconds after the start] (one name alone when the choice is the sample).

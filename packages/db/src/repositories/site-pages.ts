@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, not, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../client.ts";
 import { balanceOf, costSources, lastOpenrouterSnapshot, openrouterDays, tokenPassOverview } from "./costs.ts";
@@ -17,6 +17,8 @@ import {
   siteAdmins,
   skills,
 } from "../schema.ts";
+import { dmClosed } from "./journal.ts";
+import { CLOSED_TEXT, closedFacts, hideReasons, opens } from "./private-dms.ts";
 import { latestReleases } from "./releases.ts";
 import { saveSelfState } from "./self-state.ts";
 
@@ -79,7 +81,7 @@ export async function listFactCategories(db: Database) {
 }
 
 /** Everything one profile page shows. Undefined when the member isn't listed. The server's own dossier shows too. */
-export async function dossier(db: Database, memberId: string) {
+export async function dossier(db: Database, memberId: string, viewerId: string | null = null) {
   const [member] = await db
     .select()
     .from(members)
@@ -89,7 +91,7 @@ export async function dossier(db: Database, memberId: string) {
   const source = alias(messages, "source");
   const since = new Date(Date.now() - 30 * DAY_MS);
 
-  const [[summary], [relation], [counts], facts, events, categories] = await Promise.all([
+  const [[summary], [relation], [counts], facts, moves, categories] = await Promise.all([
     db.select().from(profileSummaries).where(eq(profileSummaries.memberId, memberId)),
     db.select().from(relationships).where(eq(relationships.memberId, memberId)),
     db
@@ -115,8 +117,8 @@ export async function dossier(db: Database, memberId: string) {
         number: profileFacts.number,
         createdAt: profileFacts.createdAt,
         // The member's (or an admin's) correction that produced this fact, if any.
-        corrected: sql<{ at: string; by: string | null; reason: string; before: string } | null>`(
-          select json_build_object('at', c.created_at, 'by', coalesce(b.display_name, b.username), 'reason', c.reason, 'before', old.content)
+        corrected: sql<{ id: string; at: string; by: string | null; reason: string; before: string } | null>`(
+          select json_build_object('id', old.id, 'at', c.created_at, 'by', coalesce(b.display_name, b.username), 'reason', c.reason, 'before', old.content)
           from profile_facts old join fact_corrections c on c.fact_id = old.id left join members b on b.id = c.by
           where old.superseded_by = ${profileFacts.id} order by c.created_at desc limit 1)`,
       })
@@ -139,6 +141,12 @@ export async function dossier(db: Database, memberId: string) {
     listFactCategories(db),
   ]);
 
+  const [closed, events] = await Promise.all([closedFacts(db, { ids: facts.flatMap((f) => f.corrected?.id ?? []) }), hideReasons(db, moves, viewerId)]);
+  const correctedFor = (c: (typeof facts)[number]["corrected"]) => {
+    if (!c) return null;
+    const { id, ...shown } = c;
+    return opens(closed.get(id), viewerId) ? shown : { ...shown, before: CLOSED_TEXT, reason: CLOSED_TEXT };
+  };
   const name = member.displayName ?? member.username;
   return {
     id: member.id,
@@ -158,6 +166,7 @@ export async function dossier(db: Database, memberId: string) {
       : null,
     facts: facts.map(({ guildId, channelId, messageId, archived, ...f }) => ({
       ...f,
+      corrected: correctedFor(f.corrected),
       sourceMessageId: archived ? messageId : null,
       source: sourceLink(guildId, channelId, messageId),
     })),
@@ -236,7 +245,7 @@ export async function messageContext(db: Database, messageId: string, viewerId: 
 }
 
 /** ARCHIVE-9's relationship with everyone listed, and what moved this week. */
-export async function relationsOverview(db: Database) {
+export async function relationsOverview(db: Database, viewerId: string | null = null) {
   const since = new Date(Date.now() - 7 * DAY_MS);
   const iso = since.toISOString();
   const people = await db
@@ -272,7 +281,7 @@ export async function relationsOverview(db: Database) {
     .where(and(listed, gte(relationshipEvents.createdAt, since)))
     .orderBy(desc(relationshipEvents.createdAt))
     .limit(40);
-  return { people, moves };
+  return { people, moves: await hideReasons(db, moves, viewerId) };
 }
 
 /** Two reflections a day: about 15 days. */
@@ -436,7 +445,7 @@ export interface DecisionReader {
 export const readableBy = ({ id, isAdmin, open }: DecisionReader) =>
   or(
     eq(decisions.authorId, id),
-    isAdmin ? or(isNotNull(decisions.guildId), sql`${decisions.details}->>'private' is distinct from 'true'`) : and(isNotNull(decisions.guildId), inArray(decisions.channelId, [...open])),
+    isAdmin ? not(dmClosed) : and(isNotNull(decisions.guildId), inArray(decisions.channelId, [...open])),
   );
 
 /** The 8 people whose replies cost most over 14 days, among those this reader may read. */
@@ -561,9 +570,10 @@ export interface DossierVersion {
  * The fragments that existed before, for the dossier at a date: older versions, merged ones and
  * those ARCHIVE-9 took away. What a person or an admin removed never comes back, even in the past.
  */
-export async function dossierPast(db: Database, memberId: string): Promise<DossierVersion[]> {
-  const rows = await db
+export async function dossierPast(db: Database, memberId: string, viewerId: string | null = null): Promise<DossierVersion[]> {
+  const all = await db
     .select({
+      id: profileFacts.id,
       ref: profileFacts.ref,
       category: profileFacts.category,
       nature: profileFacts.nature,
@@ -584,7 +594,9 @@ export async function dossierPast(db: Database, memberId: string): Promise<Dossi
       ),
     )
     .orderBy(asc(profileFacts.createdAt));
-  return rows.filter((r) => r.endedAt > r.createdAt);
+  const rows = all.filter((r) => r.endedAt > r.createdAt);
+  const closed = await closedFacts(db, { ids: rows.map((r) => r.id) });
+  return rows.flatMap(({ id, ...r }) => (opens(closed.get(id), viewerId) ? [r] : []));
 }
 
 /** What the dossier page draws from the messages, at each opening: no model, no nightly job. */

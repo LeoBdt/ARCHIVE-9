@@ -2,7 +2,7 @@ import { REDUCED } from "../engine/boot.js";
 import { SHOW_KEY } from "../engine/keys.js";
 import { S, cam, simT } from "../engine/three-setup.js";
 import { GATEKEEP } from "../ui/loading-screen.js";
-import { ARRIVE, ARR_PLAN, arrivalReset, arrivalSkip, arrivalStart, loadHide } from "../camera/arrival.js";
+import { ARRIVE, ARR_PLAN, arrivalIn, arrivalReset, loadHide } from "../camera/arrival.js";
 import { occluded } from "../camera/camera.js";
 import { exitRoom, follow, mapOpen, unfollow } from "../camera/views.js";
 import { camTarget } from "../engine/loop.js";
@@ -70,7 +70,7 @@ function finish() {
   if (early) { SHEET.sheetClose(); fondOff(); leaveGate(); }
 }
 /* straight in: you stand inside the gate, your camera behind you, the eyelids open */
-function leaveGate() { ARRIVE.quiet = true; PAGE.lidsShut(true, 0); if (ARRIVE.phase !== "play") arrivalStart(); if (ARRIVE.phase === "play") arrivalSkip(); S.tr = 0; camTarget.copy(player.position).y += 1.5; setTimeout(() => PAGE.lidsShut(false, 420), 60); }
+function leaveGate() { PAGE.lidsShut(true, 0); arrivalIn(); S.tr = 0; camTarget.copy(player.position).y += 1.5; setTimeout(() => PAGE.lidsShut(false, 420), 60); }
 // the road is walked with the camera lower and nearer than the game's usual place: you see yourself, the letter, the thread, the houses' doors. The wheel changes it as ever
 const ROAD = { dist: 13, pitch: 0.27 };
 function near() { S.dist = S.cd = ROAD.dist; S.pitch = S.cp = ROAD.pitch; S.tr = 0; }
@@ -201,8 +201,8 @@ export function replay() {
 }
 
 export function init() {
-  // where you stand while you write. The rest of the plan is never played: leaveGate goes to its end
-  const first = ARR_PLAN.first; ARR_PLAN.welcome = { ...first, from: 262, cam: [[0, 1.2, 2, 275.5, 0, 3.5, 252], ...first.cam.slice(1)] };
+  // where you stand while you write
+  ARR_PLAN.welcome = { from: 262, cam: [[0, 1.2, 2, 275.5, 0, 3.5, 252]] };
   PAGE.init(); SHEET.init(); TOWN.init(); THREAD.init();
   PAGE.onLeave(() => send("skip"));
   addEventListener("keydown", (e) => {

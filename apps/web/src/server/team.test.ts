@@ -11,7 +11,7 @@ type Decision = JournalRows["decisions"][number];
 const at = new Date("2026-12-12T20:00:00Z");
 const usage = (runId: string, task: string, over: Partial<Usage> = {}) => ({ id: `${runId}-${task}`, runId, task, provider: "openrouter", model: "m", servedModel: null, upstreamProvider: null, fallbackReason: null, inputTokens: 10, outputTokens: 10, reasoningTokens: 0, costUsd: 0.01, passDebitUsd: null, durationMs: 700, status: "ok", error: null, detail: null, replyMessageIds: null, version: null, createdAt: at, ...over }) as Usage;
 const decision = (runId: string, over: Partial<Decision> = {}) => ({ id: `d-${runId}`, runId, messageId: "300000000000000001", channelId: "open", channelName: "jeux", guildId: "g", authorId: "4", authorName: "Nico", authorAvatar: null, outcome: "replied", reason: null, addressed: true, interest: 8, content: "secret du message", details: { sent: "Six." }, askedAt: at, createdAt: at, ...over });
-const rows = (over: Partial<JournalRows>): JournalRows => ({ usage: [], decisions: [], events: [], settings: [], operations: [], facts: [], corrections: [], versions: [], verdicts: [], removed: [], passReadings: [], ...over });
+const rows = (over: Partial<JournalRows>): JournalRows => ({ closed: new Map(), usage: [], decisions: [], events: [], settings: [], operations: [], facts: [], corrections: [], versions: [], verdicts: [], removed: [], passReadings: [], ...over });
 const member: JournalContext = { viewer: { id: "9", isAdmin: false }, open: new Set(["open"]), channelNames: new Map(), names: new Map() };
 const units = (over: Partial<JournalRows>, ctx = member) => {
   const list = teamUnits(rows(over), [], ctx, { summaries: { total: 3, stale: 1 }, version: null });
