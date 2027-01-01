@@ -25,7 +25,7 @@ Discord IDs are stored as `text`. Dates are `timestamptz`.
 | Planned tidy operations nobody looked at | dismissed after 30 days |
 | Who may try the game being prepared: their Discord ID, how far they may go, when they were let in and by whom, when they last opened it (`settings`, `game_testers` and `game_tester_dates`; the owner alone reads the dates) | until the owner takes them out, or `/oublie-moi` |
 | What was changed there, by whom, and who was let in or out (`settings`, `game_trial_log`) | the last 200 changes; `/oublie-moi` erases those about the member and their name on the others |
-| A player's game (`game_players`, `game_discoveries`, `game_items`): when they first came in, what they found and when, their character, their pet, the Options they chose, where they last stood, how long they played and how far they walked. `game_items` is for what they will buy, and stays empty until the shop takes payments | until `/oublie-moi` |
+| A player's game (`game_players`, `game_discoveries`, `game_items`, `game_moves`): when they first came in, what they found and when, their character, their pet, the Options they chose, where they last stood, how long they played and how far they walked. What they bought, and each purchase and reward in ROY: the thing, the amount, when, and whether it was paid. Their balance is read from Royaume Games and not kept | until `/oublie-moi` |
 | A profile picture shown to the model for their character (`game_portraits`): the name Discord gives the picture, the character the page made of it, the model's (pieces, colours, the kind of subject and one sentence on what it saw), what it cost and when. Never the picture | the last request until `/oublie-moi`, the others a day |
 | Site sessions | 7 days |
 | Backups | `BACKUP_KEEP_DAYS` (7 by default) |
@@ -41,7 +41,7 @@ The purge runs every 6 hours (see [Purge](memory.md#purge)).
 - their summary, relationship, corrections, feedback, preferences, voice welcomes and follow-ups;
 - their decisions, and what the models read or wrote about them (the exchanges of their replies, and any exchange naming them); journal events lose their name and data, setting changes who made them;
 - the notes ARCHIVE-1 to 8 wrote about them, the orders they gave or that were about them, and what meetings said of them; a method keeps its rule but loses a reason that names or quotes them, and a unit's bio or status line that names them goes at once;
-- their skills, their name history, their place among those who may try the game being prepared, and their game: progress, character, pet, Options, what they own, and what the model said of their profile picture. A picture about to be sent isn't. If they are playing at that moment, nothing more of them is written, and the game's server closes their game and lets go of it within 10 seconds or so.
+- their skills, their name history, their place among those who may try the game being prepared, and their game: progress, character, pet, Options, what they own, their purchases and rewards, and what the model said of their profile picture. A picture about to be sent isn't. If they are playing at that moment, nothing more of them is written, and the game's server closes their game and lets go of it within 10 seconds or so.
 
 They are then opted out: no more archiving, no more replies. Run again when opted out, `/oublie-moi` offers to come back, starting from zero. `/mondossier` also offers to opt back in.
 
@@ -127,6 +127,8 @@ What happens while they play (`/api/jeu/direct`, `/api/jeu/attente`) follows the
 
 The day's ledger isn't in either: the game reads the site's Journal with the player's own session, and shows what that page would show them.
 
+**Royaume Games** receives, when the shop has its key, the Discord ID of whoever opens the game (to read their balance, which opens them an account there if they had none) and, for each purchase or reward, that ID, the amount and a reason. Anyone can read the reasons on its page of transactions, so they name the thing bought (`Familier « Bloop » acheté dans le jeu d'ARCHIVE-9`), and for a reward only say that it is a secret or the first letter, never which secret. What it keeps is not erased by `/oublie-moi`.
+
 ## Database users
 
 | User | Used by | Rights |
@@ -135,7 +137,7 @@ The day's ledger isn't in either: the game reads the site's Journal with the pla
 | `archive9_web` | `web` | reads every table; writes its login tables (`web_user`, `web_session`, `web_account`, `web_verification`), `site_admins` and `screen_keys`; inserts and updates `profile_facts`, `fact_corrections`, `settings`, `self_state_versions`, `site_requests`, `skills`, `fact_operations`, `capability_gaps` and `game_portraits` (what a member asks for); updates only the decision of `unit_notes` (`status`, `decided_at`, `decided_by`, `ended_at`) |
 | `archive9_introspect` | `bot` | reads only the views of the `introspect` schema, see [below](#introspection) |
 | `archive9_screen` | `screen` | reads only the columns listed in [`packages/db/src/screen-role.ts`](../packages/db/src/screen-role.ts) (no message, fragment, skill or notebook text), plus the `screen_budgets` and `screen_tidy` views (the caps in force; the tidy's operations with each merge's count), writes nothing |
-| `archive9_game` | `game` | reads and writes `game_players`, `game_discoveries` and `game_items`; reads the `id` and `opted_out_at` of `members`, and the `game_channels` view (the ID and rank of the public text channels, nothing of the private ones). No message, no fragment, no name |
+| `archive9_game` | `game` | reads and writes `game_players`, `game_discoveries` and `game_items`; reads, adds to and updates `game_moves`, without erasing; reads the `id` and `opted_out_at` of `members`, and the `game_channels` view (the ID and rank of the public text channels, nothing of the private ones). No message, no fragment, no name |
 
 - `archive9_web` is created by the bot after its migrations from `WEB_DB_PASSWORD`, `archive9_screen` from `SCREEN_DB_PASSWORD` and `archive9_game` from `GAME_DB_PASSWORD`. These passwords need 16 or more letters and digits. Without one, that user is not created.
 - The bot sets the rights again at every start, so a new table is readable by the site on its next start, and a column dropped from the screen's list is really taken back.

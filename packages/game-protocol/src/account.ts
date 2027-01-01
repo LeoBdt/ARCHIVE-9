@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { COLOR, PETS, PIECES } from "./look.ts";
+import { COLOR, PETS, PIECES, type Pet } from "./look.ts";
 import { ARCHIVE_IDS, FOUND_KINDS, SECRET_IDS, type FoundKind } from "./places.ts";
 
 // What the game keeps of a player, the same on every machine. The site reads it to the page, the game's server writes it.
@@ -80,6 +80,9 @@ export const gameAccount = z.strictObject({
   look: lookSchema.nullable(),
   /** The paid pieces that are theirs, "head:crown". */
   owned: z.array(z.string()).default([]),
+  /** The pets and the emotes they bought. */
+  pets: z.array(z.string()).default([]),
+  emotes: z.array(z.string()).default([]),
   pet: z.enum(PETS).nullable(),
   options: gameOptions.nullable(),
   notes: gameNotes.nullable(),
@@ -90,7 +93,7 @@ export type GameAccount = z.infer<typeof gameAccount>;
 export const PLACE_ID = z.string().regex(/^[a-z0-9-]{1,40}$/);
 
 /** The pets nobody sells: what must be found first. */
-export const PET_NEEDS: Partial<Record<(typeof PETS)[number], { kind: FoundKind; ids: readonly string[] }>> = {
+export const PET_NEEDS: Partial<Record<Pet, { kind: FoundKind; ids: readonly string[] }>> = {
   cle: { kind: "secret", ids: SECRET_IDS },
   mini9: { kind: "archive", ids: ARCHIVE_IDS },
 };

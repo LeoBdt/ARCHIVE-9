@@ -136,6 +136,13 @@ describe("a version sent to the trial", () => {
     expect(read("docker-compose.yml")).not.toMatch(/^ {2}game-essai:/m);
   });
 
+  it("leaves the real game a way out of its own, shared with no other service", () => {
+    const compose = read("docker-compose.yml");
+    const networks = [...compose.matchAll(/^ {4}networks: \[(.*)\]$/gm)].map((match) => (match[1] ?? "").split(", "));
+    expect(networks.filter((list) => list.includes("game-out"))).toEqual([["game", "db", "game-out"]]);
+    expect(compose).toMatch(/^ {2}game-out:\n(?! {4})/m);
+  });
+
   it("is built by its own workflow, and never by production's", () => {
     const [ours, theirs] = [read(".github/workflows/essai.yml"), read(".github/workflows/ci.yml")];
     expect(theirs).toContain("on:\n  push:\n    branches: [main]\n  pull_request:\n");

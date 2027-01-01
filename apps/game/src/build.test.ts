@@ -44,6 +44,10 @@ describe("the game's page, once built", () => {
     expect(code).toContain("Tu joues dans une autre fenêtre");
     // The design was driven by options in the address and by functions on window.
     for (const left of ["location.hash", "location.search", "document.URL", "searchParams", "window.__", "globalThis.__", "/client/dev/", "x-dev-account", "only-for-the-game", "a9-essai:", "/jeu-essai/", CHOICES, "trial-broken"]) expect(code.includes(left), left).toBe(false);
+    // No way to make ROY up: neither a purse to start with, nor the button that fills it.
+    expect(modules.filter((id) => id.includes("purse") && !id.includes("/client/net/purse.ts"))).toEqual([]);
+    for (const left of ["24650", "24_650", "24\u202f650", "devmoney", "devshop", "makeUpPurse", "ROY_API", "leroyaume.fun"]) expect(code.includes(left), left).toBe(false);
+    expect(code).not.toMatch(/\.bal\s*[+-]=/);
     expect(html).toContain('src="/jeu/assets/');
     expect(html).not.toContain("jeu-essai");
     expect(trials).toEqual([]);

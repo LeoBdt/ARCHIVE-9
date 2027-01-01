@@ -1,7 +1,7 @@
 // Every limit in the code, in one place: what it is, what it guards and where the number comes from.
 // Each entry names the line that sets it; a test checks that line is still there.
 
-export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "team", "game", "gameSaves", "gameData", "gameLive", "gamePlaces", "gamePortrait", "gameTrial", "discord"] as const;
+export const LIMIT_AREAS = ["reply", "triage", "analysis", "memory", "dossiers", "investigation", "web", "files", "pace", "budgets", "skills", "team", "game", "gameSaves", "gameData", "gameLive", "gamePlaces", "gamePortrait", "gameMoney", "gameTrial", "discord"] as const;
 export type LimitArea = (typeof LIMIT_AREAS)[number];
 
 export const LIMIT_GUARDS = ["cost", "time", "context", "safety", "discord"] as const;
@@ -11,7 +11,7 @@ export type LimitGuard = (typeof LIMIT_GUARDS)[number];
 export const LIMIT_ORIGINS = ["bench", "prod", "eye", "imposed", "computed"] as const;
 export type LimitOrigin = (typeof LIMIT_ORIGINS)[number];
 
-export type LimitUnit = "" | "tokens" | "chars" | "lines" | "rows" | "results" | "s" | "min" | "h" | "days" | "KB" | "MB" | "pages" | "usd" | "%";
+export type LimitUnit = "" | "tokens" | "chars" | "lines" | "rows" | "results" | "s" | "min" | "h" | "days" | "KB" | "MB" | "pages" | "usd" | "roy" | "%";
 
 interface Words {
   name: string;
@@ -52,6 +52,7 @@ export const LIMIT_LABELS = {
     gameLive: ["Le direct du jeu", "The game, live"],
     gamePlaces: ["Les lieux du jeu", "The game's places"],
     gamePortrait: ["Le personnage du jeu", "A player's character"],
+    gameMoney: ["Les ROY du jeu", "The game's ROY"],
     gameTrial: ["Essai du jeu", "A trial of the game"],
     discord: ["Discord", "Discord"],
   },
@@ -86,6 +87,7 @@ const UNITS: Record<LimitUnit, [string, string]> = {
   MB: ["Mo", "MB"],
   pages: ["pages", "pages"],
   usd: ["$", "$"],
+  roy: ["ROY", "ROY"],
   "%": ["%", "%"],
 };
 
@@ -495,6 +497,26 @@ export const LIMITS: Limit[] = [
   { id: "game-portrait-page", area: "gamePortrait", guards: "time", origin: "eye", value: [[10, "s"], [1.5, "s"], [3, ""]], where: at("apps/game/src/client/net/portrait.ts", "READ_MS = 10_000"),
     fr: { name: "Photo de profil, lue par le jeu", detail: "avant d'entrer sans elle / écart entre deux regards / demandes à la fois", why: "L'entrée attend la photo pendant le chargement. Une IA répond en quelques secondes. Trois à la fois : une demande qui traîne ne retient pas les autres.", reached: "Le personnage est tiré de l'identifiant, et la page le dit." },
     en: { name: "The profile picture, read by the game: before coming in without it / between two looks / requests at once", why: "The way in waits for it during the loading. A model answers in a few seconds. Three at once: one that hangs doesn't hold the others.", reached: "The character comes from the ID, and the page says so." } },
+  // Its ROY
+  { id: "game-roy-answer", area: "gameMoney", guards: "time", origin: "computed", value: [[4, "s"], [2, ""]], where: at("apps/game/src/roy.ts", "ROY_TRY_MS = 4_000"),
+    fr: { name: "Réponse de Royaume Games", detail: "par essai / essais de suite", why: "Le service répond en quelques dizaines de ms, et un joueur attend devant la caisse.", reached: "Le mouvement attend et repart avec le même numéro : il n'est payé qu'une fois." },
+    en: { name: "An answer from the ROY service: per try / tries in a row", why: "It answers in tens of ms, and a player is waiting at the counter.", reached: "The movement waits and leaves again with the same number: it is paid once." } },
+  { id: "game-roy-again", area: "gameMoney", guards: "time", origin: "computed", value: [[5, "s"], [10, "min"]], where: at("apps/game/src/till.ts", "AGAIN_MAX_MS = 10 * 60_000"),
+    fr: { name: "Mouvement de ROY sans réponse, renvoyé", detail: "premier délai / au plus", why: "Le délai double à chaque fois : une coupure d'une seconde se voit à peine, une panne d'une nuit fait 6 demandes par heure et par mouvement.", reached: "Un gain repart, aussi longtemps qu'il le faut. Un achat a sa propre limite." },
+    en: { name: "A ROY movement without an answer, sent again: first delay / at most", why: "It doubles each time: a cut of a second hardly shows, and a night's failure makes 6 requests an hour per movement.", reached: "A reward leaves again, for as long as it takes. A purchase has its own limit." } },
+  { id: "game-roy-give-up", area: "gameMoney", guards: "safety", origin: "computed", value: [[10, "min"]], where: at("apps/game/src/till.ts", "GIVE_UP_MS = 10 * 60_000"),
+    fr: { name: "Achat sans réponse, abandonné", detail: "après", why: "Sept envois ont eu lieu, une coupure ou un redémarrage est passé. Au-delà, le joueur ne s'attend plus à être débité.", reached: "L'achat n'est plus envoyé. Ses transactions chez Royaume Games disent la fin : payé, l'objet est donné ; absent, et le dernier envoi vieux de plus de 60 s, il est refusé et rien n'a été payé ; illisibles, il attend encore." },
+    en: { name: "A purchase without an answer, given up", why: "It was sent seven times, and a cut or a restart is over. Past that, the player no longer expects to be charged.", reached: "It is sent no more. Their transactions at the ROY service tell the end: there, the thing is given; absent, and the last sending over 60 s old, it is refused and nothing was paid; unreadable, it goes on waiting." } },
+  { id: "game-roy-hold", area: "gameMoney", guards: "safety", origin: "computed", value: [[60, "s"]], where: at("apps/game/src/till.ts", "HOLD_MS = 60_000"),
+    fr: { name: "Mouvement de ROY réservé au serveur qui l'envoie", detail: "durée", why: "Deux essais et la lecture de 10 pages de mouvements, 4 s chacun, font 48 s. Un achat refusé attend aussi longtemps après un envoi perdu, qui pourrait encore arriver.", reached: "Ce serveur s'est arrêté : un autre le reprend, avec le même numéro." },
+    en: { name: "A ROY movement kept for the server that sends it", why: "Two tries and 10 pages of transactions to read, 4 s each, make 48 s. A refused purchase waits as long after a lost sending, which may still arrive.", reached: "That server stopped: another one takes it over, with the same number." } },
+  { id: "game-roy-page", area: "gameMoney", guards: "time", origin: "computed", value: [[10, "s"]], where: at("apps/game/src/client/net/purse.ts", "ASK_MS = 10_000"),
+    fr: { name: "Porte-monnaie demandé par la page, sans réponse", detail: "durée", why: "Le serveur attend un solde 4 s au plus, puis lit la base : au double, la réponse est perdue.", reached: "La boutique propose de réessayer, et la page redemande seule tant qu'elle n'a rien reçu." },
+    en: { name: "The purse asked for by the page, without an answer", why: "The server waits 4 s at most for a balance, then reads the database: past twice that, the answer is lost.", reached: "The shop offers to try again, and the page asks by itself as long as it has nothing." } },
+  { id: "game-roy-balance", area: "gameMoney", guards: "time", origin: "computed", value: [[5, "s"]], where: at("apps/game/src/till.ts", "BALANCE_FRESH_MS = 5_000"),
+    fr: { name: "Solde d'un joueur, relu", detail: "au plus tôt", why: "Le solde bouge aussi dans les autres jeux. Ouvrir et fermer la boutique ne doit pas faire une demande à chaque fois.", reached: "Le solde lu juste avant sert encore ; le paiement, lui, est toujours vérifié par Royaume Games." },
+    en: { name: "A player's balance, read again", why: "It also moves in the other games. Opening and closing the shop shouldn't make a request each time.", reached: "The one just read is used; the payment itself is always checked by the ROY service." } },
+
   { id: "game-trial-memory", area: "gameTrial", guards: "safety", origin: "computed", value: [[128, "MB"], [384, "MB"]], where: at("docker/essai.sh", "NEEDED_MB=384"),
     fr: { name: "Essai du jeu", detail: "sa mémoire / mémoire libre pour le lancer", why: "Comme le vrai jeu, qui en prend 37 Mo. Pour le lancer, il faut aussi la place du second site que démarre une mise à jour : 256 Mo.", reached: "L'essai est coupé, ou ne démarre pas. Le reste ne bouge pas." },
     en: { name: "A trial of the game: its memory / free memory to start it", why: "The same as the real game, which takes 37 MB. Starting it also leaves room for the second site an update starts, 256 MB.", reached: "The trial is killed, or doesn't start. Nothing else moves." } },

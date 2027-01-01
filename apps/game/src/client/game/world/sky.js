@@ -58,9 +58,10 @@ export let LOOKS;
 export let skyCur;
 let skyTo;
 // (look/light.js glides values of its own with these: names of colours, names of numbers. Empty without it)
+// A sky that says nothing of them (an update's, world/deployment.js) leaves the hour's as they are
 export const LOOK_MORE = { c: [], n: [] };
 export function mixLook(out, a, b, k) {
-  for (const c of LOOK_MORE.c) (out[c] ??= new T.Color()).lerpColors(a[c], b[c], k); for (const n of LOOK_MORE.n) out[n] = a[n] + (b[n] - a[n]) * k;
+  for (const c of LOOK_MORE.c) (out[c] ??= new T.Color()).lerpColors(a[c], b[c] ?? a[c], k); for (const n of LOOK_MORE.n) out[n] = a[n] + ((b[n] ?? a[n]) - a[n]) * k;
   for (let i = 0; i < 3; i++) out.sky[i].lerpColors(a.sky[i], b.sky[i], k);
   for (const c of ["fog", "hemiC", "hemiG", "sunC", "cloud", "orb"]) out[c].lerpColors(a[c], b[c], k);
   for (const n of ["fogN", "fogF", "hemiI", "sunI", "shadow", "stars", "lamp", "discS"]) out[n] = a[n] + (b[n] - a[n]) * k;

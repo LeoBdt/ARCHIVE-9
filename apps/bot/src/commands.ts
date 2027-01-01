@@ -7,6 +7,7 @@ import {
   setDmPrivate,
   findActiveSkill,
   forgetMember,
+  gamePlayerIds,
   getAction,
   listPreferences,
   listSkills,
@@ -241,13 +242,14 @@ export function formatProfile(
 }
 
 /** What /oublie-moi will erase, spelled out with the member's own numbers. */
-export function forgetWarning(counts: { messages: number; facts: number; skills: number; preferences: number }): string {
+export function forgetWarning(counts: { messages: number; facts: number; skills: number; preferences: number; game: boolean }): string {
   const n = (value: number, one: string, many: string) => `${String(value)} ${value === 1 ? one : many}`;
   return [
     "**Avant de tout effacer, lis bien.**",
     `- J'efface tes **${n(counts.messages, "message archivé", "messages archivés")}**, MP compris, et ton dossier (**${n(counts.facts, "fragment", "fragments")}**).`,
     "- J'oublie notre relation : je ne saurai plus qui tu es.",
     `- J'efface aussi tes préférences (${String(counts.preferences)}), tes retours et tes skills (${String(counts.skills)}).`,
+    ...(counts.game ? ["- Dans le jeu, tu perds ta partie et **tout ce que tu as acheté**. Je ne pourrai pas te rendre tes ROY, même ceux d'un achat en cours : si tu viens de payer, attends d'avoir reçu ton objet."] : []),
     "- Ensuite, je **ne te réponds plus** et je ne retiens plus rien de ce que tu écris.",
     "- **C'est irréversible.** Tu pourras revenir quand tu veux avec `/oublie-moi`, mais je repartirai **de zéro** avec toi.",
     "-# Les messages des autres qui parlent de toi restent archivés, mais plus rien n'est relié à ton dossier.",
@@ -265,13 +267,13 @@ async function forgetMe(i: ChatInputCommandInteraction, deps: CommandDeps) {
     });
     return;
   }
-  const [counts, preferences] = await Promise.all([skillCounts(deps.db, i.user.id), listPreferences(deps.db, i.user.id)]);
+  const [counts, preferences, players] = await Promise.all([skillCounts(deps.db, i.user.id), listPreferences(deps.db, i.user.id), gamePlayerIds(deps.db)]);
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId(`forget:${i.user.id}`).setLabel("Je comprends, tout effacer").setStyle(ButtonStyle.Danger),
     new ButtonBuilder().setCustomId(`cancel:${i.user.id}`).setLabel("Annuler").setStyle(ButtonStyle.Secondary),
   );
   await i.reply({
-    content: forgetWarning({ messages: overview.messageCount, facts: overview.factCount, skills: counts.byAuthor, preferences: preferences.length }),
+    content: forgetWarning({ messages: overview.messageCount, facts: overview.factCount, skills: counts.byAuthor, preferences: preferences.length, game: players.has(i.user.id) }),
     components: [row],
     flags: ephemeral,
   });
