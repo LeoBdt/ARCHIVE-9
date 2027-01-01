@@ -40,7 +40,7 @@ export const TXT = {
   pay: (n) => `Pour la course, ${n}\u00a0ROY.`,
   take: (n) => `Prendre les ${n}\u00a0ROY`, close: "Ranger la lettre",
   sign: "ARCHIVE-9",
-  reason: "Première lettre",
+  reason: "Première lettre remise",
   // and then
   free: "Tu es chez toi. Par où tu commences\u00a0?",
   boards: { salon: (who) => `${list(who)} ${who.length > 1 ? "y sont" : "y est"}`, shop: "La boutique", shopWhy: "Pour dépenser tes ROY", secret: "Un secret" },

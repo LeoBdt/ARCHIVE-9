@@ -43,7 +43,7 @@ describe.skipIf(!base)("what the game keeps of a player", () => {
   it("finds it all again, with the first date of each discovery", async () => {
     const { db } = owner;
     expect(await readGameAccount(db, "1")).toBeNull();
-    expect(await game.enter("1")).toEqual({ found: [], owned: [], look: null, pet: null, options: null, notes: null, pose: null });
+    expect(await game.enter("1")).toEqual({ found: [], owned: [], pets: [], emotes: [], look: null, pet: null, options: null, notes: null, pose: null });
     await game.discover("1", [{ kind: "sub", id: "mill", at: at(1) }, { kind: "secret", id: "la-grotte", at: at(2) }]);
     await game.discover("1", [{ kind: "sub", id: "mill", at: at(9) }]);
     expect(await game.save("1", { look: { skin: "#aabbcc" }, pet: "renard", pose: [1, 2, 3, 0, 0] })).toBe(true);
@@ -52,6 +52,8 @@ describe.skipIf(!base)("what the game keeps of a player", () => {
     expect(await game.enter("1")).toEqual({
       found: [{ kind: "sub", id: "mill", at: at(1) }, { kind: "secret", id: "la-grotte", at: at(2) }],
       owned: ["head:crown"],
+      pets: [],
+      emotes: ["dragon"],
       look: { skin: "#aabbcc" },
       pet: "renard",
       options: { amb: false },
@@ -106,6 +108,44 @@ describe.skipIf(!base)("what the game keeps of a player", () => {
     await optBackIn(db, "3");
   });
 
+  it("lets an erasure and the end of a purchase meet", async () => {
+    const { db, client } = owner;
+    await game.enter("3");
+    const order = await game.order("3", { move: "00000000-0000-4000-8000-000000000003", kind: "pet", id: "renard", amount: 10 });
+    expect(order).toMatchObject({ move: expect.any(String) as string });
+    const { promise: over, resolve: release } = Promise.withResolvers<undefined>();
+    const { promise: held, resolve: hold } = Promise.withResolvers<undefined>();
+    const holding = client.begin(async (tx) => {
+      await tx`select from game_moves for update`;
+      hold(undefined);
+      await over;
+    });
+    await held;
+    const waiting = (count: number) =>
+      vi.waitFor(async () => {
+        const [row] = await client<{ n: number }[]>`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`;
+        expect(row?.n).toBe(count);
+      }, 5_000);
+    const settling = game.settle("00000000-0000-4000-8000-000000000003", "3");
+    await waiting(1);
+    const erasing = forgetMember(db, "3");
+    await waiting(2);
+    release(undefined);
+    await holding;
+    const ends = await Promise.allSettled([settling, erasing]);
+    expect(ends.map((e) => e.status)).toEqual(["fulfilled", "fulfilled"]);
+    expect(await game.settle("00000000-0000-4000-8000-000000000003", "3")).toBe("gone");
+    await optBackIn(db, "3");
+  });
+
+  it("refuses a way or a status it doesn't know", async () => {
+    const { client } = owner;
+    await game.enter("1");
+    const move = (way: string, status: string) => client`insert into game_moves (id, member_id, way, kind, item_id, amount, status) values (gen_random_uuid(), '1', ${way}, 'pet', 'x', 1, ${status})`;
+    await expect(move("rewards", "pending")).rejects.toThrow(/game_moves_way/);
+    await expect(move("reward", "paid")).rejects.toThrow(/game_moves_status/);
+  });
+
   it("takes nothing for someone who opted out, whatever row is left", async () => {
     const { db } = owner;
     await game.enter("3");
@@ -125,7 +165,7 @@ describe.skipIf(!base)("what the game keeps of a player", () => {
 
   it("gives the game's user its own tables, and no more", async () => {
     const { client } = asGame;
-    for (const query of ["select * from messages", "select * from profile_facts", "select username from members", "select * from settings", "select * from setting_changes", "update members set opted_out_at = null", "delete from members", "insert into bot_events (kind, summary) values ('x', 'x')"]) {
+    for (const query of ["select * from messages", "select * from profile_facts", "select username from members", "select * from settings", "select * from setting_changes", "update members set opted_out_at = null", "delete from members", "insert into bot_events (kind, summary) values ('x', 'x')", "delete from game_moves"]) {
       await expect(client.unsafe(query), query).rejects.toThrow(/permission denied/);
     }
     await expect(client`select id, opted_out_at from members where id = '1'`).resolves.toHaveLength(1);

@@ -387,12 +387,16 @@ describe("commands", () => {
   });
 
   it("spells out what /oublie-moi erases", () => {
-    const text = forgetWarning({ messages: 212, facts: 1, skills: 2, preferences: 0 });
+    const text = forgetWarning({ messages: 212, facts: 1, skills: 2, preferences: 0, game: true });
     expect(text).toContain("**212 messages archivés**");
     expect(text).toContain("**1 fragment**");
     expect(text).toContain("je **ne te réponds plus**");
     expect(text).toContain("**C'est irréversible.**");
     expect(text).toContain("de zéro");
+    expect(text).toContain("**tout ce que tu as acheté**");
+    expect(text).toContain("même ceux d'un achat en cours");
+    // Whoever never played isn't told of a game they can't open.
+    expect(forgetWarning({ messages: 212, facts: 1, skills: 2, preferences: 0, game: false })).not.toMatch(/jeu|ROY/);
   });
 
   it("describes logged actions", () => {

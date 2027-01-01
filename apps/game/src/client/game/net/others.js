@@ -63,8 +63,7 @@ export function adopt({ look, pet, options, notes }) {
   }
   if (look) wearDress(look);
   if (pet !== undefined) {
-    if (pet && !petMine(petOf(pet))) ROY.st.own.pet.push(pet); // bought on another machine
-    petFollow(pet);
+    const def = pet && petOf(pet); petFollow(def && petMine(def) ? pet : null);
   }
 }
 

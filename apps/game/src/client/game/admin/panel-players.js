@@ -1,6 +1,7 @@
 import { SAVES } from "../../net/saves.ts";
 import { fr } from "../engine/boot.js";
 import { WITEMS } from "../actors/wear-pieces.js";
+import { PURSE } from "../../net/purse.ts";
 import { WEAR_OWNED, wearKeep } from "../actors/wear-player.js";
 import { SECRETS } from "../world/surroundings.js";
 import { PROGRESS, SUBS, ZN, ZONES, resetProgress } from "../world/places.js";
@@ -61,6 +62,7 @@ ${p.me || p.barred ? "" : pnH`<div class="pn-add"><input type="text" data-i="why
 const pnCur = () => pnPl(PN.ui.pl);
 function pnOwnSet(p, key, has) {
   if (!p.me) { const q = PN.players.find((x) => x.id === p.id); q.own = has ? [...q.own, key] : q.own.filter((k) => k !== key); return; }
+  if (!PURSE.madeUp) return; // what you own is the server's to say
   const [k, a, b] = key.split(":"), id = k === "outfit" ? a + ":" + b : a;
   if (has) ROY.give(k, id); else if (k === "outfit") { WEAR_OWNED.delete(id); wearKeep(); } else { ROY.st.own[k] = ROY.st.own[k].filter((x) => x !== a); if (k === "pet" && ROY.st.pet === a) petFollow(null); }
   ROY.save();

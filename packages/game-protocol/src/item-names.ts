@@ -1,0 +1,18 @@
+import type { ItemKind } from "./shop.ts";
+
+/** What each thing for sale is called, as the shop shows it (net/lists.test.ts compares): the server names it in the reason of a payment. */
+export const ITEM_NAMES: Record<ItemKind, Readonly<Record<string, string>>> = {
+  piece: {
+    "hair:twin": "Couettes", "hair:goldbraid": "Natte dorée", "hair:ember": "Braises",
+    "beard:braided": "Barbe tressée",
+    "glasses:goggles": "Lunettes d'alchimiste", "glasses:visor": "Visière arcanique",
+    "head:tophat": "Haut-de-forme", "head:headset": "Casque vocal", "head:jester": "Bonnet de bouffon", "head:horned": "Casque à cornes", "head:helm": "Heaume", "head:wizard": "Chapeau de mage", "head:crown": "Couronne", "head:halo": "Auréole", "head:laurel": "Couronne de laurier", "head:forgecap": "Calot de forgeron", "head:merchcap": "Toque de marchand", "head:bardhat": "Chapeau à plume", "head:bascinet": "Bassinet", "head:magehood": "Capuche runique", "head:catears": "Oreilles de chat", "head:ramhorns": "Cornes de bélier",
+    "top:tabard": "Tabard", "top:jerkin": "Veste d'aventurier", "top:motley": "Habit de bouffon", "top:plate": "Armure de plates", "top:magerobe": "Robe de mage", "top:mantle": "Manteau royal", "top:surcoat": "Surcot de chevalier", "top:enchanter": "Tunique d'enchanteur", "top:smith": "Tenue de forgeron", "top:minstrel": "Veste de ménestrel", "top:merchant": "Habit de marchand",
+    "legs:hose": "Chausses bicolores", "legs:greaves": "Jambières d'acier", "legs:starrobe": "Robe étoilée", "legs:mailleg": "Chausses de mailles", "legs:runelegs": "Braies runiques", "legs:smithlegs": "Braies de forge", "legs:bardlegs": "Culotte bouffante",
+    "shoes:sabatons": "Solerets d'acier", "shoes:winged": "Sandales ailées", "shoes:spurs": "Bottes à éperons", "shoes:babouches": "Babouches runiques", "shoes:smithboots": "Brodequins de forge", "shoes:bardshoes": "Souliers à boucle", "shoes:merchboots": "Bottes à revers",
+    "extra:medal": "Médaille", "extra:lantern": "Lanterne", "extra:sword": "Épée au côté", "extra:boost": "Gemme de boost", "extra:tome": "Grimoire ardent", "extra:longsword": "Épée en main", "extra:staff": "Bâton lumineux", "extra:torch": "Torche", "extra:tankard": "Chope", "extra:book": "Livre", "extra:bouquet": "Bouquet", "extra:hammer": "Marteau de forge", "extra:scales": "Balance de marchand", "extra:crystal": "Cristal flottant",
+    "back:longcape": "Grande cape", "back:lute": "Luth", "back:greatsword": "Espadon", "back:dragon": "Ailes de dragon", "back:fairy": "Ailes de fée", "back:angel": "Ailes d'ange", "back:banner": "Bannière", "back:barrel": "Tonnelet", "back:hotte": "Hotte de marchand", "back:drum": "Tambour", "back:harp": "Harpe", "back:foxtail": "Queue de renard",
+  },
+  emote: { bal: "Bal", geant: "Géant", baleine: "Baleine", orgue: "Orgue", temps: "Arrêt", bouquet: "Bouquet", trou: "Trou noir", nuee: "Nuée", feu: "Grand feu", aurore: "Aurore", etoiles: "Pluie d'étoiles", onde: "Onde", eclipse: "Éclipse", colosse: "Colosse", dragon: "Dragon" },
+  pet: { bloop: "Bloop", pigeon: "Pigeon voyageur", grenouille: "Grenouille des douves", souris: "Souris des archives", chouette: "Chouette de l'observatoire", herisson: "Hérisson du verger", luciole: "Luciole en lanterne", fragment: "Fragment", corbeau: "Corbeau voleur", renard: "Renard de feu", nuage: "Petit nuage", cumslayer: "cûm slayer", fantome: "Fantôme de la crypte", miniarchive: "Mini-ARCHIVE", flammeche: "Flammèche", dragonnet: "Dragonnet", baleineau: "Baleineau volant", trounoir: "Petit trou noir", domino: "Domino", tonnerre: "Tonnerre", octocat: "Chat de GitHub", zip: "Dossier zip", shuttle: "La machine", roy: "Pièce ROY", distributeur: "Distributeur de ROY" },
+};

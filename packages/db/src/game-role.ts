@@ -5,6 +5,8 @@ import { GAME_CHANNELS_VIEW } from "./game-store.ts";
 export const GAME_DB_ROLE = "archive9_game";
 
 const GAME_TABLES = ["game_players", "game_discoveries", "game_items"];
+/** Money: it writes there and never erases. `/oublie-moi` does, as the owner of the table. */
+const GAME_LEDGER = "game_moves";
 
 /** Creates or updates the game's user. Run by the bot after its migrations. */
 export async function ensureGameRole(sql: SqlClient, password: string): Promise<void> {
@@ -40,6 +42,7 @@ export async function ensureGameRole(sql: SqlClient, password: string): Promise<
   // Start from nothing each time, so what is dropped from the list is really taken back.
   await sql.unsafe(`revoke all on all tables in schema public from ${GAME_DB_ROLE}`);
   await sql.unsafe(`grant select, insert, update, delete on ${GAME_TABLES.join(", ")} to ${GAME_DB_ROLE}`);
+  await sql.unsafe(`grant select, insert, update on ${GAME_LEDGER} to ${GAME_DB_ROLE}`);
   await sql.unsafe(`grant select (id, opted_out_at) on members to ${GAME_DB_ROLE}`);
   await sql.unsafe(`grant select on ${GAME_CHANNELS_VIEW} to ${GAME_DB_ROLE}`);
 }

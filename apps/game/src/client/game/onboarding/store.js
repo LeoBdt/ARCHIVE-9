@@ -2,7 +2,7 @@ import { PROGRESS } from "../world/places.js";
 import { WEAR_SAVE } from "../actors/wear-player.js";
 import { merged, parse } from "./state.ts";
 
-/* ---------- where the first minutes are kept: this browser, like the purse they pay into ----------
+/* ---------- where the first minutes are kept: this browser. Their pay is the server's ----------
    `known` is read from the character and the discoveries, which the account keeps: on another machine you are not new. */
 const KEY = "a9-accueil";
 export function load() { try { return parse(localStorage.getItem(KEY)); } catch { return null; } }

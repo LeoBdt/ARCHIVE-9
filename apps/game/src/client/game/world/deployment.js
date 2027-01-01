@@ -88,7 +88,7 @@ function mkSweep() {
 }
 const DEP_X = { crate: null, sweep: null, strip: null };
 
-function deployStart(mode, freeze = null) {
+export function deployStart(mode, freeze = null) {
   if (DEP.mode) deployEnd();
   const sha = Array.from({ length: 40 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join("");
   DEP.scafs ??= DEP_BUILDINGS.map(scaffold); DEP_X.crate ??= mkCrate(); DEP_X.sweep ??= mkSweep();

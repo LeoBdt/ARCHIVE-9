@@ -8,9 +8,10 @@ import { Html } from "../../ui/html.ts";
 import { MEMBERS } from "../actors/member-looks.js";
 import { villagers, visitors } from "../actors/people.js";
 import { figureOf, placeAll, plays } from "../actors/villagers.js";
-import { FLOW_OF } from "../data/flows.js";
+import { FLOW_OF, stepMovers } from "../data/flows.js";
 import { BURIED, FILES, HEALTH, SEEN, TOOLS, VOICE } from "../data/server-data.js";
 import { buildings, outdoor } from "./buildings.js";
+import { DEP, deployStart, deployTick } from "./deployment.js";
 import { MACHINE } from "./engine-room.js";
 import { grDay, grTree } from "./graveyard-register.js";
 import { GY, GY_PITS, GY_PLOTS, GY_VAULTS, gySync } from "./graveyard.js";
@@ -119,6 +120,22 @@ describe("the world of a real server", () => {
     play("deploy", { at: new Date().toISOString(), version: "Mirys", step: "failed" });
     expect(told()).toEqual(["Mise à jour : le nouveau site n'a pas démarré, l'ancien reste"]);
   });
+
+  // Its sky is laid over the hour's, which has more to it since the new light: one missing colour stopped the game.
+  for (const way of ["run", "fail", "outage"]) {
+    live(`plays an update to its end: ${way}`, () => {
+      const { mode } = DEP as { mode: string | null };
+      expect(mode).toBeNull();
+      deployStart(way);
+      let played = 0;
+      for (; (DEP as { mode: string | null }).mode && played < 120; played += 0.1) {
+        stepMovers(0.1);
+        deployTick(0.1);
+      }
+      expect(played).toBeGreaterThan(20);
+      expect(played).toBeLessThan(120);
+    });
+  }
 
   live("moves people to the voice channel they are in", () => {
     const [room] = VOICE as [string, string[], number, string][];

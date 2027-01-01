@@ -91,9 +91,13 @@ Each cap can also be set in Réglages on the site, by the owner only, who picks 
 | `COMPOSE_PROFILES` | no | | `game` turns the game's server on, which then needs `GAME_SECRET`; without it, the service doesn't exist. One line only: several profiles are a comma list (`screen,game`) |
 | `GAME_SECRET` | no | | signs the tickets the site gives and the game's server reads: 32 characters or more (`openssl rand -hex 32`); empty, the site has no game |
 | `GAME_DB_PASSWORD` | no | | password of the game's database user, created by the bot: 16 or more letters and digits (`openssl rand -hex 24`). With it, each player's progress, character and Options are kept in the database; empty, each browser keeps its own and nothing is checked. A malformed one doesn't stop the bot, which logs « no database user for the game »; the game then lets nobody in until it is right. After adding it: `docker compose up -d bot web game` |
+| `ROY_API_URL` | no | | address of Royaume Games' ROY service, in `https`, without a default: the development service (`https://dev-roy.leroyaume.fun`, whose ROY are fake) and the production one have different addresses, and a key belongs to one of them. The players' balances and the payments of the game's shop |
+| `ROY_API_KEY` | no | | the key Royaume Games gave this game. Only the game's server has it. Without this line or the one above, or without `GAME_DB_PASSWORD`, the shop says it is closed; what the players win is written and paid once both are there. An address or a key of the wrong shape stops the game's server, whose log names the variable and not its value. After adding them: `docker compose up -d game` |
 | `GAME_IMAGE` | no | `ghcr.io/leobdt/archive-9-game:latest` | the image it runs |
 | `GAME_TRIAL_SECRET` | no | | signs the tickets of a [trial](#trying-a-version-of-the-game): 32 characters or more, never the value of `GAME_SECRET`. Empty, too short or the same, the site has no trial and starts all the same |
 | `GAME_TRIAL_IMAGE` | no | `ghcr.io/leobdt/archive-9-game:essai` | the image a trial runs |
+
+The `game` container has internet access through its own network, `game-out`, to reach the ROY service. Docker doesn't restrict it to that address: for that, add a rule to the host's firewall (the `DOCKER-USER` chain of iptables, for instance).
 
 ### Voice variables
 
@@ -216,7 +220,7 @@ It never touches production: it is another compose project (`archive-9-essai`), 
 
 1. In the branch to try, with `main` merged into it, each thing being tried declares itself (see [What is being tried](development.md#the-game-in-development)). There is no list to keep.
 2. Send it: `git push --force origin <branch>:essai`.
-3. GitHub builds it, then the host takes it within a minute. Until then `/jeu-essai` shows the version before, or « Aucun essai en cours ». A page already open keeps its version until it is reloaded.
+3. GitHub builds it, then the host takes it within a minute. Until then `/jeu-essai` shows the version before, or « Aucun essai en cours ». A page already open keeps its version until it is reloaded, and says so when the trial's server comes back with another page ([A newer version while you play](site.md#the-game)).
 4. Turn things on and off, or pick a variant, in « Régler l'essai » (`/jeu-reglages`), behind the hub's door « Le jeu »: no push, no build. Reload the trial's page to see it.
 
 To stop: `git push origin --delete essai`. The host removes the container and its image within a minute.

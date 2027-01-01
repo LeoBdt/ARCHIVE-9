@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import pino from "pino";
 import { parseGameEnv } from "./env.ts";
 import { trialPages, trialStatus } from "./pages.ts";
+import { royApi } from "./roy.ts";
 import { closeGameServer, createGameServer } from "./server.ts";
 import { attachSocket, SOCKET_PATH, TRIAL_SOCKET_PATH } from "./socket.ts";
 
@@ -10,8 +11,14 @@ const log = pino({ level: env.LOG_LEVEL, base: { service: "game" } });
 // A trial never touches the real game's accounts, whatever its environment holds. Its image doesn't load the database's code either.
 const database = env.GAME_DATABASE_URL && !env.GAME_TRIAL ? (await import("@archive-9/db/game-store")).openGameStore(env.GAME_DATABASE_URL) : null;
 log.info({ accounts: database !== null }, database ? "accounts kept in the database" : "accounts kept by each browser");
+const say = (what: Record<string, unknown>, text: string) => {
+  log.info(what, text);
+};
+// A trial has no key either, whatever its environment holds.
+const roy = database && env.ROY_API_URL && env.ROY_API_KEY ? royApi({ url: env.ROY_API_URL, key: env.ROY_API_KEY, log: say }) : null;
+log.info({ shop: roy !== null }, roy ? "the shop takes ROY" : "the shop is closed: it needs accounts, ROY_API_URL and ROY_API_KEY");
 const server = createGameServer(env.GAME_TRIAL ? await trialPages(fileURLToPath(new URL("../dist/trial", import.meta.url)), (ticket) => socket.expel(ticket), () => trialStatus(socket.world.size)) : undefined);
-const socket = attachSocket(server, { secret: env.GAME_SECRET, origin: env.SITE_URL, path: env.GAME_TRIAL ? TRIAL_SOCKET_PATH : SOCKET_PATH, store: database ?? undefined, log: (what, text) => { log.info(what, text); } });
+const socket = attachSocket(server, { secret: env.GAME_SECRET, origin: env.SITE_URL, path: env.GAME_TRIAL ? TRIAL_SOCKET_PATH : SOCKET_PATH, store: database ?? undefined, roy, log: say });
 
 server.on("error", (err) => {
   log.fatal({ err }, "server failed");
