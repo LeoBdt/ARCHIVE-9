@@ -295,6 +295,13 @@
       "when": 1798745051755,
       "tag": "0041_game_portraits",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798829562747,
+      "tag": "0042_game_moves",
+      "breakpoints": true
     }
   ]
 }

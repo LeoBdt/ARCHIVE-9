@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, notLike, or } from "drizzle-orm";
 import type { Database } from "../client.ts";
-import { PIECE, type SavedGame } from "../game-store.ts";
+import { ownedBy, type SavedGame } from "../game-store.ts";
 import { gameDiscoveries, gameItems, gamePlayers, members } from "../schema.ts";
 
 // The game's accounts as the site reads them. The game's server writes them (game-store.ts).
@@ -10,9 +10,9 @@ export async function readGameAccount(db: Database, memberId: string): Promise<S
   const [player] = await db.select().from(gamePlayers).where(eq(gamePlayers.memberId, memberId));
   if (!player) return null;
   const found = await db.select({ kind: gameDiscoveries.kind, id: gameDiscoveries.placeId, at: gameDiscoveries.foundAt }).from(gameDiscoveries).where(eq(gameDiscoveries.memberId, memberId)).orderBy(asc(gameDiscoveries.foundAt));
-  const owned = await db.select({ id: gameItems.itemId }).from(gameItems).where(and(eq(gameItems.memberId, memberId), eq(gameItems.kind, PIECE)));
+  const items = await db.select({ kind: gameItems.kind, id: gameItems.itemId }).from(gameItems).where(eq(gameItems.memberId, memberId)).orderBy(asc(gameItems.gotAt));
   const { look, pet, options, notes, pose } = player;
-  return { found, owned: owned.map((o) => o.id), look, pet, options, notes, pose };
+  return { found, ...ownedBy(items), look, pet, options, notes, pose };
 }
 
 /** Everyone who came into the game at least once. */

@@ -14,6 +14,9 @@ const PATH_MAX = Math.ceil((HELD_MAX_S * 1000) / TICK_MS);
 /** Where someone stood is kept this long after they leave: a cut connection resumes on the spot. */
 export const RESUME_MS = 5 * 60_000;
 
+/** What a page says of the world: its ticket and its ROY are someone else's business (socket.ts). */
+export type WorldMessage = Exclude<ClientMessage, { t: "renew" | "purse" | "buy" | "letter" }>;
+
 /** One player's connection, whatever carries it. */
 export interface Link {
   send: (text: string) => void;
@@ -123,7 +126,7 @@ export class World {
   }
 
   /** True when they found something new: it is written at once. */
-  receive(player: Player, message: Exclude<ClientMessage, { t: "renew" }>, now: number): boolean {
+  receive(player: Player, message: WorldMessage, now: number): boolean {
     switch (message.t) {
       case "ping":
         send(player, { t: "pong", at: message.at, now });
@@ -140,8 +143,6 @@ export class World {
       case "notes":
         player.account?.note(message.notes, now);
         break;
-      // Whether they bought what they play or bring along isn't known here yet: any emote of the game's lists goes through,
-      // and any pet that is for sale. The check comes with the purse (plan step 6).
       case "look":
         // A paid piece that isn't theirs: tried on, it stays on their own screen.
         if (player.account && !player.account.mayWear(message.look)) break;
@@ -157,6 +158,8 @@ export class World {
         this.#tell({ t: "pet", id: player.id, pet: message.pet }, player);
         break;
       case "emote":
+        // Not theirs: nobody sees it.
+        if (message.emote && player.account && !player.account.mayPlay(message.emote.id)) break;
         // The others work out how far it is from this: never in their future.
         player.emote = message.emote && { id: message.emote.id, at: Math.min(message.emote.at, now) };
         this.#tell({ t: "emote", id: player.id, emote: player.emote }, player);
@@ -230,6 +233,11 @@ export class World {
   /** What they found is theirs for good: all their windows hear it. */
   confirm(account: Account, found: readonly Found[]): void {
     for (const player of this.#players.values()) if (player.account === account) for (const each of found) send(player, { t: "found", ...each });
+  }
+
+  /** To all their windows. */
+  tell(memberId: string, message: ServerMessage): void {
+    for (const player of this.#players.values()) if (player.memberId === memberId) send(player, message);
   }
 
   /** The first to ask for a place has it. */

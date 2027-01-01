@@ -96,7 +96,7 @@ describe.skipIf(!url)("the game, while only the owner may play", () => {
 
   it("gives the owner their own game, checked, and nobody else's", async () => {
     const mine = async () => (await (await ask("/api/jeu/compte", { "x-test-user": OWNER })).json());
-    const nothing = { found: [], owned: [], look: null, pet: null, options: null, notes: null };
+    const nothing = { found: [], owned: [], pets: [], emotes: [], look: null, pet: null, options: null, notes: null };
     expect(await mine()).toEqual(nothing);
     // Reading it isn't playing: they never came in.
     expect(await gamePlayerIds(conn.db)).toEqual(new Set());

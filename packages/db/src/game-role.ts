@@ -4,7 +4,7 @@ import { GAME_CHANNELS_VIEW } from "./game-store.ts";
 /** The game server's Postgres user: writes the game's tables, and reads next to nothing else. */
 export const GAME_DB_ROLE = "archive9_game";
 
-const GAME_TABLES = ["game_players", "game_discoveries", "game_items"];
+const GAME_TABLES = ["game_players", "game_discoveries", "game_items", "game_moves"];
 
 /** Creates or updates the game's user. Run by the bot after its migrations. */
 export async function ensureGameRole(sql: SqlClient, password: string): Promise<void> {

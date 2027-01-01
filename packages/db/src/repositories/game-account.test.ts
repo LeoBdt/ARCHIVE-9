@@ -43,7 +43,7 @@ describe.skipIf(!base)("what the game keeps of a player", () => {
   it("finds it all again, with the first date of each discovery", async () => {
     const { db } = owner;
     expect(await readGameAccount(db, "1")).toBeNull();
-    expect(await game.enter("1")).toEqual({ found: [], owned: [], look: null, pet: null, options: null, notes: null, pose: null });
+    expect(await game.enter("1")).toEqual({ found: [], owned: [], pets: [], emotes: [], look: null, pet: null, options: null, notes: null, pose: null });
     await game.discover("1", [{ kind: "sub", id: "mill", at: at(1) }, { kind: "secret", id: "la-grotte", at: at(2) }]);
     await game.discover("1", [{ kind: "sub", id: "mill", at: at(9) }]);
     expect(await game.save("1", { look: { skin: "#aabbcc" }, pet: "renard", pose: [1, 2, 3, 0, 0] })).toBe(true);
@@ -52,6 +52,8 @@ describe.skipIf(!base)("what the game keeps of a player", () => {
     expect(await game.enter("1")).toEqual({
       found: [{ kind: "sub", id: "mill", at: at(1) }, { kind: "secret", id: "la-grotte", at: at(2) }],
       owned: ["head:crown"],
+      pets: [],
+      emotes: ["dragon"],
       look: { skin: "#aabbcc" },
       pet: "renard",
       options: { amb: false },

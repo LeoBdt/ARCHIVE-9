@@ -1024,7 +1024,7 @@ export const gameDiscoveries = pgTable(
   (t) => [primaryKey({ columns: [t.memberId, t.kind, t.placeId] })],
 );
 
-/** What each player owns: pieces, emotes, pets. Nothing fills it before the shop takes payments. */
+/** What each player owns: pieces, emotes, pets. Filled when the payment is applied (`game_moves`). */
 export const gameItems = pgTable(
   "game_items",
   {
@@ -1036,6 +1036,46 @@ export const gameItems = pgTable(
     gotAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.memberId, t.kind, t.itemId] })],
+);
+
+/**
+ * Each purchase and each reward of the game, written before the ROY service is asked. `id` is the transaction's own number there: sent
+ * again with it, a movement is applied once. Nothing is given before it is `applied`.
+ */
+export const gameMoves = pgTable(
+  "game_moves",
+  {
+    id: uuid().primaryKey(),
+    memberId: text()
+      .notNull()
+      .references(() => gamePlayers.memberId, { onDelete: "cascade" }),
+    /** purchase (the member pays the bank) or reward (the bank pays the member). */
+    way: text().notNull(),
+    /** What is bought (piece, emote, pet) or what is paid for (secret, letter). */
+    kind: text().notNull(),
+    itemId: text().notNull(),
+    amount: integer().notNull(),
+    /** pending, applied or refused. A reward is never refused: it stays due. */
+    status: text().notNull().default("pending"),
+    /** Why it waits (answer, bank, cap), or why it was refused. */
+    why: text(),
+    tries: integer().notNull().default(0),
+    createdAt: createdAt(),
+    /** The last time it left without a certain answer: it may have been applied. Null when it surely wasn't. */
+    sentAt: timestamptz(),
+    /** Not sent again before this. Also what keeps two servers from sending it at once. */
+    nextAt: timestamptz().notNull().defaultNow(),
+    settledAt: timestamptz(),
+  },
+  (t) => [
+    check("game_moves_amount", sql`${t.amount} > 0`),
+    // One reward per member and per secret, whatever happens to it.
+    uniqueIndex("game_moves_one_reward").on(t.memberId, t.kind, t.itemId).where(sql`${t.way} = 'reward'`),
+    // One purchase of a thing at a time, and none once it is paid: a double click finds the first.
+    uniqueIndex("game_moves_one_purchase").on(t.memberId, t.kind, t.itemId).where(sql`${t.way} = 'purchase' and ${t.status} <> 'refused'`),
+    index("game_moves_due").on(t.nextAt).where(sql`${t.status} = 'pending'`),
+    index("game_moves_paid_out").on(t.sentAt).where(sql`${t.way} = 'reward'`),
+  ],
 );
 
 /**

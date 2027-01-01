@@ -13,16 +13,19 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
+import { priceOf, REWARDS } from "@archive-9/game-protocol/shop";
 import { Accounts, SAVE_MS, type Store } from "./accounts.ts";
+import { royApi, type Roy } from "./roy.ts";
 import { closeGameServer, createGameServer } from "./server.ts";
 import { attachSocket, MESSAGE_MAX_BYTES } from "./socket.ts";
-import { World } from "./world.ts";
+import { fakeRoy, KEY } from "./testing/fake-roy.ts";
+import { World, type WorldMessage } from "./world.ts";
 
 const LEO = "100000000000000001";
 const SALON = "200000000000000001";
 const ticket = (memberId = LEO): Ticket => ({ id: randomUUID(), memberId, name: "leo", manyWindows: true, expiresAt: 0 });
 const pose = (x: number, z: number, y = 0): Pose => ({ x, y, z, heading: 0, motion: "still" });
-const EMPTY: SavedGame = { found: [], owned: [], look: null, pet: null, options: null, notes: null, pose: null };
+const EMPTY: SavedGame = { found: [], owned: [], pets: [], emotes: [], look: null, pet: null, options: null, notes: null, pose: null };
 const NOTES: GameNotes = { entered: true, photo: false, finales: {}, petKey: null, playedS: 0, walkedM: 0 };
 
 /** A database in memory. */
@@ -57,7 +60,7 @@ async function playing(saved?: Partial<SavedGame> | null) {
   const got: ServerMessage[] = [];
   const link = { send: (text: string) => got.push(JSON.parse(text) as ServerMessage), close: (code: number) => closed.push(code) };
   const player = world.enter(ticket(), link, 0, account);
-  const say = (message: Exclude<ClientMessage, { t: "renew" }>, later = 0) => {
+  const say = (message: WorldMessage, later = 0) => {
     if (world.receive(player, message, (now += later))) void accounts.write(LEO);
     return got.at(-1);
   };
@@ -134,7 +137,7 @@ describe("what discoveries open", () => {
   const all = (kind: string, ids: string[]) => ids.map((id) => ({ kind, id, at: new Date(0) }));
 
   it("keeps the two pets nobody sells for those who earned them", async () => {
-    const nobody = await playing({ found: all("secret", SECRET_IDS.slice(1)), pet: "renard" });
+    const nobody = await playing({ found: all("secret", SECRET_IDS.slice(1)), pet: "renard", pets: ["renard"] });
     nobody.say({ t: "pet", pet: "cle" });
     nobody.say({ t: "pet", pet: "mini9" });
     expect(nobody.player.pet).toBeNull();
@@ -146,6 +149,21 @@ describe("what discoveries open", () => {
     expect(both.account.pet).toBe("mini9");
     both.say({ t: "pet", pet: null });
     expect(both.account.pet).toBeNull();
+  });
+
+  it("shows no pet nor emote that is for sale and not theirs", async () => {
+    const { say, player, account } = await playing({ pet: "renard", emotes: ["dragon"] });
+    expect(player.pet).toBeNull();
+    say({ t: "pet", pet: "renard" });
+    expect(player.pet).toBeNull();
+    say({ t: "emote", emote: { id: "eclipse", at: 0 } });
+    expect(player.emote).toBeNull();
+    say({ t: "emote", emote: { id: "dragon", at: 0 } });
+    expect(player.emote).toMatchObject({ id: "dragon" });
+    // Bought while they play.
+    account.own({ piece: [], pet: ["renard"], emote: [] });
+    say({ t: "pet", pet: "renard" });
+    expect(account.pet).toBe("renard");
   });
 
   it("shows and keeps no paid piece they don't own", async () => {
@@ -201,7 +219,7 @@ describe("what discoveries open", () => {
 describe("an account", () => {
   it("gives back what was chosen, and keeps what changes", async () => {
     const look = toLook({ hair: { shape: "bun" } });
-    const { store, kept, say, accounts, player } = await playing({ look, pet: "renard", options: { amb: false }, pose: [1200, 0, 3400, 0, 0], found: [{ kind: "sub", id: "mill", at: new Date(5) }] });
+    const { store, kept, say, accounts, player } = await playing({ look, pet: "renard", pets: ["renard"], options: { amb: false }, pose: [1200, 0, 3400, 0, 0], found: [{ kind: "sub", id: "mill", at: new Date(5) }] });
     expect(player.pose).toMatchObject({ x: 12, z: 34 });
     say({ t: "options", options: { amb: true, mix: { music: 0.4 } } });
     say({ t: "notes", notes: { ...NOTES, petKey: 2 } });
@@ -362,11 +380,11 @@ describe.skipIf(!base)("a game in the real database", () => {
   });
 
   /** A whole server, as main.ts makes it, and a way in. */
-  const start = async (database = url) => {
+  const start = async (database = url, roy: Roy | null = null) => {
     const store = openGameStore(database);
     const server = createGameServer();
     const logged: string[] = [];
-    const socket = attachSocket(server, { secret: SECRET, origin: SITE, store, log: (_, text) => logged.push(text) });
+    const socket = attachSocket(server, { secret: SECRET, origin: SITE, store, roy, log: (_, text) => logged.push(text) });
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     const enter = async () => {
@@ -412,6 +430,50 @@ describe.skipIf(!base)("a game in the real database", () => {
     there.say({ t: "found", kind: "sub", id: "south-pass" });
     await second.stop();
     expect(await readGameAccount(owner.db, LEO)).toBeNull();
+  });
+
+  it("pays a secret and a letter once, and sells to both windows at once", async () => {
+    await owner.client`update members set opted_out_at = null`;
+    const service = await fakeRoy({ player: 20_000 });
+    const all = await start(url, royApi({ url: service.url, key: KEY }));
+    const [here, there] = [await all.enter(), await all.enter()];
+    const purse = (got: ServerMessage[]) => got.findLast((m) => m.t === "purse")?.purse;
+    await vi.waitFor(() => { expect(purse(here.got)).toMatchObject({ shop: "open", balance: 20_000, moves: [] }); });
+    here.say({ t: "letter" });
+    there.say({ t: "letter" });
+    here.say({ t: "move", n: 0, at: 0, pose: toWire(pose(4, 197)) });
+    here.say({ t: "found", kind: "secret", id: "la-borne-zero" });
+    const won = REWARDS.letter + REWARDS.secret;
+    await vi.waitFor(() => { expect(purse(there.got)?.balance).toBe(20_000 + won); });
+
+    const price = priceOf("pet", "renard") ?? 0;
+    for (const page of [here, there]) page.say({ t: "buy", kind: "pet", id: "renard", price });
+    await vi.waitFor(() => { for (const { got } of [here, there]) expect(got.at(-1)).toMatchObject({ t: "deal", id: "renard" }); });
+    for (const { got } of [here, there]) expect(purse(got)).toMatchObject({ balance: 20_000 + won - price, owned: { pet: ["renard"] } });
+    here.say({ t: "pet", pet: "renard" });
+    await vi.waitFor(() => { expect(there.got.at(-1)).toMatchObject({ t: "pet", pet: "renard" }); });
+    here.say({ t: "buy", kind: "pet", id: "renard", price: price - 1 });
+    await vi.waitFor(() => { expect(here.got.at(-1)).toMatchObject({ t: "deal", end: "price" }); });
+    await all.stop();
+
+    // Everything again on the next server: nothing more is paid.
+    const next = await start(url, royApi({ url: service.url, key: KEY }));
+    const back = await next.enter();
+    expect(back.got[0]).toMatchObject({ account: { pet: "renard", pets: ["renard"] } });
+    back.say({ t: "letter" });
+    await vi.waitFor(() => { expect(purse(back.got)?.moves).toHaveLength(3); });
+    await next.stop();
+    expect(service.applied).toHaveLength(3);
+    await service.close();
+  });
+
+  it("closes the shop without a key, and plays all the same", async () => {
+    const { enter, stop } = await start();
+    const { got, say } = await enter();
+    await vi.waitFor(() => { expect(got.at(-1)).toMatchObject({ t: "purse", purse: { shop: "closed", balance: null } }); });
+    say({ t: "buy", kind: "emote", id: "dragon", price: priceOf("emote", "dragon") ?? 0 });
+    await vi.waitFor(() => { expect(got.at(-1)).toMatchObject({ t: "deal", end: "closed" }); });
+    await stop();
   });
 
   it("lets nobody in without their game", async () => {

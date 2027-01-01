@@ -12,14 +12,41 @@ export interface GameDiscovery {
   at: Date;
 }
 
-/** The kind of the paid pieces in `game_items`. */
-export const PIECE = "piece";
+/** What `game_items` holds: the kind of a thing and its name in the game ("head:crown", "dragon", "renard"). */
+export interface GameItem {
+  kind: string;
+  id: string;
+}
+
+/** What someone owns, by kind. */
+export const ownedBy = (items: readonly GameItem[]): Pick<SavedGame, "owned" | "pets" | "emotes"> => {
+  const of = (kind: string) => items.filter((i) => i.kind === kind).map((i) => i.id);
+  return { owned: of("piece"), pets: of("pet"), emotes: of("emote") };
+};
+
+/** A purchase or a reward, as it stands (`game_moves`). `id`: the transaction's number at the ROY service. */
+export interface GameMove extends GameItem {
+  move: string;
+  memberId: string;
+  way: "purchase" | "reward";
+  amount: number;
+  why: string | null;
+  tries: number;
+  createdAt: Date;
+}
+/** One that is about to leave. `unsure`: it left before, and nobody knows how that ended. */
+export type LeavingMove = GameMove & { unsure: boolean };
+
+/** The sums given in a day are counted one at a time, by all servers: any number will do, as long as nothing else locks it. */
+const REWARDS_LOCK = 20_270_101;
 
 /** What the game keeps of someone, as it was written: whoever reads it checks the shapes (game-protocol/account.ts). */
 export interface SavedGame {
   found: GameDiscovery[];
   /** The paid pieces they own, "head:crown". */
   owned: string[];
+  pets: string[];
+  emotes: string[];
   look: unknown;
   pet: string | null;
   options: unknown;
@@ -36,6 +63,7 @@ export type GameStore = ReturnType<typeof openGameStore>;
 
 export function openGameStore(url: string) {
   const sql = postgres(url, { max: CONNECTIONS, onnotice: () => undefined });
+  const move = sql`id as move, member_id as "memberId", way, kind, item_id as id, amount, why, tries, created_at as "createdAt"`;
   return {
     /** Someone connects to the game: their account, made the first time. Null for whoever asked to be forgotten: nothing is kept of them. */
     async enter(memberId: string): Promise<SavedGame | null> {
@@ -44,7 +72,7 @@ export function openGameStore(url: string) {
           insert into game_players (member_id) select id from members where id = ${memberId} and opted_out_at is null
           on conflict do nothing`;
         // Asked again: an erasure under way made the insert wait, and is over now (forgetMember).
-        const [player] = await tx<Omit<SavedGame, "found" | "owned">[]>`
+        const [player] = await tx<Omit<SavedGame, "found" | "owned" | "pets" | "emotes">[]>`
           select look, pet, options, notes, pose from game_players join members on members.id = member_id and opted_out_at is null
           where member_id = ${memberId}`;
         if (!player) {
@@ -52,8 +80,8 @@ export function openGameStore(url: string) {
           return null;
         }
         const found = await tx<GameDiscovery[]>`select kind, place_id as id, found_at as at from game_discoveries where member_id = ${memberId} order by found_at`;
-        const owned = await tx<{ id: string }[]>`select item_id as id from game_items where member_id = ${memberId} and kind = ${PIECE}`;
-        return { ...player, found: [...found], owned: owned.map((o) => o.id) };
+        const items = await tx<GameItem[]>`select kind, item_id as id from game_items where member_id = ${memberId} order by got_at`;
+        return { ...player, found: [...found], ...ownedBy(items) };
       });
     },
 
@@ -90,6 +118,98 @@ export function openGameStore(url: string) {
     /** The channels that have a house in the game. `place`: their rank, which never changes. */
     async channels(): Promise<{ id: string; place: number }[]> {
       return [...(await sql<{ id: string; place: number }[]>`select id, place from ${sql(GAME_CHANNELS_VIEW)} order by place`)];
+    },
+
+    /** What they won and isn't written yet. Asked twice, written once. */
+    async owe(memberId: string, rewards: readonly (GameItem & { move: string; amount: number })[]): Promise<void> {
+      if (!rewards.length) return;
+      const rows = rewards.map(({ move: id, kind, id: item, amount }) => ({ move: id, kind, id: item, amount }));
+      await sql`
+        insert into game_moves (id, member_id, way, kind, item_id, amount)
+        select r.move, p.member_id, 'reward', r.kind, r.id, r.amount
+        from game_players p join members m on m.id = p.member_id and m.opted_out_at is null
+        cross join jsonb_to_recordset(${sql.json(rows)}) r(move uuid, kind text, id text, amount int)
+        where p.member_id = ${memberId}
+        on conflict do nothing`;
+    },
+
+    /** Writes a purchase, before anything is asked of the ROY service. The one under way when there is one; "owned", or null for someone erased. */
+    async order(memberId: string, item: GameItem & { move: string; amount: number }): Promise<string | "owned" | null> {
+      const mine = sql`member_id = ${memberId} and kind = ${item.kind} and item_id = ${item.id}`;
+      const [written] = await sql<{ id: string }[]>`
+        insert into game_moves (id, member_id, way, kind, item_id, amount)
+        select ${item.move}::uuid, p.member_id, 'purchase', ${item.kind}, ${item.id}, ${item.amount}::int
+        from game_players p join members m on m.id = p.member_id and m.opted_out_at is null
+        where p.member_id = ${memberId} and not exists (select from game_items where ${mine})
+        on conflict do nothing returning id`;
+      if (written) return written.id;
+      const [there] = await sql<{ id: string | null }[]>`
+        select null as id from game_items where ${mine}
+        union all select id::text from game_moves where ${mine} and way = 'purchase' and status = 'pending'`;
+      return there ? (there.id ?? "owned") : null;
+    },
+
+    /**
+     * Takes a movement to send it: nobody else sends it for `holdMs`, and it is written that it left. Null when it is settled, being sent
+     * or not due; "cap" when rewards already left for `cap` in the last 24 h: it then waits `capMs`.
+     */
+    async leave(id: string, { holdMs, cap, capMs }: { holdMs: number; cap: number; capMs: number }): Promise<LeavingMove | "cap" | null> {
+      return sql.begin(async (tx) => {
+        const [found] = await tx<LeavingMove[]>`
+          select ${move}, sent_at is not null as unsure from game_moves where id = ${id} and status = 'pending' and next_at <= now() for update skip locked`;
+        if (!found) return null;
+        if (found.way === "reward") {
+          await tx`select pg_advisory_xact_lock(${REWARDS_LOCK})`;
+          // Those nobody is sure of count: they may have been paid.
+          const [day] = await tx<{ sum: number }[]>`
+            select coalesce(sum(amount), 0)::int as sum from game_moves where way = 'reward' and sent_at > now() - interval '24 hours' and id <> ${id}`;
+          if ((day?.sum ?? 0) + found.amount > cap) {
+            await tx`update game_moves set why = 'cap', next_at = now() + ${capMs} * interval '1 ms' where id = ${id}`;
+            return "cap";
+          }
+        }
+        await tx`update game_moves set sent_at = now(), tries = tries + 1, next_at = now() + ${holdMs} * interval '1 ms' where id = ${id}`;
+        return found;
+      });
+    },
+
+    /** It was applied: what was bought is theirs, in the same breath. False when it was settled already, or its member erased. */
+    async settle(id: string): Promise<boolean> {
+      return sql.begin(async (tx) => {
+        const [done] = await tx<(GameItem & { memberId: string; way: string })[]>`
+          update game_moves set status = 'applied', why = null, settled_at = now() where id = ${id} and status = 'pending'
+          returning member_id as "memberId", way, kind, item_id as id`;
+        if (done?.way === "purchase") await tx`insert into game_items (member_id, kind, item_id) values (${done.memberId}, ${done.kind}, ${done.id}) on conflict do nothing`;
+        return done !== undefined;
+      });
+    },
+
+    /** A purchase that was surely not paid. It never leaves again: the next one is another movement. */
+    async refuse(id: string, why: string): Promise<void> {
+      await sql`update game_moves set status = 'refused', why = ${why}, sent_at = null, settled_at = now() where id = ${id} and status = 'pending' and way = 'purchase'`;
+    },
+
+    /** Later. `unpaid`: it was surely not applied. */
+    async postpone(id: string, { why, afterMs, unpaid }: { why: string; afterMs: number; unpaid: boolean }): Promise<void> {
+      await sql`
+        update game_moves set why = ${why}, next_at = now() + ${afterMs} * interval '1 ms', sent_at = case when ${unpaid} then null else sent_at end
+        where id = ${id} and status = 'pending'`;
+    },
+
+    /** Those to send now, the oldest first: what never got an answer, what is still owed, what a stopped server left behind. */
+    async due(count: number): Promise<{ id: string; memberId: string }[]> {
+      return [...(await sql<{ id: string; memberId: string }[]>`
+        select id, member_id as "memberId" from game_moves where status = 'pending' and next_at <= now() order by next_at limit ${count}`)];
+    },
+
+    /** What they bought and won, the newest first, and what they own. A thing is bought once and a reward won once, so the list ends by itself. */
+    async purse(memberId: string): Promise<{ moves: (GameMove & { pending: boolean })[]; items: GameItem[] }> {
+      // One reading, or a purchase settled in between would be neither waiting nor theirs.
+      return sql.begin("isolation level repeatable read read only", async (tx) => ({
+        moves: [...(await tx<(GameMove & { pending: boolean })[]>`
+          select ${move}, status = 'pending' as pending from game_moves where member_id = ${memberId} and status <> 'refused' order by created_at desc, id`)],
+        items: [...(await tx<GameItem[]>`select kind, item_id as id from game_items where member_id = ${memberId} order by got_at`)],
+      }));
     },
 
     close: () => sql.end({ timeout: 5 }),

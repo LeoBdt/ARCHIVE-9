@@ -1,16 +1,17 @@
 import type { GameChange, GameStore, SavedGame } from "@archive-9/db/game-store";
 import { gameNotes, gameOptions, lookSchema, PET_NEEDS, type Found, type GameAccount, type GameNotes, type GameOptions } from "@archive-9/game-protocol/account";
-import { ownLook, PETS, unowned, type Look, type Pet } from "@archive-9/game-protocol/look";
+import { ownLook, PETS, unowned, type Emote, type Look, type Pet } from "@archive-9/game-protocol/look";
 import { housesOf, type FoundKind, type Houses } from "@archive-9/game-protocol/places";
 import { fromWire, MOTIONS, toWire, type Pose } from "@archive-9/game-protocol/protocol";
 import { HELD_MAX_S, RUN_SPEED } from "@archive-9/game-protocol/rules";
+import { rankOf, type ItemKind, type Owned } from "@archive-9/game-protocol/shop";
 import { z } from "zod";
 
 /** What changed is written this often: a server that falls loses no more. A discovery doesn't wait. */
 export const SAVE_MS = 10_000;
 
 /** The database, or what a test puts in its place. */
-export type Store = Omit<GameStore, "close">;
+export type Store = Pick<GameStore, "enter" | "discover" | "save" | "remaining" | "channels">;
 
 const savedPose = z.tuple([z.int(), z.int(), z.int(), z.int(), z.int().min(0).max(MOTIONS.length - 1)]);
 const keyOf = (kind: string, id: string) => `${kind} ${id}`;
@@ -35,8 +36,8 @@ export class Account {
   /** Where they last stood, however long ago. */
   pose: Pose | null;
   readonly #found: Map<string, Found>;
-  /** The paid pieces that are theirs. */
-  readonly #owned: ReadonlySet<string>;
+  /** What they bought. */
+  #owned: Record<ItemKind, ReadonlySet<string>>;
   /** Found, and not in the database yet. */
   #fresh: Found[] = [];
   readonly #changed = new Set<keyof GameChange>();
@@ -55,11 +56,12 @@ export class Account {
     this.kept = saved !== null;
     this.#stored = stored;
     this.#found = new Map((saved?.found ?? []).map(({ kind, id, at }) => [keyOf(kind, id), { kind: kind as FoundKind, id, at: at.toISOString() }]));
-    this.#owned = new Set(saved?.owned);
+    this.#owned = { piece: new Set(saved?.owned), pet: new Set(saved?.pets), emote: new Set(saved?.emotes) };
     const look = lookSchema.safeParse(saved?.look).data;
     // Saved before this was checked: what isn't theirs comes off.
-    this.look = look ? ownLook(look, this.#owned) : null;
-    this.pet = PETS.find((id) => id === saved?.pet) ?? null;
+    this.look = look ? ownLook(look, this.#owned.piece) : null;
+    const pet = PETS.find((id) => id === saved?.pet) ?? null;
+    this.pet = this.mayHave(pet) ? pet : null;
     this.options = gameOptions.safeParse(saved?.options).data ?? null;
     this.notes = gameNotes.safeParse(saved?.notes).data ?? null;
     const pose = savedPose.safeParse(saved?.pose).data;
@@ -70,7 +72,7 @@ export class Account {
   /** As their page is told of it: without what the database doesn't have yet, or it would never be said again. */
   toPage(): GameAccount {
     const { look, pet, options, notes } = this;
-    return { found: [...this.#found.values()].filter((f) => !this.#fresh.includes(f)), owned: [...this.#owned], look, pet, options, notes };
+    return { found: [...this.#found.values()].filter((f) => !this.#fresh.includes(f)), owned: [...this.#owned.piece], pets: [...this.#owned.pet], emotes: [...this.#owned.emote], look, pet, options, notes };
   }
 
   has(kind: FoundKind, id: string): Found | undefined {
@@ -90,15 +92,26 @@ export class Account {
     return found;
   }
 
-  /** False for a pet that comes with discoveries they haven't made. One that is bought goes through: the purse isn't here yet (plan step 6). */
+  /** What the database says is theirs, once a purchase is paid. */
+  own(owned: Owned): void {
+    this.#owned = { piece: new Set(owned.piece), pet: new Set(owned.pet), emote: new Set(owned.emote) };
+  }
+
+  /** False for a pet they didn't buy, or that comes with discoveries they haven't made. */
   mayHave(pet: Pet | null): boolean {
-    const needs = pet && PET_NEEDS[pet];
-    return !needs || needs.ids.every((id) => this.has(needs.kind, id));
+    if (!pet) return true;
+    const needs = PET_NEEDS[pet];
+    return needs ? needs.ids.every((id) => this.has(needs.kind, id)) : this.#owned.pet.has(pet);
+  }
+
+  /** False for an emote that is for sale and not theirs. */
+  mayPlay(emote: Emote): boolean {
+    return rankOf("emote", emote) === null || this.#owned.emote.has(emote);
   }
 
   /** False for a look with a paid piece they don't own. */
   mayWear(look: Look): boolean {
-    return unowned(look, this.#owned).length === 0;
+    return unowned(look, this.#owned.piece).length === 0;
   }
 
   change(what: Partial<Pick<Account, "look" | "pet" | "options" | "pose">>): void {
@@ -190,6 +203,12 @@ export class Accounts {
       this.#open.delete(memberId);
       throw error;
     }
+  }
+
+  /** Whoever plays now. Null for the others. */
+  here(memberId: string): Account | null {
+    const entry = this.#open.get(memberId);
+    return entry && entry.windows > 0 ? entry.loaded : null;
   }
 
   /** That window is gone. */
