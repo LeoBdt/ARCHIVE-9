@@ -1,21 +1,19 @@
-import { REDUCED, T } from "../engine/boot.js";
+import { T } from "../engine/boot.js";
 import { S, cam, hemi, hv, scene } from "../engine/three-setup.js";
 import { tmp2 } from "../engine/labels.js";
 import { AC, BUF, BUS } from "../sound/sound.js";
 import { PASS } from "../world/surroundings.js";
-import { after } from "../actors/people.js";
 import { OPT } from "./options.js";
 import { MU, gainFor, nowS } from "../sound/audio.js";
 import { lightApply } from "../world/lights.js";
-import { FX_SMOKE, FX_TX, fxDust } from "../emotes/particles.js";
 import { GARDE } from "./wardrobe-game.js";
-import { ARRIVE, ARR_AHEAD, ARR_DIP, ARR_RAMP, ARR_TOWN_DB, ARR_WIND_DB, PASS_FX, arrBeds, arrSmooth, passDraw, passFire } from "../camera/arrival.js";
+import { ARRIVE, ARR_MUSIC_S, ARR_TOWN_DB, ARR_WIND_DB, PASS_FX, arrSmooth, arrWind, passDraw, passFire } from "../camera/arrival.js";
 import { frame } from "../engine/loop.js";
 
-/* ---------- the entry's backdrop: the game itself, held on the arrival's first shot (88-arrival.js): you in the pass between its lit
+/* ---------- the entry's backdrop: the game itself, held where you wait outside (camera/arrival.js): you in the pass between its lit
    braziers, the mist, the gate shut ahead, the fires on its towers. Nothing of the kingdom shows. The camera is tipped down so that the
-   towers' heads stand out above the sheet. At « Entrer » the sheet fades, the camera comes back up in that half second, a gust puts out
-   the towers' fires and the braziers ahead (the arrival lights them again on its own beats), the mist lifts and the arrival goes on. #entree=noir keeps the black backdrop ---------- */
+   towers' heads stand out above the sheet. At « Entrer » the sheet fades, the camera comes back up in that half second and the mist lifts.
+   #entree=noir keeps the black backdrop ---------- */
 // FOND_FOG: the mist starts past you (the first shot stands 13.5 m behind you) and is whole 130 m out; the gate's towers, 72 m out, are
 // half gone. FOND_VEIL: a shell of mist just past that, over the sky and whatever the fog does not take; nothing further is drawn (far).
 // The backdrop is drawn at the display's own rate: one of its pictures costs 3.7 ms by day and 4.2 by night on the owner's GPU at 1920 × 1200 (tools/steps/e2perf.mjs times the whole path). FOND_LIFT: the mist is gone
@@ -66,18 +64,13 @@ export function fondOn() {
 }
 // the sheet goes: the game runs at its own pace again and draws everything, the mist is still whole and lifts from here
 export function fondOff() {
-  const F = FOND, A = ARRIVE, P = A.plan; if (!F.on) return; F.on = false; frame.slow = 0; A.fond = true; for (const [g, all] of F.hid) g.index = all;
-  // no music before the kingdom shows (P.go)
-  if (AC && MU.state === "wait") MU.at = Math.max(MU.at, nowS() + P.go);
-  // the gust that opens the arrival puts out the braziers ahead, the nearest first, 0.15 s apart; those the arrival lights in its first
-  // second anyway (you are within ARR_AHEAD of them when its screen has opened) stay lit. They catch again as you come: its own beat
-  if (A.back || REDUCED) return;
-  const z1 = P.from - P.speed * Math.max(0, ARR_DIP - P.walk - ARR_RAMP / 2); let n = 0;
-  for (const b of [...PASS_FX.braz, ...PASS_FX.top].sort((a, b) => (b.z ?? 0) - (a.z ?? 0))) if (b.z == null || b.z + ARR_AHEAD <= z1) after(0.25 + 0.15 * Math.floor(n++ / 2), () => { if (A.phase !== "play" || !b.lit) return; passFire(b, false); const p = b.f.position; fxDust(p.x, p.y + 0.3, p.z, 6, 1.2, FX_SMOKE, FX_SMOKE, FX_TX, { own: A }); });
+  const F = FOND; if (!F.on) return; F.on = false; frame.slow = 0; for (const [g, all] of F.hid) g.index = all;
+  // no music before the kingdom shows
+  if (AC && MU.state === "wait") MU.at = Math.max(MU.at, nowS() + ARR_MUSIC_S);
 }
 // every frame it shows, just before the picture is drawn (90-loop.js)
 export function fondTick(dt) {
-  const F = FOND, fog = scene.fog; if (!F.on && (F.k = Math.max(0, F.k - dt / FOND_LIFT)) <= 0) ARRIVE.fond = false;
+  const F = FOND, fog = scene.fog; if (!F.on) F.k = Math.max(0, F.k - dt / FOND_LIFT);
   const k = arrSmooth(F.k), far = F.on ? FOND_FAR : 900;
   lightApply(); // the hour's and the place's own light and mist first, mine over them
   fog.near += (FOND_FOG[0] - fog.near) * k; fog.far += (FOND_FOG[1] - fog.far) * k;
@@ -92,8 +85,8 @@ export function fondTick(dt) {
   F.veil.position.copy(cam.position); F.veil.material.color.copy(fog.color); F.veil.material.opacity = k; F.veil.visible = k > 0;
   if (cam.far !== far) { cam.far = far; cam.updateProjectionMatrix(); }
   if (!AC) return;
-  // the wind is the arrival's own bed: it goes on under it. No music before the kingdom opens
-  if (F.on) { arrBeds(gainFor("arr_wind", ARR_WIND_DB[0]), 0); if (MU.state === "wait") MU.at = Math.max(MU.at, nowS() + 1); } // no music while the sheet is up
+  // the wind of the gorge. No music before the kingdom opens
+  if (F.on) { arrWind(gainFor("arr_wind", ARR_WIND_DB)); if (MU.state === "wait") MU.at = Math.max(MU.at, nowS() + 1); } // no music while the sheet is up
   if (F.on && !F.town && !S.isNight && BUF.amb_crowd) { const src = AC.createBufferSource(), lp = AC.createBiquadFilter(), g = AC.createGain(); src.buffer = BUF.amb_crowd; src.loop = true; lp.type = "lowpass"; lp.frequency.value = FOND_TOWN.hz; g.gain.value = 0; src.connect(lp); lp.connect(g); g.connect(BUS.amb); src.start(); F.town = { src, g }; }
   if (F.town) { F.town.g.gain.setTargetAtTime(F.on && OPT.amb ? gainFor("amb_crowd", ARR_TOWN_DB + FOND_TOWN.db) : 0, AC.currentTime, 0.35); if (!F.on && F.k <= 0) { F.town.src.stop(AC.currentTime + 1.5); F.town = null; } }
 }

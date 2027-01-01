@@ -47,7 +47,7 @@ export const CHOICES = [
 const listOf = (l) => (typeof l === "function" ? l() : l);
 // choosing a sound plays its whole moment, as the game would (the look with it)
 const TRY = { secret: "secret" };
-// every announcement can be seen again (the finales and the arrival have their own row, « Rejouer »: 74-queue.js)
+// every announcement can be seen again (the finales have their own row, « Rejouer »: ui/announce-queue.js)
 export const REPLAY = [["welcome", "Bienvenue"], ["zone", "Contrée découverte"], ["sub", "Lieu découvert"], ["knownzone", "Contrée déjà connue"], ["known", "Lieu déjà connu"], ["secret", "Secret trouvé"], ["meet", "ARCHIVE rencontrée"], ["many", "Plusieurs à la fois"]];
 export function applyOpt(key) {
   setAccess(OPT.admin); S.bots = OPT.bots;

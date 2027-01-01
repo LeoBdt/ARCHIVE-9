@@ -309,7 +309,6 @@ export async function start(dev, snapshot, live, tried) {
   await init163();
   dev?.["camera-test"]?.();
   dev?.["room-test"]?.();
-  dev?.["arrival-check"]?.();
   dev?.["station-view-check"]?.();
   dev?.["camera-lift-test"]?.();
   dev?.["door-test"]?.();

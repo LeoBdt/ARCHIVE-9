@@ -97,8 +97,8 @@ export function annMany(fin = false, hook = false) {
   showBanner("zone-first", z, true); meetShow(5, true);
 }
 
-/* --- Options > Découvertes: one row to see the three finales and the arrival again (nothing is counted) --- */
-export const REPLAY_BIG = [["secrets", "Tous les secrets"], ["places", "Tous les lieux"], ["archives", "Les neuf ARCHIVE"], ["arrival", "L'arrivée"], ["arrivalback", "L'arrivée, version courte"]];
+/* --- Options > Découvertes: one row to see the three finales again (nothing is counted) --- */
+export const REPLAY_BIG = [["secrets", "Tous les secrets"], ["places", "Tous les lieux"], ["archives", "Les neuf ARCHIVE"]];
 
 export function optsReplay() {
   const box = $("#opts .body") ?? $("#opts"), h = document.createElement("h3"), row = document.createElement("div");
