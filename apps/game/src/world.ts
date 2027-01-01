@@ -15,7 +15,7 @@ const PATH_MAX = Math.ceil((HELD_MAX_S * 1000) / TICK_MS);
 export const RESUME_MS = 5 * 60_000;
 
 /** What a page says of the world: its ticket and its ROY are someone else's business (socket.ts). */
-export type WorldMessage = Exclude<ClientMessage, { t: "renew" | "purse" | "buy" | "letter" }>;
+export type WorldMessage = Exclude<ClientMessage, { t: "renew" | "purse" | "buy" | "letter" | "course" }>;
 
 /** One player's connection, whatever carries it. */
 export interface Link {
@@ -238,6 +238,11 @@ export class World {
   /** To all their windows. */
   tell(memberId: string, message: ServerMessage): void {
     for (const player of this.#players.values()) if (player.memberId === memberId) send(player, message);
+  }
+
+  /** To everyone. */
+  tellAll(message: ServerMessage): void {
+    this.#tell(message);
   }
 
   /** The first to ask for a place has it. */

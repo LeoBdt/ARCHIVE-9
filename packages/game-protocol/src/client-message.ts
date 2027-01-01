@@ -2,7 +2,7 @@ import { z } from "zod";
 import { gameNotes, gameOptions, lookSchema, PLACE_ID } from "./account.ts";
 import { EMOTES, PETS } from "./look.ts";
 import { FOUND_KINDS } from "./places.ts";
-import { MOTIONS } from "./protocol.ts";
+import { COURSES, MOTIONS } from "./protocol.ts";
 import { ITEM_KINDS } from "./shop.ts";
 
 /** Past any place of the world, in centimetres: a guard against absurd numbers, not the world's edge. */
@@ -16,6 +16,8 @@ const SEAT_LAST = 999;
 
 /** The longest is a piece with its slot, 15 characters. */
 const ITEM_ID = z.string().regex(/^[a-z0-9:]{1,40}$/);
+/** Past any climb: a guard against absurd numbers. */
+const FALLS_MAX = 999;
 /** Past any price: a guard against absurd numbers. */
 const PRICE_MAX = 1_000_000_000;
 
@@ -42,6 +44,8 @@ const clientMessage = z.discriminatedUnion("t", [
   z.strictObject({ t: z.literal("buy"), kind: z.enum(ITEM_KINDS), id: ITEM_ID, price: z.int().min(1).max(PRICE_MAX) }),
   /** They took the answer to their first letter: it is paid once. */
   z.strictObject({ t: z.literal("letter") }),
+  /** They start a course, or reach its end. The time is the server's own; the falls are their page's word. Only a trial's server listens. */
+  z.strictObject({ t: z.literal("course"), id: z.enum(COURSES), at: z.enum(["start", "end"]), falls: z.int().min(0).max(FALLS_MAX) }),
   z.strictObject({ t: z.literal("renew"), ticket: z.string().max(1_000) }),
   z.strictObject({ t: z.literal("ping"), at: z.number() }),
 ]);

@@ -192,6 +192,8 @@ export class Session {
       case "deal":
         this.#purse?.dealt(message.kind, message.id, message.end);
         break;
+      // For the places being tried (trial/shared.ts).
+      case "course":
       case "renew":
         break;
     }
