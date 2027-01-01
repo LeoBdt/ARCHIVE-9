@@ -22,10 +22,11 @@ const devFly = () => OPT.devFly && !SAVES.account;
 export const birdFound = () => DOVE.secret.found || devFly();
 // the bird only flies where you have already been on foot: the land AND the place (Léo, 27/12); a pin that is no place of its own goes by its land.
 // The dev switch « voyage rapide » goes everywhere
-export const birdKnows = (zone, sub) => devFly() || (sub ? !!PROGRESS.subs[sub.id] : !!PROGRESS.zones[zone.id]);
-const birdGoes = (pl) => birdKnows(landAt(groundPoint(pl[1].x, pl[1].z)), SUBS.find((s) => (pl[2] && s.b === pl[2]) || s.name === pl[0]));
-export const BIRD_NO = "Il faut d'abord y aller à pied";
-export const mapLine = (pl) => (birdFound() ? (pl ? (birdGoes(pl) ? pl[0] : BIRD_NO) : "Clic sur un lieu pour y aller") : pl ? `${pl[0]} : il manque l'oiseau pour y voler` : "Il manque l'oiseau pour voyager d'ici");
+// walk: a place made to be walked to (world/outings.js): its pin says where it is, the bird never lands there
+export const birdKnows = (zone, sub, walk = false) => devFly() || (walk ? false : sub ? !!PROGRESS.subs[sub.id] : !!PROGRESS.zones[zone.id]);
+const birdGoes = (pl) => birdKnows(landAt(groundPoint(pl[1].x, pl[1].z)), SUBS.find((s) => (pl[2] && s.b === pl[2]) || s.name === pl[0]), pl.walk);
+export const BIRD_NO = "Il faut d'abord y aller à pied", BIRD_WALK = "L'oiseau ne s'y pose pas : on y va à pied";
+export const mapLine = (pl) => (birdFound() ? (pl ? (birdGoes(pl) ? pl[0] : pl.walk ? BIRD_WALK : BIRD_NO) : "Clic sur un lieu pour y aller") : pl ? `${pl[0]} : il manque l'oiseau pour y voler` : "Il manque l'oiseau pour voyager d'ici");
 export const front_ = (b) => b.door.clone().addScaledVector(b.out, 1.6);
 export let PLACES;
 export let mapc;

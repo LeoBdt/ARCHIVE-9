@@ -20,6 +20,7 @@ import { CELLAR, archiveLay, cellarCut as cellarHole, cutOut, underCellar } from
 import { edgeCarve } from "./edge.js";
 import { gardenDig } from "./grotto.js";
 import { WELL_HOLE, wellGround } from "./well-room.js";
+import { MORE, landSays } from "./more-hook.js";
 import { passCarve } from "./pass-carve.js";
 import { rl2Dip, reliefGround } from "./relief-slopes.js";
 import { posteBarrel, posteCrate, posteLamp } from "./stations.js";
@@ -177,6 +178,7 @@ carve(-8, 168, 8, 304, 0); carve(-16, 184, -8, 204, atLeast(14)); carve(8, 184, 
 carve(-20, 212, 20, 244, 0); for (const s of [-1, 1]) { const a = (x0, x1) => (s < 0 ? [-x1, -x0] : [x0, x1]), c = (x0, z0, x1, z1, h) => carve(a(x0, x1)[0], z0, a(x0, x1)[1], z1, h); c(8, 204, 20, 212, 17); c(20, 200, 28, 248, atLeast(24)); c(8, 244, 20, 252, atLeast(24)); c(8, 252, 16, 304, atLeast(20)); }
 passCarve(); // 24-zz-pass-carve.js: the pass as a valley, the range's outer side
 edgeCarve(); // the tunnel that closes the pass, and the rock over it
+for (const l of MORE.lands) l.carve?.();
 carve(...SHOP_PLOT, 0); // the shop's plot, level with the road (23-town.js)
 carve(-64, -188, 64, -168, 0); carve(-12, -204, 16, -188, 12); carve(-28, -224, 32, -204, atLeast(22)); carve(-28, -204, -12, -188, atLeast(18)); carve(16, -204, 48, -188, atLeast(16));
 carve(-176, -104, -140, -64, 0); carve(-200, -104, -172, -64, atLeast(26)); carve(-188, -88, -172, -80, 0);
@@ -268,7 +270,7 @@ grassMat = (() => {
     natOn("rock");
     const out = (x, z) => Math.hypot(x, z) > 300 && (Math.abs(x) > WORLD || Math.abs(z) > WORLD);
     // no pine on what is built on the rock: the belvedere, the old watchtower
-    const bare = (x, z) => (x > -12 && x < 16 && z > -204 && z < -188) || (x > 168 && x < 184 && z > -28 && z < -12);
+    const bare = (x, z) => (x > -12 && x < 16 && z > -204 && z < -188) || (x > 168 && x < 184 && z > -28 && z < -12) || landSays("taken", x, z);
     const solidH = (i, j) => (i < 0 || j < 0 || i >= MN || j >= MN || out(MO + i * MC + 2, MO + j * MC + 2) ? 0 : CAVE.get(i + j * MN)?.[1] ?? MH[i + j * MN]);
     const parts = Array.from({ length: 17 }, () => ({ v: new Vox(), box: [1e9, 0, 1e9, -1e9, 0, -1e9] })), ROCK = ["#5d6470", "#535a66", "#666d78", "#6b5d52", "#5a616c", "#4d545f"];
     for (let j = 0; j < MN; j++, LOADER.at("land", 0.5 + (0.3 * j) / MN)) for (let i = 0; i < MN; i++) {

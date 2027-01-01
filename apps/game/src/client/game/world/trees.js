@@ -88,10 +88,10 @@ function treeClose() {
   for (const [det, fam, x, y, z, w, h, d, hex, faces] of o.q) {
     const v = det === 1 ? o.det : det ? o.mid : o.main, nb = v.bx?.length ?? 0;
     set_NS_M(TREE_FAM[fam] ?? null); v.box(x + dx, o.y0 + y + dy, z + dz, w, h, d, hex, false, faces);
-    if (!det && (fam === "leaf3" || fam === "needle3")) foliageBox(x + dx, o.y0 + y + dy + (RL.scope ?? 0), z + dz, w, h, d, hex, fam === "needle3" ? 1 : 0); // foliage answers when you walk through it: 13-zzz-foliage.js
+    if (!det && !o.v.waste && (fam === "leaf3" || fam === "needle3")) foliageBox(x + dx, o.y0 + y + dy + (RL.scope ?? 0), z + dz, w, h, d, hex, fam === "needle3" ? 1 : 0); // foliage answers when you walk through it: 13-zzz-foliage.js
     if (det === 1) { TREE_STAT.det++; if (o.direct && v.bx) v.bx.length = nb; } else TREE_STAT.main++;
   }
-  for (const [x, y, z, w, h, d] of o.sol) { TREE_STAT.solids++; if (TREE.built) solid(x + dx, o.y0 + y + dy, z + dz, w, h, d); else TREE.pend.push([x + dx, o.y0 + y + dy + RL.scope, z + dz, w, h, d]); }
+  if (!o.v.waste) for (const [x, y, z, w, h, d] of o.sol) { TREE_STAT.solids++; if (TREE.built) solid(x + dx, o.y0 + y + dy, z + dz, w, h, d); else TREE.pend.push([x + dx, o.y0 + y + dy + RL.scope, z + dz, w, h, d]); }
   o.v.auto = o.auto; set_NS_M(o.nsm); SURF.auto = o.surf; RL.scope = o.scope; TREE.c = null;
 }
 // one box of the tree being built. det: 1 a small part, 2 one whorl in two of a tree of the range (TREE_PX), 0 the rest · fam: its tile (null: flat)
