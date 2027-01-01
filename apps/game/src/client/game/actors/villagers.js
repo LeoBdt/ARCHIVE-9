@@ -234,9 +234,9 @@ function playerCard(n) {
   return html`${[html`<div class="vc">${lk ? html`<img src="${lk.url}" alt="">` : ""}<div><h2>${n}</h2><p class="tag">joue en ce moment</p></div></div>`,
     html`<dl><dt>Contrées</dt><dd>${Object.keys(p.zones).length} sur ${ZONES.length}</dd><dt>Lieux</dt><dd>${sn} sur ${SUBS.length}</dd><dt>Secrets</dt><dd>${Object.keys(p.secrets).length} sur ${SECRETS.length}</dd><dt>Temps de jeu</dt><dd>${agoHm(p.playedS)}</dd><dt>À pied</dt><dd>${oneDec(p.walkedM / 1000)} km</dd>${last ? html`<dt>Dernière découverte</dt><dd>${last.text}, ${whenFr(last.at)}</dd>` : ""}</dl>`]}`;
 }
-// what was found, by its title: never when, where or how
-const TITLED = { zone: ["contrée découverte", (id) => ZONES.find((z) => z.id === id)?.name], sub: ["lieu découvert", (id) => SUBS.find((s) => s.id === id)?.name], secret: ["secret trouvé", (id) => SECRETS.find((s) => secretId(s) === id)?.name] };
-function titled(who, kind, id) { const [what, nameOf] = TITLED[kind], short = nameOf(id); return short ? [{ who, short, text: `${what} : ${short}` }] : []; }
+// what was found, by its title: never when, where or how. A secret's name is a hint: it only says that it is one
+const TITLED = { zone: ["contrée découverte", (id) => ZONES.find((z) => z.id === id)?.name], sub: ["lieu découvert", (id) => SUBS.find((s) => s.id === id)?.name] };
+function titled(who, kind, id) { if (kind === "secret") return [{ who, short: "un secret", text: "un secret trouvé" }]; const [what, nameOf] = TITLED[kind], short = nameOf(id); return short ? [{ who, short, text: `${what} : ${short}` }] : []; }
 // one player's, newest first
 const discoveries = (who, p) => Object.entries({ zone: p.zones, sub: p.subs, secret: p.secrets }).flatMap(([kind, book]) => Object.entries(book).flatMap(([id, at]) => titled(who, kind, id).map((d) => ({ ...d, at: new Date(at) })))).sort((a, b) => b.at - a.at);
 // the guest book, newest first: the site's list (GUESTS), under what you found since it was read. Without accounts, only yours

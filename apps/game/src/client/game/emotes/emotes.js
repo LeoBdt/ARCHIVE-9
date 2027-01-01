@@ -1,4 +1,5 @@
 import { $, REDUCED, T, V, pick } from "../engine/boot.js";
+import { drawRing } from "../ui2/wheel.js";
 import { HASH, S, add, cv, hv } from "../engine/three-setup.js";
 import { onRelease } from "../engine/keys.js";
 import { AC, BUF, BUS, ear, earR, roomAt, snd } from "../sound/sound.js";
@@ -10,7 +11,7 @@ import { CINE } from "../ui/announce-queue.js";
 import { bookOpen } from "../world/places.js";
 import { HAND, LPOOL, haloTex } from "../world/lights.js";
 import { FXF, FXG, FXP, FX_TX, fxDust, fxPut, fxRnd, fxTick, fxWhere } from "./particles.js";
-import { PREMIUM, PREM_RE, emoAcc, emoLocked, emoPage, emoPages, pC, pK, premDraw, premEnd, premFlip, premHold, premOpts, premPage, premTick } from "./premium.js";
+import { PREMIUM, PREM_RE, emoLocked, emoPage, emoPages, pC, pK, premDraw, premEnd, premFlip, premHold, premOpts, premPage, premTick } from "./premium.js";
 import { ZM_RE, ZONE_EM, zmLine, zmPlay } from "./zone.js";
 import { MAP_EM } from "./map.js";
 import { PH } from "../actors/physics.js";
@@ -265,15 +266,7 @@ export const EW = { n: 240, r0: 36, r1: 118 };
 export let emoEl;
 // the ring alone on the canvas (the icons are with their names, window-looks-late.js); the middle says what letting go will do
 export function emoDraw() {
-  const L = emoPage(), LK = L.map(emoLocked), acc = emoAcc(), { n, r0, r1 } = EW, N = L.length, seg = (Math.PI * 2) / N, c = emoEl.querySelector("canvas").getContext("2d"), im = c.createImageData(n, n), h = n / 2, dot = (x, y, hex) => { const k = (y * n + x) * 4, v = parseInt(hex.slice(1), 16); im.data[k] = v >> 16; im.data[k + 1] = (v >> 8) & 255; im.data[k + 2] = v & 255; im.data[k + 3] = 255; };
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const dx = x + 0.5 - h, dy = y + 0.5 - h, r = Math.hypot(dx, dy); if (r > r1) continue;
-    if (r < r0 - 3) { dot(x, y, r > r0 - 4 ? (EMW.pick < 0 ? acc : "#e9e9ee") : "#0d0d12"); continue; }
-    const t = (Math.atan2(dx, -dy) + Math.PI * 2 + seg / 2) % (Math.PI * 2), a = t % seg, i = Math.floor(t / seg), side = r * Math.sin(Math.min(a, seg - a, Math.PI / 2));
-    if (r < r0 || side < 1.5) continue; // the gap between two slices
-    dot(x, y, r > r1 - 1.2 || r < r0 + 1.2 || side < 2.7 ? (LK[i] && i !== EMW.pick ? "#55555f" : "#e9e9ee") : i === EMW.pick ? (LK[i] ? "#33333b" : acc) : LK[i] ? "#1c1c22" : "#0d0d12");
-  }
-  c.putImageData(im, 0, 0);
+  const LK = emoPage().map(emoLocked); drawRing(emoEl.querySelector("canvas").getContext("2d"), LK);
   put(emoEl.querySelector("p"), EMW.src ? EMW.src.says(emoPage()[EMW.pick]) : EMW.pick < 0 ? html`<strong>Annuler</strong>` : LK[EMW.pick] ? html`<small>Bloquée</small><strong>${emoPage()[EMW.pick].name}</strong><small class="pr">${roy(emoShop(emoPage()[EMW.pick].id).price)}<br>à la boutique</small>` : html`<small>Jouer</small><strong>${emoPage()[EMW.pick].name}</strong>`); premDraw();
 }
 // src: something else than the emotes to choose from, on the same wheel (shop/pet-wheel.js). { of: its name, key: the one held, click: a click chooses,

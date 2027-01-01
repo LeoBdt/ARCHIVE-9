@@ -73,7 +73,7 @@ interface Other {
   shown: { look: Look | null; pet: Pet | null; seat: number | null; emote: PlayedEmote | null };
 }
 
-/** A frame moves you 1.5 m at most (a run, and frames count for 0.1 s at most). More is the game moving you: a door, a map, a skipped arrival. */
+/** A frame moves you 1.5 m at most (a run, and frames count for 0.1 s at most). More is the game moving you: a door, a map, the way in. */
 const STEP_MAX_M = 2;
 /** A little more than the server asks: two warps never arrive too close. */
 const WARP_GAP_MS = WARP_MS * 1.2;

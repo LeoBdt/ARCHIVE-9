@@ -111,6 +111,7 @@ import { init as init124 } from "./ui/day-ledger-header.js";
 import { init as init125 } from "./camera/camera.js";
 import { init as init126 } from "./camera/camera-climbs.js";
 import { init as init130 } from "./ui/wardrobe-views.js";
+import { init as onboardingInit } from "./onboarding/index.js";
 import { init as init131 } from "./ui/wardrobe-screens.js";
 import { init as init132 } from "./ui/wardrobe-game.js";
 import { init as init133 } from "./ui/wardrobe-backdrop.js";
@@ -140,6 +141,9 @@ import { init as init160 } from "./admin/panel-lights.js";
 import { init as init161 } from "./admin/panel-status-log.js";
 import { init as init162 } from "./admin/panel-start.js";
 import { init as init162b } from "./world/archive-cellar.js";
+import "./ui2/index.js";
+import { init as sewersInit } from "./world/sewers.js";
+import { install as lookInstall } from "./look/index.js";
 import { init as init163 } from "./engine/loop.js";
 import { init as liveInit } from "./data/live.js";
 
@@ -297,11 +301,14 @@ export async function start(dev, snapshot, live, tried) {
   init161();
   init162();
   init162b();
+  // Last, on a finished world, so that nothing of it moves. Then the look, which lights all that stands.
+  sewersInit();
+  onboardingInit();
   if (import.meta.env.DEV || import.meta.env.MODE === "trial") await tried?.();
+  lookInstall();
   await init163();
   dev?.["camera-test"]?.();
   dev?.["room-test"]?.();
-  dev?.["arrival-check"]?.();
   dev?.["station-view-check"]?.();
   dev?.["camera-lift-test"]?.();
   dev?.["door-test"]?.();

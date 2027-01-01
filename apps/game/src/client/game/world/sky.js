@@ -57,7 +57,10 @@ export const mkLook = () => ({ sky: [new T.Color(), new T.Color(), new T.Color()
 export let LOOKS;
 export let skyCur;
 let skyTo;
+// (look/light.js glides values of its own with these: names of colours, names of numbers. Empty without it)
+export const LOOK_MORE = { c: [], n: [] };
 export function mixLook(out, a, b, k) {
+  for (const c of LOOK_MORE.c) (out[c] ??= new T.Color()).lerpColors(a[c], b[c], k); for (const n of LOOK_MORE.n) out[n] = a[n] + (b[n] - a[n]) * k;
   for (let i = 0; i < 3; i++) out.sky[i].lerpColors(a.sky[i], b.sky[i], k);
   for (const c of ["fog", "hemiC", "hemiG", "sunC", "cloud", "orb"]) out[c].lerpColors(a[c], b[c], k);
   for (const n of ["fogN", "fogF", "hemiI", "sunI", "shadow", "stars", "lamp", "discS"]) out[n] = a[n] + (b[n] - a[n]) * k;
@@ -108,8 +111,9 @@ let POLLEN;
 let FIREFLY;
 // puts a look on the scene (every value is written into what already exists: nothing is created here)
 // added to by weather.js, window-glass.js then lights.js: it is first called before they are ready
+export let skyWorn; // the look the sky wears now, weather included (look/light.js reads it)
 export let applySky = function (l) {
-  paintDome(l); scene.background.copy(l.sky[2]); scene.fog.color.copy(l.fog); scene.fog.near = l.fogN; scene.fog.far = l.fogF;
+  skyWorn = l; paintDome(l); scene.background.copy(l.sky[2]); scene.fog.color.copy(l.fog); scene.fog.near = l.fogN; scene.fog.far = l.fogF;
   hemi.intensity = l.hemiI; hemi.color.copy(l.hemiC); hemi.groundColor.copy(l.hemiG);
   sun.intensity = l.sunI; sun.color.copy(l.sunC); sun.shadow.intensity = l.shadow; SUN_DIR.copy(l.dir).multiplyScalar(SUN_LEN); SKY_DISC.copy(l.disc);
   const night = l.lamp > 0.5, was = S.isNight; S.isNight = night;

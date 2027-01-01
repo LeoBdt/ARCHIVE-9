@@ -21,6 +21,7 @@ export function showNotice(status: Status | WorldFailure, resume?: () => void): 
   if (status === "playing") return;
   const notice = NOTICES[status];
   text.textContent = notice.text;
+  box.dataset.status = status;
   button.hidden = !notice.button;
   button.textContent = notice.button ?? "";
   button.onclick = () => {

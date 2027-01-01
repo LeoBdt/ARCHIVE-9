@@ -1,0 +1,62 @@
+/* The kit's look (style-ui2.css) on the first minutes of the game: the skip box of a scene, the letter, the strip
+   and the keys of the arrival. The booklet and its wardrobe live in their own root: game/ui2/entry.js. */
+html.ui2{
+  /* ---------- a scene's « passer »: a plate, the kit's keys ---------- */
+  #cine p{border:2px solid transparent;border-image:var(--f-plate) 12 / 6px / 2px;background:var(--ink);background-clip:padding-box}
+  #cine kbd{position:relative;top:-2px;display:inline-block;box-sizing:border-box;height:22px;margin:0 4px -4px;padding:0 4px;border:4px solid transparent;border-image:var(--b-light) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;color:var(--dark);font:400 16px/12px var(--px);text-align:center;image-rendering:pixelated}
+
+  /* ---------- the arrivals: paper and leather ---------- */
+  #acc :is(.acc-sheet,.acc-say,.acc-ask,.acc-board){border:2px solid transparent;border-image:var(--f-leather-bare) 36 / 18px / 6px round;background:var(--t-paper) 0 0/96px;background-clip:padding-box;box-shadow:none;filter:drop-shadow(4px 4px 0 #0a0a0d8c);image-rendering:pixelated;color:var(--bark)}
+  #acc .acc-sheet{border-width:10px;border-image:var(--f-leather) 36 / 18px / 0 round;background:var(--t-page) 0 0/96px;background-clip:padding-box;filter:drop-shadow(6px 6px 0 #0a0a0d8c)}
+  /* two-tone lines instead of dashes */
+  #acc :is(.acc-sheet header){border-bottom:2px solid #cdc3a8;box-shadow:0 2px 0 #fff}
+  #acc :is(.acc-goal,.reply .acc-pay){border-top:2px solid #cdc3a8;box-shadow:inset 0 2px 0 #fff}
+  #acc .acc-goal{padding-top:10px}
+  /* type: 16 and 24, no spacing */
+  #acc .acc-sheet h2{font:700 16px/24px var(--px);letter-spacing:0;color:var(--wine)}
+  #acc .acc-sheet h3{font:700 24px/28px var(--px);letter-spacing:0}
+  #acc .acc-goal b,#acc .acc-name b{font:400 16px/18px var(--px);letter-spacing:0}
+  #acc .acc-board b{margin-bottom:4px;font:700 16px/18px var(--px);letter-spacing:0;color:var(--wine)}
+  /* buttons */
+  #acc .acc-b1{min-height:36px;padding:5px 16px;border:2px solid transparent;border-image:var(--b-bark) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;box-shadow:none;color:#fbf8ee;font:700 13px/16px var(--mono);letter-spacing:0;text-transform:none;transition:none}
+  #acc .acc-b1:is(:hover,:focus-visible){border-image-source:var(--b-wine);background:none;color:#fff}
+  #acc .acc-b1:active{transform:translateY(4px);border-image-outset:0;border-image-width:8px}
+  #acc .acc-lk{font-size:13px}
+  #acc button:focus-visible{outline:2px solid #1d6fd6;outline-offset:3px}
+  /* the first letter's three lines, the pass's slip: plates of paper */
+  #acc .acc-words button{border:2px solid transparent;border-image:var(--f-plate-paper) 12 fill / 6px / 2px;background:#fbf8ee;background-clip:padding-box;box-shadow:none}
+  #acc .acc-words button{font-size:16px;transition:none}
+  #acc .acc-words button::after{border-bottom:2px solid #e4dcc4}
+  #acc .acc-words button:is(:hover,:focus-visible),#acc .sealed .acc-words .mine{border-image-source:var(--f-plate-wine);color:var(--wine);transform:none}
+  #acc .acc-words button:active{transform:translateY(2px)}
+  #acc .acc-words button::before{content:"";position:absolute;right:16px;top:50%;width:14px;height:18px;margin-top:-9px;background:var(--g-s-none) 0 0/14px 18px;image-rendering:pixelated}
+  #acc .acc-words button:is(:hover,:focus-visible)::before,#acc .sealed .acc-words .mine::before{background-image:var(--g-s-red)}
+  /* the strip and what is asked: ARCHIVE-9's face in the frame of every face */
+  #acc .acc-say{padding:10px 18px 10px 14px}
+  #acc .acc-say p{font-size:14px;line-height:20px}
+  #acc .acc-face{border-color:var(--w);box-shadow:0 0 0 2px var(--dark)}
+  #acc .acc-ask{padding:12px 16px 12px 14px;gap:16px}
+  #acc .acc-ask::before{left:-20px;background:#3d2612}
+  #acc .acc-ask.left::before{right:-20px}
+  #acc .acc-what{font-size:14px}
+  #acc .acc-ask.act:hover .acc-what,#acc .acc-board:is(:hover,:focus-visible) span{color:var(--wine)}
+  /* keys: dark on paper, red while pressed, green once done */
+  #acc .acc-key,#acc .acc-key.wide{display:block;position:relative;box-sizing:border-box;min-width:32px;height:30px;margin:0 0 4px;padding:4px 6px 0;border:4px solid transparent;border-image:var(--b-dark) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;box-shadow:none;color:#f3f0e7;font:400 16px/14px var(--px);text-align:center;image-rendering:pixelated}
+  #acc .acc-key.down{border-image:var(--b-red-d) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;box-shadow:none;color:var(--dark);transform:none;padding-top:8px}
+  #acc .acc-ask.done .acc-key{background:none;box-shadow:none;filter:hue-rotate(155deg) saturate(.8)}
+  #acc .acc-ask.done .acc-key,#acc .acc-ask.done .acc-key.down{border-image-source:var(--b-red);color:var(--dark);padding-top:4px}
+  #acc .acc-four{grid-template-columns:repeat(3,32px);gap:4px}
+  #acc .acc-board{min-height:64px;gap:14px;padding:10px 16px 10px 12px;font-size:13px;transition:none}
+  #acc .acc-board .acc-key{margin-top:-4px}
+  #acc .acc-board:is(:hover,:focus-visible){transform:translateX(-4px);background:#f8f3e6;background-clip:padding-box}
+  #acc .acc-board:is(:hover,:focus-visible) .acc-key{border-image-source:var(--b-wine)}
+  #acc .acc-boards{gap:20px}
+  #acc .acc-boards>.acc-lk{min-height:32px;padding:4px 14px;border:2px solid transparent;border-image:var(--b-paper) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;color:var(--bark);font:700 13px/16px var(--mono);text-decoration:none}
+  #acc .acc-boards>.acc-lk:is(:hover,:focus-visible){border-image-source:var(--b-wine);color:#fff}
+  /* ARCHIVE-1's words, over its head: leather and paper too, the kit's point under it */
+  /* names over the roofs: the kit's paper plate */
+  #acc .acc-name b{padding:4px 10px 5px;border:2px solid transparent;border-image:var(--f-plate-paper) 12 fill / 6px / 2px;background:#fbf8ee;background-clip:padding-box;box-shadow:none}
+  #acc .acc-name b::after{bottom:-8px;background:#3d2612}
+  /* stamps stay on whole pixels, as everywhere in the kit */
+}
+@keyframes u2-stamp{0%{transform:scale(3);opacity:0}60%{opacity:1}100%{transform:none}}

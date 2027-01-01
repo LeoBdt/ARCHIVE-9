@@ -2,7 +2,7 @@ import { T } from "../engine/boot.js";
 import { GC, GHOST, S, cam, ghost, nearSolids, scene, simT } from "../engine/three-setup.js";
 import { tmp, tmp2 } from "../engine/labels.js";
 import { reliefAt } from "../world/relief.js";
-import { CAVE, MH, groundAt, inCave, inSewer, mIdx } from "../world/land.js";
+import { CAVE, MH, groundAt, inCave, mIdx } from "../world/land.js";
 import { buildings } from "../world/buildings.js";
 import { player } from "../actors/people.js";
 import { FOLLOW, FOV, HALO } from "./views.js";
@@ -490,8 +490,7 @@ export function init() {
      The three replay the same kingdom every run (Math.random seeded, 00-boot.js; #seed=N for another one). A « poste » is looked at from where
      nothing stands before its parts (stView, 65-views.js): tools/attr.sh "jour&dbg&proprio&stpick" stpick 120000 1280,720 counts the parts reached. */
 CAM = { door: null, walk: 0, foot: null, cap: null, lift: 0, turn: 0, turnAt: -9, pullAt: -9, liftAt: -9, vol: null, free: true, was: 27, at: new T.Vector3(), b: null, g: null, pass: null, subj: null, pitch0: null };
-// the sewers: an open pit, seen from above like a room (lower, its own rim would hide you). The cave: a low room under the rock, the camera stays in it
-camVolume({ name: "sewers", in: (p) => inSewer(p.x, p.z) && p.y < -0.5, dist: 20, pitch: [0.7, 1.45] });
+// the cave: a low room under the rock, the camera stays in it
 camVolume({ name: "cave", in: (p) => inCave(p) && p.y < 5, dist: 9, pitch: [0.1, 1.2], closed: true });
 camVolume({ name: "stall", in: () => !!S.room?.airy, dist: 9, pitch: [0.1, STALL_PITCH] });
 // what you follow has no silhouette of its own: its halo (the ring and the diamond over it) shows through what stands in front, dithered like yours

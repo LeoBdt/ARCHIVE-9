@@ -54,7 +54,7 @@ export const SEEN = { images: 0, web: 0, voice: 0, files: 0 }; // today
 // the server's own history (messages, guild members, profile_facts, ai_usage)
 export let SERVER; // first, last, busiest, oldest: ready to be read; firstAt: ms
 export let BURIED; // what the tidying took out for good: { dryRun, newest: its rows, days: [{ day, count }], merges: { done, today, waiting }, waiting } (world/graveyard.js)
-export let GUESTS; // the last things players found: { memberId, who, kind, id }, newest first
+export let GUESTS; // the last things players found: { memberId, who, kind, id }, newest first; a secret has no id
 export let MILES; // the steps its counts went past: { kind, value, at, big }, oldest first
 export let REPLIES_STEP; // the replies of a day that make one more
 export let BORN_AT; // ms: its first self state (null: not born yet)

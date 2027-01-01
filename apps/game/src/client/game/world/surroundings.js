@@ -1,7 +1,8 @@
+import { SEW } from "./sewers-hook.js";
 import { T, V, fr, pick, rng, usd } from "../engine/boot.js";
 import { onLawn } from "./court.js";
 import { CH, DEC, DOSSIERS, PRIVATE, SERVER } from "../data/server-data.js";
-import { HIT, S, UNIT, Vox, add, dispose, h2, mesh, nearSolids, sh, simT, solid, stone, vnoise } from "../engine/three-setup.js";
+import { HIT, S, UNIT, Vox, add, h2, mesh, nearSolids, sh, simT, solid, stone, vnoise } from "../engine/three-setup.js";
 import { fleurLaid, fleurMark } from "./flower-ground.js";
 import { g4In } from "../engine/grain-named.js";
 import { SEATS } from "../actors/seats-list.js";
@@ -15,7 +16,6 @@ import { plainAt, RL, reliefLift } from "./relief.js";
 import { APPLE, AUTUMN, BLOSSOM, BROOK, DARKPINE, KEEP, MX, MZ, POND, WILLOW, banner, barrel, biome, birch, bush, crate, dead, deco, fence, flora, inWater, nearSewer, oak, onBrook, onTrail, pine } from "./land.js";
 import { Fiche, fiche, partLine } from "../ui/info-sheet.js";
 import { SPR } from "../actors/units.js";
-import { posteWad } from "./stations.js";
 import { brazierAt, flameAt, torchAt } from "./flames.js";
 import { buildings, flag, hot, station } from "./buildings.js";
 import { OUT_ST, fireAt, fires, torches } from "./castle.js";
@@ -111,9 +111,8 @@ export function scatter() {
   natOff();
   SURF.auto = true;
 }
-// sewers: what the Tri ignored piles up in the pond
-let heap = null;
-export function drawHeap() { if (heap) dispose(heap); const v = new Vox(), n = DEC.ignored, r = rng(3); const k = Math.min(300, Math.round(n / 3.5)); for (let i = 0; i < k; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 4.4; (posteWad)(v, 70.5 + Math.cos(a) * d * 1.4, -2.44 + (4.4 - d) * 0.22 * r(), 28 + Math.sin(a) * d, i); } heap = add(v.build()); }
+// what the Tri ignored piles up in the sewers (sewers-data.js)
+export const drawHeap = () => SEW.heap?.();
 
 // Assigned from other files.
 export const set_carnet = (v) => (carnet = v);
@@ -260,5 +259,4 @@ SECRETS = [
 ].map(([name, at, r, hint, text]) => ({ name, at, r, hint, text, found: false }));
 OUT_ST.sewer = station(null, "Les égouts", V(84, 4.5, 41), V(72, -2, 28), { mark: V(74, 2.4, 28), line: "" });
 hot(OUT_ST.sewer, 64, -3.2, 20, 20, 3.4, 16, { tip: () => fiche("Les égouts", ["messages ignorés aujourd'hui", fr(DEC.ignored)]) });
-drawHeap();
 }
