@@ -113,6 +113,6 @@ describe("the stairs", () => {
     expect(wrong).toEqual([]);
     // They did go up.
     expect(highest).toBeGreaterThanOrEqual(top[1] - 0.01);
-    // 160 runs of ten seconds: about 5 s where CI measures the coverage.
-  }, 60_000);
+    // 160 runs of ten seconds: up to 4.5 s in CI, where the coverage is measured, and the default limit is 5.
+  }, 20_000);
 });
