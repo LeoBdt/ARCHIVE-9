@@ -101,7 +101,7 @@ export class Till {
       const order = await store.order(memberId, { move: randomUUID(), kind, id, amount: price });
       if (order === null) return "closed";
       if (order === "owned") return "owned";
-      const end = await this.#send(order, memberId);
+      const end = await this.#send(order.move, memberId);
       // Finished meanwhile by a look at what waits, or by another server.
       return end === "waiting" && (await store.purse(memberId)).items.some((i) => i.kind === kind && i.id === id) ? "given" : end;
     } catch (err) {
@@ -118,6 +118,7 @@ export class Till {
     const of = (kind: ItemKind) => items.filter((i) => i.kind === kind).map((i) => i.id);
     return {
       shop,
+      kept: true,
       balance,
       prices: PRICES,
       owned: { piece: of("piece"), emote: of("emote"), pet: of("pet") },

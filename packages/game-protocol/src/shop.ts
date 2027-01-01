@@ -63,6 +63,7 @@ export const REWARDS = { secret: 150, letter: 150 } as const;
 export type RewardKind = keyof typeof REWARDS;
 
 export type Owned = Record<ItemKind, string[]>;
+export const nothingOwned = (): Owned => ({ piece: [], emote: [], pet: [] });
 
 /** What was bought and won in the game. */
 export interface PurseMove {
@@ -79,6 +80,8 @@ export interface PurseMove {
 export interface Purse {
   /** down: the ROY service doesn't answer. closed: this game has no key to it, or a refused one. */
   shop: "open" | "down" | "closed";
+  /** False when nothing is kept of this player: they can neither buy nor be paid. */
+  kept: boolean;
   /** Read from the ROY service, never kept. Null when it can't be. */
   balance: number | null;
   prices: Prices;

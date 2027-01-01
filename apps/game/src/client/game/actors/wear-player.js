@@ -5,7 +5,7 @@ import { WEAR_PIV, skinV2, wearFigure } from "./wear-figure.js";
 import { player } from "./people.js";
 import { SAVES } from "../../net/saves.ts";
 
-/* ---------- the player's own wardrobe: his skin and the pieces he owns, kept with his account (net/saves.ts; what he bought stays on this browser until the shop takes payments) ----------
+/* ---------- the player's own wardrobe: his skin and the pieces he owns, kept with his account (net/saves.ts); what he owns comes from the server ----------
    One save, "a9-garde": { skin (a v2 skin), owned (["slot:id", …]), entree (the entry was played), ia ("yes" | "no": his
    answer about showing his picture to the model), res (what the model answered), avatar (the picture his character was settled on, "" for none) }.
    The wardrobe (87-garde-*.js) and the shop (another lot) both go through the functions below. */
@@ -16,8 +16,10 @@ export const wearKeep = () => { WEAR_SAVE.owned = [...WEAR_OWNED]; SAVES.keep(WE
 
 // FOR THE SHOP. Is this piece the player's? A free piece always is; a paid one once it is in WEAR_OWNED (wearOwnAdd)
 export function wearOwns(slot, id) { const it = WITEMS[slot]?.find((x) => x.id === id); return !!it && (!it.rar || WEAR_OWNED.has(slot + ":" + id)); }
-// FOR THE SHOP. A piece just bought joins what the player owns, and stays
+// FOR THE SHOP, with a made-up purse. A piece just bought joins what the player owns, and stays
 export function wearOwnAdd(slot, id) { WEAR_OWNED.add(slot + ":" + id); wearKeep(); }
+// FOR THE SHOP. All that is his, as the server says
+export function wearOwnAll(keys) { WEAR_OWNED.clear(); for (const k of keys) WEAR_OWNED.add(k); }
 // FOR THE SHOP. Puts a piece on the player: his figure in the world changes at once, and the skin is kept. false: no such piece
 export function wearPutOn(slot, id) {
   const sl = WSLOTS.find((x) => x.id === slot); if (!sl || !WITEMS[slot].some((x) => x.id === id)) return false;

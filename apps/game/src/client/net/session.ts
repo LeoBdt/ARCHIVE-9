@@ -5,6 +5,7 @@ import { fromWire, TICK_MS, toWire, type PlayedEmote, type Pose, type ServerMess
 import { SIGNS_PER_S, WARP_MS } from "@archive-9/game-protocol/rules";
 import type { GameAccount, GameNotes, GameOptions } from "@archive-9/game-protocol/account";
 import type { FoundKind } from "@archive-9/game-protocol/places";
+import type { PurseLink } from "./purse.ts";
 import { ServerClock } from "./clock.ts";
 import { lookText, SURE_MS, type Saves } from "./saves.ts";
 import { Track } from "./track.ts";
@@ -87,6 +88,7 @@ export class Session {
   readonly #stage: Stage;
   readonly #send: (message: ClientMessage) => boolean;
   readonly #saves: Saves | null;
+  readonly #purse: PurseLink | null;
   readonly #clock = new ServerClock();
   readonly #others = new Map<number, Other>();
   #me: { id: number; memberId: string; back: number } | null = null;
@@ -103,10 +105,11 @@ export class Session {
   /** When the next move may leave. */
   #due = 0;
 
-  constructor(stage: Stage, send: (message: ClientMessage) => boolean, saves: Saves | null = null) {
+  constructor(stage: Stage, send: (message: ClientMessage) => boolean, saves: Saves | null = null, purse: PurseLink | null = null) {
     this.#stage = stage;
     this.#send = send;
     this.#saves = saves;
+    this.#purse = purse;
     const { look, pet } = saves?.worn ?? {};
     if (look) this.#base.look = lookText(this.#look(look));
     if (pet !== undefined) this.#base.pet = pet;
@@ -180,6 +183,14 @@ export class Session {
         for (const { base } of this.#flying.filter((f) => f.at < message.at - SURE_MS)) Object.assign(this.#base, base);
         this.#flying = this.#flying.filter((f) => f.at >= message.at - SURE_MS);
         break;
+      case "purse":
+        // Before the shop shows it as theirs: what they put on then is seen by the others.
+        this.#saves?.own(message.purse.owned);
+        this.#purse?.receive(message.purse);
+        break;
+      case "deal":
+        this.#purse?.dealt(message.kind, message.id, message.end);
+        break;
       case "renew":
         break;
     }
@@ -210,6 +221,7 @@ export class Session {
     const kept = this.#saves?.begin(account);
     this.#flying = [];
     if (!account) return;
+    this.#purse?.own({ piece: account.owned, pet: account.pets, emote: account.emotes });
     if (this.#saves?.account) for (const { kind, id, at } of account.found) this.#stage.book(kind, id, at);
     const theirs: Theirs = { ...kept };
     if (account.look) {
@@ -252,6 +264,7 @@ export class Session {
     this.#saves?.tell(this.#send, local);
     const told = this.#told;
     const say = (message: ClientMessage) => this.#signs.take(local) && this.#send(message);
+    this.#purse?.tell(say);
     if (mine.skin !== told.skin && say({ t: "look", look: this.#look(mine.skin) })) {
       told.skin = mine.skin;
       this.#flying.push({ at: local, base: { look: lookText(this.#look(mine.skin)) } });

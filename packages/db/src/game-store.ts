@@ -134,7 +134,7 @@ export function openGameStore(url: string) {
     },
 
     /** Writes a purchase, before anything is asked of the ROY service. The one under way when there is one; "owned", or null for someone erased. */
-    async order(memberId: string, item: GameItem & { move: string; amount: number }): Promise<string | "owned" | null> {
+    async order(memberId: string, item: GameItem & { move: string; amount: number }): Promise<{ move: string } | "owned" | null> {
       const mine = sql`member_id = ${memberId} and kind = ${item.kind} and item_id = ${item.id}`;
       const [written] = await sql<{ id: string }[]>`
         insert into game_moves (id, member_id, way, kind, item_id, amount)
@@ -142,11 +142,12 @@ export function openGameStore(url: string) {
         from game_players p join members m on m.id = p.member_id and m.opted_out_at is null
         where p.member_id = ${memberId} and not exists (select from game_items where ${mine})
         on conflict do nothing returning id`;
-      if (written) return written.id;
+      if (written) return { move: written.id };
       const [there] = await sql<{ id: string | null }[]>`
         select null as id from game_items where ${mine}
         union all select id::text from game_moves where ${mine} and way = 'purchase' and status = 'pending'`;
-      return there ? (there.id ?? "owned") : null;
+      if (!there) return null;
+      return there.id ? { move: there.id } : "owned";
     },
 
     /**

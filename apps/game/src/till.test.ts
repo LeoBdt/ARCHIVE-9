@@ -137,7 +137,7 @@ describe.skipIf(!base)("purchases and rewards", () => {
 
   it("a player who leaves in the middle of a payment finds the thing when they come back", async () => {
     let here = true;
-    let opened = () => undefined as void;
+    let opened: () => void = () => undefined;
     service.gate = new Promise((resolve) => (opened = resolve));
     const till = open({ here: () => here });
     const buying = buy(till);
@@ -255,17 +255,18 @@ describe.skipIf(!base)("purchases and rewards", () => {
 
   it("never gives more than the day's sum, to everyone, whatever the number of servers", async () => {
     const cap = REWARDS.secret * 3;
-    const all = [open({ cap }), open({ cap }), open({ cap })];
+    const first = open({ cap });
+    const all = [first, open({ cap }), open({ cap })];
     await Promise.all(all.map((till, n) => till.won(n % 2 ? LEO : ADA, secrets(4, n === 2 ? 4 : 0))));
     await Promise.all(all.map((till) => later(till)));
     await Promise.all(all.map((till) => till.sweep()));
     expect(service.applied).toHaveLength(3);
-    const waiting = [...(await all[0]!.purse(LEO)).moves, ...(await all[0]!.purse(ADA)).moves].filter((m) => m.waits);
+    const waiting = [...(await first.purse(LEO)).moves, ...(await first.purse(ADA)).moves].filter((m) => m.waits);
     expect(waiting).toHaveLength(9);
     expect(waiting.every((m) => m.waits === "cap")).toBe(true);
     // The next day.
     await owner.client`update game_moves set sent_at = sent_at - interval '25 hours'`;
-    await later(all[0]!);
+    await later(first);
     expect(service.applied).toHaveLength(6);
   });
 

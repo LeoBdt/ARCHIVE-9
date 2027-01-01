@@ -18,7 +18,7 @@ export interface Onboarding {
   /** What they wrote on their first letter. Null: they came in without one. */
   word: Word | null;
   learned: Lesson[];
-  /** The first letter was paid: once, whatever is replayed. */
+  /** They took the first letter's pay. The server pays it once, whatever is replayed. */
   paid: boolean;
   /** How it ended. Null: it has not. */
   end: "played" | "skipped" | null;

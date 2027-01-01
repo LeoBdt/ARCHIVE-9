@@ -1,3 +1,5 @@
+import { PRICES } from "@archive-9/game-protocol/shop";
+import { PURSE } from "../../net/purse.ts";
 import { SAVES } from "../../net/saves.ts";
 import { $, REDUCED, T, V } from "../engine/boot.js";
 import { HANDS, HASH, R, S, cam, scene, simT } from "../engine/three-setup.js";
@@ -5,7 +7,7 @@ import { AC, BUF, BUS, SFX, audioOn, roomAt, snd } from "../sound/sound.js";
 import { inMoat, inWater } from "../world/land.js";
 import { WDRAW, WITEMS } from "../actors/wear-pieces.js";
 import { skinV2 } from "../actors/wear-figure.js";
-import { wearOwnAdd, wearOwns, wearPlayerSkin, wearPutOn, wearReskin } from "../actors/wear-player.js";
+import { wearOwnAdd, wearOwnAll, wearOwns, wearPlayerSkin, wearPutOn, wearReskin } from "../actors/wear-player.js";
 import { SHOPLIB } from "./shop-lib.js";
 import { signLb } from "../world/castle.js";
 import { SECRETS, secretNear } from "../world/surroundings.js";
@@ -15,7 +17,7 @@ import { WXS } from "../world/weather.js";
 import { mapOpen } from "../camera/views.js";
 import { OPT } from "../ui/options.js";
 import { AUDIO, dbGain, earAt } from "../sound/audio.js";
-import { PROGRESS, PROGRESS_KEY, bookOpen, saveProgress } from "../world/places.js";
+import { PROGRESS, PROGRESS_KEY, bookOpen, saveProgress, secretId } from "../world/places.js";
 import { PLACES, front_ } from "../ui/map.js";
 import { L_, src } from "../world/lights.js";
 import { EMW, emoClose, emoEnd, emoRest, emoRig } from "../emotes/emotes.js";
@@ -38,22 +40,36 @@ import { pnOn, pnShut } from "../admin/panel-additions.js";
 import { html, put } from "../../ui/html.ts";
 
 /* ---------- the shop, lived in: the wallet (ROY), the sections and their papers, the pets that follow you, its music ----------
-   The building is 46-zz-shop.js, the pets and their runtime 36-shop-lib.js (generated). Nothing here calls Royaume Games: ROY is the one
-   object real data will come through. Test hooks and checks: 97-zz-shoptest.js. */
+   The building is 46-zz-shop.js, the pets and their runtime 36-shop-lib.js (generated). Nothing here calls Royaume Games: the server does,
+   and ROY is what it says. Test hooks and checks: 97-zz-shoptest.js. */
 export let SHOP_B;
 export let SHOP_FAM;
 export let SHOP_RAR; // the kingdom's music stops at its door and comes back after (72-audio.js): the shop has its own
 // (its lamps: 89-zz-shop-lamps.js)
 
-/* --- ROY: what you have, what is yours, buying. THE ONE PLACE to wire the real thing (Royaume Games): balance, owns, buy --- */
-// Prototype: kept on this browser with the game's progress (PROGRESS.shop, 75-places.js), 24 650 ROY to try with; only the pet you called goes with the account. Its own reset is in Options, Dev.
+/* --- ROY: what you have, what is yours, buying. All of it comes from the server (net/purse.ts), which alone decides. In development and in a
+   trial the purse is made up (trial/purse.ts) and kept with the progress of this browser --- */
 // { bal, own: { pet: [ids], emote: [ids] }, pet: the one out or null, moves: [{ at: ISO date, t, n, s }] (newest first) }
-// The outfits that are yours are not here: the wardrobe keeps them (wearOwns, 32-wear-6-joueur.js), and ROY asks it.
-const ROY_START = 24650;
-// THE GAME'S ONE PRICE TABLE, in ROY. outfit: by the piece's rarity. emote: by its kind (a proposal). pet: by rarity, the validated page's own
+// The outfits that are yours are not here: the wardrobe has them (wearOwns, 32-wear-6-joueur.js), and ROY asks it.
+// The prices shown, in ROY: the protocol's table, then the server's own. outfit: by the piece's rarity. emote: by its kind. pet: by rarity
 export let ROY_PRICE;
-export const royFresh = () => ({ bal: ROY_START, own: { pet: [], emote: [] }, pet: null, moves: [] });
+export const royFresh = () => PURSE.madeUp?.fresh() ?? { bal: 0, own: { pet: [], emote: [] }, pet: null, moves: [] };
 export let ROY;
+// the kinds, as the server names them
+const WIRE = { outfit: "piece", emote: "emote", pet: "pet" };
+// why something isn't paid yet, in the wallet
+const ROY_WAIT = { answer: () => (ROY.shop === "closed" ? "versé à l'ouverture de la caisse" : "en attente de Royaume Games"), bank: () => "versé dès que la banque en a assez", cap: () => "versé bientôt, le jeu a tout donné pour aujourd'hui" };
+const royThing = (m) => (m.kind === "pet" ? petOf(m.id)?.name : m.kind === "emote" ? emoShop(m.id)?.d.name : m.kind === "piece" ? fitOf(m.id)?.it.name : null) ?? "Un objet retiré";
+function royMove(m) {
+  const t = m.kind === "letter" ? "Première lettre" : m.kind === "secret" ? SECRETS.find((s) => secretId(s) === m.id)?.name ?? "Secret" : (m.kind === "emote" ? "Émote " : "") + royThing(m);
+  return { at: m.at, t, n: m.amount, s: m.waits ? ROY_WAIT[m.waits]() : m.amount < 0 ? SHOP_B.name : m.kind === "secret" ? "Secret trouvé" : "Le Royaume" };
+}
+// what was paid since the last purse: a reward, or a purchase that ended after its paper was closed
+function royNews(was, now) {
+  const key = (m) => `${m.kind} ${m.id}`, old = new Set(was.moves.filter((m) => !m.waits).map(key)), fresh = now.moves.filter((m) => !m.waits && !old.has(key(m)));
+  const won = fresh.reduce((n, m) => n + Math.max(0, m.amount), 0), got = PURSE.buying ? null : fresh.find((m) => m.amount < 0);
+  if (won) { snd(SFX.coin, null, 0.6); shopFlash(won); } if (got) shopSay(`${royThing(got)} : c'est à toi.`, 5);
+}
 export const royNum = (n) => Math.abs(Math.round(n)).toLocaleString("fr-FR").replace(/\s/g, "\u202f"), roy = (n) => royNum(n) + "\u00a0ROY";
 // the coin, 12 px (the mockup's own pixels)
 export let ROY_PIC;
@@ -244,41 +260,47 @@ const shopShut = (id) => (id === "tenues" && !(player.userData.wearParts && fitS
 export const shopPurse = () => { const v = ROY.down ? "indisponible" : royNum(ROY.balance); if (SHOPUI.purse.dataset.v !== v) { SHOPUI.purse.dataset.v = v; SHOPUI.purse.setAttribute("aria-label", "Porte-monnaie, " + (ROY.down ? "solde indisponible" : roy(ROY.balance))); } };
 export function shopSay(t, sec = 4) { SHOPUI.sayEl.textContent = t; SHOPUI.say = sec; SHOPW.shop.clerk?.greet?.(); }
 export const shopHead = (t, sold = true) => html`<header><h2>${t}</h2>${sold ? html`<span class="sold">${ROY.down ? "Solde indisponible" : [royCoin, royNum(ROY.balance)]}</span>` : ""}<button class="x" data-a="close" aria-label="Fermer">X</button></header>`;
+// why nothing is sold now, and the way to ask again
+const royShut = (then) => (ROY.shop === "closed" ? "La caisse n'est pas encore ouverte. Tu peux tout regarder en attendant." : ROY.shop === "wait" || PURSE.asking ? "On demande à Royaume Games." : `Royaume Games ne répond pas. ${then}`);
+const royRetry = () => (ROY.shop === "down" && !PURSE.asking && !PURSE.madeUp ? html`<button class="b2" data-a="retry">Réessayer</button>` : "");
 // what one thing for sale says and offers. Three weights on one row: b3 a look, b2 a way back, b1 the one that counts
-function shopDeal({ name, tag, tagCol, mine, price, given, lines, look, own }) {
-  const lack = price - ROY.balance, st = SHOPUI.step, b3 = look ? html`<button class="b3" data-a="look">${look}</button>` : ""; let msg = "", acts;
+// (item: what ROY.waits asks)
+const SAID = { price: "Son prix vient de changer. Regarde le nouveau avant d'acheter.", funds: "Ton solde a changé, l'achat n'est pas passé. Rien n'a été payé.", unsold: "Ce n'est plus à vendre. Rien n'a été payé.", cut: "La connexion s'est coupée. Si l'achat est parti, il se terminera tout seul, sans payer deux fois." };
+function shopDeal({ name, tag, tagCol, mine, price, given, lines, look, own, item }) {
+  const lack = price - ROY.balance, st = PURSE.buying ? "pay" : SHOPUI.step, b3 = look ? html`<button class="b3" data-a="look">${look}</button>` : ""; let msg = "", acts;
   if (mine) acts = html`${b3}${own ?? html`<button class="b1" aria-disabled="true">À toi</button>`}`;
   else if (!price) { msg = given ?? ""; acts = html`${b3}<button class="b1" aria-disabled="true">Pas à vendre</button>`; }
-  else if (ROY.down) { msg = "Royaume Games ne répond pas. Les achats reprendront après."; acts = html`${b3}<button class="b1" aria-disabled="true">${roy(price)}</button>`; }
+  else if (ROY.waits(...item)) { msg = "Royaume Games n'a pas encore répondu. Ton achat se terminera tout seul, sans payer deux fois."; acts = html`${b3}<button class="b1" aria-disabled="true">${roy(price)}</button>`; }
   else if (st === "pay") { msg = "Paiement en cours"; acts = html`<button class="b1" aria-disabled="true">${roy(price)}</button>`; }
-  else if (st === "ask") { msg = `Il te restera ${roy(ROY.balance - price)}.`; acts = html`<button class="b2" data-a="no">Annuler</button><button class="b1" data-a="pay">${royCoin}Payer ${roy(price)}</button>`; }
+  else if (ROY.down) { msg = royShut("Les achats reprendront après."); acts = html`${b3}${royRetry()}<button class="b1" aria-disabled="true">${roy(price)}</button>`; }
   else if (lack > 0) { msg = `Il te manque ${roy(lack)}.`; acts = html`${b3}<button class="b1" aria-disabled="true">${royCoin}${roy(price)}</button>`; }
-  else acts = html`${b3}<button class="b1" data-a="ask">${royCoin}Acheter ${roy(price)}</button>`;
+  else if (st === "ask") { msg = `Il te restera ${roy(ROY.balance - price)}.`; acts = html`<button class="b2" data-a="no">Annuler</button><button class="b1" data-a="pay">${royCoin}Payer ${roy(price)}</button>`; }
+  else { msg = SAID[SHOPUI.said] ?? ""; acts = html`${b3}<button class="b1" data-a="ask">${royCoin}Acheter ${roy(price)}</button>`; }
   return html`<section class="det" data-css="--r:${tagCol[0]};--rk:${tagCol[1]}"><h3>${name}<i>${tag}</i>${mine ? html`<i class="own">À toi</i>` : ""}</h3>${msg ? html`<p class="msg" role="status">${msg}</p>` : ""}${st || !lines?.length ? "" : html`<ul>${lines.map((x) => html`<li>${x}</li>`)}</ul>`}<div class="acts">${acts}</div></section>`;
 }
 export const shopTile = (id, pic, name, pressed, mark) => html`<button class="tile" data-a="pick" data-id="${id}" aria-pressed="${String(pressed)}">${pic}<span>${name}</span>${mark ? html`<em>${mark}</em>` : ""}</button>`;
 function shopPets() {
   const pk = SHOPUI.pick.familiers, d = petOf(pk), out = ROY.st.pet;
   const tiles = SHOP_ORDER.filter((r) => SHOP_FAM.some((f) => f.rar === r)).map((r) => html`<div class="rar" data-css="--r:${SHOP_DEEP[r][0]}"><span>${SHOP_RAR[r].name}</span><span>${ROY_PRICE.pet[r] ? roy(ROY_PRICE.pet[r]) : ""}</span></div><div class="tiles">${SHOP_FAM.filter((f) => f.rar === r).map((f) => shopTile(f.id, html`<img data-pic="${f.id}" src="${PETS.pics[f.id] ?? PIC_BLANK}" alt="">`, f.name, f.id === pk, out === f.id ? "Avec toi" : petMine(f) ? "À toi" : ""))}</div>`);
-  return html`${shopHead("Familiers")}<div class="list">${tiles}</div>${shopDeal({ name: d.name, tag: SHOP_RAR[d.rar].name, tagCol: SHOP_DEEP[d.rar], mine: petMine(d), price: petPrice(d), given: SHOP_GIVEN[d.id]?.[0], lines: d.does.slice(0, 4), look: "Voir sa scène",
+  return html`${shopHead("Familiers")}<div class="list">${tiles}</div>${shopDeal({ name: d.name, tag: SHOP_RAR[d.rar].name, tagCol: SHOP_DEEP[d.rar], mine: petMine(d), price: petPrice(d), given: SHOP_GIVEN[d.id]?.[0], item: ["pet", d.id], lines: d.does.slice(0, 4), look: "Voir sa scène",
     own: out === d.id ? html`<button class="b1" data-a="leave">Le ranger</button>` : html`<button class="b1" data-a="take">L'emmener</button>` })}`;
 }
 function shopEmotes() {
   const pk = SHOPUI.pick.emotes, e = emoShop(pk);
   const tiles = SHOP_EMO.map(([k, name, all, col]) => [k, name, all.filter((d) => pnOn("emote", d.id)), col]).filter((g) => g[2].length).map(([k, name, list, col]) => html`<div class="rar" data-css="--r:${col}"><span>${name}</span><span>${roy(ROY_PRICE.emote[k])}</span></div><div class="tiles">${list.map((d) => shopTile(d.id, html`<i class="ico">${emoIcon(d.icon)}</i>`, d.name, d.id === pk, ROY.owns("emote", d.id) ? "À toi" : ""))}</div>`);
-  return html`${shopHead("Émotes")}<div class="list">${tiles}</div>${shopDeal({ name: e.d.name, tag: e.group, tagCol: [e.col, "#fff"], mine: ROY.owns("emote", pk), price: e.price, look: "Voir en vrai" })}`;
+  return html`${shopHead("Émotes")}<div class="list">${tiles}</div>${shopDeal({ name: e.d.name, tag: e.group, tagCol: [e.col, "#fff"], mine: ROY.owns("emote", pk), price: e.price, item: ["emote", pk], look: "Voir en vrai" })}`;
 }
 function shopOutfits() {
   const SL = fitSlots(), sl = SL.find((x) => x.id === FIT.slot) ?? SL[0], f = fitOf(SHOPUI.pick.tenues), L = WITEMS[sl.id].filter((x) => x.rar), RARS = Object.keys(ROY_PRICE.outfit);
   const tabs = html`<nav class="slots">${SL.map((x) => html`<button data-a="slot" data-id="${x.id}" aria-pressed="${String(x === sl)}">${x.name}</button>`)}</nav>`;
   const tiles = RARS.filter((r) => L.some((x) => x.rar === r)).map((r) => html`<div class="rar" data-css="--r:${SHOP_DEEP[r][0]}"><span>${SHOP_RAR[r].name}</span><span>${roy(ROY_PRICE.outfit[r])}</span></div><div class="tiles">${L.filter((x) => x.rar === r).map((x) => { const k = sl.id + ":" + x.id; return shopTile(k, html`<img src="${fitPic(fitOf(k))}" alt="">`, x.name, k === f?.key, fitGet(FIT.base, sl) === x.id ? "Sur toi" : wearOwns(sl.id, x.id) ? "À toi" : ""); })}</div>`);
   return html`${[html`${shopHead("Tenues")}${tabs}<div class="list">${tiles}</div>`,
-    f ? shopDeal({ name: f.it.name, tag: SHOP_RAR[f.it.rar].name, tagCol: SHOP_DEEP[f.it.rar], mine: wearOwns(f.sl.id, f.it.id), price: f.price, own: fitGet(FIT.base, f.sl) === f.it.id ? html`<button class="b1" aria-disabled="true">Sur toi</button>` : html`<button class="b1" data-a="wear">Mettre</button>` }) : ""]}`;
+    f ? shopDeal({ name: f.it.name, tag: SHOP_RAR[f.it.rar].name, tagCol: SHOP_DEEP[f.it.rar], mine: wearOwns(f.sl.id, f.it.id), price: f.price, item: ["outfit", f.key], own: fitGet(FIT.base, f.sl) === f.it.id ? html`<button class="b1" aria-disabled="true">Sur toi</button>` : html`<button class="b1" data-a="wear">Mettre</button>` }) : ""]}`;
 }
 const shopDay = (iso) => { const d = new Date(iso), z = (n) => String(n).padStart(2, "0"); return `${z(d.getDate())}/${z(d.getMonth() + 1)} à ${z(d.getHours())}:${z(d.getMinutes())}`; };
 function shopWallet() {
   const M = ROY.st.moves, L = M.slice(0, SHOPUI.shown), out = petOf(ROY.st.pet);
-  return html`${shopHead("Porte-monnaie", false)}<div class="big">${royCoin}${ROY.down ? "Indisponible" : roy(ROY.balance)}</div><div class="list">${out ? html`<div class="with"><b>${out.name} est avec toi</b><button class="b2" data-a="leave">Le ranger</button></div>` : ""}<h4>Mouvements dans le jeu</h4>${L.length ? L.map((m) => html`<div class="mv"><b>${m.t}</b><b class="${m.n > 0 ? "in" : ""}">${m.n > 0 ? "+" : "−"}${royNum(m.n)}</b><small>${shopDay(m.at)}, ${m.s}</small></div>`) : html`<p class="none">Aucun mouvement</p>`}${M.length > SHOPUI.shown ? html`<button class="b2 more" data-a="more">Afficher plus</button>` : ""}</div>`;
+  return html`${shopHead("Porte-monnaie", false)}<div class="big">${royCoin}${ROY.down ? "Indisponible" : roy(ROY.balance)}</div><div class="list">${ROY.down ? html`<div class="with"><span>${royShut("Ton solde reviendra après.")}</span>${royRetry()}</div>` : ""}${out ? html`<div class="with"><b>${out.name} est avec toi</b><button class="b2" data-a="leave">Le ranger</button></div>` : ""}<h4>Mouvements dans le jeu</h4>${L.length ? L.map((m) => html`<div class="mv"><b>${m.t}</b><b class="${m.n > 0 ? "in" : ""}">${m.n > 0 ? "+" : "−"}${royNum(m.n)}</b><small>${shopDay(m.at)}, ${m.s}</small></div>`) : html`<p class="none">Aucun mouvement</p>`}${M.length > SHOPUI.shown ? html`<button class="b2 more" data-a="more">Afficher plus</button>` : ""}</div>`;
 }
 export function shopDraw(full = true) {
   const p = SHOPUI.el, o = SHOPUI.open; document.body.classList.toggle("shopopen", !!o); shopPurse(); if (!o) { p.hidden = true; return; } p.hidden = !!SHOPUI.real;
@@ -303,7 +325,7 @@ export function shopLantern(on) { for (const c of player.userData.limbs[3].child
 export function shopEnter(id) {
   if (shopShut(id)) { shopSay(id === "tenues" ? "Les tenues ? Je les recouds encore. Repasse bientôt." : "Rien à vendre ici pour l'instant. Repasse bientôt."); return; }
   if (SHOPUI.open) shopLeave(); S.keys.clear(); if (EMW.open) emoClose(false); emoEnd(player);
-  SHOPUI.open = id; SHOPUI.step = null; const sec = shopSec(id);
+  SHOPUI.open = id; SHOPUI.step = SHOPUI.said = null; PURSE.ask(); const sec = shopSec(id);
   if (id === "familiers") { petPics(); shopSay("Prends ton temps, ils adorent qu'on les regarde."); SHOPUI.view = shopView(sec); player.visible = false; petStock(true); petPresent(); }
   else if (id === "emotes") { const v = (SHOPUI.view = shopStage(SHOPUI.pick.emotes)), p = player.position; SHOPUI.back = [p.x, p.y, p.z, player.rotation.y]; p.set(v.f[0], v.f[1], v.f[2]); player.rotation.y = Math.atan2(v.dir[0], v.dir[1]); PH.vy = 0; SHOPUI.rest = 0.4; }
   // tenues: you stand on the tailor's podium, as on the stage, and wear what you pick
@@ -356,12 +378,14 @@ export function shopPreview(id) {
 }
 export function shopBuy() {
   const o = SHOPUI.open, pk = SHOPUI.pick[o], it = o === "familiers" ? { kind: "pet", price: petPrice(petOf(pk)), name: petOf(pk).name } : o === "emotes" ? { kind: "emote", price: emoShop(pk).price, name: "Émote " + emoShop(pk).d.name } : { kind: "outfit", price: fitOf(pk).price, name: fitOf(pk).it.name };
-  if (SHOPUI.step === "pay") return; SHOPUI.step = "pay"; shopDraw(false);
-  ROY.buy(it.kind, pk, it.price, it.name).then((ok) => {
-    SHOPUI.step = null; if (!ok) { shopDraw(false); return; }
-    snd(SFX.coin, null, 0.6); shopFlash(-it.price);
-    if (it.kind === "pet") { const sh = shopSec("familiers")?.show ?? SHOPW.show; petPuff(...sh.p, 24, "#fdc828", "#fff3a8"); petBury(PETS.shown); PETS.shown = null; shopLeave(); petFollow(pk, [...sh.p]); shopSay(`${it.name} est à toi. Prends-en soin.`, 5); } // the paper closes: you see it leave the stand and come
-    else { shopDraw(false); shopSay(it.kind === "emote" ? "Elle est à toi." : "C'est à toi. Tu peux la mettre tout de suite.", 4); }
+  if (SHOPUI.step === "pay" || PURSE.buying) return; SHOPUI.step = "pay"; const buying = ROY.buy(it.kind, pk, it.price, it.name); shopDraw(false);
+  buying.then((end) => {
+    // the paper may have been closed meanwhile, or another one opened
+    const here = SHOPUI.open === o && SHOPUI.step === "pay", got = end === "given" || end === "owned"; if (here) { SHOPUI.step = null; SHOPUI.said = end; }
+    if (!got) { shopDraw(false); return; }
+    if (end === "given") { snd(SFX.coin, null, 0.6); shopFlash(-it.price); }
+    if (here && it.kind === "pet") { const sh = shopSec("familiers")?.show ?? SHOPW.show; petPuff(...sh.p, 24, "#fdc828", "#fff3a8"); petBury(PETS.shown); PETS.shown = null; shopLeave(); petFollow(pk, [...sh.p]); shopSay(`${it.name} est à toi. Prends-en soin.`, 5); } // the paper closes: you see it leave the stand and come
+    else { shopDraw(false); shopSay(it.kind === "emote" ? "Elle est à toi." : it.kind === "pet" ? `${it.name} est à toi. Prends-en soin.` : "C'est à toi. Tu peux la mettre tout de suite.", 4); }
   });
 }
 function shopFlash(n) { const e = SHOPUI.deltaEl; e.textContent = (n > 0 ? "+" : "−") + royNum(n); e.hidden = false; clearTimeout(shopFlash.t); shopFlash.t = setTimeout(() => { e.hidden = true; }, 2200); }
@@ -418,30 +442,50 @@ export function shopTick(dt) {
 
 export function init() {
 /* ---------- the shop, lived in: the wallet (ROY), the sections and their papers, the pets that follow you, its music ----------
-   The building is 46-zz-shop.js, the pets and their runtime 36-shop-lib.js (generated). Nothing here calls Royaume Games: ROY is the one
-   object real data will come through. Test hooks and checks: 97-zz-shoptest.js. */
+   The building is 46-zz-shop.js, the pets and their runtime 36-shop-lib.js (generated). Nothing here calls Royaume Games: the server does,
+   and ROY is what it says. Test hooks and checks: 97-zz-shoptest.js. */
 SHOP_B = SHOPW.b;
 SHOP_FAM = SHOPLIB.FAM;
 SHOP_RAR = SHOPLIB.RAR;
 PLACES.push([SHOP_B.name, front_(SHOP_B), SHOP_B]); // on the map and in the pigeon's addresses, as every building (last: the others keep their number)
 AUDIO.places.shop = { open: 0.1, music: "pause" };
-// THE GAME'S ONE PRICE TABLE, in ROY. outfit: by the piece's rarity. emote: by its kind (a proposal). pet: by rarity, the validated page's own
-ROY_PRICE = {
-  outfit: { commun: 300, peu: 800, rare: 2000, epique: 6000, legendaire: 16000 },
-  emote: { premium: 2000, zone: 6000, map: 16000 },
-  pet: Object.fromEntries(Object.entries(SHOP_RAR).map(([k, r]) => [k, r.price])),
-};
+ROY_PRICE = { outfit: { ...PRICES.piece }, emote: { ...PRICES.emote }, pet: Object.fromEntries(Object.keys(SHOP_RAR).map((k) => [k, PRICES.pet[k] ?? 0])) };
 ROY = {
   // a test balance or purchase from the address (#solde= #achat= #avec=) is never saved
-  sim: /[#&](solde|achat|avec)=/.test(HASH), st: royFresh(), down: false,
-  load() { let p = null; try { p = JSON.parse(SAVES.read(PROGRESS_KEY) ?? "null")?.shop; } catch { /* no readable save: a fresh purse */ } if (p && !this.sim) { const f = royFresh(); this.st = { ...f, ...p, own: { ...f.own, ...p.own } }; } if (!this.sim) PROGRESS.shop = this.st; },
+  sim: /[#&](solde|achat|avec)=/.test(HASH), st: royFresh(),
+  // open, down or closed, as the server says; wait: it said nothing yet. A made-up purse is open, or down when the admin panel says so
+  get shop() { const m = PURSE.madeUp; return m ? (m.down ? "down" : "open") : PURSE.purse?.shop ?? "wait"; },
+  get down() { return this.shop !== "open"; },
+  set down(v) { if (PURSE.madeUp) PURSE.madeUp.down = v; },
+  load() {
+    let p = null; try { p = JSON.parse(SAVES.read(PROGRESS_KEY) ?? "null")?.shop; } catch { /* no readable save: a fresh purse */ }
+    if (PURSE.madeUp) { if (p && !this.sim) { const f = royFresh(); this.st = { ...f, ...p, own: { ...f.own, ...p.own } }; } if (!this.sim) PROGRESS.shop = this.st; return; }
+    // the pet that follows you is all that is kept from here
+    this.st.pet = p?.pet ?? null; PROGRESS.shop = { get pet() { return ROY.st.pet; } }; PURSE.changed = (was) => this.take(was); PURSE.own(SAVES.owned);
+  },
   save() { if (!this.sim) saveProgress(); },
   get balance() { return this.st.bal; },
   // an outfit is "slot:id"
   owns(kind, id) { return kind === "outfit" ? wearOwns(...id.split(":")) : this.st.own[kind].includes(id); },
-  give(kind, id) { if (kind === "outfit") wearOwnAdd(...id.split(":")); else this.st.own[kind].push(id); },
-  // the real one: the movement is written first, paid, and only then the thing is given. Here it is paid at once
-  async buy(kind, id, price, name) { if (this.down || this.owns(kind, id) || price > this.st.bal) return false; this.st.bal -= price; this.give(kind, id); this.st.moves.unshift({ at: new Date().toISOString(), t: name, n: -price, s: SHOP_B.name }); this.save(); return true; },
+  // a purchase that left and whose end nobody knows yet
+  waits(kind, id) { return !PURSE.madeUp && !!PURSE.purse?.moves.some((m) => m.waits && m.amount < 0 && m.kind === WIRE[kind] && m.id === id); },
+  // a made-up purse only: a real one has what the server says
+  give(kind, id) { if (!PURSE.madeUp) return; if (kind === "outfit") wearOwnAdd(...id.split(":")); else this.st.own[kind].push(id); },
+  /** How it ended (BuyEnd, net/purse.ts). The server reads the price in its own table: this one says what was shown to you. */
+  async buy(kind, id, price, name) {
+    if (!PURSE.madeUp) return PURSE.buy(WIRE[kind], id, price);
+    if (this.down) return "down"; if (this.owns(kind, id)) return "owned"; if (price > this.st.bal) return "funds";
+    this.give(kind, id); PURSE.madeUp.move(this.st, { t: name, n: -price, s: SHOP_B.name }); this.save(); return "given";
+  },
+  // the first letter's pay: due while the server has no trace of it. Paid once, whatever is replayed
+  letterDue(paidHere) { return PURSE.madeUp ? !paidHere : !!PURSE.purse?.kept && !PURSE.letterPaid; },
+  letter(name, n) { if (!PURSE.madeUp) { PURSE.letter(); return; } PURSE.madeUp.move(this.st, { t: name, n, s: "Le Royaume" }); this.save(); },
+  /** The server's purse, in what the shop draws. */
+  take(was) {
+    const { purse, owned } = PURSE, st = this.st; st.own = { pet: [...owned.pet], emote: [...owned.emote] }; wearOwnAll(owned.piece);
+    if (purse) { const { piece, emote, pet } = purse.prices; Object.assign(ROY_PRICE.outfit, piece); Object.assign(ROY_PRICE.emote, emote); Object.assign(ROY_PRICE.pet, pet); st.bal = purse.balance ?? 0; st.moves = purse.moves.map(royMove); }
+    if (!SHOPUI) return; shopPurse(); if (purse && was) royNews(was, purse); if (SHOPUI.open && SHOPUI.step !== "pay") shopDraw(false);
+  },
 };
 ROY.load();
 // the coin, 12 px (the mockup's own pixels)
@@ -464,7 +508,7 @@ PET_L = [0, 1].map(() => { const s = src(V(0, -99, 0), "#ffffff", 0, 6, null, ()
 PET_FLY = { tp: null, g0: null, g1: null, yaw0: 0, sway: 0, v: new T.Vector3() };
 
 /* --- the sections and their papers --- */
-SHOPUI = { open: null, el: null, step: null, pick: { familiers: "renard", emotes: PREMIUM[0].id, tenues: null }, shown: 8, near: null, view: null, ck: 0, cp: new T.Vector3(), cl: new T.Vector3(), back: null, say: 0, prev: null, rest: 0, real: null }; // pnShut: every thing of the section switched off (admin panel)
+SHOPUI = { open: null, el: null, step: null, said: null, pick: { familiers: "renard", emotes: PREMIUM[0].id, tenues: null }, shown: 8, near: null, view: null, ck: 0, cp: new T.Vector3(), cl: new T.Vector3(), back: null, say: 0, prev: null, rest: 0, real: null }; // pnShut: every thing of the section switched off (admin panel)
 {
   const el = (SHOPUI.el = document.createElement("aside")); el.id = "shop"; el.className = "pap"; el.hidden = true;
   const say = (SHOPUI.sayEl = document.createElement("div")); say.id = "shopsay"; say.hidden = true;
@@ -475,7 +519,7 @@ SHOPUI = { open: null, el: null, step: null, pick: { familiers: "renard", emotes
   b.onclick = () => { audioOn(); if (SHOPUI.open === "bourse" || SHOPUI.open === "comptoir") shopLeave(); else if (!S.intro && !S.tp) shopEnter("bourse"); };
 }
 SHOPUI.el.addEventListener("click", (e) => {
-  const b = e.target.closest("[data-a]"); if (!b || SHOPUI.step === "pay") return; const a = b.dataset.a, o = SHOPUI.open; snd("metalClick", null, 0.4);
+  const b = e.target.closest("[data-a]"); if (!b || (SHOPUI.step === "pay" && b.dataset.a !== "close")) return; const a = b.dataset.a, o = SHOPUI.open; SHOPUI.said = null; snd("metalClick", null, 0.4);
   if (a === "close") shopLeave();
   else if (a === "pick") { SHOPUI.pick[o] = b.dataset.id; SHOPUI.step = null; if (o === "familiers") petPresent(); if (o === "emotes") { SHOPUI.view = shopStage(b.dataset.id); shopPreview(b.dataset.id); } if (o === "tenues") fitTry(b.dataset.id); shopDraw(false); }
   else if (a === "slot") { FIT.slot = b.dataset.id; SHOPUI.step = null; SHOPUI.pick.tenues = FIT.slot + ":" + WITEMS[FIT.slot].find((x) => x.rar).id; fitTry(SHOPUI.pick.tenues); shopDraw(false); }
@@ -485,6 +529,7 @@ SHOPUI.el.addEventListener("click", (e) => {
   else if (a === "leave") { petFollow(null); if (o === "familiers") petPresent(); shopDraw(false); }
   // « Mettre »: the wardrobe's own way (wearPutOn wears it and keeps the skin); it becomes what you leave with
   else if (a === "wear") { const f = fitOf(SHOPUI.pick.tenues); if (f && wearOwns(f.sl.id, f.it.id) && (fitTry(null, true), wearPutOn(f.sl.id, f.it.id))) { fitBase(); fitTry(f.key); shopSay("Elle te va bien."); } shopDraw(false); }
+  else if (a === "retry") { PURSE.ask(); shopDraw(false); }
   else if (a === "more") { SHOPUI.shown += 8; shopDraw(false); }
 });
 SHOP_AREA = (() => {
@@ -507,7 +552,7 @@ SHOP_AREA = (() => {
 // keys: E opens the section you stand at; a paper open keeps every key for itself (Escape: one step back, then closed)
 addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
-  if (SHOPUI.open) { e.stopImmediatePropagation(); if (k === "escape") { if (SHOPUI.real) shopRealEnd(); else if (SHOPUI.step === "ask") { SHOPUI.step = null; shopDraw(false); } else if (SHOPUI.step !== "pay") shopLeave(); } if (k === " " || k.startsWith("arrow")) { if (!e.target.closest?.("#shop")) e.preventDefault(); } return; }
+  if (SHOPUI.open) { e.stopImmediatePropagation(); if (k === "escape") { if (SHOPUI.real) shopRealEnd(); else if (SHOPUI.step === "ask") { SHOPUI.step = null; shopDraw(false); } else shopLeave(); } if (k === " " || k.startsWith("arrow")) { if (!e.target.closest?.("#shop")) e.preventDefault(); } return; }
   if (k === "e" && !e.repeat && SHOPUI.near && !mapOpen() && !bookOpen() && !secretNear()) { e.stopImmediatePropagation(); audioOn(); shopEnter(SHOPUI.near.id); }
 }, true);
 AUDIO.mean.shop_bell = -20;

@@ -1,6 +1,7 @@
 import { Allowance } from "@archive-9/game-protocol/allowance";
 import { CLOSE, PROTOCOL_VERSION, SUBPROTOCOL, TICK_MS, type ServerMessage } from "@archive-9/game-protocol/protocol";
 import { readClientMessage } from "@archive-9/game-protocol/client-message";
+import { nothingOwned, PRICES, type Purse } from "@archive-9/game-protocol/shop";
 import { SIGNS_BURST, SIGNS_PER_S } from "@archive-9/game-protocol/rules";
 import { readTicket, UsedTickets } from "@archive-9/game-protocol/ticket";
 import type { IncomingMessage, Server } from "node:http";
@@ -58,6 +59,9 @@ export interface GameSocket {
   /** Cuts the ones that didn't leave. */
   cut: () => void;
 }
+
+/** For whoever nothing is kept of. */
+const NO_PURSE: Purse = { shop: "closed", kept: false, balance: null, prices: PRICES, owned: nothingOwned(), moves: [] };
 
 /** A store that keeps the movements too: the database always does, a test's may not. */
 const sells = (store: SocketDeps["store"]): store is Store & TillStore => store?.order !== undefined;
@@ -224,7 +228,7 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
             world.tell(account.memberId, message);
           }),
         );
-      }
+      } else link.send(JSON.stringify({ t: "purse", purse: NO_PURSE } satisfies ServerMessage));
     });
   }
 
@@ -249,9 +253,10 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
       switch (message.t) {
         case "purse":
           if (counter) pursue(showPurse(memberId, answer));
+          else answer({ t: "purse", purse: NO_PURSE });
           return;
         case "letter":
-          pursue(counter?.won(memberId, [{ kind: "letter", id: "first" }]));
+          pursue(counter?.won(memberId, [{ kind: "letter", id: "first" }]).then(() => showPurse(memberId, answer)));
           return;
         case "buy": {
           const { kind, id, price } = message;
