@@ -14,7 +14,7 @@ const TOOLS = /\/client\/(game\/)?dev\//;
  */
 const TRIED: RegExp[] = [
   /\/client\/trial\//,
-  /\/game\/world\/(outings(-sounds)?|racecourse|great-tree|maze(-plan)?|wreck|ruins(-plan)?|observatory)\.js/,
+  /\/game\/world\/(outings(-sounds|-finish)?|racecourse|great-tree|maze(-plan)?|wreck|ruins(-plan)?|observatory)\.js/,
 ];
 
 async function page(mode: "production" | "trial") {

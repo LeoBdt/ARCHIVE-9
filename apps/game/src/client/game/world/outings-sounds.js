@@ -23,6 +23,10 @@ const MAKE = {
   missed: () => made(0.9, (a) => { noise(a, 420, 4, 0.14, 0.2); tone(a, 196, 0.35, 0.05, 0.25, 0.1); tone(a, 147, 0.4, 0.05, 0.3, 0.24); }),
   rung: () => made(0.16, (a) => { tone(a, 190, 0.7, 0.002, 0.022, 0, 0.3); tone(a, 415, 0.25, 0.002, 0.012); noise(a, 900, 1.6, 0.002, 0.018); }),
   leaves: () => made(0.5, (a) => { for (let i = 0; i < 7; i++) noise(a, 1700 + (i % 3) * 500, 2.4 - i * 0.24, 0.006, 0.03 + (i % 2) * 0.02, i * 0.045 + (i % 3) * 0.008, 11 + i * 17); tone(a, 120, 0.4, 0.004, 0.05); }),
+  // a breath drawn in, a fifth that swells and stops short; then the blow: a deep drum, a low bell with its fifth and octave, air that settles
+  gather: () => made(1.55, (a) => { for (const [f, k] of [[110, 0.5], [165, 0.4], [220.7, 0.3], [330.5, 0.16]]) tone(a, f, k, 1.25, 0.9, 0, -0.06); noise(a, 600, 3.2, 1.2, 0.5); }),
+  wake: () => made(4.6, (a) => { tone(a, 48, 1.5, 0.004, 0.5, 0, 0.9); noise(a, 300, 7, 0.003, 0.14); for (const [r, k] of [[1, 0.5], [1.5, 0.34], [2, 0.3], [3, 0.16]]) PARTS.slice(0, 6).forEach(([q, l, d], i) => tone(a, 110 * r * q, k * l * 0.7, 0.006, 2.4 * d, 0.02 + r * 0.03 + i * 0.001)); noise(a, 1100, 0.8, 0.5, 1.2, 0.1); }),
+  crown: () => made(4.2, (a) => { [220, 277.2, 329.6, 440, 554.4, 659.3].forEach((f, i) => { PARTS.slice(0, 5).forEach(([q, l, d]) => { tone(a, f * q, l * (0.42 - i * 0.04), 0.004, 1.9 * d, i * 0.11); tone(a, f * q + 0.7, l * (0.3 - i * 0.03), 0.004, 1.9 * d, i * 0.11); }); }); tone(a, 110, 0.5, 0.2, 1.5, 0.3); }),
   wheel: () => made(0.5, (a) => { for (let i = 0; i < 9; i++) { const at = i * 0.05 * (1 + i * 0.03); tone(a, 150 + (i % 3) * 14, 0.5 * (1 - i / 11), 0.004, 0.02, at); noise(a, 700, 1.1 * (1 - i / 11), 0.004, 0.02, at, 5 + i); } }),
 };
 for (let n = 0; n < 15; n++) MAKE["step" + n] = () => made(1.3, (a) => { tone(a, note(n), 0.7, 0.01, 0.34); tone(a, note(n) * 2, 0.12, 0.01, 0.2); noise(a, 420, 1.2, 0.004, 0.04); });

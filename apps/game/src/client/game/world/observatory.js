@@ -13,6 +13,7 @@ import { MH, mIdx } from "./land.js";
 import { L_ } from "./lights.js";
 import { MORE } from "./more-hook.js";
 import { hud, keep, kept, lamp, light, mix, nearWay, outing, raise, seat, sign, tone, way } from "./outings.js";
+import { play } from "./outings-sounds.js";
 import { tipBox } from "./surroundings.js";
 
 /* ---------- the abandoned observatory (a trial: trial/trials/observatoire.ts) ----------
@@ -167,7 +168,7 @@ function look(dt) {
   cam.position.lerp(EYE.set(CX - s * back, F + 1.6, CZ - c * back), up); cam.lookAt(cam.position.x + s * Math.cos(e), cam.position.y + Math.sin(e), cam.position.z + c * Math.cos(e)); Q1.copy(cam.quaternion); cam.quaternion.copy(Q0).slerp(Q1, up);
 }
 function say(t) { words = t; said = 8; }
-function found(f, i) { kept("stars")[f.name] = true; keep(); gold[i].visible = true; const n = count(); say(n === FIGURES.length ? `${f.name}, la dernière. Le plafond est complet.` : `${f.name} est au plafond.`); snd("magic_3", null, 0.6); burst(V(CX + Math.sin(f.a) * 5, F + WALL + 5, CZ + Math.cos(f.a) * 5), "#ffd76a", 34, 4); if (n === FIGURES.length) all = 6; }
+function found(f, i) { kept("stars")[f.name] = true; keep(); gold[i].visible = true; const n = count(); say(n === FIGURES.length ? `${f.name}, la dernière. Le plafond est complet.` : `${f.name} est au plafond.`); play(n === FIGURES.length ? "crown" : "step" + (4 + n), null, 0.5); burst(V(CX + Math.sin(f.a) * 5, F + WALL + 5, CZ + Math.cos(f.a) * 5), "#ffd76a", 34, 4); if (n === FIGURES.length) all = 6; }
 function step(dt, close) {
   if (said > 0) said -= dt; const p = player.position, inIt = p.y > TOP - 0.6 && Math.hypot(p.x - CX, p.z - CZ) < R; room.closed = !(p.y > TOP - 0.6); for (const s of sky) s.visible = inIt; if (inIt) ink.color.lerpColors(INK, WHITE_, Math.min(1, L_.lamp * 1.6)); // ink on the day, white on the night
   if (push && (S.tp || S.intro || !close)) { push = null; hud(null); } if (!close) return;
