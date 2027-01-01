@@ -529,6 +529,8 @@ export function trials(): TrialsView {
       { id: "beau", name: "Rendu", about: "Lumière, ciel, eau, herbe et halos refaits. La version légère demande moins à la machine.", choices: [off, { id: "complet", name: "complet" }, { id: "leger", name: "léger" }], choice: "complet", first: "complet" },
       { id: "accueil", name: "Accueil et livret d'entrée", about: "L'entrée devient un livret ouvert devant la porte, une question à la fois.", choices: [off, on], choice: "off", first: "on" },
       { id: "arrivee", name: "Arrivée", about: "Ce que vit un nouveau joueur en entrant pour la première fois.", choices: [off, { id: "a", name: "A, la lettre à porter au château" }, { id: "b", name: "B, les touches dans les pierres" }, { id: "c", name: "C, ARCHIVE-1 en guide" }, { id: "d", name: "D, en lettre volante" }], choice: "a", first: "a" },
+      // Long names: the choices go under the text rather than squeeze it.
+      { id: "camera", name: "Caméra des lieux étroits", about: "Dans les salles, les égouts et la cave : la caméra tourne moins, toujours par le plus court.", choices: [off, { id: "calme", name: "calme, elle ne tourne que si tu viens vers elle" }, { id: "fixe", name: "fixe, un angle par salle" }, { id: "courte", name: "comme avant, sans le grand tour" }], choice: "calme", first: "calme" },
       { id: "ui", name: "Interface", about: "Cadres, boutons, icônes, carte et garde-robe redessinés.", choices: [off, on], choice: "on", first: "on" },
     ],
     saves: {

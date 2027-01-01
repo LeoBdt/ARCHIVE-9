@@ -6,6 +6,7 @@ import { surfAs } from "../engine/surfaces.js";
 import { natOff, natOn } from "../engine/surfaces-nature.js";
 import { PIXFONT } from "./square.js";
 import { posteWad } from "./stations.js";
+import { treeFern } from "./trees.js";
 import { CULVERTS, DRAIN } from "./sewers-current.js";
 import { BAL, BALCONY, BED, CEIL, FL, FLIGHT, HEAP, HOLE, PILLARS, ROOMS, STAIR, wet } from "./sewers-plan.js";
 
@@ -46,7 +47,7 @@ function floor(v, w, [x0, z0, x1, z1, y]) {
 // what grows down there, in the kingdom's own leaves: ivy that hangs, ferns at the foot of a wall. Moss is painted by the look (look/deep.js)
 const leaves = (fn) => { natOn("scatter"); try { fn(); } finally { natOff(); } }, LEAF = "#3f8a4a";
 const ivy = (w, x, y, z, len, ax, k) => leaves(() => { for (let t = 0; t < 3; t++) { const off = (t - 1) * 0.22 + (h2(k, t + 9) - 0.5) * 0.2, L = len * (0.55 + h2(t, k) * 0.45); for (let i = 0, d = 0; d < L; i++, d += 0.17) { const s = 0.13 + h2(k + t, i) * 0.13, o = off + (h2(i, k + t) - 0.5) * 0.26, p = 0.05 + h2(i, 3 + k) * 0.16; if (ax) w.box(x + (h2(i, t) - 0.5) * 0.06, y - d - s, z + o - s / 2, p, s, s, LEAF); else w.box(x + o - s / 2, y - d - s, z + (h2(i, t) - 0.5) * 0.06, s, s, p, LEAF); } } });
-const fern = (w, x, y, z, k) => leaves(() => { for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.28 + k, r = 0.1 + h2(k, i) * 0.05, H = 0.3 + h2(i, k) * 0.3; for (let j = 0; j < 6; j++) { const t = j / 5, s = 0.13 - t * 0.07; w.box(x + Math.cos(a) * r * j - s / 2, y + H * Math.sin(0.3 + t * 2.1), z + Math.sin(a) * r * j - s / 2, s, 0.045, s, LEAF); } } });
+const fern = (w, x, y, z, k) => leaves(() => treeFern(w, x, y, z, k, [LEAF]));
 // mushrooms that glow: they are what lights the places no lamp reaches
 export function shrooms(w, x, y, z, n, k) { for (let i = 0; i < n; i++) { const a = h2(k, i) * 6.28, d = 0.12 + h2(i, k) * 0.75, h = 0.18 + h2(k + 7, i) * 0.55, s = 0.12 + h2(i, k + 5) * 0.2, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; w.box(X - 0.04, y, Z - 0.04, 0.08, h, 0.08, "#cfe6d8").box(X - s * 0.8, y + h, Z - s * 0.8, 1.6 * s, 0.05, 1.6 * s, CAP[(k + i) % 3], true).box(X - s, y + h + 0.04, Z - s, 2 * s, 0.1, 2 * s, "#1f5f6a").box(X - s * 0.66, y + h + 0.14, Z - s * 0.66, 1.32 * s, 0.08, 1.32 * s, "#2a7a80"); for (let j = 0; j < 3; j++) w.box(X + (h2(i, j + k) - 0.5) * s * 1.1, y + h + 0.215, Z + (h2(j + k, i) - 0.5) * s * 1.1, 0.05, 0.02, 0.05, CAP[1], true); } }
 // a lantern on an arm, out of a wall: (x, y, z) the wall's skin, (ox, oz) out of it

@@ -5,7 +5,7 @@ import { bench } from "./square-paving.js";
 import { natOff, natOn } from "../engine/surfaces-nature.js";
 import { sack } from "./court-lay.js";
 
-/* ---------- the carriers' yard, between the Tri and the waiting room (trial « La cour retravaillée ») ----------
+/* ---------- the carriers' yard, between the Tri and the waiting room ----------
    Where the mail coach rests between two rounds. Scenery: nothing here counts anything, and nothing carries a red gem. */
 export const RELAY = [27, 9.6, 49.4, 18.4];
 const hedge = (v, x, z, w, d, h = 0.6, c = "#2f6b34") => { natOn("bush"); v.box(x, 0, z, w, h, d, c); natOff(); };
@@ -73,7 +73,7 @@ export function relay(v) {
   // its mouth: two hedges and two lamps
   hedge(v, 27.2, 9.8, 0.6, 2.2, 0.7); hedge(v, 27.2, 16, 0.6, 2.2, 0.7); lantern(28.4, 10.2, v); lantern(28.4, 17.6, v); lantern(43.4, 14, v);
 }
-/** Where the old cart stood: the lawn's writing table, under the oaks. A letter begins somewhere before it takes the ways. */
+/** The lawn's writing table, under the oaks. A letter begins somewhere before it takes the ways. */
 export function writing(v, x, z) {
   for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++) if (h2(i * 5 + 1, j * 3 + 2) < 0.86 && !((i === 0 || i === 5) && (j === 0 || j === 4))) v.box(x - 1.5 + i * 0.75, 0, z - 1.2 + j * 0.75, 0.7, 0.05, 0.7, sh("#b5a790", 0.86 + h2(i, j) * 0.24));
   table(v, x, z, 2.2, 1.05); const auto = v.auto; v.auto = false; const Y = 0.84;

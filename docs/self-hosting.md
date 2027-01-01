@@ -220,7 +220,7 @@ It never touches production: it is another compose project (`archive-9-essai`), 
 
 1. In the branch to try, with `main` merged into it, each thing being tried declares itself (see [What is being tried](development.md#the-game-in-development)). There is no list to keep.
 2. Send it: `git push --force origin <branch>:essai`.
-3. GitHub builds it, then the host takes it within a minute. Until then `/jeu-essai` shows the version before, or « Aucun essai en cours ». A page already open keeps its version until it is reloaded.
+3. GitHub builds it, then the host takes it within a minute. Until then `/jeu-essai` shows the version before, or « Aucun essai en cours ». A page already open keeps its version until it is reloaded, and says so when the trial's server comes back with another page ([A newer version while you play](site.md#the-game)).
 4. Turn things on and off, or pick a variant, in « Régler l'essai » (`/jeu-reglages`), behind the hub's door « Le jeu »: no push, no build. Reload the trial's page to see it.
 
 To stop: `git push origin --delete essai`. The host removes the container and its image within a minute.

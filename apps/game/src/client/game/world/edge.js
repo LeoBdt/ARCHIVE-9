@@ -7,26 +7,25 @@ import { fiche } from "../ui/info-sheet.js";
 import { torchAt } from "./flames.js";
 import { MH, mIdx } from "./land.js";
 import { src } from "./lights.js";
-import { MORE } from "./more-hook.js";
 import { RL } from "./relief.js";
 import { critters, tipBox } from "./surroundings.js";
 import { treeLarch } from "./trees.js";
 
-/* ---------- the edge of the world (a trial: trial/trials/cloture.ts) ----------
-   The pass was the one way out: past the arrival it opened on a bare green plain, 316 m from the keep. The road now comes out of the mountain, by a
-   tunnel whose grille is down. And past the mountains, where the plain showed from high up, there are lands: forests, then other ranges.
+/* ---------- the edge of the world ----------
+   The pass is the one way out. Past the arrival the road comes out of the mountain, by a tunnel whose grille is down. And past the mountains, where
+   one sees over them, there are lands: forests, then other ranges.
    THE FACE stands at z 288: the arrival's first picture is taken from z 285.5 (ARR_PLAN, camera/arrival.js). */
 const FACE = 288, HALF = 4, TOP = 7, ROCK = ["#5d6470", "#535a66", "#666d78", "#6b5d52", "#5a616c", "#4d545f"];
 const lump = (x, z) => 2 * Math.round(h2(Math.floor(x / 4) * 0.37 + 2.3, Math.floor(z / 4) * 0.61 + 4.1) * 3 - 1.5);
 // how high the rock stands over the tunnel, row by row, and higher on its sides
 const wall = (x, z) => [18, 26, 34][Math.max(0, Math.min(2, Math.floor((z - FACE) / 4)))] + (Math.abs(x) > 12 ? 4 : 0) + lump(x, z);
-MORE.carve = () => {
+export function edgeCarve() {
   for (let z = FACE; z < 320; z += 4) for (let x = -44; x < 44; x += 4) {
     if (Math.abs(x + 2) < HALF && z < 296) continue; const k = mIdx(x + 2, z + 2); if (k >= 0) MH[k] = Math.max(MH[k], wall(x + 2, z));
   }
   // the last bend before it: the two sides close in, so that the face is not a dam across a street
   for (const s of [-1, 1]) for (const [x, z, h] of [[14, 286, 12], [18, 286, 20], [22, 286, 26], [18, 282, 14], [22, 282, 22], [10, 286, 4]]) { const k = mIdx(s * x, z); if (k >= 0) MH[k] = Math.max(MH[k], h + lump(s * x, z)); }
-};
+}
 
 export function init() {
   RL.scope = 0; try { add(tunnel()); for (const g of beyond()) add(g); } finally { RL.scope = null; }

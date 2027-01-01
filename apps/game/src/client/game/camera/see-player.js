@@ -9,7 +9,7 @@ import { CAM_JAMB, ROOM_BACK, ROOM_TURN, edgeRise, roomLim, roomPitch, roomRay, 
 import { SEE, SEE_EASE, SEE_EVERY, SEE_LIFTS, SEE_RAMP, SEE_WAIT, seeBetween } from "./see-player-base.js";
 import { camGliding } from "./glide.js";
 
-/* ---------- rule 8: most of you hidden for a moment, the camera goes round you to where it sees you (camSee, seeRoom, seeOrbit) ----------
+/* ---------- rule 8: most of you hidden for a moment, the camera goes round you to where it sees you (camSee, seeOrbit) ----------
    When: most of you hidden (the silhouette's own count: GHOST_ON of the 5 points of your body, until GHOST_OFF or fewer) for SEEP.wait seconds
    without a break. In the open, by a big thing that stands wholly between you and the camera (seeBetween: a building, a rampart, a wall; a post,
    a trunk, a tree's crown never ask for it). In a room, by anything (a press, a pillar, a storey).
@@ -158,13 +158,6 @@ function seeTick(o, r, pitch, dist, dt) {
 }
 // in the open (camSolve)
 export function camSee(t, pitch, dist, dt) {  seeTick(t, null, pitch, dist, dt); }
-// in a room (roomSolve): the same, inside the room's air; what the room had added to your pitch goes back to nothing on the way
-export function seeRoom(r, a, pitch, dist, dt) {
-
-  seeTick(a, r, pitch, dist, dt); if (!SEE.own) return null;
-  CAM.lift *= Math.exp(-dt * ROOM_BACK); if (Math.abs(CAM.lift) < 0.002) CAM.lift = 0; CAM.liftAt = simT;
-  return seeOrbit(a, r, pitch, dist, dt, null);
-}
 // the camera on its way round you: one frame of it. Returns what camSolve returns, or null when it has nowhere to stand (the usual rules take it back).
 // The turn eases in (SEE_RAMP) and out (SEE_EASE); the distance stays in the stretch of free air it was in (seeAir), as far out as that goes.
 // What the frame moves the camera (turn × distance + what the air's end pushes it + its way back out) is SEE_LIN × dt at most: where the air
@@ -202,7 +195,7 @@ export function seeOrbit(o, r, pitch, dist, dt, lift) {
 }
 
 export function init() {
-/* ---------- rule 8: most of you hidden for a moment, the camera goes round you to where it sees you (camSee, seeRoom, seeOrbit) ----------
+/* ---------- rule 8: most of you hidden for a moment, the camera goes round you to where it sees you (camSee, seeOrbit) ----------
    When: most of you hidden (the silhouette's own count: GHOST_ON of the 5 points of your body, until GHOST_OFF or fewer) for SEEP.wait seconds
    without a break. In the open, by a big thing that stands wholly between you and the camera (seeBetween: a building, a rampart, a wall; a post,
    a trunk, a tree's crown never ask for it). In a room, by anything (a press, a pillar, a storey).

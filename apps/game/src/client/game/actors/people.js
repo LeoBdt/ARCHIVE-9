@@ -11,8 +11,6 @@ import { walk } from "../data/flows.js";
 
 /* ---------- people ---------- */
 export const movers = new Set(), timers = [];
-// how the villagers walk, while another way is tried (actors/gait.js): it moves them in place of stepMovers, and gives each their own side of the road
-export const GAIT = { step: null, tick: null, lane: null };
 export const after = (s, fn) => timers.push({ t: simT + s, fn });
 export function person(name, shirt) {
   return wearPerson(name, shirt); // everyone wears a wardrobe skin: 32-wear-3-skins.js

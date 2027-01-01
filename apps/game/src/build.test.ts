@@ -12,16 +12,7 @@ const TOOLS = /\/client\/(game\/)?dev\//;
  * What is only being tried, loaded behind import.meta.env.MODE === "trial": the folders and files that ship at /jeu-essai and nowhere else.
  * A branch adds its own here, and takes them out once they are finished and meant for everyone.
  */
-const TRIED: RegExp[] = [
-  /\/client\/trial\//,
-  /\/game\/ui\/(pointer-lock|mouse-right|full-screen)\.js/,
-  /\/game\/ui\/fiches\//,
-  /\/game\/actors\/gait\.js/,
-  /\/game\/camera\/tight\.js/,
-  /\/game\/world\/(court-(more|relay|borders)|edge|grotto|well-room)\.js/,
-  /\/game\/update\//,
-  /\/client\/style-(fiches|full-screen|update)\.css/,
-];
+const TRIED: RegExp[] = [/\/client\/trial\//, /\/game\/ui\/fiches\//, /\/game\/update\//, /\/game\/world\/wheat\.js$/, /\/client\/style-(fiches|update)\.css/];
 
 async function page(mode: "production" | "trial") {
   const result = (await build({ root, mode, logLevel: "silent", build: { write: false } })) as Rolldown.RolldownOutput;

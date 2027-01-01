@@ -13,7 +13,8 @@ import { drawHeap } from "../world/surroundings.js";
 import { grave } from "../world/graveyard.js";
 import { UPDATE } from "../world/deployment-hook.js";
 import { joinVoice, voiceNow } from "../world/square.js";
-import { GAIT, after, movers, person, said, stride, villagers } from "../actors/people.js";
+import { settleAll, walkOn } from "../actors/gait.js";
+import { after, movers, person, said, stride, villagers } from "../actors/people.js";
 import { depart, settle, wrote } from "../actors/villagers.js";
 import { setCap } from "../camera/views.js";
 import { MSG_OF, handTo, talkAnswer, talkNew } from "./replies.js";
@@ -64,11 +65,11 @@ export function fly(o, to, dur, h, done) {
 }
 export function gone(o, final) { const tr = o.userData.tr; if (tr && final) tr.end = final; if (S.follow === o) setCap(final ?? o.userData.cap?.() ?? ""); o.traverse((m) => m.geometry !== UNIT && m.geometry?.dispose()); o.removeFromParent(); }
 export function stepMovers(dt) {
-  GAIT.tick?.(dt);
+  settleAll(dt);
   for (const m of movers) {
     const o = m.o;
     if (m.curve) {
-      if (o.userData.villager && GAIT.step) { GAIT.step(m, dt); continue; }
+      if (o.userData.villager) { walkOn(m, dt); continue; }
       m.s = Math.min(m.len, m.s + m.speed * dt); const u = m.s / m.len;
       m.curve.getPointAt(u, o.position); m.curve.getTangentAt(u, tmp);
       if (tmp.x || tmp.z) o.rotation.y = Math.atan2(tmp.x, tmp.z);

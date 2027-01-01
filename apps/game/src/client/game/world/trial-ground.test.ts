@@ -11,7 +11,7 @@ import { BED, FL, WELL_ROOM } from "./well-room.js";
 const groundAt = groundOf as (x: number, z: number, y?: number) => number;
 const under = (x: number, z: number) => (underCellar as (x: number, z: number, y: number) => boolean)(x, z, -7) || (inCellar as (x: number, z: number) => boolean)(x, z) || (underCrypt as (x: number, z: number) => boolean)(x, z);
 
-describe("what the trials dig and close", () => {
+describe("what is dug under the kingdom, and where it closes", () => {
   beforeAll(() => {
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     boot.init();

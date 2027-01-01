@@ -8,7 +8,7 @@ import { player } from "../actors/people.js";
 import { FOLLOW, FOV, HALO } from "./views.js";
 import { inBox } from "../actors/physics.js";
 import { CAM_JAMB, CAM_THRESH, FOV_IN, ROOM_BACK, ROOM_HOLD, ROOM_OVER, ROOM_SLAB, ROOM_SWING, ROOM_TALL, ROOM_THICK, SLAB, camFix, camIn, doorAir, doorAnchor, gateU, gateV, roomSolve, swingFrom } from "./camera-rooms.js";
-import { TIGHT } from "./tight-hook.js";
+import { tightWish } from "./tight.js";
 import { SEE } from "./see-player-base.js";
 import { camSee, seeOrbit } from "./see-player.js";
 import { RF, camGlideStart, camGliding } from "./glide.js";
@@ -44,7 +44,7 @@ import { camTarget, curLook } from "../engine/loop.js";
    7. Behind something, your shape shows through, dithered, only while most of you is hidden (GHOST_ON of the 5 points
       of your body, for GHOST_WAIT seconds): a post, a trunk's edge or a table's corner in front of you never brings it up.
    8. Most of you hidden (the same count) for a moment (SEEP.wait: 0.25 s since 25/12, a setting), the camera goes round you to the nearest view that
-      sees you (camSee, seeRoom, seeOrbit, 87-see2.js): a turn, eased in and out, never a cut. In the open only a big thing that stands wholly
+      sees you (camSee, seeOrbit, 87-see2.js): a turn, eased in and out, never a cut. In the open only a big thing that stands wholly
       between you and the camera asks for it (a building, a rampart, a wall: what rule 2 never enters; not a post, a trunk, a tree, an awning);
       in a room anything does (a press, a pillar, a storey), and the turn stays in the room. On its way it stays in the free air it is in
       (never in a big thing, never through one; where the air narrows it comes closer and goes back out after) and moves SEE_LIN × dt in a
@@ -57,9 +57,8 @@ import { camTarget, curLook } from "../engine/loop.js";
       glide keep the way you were going in the world (no U-turn on a threshold), until you let go or change keys; a slow turn (your hand,
       rule 8, the slide along a wall up to a hand's speed) is followed, so forward stays forward on the screen.
 
-  10. In a room the camera comes behind the way you walk, so that what you walk to is in the picture (roomFollow, 88-follow-glide.js): a turn
-      of the yaw at rule 8's speed, begun once you have walked a step and a width one way; the keys you hold keep their way in the world.
-      With a wall at your back it takes the nearest side that has room (the top of the keep's stair: it looks at the floor you walk onto).
+  10. In a room the camera looks for the view that leaves it the most room and shows the way you walk, and goes to it by the shortest way, only when
+      it is worth the turn (roomFollow, tight.js); the keys you hold keep their way in the world. Your hand wins until you have walked on.
 
    THE CONTRACT, for whoever adds a room, a place or an object
    - A building made with hall() and finish() needs nothing: its room is the inside of its walls under its ceiling, its doorway is its door.
@@ -279,7 +278,7 @@ export function camSolve(t, yaw, pitch, dist, dt) {
 // the turn a wall asks for (camFix): fast while the camera is squeezed, gently else (ROOM_SWING); held ROOM_HOLD, then back like the rest
 export function camTurn(turn, dt, squeezed = CAM_MIN + 0.3) {
   // (from one side to the other it goes the shortest way round, not back through the middle)
-  if (TIGHT.short && Math.abs(turn - CAM.turn) > Math.PI) CAM.turn += Math.sign(turn - CAM.turn) * 2 * Math.PI;
+  if (Math.abs(turn - CAM.turn) > Math.PI) CAM.turn += Math.sign(turn - CAM.turn) * 2 * Math.PI;
   if (Math.abs(turn) > Math.abs(CAM.turn) + 1e-3 || turn * CAM.turn < 0) { CAM.turnAt = simT; CAM.turn += (turn - CAM.turn) * (1 - Math.exp(-dt * (CAM.was < squeezed ? 20 : ROOM_SWING))); }
   else if (simT - CAM.turnAt > ROOM_HOLD) { CAM.turn += (turn - CAM.turn) * (1 - Math.exp(-dt * ROOM_BACK)); if (Math.abs(CAM.turn) < 0.002) CAM.turn = 0; }
 }
@@ -301,7 +300,7 @@ export function camRegime(p) {
   camIn(tmp2); if (CAM.b !== was) CAM.pullAt = CAM.liftAt = -9;
   // into a building or out of one: the camera does not travel through the wall, it cuts (once the pitch of the new place is known, below)
   // (between a room and the stair that goes down from it there is no wall: it swings, camera-rooms.js)
-  const cut = CAM.b !== was && !CAM.b?.cam.swing && !was?.cam.swing && ((was && !was.cam.under) || (CAM.b && !CAM.b.cam.under));
+  const cut = CAM.b !== was && !CAM.b?.cam.swing && !was?.cam.swing && (CAM.b?.cam.cut || was?.cam.cut || (was && !was.cam.under) || (CAM.b && !CAM.b.cam.under));
   CAM.vol = CAM.b || S.st || S.tp || S.follow ? null : CAM_VOLS.find((v) => v.in(tmp2)) ?? null;
   const range = CAM.b ? CAM.b.cam.pitch : CAM.vol?.pitch;
   if (range) { CAM.pitch0 ??= S.pitch; S.pitch = Math.min(range[1], Math.max(range[0], S.pitch)); }
@@ -353,7 +352,7 @@ export function camWalk(held, sig = 1, dt = 0) {
   else if (CAM.cutAt !== K.cut || S.tr > 0) K.part = within(K.part);
   else {
     // (x: what the slide along a wall gives back to the yaw in this frame, rule 8's turn does it: the screen does not turn by it, nor do you)
-    const dcy = S.cy - K.cy - (RF.sum - K.rf) /* (rule 10's turn is left out: you keep your way, 88-follow-glide.js) */, dtn = turn - K.turn, x = dcy * dtn < 0 ? Math.sign(dcy) * Math.min(Math.abs(dcy), Math.abs(dtn)) : 0, own = dcy - x;
+    const dcy = S.cy - K.cy - (RF.sum - K.rf) /* (rule 10's turn is left out: you keep your way, tight.js) */, dtn = turn - K.turn, x = dcy * dtn < 0 ? Math.sign(dcy) * Math.min(Math.abs(dcy), Math.abs(dtn)) : 0, own = dcy - x;
     const most = Math.max(0, KEY_FOLLOW * dt - Math.abs(own)), slow = (v) => Math.min(most, Math.max(-most, v)), part = within(K.part + slow(dtn + x)); K.head += own + slow(part - K.part); K.part = part; }
   K.sig = sig; K.at = simT; K.turn = turn; K.cy = S.cy; K.cut = CAM.cutAt; K.rf = RF.sum;
   return K.head;
@@ -362,7 +361,7 @@ export function camWalk(held, sig = 1, dt = 0) {
 // the zoom you start with (CAM_ZOOM), nearer as you zoom in
 export const CAM_ZOOM = 27;
 export function camWish() {
-  if (CAM.b) { const w = Math.max(CAM_MIN, CAM.b.cam.reach * Math.min(1, S.dist / CAM_ZOOM)); return TIGHT.wish?.(CAM.b.cam, w) ?? w; }
+  if (CAM.b) return tightWish(Math.max(CAM_MIN, CAM.b.cam.reach * Math.min(1, S.dist / CAM_ZOOM)));
   return Math.min(S.dist, CAM.vol?.dist ?? 1e9);
 }
 
@@ -452,7 +451,7 @@ export function init() {
    7. Behind something, your shape shows through, dithered, only while most of you is hidden (GHOST_ON of the 5 points
       of your body, for GHOST_WAIT seconds): a post, a trunk's edge or a table's corner in front of you never brings it up.
    8. Most of you hidden (the same count) for a moment (SEEP.wait: 0.25 s since 25/12, a setting), the camera goes round you to the nearest view that
-      sees you (camSee, seeRoom, seeOrbit, 87-see2.js): a turn, eased in and out, never a cut. In the open only a big thing that stands wholly
+      sees you (camSee, seeOrbit, 87-see2.js): a turn, eased in and out, never a cut. In the open only a big thing that stands wholly
       between you and the camera asks for it (a building, a rampart, a wall: what rule 2 never enters; not a post, a trunk, a tree, an awning);
       in a room anything does (a press, a pillar, a storey), and the turn stays in the room. On its way it stays in the free air it is in
       (never in a big thing, never through one; where the air narrows it comes closer and goes back out after) and moves SEE_LIN × dt in a
@@ -465,9 +464,8 @@ export function init() {
       glide keep the way you were going in the world (no U-turn on a threshold), until you let go or change keys; a slow turn (your hand,
       rule 8, the slide along a wall up to a hand's speed) is followed, so forward stays forward on the screen.
 
-  10. In a room the camera comes behind the way you walk, so that what you walk to is in the picture (roomFollow, 88-follow-glide.js): a turn
-      of the yaw at rule 8's speed, begun once you have walked a step and a width one way; the keys you hold keep their way in the world.
-      With a wall at your back it takes the nearest side that has room (the top of the keep's stair: it looks at the floor you walk onto).
+  10. In a room the camera looks for the view that leaves it the most room and shows the way you walk, and goes to it by the shortest way, only when
+      it is worth the turn (roomFollow, tight.js); the keys you hold keep their way in the world. Your hand wins until you have walked on.
 
    THE CONTRACT, for whoever adds a room, a place or an object
    - A building made with hall() and finish() needs nothing: its room is the inside of its walls under its ceiling, its doorway is its door.

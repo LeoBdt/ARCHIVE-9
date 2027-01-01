@@ -1,13 +1,13 @@
 import * as T from "three";
-import { REDUCED } from "../engine/boot.js";
 import { nearSolids, simT } from "../engine/three-setup.js";
 import { seedOf } from "../data/server-data.js";
 import { buildings } from "../world/buildings.js";
-import { GAIT, movers, player, villagers, visitors } from "./people.js";
+import { paveAt } from "../world/land.js";
+import { movers, player, villagers, visitors } from "./people.js";
 import { hitsBody } from "./physics.js";
 
-/* ---------- how a villager walks (a trial: trial/trials/pnj.ts) ----------
-   The way there stays the one of villagers.js. What changes is how it is walked: the feet hold the ground (a step is as long as what the body
+/* ---------- how a villager walks ----------
+   The way there is the one of villagers.js. Here is how it is walked: the feet hold the ground (a step is as long as what the body
    covers), one starts and stops in a stride or two, turns with the shoulders before going, slows in a bend, steps aside for people and things.
    Lengths in metres, times in seconds, angles in radians. */
 const LEG = 0.7; // from the hip to the ground (WEAR_PIV)
@@ -17,6 +17,7 @@ const ABOUT = 1.1; // further round than that, one turns on the spot first
 const BEND = 1.3; // a corner is cut that far from its point: the lane is 1.4 from the kerb
 const LOOK = 2.6, SIDE = 0.8, ASIDE = 1.1; // how far one looks ahead, the room two people need, how far one leaves one's line
 const PATIENCE = 1.5; // held up that long, one goes on: nobody stays stuck
+const PAVE_UP = 0.6; // m/s: the 8 cm of the paving are climbed within one step
 const SIT = 0.6; // to sit down or to get up
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v)), ease = (k) => k * k * (3 - 2 * k);
@@ -27,13 +28,25 @@ const walks = new WeakMap(), still = new Map();
 
 /** A step of the legs, `x`: how far along (0 to 2, a leg each half). Half of it on the ground, going back as fast as the body goes on; half in the air. */
 const foot = (x, reach) => { x %= 2; return x < 1 ? reach * (1 - 2 * x) : -reach * Math.cos((x - 1) * Math.PI); };
+/* The soles of a figure: how far under the hip, how far before and behind it. A leg set aslant stands on its heel or on its toe, not on the
+   middle of the foot: the hips are as high as the lower of the two corners asks, so that no foot goes under the ground. */
+const soles = new WeakMap(), rel = new T.Matrix4(), SOLE = 0.12; // (what is that near the lowest point of a leg is its shoe)
+function soleOf(o) {
+  let s = soles.get(o.userData.limbs[0]); if (s) return s; const leg = o.userData.limbs[0], pts = []; leg.updateWorldMatrix(true, true); rel.copy(leg.matrixWorld).invert();
+  leg.traverse((m) => { const p = m.geometry?.attributes.position; if (p) for (let i = 0; i < p.count; i++) { p2.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).applyMatrix4(rel); pts.push([p2.y, p2.z]); } });
+  const low = Math.min(...pts.map((p) => p[0])), z = pts.filter((p) => p[0] < low + SOLE).map((p) => p[1]); s = { leg: -low, back: -Math.min(...z), front: Math.max(...z) }; soles.set(leg, s); return s;
+}
+// how far under the hip that leg reaches, turned by r (forward: negative)
+const reachOf = (s, r) => s.leg * Math.cos(r) + Math.max(0, r > 0 ? s.front * Math.sin(r) : -s.back * Math.sin(r));
 /** The limbs at that point of the step; gives back how much lower the hips are, legs apart. */
 function pose(o, x, reach, blend = 1) {
   const L = o.userData.limbs; if (!L) return 0;
   const a = foot(x, reach), b = foot(x + 1, reach), to = [-Math.asin(a), -Math.asin(b), Math.asin(a) * 0.75, Math.asin(b) * 0.75];
   for (let i = 0; i < 4; i++) L[i].rotation.x += (to[i] - L[i].rotation.x) * blend;
-  return LEG * (1 - Math.sqrt(1 - (x % 2 < 1 ? a * a : b * b)));
+  return lowOf(o);
 }
+// how much lower than standing the hips are, as the legs are now
+const lowOf = (o) => { const L = o.userData.limbs; if (!L) return 0; const s = soleOf(o); return L[0].position.y - Math.max(reachOf(s, L[0].rotation.x), reachOf(s, L[1].rotation.x)); };
 // a bend instead of a corner
 function rounded(curve) {
   const P = curve.points, out = [P[0]];
@@ -69,7 +82,8 @@ function lookAhead(m, g, fx, fz) {
   if (!clear(g.want)) { const at = [0.4, -0.4, 0.8, -0.8, ASIDE, -ASIDE].map((d) => clamp(g.want + d, -1.5, 1.5)).find(clear); if (at !== undefined) g.want = at; }
 }
 
-function step(m, dt) {
+/** One frame of a villager on their way (stepMovers, data/flows.js). */
+export function walkOn(m, dt) {
   const o = m.o, g = walkOf(m); g.t += dt;
   // held where they are (an emote plays): not a step
   if (!m.speed) { g.v = 0; return; }
@@ -89,12 +103,12 @@ function step(m, dt) {
   const up = g.t < SIT ? ease(g.t / SIT) : 1;
   p1.x += (p2.z / l) * g.off; p1.z -= (p2.x / l) * g.off; if (up < 1) p1.y += (g.y - p1.y) * (1 - up);
   // the feet: longer steps when quicker; turning on the spot, small ones
-  const reach = clamp(0.3 + 0.16 * g.v + 0.06 * (g.own - 0.5), 0.12, 0.78) * Math.min(1, (g.v + Math.abs(g.turn) * 0.12) * 2.5);
+  const reach = clamp(0.3 + 0.16 * g.v + 0.06 * (g.own - 0.5), 0.12, 0.62) * Math.min(1, (g.v + Math.abs(g.turn) * 0.12) * 2.5);
   const went = Math.hypot(ds, side) + Math.abs(g.turn) * 0.1 * dt; if (reach > 0.01) g.x = (g.x + went / (2 * LEG * Math.max(0.12, reach))) % 2;
-  const low = pose(o, g.x, reach); g.reach = reach;
+  pose(o, g.x, reach); g.reach = reach;
   if (up < 1 && g.limbs) o.userData.limbs.forEach((q, i) => { q.rotation.x = g.limbs[i] + (q.rotation.x - g.limbs[i]) * up; });
-  o.position.set(p1.x, p1.y - low, p1.z);
-  if (m.hop && !REDUCED) { o.position.y += Math.abs(Math.sin(g.x * Math.PI)) * 0.16; o.rotation.z = Math.sin(g.x * Math.PI) * 0.1; }
+  const pave = Math.max(0, paveAt(p1.x, p1.z) - p1.y); g.lift = g.lift === undefined ? pave : g.lift + clamp(pave - g.lift, -PAVE_UP * dt, PAVE_UP * dt);
+  const low = lowOf(o) * up; o.position.set(p1.x, p1.y + g.lift - low, p1.z);
   if (m.s >= g.len - 0.01) arrive(m, g, low);
 }
 // there: the last step ends, and where one then looks, or sits, is reached by moving
@@ -112,14 +126,10 @@ function settle(o, r, dt) {
   r.t += dt; const k = ease(Math.min(1, r.t / r.long)), L = o.userData.limbs;
   o.rotation.set(0, r.from.yaw + wrap(r.to.yaw - r.from.yaw) * k, 0); o.position.lerpVectors(r.from.p, r.to.p, k);
   L?.forEach((l, i) => { l.rotation.x = r.from.limbs[i] + (r.to.limbs[i] - r.from.limbs[i]) * k; });
-  if (k >= 1) still.delete(o);
+  if (!r.seat) o.position.y -= lowOf(o); if (k >= 1) still.delete(o);
 }
 
-export function init() {
-  GAIT.step = step;
-  // (a mover that began this frame takes its villager back: walkOf)
-  GAIT.tick = (dt) => { if (still.size) { const off = new Set([...movers].map((m) => m.o)); for (const [o, r] of still) if (!off.has(o)) settle(o, r, dt); } };
-  // nobody walks exactly in another's line: from 1.1 to 2.1 of the middle, on their side
-  GAIT.lane = (name) => { const s = seedOf(name); return (s % 2 ? 1 : -1) * (1.1 + ((s >> 3) % 11) / 11); };
-  for (const p of villagers) if (p.userData.lane) p.userData.lane = GAIT.lane(p.userData.name);
-}
+/** Those who arrived end their last move. (A mover that began this frame takes its villager back: walkOf) */
+export function settleAll(dt) { if (!still.size) return; const off = new Set([...movers].map((m) => m.o)); for (const [o, r] of still) if (!off.has(o)) settle(o, r, dt); }
+// nobody walks exactly in another's line: from 1.1 to 2.1 of the middle, on their side
+export const laneOf = (name) => { const s = seedOf(name); return (s % 2 ? 1 : -1) * (1.1 + ((s >> 3) % 11) / 11); };

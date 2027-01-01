@@ -13,38 +13,50 @@ import { fiche } from "../ui/info-sheet.js";
 import { torchAt } from "./flames.js";
 import { water } from "./land.js";
 import { LUM, LUM0, L_, src } from "./lights.js";
-import { MORE } from "./more-hook.js";
 import { RL } from "./relief.js";
 import { critters, tipBox } from "./surroundings.js";
 
-/* ---------- the room under the well (a trial: trial/trials/puits.ts) ----------
+/* ---------- the room under the well ----------
    What is thrown in the court's well falls here: a gold coin for each wish it noted, a silver one for each thing it could not do (WELL, the same two
    counts the well itself says). They lie in a round pool, under the only light of day there is, before a head of ARCHIVE-9 that listens.
    You fall in by the well, onto its pail. The pail is the way up as well: step off it, step back on, and it is hauled to the kerb.
    Nothing else is under there: the crypt ends at z -14, the archives' cellar at x -16, the sewers begin at x 55. */
 export const FL = -12, BED = -12.7, WL = -12.22, LOW = -5; // floor, the pool's bed, its water, where the shaft opens in the vault
-const CZ = 12, R = 9, POOL = 3.6, PLINTH = 1.35, HOLE = [-1.1, CZ - 1.1, 1.1, CZ + 1.1], PAIL = 0.8, RIM = 1.12, UP = 2.6;
+const CZ = 12, R = 9, POOL = 3.6, PLINTH = 1.35, PAIL = 0.8, RIM = 1.12, UP = 2.6;
+/** What is laid flat leaves the well open: [x0, z0, x1, z1]. */
+export const WELL_HOLE = [-1.1, CZ - 1.1, 1.1, CZ + 1.1];
 const oct = (x, z) => { const a = Math.abs(x), b = Math.abs(z - CZ); return Math.max(a, b, (a + b) * 0.7071); };
 const nook = (x, z) => Math.abs(x) < 4 && z > CZ - R - 3.6 && z < CZ - R + 1; // where the head is
-const inRoom = (x, z) => oct(x, z) < R || nook(x, z), inHole = (x, z) => x > HOLE[0] && x < HOLE[2] && z > HOLE[1] && z < HOLE[3];
+// (by whole cells, as the masonry is drawn: the slanted walls are steps)
+const mid = (v) => Math.floor(v) + 0.5, inRoom = (x, z) => oct(mid(x), mid(z)) < R || nook(mid(x), mid(z)), inHole = (x, z) => x > WELL_HOLE[0] && x < WELL_HOLE[2] && z > WELL_HOLE[1] && z < WELL_HOLE[3];
+// the vault, in steps, from the shaft down to the walls; lower over the nook
+const roof = (o) => LOW - Math.min(3.2, Math.floor(Math.max(0, o - 1.6) * 0.9) * 0.4 + Math.floor(Math.max(0, o - 6)) * 0.4), NOOK = LOW - 1.6, HEAD_Z = CZ - R - 1.4;
+// where a camera may stand, m from the stone. A step of a slanted wall comes half a cell's diagonal inside its line
+const air = (x, y, z, m) => {
+  const a = Math.abs(x), b = Math.abs(z - CZ), o = oct(x, z);
+  if (a < 4 - m && z > HEAD_Z + m && z < CZ - R + 2) return y < (o + m < R ? roof(o + m + 0.5) : o - m < R ? Math.min(NOOK, roof(R)) : NOOK) - m + 1e-3;
+  return Math.max(a, b) < R - m && (a + b) * 0.7071 < R - 0.7071 - m && y < roof(o + m + 0.5) - m + 1e-3;
+};
 // a step under the water all round, against the bank and against the plinth: one walks out of the pool anywhere
 const STEP = (FL + BED) / 2, stepAt = (o) => o >= POOL - 0.5 || o < PLINTH + 0.5;
 const floorOf = (x, z) => { const o = oct(x, z); return o >= POOL || o < PLINTH ? FL : stepAt(o) ? STEP : BED; };
-const pail = { y: FL + 0.18, to: null, left: false, wait: 0 };
+// pull: until the chain is heard again. The sound lasts 2.6 s, the way up 5: played once, it stopped halfway
+const pail = { y: FL + 0.18, to: null, left: false, wait: 0, pull: 0 }, CHAIN = 2.5;
 const onPail = (p) => Math.abs(p.x) < PAIL && Math.abs(p.z - CZ) < PAIL;
-MORE.well = HOLE;
-MORE.ground = (x, z, y) => {
+export function wellGround(x, z, y) {
   if (inHole(x, z)) return Math.abs(x) < PAIL && Math.abs(z - CZ) < PAIL && y > pail.y - 0.5 ? pail.y : FL;
   return y < LOW && inRoom(x, z) ? floorOf(x, z) : null;
-};
+}
 const below = (p) => p.y < -0.6 && (inHole(p.x, p.z) || (p.y < LOW && inRoom(p.x, p.z)));
-MORE.under = (p) => (below(p) ? (p.y < FL - 0.3 ? "water" : onPail(p) ? "wood" : "stone") : null);
+export const wellUnder = (p) => (below(p) ? (p.y < FL - 0.3 ? "water" : onPail(p) ? "wood" : "stone") : null);
 
 /** The room as a discovery, in the shape of SECRETS (surroundings.js). Not one of them yet: the server has to know it first (packages/game-protocol,
     places.ts), by its height too, or anyone at the well would have found it. */
 export const WELL_ROOM = { name: "La chambre des vœux", at: { x: 0, y: FL, z: CZ }, r: R, under: LOW, hint: "Là où tombe ce qu'on confie au puits", text: () => `${WELL.wish} vœux et ${WELL.gap} choses qu'il n'a pas su faire dorment sous le puits.` };
 
-let root; const tips = [], W = { coins: null, n: -1, k: 0, glint: null, rope: null, bucket: null, sheet: null, shine: [], was: false };
+/** The well's water, over the shaft: nothing shows of what is under it. You fall through it, and from under it there is none. Half a metre, as it always was. */
+export const WELL_TOP = 0.5;
+let root; const tips = [], W = { coins: null, n: -1, k: 0, rope: null, bucket: null, shine: [], was: false };
 
 export function init() {
   root = new T.Group(); RL.scope = 0;
@@ -54,20 +66,19 @@ export function init() {
       tipBox(-PAIL, FL, CZ - PAIL, 2 * PAIL, 1.5, 2 * PAIL, () => fiche("Le seau", "Monte dedans, il te ramène en haut.")),
       tipBox(-3, FL, CZ - R - 3.4, 6, 5, 1.6, () => fiche("Celui qui écoute", "Tout ce qu'on dit au-dessus du puits arrive ici.")));
   } finally { RL.scope = null; }
-  add(root); root.visible = false; for (const t of tips) t.removeFromParent();
+  add(root); add(W.rope); add(lid()); root.visible = false; for (const t of tips) t.removeFromParent();
   light();
-  camRoom({ name: "la chambre du puits" }, { box: [-R + 0.7, FL, CZ - R + 0.7, R - 0.7, LOW - 1.1, CZ + R - 0.7], gates: [], under: true });
+  camRoom({ name: "la chambre du puits" }, { box: [-R, FL, HEAD_Z, R, LOW, CZ + R], far: R, gates: [], under: true, cut: true, top: FL + 4, air, holds: (p) => p.y < WELL_TOP - 1.9 && below(p) });
   critters.push({ tick });
 }
 
 /* --- the masonry: an octagon of 18 m, a stepped vault that rises to the shaft, eight pillars, the pool, the head in its nook --- */
 function built() {
   const v = new Vox(), far = new Vox(), st = ["#6f7480", "#666b77", "#5e636f", "#747986"], dk = "#4c505c", lt = "#8a8f9c";
-  const roof = (x, z) => LOW - Math.min(3.2, Math.floor(Math.max(0, oct(x, z) - 1.6) * 0.9) * 0.4 + Math.floor(Math.max(0, oct(x, z) - 6)) * 0.4);
   for (let x = -11; x < 11; x++) for (let z = CZ - 14; z < CZ + 11; z++) {
     const cx = x + 0.5, cz = z + 0.5, n = h2(x, z);
     if (!inRoom(cx, cz)) { if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => inRoom(cx + a, cz + b))) stone(v, x, FL - 1, z, 1, LOW - FL + 1.4, 1, st[Math.floor(n * 4)]); continue; }
-    const y = nook(cx, cz) && oct(cx, cz) >= R ? LOW - 1.6 : roof(cx, cz); if (Math.max(Math.abs(cx), Math.abs(cz - CZ)) > 1.1) v.box(x, y, z, 1, LOW + 0.6 - y, 1, sh(st[Math.floor(h2(z, x) * 4)], 0.9));
+    const y = nook(cx, cz) && oct(cx, cz) >= R ? NOOK : roof(oct(cx, cz)); if (Math.max(Math.abs(cx), Math.abs(cz - CZ)) > 1.1) v.box(x, y, z, 1, LOW + 0.6 - y, 1, sh(st[Math.floor(h2(z, x) * 4)], 0.9));
     if (oct(cx, cz) >= POOL) v.top(x, FL, z, 1, 1, oct(cx, cz) < POOL + 1 ? lt : st[Math.floor(n * 4)]);
   }
   // the pool: its bed, the bank, the plinth under the shaft
@@ -92,7 +103,7 @@ function built() {
   for (const [x, z] of [[-7.6, CZ + 1.5], [-7.7, CZ + 0.9], [7.6, CZ - 1.3], [7.4, CZ - 0.6], [7.7, CZ + 0.1], [-3, CZ + 7.8], [-2.4, CZ + 7.7]]) candle(x, FL, z, 0.2 + h2(x, z) * 0.35);
   torchAt2(v, -8.97, CZ + 3.2, "+x"); torchAt2(v, 8.97, CZ + 3.2, "-x");
   // what came down in time: roots through the vault, moss at the foot of the walls, a few stones
-  natOn("dead"); for (let i = 0; i < 34; i++) { const a = h2(i, 4) * 6.28, r = 2 + h2(i, 6) * 5.6, x = Math.cos(a) * r, z = CZ + Math.sin(a) * r, l = 0.5 + h2(i, 9) * 1.9, y = roof(x, z); far.box(x, y - l, z, 0.1, l + 0.1, 0.1, "#5a4632").box(x + 0.1, y - l * 0.6, z, 0.07, l * 0.6, 0.07, "#4a3a2a"); } natOff();
+  natOn("dead"); for (let i = 0; i < 34; i++) { const a = h2(i, 4) * 6.28, r = 2 + h2(i, 6) * 5.6, x = Math.cos(a) * r, z = CZ + Math.sin(a) * r, l = 0.5 + h2(i, 9) * 1.9, y = roof(oct(x, z)); far.box(x, y - l, z, 0.1, l + 0.1, 0.1, "#5a4632").box(x + 0.1, y - l * 0.6, z, 0.07, l * 0.6, 0.07, "#4a3a2a"); } natOff();
   natOn("bush"); for (let i = 0; i < 70; i++) { const a = h2(i, 14) * 6.28, x = Math.cos(a) * 8.6, z = CZ + Math.sin(a) * 8.6; if (oct(x, z) > R - 0.2 || nook(x, z)) continue; far.box(x - 0.3, FL, z - 0.3, 0.2 + h2(i, 3) * 0.45, 0.04 + h2(i, 7) * 0.09, 0.2 + h2(i, 2) * 0.4, i % 2 ? "#2f4f3a" : "#284636"); } for (const s of [-1, 1]) for (let i = 0; i < 5; i++) far.box(s > 0 ? 1.0 : -1.08, -4.6 + i * 0.9, CZ - 0.9 + h2(i, s) * 1.4, 0.08, 0.5, 0.4, "#3f6e4a"); natOff();
   return [v.build(), far.build(false)];
 }
@@ -105,7 +116,14 @@ function bucket() {
   for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const a = -P + (i * P) / 3; v.box(a, -0.12, s > 0 ? P : -P - 0.08, P / 3 - 0.02, 0.38, 0.08, wood[(i + 1) % 3]).box(s > 0 ? P : -P - 0.08, -0.12, a, 0.08, 0.38, P / 3 - 0.02, wood[(i + 2) % 3]); }
   for (const s of [-1, 1]) v.box(-P - 0.1, 0.08, s > 0 ? P + 0.07 : -P - 0.11, 2 * P + 0.2, 0.08, 0.04, "#3a3a44").box(s > 0 ? P + 0.07 : -P - 0.11, 0.08, -P - 0.1, 0.04, 0.08, 2 * P + 0.2, "#3a3a44").box(s * (P + 0.04) - 0.04, 0.2, -0.04, 0.08, 2.1, 0.08, "#3a3a44");
   v.box(-P - 0.08, 2.3, -0.05, 2 * P + 0.16, 0.1, 0.1, "#3a3a44"); g.add(v.build());
-  W.rope = new T.Mesh(new T.BoxGeometry(0.09, 1, 0.09), new T.MeshLambertMaterial({ color: "#c9a66b" })); g.add(W.rope); g.position.set(0, pail.y, CZ); return g;
+  // (its rope shows from the court too, down into the water)
+  W.rope = new T.Mesh(new T.BoxGeometry(0.09, 1, 0.09), new T.MeshLambertMaterial({ color: "#c9a66b" })); W.rope.position.z = CZ; g.position.set(0, pail.y, CZ); return g;
+}
+
+// the water of the well itself: the kingdom's own drawing, seen from above only
+function lid() {
+  const s = 1.1, g = new T.PlaneGeometry(2 * s, 2 * s); g.rotateX(-Math.PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.55, uv.getY(i) * 0.55);
+  const map = water.clone(); map.needsUpdate = true; W.map = map; const m = new T.Mesh(g, new T.MeshLambertMaterial({ map })); m.position.set(0, WELL_TOP, CZ); m.receiveShadow = true; return m;
 }
 
 /* --- the water, and the coins under it --- */
@@ -134,12 +152,12 @@ function shaft() {
     for (const [u, y] of [[-1, 1], [-1, 0], [1, 0], [-1, 1], [1, 0], [1, 1]]) { const [x, z] = y ? top(u) : low(u), k = y ? 0.085 : 0.012; p.push(x, y ? LOW + 0.4 : WL, CZ + z); c.push(k * 0.85, k * 0.95, k * 1.1); } }
   const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(p, 3)); g.setAttribute("color", new T.Float32BufferAttribute(c, 3)); const m = new T.Mesh(g, ray); m.renderOrder = 6; m.raycast = () => { /* the pointer goes through */ }; return m;
 }
-// ripples of light, on the vault and the walls: two drawings that slide one over the other
+// ripples of light on the vault, over the pool only and gone at its bank: two drawings that slide one over the other
 function gleam() {
   const t = pixTex(64, 64, (c) => { c.fillStyle = "#000"; c.fillRect(0, 0, 64, 64); for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const a = (x / 64) * 6.283, b = (y / 64) * 6.283, k = Math.abs(Math.sin(a * 2 + Math.sin(b * 2) * 1.3) + Math.sin(b * 3 + Math.cos(a * 2) * 1.2)); if (k < 0.2) { c.fillStyle = k < 0.09 ? "#8fe6ff" : "#2f7f9c"; c.fillRect(x, y, 1, 1); } } }); t.wrapS = t.wrapT = T.RepeatWrapping;
-  const p = [], u = [], N = 16; for (let i = 0; i < N; i++) for (const [r0, y0, r1, y1] of [[1.6, LOW - 0.65, 4.5, LOW - 1.75], [4.5, LOW - 1.75, 8.8, LOW - 3.4], [8.85, LOW - 3.3, 8.85, FL + 2.2]]) { const a = (i / N) * 6.2832, b = ((i + 1) / N) * 6.2832, q = [[a, r0, y0], [b, r0, y0], [b, r1, y1], [a, r0, y0], [b, r1, y1], [a, r1, y1]]; for (const [w, r, y] of q) { const x = Math.cos(w) * r, z = Math.sin(w) * r; p.push(x, y, CZ + z); u.push(...(r0 === r1 ? [(w * 9) / 4, y / 4] : [x / 4, z / 4])); } }
-  const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(p, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(u, 2)); const o = new T.Group();
-  for (const s of [1, -1]) { const map = t.clone(); map.needsUpdate = true; const m = new T.Mesh(g, new T.MeshBasicMaterial({ map, color: "#1b262b", transparent: true, depthWrite: false, fog: false, side: T.DoubleSide, blending: T.AdditiveBlending })); m.renderOrder = 6; m.raycast = () => { /* the pointer goes through */ }; o.add(m); W.shine.push([map, s]); }
+  const p = [], u = [], c = []; for (let x = -4; x < 4; x++) for (let z = CZ - 4; z < CZ + 4; z++) { const y = roof(oct(x + 0.5, z + 0.5)) - 0.03; if (Math.max(Math.abs(x + 0.5), Math.abs(z + 0.5 - CZ)) < 1.2) continue; for (const [a, b] of [[0, 0], [1, 1], [0, 1], [0, 0], [1, 0], [1, 1]]) { const k = Math.max(0, Math.min(1, (POOL - oct(x + a, z + b)) / 1.5)); p.push(x + a, y, z + b); u.push((x + a) / 4, (z + b) / 4); c.push(k, k, k); } }
+  const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(p, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(u, 2)); g.setAttribute("color", new T.Float32BufferAttribute(c, 3)); const o = new T.Group();
+  for (const s of [1, -1]) { const map = t.clone(); map.needsUpdate = true; const m = new T.Mesh(g, new T.MeshBasicMaterial({ map, color: "#1b262b", vertexColors: true, transparent: true, depthWrite: false, fog: false, side: T.DoubleSide, blending: T.AdditiveBlending })); m.renderOrder = 6; m.raycast = () => { /* the pointer goes through */ }; o.add(m); W.shine.push([map, s]); }
   return o;
 }
 function light() {
@@ -153,19 +171,20 @@ function light() {
 function haul(dt, p) {
   const on = onPail(p) && Math.abs(p.y - pail.y) < 0.3 && PH.ground, away = Math.hypot(p.x, p.z - CZ);
   if (pail.to === null) {
-    if (pail.y < LOW) { if (!on && away > 1.5 && p.y < LOW) pail.left = true; pail.wait = on ? pail.wait + dt : 0; if (on && pail.wait > (pail.left ? 0.7 : 6)) { pail.to = RIM; snd("arr_chain", V(0, FL + 2, CZ), 0.5); } }
+    if (pail.y < LOW) { if (!on && away > 1.5 && p.y < LOW) pail.left = true; pail.wait = on ? pail.wait + dt : 0; if (on && pail.wait > (pail.left ? 0.7 : 6)) { pail.to = RIM; pail.pull = 0; } }
     else if (!on && away > 2.6) pail.to = FL + 0.18; // up there it goes down again once you are off
   }
   if (pail.to === null) return;
   const d = pail.to - pail.y, v = (d > 0 ? UP : 7) * dt; if (d > 0 && !on && away > 1.2) { pail.to = FL + 0.18; return; } // you got off on the way
   pail.y = Math.abs(d) <= v ? pail.to : pail.y + Math.sign(d) * v;
-  if (on && d > 0) { p.y = pail.y; PH.vy = 0; } if (pail.y === pail.to) { pail.to = null; pail.wait = 0; pail.left = false; }
+  if (on && d > 0) { p.y = pail.y; PH.vy = 0; if ((pail.pull -= dt) <= 0 && d > UP / 2) { pail.pull = CHAIN; snd("arr_chain", V(0, pail.y + 2, CZ), 0.5); } } if (pail.y === pail.to) { pail.to = null; pail.wait = 0; pail.left = false; }
 }
 function tick(dt) {
   const p = S.follow ? null : player.position; if (!p) return; const under = below(p), near = Math.hypot(p.x, p.z - CZ) < 16; if (!S.st && !S.tp && !S.intro) haul(Math.min(dt, 0.1), p);
   root.visible = under || near; if (under !== W.was) { W.was = under; for (const t of tips) if (under) add(t); else t.removeFromParent(); if (under) { snd("metalPot2", V(0, FL, CZ), 0.5, 0.6); } }
   const deep = under && p.y < LOW + 1.5; W.k += ((deep ? 1 : 0) - W.k) * (1 - Math.exp(-dt * 6)); if (W.k < 0.01) W.k = 0;
   if (deep) L_.force = "puits"; else if (L_.force === "puits") L_.force = null;
-  if (!root.visible) return; drawCoins(); W.bucket.position.y = pail.y; const top = 3.3 - pail.y, low = 2.35; W.rope.scale.y = Math.max(0.05, top - low); W.rope.position.y = (top + low) / 2; W.rope.visible = top > low;
+  const top = 3.3, low = pail.y + 2.35; W.rope.visible = top > low; W.rope.scale.y = Math.max(0.05, top - low); W.rope.position.y = (top + low) / 2; if (!REDUCED) W.map.offset.set(simT * 0.02, simT * 0.013);
+  if (!root.visible) return; drawCoins(); W.bucket.position.y = pail.y;
   ray.color.setScalar(1 - 0.6 * L_.lamp); const t = REDUCED ? 0 : simT; W.shine.forEach(([m, s]) => m.offset.set(s * t * 0.021, t * 0.017 * s + (s > 0 ? 0 : 0.37)));
 }

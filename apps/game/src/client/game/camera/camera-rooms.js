@@ -5,8 +5,9 @@ import { buildings } from "../world/buildings.js";
 import { inBox } from "../actors/physics.js";
 import { SEW } from "../world/sewers-hook.js";
 import { CAM, CAM_GAP, CAM_MIN, CAM_SLACK, CAM_TIGHT, CAM_TOP, OCC, boxLimit, camCap, camDir, camRoom, camTurn, spanT } from "./camera.js";
-import { TIGHT } from "./tight-hook.js";
-import { seeAng, seeRoom } from "./see-player.js";
+import { TIGHT, beside, overFloor } from "./tight.js";
+import { camGliding } from "./glide.js";
+import { seeAng } from "./see-player.js";
 import { SW_OUTOLD } from "./glide-sweep.js";
 
 /* ---------- rooms: the camera inside a closed place (rules 3 and 4 of 86-camera.js) ----------
@@ -14,7 +15,9 @@ import { SW_OUTOLD } from "./glide-sweep.js";
    a gate is a hole in one face of the box, `depth` long (the wall's thickness), giving on the open or on a yard.
    The camera stands in that air, CAM_GAP from every face. The door of a hall is never part of that air: its threshold is a cut (camIn).
    The doorway of a room under the ground, and what lies beyond, counts while the subject stands in it, or for CAM_PASS seconds after he
-   left it with the camera still on the other side (a pass). */
+   left it with the camera still on the other side (a pass).
+   A room that is no box says so: air(x, y, z, m), may a camera stand there, m from the stone; holds(p), is he in it, when its box does not tell;
+   top, the highest it looks (one who leaves by the ceiling is watched from the floor); cut, when nothing but rock lies between it and the open (the well's room). */
 // CAM_CEIL: the joists under a hall's roof (hall(), 35-buildings.js). ROOM_STEP: the march along a ray; the thinnest thing in a room's shell
 // is a slab (0.3) grown by CAM_GAP on both sides (1.5). ROOM_HOLD, ROOM_BACK: as outdoors (CAM_HOLD) and hardly faster: a camera that
 // came back 0.15 s after each shelf was the up-and-down (a reversal within 0.25 s is felt as a shake). CAM_PASS: the time the camera takes to come through a doorway behind you (at a walk you are 4 m further).
@@ -79,7 +82,7 @@ export function camIn(p) {
   for (const x of camRoom.under ?? []) {
     if (x.closed) continue;
     const r = roomOf(x), q = r.box, g = r.gates.find((g) => inGate(g, p));
-    if (g || (p.x >= q[0] && p.x <= q[3] && p.z >= q[2] && p.z <= q[5] && p.y < q[4])) { CAM.b = x; CAM.g = g ?? null; return x; }
+    if (g || (r.holds ? r.holds(p) : p.x >= q[0] && p.x <= q[3] && p.z >= q[2] && p.z <= q[5] && p.y < q[4])) { CAM.b = x; CAM.g = g ?? null; return x; }
   }
   const b = S.room && !S.room.cam?.under && roomOf(S.room) ? S.room : null, g = b?.leaf ? b.cam.gates[0] : null;
   // someone who stops past the wall is not walking through: the camera joins him after CAM_LINGER
@@ -134,7 +137,7 @@ export function roomFree(r, x, y, z, g) {
   if (r.swing) return swingFree(r, x, y, z);
   const q = r.box, m = CAM_GAP, e = m + SLAB.ahead;
   for (const s of r.slabs) if (x > s[0] - e && x < s[3] + e && y > s[1] - e && y < s[4] + e && z > s[2] - e && z < s[5] + e) return false;
-  if (x >= q[0] + m && x <= q[3] - m && z >= q[2] + m && z <= q[5] - m && y <= q[4] - m) return true;
+  if (x >= q[0] + m && x <= q[3] - m && z >= q[2] + m && z <= q[5] - m && y <= q[4] - m && (!r.air || r.air(x, y, z, m))) return true;
   if (!g) return false;
   const u = ((g.ax ? z : x) - g.in) * g.sg, v = g.ax ? x : z;
   if (u < -m - 0.001) return false;
@@ -144,7 +147,8 @@ export function roomFree(r, x, y, z, g) {
 // what the camera turns around: the point it looks at, moved into the room's air (against a wall you stand closer to it than CAM_GAP)
 export function roomAnchor(r, t, g) {
   const q = r.box, m = CAM_GAP, A = ROOM_A;
-  A.set(clampN(t.x, q[0] + m, q[3] - m), Math.min(t.y, q[4] - m), clampN(t.z, q[2] + m, q[5] - m));
+  A.set(clampN(t.x, q[0] + m, q[3] - m), Math.min(t.y, r.top ?? q[4] - m), clampN(t.z, q[2] + m, q[5] - m));
+  if (r.air && !r.air(A.x, A.y, A.z, m)) { const x = (q[0] + q[3]) / 2, z = (q[2] + q[5]) / 2, dx = A.x - x, dz = A.z - z; let lo = 0, hi = 1; for (let i = 0; i < 7; i++) { const k = (lo + hi) / 2; if (r.air(x + dx * k, A.y, z + dz * k, m)) lo = k; else hi = k; } A.x = x + dx * lo; A.z = z + dz * lo; }
   if (!g) return A;
   const ax = g.ax, u = ((ax ? t.z : t.x) - g.in) * g.sg, Y = g.yard;
   if (u <= -m) return A;
@@ -168,7 +172,7 @@ export function roomRay(r, a, ray, want, g) {
 export const roomPitch = (p) => Math.min(CAM_TOP, Math.max(0.03, p));
 // how far the camera may go in the room: its walls, then the things that stand in it (a press, a shelf, a stair: never inside them; one that
 // stands wholly between you and the camera does not count, your silhouette shows). Through an open doorway the buildings across the street count too
-export function roomLim(r, a, ray, want, g) { if (TIGHT.floor && r.swing) want = TIGHT.floor(a, ray, want); return fallLim(a, ray, thinLim(a, ray, boxLimit(a, ray, r.close ? 0 : CAM.was, roomRay(r, a, ray, want, g), TIGHT.beside?.(a, ray) ?? null, !g), r.swing && !SW.hard ? SWING_THIN : THIN_GAP)); }
+export function roomLim(r, a, ray, want, g) { if (r.swing) want = overFloor(a, ray, want); return fallLim(a, ray, thinLim(a, ray, boxLimit(a, ray, r.close ? 0 : CAM.was, roomRay(r, a, ray, want, g), beside(a, ray), !g), r.swing && !SW.hard ? SWING_THIN : THIN_GAP)); }
 // the great fall of the sewers is no solid, you walk through its spray, but nothing sees through it: for the camera it is a wall
 const fallLim = (a, ray, lim) => { const q = SEW.veil, sp = q && !inBox(q, a, CAM_GAP) && spanT(a, ray[0], ray[1], ray[2], q, CAM_GAP, lim); return sp ? sp[0] : lim; };
 // and never inside a thing drawn that is too thin to stop it (a bar hung under the ceiling, 0.24 thick: the camera passes it, under or over): where it
@@ -212,8 +216,8 @@ function gatePitch(g, a, yaw, reach) {
 }
 // the camera in a room, or coming through its doorway. null: the subject is in the open and no pass is on (camSolve goes on)
 export function roomSolve(t, yaw, pitch, dist, dt) {
-  const r = CAM.b?.cam, sol = roomPlace(t, yaw, pitch + TIGHT.rise, r?.swing && !TIGHT.rail?.() ? nearGate(r, t, dist) : dist, dt);
-  if (r?.swing || (r && TIGHT.on && !TIGHT.busy())) SW.at = simT;
+  const r = CAM.b?.cam, sol = roomPlace(t, yaw, pitch + TIGHT.rise, r?.swing && !TIGHT.rail ? nearGate(r, t, dist) : dist, dt);
+  if (r && (r.swing || !camGliding())) SW.at = simT;
   return sol && r && simT - SW.at < SWING_AFTER && CAM.cutAt !== simT && !S.tp ? swing(r, sol, dt) : sol;
 }
 // TIGHT PLACES UNDER THE GROUND (a room that says `swing`: the archives' cellar and its stair, the sewers). Stairs 3 m wide and rooms of 5 m open on halls of
@@ -222,8 +226,7 @@ export function roomSolve(t, yaw, pitch, dist, dt) {
 // far: the longest distance, when half the room's length is too much · close: never beyond what stands in it (the shelves: an aisle is seen from the aisle)
 // SWING_THIN: what hangs in the picture's way (a rib, an arch) is kept off by as much as the near plane shows, where it goes; THIN_GAP on its way
 // SWING_AFTER: the room above a stair takes the camera over: it finishes its way there. SWING_GATE: the distance asked at a doorway, and what each metre from it adds
-// SWING_FOLLOW: rule 10 there, 2.5 times as fast: a quarter turn in half a second, or four metres of walk
-export const SWING_FOLLOW = 3.5, SWING_TURN = 5;
+export const SWING_TURN = 5;
 const SW = { at: -9, hard: false, eye: 0, x: 0, y: 0, z: 0, was: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 } }, SWING_RUN = 30, SWING_THIN = 0.6, SWING_AFTER = 1.2, SWING_SOON = [0.08, 0.16, 0.24, 0.32], SWING_GATE = [4, 1.5];
 // swing is the place's name: its rooms are one air, doorways included, whichever you stand in (so that no picture is the one where the camera changes rooms).
 // open: the air over a stair's mouth, and how low what the camera looks at may be for it to stay up there (the parapet hides you further down)
@@ -270,12 +273,10 @@ function roomPlace(t, yaw, pitch, dist, dt) {
   if (CAM.pass) { const out = passSolve(CAM.pass, t, yaw + CAM.turn, pitch, dist); if (out) return out; CAM.pass = null; }
   if (!b) return null;
   const r = b.cam, a = roomAnchor(r, t, CAM.g), g = r.swing ? null : CAM.g; CAM.at.copy(a);
-  // rule 8 in a room: hidden for a while, the camera goes round you inside the room (87-see2.js)
-  if (!g && !TIGHT.on) { const own = seeRoom(r, a, pitch, dist, dt); if (own) return own; }
   // in a doorway (of a room under the ground) the camera looks along it, under the lintel; else it keeps your pitch, and slides round you where a wall is too near
   // (what the street had added to your pitch to look over a house counts: it is that ray that must pass under the lintel)
   const yw = yaw + CAM.turn, low = g ? gatePitch(g, a, yw, CAM.was * Math.cos(Math.min(pitch, 0.5))) : null, dip = low !== null && low < pitch + Math.max(0, CAM.lift) && roomLim(r, a, camDir(yw, roomPitch(low)), CAM_MIN, g) >= Math.min(dist, CAM_MIN) - 0.02;
-  const need = Math.min(dist, CAM_MIN) - 0.01, fx = dip ? null : TIGHT.on && !TIGHT.hand() ? NOFIX : camFix((y, p) => roomLim(r, a, camDir(y, roomPitch(p)), need + 0.01, g), yaw, pitch, need);
+  const need = Math.min(dist, CAM_MIN) - 0.01, fx = dip ? null : !TIGHT.hand ? NOFIX : camFix((y, p) => roomLim(r, a, camDir(y, roomPitch(p)), need + 0.01, g), yaw, pitch, need);
   let fix = dip ? low - pitch : fx[1], turn = dip ? 0 : fx[0]; const room = dip ? 0 : fx[2];
   // nothing asked by the walls: over the edge of a floor, a small rise rather than coming closer
   const edge = !dip && !fix && !turn && r.slabs.length ? edgeRise(r, a, yaw + CAM.turn, pitch, dist, g) : 0; if (edge) fix = edge;

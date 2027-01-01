@@ -7,25 +7,24 @@ import { player } from "../actors/people.js";
 import { camVolume } from "../camera/camera.js";
 import { BLOSSOM, CAVE, KEEP, MH, mIdx, water } from "./land.js";
 import { LUM, LUM0, L_, src } from "./lights.js";
-import { MORE } from "./more-hook.js";
 import { RL } from "./relief.js";
 import { bench } from "./square-paving.js";
 import { critters } from "./surroundings.js";
-import { treeLeafy } from "./trees.js";
+import { treeFern, treeLeafy } from "./trees.js";
 
-/* ---------- the garden behind the waterfall (a trial: trial/trials/grotte.ts) ----------
-   The cave was a corridor with a chest at its end. It now turns north into a hall whose vault has fallen in: under the hole a cherry tree has
-   grown on an islet, alone, in a ring of still water. The old corridor, its crystals and its chest have not moved.
+/* ---------- the garden behind the waterfall ----------
+   The cave is a corridor with a chest at its end (surroundings.js). It turns north into a hall whose vault has fallen in: under the hole a cherry
+   tree has grown on an islet, alone, in a ring of still water.
    Scenery only: it says nothing and counts nothing. */
 const SKY = [-192, -96, -184, -88], TREE = [-188, -92], R1 = 3.7; // the hole in the vault; the tree; how far the water goes
 // the cells of the hall, 4 m each, and how high their vault is
 const HALL = [[-192, -100, 8], [-188, -100, 9], [-184, -100, 6], [-196, -96, 8], [-184, -96, 7], [-196, -92, 9], [-184, -92, 8], [-180, -92, 5], [-196, -88, 7], [-192, -88, 9]];
 const LOW = [[-188, -88, 7.4], [-184, -88, 7]]; // the corridor's last cells, opened upwards
-MORE.cave = () => {
+export function gardenDig() {
   for (const [x, z, h] of [...HALL, ...LOW]) { const k = mIdx(x + 2, z + 2); CAVE.set(k, [h, Math.max(26, MH[k], CAVE.get(k)?.[1] ?? 0)]); MH[k] = 0; }
   for (let x = SKY[0]; x < SKY[2]; x += 4) for (let z = SKY[1]; z < SKY[3]; z += 4) MH[mIdx(x + 2, z + 2)] = 0;
   KEEP.push([-196, -100, -180, -84]); // nothing wild grows there but what is put
-};
+}
 const open = (x, z) => x > SKY[0] && x < SKY[2] && z > SKY[1] && z < SKY[3];
 const inHall = (x, z) => open(x, z) || HALL.some(([a, b]) => x >= a && x < a + 4 && z >= b && z < b + 4);
 const G = { k: 0, map: null, fall: null, rays: null, petals: null, root: null };
@@ -78,7 +77,7 @@ function garden(v, far) {
   const tree = new Vox(); treeLeafy(tx, tz, rng(5), tree, BLOSSOM); add(tree.build());
   // moss on the ground of the hall, thicker near the light
   natOn("bush"); for (let i = 0; i < 230; i++) { const x = -196 + r() * 19, z = -100 + r() * 15, s = 0.2 + r() * 0.34; if (!inHall(x, z) || wet(x, z) || Math.hypot(x - tx, z - tz) < 2.6 || r() > 1.5 - Math.hypot(x - tx, z - tz) / 9) continue; far.box(x, 0, z, s, 0.03 + r() * 0.06, s * (0.6 + r() * 0.6), i % 3 ? "#2c5232" : "#386840"); }
-  for (let i = 0; i < 30; i++) { const a = r() * 6.28, d = 4.2 + r() * 1.5, x = tx + Math.cos(a) * d, z = tz + Math.sin(a) * d; if (!inHall(x, z)) continue; for (let k = 0; k < 5; k++) { const b = k * 1.257 + a; for (let q = 0; q < 3; q++) far.box(x + Math.cos(b) * q * 0.17, 0.12 + q * 0.13 - (q === 2 ? 0.1 : 0), z + Math.sin(b) * q * 0.17, 0.17, 0.07, 0.17, q % 2 ? "#5fa352" : "#4a8a44"); } } natOff();
+  for (let i = 0; i < 30; i++) { const a = r() * 6.28, d = 4.2 + r() * 1.5, x = tx + Math.cos(a) * d, z = tz + Math.sin(a) * d; if (!inHall(x, z)) continue; treeFern(far, x, 0, z, a, ["#4a8a44", "#5fa352"]); } natOff();
   for (let i = 0; i < 46; i++) { const c = HALL[i % HALL.length], a = r(), b = r(), x = c[0] + 0.7 + a * 2.6, z = c[1] + 0.7 + b * 2.6, h = 0.12 + r() * 0.24; if (Math.hypot(x - tx, z - tz) < 4.4) continue; v.box(x - 0.03, 0, z - 0.03, 0.07, h, 0.07, "#dfe8e4"); far.box(x - 0.1, h, z - 0.1, 0.21, 0.08, 0.21, i % 4 ? "#5fe8d8" : "#ff9ad0", true); }
   // petals on the water and on the grass
   for (let i = 0; i < 90; i++) { const a = r() * 6.28, d = 0.8 + r() * 3.3, x = tx + Math.cos(a) * d, z = tz + Math.sin(a) * d, y = wet(x, z) ? 0.125 : d < 2.2 ? 0.41 : 0.02; far.box(x, y, z, 0.11, 0.012, 0.08, i % 3 ? "#ffc4dc" : "#ff9ec4"); }
@@ -106,7 +105,7 @@ function rays() {
 const N = 26, M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P = new T.Vector3(), ONE = new T.Vector3(1, 1, 1);
 function petals() { const m = new T.InstancedMesh(new T.BoxGeometry(0.12, 0.02, 0.09), new T.MeshLambertMaterial({ color: "#ffb8d6", emissive: "#ff8fbc", emissiveIntensity: 0.18 }), N); m.frustumCulled = false; G.petals = m; return mute(m, 0); }
 
-/* --- its light: the hour's own at the hole, blue at night; the crystals; darker rock than the old cave --- */
+/* --- its light: the hour's own at the hole, blue at night; the crystals; darker rock than the corridor --- */
 function light() {
   const day = () => 1 - 0.72 * L_.lamp, on = () => G.k, lamp = (x, y, z, c, i, d, o) => src(V(x, y, z), c, i, d, "cave", o);
   lamp(-188.6, 8.6, -91.4, "#ffe9c4", 60, 15, () => G.k * day()); lamp(-188, 6.4, -92, "#8fb4ff", 26, 13, () => G.k * L_.lamp);

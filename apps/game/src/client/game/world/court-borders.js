@@ -3,7 +3,7 @@ import { h2, sh, solid, vnoise } from "../engine/three-setup.js";
 import { surfAs } from "../engine/surfaces.js";
 import { natOff, natOn } from "../engine/surfaces-nature.js";
 
-/* ---------- what lines the ways of the court (trial « La cour retravaillée ») ----------
+/* ---------- what lines the ways of the court ----------
    Flowers in a bed along the stone, never strewn in the grass: a low tuft at the kerb, the flowers behind it, and a gap now and then to step through. */
 // by the house: [the shape of its flower, its colours]
 const KINDS = {
@@ -18,21 +18,24 @@ function flower(v, x, z, kind, c, r) {
   if (kind === "ball") { b(0, h, 0, 0.25, 0.17, 0.25, c); b(0, h + 0.17, 0, 0.15, 0.06, 0.15, sh(c, 1.16)); return; }
   b(0, h, 0, 0.32, 0.07, 0.13, c); b(0, h, 0, 0.13, 0.071, 0.32, c); b(0, h + 0.07, 0, 0.12, 0.05, 0.12, c.startsWith("#f5") || c.startsWith("#e") && c < "#eb1" ? "#7a4a1e" : "#f0b63a");
 }
-/** Along every way: `edge(x, z)` gives how deep in the lawn a place is, the flowers' name, how far the way is. */
+/** Every plant of the borders: [its first corner in the drawing, the one after its last, where it grows x, z]. What pushes it aside moves it whole (look/wind.js). */
+export const PLANTED = [];
+function planted(v, x, z, draw) { const n = () => (v.q.a?.[0].length ?? 0) / 3, from = n(); draw(); PLANTED.push([from, n(), x, z]); }
+/** Along every way, in `v`, the plants one walks through (flora): `edge(x, z)` gives how deep in the lawn a place is, the flowers' name, how far the way is. */
 export function border(v, green, edge, [x0, z0, x1, z1]) {
   const auto = v.auto, r = rng(4242); v.auto = false;
   for (let x = x0 + 0.25; x < x1; x += 0.5) for (let z = z0 + 0.25; z < z1; z += 0.5) {
     if (!green(x, z)) continue; const [deep, name, way] = edge(x, z); if (deep < 0.2 || deep > 1.75 || way > 2.2 || vnoise(x / 6 + 4, z / 6 + 9) < 0.36) continue;
-    if (deep < 0.65) { natOn("bush"); const w = 0.42 + h2(x, z) * 0.12, h = 0.16 + h2(z, x) * 0.12; v.box(x - w / 2, 0, z - w / 2, w, h, w, h2(x * 3, z) < 0.5 ? "#356f38" : "#2c6032"); natOff(); continue; }
+    if (deep < 0.65) { natOn("bush"); const w = 0.42 + h2(x, z) * 0.12, h = 0.16 + h2(z, x) * 0.12; planted(v, x, z, () => v.box(x - w / 2, 0, z - w / 2, w, h, w, h2(x * 3, z) < 0.5 ? "#356f38" : "#2c6032")); natOff(); continue; }
     const [kind, colours] = KINDS[name], n = deep < 1.3 ? 2 : r() < 0.5 ? 1 : 0;
-    for (let k = 0; k < n; k++) surfAs(v, false, () => flower(v, x - 0.2 + r() * 0.4, z - 0.2 + r() * 0.4, kind, pick(colours, r), r));
+    for (let k = 0; k < n; k++) surfAs(v, false, () => { const fx = x - 0.2 + r() * 0.4, fz = z - 0.2 + r() * 0.4, c = pick(colours, r); planted(v, fx, fz, () => flower(v, fx, fz, kind, c, r)); });
   }
   v.auto = auto;
 }
-/** A post at a fork: one painted board a way, its point towards the house, in the house's colour, an envelope on it. arms: [_, "n" | "s" | "e" | "w", colour] */
+/** A post at a fork: one painted board a way, its point towards the house, in the house's colour, an envelope on it. arms: ["n" | "s" | "e" | "w", colour] */
 export function signpost(v, x, z, arms) {
   v.box(x - 0.3, 0, z - 0.3, 0.6, 0.18, 0.6, "#7d7d8c").box(x - 0.09, 0.18, z - 0.09, 0.18, 2.7, 0.18, "#4a2f18").box(x - 0.15, 2.88, z - 0.15, 0.3, 0.12, 0.3, "#d9b84a").box(x - 0.08, 3, z - 0.08, 0.16, 0.14, 0.16, "#d9b84a"); solid(x - 0.15, 0, z - 0.15, 0.3, 3, 0.3);
-  arms.forEach(([, to, name], i) => {
+  arms.forEach(([to, name], i) => {
     const y = 2.3 - i * 0.5, s = to === "e" || to === "s" ? 1 : -1, along = to === "e" || to === "w", c = HOUSE[name];
     // l: along the board from the post, t: across it
     const b = (l, yy, t, w, h, d, hex) => { const l0 = s > 0 ? l : -l - w; return along ? v.box(x + l0, yy, z + t, w, h, d, hex) : v.box(x + t, yy, z + l0, d, h, w, hex); };

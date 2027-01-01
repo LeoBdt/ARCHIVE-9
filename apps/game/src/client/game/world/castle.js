@@ -17,7 +17,6 @@ import { posteStamp, posteTri } from "./stations.js";
 import { ARCH, PLAN, aisleAt } from "./archive-plan.js";
 import { buildShelves, drawShelf, nearLabel, rowLabels, shelfSlots, slotOf } from "./archive-shelves.js";
 import { buildCellar, indexFit } from "./archive-cellar.js";
-import { MORE } from "./more-hook.js";
 import { buildCourt } from "./court.js";
 import { TENTS, TENT_AT } from "./square-paving.js";
 import { brazierAt, flameAt, torchAt } from "./flames.js";
@@ -206,13 +205,12 @@ export function init() {
   for (const x of [-3.4, 3.1]) v.box(x, 4.2, 50, 0.3, 1, 0.3, wood); }
   // the well (capability_gaps, wishes), in the middle of the plaza
   for (const [x, z, w, d] of [[-1.8, 10.2, 3.6, 0.7], [-1.8, 13.1, 3.6, 0.7], [-1.8, 10.9, 0.7, 2.2], [1.1, 10.9, 0.7, 2.2]]) { stone(v, x, 0, z, w, 1.1, d, st2, 8); solid(x, 0, z, w, 1.1, d); }
-  if (!MORE.well) v.box(-1.1, 0, 10.9, 2.2, 0.5, 2.2, "#2a6a9c");
-  v.box(-1.75, 1.1, 11.85, 0.3, 2.5, 0.3, wood).box(1.45, 1.1, 11.85, 0.3, 2.5, 0.3, wood).box(-1.75, 3.3, 11.9, 3.5, 0.22, 0.22, wood).box(-2.3, 3.6, 10.5, 4.6, 0.3, 3, "#8a2a33").box(-1.7, 3.9, 11, 3.4, 0.3, 2, "#75232b").box(-0.25, 1.5, 11.75, 0.5, 0.5, 0.5, "#6b4527").box(-0.03, 2, 11.97, 0.06, 1.3, 0.06, "#c9a66b");
+  v.box(-1.75, 1.1, 11.85, 0.3, 2.5, 0.3, wood).box(1.45, 1.1, 11.85, 0.3, 2.5, 0.3, wood).box(-1.75, 3.3, 11.9, 3.5, 0.22, 0.22, wood).box(-2.3, 3.6, 10.5, 4.6, 0.3, 3, "#8a2a33").box(-1.7, 3.9, 11, 3.4, 0.3, 2, "#75232b").box(-0.3, 3.24, 11.84, 0.6, 0.34, 0.34, "#c9a66b"); // (the rope wound on its beam; what hangs from it: well-room.js)
   buildCourt(v); torches.push(V(0, 5, -30)); // the light of the keep's back
   add(v.build()); pieces.forEach(([pv]) => add(pv.build()));
 }
 OUT_ST.well = station(null, "Le puits", V(5, 3.8, 18), V(0, 1, 12), { mark: V(0, 5.4, 12), line: "" });
-hot(OUT_ST.well, -1.9, 0, 10.1, 3.8, 4.2, 3.8, { parts: () => [{ box: [-1.8, 0, 10.2, 3.6, 1.1, 3.6], tip: () => fiche("Au fond du puits", ["choses qu'il n'a pas su faire", WELL.gap]) }, { box: [-0.3, 1.45, 11.7, 0.6, 0.6, 0.6], tip: () => fiche("Le seau", ["vœux notés", WELL.wish]) }], tip: () => fiche("Le puits", ["choses qu'il n'a pas su faire", WELL.gap], ["vœux notés", WELL.wish]) });
+hot(OUT_ST.well, -1.9, 0, 10.1, 3.8, 4.2, 3.8, { tip: () => fiche("Le puits", ["choses qu'il n'a pas su faire", WELL.gap], ["vœux notés", WELL.wish]) });
 A9[7] = post(7, 0, 5.5, 50.9);
 OUT_ST.crier = station(null, "Le balcon du Crieur", V(0, 8.2, 60), V(0, 6.8, 50.9), { mark: V(0, 9.2, 50.9) });
 hot(OUT_ST.crier, -1.2, 5.5, 50.2, 2.4, 2.6, 1.4, { tip: () => unitTip(7, ["accueils en vocal aujourd'hui", SEEN.voice]) });

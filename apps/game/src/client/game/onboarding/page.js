@@ -1,4 +1,3 @@
-import { GESTURES } from "../ui/info-sheet.js";
 import { REDUCED } from "../engine/boot.js";
 import { SHOW_KEY } from "../engine/keys.js";
 import { cam } from "../engine/three-setup.js";
@@ -24,7 +23,6 @@ export const PIC = {
   envelope: () => sprite(Array.from({ length: 24 }, (_, y) => Array.from({ length: 36 }, (_, x) => { const m = Math.min(x, 35 - x); if (!m || !y || y === 23) return "k"; const flap = Math.round(m * 0.72); return y === flap || y === flap + 1 ? (y === flap ? "k" : "s") : y > 13 && 23 - y === Math.round(m * 0.6) ? "s" : y < flap ? "f" : "w"; }).join("")), { k: "#5a3a1e", s: "#c9b98f", w: PAPER, f: "#efe8d3" }),
   arrow: () => sprite(["....r....", "...rrr...", "..rrrrr..", ".rrrrrrr.", "rrr.r.rrr", "rr..r..rr", "....r....", "....r....", "....r...."], { r: RED }),
   click: () => sprite(["..kkkkk..", ".krrkwwk.", "krrrkwwwk", "krrrkwwwk", "kkkkkkkkk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", ".kwwwwwk.", "..kkkkk.."], { k: INK, w: PAPER, r: RED }),
-  right: () => sprite(["..kkkkk..", ".kwwkrrk.", "kwwwkrrrk", "kwwwkrrrk", "kkkkkkkkk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", ".kwwwwwk.", "..kkkkk.."], { k: INK, w: PAPER, r: RED }),
 };
 
 /** Where a point of the world is on the screen, or null behind you or out of it. */
@@ -65,7 +63,7 @@ export const letterOf = (code) => (LAYOUT[code] ?? code).toUpperCase();
 const cap = (name, wide = false, code = "") => html`<kbd class="acc-key${wide ? " wide" : ""}" data-code="${code}">${name}</kbd>`;
 const keysOf = {
   walk: () => html`<span class="acc-four">${["KeyW", "KeyA", "KeyS", "KeyD"].map((c) => cap(letterOf(c), false, c))}</span>`,
-  turn: () => { const other = GESTURES.get(TXT.drag); return html`<img class="acc-mouse drag" src="${other ? PIC.right() : PIC.click()}" alt="">${cap(other ?? TXT.drag, true)}`; },
+  turn: () => html`<img class="acc-mouse drag" src="${PIC.click()}" alt="">${cap(TXT.drag, true)}`,
   run: () => cap(TXT.shift, true, "ShiftLeft"),
   follow: () => html`<img class="acc-mouse" src="${PIC.click()}" alt="">${cap(TXT.click, true)}`,
   back: () => cap(TXT.esc, true, "Escape"),
