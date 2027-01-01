@@ -147,6 +147,10 @@ import { init as sewersInit } from "./world/sewers.js";
 import { init as edgeInit } from "./world/edge.js";
 import { init as gardenInit } from "./world/grotto.js";
 import { init as wellInit } from "./world/well-room.js";
+import { init as wheatInit } from "./world/wheat.js";
+import { init as vegetablesInit } from "./world/vegetables.js";
+import { init as fichesInit } from "./ui/fiches/index.js";
+import { init as animalsInit } from "./sound/animals.js";
 import { install as lookInstall } from "./look/index.js";
 import { init as init163 } from "./engine/loop.js";
 import { init as liveInit } from "./data/live.js";
@@ -307,11 +311,15 @@ export async function start(dev, snapshot, live, tried) {
   init162();
   init162b();
   // Last, on a finished world, so that nothing of it moves. Then the look, which lights all that stands.
+  animalsInit();
   sewersInit();
   onboardingInit();
   edgeInit();
   gardenInit();
   wellInit();
+  wheatInit();
+  vegetablesInit();
+  fichesInit();
   if (import.meta.env.DEV || import.meta.env.MODE === "trial") await tried?.();
   lookInstall();
   await init163();

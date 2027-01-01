@@ -1,4 +1,4 @@
-import { soundBytes } from "../sound/files.js";
+import { LATER, soundBytes } from "../sound/files.js";
 import { BUF, SND } from "../sound/sound.js";
 import { html, put } from "../../ui/html.ts";
 import { LOADER } from "./loading/loader.js";
@@ -29,7 +29,7 @@ export const loadPaint = () => new Promise((r) => { requestAnimationFrame(() => 
 // the samples decode in an offline context (it needs no click): the real one, made at the first click, only plays them (20-sound.js skips what is here)
 export let PRELOAD;
 export function preloadSounds() {
-  const names = Object.keys(SND), OAC = window.OfflineAudioContext ?? window.webkitOfflineAudioContext, t = performance.now();
+  const names = Object.keys(SND).filter((name) => !LATER.has(name)), OAC = window.OfflineAudioContext ?? window.webkitOfflineAudioContext, t = performance.now();
   if (!names.length || !OAC) return loadSet("sounds", "done", "aucun");
   const ctx = new OAC(2, 1, 48000); let n = 0;
   const one = () => { n++; loadSet("sounds", n < names.length ? "now" : "done", n < names.length ? `${n} sur ${names.length}` : `${names.length} · ${loadMs(performance.now() - t)}`); };

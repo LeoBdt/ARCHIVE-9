@@ -1,5 +1,5 @@
-/* Reworked cards (game/ui/fiches/): a removed fragment, ARCHIVE-9's panel, the table of orders. Under html.fiches, so that nothing reaches the page without them. */
-html.fiches{
+/* The cards of a removed fragment, of ARCHIVE-9 and of the table of orders (game/ui/fiches/). */
+html.ui2{
   /* a removed fragment takes the panel to itself */
   #panel .body:has(.tomb)>:not(.tomb){display:none}
   .tomb{font-size:13px;line-height:18px;color:#e9e9ee}

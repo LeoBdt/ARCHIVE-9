@@ -4,7 +4,7 @@ import { SEATS } from "../actors/seats-list.js";
 import { surfMean, surfAs } from "../engine/surfaces.js";
 import { cutOut } from "./archive-plan.js";
 import { MAIN_W, PLAZA } from "./town.js";
-import { COBBLE, KEEP, MZ, deco } from "./land.js";
+import { COBBLE, KEEP, MZ, deco, paveLaid } from "./land.js";
 import { g3Fit } from "../engine/grain-fitted.js";
 
 /* ---------- the square between the drawbridge and the first street: its paving, where its things stand, and what a square is made of ---------- */
@@ -22,7 +22,7 @@ export let TENTS;
 const FIELD = ["#a39b88", "#b5ac97", "#aaa18d", "#9a927f"], EDGE = 1, Y = 0.08;
 const FOUNTAIN = [-15.1, 74.6, -9.9, 79.8]; // its basin (square.js)
 
-const setts = (x0, z0, x1, z1) => surfAs(deco, "cobble", () => deco.top(x0, Y, z0, x1 - x0, z1 - z0, surfMean(COBBLE.frame)));
+const setts = (x0, z0, x1, z1) => { paveLaid(x0, z0, x1, z1); surfAs(deco, "cobble", () => deco.top(x0, Y, z0, x1 - x0, z1 - z0, surfMean(COBBLE.frame))); };
 // a course around a rectangle, inside it or outside
 function course([x0, z0, x1, z1], e) {
   const [a, b, c, d] = e > 0 ? [x0, z0, x1, z1] : [x0 + e, z0 + e, x1 - e, z1 - e], w = Math.abs(e);
@@ -32,7 +32,7 @@ export function layPlaza() {
   const [x0, z0, x1, z1] = PLAZA, around = [FOUNTAIN[0] - EDGE, FOUNTAIN[1] - EDGE, FOUNTAIN[2] + EDGE, FOUNTAIN[3] + EDGE]; KEEP.push([x0 - 1, z0 - 1, x1 + 1, z1 + 1]);
   for (const half of [[x0, z0, -MAIN_W, z1], [MAIN_W, z0, x1, z1]]) {
     course(half, EDGE);
-    for (const [a, b, c, d] of cutOut([half[0] + EDGE, half[1] + EDGE, half[2] - EDGE, half[3] - EDGE], around)) surfAs(deco, "flag", () => deco.top(a, Y, b, c - a, d - b, surfMean(FIELD)));
+    for (const [a, b, c, d] of cutOut([half[0] + EDGE, half[1] + EDGE, half[2] - EDGE, half[3] - EDGE], around)) { surfAs(deco, "flag", () => deco.top(a, Y, b, c - a, d - b, surfMean(FIELD))); paveLaid(a, b, c, d); }
   }
   course(FOUNTAIN, -EDGE);
 }

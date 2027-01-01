@@ -13,6 +13,11 @@ export function initWater() {
   scene.traverse((o) => { const m = o.material; if (!m?.emissiveMap || m.emissiveIntensity !== 0.12 || m.side !== 2) return; wearAs(m, (s, w) => { 
     w.late = `{ vec3 q = floor(lkAt * 8.0) / 8.0; float y = q.y + lkT * 9.0, a = lkN(vec2(q.z * 1.7 + q.x, y * 0.22)) * 0.6 + lkN(vec2(q.z * 4.1, y * 0.5)) * 0.4, foot = 1.0 - smoothstep(0.0, 5.0, q.y), wh = clamp(step(0.55, a) * 0.42 + step(0.68, a) * 0.3 + foot * step(0.38, a) * 0.6, 0.0, 0.92);
       vec3 li = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(material.diffuseColor, vec3(0.03)); lkC = mix(lkC * vec3(0.8, 1.25, 1.2) + lkSkyM * 0.10, li * vec3(0.80, 0.93, 1.0) * 0.95 + lkSkyH * 0.08, wh); }`; }); });
+  // the pool under the well: it keeps its slow strokes, and holds the room over them (mirror.js), more as you look along it
+  scene.traverse((o) => { if (!o.userData.wellWater) return; mirrorHide.push(o); wearAs(o.material, (s, w) => {
+    s.fragmentShader = MIRROR + "float lkWellW(vec2 p) { return lkN(p * 0.8 + vec2(lkT * 0.16, lkT * 0.09)) * 0.6 + lkN(p * 2.1 - vec2(lkT * 0.22, lkT * -0.17)) * 0.4; }\n" + s.fragmentShader;
+    w.late = `{ vec2 q = (floor(lkAt.xz * 12.0) + 0.5) / 12.0; float a = lkWellW(q), b = lkWellW(q + vec2(0.2, 0.0)), c = lkWellW(q + vec2(0.0, 0.2)); vec3 v = normalize(lkAt - lkO), n = normalize(vec3((a - b) * 0.35, 1.0, (a - c) * 0.35));
+      float fr = 0.20 + 0.72 * pow(1.0 - max(dot(-v, n), 0.0), 2.2); vec4 m = lkMirAt(vec3(q.x, lkAt.y, q.y), n, 0.35); lkC = mix(lkC, m.rgb, m.a * fr); gl_FragColor.a = mix(gl_FragColor.a, 1.0, m.a * fr); }`; }); });
   let mat = null; scene.traverse((o) => { if (o.material?.map === water) { mat = o.material; mirrorHide.push(o); } }); if (!mat) return;
   wearAs(mat, (s, o) => {
     o.def.push("LK_DIM 0.22"); // (deep water keeps little of the light that falls in it)

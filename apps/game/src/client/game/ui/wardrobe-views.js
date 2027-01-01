@@ -127,22 +127,32 @@ GARDE_VUES = (() => {
     else if (e.type === "pointerup" || e.type === "pointercancel") drag = null;
     else if (e.type === "dblclick") { const v = [...VIEWS].find((x) => x.cv === target && x.o.drag); if (v) v.yaw = null; }
   }
-  /* A still picture of a character (tiles, lists): drawn once, kept (a blob: URL). A tile weighs a few kB: 400 of them stay under a few MB.
+  /* A still picture of a character (tiles, lists): drawn once, kept (a blob: URL). A tile weighs a few kB: 700 of them stay under a few MB.
      thumb() always answers at once with a URL for an <img src>. A picture not drawn yet gets an empty one (a transparent GIF with a number
      after « # »), and waits in a line; the line is drawn a few per frame, the newest screen's first. When a picture is ready every
      <img> that carries its empty URL (in the page and in the entry's own root) gets the real one, and the window hears « garde-thumb »
      with detail { was, url }, for whoever put the URL somewhere else. Asked again later, the same picture is the real URL at once. */
-  const TH = new Map(), TQ = []; let thScene = null, thN = 0, thPass = 0, thOpen = false, thRun = false;
+  const TH = new Map(), TQ = []; let lane = "", thIdle = false, thScene = null, thN = 0, thPass = 0, thOpen = false, thRun = false;
   const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
   function thumb(s, key, w, h, cam = "body", yaw = 0.5) {
-    const k = [key, w, h, cam, yaw, GRAIN.mode() === "a"].join("|"); let u = TH.get(k); if (u) return u;
-    if (TH.size > 400) { TH.clear(); for (const j of TQ) TH.set(j.k, j.u); }
-    // all that is asked in one go (one screen being written) is one pass
-    if (!thOpen) { thOpen = true; thPass++; queueMicrotask(() => (thOpen = false)); }
-    u = BLANK + "#" + ++thN; TH.set(k, u); TQ.push({ k, u, s: JSON.parse(JSON.stringify(s)), w, h, cam, yaw, pass: thPass });
-    if (!thRun) { thRun = true; requestAnimationFrame(thPump); }
+    // (700: the wardrobe and the shop for one look are 220 pictures, for three looks 660)
+    const k = [key, w, h, cam, yaw, GRAIN.mode() === "a"].join("|"); let u = TH.get(k);
+    if (u) { const j = !lane && u.startsWith(BLANK) && TQ.find((q) => q.k === k && q.lane); if (j) { j.lane = ""; j.pass = pass(); TQ.push(...TQ.splice(TQ.indexOf(j), 1)); turn(); } return u; } // (asked ahead, wanted now)
+    if (TH.size > 700) { TH.clear(); for (const j of TQ) TH.set(j.k, j.u); }
+    u = BLANK + "#" + ++thN; TH.set(k, u); TQ.push({ k, u, s: JSON.parse(JSON.stringify(s)), w, h, cam, yaw, lane, pass: lane ? 0 : pass() }); turn();
     return u;
   }
+  // all that is asked in one go (one screen being written) is one pass
+  const pass = () => { if (!thOpen) { thOpen = true; thPass++; queueMicrotask(() => (thOpen = false)); } return thPass; };
+  const turn = () => {
+    if (!thRun && TQ.some((j) => !j.lane)) { thRun = true; requestAnimationFrame(thPump); }
+    if (!thIdle && TQ.some((j) => j.lane)) { thIdle = true; idle(thAhead); }
+  };
+  /* The pictures of a screen that is not open yet, asked by `ask` (it calls thumb()): one at a time, when the browser has nothing to do, a tenth of a second
+     apart at most when it never rests. Asked again under the same name, those of the time before that were not drawn are forgotten. */
+  const idle = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 100 }) : setTimeout(f, 50));
+  function ahead(name, ask) { for (let i = TQ.length - 1; i >= 0; i--) if (TQ[i].lane === name) { TH.delete(TQ[i].k); TQ.splice(i, 1); } lane = name; try { ask(); } finally { lane = ""; } }
+  function thAhead() { const i = thRun ? -1 : TQ.findIndex((j) => j.lane); if (i >= 0) thDraw(TQ.splice(i, 1)[0]); thIdle = false; turn(); }
   function thDraw(j) {
     const t0 = performance.now(); r2(); thScene ??= lit();
     const f = mkFig(j.s, null, false); f.holder.rotation.y = j.yaw; thScene.add(f.holder);
@@ -164,8 +174,9 @@ GARDE_VUES = (() => {
   // 6 ms of pictures a frame (a third of a frame at 60 a second), one at least; the newest pass first, in the order it was asked
   function thPump() {
     const t0 = performance.now();
-    do { let i = TQ.length - 1; while (i > 0 && TQ[i - 1].pass === TQ[i].pass) i--; thDraw(TQ.splice(i, 1)[0]); } while (TQ.length && performance.now() - t0 < 6);
-    clock("pump", t0); if (TQ.length) requestAnimationFrame(thPump); else thRun = false;
+    const next = () => { let at = -1; for (let i = 0; i < TQ.length; i++) if (!TQ[i].lane && (at < 0 || TQ[i].pass > TQ[at].pass)) at = i; return at; };
+    let i = next(); while (i >= 0) { thDraw(TQ.splice(i, 1)[0]); i = next(); if (performance.now() - t0 > 6) break; }
+    clock("pump", t0); if (i >= 0) requestAnimationFrame(thPump); else { thRun = false; turn(); }
   }
   // Before the first screen: the renderer, the shaders of a flat character and of one with its relief (the player's own, which then waits
   // in the pool: the wardrobe opens on it). The relief comes from the grain layer over the next frames: it is drawn here as it comes.
@@ -193,6 +204,6 @@ GARDE_VUES = (() => {
     }
     clock("frame", t0); if (VIEWS.size) requestAnimationFrame(frame); else running = false;
   }
-  return { DPR, cvs, v3, thumb, VIEWS, pointer, warm, rest, PERF };
+  return { DPR, cvs, v3, thumb, ahead, VIEWS, pointer, warm, rest, PERF };
 })();
 }

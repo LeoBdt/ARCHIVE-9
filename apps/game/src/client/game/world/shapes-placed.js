@@ -1,6 +1,7 @@
 import { T, hash } from "../engine/boot.js";
 import { onLawn } from "./court.js";
 import { HIT, NONE, Vox, add, afterYou, nearSolids, onTop, scene, sh, vnoise } from "../engine/three-setup.js";
+import { bloom, potFlower } from "./flowers.js";
 import { fleurOk } from "./flower-ground.js";
 import { g4In } from "../engine/grain-named.js";
 import { SEATS } from "../actors/seats-list.js";
@@ -11,6 +12,7 @@ import { RL, plainAt } from "./relief.js";
 import { COBBLE, CX, CZ, EARTH, KEEP, MZ, TRAILS, biome, groundAt, inField, inMoat, inWater, onBrook, segDist } from "./land.js";
 import { HB, HW, buildings, outdoor } from "./buildings.js";
 import { LATER } from "./trails.js";
+import { landSays } from "./more-hook.js";
 import { surfaceAt } from "../actors/physics.js";
 import { hides } from "../camera/camera.js";
 
@@ -122,7 +124,7 @@ function fmHouse(b, free) {
   const c = b.c; if (b.kind !== "salon" || !c.cat || c.cat === "AGENTS" || b.airy) return;
   const hs = hash(c.id), wall = HW[hs % HW.length], beam = HB[(hs >>> 6) % HB.length], { x0, z0, w, d, h } = b, low = b.low ?? 3, J = FM_JET, v = new Vox(), sv = new Vox(), yb = low + 0.3125, mid = b.mid.x;
   const Fs = { n: fmFace(0, -1, z0, x0, x0 + w), s: fmFace(0, 1, z0 + d, x0, x0 + w), w: fmFace(2, -1, x0, z0, z0 + d), e: fmFace(2, 1, x0 + w, z0, z0 + d) };
-  const shut = sh(b.roofC, 0.8), shut2 = sh(b.roofC, 0.6), FLW = ["#b3202f", "#f5d76e", "#e9e9ee", "#c4a0ff", "#ff9aa2"];
+  const shut = sh(b.roofC, 0.8), shut2 = sh(b.roofC, 0.6), FLW = ["red", "gold", "white", "violet", "pink"];
   fmRaw(() => { for (const s of ["n", "s", "w", "e"]) {
     const F = Fs[s], c2 = F.ax === 0 ? 1 : 0, front = s === b.side, wins = b.wins.filter((q) => q.s === s && q.y >= yb);
     // the board over the door keeps its wall: the skin stops either side of it (40-castle.js: 2.6 m wide with its frame, up to 6 m)
@@ -151,7 +153,8 @@ function fmHouse(b, free) {
       fmPlain(sv, () => { for (const a of [q.a - q.ww / 2, q.a + q.ww]) for (const y of [q.y + 0.25, q.y + q.hh - 0.375]) fmOn(sv, F, a + 0.0625, a + q.ww / 2 - 0.0625, y, y + 0.125, J + 0.0625, J + 0.09375, shut2); });
       // a box of flowers under the windows of the street
       if (front) { surfAs(v, "wood", () => fmOn(v, F, q.a - 0.0625, q.a + q.ww + 0.0625, q.y - 0.3125, q.y - 0.0625, J, J + 0.25, "#6b4527"));
-        fmPlain(v, () => { for (let i = 0; i < 5; i++) { const a = q.a + 0.04 + (i * (q.ww - 0.2)) / 4, k = Math.floor(fmH(hs % 977, q.a, i) * 3); fmOn(v, F, a, a + 0.125, q.y - 0.0625, q.y + 0.0625 + (i % 2) * 0.0625 + (k === 1 ? 0.0625 : 0), J + 0.0625, J + 0.1875, FLW[(hs + (i % 2) * (1 + (hs >>> 5) % 3) + (k === 2 ? 2 : 0)) % 5], 8); } }); fmCount("window boxes"); }
+        fmPlain(v, () => { for (let i = 0; i < 5; i++) { const a = q.a + 0.04 + (i * (q.ww - 0.2)) / 4, k = Math.floor(fmH(hs % 977, q.a, i) * 3); potFlower((da, y, dO, w, h, d, c) => fmOn(v, F, a + 0.0625 + da - w / 2, a + 0.0625 + da + w / 2, q.y - 0.0625 + y, q.y - 0.0625 + y + h, J + 0.125 + dO - d / 2, J + 0.125 + dO + d / 2, c, 8), FLW[(hs + (i % 2) * (1 + (hs >>> 5) % 3) + (k === 2 ? 2 : 0)) % 5], 0.05 + (i % 2) * 0.05 + (k === 1 ? 0.05 : 0), fmH(q.a, hs % 977, i), 0.55, false); }
+          fmOn(v, F, q.a, q.a + q.ww, q.y - 0.0625, q.y, J + 0.03, J + 0.23, "#35703a", 8); }); fmCount("window boxes"); }
       q.o += F.s * J; // closed shutters are hung on the skin too
     }
   } });
@@ -186,7 +189,7 @@ function fmLand(free) {
   const stRects = outdoor.flatMap((st) => st.hots.map((m) => [m.position.x - m.scale.x / 2 - 0.6, m.position.z - m.scale.z / 2 - 0.6, m.position.x + m.scale.x / 2 + 0.6, m.position.z + m.scale.z / 2 + 0.6]));
   const inR = (L, x, z, m) => L.some(([a, b, c, d]) => x > a - m && x < c + m && z > b - m && z < d + m);
   const clearOf = (x, z, m) => { const g = groundAt(x, z); for (const [dx, dz] of [[0, 0], [-m, -m], [m, -m], [-m, m], [m, m]]) for (const q of nearSolids(x + dx, z + dz)) if (q[1] < g + 2 && q[4] > g - 0.2 && x + m > q[0] && x - m < q[3] && z + m > q[2] && z - m < q[5]) return false; return true; };
-  const wild = (x, z, m) => plainAt(x, z) && !onLawn(x, z) && surfaceAt({ x, y: groundAt(x, z), z }) === "grass" && !path.has(key(Math.floor(x), Math.floor(z))) && inField(x, z) < 0 && !buildings.some((b) => x > b.x0 - m - 0.5 && x < b.x0 + b.w + m + 0.5 && z > b.z0 - m - 0.5 && z < b.z0 + b.d + m + 0.5)
+  const wild = (x, z, m) => !landSays("felled", x, z) && plainAt(x, z) && !onLawn(x, z) && surfaceAt({ x, y: groundAt(x, z), z }) === "grass" && !path.has(key(Math.floor(x), Math.floor(z))) && inField(x, z) < 0 && !buildings.some((b) => x > b.x0 - m - 0.5 && x < b.x0 + b.w + m + 0.5 && z > b.z0 - m - 0.5 && z < b.z0 + b.d + m + 0.5)
     && !inR(KEEP, x, z, m) && !inR(RL.manual, x, z, m) && !inR(stRects, x, z, 0) && !inR(LATER, x, z, m) && !onBrook(x, z, m) && !onStreet(x, z, 0.45) && !(Math.abs(x) < MAIN_W + 0.45 && z >= MZ && z < 208) && !SEATS.some((s) => Math.hypot(s.x - x, s.z - z) < 1.2) && clearOf(x, z, Math.max(m, 0.15));
   // how far every metre is from a way or from water (cells, two sweeps): what grows is denser there
   const near = new Uint8Array(N * N).fill(200), wet = new Uint8Array(N * N);
@@ -229,7 +232,7 @@ function fmLand(free) {
 
   // 3. what grows: flowers (0.05 a square metre near a way or water, as on the choice page; by clumps in the open), tufts on the banks and along
   // the kerbs, stones by the water and here and there
-  const FLOWER = ["#f5d76e", "#e9e9ee", "#c4a0ff", "#ff8a94"], STONE = ["#8d8d98", "#7d7d8c", "#9a958c"];
+  const FLOWER = ["gold", "white", "violet", "pink"], STONE = ["#8d8d98", "#7d7d8c", "#9a958c"];
   for (let j = 2; j < N - 2; j++) for (let i = 2; i < N - 2; i++) {
     const x0 = i + O, z0 = j + O, k = i + j * N, dn = near[k], dw = wet[k];
     if (dn === 0) continue;
@@ -241,9 +244,9 @@ function fmLand(free) {
     if (h1 < pf) {
       const x = fq16(x0 + 0.0625 + fmH(x0, z0, 65) * 0.8125), z = fq16(z0 + 0.0625 + fmH(x0, z0, 66) * 0.8125);
       if (wild(x, z, 0.2) && room(x + 0.03, z + 0.03) && fleurOk(x + 0.03, z + 0.03)) {
-        // a colour by drifts of 6 m, one flower in four of another; a stem of two or three texels
-        const ci = fmH(x0, z0, 67) < 0.25 ? Math.floor(fmH(x0, z0, 68) * 4) : Math.floor(vnoise(x0 / 6 + 1, z0 / 6 + 5) * 3.99), sh_ = fmH(x0, z0, 69) < 0.4 ? 0.125 : 0.1875, v = chunk(x, z);
-        v.box(x, 0, z, 0.0625, sh_, 0.0625, "#3f7a36", false, 51).box(x - 0.0625, sh_, z - 0.0625, 0.1875, 0.0625, 0.1875, FLOWER[ci], false, 55).box(x, sh_ + 0.0625, z, 0.0625, 0.03, 0.0625, "#fff1c9", false, 4);
+        // a colour by drifts of 6 m, one flower in four of another; a little lower than those of a bed
+        const ci = fmH(x0, z0, 67) < 0.25 ? Math.floor(fmH(x0, z0, 68) * 4) : Math.floor(vnoise(x0 / 6 + 1, z0 / 6 + 5) * 3.99), v = chunk(x, z);
+        bloom(v, x + 0.03, z + 0.03, FLOWER[ci], 0, fmH(x0, z0, 69) < 0.4 ? 0.7 : 0.85);
         fmCount("flowers");
       }
     }
@@ -253,7 +256,7 @@ function fmLand(free) {
       if (wild(x + ss / 2, z + ss / 2, 0.3) && room(x + ss / 2, z + ss / 2, ss / 2 + 0.1)) { chunk(x, z).box(x, 0, z, ss, fq16(ss * 0.5), Math.max(0.125, fq16(ss * 0.8)), STONE[Math.floor(fmH(x0, z0, 84) * 3)], false, 55); fmCount("stones"); }
     }
   }
-  // one mesh per 48 m of land, shown within FM_SEE of the camera: beyond, a flower's head (0.1875 m) is under two pixels of a 1200 px window
+  // one mesh per 48 m of land, shown within FM_SEE of the camera: beyond, a flower's head (0.25 m) is about two pixels of a 1200 px window
   for (const [k, v] of chunks) {
     if (!v.q.a) continue;
     const cx = (Math.floor(k / 1024) - 512 + 0.5) * CH_, cz = ((k % 1024) - 512 + 0.5) * CH_, g = fmBuild(v), lod = new T.LOD();

@@ -15,6 +15,7 @@ import { BN_LOOKS, BSE, FIN, FIN_TITLE, SECRET_MS, bnDate, bnGem, bnN, bnStage, 
 import { FW } from "../world/finale-secrets.js";
 import { portrait } from "./portraits.js";
 import { addRules, html, put } from "../../ui/html.ts";
+import { hereHtml } from "./info-sheet.js";
 
 /* ---------- the rare big moments and the secrets, as chosen on 25/12 (choix/interfaces.html) ----------
    Red hanging banner: the welcome (first time, back) and the three finales' titles. Cream paper stays for what is found often (land, place).
@@ -102,11 +103,8 @@ EC = { open: 0.3, rise: 0.35, name: SECRET_T.count + 0.3, text: SECRET_T.count +
 {
   const B = SECRET_T.burst, C = SECRET_T.count, F = SECRET_T.fly, pc = (s) => ((s / SECRET_T.end) * 100).toFixed(1) + "%";
   addRules(`
-#u2pr{position:fixed;z-index:4;left:50%;bottom:22%;transform:translateX(-50%);display:none;align-items:center;gap:12px;padding:9px 16px 10px 10px;border:3px solid #f5d76e;background:#0d0d12;box-shadow:4px 4px 0 #0a0a0d99;font:700 13px "Silkscreen",monospace;text-transform:uppercase;letter-spacing:1.5px;color:#f5d76e;white-space:nowrap;cursor:pointer}
-#u2pr.on{display:flex;animation:u2prin .25s steps(5)}
-#u2pr.on .u2k{animation:u2prk 1.2s steps(2) infinite}
-@keyframes u2prin{0%{transform:translateX(-50%) translateY(12px) scale(.7)}}
-@keyframes u2prk{50%{transform:translateY(3px);box-shadow:0 1px 0 #a87a10}}
+#u2pr{position:fixed;z-index:4;left:50%;bottom:max(22%,212px);transform:translateX(-50%);cursor:pointer}
+#u2pr:not(.on){display:none!important}
 .ecv{position:absolute;inset:0;z-index:0;background:#0a0a0d;opacity:0;animation:ecveil var(--d) linear both}
 @keyframes ecveil{0%{opacity:0}4%,${pc(F)}{opacity:.72}${pc(F + 0.8)},100%{opacity:0}}
 .ecfl{position:absolute;inset:0;z-index:0;background:radial-gradient(ellipse at 50% var(--gy),#fffbe0 0%,#f5d76e99 22%,transparent 62%);opacity:0;animation:ecfl .7s steps(9) ${B}s}
@@ -181,7 +179,7 @@ BN_LOOKS.secret[0] = { id: "ecrin", label: "Écrin", ms: SECRET_MS, peak: 4600,
 // the prompt where a secret lies, the only one (Léo, 27/12: a second one in the bottom line stood in for it while a place was announced):
 // the key E, or a click on it. It gives way to the map, the notebook, and the reveal of another secret
 {
-  const pr = document.createElement("div"); pr.id = "u2pr"; put(pr, html`<kbd class="u2k gd">E</kbd>Dévoiler le secret`); document.body.append(pr);
+  const pr = document.createElement("div"); pr.id = "u2pr"; pr.className = "goact"; put(pr, hereHtml("E", "Dévoiler le secret")); document.body.append(pr);
   pr.onclick = () => { const s = secretNear(); if (s && !mapOpen()) found(s); };
   // five times a second is enough for something you walk onto
   setInterval(() => pr.classList.toggle("on", !!secretNear() && !mapOpen() && !bookOpen() && !document.querySelector("#bsecret .bn")), 200);
