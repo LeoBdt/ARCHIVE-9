@@ -266,7 +266,7 @@ export function busyDay(): JournalRows {
   }
   const corrections: JournalRows["corrections"] = Array.from({ length: 12 }, (_, i) => {
     const who = pick(people);
-    return { id: `c${String(i)}`, ref: i % 5 ? ref(4000 + i) : null, memberId: who.id, memberName: who.name, content: "habite à Lyon", newContent: i % 2 ? "habite à Grenoble" : null, reason: i % 3 ? "déménagé" : "", source: i % 2 ? "site" : "discord", by: i % 4 ? who.id : (people[2]?.id ?? null), byName: i % 4 ? who.name : "Léo", createdAt: time(1100 + i * 5) };
+    return { id: `c${String(i)}`, ref: i % 5 ? ref(4000 + i) : null, factId: null, memberId: who.id, memberName: who.name, content: "habite à Lyon", newContent: i % 2 ? "habite à Grenoble" : null, reason: i % 3 ? "déménagé" : "", source: i % 2 ? "site" : "discord", by: i % 4 ? who.id : (people[2]?.id ?? null), byName: i % 4 ? who.name : "Léo", createdAt: time(1100 + i * 5) };
   });
   const settings: JournalRows["settings"] = [
     { id: "s1", key: "paused", before: false, after: true, changedBy: people[2]?.id ?? null, byName: "Léo", createdAt: time(300) },
@@ -282,7 +282,7 @@ export function busyDay(): JournalRows {
     passReadings.push({ takenAt, startedAt: m % 97 === 0 ? null : new Date(start), endsAt: new Date(start + 5 * 3_600_000), usedUsd: Math.round(rnd() * 100) / 100, limitUsd: 1 });
   }
   usage.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-  return { usage, decisions, events, settings, operations, facts, corrections, versions, verdicts, removed, passReadings };
+  return { closed: new Map(), usage, decisions, events, settings, operations, facts, corrections, versions, verdicts, removed, passReadings };
 }
 
 /** Everything the journal makes of a busy day, for an admin and a member, in three timezones. Without `unit` and `origin`, added since. */

@@ -2,6 +2,7 @@ import { BASE_FIELDS, cardLine, fieldKey, isBaseField, type CardField } from "@a
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { memberExtraFields, members, profileFacts, profileFieldKeys, profileFields } from "../schema.ts";
+import { closedFacts, opens } from "./private-dms.ts";
 import { mergedTarget, recordFactOperation, type FactOpRun, type FactOpStatus } from "./fragments.ts";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -392,8 +393,8 @@ export interface SiteCardLine {
 }
 
 /** The card for the dossier page. Hidden values stay on the server unless the viewer is its person or an admin. */
-export async function siteCard(db: Database, memberId: string, canSeeHidden: boolean): Promise<SiteCardLine[]> {
-  const [history, lines, [member], current] = await Promise.all([
+export async function siteCard(db: Database, memberId: string, canSeeHidden: boolean, viewerId: string | null = null): Promise<SiteCardLine[]> {
+  const [everything, lines, [member], current] = await Promise.all([
     fieldHistory(db, memberId),
     lineHistory(db, memberId),
     db.select({ hidden: members.hiddenFields }).from(members).where(eq(members.id, memberId)),
@@ -404,6 +405,10 @@ export async function siteCard(db: Database, memberId: string, canSeeHidden: boo
   ]);
   const hidden = new Set(member?.hidden ?? []);
   const live = new Set(current.map((r) => r.ref));
+  // What was read in a closed DM goes with its fragments: only a value a live one still backs stays.
+  const closed = await closedFacts(db, { refs: everything.flatMap((h) => h.refs) });
+  const shut = everything.filter((h) => (h.supersededAt !== null || !h.refs.some((r) => live.has(r))) && h.refs.some((r) => !opens(closed.get(r), viewerId)));
+  const history = everything.filter((h) => !shut.includes(h));
   const refs = [...new Set(history.flatMap((h) => h.refs))];
   const moved = new Map(await Promise.all(refs.filter((r) => !live.has(r)).map(async (r) => [r, await mergedTarget(db, r)] as const)));
   const setters = [...new Set(history.map((h) => h.setBy).filter((b) => b !== "archive-9"))];
@@ -412,7 +417,8 @@ export async function siteCard(db: Database, memberId: string, canSeeHidden: boo
       ? (await db.select({ id: members.id, name: sql<string>`coalesce(${members.displayName}, ${members.username})` }).from(members).where(inArray(members.id, setters))).map((m) => [m.id, m.name])
       : [],
   );
-  const extraKeys = [...new Set(lines.map((l) => l.key))];
+  // A line that only held such values goes too: its name tells what it was about.
+  const extraKeys = [...new Set(lines.map((l) => l.key))].filter((key) => !shut.some((h) => h.key === key) || history.some((h) => h.key === key));
   const card: SiteCardLine[] = [
     ...BASE_FIELDS.map((f) => ({ key: f.key, label: f.label, periods: [] })),
     ...extraKeys.map((key) => {

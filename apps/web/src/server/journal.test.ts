@@ -51,7 +51,7 @@ const decision = (runId: string, over: Partial<Decision> = {}): Decision => ({
   createdAt: at,
   ...over,
 });
-const rows = (over: Partial<JournalRows> = {}): JournalRows => ({ usage: [], decisions: [], events: [], settings: [], operations: [], facts: [], corrections: [], versions: [], verdicts: [], removed: [], passReadings: [], ...over });
+const rows = (over: Partial<JournalRows> = {}): JournalRows => ({ closed: new Map(), usage: [], decisions: [], events: [], settings: [], operations: [], facts: [], corrections: [], versions: [], verdicts: [], removed: [], passReadings: [], ...over });
 const ctx = (viewer: { id: string; isAdmin: boolean }): JournalContext => ({
   viewer,
   open: new Set(["200000000000000001"]),
@@ -192,7 +192,7 @@ describe("buildJournal", () => {
   });
 
   it("tells who removed a fragment, why, and the text that went", () => {
-    const c = { id: "c1", ref: "K7QX3M", memberId: "400000000000000001", memberName: "Nico", content: "Habite à Lyon.", newContent: null, reason: "j'ai déménagé", source: "site", by: "400000000000000008", byName: "Léo", createdAt: at };
+    const c = { id: "c1", factId: "f1", ref: "K7QX3M", memberId: "400000000000000001", memberName: "Nico", content: "Habite à Lyon.", newContent: null, reason: "j'ai déménagé", source: "site", by: "400000000000000008", byName: "Léo", createdAt: at };
     const [affair] = buildJournal(rows({ corrections: [c] }), member).affairs;
     expect(affair).toMatchObject({ what: "#K7QX3M retiré du dossier de Nico, par Léo (admin)", hero: { t: "text", h: "Le fragment retiré", text: "Habite à Lyon." } });
     expect(affair?.steps[0]?.sections).toContainEqual({ t: "p", h: "Pourquoi", text: "j'ai déménagé" });
