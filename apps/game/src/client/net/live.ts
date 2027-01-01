@@ -5,7 +5,7 @@ import { loadWorld, type WorldSnapshot } from "./world.ts";
 /** The browser reconnects by itself, except after an answer that isn't a stream: the site restarting, or the session gone. */
 const RETRY_MS = 15_000;
 /** The site groups up to 1500 messages: a second at worst. */
-const WAIT_MS = 15_000;
+export const WAIT_MS = 15_000;
 
 /** The conversations that wait, their times in ms. */
 const waitingRoom = worldWaiting.transform((w) => ({
