@@ -261,7 +261,7 @@ export const shopPurse = () => { const v = ROY.down ? "indisponible" : royNum(RO
 export function shopSay(t, sec = 4) { SHOPUI.sayEl.textContent = t; SHOPUI.say = sec; SHOPW.shop.clerk?.greet?.(); }
 export const shopHead = (t, sold = true) => html`<header><h2>${t}</h2>${sold ? html`<span class="sold">${ROY.down ? "Solde indisponible" : [royCoin, royNum(ROY.balance)]}</span>` : ""}<button class="x" data-a="close" aria-label="Fermer">X</button></header>`;
 // why nothing is sold now, and the way to ask again
-const royShut = (then) => (ROY.shop === "closed" ? "La caisse n'est pas encore ouverte. Tu peux tout regarder en attendant." : ROY.shop === "wait" || PURSE.asking ? "On demande à Royaume Games." : `Royaume Games ne répond pas. ${then}`);
+const royShut = (then, closed = "") => (ROY.shop === "closed" ? `La caisse n'est pas encore ouverte.${closed}` : ROY.shop === "wait" || PURSE.asking ? "On demande à Royaume Games." : `Royaume Games ne répond pas. ${then}`);
 const royRetry = () => (ROY.shop === "down" && !PURSE.asking && !PURSE.madeUp ? html`<button class="b2" data-a="retry">Réessayer</button>` : "");
 // what one thing for sale says and offers. Three weights on one row: b3 a look, b2 a way back, b1 the one that counts
 // (item: what ROY.waits asks)
@@ -272,7 +272,7 @@ function shopDeal({ name, tag, tagCol, mine, price, given, lines, look, own, ite
   else if (!price) { msg = given ?? ""; acts = html`${b3}<button class="b1" aria-disabled="true">Pas à vendre</button>`; }
   else if (ROY.waits(...item)) { msg = "Royaume Games n'a pas encore répondu. Ton achat se terminera tout seul, sans payer deux fois."; acts = html`${b3}<button class="b1" aria-disabled="true">${roy(price)}</button>`; }
   else if (st === "pay") { msg = "Paiement en cours"; acts = html`<button class="b1" aria-disabled="true">${roy(price)}</button>`; }
-  else if (ROY.down) { msg = royShut("Les achats reprendront après."); acts = html`${b3}${royRetry()}<button class="b1" aria-disabled="true">${roy(price)}</button>`; }
+  else if (ROY.down) { msg = royShut("Les achats reprendront après.", " Tu peux tout regarder en attendant."); acts = html`${b3}${royRetry()}<button class="b1" aria-disabled="true">${roy(price)}</button>`; }
   else if (lack > 0) { msg = `Il te manque ${roy(lack)}.`; acts = html`${b3}<button class="b1" aria-disabled="true">${royCoin}${roy(price)}</button>`; }
   else if (st === "ask") { msg = `Il te restera ${roy(ROY.balance - price)}.`; acts = html`<button class="b2" data-a="no">Annuler</button><button class="b1" data-a="pay">${royCoin}Payer ${roy(price)}</button>`; }
   else { msg = SAID[SHOPUI.said] ?? ""; acts = html`${b3}<button class="b1" data-a="ask">${royCoin}Acheter ${roy(price)}</button>`; }
