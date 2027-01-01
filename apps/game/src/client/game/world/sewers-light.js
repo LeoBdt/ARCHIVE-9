@@ -3,13 +3,12 @@ import { V } from "../engine/boot.js";
 import { pixTex, simT, sun } from "../engine/three-setup.js";
 import { L_, LUM, LUM0, src } from "./lights.js";
 import { WXS } from "./weather.js";
-import { ST } from "../look/families.js";
 import { SEW } from "./sewers-hook.js";
 import { LAMPS_AT } from "./sewers-build.js";
 import { FL, HEAP, HOLE, ROOMS, WL, wet } from "./sewers-plan.js";
 import { current, drawn, floats, scum } from "./sewers-current.js";
 
-/* ---------- the light of the new sewers, and their water ----------
+/* ---------- the light of the sewers, and their water ----------
    Three lights and no more: the day (or the moon) that falls through the grate on the heap, the amber of the lanterns, and the mushrooms, where no
    lantern hangs. The water gives none: it is thick, and only takes. Every lamp belongs to the place (b), so none is ever lit, nor counted, while you are in the town: the game's twelve real lights stay there. */
 export function sewerLights(b) {
@@ -23,22 +22,22 @@ export function sewerLights(b) {
 }
 
 /* --- the shaft one sees: four sheets that lean with the sun, cut in quarters of a metre, where dust drifts --- */
-const beamU = { t: { value: 0 }, lean: { value: new T.Vector2() }, col: { value: new T.Color() }, k: { value: 0 }, lin: { value: 0 } };
+const beamU = { t: { value: 0 }, lean: { value: new T.Vector2() }, col: { value: new T.Color() }, k: { value: 0 } };
 export function beam() {
   const p = [], n = 9, [x0, z0, x1, z1] = HOLE; for (let i = 0; i < n; i++) for (const ax of [0, 1]) { const t = (i + 0.5) / n, a = ax ? [x0 + (x1 - x0) * t, z0] : [x0, z0 + (z1 - z0) * t], b = ax ? [a[0], z1] : [x1, a[1]]; for (const [q, y] of [[a, 1], [a, 0], [b, 0], [a, 1], [b, 0], [b, 1]]) p.push(q[0], y, q[1]); }
   const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(p, 3));
   const m = new T.ShaderMaterial({ uniforms: beamU, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
     vertexShader: `uniform vec2 lean; varying vec3 vP; varying float vH; void main() { vH = position.y; vec3 p = vec3(position.x, mix(${(FL + 0.1).toFixed(1)}, 0.0, position.y), position.z); p.xz += lean * (1.0 - position.y); vP = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
-    fragmentShader: `uniform float t, k, lin; uniform vec2 lean; uniform vec3 col; varying vec3 vP; varying float vH; float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    fragmentShader: `uniform float t, k; uniform vec2 lean; uniform vec3 col; varying vec3 vP; varying float vH; float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.0), f.x), f.y); }
       void main() { vec2 q = floor((vP.xz - lean * (1.0 - vH)) * 4.0) / 4.0; float y = floor(vP.y * 4.0) / 4.0; float bars = 0.55 + 0.45 * step(0.3, fract((q.x + q.y * 0.0) * 2.0 + 0.25)), d = n(vec2(q.x * 0.9 + q.y * 0.7, y * 0.35 + t * 0.12)) * 0.7 + 0.45;
-        float a = k * bars * d * smoothstep(0.0, 0.16, vH) * (0.35 + 0.65 * vH); vec3 c = col * a; if (lin > 0.5) c = pow(c, vec3(1.5)); gl_FragColor = vec4(c, 1.0); }` });
+        float a = k * bars * d * smoothstep(0.0, 0.16, vH) * (0.35 + 0.65 * vH); vec3 c = col * a; c = pow(c, vec3(1.5)); gl_FragColor = vec4(c, 1.0); }` });
   m.userData.own = true; const o = new T.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 5; o.raycast = () => { /* the pointer goes through */ }; return o;
 }
 const D = new T.Vector3();
 export function beamTick() {
-  D.copy(sun.position).sub(sun.target.position).normalize(); const full = ST.tier === "complet", up = Math.max(0.35, D.y); beamU.t.value = simT; beamU.lin.value = full ? 1 : 0;
-  beamU.lean.value.set(-D.x, -D.z).multiplyScalar(-FL / up).clampLength(0, 9); const day = 1 - L_.lamp; beamU.col.value.set("#8fb4ff").lerp(D_.copy(sun.color), day); beamU.k.value = (full ? 0.085 : 0.075) * (0.55 + 0.45 * WXS.cur.dk) * (0.5 + 0.5 * day);
+  D.copy(sun.position).sub(sun.target.position).normalize(); const up = Math.max(0.35, D.y); beamU.t.value = simT;
+  beamU.lean.value.set(-D.x, -D.z).multiplyScalar(-FL / up).clampLength(0, 9); const day = 1 - L_.lamp; beamU.col.value.set("#8fb4ff").lerp(D_.copy(sun.color), day); beamU.k.value = 0.085 * (0.55 + 0.45 * WXS.cur.dk) * (0.5 + 0.5 * day);
 }
 const D_ = new T.Color();
 

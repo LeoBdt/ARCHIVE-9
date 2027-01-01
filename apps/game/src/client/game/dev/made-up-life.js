@@ -45,8 +45,6 @@ const weigh = (text) => Math.ceil((Math.min(text.length, 600) + 70) / 3);
 const EVERY = 75, HUT = "d" + "0".repeat(16), SHUT = "p" + "0".repeat(16), HUT_OF = (name) => "d" + idOf(name).slice(-16), FIRST_ID = 900000000000000000n;
 const iso = (at = Date.now()) => new Date(at).toISOString(), idOf = (name) => { for (const [id, n] of NAMES) if (n === name) return id; return null; };
 let ids = 0n; const newId = () => String(FIRST_ID + ids++), newCode = () => "p" + (ids++).toString(16).padStart(16, "0");
-// Over plain http (another machine of the house) the browser has no randomUUID.
-const uuid = () => crypto.randomUUID?.() ?? "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (+c ^ (Math.random() * 16) >> (+c / 4)).toString(16));
 const newRef = () => Array.from({ length: 6 }, () => "ABCDEFGHJKMNPQRTUVWXYZ2346789"[Math.floor(Math.random() * 29)]).join("");
 
 /* --- the conversations that wait: { id, room, list: [{ id, who, at, reply, text }], n, tokens, idle: since when nobody wrote (game clock) } --- */
@@ -170,7 +168,7 @@ function analyse(end) {
 function tidy(end) {
   const ops = ["move", "merge", "delete"], one = () => {
     const op = ops.shift(); if (!op) return end();
-    const ds = pick(DOSSIERS.filter((d) => d.items.length > 3)), dr = ds.items.at(-1), to = op === "move" ? (dr + 1 + Math.floor(Math.random() * 6)) % 7 : null, ref = newRef(); const grave = op === "move" ? null : { id: uuid(), op, status: "done", run: "nightly", at: iso(), ref, memberId: ds.id, drawer: DRAWER_KEYS[dr], reason: pick(op === "merge" ? WHY_MERGED : WHY_REMOVED), merged: op === "merge" ? [newRef()] : [] };
+    const ds = pick(DOSSIERS.filter((d) => d.items.length > 3)), dr = ds.items.at(-1), to = op === "move" ? (dr + 1 + Math.floor(Math.random() * 6)) % 7 : null, ref = newRef(); const grave = op === "move" ? null : { id: crypto.randomUUID(), op, status: "done", run: "nightly", at: iso(), ref, memberId: ds.id, drawer: DRAWER_KEYS[dr], reason: pick(op === "merge" ? WHY_MERGED : WHY_REMOVED), merged: op === "merge" ? [newRef()] : [] };
     tell([{ kind: "tidy", at: iso(), op, memberId: ds.id, drawer: DRAWER_KEYS[dr], to: to === null ? null : DRAWER_KEYS[to], ref, grave }]); after(6, one);
     dayTidy(ds.name, op === "move" ? `#${ref} déplacé de ${DRAWERS[dr][0]} vers ${DRAWERS[to][0]}` : op === "merge" ? `#${grave.merged[0]} fusionné dans #${ref}` : `#${ref} retiré`);
   }; one();
@@ -201,7 +199,7 @@ function other() {
   else if (r < 0.34) { const file = pick(FILES); tell([{ kind: "tool", at, tool: "makeFile", file, room }]); dayTool("makeFile", file); }
   else if (r < 0.46) { tell([{ kind: "tool", at, tool: "searchWeb", file: null, room }]); dayTool("searchWeb"); }
   else if (r < 0.56) { const tool = pick(["createPoll", "renameChannel", "addReaction", "setReminder"]); tell([{ kind: "tool", at, tool, file: null, room }]); dayTool(tool); }
-  else if (r < 0.66) tell([{ kind: "skill", at, skillId: uuid(), name: pick(["resume-de-soiree", "tier-list", "recette-express"]), memberId: idOf(pick(["Lou", "Nico", "Sacha"])) }]);
+  else if (r < 0.66) tell([{ kind: "skill", at, skillId: crypto.randomUUID(), name: pick(["resume-de-soiree", "tier-list", "recette-express"]), memberId: idOf(pick(["Lou", "Nico", "Sacha"])) }]);
   else if (r < 0.76) tell([{ kind: "gap", at, wish: Math.random() < 0.4 }]);
   else if (r < 0.84) deployAuto(); // #autodeploy plays one now and then
   else if (r < 0.92) { const memberId = idOf(pick(["Sacha", "Malik", "Inès"])); if (memberId) { inVoice(memberId, true); after(90, () => inVoice(memberId, false)); tell([{ kind: "voice", at, memberId, channelId: world.voice.channels[0]?.id ?? newId() }]); dayVoice(nameOf(memberId)); } }

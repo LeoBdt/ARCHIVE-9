@@ -1,6 +1,6 @@
 import type { GameChange, GameStore, SavedGame } from "@archive-9/db/game-store";
 import { gameNotes, gameOptions, lookSchema, PET_NEEDS, type Found, type GameAccount, type GameNotes, type GameOptions } from "@archive-9/game-protocol/account";
-import { PETS, type Look, type Pet } from "@archive-9/game-protocol/look";
+import { ownLook, PETS, unowned, type Look, type Pet } from "@archive-9/game-protocol/look";
 import { housesOf, type FoundKind, type Houses } from "@archive-9/game-protocol/places";
 import { fromWire, MOTIONS, toWire, type Pose } from "@archive-9/game-protocol/protocol";
 import { HELD_MAX_S, RUN_SPEED } from "@archive-9/game-protocol/rules";
@@ -35,6 +35,8 @@ export class Account {
   /** Where they last stood, however long ago. */
   pose: Pose | null;
   readonly #found: Map<string, Found>;
+  /** The paid pieces that are theirs. */
+  readonly #owned: ReadonlySet<string>;
   /** Found, and not in the database yet. */
   #fresh: Found[] = [];
   readonly #changed = new Set<keyof GameChange>();
@@ -53,7 +55,10 @@ export class Account {
     this.kept = saved !== null;
     this.#stored = stored;
     this.#found = new Map((saved?.found ?? []).map(({ kind, id, at }) => [keyOf(kind, id), { kind: kind as FoundKind, id, at: at.toISOString() }]));
-    this.look = lookSchema.safeParse(saved?.look).data ?? null;
+    this.#owned = new Set(saved?.owned);
+    const look = lookSchema.safeParse(saved?.look).data;
+    // Saved before this was checked: what isn't theirs comes off.
+    this.look = look ? ownLook(look, this.#owned) : null;
     this.pet = PETS.find((id) => id === saved?.pet) ?? null;
     this.options = gameOptions.safeParse(saved?.options).data ?? null;
     this.notes = gameNotes.safeParse(saved?.notes).data ?? null;
@@ -65,7 +70,7 @@ export class Account {
   /** As their page is told of it: without what the database doesn't have yet, or it would never be said again. */
   toPage(): GameAccount {
     const { look, pet, options, notes } = this;
-    return { found: [...this.#found.values()].filter((f) => !this.#fresh.includes(f)), look, pet, options, notes };
+    return { found: [...this.#found.values()].filter((f) => !this.#fresh.includes(f)), owned: [...this.#owned], look, pet, options, notes };
   }
 
   has(kind: FoundKind, id: string): Found | undefined {
@@ -89,6 +94,11 @@ export class Account {
   mayHave(pet: Pet | null): boolean {
     const needs = pet && PET_NEEDS[pet];
     return !needs || needs.ids.every((id) => this.has(needs.kind, id));
+  }
+
+  /** False for a look with a paid piece they don't own. */
+  mayWear(look: Look): boolean {
+    return unowned(look, this.#owned).length === 0;
   }
 
   change(what: Partial<Pick<Account, "look" | "pet" | "options" | "pose">>): void {

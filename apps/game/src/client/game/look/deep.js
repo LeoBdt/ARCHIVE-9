@@ -3,13 +3,13 @@ import { cam } from "../engine/three-setup.js";
 import { grassMat } from "../world/land.js";
 import { SEW } from "../world/sewers-hook.js";
 import { HEAP, ISLE } from "../world/sewers-plan.js";
-import { U, full, on } from "./state.js";
+import { U } from "./state.js";
 import { L } from "./tiles.js";
 import { repaintAll } from "./palette.js";
 import { wearAll, wearAs, wearVoxel } from "./wear.js";
 
 /* ---------- under the ground: damp stone, thick water, darkness with pools of light ----------
-   For a place that asks for it (the new sewers: SEW.below). Rain never comes there, and "indoors" the textures leave the walls as they are. Here they
+   For a place that asks for it (the sewers: SEW.below). Rain never comes there, and "indoors" the textures leave the walls as they are. Here they
    sweat instead: a tide mark over the water, runs and lime under the vaults, moss where it is wet or closed in, a film on the paving and puddles in
    its hollows. What is wet gives back the room: the ray is followed to the walls of the place you are in, and the lamps' own light is read there, in the
    3D picture. The water is thick: it throws only a faint moving light on what stands near it, and leaves its brown line on the stone. */
@@ -27,13 +27,13 @@ vec3 lkCave(vec3 p, vec3 r) { vec3 q = mix(p - lkDeepLo, lkDeepHi - p, step(vec3
 float lkNet(vec2 p) { float a = abs(lkN(p * 0.9 + vec2(lkT * 0.22, lkT * 0.13)) - lkN(p * 1.15 - vec2(lkT * 0.17, -lkT * 0.19))); return smoothstep(0.13, 0.0, a); }
 #endif
 `;
-const damp = (rich) => `if (lkDeep > 0.5 && lkTp.y < -0.3) { int l = vSurf.z > -0.5 ? int(mod(vSurf.z + 0.5, 100.0)) : -1; vec3 p = lkTp, n = lkTn, q = (floor((p - n * 0.02) * 16.0) + 0.5) / 16.0; bool up = n.y > 0.5, dn = n.y < -0.5; vec2 f = up || dn ? q.xz : vec2(abs(n.x) > 0.5 ? q.z : q.x, q.y);
-  float cl = 1.0 - lkVq.a, h1 = lkH(floor(f * 16.0)), big = lkN(f * 0.11 + 3.0), mid = lkN(f * 0.42 + 9.0), over = p.y - lkDeepY; vec3 c = diffuseColor.rgb; ${rich ? "c *= lkOut < 0.5 ? lkCh : vec3(1.0);" : ""}
+const damp = () => `if (lkDeep > 0.5 && lkTp.y < -0.3) { int l = vSurf.z > -0.5 ? int(mod(vSurf.z + 0.5, 100.0)) : -1; vec3 p = lkTp, n = lkTn, q = (floor((p - n * 0.02) * 16.0) + 0.5) / 16.0; bool up = n.y > 0.5, dn = n.y < -0.5; vec2 f = up || dn ? q.xz : vec2(abs(n.x) > 0.5 ? q.z : q.x, q.y);
+  float cl = 1.0 - lkVq.a, h1 = lkH(floor(f * 16.0)), big = lkN(f * 0.11 + 3.0), mid = lkN(f * 0.42 + 9.0), over = p.y - lkDeepY; vec3 c = diffuseColor.rgb; c *= lkOut < 0.5 ? lkCh : vec3(1.0);
   bool stone = vNsF < 0.5 && (l == ${L.rock3} || l == ${L.brick3} || l == ${L.rtop3} || l == ${L.wall3} || l == ${L.keep3} || l == ${L.flag2});
   if (stone) { c *= mix(vec3(0.74, 0.82, 1.08), vec3(1.20, 1.02, 0.84), smoothstep(0.28, 0.72, big)) * (0.74 + 0.5 * mid);
     if (!up) { float tide = 0.9 + 0.9 * lkN(vec2(f.x * 0.35, 4.0)) + 0.25 * lkN(vec2(f.x * 2.0, 8.0)), w = 1.0 - smoothstep(tide - 0.3, tide + 0.3, over + (lkAl - 0.6) * 0.3);
       float run = lkN(vec2(f.x * 2.1, f.y * 0.10 + 2.0)) * lkN(vec2(f.x * 0.55 + 9.0, f.y * 0.06)), r = dn ? 0.0 : smoothstep(0.30, 0.52, run); c *= mix(vec3(1.0), mix(vec3(0.44, 0.40, 0.29), vec3(0.36, 0.31, 0.19), smoothstep(0.5, 0.0, over)), w) * (1.0 - 0.45 * r);
-      ${rich ? "float li = lkN(vec2(f.x * 2.7 + 40.0, f.y * 0.13)) * (0.7 + 0.3 * lkN(vec2(f.x * 7.0, f.y * 0.5))); if (!dn && li > 0.66 + h1 * 0.16) c = mix(c, c * 1.5 + vec3(0.03, 0.045, 0.045), 0.55 * smoothstep(0.3, 0.7, mid)); // lime\n      c = mix(c, vec3(0.30, 0.255, 0.15), step(abs(over - tide - 0.12), 0.07) * step(0.35, h1) * 0.6); c = mix(c, vec3(0.20, 0.165, 0.085), step(abs(over - 0.42 - 0.12 * mid), 0.05) * step(0.3, h1) * 0.7); // two lines of silt: the high water's, the everyday one's" : ""}
+      float li = lkN(vec2(f.x * 2.7 + 40.0, f.y * 0.13)) * (0.7 + 0.3 * lkN(vec2(f.x * 7.0, f.y * 0.5))); if (!dn && li > 0.66 + h1 * 0.16) c = mix(c, c * 1.5 + vec3(0.03, 0.045, 0.045), 0.55 * smoothstep(0.3, 0.7, mid)); // lime\n      c = mix(c, vec3(0.30, 0.255, 0.15), step(abs(over - tide - 0.12), 0.07) * step(0.35, h1) * 0.6); c = mix(c, vec3(0.20, 0.165, 0.085), step(abs(over - 0.42 - 0.12 * mid), 0.05) * step(0.3, h1) * 0.7); // two lines of silt: the high water's, the everyday one's
       float m = w * 0.42 + r * 0.34 + min(cl, 0.6) * 0.45 + mid * 0.55 + (0.6 - lkAl) * 0.45; if (m > 0.86 + h1 * 0.26) c = mix(c, vec3(0.050, 0.135, 0.040) * (0.55 + 0.9 * h1) * mix(1.0, 1.9, step(0.88, h1)), 0.9);
       lkFilm = max(w * 0.85, r * 0.75); lkFilm *= 0.5 + 0.5 * lkAl; }
     else { float hollow = lkN(q.xz * 0.30 + 17.0) * 0.72 + lkN(q.xz * 1.1) * 0.28 + (0.55 - lkAl) * 0.10, pd = step(0.565, hollow); float m = mid * 0.65 + (0.62 - lkAl) * 0.9 + min(cl, 0.5) * 0.5; if (pd < 0.5 && m > 0.60 + h1 * 0.30) c = mix(c, vec3(0.055, 0.150, 0.040) * (0.6 + 0.8 * h1), 0.88); c *= mix(0.80, 0.30, pd); lkFilm = pd > 0.5 ? 2.0 : 0.30 + 0.35 * smoothstep(0.42, 0.56, hollow); } }
@@ -51,10 +51,10 @@ const SHINE = `if (lkDeep > 0.5) { vec3 v = normalize(lkAt - lkO), n0 = normaliz
   float hgt = lkAt.y - lkDeepY; if (hgt > 0.0 && hgt < 7.0 && vNsF < 14.0) { vec2 g = floor((abs(n0.y) > 0.5 ? lkAt.xz : vec2(lkAt.x + lkAt.z, lkAt.y * 1.6)) * 8.0) / 8.0; float near = n0.y > 0.5 ? 0.0 : 1.0 - hgt / 7.0; lkC += lkNet(g) * near * near * vec3(0.075, 0.062, 0.028) * (0.06 + diffuseColor.rgb * 2.2) * lkVq.a; } }`;
 export function initDeep() {
   Object.assign(U, { lkDeep: { value: 0 }, lkDeepY: { value: -14.4 }, lkDeepLo: v3(), lkDeepHi: v3(), lkDeepSky: { value: new T.Vector4(0, 0, 0, 0) } });
-  wearVoxel((s, m, o) => { if (!on("textures") || !on("eau") || !o.paint || !o.head?.includes("LK_VOXEL")) return; Object.assign(s.uniforms, U); o.head += CAVE_GLSL + "float lkFilm = 0.0;\n"; o.paint += damp(full()); o.late = (o.late ?? "") + SHINE; });
+  wearVoxel((s, m, o) => { if (!o.paint || !o.head?.includes("LK_VOXEL")) return; Object.assign(s.uniforms, U); o.head += CAVE_GLSL + "float lkFilm = 0.0;\n"; o.paint += damp(); o.late = (o.late ?? "") + SHINE; });
   // THE WATER of such a place: thick, tea and silt. It hides its bed, shines little, and shows where it goes: streaks drawn along the current, ink that
   // the papers have let go, scum in rafts where it is held up. dpAdv: a noise the current carries; dpLic: the same, pulled out into streaks
-  wearAs(SEW.water, (s, o) => { if (!on("eau")) return; o.def.push("LK_DIM 0.8"); o.head = CAVE_GLSL;
+  wearAs(SEW.water, (s, o) => { o.def.push("LK_DIM 0.8"); o.head = CAVE_GLSL;
     s.fragmentShader = `vec3 dpN; vec2 dpQ; float dpA, dpF;
       float dpAdv(vec2 p, vec2 v, float f) { float a = fract(lkT * 0.13), b = fract(lkT * 0.13 + 0.5); return mix(lkN((p - v * a * 7.0) * f + 31.0), lkN((p - v * b * 7.0) * f + 77.0), abs(1.0 - 2.0 * a)); }
       float dpLic(vec2 p, vec2 v, float f) { vec2 d = v / max(length(v), 0.05) * 0.42; float n = 0.0; for (int i = -2; i <= 2; i++) n += dpAdv(p + d * float(i), v, f); return smoothstep(0.30, 0.70, n / 5.0); }\n` + s.fragmentShader
@@ -74,7 +74,7 @@ export function initDeep() {
       #endif
     }`; });
   // what falls: the same water, brown where it is whole, cream where it breaks, and a boil of scum at the foot
-  wearAs(SEW.fall, (s, o) => { if (!on("eau")) return; o.head = CAVE_GLSL; s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance *= 0.0;");
+  wearAs(SEW.fall, (s, o) => { o.head = CAVE_GLSL; s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance *= 0.0;");
     o.late = `{ vec3 q = floor(lkAt * 8.0) / 8.0; float up = q.y - lkDeepY, y = q.y + lkT * 7.0, a = lkN(vec2(q.z * 1.5 + q.x, y * 0.11)) * 0.55 + lkN(vec2(q.z * 5.0, y * 0.24)) * 0.45, foot = 1.0 - smoothstep(0.0, 2.0 + 1.2 * lkN(vec2(q.z * 2.0, lkT * 1.5)), up), wh = clamp(step(0.42, a) * 0.22 + step(0.52, a) * 0.28 + step(0.63, a) * 0.34 + foot * step(0.34, a) * 0.6, 0.0, 0.92); vec3 li = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(material.diffuseColor, vec3(0.03));
       lkC = mix(li * vec3(0.130, 0.150, 0.066) * (0.7 + 0.6 * a) + vec3(0.006, 0.007, 0.003), li * vec3(0.95, 0.90, 0.64) + vec3(0.040, 0.038, 0.025), wh); }`; });
   // what is built once the look is on goes through it too: its colours, its materials

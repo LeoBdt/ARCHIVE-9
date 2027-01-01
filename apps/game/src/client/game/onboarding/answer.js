@@ -12,10 +12,10 @@ import { letterFly, letterGone, letterHand } from "./letter.js";
 import { myName } from "./sheet.js";
 
 /* ---------- the answer: your letter goes up to the eye, it is read, the answer comes down to you with your pay ---------- */
-// PAY: what a secret pays too (the admin panel's « Un secret rapporte »). Prod: the server pays, once per account, inside the day's cap
+// PAY: what a secret pays too (the admin panel's « Un secret rapporte »). Into this browser's purse, like every coin until the server holds it
 export const PAY = 150;
 const EYE = [0, 15.7, -13.2], T_UP = 1.5, T_READ = 2.7, T_DOWN = 1.1, T_END = 4.1;
-const A = { show: null, box: null, done: null, paid: false };
+const A = { box: null, done: null, paid: false };
 /** The scene: the camera at your back, low, then up the tower with the letter. `then`: once it is over, or skipped. */
 export function answerPlay(then) {
   const p = player.position.clone(), eye = V(...EYE), at0 = V(Math.max(-2.2, Math.min(2.2, p.x * 0.4 + 1.2)), 1.5, Math.min(5.4, p.z + 5.6)) /* between the two lamps of the court, before the well */; player.rotation.y = Math.PI; let over = false, t0 = null, step = 0;
@@ -39,6 +39,8 @@ export function answerShow(word, paid, done) {
   b.querySelector("button").onclick = answerTake; LAYER.append(b); void b.offsetWidth; b.classList.add("in");
 }
 export const answerOpen = () => !!A.done;
+/** Put away unread, nothing paid. */
+export function answerDrop() { A.done = null; A.box?.remove(); }
 export function answerTake() {
   const done = A.done; if (!done) return; A.done = null;
   if (!A.paid) {

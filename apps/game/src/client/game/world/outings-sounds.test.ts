@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { RATE, SOUNDS, samples } from "./outings-sounds.js";
+import * as made from "./outings-sounds.js";
+
+const { RATE, SOUNDS, samples } = made as { RATE: number; SOUNDS: string[]; samples: (name: string) => Float32Array };
 
 /** Where the weight of a sound lies, in Hz: the mean of its spectrum (a plain transform over its first `n` samples). */
 function weight(a: Float32Array, n = 2048): number {

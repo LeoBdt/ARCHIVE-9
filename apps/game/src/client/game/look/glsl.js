@@ -4,7 +4,7 @@ uniform float lkT, lkNight, lkStars, lkFogL, lkFogN, lkFogMax, lkMist, lkMistY, 
 uniform vec3 lkO, lkX, lkY, lkZ, lkSkyZ, lkSkyM, lkSkyH, lkSunDir, lkSunGlow, lkDisc, lkFogC, lkLift, lkGain, lkBounce, lkRim, lkVolO, lkVolS;
 float lkH(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 uniform sampler2D lkNz; float lkN(vec2 p) { return textureLod(lkNz, p * 0.015625, 0.0).r; } // slow noise, 0..1, one step a unit: read from a picture (state.js), five times cheaper than worked out
-// how far a thing is, as the full tier's picture keeps it (post.js): one over the square, so that the pixel of an edge, the mean of four samples, stays about as far as the NEAR thing. A mean of metres put it halfway to the hills, and the blur ate the smooth edges
+// how far a thing is, as the picture keeps it (post.js): one over the square, so that the pixel of an edge, the mean of four samples, stays about as far as the NEAR thing. A mean of metres put it halfway to the hills, and the blur ate the smooth edges
 float lkKeep(float d) { return min(250000.0 / (d * d), 60000.0); } float lkMetres(float a) { return 500.0 / sqrt(max(a, 0.2)); }
 // the sky without its clouds, in a direction: three colours, and the glow around the sun or the moon
 vec3 lkSky(vec3 d) { float e = max(d.y, 0.0), s = max(dot(d, lkSunDir), 0.0); vec3 c = mix(lkSkyH, lkSkyM, smoothstep(0.0, 0.26, e)); c = mix(c, lkSkyZ, smoothstep(0.16, 0.85, e));

@@ -1037,3 +1037,29 @@ export const gameItems = pgTable(
   },
   (t) => [primaryKey({ columns: [t.memberId, t.kind, t.itemId] })],
 );
+
+/**
+ * Someone agreed to show their profile picture to the model: the site asks, the bot answers. The picture itself is never kept.
+ * Their last answer stays, the others go after a day.
+ */
+export const gamePortraits = pgTable(
+  "game_portraits",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    memberId: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    /** The picture they agreed to show, by its Discord hash. */
+    avatar: text().notNull(),
+    /** waiting, asking (the bot has it), ok, redo, down, unsent (no model had it) or cap (packages/game-protocol/src/portrait.ts). */
+    status: text().notNull().default("waiting"),
+    /** The character the page made of it, then the model's. */
+    code: jsonb().notNull(),
+    look: jsonb(),
+    subject: text(),
+    says: text(),
+    costUsd: numeric({ precision: 12, scale: 8, mode: "number" }).notNull().default(0),
+    askedAt: createdAt(),
+  },
+  (t) => [index().on(t.askedAt), uniqueIndex("game_portraits_one_waiting").on(t.memberId).where(sql`${t.status} in ('waiting', 'asking')`)],
+);

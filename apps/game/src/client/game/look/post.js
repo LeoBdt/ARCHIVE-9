@@ -1,14 +1,14 @@
 import * as T from "three";
 import { R, SMOOTH, S, cam, scene, sun } from "../engine/three-setup.js";
 import { PARS, VOL } from "./glsl.js";
-import { ST, U, full, on } from "./state.js";
+import { U, later } from "./state.js";
 import { camTarget } from "../engine/loop.js";
 import { CINE } from "../ui/announce-queue.js";
 import { ZM } from "../emotes/zone.js";
 import { deepHere } from "./rooms.js";
 import { drop as dropMirror, mirrorFrame } from "./mirror.js";
 
-/* ---------- the full tier's picture ----------
+/* ---------- the picture ----------
    The kingdom is drawn off screen in light without a ceiling (half floats), its distance kept in the picture's fourth channel: no second pass over
    the world, no depth to copy. Then: the glow (a pyramid of halves, from half the size down), the light in the air (half the size: sixteen
    steps from the eye to the first thing, asking the sun's shadow map and the lamps' 3D picture), and ONE last pass that adds them and grades. */
@@ -52,7 +52,7 @@ export function initPost() {
   mSoft = pass({ m: tx(), px: v2(), foc: { value: 27 }, k: { value: 0 } }, PARS + `uniform sampler2D m; uniform vec2 px; uniform float foc, k; ${COC}
     void main() { vec4 c = texture2D(m, vUv); float g = coc(c.a) + 0.0005, w = g, land = c.a < 700.0 ? g : 0.0; vec3 s = c.rgb * g; for (int i = 0; i < 22; i++) { float a = float(i) * 2.39996, r = sqrt((float(i) + 0.8) / 22.0); vec4 t = texture2D(m, vUv + vec2(cos(a), sin(a)) * r * px); g = coc(t.a) + 0.0005; s += t.rgb * g; w += g; if (t.a < 700.0) land += g; } gl_FragColor = vec4(s / w, land / w); }`);
   mTent = pass({ m: tx(), px: v2() }, "uniform sampler2D m; uniform vec2 px; void main() { vec4 s = vec4(0.0); for (int i = 0; i < 4; i++) s += texture2D(m, vUv + vec2(i < 2 ? -0.75 : 0.75, i == 0 || i == 2 ? -0.75 : 0.75) * px); gl_FragColor = s * 0.25; }");
-  mLast = pass({ keep: { value: 0 }, ...U, m: tx(), g: tx(), a: tx(), o: tx(), f: tx(), oa: { value: 0 }, fa: { value: 0 }, foc: { value: 27 }, ga: { value: 0 }, aa: { value: 0 }, wide: { value: 0 }, px: v2(), grade: { value: 1 } }, PARS + `uniform float keep; uniform sampler2D m, g, a, o, f; uniform float ga, aa, oa, fa, foc, grade, wide; uniform vec2 px; float coc(float d) { return smoothstep(0.55, 3.2, (d - foc) / foc) * fa; }
+  mLast = pass({ keep: { value: 0 }, ...U, m: tx(), g: tx(), a: tx(), o: tx(), f: tx(), oa: { value: 0 }, fa: { value: 0 }, foc: { value: 27 }, ga: { value: 0 }, aa: { value: 0 }, wide: { value: 0 }, px: v2() }, PARS + `uniform float keep; uniform sampler2D m, g, a, o, f; uniform float ga, aa, oa, fa, foc, wide; uniform vec2 px; float coc(float d) { return smoothstep(0.55, 3.2, (d - foc) / foc) * fa; }
     void main() { ivec2 at = ivec2(gl_FragCoord.xy), hi = textureSize(m, 0) - 1; vec4 c0 = texelFetch(m, at, 0); vec3 c = c0.rgb; float melt = 0.0; c0.a = lkMetres(c0.a);
       if (oa > 0.0) { float s = 0.0, w = 0.0; for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { vec4 t = texture2D(o, vUv + (vec2(float(x), float(y)) - 1.5) * px); float k = 1.0 / (0.02 + abs(t.g * 100.0 - c0.a)); s += t.r * k; w += k; } s = c0.a < 90.0 ? s / w : 1.0; s = mix(1.0, s, mix(0.6, 1.0, lkOut) / (1.0 + 0.25 * max(0.0, dot(c, vec3(0.33)) - 1.0))); c *= mix(vec3(s), vec3(1.0), (1.0 - s) * mix(vec3(0.22, 0.10, 0.04), vec3(0.16, 0.06, 0.18), lkOut)); } // (indoors every shelf is close to a pale wall: lighter there, and brown, or the walls look stained)
       // out of focus: fa is how wide the disc gets, in pixels. Under four of them it is worked out here, at full size; over, the half-size picture takes over little by little
@@ -61,12 +61,12 @@ export function initPost() {
       // the light in the air, from the four half-size places around that are as far as this one
       if (aa > 0.0) { vec2 q = gl_FragCoord.xy * 0.5 - 0.5, f = fract(q); ivec2 o = ivec2(floor(q)), top = textureSize(a, 0) - 1; vec3 s = vec3(0.0); float w = 0.0; for (int i = 0; i < 4; i++) { ivec2 e = ivec2(i & 1, i >> 1); vec4 t = texelFetch(a, clamp(o + e, ivec2(0), top), 0); float g = (e.x == 1 ? f.x : 1.0 - f.x) * (e.y == 1 ? f.y : 1.0 - f.y) / (0.03 + abs(t.a - c0.a) / c0.a) + 1e-4; s += t.rgb * g; w += g; } c += s / w; }
       if (ga > 0.0) c += texture2D(g, vUv).rgb * ga;
-      if (grade > 0.5) c = lkGrade(c); else c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(0.41666)) - 0.055, step(0.0031308, c));
+      c = lkGrade(c);
       gl_FragColor = vec4(c + (lkH(gl_FragCoord.xy + fract(lkT)) - 0.5) / 255.0, keep > 0.5 ? melt : 1.0); }`); // (keep: the enlargement comes next and asks where it is soft. On the canvas a picture is opaque)
   // on a dense screen the page enlarges the game's picture in hard squares, and that is wanted: but a blur made of squares is no blur. So it is enlarged here: hard where it is sharp, melting (a cubic, in four reads) where it is out of focus
   mLarge = pass({ m: tx() }, `uniform sampler2D m; void main() { vec2 z = vec2(textureSize(m, 0)), q = vUv * z; vec4 h = texelFetch(m, min(ivec2(q), ivec2(z) - 1), 0); vec3 c = h.rgb; if (h.a > 0.01) { vec2 i = floor(q - 0.5), f = q - 0.5 - i, f2 = f * f, f3 = f2 * f, w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0, w3 = f3 / 6.0, w2 = 1.0 - w0 - w1 - w3, a = w0 + w1, b = w2 + w3, p = (i - 0.5 + w1 / a) / z, r = (i + 1.5 + w3 / b) / z;
       c = mix(c, (texture2D(m, p).rgb * a.x + texture2D(m, vec2(r.x, p.y)).rgb * b.x) * a.y + (texture2D(m, vec2(p.x, r.y)).rgb * a.x + texture2D(m, r).rgb * b.x) * b.y, h.a); } gl_FragColor = vec4(c, 1.0); }`);
-  ST.listen.push(() => { if (!full()) drop(); shadows(); });
+  later(shadows);
 }
 function drop() { for (const t of [main, one, air, even, ao, ...soft, ...glow]) t?.dispose(); main = one = air = even = ao = null; glow = []; soft = []; dropMirror(); size = [0, 0]; }
 function fit(w, h) {
@@ -76,38 +76,36 @@ function fit(w, h) {
   ao = new T.WebGLRenderTarget(w >> 1, h >> 1, { ...o, type: T.UnsignedByteType, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); soft = [0, 1].map(() => new T.WebGLRenderTarget(w >> 1, h >> 1, o));
   [air, even] = [0, 1].map(() => new T.WebGLRenderTarget(Math.ceil(w / 2), Math.ceil(h / 2), o));
 }
-// the sun's shadows: 170 m on 2048 texels are 8 cm each, steps you can count when the sun is low; the full tier doubles them
-function shadows() { const n = full() ? 4096 : 2048, h = sun.shadow; if (h.mapSize.x === n) return; h.mapSize.set(n, n); h.map?.dispose(); h.map = null; R.shadowMap.needsUpdate = true; }
+// the sun's shadows: 170 m on 2048 texels are 8 cm each, steps you can count when the sun is low; here they are twice as fine
+function shadows() { const h = sun.shadow; h.mapSize.set(4096, 4096); h.map?.dispose(); h.map = null; R.shadowMap.needsUpdate = true; }
 const draw = (mat, to) => { Q.material = mat; R.setRenderTarget(to); R.render(QS, QC); };
 const V2 = new T.Vector2();
 // the canvas is as fine as the screen, the renderer is not told: the world, its points of light, the outlines go on being drawn at the game's own size
 let larger = false;
 export function dense() {
-  const k = full() ? Math.min(4, Math.max(1, S.px * devicePixelRatio)) : 1, c = R.domElement; R.getSize(V2); const w = Math.floor(V2.x * k), h = Math.floor(V2.y * k); larger = k > 1;
+  const k = Math.min(4, Math.max(1, S.px * devicePixelRatio)), c = R.domElement; R.getSize(V2); const w = Math.floor(V2.x * k), h = Math.floor(V2.y * k); larger = k > 1;
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; R.setViewport(0, 0, w, h); }
 }
 // odd: this picture is the mirror's turn, the next one the shadows'
 export function drawFull(odd) {
   R.getDrawingBufferSize(V2); fit(V2.x, V2.y); const reset = R.info.autoReset, clear = R.autoClear; R.shadowMap.needsUpdate = !mirrorFrame(V2.x, V2.y, odd) || !odd; // (no water in sight: the shadows have every picture)
   R.setRenderTarget(main); R.render(scene, cam); R.info.autoReset = false; R.autoClear = false; // (what the counters say is the kingdom's cost, plus these few triangles)
-  if (on("contact")) { mAo.uniforms.m.value = main.texture; mAo.uniforms.px.value.set(2 / V2.x, 2 / V2.y); draw(mAo, ao); }
+  mAo.uniforms.m.value = main.texture; mAo.uniforms.px.value.set(2 / V2.x, 2 / V2.y); draw(mAo, ao);
   // the far ground goes soft: barely when you play, plainly when the camera stands back and the kingdom should look like a model on a table. Not in a show nor in a film (what they show IS far), never the sky
-  const focus = Math.max(4, camTarget.distanceTo(cam.position)), blur = on("flou") && !S.room && !S.st && !S.intro && !CINE.cur && !ZM.shows.size ? (0.12 + 0.8 * Math.min(1, Math.max(0, (focus - 45) / 60))) * 12 * (V2.y / 900) : 0, wide = blur > 2.4; // (in pixels, for a window of 900)
+  const focus = Math.max(4, camTarget.distanceTo(cam.position)), blur = !S.room && !S.st && !S.intro && !CINE.cur && !ZM.shows.size ? (0.12 + 0.8 * Math.min(1, Math.max(0, (focus - 45) / 60))) * 12 * (V2.y / 900) : 0, wide = blur > 2.4; // (in pixels, for a window of 900)
   if (wide) {
     for (const p of [mHalf, mSoft]) { p.uniforms.foc.value = focus; p.uniforms.k.value = 1; } mHalf.uniforms.m.value = main.texture; draw(mHalf, soft[0]);
     mSoft.uniforms.m.value = soft[0].texture; mSoft.uniforms.px.value.set(blur / V2.x, blur / V2.y); draw(mSoft, soft[1]); mTent.uniforms.m.value = soft[1].texture; mTent.uniforms.px.value.set(1 / soft[1].width, 1 / soft[1].height); draw(mTent, soft[0]);
   }
-  if (on("eclat")) {
-    mFirst.uniforms.m.value = main.texture; mFirst.uniforms.px.value.set(1 / V2.x, 1 / V2.y); draw(mFirst, glow[0]);
-    for (let i = 1; i < LEVELS; i++) { mDown.uniforms.m.value = glow[i - 1].texture; mDown.uniforms.px.value.set(1 / glow[i - 1].width, 1 / glow[i - 1].height); draw(mDown, glow[i]); }
-    for (let i = LEVELS - 1; i > 0; i--) { mUp.uniforms.m.value = glow[i].texture; mUp.uniforms.px.value.set(1 / glow[i].width, 1 / glow[i].height); mUp.uniforms.k.value = 0.85; draw(mUp, glow[i - 1]); }
-  }
-  if (on("rayons") && sun.shadow.map) {
+  mFirst.uniforms.m.value = main.texture; mFirst.uniforms.px.value.set(1 / V2.x, 1 / V2.y); draw(mFirst, glow[0]);
+  for (let i = 1; i < LEVELS; i++) { mDown.uniforms.m.value = glow[i - 1].texture; mDown.uniforms.px.value.set(1 / glow[i - 1].width, 1 / glow[i - 1].height); draw(mDown, glow[i]); }
+  for (let i = LEVELS - 1; i > 0; i--) { mUp.uniforms.m.value = glow[i].texture; mUp.uniforms.px.value.set(1 / glow[i].width, 1 / glow[i].height); mUp.uniforms.k.value = 0.85; draw(mUp, glow[i - 1]); }
+  if (sun.shadow.map) {
     const u = mAir.uniforms; u.m.value = main.texture; u.shM.value = sun.shadow.map.texture; u.shX.value.copy(sun.shadow.matrix); u.sunC.value.copy(sun.color).multiplyScalar(sun.intensity);
     u.dens.value = S.room ? 0.006 : 0.0007 + 0.0035 * U.lkMist.value; const deep = deepHere(); u.lampA.value = deep ? 0.55 : U.lkNight.value * (S.room ? 0.6 : 3.2); if (deep) { u.low.value.set(...deep[0]); u.lowY.value.set(deep[2], deep[1]); u.dens.value = 0.012; } else u.lowY.value.y = 0; u.reach.value = S.room ? 40 : 95; draw(mAir, air);
     for (const [from, to, x, y] of [[air, even, 1, 0], [even, air, 0, 1]]) { mEven.uniforms.m.value = from.texture; mEven.uniforms.way.value.set(x, y); draw(mEven, to); }
   }
-  const u = mLast.uniforms; u.m.value = main.texture; u.g.value = glow[0].texture; u.ga.value = on("eclat") ? 0.42 : 0; u.a.value = air.texture; u.aa.value = on("rayons") ? 1 : 0; u.px.value.set(1 / air.width, 1 / air.height); u.o.value = ao.texture; u.oa.value = on("contact") ? 1 : 0; u.f.value = soft[0].texture; u.wide.value = wide ? 1 : 0; u.fa.value = blur; u.foc.value = focus; u.grade.value = on("etalonnage") ? 1 : 0;
+  const u = mLast.uniforms; u.m.value = main.texture; u.g.value = glow[0].texture; u.ga.value = 0.42; u.a.value = air.texture; u.aa.value = 1; u.px.value.set(1 / air.width, 1 / air.height); u.o.value = ao.texture; u.oa.value = 1; u.f.value = soft[0].texture; u.wide.value = wide ? 1 : 0; u.fa.value = blur; u.foc.value = focus;
   u.keep.value = larger ? 1 : 0;
   if (larger) { one ??= new T.WebGLRenderTarget(V2.x, V2.y, { depthBuffer: false, generateMipmaps: false }); draw(mLast, one); mLarge.uniforms.m.value = one.texture; draw(mLarge, null); } else { one?.dispose(); one = null; draw(mLast, null); }
   R.info.autoReset = reset; R.autoClear = clear;

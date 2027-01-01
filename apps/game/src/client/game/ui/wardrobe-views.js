@@ -17,7 +17,7 @@ import { html } from "../../ui/html.ts";
    The characters are the game's (wearFigure, 32-wear-2-figure.js). One that is shown live also gets the grain layer's relief: that layer
    only works on what stands in the game's scene, so between two pictures the character waits there, 500 m under the ground, and comes
    into this file's own scene for the time of its picture. Its moving pieces are moved here (wearAnimMove). A small picture is drawn once,
-   before any relief exists: flat boxes, as on the page.
+   with the same drawing printed on it (GRAIN.print), so a face is the same everywhere.
    Nothing here may hold a frame (Léo, 28/12: « l'interface freeze à chaque étape »):
    - a live character outlives its screen: a step, a slot or a click rebuilds the screen's HTML, and the next view takes the same character
      back from a small pool, relief and all, instead of building it again;
@@ -37,7 +37,7 @@ export function init() {
    The characters are the game's (wearFigure, 32-wear-2-figure.js). One that is shown live also gets the grain layer's relief: that layer
    only works on what stands in the game's scene, so between two pictures the character waits there, 500 m under the ground, and comes
    into this file's own scene for the time of its picture. Its moving pieces are moved here (wearAnimMove). A small picture is drawn once,
-   before any relief exists: flat boxes, as on the page.
+   with the same drawing printed on it (GRAIN.print), so a face is the same everywhere.
    Nothing here may hold a frame (Léo, 28/12: « l'interface freeze à chaque étape »):
    - a live character outlives its screen: a step, a slot or a click rebuilds the screen's HTML, and the next view takes the same character
      back from a small pool, relief and all, instead of building it again;
@@ -63,7 +63,7 @@ GARDE_VUES = (() => {
   const lit = () => { const sc = new T.Scene(); sc.add(new T.HemisphereLight(0xffffff, 0x445533, 1.1)); const sun = new T.DirectionalLight(0xffffff, 1.6); sun.position.set(3, 6, 5); sc.add(sun); sc.add(new T.AmbientLight(0xffffff, 0.35)); return sc; };
   function mkFig(s, plinth, live) {
     const holder = new T.Group(), fig = wearFigure(s);
-    if (live) grainOf(fig);
+    if (live) grainOf(fig); else GRAIN.print(fig);
     holder.add(fig);
     // on the booth's meadow the character stands on its own shadow, no plinth
     if (plinth === "ground") holder.add(figVox().box(-0.5, -0.03, -0.32, 1, 0.02, 0.64, "#4f7d38").build());
@@ -135,7 +135,7 @@ GARDE_VUES = (() => {
   const TH = new Map(), TQ = []; let thScene = null, thN = 0, thPass = 0, thOpen = false, thRun = false;
   const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
   function thumb(s, key, w, h, cam = "body", yaw = 0.5) {
-    const k = [key, w, h, cam, yaw].join("|"); let u = TH.get(k); if (u) return u;
+    const k = [key, w, h, cam, yaw, GRAIN.mode() === "a"].join("|"); let u = TH.get(k); if (u) return u;
     if (TH.size > 400) { TH.clear(); for (const j of TQ) TH.set(j.k, j.u); }
     // all that is asked in one go (one screen being written) is one pass
     if (!thOpen) { thOpen = true; thPass++; queueMicrotask(() => (thOpen = false)); }

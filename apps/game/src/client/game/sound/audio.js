@@ -1,9 +1,9 @@
-import { SEW, inSewers2 } from "../world/sewers-hook.js";
+import { SEW, inSewers } from "../world/sewers-hook.js";
 import { musicFile } from "./files.js";
 import { DBG } from "../engine/boot.js";
 import { HASH, S } from "../engine/three-setup.js";
 import { AC, BUF, BUS, CUE_WAIT, audioOn, roomAt, snd } from "./sound.js";
-import { inWater, nearSewer } from "../world/land.js";
+import { inWater } from "../world/land.js";
 import { fires, pass } from "../world/castle.js";
 import { FALL } from "../world/surroundings.js";
 import { player } from "../actors/people.js";
@@ -54,7 +54,7 @@ function earWhere() {
 // what your position says, small places first (kept as a net under WHERE: an id nobody listed still gets its ambience)
 function placeGuess(p) {
   const g = [];
-  if ((p.y < -1 && nearSewer(p.x, p.z)) || inSewers2(p)) g.push("sewers");
+  if (inSewers(p)) g.push("sewers");
   if (p.y < 4 && p.x > -188 && p.x < -173 && p.z > -88 && p.z < -80) g.push("cave");
   if (p.y > 10 && p.x > -13 && p.x < 16 && p.z < -185) g.push("belvedere");
   if (p.x > 100 && p.x < 136 && p.z > -124 && p.z < -92) g.push("graveyard");
@@ -252,8 +252,8 @@ AUDIO = {
     "lieux-open": { id: "lieux_open", db: -20, duck: true }, "lieux-seal": { id: "lieux_seal", db: -22 }, "lieux-note": { id: "lieux_note", db: -25 }, "lieux-close": { id: "lieux_close", db: -15, duck: true },
     // the nine ARCHIVE: one horn note each up the scale of D, then the chord of D by horns and trumpets on a timpani roll
     "arch-note": { id: "arch_note", db: -23 }, "arch-chord": { id: "arch_chord", db: -15, duck: true },
-    // the gate of the arrival: a gong under each statue's eyes, the winch of the portcullis
-    "gate-gong": { id: "gate_gong", db: -25 }, "gate-winch": { id: "gate_winch", db: -27 },
+    // the south gate: the winch of its portcullis
+    "gate-winch": { id: "gate_winch", db: -27 },
     welcome: { id: "welcome", db: -21, duck: true },
   },
   // a choice = one or more samples, each [name, offset in dB, seconds after the start] (one name alone when the choice is the sample).

@@ -3,7 +3,7 @@ import { S, add, scene } from "../engine/three-setup.js";
 import { player } from "../actors/people.js";
 import { EMW } from "../emotes/emotes.js";
 import { ABOVE } from "./above.js";
-import { U, on } from "./state.js";
+import { U } from "./state.js";
 import { wearAs } from "./wear.js";
 
 /* ---------- tall grass: tufts of five blades standing round you, one draw ----------
@@ -11,13 +11,12 @@ import { wearAs } from "./wear.js";
    puts it on the ground (heights and greens come from the picture from above), leaves out what is not grass, bends it under the wind and away from
    your legs, and lets it sink into the ground towards the edge. The light on it is the ground's own (its normal looks up), so it melts into it. */
 const N = 118, STEP = 0.46, R0 = (N * STEP) / 2; let mesh = null, mown = 0;
-export const grassStat = { tufts: N * N, tris: 0 };
 export function initGrass() {
   const pos = [], tip = [], idx = [], blades = [[0, 0, 0.0, 1], [0.13, 0.06, 1.2, 0.78], [-0.12, 0.08, 2.3, 0.86], [0.05, -0.13, 0.6, 0.66], [-0.08, -0.1, 1.8, 0.56]];
   for (const [x, z, a, h] of blades) { const c = Math.cos(a), s = Math.sin(a), n = pos.length / 3; // two quads, the upper one half as wide: a blade cut in steps
     for (const [u, v] of [[-0.05, 0], [0.05, 0], [0.05, 0.55], [-0.05, 0.55], [-0.026, 0.55], [0.026, 0.55], [0.026, 1], [-0.026, 1]]) { pos.push(x + u * c, v * h, z + u * s); tip.push(v); } idx.push(n, n + 1, n + 2, n, n + 2, n + 3, n + 4, n + 5, n + 6, n + 4, n + 6, n + 7); }
   const g = new T.InstancedBufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setAttribute("tip", new T.Float32BufferAttribute(tip, 1)); g.setIndex(idx);
-  const at = new Float32Array(N * N * 2); for (let i = 0; i < N * N; i++) { at[i * 2] = i % N; at[i * 2 + 1] = Math.floor(i / N); } g.setAttribute("cell", new T.InstancedBufferAttribute(at, 2)); g.instanceCount = N * N; grassStat.tris = (N * N * idx.length) / 3;
+  const at = new Float32Array(N * N * 2); for (let i = 0; i < N * N; i++) { at[i * 2] = i % N; at[i * 2 + 1] = Math.floor(i / N); } g.setAttribute("cell", new T.InstancedBufferAttribute(at, 2)); g.instanceCount = N * N;
   const m = new T.MeshLambertMaterial({ side: T.DoubleSide });
   wearAs(m, (s, o) => { Object.assign(s.uniforms, U); o.vq = false;
     s.vertexShader = `attribute float tip; attribute vec2 cell; uniform vec3 lkMe; uniform float lkT, lkWind, lkMow; varying vec3 vGr; ${ABOVE}
@@ -35,4 +34,4 @@ export function initGrass() {
   mesh = new T.Mesh(g, m); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.raycast = () => { /* the pointer goes through */ }; mesh.userData.look = true; add(mesh); mesh.visible = false;
 }
 export const grassMesh = () => mesh;
-export function grassFrame() { mesh.visible = on("herbe") && !S.room && !!U.lkAbove.value && !scene.overrideMaterial; U.lkMe.value.copy(player.position); const mow = EMW.on.get(player)?.d.prem ? 5.5 : 0; mown += (mow - mown) * 0.12; U.lkMow.value = mown; } // (a dance floor or an organ's pipes stand on short grass)
+export function grassFrame() { mesh.visible = !S.room && !!U.lkAbove.value && !scene.overrideMaterial; U.lkMe.value.copy(player.position); const mow = EMW.on.get(player)?.d.prem ? 5.5 : 0; mown += (mow - mown) * 0.12; U.lkMow.value = mown; } // (a dance floor or an organ's pipes stand on short grass)

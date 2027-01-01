@@ -5,7 +5,6 @@ import { INK, paint } from "./art.js";
 export const GEM_W = 13, GEM_H = 19;
 export const GEM_RED = { line: "k", tones: ["#8a1f2b", "#c42a3a", "#ff4757", "#ff7f8a", "#ffd0d4"] };
 export const GEM_GOLD = { line: "k", tones: ["#8a6210", "#c08c18", "#f0bc38", "#f9de85", "#fff7d8"] };
-export const GEM_WHITE = { line: "k", tones: ["#7d7d88", "#a8a8b4", "#dedee6", "#f4f4f8", "#ffffff"] };
 export const GEM_OLD = { line: "k", tones: ["#5e141d", "#8a1f2b", "#b3202f", "#c94452", "#e07a84"] };
 export const GEM_FRAMES = 6;
 
@@ -25,6 +24,22 @@ export function gem(dot, { frame = 0, line = "k", tones = GEM_RED.tones, hollow 
       // a glint crosses it from the top left
       if (glint >= 0 && (x + y === glint || x + y === glint + 1)) t = 4;
       dot(x, y, tones[t]);
+    }
+  }
+}
+/** The one over who or what you follow, seen from closer and on its own: its slopes go down in even steps, its sides are cut along straight ridges. Same size as the other. */
+const MARK = { line: "#171a28", up: ["#8fa3c4", "#c3d2ea", "#eef5ff", "#ffffff"], down: ["#4d5d80", "#7488ad", "#a5b8d8", "#c9d8f0"] };
+export function markGem(dot, { frame = 0, glint = -1 } = {}) {
+  const cx = 6, turn = ((frame / GEM_FRAMES) * Math.PI) / 2;
+  for (let y = 0; y < GEM_H; y++) {
+    const w = y <= 6 ? y : Math.ceil((GEM_H - 1 - y) / 2), up = y <= 6, ridges = [-1, 0, 1].map((i) => turn + (i * Math.PI) / 2).filter((a) => Math.abs(a) < 1.5);
+    for (let x = cx - w; x <= cx + w; x++) {
+      const at = x - cx; if (Math.abs(at) === w) { dot(x, y, MARK.line); continue; }
+      const side = ridges.filter((a) => at > Math.round(Math.sin(a) * w)).length, mid = turn - Math.PI / 4 + ((side + (ridges[0] < turn - 0.1 ? -1 : 0)) * Math.PI) / 2, lit = Math.cos(mid + 0.8);
+      let t = lit > 0.8 ? 2 : lit > 0.2 ? 1 : 0;
+      if (up && ridges.some((a) => at === Math.round(Math.sin(a) * w))) t = Math.min(3, t + 1); // a ridge catches the light
+      if ((up && at === 1 - w) || (glint >= 0 && (x + y === glint || x + y === glint + 1))) t = 3;
+      dot(x, y, (up ? MARK.up : MARK.down)[t]);
     }
   }
 }

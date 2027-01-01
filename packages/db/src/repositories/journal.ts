@@ -18,6 +18,7 @@ import {
   settingChanges,
   siteRequests,
 } from "../schema.ts";
+import { closedFacts, closedOperations, type Closed } from "./private-dms.ts";
 
 const nameOf = (m: { displayName: AnyPgColumn; username: AnyPgColumn }) => sql<string | null>`coalesce(${m.displayName}, ${m.username})`;
 
@@ -63,7 +64,11 @@ export async function journalCounts(db: Database, timezone: string, from: Date, 
   return Object.fromEntries(rows.map((r) => [r.day, r.n]));
 }
 
-/** Everything the journal shows for one span of time, raw: the site puts it together. */
+/** A DM only its member may read: said while private or erased since (both marked), or by someone whose DMs are private now. */
+export const dmClosed = sql<boolean>`(${decisions.guildId} is null and (${decisions.details}->>'private' is not distinct from 'true'
+  or exists (select 1 from members p where p.id = ${decisions.authorId} and p.dm_private_at is not null)))`;
+
+/** Everything the journal shows for one span of time, raw: the site puts it together, and hides what is in `closed`. */
 export async function journalRows(db: Database, from: Date, to: Date) {
   const inSpan = (column: Parameters<typeof gte>[0]) => and(gte(column, from), lt(column, to));
   const usageQuery = db
@@ -122,7 +127,8 @@ export async function journalRows(db: Database, from: Date, to: Date) {
         interest: decisions.interest,
         content: decisions.content,
         // Without what the journal never shows: the triage's transcript (most of the weight), the people, memory and skills.
-        details: sql<DecisionDetails | null>`${decisions.details} - 'people' - 'memory' - 'skills' #- '{triage,transcript}'`,
+        // A DM is private from the day its member said so, the ones before included.
+        details: sql<DecisionDetails | null>`case when ${dmClosed} then coalesce(nullif(${decisions.details}, 'null'), '{}') || '{"private": true}' else ${decisions.details} end - 'people' - 'memory' - 'skills' #- '{triage,transcript}'`,
         askedAt: asked.createdAt,
         createdAt: decisions.createdAt,
       })
@@ -198,6 +204,7 @@ export async function journalRows(db: Database, from: Date, to: Date) {
     db
       .select({
         id: factCorrections.id,
+        factId: factCorrections.factId,
         ref: sql<string | null>`(select f.ref from profile_facts f where f.id = ${factCorrections.factId})`,
         memberId: factCorrections.memberId,
         memberName: nameOf(subject),
@@ -258,7 +265,17 @@ export async function journalRows(db: Database, from: Date, to: Date) {
       .where(and(gte(tokenPassSnapshots.takenAt, new Date(from.getTime() - 5 * 60 * 60_000)), lt(tokenPassSnapshots.takenAt, new Date(to.getTime() + 10 * 60_000))))
       .orderBy(asc(tokenPassSnapshots.takenAt)),
   ]);
-  return { usage, decisions: decisionRows, events, settings, operations, facts, corrections, versions, verdicts, removed, passReadings };
+  // What was read in a DM that is closed now, by row; the fragments an event quotes, by fragment.
+  const quoted = events.flatMap((e) => (e.kind === "fragment_source_deleted" && Array.isArray(e.data.fragments) ? (e.data.fragments as { id: string }[]).map((f) => f.id) : []));
+  const [shutFacts, shutOperations] = await Promise.all([
+    closedFacts(db, { ids: [...facts, ...removed].map((f) => f.id).concat(quoted, corrections.flatMap((c) => c.factId ?? [])) }),
+    closedOperations(db, operations),
+  ]);
+  const closed: Closed = new Map([...shutFacts, ...shutOperations, ...corrections.flatMap((c) => {
+    const owners = c.factId === null ? [""] : shutFacts.get(c.factId);
+    return owners ? [[c.id, owners] as const] : [];
+  })]);
+  return { closed, usage, decisions: decisionRows, events, settings, operations, facts, corrections, versions, verdicts, removed, passReadings };
 }
 
 /** Messages of bots left without an answer since then: ARCHIVE-9 had already answered bots too many times in a row there. */

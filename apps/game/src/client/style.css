@@ -1141,9 +1141,6 @@ body:not(.st):not(.fl) #line.bc{max-width:min(1100px,calc(100vw - 816px))}
 #panel nav button:active,#panel .pv button[data-go]:active,#track .chain .ar:active,#panel .lg-tabs button:active,#opts .ot button:active,#book .tabs button:active,.card.rel .tabs button:active,.card.rel .chips button:active{transform:scale(.94)}
 /* a button that cannot be pressed does not move */
 button:disabled,.card.rel .adm .pk button.on{transform:none!important;box-shadow:none!important}
-#voltitle{position:fixed;left:0;right:0;top:19vh;z-index:4;text-align:center;pointer-events:none;opacity:0}
-#voltitle b{display:inline-block;font:700 44px/50px "Silkscreen",monospace;text-transform:uppercase;letter-spacing:4px;color:#fff;text-shadow:4px 4px 0 #0a0a0d;border-bottom:4px solid #ff4757;padding:0 18px 4px}
-#voltitle span{display:block;margin-top:10px;font:700 14px "Silkscreen",monospace;text-transform:uppercase;letter-spacing:3px;color:#f5d76e;text-shadow:2px 2px 0 #0a0a0d}
 /* the frame counter (#fps, 31-zz-grain.js): a window like the others, two columns, labels as bright as the values */
 #gfps{left:14px;bottom:14px;z-index:4;padding:8px 10px;display:grid;grid-template-columns:auto auto;gap:2px 14px;font:400 12px/1.4 "JetBrains Mono",monospace;pointer-events:none}
 #gfps b{font-weight:700;text-align:right}

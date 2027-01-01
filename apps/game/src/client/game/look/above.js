@@ -34,12 +34,8 @@ gl_Position = projectionMatrix * modelViewMatrix * p; }`, fragmentShader: `varyi
 export const ABOVE = `
 #ifndef LK_ABOVE
 #define LK_ABOVE
-#ifndef LK_STEPS
-#define LK_STEPS 12
-#define LK_STRIDE 1.42
-#endif
 uniform sampler2D lkTop, lkAbove; vec2 lkTopAt(vec2 p) { return textureLod(lkTop, p / ${W}.0 + 0.5, 0.0).rg; } vec4 lkAboveAt(vec2 p) { vec4 c = textureLod(lkAbove, p / ${W}.0 + 0.5, 0.0); return vec4(c.rgb * c.rgb, c.a); }
-// what a ray sent off by the water meets: twelve steps, each longer than the last (five longer ones in the light tier). rgb: its colour as it is lit, a: 1 when it met something
-vec4 lkMirror(vec3 p, vec3 r, vec3 light) { float t = 0.35; r.y = max(r.y, 0.04); for (int i = 0; i < LK_STEPS; i++) { vec3 q = p + r * t; float h = lkTopAt(q.xz).x; if (h > q.y && h > p.y + 0.3) { vec4 c = lkAboveAt(q.xz); return vec4(c.rgb * light * 0.62, 1.0); } t *= LK_STRIDE; } return vec4(0.0); }
+// what a ray sent off by the water meets: twelve steps, each longer than the last. rgb: its colour as it is lit, a: 1 when it met something
+vec4 lkMirror(vec3 p, vec3 r, vec3 light) { float t = 0.35; r.y = max(r.y, 0.04); for (int i = 0; i < 12; i++) { vec3 q = p + r * t; float h = lkTopAt(q.xz).x; if (h > q.y && h > p.y + 0.3) { vec4 c = lkAboveAt(q.xz); return vec4(c.rgb * light * 0.62, 1.0); } t *= 1.42; } return vec4(0.0); }
 #endif
 `;

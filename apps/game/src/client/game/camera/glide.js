@@ -8,7 +8,6 @@ import { ZCAM } from "../emotes/zone-camera.js";
 import { inBox } from "../actors/physics.js";
 import { CAM, CAM_GAP, CAM_HOP, CAM_MIN, CAM_TALL, CAM_THICK, GHOSTS, OCC, camDir, camWish } from "./camera.js";
 import { CAM_JAMB, CAM_PASS, CAM_ROOMY, CAM_THRESH, ROOM_TURN, SWING_FOLLOW, THIN_GAP, gateU, roomAnchor, roomFree, roomLim, roomOf, roomPitch } from "./camera-rooms.js";
-import { TIGHT } from "./tight-hook.js";
 import { SEE, SEE_EASE, SEE_RAMP } from "./see-player-base.js";
 import { SEEP, seeAng } from "./see-player.js";
 import { camTarget, curLook } from "../engine/loop.js";
@@ -46,7 +45,6 @@ function rfBehind(back, ref) {
   return best;
 }
 export function roomFollow(dt) {
-  if (TIGHT.follow?.(dt)) return;
   const R = RF, P = player.position, fresh = simT - R.at > dt + 1e-6, step = Math.hypot(P.x - R.px, P.z - R.pz); R.at = simT; R.px = P.x; R.pz = P.z;
   // your hand: any change of the yaw that is not this turn's own
   if (R.yaw !== null && S.yaw !== R.yaw) { R.hand = simT; R.to = null; R.v = 0; R.room = 0; }
@@ -61,9 +59,7 @@ export function roomFollow(dt) {
   if (R.bh !== null && R.h !== null && seeAng(R.h, R.bh) > 0.5) R.bh = null;
   if (R.h !== null && step > 1e-4 && R.bh === null && simT - R.hand >= 2 * SEEP.wait) {
     // (the nearest way round; a turn on its way keeps its side)
-    const ref = R.to ?? S.yaw, a = rfBehind(R.h + Math.PI, ref) - ref; let to = ref + Math.atan2(Math.sin(a), Math.cos(a));
-    // (counted from where it was going, not from where it is: a bend taken before the last turn is over sent it round by the long way. The 15 degrees: a half turn does not change sides)
-    if (TIGHT.short && Math.abs(to - S.yaw) > Math.PI + RF_MIN) to -= Math.sign(to - S.yaw) * 2 * Math.PI;
+    const ref = R.to ?? S.yaw, a = rfBehind(R.h + Math.PI, ref) - ref, to = ref + Math.atan2(Math.sin(a), Math.cos(a));
     if (R.to !== null || Math.abs(to - S.yaw) > RF_MIN) { if (R.to === null) R.turns++; R.to = to; }
   }
   if (R.to !== null) {

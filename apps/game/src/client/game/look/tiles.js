@@ -1,6 +1,6 @@
 import * as T from "three";
 import { rng } from "../engine/boot.js";
-import { MTILE, MTILE_DEF, MTILE_IDX, MTILE_W } from "../engine/tiles.js";
+import { MTILE, MTILE_DEF, MTILE_W as W } from "../engine/tiles.js";
 
 /* ---------- the look's own tiles ----------
    The game's tiles are one grey number a texel: they shade a wall, they never colour it, and half of them are cut at 32 points a metre, which is
@@ -8,7 +8,7 @@ import { MTILE, MTILE_DEF, MTILE_IDX, MTILE_W } from "../engine/tiles.js";
    metre (two pixels at 27 m, so they hold), 256 × 256, repeating every 16 m. Same layers, same numbers, so nothing changes in the world's boxes.
    In a: how far the texel stands out (1 the face of a stone, 0 the joint): water and moss go into the low ones. On the grass: a flower's petal.
    A layer with no drawing here (the water's: it has a shader of its own) keeps the game's, turned to this format. */
-const W = MTILE_W, wr = (n) => ((n % W) + W) % W;
+const wr = (n) => ((n % W) + W) % W;
 function kit(seed) {
   const c = new Float32Array(W * W * 3).fill(1), a = new Float32Array(W * W).fill(1), id = new Uint8Array(W * W * 2), r = rng(seed), R = (n) => Math.floor(r() * n); let nid = 0;
   const K = { c, a, id, r, R, pick: (l) => l[R(l.length)] };
@@ -99,20 +99,18 @@ const M16 = 0.0625, M32 = 0.03125, PAINT = {
   wool3: [M32, 0, 0, 0, 1, 1.4, (K) => { K.each((x, y) => K.set(x, y, [0.86, 0.85, 0.9])); K.drop(9000, 3.6, (x, y) => { K.rect(x - 1, y - 1, 3, 3, 1); K.set(x - 1, y + 1, [1.12, 1.1, 1.04]); K.set(x, y + 1, [1.14, 1.12, 1.05]); K.set(x + 1, y - 1, 0.88); K.set(x, y, 0.94); }); }],
   feath3: [M32, 0.09, 0.08, 0, 0.12, 1.4, (K) => { for (let row = 0, y = 0; y < W; y += 4, row++) for (let x = (row % 2) * 2; x < W + (row % 2) * 2; x += 4) { K.block(x, y, 4, 4); K.rect(x, y, 4, 4, 1); K.rect(x, y, 4, 1, [0.82, 0.82, 0.88], 0); K.set(x, y + 1, 0.9); K.set(x + 2, y + 1, 1.12); K.set(x + 2, y + 2, 1.1); K.set(x + 1, y + 3, 1.05); } }],
 };
-export const tilesStat = {};
 export function drawTiles() {
-  const t0 = performance.now(), N = MTILE_DEF.length, data = new Uint8Array(W * W * 4 * N), ids = new Uint8Array(W * W * 2 * N), A = new Float32Array(N * 4), B = new Float32Array(N * 4), old = MTILE.u.uTlId.value.image.data, oA = MTILE.u.uTlA.value, oB = MTILE.u.uTlB.value; let drawn = 0;
+  const N = MTILE_DEF.length, data = new Uint8Array(W * W * 4 * N), ids = new Uint8Array(W * W * 2 * N), A = new Float32Array(N * 4), B = new Float32Array(N * 4), old = MTILE.u.uTlId.value.image.data, oA = MTILE.u.uTlA.value, oB = MTILE.u.uTlB.value;
   MTILE_DEF.forEach((d, l) => {
     const o = l * W * W, P = PAINT[d.name], px = (i, r, g, b, a) => { data[(o + i) * 4] = Math.min(255, Math.round(r * 127.5)); data[(o + i) * 4 + 1] = Math.min(255, Math.round(g * 127.5)); data[(o + i) * 4 + 2] = Math.min(255, Math.round(b * 127.5)); data[(o + i) * 4 + 3] = a; };
     if (!P) { for (let i = 0; i < W * W; i++) { const v = MTILE.mult[o + i] / 127.5; px(i, v, v, v, 255); } ids.set(old.subarray(o * 2, (o + W * W) * 2), o * 2); A.set([oA[l * 4], oA[l * 4 + 1], oA[l * 4 + 2], 0], l * 4); B.set([0, oB[l * 4 + 1], oB[l * 4 + 2], oB[l * 4 + 3]], l * 4); return; }
-    const [t, amp, hue, odd, blk, fade, draw] = P, K = kit(41000 + l * 977); draw(K); drawn++; let sum = 0; const c = K.c;
+    const [t, amp, hue, odd, blk, fade, draw] = P, K = kit(41000 + l * 977); draw(K); let sum = 0; const c = K.c;
     for (let i = 0; i < c.length; i++) c[i] = Math.pow(Math.max(0, c[i]), 1.9); // written as the eye reads it, multiplied in light
     for (let i = 0; i < W * W; i++) sum += c[i * 3] * 0.2126 + c[i * 3 + 1] * 0.7152 + c[i * 3 + 2] * 0.0722; const k = (W * W) / sum; // the mean stays 1: a wall keeps its brightness
     for (let i = 0; i < W * W; i++) px(i, c[i * 3] * k, c[i * 3 + 1] * k, c[i * 3 + 2] * k, Math.round(K.a[i] * 255)); ids.set(K.id, o * 2); A.set([1 / (W * t), amp, odd, hue], l * 4); B.set([0, blk, t, t * fade], l * 4);
   });
   const mk = (img, f) => { const x = new T.DataArrayTexture(img, W, W, N); x.format = f; x.type = T.UnsignedByteType; x.wrapS = x.wrapT = T.RepeatWrapping; x.magFilter = T.NearestFilter; return x; };
   const tm = mk(data, T.RGBAFormat); tm.minFilter = T.LinearMipmapLinearFilter; tm.generateMipmaps = true; tm.anisotropy = 8; tm.needsUpdate = true; const ti = mk(ids, T.RGFormat); ti.minFilter = T.NearestFilter; ti.generateMipmaps = false; ti.needsUpdate = true;
-  Object.assign(tilesStat, { ms: Math.round(performance.now() - t0), layers: N, drawn, mb: +((data.length * 1.333 + ids.length) / 1048576).toFixed(1) });
   return { lkTl: { value: tm }, lkTlId: { value: ti }, lkTA: { value: A }, lkTB: { value: B } };
 }
-export const L = MTILE_IDX;
+export { MTILE_IDX as L } from "../engine/tiles.js";

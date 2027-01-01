@@ -2,6 +2,7 @@ import { tallyTidy, type FactNature, type TidyTally } from "@archive-9/core";
 import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { factCategories, factOperations, members, profileFacts, type FactOperationDetails } from "../schema.ts";
+import { closedOperations, hideOperation, opens } from "./private-dms.ts";
 import { applyPlannedLine } from "./profile-fields.ts";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -356,9 +357,9 @@ export async function markTidied(db: Database, memberId: string): Promise<void> 
   await db.update(members).set({ tidiedAt: sql`now()` }).where(eq(members.id, memberId));
 }
 
-/** What the tidy did and wanted to do, newest first. */
-export async function factOperationLog(db: Database, options: { status?: FactOpStatus; limit?: number } = {}) {
-  return db
+/** What the tidy did and wanted to do, newest first. With `viewerId`, without the words of DMs closed to them. */
+export async function factOperationLog(db: Database, options: { status?: FactOpStatus; limit?: number; viewerId?: string } = {}) {
+  const rows = await db
     .select({
       id: factOperations.id,
       memberId: factOperations.memberId,
@@ -380,6 +381,10 @@ export async function factOperationLog(db: Database, options: { status?: FactOpS
     .where(options.status ? eq(factOperations.status, options.status) : undefined)
     .orderBy(desc(factOperations.createdAt))
     .limit(options.limit ?? 200);
+  const { viewerId } = options;
+  if (viewerId === undefined) return rows;
+  const closed = await closedOperations(db, rows);
+  return rows.map((o) => (opens(closed.get(o.id), viewerId) ? o : hideOperation(o)));
 }
 
 /**
@@ -486,6 +491,8 @@ export async function claimDmNotice(db: Database, memberId: string): Promise<boo
  */
 export async function eraseDmHistory(db: Database, memberId: string): Promise<{ messages: number; facts: number }> {
   return db.transaction(async (tx) => {
+    // What it decided about them stays in the journal, for its member alone, even if they open their DMs again.
+    await tx.execute(sql`update decisions set details = coalesce(nullif(details, 'null'), '{}') || '{"private": true}' where guild_id is null and author_id = ${memberId}`);
     const channels = await tx.execute<{ channel_id: string }>(sql`select distinct channel_id from messages where guild_id is null and author_id = ${memberId}`);
     const ids = channels.map((c) => c.channel_id);
     if (ids.length === 0) return { messages: 0, facts: 0 };

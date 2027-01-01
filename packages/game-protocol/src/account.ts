@@ -52,6 +52,9 @@ export const gameOptions = z.strictObject({
 });
 export type GameOptions = z.infer<typeof gameOptions>;
 
+/** A profile picture's name at Discord, "a_" first when it moves. */
+export const AVATAR = z.string().regex(/^(?:a_)?[0-9a-f]{1,64}$/);
+
 const FINALES = ["secrets", "places", "archives"] as const;
 /** What the page remembers of the visit itself. None of it opens anything. */
 export const gameNotes = z.strictObject({
@@ -59,6 +62,8 @@ export const gameNotes = z.strictObject({
   entered: z.boolean(),
   /** Their answer about showing their picture to the model. Null: not asked. */
   photo: z.boolean().nullable(),
+  /** The profile picture their character was settled on, by its Discord hash; "" for none. Absent: not known, from before it was kept. */
+  avatar: AVATAR.or(z.literal("")).optional(),
   /** The finales already played, and when. */
   finales: z.partialRecord(z.enum(FINALES), z.iso.datetime()),
   /** How many pets they had when the key was last explained, or that they used it. */
@@ -73,6 +78,8 @@ export type GameNotes = z.infer<typeof gameNotes>;
 export const gameAccount = z.strictObject({
   found: z.array(z.strictObject({ kind: z.enum(FOUND_KINDS), id: z.string(), at: z.iso.datetime() })),
   look: lookSchema.nullable(),
+  /** The paid pieces that are theirs, "head:crown". */
+  owned: z.array(z.string()).default([]),
   pet: z.enum(PETS).nullable(),
   options: gameOptions.nullable(),
   notes: gameNotes.nullable(),

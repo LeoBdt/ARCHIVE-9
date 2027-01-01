@@ -1,15 +1,14 @@
 import { pick, rng } from "../engine/boot.js";
 import { solid } from "../engine/three-setup.js";
 import { SURF, surfAs, surfMean } from "../engine/surfaces.js";
-import { cutOut } from "./archive-plan.js";
-import { COBBLE, CX, CZ, GROUND, cellarCut } from "./land.js";
-import { MORE } from "./more-hook.js";
+import { cellarCut, cutOut } from "./archive-plan.js";
+import { COBBLE, CX, CZ, GROUND } from "./land.js";
 import { fmPatchTile } from "./shapes.js";
 
 /* ---------- what the castle's square is laid and furnished with ---------- */
 // The floors, by name. Stone comes in the road's own tones, so that the square is the end of the road and not another place
 const floors = () => ({
-  yard: ["flag", "#a69e8b"], pale: ["flag", surfMean(COBBLE.heart)], dark: ["cobble", surfMean(COBBLE.frame)], lawn: ["lawn", GROUND[0][2]], ...MORE.court?.floors(),
+  yard: ["flag", "#a69e8b"], pale: ["flag", surfMean(COBBLE.heart)], dark: ["cobble", surfMean(COBBLE.frame)], lawn: ["lawn", GROUND[0][2]],
 });
 let FLOOR;
 /** Lays the whole square: `at(x, z)` names the floor of a half-metre cell. Cells alike are laid as one piece (at most 8 m, as the lamps' light is worked out near each). */

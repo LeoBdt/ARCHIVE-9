@@ -4,7 +4,7 @@ export let T;
 // What the tools of dev/ give the game, in development only: the options of the address (#…), the last error, and a look at the world
 // before its first frame. For players all of it stays empty, so every test hook in the code is asleep.
 // strollers, wear, affinity, machine: what a made-up server adds to the world (dev/design-extras.js).
-export const DEVTOOLS = { address: "", fault: "", pre: null, seed: null, arrival: "", strollers: [], wear: {}, affinity: null, machine: false };
+export const DEVTOOLS = { address: "", fault: "", pre: null, seed: null, strollers: [], wear: {}, affinity: null, machine: false };
 
 /* ---------- helpers ---------- */
 export const $ = (s) => document.querySelector(s);

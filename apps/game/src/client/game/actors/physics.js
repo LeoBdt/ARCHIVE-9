@@ -3,12 +3,12 @@ import { NONE, dyn, nearSolids } from "../engine/three-setup.js";
 import { roomAt, snd } from "../sound/sound.js";
 import { onStreet } from "../world/town.js";
 import { RL_CLIMB } from "../world/relief-slopes.js";
-import { CAVE, CZ, MZ, groundAt, inCastle, inSewer, inSludge, mIdx, mountAt, underCrypt } from "../world/land.js";
+import { CAVE, CZ, MZ, groundAt, inCastle, mIdx, mountAt, underCrypt } from "../world/land.js";
 import { underCellar } from "../world/archive-plan.js";
 import { onLawn } from "../world/court.js";
 import { PAVED } from "../world/square-paving.js";
 import { rugs } from "../world/buildings.js";
-import { MORE, landUnder } from "../world/more-hook.js";
+import { landUnder } from "../world/more-hook.js";
 import { player } from "./people.js";
 
 /* ---------- player physics ---------- */
@@ -19,7 +19,7 @@ export const hitsBody = (q, x, z, y) => over(q, x, z) && y + 0.36 < q[4] && y + 
 // what you already stand in (a door leaf that swung onto you, someone who walked into you) never holds you: you can always walk out
 export let inNow;
 export let inRock = false;
-// (out of the new sewers' water one climbs on any bank without a jump)
+// (out of the sewers' water one climbs on any bank without a jump)
 const climb = (y) => (SEW.live && y < -14.2 ? 1.05 : RL_CLIMB);
 // rock and banks stop you at arm's length, not at your middle (unless you already stand against them: then only your middle counts, so you are never stuck)
 export const high = (x, z, y) => Math.max(groundAt(x + PR, z, y), groundAt(x - PR, z, y), groundAt(x, z + PR, y), groundAt(x, z - PR, y)) > y + climb(y);
@@ -37,8 +37,8 @@ export const landAt = (x, z, was, y, ground) => floorAt(x, z, ground ? was : Mat
 export function surfaceAt(p) {
   const { x, z } = p, g = groundAt(x, z, p.y);
   if (SEW.live && SEW.has(p)) return SEW.wet(x, z) && p.y < -14.2 ? "water" : "stone";
-  const under = MORE.under?.(p) ?? landUnder(p); if (under) return under;
-  if (g < -0.5 && p.y < g + 0.6) return (inSewer(x, z) && !inSludge(x, z)) || underCrypt(x, z) || underCellar(x, z, p.y) ? "stone" : "water";
+  const under = landUnder(p); if (under) return under;
+  if (g < -0.5 && p.y < g + 0.6) return underCrypt(x, z) || underCellar(x, z, p.y) ? "stone" : "water";
   const b = roomAt(p);
   if (b) return rugs.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]) ? "carpet" : b.floorKind;
   if ((Math.abs(x) < 4.2 && z >= CZ && z < MZ) || (x > -108 && x < -98 && z > -19.2 && z < -16.4) || (x > -147.2 && x < -141.2 && z > -72.3 && z < -69.5 && p.y > -0.2)) return "wood";

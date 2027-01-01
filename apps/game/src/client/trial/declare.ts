@@ -14,8 +14,6 @@ export interface Trial {
   default?: string;
   /** The lowest goes first; 0 if not said. */
   order?: number;
-  /** What it replaces in the page's very first picture (one CSS selector): kept hidden until it is there, unless it is off. */
-  covers?: string;
   /**
    * Loads it, before the world is built. What it gives back runs once the world stands, before its first frame.
    * `asked` is the variant, or on the development server exactly what the address says.
@@ -53,16 +51,6 @@ export function view(id: string, trial: Trial): TrialView {
   if (![OFF, ...(variants.length ? variants.map((it) => it.id) : [ON])].includes(first)) throw new Error(`trial ${id}: no variant "${first}" to start with`);
   if (![trial.name, trial.about ?? trial.name, ...variants.map((it) => it.name)].every((name) => typeof name === "string" && name.trim())) throw new Error(`trial ${id}: a name is missing`);
   return { id, name: trial.name, ...(trial.about && { about: trial.about }), variants, default: first };
-}
-
-/**
- * The rule that hides what a trial covers. The first picture comes before any script, so the style sheet itself reads the owner's choice.
- * Once the trials are loaded (start.ts) it hides nothing any more, even if one of them broke.
- */
-export function coverRule(trial: TrialView, covers: string): string {
-  const says = (choice: string) => `:has(meta[name="${CHOICES}"][content*='"${trial.id}":"${choice}'])`;
-  const on = trial.default === OFF ? `${says("")}:not(${says(`${OFF}"`)})` : `:not(${says(`${OFF}"`)})`;
-  return `html:not([data-tried])${on} ${covers}{visibility:hidden}`;
 }
 
 /** The variant to load, or "off". A choice this version doesn't know counts as none. */

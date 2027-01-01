@@ -28,6 +28,7 @@ export type { DecisionDetails, ReleaseItem, RequestStep, ScreenOverrides } from 
 export * from "./web-role.ts";
 export * from "./repositories/fragments.ts";
 export * from "./repositories/images.ts";
+export * from "./repositories/private-dms.ts";
 export * from "./repositories/vectors.ts";
 export * from "./repositories/search.ts";
 export * from "./repositories/technique.ts";
@@ -44,3 +45,4 @@ export * from "./repositories/world-castle.ts";
 export * from "./repositories/world-live.ts";
 export * from "./game-role.ts";
 export * from "./repositories/game-account.ts";
+export * from "./repositories/portraits.ts";

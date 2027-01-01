@@ -9,7 +9,7 @@ import { posteWad } from "./stations.js";
 import { CULVERTS, DRAIN } from "./sewers-current.js";
 import { BAL, BALCONY, BED, CEIL, FL, FLIGHT, HEAP, HOLE, PILLARS, ROOMS, STAIR, wet } from "./sewers-plan.js";
 
-/* ---------- the walls of the new sewers, in boxes ----------
+/* ---------- the walls of the sewers, in boxes ----------
    Every function gives back a group; sewers.js says when it is made and when it shows. The ground of the plan stops you at the walls, so only what
    stands in a room asks for a collision box: those are laid apart (sewerSolids), once, when the world is built. */
 const ROCK = ["#646e78", "#59636d", "#6e7882"], BRICK = ["#6b5853", "#60504c", "#77635c"], PAVE = ["#6c7580", "#616b75", "#78818b"], TRIM = "#949c9e", TRIM2 = "#7f888c", IRON = "#2b2b35", IRON2 = "#4a4a55", RUST = "#5c4a40", WOOD = "#6b4527", WOOD2 = "#4a2f18", GLASS = "#ffc46b";
@@ -159,7 +159,7 @@ export function buildHall() {
     for (let k = 0; k < 22; k++) { const t = h2(k, 61) * 4.8, s = k % 4; ivy(w, s < 2 ? hx0 + t : s === 2 ? hx0 + 0.02 : hx1 - 0.2, -0.9, s === 0 ? hz0 + 0.02 : s === 1 ? hz1 - 0.2 : hz0 + t, 1.6 + h2(61, k) * 3.6, s > 1 ? 1 : 0, k + 40); }
     for (const [x, z, n, k] of [[62.7, -8.2, 9, 1], [101.2, -7.9, 9, 2], [101.2, 21, 7, 3], [62.7, 7.2, 8, 4], [98.6, 28.2, 5, 5], [78.3, -7.9, 6, 6], [70.6, 5.4, 5, 7], [97.4, 15.6, 6, 8], [85.4, 2.7, 6, 9], [78.2, -4.3, 5, 10], [62.8, 25.6, 7, 11]]) shrooms(w, x, wet(x, z) ? FL + 0.36 : FL, z, n, k);
     // the store of whoever looks after the place: crates, barrels, a boat tied to its post
-    for (const [x, z, s] of [[67, 30, 1], [68.2, 29.9, 0.8], [67.5, 29.2, 0.6], [100.6, 29.6, 1.1], [99.4, 30, 0.8]]) { B(v, x, FL, z, x + s, FL + s, z + s, WOOD); B(w, x - 0.03, FL + s * 0.42, z - 0.03, x + s + 0.03, FL + s * 0.56, z + s + 0.03, WOOD2); }
+    for (const [x, z, s] of [[73, 30, 1], [74.2, 29.9, 0.8], [73.5, 29.2, 0.6], [100.6, 29.6, 1.1], [99.4, 30, 0.8]]) { B(v, x, FL, z, x + s, FL + s, z + s, WOOD); B(w, x - 0.03, FL + s * 0.42, z - 0.03, x + s + 0.03, FL + s * 0.56, z + s + 0.03, WOOD2); }
     B(v, 93, FL - 0.62, 21.2, 96.4, FL - 0.4, 22.8, WOOD2); for (const z of [21.1, 22.7]) B(v, 92.8, FL - 0.4, z, 96.6, FL + 0.05, z + 0.2, WOOD); for (const x of [92.7, 96.5]) B(v, x, FL - 0.4, 21.2, x + 0.2, FL + 0.18, 22.8, WOOD); B(v, 94.4, FL - 0.1, 21.2, 94.8, FL, 22.8, WOOD2); B(v, 98.3, FL, 21.8, 98.55, FL + 0.8, 22.05, WOOD2);
     for (const l of LAMPS_AT.hall) lamp(v, w, l);
   });
@@ -209,7 +209,10 @@ export function buildHeap(ignored) {
   for (let i = 0; i < n; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * (R + 0.5), x = Math.cos(a) * d, z = Math.sin(a) * d; posteWad(v, HEAP[0] + x - 0.2, FL + top(Math.floor(x / 0.4) * 0.4 + 0.2, Math.floor(z / 0.4) * 0.4 + 0.2), HEAP[1] + z - 0.2, i); }
   return v.build();
 }
-export const STEP = 0.34, heapSize = (ignored) => Math.min(3.1, 1 + Math.sqrt(Math.min(300, ignored / 3.5)) * 0.122);
+export const STEP = 0.34, HEAP_MAX = 3.1, heapSize = (ignored) => Math.min(HEAP_MAX, 1 + Math.sqrt(Math.min(300, ignored / 3.5)) * 0.122);
+
+let heapBoxes = [];
+export function fitHeap(ignored) { const R = heapSize(ignored); heapBoxes.forEach((b, k) => { const q = R * (1 - k / 6.4) * 0.9; b[0] = HEAP[0] - q; b[2] = HEAP[1] - q; b[3] = HEAP[0] + q; b[5] = HEAP[1] + q; }); }
 
 /* --- what stands in your way, laid once with the world: a list, nothing to draw --- */
 export function sewerSolids(ignored) {
@@ -222,8 +225,9 @@ export function sewerSolids(ignored) {
   s(62, BAL - 0.6, 27, 80, BAL, 31); s(62, BAL, 27.02, 80, BAL + 1.1, 27.22); s(80, BAL, 27.02, 80.12, BAL + 1.1, F_.z0); s(F_.x0, FL, F_.z0, F_.x0 + 3, BAL - 2.2, F_.z1);
   for (let k = 0; k < F_.n; k += 2) { const top = BAL - ((BAL - FL) / F_.n) * (k + 1), x = F_.x0 + k * F_.run; s(x, top - 0.4, F_.z0 - 0.1, x + 2 * F_.run, top + 1.05, F_.z0 + 0.02); }
   for (const x of [71, 76]) s(x - 0.7, FL, 27, x + 0.7, BAL - 0.5, 28.3);
-  for (const q of [[DRAIN[0] - 0.4, FL - 0.1, DRAIN[1] - 0.14, DRAIN[2] + 0.4, FL + 0.42, DRAIN[1] + 0.5], [67, FL, 29.2, 69, FL + 1, 31], [99.4, FL, 29.6, 101.7, FL + 1.1, 30.9], [92.7, BED, 21.1, 96.7, FL + 0.1, 22.9], [98.3, FL, 21.8, 98.55, FL + 0.8, 22.05], [64, FL - 0.3, 20.2, 65.6, FL + 0.12, 23.8], [88.7, FL - 0.3, -8.1, 91.3, FL + 0.1, -5.7], [88.8, FL - 0.3, -22.6, 91.2, FL + 0.1, -20.4]]) s(...q);
-  const R = heapSize(ignored); for (let k = 0; k < 6; k++) { const q = R * (1 - k / 6.4); s(HEAP[0] - q * 0.9, FL + k * STEP, HEAP[1] - q * 0.9, HEAP[0] + q * 0.9, FL + (k + 1) * STEP, HEAP[1] + q * 0.9); }
+  for (const q of [[DRAIN[0] - 0.4, FL - 0.1, DRAIN[1] - 0.14, DRAIN[2] + 0.4, FL + 0.42, DRAIN[1] + 0.5], [73, FL, 29.2, 75, FL + 1, 31], [99.4, FL, 29.6, 101.7, FL + 1.1, 30.9], [92.7, BED, 21.1, 96.7, FL + 0.1, 22.9], [98.3, FL, 21.8, 98.55, FL + 0.8, 22.05], [64, FL - 0.3, 20.2, 65.6, FL + 0.12, 23.8], [88.7, FL - 0.3, -8.1, 91.3, FL + 0.1, -5.7], [88.8, FL - 0.3, -22.6, 91.2, FL + 0.1, -20.4]]) s(...q);
+  // the heap, laid at its widest (the grid of the solids is made once), then brought to the day's size
+  heapBoxes = Array.from({ length: 6 }, (_, k) => s(HEAP[0] - HEAP_MAX, FL + k * STEP, HEAP[1] - HEAP_MAX, HEAP[0] + HEAP_MAX, FL + (k + 1) * STEP, HEAP[1] + HEAP_MAX)); fitHeap(ignored);
   // the small places
   for (const q of [[55.5, FL, -3.1, 56.8, FL + 0.56, 0.7], [57.55, FL, 2.55, 58.95, FL + 0.78, 3.65], [106.3, FL, 9.9, 109.7, FL + 0.97, 12.1], [85.9, FL, -44.6, 86.5, FL + 1.9, -44], [93.5, FL, -44.6, 94.1, FL + 1.9, -44]]) s(...q);
 }

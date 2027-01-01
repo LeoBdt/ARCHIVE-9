@@ -1,6 +1,5 @@
 import { Html, html, markupOf, nodesOf } from "../../ui/html.ts";
 import { SHOW_KEY } from "../engine/keys.js";
-import { UI2 } from "../ui2/state.js";
 /* ---------- a fiche: what a thing says about itself, in parts (the bubble, the panel of a « poste », the follow panel lay them out) ---------- */
 // fiche(title, ...parts). A part is:
 //   "a sentence"                              a line of text (HTML allowed)
@@ -31,7 +30,7 @@ export const ficheOf = (x) => (x instanceof Fiche ? x : x ? fiche(x) : null);
 // the same fiche under a flow's name and colour
 export const ficheKind = (x, k, col) => { const f = ficheOf(x) ?? fiche(""); return Object.assign(new Fiche(String(f)), f, { k, col }); };
 // a key cap (cls: rd the way out, cy what a click does, dk on a light ground, gd)
-export const kc = (t, cls = "") => (UI2.on ? html`<kbd class="kc${cls ? " " + cls : ""}" data-k="${String(t).toLowerCase()}">${t}</kbd>` : html`<kbd class="kc${cls ? " " + cls : ""}">${t}</kbd>`); // [ui2]
+export const kc = (t, cls = "") => html`<kbd class="kc${cls ? " " + cls : ""}" data-k="${String(t).toLowerCase()}">${t}</kbd>`;
 const textLen = (v) => (v instanceof Html ? String(v).replace(/<[^>]+>/g, "").replace(/&#?\w+;/g, "x") : String(v)).length;
 // the parts of a fiche as HTML: figures in a table (label, value, date), sentences, gauges; `bars`: an old item's bars ([fraction, colour]) under them
 export function ficheBody(f, bars = []) {

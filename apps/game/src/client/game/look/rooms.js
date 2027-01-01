@@ -7,7 +7,7 @@ import { SURF_ROOM } from "../engine/surfaces.js";
 import { player } from "../actors/people.js";
 import { CRYPT, underCrypt } from "../world/land.js";
 import { SEW } from "../world/sewers-hook.js";
-import { U, on } from "./state.js";
+import { U } from "./state.js";
 
 /* ---------- the inside of the channels' houses: each in its own colours ----------
    They all come from one plan: same boards, same plaster, same table. Nothing is added to them; the look PAINTS them, with the channel's own two
@@ -17,16 +17,16 @@ const known = new WeakMap(), C = new T.Color();
 const coloursOf = (b) => { let c = known.get(b); if (!c || c.cells !== b.emblem.cells) known.set(b, (c = { cells: b.emblem.cells, two: channelColours(b.emblem.cells.list, b.roofC), kind: channelPattern(hash(b.c.id) >>> 5) })); return c; }; // (a channel renamed gets another emblem)
 const isHouse = (b) => b?.kind === "salon" && !b.airy && b.emblem;
 export function roomFrame() {
-  const b = S.st?.b ?? S.room, own = on("palette") && isHouse(b); U.lkRmK.value = own ? 1 : 0; if (!own) return;
+  const b = S.st?.b ?? S.room, own = isHouse(b); U.lkRmK.value = own ? 1 : 0; if (!own) return;
   const c = coloursOf(b); U.lkRm.value.set(b.x0 + 1, b.z0 + 1, b.x0 + b.w - 1, b.z0 + b.d - 1); U.lkRmA.value.set(c.two[0]); U.lkRmB.value.set(c.two[1]); U.lkRmK.value = 1 + c.kind;
   C.copy(U.lkRmA.value).multiplyScalar(0.55); U.lkBounce.value.add(C);
 }
 // the places without a sky: their lamps burn at every hour, and a mist of their own colour lies on the ground. [colour, metres it is thick, where it lies]
-const DEEP = { crypt: [[0.05, 0.13, 0.42], 0.9, -5], cave: [[0.03, 0.2, 0.3], 0.8, 0], sewers: [[0.09, 0.14, 0.01], 0.7, -2.75], cellar: [[0.10, 0.07, 0.04], 0.5, -7.2], garden: [[0.03, 0.12, 0.16], 0.5, 0], puits: [[0.03, 0.10, 0.16], 0.6, -12] };
+const DEEP = { crypt: [[0.05, 0.13, 0.42], 0.9, -5], cave: [[0.03, 0.2, 0.3], 0.8, 0], sewers: [[0.09, 0.14, 0.01], 0.7, -2.75], cellar: [[0.10, 0.07, 0.04], 0.5, -7.2] };
 export const deepHere = () => (player.position.y < CRYPT.top && underCrypt(player.position.x, player.position.z) ? DEEP.crypt : SEW.below ? SEW.mist : DEEP[L_.place] ?? null);
 
 // what is painted on the inner walls and on the floor. q: the place on the texels' grid; f: the same on the face
-export const ROOM = `uniform vec4 lkRm; uniform vec3 lkRmA, lkRmB; uniform float lkRmK;
+export const room = () => `uniform vec4 lkRm; uniform vec3 lkRmA, lkRmB; uniform float lkRmK;
 float lkMotif(vec2 q, float k) { vec2 m = mod(q, 16.0) - 7.5, a = abs(m); // on sixteen texels, a metre
   if (k < 0.5) return step(a.x + a.y, 6.0) * step(2.5, a.x + a.y);
   if (k < 1.5) return step(abs(mod(q.y + a.x, 8.0) - 4.0), 1.2);

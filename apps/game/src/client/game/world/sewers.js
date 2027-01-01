@@ -13,16 +13,15 @@ import { critters, tipBox } from "./surroundings.js";
 import { RL } from "./relief.js";
 import { SEW } from "./sewers-hook.js";
 import { BAL, CEIL, FL, HEAP, HOLE, ROOMS, STAIR, WL, stairAt, stairY } from "./sewers-plan.js";
-import { board, buildHall, buildRooms, buildSquare, buildWell, heapSize, sewerSolids } from "./sewers-build.js";
+import { board, buildHall, buildRooms, buildSquare, buildWell, sewerSolids } from "./sewers-build.js";
 import { beam, beamTick, falls, sewerLights, water, waterTick, waters } from "./sewers-light.js";
-import { LINE, dataTick, drawHeap2, heapTip, startData, startHeap } from "./sewers-data.js";
+import { LINE, RACK, dataTick, drawHeap2, heapTip, sizeHeapHot, startData, startHeap } from "./sewers-data.js";
 import { lifeTick, startLife } from "./sewers-life.js";
 
-/* ---------- the new sewers (a trial: trial/trials/egouts.ts): what is built when, and what shows when ----------
+/* ---------- the sewers: what is built when, and what shows when ----------
    Built last, on a finished world, so that nothing of the kingdom moves. From the town there are only the square, the stair and what the grate lets
    you see. The rest is MADE as you come near (one part a picture, under 80 m), is DRAWN only from the grate or from down there, and its lamps are never
    among the town's (sewers-light.js). */
-SEW.on = true;
 const NEAR_BUILD = 80, NEAR_WELL = 70, NEAR_GRATE = 30, root = new T.Group();
 let hall, rooms, well, sheet, town = null;
 export let sewers; const st = {};
@@ -40,7 +39,7 @@ function build(all) { RL.scope = 0; try { do PARTS.shift()(); while (all && PART
 // the names over the doors, and the way out, said wherever one may look for it
 function signs(g) {
   const sign = (t, x, y, z, turn, w = 3) => { const b = board(w, 0.5); b.say([t]); b.position.set(x, y, z); b.rotation.y = turn; g.add(b); };
-  sign("SORTIE ↑", 68.5, -4.05, 30.78, Math.PI, 2); sign("SORTIE ↑", 92.1, -10.2, 30.98, Math.PI, 2); sign("LES BALLOTS", 101.7, -9.35, 11, -Math.PI / 2); sign("LE NIVEAU DU JOUR", 90, -8.3, -8.72, 0, 4);
+  sign("SORTIE ↑", 68.5, -4.05, 30.78, Math.PI, 2); sign("SORTIE ↑", 92.1, -10.2, 30.98, Math.PI, 2); sign("LES BALLOTS", 101.7, -9.35, 11, -Math.PI / 2); sign("LA PART IGNORÉE", 90, -8.3, -8.72, 0, 4);
   sign("SORTIE", 90, -8.45, -10.42, Math.PI, 2); sign("SORTIE", 103.62, -9.35, 11, Math.PI / 2, 2); sign("SORTIE", 90, -8.75, -34.24, Math.PI, 2);
 }
 
@@ -52,10 +51,10 @@ function place() {
   // the « postes »: the heap is the old one, moved down
   const o = { fit: false, line: "" }, hp = OUT_ST.sewer; outdoor.splice(outdoor.indexOf(hp), 1); sewers.stations.push(hp);
   Object.assign(hp, { b: sewers, cam: V(80.5, -9.4, 29.4), look: V(HEAP[0], -13, HEAP[1]), fit: false }); hp.marker.position.set(HEAP[0], -10.4, HEAP[1]); hp.marker.scale.setScalar(0.4); hp.my = -10.4;
-  { const m = hp.hots[0], q = 2 * heapSize(DEC.ignored); m.scale.set(q, 2.6, q); m.position.set(HEAP[0], FL + 1.3, HEAP[1]); m.userData.hot.item.tip = heapTip; }
+  { const m = hp.hots[0]; sizeHeapHot(m); m.position.set(HEAP[0], FL + 1.3, HEAP[1]); m.userData.hot.item.tip = heapTip; }
   st.store = station(sewers, "Les ballots par salon", V(105.4, -10.9, 11), V(114, -12.6, 11), { ...o, mark: V(113, -10.6, 11) });
-  st.line = station(sewers, "La corde à linge", V(71, -11.6, 24.4), V(71, -12, LINE.z), { ...o, mark: V(71, -10.9, LINE.z), log: "tri" });
-  st.level = station(sewers, "Le niveau du jour", V(91.2, -10.6, -35.6), V(91.6, -11.4, -45.2), { ...o, mark: V(95, -7.4, -45) });
+  st.line = station(sewers, "Les derniers ignorés", V(66.4, -11.5, 22.6), V(66.65, -11.9, LINE.z), { ...o, mark: V(66.65, -9.5, LINE.z - 0.6), log: "tri" });
+  st.level = station(sewers, "La part ignorée", V(95.3, -11.1, -36.8), V(95.1, -11.2, RACK.z), { ...o, mark: V(95.15, -7.5, -45) });
   SEATS.push({ x: 56.4, y: FL + 0.56, z: -1.2, yaw: Math.PI / 2, w: 3.6 }, { x: 75.95, y: 0.54, z: 20.2, yaw: 0, w: 3 }, { x: 75.95, y: 0.54, z: 28.9, yaw: Math.PI, w: 3 });
   tipBox(64.2, 0, 25.8, 3.6, 3.9, 4.4, () => fiche("Le tuyau du Tri", "Ce qu'il ignore descend par ici."));
   tipBox(HOLE[0], -0.2, HOLE[1], 5, 0.3, 5, () => fiche("La grille", "En dessous, le tas du jour.", "L'escalier est de l'autre côté du bord."));

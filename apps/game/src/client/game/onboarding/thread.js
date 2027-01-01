@@ -11,7 +11,6 @@ const floor = (x, z) => { const key = `${Math.round(x * 2)},${Math.round(z * 2)}
 /** `last`: the end of the way, from the main road to a door. None: to the keep. */
 export function threadTo(last = []) { Object.assign(TH, { last, on: true, at: -1 }); TH.floors.clear(); }
 export function threadOff() { TH.on = false; }
-export const threadOn = () => TH.on;
 /** What is left to walk, and the way to turn from where the camera looks: metres, radians. */
 export function threadLeft(yaw) {
   if (!TH.on || !TH.way.length) return null;

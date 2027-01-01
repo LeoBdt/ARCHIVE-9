@@ -3,7 +3,7 @@ import type { Emote, Look, Pet } from "./look.ts";
 import type { FoundKind } from "./places.ts";
 
 /** Raised with every change an open page wouldn't understand: it is then asked to reload. */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** The subprotocol both sides name; the ticket travels next to it, so nobody connects without one. */
 export const SUBPROTOCOL = "a9-jeu";

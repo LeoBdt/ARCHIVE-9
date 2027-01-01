@@ -1,6 +1,6 @@
 /**
  * Where someone is in their first minutes: nothing here touches the page, the world or the storage.
- * Today it is saved in the browser (store.js). With the accounts it moves to the server: same object, same rules.
+ * It is saved in the browser (store.js), like the purse it pays into.
  */
 export const STEPS = ["word", "walk", "answer", "free", "done"] as const;
 export type Step = (typeof STEPS)[number];
@@ -29,7 +29,6 @@ export interface Onboarding {
 export type Event =
   | { t: "word"; word: Word }
   | { t: "given" }
-  | { t: "arrived" }
   | { t: "read" }
   | { t: "chosen" }
   | { t: "skip" }
@@ -47,9 +46,6 @@ export function next(state: Onboarding, event: Event, at = new Date().toISOStrin
       return state.step === "word" ? to("walk", { word: event.word }) : state;
     case "given":
       return state.step === "walk" ? to("answer") : state;
-    // the ways in without a letter to give (variants.js): there is no answer to wait for
-    case "arrived":
-      return state.step === "walk" ? to("free") : state;
     case "read":
       return state.step === "answer" ? to("free", { paid: true }) : state;
     case "chosen":

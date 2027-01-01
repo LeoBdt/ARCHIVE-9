@@ -4,7 +4,7 @@ import { PARS, VOL } from "./glsl.js";
 import { ABOVE } from "./above.js";
 import { MIRROR } from "./mirror.js";
 import { POOLS } from "./pools.js";
-import { ST, U, any, full, on, shaderKey } from "./state.js";
+import { U, later } from "./state.js";
 
 /* ---------- how a material of the game takes the look ----------
    The world is drawn by three.js's own materials (Lambert for what is lit, Basic for what glows), most of it by ONE of them (MAT). Nothing is
@@ -15,7 +15,7 @@ import { ST, U, any, full, on, shaderKey } from "./state.js";
 const worn = new WeakSet(), special = new Map(), extras = [], glows = new WeakMap(), list = new Set();
 export const wearAs = (mat, fn) => special.set(mat, fn); // a material the look draws its own way (water, sky, clouds)
 export const wearVoxel = (fn) => extras.push(fn); // what a family adds to the voxels' material
-export const glowOf = (mat, k) => glows.set(mat, { value: k }); // how much brighter than white a glowing thing burns, in the full tier (only what has a colour: a speech bubble or a clock's face is paper, not a lamp)
+export const glowOf = (mat, k) => glows.set(mat, { value: k }); // how much brighter than white a glowing thing burns (only what has a colour: a speech bubble or a clock's face is paper, not a lamp)
 const ONE = { value: 1 };
 
 const LIGHTS = `
@@ -118,23 +118,21 @@ float lkShadow(sampler2D m, vec2 sz, float k, float bias, vec4 c) { vec3 q = c.x
 #endif
 `;
 const tap = (x, y) => `texture2DCompare(m, b + d * vec2(${x}.0, ${y}.0), q.z)`;
-// nine weights of a tent over 4 × 4 texels in the full tier, the four nearest in the light one
+// nine weights of a tent over 4 × 4 texels
 // (the four corners first: when they agree, as they do over nearly all of the picture, the other twelve are not read)
 const TAPS9 = `float c0 = ${tap(-1, -1)}, c1 = ${tap(2, -1)}, c2 = ${tap(-1, 2)}, c3 = ${tap(2, 2)}, cm = c0 + c1 + c2 + c3 + ${tap(0, 0)}; if (cm < 0.5 || cm > 4.5) s = cm > 4.5 ? 1.0 : 0.0; else {\n` + [-1, 0, 1, 2].flatMap((y) => [-1, 0, 1, 2].map((x) => { const w = (a, f) => (a === -1 ? `(1.0 - ${f})` : a === 2 ? f : "1.0"); return `s += ${w(x, "f.x")} * ${w(y, "f.y")} * ${tap(x, y)};`; })).join("\n  ") + "\n  s /= 9.0; }";
-const TAPS4 = `s = mix(mix(${tap(0, 0)}, ${tap(1, 0)}, f.x), mix(${tap(0, 1)}, ${tap(1, 1)}, f.x), f.y);`;
 
 const HERE = "vec2 lkQ = gl_FragCoord.xy / lkRes * 2.0 - 1.0; vec3 lkAt = lkO + vFogDepth * (lkZ + lkQ.x * lkX + lkQ.y * lkY); float lkDist = distance(lkAt, lkO);";
-// the end of every shader: the air, then (without the off-screen picture) the grade at once
+// the end of every shader: the air (the grade comes on the whole picture: post.js)
 function finish(s, m, o) {
-  const direct = !full(), grade = direct && on("etalonnage") && !o.raw, air = on("air") && !o.nofog, f = s.fragmentShader;
+  const air = !o.nofog, f = s.fragmentShader;
   const body = `${o.nofog ? "" : HERE} vec3 lkC = gl_FragColor.rgb; ${o.glow ? "lkC *= mix(1.0, lkGl, smoothstep(0.12, 0.4, 1.0 - min(lkC.r, min(lkC.g, lkC.b)) / max(max(lkC.r, max(lkC.g, lkC.b)), 1e-4)));" : ""} ${o.late ?? ""}
     ${air && !o.raw ? "{ vec4 a = lkAir(lkAt, lkDist); lkC = mix(lkC, a.rgb, a.a); }" : ""} gl_FragColor.rgb = lkC;
     #ifdef OPAQUE
-      ${full() ? `gl_FragColor.a = lkKeep(${o.nofog ? "900.0" : "lkDist"});` : ""}
+      gl_FragColor.a = lkKeep(${o.nofog ? "900.0" : "lkDist"});
     #endif`;
   const has = o.nofog ? "1" : "defined(USE_FOG)";
   s.fragmentShader = f.replace("#include <opaque_fragment>", `#include <opaque_fragment>\n#if ${has}\n{ ${body}\n}\n#endif`)
-    .replace("#include <colorspace_fragment>", grade ? `#if ${has}\n gl_FragColor.rgb = lkGrade(gl_FragColor.rgb);\n#else\n#include <colorspace_fragment>\n#endif` : "#include <colorspace_fragment>")
     .replace("#include <fog_fragment>", air ? "" : "#include <fog_fragment>");
 }
 // three.js keeps a material's programs but only its LAST uniforms: coming back to a look already seen would run its shader with the other one's. So every
@@ -147,22 +145,22 @@ function wear(m, s) {
   if (m.isShaderMaterial) {
     // these write what the screen shows (rain, splashes, mist, the emotes' sparks): in the off-screen picture light is linear, so they are turned to it
     // the mist over the low places was cut on half metres, in five steps: here it is one sheet that thins out
-    if (on("air") && s.fragmentShader.includes("uLow")) s.fragmentShader = s.fragmentShader.replace("vec2 p = floor(vP.xz * 2.0) / 2.0,", "vec2 p = vP.xz,").replace(/float a = floor\((.*?) \* 5\.0 \+ 0\.5\) \/ 5\.0/, "float a = $1").replace("a < 0.02", "a < 0.003");
-    if (full()) s.fragmentShader = s.fragmentShader.replace(/\}\s*$/, " gl_FragColor.rgb = pow(max(gl_FragColor.rgb, 0.0), vec3(2.2)); }");
+    if (s.fragmentShader.includes("uLow")) s.fragmentShader = s.fragmentShader.replace("vec2 p = floor(vP.xz * 2.0) / 2.0,", "vec2 p = vP.xz,").replace(/float a = floor\((.*?) \* 5\.0 \+ 0\.5\) \/ 5\.0/, "float a = $1").replace("a < 0.02", "a < 0.003");
+    s.fragmentShader = s.fragmentShader.replace(/\}\s*$/, " gl_FragColor.rgb = pow(max(gl_FragColor.rgb, 0.0), vec3(2.2)); }");
     return;
   }
-  let head = PARS + "#define LKW vec3(0.98, 1.24, 1.02)\n" + (full() ? "" : "#define LK_STEPS 5\n#define LK_STRIDE 2.3\n");
+  let head = PARS + "#define LKW vec3(0.98, 1.24, 1.02)\n";
   if (m.isMeshLambertMaterial) {
     const voxel = s.vertexShader.includes("vNsF = nsFam;"), def = (o.def = []);
     if (voxel) { def.push("LK_LEAFY"); for (const f of extras) f(s, m, o); }
-    if (on("ombres")) def.push("LK_AO", "LK_SOFT"); if (on("lampes")) def.push("LK_LAMP"); if (on("eau") && voxel && s.fragmentShader.includes("puddle(")) { def.push("LK_WET"); o.wet = true; }
+    def.push("LK_AO", "LK_SOFT", "LK_LAMP"); if (voxel && s.fragmentShader.includes("puddle(")) { def.push("LK_WET"); o.wet = true; }
     s.fragmentShader = s.fragmentShader.replace("#include <lights_fragment_begin>", `#ifdef USE_FOG\n${LIGHTS}\n#else\n#include <lights_fragment_begin>\n#endif`)
-      .replace("#include <shadowmap_pars_fragment>", "#include <shadowmap_pars_fragment>\n" + SHADOW.replace("LK_TAPS", full() ? TAPS9 : TAPS4));
+      .replace("#include <shadowmap_pars_fragment>", "#include <shadowmap_pars_fragment>\n" + SHADOW.replace("LK_TAPS", TAPS9));
     // a person stands out from what is behind: the sky's light on the edges that turn away from you
-    if (on("perso") && m.map && voxel) o.late = "{ float e = 1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0); lkC += lkRim * (e * e * 0.7 + 0.03) * (0.22 + diffuseColor.rgb); }";
+    if (m.map && voxel) o.late = "{ float e = 1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0); lkC += lkRim * (e * e * 0.7 + 0.03) * (0.22 + diffuseColor.rgb); }";
     // what is written on a panel is read, not dazzled by
-    if (m.emissiveMap && m.emissiveMap === m.map && full()) o.late = (o.late ?? "") + "lkC = min(lkC, vec3(1.0));";
-  } else if (full()) { head += "uniform float lkGl;\n"; o.glow = true;
+    if (m.emissiveMap && m.emissiveMap === m.map) o.late = (o.late ?? "") + "lkC = min(lkC, vec3(1.0));";
+  } else { head += "uniform float lkGl;\n"; o.glow = true;
     // the shop's pools of light multiply what is under them, by so much on SCREEN values: this picture is linear, where the same number gives half the light
     if (POOLS.has(m)) o.late = "lkC = max(lkC, 0.0); lkC = mix(pow(1.0 + pow(lkC, vec3(0.4545)), vec3(2.2)) - 1.0, lkC, lkOut);"; }
   sp?.(s, o);
@@ -178,16 +176,16 @@ function wear(m, s) {
 function wrap(m) {
   if (worn.has(m)) return; worn.add(m); list.add(m);
   const d = Object.getOwnPropertyDescriptor(m, "onBeforeCompile"); let inner = d && !d.get ? d.value : null;
-  const get = d?.get ? () => d.get.call(m) : () => inner, hook = function (s, r) { get()?.call(this, s, r); if (r === R) { lend(this, s); if (any()) wear(this, s); } };
+  const get = d?.get ? () => d.get.call(m) : () => inner, hook = function (s, r) { get()?.call(this, s, r); if (r === R) { lend(this, s); wear(this, s); } };
   Object.defineProperty(m, "onBeforeCompile", { configurable: true, enumerable: true, get: () => hook, set: d?.set ? (f) => d.set.call(m, f) : (f) => { inner = f; } });
   const own = Object.prototype.hasOwnProperty.call(m, "customProgramCacheKey") ? m.customProgramCacheKey : null;
-  m.customProgramCacheKey = function () { return (own ? own.call(this) : String(get())) + shaderKey() + (any() && special.has(m) ? m.uuid : ""); };
+  m.customProgramCacheKey = function () { return (own ? own.call(this) : String(get())) + KEY + (special.has(m) ? m.uuid : ""); };
 }
 // the rest: materials that have no hook share three.js's empty one
-const plain = new WeakSet();
+const plain = new WeakSet(), KEY = "look:"; // (a program compiled before the look is not one of ours)
 export function wearAll(root = scene) {
   root.traverse((o) => { for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) {
-    // the full tier keeps the distance in the picture's alpha: light laid on a wall must leave it alone, or the wall counts as nearer there and the contact shadows stop at the edge of the pool
+    // the picture keeps the distance in its alpha: light laid on a wall must leave it alone, or the wall counts as nearer there and the contact shadows stop at the edge of the pool
     if (m.blending === T.CustomBlending && m.blendSrcAlpha === null) { m.blendSrcAlpha = T.ZeroFactor; m.blendDstAlpha = T.OneFactor; }
     if (Object.prototype.hasOwnProperty.call(m, "onBeforeCompile") || special.has(m) || (m.isShaderMaterial && !m.userData.own) || glows.has(m)) wrap(m); else if (!plain.has(m)) { plain.add(m); list.add(m); }
     // a figure takes the voxels' hook when it is drawn (figures-grain.js), and its key asks the voxels' key
@@ -195,8 +193,8 @@ export function wearAll(root = scene) {
 }
 export function installWear() {
   const P = T.Material.prototype, key0 = P.customProgramCacheKey;
-  P.onBeforeCompile = function (s, r) { if (r === R && !this.isShaderMaterial) { lend(this, s); if (any()) wear(this, s); } }; // (a shader material is worn only when it is found in the kingdom: the outlines and our own passes are not)
-  P.customProgramCacheKey = function () { return key0.call(this) + shaderKey() + (any() && special.has(this) ? this.uuid : ""); };
+  P.onBeforeCompile = function (s, r) { if (r === R && !this.isShaderMaterial) { lend(this, s); wear(this, s); } }; // (a shader material is worn only when it is found in the kingdom: the outlines and our own passes are not)
+  P.customProgramCacheKey = function () { return key0.call(this) + KEY + (special.has(this) ? this.uuid : ""); };
   wrap(MAT); wearAll();
-  ST.listen.push(() => { wearAll(); for (const m of list) m.needsUpdate = true; });
+  later(() => { wearAll(); for (const m of list) m.needsUpdate = true; });
 }

@@ -15,6 +15,7 @@ import {
   runMigrations,
   setInGuild,
   setUsageVersion,
+  setAvatar,
   syncGuildMembers,
   writeBotState,
   type MemberInput,
@@ -34,6 +35,7 @@ import { createLogger, setProblemSink } from "./logger.ts";
 import { Pipeline } from "./pipeline.ts";
 import { Presence } from "./presence.ts";
 import { recordRelease } from "./releases.ts";
+import { startPortraits } from "./portraits.ts";
 import { startRequestWorker } from "./requests.ts";
 import { markWebhookDossiers, type WebhookDeps } from "./webhook-dossiers.ts";
 import { passPauseWords, startCostChecks, TokenPassWatch } from "./costs.ts";
@@ -247,6 +249,7 @@ let team: { desk: UnitDesk; orders: Orders } | undefined;
 let voice: VoicePresence | undefined;
 let stopJobs: (() => void) | undefined;
 let stopRequests: (() => void) | undefined;
+let stopPortraits: (() => void) | undefined;
 let stopCosts: (() => void) | undefined;
 let catchUp: CatchUp | null = null;
 
@@ -433,6 +436,7 @@ discord.once(Events.ClientReady, (client) => {
     log.warn({ err }, "webhook check failed");
   });
   stopRequests ??= startRequestWorker({ ...learning, client: sqlClient, settings, catchUp, holdMeeting: (by) => meetings.hold(by), webhooks: webhookDeps });
+  stopPortraits ??= startPortraits({ ...vision, client: sqlClient });
   stopCosts ??= startCostChecks({
     db,
     log,
@@ -503,6 +507,10 @@ function memberInput(m: GuildMember | PartialGuildMember): MemberInput {
 // Who is on the server decides who may open the site.
 discord.on(Events.GuildMemberAdd, (m) => {
   if (m.guild.id === env.DISCORD_GUILD_ID) safely("member add", () => setInGuild(db, memberInput(m), true, true));
+});
+// Another picture shows at once on the site, and the game asks about it.
+discord.on(Events.UserUpdate, (before, user) => {
+  if (before.avatar !== user.avatar) safely("member avatar", () => setAvatar(db, user.id, user.avatar));
 });
 discord.on(Events.GuildMemberRemove, (m) => {
   if (m.guild.id === env.DISCORD_GUILD_ID) safely("member remove", () => setInGuild(db, memberInput(m), false));
@@ -577,6 +585,7 @@ async function shutdown(signal: string) {
   presence.stop();
   stopJobs?.();
   stopRequests?.();
+  stopPortraits?.();
   stopCosts?.();
   health.close();
   await accounts.stop();

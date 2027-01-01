@@ -75,6 +75,8 @@ import type { Live } from "./live.ts";
 import { join } from "node:path";
 import { hideNames, KIOSK_COOKIE, kioskKey, pageSettings, ScreenRegistry, screenSettings } from "./direct.ts";
 import { closeWhenDraining, type Drain } from "./drain.ts";
+import { portraitAsk } from "@archive-9/game-protocol/portrait";
+import { askForPortrait, readPortraitState } from "./portrait.ts";
 import { accountOf, fromTrial, gameDoor, gamePages, gameTicket, TRIAL_DOOR, TRIAL_TICKET, trialControls, trialLevel, trialPages, type GameDeps, type TrialDeps } from "./game.ts";
 import { screenRelay, type ScreenRelayDeps } from "./screen.ts";
 import { buildJournal, journalAffair, journalList, namedInRows } from "./journal.ts";
@@ -386,7 +388,7 @@ export function createApp(deps: AppDeps) {
   };
 
   app.get("/api/home", async (c) => {
-    const [overview, settings, history] = await Promise.all([homeOverview(deps.db), readSettings(deps.db), memoryOverview(deps.db, 1)]);
+    const [overview, settings, history] = await Promise.all([homeOverview(deps.db, c.var.viewer.id), readSettings(deps.db), memoryOverview(deps.db, 1)]);
     const last = history.history[0];
     return c.json({
       ...overview,
@@ -424,14 +426,14 @@ export function createApp(deps: AppDeps) {
   app.get("/api/dossiers/:id", async (c) => {
     const id = c.req.param("id");
     if (!/^\d{17,20}$/.test(id)) return c.json({ error: "not_found" }, 404);
-    const profile = await dossier(deps.db, id);
+    const profile = await dossier(deps.db, id, c.var.viewer.id);
     if (!profile) return c.json({ error: "not_found" }, 404);
     const canEdit = id === c.var.viewer.id || c.var.viewer.isAdmin;
     const { names, open } = await channels();
     // The card, the past states and the numbers are only for people, not the server's own dossier.
     const [card, past, stats] = profile.isServer
       ? [[], [], null]
-      : await Promise.all([siteCard(deps.db, id, canEdit), dossierPast(deps.db, id), dossierStats(deps.db, id, { timezone: deps.timezone ?? "Europe/Paris", publicChannels: open, channelNames: names })]);
+      : await Promise.all([siteCard(deps.db, id, canEdit, c.var.viewer.id), dossierPast(deps.db, id, c.var.viewer.id), dossierStats(deps.db, id, { timezone: deps.timezone ?? "Europe/Paris", publicChannels: open, channelNames: names })]);
     // Only the owner sees what deleting a webhook's dossier would take away.
     const erase = profile.isWebhook && c.var.viewer.isOwner ? await webhookDossierWeight(deps.db, id) : null;
     return c.json({ ...profile, card, past, stats, isMine: id === c.var.viewer.id, canEdit, erase: erase && { messages: erase.messages, facts: erase.facts, elsewhere: erase.elsewhere } });
@@ -459,7 +461,7 @@ export function createApp(deps: AppDeps) {
     const key = c.req.param("key");
     const viewer = c.var.viewer;
     if (id !== viewer.id && !viewer.isAdmin) return c.json({ error: "not_yours" }, 404);
-    const card = await siteCard(deps.db, id, true);
+    const card = await siteCard(deps.db, id, true, viewer.id);
     const line = card.find((l) => l.key === key && (l.periods.length === 0 || l.periods.some((p) => p.removedAt === null)));
     if (!line) return c.json({ error: "not_found" }, 404);
     const reason = body.data.reason.trim();
@@ -483,7 +485,7 @@ export function createApp(deps: AppDeps) {
     return c.json(await readable(await messageContext(deps.db, id, c.var.viewer.id, open, names)));
   });
 
-  app.get("/api/relations", async (c) => c.json(await relationsOverview(deps.db)));
+  app.get("/api/relations", async (c) => c.json(await relationsOverview(deps.db, c.var.viewer.id)));
 
   // The search engine: words, people, fragment IDs and ranks, drawers, dates.
   app.get("/api/search", async (c) => {
@@ -506,7 +508,7 @@ export function createApp(deps: AppDeps) {
   app.get("/api/technique", async (c) => {
     if (!c.var.viewer.isAdmin) return c.json({ error: "forbidden" }, 403);
     const [operations, notes, storage, drawers, settings] = await Promise.all([
-      factOperationLog(deps.db, { limit: 300 }),
+      factOperationLog(deps.db, { limit: 300, viewerId: c.var.viewer.id }),
       notebook(deps.db),
       storageStats(deps.db),
       technicalDrawers(deps.db),
@@ -960,6 +962,26 @@ export function createApp(deps: AppDeps) {
         return;
       }
       return c.json(await accountOf(deps.db, c.var.viewer.id));
+    });
+  }
+  // Their profile picture, shown to the model once they agree. For the others the address doesn't exist, whatever they send.
+  if (game) {
+    const portraits = { db: deps.db, caps: inForce };
+    app.get("/api/jeu/portrait", async (c, next) => {
+      if (!c.var.viewer.isOwner) {
+        await next();
+        return;
+      }
+      return c.json(await readPortraitState(portraits, c.var.viewer.id));
+    });
+    app.post("/api/jeu/portrait", async (c, next) => {
+      if (!c.var.viewer.isOwner) {
+        await next();
+        return;
+      }
+      const body = portraitAsk.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: "invalid" }, 400);
+      return c.json(await askForPortrait(portraits, c.var.viewer.id, body.data));
     });
   }
   if (trial) {

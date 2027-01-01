@@ -1,28 +1,26 @@
 import { REDUCED } from "../engine/boot.js";
 import { GARDE_UI } from "../ui/wardrobe-screens.js";
 import { html, put } from "../../ui/html.ts";
-import CSS from "../../style-entry.css?inline";
-import { UI2 } from "../ui2/state.js";
-import { ENTRY } from "./switch.js";
+import BOOKLET_CSS from "../../style-entry.css?inline";
 import { art, icon } from "./art.js";
 import { alertCard, body, request } from "./steps.js";
 import { b1, b2, holder, link, photo, stamp, steps } from "./parts.js";
 import { canvas, figure, kingdom } from "./stage.js";
 import { closet } from "./closet.js";
-import { helloEnd, helloHtml, helloOpen, helloStart, helloWrite, init as helloInit } from "./hello.js";
+import { helloEnd, helloHtml, helloOpen, helloStart, helloWrite } from "./hello.js";
 
-/* ---------- the entry, second version: a booklet of the Royaume, open before the gate ----------
+/* ---------- the entry: a booklet of the Royaume, open before the gate ----------
    The left page is yours and never changes place: your picture, your name. The right page asks one thing at a time. The states, the actions
    and the words are those of the entry (GARDE_UI.core): this file only decides how they are laid out and what moves.
    The sheet is drawn for 1240 × 700 and scaled whole to the window: the same page on a small laptop and on a large screen. */
 const W = 1240, H = 700, PHOTO = [440, 520];
-// with the kit (?ui=2) it goes by halves from 1 up: its pictures are drawn on a grid of 2 px, and stay on whole pixels
-const scale = () => { const s = fit(); return UI2.on && s >= 1 ? Math.floor(s * 2) / 2 : s; };
+// it goes by halves from 1 up: its pictures are drawn on a grid of 2 px, and stay on whole pixels
+const scale = () => { const s = fit(); return s >= 1 ? Math.floor(s * 2) / 2 : s; };
 const fit = () => Math.round(Math.min(2.4, Math.max(0.6, Math.min((innerWidth - 24) / W, (innerHeight - 20) / H))) * 100) / 100;
 
 const dress = (root) => { for (const [name, value] of Object.entries(art())) root.style.setProperty(name, value); };
 
-function play(host, ctx) {
+export function play(host, ctx) {
   const C = GARDE_UI.core, st = C.onbState(ctx); let k = scale(), shown = null, seen = -1, room = null, leaving = false;
   const root = ctx.scr.parentElement; dress(root);
   const size = () => { k = scale(); ctx.scr.style.zoom = k; }; size();
@@ -50,7 +48,7 @@ function play(host, ctx) {
     if (st.alert) return put(host, alertCard(st));
     const S = C.stepsOf(st), id = S[st.step], V = C.stepView(st, id), name = id + "|" + V.h, fresh = name !== shown, onward = st.step > seen; shown = name; seen = Math.max(seen, st.step);
     // what follows the two pictures of « Ta photo de profil a changé »: the paragraph the entry writes there
-    if (id === "photo") V.tail = html`<p>J'ai refait un personnage par le code. ${st.consent === "yes" ? "Comme tu l'avais accepté, ta nouvelle photo est partie une fois chez l'IA." : st.a.avatar ? "Tu avais refusé l'envoi à l'IA : ta nouvelle photo n'est pas partie." : "Tu n'as plus de photo de profil : rien n'est parti."}</p>`;
+    if (id === "photo") V.tail = html`<p>J'ai refait un personnage par le code. ${V.sent}</p>`;
     const wide = id === "choix";
     put(host, html`<div class="en-book${fresh ? " fresh" : ""}" data-step="${id}"><div class="en-cover"><i></i><i></i><i></i><i></i></div><div class="en-pages${wide ? " wide" : ""}">
 ${wide ? "" : html`<div class="en-l">${left(V, id)}</div>`}${steps(S, st.step, st.max, C.STEP_NAME(st), fresh && onward)}
@@ -85,6 +83,8 @@ ${foot(V)}</div>${st.req ? request(st) : ""}</div>`);
     if (leaving) return true;
     if (hi) { if (name === "hello") { leaving = true; host.querySelector(".en-hello").classList.add("out"); helloEnd(() => { leaving = hi = false; draw(); }); } return true; }
     if (name === "edit") { openCloset(); return true; }
+    // « Plus tard »: the game takes the booklet away, nothing is left to draw
+    if (name === "later" && ctx.later) removeEventListener("resize", resized);
     // the pass is stamped, you jump, then the gate. SOUND: the stamp (0.1 s after the click), two short notes with the jump
     if (name === "enter" && !REDUCED) { leaving = true; const book = host.querySelector(".en-book"); book.classList.add("signed"); const s = C.stepView(st, "entrer").figs[0]; setTimeout(() => figure(host, "f-" + s[0], s[2], { wave: true, hop: true }), 180); setTimeout(() => { leaving = false; C.onbAct(ctx, st, api, name, g); }, 950); return true; }
     return C.onbAct(ctx, st, api, name, g);
@@ -106,11 +106,11 @@ ${foot(V)}</div>${st.req ? request(st) : ""}</div>`);
 }
 
 /* the wardrobe by itself, later in the game (Options, « Mon personnage ») and from the pass: the same two pages. It stays open once saved */
-function wardrobe(host, scr, o) {
+export function wardrobe(host, scr, o) {
   dress(scr.parentElement); let k = scale(); scr.style.zoom = k; let room = null;
   const resized = () => { k = scale(); scr.style.zoom = k; room.draw(k); }; addEventListener("resize", resized);
   const layer = document.createElement("div"); layer.className = "en-layer edlayer"; host.append(layer);
   room = closet(layer, { ...o, k, onClose: () => { removeEventListener("resize", resized); layer.remove(); o.onClose(); } });
 }
 
-export function init() { helloInit(); ENTRY.play = play; ENTRY.wardrobe = wardrobe; ENTRY.css = CSS; }
+export { BOOKLET_CSS };

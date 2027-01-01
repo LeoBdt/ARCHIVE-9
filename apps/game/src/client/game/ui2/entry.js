@@ -1,16 +1,15 @@
 import { addRules } from "../../ui/html.ts";
-import { UI2 } from "./state.js";
 import { leather } from "./art.js";
 
-/* The entry's booklet and its wardrobe (entry/, ?accueil=2) with the kit's paper, buttons, keys, type and focus ring. They live in a root of
+/* The entry's booklet and its wardrobe (entry/) with the kit's paper, buttons, keys, type and focus ring. They live in a root of
    their own, so their rules are added there, after those they have. What the booklet is stays: a red cover, two pages, a thread in the fold,
    pictures held by their corners, red ink. Its scale goes by halves (entry/index.js): one art pixel is always a whole number of pixels. */
 const cap = (b) => `border:2px solid transparent;border-image:var(--b-${b}) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;box-shadow:none`;
 const plate = (p, out = 0) => `border:2px solid transparent;border-image:var(--f-plate-${p}) 12 fill / 6px / ${out}px;background:none;box-shadow:none`;
 const RED = { k: "#0a0a0d", a: "#3b0c13", B: "#a3303e", e: "#c9b98f", b: "#6d1a24", C: "#f3eedf" };
 const CSS = `
-.stage.next{--px:"Silkscreen",monospace;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;--ink:#26221d;--red:#8a1f2b;--wax:#b3202f;--line:#c9b98f;--slip:#fbf8ee;--wood:#5a3a1e;--paper:var(--t-page);font:14px/22px var(--mono);font-variant-numeric:tabular-nums}
-:where(.stage.next) button{image-rendering:pixelated}
+.stage.book{--px:"Silkscreen",monospace;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;--ink:#26221d;--red:#8a1f2b;--wax:#b3202f;--line:#c9b98f;--slip:#fbf8ee;--wood:#5a3a1e;--paper:var(--t-page);font:14px/22px var(--mono);font-variant-numeric:tabular-nums}
+:where(.stage.book) button{image-rendering:pixelated}
 /* the cover: the kit's stitched leather, in the booklet's red, over the edge of the pages */
 .en-cover{inset:6px;z-index:2;pointer-events:none;clip-path:none;box-shadow:none;background:none;border:10px solid transparent;border-image:var(--cover) 36 / 18px / 0 round}
 .en-cover i{display:none}
@@ -61,7 +60,7 @@ const CSS = `
 :is(.en-b1,.en-b2)[aria-disabled=true]{${plate("paper")};color:#4a4236}
 .en-lk{font:14px/20px var(--mono)}
 .en-lk span{text-underline-offset:4px}
-.stage.next :is(button,.en-sw):focus-visible,.en-sw:focus-within,.stage.next .en-sw:is(:focus-visible,:focus-within){outline:2px solid #1d6fd6;outline-offset:3px}
+.stage.book :is(button,.en-sw):focus-visible,.en-sw:focus-within,.stage.book .en-sw:is(:focus-visible,:focus-within){outline:2px solid #1d6fd6;outline-offset:3px}
 
 /* keys: dark on paper, light on a dark button */
 .en-key,.en-keys .en-key,.en-keys div>.en-key,.en-pad .en-key{display:block;position:relative;top:-2px;box-sizing:border-box;min-width:24px;height:22px;margin:0 0 -4px;padding:0 4px;border:4px solid transparent;border-image:var(--b-dark) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;box-shadow:none;color:#f3f0e7;font:400 16px/12px var(--px);letter-spacing:0;text-align:center;image-rendering:pixelated}
@@ -137,10 +136,10 @@ figure.on>.en-photo{box-shadow:0 0 0 4px var(--wax),4px 4px 0 4px #0000001f}
 .en-what em{padding:2px 8px;font:700 12px/16px var(--mono);text-shadow:none;color:oklch(from var(--r) calc((.6 - l) * 1000) 0 0);box-shadow:inset 0 2px 0 #ffffff40,inset 0 -2px 0 #00000040}
 .en-try{border-image-source:var(--f-plate-wine)}
 .closet .en-foot{background:none}
-@media (prefers-reduced-motion:reduce){.stage.next *{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){.stage.book *{animation:none!important;transition:none!important}}
 `;
 let cover = null;
-UI2.entry = (root) => {
+export function kitRules(root) {
   cover ??= leather(true, RED);
   addRules(`:host{--cover:url(${cover})}` + CSS, root);
-};
+}

@@ -65,6 +65,7 @@ export async function accountOf(db: Database, memberId: string): Promise<GameAcc
   const saved = await readGameAccount(db, memberId);
   return {
     found: (saved?.found ?? []).map(({ kind, id, at }) => ({ kind: kind as FoundKind, id, at: at.toISOString() })),
+    owned: saved?.owned ?? [],
     look: account.look.safeParse(saved?.look).data ?? null,
     pet: account.pet.safeParse(saved?.pet).data ?? null,
     options: account.options.safeParse(saved?.options).data ?? null,

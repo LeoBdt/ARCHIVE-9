@@ -9,7 +9,6 @@ import { init as i6 } from "./readability-check.js";
 import { init as i7 } from "./shop-money.js";
 import { init as i8 } from "./camera-test.js";
 import { init as i9 } from "./room-test.js";
-import { init as i10 } from "./arrival-check.js";
 import { init as i11 } from "./station-view-check.js";
 import { init as i12 } from "./camera-lift-test.js";
 import { init as i13 } from "./door-test.js";
@@ -49,7 +48,6 @@ export const dev = {
   "shop-money": i7,
   "camera-test": i8,
   "room-test": i9,
-  "arrival-check": i10,
   "station-view-check": i11,
   "camera-lift-test": i12,
   "door-test": i13,

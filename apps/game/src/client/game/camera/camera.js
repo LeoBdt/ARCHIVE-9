@@ -1,15 +1,13 @@
-import { SEW } from "../world/sewers-hook.js";
 import { T } from "../engine/boot.js";
 import { GC, GHOST, S, cam, ghost, nearSolids, scene, simT } from "../engine/three-setup.js";
 import { tmp, tmp2 } from "../engine/labels.js";
 import { reliefAt } from "../world/relief.js";
-import { CAVE, MH, groundAt, inCave, inSewer, mIdx } from "../world/land.js";
+import { CAVE, MH, groundAt, inCave, mIdx } from "../world/land.js";
 import { buildings } from "../world/buildings.js";
 import { player } from "../actors/people.js";
 import { FOLLOW, FOV, HALO } from "./views.js";
 import { inBox } from "../actors/physics.js";
 import { CAM_JAMB, CAM_THRESH, FOV_IN, ROOM_BACK, ROOM_HOLD, ROOM_OVER, ROOM_SLAB, ROOM_SWING, ROOM_TALL, ROOM_THICK, SLAB, camFix, camIn, doorAir, doorAnchor, gateU, gateV, roomSolve, swingFrom } from "./camera-rooms.js";
-import { TIGHT } from "./tight-hook.js";
 import { SEE } from "./see-player-base.js";
 import { camSee, seeOrbit } from "./see-player.js";
 import { RF, camGlideStart, camGliding } from "./glide.js";
@@ -279,8 +277,6 @@ export function camSolve(t, yaw, pitch, dist, dt) {
 }
 // the turn a wall asks for (camFix): fast while the camera is squeezed, gently else (ROOM_SWING); held ROOM_HOLD, then back like the rest
 export function camTurn(turn, dt, squeezed = CAM_MIN + 0.3) {
-  // (from one side to the other it goes the shortest way round, not back through the middle)
-  if (TIGHT.short && Math.abs(turn - CAM.turn) > Math.PI) CAM.turn += Math.sign(turn - CAM.turn) * 2 * Math.PI;
   if (Math.abs(turn) > Math.abs(CAM.turn) + 1e-3 || turn * CAM.turn < 0) { CAM.turnAt = simT; CAM.turn += (turn - CAM.turn) * (1 - Math.exp(-dt * (CAM.was < squeezed ? 20 : ROOM_SWING))); }
   else if (simT - CAM.turnAt > ROOM_HOLD) { CAM.turn += (turn - CAM.turn) * (1 - Math.exp(-dt * ROOM_BACK)); if (Math.abs(CAM.turn) < 0.002) CAM.turn = 0; }
 }
@@ -363,7 +359,7 @@ export function camWalk(held, sig = 1, dt = 0) {
 // the zoom you start with (CAM_ZOOM), nearer as you zoom in
 export const CAM_ZOOM = 27;
 export function camWish() {
-  if (CAM.b) { const w = Math.max(CAM_MIN, CAM.b.cam.reach * Math.min(1, S.dist / CAM_ZOOM)); return TIGHT.wish?.(CAM.b.cam, w) ?? w; }
+  if (CAM.b) return Math.max(CAM_MIN, CAM.b.cam.reach * Math.min(1, S.dist / CAM_ZOOM));
   return Math.min(S.dist, CAM.vol?.dist ?? 1e9);
 }
 
@@ -494,8 +490,7 @@ export function init() {
      The three replay the same kingdom every run (Math.random seeded, 00-boot.js; #seed=N for another one). A « poste » is looked at from where
      nothing stands before its parts (stView, 65-views.js): tools/attr.sh "jour&dbg&proprio&stpick" stpick 120000 1280,720 counts the parts reached. */
 CAM = { door: null, walk: 0, foot: null, cap: null, lift: 0, turn: 0, turnAt: -9, pullAt: -9, liftAt: -9, vol: null, free: true, was: 27, at: new T.Vector3(), b: null, g: null, pass: null, subj: null, pitch0: null };
-// the sewers: an open pit, seen from above like a room (lower, its own rim would hide you). The cave: a low room under the rock, the camera stays in it
-camVolume({ name: "sewers", in: (p) => !SEW.live && inSewer(p.x, p.z) && p.y < -0.5, dist: 20, pitch: [0.7, 1.45] });
+// the cave: a low room under the rock, the camera stays in it
 camVolume({ name: "cave", in: (p) => inCave(p) && p.y < 5, dist: 9, pitch: [0.1, 1.2], closed: true });
 camVolume({ name: "stall", in: () => !!S.room?.airy, dist: 9, pitch: [0.1, STALL_PITCH] });
 // what you follow has no silhouette of its own: its halo (the ring and the diamond over it) shows through what stands in front, dithered like yours

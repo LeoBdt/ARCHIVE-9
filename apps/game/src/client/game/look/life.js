@@ -5,13 +5,13 @@ import { biome } from "../world/land.js";
 import { WXS } from "../world/weather.js";
 import { ABOVE } from "./above.js";
 import { PARS } from "./glsl.js";
-import { ST, U, full, on } from "./state.js";
+import { U } from "./state.js";
 
 /* ---------- what lives and drifts ----------
    Each kind is one draw of small squares, moved by the card alone: pollen by day and fireflies by night (the same squares), petals and leaves that
    fall in the woods of their colour, butterflies over the meadows, flights of birds, sparks over every flame. They live in a box that follows you, each
    at a place of the world, so nothing slides when you walk. Rain chases butterflies, birds and pollen away. */
-const COMMON = `uniform vec3 lkMe; uniform float lkDry, lkWind; uniform sampler2D lkBiome; attribute vec4 seed; attribute vec2 q; varying vec4 vC; varying vec2 vQ;
+const common = () => `uniform vec3 lkMe; uniform float lkDry, lkWind; uniform sampler2D lkBiome; attribute vec4 seed; attribute vec2 q; varying vec4 vC; varying vec2 vQ;
 ${ABOVE}
 vec3 lkBox(vec3 p, vec3 s) { vec3 lo = lkMe - vec3(s.x, 0.0, s.z) * 0.5; lo.y = 0.0; p.xz = lo.xz + mod(p.xz - lo.xz, s.xz); return p; }
 void lkQuad(vec3 p, vec2 o, float size) { vec4 v = viewMatrix * vec4(p, 1.0); v.xy += o * size; gl_Position = projectionMatrix * v; vQ = o; }
@@ -19,16 +19,12 @@ void none() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }
 float lkEdge(vec3 p, float r) { return 1.0 - smoothstep(r * 0.72, r, distance(p.xz, lkMe.xz)); }
 `;
 const FRAG = `varying vec4 vC; varying vec2 vQ; void main() { if (vC.a < 0.01) discard; vec3 c = vC.rgb; 
-#ifdef LK_FULL
   gl_FragColor = vec4(c, vC.a);
-#else
-  gl_FragColor = vec4(lkGrade(c), vC.a);
-#endif
 }`;
 const kinds = [], uniforms = { lkMe: { value: null }, lkDry: { value: 1 }, lkBiome: { value: null } };
 function kind(n, seed, vert, { frag = FRAG, shape = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]], add: glow = false, data, show } = {}) {
   const r = rng(seed), g = new T.InstancedBufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(new Float32Array(shape.length * 3), 3)); g.setAttribute("q", new T.Float32BufferAttribute(shape.flat(), 2)); g.setAttribute("seed", new T.InstancedBufferAttribute(Float32Array.from({ length: n * 4 }, r), 4)); if (data) g.setAttribute("at", new T.InstancedBufferAttribute(data, 4)); g.instanceCount = n;
-  const m = new T.ShaderMaterial({ uniforms: { ...U, ...uniforms }, vertexShader: PARS + COMMON + (data ? "attribute vec4 at;\n" : "") + "void main() {\n" + vert + "\n}", fragmentShader: PARS + frag, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: glow ? T.OneFactor : T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor, defines: {} });
+  const m = new T.ShaderMaterial({ uniforms: { ...U, ...uniforms }, vertexShader: PARS + common() + (data ? "attribute vec4 at;\n" : "") + "void main() {\n" + vert + "\n}", fragmentShader: PARS + frag, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: glow ? T.OneFactor : T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor, defines: {} });
   m.userData.own = true; const o = new T.Mesh(g, m); o.frustumCulled = false; o.raycast = () => { /* the pointer goes through */ }; o.renderOrder = 14; o.visible = false; add(o); kinds.push({ o, m, show }); return o;
 }
 export function initLife() {
@@ -53,6 +49,5 @@ export function initLife() {
   const at = []; scene.traverse((o) => { if (o.userData.flame) { const p = o.getWorldPosition(new T.Vector3()); for (let k = 0; k < 7; k++) at.push(p.x, p.y, p.z, o.userData.flame.s); } });
   if (at.length) kind(at.length / 4, 505, `if (distance(at.xyz, lkO) > 75.0) { none(); return; } float k = fract(seed.x + lkT * (0.32 + 0.3 * seed.y)), n = floor(seed.x + lkT * (0.32 + 0.3 * seed.y)), a = lkH(vec2(n, seed.z * 91.0)) * 6.283; vec3 p = at.xyz + vec3(cos(a) * (0.12 + 0.5 * k * seed.w) + sin(lkT * 4.0 + seed.y * 30.0) * 0.12 * k + k * k * 0.4 * lkWind, 0.45 + 2.3 * k * (0.6 + 0.6 * seed.w), sin(a) * (0.12 + 0.5 * k * seed.z)) * max(at.w, 0.45);
     vC = vec4(mix(vec3(6.0, 2.6, 0.5), vec3(2.4, 0.35, 0.08), k), (1.0 - k) * step(0.12, k) * (0.45 + 0.55 * step(0.4, fract(lkT * 9.0 + seed.w * 7.0)))); lkQuad(p, q, max(0.05 * (1.0 - 0.5 * k), distance(p, lkO) * 0.0022));`, { add: true, data: Float32Array.from(at), show: () => true });
-  ST.listen.push(() => { for (const { m } of kinds) { if (full()) m.defines.LK_FULL = 1; else delete m.defines.LK_FULL; m.needsUpdate = true; } });
 }
-export function lifeFrame() { const ok = on("vie") && !REDUCED && !!U.lkAbove.value; uniforms.lkDry.value = Math.max(0, 1 - WXS.cur.rain * 2.5); for (const { o, show } of kinds) o.visible = ok && show(); }
+export function lifeFrame() { const ok = !REDUCED && !!U.lkAbove.value; uniforms.lkDry.value = Math.max(0, 1 - WXS.cur.rain * 2.5); for (const { o, show } of kinds) o.visible = ok && show(); }

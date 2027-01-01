@@ -33,6 +33,8 @@ export interface GenerateOptions {
   explain?: (result: CallResult) => string;
   /** Only free models: the daily budget for this task is spent. */
   freeOnly?: boolean;
+  /** Only the models it says yes to: what is sent was agreed to for one of them, not for the next in line. */
+  only?: (ref: ModelRef) => boolean;
   /** Errors worth one more try on the same model before moving down the chain. */
   retrySame?: (error: unknown) => boolean;
   /** Once true, a failure ends the chain: a reply that already spoke must not speak twice. */
@@ -77,6 +79,10 @@ export class AiRuntime {
     let firstProblem: string | null = null;
 
     for (const [index, ref] of this.routes[task].entries()) {
+      if (options.only && !options.only(ref)) {
+        skipped.push(`${ref.id} not_allowed`);
+        continue;
+      }
       if (options.freeOnly && isPaidModel(ref)) {
         firstProblem ??= `${ref.id} budget_spent`;
         skipped.push(`${ref.id} budget_spent`);

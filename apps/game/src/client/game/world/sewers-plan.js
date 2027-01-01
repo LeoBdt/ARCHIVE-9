@@ -1,6 +1,6 @@
 import { SEW } from "./sewers-hook.js";
 
-/* ---------- the plan of the new sewers: one large cistern, and small places off it ----------
+/* ---------- the plan of the sewers: one large cistern, and small places off it ----------
    Nothing here draws. x goes east, z south, y up; the town's ground is 0. A floor is yours only while your feet are under the ceiling of its room, so
    the meadow over the vaults stays a plain meadow, and the moat's bed (-1.1) over the hideout the moat's bed: no hole in them but the stair's.
    the stair (open to the sky) → the landing → a balcony halfway up the great cistern → its flight → the quays
@@ -41,7 +41,10 @@ export const stairAt = (x, z) => x >= STAIR.x0 && x < STAIR.x1 && z >= STAIR.z0 
 export const stairY = (x) => (BAL / STAIR.n) * (Math.floor((STAIR.x1 - x) / STAIR.run - 1e-9) + 1);
 // the stair's lower half goes under the meadow: over its lid you are on the grass
 const onStair = (x, z, y) => stairAt(x, z) && (x >= STAIR.sky || y < LID);
-SEW.ground = (x, z, y) => (onStair(x, z, y) ? stairY(x) : under(x, z, y));
-SEW.has = (p) => p.y < -1 && (onStair(p.x, p.z, p.y) || under(p.x, p.z, p.y) !== null);
+// asked for every step of everyone: the rooms are only looked through by whoever is over them and below the highest ceiling
+const AREA = [0, 1].map((i) => Math.min(...R.map((r) => r[i]))).concat([2, 3].map((i) => Math.max(...R.map((r) => r[i])))), TOP = Math.max(...R.map((r) => r[5]));
+const room = (x, z, y) => (y < TOP && inR(AREA, x, z) ? under(x, z, y) : null);
+SEW.ground = (x, z, y) => (onStair(x, z, y) ? stairY(x) : room(x, z, y));
+SEW.has = (p) => p.y < -1 && (onStair(p.x, p.z, p.y) || room(p.x, p.z, p.y) !== null);
 SEW.wet = (x, z) => wet(x, z);
 SEW.out = [63.4, -5.2, 22];

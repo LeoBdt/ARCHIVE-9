@@ -8,7 +8,7 @@ import { DEC } from "../data/server-data.js";
 import { CEIL, FL, HOLE, WL, wet } from "./sewers-plan.js";
 import { DRAIN, current, floats } from "./sewers-current.js";
 
-/* ---------- the small lives of the new sewers. They only move while someone is down there ---------- */
+/* ---------- the small lives of the sewers. They only move while someone is down there ---------- */
 const THINGS = []; let foam, dust, drop;
 const alive = (root, v, tick) => { const g = v.build(); root.add(g); THINGS.push((dt) => tick(g, dt)); return g; };
 // what floats: it goes where the water goes, under the causeways too, gathers at the drain, sinks there and comes in again
@@ -32,6 +32,7 @@ function layRaft() {
   raft.instanceMatrix.needsUpdate = true;
 }
 export function startLife(root) {
+  DRIPS = Array.from({ length: 26 }, (_, i) => [66 + h2(i, 81) * 31, -4 + h2(81, i) * 29]).filter(([x, z]) => wet(x, z));
   foam = [new T.Color("#e6dcb8"), new T.Color("#8f8252")]; dust = [new T.Color("#d8c690"), new T.Color("#5a4e2c")]; drop = [new T.Color("#cfc49a"), new T.Color("#7a6c40")];
   // paper boats: folded from what comes down the pipe, they follow the current from the sluice to the drain and begin again
   for (let k = 0; k < 6; k++) { const v = new Vox(); v.box(-0.32, 0, -0.14, 0.64, 0.14, 0.28, "#efe9d8").box(-0.46, 0.08, -0.1, 0.14, 0.14, 0.2, "#e2dac4").box(0.32, 0.08, -0.1, 0.14, 0.14, 0.2, "#e2dac4").box(-0.16, 0.14, -0.05, 0.32, 0.26, 0.1, "#fbf7ea").box(-0.07, 0.4, -0.05, 0.14, 0.12, 0.1, "#fbf7ea");
@@ -50,7 +51,7 @@ export function startLife(root) {
   for (const x of [87, 93]) { const v = new Vox(); for (let i = 0; i < 28; i++) { const a = (i / 28) * Math.PI * 2; v.box(Math.cos(a) * 0.74 - 0.09, Math.sin(a) * 0.74 - 0.09, -0.06, 0.18, 0.18, 0.12, i % 7 ? "#7d2a30" : "#5e2228"); } v.box(-0.7, -0.05, -0.04, 1.4, 0.1, 0.08, "#6a252b").box(-0.05, -0.7, -0.04, 0.1, 1.4, 0.08, "#6a252b").box(-0.14, -0.14, -0.08, 0.28, 0.28, 0.2, "#d9b84a"); alive(root, v, (g) => { g.position.set(x, FL + 1.7, -44.1); g.rotation.z = (x > 90 ? 1 : -1) * (Math.floor(simT / 6) + Math.min(1, ((simT % 6) / 6) * 5)) * (Math.PI / 4); }); }
 }
 // drips, the foot of the falls, the lights that drift over the water, leaves that come down the shaft
-const DRIPS = Array.from({ length: 26 }, (_, i) => [66 + h2(i, 81) * 31, -4 + h2(81, i) * 29]).filter(([x, z]) => wet(x, z)); let due = 0;
+let DRIPS, due = 0;
 export function lifeTick(dt) {
   if (REDUCED) return; for (const f of THINGS) f(dt); for (const b of DRIFT) drift(b, dt); layRaft(); const r = Math.random, here = player.position.z > -10;
   if (here) for (due = Math.min(8, due + dt * 70); due >= 1; due--) { const g = r() < 0.86, z = g ? -3.7 + r() * 5.4 : 21.4 + r(); fxPut((g ? 63 : 63.3) + r() * 0.4, WL + 0.05, z, 0.3 + r() * (g ? 1.8 : 0.6), (g ? 1.6 : 0.8) + r() * (g ? 2.2 : 0.8), (r() - 0.5) * 1.2, foam[0], foam[1], 1 / 24, 0.55, 9, 0, FXG.dot, 0); }

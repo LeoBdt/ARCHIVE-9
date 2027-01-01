@@ -12,6 +12,20 @@ export const PIECES = {
   extra: ["none", "scarf", "apron", "satchel", "necklace", "pouch", "bowtie", "bandolier", "flower", "medal", "lantern", "sword", "boost", "tome", "longsword", "staff", "torch", "tankard", "book", "bouquet", "hammer", "scales", "crystal"],
   back: ["none", "backpack", "cape", "quiver", "blanket", "shield", "longcape", "lute", "greatsword", "dragon", "fairy", "angel", "banner", "barrel", "hotte", "drum", "harp", "foxtail"],
 } as const;
+export type Slot = keyof typeof PIECES;
+
+/** Those the town's shop sells: worn only by who owns them. The others are everyone's. */
+export const PAID: { readonly [S in Slot]: readonly (typeof PIECES)[S][number][] } = {
+  hair: ["twin", "goldbraid", "ember"],
+  beard: ["braided"],
+  glasses: ["goggles", "visor"],
+  head: ["tophat", "headset", "jester", "horned", "helm", "wizard", "crown", "halo", "laurel", "forgecap", "merchcap", "bardhat", "bascinet", "magehood", "catears", "ramhorns"],
+  top: ["tabard", "jerkin", "motley", "plate", "magerobe", "mantle", "surcoat", "enchanter", "smith", "minstrel", "merchant"],
+  legs: ["hose", "greaves", "starrobe", "mailleg", "runelegs", "smithlegs", "bardlegs"],
+  shoes: ["sabatons", "winged", "spurs", "babouches", "smithboots", "bardshoes", "merchboots"],
+  extra: ["medal", "lantern", "sword", "boost", "tome", "longsword", "staff", "torch", "tankard", "book", "bouquet", "hammer", "scales", "crystal"],
+  back: ["longcape", "lute", "greatsword", "dragon", "fairy", "angel", "banner", "barrel", "hotte", "drum", "harp", "foxtail"],
+};
 
 /** Dances, gestures, then the shows: around the player, over a region, over the whole kingdom. */
 export const EMOTES = [
@@ -25,7 +39,7 @@ export type Emote = (typeof EMOTES)[number];
 export const PETS = ["bloop", "pigeon", "grenouille", "roy", "souris", "chouette", "herisson", "luciole", "domino", "zip", "fragment", "corbeau", "renard", "nuage", "octocat", "cumslayer", "fantome", "miniarchive", "flammeche", "shuttle", "distributeur", "dragonnet", "baleineau", "trounoir", "tonnerre", "cle", "mini9"] as const;
 export type Pet = (typeof PETS)[number];
 
-type Piece<Slot extends keyof typeof PIECES> = (typeof PIECES)[Slot][number];
+type Piece<S extends Slot> = (typeof PIECES)[S][number];
 
 /** The pieces and the colours, nothing else. A colour is #rrggbb: the wardrobe lets people pick any. */
 export interface Look {
@@ -59,8 +73,8 @@ export function toLook(saved: unknown): Look {
   const skin = isObject(saved) ? saved : {};
   const hair = isObject(skin.hair) ? skin.hair : {};
   const top = isObject(skin.top) ? skin.top : {};
-  const piece = <Slot extends keyof typeof PIECES>(slot: Slot, value: unknown): Piece<Slot> => {
-    const known = PIECES[slot] as readonly [Piece<Slot>, ...Piece<Slot>[]];
+  const piece = <S extends Slot>(slot: S, value: unknown): Piece<S> => {
+    const known = PIECES[slot] as readonly [Piece<S>, ...Piece<S>[]];
     return known.find((id) => id === value) ?? known[0];
   };
   const color = (value: unknown) => {
@@ -84,4 +98,37 @@ export function toLook(saved: unknown): Look {
     accent: color(skin.accent),
     accent2: color(skin.accent2),
   };
+}
+
+/** What a look wears, slot by slot. */
+export const wornPieces = (look: Look): Record<Slot, string> => ({
+  hair: look.hair.shape,
+  beard: look.beard,
+  glasses: look.glasses,
+  head: look.head,
+  top: look.top.style,
+  legs: look.legs,
+  shoes: look.shoes,
+  extra: look.extra,
+  back: look.back,
+});
+
+/** A piece as it is kept once bought: "head:crown". */
+export const pieceKey = (slot: string, id: string) => `${slot}:${id}`;
+
+/** The pieces of a look that are for sale and not theirs. */
+export function unowned(look: Look, owned: ReadonlySet<string>): Slot[] {
+  const worn = wornPieces(look);
+  return (Object.keys(PAID) as Slot[]).filter((slot) => (PAID[slot] as readonly string[]).includes(worn[slot]) && !owned.has(pieceKey(slot, worn[slot])));
+}
+
+/** The same look with only what is theirs: the first piece of its slot, always free, takes the place of any other. */
+export function ownLook(look: Look, owned: ReadonlySet<string>): Look {
+  const out = structuredClone(look);
+  for (const slot of unowned(look, owned)) {
+    if (slot === "hair") out.hair.shape = PIECES.hair[0];
+    else if (slot === "top") out.top.style = PIECES.top[0];
+    else Object.assign(out, { [slot]: PIECES[slot][0] });
+  }
+  return out;
 }
