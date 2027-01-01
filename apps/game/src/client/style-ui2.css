@@ -406,6 +406,23 @@ html.ui2{
   #toast{clip-path:none;filter:none;padding:14px 20px;border:2px solid transparent;border-image:var(--f-iron-gold) 24 / 12px / 2px;background-clip:padding-box}
   #toast b{font:700 12px/14px var(--mono);letter-spacing:0}
   #toast h3{font:700 16px/18px var(--px);letter-spacing:0}
+  /* ---------- a newer version, while you play: a card under the menu bar, and its button in the bar ---------- */
+  .ic.newer{background-image:var(--i-update)}
+  .hud.tr #bnewer{margin:0 0 0 8px;border-image-source:var(--b-gold)}
+  .hud.tr #bnewer:is(:hover,:focus-visible){border-image-source:var(--b-red)}
+  body:not(.newer) :is(#bnewer,#newer),#newer[hidden]{display:none}
+  #newer{z-index:6;top:70px;right:14px;width:320px;max-width:calc(100vw - 28px);box-sizing:border-box;border-image-source:var(--f-iron-gold);font:400 14px/20px var(--mono);color:var(--w)}
+  #newer::after{border-image-source:var(--f-iron-gold)}
+  #newer h2{display:flex;align-items:center;gap:8px;margin:0;padding:10px 16px;font:400 16px/24px var(--px);color:var(--gold);background:var(--t-slate) 0 0/16px;border-bottom:2px solid var(--dark);image-rendering:pixelated}
+  #newer p{margin:0;padding:12px 16px 4px}
+  #newer div{display:flex;gap:8px;padding:8px 16px 20px}
+  #newer button{min-height:32px;padding:4px 14px;border:2px solid transparent;border-image:var(--b-ink) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;color:#fff;font:700 12px/16px var(--mono);cursor:pointer}
+  #newer [data-do=reload]{border-image-source:var(--b-light);color:var(--dark)}
+  #newer button:is(:hover,:focus-visible){border-image-source:var(--b-red);color:var(--dark);outline:0}
+  #newer button:active{transform:translateY(4px);border-image-outset:0;border-image-width:8px}
+  /* come by itself, it leaves that corner to what you open there, and waits for the follow-up of an update (#upd, on trial) to end; a notice has the screen to itself */
+  body:has(:is(#panel,#track,#upd).on,#opts[style*=block]) #newer:not(.asked),body:has(#notice:not([hidden])) #newer{display:none}
+
   #notice{gap:0}
   #notice::before{content:"";width:64px;height:64px;box-sizing:border-box;margin-bottom:-14px;z-index:1;border:8px solid transparent;border-image:var(--f-iron) 24 / 12px / 0;background:var(--i-plug) center/48px no-repeat,var(--t-slate) 0 0/16px;background-clip:padding-box;image-rendering:pixelated}
   #notice[data-status=elsewhere]::before{background-image:var(--i-windows),var(--t-slate)}
