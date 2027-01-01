@@ -162,8 +162,8 @@ services:
     networks: [db]
 
   # The game's server. Off unless COMPOSE_PROFILES=game is in .env; nothing else waits for it,
-  # so the site and le direct never depend on it. No published port, no internet. It reads and
-  # writes the game's own tables, nothing else of the database.
+  # so the site and le direct never depend on it. No published port. It reads and writes
+  # the game's own tables, nothing else of the database, and goes out only to the ROY service.
   game:
     image: ${GAME_IMAGE:-ghcr.io/leobdt/archive-9-game:latest}
     profiles: [game]
@@ -173,9 +173,13 @@ services:
       GAME_SECRET: ${GAME_SECRET:-}
       # Empty without its password: each browser then keeps its player's progress
       GAME_DATABASE_URL: ${GAME_DB_PASSWORD:+postgres://archive9_game:${GAME_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}}
+      # The shop's payments. Without both, it is closed and what the players win waits
+      ROY_API_URL: ${ROY_API_URL:-}
+      ROY_API_KEY: ${ROY_API_KEY:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     mem_limit: 128m
-    networks: [game, db]
+    # egress: to ask the ROY service, and nothing else
+    networks: [game, db, egress]
 
   tunnel:
     image: cloudflare/cloudflared:2026.11.1
