@@ -1,4 +1,4 @@
-import { REDUCED, T, V, rng } from "../engine/boot.js";
+import { $, REDUCED, T, V, rng } from "../engine/boot.js";
 import { S, Vox, add, cam, simT } from "../engine/three-setup.js";
 import { CX, CZ, mountAt } from "./land.js";
 import { brazierAt, flameAt } from "./flames.js";
@@ -28,7 +28,6 @@ export let C_GOLD;
 export let FIRE;
 let DUST;
 let DUST2;
-export { clamp01 as fxClamp, easeOut as fxOut, smooth as fxSmooth } from "./show-light.js";
 // one loop for all of it, running only while something shines. FX_SHOWS: the other finales' own step (77-lieux.js, 78-archives.js), each (now) => still running
 export const FX_SHOWS = [];
 export let fxLive = false;
@@ -198,6 +197,8 @@ export function finaleStep(now) {
   if (!FW.on) return false;
   const t = (FW.t = FW.frozen ?? (now - FW.t0) / 1000);
   if (t > FIN.end + 0.3 && FW.frozen == null) { cineEnd(FW); FW.cine = false; finaleDraw(FIN.end + 9); FXSKY.k = 0; FW.on = false; FW.light?.back(); FW.light = null; starSync(); return false; }
+  // the first time, the whole show is drawn once under the black of the cut: what the graphics card must get ready (0.4 s) is not seen
+  if (!FW.warm && FW.cine && t >= FIN_CUT / 2) { FW.warm = true; finaleDraw(FIN.h2 + 2.6); $("#cine b").style.opacity = 1; return true; }
   finaleDraw(t);
   FW.spots.forEach((p, i) => finOnce("b" + i, t, finBeamAt(i), () => cue("finale-beam", 2 ** ((FIN_SCALE[i % 7] + 12 * (Math.floor(i / 7) % 2)) / 12))));
   finOnce("music", t, FIN.music, () => cue("finale"));

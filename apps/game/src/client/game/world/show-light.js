@@ -1,5 +1,5 @@
 import { REDUCED, T } from "../engine/boot.js";
-import { add, cam, simT } from "../engine/three-setup.js";
+import { add, simT } from "../engine/three-setup.js";
 import { LPOOL, lampPick } from "./lights.js";
 import { ear } from "../sound/sound.js";
 import { OPT } from "../ui/options.js";
@@ -78,5 +78,3 @@ export function borrow(n) {
   for (const l of got) { Object.assign(l.userData, { s: null, k: 0, off: false, prem: who }); l.intensity = 0; }
   return { set(i, x, y, z, col, strength, reach, decay = 1.1) { const l = got[i]; if (!l) return; l.position.set(x, y, z); l.color.copy(col); l.distance = reach; l.decay = decay; l.intensity = strength; }, back() { for (const l of got.splice(0)) { l.userData.prem = null; l.intensity = 0; l.decay = 1.5; } lampPick(); } };
 }
-// every shader of a show is made ready at its start, while the picture is black
-export const ready = (R_, scene, list) => { const was = list.map((o) => o.visible); list.forEach((o) => (o.visible = true)); R_.compile(scene, cam); list.forEach((o, i) => (o.visible = was[i])); };

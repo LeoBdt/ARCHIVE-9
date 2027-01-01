@@ -1,6 +1,7 @@
 import { $, REDUCED, V } from "../engine/boot.js";
 import { HASH, S, simT } from "../engine/three-setup.js";
 import { label } from "../engine/labels.js";
+import { cue } from "../sound/audio.js";
 import { snd } from "../sound/sound.js";
 import { OPT, optTab, toggleOpts } from "../ui/options.js";
 import { DEP, deployEnd, deployStart } from "../world/deployment.js";
@@ -10,7 +11,6 @@ import { SITE } from "../../net/site.ts";
 import { add as addHtml, html } from "../../ui/html.ts";
 import { REACH, U_ } from "./picture.js";
 import { beacon } from "./beacon.js";
-import { say, soundsReady } from "./sound.js";
 import { hidePanel, showPanel } from "./panel.js";
 import { SILENT_MS, follow, has, last, over, woken } from "./steps.ts";
 
@@ -52,7 +52,7 @@ function begin(age) {
   ended = 0; DEP.crateLbl = label(DEP.name, V(5.5, 4.2, -5), "ev", () => !S.st, 140);
 }
 function step(id) {
-  if (id === "pulled") say("upd_arrive"); if (id === "restarting") say("upd_leave"); if (id === "awake") say("upd_wake"); if (id === "up") say("upd_done"); if (id === "failed") say("upd_failed");
+  if (id === "pulled") cue("upd-arrive"); if (id === "restarting") cue("upd-leave"); if (id === "awake") cue("upd-wake"); if (id === "up") cue("upd-done"); if (id === "failed") cue("upd-failed");
 }
 function end() {
   if (DEP.mode === "run") deployEnd(); UPDATE.on = false; run = null; mine = false; script = [];
@@ -89,7 +89,7 @@ function sky() {
 
 /* --- every frame --- */
 function tick() {
-  soundsReady(); while (script.length && DEP.t >= script[0][0]) script.shift()[1]();
+  while (script.length && DEP.t >= script[0][0]) script.shift()[1]();
   if (!UPDATE.on || !run) return;
   const now = Date.now(), cut = $("#notice"), status = cut?.hidden === false ? cut.dataset.status : null;
   // the page is older than the game's server, or you play elsewhere: that screen says it all
@@ -98,7 +98,7 @@ function tick() {
   if (!lost && !over(run) && now - run.heard + run.age > SILENT_MS) { lost = true; ended = DEP.t; if (!has(run, "awake")) DEP.steps.push(["awake", DEP.t]); DEP.steps.push(["failed", DEP.t]); showPanel(run, now, { lost, mine }); }
   if (over(run) && !ended) ended = DEP.t;
   if (ended && DEP.t - ended > PANEL_S) { end(); return; }
-  if (last(run) === "restarting" && since("restarting") > T_.leave && DEP.t >= heart && Math.floor((DEP.t - heart) / T_.heart) !== beat) { beat = Math.floor((DEP.t - heart) / T_.heart); say("upd_heart"); }
+  if (last(run) === "restarting" && since("restarting") > T_.leave && DEP.t >= heart && Math.floor((DEP.t - heart) / T_.heart) !== beat) { beat = Math.floor((DEP.t - heart) / T_.heart); cue("upd-heart"); }
   picture(); sky(); const s = Math.floor(now / 250); if (s !== drawn) { drawn = s; showPanel(run, now, { lost, mine }); }
 }
 
