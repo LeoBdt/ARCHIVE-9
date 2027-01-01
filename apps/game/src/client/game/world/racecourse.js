@@ -10,7 +10,7 @@ import { snd } from "../sound/sound.js";
 import { fiche } from "../ui/info-sheet.js";
 import { Glow, ceremony, playing, smooth } from "./outings-finish.js";
 import { play } from "./outings-sounds.js";
-import { bay, boards as planks, egg, hud, keep, kept, lamp, lantern, light, limb, mix, nearWay, outing, painted, raise, rope as cord, sculpt, seat, seconds, sign, soft, tone, wall, way } from "./outings.js";
+import { bay, bed, bloom, boards as planks, egg, hud, keep, kept, lamp, lantern, light, limb, mix, nearWay, outing, painted, raise, rope as cord, sculpt, seat, seconds, sign, soft, tone, wall, way } from "./outings.js";
 import { tipBox } from "./surroundings.js";
 
 /* ---------- the racecourse (a trial: trial/trials/hippodrome.ts) ----------
@@ -47,7 +47,7 @@ export const LUCKY = { name: "Le fer du champion", at: { x: 191.2, y: 0, z: -86.
 
 export function init() {
   raise(L, (v, far, near) => { track(v, near); stands(v, far); finish(v, far); infield(v, far, near); approach(v, far, near); paddock(v, far, near); drinks(v, far, near); });
-  sign(L, 103.6, -46.6, "L'hippodrome", [124, -57]); boards(); ghostUp(); barrier(); heads(); lamps = new Glow(190, L.root);
+  sign(L, 103.6, -46.6, "L'hippodrome", [124, -57]); boards(); ghostUp(); barrier(); heads(); lamps = new Glow(30, L.root); slips = new Glow(150, L.root, true);
   L.offer = offer; L.step = step;
 }
 
@@ -77,7 +77,7 @@ function track(v, near) {
   }
   // the hedges: clipped box between two white posts, flowers on top
   for (const s of HEDGES) { const [x, z, a] = at(s, 0), ns = Math.abs(Math.cos(a)) > 0.7, w = ns ? 0.9 : 2 * W - 0.3, d = ns ? 2 * W - 0.3 : 0.9; v.auto = false; natOn("bush");
-    for (let i = 0; i < 7; i++) { const t = -W + 0.15 + i * ((2 * W - 0.3) / 7), l = (2 * W - 0.3) / 7, h = 0.8 + h2(i, s) * 0.12; v.box(x + (ns ? -0.4 : t), 0.03, z + (ns ? t : -0.4), ns ? 0.8 : l, h, ns ? l : 0.8, mix(["#2f6b34", "#37763a", "#2a6030"], i, s)); for (let k = 0; k < 3; k++) near.box(x + (ns ? -0.36 + h2(k, i) * 0.6 : t + h2(k, i) * l), h + 0.02, z + (ns ? t + h2(i, k) * l : -0.36 + h2(i, k) * 0.6), 0.13, 0.1, 0.13, mix(["#f3f0e7", "#f5d76e", "#e05a6a"], k, i + s)); }
+    for (let i = 0; i < 7; i++) { const t = -W + 0.15 + i * ((2 * W - 0.3) / 7), l = (2 * W - 0.3) / 7, h = 0.8 + h2(i, s) * 0.12; v.box(x + (ns ? -0.4 : t), 0.03, z + (ns ? t : -0.4), ns ? 0.8 : l, h, ns ? l : 0.8, mix(["#2f6b34", "#37763a", "#2a6030"], i, s)); for (let k = 0; k < 3; k++) bloom(L, x + (ns ? -0.3 + h2(k, i) * 0.6 : t + h2(k, i) * l), z + (ns ? t + h2(i, k) * l : -0.3 + h2(i, k) * 0.6), ["white", "gold", "red"][(k + i) % 3], h - 0.2); } // (sunk in the leaves: only their heads come out)
     natOff(); v.auto = true; solid(x - w / 2, 0, z - d / 2, w, 0.86, d);
     for (const o of [-W + 0.02, W - 0.02]) { const [px, pz] = at(s, o); v.box(px - 0.14, 0, pz - 0.14, 0.28, 1.35, 0.28, WHITE).box(px - 0.2, 1.35, pz - 0.2, 0.4, 0.22, 0.4, "#b3202f"); } }
 }
@@ -157,7 +157,8 @@ function infield(v, far, near) {
   for (const s of [-0.47, 0.4]) v.box(hx - 1.6 + 13 * u, 1.35 + 14 * u + 0.12, hz + s, 0.16, 0.16, 0.08, "#f5d76e"); v.auto = true; // its eye
   solid(hx - 1.6, 1.35, hz - 0.8, 16 * u, 7.2, 1.6);
   // beds of flowers in rings of white stones
-  for (const [bx, bz, r] of [[172, -55, 2.4], [196.5, -58, 2.2], [178.5, -52.6, 1.6]]) { v.auto = false; for (let x = -3; x < 3; x += 0.5) for (let z = -3; z < 3; z += 0.5) { const d = Math.hypot(x + 0.25, z + 0.25); if (d < r) { v.top(bx + x, 0.05, bz + z, 0.5, 0.5, "#5a4632"); if (d < r - 0.3) { const c = mix(["#e05a6a", "#f5d76e", "#f3f0e7", "#c4a0ff"], Math.floor(d * 1.6), bx); near.box(bx + x + 0.18, 0.05, bz + z + 0.18, 0.08, 0.3, 0.08, "#2f6b34").box(bx + x + 0.08, 0.32 + h2(x, z) * 0.1, bz + z + 0.08, 0.28, 0.2, 0.28, c); } } else if (d < r + 0.45) v.box(bx + x, 0, bz + z, 0.46, 0.2, 0.46, tone("#dcd8cc", x, z)); } v.auto = true; }
+  for (const [bx, bz, r] of [[172, -55, 2.4], [196.5, -58, 2.2], [178.5, -52.6, 1.6]]) { v.auto = false; for (let x = -3; x < 3; x += 0.5) for (let z = -3; z < 3; z += 0.5) { const d = Math.hypot(x + 0.25, z + 0.25); if (d < r) { v.top(bx + x, 0.05, bz + z, 0.5, 0.5, "#5a4632"); } else if (d < r + 0.45) v.box(bx + x, 0, bz + z, 0.46, 0.2, 0.46, tone("#dcd8cc", x, z)); } v.auto = true;
+    bed(L, [bx - r, bz - r, bx + r, bz + r], (x, z) => { const d = Math.hypot(x - bx, z - bz); return d > r - 0.15 ? null : d > r - 0.5 ? "" : ["violet", "gold", "red", "white", "blue"][Math.floor(d * 1.6 + bx) % 5]; }, { y: 0.05 }); }
   natOn("straw"); for (const [x, z, y] of [[163.4, -51, 0], [165, -50.6, 0], [164.2, -50.8, 0.95], [198.4, -52, 0], [199.6, -53.4, 0]]) { v.box(x, y, z, 1.5, 0.95, 1, tone("#d9b45a", x, z)).box(x + 0.3, y - 0.01, z - 0.02, 0.1, 0.97, 1.04, "#8a5a2a").box(x + 1.1, y - 0.01, z - 0.02, 0.1, 0.97, 1.04, "#8a5a2a"); } natOff();
   // the winners' steps, the board of times behind them
   const px = 171.4, pz = -64.4; for (const [x, h, c] of [[0, 0.7, "#c8ccd6"], [1.5, 1.05, "#f5d76e"], [3, 0.4, "#c98a4a"]]) v.box(px + x, 0, pz, 1.48, h, 1.3, WHITE).box(px + x + 0.1, h - 0.24, pz + 1.3, 1.28, 0.16, 0.04, c);
@@ -218,31 +219,31 @@ const line = () => { const p = player.position; return Math.abs(p.x - CX + 1.2) 
 const offer = () => ((!G.on || G.on === "done") && line() ? { text: best() ? "prendre le départ contre ton fantôme" : "prendre le départ", run: start } : G.on === "run" && !playing() ? { text: "arrêter la course", run: () => stop() } : nearLucky() ? { text: "ramasser le fer du champion", run: lucky } : null);
 const nearLucky = () => !kept("race").shoe && Math.hypot(player.position.x - LUCKY.at.x, player.position.z - LUCKY.at.z) < LUCKY.r && player.position.y < 1;
 let shoe = 0;
-function lucky() { kept("race").shoe = true; keep(); shoe = 8; play("crown", null, 0.3); burst(V(LUCKY.at.x, 1.2, LUCKY.at.z), "#f5d76e", 22, 3); }
+function lucky() { kept("race").shoe = true; keep(); shoe = 8; play("harp-4", null, 0.5); burst(V(LUCKY.at.x, 1.2, LUCKY.at.z), "#f5d76e", 22, 3); }
 L.note = () => (shoe > 0 ? LUCKY.text() : null);
 function start() {
   const [x, z] = [CX - 1.4, Math.max(N_Z - 2.6, Math.min(N_Z + 2.6, player.position.z))]; Object.assign(G, { on: "count", t: 3, next: 1, off: 0, log: [], ring: 4, from: [x, z], clean: 0, done: [], splits: [0], ref: splitsOf(kept("race").log), gap: null, side: 0, up: 0 });
   player.position.set(x, 0.04, z); PH.vy = 0; player.rotation.y = Math.PI / 2; S.yaw = -Math.PI / 2; S.pitch = Math.min(S.pitch, 0.5);
 }
 function stop(done = false) { if (!done) hud(null); G.on = null; if (G.figure) G.figure.visible = false; }
-function strike(v, r) { G.swing = 0; snd("bell_3", bell.position, v, r); }
+function strike(v, r) { G.swing = 0; play("bell", bell.position, v, r); }
 // when each mark was passed, read again from a run that was kept: what the gap is counted from
 function splitsOf(log) { if (!log?.length) return null; const out = [0]; let next = 1; log.forEach(([x, , z], i) => { if (Math.floor((onTrack(x, z)[0] / LAP) * MARKS) === next % MARKS) { out[next++] = i * STEP; } }); return out; }
-const FALL = [REDW, "#f5d76e", "#1d4f7a", "#f3f0e7", "#1f6a45"], STEPS = [173.64, 1.05, -63.75]; let lamps = null, gate = null, party = 9; const signed = (d) => `${d < 0 ? "−" : "+"}${Math.abs(d).toFixed(1)} s`;
+const FALL = [REDW, "#f5d76e", "#1d4f7a", "#f3f0e7", "#1f6a45"], STEPS = [173.64, 1.05, -63.75]; let lamps = null, slips = null, gate = null, party = 9; const signed = (d) => `${d < 0 ? "−" : "+"}${Math.abs(d).toFixed(1)} s`;
 function finishLine() {
   const t = G.t, was = best(), k = kept("race"), record = !was || t < was, all = HEDGES.length * LAPS, clean = G.clean === all; if (record) { k.best = +t.toFixed(2); k.log = G.log; } if (clean) k.clean = true; keep(); if (record) boards(); if (G.figure) G.figure.visible = false;
-  G.on = "done"; G.say = 7; G.cheer = 6; party = 0; strike(1, 1.25); snd("zn_cheer", null, 0.6);
+  G.on = "done"; G.say = 7; G.cheer = 6; party = 0; strike(1, 1.05); snd("zn_cheer", null, 0.6);
   const rows = [[record ? "Nouveau record" : "Arrivée", seconds(t)], ...(was ? [[record ? "Avant" : "Record", seconds(was)]] : []), ["Haies", `${G.clean}/${all}`]]; if (!record || REDUCED) return hud(rows);
   // a record: up the winner's step, the stands on their feet behind, slips of paper in the air
   hud(null); player.position.set(...STEPS); PH.vy = 0; player.rotation.y = 0; const cup = CUPS.filter((lim) => t <= lim).length, [x, , z] = STEPS;
   G.show = ceremony({ len: 6.8, night: 0.25, keys: [[0.9, x - 4, 2.6, z + 7, x, 2.3, z], [2.6, x - 0.6, 2.5, z + 6, x, 2.4, z], [6.8, x + 7.5, 4.6, z + 11, x + 3.4, 4.6, z]], draw: () => { /* the papers fall by themselves (confetti) */ }, done: () => { G.show = null; G.on = null; S.yaw = S.cy = 0; },
-    cues: [[0.15, () => play("crown", null, 0.55)], ...[0, 1, 2, 3].map((i) => [0.9 + i * 0.16, () => play("step" + (6 + i * 2), null, 0.3)]), [2.7, () => snd("zn_cheer", null, 0.4)]],
+    cues: [[0.15, () => play("crown", null, 0.55)], ...[0, 1, 2, 3].map((i) => [0.9 + i * 0.16, () => play("harp-" + (3 + i), null, 0.4)]), [2.7, () => snd("zn_cheer", null, 0.4)]],
     sign: { at: 2.2, title: was ? "Record battu" : "Premier record", counts: [[seconds(t), "ton temps"], ...(was ? [[signed(t - was), "sur ton record"]] : []), [`${G.clean} / ${all}`, "haies franchies net"]], date: "", say: clean ? "Pas une feuille par terre." : cup === 3 ? "La coupe d'or est à toi." : cup ? "Une coupe de plus s'allume sur le podium." : "Ton fantôme t'attend sur la ligne." } });
 }
 // paper thrown from both ends of the winners' steps and over the line: it goes up, then flutters down
 function confetti() {
   if (party > 7 || REDUCED) return; for (let i = 0; i < 150; i++) { const q = i % 3, [x, z] = q === 2 ? [CX, N_Z + (h2(i, 5) - 0.5) * 7] : [q ? 168.6 : 178.8, -64.2], t = party - h2(i, 6) * 1.1, a = h2(i, 7) * 6.283, v = 1 + h2(i, 8) * 3.4, up = 7 + h2(i, 9) * 5; if (t < 0) continue; const peak = up / 9, y = t < peak ? up * t - 4.5 * t * t : up * peak - 4.5 * peak * peak - (t - peak) * (1.3 + h2(i, 10) * 0.9); if (1 + y < 0.06) continue;
-    const d = v * (1 - Math.exp(-t * 1.3)), w = Math.sin(t * 5 + i) * 0.2, f = Math.abs(Math.sin(t * 7 + i * 2)); lamps.put(x + Math.cos(a) * d + w, 1 + y, z + Math.sin(a) * d, 0.17, 0.03 + 0.13 * f, 0.13, FALL[i % 5], a + t * 3); }
+    const d = v * (1 - Math.exp(-t * 1.3)), w = Math.sin(t * 5 + i) * 0.2, f = Math.abs(Math.sin(t * 7 + i * 2)); slips.put(x + Math.cos(a) * d + w, 1 + y, z + Math.sin(a) * d, 0.17, 0.03 + 0.13 * f, 0.13, FALL[i % 5], a + t * 3); }
 }
 // the hedges speak: red, gold for the next one, green once jumped clear; leaves fly
 function hedgeTick(s, p) {
@@ -251,8 +252,8 @@ function hedgeTick(s, p) {
 }
 function lampsTick() {
   lamps.begin(); const run = G.on === "run", lap = HEDGES.length * Math.floor((G.next - 1) / MARKS), s = run ? onTrack(player.position.x, player.position.z)[0] : 0, ahead = run ? HEDGES.map((h, i) => [(h - s + LAP) % LAP, i]).sort((a, b) => a[0] - b[0])[0][1] : -1;
-  HEDGES.forEach((h, i) => { const won = run && G.done.includes(i + lap) && i !== ahead, c = won ? "#5ee08a" : i === ahead ? "#ffd76a" : "#ff6a55", k = i === ahead && !REDUCED ? 0.24 + 0.1 * Math.abs(Math.sin(simT * 6)) : 0.2; for (const o of [-W + 0.02, W - 0.02]) { const [x, z] = at(h, o); lamps.put(x, 1.57 + k / 2, z, k, k, k, c, 0, 0.15); } });
-  confetti(); lamps.end();
+  HEDGES.forEach((h, i) => { const won = run && G.done.includes(i + lap) && i !== ahead, c = won ? "#5ee08a" : i === ahead ? "#ffd76a" : "#ff6a55", k = i === ahead && !REDUCED ? 0.24 + 0.1 * Math.abs(Math.sin(simT * 6)) : 0.2; for (const o of [-W + 0.02, W - 0.02]) { const [x, z] = at(h, o); lamps.put(x, 1.6 + k * 0.8, z, k * 1.1, k * 1.6, k * 1.1, c, simT, 0.1); } });
+  lamps.end(); slips.begin(); confetti(); slips.end();
 }
 // the barrier at the line: down while the bell counts, up with the last stroke. Its post stands on the infield side
 function barrier() {
@@ -263,7 +264,7 @@ function barrier() {
 function cheer(dt) { if (G.cheer <= 0) return; G.cheer -= dt; crowd.forEach((g, i) => { g.position.y = REDUCED ? 0 : Math.max(0, Math.sin(simT * 11 + i * 2)) * 0.28 * Math.min(1, Math.max(0, G.cheer)); }); }
 function step(dt, near) {
   if (near) flags.forEach((f) => { f.rotation.y = REDUCED ? 0.3 : Math.sin(simT * 1.7 + f.userData.k) * 0.35 + 0.3; });
-  if (near) { lampsTick(); nods.forEach((h) => { h.rotation.z = REDUCED ? 0 : Math.sin(simT * 0.7 + h.userData.k) * 0.09 + Math.max(0, Math.sin(simT * 0.23 + h.userData.k)) ** 8 * -0.5; h.rotation.y = REDUCED ? 0 : Math.sin(simT * 0.31 + h.userData.k) * 0.14; }); } else if (lamps.mesh.visible) { lamps.begin(); lamps.end(); }
+  if (near) { lampsTick(); nods.forEach((h) => { h.rotation.z = REDUCED ? 0 : Math.sin(simT * 0.7 + h.userData.k) * 0.09 + Math.max(0, Math.sin(simT * 0.23 + h.userData.k)) ** 8 * -0.5; h.rotation.y = REDUCED ? 0 : Math.sin(simT * 0.31 + h.userData.k) * 0.14; }); } else if (lamps.mesh.visible) for (const g of [lamps, slips]) { g.begin(); g.end(); }
   if (party < 9) party += dt; gate.rotation.x += ((G.on === "count" ? 0 : -1.35) - gate.rotation.x) * (1 - Math.exp(-dt * 9)); if (G.show) { G.show.step(); const l = player.userData.limbs; if (l) l[2].rotation.x = l[3].rotation.x = -2.8 * smooth(party / 0.8); return cheer(dt); }
   if (shoe > 0) shoe -= dt; if (G.swing < 3) { G.swing += dt; bell.rotation.x = Math.sin(G.swing * 9) * 0.5 * Math.exp(-G.swing * 1.6); }
   cheer(dt);
@@ -271,7 +272,7 @@ function step(dt, near) {
   if (S.tp || S.st || S.intro || L.d > 75) return stop();
   if (G.on === "count") { // three strokes, then the long one
     G.t -= dt; p.x = G.from[0]; p.z = G.from[1]; const n = Math.ceil(G.t); if (n !== G.ring) { G.ring = n; if (n > 0) strike(0.7, 0.9); }
-    hud([["Départ", n > 0 ? String(n) : "Partez"]]); if (G.t > 0) return; G.on = "run"; G.t = 0; strike(1, 1.25); burst(V(CX, 3, N_Z), "#f3f0e7", 14, 4);
+    hud([["Départ", n > 0 ? String(n) : "Partez"]]); if (G.t > 0) return; G.on = "run"; G.t = 0; strike(1, 1.05); burst(V(CX, 3, N_Z), "#f3f0e7", 14, 4);
   }
   if (G.on === "done") { if ((G.say -= dt) <= 0) stop(); return; }
 

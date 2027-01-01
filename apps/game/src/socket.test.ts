@@ -1,6 +1,6 @@
 import { PIECES, toLook } from "@archive-9/game-protocol/look";
 import { CLOSE, PROTOCOL_VERSION, SUBPROTOCOL, type ServerMessage } from "@archive-9/game-protocol/protocol";
-import { SIGNS_BURST } from "@archive-9/game-protocol/rules";
+import { SIGNS_BURST, WARP_MS } from "@archive-9/game-protocol/rules";
 import { signTicket } from "@archive-9/game-protocol/ticket";
 import { once } from "node:events";
 import type { Server } from "node:http";
@@ -8,6 +8,7 @@ import { connect, type AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { closeGameServer, createGameServer } from "./server.ts";
+import { Courses } from "./courses.ts";
 import { attachSocket, MESSAGE_MAX_BYTES, MESSAGES_BURST, SOCKET_PATH, TRIAL_SOCKET_PATH, type GameSocket } from "./socket.ts";
 
 const SECRET = "s".repeat(32);
@@ -90,6 +91,43 @@ describe("the game's door", () => {
     const at = (path: string) => door(new WebSocket(`ws://127.0.0.1:${String((trial.address() as AddressInfo).port)}${path}?v=${String(PROTOCOL_VERSION)}`, [SUBPROTOCOL, signTicket(SECRET, LEO)], { origin: SITE }));
     expect([await at(SOCKET_PATH), await at(TRIAL_SOCKET_PATH)]).toEqual([404, 101]);
     await closeGameServer(trial, there, 200);
+  });
+
+  it("tells everyone who finished a course last, on a trial's server and nowhere else", async () => {
+    const start = '{"t":"course","id":"ruines","at":"start","falls":0}';
+    const trial = createGameServer();
+    const there = attachSocket(trial, { secret: SECRET, origin: SITE, path: TRIAL_SOCKET_PATH, courses: new Courses() });
+    trial.listen(0, "127.0.0.1");
+    await once(trial, "listening");
+    const url = `ws://127.0.0.1:${String((trial.address() as AddressInfo).port)}${TRIAL_SOCKET_PATH}?v=${String(PROTOCOL_VERSION)}`;
+    const come = async (id: string, name: string) => {
+      const ws = new WebSocket(url, [SUBPROTOCOL, signTicket(SECRET, { ...LEO, id, name })], { origin: SITE });
+      const got: { t: string }[] = [];
+      ws.on("message", (data: Buffer) => got.push(JSON.parse(data.toString()) as { t: string }));
+      expect(await door(ws)).toBe(101);
+      return { ws, got, last: () => got.filter((m) => m.t === "course").at(-1) };
+    };
+    const lou = await come("100000000000000021", "Lou");
+    const nico = await come("100000000000000022", "Nico");
+    const stand = (x: number, y: number, z: number) => { lou.ws.send(JSON.stringify({ t: "warp", n: 0, at: 0, pose: [x, y, z, 0, 0] })); };
+    stand(-6490, 200, -19180);
+    lou.ws.send(start);
+    await vi.waitFor(() => { expect(nico.last()).toEqual({ t: "course", id: "ruines", by: null }); });
+    await new Promise((resolve) => setTimeout(resolve, WARP_MS + 50));
+    stand(-5600, 1940, -20800);
+    lou.ws.send('{"t":"course","id":"ruines","at":"end","falls":3}');
+    await vi.waitFor(() => { expect(nico.last()).toMatchObject({ by: { name: "Lou", falls: 3 } }); });
+    const late = await come("100000000000000023", "Inès");
+    await vi.waitFor(() => { expect(late.last()).toMatchObject({ by: { name: "Lou", falls: 3 } }); });
+    await closeGameServer(trial, there, 200);
+
+    // The real game hears it and says nothing.
+    const { ws, got } = open(signTicket(SECRET, LEO));
+    await door(ws);
+    ws.send(start);
+    ws.send('{"t":"ping","at":1}');
+    await vi.waitFor(() => { expect(got.some((m) => (m as { t: string }).t === "pong")).toBe(true); });
+    expect(got.some((m) => (m as { t: string }).t === "course")).toBe(false);
   });
 
   it("hangs up on a refused request that goes on sending", async () => {

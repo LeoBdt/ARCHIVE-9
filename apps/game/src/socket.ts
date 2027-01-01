@@ -8,6 +8,7 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { Accounts, type Account, type Store } from "./accounts.ts";
+import type { Courses } from "./courses.ts";
 import type { Roy } from "./roy.ts";
 import { Till, type TillStore } from "./till.ts";
 import { World, type Player } from "./world.ts";
@@ -30,7 +31,7 @@ export const PLAYERS_MAX = 60;
 /** What changes how someone looks to all the others, unlike a move: rarer, and each one is work for every page. */
 const SIGNS = new Set(["look", "pet", "sit", "emote"]);
 /** What asks the database or the ROY service something: the same pace, counted apart. */
-const ASKS = new Set(["purse", "buy", "letter"]);
+const ASKS = new Set(["purse", "buy", "letter", "course"]);
 
 export interface SocketDeps {
   /** Shared with the site, which signs the tickets. */
@@ -38,6 +39,8 @@ export interface SocketDeps {
   /** The site's address: no other page may connect. */
   origin: string;
   path?: string;
+  /** Who finished each course last, held in memory: a trial's server only. */
+  courses?: Courses;
   /** Where the accounts are kept. Without it, nothing of a player outlives their visit here. */
   store?: (Store & Partial<TillStore>) | undefined;
   /** The way to the ROY. Null or absent: the shop is closed, and rewards wait. */
@@ -70,7 +73,7 @@ const sells = (store: SocketDeps["store"]): store is Store & TillStore => store?
  * Lets people in at /jeu/ws, a ticket in hand. Any refusal is a plain 404, which the proxy
  * replaces with the site's own answer: from outside, the address doesn't exist.
  */
-export function attachSocket(server: Server, { secret, origin, path: at = SOCKET_PATH, store, roy = null, now = () => Math.round(performance.timeOrigin + performance.now()), log = () => undefined }: SocketDeps): GameSocket {
+export function attachSocket(server: Server, { secret, origin, path: at = SOCKET_PATH, courses, store, roy = null, now = () => Math.round(performance.timeOrigin + performance.now()), log = () => undefined }: SocketDeps): GameSocket {
   const world = new World();
   const accounts =
     store &&
@@ -212,6 +215,7 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
       };
       const player = world.enter(entry.ticket, link, now(), account);
       log({ player: player.id, players: world.size }, "player in");
+      for (const message of courses?.known() ?? []) link.send(JSON.stringify(message));
       alive.add(ws);
       ws.on("pong", () => alive.add(ws));
       ws.on("close", (code) => {
@@ -274,6 +278,11 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
               answer({ t: "deal", kind, id, end });
             }),
           );
+          return;
+        }
+        case "course": {
+          const news = courses?.hear(player, message, time);
+          if (news) world.tellAll(news);
           return;
         }
         case "renew":

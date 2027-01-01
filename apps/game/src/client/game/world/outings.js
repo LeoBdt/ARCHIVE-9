@@ -1,5 +1,5 @@
 import * as T from "three";
-import { V } from "../engine/boot.js";
+import { V, pick, rng } from "../engine/boot.js";
 import { S, Vox, add, cam, h2, nearSolids, sh, solid, stone } from "../engine/three-setup.js";
 import { surfAs } from "../engine/surfaces.js";
 import { NS_FAM, NS_M } from "../engine/surfaces-nature.js";
@@ -7,12 +7,14 @@ import { SEATS } from "../actors/seats-list.js";
 import { player } from "../actors/people.js";
 import { mapOpen } from "../camera/views.js";
 import { fiche } from "../ui/info-sheet.js";
+import { BEDS, KINDS, flower, planted } from "./court-borders.js";
 import { PLACES } from "../ui/map.js";
 import { addRules, html } from "../../ui/html.ts";
 import { MH, groundAt, inWater, lineDist, mIdx, onTrail } from "./land.js";
 import { L_, haloTex, src } from "./lights.js";
 import { MORE } from "./more-hook.js";
 import { landAt, showBanner } from "./places.js";
+import { warm } from "./outings-sounds.js";
 import { RL, reliefAt } from "./relief.js";
 import { PIXFONT } from "./square.js";
 import { posteLamp } from "./stations.js";
@@ -57,7 +59,7 @@ export function outing(o) {
     if (inIt && !busy()) { if (!L.here && L.clock - L.left > AWAY) showBanner("sub", { id: "outing-" + o.id, name: o.name, zone: landAt(p) }, true); L.here = true; L.left = L.clock; } else if (L.here && L.clock - L.left > 3) L.here = false;
     if (L.near) L.near.visible = Math.hypot(cam.position.x - o.at[0], cam.position.z - o.at[1]) < (o.seen ?? 130);
     if (L.glow) { L.glow.visible = L_.lamp > 0.02; L.glow.material.opacity = 0.9 * L_.lamp; }
-    L.step?.(dt, L.d < o.r + 50);
+    if (L.d < o.r + 50) warm(); L.step?.(dt, L.d < o.r + 50);
   };
   MORE.lands.push(L);
   addEventListener("keydown", (e) => { if (e.repeat || e.key.toLowerCase() !== "e" || !L.offer || busy()) return; const q = L.offer(); if (!q) return; e.stopImmediatePropagation(); q.run(); }, true);
@@ -89,8 +91,8 @@ function embody(...voxes) {
 // it goes up: make(v, far, near) fills three Vox, what gives its outline, what casts no shadow, what is only drawn from near by
 export function raise(L, make) {
   L.lamps = []; L.cords = []; RL.scope = 0; try {
-    const v = new Body(true), far = new Body(), near = new Body(); L.v = v; L.root = new T.Group(); L.root.name = "outing-" + L.id; L.near = new T.Group();
-    make(v, far, near); L.root.add(v.build(), far.build(false)); L.near.add(near.build(false)); L.root.add(L.near); add(L.root); embody(v, far, near);
+    const v = new Body(true), far = new Body(), near = new Body(), plants = new Vox(); plants.surf = plants.auto = false; plants.soft = true; L.v = v; L.plants = { v: plants, list: [], r: rng(L.id.length * 977 + 5) }; L.root = new T.Group(); L.root.name = "outing-" + L.id; L.near = new T.Group();
+    make(v, far, near); L.root.add(v.build(), far.build(false)); L.near.add(near.build(false)); if (L.plants.list.length) { L.near.add(plants.build(false)); BEDS.push([plants.bx, L.plants.list]); } L.root.add(L.near); add(L.root); embody(v, far, near);
   } finally { RL.scope = null; }
   if (L.cords.length) L.near.add(cords(L.cords));
   if (L.lamps.length) { L.glow = new T.Points(new T.BufferGeometry().setAttribute("position", new T.Float32BufferAttribute(L.lamps.flat(), 3)), new T.PointsMaterial({ map: haloTex, color: "#ffb45a", size: 4.2, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, fog: false })); L.glow.raycast = () => { /* the pointer goes through */ }; L.root.add(L.glow); }
@@ -117,6 +119,15 @@ export function boards(v, [x, y, z, w, h, d], axis, step, cols, seed = 0) {
   const o = [x, y, z], s = [w, h, d], n = Math.max(1, Math.round(s[axis] / step)), q = s[axis] / n, was = v.auto; v.auto = false;
   surfAs(v, "wood", () => { for (let i = 0; i < n; i++) { const a = o.slice(), b = s.slice(); a[axis] += i * q; b[axis] = q - 0.015; v.box(...a, ...b, tone(mix(cols, i, seed), i, seed, 0.07)); } }); v.auto = was;
 }
+
+/* --- flowers: the castle court's own, shapes, colours and all (court-borders.js). They nod in the wind and step aside from your legs; only from raise() --- */
+const TUFTS = ["#356f38", "#2c6032", "#3a7a3c"];
+/** One flower of that house's kind ("white", "red", "gold", "orange", "blue", "cream", "violet"), its foot at y. */
+export function bloom(L, x, z, name, y = reliefAt(x, z)) { const { v, list, r } = L.plants, [kind, colours] = KINDS[name], c = pick(colours, r), up = { box: (a, b, ...q) => v.box(a, b + y, ...q) }; planted(v, x, z, () => flower(up, x, z, kind, c, r), list, y); }
+/** A low tuft of leaves. */
+export function tuft(L, x, z, y = reliefAt(x, z), s = 1) { const { v, list, r } = L.plants, w = (0.34 + r() * 0.16) * s, h = (0.14 + r() * 0.12) * s; planted(v, x, z, () => v.box(x - w / 2, y, z - w / 2, w, h, w, pick(TUFTS, r)), list, y); }
+/** A bed: tufts and flowers, one place every `step` metres wherever inside(x, z) gives the name of a flower ("" for a tuft alone). */
+export function bed(L, [x0, z0, x1, z1], inside, { y, step = 0.42 } = {}) { const { r } = L.plants; for (let x = x0 + step / 2; x < x1; x += step) for (let z = z0 + step / 2; z < z1; z += step) { const a = x + (r() - 0.5) * step * 0.7, b = z + (r() - 0.5) * step * 0.7, name = inside(a, b); if (name === null || name === undefined) continue; if (!name || r() < 0.35) tuft(L, a, b, y); if (name) bloom(L, a, b, name, y); } }
 
 /* --- what they are made of --- */
 export const EARTHS = ["#b59c6c", "#a98f60", "#bfa779"];

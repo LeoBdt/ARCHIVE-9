@@ -8,10 +8,12 @@ import { PH } from "../actors/physics.js";
 import { camVolume } from "../camera/camera.js";
 import { burst } from "../data/flows.js";
 import { snd } from "../sound/sound.js";
+import { SITE } from "../../net/site.ts";
+import { follow, tell } from "../../trial/shared.ts";
 import { fiche } from "../ui/info-sheet.js";
 import { groundAt } from "./land.js";
-import { bay, egg, hud, keep, kept, lamp, light, limb, mix, nearWay, outing, raise, sculpt, sign, tone, way } from "./outings.js";
-import { Glow, beacon, ceremony, out, playing, smooth, spray } from "./outings-finish.js";
+import { bay, bloom, egg, hud, keep, kept, lamp, light, limb, mix, nearWay, outing, raise, sculpt, sign, tone, way } from "./outings.js";
+import { Glow, Rays, beacon, ceremony, clamp, out, playing, smooth, spray } from "./outings-finish.js";
 import { play } from "./outings-sounds.js";
 import { END, LEDGES, REST, SIDE, SLIDES } from "./ruins-plan.js";
 import { tipBox } from "./surroundings.js";
@@ -33,10 +35,10 @@ const STONE = ["#d9d3c4", "#c8c2b2", "#e4dfd2", "#b9b3a3"], OLD = ["#8f9a86", "#
 const leaf = (fn) => { const was = NS_M; set_NS_M({ def: NS_FAM.leaf3 }); try { fn(); } finally { set_NS_M(was); } };
 
 export function init() {
-  raise(L, (v, far, near) => { LEDGES.forEach((l, i) => SLIDES.some((q) => q.i === i) || ledge(v, far, near, l, i)); ledge(v, far, near, SIDE, 40); great(v, near); temple(v, far, near); fallen(v, near); plinth(v, near); way(v, WAY, 1.3); way(v, LINK, 1.2); for (const [x, z] of [[-97, -60], [-89, -88], [-80, -114], [-73.6, -140], [-65.6, -164], [-46, -181.6], [-56.6, -186]]) lamp(L, v, x, z); });
-  sign(L, -102.6, -46.4, "Les ruines", [-93, -66]); sign(L, -29, -181.4, "Les ruines", [-60, -181]); slides(); runes(); mend(); adrift(); line();
+  raise(L, (v, far, near) => { LEDGES.forEach((l, i) => SLIDES.some((q) => q.i === i) || ledge(v, far, near, l, i)); ledge(v, far, near, SIDE, 40); great(v, near); temple(v, far, near); fallen(v, near); stele(v, near); plinth(v, near); way(v, WAY, 1.3); way(v, LINK, 1.2); for (const [x, z] of [[-97, -60], [-89, -88], [-80, -114], [-73.6, -140], [-65.6, -164], [-46, -181.6], [-56.6, -186]]) lamp(L, v, x, z); });
+  sign(L, -102.6, -46.4, "Les ruines", [-93, -66]); sign(L, -29, -181.4, "Les ruines", [-60, -181]); slides(); runes(); mend(); adrift(); line(); follow("ruines", heard);
   camVolume({ name: "ruins", in: (p) => p.y > 1.4 && p.x > -114 && p.x < -47 && p.z < -186 && p.z > -224, dist: 12, pitch: [0.2, 0.8] });
-  L.offer = offer; L.note = () => (said > 0 ? BIRD.text() : null); L.step = step;
+  L.offer = offer; L.note = () => (said > 0 ? BIRD.text() : !run && !show && !built && at === END && Math.hypot(player.position.x - TX, player.position.z - TZ) < 2.1 ? "La pierre ne répond qu'à qui monte depuis le début du parcours." : null); L.step = step;
 }
 
 /* --- the ledges --- */
@@ -76,7 +78,7 @@ function great(v, near) {
   leaf(() => { for (let i = 0; i < 46; i++) { const x = -109 + h2(i, 71) * 30, l = 1 + h2(i, 72) * 4.5; if (x > -92.2 && x < -83.4) continue; near.box(x, 23.8 - l, Z + D / 2 + 0.1, 0.5 + h2(i, 73) * 0.6, l, 0.24, mix(IVY, i, 2)); } });
 }
 /* --- the temple on its rock: six columns, half a dome, the stone that wakes the others --- */
-const TX = -56, TZ = -208, TY = 19.4, gaps = {}; let altar = null; // gaps: what the dome lost, by piece
+const TX = -56, TZ = -208, TY = 19.4, gaps = {}; let altar = null, high = null; // gaps: what the dome lost, by piece
 function temple(v, far, near) {
   v.auto = false; natOn("rock"); for (let k = 0; k < 12; k++) { const r = 8.6 - k * 0.24 + (k > 8 ? (k - 8) * 0.62 : 0), y = k * 1.5; for (const [a, b, w, d] of [[-r / 2, -r / 2, r, r], [-r / 2 - 0.7, -r / 4, r + 1.4, r / 2], [-r / 4, -r / 2 - 0.7, r / 2, r + 1.4]]) v.box(TX + a + (h2(k, 3) - 0.5) * 0.5, y, TZ + b + (h2(k, 4) - 0.5) * 0.5, w, 1.52, d, mix(["#7d776a", "#6f6a5f", "#88816f", "#746f63"], k, a)); } natOff(); solid(TX - 4.2, 0, TZ - 4.2, 8.4, 18, 8.4);
   surfAs(v, "stone", () => { v.box(TX - 5, TY - 1.4, TZ - 5, 10, 0.9, 10, STONE[3]); for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) v.box(TX - 5 + i * 2, TY - 0.5, TZ - 5 + j * 2, 1.98, 0.5, 1.98, tone(mix(["#dcd6c8", "#cdc7b8", "#e6e1d4"], i, j), i, j, 0.05)); }); solid(TX - 5, TY - 1.4, TZ - 5, 10, 1.4, 10);
@@ -85,16 +87,26 @@ function temple(v, far, near) {
   surfAs(v, "stone", () => { for (let n = 0; n < 40; n++) for (let k = 0; k < 6; k++) { const a = (n / 40) * Math.PI * 2, open = Math.sin(a) > -0.05 + (k > 3 ? 0.35 : 0) || (Math.cos(a) < -0.55 && k > 1) || h2(n, k + 30) > 0.93; const el = (k / 6) * 1.35, r = 4.3 * Math.cos(el), y = TY + 6.7 + (k ? 0.72 + 4 * (Math.sin(el) - Math.sin(1.35 / 6)) : 0); const q = [TX + Math.cos(a) * r - 0.5, y, TZ + Math.sin(a) * r - 0.5, 1, k ? 0.95 : 0.8, 1, tone(k ? "#7fb5a2" : "#e4dfd2", n, k, 0.07)]; if (open) { const id = Math.floor(n / 4) + (k > 2 ? 100 : 0); (gaps[id] ??= []).push(q); } else v.box(...q); } });
   // the altar and what sleeps in it
   surfAs(v, "stone", () => v.box(TX - 0.9, TY, TZ - 0.9, 1.8, 0.35, 1.8, STONE[1]).box(TX - 0.6, TY + 0.35, TZ - 0.6, 1.2, 0.75, 1.2, "#b8b09c").box(TX - 0.75, TY + 1.1, TZ - 0.75, 1.5, 0.16, 1.5, "#e4dfd2")); solid(TX - 0.8, TY, TZ - 0.8, 1.6, 3.6, 1.6); // (and the stone that hangs over it)
-  far.box(TX - 0.62, TY + 0.6, TZ - 0.62, 1.24, 0.12, 1.24, RUNE, true); altar = light(L, TX, TY + 2.6, TZ, 26, 16, RUNE, "always");
+  far.box(TX - 0.62, TY + 0.6, TZ - 0.62, 1.24, 0.12, 1.24, RUNE, true); altar = light(L, TX, TY + 2.6, TZ, 26, 16, RUNE, "always"); high = light(L, TX, TY + 15, TZ, 0, 26, RUNE, "always");
   // the gallows of the line down
   v.box(ZIP[0].x - 1.1, TY, TZ + 4.4, 0.24, 3.2, 0.24, "#6b4a30").box(ZIP[0].x + 0.86, TY, TZ + 4.4, 0.24, 3.2, 0.24, "#6b4a30").box(ZIP[0].x - 1.3, TY + 3, TZ + 4.36, 2.6, 0.26, 0.32, "#7d5a3c"); v.box(ZIP[1].x - 0.16, 0, ZIP[1].z + 0.6, 0.32, 3.1, 0.32, "#6b4a30").box(ZIP[1].x - 0.4, 0, ZIP[1].z + 0.4, 0.8, 0.4, 0.8, "#5d6470"); v.auto = true; solid(ZIP[1].x - 0.2, 0, ZIP[1].z + 0.6, 0.4, 3, 0.4);
-  tipBox(TX - 0.9, TY, TZ - 0.9, 1.8, 3, 1.8, () => fiche("La pierre d'éveil", "Elle tient toutes les autres en l'air. Personne ne sait depuis quand."));
+  tipBox(TX - 0.9, TY, TZ - 0.9, 1.8, 3, 1.8, plate); tipBox(TX - 4.6, TY + 6.5, TZ - 4.6, 9.2, 5, 9.2, plate);
+}
+/* --- who rebuilt it: said by the stone up there, the dome, and the stele where the course starts --- */
+const spell = (s) => { const n = Math.round(s), m = Math.floor(n / 60); return m ? `${m} min ${String(n % 60).padStart(2, "0")} s` : `${n} s`; };
+function plate() { return built ? fiche("Les ruines reconstruites", "Elles tiennent debout jusqu'à ce que quelqu'un reprenne le parcours.", ["Dernier bâtisseur", built.name], ["Chutes", String(built.falls)], ["Temps", spell(built.seconds)]) : fiche("Les ruines suspendues", "Monte de pierre en pierre jusqu'au temple et réveille la pierre d'éveil : tout se reconstruit, et ton nom reste ici."); }
+const STELE = [-55.4, -189];
+function stele(v, near) {
+  const [x, z] = STELE; surfAs(v, "stone", () => v.box(x - 0.85, 0, z - 0.45, 1.7, 0.3, 0.9, STONE[3]).box(x - 0.65, 0.3, z - 0.24, 1.3, 1.5, 0.48, STONE[1]).box(x - 0.52, 1.8, z - 0.2, 1.04, 0.22, 0.4, STONE[2]).box(x - 0.3, 2.02, z - 0.16, 0.6, 0.16, 0.32, STONE[2])); solid(x - 0.75, 0, z - 0.35, 1.5, 2.1, 0.7);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) { const w = 0.07 + h2(r, c) * 0.07; if (h2(c + 3, r) > 0.16) near.box(x - 0.5 + c * 0.17, 1.52 - r * 0.25, z + 0.235, w, 0.13, 0.02, r ? "#5d6b66" : RUNE, r === 0); } near.box(x - 0.58, 0.42, z + 0.232, 1.16, 0.05, 0.02, "#8a7f68").box(x - 0.58, 1.72, z + 0.232, 1.16, 0.05, 0.02, "#8a7f68");
+  for (const [a, b] of [[-0.95, 0.35], [-0.7, 0.62], [0.8, 0.5], [0.98, 0.2], [0.4, 0.66], [-1.05, -0.1]]) bloom(L, x + a, z + b, a < 0 ? "violet" : "white", 0); tipBox(x - 0.75, 0, z - 0.4, 1.5, 2.2, 0.8, plate);
 }
 /* --- on the ground: a paving the grass took back, drums and blocks that did fall --- */
 function fallen(v, near) {
   v.auto = false; for (let x = -110; x < -52; x += 2) for (let z = -222; z < -184; z += 2) { const e = Math.min(1, (z + 222) / 6) * (h2(x, z) > 0.62 + 0.2 * Math.abs(Math.sin(x / 9)) ? 1 : 0); if (e) surfAs(v, "stone", () => v.box(x + 0.05, -0.1, z + 0.05, 1.9, 0.14 + h2(z, x) * 0.06, 1.9, tone(mix(OLD, x, z), z, x, 0.1))); } v.auto = true;
   for (const [x, z, w, h, d] of [[-72, -186, 2.4, 1.2, 1.2], [-79.6, -188, 1.3, 1.3, 1.3], [-88, -186.4, 1.2, 0.9, 2.6], [-97, -190, 2.2, 1.5, 1.6], [-107, -194, 1.6, 1.1, 1.6], [-90.6, -204, 3.2, 1.3, 1.3], [-82, -203, 1.4, 1.4, 1.4], [-71.6, -203.6, 1.3, 1, 2.8], [-65, -201, 1.9, 1.2, 1.4], [-78.6, -216, 1.6, 1.2, 1.6], [-74, -215.4, 2.6, 1.6, 1.6]]) { surfAs(v, "stone", () => v.box(x, -0.1, z, w, h, d, tone(mix(STONE, x, z), x, z, 0.1))); leaf(() => { for (let i = 0; i < 4; i++) near.box(x + h2(i, x) * (w - 0.5), h - 0.16, z + h2(x, i) * (d - 0.5), 0.55, 0.14, 0.55, mix(IVY, i, x)); }); }
-  leaf(() => { for (let i = 0; i < 70; i++) { const x = -111 + h2(i, 81) * 60, z = -222 + h2(i, 82) * 36, s = 0.4 + h2(i, 83) * 0.7; near.box(x, 0, z, s, s * 0.7, s, mix(i % 4 ? IVY : ["#c9a3d6", "#8fd6e0"], i, 3)); } });
+  leaf(() => { for (let i = 0; i < 70; i++) { const x = -111 + h2(i, 81) * 60, z = -222 + h2(i, 82) * 36, s = 0.4 + h2(i, 83) * 0.7; if (i % 4) near.box(x, 0, z, s, s * 0.7, s, mix(IVY, i, 3)); } }); // ivy on the floor, and a flower or three where it lets the light in
+  for (let i = 0; i < 46; i++) { const x = -110 + h2(i, 81) * 58, z = -221 + h2(i, 82) * 34; for (let k = 0; k < 3; k++) bloom(L, x + h2(i, k) * 0.9, z + h2(k, i) * 0.9, i % 3 ? "violet" : "cream", 0.04); }
 }
 /* --- the bronze bird: a heron-like thing about to leave, 1.5 m with its plinth. Cubes of 5 cm: feathers in rows, verdigris where the rain stays --- */
 function plinth(v, near) {
@@ -133,9 +145,13 @@ function runes() {
   letters = new T.InstancedMesh(new T.BoxGeometry(1, 0.12, 1), new T.MeshBasicMaterial({ toneMapped: false }), at.length); letters.userData.at = at; letters.raycast = () => { /* the pointer goes through */ }; at.forEach(([, x, y, z, w, d], k) => { letters.setMatrixAt(k, M.makeScale(w, 1, d).setPosition(x, y, z)); letters.setColorAt(k, OFF); }); letters.frustumCulled = false; letters.castShadow = false; L.near.add(letters);
 }
 /* --- the finish. What the dome lost hangs around it, asleep; the stone wakes, every piece flies home, the light goes up, runs down the course from stone to
-   stone, and a crown closes over it all. What stays, for good (kept): the dome whole, its seams lit, the beam and its crown, seen from the castle --- */
+   stone, and a crown closes over it all. What stays, until someone takes the course again: the dome whole, its seams lit, the column and its crown, seen from the castle --- */
 const WAKE = { hit: 1.5, home: 2, each: 0.1, fly: 0.75, run: 3.3, per: 0.13, crown: 5, sign: 5.9, len: 9.6 }; // seconds
-const GOLD = "#ffcf6a", HOVER = TY + 3.1; let pieces = [], eye = null, sky = null, sparks = null, show = null, awake = false, spin = 0;
+const GOLD = "#ffcf6a", HOVER = TY + 3.1; let pieces = [], eye = null, sky = null, sparks = null, show = null, rays = null, spin = 0;
+// built: who finished last ({ name, falls, seconds }), until someone takes the course again. grown: how much of it stands, 0 to 1
+let built = kept("ruins").last ?? null, grown = built ? 1 : 0;
+function heard(by) { if (!by === !built && by?.name === built?.name && by?.seconds === built?.seconds) return; const was = built; built = by; keepLast(); if (!was !== !by && L.d < 90 && !show) { play(by ? "wake" : "missed", V(TX, TY, TZ), by ? 0.7 : 0.5); if (!by) play("stone", V(TX, TY, TZ), 0.6, 0.7); } }
+function keepLast() { kept("ruins").last = built; keep(); }
 function mend() {
   pieces = Object.values(gaps).map((list, i) => {
     const v = new Vox(), c = [0, 1, 2].map((k) => list.reduce((n, q) => n + q[k] + q[k + 3] / 2, 0) / list.length);
@@ -143,32 +159,35 @@ function mend() {
     const g = v.build(); L.root.add(g); return { g, c, a: h2(i, 41) * 6.283, r: 7.6 + h2(i, 42) * 3.4, y: TY + 8.6 + h2(i, 43) * 6, n: i }; });
   pieces.sort((p, q) => p.c[1] - q.c[1] || p.n - q.n).forEach((p, i) => (p.n = i)); // home from the bottom up
   const s = new Vox(); surfAs(s, "stone", () => s.box(-0.42, -0.42, -0.42, 0.84, 0.84, 0.84, "#3f5a5e")); for (const a of [-0.2, 0.14]) { s.box(-0.44, a, -0.44, 0.88, 0.07, 0.88, RUNE, true); s.box(a, -0.44, -0.44, 0.07, 0.88, 0.88, RUNE, true); } s.box(-0.24, -0.5, -0.24, 0.48, 1, 0.48, GOLD, true);
-  eye = s.build(); L.root.add(eye); sky = beacon(L.root, TX, HOVER + 0.6, TZ, { ring: 12.6, wide: 5.6, col: RUNE, gold: GOLD }); sparks = new Glow(330, L.root); awake = kept("ruins").best != null;
+  eye = s.build(); L.root.add(eye); sky = beacon(L.root, TX, HOVER + 0.6, TZ, { ring: 12.6, wide: 5.6, col: RUNE, gold: GOLD }); sparks = new Glow(330, L.root); rays = new Rays(80, L.root);
 }
-// t: seconds into the finish, null the rest of the time
-function shine(t) {
+// t: seconds into the finish, null the rest of the time. Away from it all goes by `grown`: piece after piece from the bottom up, and down again
+function shine(t, dt) {
+  if (t !== null) grown = 1; else if (grown !== (built ? 1 : 0)) grown = REDUCED ? (built ? 1 : 0) : clamp(grown + (built ? dt : -dt) / 2.6);
   const now = simT, W = WAKE, wild = t === null ? 0 : smooth(t / W.hit); spin += t !== null && t < W.home + 2 ? 0.03 + wild * 0.05 : REDUCED ? 0 : 0.0016;
-  for (const p of pieces) { const go = t === null ? (awake ? 1 : 0) : t < W.hit && awake ? 1 - smooth(t / 1.1) : out((t - W.home - p.n * W.each) / W.fly), a = p.a + spin, r = p.r + (t !== null && go < 1 ? Math.sin(wild * 3.14) * 2 : 0), bob = REDUCED ? 0 : Math.sin(now * 0.6 + p.n) * 0.4 * (1 - go);
+  for (const p of pieces) { const go = t === null ? smooth(grown * 2.4 - (p.n / pieces.length) * 1.4) : out((t - W.home - p.n * W.each) / W.fly), a = p.a + spin, r = p.r + (t !== null && go < 1 ? Math.sin(wild * 3.14) * 2 : 0), bob = REDUCED ? 0 : Math.sin(now * 0.6 + p.n) * 0.4 * (1 - go);
     p.g.position.set(TX + Math.cos(a) * r + (p.c[0] - TX - Math.cos(a) * r) * go, p.y + bob + (p.c[1] - p.y) * go + Math.sin(go * 3.14) * 1.5, TZ + Math.sin(a) * r + (p.c[2] - TZ - Math.sin(a) * r) * go); p.g.rotation.set((1 - go) * 0.5 * Math.sin(p.a * 3), (1 - go) * (a * 1.5), (1 - go) * 0.4 * Math.cos(p.a * 5)); }
-  const up = t === null ? (awake ? 1 : 0) : awake && t < 1 ? 1 : smooth(t / 1.3), turn = now * (REDUCED ? 0 : 0.5) + wild * 9; eye.position.set(TX, TY + 1.72 + up * (HOVER - TY - 1.72) + (REDUCED ? 0 : Math.sin(now * 1.3) * 0.05 * up), TZ); eye.rotation.set(up * 0.6, turn, up * 0.6);
+  const up = t === null ? smooth(grown) : smooth(t / 1.3), turn = now * (REDUCED ? 0 : 0.5) + wild * 9; eye.position.set(TX, TY + 1.72 + up * (HOVER - TY - 1.72) + (REDUCED ? 0 : Math.sin(now * 1.3) * 0.05 * up), TZ); eye.rotation.set(up * 0.6, turn, up * 0.6);
   // the beam sleeps low over the altar, goes out as the stone draws breath, and shoots up
-  const beat = 0.16 + 0.05 * Math.sin(now * 1.6); if (t === null) sky(now, awake ? 0.62 : beat, awake ? 1 : 0.13, awake ? 1 : 0); else if (t < W.hit) sky(now, (awake ? 0.62 : beat) * (1 - smooth(t / 0.8)), awake ? 1 - smooth(t / 1.2) : 0.13, 0); else sky(now, 0.62 + 0.38 * (1 - smooth((t - 7) / 2)) + 0.5 * Math.max(0, 1 - (t - W.hit) / 0.5), out((t - W.hit) / 0.7), smooth((t - W.crown) / 1.1));
-  const flash = t === null || t < W.hit ? 0 : Math.exp(-(t - W.hit) * 1.4); altar.i = t !== null && t < W.hit ? 26 * (1 - 0.8 * wild) : (awake || t !== null ? 40 : 26) + 130 * flash; altar.d = 16 + (awake || t !== null ? 8 : 0) + 16 * flash;
-  sparks.begin(); if (t !== null) {
+  const beat = 0.16 + 0.05 * Math.sin(now * 1.6); if (t === null) sky(now, beat + (0.7 - beat) * smooth(grown), 0.13 + 0.87 * out(grown * 2 - 1), grown * 2 - 1); else if (t < W.hit) sky(now, beat * (1 - smooth(t / 0.8)), 0.13, 0); else sky(now, 0.7 + 0.3 * (1 - smooth((t - 7) / 2)) + 0.5 * Math.max(0, 1 - (t - W.hit) / 0.5), out((t - W.hit) / 0.7), smooth((t - W.crown) / 1.1));
+  const flash = t === null || t < W.hit ? 0 : Math.exp(-(t - W.hit) * 1.4); altar.i = t !== null && t < W.hit ? 26 * (1 - 0.8 * wild) : (t === null ? 26 + 18 * grown : 44) + 130 * flash; altar.d = 16 + (t === null ? 8 * grown : 8) + 16 * flash;
+  high.i = 34 * (t === null ? clamp(grown * 2 - 1) : smooth((t - W.crown) / 1.1)) + 60 * flash; // what the column and its crown throw on the dome
+  sparks.begin(); rays.begin(now); if (t !== null) {
     if (t < W.hit) for (let i = 0; i < 90; i++) { const u = (t - h2(i, 51) * 0.9) / 0.6; if (u < 0 || u > 1) continue; const a = h2(i, 52) * 6.283 + u * 2.4, r = (5 + h2(i, 53) * 9) * (1 - u) ** 1.5; sparks.put(TX + Math.cos(a) * r, HOVER + (h2(i, 54) - 0.3) * 9 * (1 - u), TZ + Math.sin(a) * r, 0.16, 0.16, 0.16 + 0.9 * (1 - u) * u, i % 3 ? RUNE : GOLD, -a, 0.3); } // drawn in
     spray(sparks, t, W.hit, TX, HOVER, TZ, 130, 15, 9, [GOLD, RUNE, "#ffffff"], 5); for (const p of pieces) spray(sparks, t, W.home + p.n * W.each + W.fly * 0.8, p.c[0], p.c[1], p.c[2], 7, 4, 4, [GOLD, RUNE], p.n + 20);
-    { const u = (t - W.hit) / 2.2; if (u > 0 && u < 1) for (let i = 0; i < 48; i++) { const a = (i / 48) * 6.283, r = 2 + 46 * out(u), x = TX + Math.cos(a) * r, z = TZ + Math.sin(a) * r, s = 1 - u; sparks.put(x, (r < 5 ? TY : groundAt(x, z)) + 0.25, z, 0.5 * s, 0.5 * s, (0.6 + r * 0.1) * s, i % 2 ? RUNE : GOLD, -a, 0.3); } } // a ring over the land
-    LEDGES.forEach(([x, z, y, w, d], i) => { const u = (t - W.run - (END - i) * W.per) / 0.9; if (i === END || u < 0 || u > 1) return; const h = 7 * Math.sin(Math.min(1, u * 1.4) * 1.57), s = 0.5 * (1 - u); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) sparks.put(x + (a * w) / 2.3, y + h / 2, z + (b * d) / 2.3, s * 0.6, h, s * 0.6, i % 2 ? GOLD : RUNE, 0, 0.3); });
-  } sparks.end();
+    { const u = (t - W.hit) / 2.2; if (u > 0 && u < 1) for (let i = 0; i < 48; i++) { const a = (i / 48) * 6.283, r = 2 + 46 * out(u), x = TX + Math.cos(a) * r, z = TZ + Math.sin(a) * r, s = 1 - u, y = r < 5 ? TY : groundAt(x, z); rays.put(x, y, z, 0.5 + r * 0.045, 2.6 * s + 0.4, i % 2 ? RUNE : GOLD, 0.9 * s); if (i % 2) sparks.put(x, y + 0.5 + s, z, 0.3 * s, 0.4 * s, 0.3 * s, GOLD, a + t * 3, 0.2); } } // a ring over the land
+    LEDGES.forEach(([x, z, y, w, d], i) => { const u = (t - W.run - (END - i) * W.per) / 0.9; if (i === END || u < 0 || u > 1) return; const h = 9 * Math.sin(Math.min(1, u * 1.4) * 1.57), s = 1 - u; rays.put(x, y, z, Math.min(w, d) * 0.36, h, i % 2 ? GOLD : RUNE, 1.1 * s); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) sparks.put(x + (a * w) / 2.3, y + h * 0.6 * u + 0.3, z + (b * d) / 2.3, 0.2 * s, 0.34 * s, 0.2 * s, i % 2 ? GOLD : RUNE, t * 4, 0.2); });
+  } sparks.end(); rays.end();
 }
 function wake() {
-  const k = kept("ruins"), was = k.best, W = WAKE, mine = falls, better = was == null || mine < was; if (better) { k.best = mine; keep(); }
-  if (REDUCED) { awake = true; play("wake", null, 0.5); play("crown", null, 0.4); return; }
+  const k = kept("ruins"), was = k.best, W = WAKE, mine = falls, better = was == null || mine < was, time = clock; if (better) k.best = mine; SITE.me.read(); run = false;
+  const done = () => { built = { name: SITE.me.read().data?.name ?? "Toi", falls: mine, seconds: Math.round(time * 10) / 10 }; grown = 1; keepLast(); }; tell("ruines", "end", mine); // (the server answers with its own time and your name)
+  if (REDUCED) { done(); play("wake", null, 0.5); play("crown", null, 0.4); return; }
   const many = (n) => `chute${n > 1 ? "s" : ""}`; // (told after the finish: until then it is as it was)
-  show = ceremony({ len: W.len, draw: shine, done: () => { show = null; awake = true; },
+  done(); show = ceremony({ len: W.len, draw: shine, done: () => { show = null; }, // (who wakes it next is heard meanwhile)
     keys: [[0.9, -50.8, 25.6, -200.2, TX, 21.6, TZ], [W.hit, -51.6, 24.6, -201.4, TX, 22.1, TZ], [2.2, -53, 26.5, -189, TX, 27, TZ], [3.6, -64, 30, -181, -57, 27.5, TZ], [5, -80, 33, -171, -74, 22, -206], [6.3, -77, 32, -170, -76, 35, TZ], [W.len, -74, 31, -167, -73, 36, TZ]] /* at the end the temple stands right of the banner */,
-    cues: [[0, () => play("gather", null, 0.5)], [W.hit, () => play("wake", null, 0.75)], ...pieces.map((p) => [W.home + p.n * W.each + W.fly * 0.85, () => play("step" + Math.round((p.n * 14) / Math.max(1, pieces.length - 1)), null, 0.3)]), ...LEDGES.slice(0, END).map((l, i) => [W.run + (END - i) * W.per + 0.5, () => play("rung", null, 0.14, 0.8 + i * 0.03)]), [W.crown, () => play("crown", null, 0.6)]],
-    sign: { at: W.sign, title: "Les ruines s'éveillent", counts: [[`${END} / ${END}`, "pierres"], [String(mine), many(mine)], ...(was == null ? [] : [[String(Math.min(was, mine)), better ? "nouveau record" : "ton record"]])], date: "", say: "Le dôme est refermé. Sa lumière se voit depuis le château." } });
+    cues: [[0, () => play("gather", null, 0.5)], [W.hit, () => play("wake", null, 0.75)], ...pieces.map((p) => [W.home + p.n * W.each + W.fly * 0.85, () => { play("stone", null, 0.5, 0.8); if (p.n % 2 === 0) play("harp-" + (1 + Math.round((p.n * 7) / Math.max(1, pieces.length - 1))), null, 0.34); }]), ...LEDGES.slice(0, END).map((l, i) => [W.run + (END - i) * W.per + 0.5, () => play("stone", null, 0.3, 1.15)]), [W.crown, () => play("crown", null, 0.6)]],
+    sign: { at: W.sign, title: "Les ruines s'éveillent", counts: [[`${END} / ${END}`, "pierres"], [String(mine), many(mine)], [spell(time), "de montée"], ...(was == null ? [] : [[String(Math.min(was, mine)), better ? "nouveau record" : "ton record"]])], date: "", say: "Le dôme est refermé. Sa lumière se voit depuis le château." } });
 }
 function adrift() { // what hangs in the air for the eye only, well over the course
   for (let g = 0; g < 3; g++) { const v = new Vox(); for (let i = 0; i < 6; i++) { const n = g * 6 + i, x = -108 + h2(n, 90) * 50, z = -218 + h2(n, 91) * 26, y = 22 + h2(n, 92) * 12, s = 0.7 + h2(n, 93) * 1.5; surfAs(v, "stone", () => v.box(x, y, z, s * 1.5, s * 0.6, s, tone(mix(STONE, n), n)).box(x + s * 0.2, y - s * 0.5, z + s * 0.12, s, s * 0.52, s * 0.7, tone(mix(STONE, n, 4), n, 2)).box(x + s * 0.45, y - s * 0.85, z + s * 0.26, s * 0.5, s * 0.36, s * 0.4, STONE[3])); } const m = v.build(false); L.root.add(m); drift.push(m); }
@@ -179,35 +198,39 @@ function line() {
 }
 
 /* --- the course: where you last stood, the fall that puts you back there, the ways down --- */
-let at = -1, falls = 0, back = 0, air = 0, zip = null, rope = null, top = 0; const on = ([x, z, y, w, d], p) => Math.abs(p.y - y) < 0.12 && Math.abs(p.x - x) < w / 2 + 0.3 && Math.abs(p.z - z) < d / 2 + 0.3;
+// run: a climb that counts, from its second stone; clock: how long it has lasted
+let at = -1, falls = 0, run = false, clock = 0, air = 0, zip = null, rope = null, top = 0; const on = ([x, z, y, w, d], p) => Math.abs(p.y - y) < 0.12 && Math.abs(p.x - x) < w / 2 + 0.3 && Math.abs(p.z - z) < d / 2 + 0.3;
 function offer() {
   const p = player.position; if (zip || rope) return null;
   if (at === END && Math.hypot(p.x - ZIP[0].x, p.z - ZIP[0].z) < 1.7) return { text: "se laisser filer jusqu'en bas", run: () => { zip = { t: 0 }; snd("cloth2", null, 0.5); } };
-  if (at === END && Math.hypot(p.x - TX, p.z - TZ) < 2.1) return { text: "réveiller la pierre", run: wake };
+  if (run && at === END && Math.hypot(p.x - TX, p.z - TZ) < 2.1) return { text: "réveiller la pierre", run: wake };
   if (!kept("ruins").bird && p.distanceTo(BIRD.at) < BIRD.r) return { text: "regarder l'oiseau de bronze", run: () => { kept("ruins").bird = true; keep(); said = 8; snd("bookFlip2", null, 0.5); burst(V(SIDE[0], SIDE[2] + 2, SIDE[1]), "#f5d76e", 18, 2.6); } };
-  if (PH.ground && at > 0 && at !== END && (REST.includes(at) || back > 0)) return { text: "redescendre à la corde", run: down }; return null;
+  if (PH.ground && REST.includes(at) && Math.hypot(p.x - ropeX(LEDGES[at]), p.z - ropeZ(LEDGES[at])) < 2.6) return { text: "redescendre à la corde", run: down }; return null;
 }
-function down() { const l = LEDGES[at]; rope = { z: l[1] + l[4] / 2 + 0.6, x: l[5] === "P" ? l[0] + l[3] / 2 - 0.45 : l[0] }; snd("cloth1", null, 0.5); }
+const ropeX = (l) => l[0] + l[3] / 2 - 0.45, ropeZ = (l) => l[1] + l[4] / 2; // (where ledge() draws it, and nowhere else)
+// the second stone: the climb counts from here, and what the last one rebuilt comes apart
+function begin() { run = true; clock = 0; falls = 0; if (built) { built = null; keepLast(); play("missed", V(TX, TY, TZ), 0.5); play("stone", null, 0.5, 0.7); burst(V(TX, TY + 7, TZ), RUNE, 20, 4); } tell("ruines", "start"); }
+function down() { const l = LEDGES[at]; rope = { z: ropeZ(l) + 0.6, x: ropeX(l) }; snd("cloth1", null, 0.5); }
 function put(i) { const [x, z, y] = LEDGES[i], n = LEDGES[Math.min(END, i + 1)]; player.position.set(x, y + 0.02, z); player.rotation.y = Math.atan2(n[0] - x, n[1] - z); PH.vy = 0; PH.ground = true; burst(V(x, y + 0.4, z), RUNE, 14, 2.2); }
 function step(dt, close) {
-  const t = show && playing() === show ? show.t : null; if (t !== null) show.step(); else shine(null);
-  if (said > 0) said -= dt; if (back > 0) back -= dt; if (!close) { if (at >= 0) { at = -1; falls = 0; hud(null); } return; }
+  const t = show && playing() === show ? show.t : null; if (t !== null) show.step(); else shine(null, dt); if (run && !S.tp) clock += dt;
+  if (said > 0) said -= dt; if (!close) { if (at >= 0) { at = -1; falls = 0; run = false; hud(null); } return; }
   const p = player.position; drifting(p); if (S.tp || (S.intro && !show)) { zip = rope = null; at = -1; }
   const limbs = player.userData.limbs, arms = (a) => { if (limbs) limbs[2].rotation.x = limbs[3].rotation.x = a; };
   if (zip) { // it gathers speed, slows down before the post
     const l = ZIP[0].distanceTo(ZIP[1]); zip.v = Math.min(13, (zip.v ?? 2) + 9 * dt); zip.t += Math.min(zip.v, 3 + (1 - zip.t) * 30) * dt / l; const t = Math.min(1, zip.t); bar.position.lerpVectors(ZIP[0], ZIP[1], t); p.set(bar.position.x, bar.position.y - 2.5, bar.position.z); player.rotation.y = Math.atan2(ZIP[1].x - ZIP[0].x, ZIP[1].z - ZIP[0].z); PH.vy = 0; PH.ground = false; arms(-3);
-    if (t >= 1) { zip = null; at = -1; falls = 0; p.y = Math.max(p.y, groundAt(p.x, p.z)); }
+    if (t >= 1) { zip = null; at = -1; falls = 0; run = false; p.y = Math.max(p.y, groundAt(p.x, p.z)); }
   } else if (bar.position.distanceTo(ZIP[0]) > 0.05) bar.position.lerp(ZIP[0], 1 - Math.exp(-dt * 1.2));
-  if (rope) { const g = groundAt(rope.x, rope.z); p.x += (rope.x - p.x) * Math.min(1, dt * 14); p.z += (rope.z - p.z) * Math.min(1, dt * 14); PH.vy = 0; PH.ground = false; if (Math.abs(p.z - rope.z) < 0.15) p.y = Math.max(g, p.y - 7 * dt); arms(-2.6); if (p.y <= g + 0.01) { rope = null; at = -1; falls = 0; back = 0; PH.ground = true; } }
+  if (rope) { const g = groundAt(rope.x, rope.z); p.x += (rope.x - p.x) * Math.min(1, dt * 14); p.z += (rope.z - p.z) * Math.min(1, dt * 14); PH.vy = 0; PH.ground = false; if (Math.abs(p.z - rope.z) < 0.15) p.y = Math.max(g, p.y - 7 * dt); arms(-2.6); if (p.y <= g + 0.01) { rope = null; at = -1; falls = 0; run = false; PH.ground = true; } }
   if (!zip && !rope) {
     const flew = PH.ground && air > 0.25; air = PH.ground ? 0 : air + dt; // (a quarter of a second: a jump, not a step down)
-    if (PH.ground) { const i = LEDGES.findIndex((l) => on(l, p)); if (i >= 0) { if (flew) play("landing", null, 0.3); if (i !== at && !lit[i]) { lit[i] = 1; play("step" + Math.round((i * 14) / END), null, 0.34); } at = i; } else if (at === 0 || at === 1) { at = -1; } }
-    if (at > 1 && p.y < LEDGES[at][2] - 3) { falls++; back = 6; put(at); play("missed", null, 0.4); }
+    if (PH.ground) { const i = LEDGES.findIndex((l) => on(l, p)); if (i >= 0) { if (i !== at) lit[i] = 1; if (flew) { play(i === at ? "landing" : "stone", null, i === at ? 0.35 : 0.6); if (i !== at && i % 3 === 0) play("landing", null, 0.25); } at = i; if (i === 0) { falls = 0; run = false; } if (i === 1 && !run) begin(); } else if (at === 0 || at === 1) { at = -1; run = false; } }
+    if (at > 1 && p.y < LEDGES[at][2] - 3) { falls++; put(at); play("missed", null, 0.5); }
   }
   if (show) { player.rotation.y = Math.atan2(TX - p.x, TZ - p.z); arms(-2.7 * smooth((show.t - 0.6) / 0.7)); }
-  top = at > 0 ? at : 0; hud(at > 0 && !show ? [["Pierre", `${top} / ${END}`], ["Chutes", String(falls)], ...(kept("ruins").best != null ? [["Record", `${kept("ruins").best} chute${kept("ruins").best > 1 ? "s" : ""}`]] : [])] : null);
+  top = at > 0 ? at : 0; hud(at > 0 && !show ? [["Pierre", `${top} / ${END}`], ["Chutes", String(falls)], ...(run ? [["Temps", spell(clock)]] : []), ...(kept("ruins").best != null ? [["Record", `${kept("ruins").best} chute${kept("ruins").best > 1 ? "s" : ""}`]] : [])] : null);
   // the letters: lit where you have been, all of them in a wave when the stone wakes
-  if (at < 0) lit.length = 0; letters.userData.at.forEach(([i], k) => { const w = show ? Math.max(0, 1 - Math.abs(show.t - WAKE.run - (END - Math.min(i, END)) * WAKE.per - 0.3) / 0.5) * 1.6 : 0, rest = awake || (show && show.t > WAKE.run + (END - Math.min(i, END)) * WAKE.per) ? 0.62 : 0.12, n = i === at + 1 && at >= 0 ? 0.45 + 0.35 * Math.sin(simT * 5) : 0, a = Math.max(lit[i] ? 1 : 0, w, n, rest); letters.setColorAt(k, C.copy(OFF).lerp(ON, a).multiplyScalar(0.6 + a)); });
+  if (at < 0) lit.length = 0; letters.userData.at.forEach(([i], k) => { const w = show ? Math.max(0, 1 - Math.abs(show.t - WAKE.run - (END - Math.min(i, END)) * WAKE.per - 0.3) / 0.5) * 1.6 : 0, rest = grown > 0.5 && !show || (show && show.t > WAKE.run + (END - Math.min(i, END)) * WAKE.per) ? 0.62 : 0.12, n = i === at + 1 && at >= 0 ? 0.45 + 0.35 * Math.sin(simT * 5) : 0, a = Math.max(lit[i] ? 1 : 0, w, n, rest); letters.setColorAt(k, C.copy(OFF).lerp(ON, a).multiplyScalar(0.6 + a)); });
   for (const m of movers) letters.userData.at.forEach(([i, x, y, z, w, d], k) => { if (i === m.i) letters.setMatrixAt(k, M.makeScale(w, 1, d).setPosition(x + m.l[0] - m.rest[0], y, z + m.l[1] - m.rest[1])); }); letters.instanceMatrix.needsUpdate = true; letters.instanceColor.needsUpdate = true;
   if (!REDUCED) drift.forEach((m, k) => { m.position.y = Math.sin(simT * 0.5 + k * 2.1) * 0.7; });
 }

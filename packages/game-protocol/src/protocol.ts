@@ -48,6 +48,17 @@ export interface PlayedEmote {
   at: number;
 }
 
+/** The courses whose last winner everyone sees: the hanging ruins, a trial. */
+export const COURSES = ["ruines"] as const;
+export type Course = (typeof COURSES)[number];
+
+/** Who finished a course last. */
+export interface Winner {
+  name: string;
+  falls: number;
+  seconds: number;
+}
+
 export type ServerMessage =
   /** The first one: who you are, where you stand, who is here. `account`: what it holds now, another machine may have changed it; null when this server keeps none. */
   | { t: "welcome"; id: number; memberId: string; now: number; pose: WirePose; players: WirePlayer[]; account: GameAccount | null }
@@ -68,6 +79,8 @@ export type ServerMessage =
   | { t: "purse"; purse: Purse }
   /** The answer to a purchase, to the window that asked. The purse that goes with it came just before. */
   | { t: "deal"; kind: ItemKind; id: string; end: DealEnd }
+  /** Only from a trial's server. `by`: who finished it last, null once someone started it again. */
+  | { t: "course"; id: Course; by: Winner | null }
   /** That move was refused: stand here, and number the next ones `n`. */
   | { t: "back"; n: number; pose: WirePose }
   /** Ask the site for a new ticket: this one ends soon. */

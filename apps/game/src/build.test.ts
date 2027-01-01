@@ -18,6 +18,7 @@ const TRIED: RegExp[] = [
   /\/game\/world\/wheat\.js$/,
   /\/client\/style-fiches\.css/,
   /\/game\/world\/(outings(-sounds|-finish)?|racecourse|great-tree|maze(-plan)?|wreck|ruins(-plan)?|observatory)\.js/,
+  /\/game\/sound\/places\//,
 ];
 
 async function page(mode: "production" | "trial") {

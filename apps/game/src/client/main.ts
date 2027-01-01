@@ -27,6 +27,8 @@ const askTicket = import.meta.env.DEV ? (await import("./dev/account.ts")).devTi
 // Asked for while the game's code loads: the world is built from it, all at once.
 const made = import.meta.env.DEV ? (await import("./dev/world.ts")).devWorldUrl() : undefined;
 const asked = loadWorld(made);
+// What the places being tried tell the others.
+const shared = import.meta.env.DEV || import.meta.env.MODE === "trial" ? await import("./trial/shared.ts") : undefined;
 // The real game only: a trial and development keep to their browser.
 const mine = import.meta.env.DEV || import.meta.env.MODE === "trial" ? Promise.resolve(true) : loadSaves();
 // Is this page still the game that is served? Asked when it may have changed: an update's step, a cut that ends, a tab you come back to. Vite reloads by itself in development.
@@ -84,9 +86,11 @@ function join(): Promise<void> {
       },
       onMessage: (message) => {
         session.receive(message, performance.now());
+        shared?.hear(message);
       },
     });
     const session = new Session(stage, (message) => connection.send(message), SAVES, PURSE);
+    shared?.link((message) => connection.send(message));
     stage.NET.tick = (dt: number, now: number) => {
       session.frame(now, dt, playing);
     };
