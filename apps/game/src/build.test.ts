@@ -19,7 +19,8 @@ const TRIED: RegExp[] = [
   /\/game\/actors\/gait\.js/,
   /\/game\/camera\/tight\.js/,
   /\/game\/world\/(court-(more|relay|borders)|edge|grotto|well-room)\.js/,
-  /\/client\/style-(fiches|full-screen)\.css/,
+  /\/game\/update\//,
+  /\/client\/style-(fiches|full-screen|update)\.css/,
 ];
 
 async function page(mode: "production" | "trial") {

@@ -11,6 +11,7 @@ import { A9, OUT_ST, SLOTS_W, archives, atelier, bookAt, drawBin, drawCol, drawS
 import { chainCall, chainLanded, routeLabel } from "../world/engine-room.js";
 import { drawHeap } from "../world/surroundings.js";
 import { grave } from "../world/graveyard.js";
+import { UPDATE } from "../world/deployment-hook.js";
 import { joinVoice, voiceNow } from "../world/square.js";
 import { GAIT, after, movers, person, said, stride, villagers } from "../actors/people.js";
 import { depart, settle, wrote } from "../actors/villagers.js";
@@ -425,6 +426,7 @@ function voice(e) {
 // a new version of ARCHIVE-9 reaches the host: the console says it, and the page of the day
 const DEPLOY = { pulled: "les images sont téléchargées", restarting: "le bot redémarre", up: "tout répond", failed: "le nouveau site n'a pas démarré, l'ancien reste" };
 function deploy(e) {
+  UPDATE.told?.(e);
   if (e.step === "restarting") HEALTH[0][1] = "déconnecté, il redémarre"; else if (e.step !== "pulled") rereadWorld();
   // told again when you come in: it is news for a minute
   if (Date.now() - Date.parse(e.at) < 60000) feed(`Mise à jour : ${e.version && e.step === "pulled" ? `${e.version}, ` : ""}${DEPLOY[e.step]}`);

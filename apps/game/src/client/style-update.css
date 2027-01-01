@@ -1,0 +1,60 @@
+/* The follow-up of an update (game/update/panel.js). Same grid as the kit: 1 art pixel = 2 px, Silkscreen at 16 and 24, spaces of 4, 8, 12, 16. */
+html.ui2 {
+  #upd{display:none;top:66px;left:50%;transform:translateX(round(-50%,1px));box-sizing:border-box;width:min(560px,94vw);padding:0;border:2px solid transparent;border-image:var(--f-iron-gold) 24 / 12px / 2px;background:var(--ink);background-clip:padding-box;box-shadow:var(--shade);color:var(--w);font:400 14px/20px var(--mono);text-align:left;cursor:pointer}
+  #upd.on{display:block}
+  /* the notice of a cut has the screen to itself */
+  body:has(#notice:not([hidden])) #upd{display:none}
+  #upd:focus-visible{outline:2px solid var(--cyan);outline-offset:4px}
+  #upd.good{border-image-source:var(--f-iron)}
+  #upd.bad{border-image-source:var(--f-iron-red)}
+  #upd span{display:block}
+  #upd i{display:block;image-rendering:pixelated;background-repeat:no-repeat;background-position:center}
+  #upd .face{flex:none;width:56px;height:44px;background-image:var(--upd-f-pulled);background-size:56px 44px}
+  #upd[data-step=restarting] .face{background-image:var(--upd-f-restarting)}
+  #upd[data-step=awake] .face{background-image:var(--upd-f-awake)}
+  #upd[data-step=up] .face{background-image:var(--upd-f-up)}
+  #upd[data-step=failed] .face{background-image:var(--upd-f-failed)}
+
+  #upd .top{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--t-slate) 0 0/16px;image-rendering:pixelated;border-bottom:2px solid var(--dark)}
+  #upd .ti{flex:1;min-width:0}
+  #upd small{display:block;font:700 12px/16px var(--mono);color:var(--w)}
+  #upd .ti b{display:block;font:700 24px/26px var(--px);color:var(--gold);text-transform:uppercase}
+  #upd.good .ti b{color:var(--green)}
+  #upd.bad .ti b{color:#ff8a94}
+  #upd time{font:400 24px/26px var(--px);color:#fff}
+
+  /* the road: four plates, and between two a strip that runs while the next one does */
+  #upd .road{display:grid;grid-template-columns:repeat(4,1fr);padding:16px 8px 12px}
+  #upd .road>span{position:relative;text-align:center}
+  #upd .road>span+span::before{content:"";position:absolute;z-index:0;top:18px;right:calc(50% + 24px);width:calc(100% - 48px);height:4px;background:var(--line)}
+  #upd .road>.done+.done::before{background:var(--green)}
+  #upd .road>.now::before{background:repeating-linear-gradient(90deg,#ffc531 0 8px,#3a2d0c 8px 16px)!important;animation:upd-run .64s steps(8) infinite}
+  #upd .road>.failed::before{background:var(--red)!important}
+  #upd .ic{position:relative;z-index:1;width:40px;height:40px;margin:0 auto 8px;box-sizing:border-box;border:2px solid transparent;border-image:var(--f-plate-dim) 12 fill / 6px / 2px;background:var(--ic) center/24px no-repeat,var(--ink2)}
+  #upd .done .ic{border-image-source:var(--f-plate)}
+  #upd .now .ic{border-image-source:var(--f-plate-gold);animation:upd-beat 1s steps(2) infinite}
+  #upd .failed .ic{border-image-source:var(--f-plate-red)}
+  #upd .road b{display:block;font:700 12px/16px var(--mono);color:#fff}
+  #upd .road em{display:block;font:400 12px/16px var(--mono);font-style:normal;color:var(--w)}
+  #upd .done em{color:var(--green)}
+  #upd .now em{color:#ffc531}
+  #upd .failed em{color:#ff8a94}
+  #upd .say{padding:10px 16px 12px;border-top:2px solid var(--line);color:#fff}
+
+  /* folded: one line */
+  #upd.small.on{display:flex;align-items:center;gap:12px;width:max-content;max-width:94vw;padding:6px 14px 6px 10px}
+  #upd.small .face{width:28px;height:22px;background-size:28px 22px}
+  #upd.small b{font:400 16px/20px var(--px);color:var(--gold);text-transform:uppercase}
+  #upd.small .dots{display:flex;gap:4px}
+  #upd.small .dots i{width:12px;height:8px;background:#4a4a58}
+  #upd.small .dots .done{background:var(--green)}
+  #upd.small .dots .now{background:#ffc531;animation:upd-blink 1s steps(1) infinite}
+  #upd.small .dots .failed{background:var(--red)}
+  #upd.small .what{font:700 12px/16px var(--mono);color:#fff}
+  #upd.small time{font:400 16px/20px var(--px)}
+  @media (max-width:620px){#upd .road b{font-size:11px}}
+}
+@keyframes upd-run{to{background-position:16px 0}}
+@keyframes upd-beat{50%{transform:translateY(-2px)}}
+@keyframes upd-blink{50%{background:#7a5c10}}
+@media (prefers-reduced-motion:reduce){#upd *,#upd *::before{animation:none!important}}
