@@ -1,4 +1,3 @@
-import { UI2 } from "./game/ui2/state.js";
 import type { Status } from "./net/connection.ts";
 import type { WorldFailure } from "./net/world.ts";
 
@@ -22,7 +21,7 @@ export function showNotice(status: Status | WorldFailure, resume?: () => void): 
   if (status === "playing") return;
   const notice = NOTICES[status];
   text.textContent = notice.text;
-  if (UI2.on) box.dataset.status = status; // [ui2]
+  box.dataset.status = status;
   button.hidden = !notice.button;
   button.textContent = notice.button ?? "";
   button.onclick = () => {

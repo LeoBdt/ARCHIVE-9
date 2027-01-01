@@ -3,11 +3,9 @@ import { HIT, R, S, cam, scene, simT } from "../engine/three-setup.js";
 import { labels } from "../engine/labels.js";
 import { player } from "../actors/people.js";
 import { stations } from "../world/buildings.js";
-import { HALO, reachOf } from "../camera/views.js";
+import { HALO, hovered, reachOf } from "../camera/views.js";
 import { GEM_FRAMES, GEM_H, GEM_OLD, GEM_RED, GEM_W, gem, markGem } from "./gem.js";
 import { INK } from "./art.js";
-import { UI2 } from "./state.js";
-import { full } from "../look/state.js";
 
 /* The diamond over each « poste », drawn as a cut stone: one picture a state in one texture, one draw call for all of them. A stone faces you and its art
    pixels fall on the screen's own, 1 to 3 of them for one of the picture, by distance. The old cube stays where it was, unseen: it is what the mouse meets.
@@ -87,11 +85,11 @@ function nameTop(up, d) {
 const stoneAt = (t) => { if (REDUCED) return 2; const f = Math.floor(t * 6); return f % 30 < GEM_FRAMES ? GEM_FRAMES + (f % 30) : f % GEM_FRAMES; };
 let n = 0, rise = 0, held = null;
 function put(p, row, frame, k, a, c = col.white) { at.setXYZ(n, p.x, p.y, p.z); look.setXYZW(n, frame, row, k, a); tint.setXYZ(n, c.r, c.g, c.b); n++; }
-UI2.markers = () => {
+export function drawGems() {
   if (!mesh) apart(make);
   if (S.st && S.st !== last && S.st.gem && !seen.has(idOf(S.st))) { seen.add(idOf(S.st)); try { localStorage.setItem(KEY, JSON.stringify([...seen])); } catch { /* kept for this visit */ } }
-  last = S.st; n = 0; mesh.material.uniforms.keep.value = full() ? 60000 : 1; const buf = R.getDrawingBufferSize(mesh.material.uniforms.buf.value); // the game's own picture: the canvas can be finer (look/post.js, dense)
-  const unit = (2 * Math.tan((cam.fov * Math.PI) / 360)) / buf.y, h = UI2.hover, pointed = h?.st && !(S.st === h.st) && !h.item ? h.st : h?.st && !S.st ? h.st : null;
+  last = S.st; n = 0; mesh.material.uniforms.keep.value = 60000; const buf = R.getDrawingBufferSize(mesh.material.uniforms.buf.value); // the game's own picture: the canvas can be finer (look/post.js, dense)
+  const unit = (2 * Math.tan((cam.fov * Math.PI) / 360)) / buf.y, h = hovered, pointed = h?.st && !(S.st === h.st) && !h.item ? h.st : h?.st && !S.st ? h.st : null;
   for (const st of stations) {
     const m = st.marker; if (!m.visible || !st.gem) continue;
     const d = m.position.distanceTo(cam.position), k = sizeOf(st, d), on = st === pointed, away = st.b ? 0 : m.position.distanceTo(player.position);
@@ -113,4 +111,4 @@ UI2.markers = () => {
   }
   mesh.geometry.instanceCount = n; mesh.visible = n > 0;
   at.needsUpdate = look.needsUpdate = tint.needsUpdate = true;
-};
+}

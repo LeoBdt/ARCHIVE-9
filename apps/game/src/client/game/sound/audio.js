@@ -1,9 +1,9 @@
-import { SEW, inSewers2 } from "../world/sewers-hook.js";
+import { SEW, inSewers } from "../world/sewers-hook.js";
 import { musicFile } from "./files.js";
 import { DBG } from "../engine/boot.js";
 import { HASH, S } from "../engine/three-setup.js";
 import { AC, BUF, BUS, CUE_WAIT, audioOn, roomAt, snd } from "./sound.js";
-import { inWater, nearSewer } from "../world/land.js";
+import { inWater } from "../world/land.js";
 import { fires, pass } from "../world/castle.js";
 import { FALL } from "../world/surroundings.js";
 import { player } from "../actors/people.js";
@@ -54,7 +54,7 @@ function earWhere() {
 // what your position says, small places first (kept as a net under WHERE: an id nobody listed still gets its ambience)
 function placeGuess(p) {
   const g = [];
-  if ((p.y < -1 && nearSewer(p.x, p.z)) || inSewers2(p)) g.push("sewers");
+  if (inSewers(p)) g.push("sewers");
   if (p.y < 4 && p.x > -188 && p.x < -173 && p.z > -88 && p.z < -80) g.push("cave");
   if (p.y > 10 && p.x > -13 && p.x < 16 && p.z < -185) g.push("belvedere");
   if (p.x > 100 && p.x < 136 && p.z > -124 && p.z < -92) g.push("graveyard");

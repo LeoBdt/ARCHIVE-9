@@ -1,6 +1,5 @@
 import { SAVES } from "../../net/saves.ts";
 import { $, REDUCED, T, V } from "../engine/boot.js";
-import { UI2 } from "../ui2/state.js";
 import { HIT, S, UNIT, add, cam, cv, hv, nearSolids, resize, scene, simT } from "../engine/three-setup.js";
 import { LOG, tmp } from "../engine/labels.js";
 import { audioOn, master, snd } from "../sound/sound.js";
@@ -95,9 +94,10 @@ function hotPart(item) {
 // what the mouse points at lights up: one outline for everything that can be clicked (66-point.js), the whole object or only the part
 // under the mouse; in a « poste » its line in the panel too
 const HOV = { item: null, part: null, hit: null };
+export let hovered = null; // all of it, for the diamonds (ui2/markers.js)
 export function setHover(h) {
   HOV.item = h?.item ?? null; HOV.part = h?.part ?? null; HOV.hit = h?.point ? h : null;
-  OL.hover = targetOf(h); UI2.hover = h; // [ui2]
+  OL.hover = targetOf(h); hovered = h;
   showRow();
 }
 // the same thing on the panel's side: its line stands out, with what is exactly under the mouse written below it (and the pinned one stays)
@@ -368,7 +368,7 @@ export function leaveSt(sound = true) { const st = S.st; if (!st) return; st.lea
 export function enterRoom(b) {
   // the crypt: from the map or the E key, at the foot of its stair, inside, facing the room
   if (b === vault) { player.position.set(CRYPT.x1 - 2.4, CRYPT.y, -31.5); player.rotation.y = -Math.PI / 2; unfollow(); const d = Math.PI / 2 - S.yaw; S.yaw += Math.atan2(Math.sin(d), Math.cos(d)); return; }
-  if (b.foot) { const [x, y, z, way] = b.foot; player.position.set(x, y, z); player.rotation.y = way; unfollow(); const d = way + Math.PI - S.yaw; S.yaw += Math.atan2(Math.sin(d), Math.cos(d)); return; } // (the new sewers: at the foot of the stair)
+  if (b.foot) { const [x, y, z, way] = b.foot; player.position.set(x, y, z); player.rotation.y = way; unfollow(); const d = way + Math.PI - S.yaw; S.yaw += Math.atan2(Math.sin(d), Math.cos(d)); return; } // (the sewers: at the foot of the stair)
   doorKey(b, true); player.position.copy(b.mid).addScaledVector(b.out, Math.max(0, (b.out.x ? b.w : b.d) / 2 - 5.5)); player.rotation.y = Math.atan2(-b.out.x, -b.out.z); unfollow(); const d = b.yaw - S.yaw; S.yaw += Math.atan2(Math.sin(d), Math.cos(d));
 }
 export function exitRoom() { const b = S.room; if (!b) return; doorKey(b, false); player.position.copy(b.door).addScaledVector(b.out, SW_OUTOLD ? 1.6 : CAM_THRESH - 1 /* where the camera has its room behind you */); player.rotation.y = Math.atan2(b.out.x, b.out.z); }

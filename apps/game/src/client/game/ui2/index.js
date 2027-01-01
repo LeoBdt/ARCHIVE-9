@@ -4,16 +4,9 @@ import { addRules } from "../../ui/html.ts";
 import { cap, iron, leather, paperTile, plate, slateTile, clothTile } from "./art.js";
 import { GEM_GOLD, GEM_RED, gemPic, smallGem, smallSocket } from "./gem.js";
 import { iconRules } from "./icons.js";
-import { UI2 } from "./state.js";
-import "./labels.js";
-import "./markers.js";
-import "./wheel.js";
-import "./map.js";
-import "./wardrobe.js";
-import "./entry.js";
 import "./motion.js";
 
-/* The reworked interface: `ui2` on the page's root, its rules (style-ui2.css), its pictures as variables of the root, and the hooks of UI2. */
+/* The interface's kit: `ui2` on the page's root, its rules (style-ui2.css), its pictures as variables of the root. */
 const url = (s) => `url(${s})`;
 export const PICTURES = [
   // frames
@@ -30,6 +23,5 @@ export const PICTURES = [
   `--g-red:${url(gemPic({ tones: GEM_RED.tones }))}`, `--g-gold:${url(gemPic({ tones: GEM_GOLD.tones }))}`, `--g-s-red:${url(smallGem(GEM_RED))}`, `--g-s-gold:${url(smallGem(GEM_GOLD))}`, `--g-s-none:${url(smallSocket("b"))}`, `--g-s-white:${url(smallSocket("W"))}`, `--g-s-steel:${url(smallSocket("s"))}`, `--g-s-hot:${url(smallSocket("r"))}`,
   ...iconRules(),
 ];
-UI2.on = true;
 document.documentElement.classList.add("ui2");
 addRules(`:root{${PICTURES.join(";")}}`);

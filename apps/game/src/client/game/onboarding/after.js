@@ -11,9 +11,9 @@ import { TXT } from "./texts.js";
 import { LAYER, el } from "./page.js";
 
 /* ---------- where to now: a signpost planted by the keep, three boards, each with its key. A board chosen, the red thread goes there ---------- */
-const AT = [-3.6, -8.2], F = { post: null, tags: [], box: null, pick: null, t: 0, on: false };
+const AT = [-3.6, -8.2], F = { post: null, box: null, pick: null, t: 0, on: false };
 const guests = (b) => (b.guests ?? []).length;
-/** The liveliest channel, by who is in it now. Prod: the one the member writes in most. */
+/** The liveliest channel, by who is in it now. */
 const best = () => salons().filter((b) => guests(b)).sort((a, b) => guests(b) - guests(a) || b.c.n - a.c.n)[0] ?? salons().sort((a, b) => b.c.n - a.c.n)[0];
 export function places() {
   const b = best(), out = [], p = player.position;

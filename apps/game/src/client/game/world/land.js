@@ -8,7 +8,7 @@ import { g4In } from "../engine/grain-named.js";
 import { tileMap } from "../engine/tiles.js";
 import { SURF, surfAs, surfMean } from "../engine/surfaces.js";
 import { g3Built } from "../engine/grain-fitted.js";
-import { g4Sludge, g4Water } from "../engine/grain-named-rules.js";
+import { g4Water } from "../engine/grain-named-rules.js";
 import { natCrop, natOff, natOn } from "../engine/surfaces-nature.js";
 import { FM, fmPatchTile } from "./shapes.js";
 import { treeBush, treeFir, treeLarch, treeLeafy } from "./trees.js";
@@ -29,10 +29,9 @@ export const inCastle = (x, z) => x >= -CX && x < CX && z >= -CZ && z < CZ;
 export const inMoat = (x, z) => x >= -MX && x < MX && z >= -MZ && z < MZ && !inCastle(x, z);
 // the lake, cut along whole 1 × 1 cells like all water (see inWater)
 const inLake = (x, z) => ((Math.floor(x) + 122.5) / 24) ** 2 + ((Math.floor(z) + 18.5) / 17) ** 2 < 1;
-// the sewers: a pit east of the moat. A ledge all around (y -2), the sludge channel in the middle
+// SW: where the sewers' square lies, east of the moat (sewers.js); the meadow is not laid there
 export const SW = { x0: 64, x1: 84, z0: 20, z1: 36 }, FIELDS = [[-132, 72, 34, 30], [24, 140, 42, 22], [120, 58, 28, 24]], RIM = 316;
 export const inSewer = (x, z) => x >= SW.x0 && x < SW.x1 && z >= SW.z0 && z < SW.z1;
-export const inSludge = (x, z) => x >= SW.x0 + 3 && x < SW.x1 - 3 && z >= SW.z0 + 3 && z < SW.z1 - 3;
 export const nearSewer = (x, z) => x > SW.x0 - 5 && x < SW.x1 + 5 && z > SW.z0 - 5 && z < SW.z1 + 5;
 /* --- crops: you walk in them, not on them. Nothing stops you; the soil is the ground; they lean away from you and sway in the wind.
    One instanced mesh per field; the bending is done on the graphics card from your position (uP), nothing moves on the CPU.
@@ -83,9 +82,9 @@ const townDist = (x, z) => { let d = 1e9; for (const [a, b, c, e] of TOWN_CLEAR)
 // carve: set (or change) the height of every cell of a rectangle
 const carve = (x0, z0, x1, z1, h) => { for (let x = x0; x < x1; x += MC) for (let z = z0; z < z1; z += MC) { const k = mIdx(x + 2, z + 2); if (k >= 0) MH[k] = typeof h === "function" ? h(MH[k]) : h; } };
 const atLeast = (n) => (h) => Math.max(h, n); // 24-relief.js: the height of the open land, once the town and the rock are known
-// y: where your feet are. Only the archives' cellar and the new sewers ask: the courtyard and the meadow lie over them
-export const groundAt = (x, z, y = 0) => (SEW.live && SEW.ground(x, z, y) !== null ? SEW.ground(x, z, y) : MORE.ground?.(x, z, y) ?? groundOf(x, z, y));
-const groundOf = (x, z, y) => (underCellar(x, z, y) ? CELLAR.FLOOR : inMoat(x, z) ? -1.1 : inWater(x, z) ? -0.9 : !SEW.live && inSludge(x, z) ? -2.75 : !SEW.live && inSewer(x, z) ? -2 : underCrypt(x, z) ? CRYPT.y : mountAt(x, z) || reliefAt(x, z));
+// y: where your feet are. Only the archives' cellar and the sewers ask: the courtyard and the meadow lie over them
+export const groundAt = (x, z, y = 0) => (SEW.live ? SEW.ground(x, z, y) : null) ?? MORE.ground?.(x, z, y) ?? groundOf(x, z, y);
+const groundOf = (x, z, y) => (underCellar(x, z, y) ? CELLAR.FLOOR : inMoat(x, z) ? -1.1 : inWater(x, z) ? -0.9 : underCrypt(x, z) ? CRYPT.y : mountAt(x, z) || reliefAt(x, z));
 // the mountains are built in seventeen pieces that fade one by one: sixteen slices of the ring, and the rock around the cave
 const partAt = (x, z) => (x >= -200 && x < -172 && z >= -104 && z < -64 ? 16 : Math.floor(((Math.atan2(z, x) + Math.PI) / (2 * Math.PI)) * 16) % 16);
 // how high the rock stands at (x, z) for the camera. In the cave its rock is open, cut at 2.2 like the walls of a room
@@ -123,7 +122,7 @@ export const EARTH = { path: ["#b59c6c", "#a98f60", "#bfa779"], verge: ["#5c5334
 // the grass: one 64 px texture over 16 m (a texel is 0.25 m, three screen pixels at the usual 27 m), blades and specks that multiply the tile's own
 // green. No triangle more; it fades to a flat tone far away (mipmaps), so it never shimmers. Kept within 14 % of the tile: things to click stay out
 export let grassMat;
-export let water, sludge;
+export let water;
 // a crop's material: the tuft leans away from you (within 1.7, from its foot up) and sways with a wave that crosses the field.
 // The shadow pass gets the same bend (its own depth material), so a tuft's shadow follows it.
 export function cropMat(c, depth) {
@@ -253,22 +252,6 @@ grassMat = (() => {
   for (const x of [-4.3, 4]) { v.box(x, -0.3, CZ + 4, 0.3, 0.7, MZ - CZ - 4, "#4a2f18"); // from where the gate towers end: inside them the rail's side lay in the tower's own face
     for (const z of [CZ + 0.4, MZ - 0.8]) { v.box(x - 0.1, 0.1, z, 0.5, 1.3, 0.5, "#4a2f18"); solid(x - 0.1, 0.1, z, 0.5, 1.3, 0.5); } }
   solid(-4, -1.2, CZ, 8, 1.3, MZ - CZ);
-  // sewers: mossy walls, the ledge, steps down along the south side, the big pipe the Tri's chute comes out of
-  if (!SEW.on) g4In("egouts", (hex, w, h) => ({ "#4f5a45": "rock3", "#445040": "rock3", "#6b4a3a": "brick3", "#5a3d30": "brick3", "#5d6458": h ? "rock3" : "rtop3", "#535a4e": "rtop3", "#69705f": "rtop3" })[hex], () => {
-    const { x0: a, x1: b, z0: c, z1: d } = SW, D = -3.2, moss = "#4f5a45", moss2 = "#445040", brick = "#6b4a3a", brick2 = "#5a3d30", led = "#5d6458";
-    v.box(a, D - 0.3, c, b - a, 0.3, d - c, "#232a1a");
-    for (let k = 0; k < 4; k++) { const y = D + k * 0.8, hh = k === 3 ? 0.78 : 0.8, cl = k % 2 ? moss : moss2; v.box(a - 1, y, c - 1, b - a + 2, hh, 1, cl).box(a - 1, y, d, b - a + 2, hh, 1, cl).box(a - 1, y, c, 1, hh, d - c, cl).box(b, y, c, 1, hh, d - c, cl); }
-    for (const [x, z, w, dd] of [[a, c, b - a, 3], [a, d - 3, b - a, 3], [a, c + 3, 3, d - c - 6], [b - 3, c + 3, 3, d - c - 6]]) { v.box(x, D, z, w, 1.2, dd, led); for (let k = 0; k < w * dd / 5; k++) v.top(x + h2(k, x + z) * (w - 1), -1.99, z + h2(x + z, k) * (dd - 1), 1, 1, h2(k, k + z) < 0.5 ? "#535a4e" : "#69705f"); }
-    for (let i = 0; i < 7; i++) { const top = -0.28 * (i + 1); v.box(b - 1 - i, D, d - 3, 1, top - D, 3, i % 2 ? "#7d7d8c" : "#6b6b75"); solid(b - 1 - i, D, d - 3, 1, top - D, 3); }
-    // the big pipe (west wall): brick arch, bars, the trickle; a small one in the north wall
-    v.box(a, -2, 25.8, 0.7, 2, 0.8, brick).box(a, -2, 29.4, 0.7, 2, 0.8, brick).box(a, -0.5, 25.8, 0.7, 0.5, 4.4, brick2).box(a, -2, 26.6, 0.12, 1.5, 2.8, "#0a0a0d");
-    for (let z = 26.9; z < 29.4; z += 0.6) v.box(a + 0.12, -2, z, 0.1, 1.5, 0.1, "#7a4a2a");
-    solid(a, -2, 25.8, 0.7, 2, 0.8); solid(a, -2, 29.4, 0.7, 2, 0.8); solid(a, -2, 26.6, 0.25, 1.5, 2.8); solid(71.2, -1.6, c, 1.6, 1.3, 0.5);
-    v.top(a + 0.1, -1.98, 27.2, 3, 1.6, "#5a6b2a").box(a + 3, -2.7, 27.2, 0.12, 0.72, 1.6, "#6f7a2e");
-    v.box(71.2, -1.6, c, 1.6, 1.3, 0.5, brick).box(71.5, -1.4, c + 0.5, 1, 0.9, 0.06, "#0a0a0d").top(71.6, -1.98, c + 0.1, 0.8, 3, "#5a6b2a");
-    // moss, a few crates gone soft, a ladder of rungs on the east wall
-    for (let k = 0; k < 26; k++) { const t = h2(k, 3) * 2 * (b - a + d - c), on = t < b - a ? [a + t, c + 0.02] : t < 2 * (b - a) ? [a + t - (b - a), d - 0.08] : t < 2 * (b - a) + d - c ? [a + 0.02, c + t - 2 * (b - a)] : [b - 0.08, c + t - 2 * (b - a) - (d - c)]; v.box(on[0], -2 + h2(k, 9) * 1.6, on[1], t < 2 * (b - a) ? 0.9 : 0.06, 0.3, t < 2 * (b - a) ? 0.06 : 0.9, "#3f6e36"); }
-  });
   // the Tri's drain, seen all the way: out of its east wall, through the rampart, over the moat on two piers, into the bank (it comes out in the sewers)
   for (let k = 0; k < 2; k++) deco.box(46 + k * 2, 0, 27.3, 2, 1.1, 1.4, k % 2 ? "#6b4a3a" : "#5a3d30").box(46.9 + k * 2, -0.02, 27.24, 0.3, 1.18, 1.52, "#3a3a44");
   for (let k = 0; k < 4; k++) { const y = 0.5 - k * 0.42; deco.box(52 + k * 2.1, y, 27.3, 2.1, 1.3, 1.4, k % 2 ? "#6b4a3a" : "#5a3d30").box(52 + k * 2.1 - 0.06, y - 0.06, 27.24, 0.3, 1.42, 1.52, "#3a3a44"); }
@@ -348,10 +331,5 @@ grassMat = (() => {
   // the pond and the brook: the same water laid cell by cell, its pattern lined up with the lake's
   { const p = [], nn = [], u = []; for (const [x, z] of wetCells) for (const [a, b] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) { p.push(x + a, -0.5, z + b); nn.push(0, 1, 0); u.push((x + a) / 8 + 0.5, 0.125 - (z + b) / 8); } const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(nn, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(u, 2)); const m = new T.Mesh(g, wm); m.receiveShadow = true; add(m); }
   water = tex;
-  sludge = pixTex(32, 32, (c) => { c.fillStyle = "#5a6b2a"; c.fillRect(0, 0, 32, 32); const r3 = rng(21); for (let i = 0; i < 30; i++) { c.fillStyle = r3() < 0.5 ? "#6f7a2e" : "#46541f"; c.fillRect(Math.floor(r3() * 28), Math.floor(r3() * 32), 2 + Math.floor(r3() * 5), 1 + Math.floor(r3() * 2)); } for (let i = 0; i < 6; i++) { c.fillStyle = "#9bb04a"; c.fillRect(Math.floor(r3() * 30), Math.floor(r3() * 31), 2, 2); } });
-  g4Sludge(sludge);
-  sludge.wrapS = sludge.wrapT = T.RepeatWrapping;
-  if (!SEW.on) { const g = new T.PlaneGeometry(14, 10); g.rotateX(-Math.PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2.4, uv.getY(i) * 1.7); const m = new T.Mesh(g, new T.MeshLambertMaterial({ map: sludge })); m.position.set(74, -2.45, 28); m.receiveShadow = true; add(m); }
-  if (!SEW.on) { fence(SW.x0 - 1.5, SW.z0 - 1.5, SW.x1 + 1.5, SW.z0 - 1.5); fence(SW.x0 - 1.5, SW.z1 + 1.5, SW.x1 + 1.5, SW.z1 + 1.5); fence(SW.x0 - 1.5, SW.z0 - 1.5, SW.x0 - 1.5, SW.z1 + 1.5); fence(SW.x1 + 1.5, SW.z0 - 1.5, SW.x1 + 1.5, SW.z1 - 3.5); }
 }
 }

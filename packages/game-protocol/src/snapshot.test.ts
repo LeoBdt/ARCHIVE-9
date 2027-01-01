@@ -68,8 +68,9 @@ describe("the world's snapshot", () => {
     const stone = { id: "00000000-0000-4000-8000-000000000001", op: "delete", status: "done", run: "nightly", at, ref: "K7QX3M", memberId: TOM, drawer: "tastes", reason: null, merged: [] };
     expect(accepts({ ...empty, graves: { ...empty.graves, newest: [stone] } })).toBe(true);
     expect(accepts({ ...empty, graves: { ...empty.graves, newest: [{ ...stone, content: "Aime le café." }] } })).toBe(false);
-    const line = { memberId: TOM, kind: "secret", id: "la-grotte" };
-    expect(accepts({ ...empty, guestBook: [line] })).toBe(true);
+    const line = { memberId: TOM, kind: "sub", id: "mill" }, secret = { memberId: TOM, kind: "secret" };
+    expect(accepts({ ...empty, guestBook: [line, secret] })).toBe(true);
+    expect(accepts({ ...empty, guestBook: [{ ...secret, id: "la-grotte" }] })).toBe(false);
     expect(accepts({ ...empty, guestBook: [{ ...line, at }] })).toBe(false);
     expect(accepts({ ...empty, version: SNAPSHOT_VERSION - 1 })).toBe(false);
     expect(accepts({ ...empty, version: SNAPSHOT_VERSION + 1 })).toBe(false);

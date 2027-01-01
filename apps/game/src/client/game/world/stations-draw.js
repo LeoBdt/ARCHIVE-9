@@ -13,7 +13,6 @@ export function init() {
 /* ---------- the « postes » drawn (32-zz-poste.js): laid once everything is furnished, then whenever something is built again ---------- */
 // what was drawn by hand, one mesh per place (no shadow of its own: small things on a piece of furniture that has one)
   for (const [name, v] of POSTE.hand) if (v.bx) { const g = add(v.build(false)); g.userData.poste = name; if (!POSTE.keep) { delete g.userData.bx; delete g.userData.vox; } }
-  POSTE.marks.push([63, -3, 22, 80, 0, 34, "heap"]); // the sewers' heap (posteWad, drawn again as it grows)
   posteFlush(); critters.push({ tick: posteFlush });
 // #postestat: what the families drew. body[data-postestat]: per family, the boxes, triangles and meshes added, and the « postes » that got
 // something (a box of detail or a thing drawn by hand inside the box of their hot parts) out of all of them; the ones that got nothing are named

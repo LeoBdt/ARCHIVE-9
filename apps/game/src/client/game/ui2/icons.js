@@ -18,7 +18,7 @@ export const ICONS = {
   full: ["............", "..S...S...S.", ".SWS.SWS.SWS", "..S...S...S.", ".rrr.rrr.rrr", ".rRR.rRR.rRR", ".rRR.rRR.rRR", "............", "bbbbbbbbbbbb", "BaBaBaBaBaBa", "............", "............"],
 };
 // the mouse, 9 × 11: l the left button, w the wheel; `side`: an arrow each way, the hand drags
-const mouse = (l, w) => ["..kkkkk..", `.k${l}${l}k${l === "r" ? "WW" : "WW"}k.`, `k${l}${l}${l}kWWWk`, `k${l}${l}${l}${w}WWWk`, `k${l}${l}${l}${w}WWWk`, "kkkkkkkkk", "kWWWWWWSk", "kWWWWWWSk", "kWWWWWSSk", ".kWWWSSk.", "..kkkkk.."];
+const mouse = (l, w) => ["..kkkkk..", `.k${l}${l}kWWk.`, `k${l}${l}${l}kWWWk`, `k${l}${l}${l}${w}WWWk`, `k${l}${l}${l}${w}WWWk`, "kkkkkkkkk", "kWWWWWWSk", "kWWWWWWSk", "kWWWWWSSk", ".kWWWSSk.", "..kkkkk.."];
 const right = (rows) => rows.map((r, y) => (y > 0 && y < 5 ? r.slice(0, 5) + r.slice(5).replaceAll("W", "r") : r));
 const drag = (rows) => rows.map((r, y) => ({ 4: ".r", 5: "rr", 6: ".r" }[y] ?? "..") + "." + r + "." + ({ 4: "r.", 5: "rr", 6: "r." }[y] ?? ".."));
 export const MICE = { clic: mouse("r", "k"), molette: mouse("W", "r"), souris: mouse("W", "k"), glisser: drag(mouse("r", "k")), droit: right(mouse("W", "k")) };

@@ -1,12 +1,11 @@
 import { EMW, EW } from "../emotes/emotes.js";
 import { emoAcc, emoPage } from "../emotes/premium.js";
-import { UI2 } from "./state.js";
 
 /* The emote wheel's ring: forged slices lit from the top left, a studded rim, the slice you aim at in the page's colour. Drawn at half size, as before. */
 const rgb = (h) => { const v = parseInt(h.slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255]; };
 const C = Object.fromEntries(Object.entries({ k: "#0a0a0d", ink: "#14141a", hi: "#3a3a46", lo: "#0d0d12", w: "#e9e9ee", s: "#a9a9b8", t: "#6b6b78", lock: "#101014", lock2: "#1a1a20", slate: "#1c1c24", stud: "#ff4757", studh: "#ff8a94" }).map(([k, v]) => [k, rgb(v)]));
 const mix = (a, b, f) => a.map((v, i) => Math.round(v + (b[i] - v) * f));
-UI2.wheel = (c, LK) => {
+export function drawRing(c, LK) {
   const { n, r0, r1 } = EW, N = emoPage().length, seg = (Math.PI * 2) / N, h = n / 2, im = c.createImageData(n, n), acc = rgb(emoAcc()), accH = mix(acc, [255, 255, 255], 0.45), accL = mix(acc, [0, 0, 0], 0.35);
   const dot = (x, y, v) => { const k = (y * n + x) * 4; im.data[k] = v[0]; im.data[k + 1] = v[1]; im.data[k + 2] = v[2]; im.data[k + 3] = 255; };
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
@@ -29,4 +28,4 @@ UI2.wheel = (c, LK) => {
   // a stud on the rim at each joint
   for (let i = 0; i < N; i++) { const a = (i + 0.5) * seg, sx = Math.round(h + Math.sin(a) * (r1 - 2.6)), sy = Math.round(h - Math.cos(a) * (r1 - 2.6)); for (let y = -3; y < 3; y++) for (let x = -3; x < 3; x++) if (sx + x >= 0 && sy + y >= 0 && sx + x < n && sy + y < n) dot(sx + x, sy + y, x === -3 || y === -3 || x === 2 || y === 2 ? C.k : x === -2 && y === -2 ? C.studh : x < 1 && y < 1 ? C.stud : accL.length ? rgb("#8a1f2b") : C.stud); }
   c.putImageData(im, 0, 0);
-};
+}

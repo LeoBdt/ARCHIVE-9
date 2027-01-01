@@ -42,7 +42,7 @@ function petHintTick() {
   const got = petOf(ROY.st.pet) ?? L.at(-1); PROGRESS.petKey = n; saveProgress(); petPics();
   put(petHint, html`<img src="${PETS.pics[got.id] ?? PET_ICON}" alt=""${PETS.pics[got.id] ? "" : html` data-css="filter:brightness(.2)"`}><div><b>${got.name} est à toi</b><p>${kc(PET_KEY.toUpperCase(), "dk")}maintenu pour l'appeler ou le ranger</p></div>`);
   petHint.hidden = false; petHint.until = performance.now() + PET_HINT_S * 1000;
-  // under its button, as far from the bar as the panels are, and in line with their right edge 
+  // under its button, as far from the bar as the panels are, and in line with their right edge
   const r = SHOPUI.petBtn.getBoundingClientRect(), w = petHint.offsetWidth, x = Math.max(PET_HINT_SIDE, Math.min(innerWidth - w - PET_HINT_SIDE, r.left + r.width / 2 - w / 2)); petHint.style.left = Math.round(x) + "px"; petHint.style.top = Math.round(r.bottom + PET_HINT_GAP) + "px"; petHint.style.setProperty("--a", Math.round(Math.max(10, Math.min(w - 22, r.left + r.width / 2 - x - 6))) + "px");
 }
 

@@ -25,7 +25,7 @@ function namesTick(k) {
     if (ok !== q.on) { q.on = ok; q.e.classList.toggle("on", !!ok); }
   }
 }
-/* one leaves each house where someone is, and they run to the keep. Prod: the last messages of the day, from the channels they were written in */
+/* one leaves each house where someone is, and they run to the keep. */
 function letters() {
   // from the houses beside you and ahead: they go away from you, over the road
   const z = player.position.z + 4, from = salons().filter((b) => (b.c.hp || b.guests?.length) && b.road.z < z); if (!from.length) return;

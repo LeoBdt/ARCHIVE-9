@@ -1,4 +1,4 @@
-import { inSewers2 } from "./sewers-hook.js";
+import { inSewers } from "./sewers-hook.js";
 import { $, DBG } from "../engine/boot.js";
 import { HASH, S, hv, simT } from "../engine/three-setup.js";
 import { feed } from "../engine/labels.js";
@@ -198,7 +198,7 @@ TOWN_MORE = [...TOWN_CLEAR];
 // Zones. The first whose shape holds wins and the last one holds everywhere: every point of the map has exactly one zone.
 // `at` is where the name is written on the map's zone layer.
 ZONE_DEFS = [
-  { id: "castle", name: "Le château", color: "#d9a520", at: [0, -52], shape: (p) => (Math.abs(p.x) < MX && Math.abs(p.z) < MZ) || (Math.abs(p.x) < 6 && p.z >= MZ && p.z < MZ + 3) || nearSewer(p.x, p.z) || inSewers2(p) },
+  { id: "castle", name: "Le château", color: "#d9a520", at: [0, -52], shape: (p) => (Math.abs(p.x) < MX && Math.abs(p.z) < MZ) || (Math.abs(p.x) < 6 && p.z >= MZ && p.z < MZ + 3) || nearSewer(p.x, p.z) || inSewers(p) },
   { id: "town", name: "Le bourg des salons", color: "#b3202f", at: [0, 102], shape: (p) => inRect(...TOWN)(p) || TOWN_MORE.some((q) => inRect(...q)(p)) },
   { id: "foothills", name: "Les contreforts", color: "#8d8d99", at: [0, -206], shape: (p) => mountAt(p.x, p.z) > 3 },
   { id: "rust-woods", name: "Les bois roux", color: "#d9772b", at: [136, 40], shape: landIs(1) },
@@ -210,7 +210,7 @@ ZONE_DEFS = [
 // Sub-zones placed by hand. The first whose shape holds wins (the islet before the lake, the cave before the waterfall).
 // Wherever a sub-zone holds, the zone is its parent: a sub-zone never straddles two zones.
 SPOT_DEFS = [
-  { id: "sewers", name: "Les égouts", parent: "castle", shape: (p) => (p.y < -1 && nearSewer(p.x, p.z)) || inSewers2(p) },
+  { id: "sewers", name: "Les égouts", parent: "castle", shape: (p) => inSewers(p) },
   { id: "drawbridge", name: "Le pont-levis", parent: "castle", shape: (p) => Math.abs(p.x) < 6 && p.z >= CZ && p.z < MZ + 3 },
   { id: "well", name: "Le puits", parent: "castle", shape: nearP(0, 12, 5) },
   { id: "voice-tents", name: "Les tentes des vocaux", parent: "town", shape: (p) => TENTS.some((t) => Math.abs(p.x - t.x) < 4 && Math.abs(p.z - t.z) < 4) },

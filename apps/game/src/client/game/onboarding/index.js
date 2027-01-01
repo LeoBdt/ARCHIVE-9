@@ -1,4 +1,4 @@
-import { DEVTOOLS, REDUCED } from "../engine/boot.js";
+import { REDUCED } from "../engine/boot.js";
 import { SHOW_KEY } from "../engine/keys.js";
 import { S, cam, simT } from "../engine/three-setup.js";
 import { GATEKEEP } from "../ui/loading-screen.js";
@@ -15,30 +15,27 @@ import { fondOff } from "../ui/wardrobe-backdrop.js";
 import { toggleOpts } from "../ui/options.js";
 import { EMW } from "../emotes/emotes.js";
 import { cue } from "../sound/audio.js";
-import { html } from "../../ui/html.ts";
 import "../../style-onboarding.css";
-import { ONB } from "./switch.js";
 import { arriving, fresh, next, resumed } from "./state.ts";
 import * as STORE from "./store.js";
 import { TXT } from "./texts.js";
 import * as PAGE from "./page.js";
+import { ask, asked, say, unask } from "./page.js";
 import * as SHEET from "./sheet.js";
 import * as TOWN from "./town.js";
 import * as THREAD from "./thread.js";
 import * as LETTER from "./letter.js";
 import * as ANSWER from "./answer.js";
 import * as AFTER from "./after.js";
-import { DOOR, WAYS, door, doorAt } from "./variants.js";
+import { DOOR, door, doorAt } from "./door.js";
 
 /* ---------- the first minutes: your first letter ----------
    Before the shut gate you write one line to ARCHIVE-9. The gate opens on it and you carry it up the road every message takes, to its eye: what
    there is to know is said on the way, you never stop having your legs. It answers, pays you, and shows three ways on. One key asked for at a
    time, only when it is of use. What comes next is decided in state.ts; this file plays each step. Nothing here is sent to the others: they see
    someone walk in, walk up the road, stand a few seconds before the keep.
-   The character is chosen before all this (the entry). variants.js holds three other ways in; the choice between them is the trial's (trial/trials/arrivee.ts). */
-const { say, ask, asked, unask } = PAGE;
-export const D = { st: null, on: false, sheetT: 0, stepAt: 0, walked: 0, last: null, yaw0: 0, told: new Set(), askAt: 0, target: null, calm: 0, dest: null, lesson: false, turnTo: null, met: 0, way: null, fresh: false, words: null, line: 0, readUntil: 0, close: false };
-const API = { arrived(words, s = 2.8) { D.words = words; D.wait = s; atKeep(); send("arrived"); }, landed() { S.yaw = 0; near(); API.arrived(null, 2.2); }, learn: (l) => { if (!learned(l)) learn(l); }, skip: () => send("skip") };
+   The character is chosen before all this (the entry). */
+export const D = { st: null, on: false, sheetT: 0, stepAt: 0, walked: 0, last: null, yaw0: 0, told: new Set(), askAt: 0, target: null, dest: null, turnTo: null, met: 0, who: null, line: 0, readUntil: 0, close: false };
 const me = () => ({ x: player.position.x, y: player.position.y + 1.2, z: player.position.z });
 // the side of someone that you do not stand on
 const side = (p) => { const a = PAGE.onScreen(p), b = PAGE.onScreen(player.position); return a && b && b.x > a.x ? -1 : 1; };
@@ -50,16 +47,12 @@ function learn(lesson, done = true) { if (asked() === lesson) unask(done); D.ask
 function enter(step) {
   D.stepAt = simT; D.told.clear();
   if (step === "word") return openSheet();
-  if (step === "walk") return D.way ? wayIn() : road();
+  if (step === "walk") return road();
   if (step === "answer") { unask(); PAGE.hush(); PAGE.goal(null); THREAD.threadOff(); TOWN.townOff(); return ANSWER.answerPlay(() => { atKeep(); ANSWER.answerShow(D.st.word, D.st.paid, () => send("read")); }); }
-  if (step === "free") { unask(); if (D.words) say(D.words); return; } // the coins first, or its first words (free)
+  if (step === "free") return unask(); // the coins first (free)
   if (step === "done") finish();
 }
 function openSheet() { D.sheetT = 0; SHEET.sheetShow((name, word) => send(name, word ? { word } : {})); }
-/* another way in than the road with the letter: you stand where it begins, and it takes over. `inside`: you had passed the gate already */
-function wayIn(inside = false) {
-  D.words = null; leaveGate(); if (D.way.from && !inside) { player.position.set(0, 0, D.way.from); camTarget.copy(player.position).y += 1.5; } near(); PAGE.hudAway(true); D.way.start(API);
-}
 /* the road: the letter over your head, the thread at your feet, the bars away. You stand before the gate, which opens on your letter;
    `resume`: you had passed it already */
 const START = 236;
@@ -73,11 +66,11 @@ function road(resume = false) {
 }
 function finish() {
   const skipped = D.st.end === "skipped", early = SHEET.sheetOpen(); unask(); TOWN.townOff(); PAGE.goal(null); AFTER.freeClose();
-  if (skipped) { D.way?.stop(); THREAD.threadOff(); if (LETTER.letterAt()) { LETTER.letterGone(); say(TXT.left, 4500); } PAGE.hudAway(false); }
+  if (skipped) { THREAD.threadOff(); if (LETTER.letterAt()) { LETTER.letterGone(); say(TXT.left, 4500); } PAGE.hudAway(false); }
   if (early) { SHEET.sheetClose(); fondOff(); leaveGate(); }
 }
 /* straight in: you stand inside the gate, your camera behind you, the eyelids open */
-function leaveGate() { ONB.quiet = true; PAGE.lidsShut(true, 0); if (ARRIVE.phase !== "play") arrivalStart(); if (ARRIVE.phase === "play") arrivalSkip(); S.tr = 0; camTarget.copy(player.position).y += 1.5; setTimeout(() => PAGE.lidsShut(false, 420), 60); }
+function leaveGate() { ARRIVE.quiet = true; PAGE.lidsShut(true, 0); if (ARRIVE.phase !== "play") arrivalStart(); if (ARRIVE.phase === "play") arrivalSkip(); S.tr = 0; camTarget.copy(player.position).y += 1.5; setTimeout(() => PAGE.lidsShut(false, 420), 60); }
 // the road is walked with the camera lower and nearer than the game's usual place: you see yourself, the letter, the thread, the houses' doors. The wheel changes it as ever
 const ROAD = { dist: 13, pitch: 0.27 };
 function near() { S.dist = S.cd = ROAD.dist; S.pitch = S.cp = ROAD.pitch; S.tr = 0; }
@@ -149,7 +142,7 @@ function later(dt) {
 function free() {
   // walked away without choosing: that is a choice
   if (AFTER.freeOpen()) { if (AFTER.freeFar() > 16) AFTER.freePick(-1); return; }
-  if (simT - D.stepAt < (D.way ? D.wait : REDUCED ? 0 : 0.9)) return; // the coins reach the purse first
+  if (simT - D.stepAt < (REDUCED ? 0 : 0.9)) return; // the coins reach the purse first
   if (annBusy() && simT - D.stepAt < 7) return; // a place's banner is up: one thing at a time
   say(TXT.free); AFTER.freeShow((q) => {
     PAGE.hush(); PAGE.hudShow("map"); PAGE.hudAway(false); if (q?.way) { THREAD.threadTo(q.way); D.dest = q; }
@@ -168,8 +161,9 @@ export function tick(dt) {
   if (!D.on) return; const st = D.st.step; SHEET.sheetTick(dt); LETTER.letterTick(dt); AFTER.freeTick();
   // a passer-by coming the other way would hold you head-on for as long as they stand there: on this road you go through. Their boxes are set again each frame
   if (st === "walk") for (const [, q] of bodies) q[4] = -99;
-  if (st === "walk" && !S.intro) { if (D.way) D.way.tick(dt, API); else { lessons(); tour(); } }
-  D.way?.draw(dt); if (!D.way) { if (DOOR.want || DOOR.k > 0) { const k = DOOR.k; door(dt); if (k < 1 && DOOR.k >= 1) cue("arr-clang"); } TOWN.townTick(dt, st === "walk" && !S.intro); }
+  if (st === "walk" && !S.intro) { lessons(); tour(); }
+  if (DOOR.want || DOOR.k > 0) { const k = DOOR.k; door(dt); if (k < 1 && DOOR.k >= 1) cue("arr-clang"); }
+  TOWN.townTick(dt, st === "walk" && !S.intro);
   // the answer left open and you gone: it is put away, and paid
   if (ANSWER.answerOpen()) { D.readFrom ??= player.position.clone(); if (player.position.distanceTo(D.readFrom) > 9) ANSWER.answerTake(); } else D.readFrom = null;
   if (st === "free" && !S.intro) free();
@@ -187,32 +181,29 @@ export function camera(pos, look, dt) {
   TOWN.townCam(pos, look);
 }
 /* every event while the screen is held: the sheet's own */
-function gate(e) { return SHEET.sheetOpen() ? SHEET.sheetGate(e) : null; }
+export function gate(e) { return SHEET.sheetOpen() ? SHEET.sheetGate(e) : null; }
 /* back on the boards: they stand by the keep, and so do you */
 function free0() { leaveGate(); player.position.set(0, 0, -1.5); camTarget.copy(player.position).y += 1.5; atKeep(); enter("free"); }
-/* the way in was pressed. False: not ours, the game goes on as it was */
-function start() {
-  // someone new makes their character first; they are still new when they come back from it
-  const saved = STORE.load(), who = D.fresh ? "new" : arriving(saved, STORE.known()); if (who === "new" && !D.fresh) { D.fresh = true; if (gardeEntryFirst(start)) return true; }
-  D.fresh = false; ONB.quiet = true; D.on = true; D.way = WAYS[DEVTOOLS.arrival] ?? null;
-  if (who === "back") { D.st = saved ?? { ...fresh(), step: "done", end: "skipped" }; loadHide(); leaveGate(); say(TXT.again(SHEET.myName(), SECRETS.filter((s) => !s.found).length), 4500); return true; }
-  D.st = who === "new" ? { ...fresh(), step: D.way ? "walk" : "word" } : resumed(saved); ARRIVE.back = false; ARRIVE.plan = ARR_PLAN.welcome; arrivalReset(); loadHide(); GATEKEEP.on = true;
-  if (!D.way) D.st = STORE.save(D.st); // the page reloaded before the letter is written: the letter again
-  if (D.way) { if (D.st.step === "walk") wayIn(who !== "new"); else if (D.st.step === "free") free0(); else { D.st = { ...fresh(D.st.paid), step: "walk" }; wayIn(); } }
-  else if (D.st.step === "word") openSheet(); else if (D.st.step === "free") free0(); else { leaveGate(); road(true); }
-  return true;
+/* the way in was pressed */
+export function start() {
+  // someone new makes their character first, and someone whose picture changed is asked about it. Whoever was new still is when they come back from it
+  const saved = STORE.load(), who = (D.who ??= arriving(saved, STORE.known())); if (gardeEntryFirst(start)) return;
+  D.on = true;
+  if (who === "back") { D.st = saved ?? { ...fresh(), step: "done", end: "skipped" }; loadHide(); leaveGate(); say(TXT.again(SHEET.myName(), SECRETS.filter((s) => !s.found).length), 4500); return; }
+  D.st = who === "new" ? { ...fresh() } : resumed(saved); ARRIVE.back = false; ARRIVE.plan = ARR_PLAN.welcome; arrivalReset(); loadHide(); GATEKEEP.on = true;
+  D.st = STORE.save(D.st); // the page reloaded before the letter is written: the letter again
+  if (D.st.step === "word") openSheet(); else if (D.st.step === "free") free0(); else { leaveGate(); road(true); }
 }
 /* Options, « Mon personnage »: all of it again, from the letter. What was paid stays paid */
-function replay() {
-  toggleOpts(); if (S.room) exitRoom(); PAGE.pageClear(); THREAD.threadOff(); TOWN.townOff(); AFTER.freeClose(); if (LETTER.letterAt()) LETTER.letterGone(); D.st = STORE.save(fresh(D.st?.paid ?? true), true); D.on = true; ONB.quiet = true;
-  ARRIVE.back = false; ARRIVE.plan = ARR_PLAN.welcome; cineStart(ARRIVE); arrivalReset(); ARRIVE.phase = "wait"; if (D.way) { D.st = { ...D.st, step: "walk" }; wayIn(); } else openSheet();
+export function replay() {
+  toggleOpts(); if (S.room) exitRoom(); PAGE.pageClear(); THREAD.threadOff(); TOWN.townOff(); AFTER.freeClose(); ANSWER.answerDrop(); Object.assign(D, { dest: null, mapAt: 0, turnTo: null }); if (LETTER.letterAt()) LETTER.letterGone(); D.st = STORE.save(fresh(D.st?.paid ?? true), true); D.on = true;
+  ARRIVE.back = false; ARRIVE.plan = ARR_PLAN.welcome; cineStart(ARRIVE); arrivalReset(); ARRIVE.phase = "wait"; openSheet();
 }
 
 export function init() {
   // where you stand while you write. The rest of the plan is never played: leaveGate goes to its end
   const first = ARR_PLAN.first; ARR_PLAN.welcome = { ...first, from: 262, cam: [[0, 1.2, 2, 275.5, 0, 3.5, 252], ...first.cam.slice(1)] };
   PAGE.init(); SHEET.init(); TOWN.init(); THREAD.init();
-  Object.assign(ONB, { enter: start, gate, tick, cam: camera, opts: () => html`<button id="gaccueil">${TXT.replay}</button>`, optsWire: (o) => { const b = o.querySelector("#gaccueil"); if (b) b.onclick = replay; } });
   PAGE.onLeave(() => send("skip"));
   addEventListener("keydown", (e) => {
     if (!D.on || GATEKEEP.on || e.repeat) return; const k = e.key.toLowerCase();

@@ -4,7 +4,7 @@ import { SHOP_LAMP } from "../shop/shop-lamps.js";
 import { SHOPLIB } from "../shop/shop-lib.js";
 import { SHOPW } from "../shop/shop-building.js";
 import { LUM, L_ } from "../world/lights.js";
-import { ST, on } from "./state.js";
+import { later } from "./state.js";
 
 /* ---------- the shop, lit as a shop ----------
    Its nine lights were spread evenly and the sky lit its walls as much as they did: all of it was read at once, and nothing first. Here the room is
@@ -17,13 +17,13 @@ const SPOTS = [
   ["wall", 14.3, 188.2, 3.3, 5, 3.6, "#ffbe74"], ["wall", 17.2, 188.1, 3.3, 5, 3.6, "#ffbe74"],
 ];
 const DIM = { hem: 0.3, day: 0.88 }; // what the sky keeps of itself in here; the lamps burn nearly as strong by day
-export const shopLit = () => on("lampes") && S.room === SHOPW.b;
+export const shopLit = () => S.room === SHOPW.b;
 export function initShopLight() {
-  const own = SHOP_LAMP.src.map((s) => ({ s, p: s.p.clone(), col: s.col.clone(), i: s.i, d: s.d })), was = { hem: LUM.shop.hem, day: SHOP_LAMP.day }, free = [...own], lit = [];
-  for (const [kind, x, z, y, i, d, col] of SPOTS) { const k = free.findIndex((o) => o.s.kind === kind); if (k >= 0) lit.push({ s: free.splice(k, 1)[0].s, p: new T.Vector3(x, y - 1.05, z), col: new T.Color(col), i, d }); }
-  const hearth = own.find((o) => o.s.kind === "hearth"); lit.push({ ...hearth, p: hearth.p, i: 10, d: 6 });
-  const g = fixtures(); g.visible = false; add(g);
-  ST.listen.push(() => { const l = on("lampes"); for (const o of l ? lit : own) { o.s.p.copy(o.p); o.s.col.copy(o.col); o.s.i = o.i; o.s.d = o.d; } LUM.shop.hem = l ? DIM.hem : was.hem; SHOP_LAMP.day = l ? DIM.day : was.day; g.visible = l; L_.cur = null; });
+  const free = [...SHOP_LAMP.src], lit = [];
+  for (const [kind, x, z, y, i, d, col] of SPOTS) { const k = free.findIndex((s) => s.kind === kind); if (k >= 0) lit.push({ s: free.splice(k, 1)[0], p: new T.Vector3(x, y - 1.05, z), col: new T.Color(col), i, d }); }
+  const hearth = SHOP_LAMP.src.find((s) => s.kind === "hearth"); lit.push({ s: hearth, p: hearth.p.clone(), col: hearth.col.clone(), i: 10, d: 6 });
+  const g = fixtures(); g.visible = false; add(g); // (its light is worked out without them)
+  later(() => { g.visible = true; for (const o of lit) { o.s.p.copy(o.p); o.s.col.copy(o.col); o.s.i = o.i; o.s.d = o.d; } LUM.shop.hem = DIM.hem; SHOP_LAMP.day = DIM.day; L_.cur = null; });
 }
 // a cord, a brass shade, its bulb; and the light one sees fall from it, fading before it reaches the wares
 function fixtures() {

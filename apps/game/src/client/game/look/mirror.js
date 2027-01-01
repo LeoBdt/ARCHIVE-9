@@ -2,10 +2,10 @@ import * as T from "three";
 import { R, S, cam, scene, simT } from "../engine/three-setup.js";
 import { FALL_U } from "../world/weather-fall.js";
 import { WXS } from "../world/weather.js";
-import { U, on } from "./state.js";
+import { U } from "./state.js";
 import { cameraUniforms } from "./view.js";
 
-/* ---------- the kingdom upside down, for the water to hold (full tier) ----------
+/* ---------- the kingdom upside down, for the water to hold ----------
    The scene drawn a second time from under the surface, half the size, only when there is water before you. One plane at a time: the lakes' and the
    moat's (-0.5), or under the rain the paving's, where the puddles are. What is on the other plane reads the same picture, half a metre off: seen from
    where you stand it does not show. A lake behind the houses is not worth a second kingdom: the graphics card is asked, picture after picture, whether
@@ -64,7 +64,7 @@ function rect(cells, y, reach) {
 export function drop() { WAS.on = false; if (sheet) sheet.visible = false; rt?.dispose(); rt = null; U.lkMir.value = none; U.lkMirOn.value = 0; }
 // turn: false when this picture is the shadows' one. Says whether it drew
 export function mirrorFrame(w, h, turn) {
-  U.lkMirOn.value = 0; const had = WAS.on; WAS.on = false; if (!on("reflets") || !inSight()) return false; const y = WXS.wet > 0.05 ? PAVE : LAKE, o = U.lkO.value; if (o.y < y + 0.2) return false;
+  U.lkMirOn.value = 0; const had = WAS.on; WAS.on = false; if (!inSight()) return false; const y = WXS.wet > 0.05 ? PAVE : LAKE, o = U.lkO.value; if (o.y < y + 0.2) return false;
   if (!turn && had && rt?.width === w >> 1 && rt.height === h >> 1 && WAS.y === y && WAS.p.distanceToSquared(o) < 1 && WAS.d.dot(U.lkZ.value) > 0.995) { WAS.on = true; U.lkMirOn.value = 2; return false; } // (a camera that jumps cannot wait)
   if (!rt || rt.width !== w >> 1 || rt.height !== h >> 1) { rt?.dispose(); rt = new T.WebGLRenderTarget(w >> 1, h >> 1, { type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter }); }
   // the eye put as far under the plane as it is over it, looking up the same way

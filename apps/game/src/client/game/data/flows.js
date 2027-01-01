@@ -169,7 +169,7 @@ function decide(L) {
       const t2 = thing("wad", tri.desk.clone(), { spin: true }); t2.userData.tip = () => "Un message ignoré, froissé";
       t2.userData.cap = () => html`Un message <span class=k>ignoré</span> : froissé, il part aux égouts`;
       const tw = trace(t2, "ignored", "Décision « ignoré », froissée", about); stage(tw, "tri", reason ? `« ${reason} »` : ""); stage(tw, "chute"); made(tr, "Suivre la décision froissée", { thing: t2 });
-      walk(t2, [P(36, 31, 1), P(43.5, 33.5)], 7, () => fly(t2, V(43.5, -1.5, 33.5), 0.4, 0, () => { stage(tw, "sewer", "par le gros tuyau"); t2.position.set(...(SEW.out ?? [64.3, -1.2, 28])); snd("handleSmallLeather2", t2.position, 0.5); fly(t2, SEW.land?.() ?? V(67.5 + Math.random() * 9, -2.4, 24 + Math.random() * 8), 1, 1, () => { gone(t2, "Tombé aux égouts"); if (!(DEC.ignored % 4)) drawHeap(); }); }));
+      walk(t2, [P(36, 31, 1), P(43.5, 33.5)], 7, () => fly(t2, V(43.5, -1.5, 33.5), 0.4, 0, () => { stage(tw, "sewer", "par le gros tuyau"); t2.position.set(...SEW.out); snd("handleSmallLeather2", t2.position, 0.5); fly(t2, SEW.land(), 1, 1, () => { gone(t2, "Tombé aux égouts"); if (!(DEC.ignored % 4)) drawHeap(); }); }));
     }
     if (out === "reacted" && b.c) { const e = label("👍", b.door.clone().setY(5), "ev", () => !S.st, 90); after(3, () => e.kill()); }
     if (out === "replied") {

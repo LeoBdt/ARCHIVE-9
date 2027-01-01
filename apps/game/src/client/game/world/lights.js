@@ -1,4 +1,3 @@
-import { SEW } from "./sewers-hook.js";
 import { $, REDUCED, T, V } from "../engine/boot.js";
 import { PLAN, inCellar } from "./archive-plan.js";
 import { STEPS } from "../data/server-data.js";
@@ -245,7 +244,6 @@ src(V(-33.6, 2, 31.4), "#b48aff", 16, 12, "spells"); src(V(-46.6, 2, 34), "#b48a
 for (const [x, y, z, c, i, d] of [[-185.6, 2.6, -85.9, "#5fd0ff", 34, 16], [-178.6, 2, -86.2, "#b08aff", 24, 13], [-184.8, 2.2, -82, "#5fd0ff", 22, 12]]) src(V(x, y, z), c, i, d, "cave", "always"); // the cave's crystals
 for (const [x, y, z, c, i, d, on] of GY.lights) src(V(x, y, z), c, i, d, "graveyard", on); // the caveau's green lamp, the wisps, the gravedigger's lantern (46-graveyard.js)
 src(V(-134, 2.4, 126), "#6fdcff", 26, 15, "stone-circle"); // the marks of the stones
-if (!SEW.on) for (const [x, z] of [[68, 28], [79, 28]]) src(V(x, 1.2, z), "#b4e03a", 6, 15, "sewers", "always"); // the sludge
 src(V(-168.6, 3, -84), "#8fd4ff", 16, 16, "waterfall"); // the falling water
 
 // THE LPOOL. A light in three.js costs every lit pixel, wherever it is, and changing their number recompiles every material: there is a fixed

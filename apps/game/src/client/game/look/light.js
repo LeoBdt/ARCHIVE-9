@@ -7,7 +7,7 @@ import { WX, WXS } from "../world/weather.js";
 import { LUM, LUM0, L_ } from "../world/lights.js";
 import { deepHere } from "./rooms.js";
 import { shopLit } from "./shop-light.js";
-import { FOG_FROM, ST, U, full, on } from "./state.js";
+import { FOG_FROM, U, later } from "./state.js";
 
 /* ---------- the light of each hour, and of each weather ----------
    The game's own nine moments, with other values: a sun that is warmer and about twice as strong, a sky that fills the shadows with blue instead of
@@ -31,7 +31,7 @@ const SKIES = {
   pluie: { g: 0.36, dk: 0.86, fn: 0.6, ff: 0.65, sun: 0.42, sh: 0.5, st: 0.2 },
   orage: { g: 0.46, dk: 0.62, fn: 0.45, ff: 0.55, sun: 0.26, sh: 0.3 },
 };
-const OLD = { looks: {}, wx: {}, lum: {} };
+const OLD = { looks: {} };
 let NEW = null;
 const clone = (l) => { const o = mkLook(); for (const k in o) if (o[k]?.copy) o[k].copy(l[k]); else if (Array.isArray(o[k])) o[k].forEach((c, i) => c.copy(l[k][i])); else o[k] = l[k]; return o; };
 const EXTRA_C = ["glow", "dark", "light"], EXTRA_N = ["air", "mist", "exp", "sat", "con"];
@@ -40,21 +40,21 @@ function make(id, base) {
   l.glow = new T.Color(h.glow[0]).multiplyScalar(h.glow[1]); l.dark = new T.Color().setRGB(...h.dark); l.light = new T.Color().setRGB(...h.light); for (const n of EXTRA_N) l[n] = h[n]; return l;
 }
 export function initLight() {
-  for (const p of PHASES) OLD.looks[p.id] = LOOKS[p.id]; for (const w of WX) OLD.wx[w.id] = { ...w }; for (const k in LUM) OLD.lum[k] = LUM0[k].dose;
+  for (const p of PHASES) OLD.looks[p.id] = LOOKS[p.id];
   NEW = Object.fromEntries(PHASES.map((p) => [p.id, make(p.id, LOOKS[p.id])]));
   for (const p of PHASES) { const n = NEW[p.id]; for (const k of [...EXTRA_C, ...EXTRA_N]) OLD.looks[p.id][k] = n[k]; } // (the grade has its hours even when the light keeps the game's own)
   // (a sky that is not an hour, the eclipse's: the night's grade, unless it has its own)
   for (const id in LOOKS) if (!NEW[id]) for (const k of [...EXTRA_C, ...EXTRA_N]) LOOKS[id][k] ??= k === "exp" ? 1.45 : NEW.night[k];
   for (const k of EXTRA_C) skyCur[k] = NEW.noon[k].clone(); for (const k of EXTRA_N) skyCur[k] = NEW.noon[k];
-  LOOK_MORE.c = EXTRA_C; LOOK_MORE.n = EXTRA_N; ST.listen.push(swap); const own = scene.onBeforeRender; scene.onBeforeRender = function (...a) { own.apply(this, a); fogBack(); photo(true); }; const after = scene.onAfterRender; scene.onAfterRender = function (...a) { photo(false); after.apply(this, a); };
+  LOOK_MORE.c = EXTRA_C; LOOK_MORE.n = EXTRA_N; later(swap); const own = scene.onBeforeRender; scene.onBeforeRender = function (...a) { own.apply(this, a); fogBack(); photo(true); }; const after = scene.onAfterRender; scene.onAfterRender = function (...a) { photo(false); after.apply(this, a); };
 }
 function swap() {
-  const l = on("lumiere"); for (const p of PHASES) LOOKS[p.id] = (l ? NEW : OLD.looks)[p.id];
-  for (const w of WX) Object.assign(w, OLD.wx[w.id], l ? SKIES[w.id] : null); Object.assign(WXS.cur, WX.find((w) => w.id === WXS.last));
+  for (const p of PHASES) LOOKS[p.id] = NEW[p.id];
+  for (const w of WX) Object.assign(w, SKIES[w.id]); Object.assign(WXS.cur, WX.find((w) => w.id === WXS.last));
   // each place's own tint, over a light that has colours of its own: half of it outdoors, or the town at the golden hour turns mustard
-  for (const k in LUM) { const d = l ? OLD.lum[k] * 0.55 : OLD.lum[k]; if (LUM[k].dose === LUM0[k].dose) LUM[k].dose = d; LUM0[k].dose = d; }
+  for (const k in LUM) { const d = LUM0[k].dose * 0.55; if (LUM[k].dose === LUM0[k].dose) LUM[k].dose = d; LUM0[k].dose = d; }
   L_.cur = null; SKYV.first = true; sky();
-  $("#shade").style.opacity = on("etalonnage") ? "0.4" : ""; // the page's own dark corners, lighter once the grade holds the picture
+  $("#shade").style.opacity = "0.4"; // the page's own dark corners, lighter once the grade holds the picture
 }
 const G = new T.Color(1, 0.93, 0.8), STORM = new T.Color("#4a558e");
 let near = 0;
@@ -64,7 +64,7 @@ const fogBack = () => { U.lkFogN.value = Math.max(FOG_FROM, camTarget.distanceTo
 // the map's photo of the kingdom has no fog and no grade to bring our lights back under white: it is taken with the strengths the game had
 let shot = null;
 function photo(before) {
-  if (!before) { if (shot) [sun.intensity, hemi.intensity] = shot; shot = null; return; } if (scene.fog || !on("lumiere")) return;
+  if (!before) { if (shot) [sun.intensity, hemi.intensity] = shot; shot = null; return; } if (scene.fog) return;
   const n = L_.lamp, k = (f) => (OLD.looks.noon[f] / NEW.noon[f]) * (1 - n) + (OLD.looks.night[f] / NEW.night[f]) * n; shot = [sun.intensity, hemi.intensity]; sun.intensity *= k("sunI"); hemi.intensity *= k("hemiI");
 }
 export function lightFrame() {
@@ -78,6 +78,6 @@ export function lightFrame() {
   near = scene.fog?.near ?? 0;
   if (S.room || deepHere()) { U.lkFogL.value = 900; U.lkMist.value = 0; } if (deepHere()) { U.lkCon.value = 0.6; U.lkExp.value = 1.12; } // (no hour down there: the same grade by day and by night)
   // the ground sends back the sun that falls on it
-  U.lkBounce.value.copy(sun.color).multiply(G).multiplyScalar(on("lumiere") ? sun.intensity * 0.075 * (shopLit() ? 0.12 : S.room ? 0.4 : 1) : 0);
-  U.lkRim.value.copy(hemi.color).lerp(sun.color, 0.35).multiplyScalar(0.55 + 0.25 * l.lamp + (full() ? 0.1 : 0)).multiplyScalar(S.room ? 0.4 : 1); // (indoors there is no sky behind anyone)
+  U.lkBounce.value.copy(sun.color).multiply(G).multiplyScalar(sun.intensity * 0.075 * (shopLit() ? 0.12 : S.room ? 0.4 : 1));
+  U.lkRim.value.copy(hemi.color).lerp(sun.color, 0.35).multiplyScalar(0.65 + 0.25 * l.lamp).multiplyScalar(S.room ? 0.4 : 1); // (indoors there is no sky behind anyone)
 }

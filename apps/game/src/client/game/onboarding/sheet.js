@@ -11,7 +11,7 @@ import { TXT } from "./texts.js";
 import { LAYER, PIC, el, onScreen } from "./page.js";
 
 /* ---------- the first letter: a sheet of paper in the pass, before the shut gate, and beside it you, for real ----------
-   The character is not a picture: it is your own figure on the road, between two braziers, looking at you. Prod: the name comes with the ticket. */
+   The character is not a picture: it is your own figure on the road, between two braziers, looking at you. */
 const P = { box: null, turn: 0, yaw: 0, drag: null, on: false, send: null, sealing: false, leave: 1 };
 export const sheetOpen = () => P.on;
 export const myName = () => hv("moi") ?? (ME.name === "Toi" ? null : ME.name);

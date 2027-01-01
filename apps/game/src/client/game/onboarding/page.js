@@ -23,7 +23,6 @@ export const PIC = {
   // the same letter, large: its flap, its folds
   envelope: () => sprite(Array.from({ length: 24 }, (_, y) => Array.from({ length: 36 }, (_, x) => { const m = Math.min(x, 35 - x); if (!m || !y || y === 23) return "k"; const flap = Math.round(m * 0.72); return y === flap || y === flap + 1 ? (y === flap ? "k" : "s") : y > 13 && 23 - y === Math.round(m * 0.6) ? "s" : y < flap ? "f" : "w"; }).join("")), { k: "#5a3a1e", s: "#c9b98f", w: PAPER, f: "#efe8d3" }),
   arrow: () => sprite(["....r....", "...rrr...", "..rrrrr..", ".rrrrrrr.", "rrr.r.rrr", "rr..r..rr", "....r....", "....r....", "....r...."], { r: RED }),
-  mouse: () => sprite(["..kkkkk..", ".kwwkwwk.", "kwwwkwwwk", "kwwwkwwwk", "kkkkkkkkk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", ".kwwwwwk.", "..kkkkk.."], { k: INK, w: PAPER }),
   click: () => sprite(["..kkkkk..", ".krrkwwk.", "krrrkwwwk", "krrrkwwwk", "kkkkkkkkk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", ".kwwwwwk.", "..kkkkk.."], { k: INK, w: PAPER, r: RED }),
   right: () => sprite(["..kkkkk..", ".kwwkrrk.", "kwwwkrrrk", "kwwwkrrrk", "kkkkkkkkk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", "kwwwwwwwk", ".kwwwwwk.", "..kkkkk.."], { k: INK, w: PAPER, r: RED }),
 };

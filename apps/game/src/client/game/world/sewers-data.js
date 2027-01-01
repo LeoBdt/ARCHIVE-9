@@ -9,9 +9,10 @@ import { talkHm } from "../data/replies.js";
 import { lgCase } from "../ui/day-ledger.js";
 import { PIN, pinItem } from "../ui/pointing.js";
 import { hot } from "./buildings.js";
+import { OUT_ST } from "./castle.js";
 import { PIXFONT, paintedPlane } from "./square.js";
 import { smallFit, smallIgnored, smallNone, smallTip } from "./stations-small-parts.js";
-import { STORE, board, buildHeap } from "./sewers-build.js";
+import { STORE, board, buildHeap, fitHeap, heapSize } from "./sewers-build.js";
 import { FL } from "./sewers-plan.js";
 
 /* ---------- what one learns in the sewers, and where it comes from ----------
@@ -36,7 +37,8 @@ export function dataTick() { if (simT - at < 0.5 && simT >= at) return; at = sim
 
 // (the world read again, midnight: the count moves without a message falling)
 let heap = null, heapIn = null, piled = 0; const pile = () => Math.round(DEC.ignored / 3.5);
-export function drawHeap2() { if (!heapIn) return; piled = pile(); dispose(heap); heapIn.add((heap = buildHeap(DEC.ignored))); }
+export function drawHeap2() { if (!heapIn) return; piled = pile(); dispose(heap); heapIn.add((heap = buildHeap(DEC.ignored))); fitHeap(DEC.ignored); sizeHeapHot(OUT_ST.sewer.hots[0]); }
+export const sizeHeapHot = (m) => { const q = 2 * heapSize(DEC.ignored); m.scale.set(q, 2.6, q); };
 export function startHeap(root) { heapIn = root; drawHeap2(); }
 export const heapTip = () => fiche("Le tas du jour", ["messages ignorés depuis minuit", fr(DEC.ignored)], "Une boule pour trois ou quatre messages.");
 export const LINE = { x: 63.1, z: 30.8, y: -11, n: 10, pitch: 1.42, row: 1.24 };

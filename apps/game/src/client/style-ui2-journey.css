@@ -1,16 +1,6 @@
-/* The reworked interface (?ui=2) on what comes before the game and in its first minutes: the loading screen (?chargement=2), the skip box of a scene,
-   the letter, the strip and the keys of the arrivals (?arrivee=). Their design stays theirs; the paper, the buttons, the keys, the type and the
-   focus ring are the kit's (style-ui2.css). The booklet and its wardrobe live in their own root: game/ui2/entry.js. */
+/* The kit's look (style-ui2.css) on the first minutes of the game: the skip box of a scene, the letter, the strip
+   and the keys of the arrival. The booklet and its wardrobe live in their own root: game/ui2/entry.js. */
 html.ui2{
-  /* ---------- the loading screen: the kit's red button at the size of the picture's own pixels (--u), the kit's paper in the slot ---------- */
-  #load.l2 #enter{--e:calc(var(--u) * 4);border:var(--u) solid transparent;border-image:var(--b-red) 16 16 24 16 fill / var(--e) var(--e) calc(var(--u) * 6) var(--e) / 0 0 calc(var(--u) * 2) 0;background:none;box-shadow:none;color:var(--dark);image-rendering:pixelated;transition:none}
-  #load.l2 #enter:hover{border-image-source:var(--b-light);box-shadow:none;transform:translateX(-50%)}
-  #load.l2 #enter:active{border-image-width:var(--e);border-image-outset:0;box-shadow:none;transform:translateX(-50%) translateY(calc(var(--u) * 2))}
-  #load.l2 #enter:focus-visible{border-image-source:var(--b-light);outline:2px solid var(--cyan);outline-offset:4px}
-  #load.l2 ol{background:var(--t-paper) 0 0/calc(var(--u) * 48);image-rendering:pixelated}
-  #load.l2 .bad button{border:2px solid transparent;border-image:var(--b-light) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;font:400 16px/16px var(--px)}
-  #load.l2 .bad button:is(:hover,:focus-visible){border-image-source:var(--b-red);outline:0}
-
   /* ---------- a scene's « passer »: a plate, the kit's keys ---------- */
   #cine p{border:2px solid transparent;border-image:var(--f-plate) 12 / 6px / 2px;background:var(--ink);background-clip:padding-box}
   #cine kbd{position:relative;top:-2px;display:inline-block;box-sizing:border-box;height:22px;margin:0 4px -4px;padding:0 4px;border:4px solid transparent;border-image:var(--b-light) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;color:var(--dark);font:400 16px/12px var(--px);text-align:center;image-rendering:pixelated}
@@ -28,10 +18,9 @@ html.ui2{
   #acc .acc-goal b,#acc .acc-name b{font:400 16px/18px var(--px);letter-spacing:0}
   #acc .acc-board b{margin-bottom:4px;font:700 16px/18px var(--px);letter-spacing:0;color:var(--wine)}
   /* buttons */
-  #acc :is(.acc-b1,.acc-b2){min-height:36px;padding:5px 16px;border:2px solid transparent;border-image:var(--b-bark) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;box-shadow:none;color:#fbf8ee;font:700 13px/16px var(--mono);letter-spacing:0;text-transform:none;transition:none}
-  #acc :is(.acc-b2){border-image-source:var(--b-paper);color:var(--bark)}
-  #acc :is(.acc-b1,.acc-b2):is(:hover,:focus-visible){border-image-source:var(--b-wine);background:none;color:#fff}
-  #acc :is(.acc-b1,.acc-b2):active{transform:translateY(4px);border-image-outset:0;border-image-width:8px}
+  #acc .acc-b1{min-height:36px;padding:5px 16px;border:2px solid transparent;border-image:var(--b-bark) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;box-shadow:none;color:#fbf8ee;font:700 13px/16px var(--mono);letter-spacing:0;text-transform:none;transition:none}
+  #acc .acc-b1:is(:hover,:focus-visible){border-image-source:var(--b-wine);background:none;color:#fff}
+  #acc .acc-b1:active{transform:translateY(4px);border-image-outset:0;border-image-width:8px}
   #acc .acc-lk{font-size:13px}
   #acc button:focus-visible{outline:2px solid #1d6fd6;outline-offset:3px}
   /* the first letter's three lines, the pass's slip: plates of paper */
@@ -65,9 +54,6 @@ html.ui2{
   #acc .acc-boards>.acc-lk{min-height:32px;padding:4px 14px;border:2px solid transparent;border-image:var(--b-paper) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;color:var(--bark);font:700 13px/16px var(--mono);text-decoration:none}
   #acc .acc-boards>.acc-lk:is(:hover,:focus-visible){border-image-source:var(--b-wine);color:#fff}
   /* ARCHIVE-1's words, over its head: leather and paper too, the kit's point under it */
-  #acc .acc-bub{border:2px solid transparent;border-image:var(--f-leather-bare) 36 / 18px / 6px round;background:var(--t-paper) 0 0/96px;background-clip:padding-box;box-shadow:none;filter:drop-shadow(4px 4px 0 #0a0a0d8c);image-rendering:pixelated;color:var(--bark)}
-  #acc .acc-bub b{font:700 16px/18px var(--px);letter-spacing:0;color:var(--wine)}
-  #acc .acc-bub::after{bottom:-20px;background:#3d2612}
   /* names over the roofs: the kit's paper plate */
   #acc .acc-name b{padding:4px 10px 5px;border:2px solid transparent;border-image:var(--f-plate-paper) 12 fill / 6px / 2px;background:#fbf8ee;background-clip:padding-box;box-shadow:none}
   #acc .acc-name b::after{bottom:-8px;background:#3d2612}

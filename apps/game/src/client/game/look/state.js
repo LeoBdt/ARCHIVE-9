@@ -1,7 +1,10 @@
 import * as T from "three";
 import { rng } from "../engine/boot.js";
 
-export * from "./families.js";
+// what is put on at the very end, once every part of the look has read the world as the game built it (index.js)
+const last = [];
+export const later = (f) => last.push(f);
+export const settle = () => { for (const f of last.splice(0)) f(); };
 
 /* ---------- what every shader of the look shares: one object, the same everywhere, written once a frame (index.js) ---------- */
 export const U = {}, FOG_FROM = 24; // metres before the air starts to take anything: you and what you touch stay clear

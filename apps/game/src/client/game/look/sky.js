@@ -2,7 +2,7 @@ import * as T from "three";
 import { rng } from "../engine/boot.js";
 import { UNIT, add } from "../engine/three-setup.js";
 import { cloudMat, clouds, dome, sunDisc } from "../world/sky.js";
-import { ST, on } from "./state.js";
+import { later } from "./state.js";
 import { wearAs } from "./wear.js";
 
 /* ---------- the sky: a deep one, in the grain of the game ----------
@@ -12,7 +12,7 @@ import { wearAs } from "./wear.js";
    blue underneath. */
 let far = null;
 export function initSky() {
-  wearAs(dome.material, (s, o) => { if (!on("ciel")) return; o.nofog = true;
+  wearAs(dome.material, (s, o) => { o.nofog = true;
     s.vertexShader = "varying vec3 vLk;\n" + s.vertexShader.replace("#include <project_vertex>", "vLk = position;\n#include <project_vertex>");
     s.fragmentShader = "varying vec3 vLk;\n" + s.fragmentShader; o.late = `{
       vec3 d = normalize(vLk), n = abs(d); float mx = max(n.x, max(n.y, n.z)), s = max(dot(d, lkSunDir), 0.0); lkC = lkSky(normalize(vec3(d.x, max(d.y, 0.0), d.z)));
@@ -26,10 +26,10 @@ export function initSky() {
         float st = step(0.9945 - 0.012 * band * puff, h) * up, tw = 0.65 + 0.35 * sin(lkT * (1.0 + h2 * 3.0) + h2 * 40.0);
         lkC += lkStars * st * tw * (0.35 + 2.6 * h2 * h2 * h2 * h2) * mix(vec3(0.75, 0.86, 1.3), vec3(1.3, 0.98, 0.72), step(0.72, fract(h2 * 9.7))); } }`; });
   // the disc: a square sun, as before, brighter than white; the moon keeps its colour and gets its seas
-  wearAs(sunDisc.material, (s, o) => { if (!on("ciel")) return; o.nofog = true;
+  wearAs(sunDisc.material, (s, o) => { o.nofog = true;
     s.vertexShader = "varying vec3 vLk;\n" + s.vertexShader.replace("#include <project_vertex>", "vLk = position;\n#include <project_vertex>"); s.fragmentShader = "varying vec3 vLk;\n" + s.fragmentShader;
     o.late = "{ vec2 q = floor(vLk.xy * 12.0); float sea = step(0.62, lkN(q * 0.33 + 5.0)) * step(0.55, lkNight), rim = step(5.0, max(abs(q.x + 0.5), abs(q.y + 0.5))); lkC *= mix(2.6, 1.35, lkNight) * (1.0 - 0.2 * sea) * (1.0 - 0.1 * rim); }"; });
-  wearAs(cloudMat, (s, o) => { if (!on("ciel")) return; o.nofog = true;
+  wearAs(cloudMat, (s, o) => { o.nofog = true;
     s.vertexShader = "varying vec3 vLk, vLkN;\n" + s.vertexShader.replace("#include <project_vertex>", `{ vec4 q = vec4(transformed, 1.0); vec3 n = normal;
       #ifdef USE_INSTANCING
         q = instanceMatrix * q; n = mat3(instanceMatrix) * n;
@@ -47,6 +47,5 @@ export function initSky() {
     for (let k = 0; k < 9; k++) { const t = r() - 0.5, h = (1 - Math.abs(t) * 1.6) * (10 + r() * 20) * big; put.push([x - Math.sin(a) * t * 110 * big, y + h / 2 - 4 + r() * 3, w + Math.cos(a) * t * 110 * big, (26 + r() * 26) * big, Math.max(5, h), (18 + r() * 20) * big]); } }
   far = new T.InstancedMesh(UNIT, cloudMat, put.length); put.forEach(([x, y, w, a, b, c], i) => far.setMatrixAt(i, M.compose(p.set(x, y, w), q, z.set(a, b, c)))); far.frustumCulled = false; far.raycast = () => { /* the pointer goes through */ };
   clouds.push(far); far.userData.v = 0; add(far); far.visible = false; // (with the clouds: the map's photo hides them all)
-  ST.listen.push(() => { far.visible = on("ciel"); dome.material.map = on("ciel") ? null : dome.material.map ?? dome.userData.map; });
-  dome.userData.map = dome.material.map;
+  later(() => { far.visible = true; dome.material.map = null; });
 }

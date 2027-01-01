@@ -13,16 +13,15 @@ import { critters, tipBox } from "./surroundings.js";
 import { RL } from "./relief.js";
 import { SEW } from "./sewers-hook.js";
 import { BAL, CEIL, FL, HEAP, HOLE, ROOMS, STAIR, WL, stairAt, stairY } from "./sewers-plan.js";
-import { board, buildHall, buildRooms, buildSquare, buildWell, heapSize, sewerSolids } from "./sewers-build.js";
+import { board, buildHall, buildRooms, buildSquare, buildWell, sewerSolids } from "./sewers-build.js";
 import { beam, beamTick, falls, sewerLights, water, waterTick, waters } from "./sewers-light.js";
-import { LINE, RACK, dataTick, drawHeap2, heapTip, startData, startHeap } from "./sewers-data.js";
+import { LINE, RACK, dataTick, drawHeap2, heapTip, sizeHeapHot, startData, startHeap } from "./sewers-data.js";
 import { lifeTick, startLife } from "./sewers-life.js";
 
-/* ---------- the new sewers (a trial: trial/trials/egouts.ts): what is built when, and what shows when ----------
+/* ---------- the sewers: what is built when, and what shows when ----------
    Built last, on a finished world, so that nothing of the kingdom moves. From the town there are only the square, the stair and what the grate lets
    you see. The rest is MADE as you come near (one part a picture, under 80 m), is DRAWN only from the grate or from down there, and its lamps are never
    among the town's (sewers-light.js). */
-SEW.on = true;
 const NEAR_BUILD = 80, NEAR_WELL = 70, NEAR_GRATE = 30, root = new T.Group();
 let hall, rooms, well, sheet, town = null;
 export let sewers; const st = {};
@@ -52,7 +51,7 @@ function place() {
   // the « postes »: the heap is the old one, moved down
   const o = { fit: false, line: "" }, hp = OUT_ST.sewer; outdoor.splice(outdoor.indexOf(hp), 1); sewers.stations.push(hp);
   Object.assign(hp, { b: sewers, cam: V(80.5, -9.4, 29.4), look: V(HEAP[0], -13, HEAP[1]), fit: false }); hp.marker.position.set(HEAP[0], -10.4, HEAP[1]); hp.marker.scale.setScalar(0.4); hp.my = -10.4;
-  { const m = hp.hots[0], q = 2 * heapSize(DEC.ignored); m.scale.set(q, 2.6, q); m.position.set(HEAP[0], FL + 1.3, HEAP[1]); m.userData.hot.item.tip = heapTip; }
+  { const m = hp.hots[0]; sizeHeapHot(m); m.position.set(HEAP[0], FL + 1.3, HEAP[1]); m.userData.hot.item.tip = heapTip; }
   st.store = station(sewers, "Les ballots par salon", V(105.4, -10.9, 11), V(114, -12.6, 11), { ...o, mark: V(113, -10.6, 11) });
   st.line = station(sewers, "Les derniers ignorés", V(66.4, -11.5, 22.6), V(66.65, -11.9, LINE.z), { ...o, mark: V(66.65, -9.5, LINE.z - 0.6), log: "tri" });
   st.level = station(sewers, "La part ignorée", V(95.3, -11.1, -36.8), V(95.1, -11.2, RACK.z), { ...o, mark: V(95.15, -7.5, -45) });

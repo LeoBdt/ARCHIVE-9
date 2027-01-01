@@ -19,9 +19,8 @@ import { FIN_BANNER_S, finBanner, fxMat, fxMesh, fxOut, fxSolid } from "../world
 import { SRC, haloSrc, halos } from "../world/lights.js";
 import { FXF, FXG, FX_BIRD, FX_EMBER, FX_GOLD, FX_SMOKE, FX_TX, fxBall, fxCutOwn, fxDust, fxPut, fxRnd } from "../emotes/particles.js";
 import { stepSnd } from "../actors/physics.js";
-import { gardeEntryFirst } from "../ui/wardrobe-game.js";
 import { base, camTarget, clk, frame } from "../engine/loop.js";
-import { ONB } from "../onboarding/switch.js";
+import * as ONB from "../onboarding/index.js";
 
 /* ---------- the arrival: a short directed scene. You come up the pass by the light of its braziers, the gate wakes, its portcullis is hauled up,
    the leaves open on the light, the camera climbs between the towers: the kingdom. Then it comes back down behind you and the welcome drops ---------- */
@@ -142,6 +141,7 @@ export function arrivalStart() {
 // seen again from Options > Découvertes: the same scene from its start, wherever you were (a room is left first). You end where it ends:
 // inside the south gate, the gate shut behind you, your own camera behind you
 export function arrivalReplay(back) {
+  ARRIVE.quiet = false;
   const A = ARRIVE; if (S.intro) return;
   if (S.room) exitRoom();
   A.back = back; A.plan = ARR_PLAN[back ? "back" : "first"]; A.pitch0 = S.pitch; A.dist0 = S.dist;
@@ -204,7 +204,7 @@ export function arrivalCam(pos, look) {
 function arrivalBanner() {
   const A = ARRIVE; if (A.banner) return; A.banner = true;
   // the welcome first (76-banners.js), read before the land is counted; it holds the screen (ZN.until), so the land's own banner comes a moment after it left
-  if (!ONB.quiet) welcomeShow(welcomeCtx(A.back));
+  if (!A.quiet) welcomeShow(welcomeCtx(A.back));
   // the zone and the place you end in, settled by hand (zoneTick waits for the arrival to end): written in the notebook, not announced.
   // The welcome is the news of the arrival; two more banners over the first steps were too much at once (Léo, 28/12)
   const r = locate(A.to);
@@ -228,7 +228,7 @@ export function arrivalEnd() {
 // what a key or a click does in front of the game: the way in, then skipping the arrival (the same press never does both)
 const ARR_MOD = new Set(["shift", "control", "alt", "meta", "capslock", "tab"]);
 // the loading screen first shows its way out, then calls back
-function arrivalEnter() { if (LOADER.leave(arrivalEnter)) return; audioOn(); if (ONB.enter?.()) return; if (gardeEntryFirst(arrivalEnter)) return; arrivalStart(); loadHide(); }
+function arrivalEnter() { if (LOADER.leave(arrivalEnter)) return; audioOn(); ONB.start(); }
 export function loadHide() { const el = $("#load"); if (!ARRIVE.plays) { el.classList.add("off"); setTimeout(() => (el.style.display = "none"), 600); } if (ARRIVE.phase !== "play") GATEKEEP.on = false; }
 // the last step is over: the way in opens once the sounds and (prod) the server are there
 export async function loadDone() {
@@ -315,7 +315,7 @@ ARR_DUST2 = new T.Color("#8a7f66");
 ARR_SNOW = new T.Color("#e9e9ee");
 ARRIVE.skip = arrivalSkip;
 GATEKEEP.fn = (e) => {
-  const ours = ONB.gate?.(e) ?? null; if (ours !== null) return ours; // onboarding/
+  const ours = ONB.gate(e); if (ours !== null) return ours; // the first letter's sheet
   const press = (e.type === "pointerdown" && e.button === 0) || (e.type === "keydown" && !e.repeat && !e.metaKey && !e.ctrlKey && !ARR_MOD.has((e.key ?? "").toLowerCase()));
   // a finale's own cutscene (74-queue.js): held, the press skips it (75-hold.js)
   if (CINE.cur && CINE.cur !== ARRIVE) { const s = CINE.cur; if (s.now?.(e)) return false; return holdGate(e, press, (by) => s.skip?.(by), () => CINE.cur === s); }

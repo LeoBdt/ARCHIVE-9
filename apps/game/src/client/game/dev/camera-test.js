@@ -30,9 +30,6 @@ import { camTarget, clk, frame } from "../engine/loop.js";
    The rooms have their own test: 96-roomtest.js.
    A leg: { to: [x, z], v (8 walk, 15 run), yaw, pitch, dist (reached at its end), jump: every N seconds, hold: seconds standing still } */
 const CAM_WALKS = {
-  "sewers: down the steps, round the ledge, through the sludge, back up": { at: [88, 34.5], yaw: -1.57, pitch: 0.4, dist: 27, legs: [
-    { to: [76, 34.5] }, { to: [65.6, 34.5], yaw: -0.6 }, { to: [65.6, 21.6], yaw: 0.8 }, { to: [82.4, 21.6], yaw: 2.4 }, { to: [82.4, 31], yaw: 3.6 }, { hold: 1, yaw: 6 },
-    { to: [74, 28], jump: 0.9 }, { to: [66, 28], pitch: 0.15 }, { hold: 1.5, yaw: 9, pitch: 1.2 }, { to: [74, 31.4], jump: 0.7, pitch: 0.4 }, { to: [76, 34.5], jump: 0.5 }, { to: [88, 34.5], yaw: 7.85 }] },
   "cave: in by the waterfall, to the casket, a full turn, out": { at: [-162, -74], yaw: 1.57, pitch: 0.4, dist: 27, legs: [
     { to: [-170.5, -77.5] }, { to: [-173.5, -81.5] }, { to: [-185, -84], yaw: 1.2 }, { hold: 3, yaw: 7.5 }, { hold: 1.5, pitch: 1.3 }, { hold: 1.5, pitch: 0.12 },
     { to: [-176, -86.5], jump: 0.8, yaw: 5 }, { to: [-185, -82], v: 15 }, { to: [-173.5, -81.5], pitch: 0.4 }, { to: [-166, -74], yaw: 4.7 }] },
@@ -115,7 +112,7 @@ function camTest(only) {
       // in a room the camera is in the room's air
       if (CAM.b && !roomFree(CAM.b.cam, cam.position.x, cam.position.y, cam.position.z, CAM.g)) bad.push("camera outside the room");
       if (bad.length) fails[`${name}, after ${lab}: ${bad.join(" + ")}`] = 1; } };
-    const jumps = [...buildings.filter((b) => !b.closed && !b.airy).map((b) => [`room ${b.name}`, () => enterRoom(b)]), ...[[74, 34.5, -2, "sewers"], [-183, 0, -84, "cave"], [0, 12, -195, "belvedere"], [0, 0, 196, "south pass"], [0, 0, 63, "gate"]].map(([x, y, z, nm]) => [`place ${nm}`, () => player.position.set(x, y, z)]), ["out of the keep", () => { enterRoom(keep); frame(); exitRoom(); }],
+    const jumps = [...buildings.filter((b) => !b.closed && !b.airy).map((b) => [`room ${b.name}`, () => enterRoom(b)]), ...[[70, 34, -8, "sewers"], [-183, 0, -84, "cave"], [0, 12, -195, "belvedere"], [0, 0, 196, "south pass"], [0, 0, 63, "gate"]].map(([x, y, z, nm]) => [`place ${nm}`, () => player.position.set(x, y, z)]), ["out of the keep", () => { enterRoom(keep); frame(); exitRoom(); }],
       ...buildings.filter((b) => b.slabs && !b.closed).map((b) => [`upstairs in ${b.name}`, () => { const f = b.slabs[0]; player.position.set((f[0] + f[3]) / 2, f[4] + 0.05, (f[2] + f[5]) / 2); }]),
       ["follow a letter on its way", () => { let o = null; scene.traverse((x) => { if (x.userData.tr?.flow === "message" && x.parent) o = x; }); if (o) follow(o); }]];
     { const v = [...bodies].map((x) => x[0]).find((o) => o !== player && buildings.some((b) => !b.airy && !b.closed && o.position.x > b.x0 && o.position.x < b.x0 + b.w && o.position.z > b.z0 && o.position.z < b.z0 + b.d)); if (v) jumps.push(["follow someone inside a building", () => follow(v)], ["back to you", () => unfollow()]); }

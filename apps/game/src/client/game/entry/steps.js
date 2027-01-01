@@ -7,15 +7,15 @@ import { SUBS } from "../world/places.js";
 import { SECRETS } from "../world/surroundings.js";
 import { avatar, b1, b2, cap, link, myName, nameSize, photo, since, stamp } from "./parts.js";
 
-/* ---------- what each step of the entry says and offers. The words are the entry's own (stepView, ui/wardrobe-screens.js); their place on the page is new ---------- */
+/* ---------- what each step of the entry says and offers. The words are the entry's own (stepView, ui/wardrobe-screens.js); their place on the page is this file's ---------- */
 const C = () => GARDE_UI.core;
 const PATH = html`<span class="en-path"><b>Options</b><i>›</i><b>Mon personnage</b></span>`;
 const quote = (a) => html`<h4>Ce qu'elle a vu</h4><blockquote class="en-quote"><img src="${icon("eye")}" alt="">${a.says}</blockquote>`;
 const PARTS = ["castle", "town", "you"];
-const KEYPAD = { ZQSD: html`<span class="en-pad">${["Z", "Q", "S", "D"].map(cap)}</span>` };
+const keypad = (k) => (k === "ZQSD" ? html`<span class="en-pad">${["Z", "Q", "S", "D"].map(cap)}</span>` : cap(k));
 
 const jeu = () => html`<dl class="en-facts">${C().GAME_FACTS.map(([k, v], i) => html`<div data-hot="${PARTS[i]}"><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
-<h4>Les touches</h4><div class="en-keys">${C().KEYS.map(([k, l]) => html`<div>${KEYPAD[k] ?? cap(k)}<span>${l}</span></div>`)}</div>`;
+<h4>Les touches</h4><div class="en-keys">${C().KEYS.map(([k, l]) => html`<div>${keypad(k)}<span>${l}</span></div>`)}</div>`;
 
 const perso = (st) => html`<div class="en-from">${photo(avatar(st.a, 224), "snap")}<div><h4>${C().why(st) === "default" ? "Les couleurs de ton avatar" : "Les couleurs de ta photo"}</h4><div class="en-inks">${st.a.pal.map((c) => html`<i data-css="--c:${c}"></i>`)}</div></div></div>
 <p>Tu pourras tout changer dans la garde-robe.</p>`;
@@ -59,7 +59,7 @@ export function body(st, id, V, k) {
 /** The request, as it is sent: over the two pages. */
 export function request(st) {
   const a = st.a, ans = st.consent === "yes" && (st.res === "ok" || st.res === "redo");
-  return html`<div class="en-req"><header><h3>La requête</h3>${b2("Fermer", "req", { fk: "reqx" })}</header><div><section><h4>Ce qui part</h4><div class="en-req-s">${avatar(a, 64)}<pre>Ta photo de profil, 512 × 512 px</pre></div><pre>${JSON.stringify(toLook(a.code))}</pre><h4>À qui</h4><pre>DeepSeek, tâche « vision »</pre><h4>La réponse</h4><pre>${ans ? C().answer2(a) : st.res === "down" ? "Aucune réponse" : "Pas encore de réponse"}</pre></section><section><h4>La consigne</h4><pre>${C().PROMPT2}</pre></section></div></div>`;
+  return html`<div class="en-req"><header><h3>La requête</h3>${b2("Fermer", "req", { fk: "reqx" })}</header><div><section><h4>Ce qui part</h4><div class="en-req-s">${avatar(a, a.photo ? 128 : 64)}<pre>Ta photo de profil, ${a.photo?.width ?? 512} × ${a.photo?.height ?? 512} px</pre></div><pre>${JSON.stringify(toLook(a.code))}</pre><h4>À qui</h4><pre>DeepSeek, tâche « vision »</pre><h4>La réponse</h4><pre>${ans ? C().answer2(a) : st.res === "down" ? "Aucune réponse" : "Pas encore de réponse"}</pre></section><section><h4>La consigne</h4><pre>${C().PROMPT2}</pre></section></div></div>`;
 }
 /** In the game, when the profile picture changed: a card, or its short form once put off. */
 export const alertCard = (st) => (st.later
