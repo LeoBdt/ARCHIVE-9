@@ -9,13 +9,14 @@ import { camRoom, camVolume } from "../camera/camera.js";
 import { burst } from "../data/flows.js";
 import { snd } from "../sound/sound.js";
 import { fiche } from "../ui/info-sheet.js";
-import { keep, kept, lamp, light, mix, nearWay, outing, raise, seat, sign, tone, way } from "./outings.js";
+import { keep, kept, lamp, lantern, light, mix, nearWay, outing, raise, rope as cord, seat, sign, soft, tone, way } from "./outings.js";
+import { play } from "./outings-sounds.js";
 import { tipBox } from "./surroundings.js";
 
 /* ---------- the great hollow tree (a trial: trial/trials/grand-arbre.ts) ----------
    In the rust woods, east of the trail: a trunk one walks into, a stair winding up its inside, a way along its boughs, a hut that looks over the
-   whole kingdom, and a rope to come down by. What you see is made of cells of a metre; what stops you is eight boxes, an octagon. */
-const CX = 131, CZ = 18, IN = 5.2, OUT = 8, TOP = 25, FLOOR = 0; // the hollow's radius, the trunk's, its height
+   whole kingdom, and a rope to come down by. The trunk is made of cells of a metre, and each one stops you where you see it. */
+const CX = 131, CZ = 18, IN = 5.2, OUT = 9, TOP = 25, FLOOR = 0; // the hollow's radius, the trunk's, its height
 const WAY = [[95.6, 20], [104, 21.5], [113, 19], [121.5, 18]];
 const HUT = [112, 12.5, 119, 19.5], DECK = 21.6, ROPE = [110.7, 16]; // the hut's floor: [x0, z0, x1, z1], its height, where the rope hangs
 const L = outing({
@@ -55,16 +56,18 @@ function trunk(v, near) {
     // ribs of bark, moss on the north side and low down
     if (!inner && h2(i * 1.7 + k, j) > 0.5) { const a = Math.atan2(j + 0.5 - CZ, i + 0.5 - CX), x = i + 0.5 + Math.cos(a) * 0.45, z = j + 0.5 + Math.sin(a) * 0.45; near.box(x - 0.2, k * 2 + h2(j, k) * 0.6, z - 0.2, 0.42, 1.5, 0.42, tone(BARK[0], j, i + k, 0.18)); }
   }
-  leaf(() => { for (let n = 0; n < 150; n++) { const a = h2(n, 3) * 6.28, y = h2(n, 5) ** 2 * 15, r = outer(a, y) + 0.02, s = 0.3 + h2(n, 8) * 0.7; if (Math.sin(a) > 0.35 && y > 2) continue; const x = CX + Math.cos(a) * r, z = CZ + Math.sin(a) * r; if (door(x, y, z)) continue; near.box(x - s / 2, y, z - s / 2, s, 0.3 + h2(n, 2) * 0.9, s, mix(["#4f7a3a", "#5f8a40", "#44702f"], n)); } });
+  leaf(() => { for (let n = 0; n < 150; n++) { const a = h2(n, 3) * 6.28, y = h2(n, 5) ** 2 * 15, r = skin(a, y, true), s = 0.3 + h2(n, 8) * 0.7; if (r === null || (Math.sin(a) > 0.35 && y > 2)) continue; const x = CX + Math.cos(a) * r, z = CZ + Math.sin(a) * r; if (Math.hypot(Math.min(0, x - CX + 4), z - CZ) < 2.4 && y < 4.6) continue; near.box(x - s / 2, y, z - s / 2, s, 0.3 + h2(n, 2) * 0.9, s, mix(["#4f7a3a", "#5f8a40", "#44702f"], n)); } });
   v.auto = true;
-  // what stops you: an octagon, open at the foot on the west and up on the north
-  const q = (x0, y0, z0, x1, y1, z1) => solid(CX + x0, y0, CZ + z0, x1 - x0, y1 - y0, z1 - z0), a = IN * 0.7071, o = OUT - 0.4;
-  q(IN, 0, -a, o, TOP, a); q(-a, 0, IN, a, TOP, o); for (const [s, t] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) q(s > 0 ? a : -a - 2.8, 0, t > 0 ? a : -a - 2.8, s > 0 ? a + 2.8 : -a, TOP, t > 0 ? a + 2.8 : -a);
-  q(-o, 0, -a, -IN, TOP, -1.25); q(-o, 0, 1.25, -IN, TOP, a); q(-o, 3.7, -1.25, -IN, TOP, 1.25); q(-a, 0, -o, -1.25, TOP, -IN); q(1.25, 0, -o, a, TOP, -IN); q(-1.25, 0, -o, 1.25, DECK - 1.6, -IN); q(-1.25, 23.7, -o, 1.25, TOP, -IN);
+  // for the camera alone, in the thick of the wood: it never enters what is 1.5 thick, and a cell is 1 (camera.js, CAM_THICK)
+  const q = (x0, y0, z0, x1, y1, z1) => solid(CX + x0, y0, CZ + z0, x1 - x0, y1 - y0, z1 - z0), a = 3.6, i = 5, o = 6.5;
+  q(i, 0, -a, o, TOP, a); q(-a, 0, i, a, TOP, o); for (const [s, t] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) q(s > 0 ? a : -a - 1.5, 0, t > 0 ? a : -a - 1.5, s > 0 ? a + 1.5 : -a, TOP, t > 0 ? a + 1.5 : -a);
+  q(-o, 0, -a, -i, TOP, -2); q(-o, 0, 2, -i, TOP, a); q(-o, 4, -2, -i, TOP, 2); q(-a, 0, -o, -2, TOP, -i); q(2, 0, -o, a, TOP, -i); q(-2, 0, -o, 2, 20, -i);
 }
+// how far from the middle the wood begins, seen from inside (out = false) or from outside, at that bearing and height
+function skin(a, y, out) { for (let n = 0; n < 130; n++) { const r = out ? 15 - n * 0.1 : 3.6 + n * 0.1, x = CX + Math.cos(a) * r, z = CZ + Math.sin(a) * r; if (full(Math.floor(x), Math.floor(y / 2), Math.floor(z))) return r; } return null; }
 // roots: they leave the foot, sink and turn; none before the door
 function roots(v) {
-  for (let n = 0; n < 9; n++) { let a = (n / 9) * 6.283 + 0.35 + (h2(n, 1) - 0.5) * 0.3; if (Math.abs(Math.abs(a - Math.PI)) < 0.5) continue; const len = 5 + h2(n, 4) * 5; let x = CX + Math.cos(a) * 7.4, z = CZ + Math.sin(a) * 7.4;
+  for (let n = 0; n < 9; n++) { let a = (n / 9) * 6.283 + 0.35 + (h2(n, 1) - 0.5) * 0.3; if (Math.abs(Math.abs(a - Math.PI)) < 0.5) continue; const len = 5 + h2(n, 4) * 5; let x = CX + Math.cos(a) * 8.2, z = CZ + Math.sin(a) * 8.2;
     for (let t = 0; t < len; t += 0.7) { const u = 1 - t / len, w = 0.7 + u * 1.5, h = 0.3 + u * u * 2.5; v.box(x - w / 2, -0.3, z - w / 2, w, h + 0.3, w, tone(mix(BARK, n, t), t, n, 0.08)); a += (h2(n, t + 9) - 0.5) * 0.5; x += Math.cos(a) * 0.7; z += Math.sin(a) * 0.7; } }
 }
 // a bough: boxes along a line, thinner and thinner
@@ -76,40 +79,64 @@ function bough(v, pts, w0, w1) {
 const LIMBS = [[[136, 20, 20], [143, 25, 24], [148, 29, 27]], [[133, 21, 24], [136, 26, 31], [138, 30, 36]], [[126, 20, 23], [121, 25, 29], [117, 29, 33]], [[136, 21, 13], [144, 26, 9], [149, 30, 7]], [[131, 23, 18], [130, 29, 18], [128, 34, 17]], [[127, 22, 14], [121, 27, 7], [118, 30, 3]], [[125, 15, 17], [120, 18.4, 16.6], [115, 20.6, 16.2]], [[126, 14, 21], [121, 18, 20], [117, 20.6, 18.5]]];
 function boughs(v) { LIMBS.forEach((p, i) => bough(v, p, i > 5 ? 1.5 : 2.4, i > 5 ? 0.8 : 1)); }
 
-/* --- inside: a stair of slabs driven in the wall, a turn and a bit; what lives there --- */
-const STEPS = Math.round((DECK - 0.6) / 0.33), A0 = Math.PI * 1.16, TURN = (Math.PI * 3.5 - A0) / (STEPS - 1); // from beside the door to the upper one, on the north
+/* --- inside: a stair carved round the wall, twice less a third of a turn; what lives there ---
+   A step is 0.3 high (0.36 is climbed without a jump) and TURN wide: 0.57 m where one walks. It is cut in squares of a quarter of a metre, drawn and
+   solid alike; its body goes 0.45 down, into the step under it, so that the whole flight is one piece held by the trunk. */
+const RISE = 0.3, STEPS = 70, EDGE = 2.7, A0 = Math.PI - 0.42, TURN = (A0 + 2.5 * Math.PI - 0.34) / STEPS, LAND = STEPS * RISE + 0.06, RAIL = 0.95;
+const stepA = (i) => A0 - TURN * (i + 0.5), stepY = (i) => (i + 1) * RISE;
 function stair(v, near) {
-  for (let i = 0; i < STEPS; i++) { const a = A0 + TURN * i, y = (i + 1) * 0.33, x = CX + Math.cos(a) * 4.2, z = CZ + Math.sin(a) * 4.2, last = i > STEPS - 4, w = last ? 1.9 : 1.55;
-    v.auto = false; surfAs(v, "wood", () => v.box(x - w / 2, y - 0.22, z - w / 2, w, 0.22, w, tone(i % 2 ? "#8a6238" : "#7d5731", i, 1))); v.auto = true; solid(x - w / 2, y - 0.3, z - w / 2, w, 0.3, w);
-    if (i % 3 === 0) near.box(CX + Math.cos(a) * 3.4 - 0.05, y, CZ + Math.sin(a) * 3.4 - 0.05, 0.1, 1, 0.1, "#4a2f18"); near.box(CX + Math.cos(a) * 3.4 - 0.2, y + 0.94, CZ + Math.sin(a) * 3.4 - 0.2, 0.4, 0.07, 0.4, "#a8875a"); }
+  const Q = 0.25, N = 22, cells = Array.from({ length: STEPS }, () => []);
+  for (let i = -N; i < N; i++) for (let j = -N; j < N; j++) { const x = (i + 0.5) * Q, z = (j + 0.5) * Q, d = Math.hypot(x, z); if (d < EDGE || d > IN + 0.1) continue; let n = (A0 - Math.atan2(z, x)) / TURN; while (n < 0) n += (2 * Math.PI) / TURN; for (; n < STEPS; n += (2 * Math.PI) / TURN) cells[Math.floor(n)].push([i, j]); }
+  v.auto = false; cells.forEach((list, n) => {
+    const y = stepY(n), a = stepA(n), along = Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)) ? 0 : 1, rows = new Map(); for (const c of list) { const k = c[1 - along]; if (rows.has(k)) rows.get(k).push(c[along]); else rows.set(k, [c[along]]); }
+    for (const [k, r] of rows) { r.sort((p, q) => p - q); for (let s = 0, e; s < r.length; s = e + 1) { e = s; while (r[e + 1] === r[e] + 1) e++; const p = r[s] * Q, l = (r[e] - r[s] + 1) * Q, [x, z, w, d] = along ? [k * Q, p, Q, l] : [p, k * Q, l, Q], foot = n < 6 ? 0 : y - 0.45;
+      bark(() => v.box(CX + x, foot, CZ + z, w, y - 0.1 - foot, d, tone(DARK[n % 3], n, 4, 0.05))); surfAs(v, "wood", () => v.box(CX + x, y - 0.1, CZ + z, w, 0.1, d, tone(n % 2 ? "#b08450" : "#a47845", n, 1, 0.04))); } }
+    // a baluster a step, its foot in the wood
+    const [bx, bz] = [CX + Math.cos(a) * (EDGE + 0.28), CZ + Math.sin(a) * (EDGE + 0.28)]; v.box(bx - 0.055, y - 0.08, bz - 0.055, 0.11, RAIL + 0.08, 0.11, n % 2 ? "#5f3f26" : "#54371f");
+  });
+  // the handrail: one piece from baluster to baluster, at the slope of the flight
+  const at = (n, h) => { const a = stepA(n), r = EDGE + 0.28; return [CX + Math.cos(a) * r, stepY(n) + h, CZ + Math.sin(a) * r]; }; for (let n = 0; n < STEPS - 1; n++) cord(L, at(n, RAIL), at(n + 1, RAIL), { w: 0.15, col: "#c79a62" });
+  // the newel where it starts, the landing at the door up there, railed on the two sides that give on the void
+  const [x0, , z0] = at(-0.9, 0); v.box(x0 - 0.17, 0, z0 - 0.17, 0.34, 1.5, 0.34, "#5f3f26").box(x0 - 0.23, 1.5, z0 - 0.23, 0.46, 0.12, 0.46, "#c79a62"); cord(L, [x0, 1.35, z0], at(0, RAIL), { w: 0.15, col: "#c79a62" });
+  const zi = CZ - EDGE, zo = CZ - 8.6, x1 = CX - 1.45; bark(() => v.box(x1, LAND - 1.1, zo, 2.9, 1, zi - zo, DARK[0])); surfAs(v, "wood", () => { for (let z = zo; z < zi - 0.01; z += 0.4) v.box(x1, LAND - 0.1, z, 2.9, 0.1, Math.min(0.385, zi - z), tone(Math.round(z * 2.5) % 2 ? "#b08450" : "#a47845", z, 1, 0.04)); });
+  const post = (x, z) => v.box(x - 0.06, LAND - 0.05, z - 0.06, 0.12, RAIL + 0.1, 0.12, "#5f3f26"); for (let i = 0; i <= 6; i++) post(CX - 1.38 + i * 0.44, zi - 0.1); for (let i = 1; i <= 5; i++) post(CX - 1.38, zi - 0.1 - i * 0.44);
+  v.box(CX - 1.46, LAND + RAIL, zi - 0.18, 2.9, 0.13, 0.16, "#c79a62").box(CX - 1.46, LAND + RAIL, zi - 2.5, 0.16, 0.13, 2.35, "#c79a62"); cord(L, at(STEPS - 1, RAIL), [CX + 1.3, LAND + RAIL + 0.06, zi - 0.1], { w: 0.15, col: "#c79a62" });
+  v.auto = true;
+  // lanterns on the wall where the flight is darkest, half way between those of the chain
+  for (const n of [13, 33, 55]) { const a = stepA(n), y = stepY(n) + 2.3, r = skin(a, y, false); const x = CX + Math.cos(a) * (r - 0.45), z = CZ + Math.sin(a) * (r - 0.45); near.box(Math.min(x, x + Math.cos(a) * 0.9) - 0.04, y + 0.75, Math.min(z, z + Math.sin(a) * 0.9) - 0.04, Math.abs(Math.cos(a)) * 0.9 + 0.08, 0.08, Math.abs(Math.sin(a)) * 0.9 + 0.08, "#2b2b35"); lantern(L, near, near, x, y, z, { top: y + 0.8, i: 20, d: 9 }); }
 }
+// the height of the flight over a place, the nearest above `y` under it: what hangs on the wall stays out of the way
+const flightAt = (a) => { let n = (A0 - a) / TURN; while (n < 0) n += (2 * Math.PI) / TURN; const out = []; for (; n < STEPS + 3; n += (2 * Math.PI) / TURN) out.push(stepY(n)); return out; };
 function inside(v, far, near) {
-  v.auto = false; for (let x = -5; x < 5; x++) for (let z = -5; z < 5; z++) if (Math.hypot(x + 0.5, z + 0.5) < IN + 0.4) v.top(CX + x, 0.03, CZ + z, 1, 1, mix(["#5a4028", "#64482e", "#533a24"], x, z)); for (let x = -8; x < -4; x++) for (const z of [-1, 0]) v.top(CX + x, 0.035, CZ + z, 1, 1, "#7a5f3e"); v.auto = true;
+  v.auto = false; for (let x = -5; x < 5; x++) for (let z = -5; z < 5; z++) if (Math.hypot(x + 0.5, z + 0.5) < IN + 0.4) v.top(CX + x, 0.03, CZ + z, 1, 1, mix(["#5a4028", "#64482e", "#533a24"], x, z)); for (let x = -9; x < -4; x++) for (const z of [-1, 0]) v.top(CX + x, 0.035, CZ + z, 1, 1, "#7a5f3e"); v.auto = true;
   leaf(() => { for (let i = 0; i < 60; i++) { const a = h2(i, 7) * 6.28, d = h2(i, 9) * 2.4; near.box(CX + Math.cos(a) * d - 0.3, 0.03, CZ + Math.sin(a) * d - 0.3, 0.6, 0.06 + h2(i, 1) * 0.05, 0.6, mix(["#4f7a3a", "#5f8a40", "#44702f"], i)); } });
   // a table made of a stump, three stools, a book left open, a kettle
-  v.box(CX - 0.8, 0, CZ + 0.4, 1.6, 0.85, 1.6, "#6b4527").box(CX - 0.9, 0.85, CZ + 0.3, 1.8, 0.12, 1.8, "#a8875a"); for (const [x, z] of [[-1.9, 1], [1.3, 1.2], [-0.3, 2.5]]) v.box(CX + x, 0, CZ + z, 0.6, 0.5, 0.6, "#7a5a3a"); near.box(CX - 0.5, 0.98, CZ + 0.7, 0.42, 0.05, 0.55, "#f3f0e7").box(CX - 0.07, 0.98, CZ + 0.7, 0.42, 0.05, 0.55, "#e9e4d6").box(CX + 0.4, 0.97, CZ + 1.3, 0.3, 0.28, 0.3, "#b8862e");
+  v.box(CX - 0.8, 0, CZ + 0.4, 1.6, 0.85, 1.6, "#6b4527").box(CX - 0.9, 0.85, CZ + 0.3, 1.8, 0.12, 1.8, "#a8875a"); for (const [x, z] of [[-1.9, 1], [1.3, 1.2], [-0.3, -0.6]]) v.box(CX + x, 0, CZ + z, 0.6, 0.5, 0.6, "#7a5a3a"); near.box(CX - 0.5, 0.98, CZ + 0.7, 0.42, 0.05, 0.55, "#f3f0e7").box(CX - 0.07, 0.98, CZ + 0.7, 0.42, 0.05, 0.55, "#e9e4d6").box(CX + 0.4, 0.97, CZ + 1.3, 0.3, 0.28, 0.3, "#b8862e");
   // lanterns on a chain down the middle, a ceiling where the wood closes, mushrooms that glow up the wall
-  near.box(CX - 0.03, 5.5, CZ - 0.03, 0.06, TOP - 6.9, 0.06, "#2b2b35"); for (const y of [5, 11.5, 18]) { far.box(CX - 0.28, y, CZ - 0.28, 0.56, 0.7, 0.56, "#ffc46b", true); near.box(CX - 0.36, y + 0.7, CZ - 0.36, 0.72, 0.14, 0.72, "#2b2b35").box(CX - 0.36, y - 0.1, CZ - 0.36, 0.72, 0.1, 0.72, "#2b2b35"); light(L, CX, y - 0.3, CZ, 34, 16, "#ffb45a", "always"); }
+  for (const [y, top] of [[5, 11.5], [11.5, 18], [18, TOP - 0.9]]) lantern(L, far, near, CX, y, CZ, { top, s: 1.7, i: 34, d: 16 });
   bark(() => { v.auto = false; for (let x = -7; x < 7; x++) for (let z = -7; z < 7; z++) { const d = Math.hypot(x + 0.5, z + 0.5); if (d < 7.2) v.box(CX + x, TOP - 1.2 + h2(x, z) * 0.5, CZ + z, 1, 1.6 - d * 0.08, 1, mix(DARK, x, z)); } v.auto = true; }); solid(CX - 5, TOP - 1.2, CZ - 5, 10, 1.4, 10);
-  for (let i = 0; i < 40; i++) { const a = h2(i, 21) * 6.28, y = 1 + h2(i, 23) * 21, r = IN - 0.5, x = CX + Math.cos(a) * r, z = CZ + Math.sin(a) * r, s = 0.3 + h2(i, 2) * 0.5; if (door(CX + Math.cos(a) * 6, y, CZ + Math.sin(a) * 6)) continue; near.box(x - s / 2, y, z - s / 2, s, 0.12, s, mix(["#5fe8d8", "#8ff0c8", "#ffb0e0"], i), true); near.box(x - s / 4, y - 0.16, z - s / 4, s / 2, 0.16, s / 2, "#dfe8e4"); }
+  for (let i = 0; i < 40; i++) { const a = h2(i, 21) * 6.28, y = 1 + h2(i, 23) * 21, r = skin(a, y, false), s = 0.3 + h2(i, 2) * 0.5; if (r === null || r > IN + 0.9 || flightAt(a).some((f) => y > f - 0.9 && y < f + 2.2)) continue; const x = CX + Math.cos(a) * r, z = CZ + Math.sin(a) * r; near.box(x - s / 2, y, z - s / 2, s, 0.12, s, mix(["#5fe8d8", "#8ff0c8", "#ffb0e0"], i), true); near.box(x - s / 4, y - 0.16, z - s / 4, s / 2, 0.16, s / 2, "#dfe8e4"); }
   // the door's frame and its lantern
-  v.box(CX - 8.9, 0, CZ - 1.75, 0.5, 3.9, 0.5, "#7a5a3a").box(CX - 8.9, 0, CZ + 1.25, 0.5, 3.9, 0.5, "#7a5a3a"); v.auto = false; v.box(CX - 9, 3.8, CZ - 2, 0.7, 0.45, 4, "#8a6a45"); v.auto = true; far.box(CX - 9.3, 2.9, CZ + 1.75, 0.4, 0.55, 0.4, "#ffc46b", "lamp"); light(L, CX - 9.6, 3.1, CZ + 1.95, 22, 13);
+  const dx = CX - OUT - 0.9; v.box(dx, 0, CZ - 2, 0.6, 3.9, 0.55, "#7a5a3a").box(dx, 0, CZ + 1.45, 0.6, 3.9, 0.55, "#7a5a3a").box(dx - 0.1, 0, CZ - 2.1, 0.8, 0.45, 0.75, "#5a3a1e").box(dx - 0.1, 0, CZ + 1.35, 0.8, 0.45, 0.75, "#5a3a1e"); v.auto = false; v.box(dx - 0.1, 3.8, CZ - 2.3, 3.4, 0.45, 4.6, "#8a6a45").box(dx - 0.25, 4.25, CZ - 1.4, 3.4, 0.22, 2.8, "#6b4a2e"); v.auto = true;
+  near.box(dx - 0.55, 3.5, CZ + 1.68, 0.6, 0.08, 0.08, "#2b2b35"); lantern(L, far, near, dx - 0.45, 2.7, CZ + 1.72, { top: 3.55, on: "lamp", i: 22, d: 13 });
   tipBox(CX - 0.9, 0, CZ + 0.3, 1.8, 1.3, 1.8, () => fiche("La table du bas", "Quelqu'un lisait ici. L'escalier monte jusqu'aux branches."));
 }
 
 /* --- out on the boughs: a log, a bridge of planks and ropes, and a bough nobody takes --- */
-const PATH = [[131, 12.4, DECK - 0.55], [130.4, 7.4, DECK - 0.4], [125.6, 5.4, DECK - 0.3], [118.6, 8, DECK - 0.15], [116.4, 12.8, DECK]], SIDE = [[131.4, 8.2, DECK - 0.4], [136.4, 5.6, DECK - 0.3], [141.6, 6.4, DECK - 0.2]];
+const PATH = [[131, 10.4, DECK - 0.55], [130.4, 7.4, DECK - 0.4], [125.6, 5.4, DECK - 0.3], [118.6, 8, DECK - 0.15], [116.4, 12.8, DECK]], SIDE = [[131.4, 8.2, DECK - 0.4], [136.4, 5.6, DECK - 0.3], [141.6, 6.4, DECK - 0.2]];
 function planks(v, far, pts, w, kind) {
   let n = 0; for (let i = 0; i < pts.length - 1; i++) { const [a, b] = [pts[i], pts[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.ceil(l / 0.5), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l;
-    for (let k = 0; k < m; k++, n++) { const t = k / m, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, y = a[2] + (b[2] - a[2]) * t, log = kind(i); v.auto = false; if (log) bark(() => v.box(x - w / 2, y - 1.1, z - w / 2, w, 1.1, w, tone(mix(BARK, n, i), n, 2, 0.07))); else surfAs(v, "wood", () => v.box(x - w / 2, y - 0.16 - Math.sin(Math.PI * t) * 0.001 * n, z - w / 2, w, 0.16, w, tone(n % 2 ? "#8a6a45" : "#7a5a3a", n, 5)));
+    for (let k = 0; k < m; k++, n++) { const t = k / m, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, y = a[2] + (b[2] - a[2]) * t, log = kind(i); v.auto = false; if (log) bark(() => v.box(x - w / 2, y - 1.1, z - w / 2, w, 1.1, w, tone(mix(BARK, n, i), n, 2, 0.07))); else surfAs(v, "wood", () => v.box(x - w / 2, y - 0.16 - (n % 2) * 0.012, z - w / 2, w, 0.16, w, tone(n % 2 ? "#8a6a45" : "#7a5a3a", n, 5)));
       v.auto = true; solid(x - w / 2, y - (log ? 1.1 : 0.3), z - w / 2, w, log ? 1.1 : 0.3, w);
-      if (!log) for (const s of [-1, 1]) { const px = x + nx * s * (w / 2 + 0.1), pz = z + nz * s * (w / 2 + 0.1), sag = Math.abs((n % 6) - 3) * 0.06; for (let q = 0; q < 3; q++) far.box(px + ((b[0] - a[0]) / l) * q * 0.17 - 0.07, y + 0.75 + sag, pz + ((b[1] - a[1]) / l) * q * 0.17 - 0.07, 0.15, 0.08, 0.15, "#c9b083"); if (n % 6 === 0) far.box(px - 0.07, y - 0.1, pz - 0.07, 0.14, 1.1, 0.14, "#5a3a1e"); } } }
+    }
+    // a rope on each side from post to post, hanging a little
+    if (!kind(i)) for (const s of [-1, 1]) { const m = Math.max(1, Math.round(l / 2.4)), at = (t) => [a[0] + (b[0] - a[0]) * t + nx * s * (w / 2 - 0.03), a[2] + (b[2] - a[2]) * t, a[1] + (b[1] - a[1]) * t + nz * s * (w / 2 - 0.03)]; for (let k = 0; k <= m; k++) { const [x, y, z] = at(k / m); v.box(x - 0.08, y - 0.3, z - 0.08, 0.16, 1.4, 0.16, "#5a3a1e"); if (k) { const p = at((k - 1) / m); cord(L, [p[0], p[1] + 1, p[2]], [x, y + 1, z], { sag: 0.14, w: 0.08 }); cord(L, [p[0], p[1] + 0.5, p[2]], [x, y + 0.5, z], { sag: 0.1, w: 0.06 }); } } } }
 }
 function walk(v, far) {
   planks(v, far, PATH, 1.9, (i) => i < 2); planks(v, far, SIDE, 1.5, () => true); bough(v, [[128, 17, 11], [127, 20, 7], [122, 20.4, 5.6]], 1.6, 0.9);
   // the nest at its end
-  const { x, y, z } = ACORN.at; v.auto = false; for (let i = 0; i < 16; i++) { const a = i * 0.3927; v.box(x + 0.4 + Math.cos(a) * 0.7 - 0.22, y, z + Math.sin(a) * 0.7 - 0.22, 0.44, 0.3 + h2(i, 2) * 0.12, 0.44, mix(["#a8875a", "#8a6a45", "#c4a06a"], i)); } v.auto = true;
-  far.box(x + 0.24, y + 0.12, z - 0.17, 0.34, 0.4, 0.34, "#f5d76e", true).box(x + 0.2, y + 0.5, z - 0.21, 0.42, 0.14, 0.42, "#b8862e").box(x + 0.38, y + 0.64, z - 0.04, 0.08, 0.12, 0.08, "#b8862e"); light(L, x + 0.4, y + 0.9, z, 7, 5, "#ffd76e", "always");
+  const { x, y, z } = ACORN.at; v.auto = false; for (let i = 0; i < 16; i++) { const a = i * 0.3927; v.box(x + 0.4 + Math.cos(a) * 0.7 - 0.22, y, z + Math.sin(a) * 0.7 - 0.22, 0.44, 0.3 + h2(i, 2) * 0.12, 0.44, mix(["#a8875a", "#8a6a45", "#c4a06a"], i)); } v.box(x - 0.1, y - 0.02, z - 0.5, 1, 0.1, 1, "#9a7a4e"); v.auto = true;
+  far.box(x + 0.26, y + 0.06, z - 0.15, 0.3, 0.06, 0.3, "#f5d76e", true).box(x + 0.2, y + 0.12, z - 0.21, 0.42, 0.34, 0.42, "#f5d76e", true); far.box(x + 0.15, y + 0.46, z - 0.26, 0.52, 0.12, 0.52, "#a8742a").box(x + 0.22, y + 0.58, z - 0.19, 0.38, 0.08, 0.38, "#8a5c20").box(x + 0.37, y + 0.66, z - 0.04, 0.08, 0.14, 0.08, "#5a3a1e"); light(L, x + 0.4, y + 0.9, z, 7, 5, "#ffd76e", "always");
 }
 
 /* --- the hut: a floor on two boughs, three walls, a roof of thatch, a balcony that looks west over everything --- */
@@ -122,15 +149,16 @@ function hut(v, far, near) {
   solid(a, y, d, b - a, H, 0.25); solid(a, y, c, 1.9, H, 0.25); solid(117.5, y, c, b - 117.5, H, 0.25); solid(b, y, c, 0.25, H, d - c); far.box(b + 0.08, y + 1, c + 1.8, 0.06, 1.2, 2.4, "#ffcf7a", "lit");
   for (const [x, z] of [[a - 0.1, c - 0.1], [a - 0.1, d], [b, c - 0.1], [b, d]]) v.box(x, y, z, 0.35, H + 0.2, 0.35, "#4a2f18");
   // the roof: thatch in steps, a small stack that leans
-  v.auto = false; surfAs(v, "thatch", () => { for (let k = 0; k < 7; k++) { const o = 1.1 - k * 0.55; v.box(a - 0.5 - 0.3 * (k < 2 ? 1 : 0), y + H + k * 0.42, c - o, b - a + 1.1, 0.46, d - c + 2 * o, tone("#c9a24a", k, 2, 0.07)); } }); v.box(a - 0.7, y + H + 2.85, 115.6, b - a + 1.6, 0.25, 0.9, "#8a6238").box(117.4, y + H + 1, 17.6, 0.8, 2.6, 0.8, "#6b6b75").box(117.3, y + H + 3.6, 17.5, 1, 0.2, 1, "#55555f"); v.auto = true;
+  v.auto = false; surfAs(v, "thatch", () => { for (let k = 0; k < 7; k++) { const o = 1.1 - k * 0.55; v.box(a - 0.5 - 0.3 * (k < 2 ? 1 : 0), y + H + k * 0.42, c - o, b - a + 1.1, 0.46, d - c + 2 * o, tone("#c9a24a", k, 2, 0.07)); } }); v.box(a - 0.7, y + H + 2.85, (c + d) / 2 - 0.45, b - a + 1.6, 0.25, 0.9, "#8a6238").box(117.4, y + H + 1, 17.6, 0.8, 2.6, 0.8, "#6b6b75").box(117.3, y + H + 3.6, 17.5, 1, 0.2, 1, "#55555f"); v.auto = true;
   // inside: a hammock, a chest, a shelf, a carpet, the lantern
-  v.box(117.4, y, 14.2, 1.2, 0.8, 0.8, "#6b4527"); surfAs(near, "cloth", () => { near.box(114, y + 0.01, 14, 2.8, 0.04, 3.2, "#7a2a34").box(114.3, y + 0.05, 14.3, 2.2, 0.02, 2.6, "#c98a4a"); for (let i = 0; i < 9; i++) near.box(113.8 + i * 0.5, y + 1.1 - Math.sin((i / 8) * Math.PI) * 0.45, 17.7, 0.52, 0.12, 0.9, i % 2 ? "#e9e4d6" : "#c8622a"); });
+  v.box(117.4, y, 14.2, 1.2, 0.8, 0.8, "#6b4527"); surfAs(near, "cloth", () => { near.box(114, y + 0.01, 14, 2.8, 0.04, 3.2, "#7a2a34").box(114.3, y + 0.05, 14.3, 2.2, 0.02, 2.6, "#c98a4a"); for (let i = 0; i < 12; i++) near.box(114.2 + i * 0.3, y + 1.15 - Math.sin(((i + 0.5) / 12) * Math.PI) * 0.5, 17.6, 0.31, 0.16, 0.95, i % 2 ? "#e9e4d6" : "#c8622a"); });
+  for (const z of [17.65, 18.5]) { cord(L, [113.5, y + 1.75, 18.1], [114.25, y + 1.2, z]); cord(L, [117.75, y + 1.2, z], [118.85, y + 1.75, 18.1]); }
   for (let i = 0; i < 6; i++) near.box(118.3, y + 1.5, 13.4 + i * 0.16, 0.3, 0.36 + h2(i, 4) * 0.12, 0.14, mix(["#b3202f", "#1d4f7a", "#1f6a45", "#d9b84a"], i)); near.box(118.25, y + 1.42, 13.2, 0.5, 0.08, 1.4, "#5a3a1e");
-  far.box(118, y + 2.1, 18.2, 0.4, 0.5, 0.4, "#ffc46b", "lamp"); near.box(118.17, y + 2.6, 18.37, 0.06, 0.5, 0.06, "#2b2b35"); light(L, 117.4, y + 2, 17.6, 24, 12);
+  lantern(L, far, near, 116.2, y + 2.2, 15.8, { top: y + H + 0.1, i: 24, d: 12 });
   // the balcony: its rail, a bench, a spyglass on its stand, the beam and its rope
   const r0 = x0 - 2.4; for (let z = z0; z <= z1; z += 1.4) if (Math.abs(z - ROPE[1]) > 1.2) v.box(r0, y, z - 0.07, 0.14, 1.05, 0.14, "#5a3a1e"); v.auto = false; for (const [p, q] of [[z0, ROPE[1] - 1], [ROPE[1] + 1, z1]]) { v.box(r0 - 0.03, y + 1, p, 0.2, 0.12, q - p, "#a8875a"); solid(r0, y, p, 0.16, 1.1, q - p); } for (const z of [z0, z1 - 0.14]) { v.box(r0, y + 1, z, a - r0, 0.12, 0.18, "#a8875a"); solid(r0, y, z, a - r0, 1.1, 0.14); for (let x = r0 + 1; x < a; x += 1.1) v.box(x, y, z, 0.12, 1.02, 0.12, "#5a3a1e"); }
   v.auto = true; v.box(111.4, y, 18.1, 1.8, 0.45, 0.6, "#7a5a3a"); seat(112.3, y + 0.45, 18.3, Math.PI, 1.8);
-  v.auto = false; v.box(r0 - 1.2, y + 3, ROPE[1] - 0.12, 5, 0.26, 0.26, "#4a2f18"); v.auto = true; far.box(ROPE[0] - 1.5, 0.6, ROPE[1] - 0.05, 0.1, y + 2.4, 0.1, "#c9b083"); for (let q = 2; q < y; q += 3.4) far.box(ROPE[0] - 1.56, q, ROPE[1] - 0.11, 0.22, 0.24, 0.22, "#a8875a");
+  v.auto = false; v.box(r0 - 1.2, y + 3, ROPE[1] - 0.12, 5, 0.26, 0.26, "#4a2f18"); v.auto = true; soft(() => { far.box(ROPE[0] - 1.5, 0.6, ROPE[1] - 0.05, 0.1, y + 2.5, 0.1, "#c9b083"); for (let q = 2; q < y; q += 3.4) far.box(ROPE[0] - 1.56, q, ROPE[1] - 0.11, 0.22, 0.24, 0.22, "#a8875a"); });
   tipBox(ROPE[0] - 1.8, y, ROPE[1] - 0.4, 0.8, 3, 0.8, () => fiche("La corde", "Pour redescendre d'un trait."));
   tipBox(a, y, c, b - a, 3, d - c, () => fiche("La cabane", "Tout le Royaume tient dans la fenêtre."));
 }
@@ -154,10 +182,10 @@ function motes() {
 }
 function acorn() { kept("tree").acorn = true; keep(); said = 8; snd("gem_shine", null, 0.6); burst(V(ACORN.at.x + 0.4, ACORN.at.y + 0.8, ACORN.at.z), "#f5d76e", 22, 3); }
 let rope = 0, hall = null; // the hut is a room only for whoever is up there, not for who walks under it
-function slide() { rope = 1; player.position.x = ROPE[0] - 1.85; player.position.z = ROPE[1]; player.rotation.y = -Math.PI / 2; snd("cloth2", null, 0.5); }
+function slide() { rope = 1; player.position.x = ROPE[0] - 1.85; player.position.z = ROPE[1]; player.rotation.y = -Math.PI / 2; play("leaves", null, 0.4); }
 function step(dt, close) {
   if (said > 0) said -= dt; hall.closed = player.position.y < DECK - 1 || rope > 0;
-  if (rope) { const p = player.position; p.x = ROPE[0] - 1.85; p.z = ROPE[1]; p.y = Math.max(0, p.y - 8 * dt); PH.vy = 0; PH.ground = false; const l = player.userData.limbs; if (l) { l[2].rotation.x = l[3].rotation.x = -2.8; } if (p.y < 0.4 || S.tp || S.intro) { rope = 0; snd("leaf_2", null, 0.6); } }
+  if (rope) { const p = player.position; p.x = ROPE[0] - 1.85; p.z = ROPE[1]; p.y = Math.max(0, p.y - 8 * dt); PH.vy = 0; PH.ground = false; const l = player.userData.limbs; if (l) { l[2].rotation.x = l[3].rotation.x = -2.8; } if (p.y < 0.4 || S.tp || S.intro) { rope = 0; play("landing", null, 0.4); } }
   if (!L.near.visible || !close) return; const t = REDUCED ? 0 : simT;
   for (let i = 0; i < N; i++) { const s = 0.5 + h2(i, 2) * 0.5, q = (t * s * 0.045 + h2(i, 1)) % 1, a = h2(i, 4) * 6.28, r = 8 + h2(i, 6) * 13; E.set(t * s * 1.6 + i, i, t * s); falling.setMatrixAt(i, M4.compose(P.set(CX + Math.cos(a) * r + Math.sin(q * 14 + i) * 1.1, 29 - q * 29, CZ + Math.sin(a) * r + Math.cos(q * 11 + i)), Q.setFromEuler(E), ONE)); } falling.instanceMatrix.needsUpdate = true;
   Q.identity(); for (let i = 0; i < 34; i++) { const a = h2(i, 8) * 6.28 + t * 0.12 * (i % 2 ? 1 : -1), r = 0.6 + h2(i, 3) * 2.2; sparks.setMatrixAt(i, M4.compose(P.set(CX + Math.cos(a) * r, 1 + ((h2(i, 5) * 22 + t * 0.25) % 22), CZ + Math.sin(a) * r), Q, ONE)); } sparks.instanceMatrix.needsUpdate = true;

@@ -1,6 +1,8 @@
 import * as T from "three";
 import { V } from "../engine/boot.js";
-import { S, Vox, add, cam, h2, sh, solid, stone } from "../engine/three-setup.js";
+import { S, Vox, add, cam, h2, nearSolids, sh, solid, stone } from "../engine/three-setup.js";
+import { surfAs } from "../engine/surfaces.js";
+import { NS_FAM, NS_M } from "../engine/surfaces-nature.js";
 import { SEATS } from "../actors/seats-list.js";
 import { player } from "../actors/people.js";
 import { mapOpen } from "../camera/views.js";
@@ -52,14 +54,59 @@ export function outing(o) {
   addEventListener("keydown", (e) => { if (e.repeat || e.key.toLowerCase() !== "e" || !L.offer || busy()) return; const q = L.offer(); if (!q) return; e.stopImmediatePropagation(); q.run(); }, true);
   return L;
 }
-// it goes up: make(v, far, near) fills three Vox, what gives its outline, what stops nobody and casts no shadow, what is only drawn from near by
+// What is drawn stops you, by itself: each box is remembered, and once the place stands those that nothing solid covers get a body of their own.
+// Not the leaves, nor what soft() builds (a cloth in the wind, a flame), nor what is smaller than a hand's reach: under HELD in every direction
+// it would only catch your feet (a step of 0.36 is climbed without a jump)
+const HELD = 0.36, FLUSH = 0.12; let loose = 0;
+export function soft(fn) { loose++; try { return fn(); } finally { loose--; } }
+class Body extends Vox {
+  box(...a) {
+    const n = this.bx?.length ?? 0; super.box(...a); const leaf = loose || (NS_M && (NS_M.def === NS_FAM.leaf3 || NS_M.def === NS_FAM.leaf));
+    for (let i = n; i < (this.bx?.length ?? 0); i++) if (leaf) this.bx[i].soft = true; else (this.held ??= []).push(this.bx[i]); return this;
+  }
+}
+// boxes that continue each other along one axis become one
+function joined(list, axis) {
+  const rows = new Map(), [a, b] = [0, 1, 2].filter((k) => k !== axis), K = (q) => [q[a], q[a + 3], q[b], q[b + 3]].map((n) => Math.round(n * 200)).join();
+  for (const q of list) { const k = K(q), r = rows.get(k); if (r) r.push(q); else rows.set(k, [q]); }
+  return [...rows.values()].flatMap((r) => { r.sort((p, q) => p[axis] - q[axis]); const out = [r[0].slice(0, 6)]; for (const q of r.slice(1)) { const l = out[out.length - 1]; if (q[axis] <= l[axis + 3] + 0.03) l[axis + 3] = Math.max(l[axis + 3], q[axis + 3]); else out.push(q.slice(0, 6)); } return out; });
+}
+function embody(...voxes) {
+  let list = voxes.flatMap((v) => v.held ?? []).filter((q) => Math.max(q[3] - q[0], q[4] - q[1], q[5] - q[2]) >= HELD && q[4] - q[1] > 0.02 && q[4] > groundAt((q[0] + q[3]) / 2, (q[2] + q[5]) / 2, q[4]) + FLUSH);
+  for (const axis of [1, 0, 2]) list = joined(list, axis); const E = 0.04; let n = 0;
+  for (const q of list) if (!nearSolids((q[0] + q[3]) / 2, (q[2] + q[5]) / 2).some((s) => s[0] <= q[0] + E && s[1] <= q[1] + E && s[2] <= q[2] + E && s[3] >= q[3] - E && s[4] >= q[4] - E && s[5] >= q[5] - E)) { solid(q[0], q[1], q[2], q[3] - q[0], q[4] - q[1], q[5] - q[2]); n++; }
+  return n;
+}
+// it goes up: make(v, far, near) fills three Vox, what gives its outline, what casts no shadow, what is only drawn from near by
 export function raise(L, make) {
-  L.lamps = []; RL.scope = 0; try {
-    const v = new Vox(true), far = new Vox(), near = new Vox(); L.v = v; L.root = new T.Group(); L.root.name = "outing-" + L.id; L.near = new T.Group();
-    make(v, far, near); L.root.add(v.build(), far.build(false)); L.near.add(near.build(false)); L.root.add(L.near); add(L.root);
+  L.lamps = []; L.cords = []; RL.scope = 0; try {
+    const v = new Body(true), far = new Body(), near = new Body(); L.v = v; L.root = new T.Group(); L.root.name = "outing-" + L.id; L.near = new T.Group();
+    make(v, far, near); L.root.add(v.build(), far.build(false)); L.near.add(near.build(false)); L.root.add(L.near); add(L.root); embody(v, far, near);
   } finally { RL.scope = null; }
+  if (L.cords.length) L.near.add(cords(L.cords));
   if (L.lamps.length) { L.glow = new T.Points(new T.BufferGeometry().setAttribute("position", new T.Float32BufferAttribute(L.lamps.flat(), 3)), new T.PointsMaterial({ map: haloTex, color: "#ffb45a", size: 4.2, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, fog: false })); L.glow.raycast = () => { /* the pointer goes through */ }; L.root.add(L.glow); }
   const pin = [L.name, V(L.at[0], groundAt(...L.at), L.at[1])]; pin.walk = true; PLACES.push(pin); L.built = true;
+}
+// a rope from a to b, straight between its two ends, or hanging by `sag` metres at its middle: real lengths, turned the way it goes
+export function rope(L, a, b, { w = 0.07, sag = 0, col = "#b8a070" } = {}) {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = sag ? Math.max(4, Math.round(l / 0.8)) : 1, at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * sag * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+  for (let i = 0; i < n; i++) L.cords.push([at(i / n), at((i + 1) / n), w, col]); return at;
+}
+function cords(list) {
+  const m = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshLambertMaterial(), list.length), o = new T.Object3D(), c = new T.Color(); m.raycast = () => { /* the pointer goes through */ }; m.frustumCulled = false; m.castShadow = true;
+  list.forEach(([a, b, w, col], i) => { o.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); o.lookAt(...b); o.scale.set(w, w, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) + w * 0.6); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.set(col)); }); return m;
+}
+// a lantern of iron and glass, its light in it, hung by a chain up to `top` (or standing, without). (x, z) its middle, y its foot
+export function lantern(L, far, near, x, y, z, { top = null, i = 22, d = 11, on = "always", s = 1, col = "#ffb45a", glass = "#ffc46b" } = {}) {
+  const w = 0.3 * s, h = 0.42 * s, iron = "#2b2b35", e = w / 2 + 0.05;
+  far.box(x - w / 2, y + 0.07, z - w / 2, w, h, w, glass, on === "lamp" ? "lamp" : true); near.box(x - e - 0.04, y, z - e - 0.04, 2 * e + 0.08, 0.08, 2 * e + 0.08, iron).box(x - e - 0.04, y + 0.06 + h, z - e - 0.04, 2 * e + 0.08, 0.07, 2 * e + 0.08, iron).box(x - w / 3, y + 0.13 + h, z - w / 3, (2 * w) / 3, 0.1, (2 * w) / 3, "#3a3a44");
+  for (const [a, b] of [[-e, -e], [e - 0.05, -e], [-e, e - 0.05], [e - 0.05, e - 0.05]]) near.box(x + a, y + 0.06, z + b, 0.05, h + 0.02, 0.05, iron);
+  if (top !== null) near.box(x - 0.025, y + 0.2 + h, z - 0.025, 0.05, Math.max(0.05, top - y - 0.2 - h), 0.05, iron); light(L, x, y - 0.12, z, i, d, col, on);
+}
+// boards side by side, as a floor or a wall: [x, y, z, w, h, d] cut every `step` along `axis` (0 x, 1 y, 2 z), a hair of shadow between two
+export function boards(v, [x, y, z, w, h, d], axis, step, cols, seed = 0) {
+  const o = [x, y, z], s = [w, h, d], n = Math.max(1, Math.round(s[axis] / step)), q = s[axis] / n, was = v.auto; v.auto = false;
+  surfAs(v, "wood", () => { for (let i = 0; i < n; i++) { const a = o.slice(), b = s.slice(); a[axis] += i * q; b[axis] = q - 0.015; v.box(...a, ...b, tone(mix(cols, i, seed), i, seed, 0.07)); } }); v.auto = was;
 }
 
 /* --- what they are made of --- */
@@ -87,16 +134,28 @@ export function painted(text, w, h, { ink = "#f3f0e7", bg = "#3a2a18", px = 32 }
 }
 // a signpost of its own, one arm turned towards where it leads
 export function sign(L, x, z, name, [tx, tz]) {
-  const y = reliefAt(x, z), g = new T.Group(), v = new Vox(), a = Math.atan2(tz - z, tx - x);
+  const y = reliefAt(x, z), g = new T.Group(), v = new Vox(), a = Math.atan2(tz - z, tx - x); RL.scope = 0; // (its height is the land's already)
   L.root.add(((q) => (q.box(x - 0.14, y, z - 0.14, 0.28, 2.3, 0.28, "#4a2f18").box(x - 0.24, y, z - 0.24, 0.48, 0.25, 0.48, "#3a3a44").box(x - 0.2, y + 2.3, z - 0.2, 0.4, 0.12, 0.4, "#3a3a44"), q.build()))(new Vox())); solid(x - 0.14, y, z - 0.14, 0.28, 2.3, 0.28);
   v.box(-0.35, 0, -0.06, 3.35, 0.46, 0.12, "#3a2a18").box(3, 0.08, -0.06, 0.18, 0.3, 0.12, "#3a2a18").box(3.18, 0.16, -0.06, 0.16, 0.14, 0.12, "#3a2a18").box(-0.35, 0.4, -0.075, 3.35, 0.07, 0.15, "#8a6a3a").box(-0.35, -0.01, -0.075, 3.35, 0.07, 0.15, "#8a6a3a");
   g.add(v.build()); for (const f of [1, -1]) { const m = painted(name, 2.8, 0.32); m.position.set(1.56, 0.23, f * 0.068); m.rotation.y = f > 0 ? 0 : Math.PI; g.add(m); }
-  g.position.set(x, y + 1.66, z); g.rotation.y = -a; L.root.add(g); RL.scope = 0; tipBox(x - 0.5, y, z - 0.5, 1, 2.4, 1, () => fiche("Par ici", name)); RL.scope = null;
+  g.position.set(x, y + 1.66, z); g.rotation.y = -a; L.root.add(g); tipBox(x - 0.5, y, z - 0.5, 1, 2.4, 1, () => fiche("Par ici", name)); RL.scope = null;
 }
 export const seat = (x, y, z, yaw, w) => SEATS.push({ x, y, z, yaw, w });
 // a wall of courses, with its collision in one piece
 export function wall(v, x, y, z, w, h, d, c, stand = true) { const a = v.auto; v.auto = false; stone(v, x, y, z, w, h, d, c); v.auto = a; if (stand) solid(x, y, z, w, h, d); }
 export const mix = (list, a, b = 0) => list[Math.floor(h2(a, b) * list.length) % list.length], tone = (c, a, b = 0, k = 0.1) => sh(c, 1 - k + h2(a + 0.7, b - 3.1) * 2 * k);
+
+// something carved: a grid of cubes of u metres filled where inside(x, y, z) says so (metres, from the middle of its foot), only the faces that show.
+// colour(x, y, z, face up?) gives each cube its own
+export function sculpt(v, [ox, oy, oz], u, [rx, ry, rz], inside, colour) {
+  const I = Math.ceil(rx / u), J = Math.ceil(ry / u), K = Math.ceil(rz / u), W = 2 * I + 2, D = 2 * K + 2, on = new Uint8Array(W * D * (J + 2)), k = (i, j, l) => i + I + 1 + (l + K + 1) * W + (j + 1) * W * D;
+  for (let j = 0; j < J; j++) for (let i = -I; i < I; i++) for (let l = -K; l < K; l++) if (inside((i + 0.5) * u, (j + 0.5) * u, (l + 0.5) * u)) on[k(i, j, l)] = 1;
+  soft(() => { for (let j = 0; j < J; j++) for (let i = -I; i < I; i++) for (let l = -K; l < K; l++) { if (!on[k(i, j, l)]) continue; const f = (on[k(i + 1, j, l)] ? 0 : 1) | (on[k(i - 1, j, l)] ? 0 : 2) | (on[k(i, j + 1, l)] ? 0 : 4) | (on[k(i, j - 1, l)] ? 0 : 8) | (on[k(i, j, l + 1)] ? 0 : 16) | (on[k(i, j, l - 1)] ? 0 : 32); if (f) v.box(ox + i * u, oy + j * u, oz + l * u, u, u, u, colour((i + 0.5) * u, (j + 0.5) * u, (l + 0.5) * u, !!(f & 4)), false, f); } });
+}
+// inside an egg of radii (a, b, c) around (x0, y0, z0)
+export const egg = (x0, y0, z0, a, b, c) => (x, y, z) => ((x - x0) / a) ** 2 + ((y - y0) / b) ** 2 + ((z - z0) / c) ** 2 < 1;
+// how near a line from p to q, over its thickness there (w0 at p, w1 at q): inside under 1
+export const limb = (p, q, w0, w1 = w0) => { const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = d[0] ** 2 + d[1] ** 2 + d[2] ** 2; return (x, y, z) => { const t = Math.max(0, Math.min(1, ((x - p[0]) * d[0] + (y - p[1]) * d[1] + (z - p[2]) * d[2]) / l)); return Math.hypot(x - p[0] - d[0] * t, y - p[1] - d[1] * t, z - p[2] - d[2] * t) < w0 + (w1 - w0) * t; }; };
 
 /* --- what is kept on this browser: best times, what was found --- */
 const KEY = "a9-outings"; let book = null;
@@ -111,4 +170,3 @@ export function hud(rows) {
 }
 const L_put = (rows) => { rows.forEach(([k, t], i) => { let e = slip.children[i]; if (!e) { e = document.createElement("span"); e.append(document.createElement("small"), document.createTextNode("")); slip.append(e); } if (e.firstChild.textContent !== k) e.firstChild.textContent = k; if (e.lastChild.nodeValue !== t) e.lastChild.nodeValue = t; }); while (slip.children.length > rows.length) slip.lastChild.remove(); };
 export const seconds = (t) => `${t.toFixed(1).replace(".", ",")} s`;
-

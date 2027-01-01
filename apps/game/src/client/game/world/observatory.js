@@ -51,7 +51,7 @@ const round = (n, r, fn) => { for (let i = 0; i < n; i++) { const a = (i / n) * 
 
 export function init() {
   raise(L, (v, far, near) => { flight(v, near); terrace(v, near); drum(v, far, near); inside(v, far, near); way(v, WAY, 1.3); lamp(L, v, 101.4, -128.6); lamp(L, v, 106.8, -134.4); });
-  sign(L, 98.6, -130.2, "L'observatoire", [108, -138]); dome(); figures(); capstan();
+  sign(L, 98.6, -130.2, "L'observatoire", [108, -138]); skyline(); dome(); figures(); capstan();
   room = { name: "l'observatoire", closed: true }; camRoom(room, { box: [CX - 6.4, F, CZ - 6.4, CX + 6.4, F + 8, CZ + 6.4], gates: [{ s: "s", a0: CX - 1.3, a1: CX + 1.3, y1: F + 3.2, depth: 2.4 }], under: true, far: 9 });
   camVolume({ name: "flight", in: (p) => p.y > 0.6 && p.y < TOP - 0.2 && p.x > 107 && p.x < 141 && p.z < -135 && p.z > -149, dist: 14, pitch: [0.2, 0.9] });
   L.offer = offer; L.note = () => (said > 0 ? words : null); L.step = step; MORE.look = look;
@@ -62,13 +62,13 @@ function flight(v, near) {
   const n = 56, run = (LEG.x1 - LEG.x0) / n, up = LEG.y / n, step = (x, z, w, d, y, i) => { v.auto = false; surfAs(v, "stone", () => v.box(x, y - 0.3, z, w, 0.3, d, tone(mix(STONE, i, 3), i, 1, 0.07))); v.auto = true; solid(x, 0, z, w, y, d); };
   for (let i = 0; i < n; i++) step(LEG.x0 + i * run, LEG.z0, run, 4, (i + 1) * up, i);
   // its flank: courses of a metre, blind arches where it is high enough
-  v.auto = false; surfAs(v, "stone", () => { for (let x = LEG.x0; x < LEG.x1; x += 2) for (let y = 0; y < ((x - LEG.x0) / 28) * LEG.y; y += 1) { const h = Math.min(1, ((x - LEG.x0) / 28) * LEG.y - y), mid = (x - LEG.x0) % 8, hole = y < ((x - LEG.x0 - mid) / 28) * LEG.y - 3 && (mid === 2 || mid === 4) && y > 0.5; v.box(x, y, LEG.z1 - (hole ? 1.1 : 0.4), 2, h, 0.5, tone(hole ? "#5b6070" : mix(["#7b8090", "#717685", "#868b9b"], x, y), x, y, 0.08)); } }); v.auto = true;
+  v.auto = false; surfAs(v, "stone", () => { for (let x = LEG.x0; x < LEG.x1; x += 2) for (let y = 0; y < ((x - LEG.x0) / 28) * LEG.y; y += 1) { const h = Math.min(1, ((x - LEG.x0) / 28) * LEG.y - y), mid = (x - LEG.x0) % 8, hole = y < ((x - LEG.x0 - mid) / 28) * LEG.y - 3 && (mid === 2 || mid === 4) && y > 0.5; v.box(x, y, LEG.z1 - (hole ? 0.85 : 0.4), 2, h, 0.5, tone(hole ? "#5b6070" : mix(["#7b8090", "#717685", "#868b9b"], x, y), x, y, 0.08)); } }); v.auto = true;
   const rail = (x, y, z, w, d) => { surfAs(v, "stone", () => { v.auto = false; v.box(x, y - 0.4, z, w, 1.3, d, tone(STONE[1], x, z)).box(x - 0.04, y + 0.9, z - 0.04, w + 0.08, 0.16, d + 0.08, STONE[2]); v.auto = true; }); solid(x, y - 0.6, z, w, 2.6, d); };
   for (let i = 0; i < n; i += 4) for (const z of [LEG.z0, LEG.z1 - 0.4]) rail(LEG.x0 + i * run, (i + 4) * up, z, run * 4, 0.4);
   v.auto = false; surfAs(v, "stone", () => v.box(136, LEG.y - 0.35, -140, 4, 0.35, 4, STONE[2]).box(136, 0, -136.5, 4, LEG.y - 0.35, 0.5, "#7b8090").box(139.5, 0, -140, 0.5, LEG.y - 0.35, 4, "#717685")); v.auto = true; solid(136, 0, -140, 4, LEG.y, 4); rail(136, LEG.y, -136.4, 4, 0.4); rail(139.6, LEG.y, -140, 0.4, 4);
   const m = 17, rise = (TOP - LEG.y) / m, l = 8 / m; for (let i = 0; i < m; i++) step(LEG2.x0, LEG2.z1 - (i + 1) * l, 4, l, LEG.y + (i + 1) * rise, i + 70); for (let i = 0; i < m; i += 4) for (const x of [LEG2.x0, LEG2.x1 - 0.4]) rail(x, LEG.y + Math.min(m, i + 4) * rise, LEG2.z1 - Math.min(m, i + 4) * l, 0.4, Math.min(4, m - i) * l);
   for (const [x, z, y] of [[122, LEG.z1 - 0.3, 8.7], [136.3, -136.3, LEG.y], [115, LEG.z1 - 0.3, 4.5], [129, LEG.z1 - 0.3, 12.9]]) { near.box(x - 0.15, y + 1, z - 0.05, 0.3, 0.5, 0.3, "#3a3a44"); v.auto = false; v.box(x - 0.2, y + 1.5, z - 0.1, 0.4, 0.5, 0.4, "#ffc46b", "lamp"); near.box(x - 0.28, y + 2, z - 0.18, 0.56, 0.12, 0.56, "#3a3a44"); v.auto = true; light(L, x, y + 2, z - 1, 24, 13); }
-  leaf(() => { for (let i = 0; i < 60; i++) { const x = 110 + h2(i, 11) * 27, y = ((x - 108) / 28) * LEG.y, h = 0.6 + h2(i, 12) * Math.min(4, y * 0.6), s = 0.5 + h2(i, 13) * 0.8; near.box(x, Math.max(0, y + 0.5 - h - h2(i, 14) * y * 0.4), LEG.z1 + 0.08, s, h, 0.2, mix(IVY, i)); } });
+  leaf(() => { for (let i = 0; i < 60; i++) { const x = 110 + h2(i, 11) * 25, y = ((x - 108) / 28) * LEG.y, h = 0.6 + h2(i, 12) * Math.min(4, y * 0.6), s = 0.5 + h2(i, 13) * 0.8; near.box(x, Math.max(0, y + 0.5 - h - h2(i, 14) * y * 0.4), LEG.z1 + 0.08, s, h, 0.2, mix(IVY, i)); } });
 }
 /* --- the shelf: paving, its parapet on the side of the void, a bench that looks over the kingdom --- */
 function terrace(v, near) {
@@ -97,7 +97,7 @@ function drum(v, far, near) {
 function inside(v, far, near) {
   v.auto = false; for (let x = -8; x < 8; x++) for (let z = -8; z < 8; z++) { const d = Math.hypot(x + 0.5, z + 0.5); if (d > R - 0.9) continue; surfAs(v, "wood", () => v.box(CX + x, F - 0.35, CZ + z, 1, 0.35, 0.985, d > 2.4 && d < 3.7 ? tone("#4b4f63", x, z, 0.05) : tone(mix(["#7a5a42", "#6d4f3a", "#85644a"], z, Math.floor(x / 3)), x, z, 0.06))); } v.auto = true; solid(CX - 7.4, TOP - 0.3, CZ - 7.4, 14.8, 0.6, 14.8);
   const T0 = [CX - 5.6, CZ + 2.4]; v.box(T0[0] - 0.7, F, T0[1] - 1.2, 1.3, 0.95, 2.4, "#6b4a30"); near.box(T0[0] - 0.5, F + 0.95, T0[1] - 0.9, 0.9, 0.04, 1.3, "#e9e0c8").box(T0[0] - 0.3, F + 0.99, T0[1] - 0.6, 0.5, 0.02, 0.06, "#2b3a6a").box(T0[0] - 0.1, F + 0.95, T0[1] + 0.7, 0.4, 0.22, 0.3, "#8a2f2a"); far.box(T0[0] - 0.45, F + 0.95, T0[1] + 0.55, 0.22, 0.4, 0.22, "#ffcf7a", true); light(L, T0[0] + 0.5, F + 2, T0[1], 20, 9, "#ffb45a", "always");
-  for (const [a, h] of [[1.95, 2.6], [2.35, 2.2], [4.1, 2.6]]) { const x = CX + Math.sin(a) * 6.95, z = CZ + Math.cos(a) * 6.95; v.box(x - 0.6, F, z - 0.6, 1.2, h, 1.2, "#5f4632"); for (let k = 0; k < 3; k++) for (let i = 0; i < 6; i++) if (h2(i, k + a * 9) > 0.25) { const q = 0.5 + h2(i, k) * 0.14; near.box(x - Math.sin(a) * 0.62 - 0.45 + i * 0.16, F + 0.25 + k * 0.78, z - Math.cos(a) * 0.62 - 0.1, 0.13, q, 0.2, mix(["#8a2f2a", "#2b4a7a", "#4a6a3a", "#b8903a", "#5a3a6a"], i, k + a)); } }
+  for (const [a, h] of [[1.95, 2.6], [2.35, 2.2], [4.1, 2.6]]) { const x = CX + Math.sin(a) * 6.95, z = CZ + Math.cos(a) * 6.95; v.box(x - 0.6, F, z - 0.6, 1.2, h, 1.2, "#5f4632"); for (let k = 0; k < 3; k++) for (let i = 0; i < 6; i++) if (h2(i, k + a * 9) > 0.25) { const q = 0.5 + h2(i, k) * 0.14; near.box(...((sx) => (sx ? [x - Math.sign(Math.sin(a)) * 0.64 - 0.06, F + 0.25 + k * 0.78, z - 0.45 + i * 0.16, 0.12, q, 0.13] : [x - 0.45 + i * 0.16, F + 0.25 + k * 0.78, z - Math.sign(Math.cos(a)) * 0.64 - 0.06, 0.13, q, 0.12]))(Math.abs(Math.sin(a)) > Math.abs(Math.cos(a))), mix(["#8a2f2a", "#2b4a7a", "#4a6a3a", "#b8903a", "#5a3a6a"], i, k + a)); } }
   // the globe of the sky on its foot
   const g = [CX + 5.7, CZ + 3.8]; v.box(g[0] - 0.4, F, g[1] - 0.4, 0.8, 0.3, 0.8, "#5f4632").box(g[0] - 0.12, F + 0.3, g[1] - 0.12, 0.24, 0.5, 0.24, GOLD); for (const [w, h] of [[0.7, 1.2], [1.05, 0.9], [1.2, 0.5]]) near.box(g[0] - w / 2, F + 1.4 - h / 2, g[1] - w / 2, w, h, w, "#24346a"); near.box(g[0] - 0.72, F + 1.36, g[1] - 0.72, 1.44, 0.08, 1.44, GOLD); solid(g[0] - 0.6, F, g[1] - 0.6, 1.2, 2, 1.2);
   tipBox(g[0] - 0.7, F, g[1] - 0.7, 1.4, 2, 1.4, () => fiche("Le globe du ciel", "Six figures y sont gravées. Le reste du ciel est resté en blanc."));
@@ -105,10 +105,18 @@ function inside(v, far, near) {
 }
 
 /* --- the dome: copper outside, night inside, a slit one can see the sky through; it turns in one piece --- */
-const SLIT = 1.75, EL = 0.36; let shell = null, turnA = 4.25, turnV = 0;
+// The range stands up to 62 degrees over the room on its east side: a figure stands over the rock of its own bearing, never lower than LOWEST (43 degrees,
+// over the dome's drum). CEILING: they hang under the clouds (the lowest is at 81, sky.js), which would hide them. WIDE: half a figure, in radians; the slit shows 0.15 on each side
+const SLIT = 2.3, LOWEST = 0.75, CEILING = 52, WIDE = 0.13, AIR = 0.06, N_H = 72, horizon = [];
+function skyline() { // the rock's height seen from the capstan, every 5 degrees, the highest of what a figure is wide
+  const raw = []; for (let b = 0; b < N_H; b++) { const a = (b / N_H) * Math.PI * 2; let m = 0; for (let r = 10; r < 260; r += 2) { const k = mIdx(CX + Math.sin(a) * r, CZ + Math.cos(a) * r); if (k >= 0) m = Math.max(m, Math.atan2(MH[k] + 2 - F - 1.6, r)); } raw.push(m); } // (2: the trees and ledges on it)
+  const top = raw.map((_, b) => Math.max(...[-4, -3, -2, -1, 0, 1, 2, 3, 4].map((i) => raw[(b + i + N_H) % N_H]))); top.forEach((_, b) => horizon.push([-3, -2, -1, 0, 1, 2, 3].reduce((t, i) => t + Math.max(LOWEST, top[(b + i + N_H) % N_H] + AIR + WIDE), 0) / 7));
+}
+const highAt = (a) => { const q = ((((a / (Math.PI * 2)) % 1) + 1) % 1) * N_H, i = Math.floor(q); return horizon[i % N_H] + (horizon[(i + 1) % N_H] - horizon[i % N_H]) * (q - i); };
+let shell = null, turnA = 4.25, turnV = 0;
 function dome() {
   const v = new Vox(), g = new T.Group(), at = (r, el, a, s, h, c, m) => { const x = Math.sin(a) * Math.cos(el) * r, z = Math.cos(a) * Math.cos(el) * r; v.box(x - s / 2, Math.sin(el) * r - h / 2, z - s / 2, s, h, s, c, m); };
-  const cut = (r, el, a) => Math.abs(Math.sin(a) * Math.cos(el) * r) < SLIT && (Math.cos(a) > 0 || el > 1.35) && el > 0.06;
+  const cut = (r, el, a) => Math.abs(Math.sin(a) * Math.cos(el) * r) < SLIT && Math.cos(a) > 0 && el > 0.06 && el < 1.4; // (whole at the very top: the finial stands there)
   for (let k = 0; k <= 11; k++) { const el = (k / 11) * 1.5, n = Math.max(4, Math.round((2 * Math.PI * R * Math.cos(el)) / 0.98)); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; if (cut(R, el, a)) continue; const rib = Math.abs(Math.sin(a * 6)) < 0.16; surfAs(v, "slate", () => at(R + (rib ? 0.14 : 0), el, a, 1.12, 1.24, rib && k < 11 ? GOLD : tone(mix(COPPER, i, k), i, k, 0.08))); at(R - 0.62, el, a, 1.02, 1.16, mix(NIGHT, i, k)); if (h2(i, k + 40) > 0.72) at(R - 1.12, el, a, 0.09, 0.09, "#f3e6b0", true); } }
   // the slit's two cheeks, the ring it turns on
   for (let k = 1; k <= 11; k++) { const el = (k / 11) * 1.42, r = R + 0.1; for (const s of [-1, 1]) v.box(s * (SLIT + 0.12) - 0.2, Math.sin(el) * r - 0.65, Math.cos(el) * r - 0.65, 0.4, 1.3, 1.3, GOLD); }
@@ -118,21 +126,31 @@ function dome() {
   for (let i = 0; i < 9; i++) { const t = i / 8, w = 0.55 + t * 0.4; v.box(3.5 - t * 0.5 - w / 2, 0.6 + t * 2.3, 2 + t * 4 - w / 2, w, w, 0.62, i % 3 === 2 ? GOLD : "#8a5a2a"); } v.box(3.36, -0.3, 3.2, 0.2, 1.6, 0.2, "#5b6070").box(3.36, -0.4, 3.2, 0.24, 0.24, 4.4, "#5b6070");
   g.add(v.build()); g.position.set(CX, F + WALL + 0.25, CZ); g.rotation.y = turnA; L.root.add(g); shell = g;
 }
-/* --- the six figures: far beyond the slit in the sky's white, and in gold on the ceiling once found --- */
-const sky = [], gold = [];
+/* --- the six figures: far away in the sky, and once found in gold on the ceiling, which turns with the dome: they never cross the slit --- */
+const sky = [], gold = [], WHITE_ = new T.Color("#eaf4ff"), INK = new T.Color("#1b2a63"); let ink = null;
 function figures() {
-  const sm = new T.MeshBasicMaterial({ color: "#eaf4ff", toneMapped: false, fog: false }), gm = new T.MeshBasicMaterial({ color: "#ffd76a", toneMapped: false, fog: false }), A = new T.Vector3();
-  const O = new T.Object3D(), box = new T.BoxGeometry(1, 1, 1), put = (f, r, k, m) => {
-    const p = f.s.map(([x, y]) => { const a = f.a - x * 0.15 * k, e = EL + y * 0.15 * k; return new T.Vector3(Math.sin(a) * Math.cos(e) * r, Math.sin(e) * r, Math.cos(a) * Math.cos(e) * r); }), g = new T.InstancedMesh(box, m, f.s.length + f.l.length); let n = 0;
-    const bit = (w, l, to) => { O.lookAt(to); O.scale.set(w, w, l); O.updateMatrix(); g.setMatrixAt(n++, O.matrix); };
-    for (const q of p) { O.position.copy(q); bit(0.2 * k, 0.2 * k, A.set(0, 0, 0)); } for (const [i, j] of f.l) { O.position.copy(p[i]).add(p[j]).multiplyScalar(0.5); bit(0.045 * k, p[i].distanceTo(p[j]), p[j]); }
-    g.raycast = () => { /* the pointer goes through */ }; g.position.set(CX, F + WALL + 0.25, CZ); L.root.add(g); return g;
+  ink = new T.MeshBasicMaterial({ color: "#eaf4ff", toneMapped: false, fog: false }); const gm = new T.MeshBasicMaterial({ color: "#ffd76a", toneMapped: false, fog: false }), box = new T.BoxGeometry(1, 1, 1), O = new T.Object3D(), MID = new T.Vector3();
+  const put = (f, a0, el, r, k, star, line, deep, m, to) => {
+    const p = f.s.map(([x, y]) => { const e = el + y * k, a = a0 - (x * k) / Math.cos(el); return new T.Vector3(Math.sin(a) * Math.cos(e) * r, Math.sin(e) * r, Math.cos(a) * Math.cos(e) * r); }), g = new T.InstancedMesh(box, m, f.s.length + f.l.length); let n = 0;
+    const bit = (w, h, l) => { O.scale.set(w, h, l); O.updateMatrix(); g.setMatrixAt(n++, O.matrix); };
+    O.up.set(0, 1, 0); for (const q of p) { O.position.copy(q); O.lookAt(MID); bit(star, star, deep || star); }
+    for (const [i, j] of f.l) { O.position.copy(p[i]).add(p[j]).multiplyScalar(0.5); O.up.copy(O.position).normalize(); O.lookAt(p[j]); bit(line, deep || line, p[i].distanceTo(p[j])); }
+    g.raycast = () => { /* the pointer goes through */ }; g.frustumCulled = false; to.add(g); return g;
   };
-  for (const f of FIGURES) { const s = put(f, R + 1.2, 1, sm), d = put(f, R - 1.35, 0.94, gm); s.visible = false; d.visible = !!kept("stars")[f.name]; sky.push(s); gold.push(d); }
+  const far = new T.Group(); far.position.set(CX, F + WALL + 0.25, CZ); L.root.add(far);
+  FIGURES.forEach((f, i) => {
+    const e = highAt(f.a), r = CEILING / Math.sin(e + WIDE), s = put(f, f.a, e, r, WIDE, 0.022 * r, 0.006 * r, 0, ink, far); s.visible = false; sky.push(s);
+    // on the ceiling: seven places round the dome, the slit has the first. Deep enough to be set in the panels, whose faces step by 0.2
+    const d = put(f, ((i + 1) * Math.PI * 2) / 7, 0.62, R - 1.22, 0.24, 0.3, 0.1, 0.75, gm, shell); d.visible = !!kept("stars")[f.name]; gold.push(d);
+  });
 }
 /* --- the capstan in the middle: four bars one pushes round --- */
 let cap = null; const BAR = 2.9;
-function capstan() { const v = new Vox(); surfAs(v, "wood", () => { v.box(-0.45, 0, -0.45, 0.9, 1.2, 0.9, "#6b4a30").box(-0.6, 1.15, -0.6, 1.2, 0.25, 1.2, "#5f4632").box(-BAR, 0.86, -0.09, BAR * 2, 0.18, 0.18, "#8a6a4a").box(-0.09, 0.86, -BAR, 0.18, 0.18, BAR * 2, "#8a6a4a"); }); v.box(-0.5, 0.3, -0.5, 1, 0.12, 1, GOLD).box(-0.25, 1.4, -0.25, 0.5, 0.14, 0.5, GOLD); cap = new T.Group(); cap.add(v.build()); cap.position.set(CX, F, CZ); L.root.add(cap); solid(CX - 0.6, F, CZ - 0.6, 1.2, 1.4, 1.2); }
+function capstan() { const v = new Vox(); surfAs(v, "wood", () => { v.box(-0.45, 0, -0.45, 0.9, 1.2, 0.9, "#6b4a30").box(-0.6, 1.15, -0.6, 1.2, 0.25, 1.2, "#5f4632").box(-BAR, 0.86, -0.09, BAR * 2, 0.18, 0.18, "#8a6a4a").box(-0.09, 0.86, -BAR, 0.18, 0.18, BAR * 2, "#8a6a4a"); }); v.box(-0.5, 0.3, -0.5, 1, 0.12, 1, GOLD).box(-0.25, 1.4, -0.25, 0.5, 0.14, 0.5, GOLD); cap = new T.Group(); cap.add(v.build()); cap.position.set(CX, F, CZ); L.root.add(cap); solid(CX - 0.6, F, CZ - 0.6, 1.2, 1.4, 1.2);
+  // the bars stop you too: short boxes along each, known all round, that follow them
+  for (let b = 0; b < 4; b++) for (let k = 0; k < 7; k++) bars.push({ a: (b * Math.PI) / 2, r: 0.85 + k * 0.32, q: solid(CX - BAR, F + 0.84, CZ - BAR, BAR * 2, 0.2, BAR * 2) }); hands(); }
+const bars = []; let set = null;
+function hands() { if (set === turnA) return; set = turnA; for (const { a, r, q } of bars) { const x = CX + Math.sin(a + turnA) * r, z = CZ + Math.cos(a + turnA) * r; q[0] = x - 0.16; q[3] = x + 0.16; q[2] = z - 0.16; q[5] = z + 0.16; } }
 
 /* --- what one does: push, wait for a figure to stand in the slit --- */
 let room = null, push = null, still = 0, said = 0, words = "", all = 0; const TAU = Math.PI * 2, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), count = () => FIGURES.filter((f) => kept("stars")[f.name]).length;
@@ -141,30 +159,33 @@ function offer() {
   if (Math.abs(p.y - F) < 0.6 && Math.hypot(p.x - CX, p.z - CZ) < 3.6) return { text: "pousser le cabestan", run: () => { push = { t: 0, v: 0 }; snd("metalLatch", null, 0.5); } };
   if (!kept("stars").lens && p.distanceTo(LENS.at) < LENS.r) return { text: "ramasser la lentille", run: () => { kept("stars").lens = true; keep(); say(LENS.text()); snd("gem_shine", null, 0.5); burst(V(LENS.at.x, TOP + 0.4, LENS.at.z), "#bfeaf5", 18, 2.6); } }; return null;
 }
-// while one pushes, the camera stands low behind the bar and looks up at the slit; it goes there and comes back in half a second
-let up = 0; const EYE = new T.Vector3(), Q0 = new T.Quaternion(), Q1 = new T.Quaternion();
+// while one pushes, the camera stands low and looks up at the slit, at the height a figure would have there; it goes there and comes back in half a second
+let up = 0, lean = 1; const EYE = new T.Vector3(), Q0 = new T.Quaternion(), Q1 = new T.Quaternion();
 function look(dt) {
   up += ((push ? 1 : 0) - up) * (1 - Math.exp(-dt * 6)); if (up < 0.004) { up = 0; return; } const s = Math.sin(turnA), c = Math.cos(turnA);
-  Q0.copy(cam.quaternion); cam.position.lerp(EYE.set(CX - s * 5.6, F + 1.5, CZ - c * 5.6), up); cam.lookAt(CX + s * R * 0.92, F + WALL + 1.1, CZ + c * R * 0.92); Q1.copy(cam.quaternion); cam.quaternion.copy(Q0).slerp(Q1, up);
+  Q0.copy(cam.quaternion); const e = highAt(turnA), back = 5.2 - 6.2 * Math.min(1, Math.max(0, (e - LOWEST) / 0.55)); // (the higher it looks, the further forward: the top of the slit is over the capstan)
+  cam.position.lerp(EYE.set(CX - s * back, F + 1.6, CZ - c * back), up); cam.lookAt(cam.position.x + s * Math.cos(e), cam.position.y + Math.sin(e), cam.position.z + c * Math.cos(e)); Q1.copy(cam.quaternion); cam.quaternion.copy(Q0).slerp(Q1, up);
 }
 function say(t) { words = t; said = 8; }
-function found(f, i) { kept("stars")[f.name] = true; keep(); gold[i].visible = true; const n = count(); say(n === FIGURES.length ? `${f.name}, la dernière. Le plafond est complet.` : `${f.name} est au plafond.`); snd("magic_3", null, 0.6); burst(V(CX + Math.sin(f.a) * 6, F + WALL + 3, CZ + Math.cos(f.a) * 6), "#ffd76a", 34, 4); if (n === FIGURES.length) all = 6; }
+function found(f, i) { kept("stars")[f.name] = true; keep(); gold[i].visible = true; const n = count(); say(n === FIGURES.length ? `${f.name}, la dernière. Le plafond est complet.` : `${f.name} est au plafond.`); snd("magic_3", null, 0.6); burst(V(CX + Math.sin(f.a) * 5, F + WALL + 5, CZ + Math.cos(f.a) * 5), "#ffd76a", 34, 4); if (n === FIGURES.length) all = 6; }
 function step(dt, close) {
-  if (said > 0) said -= dt; const p = player.position, inIt = p.y > TOP - 0.6 && Math.hypot(p.x - CX, p.z - CZ) < R; room.closed = !(p.y > TOP - 0.6); for (const s of sky) s.visible = inIt;
+  if (said > 0) said -= dt; const p = player.position, inIt = p.y > TOP - 0.6 && Math.hypot(p.x - CX, p.z - CZ) < R; room.closed = !(p.y > TOP - 0.6); for (const s of sky) s.visible = inIt; if (inIt) ink.color.lerpColors(INK, WHITE_, Math.min(1, L_.lamp * 1.6)); // ink on the day, white on the night
   if (push && (S.tp || S.intro || !close)) { push = null; hud(null); } if (!close) return;
   const keys = S.keys, side = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("q") || keys.has("a") || keys.has("arrowleft") ? 1 : 0);
   if (push) {
     if (keys.has("z") || keys.has("w") || keys.has("s") || keys.has("arrowup") || keys.has("arrowdown")) { push = null; hud(null); } // you walk away from it
   }
   // heavy to start, slow to stop
-  turnV += ((push ? -side * 0.62 : 0) - turnV) * (1 - Math.exp(-dt * (side && push ? 2.2 : 3.4))); if (Math.abs(turnV) < 0.002) turnV = 0; turnA = (turnA + turnV * dt + TAU) % TAU; shell.rotation.y = turnA; cap.rotation.y = turnA;
+  turnV += ((push ? -side * 0.62 : 0) - turnV) * (1 - Math.exp(-dt * (side && push ? 2.2 : 3.4))); if (Math.abs(turnV) < 0.002) turnV = 0; turnA = (turnA + turnV * dt + TAU) % TAU; shell.rotation.y = turnA; cap.rotation.y = turnA; hands(); if (Math.abs(turnV) > 0.05) lean = turnV > 0 ? 1 : -1;
   if (push) {
-    push.t += dt; const a = turnA + Math.PI, r = 2.35, x = CX + Math.sin(a) * r, z = CZ + Math.cos(a) * r, k = Math.min(1, dt * 9 + (push.t > 0.6 ? 1 : 0)); p.x += (x - p.x) * k; p.z += (z - p.z) * k; p.y = F; PH.vy = 0; PH.ground = true; player.rotation.y = side || Math.abs(turnV) > 0.05 ? a + (turnV >= 0 ? 1 : -1) * Math.PI / 2 : turnA;
+    push.t += dt; const a = turnA + Math.PI - lean * 0.24, r = 2.35, x = CX + Math.sin(a) * r, z = CZ + Math.cos(a) * r, k = Math.min(1, dt * 9 + (push.t > 0.6 ? 1 : 0)); p.x += (x - p.x) * k; p.z += (z - p.z) * k; p.y = F; PH.vy = 0; PH.ground = true; player.rotation.y = side || Math.abs(turnV) > 0.05 ? a + (turnV >= 0 ? 1 : -1) * Math.PI / 2 : turnA;
     // the camera stays across from the slit
     S.yaw += wrap(turnA + Math.PI - S.yaw) * (1 - Math.exp(-dt * 7)); S.pitch += (0.04 - S.pitch) * (1 - Math.exp(-dt * 5)); const limbs = player.userData.limbs; if (limbs) { const w = Math.sin(simT * 8) * Math.min(0.7, Math.abs(turnV) * 1.6); limbs[0].rotation.x = w; limbs[1].rotation.x = -w; limbs[2].rotation.x = limbs[3].rotation.x = -1.35; }
     push.v -= dt; if (Math.abs(turnV) > 0.12 && push.v < 0) { push.v = 0.55; snd("creak2", null, 0.16, 0.7 + h2(simT, 1) * 0.2); }
     const i = FIGURES.findIndex((f) => Math.abs(wrap(f.a - turnA)) < 0.075); still = i >= 0 && Math.abs(turnV) < 0.2 ? still + dt : 0; if (i >= 0 && still > 0.7 && !kept("stars")[FIGURES[i].name]) found(FIGURES[i], i);
-    const now = i >= 0 && kept("stars")[FIGURES[i].name] ? FIGURES[i].name : "?"; hud([["Tourner", "Q et D"], ["Figures", `${count()} / ${FIGURES.length}`], ["Dans la fente", now]]);
+    const now = i >= 0 && kept("stars")[FIGURES[i].name] ? FIGURES[i].name : "?"; // the nearest one still to find, once it is a slit and a half away: which way to push
+    const next = FIGURES.filter((f) => !kept("stars")[f.name]).map((f) => wrap(f.a - turnA)).sort((p, q) => Math.abs(p) - Math.abs(q))[0], side2 = next !== undefined && i < 0 && Math.abs(next) < 0.7 ? (next > 0 ? "à gauche" : "à droite") : null;
+    hud([["Tourner", "Q et D"], ["Figures", `${count()} / ${FIGURES.length}`], side2 ? ["Une figure", side2] : ["Dans la fente", now]]);
   }
   if (all > 0) all -= dt; if (!REDUCED && L_.lamp >= 0) gold.forEach((g, i) => { const s = 1 + (all > 0 ? 0.02 * Math.sin(simT * 6 + i) : 0); g.scale.setScalar(s); });
 }
