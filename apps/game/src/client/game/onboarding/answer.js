@@ -1,3 +1,4 @@
+import { REWARDS } from "@archive-9/game-protocol/shop";
 import { REDUCED, V } from "../engine/boot.js";
 import { simT } from "../engine/three-setup.js";
 import { keep } from "../world/castle.js";
@@ -12,8 +13,8 @@ import { letterFly, letterGone, letterHand } from "./letter.js";
 import { myName } from "./sheet.js";
 
 /* ---------- the answer: your letter goes up to the eye, it is read, the answer comes down to you with your pay ---------- */
-// PAY: what a secret pays too (the admin panel's « Un secret rapporte »). Into this browser's purse, like every coin until the server holds it
-export const PAY = 150;
+// paid by the server, once (ROY.letter)
+const PAY = REWARDS.letter;
 const EYE = [0, 15.7, -13.2], T_UP = 1.5, T_READ = 2.7, T_DOWN = 1.1, T_END = 4.1;
 const A = { box: null, done: null, paid: false };
 /** The scene: the camera at your back, low, then up the tower with the letter. `then`: once it is over, or skipped. */
@@ -44,10 +45,10 @@ export function answerDrop() { A.done = null; A.box?.remove(); }
 export function answerTake() {
   const done = A.done; if (!done) return; A.done = null;
   if (!A.paid) {
-    // the coins go to the purse, which comes back on screen to receive them. SOUND: coins (SFX.coin), one by one
+    // the coins go to the purse, which comes back on screen to receive them. SOUND: the purse's own, when it is paid (ROY)
     hudShow("purse"); const from = A.box.querySelector(".coin").getBoundingClientRect(), to = document.querySelector("#broy").getBoundingClientRect();
     if (!REDUCED) for (let i = 0; i < 7; i++) { const c = el("acc-coin"); put(c, royCoin); c.style.cssText = `left:${from.left}px;top:${from.top}px;--x:${to.left + to.width / 2 - from.left - 12}px;--y:${to.top + 8 - from.top}px;--w:${i * 70}ms`; LAYER.append(c); setTimeout(() => c.remove(), 1400); }
-    ROY.st.bal += PAY; ROY.st.moves.unshift({ at: new Date().toISOString(), t: TXT.reason, n: PAY, s: "Le Royaume" }); ROY.save(); setTimeout(shopPurse, REDUCED ? 0 : 600);
+    ROY.letter(TXT.reason, PAY); setTimeout(shopPurse, REDUCED ? 0 : 600);
   }
   const b = A.box; b.classList.remove("in"); setTimeout(() => { if (!A.done) b.remove(); }, 400); done();
 }

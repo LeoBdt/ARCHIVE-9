@@ -1,6 +1,7 @@
 import { ARCHIVE_IDS, birdLands, LATE_M, housesOf, LAND_IDS, onArrivalWay, PLOTS, SECRET_IDS, standsAt, throughDoor, type FoundKind } from "@archive-9/game-protocol/places";
 import { toLook } from "@archive-9/game-protocol/look";
 import { gameOptions } from "@archive-9/game-protocol/account";
+import { PRICES } from "@archive-9/game-protocol/shop";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildWorld } from "../dev/no-browser.ts";
 import { devWorld } from "../dev/worlds.ts";
@@ -18,6 +19,8 @@ import { WEAR_SAVE } from "../game/actors/wear-player.js";
 import { adopt, mine } from "../game/net/others.js";
 import { CHOICES, OPT } from "../game/ui/options.js";
 import { PLACES } from "../game/ui/map.js";
+import { ROY, ROY_PRICE } from "../game/shop/shop.js";
+import { PURSE } from "./purse.ts";
 
 interface Point { x: number; y: number; z: number }
 interface Place { id: string; name: string; zone: { id: string }; b?: Building; shape: (p: Point) => boolean }
@@ -145,6 +148,10 @@ describe("where the server believes someone found something", () => {
     built.onPage(() => {
       const look = toLook({ head: "crown", top: { style: "coat" } });
       const at = "2026-12-31T10:00:00.000Z";
+      // Only once the server says it is theirs.
+      adopt({ pet: "renard" });
+      expect(mine().pet).toBeNull();
+      PURSE.own({ piece: ["head:crown"], emote: [], pet: ["renard"] });
       adopt({ look, pet: "renard", options: { amb: false, grain: "a", mix: { music: 0.3 } }, notes: { entered: true, photo: true, finales: { places: at }, petKey: "used", playedS: 900, walkedM: 40 } });
       expect(OPT).toMatchObject({ amb: false, grain: "a", mix: { music: 0.3 } });
       expect(WEAR_SAVE).toMatchObject({ entree: true, ia: "yes" });
@@ -154,6 +161,31 @@ describe("where the server believes someone found something", () => {
       expect(now.pet).toBe("renard");
       adopt({ pet: null });
       expect(mine().pet).toBeNull();
+    });
+  });
+
+  it("has the purse the server tells, and no other", () => {
+    built.onPage(() => {
+      const shop = ROY as { balance: number; shop: string; down: boolean; st: { moves: unknown[] }; owns: (kind: string, id: string) => boolean; waits: (kind: string, id: string) => boolean; give: (kind: string, id: string) => void; letterDue: (paidHere: boolean) => boolean };
+      expect(shop).toMatchObject({ balance: 0, shop: "wait", down: true });
+      expect(shop.letterDue(false)).toBe(false);
+      // The server never answered: the shop says so, and offers to ask again.
+      PURSE.silent = true;
+      expect(shop.shop).toBe("down");
+      const at = "2027-01-01T10:00:00.000Z";
+      const prices = structuredClone(PRICES);
+      prices.pet.rare = 12_000;
+      const waiting = { kind: "pet", id: "nuage", amount: -10_000, at, state: "answer" } as const;
+      PURSE.receive({ shop: "open", kept: true, balance: 1_234, prices, owned: { piece: ["head:crown"], emote: ["dragon"], pet: [] }, moves: [waiting, { kind: "secret", id: "la-grotte", amount: 150, at, state: "done" }, { kind: "emote", id: "dragon", amount: -16_000, at, state: "done" }, { kind: "piece", id: "hair:twin", amount: -300, at, state: "refused" }] });
+      expect(shop).toMatchObject({ balance: 1_234, shop: "open", down: false });
+      expect(ROY_PRICE).toMatchObject({ pet: { rare: 12_000, donne: 0 } });
+      expect([shop.owns("outfit", "head:crown"), shop.owns("emote", "dragon"), shop.owns("pet", "renard"), shop.waits("pet", "nuage")]).toEqual([true, true, false, true]);
+      expect(shop.st.moves).toMatchObject([{ n: -10_000, t: expect.stringMatching(/^Familier /) as string, s: "en attente de Royaume Games" }, { t: "Secret trouvé : La grotte", n: 150, s: "reçu" }, { t: "Émote Dragon", n: -16_000 }, { t: "Tenue Couettes", off: true, s: "refusé, rien n'a été payé" }]);
+      expect(shop.letterDue(true)).toBe(true);
+      // The page can't give itself anything.
+      shop.give("pet", "renard");
+      shop.down = true;
+      expect([shop.owns("pet", "renard"), shop.down]).toEqual([false, false]);
     });
   });
 

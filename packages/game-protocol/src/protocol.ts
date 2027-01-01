@@ -1,9 +1,10 @@
 import type { GameAccount } from "./account.ts";
 import type { Emote, Look, Pet } from "./look.ts";
 import type { FoundKind } from "./places.ts";
+import type { DealEnd, ItemKind, Purse } from "./shop.ts";
 
 /** Raised with every change an open page wouldn't understand: it is then asked to reload. */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 /** The subprotocol both sides name; the ticket travels next to it, so nobody connects without one. */
 export const SUBPROTOCOL = "a9-jeu";
@@ -63,6 +64,10 @@ export type ServerMessage =
   | { t: "found"; kind: FoundKind; id: string; at: string }
   /** They weren't there: it isn't. */
   | { t: "unfound"; kind: FoundKind; id: string }
+  /** What they have and what they own: after they come in, when they ask, and each time it changes. */
+  | { t: "purse"; purse: Purse }
+  /** The answer to a purchase, to the window that asked. The purse that goes with it came just before. */
+  | { t: "deal"; kind: ItemKind; id: string; end: DealEnd }
   /** That move was refused: stand here, and number the next ones `n`. */
   | { t: "back"; n: number; pose: WirePose }
   /** Ask the site for a new ticket: this one ends soon. */

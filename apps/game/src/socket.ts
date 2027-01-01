@@ -1,12 +1,15 @@
 import { Allowance } from "@archive-9/game-protocol/allowance";
-import { CLOSE, PROTOCOL_VERSION, SUBPROTOCOL, TICK_MS } from "@archive-9/game-protocol/protocol";
+import { CLOSE, PROTOCOL_VERSION, SUBPROTOCOL, TICK_MS, type ServerMessage } from "@archive-9/game-protocol/protocol";
 import { readClientMessage } from "@archive-9/game-protocol/client-message";
+import { LETTER_NEEDS, nothingOwned, PRICES, type Purse } from "@archive-9/game-protocol/shop";
 import { SIGNS_BURST, SIGNS_PER_S } from "@archive-9/game-protocol/rules";
 import { readTicket, UsedTickets } from "@archive-9/game-protocol/ticket";
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { Accounts, type Account, type Store } from "./accounts.ts";
+import type { Roy } from "./roy.ts";
+import { Till, type TillStore } from "./till.ts";
 import { World, type Player } from "./world.ts";
 
 export const SOCKET_PATH = "/jeu/ws";
@@ -26,6 +29,8 @@ export const PLAYERS_MAX = 60;
 
 /** What changes how someone looks to all the others, unlike a move: rarer, and each one is work for every page. */
 const SIGNS = new Set(["look", "pet", "sit", "emote"]);
+/** What asks the database or the ROY service something: the same pace, counted apart. */
+const ASKS = new Set(["purse", "buy", "letter"]);
 
 export interface SocketDeps {
   /** Shared with the site, which signs the tickets. */
@@ -34,7 +39,9 @@ export interface SocketDeps {
   origin: string;
   path?: string;
   /** Where the accounts are kept. Without it, nothing of a player outlives their visit here. */
-  store?: Store | undefined;
+  store?: (Store & Partial<TillStore>) | undefined;
+  /** The way to the ROY. Null or absent: the shop is closed, and rewards wait. */
+  roy?: Roy | null;
   /** Milliseconds that never go back. */
   now?: () => number;
   /** Who left and why, and which pages of ours were turned away. */
@@ -53,11 +60,17 @@ export interface GameSocket {
   cut: () => void;
 }
 
+/** For whoever nothing is kept of. */
+const NO_PURSE: Purse = { shop: "closed", kept: false, balance: null, prices: PRICES, owned: nothingOwned(), moves: [] };
+
+/** A store that keeps the movements too: the database always does, a test's may not. */
+const sells = (store: SocketDeps["store"]): store is Store & TillStore => store?.order !== undefined;
+
 /**
  * Lets people in at /jeu/ws, a ticket in hand. Any refusal is a plain 404, which the proxy
  * replaces with the site's own answer: from outside, the address doesn't exist.
  */
-export function attachSocket(server: Server, { secret, origin, path: at = SOCKET_PATH, store, now = () => Math.round(performance.timeOrigin + performance.now()), log = () => undefined }: SocketDeps): GameSocket {
+export function attachSocket(server: Server, { secret, origin, path: at = SOCKET_PATH, store, roy = null, now = () => Math.round(performance.timeOrigin + performance.now()), log = () => undefined }: SocketDeps): GameSocket {
   const world = new World();
   const accounts =
     store &&
@@ -67,12 +80,45 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
       },
       stored: (account, found) => {
         world.confirm(account, found);
+        owe(account.memberId, found);
       },
       gone: (memberId) => {
         world.forget(memberId, now());
         log({ players: world.size }, "account erased, player out");
       },
     });
+  const till =
+    accounts && sells(store)
+      ? new Till({
+          store,
+          roy,
+          log,
+          now,
+          here: (memberId) => accounts.here(memberId) !== null,
+          changed: (memberId, purse) => {
+            accounts.here(memberId)?.own(purse.owned);
+            world.tell(memberId, { t: "purse", purse });
+          },
+        })
+      : null;
+  const owe = (memberId: string, found: readonly { kind: string; id: string }[]) => {
+    const secrets = found.filter((f) => f.kind === "secret").map(({ id }) => ({ kind: "secret" as const, id }));
+    if (secrets.length) pursue(till?.won(memberId, secrets));
+  };
+  /** Nobody waits for it, and nothing is lost: what isn't written now is at the next entry. */
+  const pursue = (work: Promise<unknown> | undefined) => {
+    work?.catch((err: unknown) => {
+      log({ err }, "ROY not followed to the end");
+    });
+  };
+  const showPurse = async (memberId: string, to: (message: ServerMessage) => void) => {
+    if (!till) return;
+    const purse = await till.purse(memberId);
+    // Gone meanwhile: nothing of their ROY stays here.
+    if (!accounts?.here(memberId)) till.forget(memberId);
+    accounts?.here(memberId)?.own(purse.owned);
+    to({ t: "purse", purse });
+  };
   const used = new UsedTickets();
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MESSAGE_MAX_BYTES, perMessageDeflate: false, handleProtocols: () => SUBPROTOCOL });
   const alive = new WeakSet<WebSocket>();
@@ -138,6 +184,7 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
       if (left || !account) return;
       left = true;
       void accounts?.close(account);
+      if (!accounts?.here(account.memberId)) till?.forget(account.memberId);
     };
     // Also when the connection drops before it is one.
     socket.once("close", leave);
@@ -172,24 +219,68 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
         leave();
         log({ player: player.id, players: world.size, code, why: cuts.get(ws) }, "player out");
       });
-      listen(ws, player);
+      listen(ws, player, link.send);
+      if (account?.kept) {
+        // Every secret they have, and not only the new ones: the server may have stopped between a find and its reward.
+        owe(account.memberId, account.toPage().found);
+        pursue(
+          showPurse(account.memberId, (message) => {
+            world.tell(account.memberId, message);
+          }),
+        );
+      } else link.send(JSON.stringify({ t: "purse", purse: NO_PURSE } satisfies ServerMessage));
     });
   }
 
-  function listen(ws: WebSocket, player: Player) {
+  function listen(ws: WebSocket, player: Player, send: (text: string) => void) {
     const messages = new Allowance(MESSAGES_PER_S, MESSAGES_BURST, now());
     const signs = new Allowance(SIGNS_PER_S, SIGNS_BURST, now());
+    const asks = new Allowance(SIGNS_PER_S, SIGNS_BURST, now());
+    const answer = (message: ServerMessage) => {
+      if (ws.readyState === ws.OPEN) send(JSON.stringify(message));
+    };
+    const { memberId } = player;
     ws.on("message", (data: Buffer, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
       const time = now();
       const message = messages.take(time) && !isBinary ? readClientMessage(data.toString()) : null;
-      if (!message || (SIGNS.has(message.t) && !signs.take(time))) {
+      if (!message || (SIGNS.has(message.t) && !signs.take(time)) || (ASKS.has(message.t) && !asks.take(time))) {
         ws.close(CLOSE.misbehaved);
         return;
       }
-      if (message.t !== "renew") {
-        if (world.receive(player, message, time)) void accounts?.write(player.memberId);
-        return;
+      // Whoever asked to be forgotten has no purse: nothing could be kept of what they buy.
+      const counter = player.account?.kept ? till : null;
+      switch (message.t) {
+        case "purse":
+          if (counter) pursue(showPurse(memberId, answer));
+          else answer({ t: "purse", purse: NO_PURSE });
+          return;
+        case "letter":
+          // Not yet: nothing is answered, and their page asks again (net/purse.ts).
+          if (!player.account?.has(LETTER_NEEDS.kind, LETTER_NEEDS.id)) return;
+          pursue(counter?.won(memberId, [{ kind: "letter", id: "first" }]).then(() => showPurse(memberId, answer)));
+          return;
+        case "buy": {
+          const { kind, id, price } = message;
+          if (!counter) {
+            answer({ t: "deal", kind, id, end: "closed" });
+            return;
+          }
+          pursue(
+            counter.buy(memberId, kind, id, price).then(async (end) => {
+              await showPurse(memberId, answer).catch((err: unknown) => {
+                log({ err }, "purse not read");
+              });
+              answer({ t: "deal", kind, id, end });
+            }),
+          );
+          return;
+        }
+        case "renew":
+          break;
+        default:
+          if (world.receive(player, message, time)) void accounts?.write(memberId);
+          return;
       }
       const ticket = readTicket(secret, message.ticket);
       if (ticket?.memberId === player.memberId && used.use(ticket)) world.renew(player, time);
@@ -223,6 +314,7 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
     for (const ws of sockets.clients) ws.terminate();
   };
   const saved = async () => {
+    await till?.stop();
     await accounts?.stop();
   };
   return { world, expel, stop, cut, saved };
