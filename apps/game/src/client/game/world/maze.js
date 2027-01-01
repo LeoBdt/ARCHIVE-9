@@ -1,15 +1,18 @@
 import * as T from "three";
 import { REDUCED, V } from "../engine/boot.js";
-import { Vox, h2, sh, simT, solid } from "../engine/three-setup.js";
+import { Vox, h2, pixTex, sh, simT, solid } from "../engine/three-setup.js";
 import { surfAs } from "../engine/surfaces.js";
 import { NS_FAM, NS_M, set_NS_M } from "../engine/surfaces-nature.js";
 import { player } from "../actors/people.js";
 import { camVolume } from "../camera/camera.js";
 import { burst } from "../data/flows.js";
 import { snd } from "../sound/sound.js";
+import { glowOf } from "../look/wear.js";
 import { fiche } from "../ui/info-sheet.js";
+import { haloTex } from "./lights.js";
 import { CELL, COLS, COURT, ENTRY, FOX, MX0, MZ0, ROWS, inCourt, isGap, isOpen, middle, route } from "./maze-plan.js";
-import { bay, boards, egg, hud, keep, kept, lamp, lantern, light, limb, mix, nearWay, outing, painted, raise, rope as cord, sculpt, seat, seconds, sign, soft, tone, wall, way } from "./outings.js";
+import { bay, bed, bloom, boards, egg, hud, keep, kept, lamp, lantern, light, limb, mix, nearWay, outing, painted, raise, rope as cord, sculpt, seat, seconds, sign, soft, tone, wall, way } from "./outings.js";
+import { Glow } from "./outings-finish.js";
 import { play } from "./outings-sounds.js";
 import { tipBox } from "./surroundings.js";
 
@@ -31,7 +34,7 @@ export const FOXY = { name: "Le renard de pierre", at: { x: middle(...FOX)[0] - 
 const GREEN = ["#2f6b34", "#356f38", "#2a6231"], leaf = (fn) => { const was = NS_M; set_NS_M({ def: NS_FAM.leaf3 }); try { fn(); } finally { set_NS_M(was); } };
 
 export function init() {
-  raise(L, (v, far, near) => { floor(v, near); leaf(() => hedges(v, far, near)); hut(v, far, near); court(v, far, near); approach(v); });
+  raise(L, (v, far, near) => { floor(v, near); leaf(() => hedges(v, far, near)); hut(v, far, near); court(v, far, near); enclosure(v, far, near); approach(v); crooks(near); });
   sign(L, -7.4, 178.6, "Le labyrinthe", [-22, 190]); lights();
   alley = camVolume({ name: "maze", in: (p) => p.y < 2.4 && p.x > MX0 && p.x < X1 - 0.5 && p.z > MZ0 && p.z < Z1, dist: 5.5, pitch: LOW.slice() });
   camVolume({ name: "mazehut", in: (p) => p.y > UP - 0.4 && Math.abs(p.x - TX) < HW + 0.3 && p.z > HZ0 && p.z < HZ1, dist: 7, pitch: [0.06, 0.2] }); // (under the eaves: 7 m at 0.2 is 1.4 over your head's 1.5, and they are at 3.5)
@@ -68,7 +71,29 @@ function hedges(v, far, near) {
     const a = [Math.min(c, COLS - 1), r], b = [c === COLS ? COLS : c - 1, r], gap = r < ROWS && c > 0 && c < COLS && isGap(a, b), s = r < ROWS && !gap && shut(a, b); if (gap) hedge(v, near, MX0 + c * CELL - h + 0.03, MZ0 + r * CELL + h, TH - 0.06, CELL - TH, true);
     if (s && from === null) from = r; if (!s && from !== null) { // (2 cm off the others' planes)
       hedge(v, near, MX0 + c * CELL - h + 0.02, MZ0 + from * CELL - h + 0.02, TH - 0.04, (r - from) * CELL + TH - 0.04); from = null; } }
-  for (let c = 0; c <= COLS; c++) for (let r = 0; r <= ROWS; r++) { const k = h2(c * 3 + 1, r * 5 + 2), x = MX0 + c * CELL, z = MZ0 + r * CELL; if (inCourt(c, r) && inCourt(c - 1, r - 1)) continue; if (k < 0.6) continue; const g = mix(GREEN, c, r); if (k < 0.8) for (const [y, w] of [[0, 0.7], [0.3, 1.15], [0.65, 1.3], [1.05, 1.05], [1.4, 0.6]]) far.box(x - w / 2, H + y, z - w / 2, w, 0.4, w, sh(g, 1 + y * 0.12)); else for (let i = 0; i < 6; i++) { const w = 1.3 - i * 0.2; far.box(x - w / 2, H + i * 0.42, z - w / 2, w, 0.43, w, sh(g, 0.96 + i * 0.05)); } }
+  for (let c = 0; c <= COLS; c++) for (let r = 0; r <= ROWS; r++) { const k = h2(c * 3 + 1, r * 5 + 2), x = MX0 + c * CELL, z = MZ0 + r * CELL; if (inCourt(c, r) && inCourt(c - 1, r - 1)) continue; if (k < 0.6 || c === 0 || r === 0 || c === COLS || r === ROWS) continue; const g = mix(GREEN, c, r); if (k < 0.8) for (const [y, w] of [[0, 0.7], [0.3, 1.15], [0.65, 1.3], [1.05, 1.05], [1.4, 0.6]]) far.box(x - w / 2, H + y, z - w / 2, w, 0.4, w, sh(g, 1 + y * 0.12)); else for (let i = 0; i < 6; i++) { const w = 1.3 - i * 0.2; far.box(x - w / 2, H + i * 0.42, z - w / 2, w, 0.43, w, sh(g, 0.96 + i * 0.05)); } }
+}
+
+/* --- the enclosure: the outer hedge stands on a kerb of stone, thicker every cell where it is clipped as a pillar, a ball or a point on each, a lip all
+   along its top; at its foot, outside, a bed of flowers that keeps the neighbours' lawn off it --- */
+const TRIM = ["#34753a", "#3c8042", "#2f6b34"], EDGE = TH / 2;
+function enclosure(v, far, near) {
+  const ez = middle(...ENTRY)[1], gate = (x, z) => x > X1 - 1 && Math.abs(z - ez) < CELL / 2 + 0.3;
+  // (a pillar swells outwards only: inside, the alley keeps its width)
+  const swell = (n, lo, hi) => (n === lo ? -1 : n === hi ? 1 : 0), pillar = (x0, z0, corner) => { const w = corner ? 2.2 : 2.06, k = w / 2 - EDGE, x = x0 + swell(x0, MX0, X1) * k, z = z0 + swell(z0, MZ0, Z1) * k, g = tone(TRIM[2], x, z, 0.05); leaf(() => { v.box(x - w / 2, 0.3, z - w / 2, w, H - 0.1, w, g).box(x - w / 2 - 0.1, H + 0.2, z - w / 2 - 0.1, w + 0.2, 0.3, w + 0.2, TRIM[1]);
+      if (corner) { far.box(x - 0.8, H + 0.5, z - 0.8, 1.6, 0.4, 1.6, TRIM[0]); for (let i = 0; i < 7; i++) { const q = 1.5 - i * 0.2; far.box(x - q / 2, H + 0.9 + i * 0.4, z - q / 2, q, 0.41, q, sh(TRIM[2], 0.96 + i * 0.05)); } } else for (const [y, q] of [[0, 0.7], [0.3, 1.15], [0.65, 1.3], [1.05, 1.05], [1.4, 0.6]]) far.box(x - q / 2, H + 0.5 + y, z - q / 2, q, 0.4, q, sh(TRIM[0], 0.94 + y * 0.14));
+      for (let i = 0; i < 12; i++) { const s = 0.3 + h2(i, x) * 0.35, t = (h2(z, i) - 0.5) * (w - s), y = 0.5 + h2(i, z) * (H - 1), f = i % 4; near.box(f < 2 ? x + t - s / 2 : f === 2 ? x + w / 2 - 0.04 : x - w / 2 - 0.1, y, f > 1 ? z + t - s / 2 : f ? z + w / 2 - 0.04 : z - w / 2 - 0.1, f < 2 ? s : 0.14, s * 0.8, f < 2 ? 0.14 : s, tone(TRIM[i % 3], i, z, 0.16)); } });
+    surfAs(v, "stone", () => v.box(x - w / 2 - 0.16, -0.05, z - w / 2 - 0.16, w + 0.32, 0.4, w + 0.32, "#a7a398")); solid(x - w / 2, 0, z - w / 2, w, H + 0.4, w); };
+  for (let c = 0; c <= COLS; c++) for (const r of [0, ROWS]) pillar(MX0 + c * CELL, MZ0 + r * CELL, c === 0 || c === COLS); for (let r = 1; r < ROWS; r++) for (const c of [0, COLS]) if (c === 0 || Math.abs(MZ0 + r * CELL - ez) > 2.5) pillar(MX0 + c * CELL, MZ0 + r * CELL, false);
+  // the kerb and the lip between two pillars, a soft edge of leaves over it
+  const along = (x0, z0, x1, z1) => { const ns = x0 === x1, n = Math.round((ns ? z1 - z0 : x1 - x0) / CELL); for (let i = 0; i < n; i++) { const x = ns ? x0 : x0 + i * CELL + 1, z = ns ? z0 + i * CELL + 1 : z0; if (gate(x, z + 1)) continue; const w = ns ? TH : CELL - 2, d = ns ? CELL - 2 : TH, a = ns ? x - EDGE : x, b = ns ? z : z - EDGE;
+      surfAs(v, "stone", () => v.box(a - (ns ? 0.18 : 0), -0.05, b - (ns ? 0 : 0.18), w + (ns ? 0.36 : 0), 0.34, d + (ns ? 0 : 0.36), "#98948a")); leaf(() => { v.box(a - (ns ? 0.12 : 0), H - 0.16, b - (ns ? 0 : 0.12), w + (ns ? 0.24 : 0), 0.3, d + (ns ? 0 : 0.24), TRIM[1]);
+        for (let k = 0; k < 9; k++) { const s = 0.3 + h2(k, x + z) * 0.4, t = h2(x - z, k) * (CELL - 2 - s), side = k % 2, y = H - 0.24 + h2(k, 7) * 0.2; near.box(ns ? (side ? a + w + 0.02 : a - 0.16) : a + t, y, ns ? b + t : side ? b + d + 0.02 : b - 0.16, ns ? 0.14 : s, 0.24, ns ? s : 0.14, tone(TRIM[k % 3], k, x, 0.14)); near.box(ns ? a + 0.2 + h2(k, 3) * 1 : a + t, H + 0.12, ns ? b + t : b + 0.2 + h2(k, 3) * 1, s, 0.1, s, tone(TRIM[(k + 1) % 3], x, k, 0.12)); } }); } };
+  along(MX0, MZ0, X1, MZ0); along(MX0, Z1, X1, Z1); along(MX0, MZ0, MX0, Z1); along(X1, MZ0, X1, Z1);
+  // the beds: on the north, where the houses are, and on the east, by the way. A kind for each stretch, a tuft along the outer edge, a gap now and then
+  const N0 = MZ0 - 1.24, E0 = X1 + 1.24, KIND = ["white", "violet", "cream", "red", "blue", "gold", "orange"];
+  bed(L, [MX0 - 1, N0 - 1.05, X1 + 2.3, N0], (x, z) => (h2(Math.floor(x / 1.3), 5) < 0.16 ? null : z < N0 - 0.72 ? "" : KIND[Math.floor((x - MX0 + 2) / CELL) % 7]));
+  bed(L, [E0, N0, E0 + 1.05, Z1], (x, z) => (Math.abs(z - ez) < 4.6 || h2(Math.floor(z / 1.3), 9) < 0.16 ? null : x > E0 + 0.72 ? "" : KIND[Math.floor((z - MZ0 + 8) / CELL) % 7]));
 }
 
 /* --- the hut: eight posts, a floor of planks, a wide roof of green slates, the bell in its middle; benches, and a table with the maze carved on it --- */
@@ -123,7 +148,7 @@ function bronze() {
 }
 function court(v, far, near) {
   // under the hut: two beds of flowers and a bench between them, against the north hedge
-  for (const x of [-65, -60.4]) { wall(v, x, 0, 202.9, 1.4, 0.55, 1.1, "#8d8d98"); v.auto = false; v.box(x - 0.05, 0.55, 202.85, 1.5, 0.12, 1.2, "#9a9aa6"); v.auto = true; leaf(() => near.box(x + 0.12, 0.62, 203.05, 1.16, 0.42, 0.8, "#3a7a3c")); soft(() => { for (let i = 0; i < 14; i++) near.box(x + 0.1 + h2(i, x) * 1.05, 0.93 + h2(i, 4) * 0.08, 203.05 + h2(4, i) * 0.7, 0.18, 0.14, 0.18, mix(["#e05a6a", "#f5d76e", "#f3f0e7"], i, x)); }); }
+  for (const x of [-65, -60.4]) { wall(v, x, 0, 202.9, 1.4, 0.55, 1.1, "#8d8d98"); v.auto = false; v.box(x - 0.05, 0.55, 202.85, 1.5, 0.12, 1.2, "#9a9aa6"); v.auto = true; leaf(() => near.box(x + 0.12, 0.62, 203.05, 1.16, 0.2, 0.8, "#3a7a3c")); bed(L, [x + 0.12, 203.05, x + 1.28, 203.85], (a) => (a < x + 0.7 ? "red" : "white"), { y: 0.8, step: 0.24 }); }
   surfAs(v, "stone", () => v.box(-63.2, 0, 203, 2.4, 0.4, 0.6, "#8d8d98").box(-63.3, 0.4, 202.95, 2.6, 0.12, 0.72, "#a6a6b2")); for (const x of [-62.6, -61.4]) seat(x, 0.52, 203.3, 0);
   // the fox, asleep in his corner, nose under his tail: cubes of 4 cm
   const { x, z } = FOXY.at; wall(v, x - 0.95, 0, z - 0.65, 1.9, 0.4, 1.3, "#6b6b75"); v.auto = false; v.box(x - 1, 0.34, z - 0.7, 2, 0.1, 1.4, "#7d7d8c"); v.auto = true;
@@ -140,26 +165,48 @@ function approach(v) {
   way(v, WAY, 1.6); for (const [x, z] of [[-14.6, 190.4], [-26, 192.6], [-35.4, 202.6], [-35.4, 196.8]]) lamp(L, v, x, z);
   const x = X1 + 0.9, z = middle(...ENTRY)[1]; for (const s of [-1, 1]) { const a = z + s * 1.9 - 0.6; wall(v, x, 0, a, 1.2, 4.2, 1.2, "#7d7d8c"); v.auto = false; v.box(x - 0.15, 0, a - 0.15, 1.5, 0.5, 1.5, "#6b6b75").box(x - 0.15, 4.2, a - 0.15, 1.5, 0.3, 1.5, "#9a9aa6").box(x + 0.25, 4.5, a + 0.25, 0.7, 0.7, 0.7, "#8d8d98").box(x + 0.1, 5.2, a + 0.1, 1, 0.22, 1, "#9a9aa6"); v.auto = true; }
   v.auto = false; v.box(x + 0.15, 4.2, z - 1.4, 0.9, 0.8, 2.8, "#7d7d8c").box(x + 0.05, 5, z - 1.5, 1.1, 0.25, 3, "#9a9aa6"); v.auto = true; const m = painted("Le labyrinthe", 3, 0.6); m.position.set(x + 1.08, 4.6, z); m.rotation.y = Math.PI / 2; L.root.add(m);
+  // the gate is held to the hedge: a low wall on each side that steps down, a ball at its end, and slabs before it where the way arrives
+  for (const s of [-1, 1]) for (const [k, h] of [[0, 2.1], [1, 1.6], [2, 1.15]]) { const l = 0.95, a = z + s * (2.5 + k * l) - (s < 0 ? l : 0); wall(v, x + 0.2, 0, a, 0.8, h, l, "#7d7d8c"); surfAs(v, "stone", () => v.box(x + 0.1, h, a, 1, 0.16, l, "#9a9aa6")); if (k === 2) { const b = a + l / 2; v.auto = false; v.box(x + 0.3, 1.31, b - 0.3, 0.6, 0.14, 0.6, "#8d8d98").box(x + 0.25, 1.45, b - 0.22, 0.7, 0.44, 0.44, "#a6a6b2").box(x + 0.38, 1.45, b - 0.35, 0.44, 0.44, 0.7, "#a6a6b2").box(x + 0.38, 1.38, b - 0.22, 0.44, 0.6, 0.44, "#b2b2bd"); v.auto = true; } }
+  v.auto = false; surfAs(v, "stone", () => { for (let i = 0; i < 4; i++) for (let j = -2; j < 3; j++) { if (i === 3 && Math.abs(j) > 1) continue; v.box(x + 1.3 + i * 1.02, -0.06, z - 0.5 + j * 1.02, 0.97, 0.1 + h2(i, j + 9) * 0.03, 0.97, tone(mix(["#a7a398", "#98948a", "#b4afa2"], i, j), j, i, 0.06)); } }); v.auto = true;
+  for (const s of [-1, 1]) for (let i = 0; i < 9; i++) bloom(L, x + 1.5 + h2(i, 2) * 1.1, z + s * (2.9 + h2(i, s + 3) * 2.2), i % 2 ? "white" : "red", 0);
 }
 
-/* --- the way out: a string of small lights over the path, for a minute and a half; the time you took to reach the middle --- */
+/* --- the way out: every alley has its lantern, hung from a crook planted in a hedge, and they all sleep. The bell wakes those of the way, one after the other,
+   for a minute and a half; the time you took to reach the middle --- */
 const SIDES = [[-1, 0], [1, 0], [0, -1], [0, 1]], LOW = [0.1, 0.3], OVER = [1, 1.1]; // OVER: from your chest at 1.5, 1.2 m from a hedge 3.2 high, the eye passes over it above 0.96
-const N = 120, OUT = 90; let alley = null, trail = null, points = [], shown = 0, said = 0, clock = null, praise = 0;
+const M4 = new T.Matrix4(), INK = new T.Color(), ASLEEP = new T.Color("#1c2b26"), AWAKE = new T.Color("#ffffff"), OUT = 90; let alley = null, glass = null, halo = null, flies = null, points = [], path = [], shown = 0, said = 0, clock = null, praise = 0;
+// a crook of iron on the hedge beside each cell, leaning over its middle; its lantern 3.1 up: over your head, under the eye that looks down from the hut
+const HANG = 3.05, IRON = "#2b2b35", BRASS = "#a8813a", beside = (c, r) => { const s = SIDES.find(([p, q], i) => !isOpen([c, r], [c + p, r + q]) && !(c === ENTRY[0] && r === ENTRY[1] && p === 1) && h2(c + i, r) > 0.3) ?? SIDES.find(([p, q]) => !isOpen([c, r], [c + p, r + q])) ?? SIDES[0]; return s; };
+function crooks(near) {
+  for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) { if (inCourt(c, r)) continue; const [x, z] = middle(c, r), [sx, sz] = beside(c, r), hx = x + sx * 1.75, hz = z + sz * 1.75, lx = x + sx * 0.62, lz = z + sz * 0.62; points.push({ c, r, x: lx, z: lz });
+    near.box(hx - 0.05, H - 0.2, hz - 0.05, 0.1, 1.15, 0.1, IRON).box(hx - 0.1, H, hz - 0.1, 0.2, 0.1, 0.2, BRASS).box(Math.min(hx, lx) - 0.04, H + 0.88, Math.min(hz, lz) - 0.04, Math.abs(hx - lx) + 0.08, 0.08, Math.abs(hz - lz) + 0.08, IRON).box((hx * 2 + lx) / 3 - 0.035, H + 0.6, (hz * 2 + lz) / 3 - 0.035, 0.07, 0.3, 0.07, IRON).box(lx - 0.02, HANG + 0.62, lz - 0.02, 0.04, H + 0.9 - HANG - 0.62, 0.04, IRON);
+    // its cage: a foot, four bars, a roof in two steps, a ring of brass
+    near.box(lx - 0.2, HANG, lz - 0.2, 0.4, 0.07, 0.4, IRON).box(lx - 0.13, HANG - 0.06, lz - 0.13, 0.26, 0.06, 0.26, BRASS).box(lx - 0.22, HANG + 0.44, lz - 0.22, 0.44, 0.07, 0.44, IRON).box(lx - 0.14, HANG + 0.51, lz - 0.14, 0.28, 0.07, 0.28, IRON).box(lx - 0.06, HANG + 0.58, lz - 0.06, 0.12, 0.07, 0.12, BRASS); for (const a of [-0.19, 0.15]) for (const b of [-0.19, 0.15]) near.box(lx + a, HANG + 0.07, lz + b, 0.04, 0.37, 0.04, IRON); }
+}
+// its panes: a flame in leaded glass, seen on all four sides; asleep, a dark green that catches no eye
+function panes() { return pixTex(12, 12, (g) => { const F = ["............", "............", ".....a......", "....aab.....", "....abb.....", "...aabbb....", "...abccb....", "...bbccbb...", "...bcccbb...", "...bbccbb...", "....bbbb....", "............"], K = { a: "#ffd27a", b: "#fff0b0", c: "#ffffff" }; for (let y = 0; y < 12; y++) for (let x = 0; x < 12; x++) { const d = Math.hypot(x - 5.5, y - 7) / 8; g.fillStyle = K[F[y][x]] ?? (x % 11 === 0 || y % 11 === 0 || x === 6 && y < 2 ? "#7a4a1a" : `rgb(${Math.round(250 - d * 90)},${Math.round(178 - d * 110)},${Math.round(84 - d * 60)})`); g.fillRect(x, y, 1, 1); } }); }
 function lights() {
-  trail = new T.InstancedMesh(new T.BoxGeometry(0.26, 0.26, 0.26), new T.MeshBasicMaterial({ color: "#ffe27a" }), N); trail.frustumCulled = false; trail.visible = false; trail.raycast = () => { /* the pointer goes through */ }; L.root.add(trail);
-  const p = [[TX, 208], ...route([4, 3], ENTRY).map((c) => middle(...c)), [X1 + 3, middle(...ENTRY)[1]]]; let left = 0; for (let i = 0; i < p.length - 1; i++) { const l = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); for (let s = left; s < l; s += 1.3) points.push([p[i][0] + ((p[i + 1][0] - p[i][0]) * s) / l, p[i][1] + ((p[i + 1][1] - p[i][1]) * s) / l]); left = 0; } if (points.length > N) points = points.filter((_, i) => i % 2 === 0); trail.count = Math.min(N, points.length);
+  const mat = new T.MeshBasicMaterial({ map: panes(), toneMapped: false }); glowOf(mat, 1.9); glass = new T.InstancedMesh(new T.BoxGeometry(0.3, 0.37, 0.3), mat, points.length); glass.frustumCulled = false; glass.castShadow = false; glass.raycast = () => { /* the pointer goes through */ }; points.forEach((q, i) => { glass.setMatrixAt(i, M4.makeTranslation(q.x, HANG + 0.255, q.z)); glass.setColorAt(i, ASLEEP); }); L.near.add(glass);
+  const way = route([4, 3], ENTRY).filter(([c, r]) => !inCourt(c, r)); path = way.map(([c, r]) => points.find((q) => q.c === c && q.r === r));
+  path.forEach((q, i) => { q.n = i; q.k = 0; if (i % 2 === 0) q.light = light(L, q.x, HANG - 0.1, q.z, 0, 9, "#ffc26a", "always"); });
+  halo = new T.Points(new T.BufferGeometry().setAttribute("position", new T.Float32BufferAttribute(path.flatMap((q) => [q.x, HANG + 0.25, q.z]), 3)), new T.PointsMaterial({ map: haloTex, color: "#ffb45a", size: 3.4, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, fog: false })); halo.raycast = glass.raycast; halo.frustumCulled = false; halo.visible = false; L.root.add(halo); flies = new Glow(90, L.root);
 }
 function ring() {
-  play("bell", V(TX, UP + 2, TZ), 0.85); ringing = 1; shown = OUT; burst(V(TX, UP + 2.2, TZ), "#f5d76e", 24, 3.4); if (clock === null) return; const k = kept("maze"), was = k.best; if (!was || clock < was) { k.best = +clock.toFixed(1); keep(); } praise = 6; hud([["Le milieu", seconds(clock)], ...(was ? [["Ton meilleur", seconds(Math.min(was, clock))]] : [])]); clock = null;
+  play("maze-bell", V(TX, UP + 2, TZ), 1); ringing = 1; shown = OUT; burst(V(TX, UP + 2.2, TZ), "#f5d76e", 24, 3.4); if (clock === null) return; const k = kept("maze"), was = k.best; if (!was || clock < was) { k.best = +clock.toFixed(1); keep(); } praise = 6; hud([["Le milieu", seconds(clock)], ...(was ? [["Ton meilleur", seconds(Math.min(was, clock))]] : [])]); clock = null;
 }
-function dim() { play("bell", V(TX, UP + 2, TZ), 0.3, 0.75); ringing = 0.35; shown = 0.5; }
+function dim() { play("maze-bell", V(TX, UP + 2, TZ), 0.35, 0.9); ringing = 0.35; shown = 0.5; }
 function pat() { kept("maze").fox = true; keep(); said = 8; snd("zn_chime", null, 0.5); burst(V(FOXY.at.x, 1.2, FOXY.at.z), "#9fd8ff", 16, 2.4); }
-const M4 = new T.Matrix4();
 function step(dt) {
   const p = player.position, inside = p.x > MX0 && p.x < X1 && p.z > MZ0 && p.z < Z1; if (said > 0) said -= dt;
   if (praise > 0 && (praise -= dt) <= 0) hud(null); if (!inside) clock = p.x > X1 && L.d < 40 ? 0 : null; else if (clock !== null) clock += dt; // the clock runs from the arch
   ringing *= Math.exp(-dt * 0.55); bell.rotation.z = REDUCED ? 0 : Math.sin(L.clock * 4.2) * 0.5 * ringing;
   // in a dead end there is no room behind you: the camera climbs over the hedges, and comes down again on the way
   if (inside) { const c = Math.floor((p.x - MX0) / CELL), r = Math.floor((p.z - MZ0) / CELL), blind = !inCourt(c, r) && SIDES.filter(([a, b]) => isOpen([c, r], [c + a, r + b]) || (c === ENTRY[0] && r === ENTRY[1] && a === 1)).length < 2, k = 1 - Math.exp(-dt * 3); for (const i of [0, 1]) alley.pitch[i] += ((blind ? OVER : LOW)[i] - alley.pitch[i]) * k; }
-  if (shown > 0) { shown -= dt; const t = REDUCED ? 0 : simT; trail.visible = true; for (let i = 0; i < trail.count; i++) { const w = Math.max(0, Math.sin(t * 3 - i * 0.5)) * 0.8 + 0.7, k = Math.min(1, shown, (OUT - shown) * 8 - i * 0.12) * w; M4.makeScale(Math.max(0, k), Math.max(0, k), Math.max(0, k)).setPosition(points[i][0], (i % 2 ? 1.2 : 3.9) + Math.sin(t * 2 + i) * 0.12, points[i][1]); trail.setMatrixAt(i, M4); } trail.instanceMatrix.needsUpdate = true; } else trail.visible = false;
+  // they wake from the hut outwards, a tenth of a second apart; a brighter beat runs along them towards the gate, and a few sparks go the same way
+  if (shown > 0 || halo.visible) {
+    shown = Math.max(0, shown - dt); const t = REDUCED ? 0 : simT; let most = 0; flies.begin();
+    for (const q of path) { const on = shown > 0.5 && OUT - shown > q.n * 0.1 ? 1 : 0; q.k += (on - q.k) * (1 - Math.exp(-dt * (on ? 9 : 4))); const beat = REDUCED ? 0.5 : Math.max(0, Math.sin(t * 2.6 - q.n * 0.55)) ** 4, i = points.indexOf(q); glass.setColorAt(i, INK.copy(ASLEEP).lerp(AWAKE, q.k).multiplyScalar(1 + 0.5 * beat * q.k)); if (q.light) q.light.i = (15 + 9 * beat) * q.k; most = Math.max(most, q.k);
+      const next = path[q.n + 1]; if (next && !REDUCED) for (let k = 0; k < 2; k++) { const u = (t * 0.45 + k / 2 + h2(q.n, 3)) % 1, s = 0.1 * q.k * Math.sin(u * Math.PI); flies.put(q.x + (next.x - q.x) * u, HANG + 0.1 + Math.sin(u * 9 + q.n) * 0.16, q.z + (next.z - q.z) * u, s, s * 1.4, s, "#ffc85a", t * 3, 0); } }
+    flies.end(); glass.instanceColor.needsUpdate = true; halo.material.opacity = 0.75 * most; halo.visible = most > 0.01;
+  }
 }

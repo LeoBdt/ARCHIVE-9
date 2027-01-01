@@ -160,7 +160,7 @@ let room = null, push = null, still = 0, said = 0, words = "", all = 0; const TA
 function offer() {
   const p = player.position; if (push) return { text: "lâcher la barre", run: () => { push = null; hud(null); } };
   if (Math.abs(p.y - F) < 0.6 && Math.hypot(p.x - CX, p.z - CZ) < 3.6) return { text: "pousser le cabestan", run: () => { push = { t: 0, v: 0 }; snd("metalLatch", null, 0.5); } };
-  if (!kept("stars").lens && p.distanceTo(LENS.at) < LENS.r) return { text: "ramasser la lentille", run: () => { kept("stars").lens = true; keep(); say(LENS.text()); snd("gem_shine", null, 0.5); burst(V(LENS.at.x, TOP + 0.4, LENS.at.z), "#bfeaf5", 18, 2.6); } }; return null;
+  if (!kept("stars").lens && p.distanceTo(LENS.at) < LENS.r) return { text: "ramasser la lentille", run: () => { kept("stars").lens = true; keep(); say(LENS.text()); play("harp-6", null, 0.5); burst(V(LENS.at.x, TOP + 0.4, LENS.at.z), "#bfeaf5", 18, 2.6); } }; return null;
 }
 // while one pushes, the camera stands low and looks up at the slit, at the height a figure would have there; it goes there and comes back in half a second
 let up = 0, lean = 1; const EYE = new T.Vector3(), Q0 = new T.Quaternion(), Q1 = new T.Quaternion();
@@ -170,7 +170,7 @@ function look(dt) {
   cam.position.lerp(EYE.set(CX - s * back, F + 1.6, CZ - c * back), up); cam.lookAt(cam.position.x + s * Math.cos(e), cam.position.y + Math.sin(e), cam.position.z + c * Math.cos(e)); Q1.copy(cam.quaternion); cam.quaternion.copy(Q0).slerp(Q1, up);
 }
 function say(t) { words = t; said = 8; }
-function found(f, i) { kept("stars")[f.name] = true; keep(); gold[i].visible = true; const n = count(); say(n === FIGURES.length ? `${f.name}, la dernière. Le plafond est complet.` : `${f.name} est au plafond.`); play(n === FIGURES.length ? "crown" : "step" + (4 + n), null, 0.5); burst(V(CX + Math.sin(f.a) * 5, F + WALL + 5, CZ + Math.cos(f.a) * 5), "#ffd76a", 34, 4); if (n === FIGURES.length) all = 6; }
+function found(f, i) { kept("stars")[f.name] = true; keep(); gold[i].visible = true; const n = count(); say(n === FIGURES.length ? `${f.name}, la dernière. Le plafond est complet.` : `${f.name} est au plafond.`); play(n === FIGURES.length ? "crown" : "harp-" + Math.min(8, 1 + n), null, 0.6); burst(V(CX + Math.sin(f.a) * 5, F + WALL + 5, CZ + Math.cos(f.a) * 5), "#ffd76a", 34, 4); if (n === FIGURES.length) all = 6; }
 function step(dt, close) {
   if (said > 0) said -= dt; const p = player.position, inIt = p.y > TOP - 0.6 && Math.hypot(p.x - CX, p.z - CZ) < R; room.closed = !(p.y > TOP - 0.6); for (const s of sky) s.visible = inIt; if (inIt) ink.color.lerpColors(INK, WHITE_, Math.min(1, L_.lamp * 1.6)); // ink on the day, white on the night
   if (push && (S.tp || S.intro || !close)) { push = null; hud(null); } if (!close) return;

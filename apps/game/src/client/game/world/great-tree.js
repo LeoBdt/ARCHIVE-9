@@ -7,7 +7,6 @@ import { player } from "../actors/people.js";
 import { PH } from "../actors/physics.js";
 import { camRoom, camVolume } from "../camera/camera.js";
 import { burst } from "../data/flows.js";
-import { snd } from "../sound/sound.js";
 import { fiche } from "../ui/info-sheet.js";
 import { keep, kept, lamp, lantern, light, mix, nearWay, outing, raise, rope as cord, seat, sign, soft, tone, way } from "./outings.js";
 import { play } from "./outings-sounds.js";
@@ -160,7 +159,8 @@ function hut(v, far, near) {
   v.auto = true; v.box(111.4, y, 18.1, 1.8, 0.45, 0.6, "#7a5a3a"); seat(112.3, y + 0.45, 18.3, Math.PI, 1.8);
   v.auto = false; v.box(r0 - 1.2, y + 3, ROPE[1] - 0.12, 5, 0.26, 0.26, "#4a2f18"); v.auto = true; soft(() => { far.box(ROPE[0] - 1.5, 0.6, ROPE[1] - 0.05, 0.1, y + 2.5, 0.1, "#c9b083"); for (let q = 2; q < y; q += 3.4) far.box(ROPE[0] - 1.56, q, ROPE[1] - 0.11, 0.22, 0.24, 0.22, "#a8875a"); });
   tipBox(ROPE[0] - 1.8, y, ROPE[1] - 0.4, 0.8, 3, 0.8, () => fiche("La corde", "Pour redescendre d'un trait."));
-  tipBox(a, y, c, b - a, 3, d - c, () => fiche("La cabane", "Tout le Royaume tient dans la fenêtre."));
+  // on the balcony, in the open: what one points at is where the view goes, and under the roof it had nowhere to stand
+  tipBox(x0 - 2.3, y, z0 + 0.2, 2.4, 2.3, 2.6, () => fiche("La cabane", "Tout le Royaume tient dans la fenêtre."));
 }
 
 /* --- the crown: heaps of leaves at the end of each limb and over the trunk, thin over the hut so that it keeps its view --- */
@@ -180,7 +180,7 @@ function motes() {
   falling = new T.InstancedMesh(new T.BoxGeometry(0.3, 0.03, 0.26), new T.MeshLambertMaterial({ color: "#ffffff" }), N); const c = new T.Color(); for (let i = 0; i < N; i++) falling.setColorAt(i, c.set(RUST[i % 6])); falling.frustumCulled = false; falling.raycast = () => { /* the pointer goes through */ }; L.near.add(falling);
   sparks = new T.InstancedMesh(new T.BoxGeometry(0.07, 0.07, 0.07), new T.MeshBasicMaterial({ color: "#ffe9a0" }), 34); sparks.frustumCulled = false; sparks.raycast = falling.raycast; L.near.add(sparks);
 }
-function acorn() { kept("tree").acorn = true; keep(); said = 8; snd("gem_shine", null, 0.6); burst(V(ACORN.at.x + 0.4, ACORN.at.y + 0.8, ACORN.at.z), "#f5d76e", 22, 3); }
+function acorn() { kept("tree").acorn = true; keep(); said = 8; play("harp-5", null, 0.55); burst(V(ACORN.at.x + 0.4, ACORN.at.y + 0.8, ACORN.at.z), "#f5d76e", 22, 3); }
 let rope = 0, hall = null; // the hut is a room only for whoever is up there, not for who walks under it
 function slide() { rope = 1; player.position.x = ROPE[0] - 1.85; player.position.z = ROPE[1]; player.rotation.y = -Math.PI / 2; play("leaves", null, 0.4); }
 function step(dt, close) {

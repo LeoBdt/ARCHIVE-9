@@ -25,7 +25,7 @@ describe("the cable car", () => {
     const good = [];
     for (let n = 0; n < 8; n++) {
       let lamps: boolean[] = [...LAMPS];
-      for (let i = 0; i < LEVERS.length; i++) if (n & (1 << i)) lamps = pull(lamps, i);
+      for (let i = 0; i < LEVERS.length; i++) if (n & (1 << i)) lamps = pull(lamps, i) as boolean[];
       if (lamps.every(Boolean)) good.push(n);
     }
     expect(good).toEqual([7]);
