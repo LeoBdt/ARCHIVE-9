@@ -13,6 +13,7 @@ import { SKYV, applySky, mixLook, mkLook, skyCur } from "./sky.js";
 import { optTab, toggleOpts } from "../ui/options.js";
 import { KEEPER_AT } from "../ui/portraits.js";
 import { LIVE } from "../data/live.js";
+import { UPDATE } from "./deployment-hook.js";
 import { add as addHtml, html, put } from "../../ui/html.ts";
 
 const STARTS = ["No", "Ka", "Mi", "Ve", "Sy", "Lu", "Ny", "Sa", "Zé", "Ta", "Ri", "Ko", "Né", "Da", "Fi", "Ro"];
@@ -89,6 +90,7 @@ function mkSweep() {
 const DEP_X = { crate: null, sweep: null, strip: null };
 
 export function deployStart(mode, freeze = null) {
+  if (UPDATE.start && !UPDATE.on && mode !== "outage") return void UPDATE.start(mode);
   if (DEP.mode) deployEnd();
   const sha = Array.from({ length: 40 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join("");
   DEP.scafs ??= DEP_BUILDINGS.map(scaffold); DEP_X.crate ??= mkCrate(); DEP_X.sweep ??= mkSweep();
@@ -103,13 +105,13 @@ export function deployStart(mode, freeze = null) {
   document.body.classList.add(mode === "outage" ? "dep-out" : "dep-work");
 }
 // everything back as it was: what was held moves again, nothing made up stays
-function deployEnd() {
+export function deployEnd() {
   for (const m of DEP.held) movers.add(m); DEP.held.clear();
   for (const s of DEP.scafs ?? []) s.inner.visible = false;
   if (DEP_X.crate) DEP_X.crate.g.visible = false; if (DEP_X.sweep) for (const m of Object.values(DEP_X.sweep)) m.visible = false;
   if (DEP.courier && !DEP.courier.arrived) { DEP.courier.lbl.kill(); gone(DEP.courier.o); }
   if (DEP.crateLbl) DEP.crateLbl.kill(); DEP.crateLbl = null;
-  applySky(skyCur); Object.assign(MACHINE, { known: true, boost: 0 }); MACHINE.services.forEach((s) => (s.ok = true)); HEALTH[0][1] = "connecté";
+  if (!UPDATE.on) { applySky(skyCur); Object.assign(MACHINE, { known: true, boost: 0 }); MACHINE.services.forEach((s) => (s.ok = true)); HEALTH[0][1] = "connecté"; }
   document.body.classList.remove("dep-out", "dep-work", "dep-swap"); DEP_X.strip?.classList.remove("on");
   DEP.mode = null; DEP.hold = false; DEP.courier = null; depCheck("fini");
 }
@@ -137,6 +139,7 @@ function depCourier(parked = false) {
 }
 // a step reached while it plays (not when one is kept on screen): bells, the feed, the one-off things
 function depStep(id) {
+  if (UPDATE.on) return;
   DEP.times[id] = hms(); const d = DEP, belfry = V(waiting.belfry.x0 + 2, waiting.belfry.h, waiting.belfry.z0 + 2);
   const F_ = { pulled: "les images sont téléchargées", restarting: "le bot redémarre", awake: `le bot est revenu en ${d.name}`, swap: "le site passe à la nouvelle version", up: "tout répond", failed: "le nouveau site n'a pas démarré, l'ancien reste", lost: "plus de nouvelles du serveur", bot: "le site répond, pas le bot", back: "tout répond de nouveau" };
   if (F_[id]) feed(`${d.mode === "outage" ? "Coupure" : "Mise à jour"} : ${F_[id]}`);
@@ -150,18 +153,20 @@ function depStep(id) {
 }
 const DEP_SLEEP = [1, 2, 3, 4, 5, 6, 7, 8, 9]; // ARCHIVE-9 falls asleep last, wakes first
 export function deployTick(dt) {
+  UPDATE.tick?.(dt);
   if (!DEP.mode) return;
   const d = DEP, run = d.mode !== "outage";
   if (!d.frozen) { d.t += dt; for (const [id, t] of d.steps) if (d.prev < t && d.t >= t) depStep(id); d.prev = d.t; }
   const t = d.t, ph = depPhase(), end = run ? Math.min(depAt("up"), depAt("failed")) : depAt("back");
   // the sky: in over 4 s, back over 3 s once it is over
   const k = run ? easeC(t / 4) * (1 - easeC((t - end) / 3)) : easeC(t / 2) * (1 - easeC((t - end) / 3));
-  if (Math.abs(k - d.sk) > 0.002 || (k > 0 && SKYV.settle > 0)) { d.sk = k; if (k > 0.002) { const L = run ? LOOK_WORK : LOOK_OUT; L.dir.copy(skyCur.dir); L.disc.copy(skyCur.disc); L.discS = skyCur.discS; mixLook(d.look, skyCur, L, k); d.look.up = skyCur.up; applySky(d.look); } else applySky(skyCur); }
+  if (UPDATE.on) d.sk = 0; else if (Math.abs(k - d.sk) > 0.002 || (k > 0 && SKYV.settle > 0)) { d.sk = k; if (k > 0.002) { const L = run ? LOOK_WORK : LOOK_OUT; L.dir.copy(skyCur.dir); L.disc.copy(skyCur.disc); L.discS = skyCur.discS; mixLook(d.look, skyCur, L, k); d.look.up = skyCur.up; applySky(d.look); } else applySky(skyCur); }
   // nothing moves for the bot while it is away (or while the game is cut off): what was on its way waits where it is
   const hold = run ? (t >= depAt("restarting") && t < depAt("awake")) || (t >= depAt("swap") && t < depAt("up")) : t < end;
   if (hold) {
     for (const m of movers) { const u = m.o.userData; if (u.tr || u.kind || u.unit != null) { movers.delete(m); d.held.add(m); } }
-    for (const x of timers) x.t += dt; LIVE.hold?.(dt);
+    if (!UPDATE.on) for (const x of timers) x.t += dt; // (a real one lasts a minute: what you play goes on)
+    LIVE.hold?.(dt);
     if (!d.hold) Object.assign(d, { spin0: EXT.spin, spinA0: EXT.spinA, wheel0: treasury.wheel.rotation.x });
     EXT.spin = d.spin0; EXT.spinA = d.spinA0; EXT.cogM.rotation.z = EXT.spin; EXT.cogA.rotation.z = EXT.spinA; treasury.wheel.rotation.x = d.wheel0;
   } else if (d.hold) { for (const m of d.held) movers.add(m); d.held.clear(); }
@@ -178,7 +183,8 @@ export function deployTick(dt) {
   // the delivery comes down its beam in 2.5 s, waits on the courtyard, goes in a burst once the site is back
   if (run && DEP_X.crate) { const c = DEP_X.crate, on = t < end + 0.4; if (c.g.visible && !on && !d.frozen) burst(c.g.position.clone().setY(1), "#ffc531", 16, 3); c.g.visible = on; c.g.position.y = 30 * (1 - easeC(t / 2.5)); c.beam.material.opacity = 0.35 * (1 - easeC((t - 2.5) / 1.5)); c.beam.visible = c.beam.material.opacity > 0.01; if (!on && d.crateLbl) { d.crateLbl.kill(); d.crateLbl = null; } }
   // the sweep of light when everything answers again
-  if (DEP_X.sweep) { const s = DEP_X.sweep, u = t - depAt("up"), on = u >= 0 && u < 2.8; for (const m of Object.values(s)) m.visible = on; if (on) { const r = 4 + easeC(u / 2.6) * 150; s.ring.scale.setScalar(r); s.high.scale.setScalar(r * 0.8); s.ring.material.opacity = s.high.material.opacity = 0.9 * (1 - u / 2.8); s.pillar.material.opacity = 0.6 * (1 - u / 2.8); } }
+  if (DEP_X.sweep && !UPDATE.on) { const s = DEP_X.sweep, u = t - depAt("up"), on = u >= 0 && u < 2.8; for (const m of Object.values(s)) m.visible = on; if (on) { const r = 4 + easeC(u / 2.6) * 150; s.ring.scale.setScalar(r); s.high.scale.setScalar(r * 0.8); s.ring.material.opacity = s.high.material.opacity = 0.9 * (1 - u / 2.8); s.pillar.material.opacity = 0.6 * (1 - u / 2.8); } }
+  if (UPDATE.on) { MACHINE.services[1].ok = !hold; return; }
   // what the HUD and the boiler know
   document.body.classList.toggle("dep-swap", ph === "swap");
   if (run) { MACHINE.known = true; MACHINE.services[1].ok = !(t >= depAt("restarting") && t < depAt("awake")); MACHINE.boost = t >= depAt("restarting") && t < depAt("awake") + 2 ? 45 : 0; HEALTH[0][1] = MACHINE.services[1].ok ? "connecté" : "déconnecté, il redémarre"; }
