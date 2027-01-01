@@ -120,6 +120,7 @@ import { init as init135 } from "./camera/see-player-base.js";
 import { init as init136 } from "./camera/see-player.js";
 import { init as init137 } from "./camera/arrival.js";
 import { init as init138 } from "./world/deployment.js";
+import { init as updateInit } from "./update/index.js";
 import { init as init139 } from "./camera/glide.js";
 import { init as init140 } from "./camera/glide-sweep.js";
 import { init as init141 } from "./camera/bird-flight.js";
@@ -282,6 +283,7 @@ export async function start(dev, snapshot, live, tried) {
   init136();
   init137();
   init138();
+  updateInit();
   init139();
   init140();
   init141();

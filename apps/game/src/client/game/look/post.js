@@ -7,7 +7,7 @@ import { CINE } from "../ui/announce-queue.js";
 import { ZM } from "../emotes/zone.js";
 import { deepHere } from "./rooms.js";
 import { drop as dropMirror, mirrorFrame } from "./mirror.js";
-import { UPDATE } from "../world/deployment-hook.js";
+import { PLAN } from "../update/picture.js";
 
 /* ---------- the picture ----------
    The kingdom is drawn off screen in light without a ceiling (half floats), its distance kept in the picture's fourth channel: no second pass over
@@ -53,7 +53,7 @@ export function initPost() {
   mSoft = pass({ m: tx(), px: v2(), foc: { value: 27 }, k: { value: 0 } }, PARS + `uniform sampler2D m; uniform vec2 px; uniform float foc, k; ${COC}
     void main() { vec4 c = texture2D(m, vUv); float g = coc(c.a) + 0.0005, w = g, land = c.a < 700.0 ? g : 0.0; vec3 s = c.rgb * g; for (int i = 0; i < 22; i++) { float a = float(i) * 2.39996, r = sqrt((float(i) + 0.8) / 22.0); vec4 t = texture2D(m, vUv + vec2(cos(a), sin(a)) * r * px); g = coc(t.a) + 0.0005; s += t.rgb * g; w += g; if (t.a < 700.0) land += g; } gl_FragColor = vec4(s / w, land / w); }`);
   mTent = pass({ m: tx(), px: v2() }, "uniform sampler2D m; uniform vec2 px; void main() { vec4 s = vec4(0.0); for (int i = 0; i < 4; i++) s += texture2D(m, vUv + vec2(i < 2 ? -0.75 : 0.75, i == 0 || i == 2 ? -0.75 : 0.75) * px); gl_FragColor = s * 0.25; }");
-  mLast = pass({ keep: { value: 0 }, ...U, ...UPDATE.pass?.uniforms, m: tx(), g: tx(), a: tx(), o: tx(), f: tx(), oa: { value: 0 }, fa: { value: 0 }, foc: { value: 27 }, ga: { value: 0 }, aa: { value: 0 }, wide: { value: 0 }, px: v2() }, PARS + (UPDATE.pass?.pars ?? "") + `uniform float keep; uniform sampler2D m, g, a, o, f; uniform float ga, aa, oa, fa, foc, wide; uniform vec2 px; float coc(float d) { return smoothstep(0.55, 3.2, (d - foc) / foc) * fa; }
+  mLast = pass({ keep: { value: 0 }, ...U, ...PLAN.uniforms, m: tx(), g: tx(), a: tx(), o: tx(), f: tx(), oa: { value: 0 }, fa: { value: 0 }, foc: { value: 27 }, ga: { value: 0 }, aa: { value: 0 }, wide: { value: 0 }, px: v2() }, PARS + PLAN.pars + `uniform float keep; uniform sampler2D m, g, a, o, f; uniform float ga, aa, oa, fa, foc, wide; uniform vec2 px; float coc(float d) { return smoothstep(0.55, 3.2, (d - foc) / foc) * fa; }
     void main() { ivec2 at = ivec2(gl_FragCoord.xy), hi = textureSize(m, 0) - 1; vec4 c0 = texelFetch(m, at, 0); vec3 c = c0.rgb; float melt = 0.0; c0.a = lkMetres(c0.a);
       if (oa > 0.0) { float s = 0.0, w = 0.0; for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { vec4 t = texture2D(o, vUv + (vec2(float(x), float(y)) - 1.5) * px); float k = 1.0 / (0.02 + abs(t.g * 100.0 - c0.a)); s += t.r * k; w += k; } s = c0.a < 90.0 ? s / w : 1.0; s = mix(1.0, s, mix(0.6, 1.0, lkOut) / (1.0 + 0.25 * max(0.0, dot(c, vec3(0.33)) - 1.0))); c *= mix(vec3(s), vec3(1.0), (1.0 - s) * mix(vec3(0.22, 0.10, 0.04), vec3(0.16, 0.06, 0.18), lkOut)); } // (indoors every shelf is close to a pale wall: lighter there, and brown, or the walls look stained)
       // out of focus: fa is how wide the disc gets, in pixels. Under four of them it is worked out here, at full size; over, the half-size picture takes over little by little
@@ -62,7 +62,7 @@ export function initPost() {
       // the light in the air, from the four half-size places around that are as far as this one
       if (aa > 0.0) { vec2 q = gl_FragCoord.xy * 0.5 - 0.5, f = fract(q); ivec2 o = ivec2(floor(q)), top = textureSize(a, 0) - 1; vec3 s = vec3(0.0); float w = 0.0; for (int i = 0; i < 4; i++) { ivec2 e = ivec2(i & 1, i >> 1); vec4 t = texelFetch(a, clamp(o + e, ivec2(0), top), 0); float g = (e.x == 1 ? f.x : 1.0 - f.x) * (e.y == 1 ? f.y : 1.0 - f.y) / (0.03 + abs(t.a - c0.a) / c0.a) + 1e-4; s += t.rgb * g; w += g; } c += s / w; }
       if (ga > 0.0) c += texture2D(g, vUv).rgb * ga;
-      c = lkGrade(c); ${UPDATE.pass?.code ?? ""}
+      c = lkGrade(c); ${PLAN.code}
       gl_FragColor = vec4(c + (lkH(gl_FragCoord.xy + fract(lkT)) - 0.5) / 255.0, keep > 0.5 ? melt : 1.0); }`); // (keep: the enlargement comes next and asks where it is soft. On the canvas a picture is opaque)
   // on a dense screen the page enlarges the game's picture in hard squares, and that is wanted: but a blur made of squares is no blur. So it is enlarged here: hard where it is sharp, melting (a cubic, in four reads) where it is out of focus
   mLarge = pass({ m: tx() }, `uniform sampler2D m; void main() { vec2 z = vec2(textureSize(m, 0)), q = vUv * z; vec4 h = texelFetch(m, min(ivec2(q), ivec2(z) - 1), 0); vec3 c = h.rgb; if (h.a > 0.01) { vec2 i = floor(q - 0.5), f = q - 0.5 - i, f2 = f * f, f3 = f2 * f, w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0, w3 = f3 / 6.0, w2 = 1.0 - w0 - w1 - w3, a = w0 + w1, b = w2 + w3, p = (i - 0.5 + w1 / a) / z, r = (i + 1.5 + w3 / b) / z;

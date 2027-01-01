@@ -98,7 +98,7 @@ export function init() {
 ZCAM = { s: null, k: 0, to: 0, pos: new T.Vector3(), q: new T.Quaternion(), pts: [], pitch: 0, yaw: 0, sp: 0, sd: 0, watch: null, offer: null, far0: cam.far, log: HASH.includes("emocam") };
 OPT.zoneCam ??= true; if (hv("emocam") === "off") OPT.zoneCam = false; OPT.emoFlash ??= true;
 CHOICES.push(["Lever la caméra pendant une émote de zone", "zoneCam", [[true, "Oui"], [false, "Non"]]]);
-CHOICES.push(["Flashs et secousses des émotes", "emoFlash", [[true, "Oui"], [false, "Non"]]]);
+CHOICES.push(["Flashs et secousses", "emoFlash", [[true, "Oui"], [false, "Non"]]]);
 ZC_D = new T.Vector3();
 ZC_R = new T.Vector3();
 ZC_U = new T.Vector3();
