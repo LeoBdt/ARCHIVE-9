@@ -28,6 +28,16 @@ const TREE_STAT = { fir: 0, larch: 0, leafy: 0, birch: 0, bush: 0, main: 0, det:
 const TREE_PX = [1.5, 1]; // the small parts go under 1.5 pixels; one whorl in two of the range's larches under 1 (a bough is as thick as a sprig, but 1 to 2 m long: a line as long as it is a pixel thick)
 const TREE_CELL = 64;
 const TREE_SUB = 32;
+// a fern: fronds that leave the ground together, rise and come back down to it, a dark stem under every leaflet of the first half: nothing of it hangs in the air
+export function treeFern(v, x, y, z, k, greens) {
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.9 + k + (h2(i, k) - 0.5) * 0.4, L = 0.38 + h2(k, i) * 0.24, H = 0.16 + h2(i, k + 3) * 0.16, N = 7, at = (j) => H * Math.sin((j / N) * 3.1);
+    for (let j = 0; j < N; j++) {
+      const t = (j + 0.5) / N, p = at(j), q = at(j + 1), s = Math.max(L / N + 0.012, 0.045 + 0.06 * Math.sin(t * 3.1)), g = greens[(i + j) % greens.length], px = x + Math.cos(a) * L * t, pz = z + Math.sin(a) * L * t, lo = Math.min(p, q);
+      v.box(px - s / 2, y + lo, pz - s / 2, s, Math.abs(q - p) + 0.03, s, g); if (lo > 0.03 && j < 5) v.box(px - 0.02, y, pz - 0.02, 0.04, lo, 0.04, sh(g, 0.62), false, 51);
+    }
+  }
+}
 const TREE_SPRIG = 0.25;
 let TREE;
 export let TREE_FAM;

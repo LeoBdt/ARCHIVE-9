@@ -7,6 +7,7 @@ import { units } from "../actors/units.js";
 import { bodies, movers, player, visitors } from "../actors/people.js";
 import { SRC } from "../world/lights.js";
 import { FALL_U } from "../world/weather-fall.js";
+import { shopLanterns } from "./shop-light.js";
 import { U } from "./state.js";
 
 /* ---------- the kingdom in cells of one metre: how open each place is, and what the lamps give it ----------
@@ -58,13 +59,13 @@ function deepTorches() {
 function lampLight(A) {
   const { w, h, d } = BOX, L = new Float32Array(w * h * d * 3), R0 = 13, dist = new Float32Array(w * h * d), seen = new Uint32Array(w * h * d), steps = []; let mark = 0;
   for (let z = -1; z <= 1; z++) for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const k = Math.abs(x) + Math.abs(y) + Math.abs(z); if (k === 1 || k === 2) steps.push([x, y, z, k === 1 ? 1 : 1.414]); }
-  for (const s of BOX.w === LAND.w ? [...SRC, ...deepTorches()] : SRC.filter((q) => q.place === "sewers")) {
+  for (const s of BOX.w === LAND.w ? [...SRC, ...deepTorches(), ...shopLanterns()] : SRC.filter((q) => q.place === "sewers")) {
     if ((SEW.live && s.place === "sewers" && BOX.w === LAND.w) || s.place === "cave" || (typeof s.on === "function" && s.place !== "crypt") || (s.room && s.b?.kind === "salon" && !(s.b.litN > 0))) continue;
     const x = Math.floor(s.p.x - BOX.x), y = Math.floor(s.p.y - BOX.y), z = Math.floor(s.p.z - BOX.z); if (x < 1 || y < 1 || z < 1 || x >= w - 1 || y >= h - 1 || z >= d - 1) continue;
     mark++; const reach = Math.min(R0, s.d * 0.95), Bk = Array.from({ length: Math.ceil(reach * 4) + 8 }, () => []), k0 = (s.i / 24) * (s.room ? 0.55 : 1), c = s.col; dist[at(x, y, z)] = 0; seen[at(x, y, z)] = mark; Bk[0].push([x, y, z]);
     for (const row of Bk) for (const [a, b, e] of row) { const i = at(a, b, e), D = dist[i]; if (seen[i] !== mark || D < 0) continue;
       const f = (1 - D / reach) ** 1.5 * (k0 * 1.5) / (1 + D * D * 0.11); L[i * 3] += c.r * f; L[i * 3 + 1] += c.g * f; L[i * 3 + 2] += c.b * f; dist[i] = -D - 1e-3;
-      for (const [u, v, t, len] of steps) { const X = a + u, Y = b + v, Z = e + t; if (X < 0 || Y < 0 || Z < 0 || X >= w || Y >= h || Z >= d) continue; const n = at(X, Y, Z), E = D + len; if (E >= reach || A[n] > 0.62) continue; if (seen[n] === mark && (dist[n] < 0 || dist[n] <= E)) continue; seen[n] = mark; dist[n] = E; Bk[Math.floor(E * 4)].push([X, Y, Z]); } }
+      for (const [u, v, t, len] of steps) { const X = a + u, Y = b + v, Z = e + t; if (X < 0 || Y < 0 || Z < 0 || X >= w || Y >= h || Z >= d) continue; const n = at(X, Y, Z), E = D + len; if (E >= reach || A[n] > 0.62 || (s.in && (X + BOX.x + 1 <= s.in[0] || X + BOX.x >= s.in[3] || Y + BOX.y >= s.in[4] || Z + BOX.z + 1 <= s.in[2] || Z + BOX.z >= s.in[5]))) continue; if (seen[n] === mark && (dist[n] < 0 || dist[n] <= E)) continue; seen[n] = mark; dist[n] = E; Bk[Math.floor(E * 4)].push([X, Y, Z]); } }
   }
   return L;
 }

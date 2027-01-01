@@ -2,14 +2,16 @@ import * as T from "three";
 import { S, Vox, add } from "../engine/three-setup.js";
 import { SHOP_LAMP } from "../shop/shop-lamps.js";
 import { SHOPLIB } from "../shop/shop-lib.js";
-import { SHOPW } from "../shop/shop-building.js";
+import { SHOPW, SHOP_X, SHOP_Z } from "../shop/shop-building.js";
 import { LUM, L_ } from "../world/lights.js";
 import { later } from "./state.js";
 
 /* ---------- the shop, lit as a shop ----------
    Its nine lights were spread evenly and the sky lit its walls as much as they did: all of it was read at once, and nothing first. Here the room is
    left in half-light and the same nine lights hang low over what is sold: the row of familiars, the pet on show, the stage, the mirror and its clothes, the
-   shelves behind the counter. Each hangs from the ceiling in a brass shade one can see. No light more than before. */
+   shelves behind the counter. Each hangs from the ceiling in a brass shade one can see. No light more than before.
+   The twelve lanterns on the walls and over the nave gave their lights to those nine. What they shed is baked with the other lamps of the kingdom
+   (volume.js), so that the wall, the ceiling and the shelves round each are lit by it, for no light more on the card. */
 // [the game's light it takes, x, z, how high, strength, reach, colour]
 const SPOTS = [
   ["wall", 13.9, 174.7, 3.3, 5, 3.5, "#ffb862"], ["wall", 16.8, 174.8, 3.3, 5, 3.5, "#ffb862"], ["wall", 19.6, 174.7, 3.3, 5, 3.5, "#ffb862"],
@@ -17,6 +19,13 @@ const SPOTS = [
   ["wall", 14.3, 188.2, 3.3, 5, 3.6, "#ffbe74"], ["wall", 17.2, 188.1, 3.3, 5, 3.6, "#ffbe74"],
 ];
 const DIM = { hem: 0.3, day: 0.88 }; // what the sky keeps of itself in here; the lamps burn nearly as strong by day
+// how strong a lantern burns (as the game's own lights are counted) and how far it carries: on a wall, a bay of shelves each side; over the nave, down to the floor
+const HUNG = { wall: { i: 44, d: 5.5 }, nave: { i: 75, d: 8.5 } }, AMBER = new T.Color("#ffb45a");
+/** The lanterns, for the picture of the kingdom's lamps; in: they light the room, not the street behind its walls. */
+export function shopLanterns() {
+  const L = SHOPLIB.SHOP, room = [SHOP_X, 0, SHOP_Z, SHOP_X + L.d, SHOPW.F + L.h, SHOP_Z + L.w];
+  return (SHOP_LAMP.hung ?? []).map(({ p, nave }) => { const k = nave ? HUNG.nave : HUNG.wall; return { p, col: AMBER, i: k.i, d: k.d, place: "shop", in: room }; });
+}
 export const shopLit = () => S.room === SHOPW.b;
 export function initShopLight() {
   const free = [...SHOP_LAMP.src], lit = [];

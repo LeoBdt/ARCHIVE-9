@@ -107,8 +107,8 @@ export function gardeOuvre(then) {
 // Options (70-options.js): the wardrobe's line, and the one the entry points at: another character from the picture, the model's opinion with it
 export function gardeOpts() { return html`<h3>Mon personnage</h3><div class="row"><button id="gwear">Ouvrir la garde-robe</button>${GARDE.me?.avatar ? html`<button id="gphoto">Refaire d'après ma photo</button>` : ""}<button id="gaccueil">${TXT.replay}</button></div>`; }
 export function gardeOptsWire(el) {
-  const w = el.querySelector("#gwear"), r = el.querySelector("#gentree"), again = el.querySelector("#gphoto");
-  el.querySelector("#gaccueil").onclick = replay;
+  const w = el.querySelector("#gwear"), r = el.querySelector("#gentree"), again = el.querySelector("#gphoto"), home = el.querySelector("#gaccueil");
+  if (home) home.onclick = replay; // (on the first tab only)
   GARDE_VUES.warm(); // the Options are open: the wardrobe may be next
   if (w) w.onclick = () => { toggleOpts(); gardeOuvre(); };
   if (r) r.onclick = () => { toggleOpts(); gardeEntree(pnPhotoCase()); };

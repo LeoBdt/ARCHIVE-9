@@ -78,9 +78,6 @@ SHOPW = (() => {
     b.leaf = { g: new T.Group(), rot, sgn: -1, way: 1, k: 0, open: false, at: V(hxd, -4000, dz0) /* its own sound is never heard (too far): the shop plays its door's, shopWorldTick */, q: [hxd, 0, dz0, hxd, DH, dz1], hx: hxd, hz: dz0, DW, DH, flap: new T.Group(), fk: 0, mail: false, ms: 1, mid: V(hxd, 0, (dz0 + dz1) / 2), nx: -1, nz: 0, ghost: true }; }
   // its name floats over the ridge: over the door it lay across the big coin (shopTick, 89-shop.js)
   b.signAt = V(x0, ridge + 0.9, (dz0 + dz1) / 2);
-  // the camera comes behind your way after 3 m of it, not 1 (rule 10, 88-follow-glide.js): the biggest thing you step round here is 2.6 m.
-  // Measured (tools/shopcam.sh): 9.2° of turn a metre walked at 1 m, 6.5° at 3 m; the two rooms of this size 4.4° to 7.6°
-  b.rfArm = 3;
   buildings.push(b);
   // (the door wall counts 1 m thick for the camera, as a hall's: the threshold's rules and its tests are written for that; 0.05 in from the others.
   // jamb: a hall's door is 3 m wide and counts CAM_JAMB (1 m) aside: 2.5 m from its middle. This one is 1.8 m wide: the same 2.5 m)

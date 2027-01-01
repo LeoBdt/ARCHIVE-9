@@ -4,72 +4,19 @@ import { groundAt } from "../world/land.js";
 import { buildings } from "../world/buildings.js";
 import { player } from "../actors/people.js";
 import { hk } from "../ui/pointing.js";
-import { ZCAM } from "../emotes/zone-camera.js";
 import { inBox } from "../actors/physics.js";
-import { CAM, CAM_GAP, CAM_HOP, CAM_MIN, CAM_TALL, CAM_THICK, GHOSTS, OCC, camDir, camWish } from "./camera.js";
-import { CAM_JAMB, CAM_PASS, CAM_ROOMY, CAM_THRESH, ROOM_TURN, SWING_FOLLOW, THIN_GAP, gateU, roomAnchor, roomFree, roomLim, roomOf, roomPitch } from "./camera-rooms.js";
-import { SEE, SEE_EASE, SEE_RAMP } from "./see-player-base.js";
-import { SEEP, seeAng } from "./see-player.js";
+import { CAM, CAM_GAP, CAM_TALL, CAM_THICK, GHOSTS, OCC } from "./camera.js";
+import { CAM_PASS, CAM_THRESH, THIN_GAP, gateU, roomFree, roomOf } from "./camera-rooms.js";
+import { SEE } from "./see-player-base.js";
 import { camTarget, curLook } from "../engine/loop.js";
 
-/* ---------- rule 10: in a room the camera comes behind the way you walk (roomFollow) · rule 4 made soft: a door's cut is a short glide (camGlide) ----------
-   RULE 10. In a room the camera was only behind you on the way in: turned towards a « poste » beside the door or behind you, you walked out of
-   the picture's depth and the camera stayed. Now, once you have walked RF_ARM in one way, it turns round you until it is behind that way
-   (what you walk to is ahead, in the picture), at the speed of rule 8's turn (SEEP.rate, eased in and out), and finishes the turn if you stop.
-   - It is a turn of the yaw you asked (S.yaw), like a hand's: the room's own rules (87-rooms.js) keep the camera in the room's air on the way
-     (it slides along a wall, comes closer) exactly as they do under your hand.
-   - The keys you hold keep the way you were going in the world (camWalk leaves this turn out, as it does a cut): you walk straight to what you
-     aimed at while the camera swings behind you; you do not walk in a circle.
-   - Not under RF_MIN off your back (15°: « behind me », DT_ASKEW). Your hand wins: a drag stops it, and it waits as rule 8 does (2 × SEEP.wait).
-   - Rule 8 wins: while it turns, and after it has turned, this rule waits for you to walk another way (no ping-pong between the two).
-   #camnofollow: without it, to compare.
+/* ---------- rule 4 made soft: a door's cut is a short glide (camGlide) ----------
    THE GLIDE. Walked through a hall's door, the camera of the other side was taken in one frame (camCut). It now goes there in CAM_GLIDE seconds,
    begun on the very frame of the old cut (nothing is delayed): down and in line with the doorway first, then through it, under the lintel.
    Only where that way is free air (glideFree, every point of it: the doorway's hole, no wall, no floor, no other building); else round the building or over it (88-glide-sweep.js); no way at all: the cut.
    #camcutin: the cut everywhere, to compare. #glidestat: body[data-glide] = how many thresholds glided / cut, the largest step of the camera in a frame. */
-// RF_ARM: your own width and a step (CAM_JAMB): less is a step aside, not a way
-export let RF;
-let RF_ARM;
-const RF_MIN = 0.26;
-// where behind you the camera has room. Straight behind if that leaves CAM_MIN (a door's wall at your back as you walk in: it stays behind you).
-// With a wall right behind (the top of the keep's stair, where you turn your back to the east wall to walk onto the floor: it stood 2.5 m
-// over your head, against that wall), the nearest turn aside that leaves CAM_ROOMY, kept until straight behind leaves as much: there it looks
-// at the floor you walk onto, from over the hall. None within a quarter turn: straight behind, the room's rules do what they can.
-function rfBehind(back, ref) {
-  const R = RF, r = CAM.b.cam, a = roomAnchor(r, camTarget, null), wish = camWish(), p = roomPitch(S.pitch), room = (y, want) => roomLim(r, a, camDir(y, p), want, null);
-  const lo = Math.min(wish, CAM_MIN) - 0.01, hi = Math.min(wish, CAM_ROOMY) - 0.01, got = room(back, hi + 0.01);
-  if (got >= hi || (got >= lo && !R.side)) { R.side = 0; return back; }
-  let best = null;
-  for (let k = 1; k * ROOM_TURN <= Math.PI / 2 + 1e-6; k++) { for (const sg of [1, -1]) { const y = back + sg * k * ROOM_TURN; if (room(y, hi + 0.01) >= hi && (best === null || seeAng(y, ref) < seeAng(best, ref))) { best = y; R.side = sg; } } if (best !== null) break; }
-  if (best === null) { R.side = 0; return back; }
-  return best;
-}
-export function roomFollow(dt) {
-  const R = RF, P = player.position, fresh = simT - R.at > dt + 1e-6, step = Math.hypot(P.x - R.px, P.z - R.pz); R.at = simT; R.px = P.x; R.pz = P.z;
-  // your hand: any change of the yaw that is not this turn's own
-  if (R.yaw !== null && S.yaw !== R.yaw) { R.hand = simT; R.to = null; R.v = 0; R.room = 0; }
-  if (!R.on || fresh || step > CAM_HOP || !CAM.b || (CAM.g && !CAM.b.cam.swing) || CAM.door || CAM.pass || CAM.cutAt === simT || SEE.own || S.follow || S.st || S.tp || S.intro || ZCAM.ph) {
-    if (SEE.own && R.h !== null) R.bh = R.h; else if (!CAM.b) R.bh = null;
-    R.to = null; R.v = 0; R.tx = P.x; R.tz = P.z; R.h = null; R.side = 0; R.yaw = S.yaw; return;
-  }
-  // the way you walk: from a point dragged RF_ARM behind you (a step back, a turn on the spot give no way until you are RF_ARM further)
-  // (a room may ask for a longer way before the camera turns, b.rfArm: the shop, where you step round a stand every two metres, 46-zz-shop.js)
-  const ARM = CAM.b.rfArm ?? (CAM.b.cam.swing ? 1 : RF_ARM), dx = P.x - R.tx, dz = P.z - R.tz, d = Math.hypot(dx, dz); if (d > ARM) { R.tx = P.x - (dx / d) * ARM; R.tz = P.z - (dz / d) * ARM; }
-  R.h = d >= ARM - 1e-3 ? Math.atan2(dx, dz) : null;
-  if (R.bh !== null && R.h !== null && seeAng(R.h, R.bh) > 0.5) R.bh = null;
-  if (R.h !== null && step > 1e-4 && R.bh === null && simT - R.hand >= 2 * SEEP.wait) {
-    // (the nearest way round; a turn on its way keeps its side)
-    const ref = R.to ?? S.yaw, a = rfBehind(R.h + Math.PI, ref) - ref, to = ref + Math.atan2(Math.sin(a), Math.cos(a));
-    if (R.to !== null || Math.abs(to - S.yaw) > RF_MIN) { if (R.to === null) R.turns++; R.to = to; }
-  }
-  if (R.to !== null) {
-    const a = R.to - S.yaw, m = Math.abs(a), rate = CAM.b.cam.swing ? SWING_FOLLOW : SEEP.rate; R.v = Math.min(rate, R.v + (rate * dt) / SEE_RAMP);
-    const s = m < 0.005 ? a : Math.sign(a) * Math.min(m, Math.min(R.v, SEE_EASE * m + 0.05) * dt);
-    // (the eased yaw turns with it: the camera is not behind this turn; the tests read the camera's own turns in SEE.sum; rule 8 must not take it for a hand)
-    S.yaw += s; S.cy += s; R.sum += s; R.room += s; SEE.sum += s; if (SEE.yaw != null) SEE.yaw += s; if (m < 0.005) { R.to = null; R.v = 0; }
-  }
-  R.yaw = S.yaw;
-}
+// what rule 10 has turned (tight.js): in all, in this room, and the yaw it left
+export const RF = { sum: 0, room: 0, yaw: null };
 
 // CAM_GLIDE: the time the camera already takes through the crypt's doorway (CAM_PASS, 0.5 s): from 27 m out that is 1.3 m a frame at most, against 27 m in one.
 // GLIDE_GAP: what the way keeps from the doorway's jambs and lintel (the hole is 3 by 2.6: with CAM_GAP on each side the camera 2.5 m behind you, 2.5 m up, never fits)
@@ -175,25 +122,11 @@ export const set_camGliding = (v) => (camGliding = v);
 
 
 export function init() {
-/* ---------- rule 10: in a room the camera comes behind the way you walk (roomFollow) · rule 4 made soft: a door's cut is a short glide (camGlide) ----------
-   RULE 10. In a room the camera was only behind you on the way in: turned towards a « poste » beside the door or behind you, you walked out of
-   the picture's depth and the camera stayed. Now, once you have walked RF_ARM in one way, it turns round you until it is behind that way
-   (what you walk to is ahead, in the picture), at the speed of rule 8's turn (SEEP.rate, eased in and out), and finishes the turn if you stop.
-   - It is a turn of the yaw you asked (S.yaw), like a hand's: the room's own rules (87-rooms.js) keep the camera in the room's air on the way
-     (it slides along a wall, comes closer) exactly as they do under your hand.
-   - The keys you hold keep the way you were going in the world (camWalk leaves this turn out, as it does a cut): you walk straight to what you
-     aimed at while the camera swings behind you; you do not walk in a circle.
-   - Not under RF_MIN off your back (15°: « behind me », DT_ASKEW). Your hand wins: a drag stops it, and it waits as rule 8 does (2 × SEEP.wait).
-   - Rule 8 wins: while it turns, and after it has turned, this rule waits for you to walk another way (no ping-pong between the two).
-   #camnofollow: without it, to compare.
+/* ---------- rule 4 made soft: a door's cut is a short glide (camGlide) ----------
    THE GLIDE. Walked through a hall's door, the camera of the other side was taken in one frame (camCut). It now goes there in CAM_GLIDE seconds,
    begun on the very frame of the old cut (nothing is delayed): down and in line with the doorway first, then through it, under the lintel.
    Only where that way is free air (glideFree, every point of it: the doorway's hole, no wall, no floor, no other building); else round the building or over it (88-glide-sweep.js); no way at all: the cut.
    #camcutin: the cut everywhere, to compare. #glidestat: body[data-glide] = how many thresholds glided / cut, the largest step of the camera in a frame. */
-// RF_ARM: your own width and a step (CAM_JAMB): less is a step aside, not a way
-RF = { on: !hk("camnofollow"), tx: 0, tz: 0, px: 0, pz: 0, at: -9, h: null, bh: null, side: 0, to: null, v: 0, sum: 0, yaw: null, hand: -9, turns: 0, room: 0 };
-RF_ARM = CAM_JAMB;
-
 // CAM_GLIDE: the time the camera already takes through the crypt's doorway (CAM_PASS, 0.5 s): from 27 m out that is 1.3 m a frame at most, against 27 m in one.
 // GLIDE_GAP: what the way keeps from the doorway's jambs and lintel (the hole is 3 by 2.6: with CAM_GAP on each side the camera 2.5 m behind you, 2.5 m up, never fits)
 // GLIDE_JAMB: an open leaf stands 0.36 m into the doorway (3 m swung 1.45 rad) and is 0.2 thick: the way keeps clear of it, and THIN_GAP

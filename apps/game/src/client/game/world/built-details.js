@@ -1,5 +1,6 @@
 import { T } from "../engine/boot.js";
-import { Vox, sh, solid } from "../engine/three-setup.js";
+import { Vox, h2, sh, solid } from "../engine/three-setup.js";
+import { natOff, natOn } from "../engine/surfaces-nature.js";
 import { g4In } from "../engine/grain-named.js";
 import { g3Fit } from "../engine/grain-fitted.js";
 
@@ -119,12 +120,31 @@ export function g4Marks(v, x, y, z, s, H, fh) {
   for (let i = 1; i < 10; i++) { const l = i === 5 ? 0.17 : 0.09, yy = y + (i / 10) * H; if (Math.abs(yy - (y + fh)) < 0.02) continue; v.box(x + s - l, yy - 0.01, z - 0.012, l + 0.025, 0.02, s + 0.024, yy < y + fh ? "#1f2a2a" : "#b9b9c4", true, 61); }
 }
 
-/* --- a crystal: it lights itself, so its facets are painted, a tone per side and per half, a bright edge, a cut tip --- */
+/* --- a crystal: it lights itself, so its facets are painted. Eight sides (three boxes laid across one another), cut in growths that narrow and slide a
+   little as they go up, each side its own tone, darker at the foot; veins inside, two edges the light runs along, a point cut aslant; splinters
+   round its foot, leaning away. All drawn from its place. --- */
 const g4Lit = (hex, k) => "#" + new T.Color(hex).lerp(new T.Color(k > 0 ? "#ffffff" : "#1a1030"), Math.abs(k)).getHexString();
-export function g4Crystal(v, x, y, z, w, h, d, hex, tip = true) {
-  const t = Math.min(w, d), hb = tip ? h - t * 0.7 : h, cut = hb * 0.58, tone = [[1, 0.24, 0.08], [2, -0.3, -0.42], [16, 0.02, -0.14], [32, -0.18, -0.3]]; // face, upper half, lower half
-  const ring = (i, y0, hh, k) => { for (const [f, a, b] of tone) v.box(x + i, y0, z + i, w - 2 * i, hh, d - 2 * i, g4Lit(hex, k ? a : b), true, f); };
-  ring(0, y, cut, 0); ring(0, y + cut, hb - cut, 1); v.box(x, y, z, w, hb, d, g4Lit(hex, 0.4), true, 4);
-  if (tip) { const i = t * 0.2, j = t * 0.36; ring(i, y + hb, t * 0.4, 1); v.box(x + i, y + hb, z + i, w - 2 * i, t * 0.4, d - 2 * i, g4Lit(hex, 0.5), true, 4); v.box(x + j, y + hb + t * 0.4, z + j, w - 2 * j, t * 0.3, d - 2 * j, g4Lit(hex, 0.62), true, 55); }
-  const e = 0.03; v.box(x + w - e, y, z + d - e, e + 0.008, hb + 0.008, e + 0.008, g4Lit(hex, 0.72), true, 21); // the edge the light runs along
+const SIDES = [[1, 0.2], [2, -0.3], [16, 0.02], [32, -0.18]]; // +x, -x, +z, -z
+// one growth, w by d: across, along, and the cut corners between, a tone of their own
+function growth(v, x, z, y, w, h, d, hex, k, top) {
+  for (const [a, b, t] of [[1, 0.6, 0], [0.6, 1, 0], [0.84, 0.84, 0.09]]) { const p = w * a, q = d * b; for (const [f, s] of SIDES) v.box(x - p / 2, y, z - q / 2, p, h, q, g4Lit(hex, s + t + k), true, f); v.box(x - p / 2, y, z - q / 2, p, h, q, g4Lit(hex, top + t), true, 4); }
+}
+function shard(v, x, y, z, w, h, d, hex, lx, lz, n) {
+  const r = (k) => h2(x * 9.1 + k * 2.3, z * 7.7 + k), cap = Math.min(h * 0.4, Math.min(w, d) * 1.05), body = h - cap, dx = (k) => x + lx * k, dz = (k) => z + lz * k; let y0 = y;
+  for (let i = 0; i < n; i++) { // (each a little narrower than the one under it: its rim shows as a bright ledge)
+    const t = (i + 0.5) / n, hh = (body / n) * (i === n - 1 ? 1 : 0.86 + r(i) * 0.28), e = Math.min(y + body, y0 + hh), s = 1 - i * 0.07, o = (r(i + 9) - 0.5) * 0.05 * w;
+    growth(v, dx(t) + o, dz(t) - o, y0, w * s, (i === n - 1 ? y + body : e) - y0, d * s, hex, -0.36 + 0.3 * t, 0.2); y0 = e;
+  }
+  const s = 1 - (n - 1) * 0.07; // the point: four cuts, drawn to one side
+  for (let i = 0; i < 4; i++) { const k = s * (0.8 - i * 0.2), c = (i + 1) * 0.045 * w; growth(v, dx(1) + c, dz(1) + c * 0.5, y + body + (cap * i) / 4, w * k, cap / 4, d * k, hex, -0.02 + i * 0.07, 0.24 + i * 0.07); }
+  if (n < 3) return;
+  for (let i = 0; i < 5; i++) { const t = 0.1 + r(i + 20) * 0.62, hh = h * (0.07 + r(i + 30) * 0.12), a = (r(i + 40) - 0.5) * 0.36, q = 0.018; // veins, a hair off the sides
+    if (i % 2) v.box(dx(t) + w * 0.5 - 0.006, y + t * body, dz(t) + a * d, 0.012, hh, q, g4Lit(hex, 0.5), true, 51); else v.box(dx(t) + a * w, y + t * body, dz(t) + d * 0.5 - 0.006, q, hh, 0.012, g4Lit(hex, 0.42), true, 51); }
+  for (const [a, b] of [[0.5, 0.3], [-0.3, 0.5]]) for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, k = 1 - i * 0.07; v.box(dx(t) + a * w * k - 0.012, y + (body * i) / n, dz(t) + b * d * k - 0.012, 0.024, (body / n) * 0.94, 0.024, g4Lit(hex, 0.46), true, 51); }
+}
+export function g4Crystal(v, x, y, z, w, h, d, hex) {
+  const cx = x + w / 2, cz = z + d / 2, r = (k) => h2(x * 3.7 + k * 1.9, z * 5.3 - k), lean = (k) => (r(k) - 0.5) * 0.16 * h; natOn("crystal");
+  shard(v, cx, y, cz, w * 0.8, h, d * 0.8, hex, lean(1) * 0.5, lean(2) * 0.5, h > 0.8 ? 4 : 3);
+  const m = h > 1 ? 5 : 3, a0 = r(3) * 6.28; for (let i = 0; i < m; i++) { const a = a0 + (i * 6.283) / m + (r(i + 5) - 0.5) * 0.7, s = 0.2 + r(i + 11) * 0.16, hh = h * (0.16 + r(i + 17) * 0.24); shard(v, cx + Math.cos(a) * w * 0.44, y - 0.04, cz + Math.sin(a) * d * 0.44, w * s, hh, d * s, i % 3 ? hex : g4Lit(hex, 0.18), Math.cos(a) * hh * 0.3, Math.sin(a) * hh * 0.3, 2); }
+  natOff();
 }

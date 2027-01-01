@@ -40,7 +40,7 @@ export const CHOICES = [
   ["Relief de la campagne", "relief", [[true, "Oui"], [false, "Non"]], "dev"], // 24-relief.js: the land is laid once, so the page loads again
   ["Lissage des bords", "smooth", [[true, "Oui"], [false, "Non"]]], // 10-three.js: a canvas is smooth or not from its birth, so the page loads again
   ["Accès (maquette)", "admin", [["", "Visiteur"], ["testeur", "Testeur"], ["admin", "Admin"], ["owner", "Propriétaire"]], "dev"],
-  // the « Découvertes » tab: only what is still a choice, one sound (a place you know is the small bell). Every look is decided (76-banners.js): a land is the great seal with the brass,
+  // what is still a choice among the discoveries: one sound (a place you know is the small bell). Every look is decided (76-banners.js): a land is the great seal with the brass,
   // a place the « cachet » with the flute, a place you know the wax pastille, a secret « Série », the welcome the kingdom's great seal
   ["Secret : son", "secret", [["secret_heal", "Carillon"], ["secret_chimes", "Carillon à vent"]], "dev"],
 ];
@@ -57,12 +57,12 @@ export function applyOpt(key) {
   // choosing a sound or a look shows it, where you stand
   if (TRY[key] || key?.startsWith("bn")) bannerTry(TRY[key] ?? key);
 }
-export let optTab; // « Découvertes » and « Lumières » moved to the admin panel (89-zzz-panneau-*.js) // test hooks: #opts=mix opens the mixing desk, #opts=dec the discoveries
+export let optTab; // « Lumières » is in the admin panel (89-zzz-panneau-*.js) // test hooks: #opts=mix opens the mixing desk, #opts=dec the discoveries
 export const pct = (v) => Math.round(v * 100) + " %";
 // replaced by dev/shop-money.js, which adds a row to it
 export let drawOpts = function () {
   const el = $("#opts"), slider = (grp, k, label) => html`<label>${label}</label><input type="range" min="0" max="150" step="5" value="${Math.round((OPT[grp][k] ?? 1) * 100)}" data-g="${grp}" data-k="${k}"><b>${pct(OPT[grp][k] ?? 1)}</b>`;
-  put(el, html`${[html`<div class="tabs"><button data-tab="choix" aria-pressed="${String(optTab === "choix")}">Choix</button><button data-tab="mix" aria-pressed="${String(optTab === "mix")}">Mixage</button></div>`,
+  put(el, html`${[html`<div class="tabs"><button data-tab="choix" aria-pressed="${String(optTab === "choix")}">Choix</button><button data-tab="mix" aria-pressed="${String(optTab === "mix")}">Mixage</button><button data-tab="dec" aria-pressed="${String(optTab === "dec")}">Découvertes</button></div>`,
     optTab === "lum" ? lumOpts() : optTab !== "mix"
       ? html`${CHOICES.filter((c) => (c[3] ?? "choix") === optTab).map(([title, key, list]) => html`<h3>${title}</h3><div class="row">${listOf(list).map(([v, l], i) => html`<button data-k="${key}" data-i="${i}" aria-pressed="${String(OPT[key] === v)}">${l}</button>`)}</div>`)}${optTab === "dec" ? html`<h3>Revoir</h3><div class="row">${REPLAY.map(([k, l]) => html`<button data-replay="${k}">${l}</button>`)}</div>` : html`${emoOpts()}${gardeOpts()}<div class="dev"><h3>Dev (maquette)</h3><div class="row"><button id="gentree">Rejouer l'entrée</button>${SAVES.account ? "" : html`<button id="devfly" aria-pressed="${String(OPT.devFly)}">Voyage rapide toujours actif</button>`}<button id="mxcopy">Copier les réglages</button></div>${CHOICES.filter((c) => c[3] === "dev").map(([title, key, list]) => html`<h3>${title}</h3><div class="row">${listOf(list).map(([v, l], i) => html`<button data-k="${key}" data-i="${i}" aria-pressed="${String(OPT[key] === v)}">${l}</button>`)}</div>`)}</div>`}`
       : html`<h3>Volumes</h3><div class="mx">${BUSES.map(([k, l]) => slider("mix", k, l))}</div><div class="row act"><button id="mxreset">Remettre le mixage d'origine</button></div>`]}`);
@@ -93,7 +93,7 @@ OPT.mixV = 2;
 for (const [k] of BUSES) OPT.mix[k] ??= MIX_DEF[k] ?? 1;
 // a value that is no longer offered (an old save) takes the default: the first of the list for a look (lookOf), the one written above for a sound
 { const def = { secret: "secret_heal" }; for (const [, key, list] of CHOICES) if (def[key] && !list.some(([v]) => v === OPT[key])) OPT[key] = def[key]; }
-optTab = HASH.includes("opts=mix") ? "mix" : "choix";
+optTab = HASH.includes("opts=mix") ? "mix" : HASH.includes("opts=dec") ? "dec" : "choix";
 $("#bopt").onclick = toggleOpts;
 applyOpt();
 }

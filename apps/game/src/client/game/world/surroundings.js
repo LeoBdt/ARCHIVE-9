@@ -60,6 +60,19 @@ export function found(s) {
   secretShow(s, n); // 76-banners.js: its announcement takes its turn (74-queue.js: its sound with it), then the finale after the last one
   feed(`Secret trouvé : ${s.name}`);
 }
+/* a tuft of reeds, no higher than your chest or so: narrow blades that bend at the tip and, on a shore, two or three cattails. Everything in it
+   comes from its place, so that it draws nothing from scatter()'s own numbers */
+function reeds(v, x, z, h, tails) {
+  const q = (i, k) => h2(x * 7.3 + i * 3.1, z * 5.9 + k * 1.7), greens = ["#6f8a3a", "#5d7a33", "#86a04a"];
+  for (let i = 0; i < 6; i++) { // a blade: up, up, over
+    const a = i * 1.05 + q(i, 1) * 0.8, r0 = 0.04 + q(i, 2) * 0.1, H = h * (0.55 + q(i, 3) * 0.35), lean = 0.05 + q(i, 4) * 0.07, c = Math.cos(a), s = Math.sin(a), g = greens[i % 3];
+    for (const [t, y0, y1, w] of [[0, 0, 0.45, 0.055], [0.3, 0.43, 0.76, 0.045], [0.62, 0.74, 0.92, 0.04], [0.92, 0.9, 1, 0.035]]) v.box(x + c * (r0 + lean * t) - w / 2, H * y0, z + s * (r0 + lean * t) - w / 2, w, H * (y1 - y0), w, y0 ? g : sh(g, 0.8), false, 55);
+  }
+  for (let i = 0; i < tails; i++) { // a cattail: the stalk, the brown head in two tones, its dry point
+    const a = i * 2.3 + q(i, 7) * 1.2, r = 0.05 + q(i, 8) * 0.12, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, H = h * (0.82 + q(i, 9) * 0.18), d = 0.085, e = 0.24 + q(i, 5) * 0.06;
+    v.box(px - 0.02, 0, pz - 0.02, 0.04, H, 0.04, "#7d9440", false, 51).box(px - d / 2, H, pz - d / 2, d, e * 0.4, d, "#4a2f18").box(px - d / 2, H + e * 0.4, pz - d / 2, d, e * 0.6, d, "#6b4527").box(px - 0.014, H + e, pz - 0.014, 0.028, 0.1, 0.028, "#b39a5c", false, 55);
+  }
+}
 // nature goes in last, where nothing else stands: on grass, off the roads, the trails and the water, clear of every collision box
 export function scatter() {
   SURF.auto = false; // nature: no built surface (12-surfaces.js)
@@ -105,10 +118,10 @@ export function scatter() {
   }
   // reeds on the shores, lily pads on the water, reeds and pebbles along the brook
   for (const [cx, cz, rx, rz, n] of [[-122, -18, 24, 17, 70], [POND[0], POND[1], POND[2], POND[3], 34]]) {
-    for (let i = 0; i < n; i++) { const a = r() * 6.283, x = cx + Math.cos(a) * (rx + 1.2), z = cz + Math.sin(a) * (rz + 1.2); if (!wild(x, z, 0.2)) continue; L(x, z).box(x, 0, z, 0.15, 1 + r(), 0.15, "#6f8a3a", false, 55).box(x - 0.05, 1 + r() * 0.5, z - 0.05, 0.25, 0.4, 0.25, "#5a3a1e"); }
+    for (let i = 0; i < n; i++) { const a = r() * 6.283, x = cx + Math.cos(a) * (rx + 1.2), z = cz + Math.sin(a) * (rz + 1.2); if (!wild(x, z, 0.2)) continue; const h = 0.85 + r() * 0.35 + r() * 0.15; reeds(L(x, z), x, z, h, 1 + Math.floor(h2(z, x) * 3)); }
     for (let i = 0; i < n / 3; i++) { const a = r() * 6.283, d = 0.3 + r() * 0.55, x = cx + Math.cos(a) * rx * d, z = cz + Math.sin(a) * rz * d; if (Math.hypot(x + 126, z + 18) < 5 || (x > -112 && z > -20 && z < -12)) continue; flora.top(x, -0.47, z, 0.9, 0.8, "#3f8a4a"); if (r() < 0.35) flora.box(x + 0.3, -0.47, z + 0.25, 0.3, 0.16, 0.3, "#f2a7c3"); }
   }
-  for (let i = 0; i < 46; i++) { const t = r() * (BROOK.length - 1) * 0.999, k = Math.floor(t), f = t - k, s = r() < 0.5 ? -1 : 1, x = BROOK[k][0] + (BROOK[k + 1][0] - BROOK[k][0]) * f + s * 2.6, z = BROOK[k][1] + (BROOK[k + 1][1] - BROOK[k][1]) * f; if (!plainAt(x, z) || !clearOf(x, z, 0.2)) continue; if (r() < 0.6) L(x, z).box(x, 0, z, 0.15, 0.8 + r() * 0.6, 0.15, "#6f8a3a", false, 55); else L(x, z).box(x, 0, z, 0.5, 0.16, 0.4, "#8d8d98"); }
+  for (let i = 0; i < 46; i++) { const t = r() * (BROOK.length - 1) * 0.999, k = Math.floor(t), f = t - k, s = r() < 0.5 ? -1 : 1, x = BROOK[k][0] + (BROOK[k + 1][0] - BROOK[k][0]) * f + s * 2.6, z = BROOK[k][1] + (BROOK[k + 1][1] - BROOK[k][1]) * f; if (!plainAt(x, z) || !clearOf(x, z, 0.2)) continue; if (r() < 0.6) reeds(L(x, z), x, z, 0.6 + r() * 0.35, 0); else L(x, z).box(x, 0, z, 0.5, 0.16, 0.4, "#8d8d98"); }
   // the lawns of the castle: a tuft here and there, more where it gathers
   { const q = rng(23), tuft = (x, z, h) => { if (onLawn(x, z) && clearOf(x, z, 0.2)) flora.box(x, 0, z, 0.13, 0.2 + q() * h, 0.13, q() < 0.5 ? "#4f8f45" : "#5b9a4c", false, 55); };
     for (let i = 0; i < 90; i++) { const x = (q() - 0.5) * 100, z = -12 + q() * 56.5; tuft(x, z, 0.3); if (vnoise(x / 9 + 2, z / 9 + 6) > 0.55) for (let k = 0; k < 4; k++) tuft(x + (q() - 0.5) * 3, z + (q() - 0.5) * 3, 0.22); } }
