@@ -17,7 +17,9 @@ import { EMW } from "../emotes/emotes.js";
 import { cue } from "../sound/audio.js";
 import "../../style-onboarding.css";
 import { arriving, fresh, next, resumed } from "./state.ts";
+import { ROY } from "../shop/shop.js";
 import * as STORE from "./store.js";
+import { PURSE } from "../../net/purse.ts";
 import { TXT } from "./texts.js";
 import * as PAGE from "./page.js";
 import { ask, asked, say, unask } from "./page.js";
@@ -48,7 +50,7 @@ function enter(step) {
   D.stepAt = simT; D.told.clear();
   if (step === "word") return openSheet();
   if (step === "walk") return road();
-  if (step === "answer") { unask(); PAGE.hush(); PAGE.goal(null); THREAD.threadOff(); TOWN.townOff(); return ANSWER.answerPlay(() => { atKeep(); ANSWER.answerShow(D.st.word, D.st.paid, () => send("read")); }); }
+  if (step === "answer") { unask(); PAGE.hush(); PAGE.goal(null); THREAD.threadOff(); TOWN.townOff(); return ANSWER.answerPlay(() => { atKeep(); ANSWER.answerShow(D.st.word, !ROY.letterDue(D.st.paid), () => send("read")); }); }
   if (step === "free") return unask(); // the coins first (free)
   if (step === "done") finish();
 }
@@ -189,8 +191,9 @@ export function start() {
   // someone new makes their character first, and someone whose picture changed is asked about it. Whoever was new still is when they come back from it
   const saved = STORE.load(), who = (D.who ??= arriving(saved, STORE.known())); if (gardeEntryFirst(start)) return;
   D.on = true;
-  if (who === "back") { D.st = saved ?? { ...fresh(), step: "done", end: "skipped" }; loadHide(); leaveGate(); say(TXT.again(SHEET.myName(), SECRETS.filter((s) => !s.found).length), 4500); return; }
+  if (who === "back") { D.st = saved ?? { ...fresh(), step: "done", end: "skipped" }; if (D.st.paid) PURSE.letter(); /* read here, and maybe never heard by the server */ loadHide(); leaveGate(); say(TXT.again(SHEET.myName(), SECRETS.filter((s) => !s.found).length), 4500); return; }
   D.st = who === "new" ? { ...fresh() } : resumed(saved); ARRIVE.back = false; ARRIVE.plan = ARR_PLAN.welcome; arrivalReset(); loadHide(); GATEKEEP.on = true;
+  if (D.st.paid) PURSE.letter();
   D.st = STORE.save(D.st); // the page reloaded before the letter is written: the letter again
   if (D.st.step === "word") openSheet(); else if (D.st.step === "free") free0(); else { leaveGate(); road(true); }
 }

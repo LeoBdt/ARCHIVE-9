@@ -10,10 +10,13 @@ import { LOADER } from "./game/ui/loading/loader.js";
 import { Connection } from "./net/connection.ts";
 import { loadSaves, SAVES } from "./net/saves.ts";
 import { siteLive } from "./net/live.ts";
+import { PURSE } from "./net/purse.ts";
 import { Session } from "./net/session.ts";
 import { loadWorld, type WorldSnapshot } from "./net/world.ts";
 import { showNotice } from "./notice.ts";
 
+// Development and a trial have no bank: a made-up purse, unless the page asks for the server's (`?bourse=vraie`, development only).
+if ((import.meta.env.DEV && !new URLSearchParams(location.search).get("bourse")) || import.meta.env.MODE === "trial") (await import("./trial/purse.ts")).makeUpPurse();
 // What is being tried exists in development and at /jeu-essai, and loads before anything else.
 const tried = import.meta.env.DEV || import.meta.env.MODE === "trial" ? await (await import("./trial/start.ts")).startTrials() : undefined;
 // The tests and tools exist in development only: the page sent to players never asks for them.
@@ -46,6 +49,7 @@ function join(): Promise<void> {
         playing = status === "playing";
         wanted = playing || status === "connecting" || status === "lost";
         stage.NET.frozen = !playing;
+        if (!playing) PURSE.cut();
         // The first time, the loading screen is still up and says it all.
         if (status === "connecting" && !answered) return;
         answered = true;
@@ -58,7 +62,7 @@ function join(): Promise<void> {
         session.receive(message, performance.now());
       },
     });
-    const session = new Session(stage, (message) => connection.send(message), SAVES);
+    const session = new Session(stage, (message) => connection.send(message), SAVES, PURSE);
     stage.NET.tick = (dt: number, now: number) => {
       session.frame(now, dt, playing);
     };

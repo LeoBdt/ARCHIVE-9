@@ -1,4 +1,6 @@
 import { EMOTES as KNOWN, PAID, PETS, PIECES } from "@archive-9/game-protocol/look";
+import { ITEM_NAMES } from "@archive-9/game-protocol/item-names";
+import { EMOTES_SOLD, PETS_SOLD, PIECES_SOLD } from "@archive-9/game-protocol/shop";
 import { WORLD } from "@archive-9/game-protocol/rules";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as pieces from "../actors/wear-pieces.js";
@@ -38,6 +40,26 @@ describe("the protocol's lists and the game's", () => {
     const names = (code: string, pattern: RegExp) => [...code.matchAll(pattern)].map((match) => match[1] ?? "");
     const shows = [...names(premiumCode, /^ +prem\("(\w+)"/gm), ...names(zoneCode, /^ +zmDef\("(\w+)"/gm), ...names(mapCode, /^ +zmDef\("(\w+)"/gm)];
     expect([...EMOTES.map(({ id }) => id), ...shows].sort()).toEqual([...KNOWN].sort());
+  });
+
+  it("sell the same things, at the same rank", () => {
+    const ranked = (all: [string, string][]) => Object.fromEntries([...new Set(all.map(([rank]) => rank))].map((rank) => [rank, all.filter(([r]) => r === rank).map(([, id]) => id).sort()]));
+    const sold = (lists: Record<string, readonly string[]>) => ranked(Object.entries(lists).flatMap(([rank, ids]) => ids.map((id): [string, string] => [rank, id])));
+    const items = pieces.WITEMS as Record<string, { id: string; rar?: string }[]>;
+    expect(ranked(Object.entries(items).flatMap(([slot, list]) => list.flatMap(({ id, rar }): [string, string][] => (rar ? [[rar, `${slot}:${id}`]] : []))))).toEqual(sold(PIECES_SOLD));
+    const { FAM } = shop.SHOPLIB as { FAM: { id: string; rar: string }[] };
+    expect(ranked(FAM.filter(({ rar }) => rar !== "donne").map(({ id, rar }) => [rar, id]))).toEqual(sold(PETS_SOLD));
+    const names = (code: string, pattern: RegExp) => [...code.matchAll(pattern)].map((match) => match[1] ?? "");
+    const kinds = { premium: names(premiumCode, /^ +prem\("(\w+)"/gm), zone: names(zoneCode, /^ +zmDef\("(\w+)"/gm), map: names(mapCode, /^ +zmDef\("(\w+)"/gm) };
+    expect(sold(kinds)).toEqual(sold(EMOTES_SOLD));
+  });
+
+  it("give them the same names", () => {
+    const items = pieces.WITEMS as Record<string, { id: string; name: string; rar?: string }[]>;
+    expect(Object.fromEntries(Object.entries(items).flatMap(([slot, list]) => list.filter(({ rar }) => rar).map(({ id, name }) => [`${slot}:${id}`, name])))).toEqual(ITEM_NAMES.piece);
+    const { FAM } = shop.SHOPLIB as { FAM: { id: string; name: string; rar: string }[] };
+    expect(Object.fromEntries(FAM.filter(({ rar }) => rar !== "donne").map(({ id, name }) => [id, name]))).toEqual(ITEM_NAMES.pet);
+    expect(Object.fromEntries([premiumCode, zoneCode, mapCode].flatMap((code) => [...code.matchAll(/^ +(?:prem|zmDef)\("(\w+)", "([^"]+)"/gm)].map((match) => [match[1], match[2]])))).toEqual(ITEM_NAMES.emote);
   });
 
   it("end the world at the same place", () => {

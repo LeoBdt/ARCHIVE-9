@@ -3,6 +3,7 @@ import { gameNotes, gameOptions, lookSchema, PLACE_ID } from "./account.ts";
 import { EMOTES, PETS } from "./look.ts";
 import { FOUND_KINDS } from "./places.ts";
 import { MOTIONS } from "./protocol.ts";
+import { ITEM_KINDS } from "./shop.ts";
 
 /** Past any place of the world, in centimetres: a guard against absurd numbers, not the world's edge. */
 const FAR = 100_000;
@@ -12,6 +13,11 @@ const pose = z.tuple([coordinate, coordinate, coordinate, z.int().min(0).max(359
 
 /** Past any place to sit (28 today): the server doesn't know the benches. */
 const SEAT_LAST = 999;
+
+/** The longest is a piece with its slot, 15 characters. */
+const ITEM_ID = z.string().regex(/^[a-z0-9:]{1,40}$/);
+/** Past any price: a guard against absurd numbers. */
+const PRICE_MAX = 1_000_000_000;
 
 /** Everything a page may send. An unknown field is refused. */
 const clientMessage = z.discriminatedUnion("t", [
@@ -30,6 +36,12 @@ const clientMessage = z.discriminatedUnion("t", [
   /** What the account keeps besides: all of it each time. */
   z.strictObject({ t: z.literal("options"), options: gameOptions }),
   z.strictObject({ t: z.literal("notes"), notes: gameNotes }),
+  /** Read my ROY again. */
+  z.strictObject({ t: z.literal("purse") }),
+  /** `price`: the one their page showed. The server charges its own, or nothing. */
+  z.strictObject({ t: z.literal("buy"), kind: z.enum(ITEM_KINDS), id: ITEM_ID, price: z.int().min(1).max(PRICE_MAX) }),
+  /** They took the answer to their first letter: it is paid once. */
+  z.strictObject({ t: z.literal("letter") }),
   z.strictObject({ t: z.literal("renew"), ticket: z.string().max(1_000) }),
   z.strictObject({ t: z.literal("ping"), at: z.number() }),
 ]);

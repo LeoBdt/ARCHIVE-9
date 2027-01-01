@@ -8,7 +8,7 @@ import { optTab } from "../ui/options.js";
 import { ANN, CINE } from "../ui/announce-queue.js";
 import { PROGRESS, PROGRESS_KEY, bookOpen, saveProgress } from "../world/places.js";
 import { petWheel, initPetWheel } from "./pet-wheel.js";
-import { PETS, ROY, SHOPUI, SHOP_FAM, petMine, petOf, petPics, royFresh } from "./shop.js";
+import { PETS, ROY, SHOPUI, SHOP_FAM, petMine, petOf, petPics } from "./shop.js";
 import { add as addHtml, html, put } from "../../ui/html.ts";
 
 /* ---------- your pets, away from the shop: their key, their button in the top bar, what is said of them. The wheel they are chosen on: pet-wheel.js ----------
@@ -64,5 +64,5 @@ initPetWheel();
 } // seconds on screen, read time: a dozen words at 4 a second, and the clerk's own five seconds and a half (shopBuy) that start with it
 petHint = document.createElement("div"); petHint.id = "pethint"; petHint.hidden = true; document.body.append(petHint);
 try { PROGRESS.petKey = JSON.parse(SAVES.read(PROGRESS_KEY) ?? "null")?.petKey; } catch { /* no readable save: the default key */ }
-if (/[#&]pethint/.test(HASH)) { ROY.sim = true; ROY.st = { ...royFresh(), own: { pet: ["renard"], emote: [] }, pet: "renard" }; delete PROGRESS.petKey; }
+if (/[#&]pethint/.test(HASH)) { ROY.sim = true; ROY.st = { ...ROY.st, own: { pet: ["renard"], emote: [] }, pet: "renard" }; delete PROGRESS.petKey; }
 }
