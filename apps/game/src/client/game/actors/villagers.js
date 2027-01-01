@@ -10,6 +10,7 @@ import { OUT_ST, archives } from "../world/castle.js";
 import { SECRETS } from "../world/surroundings.js";
 import { GATE_BOARD, SQUARE, drawColumn, drawGate, drawSquare, whenFr } from "../world/square.js";
 import { BOND, MEMBERS, affinityOf, bondOf, dayFr, looks, memberOf } from "./member-looks.js";
+import { laneOf } from "./gait.js";
 import { after, bodies, movers, person, player, salonSeat, seatSalon, stride, villagers, visitors } from "./people.js";
 import { walk } from "../data/flows.js";
 import { enterSt, follow, unfollow } from "../camera/views.js";
@@ -93,7 +94,7 @@ export function placeAll() {
   if (HASH.includes("vcheck")) document.body.dataset.vcheck = JSON.stringify(Object.fromEntries([...want].filter(([, p]) => p !== "home").map(([m, p]) => [m.name, p])));
 }
 // a figure who walks by himself
-function walker(m, at) { const f = placeFigure(m.name, at); f.userData.lane = (seedOf(m.name) % 2 ? 1 : -1) * 1.6; walkers.set(m.name, f); bodies.push([f, f.userData.q]); return f; }
+function walker(m, at) { const f = placeFigure(m.name, at); f.userData.lane = laneOf(m.name); walkers.set(m.name, f); bodies.push([f, f.userData.q]); return f; }
 export const figureOf = (n) => villagers.find((p) => p.userData.name === n && p.parent);
 // a figure outside the salons (the tents, the roads): in your way like anyone
 function placeFigure(n, pos) {

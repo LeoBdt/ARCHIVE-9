@@ -12,6 +12,7 @@ import { chainCall, chainLanded, routeLabel } from "../world/engine-room.js";
 import { drawHeap } from "../world/surroundings.js";
 import { grave } from "../world/graveyard.js";
 import { joinVoice, voiceNow } from "../world/square.js";
+import { settleAll, walkOn } from "../actors/gait.js";
 import { after, movers, person, said, stride, villagers } from "../actors/people.js";
 import { depart, settle, wrote } from "../actors/villagers.js";
 import { setCap } from "../camera/views.js";
@@ -63,9 +64,11 @@ export function fly(o, to, dur, h, done) {
 }
 export function gone(o, final) { const tr = o.userData.tr; if (tr && final) tr.end = final; if (S.follow === o) setCap(final ?? o.userData.cap?.() ?? ""); o.traverse((m) => m.geometry !== UNIT && m.geometry?.dispose()); o.removeFromParent(); }
 export function stepMovers(dt) {
+  settleAll(dt);
   for (const m of movers) {
     const o = m.o;
     if (m.curve) {
+      if (o.userData.villager) { walkOn(m, dt); continue; }
       m.s = Math.min(m.len, m.s + m.speed * dt); const u = m.s / m.len;
       m.curve.getPointAt(u, o.position); m.curve.getTangentAt(u, tmp);
       if (tmp.x || tmp.z) o.rotation.y = Math.atan2(tmp.x, tmp.z);

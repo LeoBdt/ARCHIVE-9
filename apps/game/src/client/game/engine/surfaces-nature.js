@@ -58,7 +58,7 @@ export function natModes() {
   return {
     // the mountains: rock, with snow up high, grass on the foothills, pines on the slopes
     rock: { def: F.rock, hex: { ...set(["#e9e9ee", "#d8dce6", "#cfd4de"], F.snow), ...set(greens, F.grass), ...set(["#1f6a45", "#1a5a3a"], F.needle), "#4a2f18": F.bark } },
-    stone: { def: F.rock },
+    stone: { def: F.rock }, crystal: { def: F.crystal },
     tree: { def: F.leaf, hex: set(trunks, F.bark), tuft: "crown" },
     pine: { def: F.needle, hex: set(trunks, F.bark), tuft: "pine" },
     bush: { def: F.leaf, tuft: "bush" },

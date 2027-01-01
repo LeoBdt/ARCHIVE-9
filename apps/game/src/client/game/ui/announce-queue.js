@@ -101,8 +101,8 @@ export function annMany(fin = false, hook = false) {
 export const REPLAY_BIG = [["secrets", "Tous les secrets"], ["places", "Tous les lieux"], ["archives", "Les neuf ARCHIVE"]];
 
 export function optsReplay() {
-  const box = $("#opts .body") ?? $("#opts"), h = document.createElement("h3"), row = document.createElement("div");
-  h.textContent = "Rejouer"; row.className = "row";
+  const box = $("#opts .om"), h = document.createElement("h3"), row = document.createElement("div");
+  h.textContent = "Rejouer"; row.className = "row btn";
   for (const [id, label] of REPLAY_BIG) { const b = document.createElement("button"); b.textContent = label; b.onclick = () => bannerTry(id); row.append(b); }
   box.append(h, row);
 }

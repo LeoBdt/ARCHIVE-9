@@ -39,6 +39,6 @@ export function init() {
   for (const c of onWall) { const [ax, at, way] = wallOf(c), w = at + way * OFF; pool(out, ax ? [w, c.y, c.z] : [c.x, c.y, w], (a) => { const u = Math.cos(a) * 1.3, v = Math.sin(a) * (Math.sin(a) > 0 ? 1 : 1.8); return ax ? [w, c.y + v, c.z + u] : [c.x + u, c.y + v, w]; }, [C.r, C.g, C.b]); }
   const geo = poolGeometry(out); roundFloorPools();
   SHOP_LAMP.mat = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, side: T.DoubleSide, blending: T.CustomBlending, blendSrc: T.DstColorFactor, blendDst: T.OneFactor });
-  const m = new T.Mesh(geo, SHOP_LAMP.mat); m.renderOrder = 2; m.raycast = () => { /* the pointer goes through */ }; add(m); SHOP_LAMP.pool = m; SHOP_LAMP.on = on; SHOP_LAMP.lans = lans.length; SHOP_LAMP.walls = onWall.length;
+  const m = new T.Mesh(geo, SHOP_LAMP.mat); m.renderOrder = 2; m.raycast = () => { /* the pointer goes through */ }; add(m); SHOP_LAMP.pool = m; SHOP_LAMP.on = on; SHOP_LAMP.lans = lans.length; SHOP_LAMP.walls = onWall.length; SHOP_LAMP.hung = [...nave.map((p) => ({ p, nave: true })), ...onWall.map((p) => ({ p, nave: false }))];
 }
 }
