@@ -94,6 +94,11 @@ export function fxRing(x, y, z, n, c, c2, sp, tx, life, o = {}) {
 export function fxDust(x, y, z, n, sp, c, c2, tx = FX_TX, o = {}) {
   for (let j = 0; j < n; j++) { const a = (j / n) * 6.2832 + Math.random() * 0.5, k = sp * (0.5 + Math.random() * 0.7); fxPut(x + Math.cos(a) * 3 * tx, y, z + Math.sin(a) * 3 * tx, Math.cos(a) * k, (0.3 + Math.random() * 0.8) * sp * 0.4, Math.sin(a) * k, j % 2 ? c : c2, c2, tx * (1 + (j % 2)), 0.5 + Math.random() * 0.5, 2.5 * sp * 0.4, 2.5, FXG.dot, (o.fl ?? FXF.snap) | FXF.steps, o.add ?? 0, o.delay ?? 0, o.min ?? 1, o.own ?? null); }
 }
+// what bursts where something is found or given: a ball of sparks, glowing, in two tones of a colour, with a ring of it if it matters
+export function fxPop(at, col, n = 24, sp = 4, ring = false) {
+  const c = new T.Color(col).multiplyScalar(1.5), c2 = new T.Color(col).lerp(FX_WHITE, 0.6), o = { add: 1 };
+  fxBall(at.x, at.y, at.z, n, c, c2, sp, FX_TX, 0.9, { ...o, fall: 4 }); if (ring) fxRing(at.x, at.y, at.z, Math.round(n * 0.7), c, c2, sp * 1.5, FX_TX, 0.7, o);
+}
 // birds take off from the roofs and the ground within R of a place, and fly away from it: n of them, their wings beating. Painted, not light
 export let FX_BIRD;
 export function fxBirds(x, z, R, n, own = null, away = true) {

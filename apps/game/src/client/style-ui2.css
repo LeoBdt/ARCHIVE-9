@@ -398,17 +398,15 @@ html.ui2{
   #pethint::before{top:-16px;width:16px;height:10px;background:#3d2612;clip-path:polygon(6px 0,10px 0,10px 2px,12px 2px,12px 4px,14px 4px,14px 6px,16px 6px,16px 10px,0 10px,0 6px,2px 6px,2px 4px,4px 4px,4px 2px,6px 2px)}
   #pethint b{font:700 16px/18px var(--px)}
 
-  /* ---------- the strip of a site update, the notices, a secret's toast, the bird's title ---------- */
-  #maj{clip-path:none;filter:none;padding:12px 16px 11px;border:2px solid transparent;border-image:var(--f-iron-gold) 24 / 12px / 2px;background:var(--ink);background-clip:padding-box;box-shadow:var(--shade)}
+  /* ---------- the strip of an outage, the notices, a secret's toast, the bird's title ---------- */
+  #maj{clip-path:none;filter:none;padding:12px 16px 11px;border:2px solid transparent;border-image:var(--f-iron-red) 24 / 12px / 2px;background:var(--ink);background-clip:padding-box;box-shadow:var(--shade)}
   #maj h4{padding-left:34px;position:relative;margin-bottom:8px;font:400 16px/24px var(--px);letter-spacing:0;text-transform:uppercase}
-  #maj h4::before{content:"";position:absolute;left:0;top:0;width:24px;height:24px;background:var(--i-update) 0 0/24px;image-rendering:pixelated}
-  #maj.out{border-image-source:var(--f-iron-red)}
-  #maj.out h4{color:#ff8a94}#maj.out h4::before{background-image:var(--i-plug)}
+  #maj h4::before{content:"";position:absolute;left:0;top:0;width:24px;height:24px;background:var(--i-plug) 0 0/24px;image-rendering:pixelated}
+  #maj h4{color:#ff8a94}
   #maj ol{gap:4px 14px;color:var(--w);font-size:12px}
   #maj li{position:relative;padding-left:14px}
   #maj li::before{content:"";position:absolute;left:0;top:5px;width:8px;height:8px;box-sizing:border-box;border:2px solid #8d8d98}
-  #maj li.done::before{border:0;background:var(--green)}#maj li.now::before{border:0;background:#ffc531}#maj li.bad::before{border:0;background:var(--red)}
-  #maj li.bad{color:#ff8a94}
+  #maj li.done::before{border:0;background:var(--green)}#maj li.now::before{border:0;background:#ffc531}
   #toast{clip-path:none;filter:none;padding:14px 20px;border:2px solid transparent;border-image:var(--f-iron-gold) 24 / 12px / 2px;background-clip:padding-box}
   #toast b{font:700 12px/14px var(--mono);letter-spacing:0}
   #toast h3{font:700 16px/18px var(--px);letter-spacing:0}
@@ -426,7 +424,7 @@ html.ui2{
   #newer [data-do=reload]{border-image-source:var(--b-light);color:var(--dark)}
   #newer button:is(:hover,:focus-visible){border-image-source:var(--b-red);color:var(--dark);outline:0}
   #newer button:active{transform:translateY(4px);border-image-outset:0;border-image-width:8px}
-  /* come by itself, it leaves that corner to what you open there, and waits for the follow-up of an update (#upd, on trial) to end; a notice has the screen to itself */
+  /* come by itself, it leaves that corner to what you open there, and waits for the follow-up of an update (#upd) to end; a notice has the screen to itself */
   body:has(:is(#panel,#track,#upd).on,#opts[style*=block]) #newer:not(.asked),body:has(#notice:not([hidden])) #newer{display:none}
 
   #notice{gap:0}
@@ -526,7 +524,7 @@ html.ui2{
   #ax .p.on{border-image-source:var(--f-plate-red)}#ax .p.on b{color:#ff6b78}#ax .p.on span{color:#fff}
   #ax.all .p{border-image-source:var(--f-plate-gold)}
   #lx .cart{padding:10px 20px 8px;font:700 16px/16px var(--px);letter-spacing:0}
-  #lx .lab{padding:7px 14px 6px}
+  #lx .lab{padding:4px 8px 3px}
   #lx .lab b{font:400 16px/16px var(--px);letter-spacing:0}
   #lx .lab span{font:700 12px/14px var(--mono);text-transform:none}
   #lx .north{font:700 16px/16px var(--px)}
@@ -594,7 +592,6 @@ html.ui2{
   :is(#maj,#emow .wt,#toast,.bn-seal .row,.bn-cachet .row,.bn-dot .kd,.wl .wc,.sx .sw,.bn-final .fcount,.bn-final .fwrap,#ax .row,#ax .bn-axs .fin){transform:translateX(round(-50%,1px))}
   .hud.tr button:not(#bopt,#pix,#broy,#bpan):is(:hover,:focus-visible)::before{transform:translateX(round(-50%,1px))}
   #lx .cart{transform:translate(round(-50%,1px),round(-50%,1px))}
-  #lx .lab{transform:translate(round(-50%,1px),0)}
   #shopsay{transform:translate(round(-50%,1px),-100%)}
   @media (min-width:1301px){#line.bc{transform:translateX(round(-50%,1px))}}
   /* in the shop, the keys are centred on what the paper leaves free */

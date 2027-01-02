@@ -6,7 +6,7 @@ import { HASH, S, hv } from "../engine/three-setup.js";
 import { UNITS } from "../actors/units.js";
 import { SECRETS, found, secretNear } from "../world/surroundings.js";
 import { player } from "../actors/people.js";
-import { burst } from "../data/flows.js";
+import { fxPop } from "../emotes/particles.js";
 import { mapOpen } from "../camera/views.js";
 import { CHOICES, OPT, saveOpt } from "./options.js";
 import { AUDIO, SECRET_T, WELCOME_T } from "../sound/audio.js";
@@ -60,11 +60,11 @@ let EC;
 const EC_ROW_MAX = 23;
 // where the gem rests on screen: the block is 540 px tall at most (two lines of name, four of text), centred, never higher than 8 % of the window
 const ecTop = () => Math.max(innerHeight * 0.08, innerHeight / 2 - 270);
-// sparks in the world around you when the gem shines: six small bursts on a ring of 1.6 m and one over your head (about 70 cubes that live under a second)
+// sparks in the world around you when the gem shines: six small bursts on a ring of 1.6 m and one over your head (about 130 points that live under a second)
 export function ecWorld() {
   const p = player.position;
-  for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3; burst(V(p.x + Math.cos(a) * 1.6, p.y + 0.4, p.z + Math.sin(a) * 1.6), i % 2 ? "#f5d76e" : "#fffbe0", 8, 3.2); }
-  burst(V(p.x, p.y + 2.2, p.z), "#f5d76e", 22, 4.5);
+  for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3; fxPop(V(p.x + Math.cos(a) * 1.6, p.y + 0.4, p.z + Math.sin(a) * 1.6), i % 2 ? "#ffc24a" : "#fff0c8", 12, 3.4); }
+  fxPop(V(p.x, p.y + 2.2, p.z), "#ffc24a", 34, 5, true);
 }
 
 /* --- Entrée (or a click on the chip): the banner lifts, the gem leaves for the notebook, without waiting for the end.

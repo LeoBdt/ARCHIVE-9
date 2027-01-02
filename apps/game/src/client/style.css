@@ -336,22 +336,16 @@ body.arrived .hud{animation:hudin .8s ease both}
 /* a deployment (88-deploy.js): the strip under the top bar, the dot of the HUD; the limits card's area chips (43-engine-room.js) */
 #maj{top:64px;left:50%;transform:translateX(-50%);display:none;width:min(560px,92vw);padding:9px 12px 8px;color:#e9e9ee;font:12px/1.45 "JetBrains Mono",monospace}
 #maj.on{display:block}
-#maj h4{margin:0 0 6px;font:700 10px "Silkscreen",monospace;letter-spacing:1px;color:#ffc531}
-#maj.out h4{color:#e9e9ee}
+#maj h4{margin:0 0 6px;font:700 10px "Silkscreen",monospace;letter-spacing:1px;color:#e9e9ee}
 #maj ol{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 6px;padding:0;list-style:none;font-size:11px;color:#bdbdc8}
-#maj li.done{color:#3ddc84}
-#maj li.now{color:#ffc531}
-#maj li.bad{color:#ff4757}
+#maj li.done{color:#e9e9ee}
+#maj li.now{color:#ff9b3d}
 #maj li i{font-style:normal;margin-left:5px}
 #maj p{margin:0}
-body.dep-work .tl .dot{background:#ffc531}
-body.dep-swap .tl .dot{animation:blink .5s steps(1) infinite}
 body.dep-out .tl .dot{background:#8d8d98}
 .card.rel .chips{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0}
 .card.rel .chips button{border:2px solid #33333b;background:none;padding:2px 7px;font:inherit;font-size:11px;color:#33333b;text-decoration:none;cursor:pointer}
 .card.rel .chips button[aria-pressed=true]{background:#33333b;color:#f3f0e7}
-#maj.out li.done{color:#e9e9ee}
-#maj.out li.now{color:#ff9b3d}
 /* the crypt's cards: a change shows the site's question, the Journal row it writes and the route, then Confirmer / Annuler */
 .card.rel .adm .tag{background:#33333b;color:#e9e4d6}
 .card.rel .adm .q{margin:14px 0 6px;font-weight:700;font-size:15px}
@@ -590,7 +584,7 @@ body.dep-out .tl .dot{background:#8d8d98}
 #lx .cart{position:absolute;left:50%;top:-3px;transform:translate(-50%,-50%);padding:6px 18px 4px;background:#e9e4d6;border:3px solid #5a3a1e;font:700 13px "Silkscreen",monospace;letter-spacing:3px;text-transform:uppercase;color:#33333b;white-space:nowrap}
 #lx .north{position:absolute;right:30px;top:26px;width:30px;padding-top:34px;text-align:center;font:700 14px "Silkscreen",monospace;color:#33333b}
 #lx .north::before{content:"";position:absolute;left:5px;top:0;width:20px;height:30px;background:#8a1f2b;clip-path:polygon(50% 0,100% 100%,50% 72%,0 100%)}
-#lx .lab{position:absolute;transform:translate(-50%,0);padding:4px 10px 2px;background:#e9e4d6;border:2px solid #5a3a1e;text-align:center;white-space:nowrap;visibility:hidden;filter:drop-shadow(3px 3px 0 #0a0a0d99)}
+#lx .lab{position:absolute;padding:4px 10px 2px;background:#e9e4d6;border:2px solid #5a3a1e;text-align:center;white-space:nowrap;visibility:hidden;filter:drop-shadow(3px 3px 0 #0a0a0d99)}
 #lx .lab.on{visibility:visible;animation:slstrike .16s steps(3) both}
 #lx .lab b{display:block;font:700 12px "Silkscreen",monospace;letter-spacing:1px;text-transform:uppercase;color:#33333b}
 #lx .lab span{font:400 11px "Silkscreen",monospace;text-transform:uppercase;color:#8a1f2b}
@@ -614,6 +608,7 @@ body.dep-out .tl .dot{background:#8d8d98}
 #ax .bn-axs .fin b span{display:inline-block;opacity:0;animation:slstrike .16s steps(3) calc(.1s + var(--i) * var(--st)) forwards}
 #ax .bn-axs .fin .n{margin-top:10px;font-size:14px;letter-spacing:3px;color:#f3f0e7;opacity:0;animation:bnshow .3s steps(2) 1s forwards}
 #ax .bn-axs .fin p{margin:10px 0 0;font:700 14px "JetBrains Mono",monospace;color:#f3f0e7;opacity:0;animation:bnshow .4s steps(3) 1.4s forwards}
+@media (max-width:1300px){#ax .p{width:112px}}
 @media (max-width:1180px){#ax .p{width:62px}#ax .p span{display:none}}
 @media (prefers-reduced-motion:reduce){#bbook.got{animation:none}}
 /* a pile of « En attente » opened (68-piles.js): a page is what fits, nothing scrolls inside */

@@ -3,7 +3,7 @@ import { $, REDUCED, V } from "../engine/boot.js";
 import { HASH, R, cam, cv, hv, scene, simT } from "../engine/three-setup.js";
 import { SECRETS, carnet, found } from "../world/surroundings.js";
 import { player, timers } from "../actors/people.js";
-import { burst } from "../data/flows.js";
+import { fxPop } from "../emotes/particles.js";
 import { SECRET_T, WELCOME_T, cue } from "../sound/audio.js";
 import { ANN, FINALES, annMany, announce, finaleOwed, finaleReplay } from "./announce-queue.js";
 import { PROGRESS, SUBS, ZN, ZONES, showBanner, subById, zlog, zoneById } from "../world/places.js";
@@ -12,6 +12,7 @@ import { placesDone } from "../world/finale-places.js";
 import { meetCtx, meetShow } from "../world/finale-archives.js";
 import { portrait } from "./portraits.js";
 import { ME } from "../world/waiting-room-spell-tower.js";
+import { OPT } from "./options.js";
 import { U2, ecWorld } from "./banners-big-moments.js";
 import { html, put } from "../../ui/html.ts";
 
@@ -138,8 +139,8 @@ export function bannerShow(kind, place, also = null) {
   if (first) placesDone(); // the last place of the last land: the cartographer's finale comes next (77-finale-lieux.js)
   if (!first || REDUCED) return ms;
   const at = player.position.clone().add(V(0, 2.2, 0));
-  if (big) { const f = $("#flash"); f.className = ""; void f.offsetWidth; f.className = "on"; burst(at, "#f5d76e", 36, 5); timers.push({ t: simT + 0.35, fn: () => burst(at, "#f3f0e7", 20, 3) }); }
-  else burst(at, "#f5d76e", 8, 2.6);
+  if (big) { const f = $("#flash"); f.className = ""; void f.offsetWidth; if (OPT.emoFlash !== false) f.className = "on"; fxPop(at, "#ffc24a", 48, 6, true); timers.push({ t: simT + 0.35, fn: () => fxPop(at, "#fff0c8", 26, 3.4) }); }
+  else fxPop(at, "#ffc24a", 14, 3);
   return ms;
 }
 
@@ -258,7 +259,7 @@ BN_LOOKS = {
   finale: [
     { id: "final", label: "Le grand sceau", ms: FIN.end * 1000, peak: FIN.lock * 1000 + 1900,
       prep: (c) => { c.k = Math.min(c.of, RING_MAX); c.step = strikeStep(FIN_TITLE, 700); },
-      html: (c, title = finaleSeal(c)) => html`${[html`<div class="fz" data-css="--h2:${FIN.h2}s;--lock:${FIN.lock}s;--b0:${FIN.beam0}s;--bs:${Math.min(0.3, (FIN.beam1 - FIN.beam0) / Math.max(1, c.of - 1)).toFixed(3)}s;--of:${c.of};--st:${c.step}ms"><div class="fl fx"></div>`,
+      html: (c, title = finaleSeal(c)) => html`${[html`<div class="fz" data-css="--h2:${FIN.h2}s;--lock:${FIN.lock}s;--b0:${FIN.beam0}s;--bs:${Math.min(0.3, (FIN.beam1 - FIN.beam0) / Math.max(1, c.of - 1)).toFixed(3)}s;--of:${c.of};--st:${c.step}ms">${OPT.emoFlash === false ? "" : html`<div class="fl fx"></div>`}`,
         html`<div class="fcount fx"><span>Secrets</span><b>${bnN(c.of + 1, (i) => html`<s>${i}</s>`)}</b><em>sur ${c.of}</em></div>`,
         html`<div class="orbit fx"><div class="sp">${bnN(c.k, (i) => html`<i data-css="--a:${((i * 360) / c.k).toFixed(1)}deg;--w:${i * Math.min(90, Math.round(700 / c.k))}ms">${bnGem}</i>`)}</div></div>`,
         html`${title}</div>`]}` },

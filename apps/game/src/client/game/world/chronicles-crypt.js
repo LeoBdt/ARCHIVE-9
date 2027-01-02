@@ -116,12 +116,6 @@ function drawChronicle() {
   b.dyn = add(v.build());
   Object.keys(REL_KIND).forEach((k, i) => b.lecterns[i].set(`${REL_KIND[k][0]} ${relLatest(k)?.label ?? "?"}`));
 }
-// a release comes out (the live feed's « version » event): its sheet goes up, its lectern turns the page
-export function chronicleAdd(kind, label) {
-  if (relLatest(kind)?.label === label) return;
-  RELEASES.unshift({ kind, label, createdAt: new Date().toISOString(), changes: null }); drawChronicle(); note("release", `${REL_KIND[kind][1]} ${label}`); snd("bookPlace2", V(-25, 2, 147), 0.8);
-}
-
 /* --- La crypte, under the keep: what the site keeps for its admins (Réglages, Accès, Le direct, Carnet, Rangement, Tiroirs, Stockage) --- */
 // HOW IT IS PROTECTED (the same in production):
 // - The site knows who you are (Discord session) and whether you are an admin or the owner: GET /api/me answers viewer.isAdmin and
