@@ -12,7 +12,7 @@ import { fiche } from "../ui/info-sheet.js";
 import { MH, mIdx } from "./land.js";
 import { L_ } from "./lights.js";
 import { MORE } from "./more-hook.js";
-import { fillHollows, hud, keep, kept, lamp, light, mix, nearWay, outing, raise, seat, sign, tone, way } from "./outings.js";
+import { fillHollows, hud, keep, kept, lamp, lantern, light, mix, nearWay, outing, raise, seat, sign, tone, way } from "./outings.js";
 import { play } from "./outings-sounds.js";
 import { tipBox } from "./surroundings.js";
 
@@ -62,15 +62,18 @@ export function init() {
 
 /* --- the flight: a masonry stair along the cliff, a landing, a second leg up to the shelf --- */
 function flight(v, near) {
-  const n = 56, run = (LEG.x1 - LEG.x0) / n, up = LEG.y / n, step = (x, z, w, d, y, i) => { v.auto = false; surfAs(v, "stone", () => v.box(x, y - 0.3, z, w, 0.3, d, tone(mix(STONE, i, 3), i, 1, 0.07))); v.auto = true; solid(x, 0, z, w, y, d); };
+  const n = 56, run = (LEG.x1 - LEG.x0) / n, up = LEG.y / n, step = (x, z, w, d, y, i) => { const [e, f] = w > d ? [0.2, 0] : [0, 0.2]; /* its ends are inside the sides */ v.auto = false; surfAs(v, "stone", () => v.box(x + e, y - 0.3, z + f, w - 2 * e, 0.3, d - 2 * f, tone(mix(STONE, i, 3), i, 1, 0.07))); v.auto = true; solid(x, 0, z, w, y, d); };
   for (let i = 0; i < n; i++) step(LEG.x0 + i * run, LEG.z0, run, 4, (i + 1) * up, i);
-  // its flank: courses of a metre, blind arches where it is high enough
-  v.auto = false; surfAs(v, "stone", () => { for (let x = LEG.x0; x < LEG.x1; x += 2) for (let y = 0; y < ((x - LEG.x0) / 28) * LEG.y; y += 1) { const h = Math.min(1, ((x - LEG.x0) / 28) * LEG.y - y), mid = (x - LEG.x0) % 8, hole = y < ((x - LEG.x0 - mid) / 28) * LEG.y - 3 && (mid === 2 || mid === 4) && y > 0.5; v.box(x, y, LEG.z1 - (hole ? 0.85 : 0.4), 2, h, 0.5, tone(hole ? "#5b6070" : mix(["#7b8090", "#717685", "#868b9b"], x, y), x, y, 0.08)); } }); v.auto = true;
+  // its two sides: one masonry from the ground (or the rock it leans on) up to the rail's foot, courses of a metre, blind arches to the south where it is high enough
+  const flank = (x, z, w, d, top, out, arch = null) => {
+    const X = out[0] ? 1 : 0, s = out[0] + out[1], rock = (t) => MH[mIdx(x + w * (X ? 0.5 : t) + out[0], z + d * (X ? t : 0.5) + out[1])], foot = Math.max(0, Math.min(rock(0.01), rock(0.99)) - 1); v.auto = false;
+    surfAs(v, "stone", () => { for (let y = foot; y < top - 0.01; y += 1) { const h = Math.min(1, top - y), hole = arch !== null && y < arch - 3 && y > 0.5, e = hole ? -0.35 : 0.1, lo = s > 0 ? (X ? x + w : z + d) + e - 0.5 : (X ? x : z) - e, c = tone(hole ? "#5b6070" : mix(["#7b8090", "#717685", "#868b9b"], x + z, y), x + z, y, 0.08); if (X) v.box(lo, y, z, 0.5, h, d, c); else v.box(x, y, lo, w, h, 0.5, c); } });
+    v.auto = true; if (X) solid(s > 0 ? x + w - 0.4 : x - 0.1, 0, z, 0.5, top, d); else solid(x, 0, s > 0 ? z + d - 0.4 : z - 0.1, w, top, 0.5); };
   const rail = (x, y, z, w, d) => { surfAs(v, "stone", () => { v.auto = false; v.box(x, y - 0.4, z, w, 1.3, d, tone(STONE[1], x, z)).box(x - 0.04, y + 0.9, z - 0.04, w + 0.08, 0.16, d + 0.08, STONE[2]); v.auto = true; }); solid(x, y - 0.6, z, w, 2.6, d); };
-  for (let i = 0; i < n; i += 4) for (const z of [LEG.z0, LEG.z1 - 0.4]) rail(LEG.x0 + i * run, (i + 4) * up, z, run * 4, 0.4);
-  v.auto = false; surfAs(v, "stone", () => v.box(136, LEG.y - 0.35, -140, 4, 0.35, 4, STONE[2]).box(136, 0, -136.5, 4, LEG.y - 0.35, 0.5, "#7b8090").box(139.5, 0, -140, 0.5, LEG.y - 0.35, 4, "#717685")); v.auto = true; solid(136, 0, -140, 4, LEG.y, 4); rail(136, LEG.y, -136.4, 4, 0.4); rail(139.6, LEG.y, -140, 0.4, 4);
-  const m = 17, rise = (TOP - LEG.y) / m, l = 8 / m; for (let i = 0; i < m; i++) step(LEG2.x0, LEG2.z1 - (i + 1) * l, 4, l, LEG.y + (i + 1) * rise, i + 70); for (let i = 0; i < m; i += 4) for (const x of [LEG2.x0, LEG2.x1 - 0.4]) rail(x, LEG.y + Math.min(m, i + 4) * rise, LEG2.z1 - Math.min(m, i + 4) * l, 0.4, Math.min(4, m - i) * l);
-  for (const [x, z, y] of [[122, LEG.z1 - 0.3, 8.7], [136.3, -136.3, LEG.y], [115, LEG.z1 - 0.3, 4.5], [129, LEG.z1 - 0.3, 12.9]]) { near.box(x - 0.15, y + 1, z - 0.05, 0.3, 0.5, 0.3, "#3a3a44"); v.auto = false; v.box(x - 0.2, y + 1.5, z - 0.1, 0.4, 0.5, 0.4, "#ffc46b", "lamp"); near.box(x - 0.28, y + 2, z - 0.18, 0.56, 0.12, 0.56, "#3a3a44"); v.auto = true; light(L, x, y + 2, z - 1, 24, 13); }
+  for (let i = 0; i < n; i += 4) for (const s of [-1, 1]) { const x = LEG.x0 + i * run, z = s < 0 ? LEG.z0 : LEG.z1 - 0.4; rail(x, (i + 4) * up, z, run * 4, 0.4); flank(x, z, run * 4, 0.4, (i + 4) * up - 0.4, [0, s], s > 0 && (i % 16 === 4 || i % 16 === 8) ? (i - (i % 16)) * up : null); }
+  v.auto = false; surfAs(v, "stone", () => v.box(136, LEG.y - 0.35, -140, 3.6, 0.35, 3.6, STONE[2])); v.auto = true; solid(136, 0, -140, 4, LEG.y, 4); rail(136, LEG.y, -136.4, 4, 0.4); rail(139.6, LEG.y, -140, 0.4, 3.6); flank(136, -136.4, 4, 0.4, LEG.y - 0.4, [0, 1]); flank(139.6, -140, 0.4, 4, LEG.y - 0.4, [1, 0]);
+  const m = 17, rise = (TOP - LEG.y) / m, l = 8 / m; for (let i = 0; i < m; i++) step(LEG2.x0, LEG2.z1 - (i + 1) * l, 4, l, LEG.y + (i + 1) * rise, i + 70); for (let i = 0; i < m; i += 4) for (const s of [-1, 1]) { const k = Math.min(m, i + 4), x = s < 0 ? LEG2.x0 : LEG2.x1 - 0.4, y = LEG.y + k * rise, z = LEG2.z1 - k * l; rail(x, y, z, 0.4, (k - i) * l); flank(x, z, 0.4, (k - i) * l, y - 0.4, [s, 0]); }
+  for (const [x, z, y] of [[122, LEG.z1 - 0.3, 8.7], [136.3, -136.3, LEG.y], [115, LEG.z1 - 0.3, 4.5], [129, LEG.z1 - 0.3, 12.9]]) { near.box(x - 0.15, y + 1, z - 0.05, 0.3, 0.5, 0.3, "#3a3a44"); v.auto = false; v.box(x - 0.2, y + 1.5, z - 0.1, 0.4, 0.5, 0.4, "#ffc46b", "lamp"); near.box(x - 0.28, y + 2, z - 0.18, 0.56, 0.12, 0.56, "#3a3a44"); v.auto = true; light(L, x, y + 1.75, z + 0.1, 24, 13); }
   leaf(() => { for (let i = 0; i < 60; i++) { const x = 110 + h2(i, 11) * 25, y = ((x - 108) / 28) * LEG.y, h = 0.6 + h2(i, 12) * Math.min(4, y * 0.6), s = 0.5 + h2(i, 13) * 0.8; near.box(x, Math.max(0, y + 0.5 - h - h2(i, 14) * y * 0.4), LEG.z1 + 0.08, s, h, 0.2, mix(IVY, i)); } });
 }
 /* --- the shelf: paving, its parapet on the side of the void, a bench that looks over the kingdom --- */
@@ -104,7 +107,7 @@ function inside(v, far, near) {
   // the globe of the sky on its foot
   const g = [CX + 5.7, CZ + 3.8]; v.box(g[0] - 0.4, F, g[1] - 0.4, 0.8, 0.3, 0.8, "#5f4632").box(g[0] - 0.12, F + 0.3, g[1] - 0.12, 0.24, 0.5, 0.24, GOLD); for (const [w, h] of [[0.7, 1.2], [1.05, 0.9], [1.2, 0.5]]) near.box(g[0] - w / 2, F + 1.4 - h / 2, g[1] - w / 2, w, h, w, "#24346a"); near.box(g[0] - 0.72, F + 1.36, g[1] - 0.72, 1.44, 0.08, 1.44, GOLD); solid(g[0] - 0.6, F, g[1] - 0.6, 1.2, 2, 1.2);
   tipBox(g[0] - 0.7, F, g[1] - 0.7, 1.4, 2, 1.4, () => fiche("Le globe du ciel", "Six figures y sont gravées. Le reste du ciel est resté en blanc."));
-  light(L, CX, F + 5.5, CZ, 26, 13, "#7f95ff", "always"); light(L, CX, F + WALL + R + 3.2, CZ, 30, 20, "#ffe6a0"); light(L, CX, F + 4.6, CZ + R + 1.8, 30, 14); L.lamps.push([CX, F + WALL + 5, CZ + 3]);
+  light(L, CX, F + 5.5, CZ, 26, 13, "#7f95ff", "always"); lantern(L, far, near, CX, F + 2.5, CZ + R + 0.9, { top: F + 3.2, i: 30, d: 14, on: "lamp" }); light(L, CX, F + WALL + R + 3.2, CZ, 30, 20, "#ffe6a0"); 
 }
 
 /* --- the dome: copper outside, night inside, a slit one can see the sky through; it turns in one piece --- */
