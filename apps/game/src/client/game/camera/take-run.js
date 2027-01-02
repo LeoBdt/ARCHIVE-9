@@ -7,7 +7,7 @@ import { FOV_IN } from "./camera-rooms.js";
 import { DGL } from "./glide-sweep.js";
 import { FOV } from "./views.js";
 import { TAKE } from "./take.js";
-import { inOpen, open } from "./take-open.js";
+import { CEIL, RISE, free, inOpen, seek } from "./take-open.js";
 import { PASS, ang, clamp, hallAt, inAir, inThing, passEye, passHold, passNew, passOut, passOver, passStart, passTime, roomFlat, passYaw, roomAt, roomEye, viewAt, volumeAt, zoom } from "./take-places.js";
 import { places } from "./take-set.js";
 
@@ -25,7 +25,8 @@ const [X, Y, Z, YAW, PITCH, DIST, LENS] = [0, 1, 2, 3, 4, 5, 6];
 const SLOW = 3.4, EVEN = 5.2;
 const M = { id: "", kind: "", last: -9, yaw: 0, pitch: 0.4, dist: 27, hand: 0, up: 0, base: 0, w: EVEN, sYaw: 0, sPitch: 0, room: null, view: null, side: { s: 0 }, feet: null, was: null, vx: 0, vz: 0, ride: null, pull: 1, held: false, cuts: 0, turned: 0, came: null };
 let F, C, G; const A = { p: 0, d: 0 };
-const L = { lift: 0, v: 0, ask: 0, x: 0, z: 0, yaw: 0, near: 0 }; // what the open adds to your angle, and takes from your distance (as a share, in logs)
+// what the open adds to your angle (lift), and keeps of your distance (d). cap: what your hand said no to, pulling down. up: what it added over a lift
+const L = { lift: 0, v: 0, want: 0, d: 27, near: false, hid: 0, clear: 0, cross: 0, cap: 9, cap0: 9, up: 0, x: 0, z: 0, yaw: 0, turn: 0, dv: 0, go: 0 };
 
 const place = (a, c) => { const r = a[DIST], h = Math.cos(a[PITCH]) * r; return c.set(a[X] + Math.sin(a[YAW]) * h, a[Y] + Math.sin(a[PITCH]) * r, a[Z] + Math.cos(a[YAW]) * h); };
 function polar(a, c) { const dx = c.x - a[X], dy = c.y - a[Y], dz = c.z - a[Z], r = Math.max(0.3, Math.hypot(dx, dy, dz)), h = Math.hypot(dx, dz); if (h > 0.05) a[YAW] += ang(Math.atan2(dx, dz) - a[YAW]); a[PITCH] = Math.atan2(dy, h); a[DIST] = r; }
@@ -34,7 +35,7 @@ function polar(a, c) { const dx = c.x - a[X], dy = c.y - a[Y], dz = c.z - a[Z], 
 // (out of a house backwards: once there is room, it goes round to be behind you again, in two seconds and a half: M.swing)
 function pick(feet, dt, cut) {
   const P = PASS; if (cut) P.g = null;
-  if (P.g) { const o = passOver(feet, cam.position, M.vx, M.vz, dt); if (o === 2) passStart(P.g, -P.dir, cam.position, feet); else if (o) { M.came = o > 0 ? { yaw: passYaw() } : M.came; if (P.first && o < 0 && !P.stay && P.g.r.b.leaf) { M.swing = true; M.yaw = passYaw() + Math.PI; } P.g = null; } }
+  if (P.g) { const o = passOver(feet, cam.position, M.vx, M.vz, dt); if (o === 2) passStart(P.g, -P.dir, cam.position, feet); else if (o) { M.came = o > 0 ? { yaw: passYaw() } : M.came; if (P.first && o < 0 && P.been && !P.stay && P.g.r.b.leaf) { M.swing = true; M.yaw = passYaw() + Math.PI; } P.g = null; } }
   if (!P.g && !S.follow) { const n = passNew(feet, M.vx, M.vz); if (n) passStart(n[0], n[1], cam.position, feet); }
   if (P.g) return ["door", P.g];
   const v = viewAt(feet, M.view); if (v) return ["view", v];
@@ -45,12 +46,13 @@ function pick(feet, dt, cut) {
 const TRIP = 40; // m: a second and a half, at 70 m/s at most; from 50 on it met roofs on its way (measured)
 const RUSH = 12; // out before you, from two metres ahead: 0.25 s, while you walk those two metres
 const SHORT = 0.8; // walking in, you are past its wall in half of that
+const LOOK = 0.42; // a room is seen at the angle you start with outdoors: walking in changes nothing
 const quarter = (a) => Math.round(a / (Math.PI / 2)) * (Math.PI / 2);
 function begin(kind, what) {
   const yaw = shown[YAW]; M.hand = 0; M.up = 0; M.side.s = M.side.v = 0; M.stoned = M.stone; M.stone = kind === "view" && !!what.stone; M.view = kind === "view" ? what : null; M.room = kind === "room" ? what : null;
   if (kind === "room") M.base = what.side ?? M.came?.yaw ?? quarter(yaw);
-  if (kind === "open") { L.lift = 0; L.v = 0; L.ask = 0; L.near = 0; }
-  M.came = null; M.short = 0; M.inside = [false, false, false]; M.w = kind === "door" ? (PASS.first ? RUSH : clamp(6.6 / passTime(M.feet, M.vx, M.vz), EVEN * 0.75, 8)) : kind === "open" ? (M.swing ? 2.2 : SLOW) : (what.w ?? EVEN); M.swing = false; if (REDUCED) M.w *= 2;
+  if (kind === "open") { Object.assign(L, { lift: 0, v: 0, want: 0, d: shown[DIST], near: shown[DIST] < M.dist * 0.6, hid: 0, clear: 0, cross: 0, cap: 9, up: 0, yaw: M.yaw, turn: 0, dv: 0, go: 0 }); }
+  M.came = null; M.short = 0; M.inside = [false, false, false]; M.w = kind === "door" ? (PASS.beyond ? EVEN : PASS.first ? RUSH : clamp(6.6 / passTime(M.feet, M.vx, M.vz), EVEN * 0.75, 8)) : kind === "open" ? (M.swing ? 2.2 : SLOW) : (what.w ?? EVEN); M.swing = false; if (REDUCED) M.w *= 2;
 }
 
 /* --- where it stands there --- */
@@ -61,16 +63,17 @@ function aim(kind, what, dt) {
   const z = zoom();
   if (kind === "room") {
     // (too near its wall for a while: it goes to another side, once, behind you if it can)
-    const wish = (what.dist ?? clamp(what.reach, 5.5, 11)) * z * 0.8, room = (y) => roomFlat(what, F, y) / wish;
+    const wish = (what.dist ?? clamp(what.reach, 5.5, 11)) * z * 0.8, room = (y) => (M.pull < 0.6 && Math.abs(ang(y - M.base)) < 0.1 ? 0 : roomFlat(what, F, y) / wish); // (a shelf between the two counts as a wall)
     M.short = !M.hand && room(M.base) < 0.45 ? M.short + dt : 0;
     if (M.short > SHORT) { const h = Math.hypot(M.vx, M.vz) > 2 ? Math.atan2(-M.vx, -M.vz) : M.base; let best = M.base, c = 1e9; for (let i = -1; i < 3; i++) { const y = M.base + (i * Math.PI) / 2, k = 2 * (1 - Math.min(1, room(y))) + 0.5 * Math.abs(ang(y - h)) + 0.25 * Math.abs(ang(y - M.base)); if (k < c - 0.01) { c = k; best = y; } } M.short = 0; if (best !== M.base) { M.base = best; M.again = true; } }
-    goal[YAW] = M.base + M.hand; const e = roomEye(what, F, goal[YAW], clamp((what.look ?? 0.55) + M.up, 0.08, 1.4), (what.dist ?? clamp(what.reach, 5.5, 11)) * z, M.side, G); G.set(e.x, e.y, e.z); polar(goal, G); return; }
+    goal[YAW] = M.base + M.hand; const e = roomEye(what, F, goal[YAW], clamp((what.look ?? LOOK) + M.up, 0.08, 1.4), (what.dist ?? clamp(what.reach, 5.5, 11)) * z, M.side, G); G.set(e.x, e.y, e.z); polar(goal, G); return; }
   const v = what, y = typeof v.yaw === "function" ? v.yaw(M.feet, M.base) : v.yaw;
   if (y === "free") M.base = M.yaw; else if (Array.isArray(y)) { if (M.fresh) M.base = y.reduce((a, b) => (Math.abs(ang(b - shown[YAW])) < Math.abs(ang(a - shown[YAW])) ? b : a)); } else M.base += ang(y - M.base);
   const pitch = v.range ? clamp(M.pitch, v.range[0], v.range[1]) : typeof v.pitch === "function" ? v.pitch(M.feet) : v.pitch;
   goal[YAW] = M.base + (y === "free" ? 0 : M.hand); goal[PITCH] = clamp(pitch + M.up, Math.min(pitch, 0.06), 1.45); goal[DIST] = (typeof v.dist === "function" ? v.dist(M.feet) : v.dist) * (v.fixed ? 1 : z); if (v.fov) goal[LENS] = v.fov;
   if (v.at) { v.at(M.feet, F, G); goal[X] = G.x; goal[Y] = G.y; goal[Z] = G.z; }
-  if (v.air || v.eye) { place(goal, G); if (v.eye) { v.eye(F, G, goal); if (M.hand || M.up) { const c = Math.cos(M.hand), s = Math.sin(M.hand), x = G.x - goal[X], z = G.z - goal[Z]; G.x = goal[X] + x * c + z * s; G.z = goal[Z] + z * c - x * s; G.y += Math.sin(M.up) * 1.5; } } M.air = v.air ? (typeof v.air === "function" ? v.air(M.feet, F) : v.air) : null; if (M.air) boxed(M.air, G); polar(goal, G); } else M.air = null;
+  if (v.air || v.eye) { place(goal, G); if (v.eye) { v.eye(F, G, goal); if (M.hand || M.up) { const c = Math.cos(M.hand), s = Math.sin(M.hand), x = G.x - goal[X], z = G.z - goal[Z]; G.x = goal[X] + x * c + z * s; G.z = goal[Z] + z * c - x * s; G.y += Math.sin(M.up) * 1.5; } } M.air = v.air ? (typeof v.air === "function" ? v.air(M.feet, F) : v.air) : null; if (M.air) { boxed(M.air, G); if (!v.eye) { const h = Math.hypot(G.x - goal[X], G.z - goal[Z]); if (h < Math.cos(goal[PITCH]) * goal[DIST] - 0.05) { G.y = Math.min(G.y, goal[Y] + Math.tan(goal[PITCH]) * Math.max(h, 2)); boxed(M.air, G); } } } polar(goal, G); } // (a wall brings it nearer at the same angle: it never climbs for it)
+  else M.air = null;
 }
 // the picture on its way too: once it is between two of the box's walls, it stays there
 function within(q, c) { let hit = false; for (let i = 0; i < 3; i++) { const v = c.getComponent(i), lo = q[i], hi = q[i + 3]; if (M.inside[i]) { const w = clamp(v, lo, hi); if (w !== v) { c.setComponent(i, w); hit = true; } } else if (v >= lo && v <= hi) M.inside[i] = true; } return hit; }
@@ -83,7 +86,7 @@ function doorStep(dt) {
   if (M.fresh) { const k = Math.min(1, FAST / Math.max(1, M.cv.length())); C.copy(M.out ?? C); for (const i of AXES) { off[i] = C[i] - G[i]; run[i] = M.cut ? 0 : M.cv[i] * k; } if (M.cut) C.copy(G); if (M.cut) off.x = off.y = off.z = 0; }
   // (it comes down faster than it comes near: under the lintel before it is at the wall)
   for (const i of AXES) { const w = M.w * (i === "y" ? 1.35 : 1), e = Math.exp(-w * dt), b = run[i] + w * off[i]; off[i] = (off[i] + b * dt) * e; run[i] = (run[i] - w * b * dt) * e; C[i] = G[i] + off[i]; }
-  if (passOut(C) && C.y > 0.5 && inOpen(C.x, C.y, C.z) && !roomAt(C)) { polar(shown, C); const n = open(F, shown[YAW], shown[PITCH], shown[DIST], A, false); shown[PITCH] = n.p; shown[DIST] = Math.max(1.2, n.d); place(shown, C); }
+  if (passOut(C) && C.y > 0.5 && inOpen(C.x, C.y, C.z) && !roomAt(C)) { polar(shown, C); shown[DIST] = Math.max(1.2, free(F, shown[YAW], shown[PITCH], shown[DIST], A)); place(shown, C); } // (something on its way down: nearer, never higher)
   passHold(C, F);
   // (never through you)
   { const x = C.x - F.x, y = C.y - F.y, z = C.z - F.z, h = Math.hypot(x, z), least = Math.sqrt(Math.max(0, ARM * ARM - y * y)); if (h < least) { const k = least / Math.max(0.05, h); C.x = F.x + x * k; C.z = F.z + z * k; passHold(C, F); } }
@@ -92,20 +95,50 @@ function doorStep(dt) {
 const ARM = 1.8; // the near plane, half your width, and a little air
 const boxed = (q, c) => c.set(clamp(c.x, q[0], q[3]), clamp(c.y, q[1], q[4]), clamp(c.z, q[2], q[5]));
 
-/* --- what the open asks: it goes over --- */
-const HOLD = 21; // a house and the gap to the next: along a row it rises once and stays up (CAM_ROW, camera.js)
-const AHEAD = 0.3; // what that spring is late by (2 / 10), and half as much again: it must be over before, not as it gets there
+/* --- what the open asks: your angle, a little higher, or closer --- */
+const HIDE = 1.2; // s at 27 m: a house walked past (10 m) hides you that long; more, and it comes closer. Zoomed out it has further to come, and waits a little more
+const NEAR = 3.4; // m: closer, you would fill the picture (the same as in rooms): from there it goes up over you
+const SOON = [0.15, 0.3, 0.45, 0.6, 0.8], LATE = 0.18; // s: how far ahead it looks, where you go and where you turn; what the spring that brings it closer is late by (2 / IN)
+const COME = 1.7; // of your distance, each second: 46 m/s at 27 m, and it is in front of the wall when the wall is there
+const IN = 11, OUT = 3.6, PASSING = 0.6; // the springs of the distance, and how long the camera may be behind something while it comes
+const OVERHEAD = 1.1; // m: from your chest to just over a hat
+const V = { x: 0, y: 0, z: 0 }, R = { p: 0, d: 0, stone: false };
+/** Your hand, up or down: it moves the picture at once. Down, it first takes back what the camera added, and the camera adds no more until you have left. */
+function handUp(dp) {
+  const held = L.lift > 0.02 || L.want > 0.02; let r = Math.abs(dp);
+  if (dp < 0) {
+    const u = Math.min(L.up, r); L.up -= u; r -= u;
+    if (r > 0 && held) { if (L.cap > 8) L.cap = L.cap0 = M.askPitch + L.lift; L.x = F.x; L.z = F.z; const c = Math.min(r, Math.max(0, L.cap - M.askPitch)); L.cap -= c; r -= c; if (L.lift > L.cap - M.askPitch) { L.lift = L.cap - M.askPitch; L.v = 0; } }
+    M.askPitch = clamp(M.askPitch - r, 0.1, 1.45); if (L.cap < 8) L.cap = Math.max(M.askPitch, L.cap - r);
+  } else if (dp > 0) {
+    if (L.cap < 8) { const c = Math.min(r, L.cap0 - L.cap); L.cap += c; L.lift += c; r -= c; if (L.cap >= L.cap0 - 1e-6) L.cap = 9; }
+    if (L.lift > 0.02) L.up = Math.min(L.up + r, 1.45 - M.askPitch - L.lift); else M.askPitch = clamp(M.askPitch + r, 0.1, 1.45);
+  }
+}
 function over(dt, first) {
-  const d = Math.max(1, shown[DIST]), ask = d + clamp(pace[DIST], 0, 40) * AHEAD, p = M.pitch; G.set(F.x + M.vx * AHEAD, F.y, F.z + M.vz * AHEAD); const a = open(G, shown[YAW] + clamp(pace[YAW], -4, 4) * AHEAD, p, ask, A, true, M.vx, M.vz), base = shown[PITCH], moved = Math.hypot(F.x - L.x, F.z - L.z) > HOLD || Math.abs(ang(M.yaw - L.yaw)) > 0.3;
-  if (a.p > p + 0.02 && a.p >= L.ask) { L.ask = a.p; L.x = F.x; L.z = F.z; L.yaw = M.yaw; } else if (moved || L.ask < p) L.ask = Math.max(a.p, L.ask - 0.35 * dt);
-  const need = Math.max(0, L.ask - base);
-  // (rising: a spring, half a second; coming down: 20 degrees a second at most)
-  if (first) { L.ask = a.p; L.lift = Math.max(0, a.p - base); L.v = 0; } else { const w = 10, e = need - L.lift; L.v += (w * w * e - 2 * w * L.v) * dt; L.lift += L.v * dt; }
-  const near = Math.log(Math.max(0.1, Math.min(1, a.d / d))); L.near = first ? near : near < L.near ? L.near + (near - L.near) * (1 - Math.exp(-dt * 8)) : Math.min(near, L.near + 0.8 * dt);
-  // what it must have at once, whatever the spring says: never in the stone
-  let q = base + L.lift, r = d * Math.exp(L.near); const h = Math.cos(q) * r;
-  if (inOpen(F.x + Math.sin(shown[YAW]) * h, F.y + Math.sin(q) * r, F.z + Math.cos(shown[YAW]) * h)) { const n = open(F, shown[YAW], Math.max(q, 0.05), r, A, false); q = n.p; r = Math.min(r, n.d); L.lift = Math.max(L.lift, q - base); }
-  shown[PITCH] = q; shown[DIST] = Math.max(1.2, r);
+  const base = shown[PITCH], full = Math.max(1, shown[DIST]), yaw = shown[YAW], ease = (w) => 1 - Math.exp(-dt * w);
+  if (dt > 0) L.turn += (clamp(ang(yaw - L.yaw) / dt, -4, 4) - L.turn) * ease(12); L.yaw = yaw;
+  // the angle: this heading, then where he will be; what is further off asks for less today
+  const ceil = Math.max(base, Math.min(base + RISE, CEIL)), cap = Math.max(base, Math.min(ceil, L.cap)); let p = seek(F, yaw, base, ceil, full, A).p, d = full;
+  const go = Math.hypot(M.vx, M.vz) > 1, sweep = Math.abs(L.turn) > 0.15, at = Math.min(base + L.lift + L.up, 1.45); V.y = F.y; free(F, yaw, at, full, R); const now = R.d, hit = now < full - 0.1, stone = R.stone;
+  if (go || sweep) for (const t of SOON) { V.x = F.x + M.vx * t; V.z = F.z + M.vz * t; const q = seek(V, yaw + L.turn * t, base, ceil, full, R, at); p = Math.max(p, q.p - 1.1 * t); if (q.stone || L.near) d = Math.min(d, q.d + COME * full * Math.max(0, t - LATE)); }
+  L.want = Math.max(0, p - base); p = Math.min(p, cap);
+  // in the way: hidden for a moment if it stands clear of it, or else in front of it
+  L.hid = hit ? L.hid + dt : 0; L.clear = hit || L.want > 0.02 ? 0 : L.clear + dt;
+  if (stone || L.hid > HIDE * Math.sqrt(Math.max(1, full / 27))) L.near = true; else if (!hit && L.near && L.d > full * 0.97) L.near = false;
+  if (L.near) d = Math.min(d, now);
+  if (L.cap < 8 && L.clear > 1 && Math.hypot(F.x - L.x, F.z - L.z) > 5) L.cap = 9;
+  const need = Math.max(0, p - base);
+  if (first) { L.lift = need; L.v = L.dv = 0; L.d = d; }
+  else { const w = need > L.lift ? 8 : 4.5; L.v += (w * w * (need - L.lift) - 2 * w * L.v) * dt; L.lift = Math.max(0, L.lift + L.v * dt); }
+  if (L.up > 0 && L.lift < 0.02 && need < 0.02) { M.askPitch += L.up; L.up = 0; }
+  // closer in a third of a second, back out in one. What lies between is passed through in that time, and no longer
+  if (!first) { const w = d < L.d ? IN + L.cross * 30 : OUT; L.dv += (w * w * (d - L.d) - 2 * w * L.dv) * dt; L.d = Math.min(full, L.d + L.dv * dt); }
+  const q = Math.min(base + L.lift + L.up, 1.45); let r = Math.min(L.d, full);
+  free(F, yaw, q, r, R); if (R.d < r - 0.05 && (L.near || R.stone)) { L.near = true; L.cross += dt; if (first || L.cross > PASSING) { r = L.d = R.d; L.dv = 0; } } else L.cross = 0;
+  // your back to the wall: over your head rather than in it
+  shown[Y] += OVERHEAD * clamp((NEAR - r) / (NEAR - 0.5), 0, 1);
+  shown[PITCH] = q; shown[DIST] = Math.max(0.5, r);
 }
 
 /* --- a door's key: you are on the other side at once, the camera walks it --- */
@@ -147,7 +180,8 @@ function frame(tgt, dt, pos, look) {
   const [kind, what] = pick(M.feet, dt, jump), id = kind === "door" ? what : (what ?? "open"); const n = kind === "door" ? PASS.n : 0; M.fresh = id !== M.id || M.kind !== kind || n !== M.n || leap; M.n = n;
   if (M.fresh) { const was = M.kind; begin(kind, what); M.id = id; M.kind = kind; M.from = was; }
   // the hand, where it goes
-  if (kind === "open" || what?.yaw === "free") { M.yaw += dy; M.askPitch = clamp(M.askPitch + dp, 0.1, 1.45); if (kind !== "open") M.up = clamp(M.up + dp, -0.6, 0.6); }
+  if (kind === "open") { M.yaw += dy; handUp(dp); }
+  else if (what?.yaw === "free") { M.yaw += dy; M.askPitch = clamp(M.askPitch + dp, 0.1, 1.45); M.up = clamp(M.up + dp, -0.6, 0.6); }
   else if (kind !== "door") { const m = kind === "room" ? 1e9 : (what.turn ?? 0.6), [lo, hi] = Array.isArray(m) ? m : [-m, m]; M.hand = clamp(M.hand + dy, lo, hi); M.up = clamp(M.up + dp, -0.5, 0.8); }
   M.pitch = M.askPitch; M.dist = M.fresh && back ? S.dist : M.dist + (S.dist - M.dist) * (1 - Math.exp(-dt * 6));
   aim(kind, what, dt); M.turned = dy; if (M.again) { M.again = false; M.fresh = true; M.w = SLOW; }
@@ -173,8 +207,10 @@ function frame(tgt, dt, pos, look) {
   }
   place(shown, C);
   // and in no case in a thing: along the line to you, to the first free air; it goes back out slowly
-  { let t = M.cut && M.fresh ? 1 : Math.min(1, M.pull + dt * 1.2); const r = shown[DIST], from = t; while (t > 0.1 && inThing(F.x + (C.x - F.x) * t, F.y + (C.y - F.y) * t, F.z + (C.z - F.z) * t)) t -= Math.min(0.1, 0.2 / r);
-    if (t < from) M.why = inThing.what; M.pull = t; if (t < 1) C.set(F.x + (C.x - F.x) * t, F.y + (C.y - F.y) * t, F.z + (C.z - F.z) * t); }
+  if (kind === "open" && L.cross > 0) M.pull = 1;
+  else { let t = M.cut && M.fresh ? 1 : Math.min(1, M.pull + dt * 1.2); const r = shown[DIST], from = t; while (t > 0.1 && inThing(F.x + (C.x - F.x) * t, F.y + (C.y - F.y) * t, F.z + (C.z - F.z) * t)) t -= Math.min(0.1, 0.2 / r);
+    // (outdoors these are twigs and posts: aside from them in a few frames, not in one)
+    if (t < from) M.why = inThing.what; if (kind === "open" && !(M.cut && M.fresh)) t = Math.max(t, Math.min(from, M.pull - dt * 2.5)); M.pull = t; if (t < 1) C.set(F.x + (C.x - F.x) * t, F.y + (C.y - F.y) * t, F.z + (C.z - F.z) * t); }
   if (dt > 0 && !M.fresh) for (let i = 0; i < N; i++) pace[i] = (i === YAW ? ang(shown[i] - was[i]) : shown[i] - was[i]) / dt;
   if (dt > 0) M.cv.copy(C).sub(M.out).divideScalar(dt); M.out.copy(C); pos.copy(C); look.set(shown[X], shown[Y], shown[Z]); if (Math.abs(cam.fov - shown[LENS]) > 0.01) { cam.fov = shown[LENS]; cam.updateProjectionMatrix(); }
   // what the rest of the game reads: your angles, the room the camera is in (the doors wait for it)
