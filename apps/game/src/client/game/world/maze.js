@@ -9,7 +9,7 @@ import { burst } from "../data/flows.js";
 import { snd } from "../sound/sound.js";
 import { glowOf } from "../look/wear.js";
 import { fiche } from "../ui/info-sheet.js";
-import { haloTex } from "./lights.js";
+import { L_, haloTex } from "./lights.js";
 import { CELL, COLS, COURT, ENTRY, FOX, MX0, MZ0, ROWS, inCourt, isGap, isOpen, middle, route } from "./maze-plan.js";
 import { bay, bed, bloom, boards, egg, hud, keep, kept, lamp, lantern, light, limb, mix, nearWay, outing, painted, raise, rope as cord, sculpt, seat, seconds, sign, soft, tone, wall, way } from "./outings.js";
 import { Glow } from "./outings-finish.js";
@@ -156,9 +156,9 @@ function court(v, far, near) {
     sculpt(near, [x, 0.44, z], 0.04, [0.9, 0.7, 0.75], (a, b, c) => all.some((f) => f(a, b, c)), (a, b, c, up) => { const g = (n) => Math.round(n * 25) + 40;
       if (tip(a, b, c)) return "#aeb4c2"; if (nose(a, b, c)) return c > 0.56 ? "#2f323a" : "#a4aab8"; if (Math.abs(b - 0.27) < 0.022 && c > 0.3 && (Math.abs(a - 0.35) < 0.06 || Math.abs(a - 0.55) < 0.06)) return "#2f323a"; // its eyes, shut
       if (ears.some((f) => f(a, b, c)) && b > 0.52) return "#3f434e"; if (paw(a, b, c)) return "#4a4f5b"; if (up && body(a, b, c) && h2(g(a), g(c)) > 0.86) return "#5f7a4c"; const t = tail.some((f) => f(a, b, c)); return tone(t ? "#6a7080" : head(a, b, c) ? "#7c8292" : "#5d6371", g(a), g(b) + g(c), 0.05); }); solid(x - 0.8, 0.44, z - 0.5, 1.5, 0.5, 1.1); }
-  light(L, x, 1.8, z, 9, 6, "#9fd8ff"); for (let i = 0; i < 7; i++) far.box(x - 1.2 + h2(i, 3) * 2.6, 0.03, z - 1 + h2(i, 5) * 2, 0.14, 0.14 + h2(i, 6) * 0.12, 0.14, "#8fd8ff", true);
+  light(L, x, 1.2, z, 9, 6, "#9fd8ff", () => L_.lamp); for (let i = 0; i < 7; i++) far.box(x - 1.2 + h2(i, 3) * 2.6, 0.03, z - 1 + h2(i, 5) * 2, 0.14, 0.14 + h2(i, 6) * 0.12, 0.14, "#8fd8ff", true);
   for (const [cc, rr] of [[0, 0], [2, 1], [1, 5], [3, 6], [7, 5], [9, 6], [7, 0], [9, 3]]) { const [a, b] = middle(cc, rr), [sx, sz] = SIDES.find(([p, q]) => !isOpen([cc, rr], [cc + p, rr + q])), e = CELL / 2 - TH / 2, lx = a + sx * (e - 0.32), lz = b + sz * (e - 0.32); // (on an arm of iron, from a side that has its hedge)
-    far.box(lx - 0.17, 1.9, lz - 0.17, 0.34, 0.46, 0.34, "#ffc46b", "lamp"); near.box(lx - 0.23, 2.36, lz - 0.23, 0.46, 0.1, 0.46, "#2b2b35").box(lx - 0.2, 1.82, lz - 0.2, 0.4, 0.08, 0.4, "#2b2b35").box(Math.min(lx, lx + sx * 0.45) - 0.05, 2.46, Math.min(lz, lz + sz * 0.45) - 0.05, 0.1 + Math.abs(sx) * 0.45, 0.08, 0.1 + Math.abs(sz) * 0.45, "#2b2b35"); light(L, lx - sx * 0.4, 2.1, lz - sz * 0.4, 15, 9); }
+    far.box(lx - 0.17, 1.9, lz - 0.17, 0.34, 0.46, 0.34, "#ffc46b", "lamp"); near.box(lx - 0.23, 2.36, lz - 0.23, 0.46, 0.1, 0.46, "#2b2b35").box(lx - 0.2, 1.82, lz - 0.2, 0.4, 0.08, 0.4, "#2b2b35").box(Math.min(lx, lx + sx * 0.45) - 0.05, 2.46, Math.min(lz, lz + sz * 0.45) - 0.05, 0.1 + Math.abs(sx) * 0.45, 0.08, 0.1 + Math.abs(sz) * 0.45, "#2b2b35"); light(L, lx, 2.13, lz, 15, 9); }
 }
 /* --- the cleft from the road, and the arch of stone at the mouth --- */
 function approach(v) {

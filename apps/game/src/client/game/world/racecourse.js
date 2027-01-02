@@ -118,7 +118,7 @@ function stands(v, far) {
     for (const [a, b, w, d] of [[1, 4.85, 1.1, 0.12], [2.9, 4.85, 1.1, 0.12], [1, 0.03, 1.1, 0.12], [2.9, 0.03, 1.1, 0.12]]) v.box(x + a, 5.95, z + b, w, 0.95, d, "#ffcf7a", "lit");
     surfAs(v, "cloth", () => { for (let k = 0; k < 8; k++) { const w = 6.2 - k * 0.78, y = 8.8 + k * 0.62; for (let i = 0; i < 6; i++) { const q = w / 6, c = i % 2 ? WHITE : REDW; v.box(m - w / 2 + i * q, y, n - w / 2, q, 0.63, w, c); } } });
     v.box(m - 0.09, 13.7, n - 0.09, 0.18, 2.5, 0.18, "#d9b84a").box(m - 0.2, 16.2, n - 0.2, 0.4, 0.4, 0.4, "#f5d76e"); v.auto = true; flags.push(pennant(m, 15.9, n, REDW)); }
-  light(L, 172, 6.2, -80, 22, 16); light(L, 188, 6.2, -80, 22, 16); for (const x of [172.2, 188]) far.box(x - 0.2, 6.1, FRONT - 1, 0.5, 0.6, 0.5, "#ffc46b", "lamp").box(x, 6.7, FRONT - 0.8, 0.08, 0.7, 0.08, "#2b2b35");
+  for (const x of [172.25, 188.05]) light(L, x, 6.4, FRONT - 0.75, 22, 16); for (const x of [172.2, 188]) far.box(x - 0.2, 6.1, FRONT - 1, 0.5, 0.6, 0.5, "#ffc46b", "lamp").box(x, 6.7, FRONT - 0.8, 0.08, 0.7, 0.08, "#2b2b35");
   // under the tiers: their beams. Behind them, what someone lost there
   v.auto = false; for (let x = SX0 + 6; x < SX1 - 4; x += 4) for (let i = 1; i < TIERS; i++) v.box(x, 0, FRONT - (i + 1) * TD + 0.3, 0.24, (i + 1) * TH - 0.16, 0.24, "#4a2f18"); v.auto = true;
   horseshoe(far, LUCKY.at.x, 0.62, LUCKY.at.z); v.box(LUCKY.at.x - 0.5, 0, LUCKY.at.z - 0.5, 1, 0.6, 1, "#b8862e"); light(L, LUCKY.at.x, 1.6, LUCKY.at.z, 7, 5, "#ffd76e", "always");
