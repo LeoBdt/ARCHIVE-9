@@ -46,7 +46,7 @@ const L = outing({
 export const LUCKY = { name: "Le fer du champion", at: { x: 191.2, y: 0, z: -86.6 }, r: 1.8, hint: "Derrière les tribunes, là où personne ne passe", text: () => "Un fer à cheval doré, perdu le jour de l'ouverture. Celui qui le portait court peut-être encore." };
 
 export function* init() {
-  yield* raise(L, function* (v, far, near) { yield* track(v, near); yield; stands(v, far); yield; finish(v, far); yield; infield(v, far, near); yield; approach(v, far, near); yield; paddock(v, far, near); yield; drinks(v, far, near); yield; });
+  yield* raise(L, function* (v, far, near) { yield* track(v, near); yield; stands(v, far); yield; finish(v, far); yield; infield(v, far, near); yield; approach(v, far, near); yield; yield* paddock(v, far, near); yield; drinks(v, far, near); yield; });
   yield; sign(L, 103.6, -46.6, "L'hippodrome", [124, -57]); yield; boards(); yield; ghostUp(); yield; barrier(); yield; heads(); yield; lamps = new Glow(30, L.root); yield; slips = new Glow(150, L.root, true); yield;
   L.offer = offer; L.step = step;
 }
@@ -181,14 +181,14 @@ function approach(v, far, near) {
 /* --- beside the track: a paddock with its three boxes and two horses, and something to drink on the other side of the way in --- */
 const COATS = [["#8a5230", "#3a2418"], ["#c9c2b4", "#8d8678"]], PARK = [132.8, -72, 140.4, -63.2]; const nods = [];
 // a horse 1.6 m at the withers, facing +x, in cubes of 8 cm; its neck and head apart: they nod
-function horse(near, x, z, [coat, mane], k) {
+function* horse(near, x, z, [coat, mane], k) {
   const body = egg(0, 1.22, 0, 0.82, 0.34, 0.3), rump = egg(-0.56, 1.28, 0, 0.36, 0.36, 0.31), chest = egg(0.56, 1.2, 0, 0.34, 0.36, 0.28), tail = limb([-0.88, 1.42, 0], [-1.04, 0.66, 0], 0.09, 0.07), legs = [[-0.62, 1], [-0.62, -1], [0.6, 1], [0.6, -1]].map(([a, b], i) => [limb([a, 1.1, b * 0.17], [a + (i % 2 ? 0.05 : -0.03), 0.56, b * 0.17], 0.13, 0.08), limb([a + (i % 2 ? 0.05 : -0.03), 0.56, b * 0.17], [a + (i % 2 ? 0 : 0.02), 0, b * 0.17], 0.07, 0.09)]).flat(), all = [body, rump, chest, tail, ...legs], g = (n) => Math.round(n * 12.5) + 60;
-  sculpt(near, [x, 0.03, z], 0.08, [1.2, 1.7, 0.45], (a, b, c) => all.some((f) => f(a, b, c)), (a, b, c) => (tail(a, b, c) || b < 0.1 ? mane : b < 0.34 && k ? "#efe9dc" : tone(coat, g(a), g(b) + g(c), 0.06))); solid(x - 0.9, 0, z - 0.35, 1.9, 1.7, 0.7);
+  yield* sculpt(near, [x, 0.03, z], 0.08, [1.2, 1.7, 0.45], (a, b, c) => all.some((f) => f(a, b, c)), (a, b, c) => (tail(a, b, c) || b < 0.1 ? mane : b < 0.34 && k ? "#efe9dc" : tone(coat, g(a), g(b) + g(c), 0.06))); solid(x - 0.9, 0, z - 0.35, 1.9, 1.7, 0.7);
   const neck = limb([0, 0, 0], [0.42, 0.56, 0], 0.22, 0.14), head = limb([0.4, 0.6, 0], [0.86, 0.3, 0], 0.15, 0.1), ears = [-1, 1].map((q) => limb([0.38, 0.72, q * 0.08], [0.36, 0.9, q * 0.09], 0.05, 0.03)), crest = limb([-0.1, 0.16, 0], [0.34, 0.76, 0], 0.11, 0.08), v = new Vox(), h = new T.Group();
-  sculpt(v, [0, -0.3, 0], 0.08, [1.05, 1.3, 0.3], (a, b, c) => [neck, head, crest, ...ears].some((f) => f(a, b - 0.3, c)), (a, b, c) => { const y = b - 0.3; if (Math.abs(y - 0.52) < 0.05 && Math.abs(a - 0.52) < 0.05 && Math.abs(c) > 0.07) return "#16161c"; if (head(a, y, c) && a > 0.8) return mane; if (crest(a, y, c) && !head(a, y, c) && Math.abs(c) < 0.07 && a < y * 0.75 - 0.02) return mane; return tone(coat, g(a), g(y) + g(c), 0.06); });
+  yield* sculpt(v, [0, -0.3, 0], 0.08, [1.05, 1.3, 0.3], (a, b, c) => [neck, head, crest, ...ears].some((f) => f(a, b - 0.3, c)), (a, b, c) => { const y = b - 0.3; if (Math.abs(y - 0.52) < 0.05 && Math.abs(a - 0.52) < 0.05 && Math.abs(c) > 0.07) return "#16161c"; if (head(a, y, c) && a > 0.8) return mane; if (crest(a, y, c) && !head(a, y, c) && Math.abs(c) < 0.07 && a < y * 0.75 - 0.02) return mane; return tone(coat, g(a), g(y) + g(c), 0.06); });
   h.add(v.build()); h.position.set(x + 0.66, 1.42, z); h.userData.k = k * 2.3; nods.push(h);
 }
-function paddock(v, far, near) {
+function* paddock(v, far, near) {
   const [x0, z0, x1, z1] = PARK, WOODS = ["#8a6a45", "#7d5e3b", "#94734c"];
   const bar = (x, z, w, d) => { const l = Math.max(w, d), n = Math.round(l / 1.9); v.auto = false; for (let i = 0; i <= n; i++) v.box(x + (w ? (i * w) / n : 0) - 0.09, 0, z + (d ? (i * d) / n : 0) - 0.09, 0.18, 1.3, 0.18, "#5a3a1e"); for (const y of [0.5, 1]) v.box(x - (w ? 0 : 0.05), y, z - (d ? 0 : 0.05), w || 0.1, 0.14, d || 0.1, tone("#a8875a", x, y)); v.auto = true; solid(x - 0.08, 0, z - 0.08, (w || 0) + 0.16, 1.3, (d || 0) + 0.16); };
   bar(x0, z1, 5.1, 0); bar(x1, z0 + 2.6, 0, z1 - z0 - 2.6); bar(x0, z0 + 2.6, 0, z1 - z0 - 2.6); // (open at its south-east corner)
@@ -199,7 +199,7 @@ function paddock(v, far, near) {
   for (const x of [x0 + 2.5, x1 - 2.5]) v.box(x - 0.1, 2.9, B + 0.02, 0.2, 0.16, 0.4, "#5a3a1e"); v.auto = true; horseshoe(far, (x0 + x1) / 2, 2.4, B + 0.54); lantern(L, far, near, x0 + 5.1, 2.1, B + 0.38, { top: 2.88, i: 18, d: 10, on: "lamp" });
   // a trough, a bale, a bucket, and the two of them: one out, one looking over the rail
   v.box(x0 + 0.5, 0, z1 - 1.5, 1.9, 0.62, 0.8, "#8d8d98"); v.auto = false; v.box(x0 + 0.62, 0.62, z1 - 1.38, 1.66, 0.02, 0.56, "#4a90c2"); v.auto = true; natOn("straw"); v.box(x1 - 1.9, 0, B + 0.5, 1.4, 0.9, 0.95, "#d9b45a"); natOff();
-  horse(near, x0 + 2.6, B + 1.8, COATS[0], 0); horse(near, x1 - 1.55, z1 - 2.7, COATS[1], 1); tipBox(x0 + 1.4, 0, B + 1.1, 2.6, 2.2, 1.4, () => fiche("Le bai", "Il a gagné le jour de l'ouverture. Depuis, il regarde les autres courir.")); tipBox(x1 - 2.6, 0, z1 - 3.4, 2.6, 2.2, 1.4, () => fiche("La grise", "Elle compte tes haies. Elle ne dit jamais combien."));
+  yield* horse(near, x0 + 2.6, B + 1.8, COATS[0], 0); yield* horse(near, x1 - 1.55, z1 - 2.7, COATS[1], 1); tipBox(x0 + 1.4, 0, B + 1.1, 2.6, 2.2, 1.4, () => fiche("Le bai", "Il a gagné le jour de l'ouverture. Depuis, il regarde les autres courir.")); tipBox(x1 - 2.6, 0, z1 - 3.4, 2.6, 2.2, 1.4, () => fiche("La grise", "Elle compte tes haies. Elle ne dit jamais combien."));
 }
 function heads() { for (const h of nods) L.root.add(h); }
 function drinks(v, far, near) { // a counter under an awning, two barrels to stand at

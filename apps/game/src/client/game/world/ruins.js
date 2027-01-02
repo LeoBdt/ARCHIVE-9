@@ -35,7 +35,7 @@ const STONE = ["#d9d3c4", "#c8c2b2", "#e4dfd2", "#b9b3a3"], OLD = ["#8f9a86", "#
 const leaf = (fn) => { const was = NS_M; set_NS_M({ def: NS_FAM.leaf3 }); try { fn(); } finally { set_NS_M(was); } };
 
 export function* init() {
-  yield* raise(L, function* (v, far, near) { LEDGES.forEach((l, i) => SLIDES.some((q) => q.i === i) || ledge(v, far, near, l, i)); yield; ledge(v, far, near, SIDE, 40); yield; great(v, near); yield; temple(v, far, near); yield; fallen(v, near); yield; stele(v, near); yield; plinth(v, near); yield; way(v, WAY, 1.3); yield; way(v, LINK, 1.2); yield; for (const [x, z] of [[-97, -60], [-89, -88], [-80, -114], [-73.6, -140], [-65.6, -164], [-46, -181.6], [-56.6, -186]]) lamp(L, v, x, z); yield; });
+  yield* raise(L, function* (v, far, near) { LEDGES.forEach((l, i) => SLIDES.some((q) => q.i === i) || ledge(v, far, near, l, i)); yield; ledge(v, far, near, SIDE, 40); yield; great(v, near); yield; temple(v, far, near); yield; fallen(v, near); yield; stele(v, near); yield; yield* plinth(v, near); yield; way(v, WAY, 1.3); yield; way(v, LINK, 1.2); yield; for (const [x, z] of [[-97, -60], [-89, -88], [-80, -114], [-73.6, -140], [-65.6, -164], [-46, -181.6], [-56.6, -186]]) lamp(L, v, x, z); yield; });
   yield; sign(L, -102.6, -46.4, "Les ruines", [-93, -66]); yield; sign(L, -29, -181.4, "Les ruines", [-60, -181]); yield; slides(); yield; runes(); yield; mend(); yield; adrift(); yield; line(); yield; follow("ruines", heard); yield;
   camVolume({ name: "ruins", in: (p) => p.y > 1.4 && p.x > -114 && p.x < -47 && p.z < -186 && p.z > -224, dist: 12, pitch: [0.2, 0.8] });
   L.offer = offer; L.note = () => (said > 0 ? BIRD.text() : !run && !show && !built && at === END && Math.hypot(player.position.x - TX, player.position.z - TZ) < 2.1 ? "La pierre ne répond qu'à qui monte depuis le début du parcours." : null); L.step = step;
@@ -109,7 +109,7 @@ function fallen(v, near) {
   for (let i = 0; i < 46; i++) { const x = -110 + h2(i, 81) * 58, z = -221 + h2(i, 82) * 34; for (let k = 0; k < 3; k++) bloom(L, x + h2(i, k) * 0.9, z + h2(k, i) * 0.9, i % 3 ? "violet" : "cream", 0.04); }
 }
 /* --- the bronze bird: a heron-like thing about to leave, 1.5 m with its plinth. Cubes of 5 cm: feathers in rows, verdigris where the rain stays --- */
-function plinth(v, near) {
+function* plinth(v, near) {
   const x = SIDE[0] - 0.55, z = SIDE[1] - 0.3, y = SIDE[2]; surfAs(v, "stone", () => v.box(x - 0.62, y, z - 0.62, 1.24, 0.18, 1.24, STONE[3]).box(x - 0.48, y + 0.18, z - 0.48, 0.96, 0.4, 0.96, STONE[1]).box(x - 0.56, y + 0.58, z - 0.56, 1.12, 0.14, 1.12, STONE[2]));
   for (const s of [-1, 1]) near.box(x - 0.3, y + 0.3, z + s * 0.485 - 0.01, 0.6, 0.05, 0.02, "#b8823a").box(x + s * 0.485 - 0.01, y + 0.3, z - 0.3, 0.02, 0.05, 0.6, "#b8823a");
   const g = new T.Group(), b = new Vox(), B = ["#b8975a", "#9c7b42", "#7f6233", "#5e4726"], GREEN = ["#6fa594", "#5a8f80"], U = 0.04;
@@ -118,7 +118,7 @@ function plinth(v, near) {
   // a wing half open: an arm up and back, long feathers hanging from it, each a little shorter than the one before
   const wings = [-1, 1].flatMap((s) => [limb([s * 0.17, 0.86, 0.14], [s * 0.46, 1.16, -0.06], 0.065, 0.05), limb([s * 0.46, 1.16, -0.06], [s * 0.62, 1.1, -0.42], 0.05, 0.035), ...Array.from({ length: 9 }, (_, i) => { const t = i / 8, a = t < 0.55 ? [s * (0.2 + 0.27 * (t / 0.55)), 0.86 + 0.3 * (t / 0.55), 0.1 - 0.16 * (t / 0.55)] : [s * (0.47 + 0.15 * ((t - 0.55) / 0.45)), 1.16 - 0.06 * ((t - 0.55) / 0.45), -0.06 - 0.36 * ((t - 0.55) / 0.45)], l = 0.34 + 0.3 * t; return limb(a, [a[0] + s * 0.06 * t, a[1] - l * (0.9 - 0.35 * t), a[2] - l * (0.35 + 0.5 * t)], 0.04, 0.028); })]);
   const tail = [-2, -1, 0, 1, 2].map((i) => limb([i * 0.03, 0.7, -0.3], [i * 0.1, 0.56 + Math.abs(i) * 0.02, -0.8 + Math.abs(i) * 0.05], 0.05, 0.035)), all = [body, chest, ...neck, head, beak, ...crest, ...legs, ...wings, ...tail], nx = (q) => Math.round(q / U);
-  sculpt(b, [0, 0, 0], U, [0.85, 1.6, 0.95], (px, py, pz) => all.some((f) => f(px, py, pz)), (px, py, pz, up) => {
+  yield* sculpt(b, [0, 0, 0], U, [0.85, 1.6, 0.95], (px, py, pz) => all.some((f) => f(px, py, pz)), (px, py, pz, up) => {
     if (beak(px, py, pz) || crest.some((f) => f(px, py, pz))) return "#dcb668"; if (legs.some((f) => f(px, py, pz))) return B[3];
     if (vnoise(px * 9 + 40, pz * 9 + py * 7 + 40) > (up ? 0.66 : 0.74)) return GREEN[nx(py) & 1]; // in patches, where water sat
     const row = (nx(pz) + 60 + Math.floor(Math.abs(nx(px)) / 2)) % 4; return tone(B[Math.min(3, (row ? (row === 3 ? 2 : 1) : 0) + (up ? 0 : 1))], nx(px), nx(py), 0.04); }); // (rows of four: a feather's light edge, its web, its shade)

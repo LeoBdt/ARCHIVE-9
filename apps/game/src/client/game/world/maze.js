@@ -34,7 +34,7 @@ export const FOXY = { name: "Le renard de pierre", at: { x: middle(...FOX)[0] - 
 const GREEN = ["#2f6b34", "#356f38", "#2a6231"], leaf = (fn) => { const was = NS_M; set_NS_M({ def: NS_FAM.leaf3 }); try { fn(); } finally { set_NS_M(was); } };
 
 export function* init() {
-  yield* raise(L, function* (v, far, near) { floor(v, near); yield; leaf(() => hedges(v, far, near)); yield; hut(v, far, near); yield; court(v, far, near); yield; yield* enclosure(v, far, near); yield; approach(v); yield; crooks(near); yield; });
+  yield* raise(L, function* (v, far, near) { floor(v, near); yield; leaf(() => hedges(v, far, near)); yield; hut(v, far, near); yield; yield* court(v, far, near); yield; yield* enclosure(v, far, near); yield; approach(v); yield; crooks(near); yield; });
   yield; sign(L, -7.4, 178.6, "Le labyrinthe", [-22, 190]); yield; lights(); yield;
   alley = camVolume({ name: "maze", in: (p) => p.y < 2.4 && p.x > MX0 && p.x < X1 - 0.5 && p.z > MZ0 && p.z < Z1, dist: 5.5, pitch: LOW.slice() });
   camVolume({ name: "mazehut", in: (p) => p.y > UP - 0.4 && Math.abs(p.x - TX) < HW + 0.3 && p.z > HZ0 && p.z < HZ1, dist: 7, pitch: [0.06, 0.2] }); // (under the eaves: 7 m at 0.2 is 1.4 over your head's 1.5, and they are at 3.5)
@@ -146,14 +146,14 @@ function bronze() {
   b.box(-0.09, -0.2, -0.09, 0.18, 0.22, 0.18, "#8a6626").box(-0.07, -1.28, -0.07, 0.14, 0.2, 0.14, "#4a4a55").box(-0.03, -1.1, -0.03, 0.06, 0.9, 0.06, "#4a4a55").box(-0.55, -0.02, -0.11, 1.1, 0.2, 0.22, "#5a3a1e").box(-0.025, -2.1, -0.025, 0.05, 0.84, 0.05, "#c9b083").box(-0.06, -2.2, -0.06, 0.12, 0.14, 0.12, "#a8875a");
   g.add(b.build()); g.position.set(TX, UP + EAVE - 0.3, TZ); L.root.add(g); solid(TX - 0.42, UP + 2.04, TZ - 0.42, 0.84, 1.1, 0.84); return g; // (its lip at 2.04: one walks under it, a jump stops there)
 }
-function court(v, far, near) {
+function* court(v, far, near) {
   // under the hut: two beds of flowers and a bench between them, against the north hedge
   for (const x of [-65, -60.4]) { wall(v, x, 0, 202.9, 1.4, 0.55, 1.1, "#8d8d98"); v.auto = false; v.box(x - 0.05, 0.55, 202.85, 1.5, 0.12, 1.2, "#9a9aa6"); v.auto = true; leaf(() => near.box(x + 0.12, 0.62, 203.05, 1.16, 0.2, 0.8, "#3a7a3c")); bed(L, [x + 0.12, 203.05, x + 1.28, 203.85], (a) => (a < x + 0.7 ? "red" : "white"), { y: 0.8, step: 0.24 }); }
   surfAs(v, "stone", () => v.box(-63.2, 0, 203, 2.4, 0.4, 0.6, "#8d8d98").box(-63.3, 0.4, 202.95, 2.6, 0.12, 0.72, "#a6a6b2")); for (const x of [-62.6, -61.4]) seat(x, 0.52, 203.3, 0);
   // the fox, asleep in his corner, nose under his tail: cubes of 4 cm
   const { x, z } = FOXY.at; wall(v, x - 0.95, 0, z - 0.65, 1.9, 0.4, 1.3, "#6b6b75"); v.auto = false; v.box(x - 1, 0.34, z - 0.7, 2, 0.1, 1.4, "#7d7d8c"); v.auto = true;
   { const body = egg(-0.14, 0.2, -0.1, 0.62, 0.26, 0.36), hip = egg(-0.44, 0.2, 0, 0.3, 0.26, 0.34), head = egg(0.44, 0.26, 0.2, 0.21, 0.17, 0.19), nose = limb([0.44, 0.2, 0.34], [0.36, 0.12, 0.58], 0.11, 0.05), paw = limb([0.5, 0.05, 0.1], [0.3, 0.05, 0.62], 0.07), ears = [limb([0.56, 0.38, 0.14], [0.64, 0.62, 0.1], 0.085, 0.03), limb([0.33, 0.38, 0.14], [0.27, 0.62, 0.1], 0.085, 0.03)], tail = [limb([-0.68, 0.12, 0.06], [-0.5, 0.13, 0.42], 0.1, 0.15), limb([-0.5, 0.13, 0.42], [-0.06, 0.12, 0.52], 0.15, 0.13)], tip = limb([-0.04, 0.12, 0.52], [0.2, 0.09, 0.5], 0.12, 0.04), all = [body, hip, head, nose, paw, ...ears, ...tail, tip];
-    sculpt(near, [x, 0.44, z], 0.04, [0.9, 0.7, 0.75], (a, b, c) => all.some((f) => f(a, b, c)), (a, b, c, up) => { const g = (n) => Math.round(n * 25) + 40;
+    yield* sculpt(near, [x, 0.44, z], 0.04, [0.9, 0.7, 0.75], (a, b, c) => all.some((f) => f(a, b, c)), (a, b, c, up) => { const g = (n) => Math.round(n * 25) + 40;
       if (tip(a, b, c)) return "#aeb4c2"; if (nose(a, b, c)) return c > 0.56 ? "#2f323a" : "#a4aab8"; if (Math.abs(b - 0.27) < 0.022 && c > 0.3 && (Math.abs(a - 0.35) < 0.06 || Math.abs(a - 0.55) < 0.06)) return "#2f323a"; // its eyes, shut
       if (ears.some((f) => f(a, b, c)) && b > 0.52) return "#3f434e"; if (paw(a, b, c)) return "#4a4f5b"; if (up && body(a, b, c) && h2(g(a), g(c)) > 0.86) return "#5f7a4c"; const t = tail.some((f) => f(a, b, c)); return tone(t ? "#6a7080" : head(a, b, c) ? "#7c8292" : "#5d6371", g(a), g(b) + g(c), 0.05); }); solid(x - 0.8, 0.44, z - 0.5, 1.5, 0.5, 1.1); }
   light(L, x, 1.2, z, 9, 6, "#9fd8ff", () => L_.lamp); for (let i = 0; i < 7; i++) far.box(x - 1.2 + h2(i, 3) * 2.6, 0.03, z - 1 + h2(i, 5) * 2, 0.14, 0.14 + h2(i, 6) * 0.12, 0.14, "#8fd8ff", true);

@@ -35,7 +35,7 @@ const PLANK = ["#7a5c42", "#6d5038", "#83654a", "#745640"], OLD = "#4a3626", MOS
 
 export function* init() {
   yield* raise(L, function* (v, far, near) { hull(v, near); yield; decks(v, near); yield; hold(v, far, near); yield; cabin(v, far, near); yield; rigging(v, far, near); yield; shrouds(); yield; shore(v, far, near); yield; way(v, WAY, 1.3); yield; for (const [x, z] of [[-151.4, -61], [-159.6, -46], [-158.4, -33]]) lamp(L, v, x, z); yield; });
-  yield; sign(L, -153.6, -67.6, "L'épave", [-155, -57]); yield; ropeUp(); yield; wheelUp(); yield; lidUp(); yield;
+  yield; sign(L, -153.6, -67.6, "L'épave", [-155, -57]); yield; ropeUp(); yield; yield* wheelUp(); yield; lidUp(); yield;
   low = { name: "la cale", closed: true }; camRoom(low, { box: [px(6.3), HOLD, Z0 - 3, px(19.7), 3.5, Z0 + 3], gates: [{ s: "n", a0: px(HOLE[0]), a1: px(HOLE[1]), y1: 2.7, depth: 1.7 }], under: true, far: 7 });
   den = { name: "la cabine", closed: true }; camRoom(den, { box: [px(0.4), 4, Z0 - 3, px(5.8), 7.45, Z0 + 2.9], gates: [{ s: "e", a0: Z0 - 0.9, a1: Z0 + 0.9, y1: 6.7, depth: 0.6 }], under: true });
   camVolume({ name: "nest", in: (p) => p.y > NEST - 0.6 && Math.abs(p.x - px(MAST)) < 2.3 && Math.abs(p.z - Z0) < 2.3, dist: 9, pitch: [0.05, 0.7] });
@@ -89,9 +89,9 @@ function binnacle(v, near) {
   for (const s of [-1, 1]) near.box(cx - 0.05, y + 0.66, z + s * 0.36 - 0.06, 0.1, 0.08, 0.12, BR).box(cx - 0.11, y + 0.62, z + s * 0.5 - 0.11, 0.22, 0.22, 0.22, "#3a3a44"); for (const s of [-0.18, 0.06]) near.box(cx - 0.31, y + 0.3, z + s, 0.02, 0.34, 0.12, BR);
   light(L, cx - 0.2, y + 1.4, z, 7, 4, "#ffdf9a", "always");
 }
-function wheelUp() {
+function* wheelUp() {
   const v = new Vox(), U = 0.05, r = (y, z) => Math.hypot(y, z), spokes = Array.from({ length: 8 }, (_, i) => { const a = (i * Math.PI) / 4 + 0.39, c = Math.cos(a), d = Math.sin(a); return [limb([0, 1.1 + c * 0.1, d * 0.1], [0, 1.1 + c * 0.78, d * 0.78], 0.04), limb([0, 1.1 + c * 0.78, d * 0.78], [0, 1.1 + c * 0.98, d * 0.98], 0.05, 0.062)]; });
-  sculpt(v, [0, -1.1, 0], U, [0.15, 2.2, 1.1], (x, y, z) => { const q = r(y - 1.1, z); return (Math.abs(x) < 0.075 && q > 0.6 && q < 0.74) || (Math.abs(x) < 0.13 && q < 0.14) || (Math.abs(x) < 0.06 && spokes.some((p) => p[0](x, y, z) || p[1](x, y, z))); },
+  yield* sculpt(v, [0, -1.1, 0], U, [0.15, 2.2, 1.1], (x, y, z) => { const q = r(y - 1.1, z); return (Math.abs(x) < 0.075 && q > 0.6 && q < 0.74) || (Math.abs(x) < 0.13 && q < 0.14) || (Math.abs(x) < 0.06 && spokes.some((p) => p[0](x, y, z) || p[1](x, y, z))); },
     (x, y, z) => { const q = r(y - 1.1, z); return q < 0.14 ? "#d9b84a" : q > 0.64 && q < 0.7 && Math.abs(x) > 0.05 ? "#d9b84a" : q > 0.76 ? "#c08a50" : q > 0.58 ? tone("#8a5a34", Math.round(y * 9), Math.round(z * 9), 0.05) : "#9a6a3e"; });
   wheel = new T.Group(); wheel.add(v.build()); wheel.position.set(px(HELM[0]), helmY() + 1.25, Z0 + HELM[1]); L.root.add(wheel); solid(px(HELM[0]) - 0.1, helmY(), Z0 + HELM[1] - 0.8, 0.22, 2.1, 1.6);
 }

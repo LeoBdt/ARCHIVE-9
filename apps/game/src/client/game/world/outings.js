@@ -82,17 +82,17 @@ function joined(list, axis) {
   for (const q of list) { const k = K(q), r = rows.get(k); if (r) r.push(q); else rows.set(k, [q]); }
   return [...rows.values()].flatMap((r) => { r.sort((p, q) => p[axis] - q[axis]); const out = [r[0].slice(0, 6)]; for (const q of r.slice(1)) { const l = out[out.length - 1]; if (q[axis] <= l[axis + 3] + 0.03) l[axis + 3] = Math.max(l[axis + 3], q[axis + 3]); else out.push(q.slice(0, 6)); } return out; });
 }
-function embody(...voxes) {
+function* embody(...voxes) {
   let list = voxes.flatMap((v) => v.held ?? []).filter((q) => Math.max(q[3] - q[0], q[4] - q[1], q[5] - q[2]) >= HELD && q[4] - q[1] > 0.02 && q[4] > groundAt((q[0] + q[3]) / 2, (q[2] + q[5]) / 2, q[4]) + FLUSH);
-  for (const axis of [1, 0, 2]) list = joined(list, axis); const E = 0.04; let n = 0;
-  for (const q of list) if (!nearSolids((q[0] + q[3]) / 2, (q[2] + q[5]) / 2).some((s) => s[0] <= q[0] + E && s[1] <= q[1] + E && s[2] <= q[2] + E && s[3] >= q[3] - E && s[4] >= q[4] - E && s[5] >= q[5] - E)) { solid(q[0], q[1], q[2], q[3] - q[0], q[4] - q[1], q[5] - q[2]); n++; }
+  for (const axis of [1, 0, 2]) { yield; list = joined(list, axis); } const E = 0.04; let n = 0, read = 0;
+  for (const q of list) { if (!(read++ % 50)) yield; if (!nearSolids((q[0] + q[3]) / 2, (q[2] + q[5]) / 2).some((s) => s[0] <= q[0] + E && s[1] <= q[1] + E && s[2] <= q[2] + E && s[3] >= q[3] - E && s[4] >= q[4] - E && s[5] >= q[5] - E)) { solid(q[0], q[1], q[2], q[3] - q[0], q[4] - q[1], q[5] - q[2]); n++; } }
   return n;
 }
 // it goes up: make(v, far, near) fills three Vox, what gives its outline, what casts no shadow, what is only drawn from near by
 export function* raise(L, make) {
   L.lamps = []; L.cords = []; RL.scope = 0; try {
     const v = new Body(true), far = new Body(), near = new Body(), plants = new Vox(); plants.surf = plants.auto = false; plants.soft = true; L.v = v; L.plants = { v: plants, r: rng(L.id.length * 977 + 5) }; L.root = new T.Group(); L.root.name = "outing-" + L.id; L.near = new T.Group();
-    yield* make(v, far, near) ?? []; L.root.add(v.build()); yield; L.root.add(far.build(false)); yield; L.near.add(near.build(false)); yield; if (plants.planted) L.near.add(plants.build(false)); L.root.add(L.near); add(L.root); embody(v, far, near);
+    yield* make(v, far, near) ?? []; L.root.add(v.build()); yield; L.root.add(far.build(false)); yield; L.near.add(near.build(false)); yield; if (plants.planted) L.near.add(plants.build(false)); L.root.add(L.near); add(L.root); yield* embody(v, far, near);
   } finally { RL.scope = null; }
   if (L.cords.length) L.near.add(cords(L.cords));
   if (L.lamps.length) { L.glow = new T.Points(new T.BufferGeometry().setAttribute("position", new T.Float32BufferAttribute(L.lamps.flat(), 3)), new T.PointsMaterial({ map: haloTex, color: "#ffb45a", size: 4.2, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, fog: false })); L.glow.raycast = () => { /* the pointer goes through */ }; L.root.add(L.glow); }
@@ -166,11 +166,11 @@ export function wall(v, x, y, z, w, h, d, c, stand = true) { const a = v.auto; v
 export const mix = (list, a, b = 0) => list[Math.floor(h2(a, b) * list.length) % list.length], tone = (c, a, b = 0, k = 0.1) => sh(c, 1 - k + h2(a + 0.7, b - 3.1) * 2 * k);
 
 // something carved: a grid of cubes of u metres filled where inside(x, y, z) says so (metres, from the middle of its foot), only the faces that show.
-// colour(x, y, z, face up?) gives each cube its own
-export function sculpt(v, [ox, oy, oz], u, [rx, ry, rz], inside, colour) {
+// colour(x, y, z, face up?) gives each cube its own. The thread is given back after each layer: a bird of 4 cm cubes is three million sums
+export function* sculpt(v, [ox, oy, oz], u, [rx, ry, rz], inside, colour) {
   const I = Math.ceil(rx / u), J = Math.ceil(ry / u), K = Math.ceil(rz / u), W = 2 * I + 2, D = 2 * K + 2, on = new Uint8Array(W * D * (J + 2)), k = (i, j, l) => i + I + 1 + (l + K + 1) * W + (j + 1) * W * D;
-  for (let j = 0; j < J; j++) for (let i = -I; i < I; i++) for (let l = -K; l < K; l++) if (inside((i + 0.5) * u, (j + 0.5) * u, (l + 0.5) * u)) on[k(i, j, l)] = 1;
-  soft(() => { for (let j = 0; j < J; j++) for (let i = -I; i < I; i++) for (let l = -K; l < K; l++) { if (!on[k(i, j, l)]) continue; const f = (on[k(i + 1, j, l)] ? 0 : 1) | (on[k(i - 1, j, l)] ? 0 : 2) | (on[k(i, j + 1, l)] ? 0 : 4) | (on[k(i, j - 1, l)] ? 0 : 8) | (on[k(i, j, l + 1)] ? 0 : 16) | (on[k(i, j, l - 1)] ? 0 : 32); if (f) v.box(ox + i * u, oy + j * u, oz + l * u, u, u, u, colour((i + 0.5) * u, (j + 0.5) * u, (l + 0.5) * u, !!(f & 4)), false, f); } });
+  for (let j = 0; j < J; j++) { for (let i = -I; i < I; i++) for (let l = -K; l < K; l++) if (inside((i + 0.5) * u, (j + 0.5) * u, (l + 0.5) * u)) on[k(i, j, l)] = 1; yield; }
+  for (let j = 0; j < J; j++) { soft(() => { for (let i = -I; i < I; i++) for (let l = -K; l < K; l++) { if (!on[k(i, j, l)]) continue; const f = (on[k(i + 1, j, l)] ? 0 : 1) | (on[k(i - 1, j, l)] ? 0 : 2) | (on[k(i, j + 1, l)] ? 0 : 4) | (on[k(i, j - 1, l)] ? 0 : 8) | (on[k(i, j, l + 1)] ? 0 : 16) | (on[k(i, j, l - 1)] ? 0 : 32); if (f) v.box(ox + i * u, oy + j * u, oz + l * u, u, u, u, colour((i + 0.5) * u, (j + 0.5) * u, (l + 0.5) * u, !!(f & 4)), false, f); } }); yield; }
 }
 // inside an egg of radii (a, b, c) around (x0, y0, z0)
 export const egg = (x0, y0, z0, a, b, c) => (x, y, z) => ((x - x0) / a) ** 2 + ((y - y0) / b) ** 2 + ((z - z0) / c) ** 2 < 1;

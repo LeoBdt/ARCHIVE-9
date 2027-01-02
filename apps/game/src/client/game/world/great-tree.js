@@ -31,7 +31,7 @@ const bark = (fn) => { const was = NS_M; set_NS_M({ def: NS_FAM.bark2, pick: (he
 const leaf = (fn) => { const was = NS_M; set_NS_M({ def: NS_FAM.leaf3 }); try { fn(); } finally { set_NS_M(was); } };
 
 export function* init() {
-  yield* raise(L, function* (v, far, near) { bark(() => trunk(v, near)); yield; bark(() => roots(v)); yield; bark(() => boughs(v)); yield; stair(v, near); yield; inside(v, far, near); yield; walk(v, far); yield; hut(v, far, near); yield; crown(v, far); yield; way(v, WAY, 1.4); yield; for (const [x, z] of [[101.5, 18.6], [112, 22], [119.4, 13.6], [120.4, 22.8]]) lamp(L, v, x, z); yield; });
+  yield* raise(L, function* (v, far, near) { bark(() => trunk(v, near)); yield; bark(() => roots(v)); yield; bark(() => boughs(v)); yield; yield* stair(v, near); yield; inside(v, far, near); yield; walk(v, far); yield; hut(v, far, near); yield; crown(v, far); yield; way(v, WAY, 1.4); yield; for (const [x, z] of [[101.5, 18.6], [112, 22], [119.4, 13.6], [120.4, 22.8]]) lamp(L, v, x, z); yield; });
   yield; sign(L, 97.6, 23.6, "Le grand arbre", [113, 19]); yield; motes(); yield;
   camRoom({ name: "le grand arbre" }, { box: [CX - IN + 0.3, FLOOR, CZ - IN + 0.3, CX + IN - 0.3, TOP - 1.4, CZ + IN - 0.3], gates: [{ s: "w", a0: CZ - 1.2, a1: CZ + 1.2, y1: 3.6, depth: 3 }, { s: "n", a0: CX - 1.2, a1: CX + 1.2, y1: 23.6, depth: 3 }], under: true, far: 9 });
   hall = { name: "la cabane", closed: true }; camRoom(hall, { box: [HUT[0] - 2.3, DECK, HUT[1] + 0.6, HUT[2] - 0.3, DECK + 3.4, HUT[3] - 0.5], gates: [{ s: "n", a0: 115.4, a1: 117.4, y1: DECK + 2.4, depth: 1 }], under: true, far: 7 });
@@ -83,16 +83,17 @@ function boughs(v) { LIMBS.forEach((p, i) => bough(v, p, i > 5 ? 1.5 : 2.4, i > 
    solid alike; its body goes 0.45 down, into the step under it, so that the whole flight is one piece held by the trunk. */
 const RISE = 0.3, STEPS = 70, EDGE = 2.7, A0 = Math.PI - 0.42, TURN = (A0 + 2.5 * Math.PI - 0.34) / STEPS, LAND = STEPS * RISE + 0.06, RAIL = 0.95;
 const stepA = (i) => A0 - TURN * (i + 0.5), stepY = (i) => (i + 1) * RISE;
-function stair(v, near) {
+function* stair(v, near) {
   const Q = 0.25, N = 22, cells = Array.from({ length: STEPS }, () => []);
   for (let i = -N; i < N; i++) for (let j = -N; j < N; j++) { const x = (i + 0.5) * Q, z = (j + 0.5) * Q, d = Math.hypot(x, z); if (d < EDGE || d > IN + 0.1) continue; let n = (A0 - Math.atan2(z, x)) / TURN; while (n < 0) n += (2 * Math.PI) / TURN; for (; n < STEPS; n += (2 * Math.PI) / TURN) cells[Math.floor(n)].push([i, j]); }
-  v.auto = false; cells.forEach((list, n) => {
+  v.auto = false; for (const [n, list] of cells.entries()) { if (!(n % 8)) yield;
     const y = stepY(n), a = stepA(n), along = Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)) ? 0 : 1, rows = new Map(); for (const c of list) { const k = c[1 - along]; if (rows.has(k)) rows.get(k).push(c[along]); else rows.set(k, [c[along]]); }
     for (const [k, r] of rows) { r.sort((p, q) => p - q); for (let s = 0, e; s < r.length; s = e + 1) { e = s; while (r[e + 1] === r[e] + 1) e++; const p = r[s] * Q, l = (r[e] - r[s] + 1) * Q, [x, z, w, d] = along ? [k * Q, p, Q, l] : [p, k * Q, l, Q], foot = n < 6 ? 0 : y - 0.45;
       bark(() => v.box(CX + x, foot, CZ + z, w, y - 0.1 - foot, d, tone(DARK[n % 3], n, 4, 0.05))); surfAs(v, "wood", () => v.box(CX + x, y - 0.1, CZ + z, w, 0.1, d, tone(n % 2 ? "#b08450" : "#a47845", n, 1, 0.04))); } }
     // a baluster a step, its foot in the wood
     const [bx, bz] = [CX + Math.cos(a) * (EDGE + 0.28), CZ + Math.sin(a) * (EDGE + 0.28)]; v.box(bx - 0.055, y - 0.08, bz - 0.055, 0.11, RAIL + 0.08, 0.11, n % 2 ? "#5f3f26" : "#54371f");
-  });
+  }
+  yield;
   // the handrail: one piece from baluster to baluster, at the slope of the flight
   const at = (n, h) => { const a = stepA(n), r = EDGE + 0.28; return [CX + Math.cos(a) * r, stepY(n) + h, CZ + Math.sin(a) * r]; }; for (let n = 0; n < STEPS - 1; n++) cord(L, at(n, RAIL), at(n + 1, RAIL), { w: 0.15, col: "#c79a62" });
   // the newel where it starts, the landing at the door up there, railed on the two sides that give on the void
@@ -100,7 +101,7 @@ function stair(v, near) {
   const zi = CZ - EDGE, zo = CZ - 8.6, x1 = CX - 1.45; bark(() => v.box(x1, LAND - 1.1, zo, 2.9, 1, zi - zo, DARK[0])); surfAs(v, "wood", () => { for (let z = zo; z < zi - 0.01; z += 0.4) v.box(x1, LAND - 0.1, z, 2.9, 0.1, Math.min(0.385, zi - z), tone(Math.round(z * 2.5) % 2 ? "#b08450" : "#a47845", z, 1, 0.04)); });
   const post = (x, z) => v.box(x - 0.06, LAND - 0.05, z - 0.06, 0.12, RAIL + 0.1, 0.12, "#5f3f26"); for (let i = 0; i <= 6; i++) post(CX - 1.38 + i * 0.44, zi - 0.1); for (let i = 1; i <= 5; i++) post(CX - 1.38, zi - 0.1 - i * 0.44);
   v.box(CX - 1.46, LAND + RAIL, zi - 0.18, 2.9, 0.13, 0.16, "#c79a62").box(CX - 1.46, LAND + RAIL, zi - 2.5, 0.16, 0.13, 2.35, "#c79a62"); cord(L, at(STEPS - 1, RAIL), [CX + 1.3, LAND + RAIL + 0.06, zi - 0.1], { w: 0.15, col: "#c79a62" });
-  v.auto = true;
+  v.auto = true; yield;
   // lanterns on the wall where the flight is darkest, half way between those of the chain
   for (const n of [13, 33, 55]) { const a = stepA(n), y = stepY(n) + 2.3, r = skin(a, y, false); const x = CX + Math.cos(a) * (r - 0.45), z = CZ + Math.sin(a) * (r - 0.45); near.box(Math.min(x, x + Math.cos(a) * 0.9) - 0.04, y + 0.75, Math.min(z, z + Math.sin(a) * 0.9) - 0.04, Math.abs(Math.cos(a)) * 0.9 + 0.08, 0.08, Math.abs(Math.sin(a)) * 0.9 + 0.08, "#2b2b35"); lantern(L, near, near, x, y, z, { top: y + 0.8, i: 20, d: 9 }); }
 }
