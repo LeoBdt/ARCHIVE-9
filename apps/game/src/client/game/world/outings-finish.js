@@ -8,6 +8,7 @@ import { musicDuck } from "../sound/audio.js";
 import { cineEnd, cineStart, trackAt } from "../ui/announce-queue.js";
 import { u2Sign } from "../ui/banners-big-moments.js";
 import { FXSKY } from "./finale-secrets.js";
+import { haloTex } from "./lights.js";
 
 /* ---------- a place won: what the places made to explore show when one reaches their end ----------
    Glow: small sparks, as many as one likes in a single drawing. Rays: columns of light. beacon: a light that climbs, its crown. ceremony: the picture is taken for a few
@@ -45,6 +46,32 @@ export class Rays {
   put(x, y, z, r, h, col, k) { if (this.n >= this.max || k < 0.01 || h < 0.02) return; const i = this.n++, c = ink(col); this.at.set([x, y, z, r], i * 4); this.tint.set([c.r, c.g, c.b, k], i * 4); this.h[i] = h; }
   end() { this.mesh.geometry.instanceCount = this.n; this.mesh.visible = this.n > 0; for (const q of [this.a, this.b, this.c]) q.needsUpdate = true; }
 }
+
+/* --- glass with a light in it: one shape and one picture for n of them, each asleep or awake, its halo with it --- */
+export class Lit {
+  constructor(root, n, geo, map, { glow = 1.8, asleep = "#30363a", halo = 0 } = {}) {
+    const mat = new T.MeshBasicMaterial({ map, toneMapped: false }), m = (this.mesh = new T.InstancedMesh(geo, mat, n)); glowOf(mat, glow); this.asleep = ink(asleep); m.frustumCulled = m.castShadow = false; m.raycast = () => { /* the pointer goes through */ }; for (let i = 0; i < n; i++) { m.setMatrixAt(i, M.makeTranslation(0, -99, 0)); m.setColorAt(i, this.asleep); } root.add(m);
+    if (!halo) return; const g = new T.BufferGeometry(); this.at = new T.Float32BufferAttribute(new Float32Array(n * 3).fill(-99), 3); this.tint = new T.Float32BufferAttribute(new Float32Array(n * 3), 3); g.setAttribute("position", this.at); g.setAttribute("color", this.tint);
+    const h = (this.halo = new T.Points(g, new T.PointsMaterial({ map: haloTex, size: halo, vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false }))); h.raycast = m.raycast; h.frustumCulled = false; root.add(h);
+  }
+  put(i, x, y, z, turn = 0, w = 1, h = w, d = w) { this.mesh.setMatrixAt(i, M.compose(P.set(x, y, z), Q.setFromAxisAngle(UP, turn), K.set(w, h, d))); this.at?.setXYZ(i, x, y, z); this.moved = true; return this; }
+  // k: 0 asleep, 1 awake, more when it flares
+  shine(i, k, col = "#ffffff", soft = 0.6) { C.copy(this.asleep).lerp(ink(col), Math.min(1, k)); if (k > 1) C.multiplyScalar(k); this.mesh.setColorAt(i, C); if (this.tint) { const c = ink(col); this.tint.setXYZ(i, c.r * k * soft, c.g * k * soft, c.b * k * soft); } return this; }
+  end() { const m = this.mesh; m.instanceColor.needsUpdate = true; if (this.moved) { m.instanceMatrix.needsUpdate = true; if (this.at) this.at.needsUpdate = true; } this.moved = false; if (this.tint) this.tint.needsUpdate = true; }
+}
+const lathe = (pts) => new T.LatheGeometry(pts.map(([r, y]) => new T.Vector2(r, y)), 8);
+/** The shapes, a metre high: a bulb that hangs, an egg, a lamp-house's eight panes. */
+export const SHAPES = { bulb: () => lathe([[0, -0.5], [0.24, -0.44], [0.4, -0.2], [0.4, 0.02], [0.22, 0.3], [0.17, 0.5]]), egg: () => lathe([[0, -0.5], [0.3, -0.38], [0.44, -0.1], [0.36, 0.22], [0.17, 0.43], [0, 0.5]]), house: () => lathe([[0.5, -0.5], [0.5, 0.5]]) };
+const rgb = (r, g, b) => `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`, drawn = (w, h, at) => pixTex(w, h, (g) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { g.fillStyle = at(x, y); g.fillRect(x, y, 1, 1); } });
+/** Their pictures. bulb: eight facets of amber glass, the wire that burns in it. egg: a skin with veins, the heart through it. house: rings of a great lens between iron bars. pane: a lit window, its bars, a bench behind. lens: a round one, in its rim. flame: leaded glass. */
+export const PICTURES = {
+  bulb: () => drawn(16, 12, (x, y) => { const f = [1, 0.84, 0.94, 0.76][x >> 1 & 3], wire = y > 3 && y < 9 && (x % 8 === 3 || (x % 8 === 4 && y % 2)), far = Math.hypot((x % 8) - 3.5, y - 6) / 7; return wire ? "#ffffff" : x % 8 === 1 && y > 3 && y < 7 ? "#fff6dc" : y < 2 ? "#8a5a24" : rgb(255 * f, (222 - far * 96) * f, (128 - far * 92) * f); }),
+  egg: () => drawn(16, 16, (x, y) => { const far = Math.hypot((x % 8) - 3.5, (y - 9) * 0.8) / 7, vein = h2(x * 1.3, Math.floor(y / 2)) > 0.72 || (x + (y >> 2)) % 5 === 0, k = 1.02 - far * 0.66; return vein ? rgb(255 * Math.min(1, k + 0.24), 255 * Math.min(1, k + 0.24), 255 * Math.min(1, k + 0.24)) : rgb(210 * k, 224 * k, 236 * k); }),
+  house: () => drawn(32, 20, (x, y) => { const d = Math.abs(y - 9.5), ring = Math.floor(d) % 3 === 0; return x % 4 === 0 || y === 0 || y === 19 ? "#4a3422" : d < 2.2 ? "#ffffff" : ring ? rgb(255, 226 - d * 6, 150 - d * 8) : rgb(246 - d * 9, 176 - d * 9, 78 - d * 5); }),
+  pane: () => drawn(18, 10, (x, y) => (x % 6 === 0 || x === 17 || y === 0 || y === 9 ? "#7a2f22" : y > 6 ? (x % 6 === 3 ? "#9a5a2c" : "#b8733a") : y === 6 ? "#6b3a20" : rgb(255, 224 - y * 11 - ((x % 6) === 1 ? 14 : 0), 142 - y * 13))),
+  lens: () => drawn(12, 12, (x, y) => { const d = Math.hypot(x - 5.5, y - 5.5); return d > 5.6 ? "#16161c" : d > 4.7 ? "#6a6a74" : Math.hypot(x - 4, y - 4) < 1.3 ? "#ffffff" : rgb(235 - d * 22, 235 - d * 22, 235 - d * 22); }),
+  flame: () => drawn(12, 12, (x, y) => { const w = (y - 1) * (y < 8 ? 0.36 : 1.1 - (y - 8) * 0.3), d = Math.abs(x - 5.5); return x % 11 === 0 || y % 11 === 0 ? "#6a4a20" : d < w * 0.45 && y > 3 ? "#ffffff" : d < w && y > 1 ? "#fff0b0" : rgb(244 - d * 16, 190 - d * 15, 100 - d * 9); }),
+};
 
 // a cut stone: six sides, a point at each end. Its picture: darker at its foot, a light edge to each side, a flaw here and there
 const cuts = new Map();

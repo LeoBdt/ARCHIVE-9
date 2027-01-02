@@ -180,7 +180,7 @@ function rigging(v, far, near) {
   surfAs(far, "cloth", () => { for (let i = 0; i < 6; i++) far.box(mx + 0.2 + i * 0.5, 19.4 - i * 0.12, Z0 - 0.04, 0.52, 1.3 - i * 0.12, 0.08, i % 2 ? "#8a2f2a" : "#a83a32"); }); v.box(mx - 0.22, 21, Z0 - 0.22, 0.44, 0.3, 0.44, "#d9b84a");
   // the spar forward, held by the fore mast, and the stays
   for (let i = 0; i < 9; i++) v.box(fx - 0.6 + i * 0.75, 11.9 + i * 0.045, Z0 - 0.16 + i * 0.05, 0.78, 0.34, 0.34, wood); v.auto = true;
-  tipBox(mx - 0.6, my, Z0 - 0.6, 1.2, 9, 1.2, () => fiche("Le grand mât", "Il tient encore. De là-haut on voit les deux rives."));
+  tipBox(mx - 0.42, my, Z0 - 0.42, 0.84, 9, 0.84, () => fiche("Le grand mât", "Il tient encore. De là-haut on voit les deux rives."));
 }
 /* --- the ropes: two stays along the boat, and on each side three shrouds with their rungs, from under the nest to the rail --- */
 function shrouds() {
@@ -228,7 +228,7 @@ function climbing(dt) {
   const k = ease(Math.min(1, c.t / 0.55)); p.y = NEST + Math.sin(k * Math.PI) * 0.35; p.z = Z0 + OUT[1] * k; p.x = x + (px(MAST) + OUT[0] - x) * k; player.rotation.z = 0; pose(-1.3 * (1 - k), 0.3 * (1 - k), -1.6 * (1 - k), -1.2 * (1 - k));
   if (k >= 1) { climb = null; open.to = 0; p.y = NEST; PH.ground = true; play("landing", null, 0.25); }
 }
-function steer() { turn.v += (player.position.z > Z0 + HELM[1] ? 1 : -1) * 5; play("wheel", null, 0.4); }
+function steer() { turn.v += (player.position.z > Z0 + HELM[1] ? 1 : -1) * 5; play("helm", null, 0.5); }
 function read() { kept("wreck").log = true; keep(); said = 8; snd("bookFlip2", null, 0.6); burst(V(px(1.8), deckY(2, 0) + 1.2, Z0 - 1.4), "#f5d76e", 16, 2.4); }
 function grab() { swing = { t: 0 }; W.a = -0.12; W.w = -1.1; play("rung", null, 0.35); }
 function letGo() { const v = ROPE * W.w; fly = { x: v * Math.cos(W.a) * Math.cos(TURN), z: v * Math.cos(W.a) * Math.sin(TURN), t: 0 }; PH.vy = v * Math.sin(W.a) + 3; PH.ground = false; swing = null; play("leaves", null, 0.25); }
@@ -239,6 +239,7 @@ function step(dt, close) {
   const p = player.position; if (said > 0) said -= dt; den.closed = p.y < 3.4 || p.y > 6.9; low.closed = p.y > 0.95; low.cam.pitch = p.y > 0.5 ? [0.03, 0.08] : [0.05, 0.22]; den.cam.pitch = [0.05, 0.2]; if (S.tp || S.intro) { climb = swing = fly = null; player.rotation.z = 0; } if (!close) return;
   const limbs = player.userData.limbs, arms = (a) => { if (limbs) limbs[2].rotation.x = limbs[3].rotation.x = a; };
   if (climb) climbing(dt); else if (player.rotation.z) player.rotation.z = 0;
+  if (open.to !== open.was) { if (open.was !== undefined) play("hatch", V(px(MAST), NEST, Z0), open.to ? 0.5 : 0.35, open.to ? 1 : 0.88); open.was = open.to; }
   open.a += (open.to - open.a) * (1 - Math.exp(-dt * 9)); lid.rotation.z = open.a * -1.9; const shut = open.a < 0.3 && !open.to; hatch[1] = shut ? hatch.top[0] : -60; hatch[4] = shut ? hatch.top[1] : -60; // (open, it is nowhere)
   if (Math.abs(turn.v) > 0.01) { turn.v *= Math.exp(-dt * 1.3); turn.a += turn.v * dt; } wheel.rotation.x = turn.a + (REDUCED ? 0 : Math.sin(simT * 0.5) * 0.05);
   if (swing) { // a pendulum that gains a little by itself, more with your keys; it never goes over 55 degrees

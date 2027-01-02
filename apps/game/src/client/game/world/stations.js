@@ -3,6 +3,7 @@ import { HASH, NONE, Vox, nearSolids, scene, sh, simT } from "../engine/three-se
 import { SURF } from "../engine/surfaces.js";
 import { g3Fit } from "../engine/grain-fitted.js";
 import { groundAt } from "./land.js";
+import { RL } from "./relief.js";
 import { FIG_INK, FIG_PAPER, FIG_PAPER2, FIG_SEAL, figH, figQ } from "../actors/figures.js";
 import { F, buildings, stations } from "./buildings.js";
 import { partsOf } from "../camera/views.js";
@@ -271,11 +272,13 @@ function posteDetail({ g, bx }) {
   if (POSTE.keep) POSTE.ovs.push({ o, g, og }); else { delete og.userData.bx; delete og.userData.vox; }
   g.add(og);
 }
+// the boxes already stand at their height: what was built without the relief's lift is dressed without it too
+function dressed(en) { const was = RL.scope; RL.scope = en.scope; try { posteDetail(en); } finally { RL.scope = was; } }
 // called every frame (84-zz-poste-run.js): the Vox built since, once they stand in the world
 export function posteFlush() {
   if (!POSTE.q.length) return;
   const rest = [];
-  for (const en of POSTE.q) { let top = en.g; while (top.parent) top = top.parent; if (top === scene) posteDetail(en); else if (++en.age < 900) rest.push(en); }
+  for (const en of POSTE.q) { let top = en.g; while (top.parent) top = top.parent; if (top === scene) dressed(en); else if (++en.age < 900) rest.push(en); }
   POSTE.q = rest;
 }
 
@@ -447,6 +450,6 @@ POSTE = { keep: /(?:^#|&)(?:postestat|postecheck|coplanar)(?:[=&]|$)/.test(HASH)
   const box0 = Vox.prototype.box;
   Vox.prototype.box = function (x, y, z, w, h, d, hex, glow, faces) { const n = this.bx?.length ?? 0; box0.call(this, x, y, z, w, h, d, hex, glow, faces); if (this.bx && this.bx.length > n) this.bx[n][10] = hex; return this; };
   const build0 = Vox.prototype.build;
-  Vox.prototype.build = function (shadow) { const g = build0.call(this, shadow); if (!this.poste && this.surf !== false && this.bx) POSTE.q.push({ g, bx: this.bx, age: 0 }); return g; };
+  Vox.prototype.build = function (shadow) { const g = build0.call(this, shadow); if (!this.poste && this.surf !== false && this.bx) POSTE.q.push({ g, bx: this.bx, age: 0, scope: RL.scope }); return g; };
 }
 }

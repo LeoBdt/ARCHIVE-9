@@ -150,17 +150,34 @@ function hut(v, far, near) {
   // the roof: thatch in steps, a small stack that leans
   v.auto = false; surfAs(v, "thatch", () => { for (let k = 0; k < 7; k++) { const o = 1.1 - k * 0.55; v.box(a - 0.5 - 0.3 * (k < 2 ? 1 : 0), y + H + k * 0.42, c - o, b - a + 1.1, 0.46, d - c + 2 * o, tone("#c9a24a", k, 2, 0.07)); } }); v.box(a - 0.7, y + H + 2.85, (c + d) / 2 - 0.45, b - a + 1.6, 0.25, 0.9, "#8a6238").box(117.4, y + H + 1, 17.6, 0.8, 2.6, 0.8, "#6b6b75").box(117.3, y + H + 3.6, 17.5, 1, 0.2, 1, "#55555f"); v.auto = true;
   // inside: a hammock, a chest, a shelf, a carpet, the lantern
-  v.box(117.4, y, 14.2, 1.2, 0.8, 0.8, "#6b4527"); surfAs(near, "cloth", () => { near.box(114, y + 0.01, 14, 2.8, 0.04, 3.2, "#7a2a34").box(114.3, y + 0.05, 14.3, 2.2, 0.02, 2.6, "#c98a4a"); for (let i = 0; i < 12; i++) near.box(114.2 + i * 0.3, y + 1.15 - Math.sin(((i + 0.5) / 12) * Math.PI) * 0.5, 17.6, 0.31, 0.16, 0.95, i % 2 ? "#e9e4d6" : "#c8622a"); });
-  for (const z of [17.65, 18.5]) { cord(L, [113.5, y + 1.75, 18.1], [114.25, y + 1.2, z]); cord(L, [117.75, y + 1.2, z], [118.85, y + 1.75, 18.1]); }
+  v.box(117.4, y, 14.2, 1.2, 0.8, 0.8, "#6b4527"); surfAs(near, "cloth", () => { near.box(114, y + 0.01, 14, 2.8, 0.04, 3.2, "#7a2a34").box(114.3, y + 0.05, 14.3, 2.2, 0.02, 2.6, "#c98a4a"); });
+  hammock(v, near, y, H);
   for (let i = 0; i < 6; i++) near.box(118.3, y + 1.5, 13.4 + i * 0.16, 0.3, 0.36 + h2(i, 4) * 0.12, 0.14, mix(["#b3202f", "#1d4f7a", "#1f6a45", "#d9b84a"], i)); near.box(118.25, y + 1.42, 13.2, 0.5, 0.08, 1.4, "#5a3a1e");
   lantern(L, far, near, 116.2, y + 2.2, 15.8, { top: y + H + 0.1, i: 24, d: 12 });
   // the balcony: its rail, a bench, a spyglass on its stand, the beam and its rope
   const r0 = x0 - 2.4; for (let z = z0; z <= z1; z += 1.4) if (Math.abs(z - ROPE[1]) > 1.2) v.box(r0, y, z - 0.07, 0.14, 1.05, 0.14, "#5a3a1e"); v.auto = false; for (const [p, q] of [[z0, ROPE[1] - 1], [ROPE[1] + 1, z1]]) { v.box(r0 - 0.03, y + 1, p, 0.2, 0.12, q - p, "#a8875a"); solid(r0, y, p, 0.16, 1.1, q - p); } for (const z of [z0, z1 - 0.14]) { v.box(r0, y + 1, z, a - r0, 0.12, 0.18, "#a8875a"); solid(r0, y, z, a - r0, 1.1, 0.14); for (let x = r0 + 1; x < a; x += 1.1) v.box(x, y, z, 0.12, 1.02, 0.12, "#5a3a1e"); }
   v.auto = true; v.box(111.4, y, 18.1, 1.8, 0.45, 0.6, "#7a5a3a"); seat(112.3, y + 0.45, 18.3, Math.PI, 1.8);
-  v.auto = false; v.box(r0 - 1.2, y + 3, ROPE[1] - 0.12, 5, 0.26, 0.26, "#4a2f18"); v.auto = true; soft(() => { far.box(ROPE[0] - 1.5, 0.6, ROPE[1] - 0.05, 0.1, y + 2.5, 0.1, "#c9b083"); for (let q = 2; q < y; q += 3.4) far.box(ROPE[0] - 1.56, q, ROPE[1] - 0.11, 0.22, 0.24, 0.22, "#a8875a"); });
-  tipBox(ROPE[0] - 1.8, y, ROPE[1] - 0.4, 0.8, 3, 0.8, () => fiche("La corde", "Pour redescendre d'un trait."));
-  // on the balcony, in the open: what one points at is where the view goes, and under the roof it had nowhere to stand
-  tipBox(x0 - 2.3, y, z0 + 0.2, 2.4, 2.3, 2.6, () => fiche("La cabane", "Tout le Royaume tient dans la fenêtre."));
+  v.auto = false; v.box(r0 - 1.2, y + 3, ROPE[1] - 0.12, 5, 0.26, 0.26, "#4a2f18"); v.auto = true; soft(() => { for (let q = 0.6; q < y + 3; q += 1.25) far.box(ROPE[0] - 1.5, q, ROPE[1] - 0.05, 0.1, Math.min(1.25, y + 3.1 - q), 0.1, "#c9b083"); for (let q = 2; q < y; q += 3.4) far.box(ROPE[0] - 1.56, q, ROPE[1] - 0.11, 0.22, 0.24, 0.22, "#a8875a"); });
+  tipBox(ROPE[0] - 1.58, y - 1.5, ROPE[1] - 0.13, 0.26, 4.4, 0.26, () => fiche("La corde", "Pour redescendre d'un trait."));
+  spyglass(v, near, y);
+}
+
+// two posts from floor to beam, a ring on each, ropes that fan out to a bar, and between the bars a striped cloth that sags with its edges up
+function hammock(v, near, y, H) {
+  const z = 18.15, x0 = 113.9, x1 = 118.45, a = 114.7, b = 117.65, up = 1.95, hang = 1.28, sag = 0.56, W = 1.04, N = 26, M = 7;
+  for (const x of [x0, x1]) { v.box(x - 0.11, y, z - 0.11, 0.22, H, 0.22, "#5a3a1e").box(x - 0.17, y, z - 0.17, 0.34, 0.16, 0.34, "#4a2f18").box(x - 0.17, y + H - 0.3, z - 0.17, 0.34, 0.14, 0.34, "#4a2f18"); near.box(x - 0.13, y + up - 0.07, z - 0.13, 0.26, 0.14, 0.26, "#3a3a44"); }
+  for (const [p, e, s] of [[x0 + 0.13, a, 1], [x1 - 0.13, b, -1]]) { near.box(p - (s > 0 ? 0 : 0.1), y + up - 0.05, z - 0.03, 0.1, 0.1, 0.06, "#8a929e"); surfAs(near, "wood", () => near.box(e - 0.035, y + hang - 0.035, z - W / 2 - 0.07, 0.07, 0.07, W + 0.14, "#8a6238")); for (let k = 0; k < 5; k++) cord(L, [p + s * 0.07, y + up, z], [e, y + hang, z - W / 2 + 0.04 + (k * (W - 0.08)) / 4], { w: 0.035, col: "#d9c48a" }); }
+  soft(() => surfAs(near, "cloth", () => { for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const t = (i + 0.5) / N, c = ((j + 0.5) / M) * 2 - 1, low = Math.sin(t * Math.PI), d = (b - a) / N, h = hang - sag * low * (1 - 0.34 * c * c) - 0.03; near.box(a + i * d - 0.004, y + h - 0.06, z - W / 2 + (j * W) / M, d + 0.008, 0.11, W / M + 0.004, j === 0 || j === M - 1 ? "#e9e4d6" : [1, 4].includes(i % 6) ? "#f0e6cc" : tone(Math.floor(i / 6) % 2 ? "#3f6a72" : "#b8503a", i, j, 0.05)); }
+    near.box(a + 0.34, y + hang - 0.33, z - 0.3, 0.36, 0.16, 0.6, "#f3ecd8").box(a + 0.3, y + hang - 0.3, z - 0.26, 0.44, 0.1, 0.52, "#e4dac0"); }));
+  solid(a, y + 0.55, z - W / 2, b - a, 0.75, W);
+}
+// what one looks through from up there: a brass spyglass on three legs, a plate with the hut's name on its tray
+const GLASS = [110.9, 13.7];
+function spyglass(v, near, y) {
+  const [x, z] = GLASS, BR = "#c9a24a"; for (const [a, b] of [[-0.3, -0.24], [-0.3, 0.24], [0.34, 0]]) for (let k = 0; k < 8; k++) { const t = k / 8; v.box(x + a * (1 - t) - 0.035, y + k * 0.15, z + b * (1 - t) - 0.035, 0.07, 0.155, 0.07, "#5a3a1e"); }
+  near.box(x - 0.11, y + 1.18, z - 0.11, 0.22, 0.1, 0.22, "#3a3a44").box(x - 0.05, y + 1.26, z - 0.05, 0.1, 0.12, 0.1, BR);
+  for (const [a, l, r, c] of [[-0.72, 0.1, 0.11, "#e0bc62"], [-0.63, 0.44, 0.085, "#7a2f2a"], [-0.2, 0.06, 0.1, BR], [-0.15, 0.4, 0.07, BR], [0.24, 0.05, 0.085, "#e0bc62"], [0.28, 0.24, 0.052, BR], [0.5, 0.06, 0.07, "#2b2b35"]]) near.box(x + a, y + 1.46 - r - a * 0.06, z - r, l, 2 * r, 2 * r, c);
+  solid(x - 0.3, y, z - 0.25, 0.6, 1.5, 0.5); tipBox(x - 0.78, y + 1.1, z - 0.16, 1.4, 0.54, 0.32, () => fiche("La cabane", "Tout le Royaume tient dans la fenêtre."));
 }
 
 /* --- the crown: heaps of leaves at the end of each limb and over the trunk, thin over the hut so that it keeps its view --- */
