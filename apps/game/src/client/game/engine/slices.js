@@ -6,10 +6,10 @@
 const SLICE_MS = 12; // under one picture of a 60 Hz display, so that a page slowed four times still gives back its thread twenty times a second
 const real = Math.random;
 let since = 0;
-const { port1, port2 } = typeof MessageChannel === "undefined" ? {} : new MessageChannel(), waiting = [];
-if (port1) port1.onmessage = () => waiting.shift()();
+const waiting = []; let bell = null; // (made at the first slice: the build of the page reads this file too, and an open port would keep it from ending)
+function ring() { if (!bell) { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => waiting.shift()(); bell = port2; } bell.postMessage(0); }
 /** The rest of the page gets its turn. (A message, not a timer: a hidden tab would stretch a timer to a second.) Whoever runs meanwhile draws its own random numbers, not the build's. */
-export const breathe = () => aside(new Promise((r) => { if (port2) { waiting.push(r); port2.postMessage(0); } else setTimeout(r, 0); }));
+export const breathe = () => aside(new Promise((r) => { waiting.push(r); ring(); }));
 async function aside(until) { const own = Math.random; Math.random = real; try { await until; } finally { Math.random = own; since = performance.now(); } }
 const late = () => performance.now() - since > SLICE_MS;
 /** Runs a generator to its end, a slice at a time. Gives what it returns. It may also yield a promise (the graphics card's answer): it goes on once it is kept. */
