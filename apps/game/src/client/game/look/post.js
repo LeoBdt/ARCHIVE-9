@@ -87,26 +87,26 @@ export function dense() {
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; R.setViewport(0, 0, w, h); }
 }
 // odd: this picture is the mirror's turn, the next one the shadows'
-export function drawFull(odd) {
+export function* drawFull(odd) {
   R.getDrawingBufferSize(V2); fit(V2.x, V2.y); const reset = R.info.autoReset, clear = R.autoClear; R.shadowMap.needsUpdate = !mirrorFrame(V2.x, V2.y, odd) || !odd; // (no water in sight: the shadows have every picture)
-  R.setRenderTarget(main); R.render(scene, cam); R.info.autoReset = false; R.autoClear = false; // (what the counters say is the kingdom's cost, plus these few triangles)
-  mAo.uniforms.m.value = main.texture; mAo.uniforms.px.value.set(2 / V2.x, 2 / V2.y); draw(mAo, ao);
+  yield; R.setRenderTarget(main); R.render(scene, cam); yield; R.info.autoReset = false; R.autoClear = false; // (what the counters say is the kingdom's cost, plus these few triangles)
+  mAo.uniforms.m.value = main.texture; mAo.uniforms.px.value.set(2 / V2.x, 2 / V2.y); draw(mAo, ao); yield;
   // the far ground goes soft: barely when you play, plainly when the camera stands back and the kingdom should look like a model on a table. Not in a show nor in a film (what they show IS far), never the sky
   const focus = Math.max(4, camTarget.distanceTo(cam.position)), blur = !S.room && !S.st && !S.intro && !CINE.cur && !ZM.shows.size ? (0.12 + 0.8 * Math.min(1, Math.max(0, (focus - 45) / 60))) * 12 * (V2.y / 900) : 0, wide = blur > 2.4; // (in pixels, for a window of 900)
   if (wide) {
-    for (const p of [mHalf, mSoft]) { p.uniforms.foc.value = focus; p.uniforms.k.value = 1; } mHalf.uniforms.m.value = main.texture; draw(mHalf, soft[0]);
-    mSoft.uniforms.m.value = soft[0].texture; mSoft.uniforms.px.value.set(blur / V2.x, blur / V2.y); draw(mSoft, soft[1]); mTent.uniforms.m.value = soft[1].texture; mTent.uniforms.px.value.set(1 / soft[1].width, 1 / soft[1].height); draw(mTent, soft[0]);
+    for (const p of [mHalf, mSoft]) { p.uniforms.foc.value = focus; p.uniforms.k.value = 1; } mHalf.uniforms.m.value = main.texture; draw(mHalf, soft[0]); yield;
+    mSoft.uniforms.m.value = soft[0].texture; mSoft.uniforms.px.value.set(blur / V2.x, blur / V2.y); draw(mSoft, soft[1]); yield; mTent.uniforms.m.value = soft[1].texture; mTent.uniforms.px.value.set(1 / soft[1].width, 1 / soft[1].height); draw(mTent, soft[0]);
   }
-  mFirst.uniforms.m.value = main.texture; mFirst.uniforms.px.value.set(1 / V2.x, 1 / V2.y); draw(mFirst, glow[0]);
-  for (let i = 1; i < LEVELS; i++) { mDown.uniforms.m.value = glow[i - 1].texture; mDown.uniforms.px.value.set(1 / glow[i - 1].width, 1 / glow[i - 1].height); draw(mDown, glow[i]); }
-  for (let i = LEVELS - 1; i > 0; i--) { mUp.uniforms.m.value = glow[i].texture; mUp.uniforms.px.value.set(1 / glow[i].width, 1 / glow[i].height); mUp.uniforms.k.value = 0.85; draw(mUp, glow[i - 1]); }
+  mFirst.uniforms.m.value = main.texture; mFirst.uniforms.px.value.set(1 / V2.x, 1 / V2.y); draw(mFirst, glow[0]); yield;
+  for (let i = 1; i < LEVELS; i++) { mDown.uniforms.m.value = glow[i - 1].texture; mDown.uniforms.px.value.set(1 / glow[i - 1].width, 1 / glow[i - 1].height); draw(mDown, glow[i]); } yield;
+  for (let i = LEVELS - 1; i > 0; i--) { mUp.uniforms.m.value = glow[i].texture; mUp.uniforms.px.value.set(1 / glow[i].width, 1 / glow[i].height); mUp.uniforms.k.value = 0.85; draw(mUp, glow[i - 1]); } yield;
   if (sun.shadow.map) {
     const u = mAir.uniforms; u.m.value = main.texture; u.shM.value = sun.shadow.map.texture; u.shX.value.copy(sun.shadow.matrix); u.sunC.value.copy(sun.color).multiplyScalar(sun.intensity);
-    u.dens.value = S.room ? 0.006 : 0.0007 + 0.0035 * U.lkMist.value; const deep = deepHere(); u.lampA.value = deep ? 0.55 : U.lkNight.value * (S.room ? 0.6 : 3.2); if (deep) { u.low.value.set(...deep[0]); u.lowY.value.set(deep[2], deep[1]); u.dens.value = 0.012; } else u.lowY.value.y = 0; u.reach.value = S.room ? 40 : 95; draw(mAir, air);
+    u.dens.value = S.room ? 0.006 : 0.0007 + 0.0035 * U.lkMist.value; const deep = deepHere(); u.lampA.value = deep ? 0.55 : U.lkNight.value * (S.room ? 0.6 : 3.2); if (deep) { u.low.value.set(...deep[0]); u.lowY.value.set(deep[2], deep[1]); u.dens.value = 0.012; } else u.lowY.value.y = 0; u.reach.value = S.room ? 40 : 95; draw(mAir, air); yield;
     for (const [from, to, x, y] of [[air, even, 1, 0], [even, air, 0, 1]]) { mEven.uniforms.m.value = from.texture; mEven.uniforms.way.value.set(x, y); draw(mEven, to); }
   }
   const u = mLast.uniforms; u.m.value = main.texture; u.g.value = glow[0].texture; u.ga.value = 0.42; u.a.value = air.texture; u.aa.value = 1; u.px.value.set(1 / air.width, 1 / air.height); u.o.value = ao.texture; u.oa.value = 1; u.f.value = soft[0].texture; u.wide.value = wide ? 1 : 0; u.fa.value = blur; u.foc.value = focus;
   u.keep.value = larger ? 1 : 0;
-  if (larger) { one ??= new T.WebGLRenderTarget(V2.x, V2.y, { depthBuffer: false, generateMipmaps: false }); draw(mLast, one); mLarge.uniforms.m.value = one.texture; draw(mLarge, null); } else { one?.dispose(); one = null; draw(mLast, null); }
+  if (larger) { one ??= new T.WebGLRenderTarget(V2.x, V2.y, { depthBuffer: false, generateMipmaps: false }); draw(mLast, one); yield; mLarge.uniforms.m.value = one.texture; draw(mLarge, null); } else { one?.dispose(); one = null; draw(mLast, null); }
   R.info.autoReset = reset; R.autoClear = clear;
 }

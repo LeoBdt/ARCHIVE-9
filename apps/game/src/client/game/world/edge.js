@@ -27,8 +27,8 @@ export function edgeCarve() {
   for (const s of [-1, 1]) for (const [x, z, h] of [[14, 286, 12], [18, 286, 20], [22, 286, 26], [18, 282, 14], [22, 282, 22], [10, 286, 4]]) { const k = mIdx(s * x, z); if (k >= 0) MH[k] = Math.max(MH[k], h + lump(s * x, z)); }
 }
 
-export function init() {
-  RL.scope = 0; try { add(tunnel()); for (const g of beyond()) add(g); } finally { RL.scope = null; }
+export function* init() {
+  RL.scope = 0; try { add(tunnel()); yield; for (const g of yield* beyond()) { add(g); yield; } } finally { RL.scope = null; }
   solid(-HALF, 0, FACE + 0.3, 2 * HALF, TOP, 1.5);
   tipBox(-HALF, 0, FACE - 0.1, 2 * HALF, TOP, 0.8, () => fiche("La grille du col", "Fermée. Le Royaume est de l'autre côté, au nord."));
   // someone who left the game out there comes back on the road
@@ -74,10 +74,10 @@ function land(x, z) {
   const up = Math.max(0, Math.min(1, (r - 400) / 190)), ridge = 1 - Math.abs(vnoise(x / 120 + 11, z / 120 + 4) * 2 - 1), near = 2 + 22 * vnoise(x / 70 + 3, z / 70 + 8) * Math.min(1, (r - 290) / 60);
   return 4 * Math.round((near + up * up * (3 - 2 * up) * (22 + 92 * ridge ** 1.6 * (0.7 + 0.5 * vnoise(x / 40, z / 40)))) / 4) + 0.4;
 }
-function beyond() {
+function* beyond() {
   const parts = Array.from({ length: 8 }, () => new Vox()), H = new Map(), at = (i, j) => { const k = i * 1000 + j; let h = H.get(k); if (h === undefined) H.set(k, (h = land(i * CELL + CELL / 2, j * CELL + CELL / 2))); return h; }, N = Math.ceil(FAR / CELL);
   natOn("rock");
-  for (let i = -N; i < N; i++) for (let j = -N; j < N; j++) {
+  for (let i = -N; i < N; i++, yield) for (let j = -N; j < N; j++) {
     const h = at(i, j); if (h === null) continue; const x = i * CELL, z = j * CELL, v = parts[Math.floor(((Math.atan2(z + 8, x + 8) + Math.PI) / (2 * Math.PI)) * 8) % 8], n = h2(i * 0.37, j * 0.61);
     const c = h > 78 + n * 16 ? "#e9e9ee" : h > 38 + n * 12 ? HIGH[Math.floor(n * 3)] : GREENS[Math.floor(n * 4)];
     v.top(x, h, z, CELL, CELL, c);

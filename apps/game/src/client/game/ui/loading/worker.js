@@ -1,4 +1,4 @@
-// The loading screen's picture, on a thread of its own: the page's thread builds the world in pieces of up to a second and more, this one goes on.
+// The loading screen's picture, on a thread of its own: the page's thread builds the world, this one goes on.
 import { Show } from "./show.js";
 import { pen } from "./pixels.js";
 let show = null, live = false; const early = []; // what was said before it could listen

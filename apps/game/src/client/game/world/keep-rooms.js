@@ -395,7 +395,7 @@ export function kBead(bead, name, mv, noted) {
 export const set_kDrawTable = (v) => (kDrawTable = v);
 
 
-export function init() {
+export function* init() {
 /* ---------- the keep's upper floor: ARCHIVE-9's room (the site's « Caboche » page) and the table of bonds (« Relations ») ---------- */
 // Up a stone stair behind the throne (three steps east along the north wall, a landing in the corner, 21 steps south along the east wall)
 // to a floor over the south half of the hall, 8.3 m up. The north half stays open up to the roof, over the throne. Nothing goes under
@@ -440,7 +440,7 @@ KFLOOR = (() => {
   // a storey of the keep (86-camera.js): the camera stays on your side of each slab
   storey(keep, [-10, y - 0.3, -27, 10, y, -15]); storey(keep, [8.4, y - 0.3, -28.4, 10, y, -27]);
   return add(v.build());
-})();
+})(); yield;
 // the stair (stone, always there): solid at the foot, then steps set into the east wall, each a slab, with the floor free below them
 // once they clear your head (2.4 m: you are 1.9 tall, plus a step you would climb onto)
 {
@@ -452,6 +452,7 @@ KFLOOR = (() => {
   for (let k = 2; k < 21; k++) { const z = -37.4 + k * t, top = (4 + k) * r; v.box(8.42, top + 0.88, z, 0.16, 0.1, t + 0.01, "#6b4527"); v.box(k % 3 === 2 ? 8.44 : 8.46, top, z + t / 2 - (k % 3 === 2 ? 0.06 : 0.04), k % 3 === 2 ? 0.12 : 0.08, 0.9, k % 3 === 2 ? 0.12 : 0.08, "#4a2f18"); kSolid(8.4, top, z, 0.2, 2, t); }
   add(v.build());
 }
+yield;
 // what hangs on the walls for good: the cork board, the two garlands, the tapestry's rod (west); the mask shelf and the letter box (south); three frames and the string (east)
 {
   const w = new Vox(), s = new Vox(), e = new Vox(), Y = KY;
@@ -466,6 +467,7 @@ KFLOOR = (() => {
   for (let j = 0; j < 7; j++) e.box(9.88, Y + 1.62, -24.2 + j, 0.04, 0.16, 0.1, j === 6 ? "#f5d76e" : "#e9e4d6", j === 6);
   kOwn(null, w, "w"); kOwn(null, s, "s"); kOwn(null, e, "e");
 }
+yield;
 
 /* --- the four « postes » upstairs (and those of the throne hall only from below) --- */
 for (const st of keep.stations) st.on ??= () => !kUp();
@@ -478,7 +480,7 @@ K_GRID = { res: { z1: -23.1, cols: 4, pitch: 0.88, w: 0.74, cap: KCAP.resolution
 KT.fit = Math.floor((KT.z0 + 26.95) / KT.pitch);
 
 /* --- in place: the room's line, what he says at each « poste », the place's name upstairs --- */
-kDrawDesk(); kDrawMasks(); kDrawWall(); kDrawTapestry(); kDrawTable();
+kDrawDesk(); yield; kDrawMasks(); yield; kDrawWall(); yield; kDrawTapestry(); yield; kDrawTable(); yield;
 { const was = keep.role; keep.role = () => (kUp() ? "sa chambre, et ce qu'il pense de chacun" : `${was()}. Sa chambre est en haut de l'escalier, derrière le trône`); }
 // the floor has its own name when you come up (a sub-zone that only holds above the floor; first in the list, so it wins over the keep)
 { const kz = subById.keep?.zone; if (kz) { const s = { id: "keep-room", name: "La chambre d'ARCHIVE-9", b: keep, zone: kz, shape: (p) => p.y > KU.y - 1.2 && p.x > keep.x0 && p.x < keep.x0 + keep.w && p.z > keep.z0 && p.z < keep.z0 + keep.d }; SUBS.unshift(s); kz.subs.push(s); subById[s.id] = s; } }

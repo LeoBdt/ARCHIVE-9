@@ -1,3 +1,4 @@
+import { whenBuilt } from "../engine/slices.js";
 import { SAVES } from "../../net/saves.ts";
 import { spin } from "../engine/loop.js";
 import { $, V } from "../engine/boot.js";
@@ -179,10 +180,10 @@ BN_LOOKS.secret[0] = { id: "ecrin", label: "Écrin", ms: SECRET_MS, peak: 4600,
 // the prompt where a secret lies, the only one (Léo, 27/12: a second one in the bottom line stood in for it while a place was announced):
 // the key E, or a click on it. It gives way to the map, the notebook, and the reveal of another secret
 {
-  const pr = document.createElement("div"); pr.id = "u2pr"; pr.className = "goact"; put(pr, hereHtml("E", "Dévoiler le secret")); document.body.append(pr);
+  const pr = document.createElement("div"); pr.id = "u2pr"; pr.className = "goact sec"; put(pr, hereHtml("E", "Dévoiler le secret", true)); document.body.append(pr);
   pr.onclick = () => { const s = secretNear(); if (s && !mapOpen()) found(s); };
   // five times a second is enough for something you walk onto
-  setInterval(() => pr.classList.toggle("on", !!secretNear() && !mapOpen() && !bookOpen() && !document.querySelector("#bsecret .bn")), 200);
+  whenBuilt(() => setInterval(() => pr.classList.toggle("on", !!secretNear() && !mapOpen() && !bookOpen() && !document.querySelector("#bsecret .bn")), 200));
 }
 addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.repeat && u2Continue()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 addEventListener("click", (e) => { if (e.target.closest?.(".u2go, .ecgo")) u2Continue(); });
@@ -208,7 +209,7 @@ AUDIO.sounds.arch_minor = [["arch_minor", 0, 0.15]];
    (shown as a try: nothing saved, no finale); u2on=N: you stand on secret N, nothing pressed; u2enter=MS: Entrée is pressed MS after the start;
    u2check: body[data-u2] = what is on screen 2.5 s in: the banner's or the écrin's box, the title's colour and opacity (every ancestor's too),
    whether the topmost element at the title's centre belongs to it, the widest child against its cloth, and the texts */
-setTimeout(() => {
+whenBuilt(() => {
   if (HASH.includes("u2prog")) {
     const day = (d) => `2026-12-${d}T18:04:00.000Z`;
     ZONES.slice(0, 3).forEach((z, i) => (PROGRESS.zones[z.id] ??= day(20 + i))); SUBS.slice(0, 12).forEach((s, i) => (PROGRESS.subs[s.id] ??= day(20 + (i % 3))));
@@ -217,8 +218,8 @@ setTimeout(() => {
   if (HASH.includes("u2last")) { SECRETS.forEach((s) => (s.found = true)); const k = SECRETS.length; set_bnHold(hv("bt") != null); secretShow(SECRETS[k - 1], k, true, hv("bt") == null ? null : +hv("bt")); }
   if (hv("u2on")) { const s = SECRETS[(+hv("u2on") || 1) - 1]; ZN.dry = true; setTimeout(() => { spin(0.3); player.position.copy(s.at); spin(1.5); $("#u2pr").classList.toggle("on", !!secretNear()); document.body.dataset.u2on = JSON.stringify({ secret: s.name, near: !!secretNear(), prompt: $("#u2pr").classList.contains("on"), box: u2Box($("#u2pr")) }); }, 900); }
   if (hv("u2enter")) setTimeout(() => { const before = ANN.cur?.kind ?? null, ok = u2Continue(); document.body.dataset.u2enter = JSON.stringify({ before, ok, why: U2.why, owed: ANN.owed }); setTimeout(() => (document.body.dataset.u2enter += " then " + JSON.stringify({ cur: ANN.cur?.kind ?? null, owed: ANN.owed, left: document.querySelectorAll(".u2w, .ecw").length })), 2500); }, +hv("u2enter"));
-}, 300);
-setTimeout(() => {
+}, { ms: 300 });
+whenBuilt(() => {
   if (!HASH.includes("u2check")) return;
   const out = { win: [innerWidth, innerHeight], items: [] };
   for (const w of document.querySelectorAll(".u2w, .ecw")) {
@@ -233,5 +234,5 @@ setTimeout(() => {
       texts: [...w.querySelectorAll(".k, .u2rb div, .td, .sg, .ecmd, .ectx")].map((e) => e.textContent), veil: [...w.closest(".bn").querySelectorAll(".u2dim, .ecv")].map((v) => +getComputedStyle(v).opacity) });
   }
   document.body.dataset.u2 = JSON.stringify(out);
-}, 2500);
+}, { ms: 2500 });
 }

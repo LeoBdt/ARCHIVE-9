@@ -106,7 +106,7 @@ export function tileMap(name) {
    - each block takes its tone, five steps, and one in ten stands out; the tones fade where a block is smaller than a screen pixel. */
 export let MTILE_GLSL;
 
-export function init() {
+export function* init() {
 /* t: metres per texel (0.0625 = 16 points a metre, 0.03125 = 32) · amp: how far a block's tone goes · odd: one block in ten stands out by that much
    blk: a block's size in metres (its tone fades when it is smaller than a screen pixel) · wear: a darker foot on walls, wearH metres high, ragged
    run: "level" courses, "grain" along the box's long side, "slope" down a roof · fade: the size in texels of what must stay readable (see tile() below)
@@ -236,7 +236,8 @@ export function init() {
 }
 {
   const PW = MTILE_W, N = MTILE_DEF.length, mult = new Uint8Array(PW * PW * N), ids = new Uint8Array(PW * PW * N * 2), A = new Float32Array(N * 4), B = new Float32Array(N * 4);
-  MTILE_DEF.forEach((d, l) => {
+  for (const [l, d] of MTILE_DEF.entries()) {
+    yield;
     const K = tileKit(9000 + d.seed * 131); d.draw(K);
     // drawn as the screen shows it, multiplied in linear light, the mean put back to 1 (every box keeps its brightness); stored as half (a byte holds 0..2)
     let sum = 0, lo = 9, hi = 0; const a = K.g;
@@ -247,7 +248,7 @@ export function init() {
     // range: the darkest and the lightest texel as the screen shows them, before the blocks' tones (± amp, ± odd)
     MTILE.stat[d.name] = { points: Math.round(1 / d.t), range: [+(lo * k).toFixed(3), +(hi * k).toFixed(3)], amp: d.amp, odd: d.odd, repeat: PW * d.t };
     A.set([1 / (PW * d.t), d.amp, d.odd, d.wear], l * 4); B.set([d.wearH, d.blk, d.t, d.t * (d.fade ?? 1)], l * 4);
-  });
+  }
   const mk = (data, fmt) => { const t = new T.DataArrayTexture(data, PW, PW, N); t.format = fmt; t.type = T.UnsignedByteType; t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.NearestFilter; return t; };
   // a floor, a roof are seen at a slant (the camera's pitch is 0.4: 1 pixel down for 2.5 across): without anisotropy they would blur long before a wall does
   const tm = mk(mult, T.RedFormat); tm.minFilter = T.LinearMipmapLinearFilter; tm.generateMipmaps = true; tm.anisotropy = Math.min(4, R.capabilities.getMaxAnisotropy()); tm.needsUpdate = true;

@@ -5,6 +5,7 @@ import { SEW } from "../world/sewers-hook.js";
 import { HEAP, ISLE } from "../world/sewers-plan.js";
 import { U } from "./state.js";
 import { L } from "./tiles.js";
+import { atOnce } from "../engine/slices.js";
 import { repaintAll } from "./palette.js";
 import { wearAll, wearAs, wearVoxel } from "./wear.js";
 
@@ -78,7 +79,7 @@ export function initDeep() {
     o.late = `{ vec3 q = floor(lkAt * 8.0) / 8.0; float up = q.y - lkDeepY, y = q.y + lkT * 7.0, a = lkN(vec2(q.z * 1.5 + q.x, y * 0.11)) * 0.55 + lkN(vec2(q.z * 5.0, y * 0.24)) * 0.45, foot = 1.0 - smoothstep(0.0, 2.0 + 1.2 * lkN(vec2(q.z * 2.0, lkT * 1.5)), up), wh = clamp(step(0.42, a) * 0.22 + step(0.52, a) * 0.28 + step(0.63, a) * 0.34 + foot * step(0.34, a) * 0.6, 0.0, 0.92); vec3 li = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(material.diffuseColor, vec3(0.03));
       lkC = mix(li * vec3(0.130, 0.150, 0.066) * (0.7 + 0.6 * a) + vec3(0.006, 0.007, 0.003), li * vec3(0.95, 0.90, 0.64) + vec3(0.040, 0.038, 0.025), wh); }`; });
   // what is built once the look is on goes through it too: its colours, its materials
-  SEW.made = (o) => { o.updateMatrixWorld(true); repaintAll(grassMat, o); wearAll(o); };
+  SEW.made = (o) => { o.updateMatrixWorld(true); atOnce(repaintAll(grassMat, o)); wearAll(o); };
 }
 export function deepFrame() {
   U.lkDeep.value = SEW.below ? 1 : 0; if (!SEW.below) return; const [a, b] = SEW.air(cam.position); U.lkDeepLo.value.set(...a); U.lkDeepHi.value.set(...b); U.lkDeepSky.value.set(...SEW.sky);

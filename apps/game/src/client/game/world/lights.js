@@ -227,7 +227,7 @@ export function lumWire(el) {
 }
 const lumHere = () => { if (optTab === "lum" && $("#opts").style.display === "block" && !$("#opts").contains(document.activeElement)) drawOpts(); };
 
-export function init() {
+export function* init() {
 LUM0 = JSON.parse(JSON.stringify(LUM));
 for (const id in OPT.lum ??= {}) if (LUM[id]) Object.assign(LUM[id], OPT.lum[id]);
 // Strengths: a lamp post (2.9 m up) gives the ground at its foot about what the noon sun gives, a tenth of it 6 m away
@@ -263,6 +263,7 @@ set_applySky((l) => { _applySky62(l); const B = L_.base; B.hemiC.copy(hemi.color
 {
   const M = new Map();
   for (const w of SPILLS) {
+    yield;
     if (w.y > 8) continue; // 8 m up it would land behind the next house
     const len = 2.6 + w.y * 0.3, s0 = Math.min(1.2, w.y * 0.25), top = 1 / (1 + w.y / 6);
     for (let u = w.a - 0.75; u < w.a + w.ww + 0.75; u += CELL) for (let t = 0.25; t < s0 + len; t += CELL) {
@@ -277,6 +278,7 @@ set_applySky((l) => { _applySky62(l); const B = L_.base; B.hemiC.copy(hemi.color
 PMAT = gel();
 posts = SRC.filter((s) => s.post);
 for (const s of posts) {
+  yield;
   const M = new Map(), { x: cx, z: cz } = s.p;
   for (let x = cx - POOLR; x <= cx + POOLR; x += CELL) for (let z = cz - POOLR; z <= cz + POOLR; z += CELL) {
     const r = Math.hypot(x - cx, z - cz); if (r > POOLR) continue; const y = litFloor(x, z); if (y === null) continue;

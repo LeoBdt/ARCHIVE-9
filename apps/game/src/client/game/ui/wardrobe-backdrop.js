@@ -9,6 +9,7 @@ import { lightApply } from "../world/lights.js";
 import { GARDE } from "./wardrobe-game.js";
 import { ARRIVE, ARR_MUSIC_S, ARR_TOWN_DB, ARR_WIND_DB, PASS_FX, arrSmooth, arrWind, passDraw, passFire } from "../camera/arrival.js";
 import { frame } from "../engine/loop.js";
+import { atOnce } from "../engine/slices.js";
 
 /* ---------- the entry's backdrop: the game itself, held where you wait outside (camera/arrival.js): you in the pass between its lit
    braziers, the mist, the gate shut ahead, the fires on its towers. Nothing of the kingdom shows. The camera is tipped down so that the
@@ -41,21 +42,22 @@ function fondNear(w, p, q, s, r2) {
   FOND_TRI.a.fromArray(w, p); FOND_TRI.b.fromArray(w, q); FOND_TRI.c.fromArray(w, s);
   return FOND_TRI.closestPointToPoint(c, FOND_V).distanceToSquared(c) < r2;
 }
-export function fondWarm() {
+export function* fondWarm() {
   const F = FOND; if (F.hid || !ARRIVE.path) return;
-  const t0 = performance.now(), [, cx, cy, cz] = ARRIVE.path[0], r2 = FOND_FAR * FOND_FAR; F.hid = []; FOND_C.set(cx, cy, cz);
-  scene.traverseVisible((o) => {
-    const g = o.geometry; if (!o.isMesh || o.isInstancedMesh || !o.frustumCulled || g.groups.length || g.morphAttributes.position) return;
-    if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere.radius < FOND_FAR) return;
+  const t0 = performance.now(), [, cx, cy, cz] = ARRIVE.path[0], r2 = FOND_FAR * FOND_FAR, hid = [], all = []; FOND_C.set(cx, cy, cz);
+  scene.traverseVisible((o) => all.push(o));
+  for (const o of all) {
+    const g = o.geometry; if (!o.isMesh || o.isInstancedMesh || !o.frustumCulled || g.groups.length || g.morphAttributes.position) continue;
+    if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere.radius < FOND_FAR) continue;
     const a = g.attributes.position, ix = g.index, n = ix ? ix.count : a.count, near = new Uint8Array(a.count), w = new Float32Array(a.count * 3), keep = []; o.updateWorldMatrix(true, false);
-    for (let i = 0; i < a.count; i++) { near[i] = tmp2.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld).distanceToSquared(FOND_C) < r2 ? 1 : 0; w[i * 3] = tmp2.x; w[i * 3 + 1] = tmp2.y; w[i * 3 + 2] = tmp2.z; }
-    for (let i = 0; i < n; i += 3) { const p = ix ? ix.getX(i) : i, q = ix ? ix.getX(i + 1) : i + 1, r = ix ? ix.getX(i + 2) : i + 2; if (near[p] || near[q] || near[r] || fondNear(w, p, q, r, r2)) keep.push(p, q, r); }
-    F.hid.push([g, ix, new T.BufferAttribute(a.count > 65535 ? new Uint32Array(keep) : new Uint16Array(keep), 1)]);
-  });
-  F.ms = performance.now() - t0;
+    for (let i = 0; i < a.count; i++) { if (!(i & 4095)) yield; near[i] = tmp2.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld).distanceToSquared(FOND_C) < r2 ? 1 : 0; w[i * 3] = tmp2.x; w[i * 3 + 1] = tmp2.y; w[i * 3 + 2] = tmp2.z; }
+    for (let i = 0; i < n; i += 3) { if (!(i % 6144)) yield; const p = ix ? ix.getX(i) : i, q = ix ? ix.getX(i + 1) : i + 1, r = ix ? ix.getX(i + 2) : i + 2; if (near[p] || near[q] || near[r] || fondNear(w, p, q, r, r2)) keep.push(p, q, r); }
+    hid.push([g, ix, new T.BufferAttribute(a.count > 65535 ? new Uint32Array(keep) : new Uint16Array(keep), 1)]);
+  }
+  F.hid = hid; F.ms = performance.now() - t0;
 }
 export function fondOn() {
-  const F = FOND; fondWarm(); F.on = true; F.k = 1; F.pan = 1;
+  const F = FOND; atOnce(fondWarm()); F.on = true; F.k = 1; F.pan = 1;
   F.veil ??= (() => { const m = new T.Mesh(new T.SphereGeometry(FOND_VEIL, 24, 12), new T.MeshBasicMaterial({ side: T.BackSide, fog: false, transparent: true, depthWrite: false })); m.renderOrder = 999; m.frustumCulled = false; scene.add(m); return m; })();
   for (const [g, , near] of F.hid) g.index = near;
   // every brazier of the way and the towers' fires burn behind the sheet

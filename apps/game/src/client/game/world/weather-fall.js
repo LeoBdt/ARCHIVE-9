@@ -12,6 +12,8 @@ import { MOTES, clouds, dome, motes, skyCur, sunDisc } from "./sky.js";
 import { WHITE, WXS, bolt, boltHalo } from "./weather.js";
 import { LPOOL } from "./lights.js";
 import { camTarget, puffs } from "../engine/loop.js";
+import { atOnce } from "../engine/slices.js";
+import { readBack, shaders, written } from "../engine/card.js";
 
 /* ---------- what the weather does to the world: rain, splashes, drips, wet ground and puddles, cloud shadows, mist ----------
    Everything runs on the graphics card and asks one picture: the world seen from straight above, once (the height of the first thing the sky meets,
@@ -24,7 +26,7 @@ let WIND;
 const topAt = (x, z) => { const { N, W, H } = TOP, i = Math.floor(((x + W / 2) / W) * N), j = Math.floor(((z + W / 2) / W) * N); return !H || i < 0 || j < 0 || i >= N || j >= N ? 0 : H[(j * N + i) * 2]; };
 
 // the picture from above: every opaque thing that does not move (no people, no cloud, no glass, no invisible click box)
-function topShot() {
+function* topShot(ahead) {
   TOP.done = true; const { N, W } = TOP, off = [], masks = [], hide = (o) => { if (o.visible) { o.visible = false; off.push(o); } };
   [player, ...visitors, ...units, ...clouds, ...puffs, ...sparks, ...nightOnly, ...riders, ...stations.map((s) => s.marker), dome, sunDisc, bolt, boltHalo].forEach((o) => o && hide(o)); for (const [o] of bodies) hide(o); for (const m of movers) hide(m.o);
   scene.traverse((o) => { const m = o.material; if (o.isPoints || o.isSprite || o.isLine) return hide(o); if (m && !Array.isArray(m) && (m.transparent || !m.colorWrite || o.userData.ghost)) { masks.push([o, o.layers.mask]); o.layers.mask = 0; } });
@@ -32,19 +34,21 @@ function topShot() {
   view.position.set(0, 300, 0); view.up.set(0, 0, -1); view.lookAt(0, 0, 0);
   // the height in two bytes, from -10 to 190
   const mat = new T.ShaderMaterial({ blending: T.NoBlending, side: T.DoubleSide, vertexShader: "varying float vY; void main() {\n#include <begin_vertex>\n#include <project_vertex>\nvec4 q = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nq = instanceMatrix * q;\n#endif\nvY = (modelMatrix * q).y; }", fragmentShader: "varying float vY; void main() { float h = floor(clamp((vY + 10.0) / 200.0, 0.0, 1.0) * 65535.0 + 0.5), a = floor(h / 256.0); gl_FragColor = vec4(a / 255.0, (h - a * 256.0) / 255.0, 0.0, 1.0); }" });
+  if (ahead) { yield* shaders(rt, view, mat); yield* written(); }
   const bg = scene.background, fog = scene.fog, auto = R.shadowMap.autoUpdate, cc = R.getClearColor(new T.Color()), ca = R.getClearAlpha(), buf = new Uint8Array(N * N * 4);
   scene.background = null; scene.fog = null; scene.overrideMaterial = mat; R.shadowMap.autoUpdate = false; R.setClearColor(0, 0);
-  R.setRenderTarget(rt); R.clear(); R.render(scene, view); R.readRenderTargetPixels(rt, 0, 0, N, N, buf); R.setRenderTarget(null);
+  R.setRenderTarget(rt); R.clear(); R.render(scene, view); R.setRenderTarget(null);
   scene.background = bg; scene.fog = fog; scene.overrideMaterial = null; R.shadowMap.autoUpdate = auto; R.shadowMap.needsUpdate = true; R.setClearColor(cc, ca);
-  for (const o of off) o.visible = true; for (const [o, m] of masks) o.layers.mask = m; rt.dispose(); mat.dispose();
+  for (const o of off) o.visible = true; for (const [o, m] of masks) o.layers.mask = m;
+  if (ahead) yield* readBack(rt, N, N, buf); else R.readRenderTargetPixels(rt, 0, 0, N, N, buf); rt.dispose(); mat.dispose();
   // two numbers a cell: the height, and what is there (0 land, 0.1 paving, where puddles gather more, 0.4 a bridge, where none does, 1 water, 2 a house: whatever is lower than its roof is indoors)
   const H = (TOP.H = new Float32Array(N * N * 2)), s = W / N, low = new Float32Array(128 * 128);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+  for (let j = 0; j < N; j++, yield) for (let i = 0; i < N; i++) {
     const a = ((N - 1 - j) * N + i) * 4, k = (j * N + i) * 2, y = ((buf[a] * 256 + buf[a + 1]) / 65535) * 200 - 10, x = (i + 0.5) * s - W / 2, z = (j + 0.5) * s - W / 2; H[k] = y;
     if (y < -0.3 && y > -0.7 && (inMoat(x, z) || inWater(x, z))) H[k + 1] = 1; else if (y > -0.3 && y < 0.4) H[k + 1] = inMoat(x, z) || inWater(x, z) ? 0.4 : inCastle(x, z) || onStreet(x, z) ? 0.1 : 0;
     if (y < -0.3) low[(j >> 3) * 128 + (i >> 3)] += 1 / 64;
   }
-  for (const b of buildings) if (!b.airy && b.kind !== "crypt" && !b.deep) for (let z = b.z0; z < b.z0 + b.d; z += s) for (let x = b.x0; x < b.x0 + b.w; x += s) { const i = Math.floor((x + W / 2) / s), j = Math.floor((z + W / 2) / s); if (i >= 0 && j >= 0 && i < N && j < N) H[(j * N + i) * 2 + 1] = 2; }
+  yield; for (const b of buildings) if (!b.airy && b.kind !== "crypt" && !b.deep) for (let z = b.z0; z < b.z0 + b.d; z += s, yield) for (let x = b.x0; x < b.x0 + b.w; x += s) { const i = Math.floor((x + W / 2) / s), j = Math.floor((z + W / 2) / s); if (i >= 0 && j >= 0 && i < N && j < N) H[(j * N + i) * 2 + 1] = 2; }
   const tex = new T.DataTexture(H, N, N, T.RGFormat, T.FloatType); tex.needsUpdate = true; TOP.tex.value = tex;
   // where the mist lies: over the water and the pits, spreading some 12 m around (three passes over cells of 4 m)
   let L = low; for (let n = 0; n < 3; n++) { const o = new Float32Array(L.length); for (let j = 1; j < 127; j++) for (let i = 1; i < 127; i++) { let v = 0; for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) v += L[(j + b) * 128 + i + a]; o[j * 128 + i] = v / 9; } L = o; }
@@ -104,8 +108,10 @@ let mists;
 
 /* --- every frame (called by the sky, 61-weather.js) --- */
 let FALL_D;
+/** The picture from above and what is laid by it, once. Under the loading screen the graphics card is not waited for (ahead). */
+export function* fallAhead(ahead = true) { if (TOP.done) return; yield* topShot(ahead); yield; dripLay(); }
 export function fallTick(dt) {
-  if (!TOP.done) { topShot(); dripLay(); }
+  atOnce(fallAhead(false));
   const w = WXS.cur, U = FALL_U, blow = w.wind + WXS.gust * 0.8, sky = skyCur.sky[1];
   U.uT.value = simT; U.uWet.value = WXS.wet; U.uRain.value = w.rain; U.uShade.value = w.shade; U.uGrey.value = w.g * (0.4 - 0.25 * skyCur.lamp); U.uMist.value = w.mist; U.uDay.value = 1 - skyCur.lamp;
   U.uFog.value.copy(scene.fog?.color ?? sky).lerp(WHITE, 0.25 * (1 - skyCur.lamp)); U.uSky.value.copy(scene.fog?.color ?? sky).multiplyScalar(1 / (1 + 2.5 * WXS.flash)); // a puddle does not turn white under a flash

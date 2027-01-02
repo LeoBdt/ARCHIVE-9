@@ -8,9 +8,10 @@ import { KINDS, flower, planted } from "./flowers.js";
    Flowers in a bed along the stone, never strewn in the grass: a low tuft at the kerb, the flowers behind it, and a gap now and then to step through. */
 export const HOUSE = { red: "#b3202f", gold: "#d9a53a", violet: "#7a4fc8", orange: "#d9702a", blue: "#3a62b8" };
 /** Along every way, in `v`, the plants one walks through (flora): `edge(x, z)` gives how deep in the lawn a place is, the flowers' name, how far the way is. */
-export function border(v, green, edge, [x0, z0, x1, z1]) {
+export function* border(v, green, edge, [x0, z0, x1, z1]) {
   const auto = v.auto, r = rng(4242); v.auto = false;
   for (let x = x0 + 0.25; x < x1; x += 0.5) for (let z = z0 + 0.25; z < z1; z += 0.5) {
+    if (!(z & 7)) yield;
     if (!green(x, z)) continue; const [deep, name, way] = edge(x, z); if (deep < 0.2 || deep > 1.75 || way > 2.2 || vnoise(x / 6 + 4, z / 6 + 9) < 0.36) continue;
     if (deep < 0.65) { natOn("bush"); const w = 0.42 + h2(x, z) * 0.12, h = 0.16 + h2(z, x) * 0.12; planted(v, x, z, () => v.box(x - w / 2, 0, z - w / 2, w, h, w, h2(x * 3, z) < 0.5 ? "#356f38" : "#2c6032")); natOff(); continue; }
     const [kind, colours] = KINDS[name], n = deep < 1.3 ? 2 : r() < 0.5 ? 1 : 0;

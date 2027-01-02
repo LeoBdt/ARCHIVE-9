@@ -12,14 +12,15 @@ import { wearVoxel } from "./wear.js";
    your legs also push these aside, by the rule of the tall grass (grass.js), a flower being PLANT high. A flower leans whole, as a blade does: lkFoot is how far its foot is from each corner,
    in FOOT-ths of a metre (one byte: two metres either way). */
 const COURT = 40, PLANT = 0.55, FOOT = 64;
-function plants() {
+function* plants() {
   const V = new T.Vector3();
-  scene.traverse((o) => { const wild = o.userData.bx && o.userData.bx === flora.bx, own = o.userData.planted; if (!wild && !own) return; for (const m of o.children) { const g = m.geometry, p = g?.attributes.position; if (!p) continue; m.updateWorldMatrix(true, false); const f = g.attributes.nsFam ?? new T.BufferAttribute(new Uint8Array(p.count), 1);
-    if (wild) for (let i = 0; i < p.count; i++) { if (f.getX(i)) continue; V.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); const h = V.y - groundAt(V.x, V.z); if (h > 0.12 && h < 4) f.setX(i, 14 + Math.min(20, Math.round((h / 1.4) * 20))); } g.setAttribute("nsFam", f); f.needsUpdate = true;
+  const all = []; scene.traverse((o) => all.push(o));
+  for (const o of all) { const wild = o.userData.bx && o.userData.bx === flora.bx, own = o.userData.planted; if (!wild && !own) continue; for (const m of o.children) { const g = m.geometry, p = g?.attributes.position; if (!p) continue; m.updateWorldMatrix(true, false); const f = g.attributes.nsFam ?? new T.BufferAttribute(new Uint8Array(p.count), 1);
+    if (wild) for (let i = 0; i < p.count; i++) { if (!(i & 4095)) yield; if (f.getX(i)) continue; V.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); const h = V.y - groundAt(V.x, V.z); if (h > 0.12 && h < 4) f.setX(i, 14 + Math.min(20, Math.round((h / 1.4) * 20))); } g.setAttribute("nsFam", f); f.needsUpdate = true;
     if (m.userData.key !== "a" || !own) continue;
     const foot = new Int8Array(p.count * 2), step = (v) => Math.max(-127, Math.min(127, Math.round(v * FOOT)));
-    for (const [v, from, to, x, z] of PLANTED) { if (v !== own) continue; let foot0 = Infinity; for (let i = from; i < to; i++) foot0 = Math.min(foot0, p.getY(i)); for (let i = from; i < to; i++) { const h = p.getY(i) - foot0; f.setX(i, h > 0.12 ? COURT + Math.min(20, Math.round((h / 1.4) * 20)) : 0); foot[2 * i] = step(x - p.getX(i)); foot[2 * i + 1] = step(z - p.getZ(i)); } }
-    g.setAttribute("lkFoot", new T.BufferAttribute(foot, 2)); } o.userData.planted = null; });
+    for (const [v, from, to, x, z] of PLANTED) { if (v !== own) continue; yield; let foot0 = Infinity; for (let i = from; i < to; i++) foot0 = Math.min(foot0, p.getY(i)); for (let i = from; i < to; i++) { const h = p.getY(i) - foot0; f.setX(i, h > 0.12 ? COURT + Math.min(20, Math.round((h / 1.4) * 20)) : 0); foot[2 * i] = step(x - p.getX(i)); foot[2 * i + 1] = step(z - p.getZ(i)); } }
+    g.setAttribute("lkFoot", new T.BufferAttribute(foot, 2)); } o.userData.planted = null; }
   PLANTED.length = 0; // each holds its drawing
 }
 export function initWind() {

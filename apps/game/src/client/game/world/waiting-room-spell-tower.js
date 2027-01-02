@@ -1,3 +1,4 @@
+import { whenBuilt } from "../engine/slices.js";
 import { $, T, V, hash, rng } from "../engine/boot.js";
 import { SKILLS, SKILL_IDS, SKILL_NAMES } from "../data/server-data.js";
 import { S, UNIT, Vox, add, dispose, hv, simT, solid } from "../engine/three-setup.js";
@@ -336,7 +337,7 @@ RD_PLATES = [0, 1, 2, 3].map((i) => {
 waiting.rules = station(waiting, "Quand je lis vos messages", V(34, 2.6, -3), V(29.4, 1.5, -4.3), { mark: V(29.6, 3.5, -4.3), line: "" });
 for (let i = 0; i < 4; i++) hot(waiting.rules, RD.x, 0.46, rdZ(i) - 0.47, RD.d + 0.04, 1.4, 0.94, { tip: () => { const [v, p] = RULES_CASES()[i]; return fiche(v, p); } });
 hot(waiting.rules, 29, 2.03, RD.z0 + RD.w / 2 - 0.5, 0.15, 0.92, 1, { quiet: true, tip: () => unitTip(2, "À son banc, dans l'atelier") });
-rdPaint(); document.fonts?.load("700 16px Silkscreen").then(rdPaint);
+rdPaint(); whenBuilt(rdPaint, { also: document.fonts?.load("700 16px Silkscreen") });
 KEEPER_AT["Le tableau des rendez-vous"] = 9; KEEPER_AT["Quand je lis vos messages"] = 2;
 HG.neck = HG.y0 + HG.H;
 // the radius of a bulb, u from the neck (0) to its far end (1): a throat, a belly, a shoulder
@@ -361,7 +362,7 @@ HG_SAND = new T.MeshLambertMaterial({ color: "#f5d76e", emissive: "#a8842c", emi
   } });
 }
 drawGauges();
-document.fonts?.ready.then(() => drawBoardCanvas(true));
+whenBuilt(() => drawBoardCanvas(true), { also: document.fonts?.ready });
 drawBoardCanvas(true);
 SK_LEVEL = SK.west + SK.north + SK.south;
 SK_BASE = SK_LEVEL * SK.levels;

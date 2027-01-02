@@ -154,12 +154,12 @@ export function cropFrame() {
 }
 export const groundPoint = (x, z) => ({ x, y: groundAt(x, z), z });
 
-export function init() {
+export function* init() {
 CROP_U = { uP: { value: new T.Vector3(0, -99, 0) }, uT: { value: 0 }, uW: { value: 1 } };
 RUSTLE = { t: -1, at: 0, last: new T.Vector3() };
 townLay(CH.map((c, i) => c.place ?? i)); archiveLay();
 // the foot of the mountains wanders between 174 and 198 from the keep; never across a trail
-for (let j = 0; j < MN; j++) for (let i = 0; i < MN; i++) {
+for (let j = 0; j < MN; j++, yield) for (let i = 0; i < MN; i++) {
   const x = MO + i * MC + 2, z = MO + j * MC + 2, a = Math.atan2(z, x), t = (Math.hypot(x, z) - 186 - 12 * (vnoise(Math.cos(a) * 2.2 + 5, Math.sin(a) * 2.2 + 9) * 2 - 1)) / 64;
   if (t > 0 && !TRAILS.some((L) => lineDist(L, x, z) < 5)) MH[i + j * MN] = Math.min(84, 2 * Math.floor(townDist(x, z) / 2), 4 + 2 * Math.round(Math.min(t, 1.7) ** 0.85 * 30 * (0.45 + 0.75 * (1 - Math.abs(vnoise(x / 34 + 3, z / 34 + 7) * 2 - 1)) + 0.3 * vnoise(x / 11, z / 11))));
 }
@@ -175,7 +175,7 @@ carve(-176, -104, -140, -64, 0); carve(-200, -104, -172, -64, atLeast(26)); carv
 for (let x = -188; x < -172; x += MC) for (let z = -88; z < -80; z += MC) CAVE.set(mIdx(x + 2, z + 2), [5.2, 26]);
 gardenDig(); // the garden behind the waterfall
 carve(-148, 112, -120, 140, 0); carve(20, 136, 96, 168, 0); carve(100, -124, 136, -92, 0); carve(168, -28, 184, -12, 8);
-reliefLay();
+yield* reliefLay();
 // everything static and small (props, furniture) goes in `deco`, built once the world is laid out
 // flora: flowers, tufts, reeds, lily pads: you walk through them
 deco = new Vox(true);
@@ -203,7 +203,7 @@ grassMat = (() => {
   v.top(-460, 0, -460, 920, 236, "#3f6e36").top(-460, 0, 224, 920, 236, "#3f6e36").top(-460, 0, -224, 236, 448, "#3f6e36").top(224, 0, -224, 236, 448, "#3f6e36");
   natOff(); natOn("cave");
   // the ground, one 4 × 4 tile at a time: its green says where you are (see biome). Nothing under the mountains, rock in the cave, 1 × 1 tiles around water
-  for (let x = -WORLD; x < WORLD; x += 4, LOADER.at("land", 0.05 + (0.35 * (x + WORLD)) / (2 * WORLD))) for (let z = -WORLD; z < WORLD; z += 4) {
+  for (let x = -WORLD; x < WORLD; x += 4, LOADER.at("land", 0.05 + (0.35 * (x + WORLD)) / (2 * WORLD)), yield) for (let z = -WORLD; z < WORLD; z += 4) {
     if (inMoat(x, z) || inCastle(x, z) || inSewer(x + 2, z + 2) || mountAt(x + 2, z + 2) > 0) continue;
     const n = vnoise(x / 30 + 7, z / 30 + 3) * 0.72 + vnoise(x / 9, z / 9) * 0.28 + (r() - 0.5) * 0.14, k = Math.max(0, Math.min(4, Math.floor(n * 5)));
     const c = CAVE.has(mIdx(x + 2, z + 2)) ? ["#3f444e", "#454a55", "#4a4f5a", "#454a55", "#50555f"][k] : GROUND[biome(x + 2 + (r() - 0.5) * 14, z + 2 + (r() - 0.5) * 14)][k];
@@ -220,25 +220,25 @@ grassMat = (() => {
   v.box(-148, -1.4, -37, 52, 0.4, 38, "#16324a");
   // the water's edge, cell by cell: the bed of the pond and the brook, a bank wherever land meets water
   const wetCells = [];
-  for (let x = -180; x < -94; x++) for (let z = -100; z < 4; z++) {
+  for (let x = -180; x < -94; x++, yield) for (let z = -100; z < 4; z++) {
     if (inWater(x, z)) { if (!(x >= -148 && x < -96 && z >= -37 && z < 1)) { wetCells.push([x, z]); v.top(x, -0.95, z, 1, 1, "#16324a"); } continue; }
     const f = (inWater(x + 1, z) ? 1 : 0) | (inWater(x - 1, z) ? 2 : 0) | (inWater(x, z + 1) ? 16 : 0) | (inWater(x, z - 1) ? 32 : 0);
     if (f) v.box(x, -1, z, 1, 1, 1, mountAt(x + 0.5, z + 0.5) > 0 ? "#4d545f" : "#5a4a32", false, f);
   }
   natOff();
   // the courtyard (court.js), then the cobbles, then what is built over and under the moat
-  paveCourt(v, gv, CRYPT_WELL);
+  yield* paveCourt(v, gv, CRYPT_WELL);
   SURF.auto = "cobble";
   // cobbled roads: the main one from the drawbridge, then the streets (23-town.js). Kerbs on both sides, open at the crossings, the square and the doors;
   // a crossing is framed in dark stone, with a pale heart: you see it from afar, and on the map
   // a bed of dark earth under the stones: the joints are not bright grass
 
-  for (let z = MZ; z < 208; z++) {
+  for (let z = MZ; z < 208; z++, yield) {
     const rz = ROADS.find((q) => Math.abs(z + 0.5 - q) < STREET_W);
     for (let x = -MAIN_W; x < MAIN_W; x++) cobble(x, z, v, rz === undefined ? COBBLE.main : Math.abs(x + 0.5) > 3 || Math.abs(z + 0.5 - rz) > 2 ? COBBLE.frame : Math.abs(x + 0.5) < 1 && Math.abs(z + 0.5 - rz) < 1 ? COBBLE.heart : COBBLE.main);
     if (rz === undefined && !(z >= PLAZA[1] && z < PLAZA[3]) && z < 203) for (const x of [-MAIN_W - 0.4, MAIN_W]) if (!(x > 0 && z >= SHOP_PATH[0] && z < SHOP_PATH[1])) v.box(x, 0, z, 0.4, 0.16, 1, COBBLE.kerb[z % 2]);
   }
-  for (const rz of ROADS) for (let x = Math.floor(ROAD_X[rz][0]); x < ROAD_X[rz][1]; x++) {
+  for (const rz of ROADS) for (let x = Math.floor(ROAD_X[rz][0]); x < ROAD_X[rz][1]; x++, yield) {
     if (Math.abs(x + 0.5) < MAIN_W) continue;
     for (let z = rz - STREET_W; z < rz + STREET_W; z++) cobble(x, z, v, COBBLE.street);
     for (const s of [-1, 1]) if (Math.abs(x + 0.5) > MAIN_W + 0.4 && !(rz === ROADS[0] && s < 0 && x >= PLAZA[0] && x < PLAZA[2]) && !SLOTS.some((q) => q.rz === rz && q.north === s < 0 && Math.abs(x + 0.5 - q.x) < 1.6)) v.box(x, 0, s < 0 ? rz - STREET_W - 0.4 : rz + STREET_W, 1, 0.16, 0.4, COBBLE.kerb[x & 1]);
@@ -263,7 +263,7 @@ grassMat = (() => {
     const bare = (x, z) => (x > -12 && x < 16 && z > -204 && z < -188) || (x > 168 && x < 184 && z > -28 && z < -12);
     const solidH = (i, j) => (i < 0 || j < 0 || i >= MN || j >= MN || out(MO + i * MC + 2, MO + j * MC + 2) ? 0 : CAVE.get(i + j * MN)?.[1] ?? MH[i + j * MN]);
     const parts = Array.from({ length: 17 }, () => ({ v: new Vox(), box: [1e9, 0, 1e9, -1e9, 0, -1e9] })), ROCK = ["#5d6470", "#535a66", "#666d78", "#6b5d52", "#5a616c", "#4d545f"];
-    for (let j = 0; j < MN; j++, LOADER.at("land", 0.5 + (0.3 * j) / MN)) for (let i = 0; i < MN; i++) {
+    for (let j = 0; j < MN; j++, LOADER.at("land", 0.5 + (0.3 * j) / MN)) for (let i = 0; i < MN; i++, yield) {
       const k = i + j * MN, cv = CAVE.get(k), h = cv ? cv[1] : MH[k], x = MO + i * MC, z = MO + j * MC; if (!h || out(x + 2, z + 2)) continue;
       // a neighbour of another piece counts as open air: every piece is closed on its sides, so one that fades never shows a hollow (the cave's rock keeps its foot: see below)
       const pk = partAt(x + 2, z + 2), P = parts[pk], pv = P.v, n = h2(i * 0.37, j * 0.61), DIRS4 = [[i + 1, j, 1], [i - 1, j, 2], [i, j + 1, 16], [i, j - 1, 32]];
@@ -283,14 +283,14 @@ grassMat = (() => {
       if (!cv && h >= 6 && h <= 26 && n > 0.72 && !bare(x + 2, z + 2)) treeLarch(x + 1 + h2(i * 0.91, j * 0.53) * 2, z + 1 + h2(i * 0.47, j * 0.83) * 2, pv, h, 1, pk !== 16);
     }
     // they stand for good (the camera goes over them): only the rock around the cave opens, while you are in it
-    parts.forEach((P) => { if (P.box[0] > 1e8) return; add(P.v.build(false)); });
+    for (const P of parts) { if (P.box[0] > 1e8) continue; add(P.v.build(false)); yield; }
     // under the mountains: bare rock, so a piece that fades leaves a floor and not a hole (one strip per run of cells)
     for (let j = 0; j < MN; j++) for (let i = 0, a = -1; i <= MN; i++) { const on = i < MN && MH[i + j * MN] > 0 && !out(MO + i * MC + 2, MO + j * MC + 2) && partAt(MO + i * MC + 2, MO + j * MC + 2) !== 16; if (on && a < 0) a = i; if (!on && a >= 0) { v.top(MO + a * MC, 0, MO + j * MC, (i - a) * MC, MC, j % 2 ? "#343842" : "#3a3e48"); a = -1; } }
     natOff();
   }
   natOn("earth");
   // the trails: packed earth 3 wide, a dark verge of 0.7 on each side (their border stones: 46-trails.js), one tile at a time
-  { const done = new Set(); for (const L of TRAILS) for (let i = 0; i < L.length - 1; i++) { const [ax, az] = L[i], [bx, bz] = L[i + 1]; for (let x = Math.floor(Math.min(ax, bx)) - 3; x <= Math.max(ax, bx) + 3; x++) for (let z = Math.floor(Math.min(az, bz)) - 3; z <= Math.max(az, bz) + 3; z++) {
+  { const done = new Set(); for (const L of TRAILS) for (let i = 0; i < L.length - 1; i++) { const [ax, az] = L[i], [bx, bz] = L[i + 1]; for (let x = Math.floor(Math.min(ax, bx)) - 3; x <= Math.max(ax, bx) + 3; x++, yield) for (let z = Math.floor(Math.min(az, bz)) - 3; z <= Math.max(az, bz) + 3; z++) {
     const k = x * 4099 + z; if (done.has(k) || segDist(x + 0.5, z + 0.5, L[i], L[i + 1]) > 2.4) continue; done.add(k);
     const d = Math.min(...TRAILS.map((q) => lineDist(q, x + 0.5, z + 0.5))); if (d > (TRAIL_W) || !plainAt(x + 0.5, z + 0.5) || onStreet(x + 0.5, z + 0.5)) continue; // (the shapes: no verge of earth, a worn strip of grass along an edge that moves, 47-zz-formes.js)
     // over the water the tile has its edge (3 cm of earth), or the grass under it shows as a green line along the bank
@@ -298,7 +298,7 @@ grassMat = (() => {
     v.top(x, d < TRAIL_W ? 0.03 : 0.02, z, 1, 1, d < TRAIL_W ? EARTH.path[Math.floor(h2(z, x) * 3)] : EARTH.verge[Math.floor(h2(x, z) * 2)]);
   } } }
   natOff();
-  add(v.build(false));
+  yield; add(v.build(false)); yield;
   { const g = gv.build(false).children[0], p = g.geometry.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i) / 16; uv[i * 2 + 1] = p.getZ(i) / 16; } g.geometry.setAttribute("uv", new T.BufferAttribute(uv, 2)); g.material = grassMat; add(g); }
   // the lake's jetty (trees, bushes, rocks and flowers come last: see scatter)
   g3Built(() => { for (let k = 0; k < 9; k++) deco.box(-99 - k, 0.05, -19, 0.9, 0.2, 2.4, k % 2 ? "#5a3a1e" : "#6b4527"); }); solid(-107.1, -1, -19, 9, 1.25, 2.4);

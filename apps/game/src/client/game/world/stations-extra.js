@@ -469,10 +469,8 @@ function p3Rules() {
   p3Hang(v);
 }
 
-export function init() {
-/*RUN*/
-p3Well(); p3Graveyard(); p3Board(); p3Crier(); p3Piles();
-  p3Engine(); p3Boiler(); p3Register(); p3Chronicles(); p3Tapestry(); p3Rules();
-  for (const b of buildings) if (b.kind === "salon") p3DayBoard(b);
+export function* init() {
+  for (const draw of [p3Well, p3Graveyard, p3Board, p3Crier, p3Piles, p3Engine, p3Boiler, p3Register, p3Chronicles, p3Tapestry, p3Rules]) { draw(); yield; }
+  for (const b of buildings) if (b.kind === "salon") { p3DayBoard(b); yield; }
   { const fill0 = fillVault; set_fillVault(() => { fill0(); p3Vault(); }); p3Vault(); }
 }

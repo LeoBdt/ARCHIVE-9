@@ -16,12 +16,12 @@ const BEDS = [[Z0, Z0 + 3.8, 0.6, 0.36, "leek"], [Z0 + 4.4, Z0 + 9.2, 1.2, 0.95,
 const cut = (x, z) => x < X0 + 9 - 4 * vnoise(z / 3 + 2, 8) && z < Z0 + 9.3 && z > Z0 + 4; // cabbages already in
 const bare = (x, z) => h2(x * 3, z * 5) < 0.04; // one in twenty-five did not take
 
-export function init() {
+export function* init() {
   RL.scope = 0;
   try {
     const v = new Vox(), far = new Vox(), mat = cropMat(SOFT, false), dark = cropMat(SOFT, true); v.soft = true;
-    BEDS.forEach(([a, b, row, step, what], i) => { const G = GROWN[what]; sow(F, { seed: 731 + i, full: [G(0, true), G(1, true)], light: G(0, false), mat, dark, even: true, row: [row, step], from: a - Z0 + row / 2, to: b, in: step / 2 + 0.2, end: FAR, skip: (x, z) => bare(x, z) || cut(x, z) }); });
-    beans(v); harvest(v, far); marigolds(v); stack(F, v, far); add(v.build()); add(far.build());
+    for (const [i, [a, b, row, step, what]] of BEDS.entries()) { yield; const G = GROWN[what]; yield* sow(F, { seed: 731 + i, full: [G(0, true), G(1, true)], light: G(0, false), mat, dark, even: true, row: [row, step], from: a - Z0 + row / 2, to: b, in: step / 2 + 0.2, end: FAR, skip: (x, z) => bare(x, z) || cut(x, z) }); }
+    yield; beans(v); yield; harvest(v, far); yield; marigolds(v); stack(F, v, far); yield; add(v.build()); yield; add(far.build());
   } finally { RL.scope = null; }
 }
 
