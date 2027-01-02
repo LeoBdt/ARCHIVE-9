@@ -29,7 +29,9 @@ export function places() {
   plain("le puits de la crypte");
   /* --- the sewers: the flight down from the meadow, from behind you; the hideout through its wide opening --- */
   const lid = (x) => (x < 71 ? -4.8 : x < 74 ? mix(x, 71, 74, -4.8, -3.2) : mix(x, 74.5, 77, -3.2, 9));
-  view({ id: "sewers, stair", in: box(69.8, -8.2, 32.4, 83.5, -0.2, 35.8), yaw: [E, W], pitch: 0.78, dist: 5.5, turn: 0.2, fixed: true, eye: (F, c) => { c.y = Math.max(Math.min(c.y, lid(c.x)), (c.x < 83.6 ? stairY(Math.max(70.5, c.x)) : 0) + 0.8); c.z = 34.1; } });
+  // (from the open flight he goes under the vault's edge: the camera is below the line from his head to that edge before he is)
+  const under = (F, x, y) => (F.x < 73.6 && x > 74.5 ? mix(F.x, 73.6, 71.4, y, Math.min(y, F.y + 0.4 + ((-3.8 - F.y) * (x - F.x)) / (74.5 - F.x))) : y);
+  view({ id: "sewers, stair", in: box(69.8, -8.2, 32.4, 83.5, -0.2, 35.8), yaw: [E, W], pitch: 0.78, dist: 5.5, turn: 0.2, fixed: true, eye: (F, c) => { c.y = Math.max(under(F, c.x, Math.min(c.y, lid(c.x))), (c.x < 83.6 ? stairY(Math.max(70.5, c.x)) : 0) + 0.8); c.z = 34.1; } });
   plain("l'escalier des égouts, en bas"); plain("Les égouts", "w");
   for (const g of gatesOf("l'escalier des égouts")) g.fit = (e) => { if (e.x < 83.6) e.y = Math.max(Math.min(e.y, lid(e.x)), stairY(Math.max(70.5, e.x)) + 0.8); };
   // (the gallery and the flight along the south wall: from over the water, clear of the arches that carry them)
@@ -67,18 +69,18 @@ function maze() {
 function tree() {
   const X = 131, Z = 18; plain("le grand arbre", "n"); plain("la cabane");
   for (const g of gatesOf("le grand arbre")) if (!g.plain) g.depth = 5; // with its porch of roots
-  view({ id: "tree, top door", in: box(129.3, 20.7, 7.6, 132.8, 26, 15.5), yaw: 0, turn: 0.25, pitch: 0.3, dist: 6, eye: (F, c) => rail(-F.z, [[-15.5, 133.8, 23.1, 18.4], [-13, 133.5, 23.1, 16.6], [-11, 131.6, 23.1, 14.9], [-7.5, 131, 23, 11.4]], c) },
+  view({ id: "tree, top door", in: box(129.3, 20.7, 7.6, 132.8, 26, 15.5), yaw: 0, turn: [0, 0.35], pitch: 0.3, dist: 6, eye: (F, c) => rail(-F.z, [[-15.5, 133.8, 23.1, 18.4], [-13, 133.5, 23.1, 16.6], [-11, 131.6, 23.1, 14.9], [-7.5, 131, 23, 11.4]], c) },
     // (the cabin's wide door shows all of it: from the doorstep, and nearer as you step aside)
     { id: "tree, hut", in: (p, on) => p.y > 20 && p.y < 25 && p.x > 113.3 && p.x < 118.9 && p.z > (on ? 12.2 : 12.7) && p.z < 19.2, yaw: N, turn: 0.25, pitch: 0.15, dist: 4.5, fixed: true, eye: (F, c) => { const x = F.x - 116.4; c.set(116.4 + x * 0.15, 23.15, Math.min(13.1, F.z - Math.sqrt(Math.max(4, 20 - x * x)))); } },
     { id: "tree, stair", in: (p, on) => p.y > (on ? 0.5 : 1.1) && p.y < 21.3 && Math.hypot(p.x - X, p.z - Z) < 5.6, yaw: 0, turn: 0.3, pitch: 0.2, dist: 7, orbit: true, eye: (F, c) => { const a = Math.atan2(F.z - Z, F.x - X) + mix(F.y, 14.5, 18, N - 0.5, 1.9); c.set(X + Math.cos(a) * 4, Math.min(F.y + 1.7, 23.1), Z + Math.sin(a) * 4); } },
-    { id: "tree, balcony", in: box(105, 20, 11.5, 113.3, 26, 21), yaw: -2.6, turn: 1.1, pitch: 0.3, dist: 9 },
+    { id: "tree, balcony", in: box(105, 20, 11.5, 113.3, 26, 21), yaw: -2.6, turn: [-0.5, 1.1], pitch: 0.3, dist: 9 },
     { id: "tree, boughs", in: (p) => p.y > 18 && p.x > 108 && p.x < 148 && p.z > -4 && p.z < 12.4, yaw: (p) => (p.x > 131.5 ? 0.2 : p.x > 122 ? mix(p.x, 130.5, 125, 0.25, E) : mix(p.x, 121, 116.5, E, 2.7)), turn: 1, pitch: (p) => mix(p.x, 126, 130, 0.45, 0.12), dist: (p) => mix(p.x, 126, 130, 7, 5), orbit: true });
 }
 
 /* --- the wreck: the hold from its south-west corner, the stair from behind, the whole deck from the south: the sail is then never in between --- */
 function wreck() {
   const x = (u) => -163 + u, Z = -21.5; plain("la cabine");
-  view({ id: "wreck, cabin", in: (p, on) => p.y > 3.5 && p.y < 6.5 && p.x > x(0) && (p.x < x(5.9) || (p.x < x(on ? 7.8 : 7.4) && Math.abs(p.z - Z) < (on ? 1.4 : 1.1))) && Math.abs(p.z - Z) < 3, yaw: E, turn: 0.3, pitch: 0.15, dist: 4.5, fixed: true, eye: (F, c) => rail(F.x, [[x(3), x(7.3), 6, Z + clamp((F.z - Z) * 0.2, -0.4, 0.4)], [x(5), x(8), 6.1, Z + 0.5], [x(6.8), x(11), 6.6, Z + 1.3]], c) },
+  view({ id: "wreck, cabin", in: (p, on) => p.y > 3.5 && p.y < 6.5 && p.x > x(0) && (p.x < x(5.9) || (p.x < x(on ? 7.8 : 7.4) && Math.abs(p.z - Z) < (on ? 1.4 : 1.1))) && Math.abs(p.z - Z) < 3, yaw: E, turn: [-0.06, 0.12], pitch: 0.15, dist: 4.5, fixed: true, eye: (F, c) => rail(F.x, [[x(3), x(7.3), 6, Z + clamp((F.z - Z) * 0.2, -0.4, 0.4)], [x(5), x(8), 6.1, Z + 0.5], [x(6.8), x(11), 6.6, Z + 1.3]], c) },
     { id: "wreck, hold stair", in: (p) => p.y > 0.55 && p.y < 4.3 && p.x > x(11) && p.x < x(17) && Math.abs(p.z - Z) < 0.85, yaw: W, turn: 0.2, pitch: 0.4, dist: 4, fixed: true, eye: (F, c) => rail(F.x, [[x(11.2), x(8.2), 2.9, Z + 0.6], [x(13), x(9.4), 3, Z], [x(14.7), x(11.4), 3.35, Z], [x(16), x(13.4), 4.7, Z], [x(17), x(13.8), 6.2, Z]], c) },
     { id: "wreck, hold", in: box(x(6.2), -0.5, Z - 3.1, x(19.8), 3, Z + 3.1), yaw: W, turn: 0.25, pitch: 0.3, dist: 6, fixed: true, eye: (F, c) => c.set(x(6.95), 3, Z + 2.3) },
     { id: "wreck, mast", in: (p) => p.y > 9.5 && Math.abs(p.x - x(9.2)) < 3 && Math.abs(p.z - Z) < 3, yaw: 0, turn: FREE, pitch: 0.35, dist: 13 },

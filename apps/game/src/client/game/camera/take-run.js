@@ -120,11 +120,14 @@ function rideAt(R, out) { let i = 0; while (i < R.len.length - 1 && R.len[i] < R
 // does stone lie between these two places of the camera
 function walled(a, b) { const d = a.distanceTo(b), n = Math.ceil(d / 0.8); let hit = 0; for (let i = 1; i < n; i++) { const t = i / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t; if (y > 0.3 ? inOpen(x, y, z, 0) && !roomAt({ x, y, z }) : inThing(x, y, z, 0)) hit++; } return hit > 0; }
 
+const NOHAND = 0.8; // rad: 130 pixels of a drag in one frame
 function frame(tgt, dt, pos, look) {
   const back = simT - M.last > dt + 1e-6, cut0 = CAM.cutAt === simT; M.last = simT; TAKE.on = true;
   // the hand: what moved your angles since the last frame, and was not this camera (nor a cut of the other one)
   if (CAM.pitch0 !== null) { S.pitch = CAM.pitch0; CAM.pitch0 = null; }
   let dy = back || cut0 ? 0 : S.yaw - M.sYaw, dp = back || cut0 ? 0 : S.pitch - M.sPitch; if (back && !M.held) { M.askYaw = S.yaw; M.askPitch = S.pitch; M.held = true; }
+  // (more in one frame than a hand can: the game turned you, a race that starts. It goes round as for a change of view)
+  if (M.kind === "open" && Math.abs(dy) > NOHAND) { dy = ang(dy); M.yaw += dy; left[YAW] -= dy; dy = 0; }
   M.handYaw = (M.handYaw ?? 0) + dy; M.handUp = (M.handUp ?? 0) + dp; const e = 1 - Math.exp(-dt * 14); dy = M.handYaw * e; dp = M.handUp * e; M.handYaw -= dy; M.handUp -= dp;
   // your feet, as the camera follows them
   const foot = CAM.foot ?? tgt.y;
@@ -145,7 +148,7 @@ function frame(tgt, dt, pos, look) {
   if (M.fresh) { const was = M.kind; begin(kind, what); M.id = id; M.kind = kind; M.from = was; }
   // the hand, where it goes
   if (kind === "open" || what?.yaw === "free") { M.yaw += dy; M.askPitch = clamp(M.askPitch + dp, 0.1, 1.45); if (kind !== "open") M.up = clamp(M.up + dp, -0.6, 0.6); }
-  else if (kind !== "door") { const m = kind === "room" ? 1e9 : (what.turn ?? 0.6); M.hand = clamp(M.hand + dy, -m, m); M.up = clamp(M.up + dp, -0.5, 0.8); }
+  else if (kind !== "door") { const m = kind === "room" ? 1e9 : (what.turn ?? 0.6), [lo, hi] = Array.isArray(m) ? m : [-m, m]; M.hand = clamp(M.hand + dy, lo, hi); M.up = clamp(M.up + dp, -0.5, 0.8); }
   M.pitch = M.askPitch; M.dist = M.fresh && back ? S.dist : M.dist + (S.dist - M.dist) * (1 - Math.exp(-dt * 6));
   aim(kind, what, dt); M.turned = dy; if (M.again) { M.again = false; M.fresh = true; M.w = SLOW; }
   if (kind === "open" && M.fresh && jump) M.yaw = S.yaw;
