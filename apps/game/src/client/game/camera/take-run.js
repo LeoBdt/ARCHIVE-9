@@ -209,7 +209,8 @@ function frame(tgt, dt, pos, look) {
   // and in no case in a thing: along the line to you, to the first free air; it goes back out slowly
   if (kind === "open" && L.cross > 0) M.pull = 1;
   else { let t = M.cut && M.fresh ? 1 : Math.min(1, M.pull + dt * 1.2); const r = shown[DIST], from = t; while (t > 0.1 && inThing(F.x + (C.x - F.x) * t, F.y + (C.y - F.y) * t, F.z + (C.z - F.z) * t)) t -= Math.min(0.1, 0.2 / r);
-    if (t < from) M.why = inThing.what; M.pull = t; if (t < 1) C.set(F.x + (C.x - F.x) * t, F.y + (C.y - F.y) * t, F.z + (C.z - F.z) * t); }
+    // (outdoors these are twigs and posts: aside from them in a few frames, not in one)
+    if (t < from) M.why = inThing.what; if (kind === "open" && !(M.cut && M.fresh)) t = Math.max(t, Math.min(from, M.pull - dt * 2.5)); M.pull = t; if (t < 1) C.set(F.x + (C.x - F.x) * t, F.y + (C.y - F.y) * t, F.z + (C.z - F.z) * t); }
   if (dt > 0 && !M.fresh) for (let i = 0; i < N; i++) pace[i] = (i === YAW ? ang(shown[i] - was[i]) : shown[i] - was[i]) / dt;
   if (dt > 0) M.cv.copy(C).sub(M.out).divideScalar(dt); M.out.copy(C); pos.copy(C); look.set(shown[X], shown[Y], shown[Z]); if (Math.abs(cam.fov - shown[LENS]) > 0.01) { cam.fov = shown[LENS]; cam.updateProjectionMatrix(); }
   // what the rest of the game reads: your angles, the room the camera is in (the doors wait for it)
