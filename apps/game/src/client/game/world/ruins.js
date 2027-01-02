@@ -90,9 +90,9 @@ function temple(v, far, near) {
   far.box(TX - 0.62, TY + 0.6, TZ - 0.62, 1.24, 0.12, 1.24, RUNE, true); altar = light(L, TX, TY + 2.6, TZ, 26, 16, RUNE, "always"); high = light(L, TX, TY + 15, TZ, 0, 26, RUNE, "always");
   // the gallows of the line down
   v.box(ZIP[0].x - 1.1, TY, TZ + 4.4, 0.24, 3.2, 0.24, "#6b4a30").box(ZIP[0].x + 0.86, TY, TZ + 4.4, 0.24, 3.2, 0.24, "#6b4a30").box(ZIP[0].x - 1.3, TY + 3, TZ + 4.36, 2.6, 0.26, 0.32, "#7d5a3c"); v.box(ZIP[1].x - 0.16, 0, ZIP[1].z + 0.6, 0.32, 3.1, 0.32, "#6b4a30").box(ZIP[1].x - 0.4, 0, ZIP[1].z + 0.4, 0.8, 0.4, 0.8, "#5d6470"); v.auto = true; solid(ZIP[1].x - 0.2, 0, ZIP[1].z + 0.6, 0.4, 3, 0.4);
-  tipBox(TX - 0.9, TY, TZ - 0.9, 1.8, 3, 1.8, plate); tipBox(TX - 4.6, TY + 6.5, TZ - 4.6, 9.2, 5, 9.2, plate);
+  tipBox(TX - 0.9, TY, TZ - 0.9, 1.8, 3, 1.8, plate);
 }
-/* --- who rebuilt it: said by the stone up there, the dome, and the stele where the course starts --- */
+/* --- who rebuilt it: said by the stone up there and by the stele where the course starts --- */
 const spell = (s) => { const n = Math.round(s), m = Math.floor(n / 60); return m ? `${m} min ${String(n % 60).padStart(2, "0")} s` : `${n} s`; };
 function plate() { return built ? fiche("Les ruines reconstruites", "Elles tiennent debout jusqu'à ce que quelqu'un reprenne le parcours.", ["Dernier bâtisseur", built.name], ["Chutes", String(built.falls)], ["Temps", spell(built.seconds)]) : fiche("Les ruines suspendues", "Monte de pierre en pierre jusqu'au temple et réveille la pierre d'éveil : tout se reconstruit, et ton nom reste ici."); }
 const STELE = [-55.4, -189];

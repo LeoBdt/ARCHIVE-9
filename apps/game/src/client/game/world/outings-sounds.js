@@ -14,6 +14,8 @@ import { AC, BUF, snd } from "../sound/sound.js";
      sluice                  a gate that creaks, a ratchet winch          freesound.org/s/861827, /s/454148   qubodup, kyles
      drain                   a waterfall, a sink that empties             freesound.org/s/432798, /s/268340   lohmann333, vanoosbree
      splash                  a jump into a lake                           freesound.org/s/628350              Urkki69
+     helm                    creaking timber, a rope that strains         freesound.org/s/456814, /s/664929   Breviceps, vestibule-door
+     hatch                   an old wooden door, a trapdoor underfoot     freesound.org/s/842232, /s/202106   Sandwichbill, spookymodem
      toll                    the bell of a catholic church                freesound.org/s/120833              odilonmarcenaro
      music-box               a music box wound up, then a glockenspiel    freesound.org/s/171233, and VSCO 2  OrbitalChiller
      harp-1..8, gather, wake, crown, drowse, vault, crank   harp, cymbal, gong, timpani, bells, ratchet   github.com/sgossner/VSCO-2-CE   Versilian Studios
