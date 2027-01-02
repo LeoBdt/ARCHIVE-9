@@ -30,7 +30,7 @@ const L = outing({
   inside: (p) => cellAt(p.x, p.z) !== null, under: (p) => (cellAt(p.x, p.z) ? "stone" : null), hears: (p) => (cellAt(p.x, p.z) ? "cave" : null),
 });
 /** What there is to find here, in the shape of SECRETS. */
-export const LAMP = { name: "La lampe du mineur", at: new T.Vector3(-217.1, 1, 25.9), r: 2.6, text: () => "Une lampe de mineur, éteinte depuis longtemps. Un ver luisant s'y est installé : elle éclaire de nouveau." };
+export const LAMP = { name: "La lampe du mineur", at: new T.Vector3(-218.3, 1, 26.5), r: 2.6, text: () => "Une lampe de mineur, éteinte depuis longtemps. Un ver luisant s'y est installé : elle éclaire de nouveau." };
 const ROCK = ["#4a505c", "#434955", "#525966", "#4f5059", "#3f4550"];
 
 export function* init() {
@@ -64,7 +64,7 @@ function mouth(v, far, near) {
   lantern(L, far, near, -182.2, 2.2, 35.3, { top: 2.95, i: 14, d: 9 }); v.box(-182.6, 2.9, 35.2, 0.6, 0.14, 0.2, "#4a3526").box(-182.55, 0, 35.1, 0.22, 3, 0.22, "#5a4232");
 }
 // the northern room: pillars where the roof and the floor have met
-const PILLARS = [[-209.4, 21.4, 7.9, 1.5], [-212.4, 18.4, 7.6, 1.3], [-213.4, 23.7, 8.6, 1.7], [-217.2, 23.2, 6.7, 1.1]];
+const PILLARS = [[-209.4, 21.4, 7.9, 1.5], [-212.4, 18.4, 7.6, 1.3], [-213.4, 23.7, 8.6, 1.7], [-215.2, 24.2, 6.7, 1.1]];
 function columns(v) { natOn("rock"); for (const [x, z, h, w] of PILLARS) { for (let y = 0, k = 0; y < h; y += 0.8, k++) { const u = y / h, r = w * (0.62 + 1.1 * (u - 0.5) ** 2 * 2) * (0.94 + h2(k, x) * 0.12); v.box(x - r / 2, y, z - r / 2, r, 0.82, r, tone(mix(ROCK, k, x), k, z, 0.1)); } solid(x - w * 0.4, 0, z - w * 0.4, w * 0.8, h, w * 0.8); } natOff(); }
 
 /* --- the water: still, it shows the vault. A drawing of every light up there is kept, and the water looks it up where your eye would bounce --- */
@@ -162,8 +162,8 @@ function bud() {
 
 /* --- what a miner left behind the pillars --- */
 function miner(v, near) {
-  const [x, , z] = LAMP.at.toArray(); surfAs(v, "wood", () => { v.box(x - 0.45, 0, z - 0.4, 0.9, 0.62, 0.8, "#6b4a30"); for (const a of [-0.42, 0.32]) v.box(x + a, -0.01, z - 0.43, 0.1, 0.65, 0.86, "#4f3622"); v.box(x + 0.75, 0, z - 0.1, 0.1, 1.5, 0.1, "#8a6a4a"); v.box(-212.9, 0, 27.3, 0.3, 3.2, 0.3, "#5a4232").box(-215.4, 0, 27.3, 0.3, 3.2, 0.3, "#5a4232").box(-215.6, 3.1, 27.2, 3.2, 0.34, 0.5, "#6b4a30"); });
-  near.box(x + 0.42, 1.36, z - 0.12, 0.8, 0.1, 0.14, "#7c838e").box(x + 1.18, 1.3, z - 0.1, 0.16, 0.08, 0.1, "#9aa2ae"); near.box(x - 0.2, 0.62, z - 0.16, 0.4, 0.07, 0.34, "#8a6a3a").box(x - 0.17, 1.02, z - 0.13, 0.34, 0.1, 0.28, "#a8803e").box(x - 0.08, 1.12, z - 0.05, 0.16, 0.1, 0.12, "#8a6a3a"); for (const [a, b] of [[-0.18, -0.14], [0.13, -0.14], [-0.18, 0.1], [0.13, 0.1]]) near.box(x + a, 0.68, z + b, 0.05, 0.36, 0.05, "#a8803e");
+  const [x, , z] = LAMP.at.toArray(); surfAs(v, "wood", () => { v.box(x - 0.45, 0, z - 0.4, 0.9, 0.62, 0.8, "#6b4a30"); for (const a of [-0.42, 0.32]) v.box(x + a, -0.01, z - 0.43, 0.1, 0.65, 0.86, "#4f3622"); v.box(x + 0.2, 0, z - 0.85, 0.1, 1.5, 0.1, "#8a6a4a"); v.box(-212.9, 0, 27.3, 0.3, 3.2, 0.3, "#5a4232").box(-215.4, 0, 27.3, 0.3, 3.2, 0.3, "#5a4232").box(-215.6, 3.1, 27.2, 3.2, 0.34, 0.5, "#6b4a30"); });
+  near.box(x - 0.13, 1.36, z - 0.87, 0.8, 0.1, 0.14, "#7c838e").box(x + 0.63, 1.3, z - 0.85, 0.16, 0.08, 0.1, "#9aa2ae"); near.box(x - 0.2, 0.62, z - 0.16, 0.4, 0.07, 0.34, "#8a6a3a").box(x - 0.17, 1.02, z - 0.13, 0.34, 0.1, 0.28, "#a8803e").box(x - 0.08, 1.12, z - 0.05, 0.16, 0.1, 0.12, "#8a6a3a"); for (const [a, b] of [[-0.18, -0.14], [0.13, -0.14], [-0.18, 0.1], [0.13, 0.1]]) near.box(x + a, 0.68, z + b, 0.05, 0.36, 0.05, "#a8803e");
   light(L, x, 1.3, z - 0.3, 8, 5, "#c8f58a", "always");
 }
 
