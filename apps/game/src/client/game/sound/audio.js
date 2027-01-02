@@ -167,6 +167,8 @@ AUDIO = {
     known_tick: -22.8, known_bell: -18,
     fw_boom1: -25.8, fw_boom2: -27.4, fw_boom3: -18.1, fw_crackle: -21.9, fw_launch: -32.4,
     lieux_open: -18.5, lieux_note: -17.9, lieux_close: -14.2, arch_note: -15.5, arch_chord: -15.1, gate_winch: -23.3, gate_gong: -13.1,
+    // an update's six steps
+    upd_arrive: -22.3, upd_leave: -18.5, upd_heart: -20.5, upd_wake: -18.5, upd_done: -18.4, upd_failed: -18.4,
     amb_rain: -28.4, amb_rainheavy: -25.1, amb_rainroof: -24.1, gust_1: -23.9, gust_2: -21.4, gust_3: -18.4,
     thunder_far1: -26.4, thunder_far2: -19.6, thunder_far3: -22.7, thunder_near1: -19.1, thunder_near2: -19, thunder_near3: -20.2,
     emo_jig: -14.8, emo_sway: -18.2, emo_spin: -12.2, emo_stiff: -18.4, sub_cordes: -14.8, sub_harp: -16.7, cloth1: -24.6, sub_timbales: -15.7,
@@ -254,6 +256,10 @@ AUDIO = {
     "lieux-open": { id: "lieux_open", db: -20, duck: true }, "lieux-seal": { id: "lieux_seal", db: -22 }, "lieux-note": { id: "lieux_note", db: -25 }, "lieux-close": { id: "lieux_close", db: -15, duck: true },
     // the nine ARCHIVE: one horn note each up the scale of D, then the chord of D by horns and trumpets on a timpani roll
     "arch-note": { id: "arch_note", db: -23 }, "arch-chord": { id: "arch_chord", db: -15, duck: true },
+    // an update, in D, by recorded instruments (harp, strings, horn, bassoon, timpani, cymbal): it arrives, he leaves (nine notes down, one per ARCHIVE), a
+    // heart on the bass drum every four seconds, far under the rest, he is back (the nine notes up), everything answers, or not this time
+    "upd-arrive": { id: "upd_arrive", db: -23, duck: true }, "upd-leave": { id: "upd_leave", db: -22, duck: true }, "upd-heart": { id: "upd_heart", db: -32 },
+    "upd-wake": { id: "upd_wake", db: -22, duck: true }, "upd-done": { id: "upd_done", db: -20, duck: true }, "upd-failed": { id: "upd_failed", db: -22, duck: true },
     // the south gate: the winch of its portcullis
     "gate-winch": { id: "gate_winch", db: -27 },
     welcome: { id: "welcome", db: -21, duck: true },

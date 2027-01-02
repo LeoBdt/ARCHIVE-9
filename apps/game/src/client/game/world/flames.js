@@ -9,7 +9,7 @@ import { tmp2 } from "../engine/labels.js";
    flameAt: the flame alone (fireAt, 40-castle.js, is this). brazierAt: an iron basket on four legs, its coals, two logs, embers at its foot.
    torchAt: a torch on a wall (bracket, shaft, tow head, soot above). All three are used all over the world: the keep, the gates, the pass. */
 const FLAME_FPS = 10; // the choice app's « Flamme vive » and « Flamme et étincelles »: ten drawings a second
-const FLAME_FAR = 140; // a flame further than this from the camera keeps its last drawing: its cubes (6 to 19 cm) are under a pixel there at 1200 px high
+const FLAME_FAR = 140; // a flame further than this from the camera keeps its last drawing: its cubes (6 to 19 cm) are under a pixel there at 1200 px high (a beacon's, bigger, is drawn from as much further)
 let FLAME_GEO;
 let FLAME_MAT;
 let FLAME_C;
@@ -49,7 +49,7 @@ export function flamesTick() {
   for (const im of FLAMES) {
     const F = im.userData.flame; if (F.last === fr || !im.parent) continue;
     let o = im, seen = true; while (o) { if (!o.visible) { seen = false; break; } o = o.parent; } if (!seen) continue;
-    if (im.getWorldPosition(tmp2).distanceToSquared(cam.position) > FLAME_FAR * FLAME_FAR) continue;
+    if (im.getWorldPosition(tmp2).distanceToSquared(cam.position) > (FLAME_FAR * Math.max(1, F.c / 0.19)) ** 2) continue;
     const gap = Math.min(0.3, (fr - F.last) / FLAME_FPS); for (const q of F.sparks) { q[1] += q[4] * gap; q[0] += q[3] * gap; q[5] -= gap; }
     F.last = fr; flameDraw(im, fr);
   }
@@ -85,7 +85,7 @@ export function torchAt(v, x, y, z, out = "+z", soot = "#55555f") {
 }
 
 export function init() {
- // a flame further than this from the camera keeps its last drawing: its cubes (6 to 19 cm) are under a pixel there at 1200 px high
+ // a flame further than this from the camera keeps its last drawing: its cubes (6 to 19 cm) are under a pixel there at 1200 px high (a beacon's, bigger, is drawn from as much further)
 FLAME_GEO = new T.BoxGeometry(1, 1, 1);
 FLAME_MAT = new T.MeshBasicMaterial();
 FLAME_C = ["#fff6d8", "#f5d76e", "#ff9b3d", "#e8622a", "#b3402a"].map((c) => new T.Color(c));
