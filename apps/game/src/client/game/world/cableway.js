@@ -15,7 +15,7 @@ import { bay, bloom, boards, fillHollows, hud, keep, kept, lamp, lantern, light,
 import { Glow, Lit, PICTURES, SHAPES, ceremony, playing, smooth, spray } from "./outings-finish.js";
 import { play } from "./outings-sounds.js";
 import { CAB, LAMPS, LOOP, PULLS, ROUND, STATIONS, STRETCH, STUCK, Z, at, long, loop, pace, pull } from "./cableway-plan.js";
-import { tipBox } from "./surroundings.js";
+import { aloft, tipBox } from "./surroundings.js";
 
 /* ---------- the abandoned cable car (a trial: trial/trials/telepherique.ts) ----------
    A valley of the south-east. One repairs the line from the bottom up: a cabin stuck in the air (a crank), one that has lost its counterweight (three stones),
@@ -30,6 +30,8 @@ const L = outing({
   carve() {
     dug.carve(); const all = new Map(); // then two needles of rock left standing, and the shelf, with the mountain going on above it
     for (let x = 90; x < 262; x += 4) for (let z = 134; z < 246; z += 4) { const k = mIdx(x, z), h = rock(x, z); if (k < 0) continue; if (h) MH[k] = h; else if (shelf(x, z)) MH[k] = D[2]; else if (MH[k] && x > D[1] && x < 250 && z > 150 && z < 186) MH[k] = Math.max(MH[k], 40); all.set(k, [x, z]); }
+    // and beside it, eight metres over its rails: nobody jumps from the shelf to ledges without a way back
+    for (const [k, [x, z]] of all) if (!shelf(x, z) && MH[k] && shelf(x, Math.min(178, Math.max(158, z))) && z > 146 && z < 190) MH[k] = Math.max(MH[k], D[2] + 8);
     fillHollows(all, (x, z) => shelf(x, z) || rock(x, z) > 0);
   },
   under: (p) => (p.y > 1 && p.x > 112 && p.x < 237 && Math.abs(p.z - Z) < 12 && !(p.x > D[0] + 9) ? "wood" : null),
@@ -41,7 +43,7 @@ const PLANK = ["#8a6a4a", "#7a5c40", "#94734f", "#6f5339"], STEEL = ["#4a5260", 
 const BULBS = 46, bulbAt = (i) => LOOP.x1 - ((LOOP.x1 - LOOP.x0) * i) / BULBS, hung = []; // the bulbs of the ropes, from the top down: [x, y, z, size]
 export function init() {
   raise(L, (v, far, near) => {
-    valley(v); stationA(v, far, near); stationB(v, far, near); stationC(v, far, near); stationD(v, far, near); wrecked(v, near); masts(v, near);
+    valley(v); stationA(v, far, near); stationB(v, far, near); stationC(v, far, near); stationD(v, far, near); wrecked(v, near); masts(v);
     way(v, WAY, 1.3); for (const [x, z] of [[93.4, 128.4], [103, 130.4], [106.6, 142], [117.4, 149.4]]) lamp(L, v, x, z);
   });
   sign(L, 88.6, 126.6, "Le téléphérique", [100, 130]); cabins(); wheels(); loopCabins(); glasses(); lights = new Glow(260, L.root); levers();
@@ -119,8 +121,10 @@ function stationD(v, far, near) {
 }
 /* --- over it all, the towers of the small cabins: lattices, an arm across, a wheel at each end of the line --- */
 const loopY = (x) => LOOP.y0 + ((LOOP.y1 - LOOP.y0) * (x - LOOP.x0)) / (LOOP.x1 - LOOP.x0), TOWERS = [[123.6, 176.4, 0], [156, 176.4, 0], [192, 176.4, 0]];
-function masts(v, near) {
-  for (let i = 1; i < BULBS; i++) for (const s of [-1, 1]) { const x = bulbAt(i), y = loopY(x), z = Z + s * LOOP.r, big = TOWERS.some(([a]) => Math.abs(a - x) < 1.26); hung.push([x, y - (big ? 0.72 : 0.46), z, big ? 0.72 : 0.42]); near.box(x - 0.07, y - 0.1, z - 0.07, 0.14, 0.14, 0.14, STEEL[2]).box(x - (big ? 0.11 : 0.07), y - (big ? 0.4 : 0.26), z - (big ? 0.11 : 0.07), big ? 0.22 : 0.14, big ? 0.34 : 0.18, big ? 0.22 : 0.14, "#b8893e"); }
+function masts(v) {
+  const caps = new Vox();
+  for (let i = 1; i < BULBS; i++) for (const s of [-1, 1]) { const x = bulbAt(i), y = loopY(x), z = Z + s * LOOP.r, big = TOWERS.some(([a]) => Math.abs(a - x) < 1.26); hung.push([x, y - (big ? 0.72 : 0.46), z, big ? 0.72 : 0.42]); caps.box(x - 0.07, y - 0.1, z - 0.07, 0.14, 0.14, 0.14, STEEL[2]).box(x - (big ? 0.11 : 0.07), y - (big ? 0.4 : 0.26), z - (big ? 0.11 : 0.07), big ? 0.22 : 0.14, big ? 0.34 : 0.18, big ? 0.22 : 0.14, "#b8893e"); }
+  const high = caps.build(false); L.near.add(high); aloft.push(high);
   for (const s of [-1, 1]) rope(L, [LOOP.x0, LOOP.y0, Z + s * LOOP.r], [LOOP.x1, LOOP.y1, Z + s * LOOP.r], { w: 0.09, col: "#5d6470" });
   for (const [x, z, y] of TOWERS) { const top = loopY(x) + 0.4, n = Math.ceil((top - y) / 2); surfAs(v, "metal", () => { for (const [a, b] of [[-0.7, -0.7], [0.5, -0.7], [-0.7, 0.5], [0.5, 0.5]]) for (let k = 0; k < n; k++) v.box(x + a, y + k * 2, z + b, 0.2, Math.min(2, top - y - k * 2) + 0.02, 0.2, tone(STEEL[0], k, x, 0.06)); for (let k = 1; k < n; k++) v.box(x - 0.7, y + k * 2, z - 0.7, 1.4, 0.14, 0.12, STEEL[1]).box(x - 0.7, y + k * 2, z + 0.58, 1.4, 0.14, 0.12, STEEL[1]).box(x - 0.7, y + k * 2, z - 0.7, 0.12, 0.14, 1.4, STEEL[1]).box(x + 0.58, y + k * 2, z - 0.7, 0.12, 0.14, 1.4, STEEL[1]); v.box(x - 0.3, top, Z - LOOP.r - 0.6, 0.6, 0.4, 2 * LOOP.r + 5, RED[0]).box(x - 1, y, z - 1, 2, 0.5, 2, "#8d867a"); for (const s of [-1, 1]) v.box(x - 0.5, top - 0.38, Z + s * LOOP.r - 0.12, 1, 0.4, 0.24, "#c9a24a"); }); solid(x - 0.75, y, z - 0.75, 1.5, top - y, 1.5); light(L, x, loopY(x) - 1.4, Z + 2, 30, 18, WARM, () => alive * L_lamp()); }
   for (const [x, y, top] of [[LOOP.x0, A[2], LOOP.y0], [LOOP.x1, D[2], LOOP.y1]]) { // the two ends: a stout post, the wheel on it (wheels)
@@ -129,7 +133,7 @@ function masts(v, near) {
 const L_lamp = () => 0.35 + 0.65 * L_.lamp, turning = [];
 const RIM = 16, rims = [];
 function wheels() {
-  for (const [x, y] of [[LOOP.x0, LOOP.y0], [LOOP.x1, LOOP.y1]]) { const g = new T.Group(), v = new Vox(), n = 28; v.auto = false; surfAs(v, "metal", () => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, c = Math.cos(a) * (LOOP.r - 0.25), s = Math.sin(a) * (LOOP.r - 0.25); v.box(c - 0.35, -0.1, s - 0.35, 0.7, 0.3, 0.7, i % 2 ? RED[0] : RED[1]); } for (let k = 1; k < 9; k++) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) v.box(a * k * 0.48 - 0.15, -0.02, b * k * 0.48 - 0.15, 0.3, 0.14, 0.3, STEEL[1]); v.box(-0.6, -0.2, -0.6, 1.2, 0.5, 1.2, "#c9a24a"); for (let i = 0; i < RIM; i++) { const a = (i / RIM) * 6.283; v.box(Math.cos(a) * (LOOP.r - 0.25) - 0.1, -0.24, Math.sin(a) * (LOOP.r - 0.25) - 0.1, 0.2, 0.16, 0.2, "#b8893e"); } }); g.add(v.build()); const rim = new Lit(g, RIM, SHAPES.bulb(), PICTURES.bulb(), { halo: 1.5 }); for (let i = 0; i < RIM; i++) { const a = (i / RIM) * 6.283; rim.put(i, Math.cos(a) * (LOOP.r - 0.25), -0.42, Math.sin(a) * (LOOP.r - 0.25), 0, 0.4); } rim.end(); rims.push(rim); g.position.set(x, y, Z); L.root.add(g); turning.push(g); }
+  for (const [x, y] of [[LOOP.x0, LOOP.y0], [LOOP.x1, LOOP.y1]]) { const g = new T.Group(), v = new Vox(), n = 42; v.auto = false; surfAs(v, "metal", () => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, c = Math.cos(a) * (LOOP.r - 0.25), s = Math.sin(a) * (LOOP.r - 0.25); v.box(c - 0.35, -0.1, s - 0.35, 0.7, 0.3, 0.7, i % 2 ? RED[0] : RED[1]); } for (let k = 1; k < 9; k++) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) v.box(a * k * 0.48 - (a ? 0.25 : 0.15), -0.02, b * k * 0.48 - (b ? 0.25 : 0.15), a ? 0.5 : 0.3, 0.14, b ? 0.5 : 0.3, STEEL[1]); v.box(-0.6, -0.2, -0.6, 1.2, 0.5, 1.2, "#c9a24a"); for (let i = 0; i < RIM; i++) { const a = (i / RIM) * 6.283; v.box(Math.cos(a) * (LOOP.r - 0.25) - 0.1, -0.24, Math.sin(a) * (LOOP.r - 0.25) - 0.1, 0.2, 0.16, 0.2, "#b8893e"); } }); g.add(v.build()); const rim = new Lit(g, RIM, SHAPES.bulb(), PICTURES.bulb(), { halo: 1.5 }); for (let i = 0; i < RIM; i++) { const a = (i / RIM) * 6.283; rim.put(i, Math.cos(a) * (LOOP.r - 0.25), -0.42, Math.sin(a) * (LOOP.r - 0.25), 0, 0.4); } rim.end(); rims.push(rim); g.position.set(x, y, Z); L.root.add(g); turning.push(g); aloft.push(g); }
   const v = new Vox(), [x, y] = [LOOP.x1, LOOP.y1]; surfAs(v, "metal", () => { v.box(x - 0.2, y + 0.3, Z - 0.2, 0.4, 5.4, 0.4, STEEL[0]); for (const k of [1.6, 3.2]) v.box(x - 0.5, y + k, Z - 0.5, 1, 0.14, 1, STEEL[1]); v.box(x - 0.9, y + 5.5, Z - 0.9, 1.8, 0.2, 1.8, RED[0]).box(x - 0.9, y + 7.1, Z - 0.9, 1.8, 0.2, 1.8, RED[0]).box(x - 0.5, y + 7.3, Z - 0.5, 1, 0.3, 1, RED[1]); for (const [a, b] of [[-0.8, -0.8], [0.66, -0.8], [-0.8, 0.66], [0.66, 0.66]]) v.box(x + a, y + 5.7, Z + b, 0.14, 1.4, 0.14, STEEL[2]); }); L.root.add(v.build());
   light(L, x, y + 6.4, Z, 60, 34, WARM, () => alive * L_lamp());
 }
@@ -137,9 +141,9 @@ function wheels() {
 // what shines: the bulbs, the lamp-house over the big wheel, the windows of the small cabins, the three lamps of the third station
 let bulbs = null, house = null, windows = null, signals = null;
 function glasses() {
-  bulbs = new Lit(L.root, hung.length, SHAPES.bulb(), PICTURES.bulb(), { halo: 1.9 }); hung.forEach(([x, y, z, s], i) => bulbs.put(i, x, y, z, 0, s)); bulbs.end();
+  bulbs = new Lit(L.root, hung.length, SHAPES.bulb(), PICTURES.bulb(), { halo: 1.9 }); hung.forEach(([x, y, z, s], i) => bulbs.put(i, x, y, z, 0, s)); bulbs.end(); aloft.push(bulbs.mesh);
   house = new Lit(L.root, 1, SHAPES.house(), PICTURES.house(), { glow: 2.2, halo: 11 }); house.put(0, LOOP.x1, LOOP.y1 + 6.4, Z, 0, 1.3, 1.4, 1.3).end();
-  windows = new Lit(L.root, SMALL, new T.BoxGeometry(1.64, 0.96, 1.24), PICTURES.pane(), { glow: 1.4, halo: 4.6 });
+  windows = new Lit(L.root, SMALL, new T.BoxGeometry(1.64, 0.96, 1.24), PICTURES.pane(), { glow: 1.4, halo: 4.6 }); aloft.push(windows.mesh);
   signals = new Lit(L.near, 3, new T.BoxGeometry(0.32, 0.32, 0.08), PICTURES.lens(), { glow: 1.7, halo: 0.9 }); LEV.forEach(([x, z], i) => signals.put(i, x, C[2] + 1.91, z - 0.54)); signals.end();
 }
 
@@ -153,7 +157,7 @@ function shell(v, far, { l, w, h }, cols, glass = true) {
 }
 function cabins() {
   STRETCH.forEach((s, i) => {
-    const g = new T.Group(), v = new Vox(true), far = new Vox(); shell(v, far, CAB, [RED, ["#2f6f86", "#285f74"], ["#4f8a4a", "#437a40"]][i]); g.add(v.build(), far.build(false)); L.root.add(g); const bars = [-1, 1].map((e) => { const q = new Vox(), b = new T.Group(); surfAs(q, "metal", () => q.box(-0.05, 0.84, -CAB.w / 2 + 0.1, 0.1, 0.12, CAB.w - 0.2, "#c9a24a").box(-0.04, 0.4, -CAB.w / 2 + 0.1, 0.08, 0.08, CAB.w - 0.2, "#c9a24a")); b.add(q.build()); b.position.x = e * (CAB.l / 2 - 0.06); g.add(b); return b; });
+    const g = new T.Group(), v = new Vox(true), far = new Vox(); shell(v, far, CAB, [RED, ["#2f6f86", "#285f74"], ["#4f8a4a", "#437a40"]][i]); g.add(v.build(), far.build(false)); L.root.add(g); aloft.push(g); const bars = [-1, 1].map((e) => { const q = new Vox(), b = new T.Group(); surfAs(q, "metal", () => q.box(-0.05, 0.84, -CAB.w / 2 + 0.1, 0.1, 0.12, CAB.w - 0.2, "#c9a24a").box(-0.04, 0.4, -CAB.w / 2 + 0.1, 0.08, 0.08, CAB.w - 0.2, "#c9a24a")); b.add(q.build()); b.position.x = e * (CAB.l / 2 - 0.06); g.add(b); return b; });
     const [[ax, ay], [bx, by]] = [s.a, s.b], body = (x0, y0, z0, w, h, d) => ({ q: solid(ax + x0, ay + y0, Z + z0, bx - ax + w, by - ay + h, d), o: [x0, y0, z0, x0 + w, y0 + h, z0 + d] }), { l, w, h } = CAB;
     const c = { i, s, g, bars, u: i === 0 ? STUCK : i === 1 ? 1 : 0, to: null, x: 0, y: 0, body: [body(-l / 2, -0.22, -w / 2, l, 0.22, w), body(-l / 2, 0, -w / 2, l, 1.05, 0.12), body(-l / 2, 0, w / 2 - 0.12, l, 1.05, 0.12), body(-l / 2, h, -w / 2, l, 0.3, w)], ends: [body(-l / 2, 0, -w / 2, 0.14, 1, w), body(l / 2 - 0.14, 0, -w / 2, 0.14, 1, w)], lamp: null };
     c.lamp = light(L, ax, ay + 2, Z, 14, 8, WARM, () => L_.lamp); cabs.push(c); put(c);
@@ -183,7 +187,7 @@ function wrecked(v, near) {
 const SMALL = 12, small = []; let run0 = 0, swing = 0;
 function loopCabins() {
   const v = new Vox(), col = ["#f0e4c8", "#e0d2b2"]; v.auto = false; surfAs(v, "metal", () => { v.box(-0.9, -2.7, -0.7, 1.8, 0.8, 1.4, RED[0]).box(-0.94, -1.98, -0.74, 1.88, 0.1, 1.48, col[0]).box(-0.96, -0.9, -0.76, 1.92, 0.2, 1.52, RED[1]).box(-0.6, -0.72, -0.5, 1.2, 0.14, 1, RED[0]); for (const [a, b] of [[-0.9, -0.7], [0.78, -0.7], [-0.9, 0.58], [0.78, 0.58]]) v.box(a, -1.9, b, 0.12, 1, 0.12, col[1]); v.box(-0.07, -0.6, -0.07, 0.14, 0.6, 0.14, STEEL[1]).box(-0.3, -0.08, -0.08, 0.6, 0.16, 0.16, STEEL[2]); }); v.auto = true;
-  const first = v.build(); for (let i = 0; i < SMALL; i++) { const g = new T.Group(); g.add(i ? first.clone() : first); g.visible = false; L.root.add(g); small.push(g); }
+  const first = v.build(); for (let i = 0; i < SMALL; i++) { const g = new T.Group(); g.add(i ? first.clone() : first); g.visible = false; L.root.add(g); small.push(g); aloft.push(g); }
 }
 
 /* --- its three stops, and the big lever --- */

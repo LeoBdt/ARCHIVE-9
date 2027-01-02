@@ -18,7 +18,7 @@ import { warm } from "./outings-sounds.js";
 import { RL, reliefAt } from "./relief.js";
 import { PIXFONT } from "./square.js";
 import { posteLamp } from "./stations.js";
-import { tipBox } from "./surroundings.js";
+import { aloft, tipBox } from "./surroundings.js";
 
 /* ---------- places made only to walk to, climb and play in (trials: hippodrome, grand-arbre, labyrinthe, epave, ruines, observatoire) ----------
    They say nothing of the server and count for nothing. What they share is here: the bay each one takes from the mountains, the way that leads
@@ -105,7 +105,7 @@ export function rope(L, a, b, { w = 0.07, sag = 0, col = "#b8a070" } = {}) {
 }
 function cords(list) {
   const m = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshLambertMaterial(), list.length), o = new T.Object3D(), c = new T.Color(); m.raycast = () => { /* the pointer goes through */ }; m.frustumCulled = false; m.castShadow = true;
-  list.forEach(([a, b, w, col], i) => { o.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); o.lookAt(...b); o.scale.set(w, w, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) + w * 0.6); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.set(col)); }); return m;
+  list.forEach(([a, b, w, col], i) => { o.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); o.lookAt(...b); o.scale.set(w, w, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) + w * 0.6); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.set(col)); }); aloft.push(m); return m;
 }
 // a lantern of iron and glass, its light in it, hung by a chain up to `top` (or standing, without). (x, z) its middle, y its foot
 export function lantern(L, far, near, x, y, z, { top = null, i = 22, d = 11, on = "always", s = 1, col = "#ffb45a", glass = "#ffc46b" } = {}) {
