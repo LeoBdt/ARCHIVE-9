@@ -1,3 +1,4 @@
+import { potFlower } from "./flowers.js";
 import { T, V, fr, hash, pick, rng, short, usd } from "../engine/boot.js";
 import { drawerFit } from "./drawer-fit.js";
 import { DEC, DOSSIERS, DRAWERS, FILES, HEALTH, MOODS, OUT, PASS_CALLS, PAUSES, SEEN, SKILLS, STATUS, STEPS, TASKS, TIDY, TOOLS, VERSIONS, VOICE, WELL, seedOf } from "../data/server-data.js";
@@ -15,7 +16,7 @@ import { post, unitTip } from "../actors/units.js";
 import { figBin, figPile } from "../actors/figures.js";
 import { posteStamp, posteTri } from "./stations.js";
 import { ARCH, PLAN, aisleAt } from "./archive-plan.js";
-import { buildShelves, drawShelf, nearLabel, rowLabels, shelfSlots, slotOf } from "./archive-shelves.js";
+import { buildShelves, drawShelf, nearLabel, rowLabels, shelfDrawn, shelfSlots, slotOf } from "./archive-shelves.js";
 import { buildCellar, indexFit } from "./archive-cellar.js";
 import { buildCourt } from "./court.js";
 import { TENTS, TENT_AT } from "./square-paving.js";
@@ -151,7 +152,7 @@ export const NO_EMBLEM = [".wwwwww.", "wwwwwwww", "wkwkwkww", "wwwwwwww", ".wwww
 let PROPS;
 // The thing by the wall is only drawn by hand (PROPS): a glyph is a flat picture, it says nothing of a shape to build. Every other emoji, and a name
 // without one, gets the stone tub of flowers; the emblem over the door tells the house apart. A rename changes the emblem, never the thing.
-const NO_PROP = (P) => { P(2.8, 0, 0.5, 1.2, 0.6, 1.2, "#7d7d8c"); P(2.95, 0.6, 0.65, 0.9, 0.05, 0.9, "#4a3a26"); P(3.1, 0.65, 0.8, 0.2, 0.4, 0.2, "#3a7d44"); P(3.05, 1.05, 0.75, 0.3, 0.25, 0.3, "#ff9aa2"); P(3.5, 0.65, 1.1, 0.2, 0.3, 0.2, "#3a7d44"); P(3.45, 0.95, 1.05, 0.3, 0.25, 0.3, "#f5d76e"); };
+const NO_PROP = (P) => { P(2.8, 0, 0.5, 1.2, 0.6, 1.2, "#7d7d8c"); P(2.95, 0.6, 0.65, 0.9, 0.05, 0.9, "#4a3a26"); P(3, 0.65, 0.7, 0.8, 0.1, 0.8, "#35703a"); for (const [x, z, name, h] of [[3.15, 0.85, "pink", 0.42], [3.62, 0.88, "violet", 0.34], [3.2, 1.33, "white", 0.3], [3.62, 1.32, "gold", 0.4], [3.4, 1.1, "red", 0.5]]) potFlower((dx, y, dz, w, hh, d, c) => P(x + dx - w / 2, 0.65 + y, z + dz - d / 2, w, hh, d, c), name, h, h); };
 export let signLb; // from 26 m down to 4.5 m of the door: nearer, the line at the bottom says the name
 // outside, things move with what happens inside
 export let EXT;
@@ -160,7 +161,7 @@ export let EXT;
 export const set_gaugeAt = (v) => (gaugeAt = v);
 
 
-export function init() {
+export function* init() {
 {
   const v = new Vox(true), st = "#8d8d98", st2 = "#7d7d8c", wood = "#5a3a1e", pieces = [];
   const piece = (box) => { const pv = new Vox(); pieces.push([pv, box]); return pv; };
@@ -182,11 +183,13 @@ export function init() {
     return v;
   };
   tower(-CX - 4, -CZ - 4, 12, true); tower(CX - 4, -CZ - 4, 12, true); tower(-CX - 4, CZ - 4, 12, true); const seTower = tower(CX - 4, CZ - 4, 12, false);
+  yield;
   // the scout's lookout on the south-east tower
   { const v = seTower;
   for (const [x, z] of [[47.8, 43.8], [55.8, 43.8], [47.8, 51.8], [55.8, 51.8]]) v.box(x, 13.6, z, 0.4, 2.6, 0.4, wood); // on the corner merlons: the floor is free
   surfAs(v, "roof", () => { for (let i = 0; i < 3; i++) v.box(47.4 + i * 1.3, 16.2 + i * 0.7, 43.4 + i * 1.3, 9.2 - i * 2.6, 0.7, 9.2 - i * 2.6, "#8a2a33"); });
   v.box(54.2, 13.6, 47.2, 1.6, 0.12, 0.3, wood).box(55.2, 12.6, 47.2, 0.2, 1, 0.3, wood); }
+  yield;
   // gate: two towers, the arch, the raised portcullis, the crier's balcony
   for (const x of [-10, 4]) {
     const v = piece([x - 0.5, 0, 42.5, x + 6.5, 16, 52.5]); solid(x, 0, 43, 6, 12, 9); stone(v, x, -2, 43, 6, 13, 9, st2, x + 50);
@@ -203,25 +206,29 @@ export function init() {
   for (let x = -3.6; x < 3.8; x += 0.8) v.box(x, 4.3, 47, 0.2, 1.2, 0.2, "#2b2b35"); v.box(-4, 4.5, 46.95, 8, 0.2, 0.3, "#2b2b35");
   v.box(-3.6, 5.2, 50, 7.2, 0.3, 1.9, wood); for (let x = -3.6; x < 3.7; x += 1.2) v.box(x, 5.5, 51.7, 0.18, 0.9, 0.18, wood); v.box(-3.6, 6.3, 51.68, 7.2, 0.14, 0.22, "#6b4527");
   for (const x of [-3.4, 3.1]) v.box(x, 4.2, 50, 0.3, 1, 0.3, wood); }
+  yield;
   // the well (capability_gaps, wishes), in the middle of the plaza
   for (const [x, z, w, d] of [[-1.8, 10.2, 3.6, 0.7], [-1.8, 13.1, 3.6, 0.7], [-1.8, 10.9, 0.7, 2.2], [1.1, 10.9, 0.7, 2.2]]) { stone(v, x, 0, z, w, 1.1, d, st2, 8); solid(x, 0, z, w, 1.1, d); }
   v.box(-1.75, 1.1, 11.85, 0.3, 2.5, 0.3, wood).box(1.45, 1.1, 11.85, 0.3, 2.5, 0.3, wood).box(-1.75, 3.3, 11.9, 3.5, 0.22, 0.22, wood).box(-2.3, 3.6, 10.5, 4.6, 0.3, 3, "#8a2a33").box(-1.7, 3.9, 11, 3.4, 0.3, 2, "#75232b").box(-0.3, 3.24, 11.84, 0.6, 0.34, 0.34, "#c9a66b"); // (the rope wound on its beam; what hangs from it: well-room.js)
-  buildCourt(v); torches.push(V(0, 5, -30)); // the light of the keep's back
-  add(v.build()); pieces.forEach(([pv]) => add(pv.build()));
+  yield; yield* buildCourt(v); yield; torches.push(V(0, 5, -30)); // the light of the keep's back
+  yield; add(v.build()); for (const [pv] of pieces) { yield; add(pv.build()); }
 }
 OUT_ST.well = station(null, "Le puits", V(5, 3.8, 18), V(0, 1, 12), { mark: V(0, 5.4, 12), line: "" });
 hot(OUT_ST.well, -1.9, 0, 10.1, 3.8, 4.2, 3.8, { tip: () => fiche("Le puits", ["choses qu'il n'a pas su faire", WELL.gap], ["vœux notés", WELL.wish]) });
+yield;
 A9[7] = post(7, 0, 5.5, 50.9);
 OUT_ST.crier = station(null, "Le balcon du Crieur", V(0, 8.2, 60), V(0, 6.8, 50.9), { mark: V(0, 9.2, 50.9) });
 hot(OUT_ST.crier, -1.2, 5.5, 50.2, 2.4, 2.6, 1.4, { tip: () => unitTip(7, ["accueils en vocal aujourd'hui", SEEN.voice]) });
 { const xs = TENTS.slice(0, 2).map((t) => t.x), cx = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : TENT_AT[0][0], cz = TENT_AT[0][1]; // the two of the west half; the others are on the other side of the square
   OUT_ST.tents = station(null, "Les tentes des vocaux", V(cx, 5.4, cz + 8.6), V(cx, 1.6, cz - 0.6), { mark: V(cx, 6.6, cz - 0.6), on: () => VOICE.length > 0 }); }
+yield;
 VOICE.forEach((_, i) => { const t = TENTS[i], last = i >= TENT_AT.length - 1; hot(OUT_ST.tents, t.x - 2.6, 0, t.z - 2.6, 5.2, 5, 5.2, { tip: () => ((L) => fiche(L[0][0], ...L.flatMap(([name, who, n], k) => [k ? html`<b>${name}</b>` : "", who.length ? who.join(", ") : n ? `${n} personne${n > 1 ? "s" : ""}` : "personne en ce moment"])))(last ? VOICE.slice(TENT_AT.length - 1) : [VOICE[i]]) }); });
 A9[5] = post(5, 52, 12.6, 48, 0.7);
 OUT_ST.scout = station(null, "Le mirador de l'Éclaireur", V(54, 16, 57), V(52, 13.8, 48), { mark: V(52, 19.4, 48) });
 hot(OUT_ST.scout, 50.8, 12.6, 47, 2.4, 2.6, 2, { tip: () => unitTip(5, ["recherches sur le web aujourd'hui", SEEN.web]) });
 
 // keep: ARCHIVE-9 himself, on his throne
+yield;
 keep = (() => {
   const x0 = -11, z0 = -40, w = 22, d = 26, h = 24, zf = z0 + d;
   SURF.stone = "keep"; // its own stone, not the ramparts' (12-surfaces.js)
@@ -289,6 +296,7 @@ keep = (() => {
   return b;
 })();
 // le Tri: where each message gets its decision. East of the plaza, not on the way to the keep.
+yield;
 tri = (() => {
   const x0 = 26, z0 = 20, w = 20, d = 16, h = 6;
   const { base, top, roofH } = hall({ x0, z0, w, d, h, wall: "#8d8d98", roof: "#5a3a1e", door: "w", floor: "tiles" });
@@ -329,10 +337,12 @@ tri = (() => {
   bookcase(44.4, 22, 6, "z", -1); bookcase(28, 34.4, 5, "x", -1, 2); stool(30.2, 22.4); stool(38.6, 33.6); candle(33.4, F + 1.22, 26.9);
   return b;
 })();
+yield;
 Object.keys(OUT).forEach(drawBin);
 // the two rows stand against the north and south walls (their inner faces are z -7 and 7): 0.6 m further from the aisle than before, so that from
 // the door and from the aisle the gauges of the east tables (2.5 m high) no longer stand in front of the board of appointments and of the rack
 SLOTS_W = Array.from({ length: 6 }, (_, i) => V(31.4 + (i % 3) * 5.4, 0, i < 3 ? -7 : 5.2));
+yield;
 waiting = (() => {
   const x0 = 28, z0 = -8, w = 20, d = 16, h = 6;
   const { base, top, roofH } = hall({ x0, z0, w, d, h, wall: "#b8ae96", roof: "#26404f", door: "w", roofKind: "hip" });
@@ -407,7 +417,7 @@ atelier = (() => {
   bookcase(-46.9, -3, 6, "z", 1); barrel(-28.6, -8.2); crate(-29, 8, 0.9); stool(-36, 3);
   return b;
 })();
-archives = (() => {
+archives = yield* (function* () {
   const { places, aisles, cellar } = PLAN, { X0: x0, Z0: z0, W: w } = ARCH;
   // three aisles fit in the courtyard (60 places, south wall at z -17.4); after that the cellar takes the rest.
   const zs = PLAN.zs, d = zs - z0, h = 9, cx = x0 + w / 2, rows1 = zs - 1 - ARCH.FRONT;
@@ -421,9 +431,9 @@ archives = (() => {
   b.tip = () => fiche("Les archives", [`fragments dans ${DOSSIERS.length} dossiers`, fr(DOSSIERS.reduce((s, x) => s + x.items.length, 0))], cellar && ["au rez-de-chaussée, les derniers modifiés", places.length], cellar && ["au sous-sol", cellar.places.length]);
   finish(b, base, top);
   rug(cx - 1.1, rows1 + 0.2, 2.2, zs - 1.2 - rows1, "#26404f");
-  b.shelves = buildShelves(b, places, { cx, at: aisleAt });
+  b.shelves = yield* buildShelves(b, places, { cx, at: aisleAt });
   rowLabels(Math.max(...[...places, ...(cellar?.places ?? [])].map((s) => s.rows.length))); nearLabel(b, b.shelves);
-  if (cellar) b.shelves = [...b.shelves, ...buildCellar(b)];
+  if (cellar) b.shelves = [...b.shelves, ...(yield* buildCellar(b))];
   // where the units walk: the nave, then the aisle of a shelf
   b.hub = V(cx, 0, rows1 + 0.9);
   b.front = (s) => (s.down ? s.down() : s.way ? [...s.way] : s.az == null ? [s.p] : [V(cx, 0, s.az), V(s.p.x + s.W / 2, 0, s.az)]);
@@ -457,7 +467,7 @@ archives = (() => {
   chest(-21.6, Z(-24.6)); stool(-30, Z(-25.4)); barrel(-46.6, Z(-24.4)); bookcase(-24.4, Z(-23.55), 2.4, "x", -1); table(-22.2, Z(-29.6), 1.6, 2.6); stool(-23.2, Z(-28.6)); candle(-21.6, F + 0.9, Z(-28.9));
   return b;
 })();
-archives.shelves.forEach(drawShelf);
+for (const s of archives.shelves) { yield* shelfDrawn(s); }
 
 // Le trésor, devenu salle des machines: the gold spent today by task, and the mechanic's console (health, versions)
 treasury = (() => {
@@ -601,12 +611,12 @@ PROPS = emojiMap({
   "🕹️": (P) => { P(2.8, 0, 0.6, 0.8, 0.8, 0.8, "#f3f0e7"); P(3.1, 0.3, 1.4, 0.2, 0.2, 0.03, "#16161c"); P(2.9, 0.8, 0.7, 0.18, 0.02, 0.18, "#16161c"); P(3.32, 0.8, 1.12, 0.18, 0.02, 0.18, "#16161c"); P(3.8, 0, 0.9, 0.55, 0.55, 0.55, "#b3202f"); P(3.98, 0.55, 1.08, 0.18, 0.02, 0.18, "#f3f0e7"); },
   "🌞": (P) => { P(3.4, 0, 0.9, 0.1, 2.6, 0.1, "#e9e9ee"); P(2.5, 2.6, 0.02, 1.9, 0.14, 1.9, "#f5d76e"); P(2.9, 2.74, 0.42, 1.1, 0.14, 1.1, "#ff9b3d"); P(2.7, 0, 0.5, 0.7, 0.3, 1.3, "#1d4f7a"); P(2.7, 0.3, 0.5, 0.7, 0.5, 0.2, "#1d4f7a"); },
   "✉️": (P) => { P(3, 0, 0.6, 0.2, 1, 0.2, "#6b4527"); P(2.7, 1, 0.4, 0.8, 0.5, 0.6, "#b3202f"); P(2.9, 1.2, 1, 0.4, 0.06, 0.03, "#16161c"); P(3.5, 1.3, 0.6, 0.06, 0.4, 0.06, "#f5d76e"); P(3.8, 0, 0.5, 0.7, 0.5, 0.7, "#c9a66b"); P(3.9, 0.5, 0.6, 0.5, 0.35, 0.5, "#b89558"); },
-  "💚": (P) => { P(2.5, 0, 0.4, 2.1, 0.4, 1.2, "#6b4527"); P(2.6, 0.4, 0.5, 1.9, 0.04, 1, "#4a3a26"); for (let k = 0; k < 6; k++) { P(2.72 + (k % 3) * 0.62, 0.44, 0.62 + Math.floor(k / 3) * 0.5, 0.3, 0.3 + (k % 2) * 0.12, 0.3, k % 2 ? "#3a7d44" : "#2e6b3a"); if (k % 2) P(2.78 + (k % 3) * 0.62, 0.86, 0.68 + Math.floor(k / 3) * 0.5, 0.18, 0.14, 0.18, "#f3f0e7"); } },
+  "💚": (P) => { P(2.5, 0, 0.4, 2.1, 0.4, 1.2, "#6b4527"); P(2.6, 0.4, 0.5, 1.9, 0.04, 1, "#4a3a26"); for (let k = 0; k < 6; k++) { P(2.72 + (k % 3) * 0.62, 0.44, 0.62 + Math.floor(k / 3) * 0.5, 0.3, 0.3 + (k % 2) * 0.12, 0.3, k % 2 ? "#3a7d44" : "#2e6b3a"); if (k % 2) potFlower((dx, y, dz, w, hh, d, c) => P(2.87 + (k % 3) * 0.62 + dx - w / 2, 0.8 + y, 0.77 + Math.floor(k / 3) * 0.5 + dz - d / 2, w, hh, d, c), "white", 0.1, k / 6, 0.7, false); } },
   "🎤": (P) => { P(2.4, 0, 0.3, 2.3, 0.3, 1.4, "#6b4527"); P(3.5, 0.3, 0.9, 0.08, 1.3, 0.08, "#2b2b35"); P(3.44, 1.6, 0.84, 0.2, 0.26, 0.2, "#8d8d98"); P(3.3, 0.3, 0.75, 0.5, 0.06, 0.4, "#2b2b35"); P(2.5, 0.3, 1.5, 0.25, 0.25, 0.2, "#f5d76e", true); P(4.4, 0.3, 1.5, 0.25, 0.25, 0.2, "#ff9aa2", true); },
 });
 for (const b of buildings) {
   if (b.kind !== "salon") continue;
-  const c = b.c, o = b.side === "s" ? 1 : -1, stall = !c.cat, tower = c.cat === "AGENTS", emo = emojiOf(c.name), hs = hash(c.id), deco = c.yard ?? WORLD_DECO;
+  yield; const c = b.c, o = b.side === "s" ? 1 : -1, stall = !c.cat, tower = c.cat === "AGENTS", emo = emojiOf(c.name), hs = hash(c.id), deco = c.yard ?? WORLD_DECO;
   const zW = stall ? (o > 0 ? b.z0 + b.d + 0.6 : b.z0 - 0.6) : o > 0 ? b.z0 + b.d : b.z0, zP = stall ? zW - o * 4 : zW;
   const tv = new Vox(), y0 = stall ? 3.3 : 3.5;
   const B = (dx, y, dz, w, h, d, col, glow) => tv.box(b.mid.x + dx, y, o > 0 ? zW + dz : zW - dz - d, w, h, d, col, glow);
@@ -627,7 +637,7 @@ for (const b of buildings) {
     // houses: a porch, a bench with flowers, or the winter's wood
     const D = (dx, y, dz, w, h, d, col) => deco.box(b.mid.x + dx, y, o > 0 ? zW + dz : zW - dz - d, w, h, d, col);
     if (hs % 3 === 0) { for (const dx of [-2.3, 2.1]) D(dx, 0, 1.5, 0.2, 2.9, 0.2, "#4a2f18"); for (let i = 0; i < 3; i++) B(-2.7, 3.3 - i * 0.2, 0.2 + i * 0.6, 5.4, 0.2, 0.64, i % 2 ? sh(b.roofC, 0.85) : b.roofC); }
-    else if (hs % 3 === 1) { SEATS.push({ x: b.mid.x - 3.65, y: 0.54, z: zW + o * 0.7, yaw: o > 0 ? 0 : Math.PI, w: 1.9 }); D(-4.6, 0.4, 0.3, 1.9, 0.14, 0.7, "#6b4527"); D(-4.5, 0, 0.4, 0.16, 0.4, 0.5, "#4a2f18"); D(-2.96, 0, 0.4, 0.16, 0.4, 0.5, "#4a2f18"); D(-4.6, 0.54, 0.3, 1.9, 0.6, 0.12, "#5a3a1e"); D(-2.5, 0, 0.3, 0.6, 0.5, 0.6, "#8a4a3a"); D(-2.4, 0.5, 0.4, 0.4, 0.3, 0.4, "#3a7d44"); D(-2.35, 0.8, 0.45, 0.3, 0.2, 0.3, ["#ff9aa2", "#f5d76e", "#c4a0ff"][hs % 3 + (hs >> 4) % 2]); }
+    else if (hs % 3 === 1) { SEATS.push({ x: b.mid.x - 3.65, y: 0.54, z: zW + o * 0.7, yaw: o > 0 ? 0 : Math.PI, w: 1.9 }); D(-4.6, 0.4, 0.3, 1.9, 0.14, 0.7, "#6b4527"); D(-4.5, 0, 0.4, 0.16, 0.4, 0.5, "#4a2f18"); D(-2.96, 0, 0.4, 0.16, 0.4, 0.5, "#4a2f18"); D(-4.6, 0.54, 0.3, 1.9, 0.6, 0.12, "#5a3a1e"); D(-2.5, 0, 0.3, 0.6, 0.5, 0.6, "#8a4a3a"); D(-2.44, 0.5, 0.36, 0.48, 0.08, 0.48, "#35703a"); for (const [x, z, h] of [[-2.32, 0.46, 0.34], [-2.06, 0.5, 0.26], [-2.2, 0.74, 0.42]]) potFlower((dx, y, dz, w, hh, d, c) => D(x + dx - w / 2, 0.5 + y, z + dz - d / 2, w, hh, d, c), ["pink", "gold", "violet"][hs % 3 + (hs >> 4) % 2], h, h * 2 % 1, 0.85); }
     else { for (let r = 0; r < 3; r++) { D(-4.6, r * 0.4, 0.3, 1.9 - r * 0.4, 0.4, 1, r % 2 ? "#6b4527" : "#5a3a1e"); for (let j = 0; j < 4 - r; j++) D(-4.52 + j * 0.44, r * 0.4 + 0.06, 1.3, 0.34, 0.28, 0.03, "#c9a66b"); } D(-2.5, 0, 0.5, 0.5, 0.5, 0.5, "#5a3a1e"); D(-2.44, 0.5, 0.7, 0.06, 0.5, 0.1, "#8d8d98"); D(-2.44, 0.94, 0.56, 0.06, 0.1, 0.4, "#6b4527"); }
     { const x = b.mid.x - 4.8, z = o > 0 ? zW : zW - 1.9; KEEP.push([x, z, x + 2.9, z + 1.9]); }
   }
@@ -643,7 +653,7 @@ for (const b of buildings) {
     onTop(tri, t);
     deco.box(24.9, 0, 25.3, 0.7, 1.5, 0.7, "#b3202f").box(24.84, 1.5, 25.24, 0.82, 0.16, 0.82, "#8a1f2b").box(24.86, 1, 25.45, 0.05, 0.1, 0.4, "#16161c").box(24.86, 0.5, 25.45, 0.05, 0.3, 0.4, cream);
     deco.box(24.6, 0, 30.2, 0.8, 0.7, 0.8, "#c9a66b").box(24.8, 0.7, 30.4, 0.4, 0.25, 0.4, "#b89558").box(24.58, 0.3, 30.5, 0.03, 0.2, 0.2, "#b3202f").box(24.7, 0, 31.2, 0.7, 0.55, 0.7, "#b89558").box(24.9, 0.55, 31.4, 0.3, 0.2, 0.3, "#c9a66b");
-  }
+  } yield;
   // la salle d'attente: a clock turret on the roof, two benches, a roped queue to the door
   { const t = new Vox(), ry = waiting.h + waiting.roofH;
     // the belfry's four dials, its louvres under the spire, a gilt finial; a small vent on the hip roof where the turret was
@@ -657,7 +667,7 @@ for (const b of buildings) {
     const bench = (x, z, w, back) => g3Fit("bench", () => deco.box(x, 0.4, z, w, 0.14, 0.7, "#6b4527").box(x + 0.1, 0, z + 0.1, 0.16, 0.4, 0.5, wood).box(x + w - 0.26, 0, z + 0.1, 0.16, 0.4, 0.5, wood).box(x, 0.54, back > 0 ? z + 0.58 : z, w, 0.6, 0.12, "#5a3a1e"));
     bench(23.4, 3.3, 2.4, 1); bench(23.4, -4, 2.4, -1); /* room to stand between bench and rope */ SEATS.push({ x: 24.6, y: 0.54, z: 3.6, yaw: Math.PI, w: 2.4 }, { x: 24.6, y: 0.54, z: -3.6, yaw: 0, w: 2.4 });
     for (const z of [-2.15, 1.95]) { for (const x of [22.4, 24.6, 26.8]) deco.box(x, 0, z, 0.2, 1, 0.2, "#d9b84a").box(x - 0.05, 0, z - 0.05, 0.3, 0.1, 0.3, iron).box(x - 0.03, 1, z - 0.03, 0.26, 0.12, 0.26, "#d9b84a"); deco.box(22.6, 0.78, z + 0.07, 4.2, 0.08, 0.06, "#b3202f"); solid(22.4, 0, z, 4.6, 1, 0.2); }
-  }
+  } yield;
   // l'atelier: a brick chimney (it smokes while a pass runs), a hoist over the door, an anvil, the wood
   { const t = new Vox(), brick = "#8a4a3a";
     t.box(-44, 7, -6.4, 1.4, 9.4, 1.4, brick).box(-44.12, 16.4, -6.52, 1.64, 0.3, 1.64, "#3a3a44"); for (let k = 0; k < 8; k++) t.box(-44.02 + (k % 2) * 0.72, 8 + k * 1.1, -6.42, 0.72, 0.12, 1.44, sh(brick, 0.8));
@@ -669,7 +679,7 @@ for (const b of buildings) {
     onTop(atelier, t);
     deco.box(-24.9, 0, 2.3, 0.8, 0.6, 0.8, "#5a3a1e").box(-25.05, 0.6, 2.42, 1.1, 0.2, 0.56, iron).box(-24.85, 0.8, 2.5, 0.7, 0.18, 0.4, "#3a3a44").box(-25.2, 0.98, 2.46, 1.4, 0.2, 0.48, iron).box(-24.7, 1.18, 2.62, 0.5, 0.08, 0.1, "#8a6a3a").box(-24.3, 1.14, 2.56, 0.2, 0.16, 0.22, "#8d8d98");
     for (let r = 0; r < 3; r++) { deco.box(-25.8, r * 0.42, -8.6 + r * 0.25, 1.5, 0.42, 2.4 - r * 0.5, r % 2 ? "#6b4527" : "#5a3a1e"); for (let j = 0; j < 5 - r; j++) deco.box(-24.3, 0.06 + r * 0.42, -8.5 + r * 0.25 + j * 0.47, 0.03, 0.3, 0.36, "#c9a66b"); }
-  }
+  } yield;
   // les archives: a porch on two columns under a pediment, a rose window, ivy up the corner
   { const t = new Vox(), stn = "#b8b8c4", ax = archives.mid.x, az = archives.z0 + archives.d;
     for (const x of [ax - 2.7, ax + 1.9]) { stone(deco, x, 0.3, az + 1.1, 0.8, 4, 0.8, stn, 3); deco.box(x - 0.15, 0, az + 0.95, 1.1, 0.3, 1.1, "#8d8d98"); t.box(x - 0.15, 4.3, az + 0.95, 1.1, 0.3, 1.1, "#8d8d98"); }
@@ -677,7 +687,7 @@ for (const b of buildings) {
     [".bppb.", "bpyypb", "pyrryp", "pyrryp", "bpyypb", ".bppb."].forEach((row, r) => [...row].forEach((ch, k) => { if (ch !== ".") t.box(ax - 0.72 + k * 0.24, 8.4 - r * 0.24, az + 0.02, 0.24, 0.24, 0.05, IPAL[ch], true); }));
     for (let k = 0; k < 12; k++) { const x = -47.7 + k * 0.62, hh = k < 4 ? 3.6 + 3 * h2(k, 3) : 1 + 2.4 * h2(k, 3); for (let y = 0; y < hh; y += 0.5) (y < 3 ? deco : t).box(x + (h2(k, y) - 0.5) * 0.3, y, az + 0.02, 0.5, 0.5, 0.07, ["#2e6b3a", "#3a7d44", "#25552f"][Math.floor(h2(k + 9, y) * 3)]); }
     onTop(archives, t);
-  }
+  } yield;
   // la salle des machines: a copper boiler by the wall, pipes along the front, a tall stack (it steams at every call paid)
   { const t = new Vox(), cu = "#b87333", cu2 = "#8a5a2b", ry = treasury.h + treasury.roofH;
     deco.box(26.9, 0, -27.7, 2.4, 0.3, 1.8, "#3a3a44").box(26.8, 0.3, -27.8, 2.6, 2, 2, cu).box(26.74, 0.8, -27.86, 2.72, 0.16, 2.12, cu2).box(26.74, 1.7, -27.86, 2.72, 0.16, 2.12, cu2).box(27, 2.3, -27.6, 2.2, 0.3, 1.6, cu2).box(27.9, 2.6, -27.95, 0.3, 0.4, 0.3, cu);
@@ -685,22 +695,22 @@ for (const b of buildings) {
     t.box(27.9, 3, -27.95, 0.3, 3.2, 0.3, cu).box(25.7, 3.2, -43.6, 0.28, 0.28, 15.4, cu); for (let z = -43; z < -28.4; z += 3.6) t.box(25.64, 3.14, z, 0.4, 0.4, 0.3, cu2);
     t.box(44, treasury.h, -40.5, 1, treasury.roofH + 2.6, 1, "#3a3a44").box(43.92, ry + 2.2, -40.58, 1.16, 0.3, 1.16, "#d9b84a").box(43.92, ry + 0.6, -40.58, 1.16, 0.2, 1.16, cu2);
     onTop(treasury, t);
-  }
+  } yield;
   // l'imprimerie: three barrels of ink, a reel of paper, bales tied up
   { const ink = (x, z, c) => { barrel(x, z); deco.box(x + 0.12, 1.19, z + 0.12, 0.66, 0.03, 0.66, c).box(x - 0.02, 0.45, z + 0.3, 0.02, 0.3, 0.3, c); };
     ink(28.6, -23, "#16161c"); ink(28.6, -21.8, "#b3202f"); ink(27.5, -22.4, "#1d4f7a");
     deco.box(27.6, 0, -15.5, 1.5, 1.5, 1.3, cream).box(27.58, 0.55, -15.52, 1.54, 0.4, 1.34, "#e0d9c6").box(27.57, 0.55, -15.05, 0.03, 0.4, 0.4, "#8a6a3a");
     deco.box(27.7, 0, -13.7, 1.2, 0.45, 0.9, "#e9e4d6").box(27.75, 0.45, -13.65, 1.1, 0.4, 0.8, "#e0d9c6").box(28.2, 0, -13.72, 0.12, 0.87, 0.94, "#8a6a3a");
-  }
+  } yield;
   // la tour des sorts: crystals at its foot, a band of runes half-way up
   { const t = new Vox();
     const crystal = (x, z) => { g4Crystal(deco, x, 0.14, z, 0.5, 1.46, 0.5, "#c4a0ff"); g4Crystal(deco, x + 0.42, 0.14, z + 0.32, 0.38, 0.84, 0.38, "#9f7aea"); g4Crystal(deco, x - 0.3, 0.14, z + 0.26, 0.33, 0.52, 0.33, "#e0ccff"); deco.box(x - 0.4, 0, z - 0.1, 1.3, 0.14, 0.9, "#5d5d68"); solid(x - 0.3, 0, z, 1.1, 1.2, 0.7); };
-    crystal(-33.3, 30.8); crystal(-47.2, 33.4); crystal(-41, 33.6); crystal(-47.4, 27);
+    for (const [x, z] of [[-33.3, 30.8], [-47.2, 33.4], [-41, 33.6], [-47.4, 27]]) { yield; crystal(x, z); }
     for (let k = 0; k < 7; k++) { const a = 1 + k * 1.2, hh = [0.7, 0.4, 0.7, 0.5][k % 4], y = 9 + (k % 2) * 0.2, c = k % 3 ? "#c4a0ff" : "#e0ccff";
       t.box(-45 + a, y, 22.94, 0.4, hh, 0.06, c, true).box(-45 + a, y, 33, 0.4, hh, 0.06, c, true).box(-46.06, y, 23 + a, 0.06, hh, 0.4, c, true).box(-34, y, 23 + a, 0.06, hh, 0.4, c, true);
       if (k % 3 === 1) t.box(-45 + a - 0.2, y + hh, 22.94, 0.8, 0.14, 0.06, c, true).box(-45 + a - 0.2, y + hh, 33, 0.8, 0.14, 0.06, c, true).box(-46.06, y + hh, 23 + a - 0.2, 0.06, 0.14, 0.8, c, true).box(-34, y + hh, 23 + a - 0.2, 0.06, 0.14, 0.8, c, true); }
     onTop(spells, t);
-  }
+  } yield;
   // le donjon: two braziers that never go out, a runner of red cloth to the door
   for (const x of [-4.5, 3.5]) { solid(x - 0.25, 0, -13.85, 1.5, 2, 1.5); fires.push(fireAt(x + 0.5, brazierAt(deco, x + 0.5, 0, -13.1), -13.1, 1.15)); }
   deco.top(-1.2, 0.1, -14, 2.4, 6, "#d9b84a").top(-1, 0.11, -14, 2, 6, "#8a1f2b");

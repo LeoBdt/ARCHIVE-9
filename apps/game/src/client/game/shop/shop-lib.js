@@ -1,3 +1,4 @@
+import { atOnce } from "../engine/slices.js";
 import { T, shuffled } from "../engine/boot.js";
 import { html, put as putHtml } from "../../ui/html.ts";
 
@@ -3648,7 +3649,7 @@ const SHOP_COIN = [
 ];
 const SHOP_MINI = ["....KKKK....", "..KKJHHHKK..", ".KJHFFFFHHK.", ".KHFFFFFFHK.", "KHFKFKKFKFHK", "KHFKKIGKKFHK", "KGFKIGGEKFGK", "KGFKKKKKKFGK", ".KEFFFFFFEK.", ".KEHFFFFHEK.", "..KKEEEEKK..", "....KKKK...."];
 
-function makeShop(scene, renderer) {
+function* makeShop(scene, renderer) {
   const B = sc_base(renderer), { Vox, sh, rng, mats } = B, F0 = SHOP.f, RW = SHOP.w, RD = SHOP.d, H = SHOP.h, DX = RW / 2, g = new T.Group(); g.position.set(SHOP.x, 0, SHOP.z); scene.add(g);
   const P = sc_parts({ Vox, sh, rng, h2: B.h2, solid: () => { /* no collisions here */ }, deco: null, far: null, SPILLS: [], surfRoof: B.surfRoof });
   // this shop's own materials: each section's light (ek0..3), the fire, the panes one sees through, the day through the windows on the floor
@@ -3682,6 +3683,7 @@ function makeShop(scene, renderer) {
       const at = [x0 + i * ux, yTop - (j + 1) * u, z, (i1 - i) * ux, u, h], col = c === "K" && !field(i, j) ? "#a8690c" : SHOP_PAL[c]; v.box(...at, col, "g", PZ); v.box(...at, sh(col, 0.62), false, PX | NX | TOP | BOT); i = i1; }
   };
   // what f() draws, moved afterwards (the game's barrel only stands at y = 0)
+  yield;
   /* ===== relief: nothing is one flat box. Things are drawn facing +z, then set down turned by quarter turns (turn) or freely (piece) ===== */
   const FR = 63 & ~NZ, ROT = [[PX, NX, PZ, NZ], [NZ, PZ, PX, NX], [NX, PX, NZ, PZ], [PZ, NZ, NX, PX]];
   const turn = (k, ox, oz, q = 0, oy = 0) => {
@@ -3781,21 +3783,22 @@ function makeShop(scene, renderer) {
     for (const z of [0.1, -0.112]) k.n(-0.085, -0.385, z, 0.17, 0.02, 0.012, IRON, false, z > 0 ? PZ | TOP | BOT : NZ | TOP | BOT).n(-0.01, -0.5, z > 0 ? z : z + 0.004, 0.02, 0.27, 0.008, IRON2, false, z > 0 ? PZ | PX | NX : NZ | PX | NX);
     for (const x of [0.1, -0.112]) k.n(x, -0.385, -0.085, 0.012, 0.02, 0.17, IRON, false, x > 0 ? PX | TOP | BOT : NX | TOP | BOT).n(x > 0 ? x : x + 0.004, -0.5, -0.01, 0.008, 0.27, 0.02, IRON2, false, x > 0 ? PX | PZ | NZ : NX | PZ | NZ); };
 
+  yield;
   /* ===== the shell: base (and its foundation in the moat), floor, three walls ===== */
   s.f(-0.5, 0, -12.5, RW + 1, 0.2, 13, STN1, false, NOB).s(-0.5, -2, -12.5, RW + 1, 2, 4.5, STN1, false, PX | NX | NZ);
-  for (let i = 0; i * 0.82 < RW - 0.01; i++) s.w(i * 0.82, 0.2, -RD, 0.82, 0.03, RD, PLK[i % 3], false, NOB);
+  yield; for (let i = 0; i * 0.82 < RW - 0.01; i++) s.w(i * 0.82, 0.2, -RD, 0.82, 0.03, RD, PLK[i % 3], false, NOB);
   s.f(7.2, 0.2, 0, 2, 0.03, 0.4, STN3, false, NOB).f(6.9, 0, 0.5, 2.6, 0.12, 0.7, STN3, false, NOB);
   s.s(-0.4, 0.2, -12.4, RW + 0.8, H - 0.2, 0.3, BRICK, false, NOT).p(0, 0.2, -12.1, RW, H - 0.2, 0.1, PLAS, false, PZ);
-  for (const [xm, xp, f] of [[-0.4, -0.1, PX], [RW + 0.1, RW, NX]]) { s.s(xm, 0.2, -12.1, 0.3, H - 0.2, 12.1, BRICK, false, NOT).p(xp, 0.2, -RD, 0.1, H - 0.2, RD, PLAS, false, f | PZ); }
+  yield; for (const [xm, xp, f] of [[-0.4, -0.1, PX], [RW + 0.1, RW, NX]]) { s.s(xm, 0.2, -12.1, 0.3, H - 0.2, 12.1, BRICK, false, NOT).p(xp, 0.2, -RD, 0.1, H - 0.2, RD, PLAS, false, f | PZ); }
   S.top(-0.4, H, -12.4, RW + 0.8, 0.4, CUTC).top(-0.4, H, -RD, 0.4, RD, CUTC).top(RW, H, -RD, 0.4, RD, CUTC);
   // the front wall's foot stays when the wall is cut
-  for (const [x, w] of [[-0.4, 7.6], [9.2, 7.6]]) { s.s(x, 0.2, 0, w, 0.3, 0.4, BRICK, false, NOT); S.top(x, 0.5, 0, w, 0.4, CUTC); s.s(x - (x < 0 ? 0.06 : 0), 0.2, 0.4, w + 0.06, 0.24, 0.06, STN2, false, NOB); }
+  yield; for (const [x, w] of [[-0.4, 7.6], [9.2, 7.6]]) { s.s(x, 0.2, 0, w, 0.3, 0.4, BRICK, false, NOT); S.top(x, 0.5, 0, w, 0.4, CUTC); s.s(x - (x < 0 ? 0.06 : 0), 0.2, 0.4, w + 0.06, 0.24, 0.06, STN2, false, NOB); }
   // wainscot on the three walls, a rail on top; a picture rail higher up
   s.w(0, 0.23, -RD, RW, 0.92, 0.04, WOOD, false, PZ).t(0, 1.15, -RD, RW, 0.06, 0.07, DARKW, false, PZ | TOP | BOT).t(0, 4.05, -RD, RW, 0.1, 0.05, DARKW, false, PZ | TOP | BOT);
-  for (let x = 0.5; x < RW; x += 1) s.t(x - 0.04, 0.23, -RD + 0.04, 0.08, 0.92, 0.02, DARKW, false, PZ | PX | NX);
-  for (const [x, w, f] of [[0, 1, PX], [RW, -1, NX]]) { s.w(w > 0 ? x : x - 0.04, 0.23, -RD + 0.04, 0.04, 0.92, RD - 0.04, WOOD, false, f).t(w > 0 ? x : x - 0.07, 1.15, -RD + 0.07, 0.07, 0.06, RD - 0.07, DARKW, false, f | TOP | BOT).t(w > 0 ? x : x - 0.05, 4.05, -RD + 0.05, 0.05, 0.1, RD - 0.05, DARKW, false, f | TOP | BOT); for (let z = -11.5; z < 0; z += 1) s.t(w > 0 ? x + 0.04 : x - 0.06, 0.23, z - 0.04, 0.02, 0.92, 0.08, DARKW, false, f | PZ | NZ); }
+  yield; for (let x = 0.5; x < RW; x += 1) s.t(x - 0.04, 0.23, -RD + 0.04, 0.08, 0.92, 0.02, DARKW, false, PZ | PX | NX);
+  yield; for (const [x, w, f] of [[0, 1, PX], [RW, -1, NX]]) { s.w(w > 0 ? x : x - 0.04, 0.23, -RD + 0.04, 0.04, 0.92, RD - 0.04, WOOD, false, f).t(w > 0 ? x : x - 0.07, 1.15, -RD + 0.07, 0.07, 0.06, RD - 0.07, DARKW, false, f | TOP | BOT).t(w > 0 ? x : x - 0.05, 4.05, -RD + 0.05, 0.05, 0.1, RD - 0.05, DARKW, false, f | TOP | BOT); for (let z = -11.5; z < 0; z += 1) s.t(w > 0 ? x + 0.04 : x - 0.06, 0.23, z - 0.04, 0.02, 0.92, 0.08, DARKW, false, f | PZ | NZ); }
   // the big rug down the nave: woven borders and lozenges, each colour its own pile, a fringe at both ends
-  { const u = 0.1, W = 34, L = 62, x0 = 6.5, z0 = -7.7, DR = "#8a1826", NV = "#26404f", rows = [];
+  yield; { const u = 0.1, W = 34, L = 62, x0 = 6.5, z0 = -7.7, DR = "#8a1826", NV = "#26404f", rows = [];
     for (let j = 0; j < L; j++) { let r = ""; for (let i = 0; i < W; i++) { const e = Math.min(i, W - 1 - i, j, L - 1 - j), a = Math.abs(i - 16.5), b = Math.abs(((j - 1) % 12) - 5.5), m = a * 0.75 + b;
         r += e === 0 ? "G" : e === 1 ? "D" : e === 2 ? "G" : e === 3 || e === 4 ? ((i + j) % 4 < 2 ? "N" : "C") : e === 5 ? "G" : m < 1.4 ? "G" : m < 2.8 ? "D" : m > 4.6 && m < 5.5 ? "C" : a > 9.5 && (i + j) % 6 < 1 ? "G" : "R"; } rows.push(r); }
     s.c(x0 - 0.02, F0, z0 - 0.02, W * u + 0.04, 0.012, L * u + 0.04, DR, false, NOB); pixTop(s, rows, { G: GOLD, D: DR, N: NV, C: CREAM, R: RED }, x0, F0 + 0.012, z0, u, (ch) => (ch === "G" ? 0.01 : ch === "C" ? 0.008 : ch === "R" ? 0.004 : 0.006));
@@ -3812,13 +3815,14 @@ function makeShop(scene, renderer) {
     LANS.push([x + sg * 0.6, 3.5, z, "ek1"]); S.box(x + sg * 0.6 - 0.9, 0.27 + i * 0.001, z - 0.9, 1.8, 0, 1.8, "#4a3410", "spill", TOP).box(x + sg * 0.6 - 0.5, 0.275 + i * 0.001, z - 0.5, 1, 0, 1, "#4a3410", "spill", TOP);
   });
   // the day through the two windows on the floor
-  for (const wx of [1.6, 10.8]) for (let j = 0; j < 3; j++) S.box(wx - 0.5 + j * 1.32, 0.272, -2.5, 1.14, 0, 1.6, "#ffffff", "esun", TOP);
+  yield; for (const wx of [1.6, 10.8]) for (let j = 0; j < 3; j++) S.box(wx - 0.5 + j * 1.32, 0.272, -2.5, 1.14, 0, 1.6, "#ffffff", "esun", TOP);
 
+  yield;
   /* ===== the front: the door wall above its foot, door frame, two shop windows, what hangs outside ===== */
-  for (const [x0, x1, y0, y1] of [[-0.4, 1.6, 0.5, H], [1.6, 5.6, 0.5, 1.1], [1.6, 5.6, 3.1, H], [5.6, 7.2, 0.5, H], [7.2, 9.2, 2.98, H], [9.2, 10.8, 0.5, H], [10.8, 14.8, 0.5, 1.1], [10.8, 14.8, 3.1, H], [14.8, 16.8, 0.5, H]]) {
+  yield; for (const [x0, x1, y0, y1] of [[-0.4, 1.6, 0.5, H], [1.6, 5.6, 0.5, 1.1], [1.6, 5.6, 3.1, H], [5.6, 7.2, 0.5, H], [7.2, 9.2, 2.98, H], [9.2, 10.8, 0.5, H], [10.8, 14.8, 0.5, 1.1], [10.8, 14.8, 3.1, H], [14.8, 16.8, 0.5, H]]) {
     fr.s(x0, y0, 0.1, x1 - x0, y1 - y0, 0.3, BRICK); const a = Math.max(0, x0), b = Math.min(RW, x1); fr.p(a, y0, 0, b - a, y1 - y0, 0.1, PLAS, false, NZ | TOP | BOT | PX | NX);
   }
-  for (const x of [1.6, 10.8]) {
+  yield; for (const x of [1.6, 10.8]) {
     fr.f(x - 0.1, 1.02, 0.34, 4.2, 0.1, 0.16, STN3).t(x, 1.1, 0.18, 4, 0.1, 0.14, DARKW).t(x, 3, 0.18, 4, 0.1, 0.14, DARKW).t(x, 1.2, 0.18, 0.1, 1.8, 0.14, DARKW).t(x + 3.9, 1.2, 0.18, 0.1, 1.8, 0.14, DARKW);
     for (const a of [1, 2, 3]) fr.t(x + a - 0.04, 1.2, 0.2, 0.08, 1.8, 0.1, DARKW); fr.t(x + 0.1, 2.4, 0.21, 3.8, 0.07, 0.08, DARKW).t(x - 0.15, 3.08, 0.4, 4.3, 0.22, 0.07, TIM, false, ONW);
     fr.v.box(x + 0.1, 1.2, 0.25, 3.8, 1.8, 0, "#ffffff", "eglass", PZ);
@@ -3828,47 +3832,49 @@ function makeShop(scene, renderer) {
   }
   // a stone band under the eaves, stone corners
   fr.f(-0.44, 3.62, 0.4, 6.06, 0.16, 0.05, STN3, false, ONW).f(10.78, 3.62, 0.4, 6.06, 0.16, 0.05, STN3, false, ONW);
-  for (let k = 0; k < 8; k++) for (const x of [-0.44, RW + 0.4 - (k % 2 ? 0.3 : 0.5) + 0.04]) fr.s(x, 0.5 + k * 0.39, 0.4, k % 2 ? 0.3 : 0.5, 0.39, 0.04, STN2, false, ONW & NOB);
+  yield; for (let k = 0; k < 8; k++) for (const x of [-0.44, RW + 0.4 - (k % 2 ? 0.3 : 0.5) + 0.04]) fr.s(x, 0.5 + k * 0.39, 0.4, k % 2 ? 0.3 : 0.5, 0.39, 0.04, STN2, false, ONW & NOB);
   // the door's frame, its porch posts, the lantern on the porch's beam
   fr.t(7.2, 0.23, 0.1, 0.1, 2.65, 0.24, DARKW).t(9.1, 0.23, 0.1, 0.1, 2.65, 0.24, DARKW).t(7.2, 2.88, 0.1, 2, 0.1, 0.24, DARKW).t(6.96, 2.98, 0.4, 2.48, 0.2, 0.12, TIM, false, ONW);
-  for (const x of [5.7, 10.5]) { fr.f(x - 0.04, 0, 1.26, 0.28, 0.3, 0.28, STN2, false, NOB).t(x, 0.3, 1.3, 0.2, 4.3, 0.2, TIM, false, SIDES).t(x + 0.03, 4.3, 1.06, 0.14, 0.3, 0.24, TIM).t(x + 0.03, 4.06, 1.18, 0.14, 0.24, 0.12, TIM).t(x + (x < DX ? 0.2 : -0.3), 4.3, 1.33, 0.3, 0.3, 0.14, TIM).t(x + (x < DX ? 0.2 : -0.12), 4.06, 1.33, 0.12, 0.24, 0.14, TIM); pot(fr, x + (x < DX ? -0.6 : 0.8), 0, 0.85); }
-  for (const x of [6.4, 10]) { fr.n(x - 0.015, 4.3, 1.385, 0.03, 0.3, 0.03, IRON, false, SIDES).n(x - 0.13, 4.26, 1.27, 0.26, 0.04, 0.26, IRON).n(x - 0.1, 3.98, 1.3, 0.2, 0.28, 0.2, FLAME, "lamp").n(x - 0.13, 3.94, 1.27, 0.26, 0.04, 0.26, IRON); for (const [a, b] of [[0, 0], [0.2, 0], [0, 0.2], [0.2, 0.2]]) fr.n(x - 0.115 + a, 3.98, 1.285 + b, 0.03, 0.28, 0.03, IRON, false, SIDES); }
+  yield; for (const x of [5.7, 10.5]) { fr.f(x - 0.04, 0, 1.26, 0.28, 0.3, 0.28, STN2, false, NOB).t(x, 0.3, 1.3, 0.2, 4.3, 0.2, TIM, false, SIDES).t(x + 0.03, 4.3, 1.06, 0.14, 0.3, 0.24, TIM).t(x + 0.03, 4.06, 1.18, 0.14, 0.24, 0.12, TIM).t(x + (x < DX ? 0.2 : -0.3), 4.3, 1.33, 0.3, 0.3, 0.14, TIM).t(x + (x < DX ? 0.2 : -0.12), 4.06, 1.33, 0.12, 0.24, 0.14, TIM); pot(fr, x + (x < DX ? -0.6 : 0.8), 0, 0.85); }
+  yield; for (const x of [6.4, 10]) { fr.n(x - 0.015, 4.3, 1.385, 0.03, 0.3, 0.03, IRON, false, SIDES).n(x - 0.13, 4.26, 1.27, 0.26, 0.04, 0.26, IRON).n(x - 0.1, 3.98, 1.3, 0.2, 0.28, 0.2, FLAME, "lamp").n(x - 0.13, 3.94, 1.27, 0.26, 0.04, 0.26, IRON); for (const [a, b] of [[0, 0], [0.2, 0], [0, 0.2], [0.2, 0.2]]) fr.n(x - 0.115 + a, 3.98, 1.285 + b, 0.03, 0.28, 0.03, IRON, false, SIDES); }
   // the bell's bracket above the door; the light the windows and the door throw on the ground at night
   fr.n(DX - 0.02, 3.5, 0.4, 0.04, 0.04, 0.34, IRON, false, ONW).n(DX - 0.02, 3.3, 0.4, 0.04, 0.2, 0.04, IRON, false, ONW).n(DX - 0.02, 3.38, 0.44, 0.04, 0.04, 0.16, IRON);
-  for (const [x, w] of [[1.6, 4], [10.8, 4], [7.3, 1.8]]) for (let k = 0; k < 4; k++) S.box(x - 0.3 - k * 0.2, 0.03 + k * 0.002 + (w < 2 ? 0.1 : 0), w < 2 ? 0.5 : 0.52, w + 0.6 + k * 0.4, 0, (w < 2 ? 2.6 : 3.6) - k * 0.6, "#33250c", "spill", TOP);
+  yield; for (const [x, w] of [[1.6, 4], [10.8, 4], [7.3, 1.8]]) for (let k = 0; k < 4; k++) S.box(x - 0.3 - k * 0.2, 0.03 + k * 0.002 + (w < 2 ? 0.1 : 0), w < 2 ? 0.5 : 0.52, w + 0.6 + k * 0.4, 0, (w < 2 ? 2.6 : 3.6) - k * 0.6, "#33250c", "spill", TOP);
 
+  yield;
   /* ===== the top: ceiling, tie beams, slate roof, the half-timbered gable over the door with the coin, two dormers, chimney ===== */
   tp.w(0, H - 0.02, -RD, RW, 0.02, RD, "#6b4f32", false, BOT);
-  for (let x = 2.05; x < RW; x += 2.05) tp.t(x - 0.12, H - 0.3, -RD, 0.24, 0.28, RD, DARKW, false, PX | NX | BOT);
-  for (let i = 0; RD + 0.8 + 1.6 - i * 1.8 > 0.3; i++) { const sp = RD + 2.4 - i * 1.8; tp.r(-0.8, H + i * 0.7, -12.4 + (12.8 - sp) / 2, RW + 1.6, 0.7, sp, ROOF); }
+  yield; for (let x = 2.05; x < RW; x += 2.05) tp.t(x - 0.12, H - 0.3, -RD, 0.24, 0.28, RD, DARKW, false, PX | NX | BOT);
+  yield; for (let i = 0; RD + 0.8 + 1.6 - i * 1.8 > 0.3; i++) { const sp = RD + 2.4 - i * 1.8; tp.r(-0.8, H + i * 0.7, -12.4 + (12.8 - sp) / 2, RW + 1.6, 0.7, sp, ROOF); }
   tp.p(5.7, H, -4, 5, 2.9, 5.5, PLAS, false, PX | NX | PZ);
   P.roofOn(tp.v, "gable", 5.7, -6.3, 5, 7.4, 7.7, ROOF, PLAS);
   // its frame: sill beam on the posts, corner posts, a rail, studs, braces; boards under the overhang
   tp.t(5.6, 4.6, 1.28, 5.2, 0.2, 0.24, TIM).t(5.64, H, 1.5, 5.12, 0.24, 0.06, TIM, false, NOB & ONW).t(5.64, H + 0.24, 1.5, 0.22, 2.66, 0.05, TIM, false, NOB & ONW).t(10.54, H + 0.24, 1.5, 0.22, 2.66, 0.05, TIM, false, NOB & ONW).t(5.86, 7.5, 1.5, 4.68, 0.2, 0.045, TIM, false, NOB & ONW);
-  for (const x of [6.9, 9.38]) tp.t(x, H + 0.24, 1.5, 0.12, 2.46, 0.04, TIM, false, SIDES & ONW);
-  for (const [x, sg] of [[5.86, 1], [10.34, -1]]) for (let k = 0; k < 4; k++) tp.t(x + (sg > 0 ? k * 0.25 : -0.2 - k * 0.25) , H + 0.24 + k * 0.22, 1.5, 0.2, 0.22, 0.035, TIM, false, ONW);
-  for (const z of [-0.2, 0.6]) { tp.t(5.64, H + 0.1, z, 0.06, 2.7, 0.16, TIM, false, NX | PZ | NZ); tp.t(10.7, H + 0.1, z, 0.06, 2.7, 0.16, TIM, false, PX | PZ | NZ); }
+  yield; for (const x of [6.9, 9.38]) tp.t(x, H + 0.24, 1.5, 0.12, 2.46, 0.04, TIM, false, SIDES & ONW);
+  yield; for (const [x, sg] of [[5.86, 1], [10.34, -1]]) for (let k = 0; k < 4; k++) tp.t(x + (sg > 0 ? k * 0.25 : -0.2 - k * 0.25) , H + 0.24 + k * 0.22, 1.5, 0.2, 0.22, 0.035, TIM, false, ONW);
+  yield; for (const z of [-0.2, 0.6]) { tp.t(5.64, H + 0.1, z, 0.06, 2.7, 0.16, TIM, false, NX | PZ | NZ); tp.t(10.7, H + 0.1, z, 0.06, 2.7, 0.16, TIM, false, PX | PZ | NZ); }
   // the carved board and the crown coin
   tp.w(7.1, 5.28, 1.5, 2.2, 2.06, 0.06, "#3a2a18", false, PZ);
-  for (const [x, y, w, h] of [[7.02, 5.2, 2.36, 0.09], [7.02, 7.33, 2.36, 0.09], [7.02, 5.29, 0.09, 2.04], [9.29, 5.29, 0.09, 2.04]]) tp.n(x, y, 1.5, w, h, 0.11, LIGHT, false, ONW);
-  for (const [x, y] of [[7.16, 5.34], [9.16, 5.34], [7.16, 7.2], [9.16, 7.2]]) tp.n(x, y, 1.56, 0.08, 0.08, 0.025, BRASS, false, ONW);
-  bigCoin(tp.v, SHOP_COIN, DX - 1.024, 7.27, 1.56, 0.06, 0.064);
+  yield; for (const [x, y, w, h] of [[7.02, 5.2, 2.36, 0.09], [7.02, 7.33, 2.36, 0.09], [7.02, 5.29, 0.09, 2.04], [9.29, 5.29, 0.09, 2.04]]) tp.n(x, y, 1.5, w, h, 0.11, LIGHT, false, ONW);
+  yield; for (const [x, y] of [[7.16, 5.34], [9.16, 5.34], [7.16, 7.2], [9.16, 7.2]]) tp.n(x, y, 1.56, 0.08, 0.08, 0.025, BRASS, false, ONW);
+  yield; bigCoin(tp.v, SHOP_COIN, DX - 1.024, 7.27, 1.56, 0.06, 0.064);
   // lit windows: two beside the coin, one in each dormer
   const upWin = (x, y, z, w, h) => { tp.v.box(x, y, z, w, h, 0.02, "#ffffff", "lit", PZ); tp.t(x - 0.06, y - 0.06, z, w + 0.12, 0.07, 0.08, DARKW, false, ONW).t(x - 0.06, y + h - 0.01, z, w + 0.12, 0.07, 0.08, DARKW, false, ONW).t(x - 0.06, y + 0.01, z, 0.07, h - 0.02, 0.07, DARKW, false, ONW).t(x + w - 0.01, y + 0.01, z, 0.07, h - 0.02, 0.07, DARKW, false, ONW).t(x + w / 2 - 0.025, y + 0.01, z + 0.02, 0.05, h - 0.02, 0.03, DARKW, false, ONW).t(x + 0.01, y + h * 0.55, z + 0.02, w - 0.02, 0.05, 0.025, DARKW, false, ONW); tp.n(x - 0.1, y - 0.16, z, w + 0.2, 0.1, 0.14, WOOD, false, ONW); };
-  upWin(6, 5.65, 1.5, 0.74, 1.3); upWin(9.66, 5.65, 1.5, 0.74, 1.3);
-  for (const x of [2.7, 13.7]) { tp.p(x - 0.7, H + 0.7, -0.3, 1.4, 1.5, 1.2, PLAS, false, PX | NX | PZ); P.roofOn(tp.v, "gable", x - 0.7, -2.2, 1.4, 2.7, H + 2.2, ROOF, PLAS); upWin(x - 0.4, H + 0.98, 0.9, 0.8, 1); tp.t(x - 0.74, H + 0.7, 0.9, 0.1, 1.5, 0.04, TIM, false, ONW).t(x + 0.64, H + 0.7, 0.9, 0.1, 1.5, 0.04, TIM, false, ONW); }
+  yield; upWin(6, 5.65, 1.5, 0.74, 1.3); upWin(9.66, 5.65, 1.5, 0.74, 1.3);
+  yield; for (const x of [2.7, 13.7]) { tp.p(x - 0.7, H + 0.7, -0.3, 1.4, 1.5, 1.2, PLAS, false, PX | NX | PZ); P.roofOn(tp.v, "gable", x - 0.7, -2.2, 1.4, 2.7, H + 2.2, ROOF, PLAS); upWin(x - 0.4, H + 0.98, 0.9, 0.8, 1); tp.t(x - 0.74, H + 0.7, 0.9, 0.1, 1.5, 0.04, TIM, false, ONW).t(x + 0.64, H + 0.7, 0.9, 0.1, 1.5, 0.04, TIM, false, ONW); }
   // the chimney over the hearth, the hanging sign's bracket
   tp.s(4, H, -12.26, 1.2, 6.6, 0.9, STN2, false, NOB).n(3.92, H + 6.6, -12.38, 1.36, 0.2, 1.06, IRON2).n(4.3, H + 6.8, -12.1, 0.6, 0.22, 0.5, "#1c1c22", false, NOB);
   tp.n(5.3, 6.1, 1.5, 0.06, 0.06, 1.3, IRON).n(5.3, 5.8, 1.5, 0.06, 0.3, 0.06, IRON).n(5.3, 5.92, 1.56, 0.06, 0.06, 0.24, IRON).n(5.3, 6.16, 2.74, 0.06, 0.1, 0.06, BRASS).n(5.6, 6.08, 1.44, 0.1, 0.1, 0.1, IRON).n(5.36, 6.1, 1.47, 0.24, 0.06, 0.06, IRON);
   // the cut: the side walls' ends where the front wall was
   cu.v.box(-0.4, 0.5, 0, 0.4, H - 0.5, 0.004, CUTC, false, PZ).box(RW, 0.5, 0, 0.4, H - 0.5, 0.004, CUTC, false, PZ);
 
+  yield;
   /* ===== section 1, familiers: the menagerie down the west wall, every stall in it; a show plinth in the open ===== */
   const stalls = [], stall = (x, y, z, max, yaw = 0, k = 1) => stalls.push({ p: [x + SHOP.x, y, z + SHOP.z], yaw, max, k });
   const KN = turn(s, 0, -RD, 0);
   const SHOW = {};
   SHOW.familiers = [4.4, plinth(4.4, -5.6, 0.5625, "ek0", [s.s, STN1], [s.f, STN3]), -5.6];
-  { // the pen: posts with caps, two rails, pickets on the room's side, straw, a stone trough, a hay rack on the wall
+  yield; { // the pen: posts with caps, two rails, pickets on the room's side, straw, a stone trough, a hay rack on the wall
     const x1 = 2.3, z0 = -9.15, z1 = -7.55, post = (x, z) => s.t(x - 0.045, F0, z - 0.045, 0.09, 0.62, 0.09, WOOD, false, SIDES).n(x - 0.06, F0 + 0.62, z - 0.06, 0.12, 0.03, 0.12, DARKW).n(x - 0.03, F0 + 0.65, z - 0.03, 0.06, 0.035, 0.06, DARKW, false, NOB);
     for (const [x, z] of [[0.1, z0], [1.2, z0], [x1, z0], [x1, -8.35], [x1, z1], [1.2, z1], [0.1, z1]]) post(x, z);
     for (const y of [0.42, 0.66]) { for (const z of [z0, z1]) s.t(0.145, y, z - 0.02, x1 - 0.19, 0.06, 0.04, LIGHT); s.t(x1 - 0.02, y, z0 + 0.045, 0.04, 0.06, z1 - z0 - 0.09, LIGHT); }
@@ -3885,7 +3891,7 @@ function makeShop(scene, renderer) {
     jar(K, -0.7, 2.35, 0.08, 0.16, 0.22, "#9fd0c0"); jar(K, -0.48, 2.35, 0.08, 0.16, 0.2, "#d9c9a0"); jar(K, -0.26, 2.35, 0.08, 0.16, 0.24, "#c98a5a"); sack(K, 0, 2.35, 0.05, 0.34, 0.32, 0.24); bottle(K, 0.44, 2.35, 0.1, 0.1, 0.3, "#7cc4ff"); jar(K, 0.6, 2.35, 0.08, 0.16, 0.2, "#c4a0ff");
     sack(K, -0.7, 3.25, 0.05, 0.4, 0.36, 0.26); sack(K, -0.26, 3.25, 0.05, 0.36, 0.28, 0.26, "#a8946a"); crate(K, 0.2, 3.25, 0.04, 0.44, 0.3, 0.26); jar(K, 0.7, 3.25, 0.1, 0.14, 0.24, "#9fd0c0");
   }
-  { // a chest with a cushion against the west wall: bands, rivets, a lock; a padded shelf above it
+  yield; { // a chest with a cushion against the west wall: bands, rivets, a lock; a padded shelf above it
     const K = turn(s, 0, -6.75, 1);
     for (const [a, b] of [[-0.55, 0.25], [0.45, 0.25], [-0.55, 0.95], [0.45, 0.95]]) K.t(a, F0, b, 0.1, 0.04, 0.1, DARKW, false, SIDES);
     K.w(-0.55, F0 + 0.04, 0.25, 1.1, 0.46, 0.8, WOOD, false, SIDES).w(-0.57, 0.73, 0.23, 1.14, 0.07, 0.84, sh(WOOD, 1.12)).n(-0.55, 0.41, 1.05, 1.1, 0.012, 0.004, sh(WOOD, 0.66), false, FR).n(-0.55, 0.57, 1.05, 1.1, 0.012, 0.004, sh(WOOD, 0.66), false, FR);
@@ -3901,7 +3907,7 @@ function makeShop(scene, renderer) {
     const C = turn(s, 0, -5.9, 1); C.w(-0.33, 1.75, 0.04, 0.66, 0.1, 0.03, WOOD, false, FR).t(-0.33, 1.85, 0.04, 0.66, 0.02, 0.04, DARKW, false, FR);
     [[-0.25, RED, 0.34], [0, BLUE, 0.44], [0.24, "#c9a36a", 0.28]].forEach(([px, c, l]) => { C.n(px - 0.015, 1.78, 0.07, 0.03, 0.03, 0.07, BRASS, false, FR).c(px - 0.025, 1.78 - l, 0.1, 0.05, l, 0.02, c, false, SIDES).n(px - 0.035, 1.76 - l, 0.095, 0.07, 0.05, 0.03, BRASS, false, NOT).n(px - 0.029, 1.78 - l * 0.5, 0.096, 0.058, 0.02, 0.028, GOLD, false, SIDES); });
   }
-  { // a perch on its stand: crossed feet, a turned post with collars, the bar, a seed cup, a bell
+  yield; { // a perch on its stand: crossed feet, a turned post with collars, the bar, a seed cup, a bell
     const x = 0.9, z = -5.2; s.t(x - 0.28, F0, z - 0.04, 0.56, 0.05, 0.08, DARKW, false, NOB).t(x - 0.04, F0, z - 0.28, 0.08, 0.045, 0.56, DARKW, false, NOB).t(x - 0.04, F0 + 0.05, z - 0.04, 0.08, 1.17, 0.08, WOOD, false, SIDES);
     for (const [a, b] of [[-0.3, -0.045], [0.24, -0.045], [-0.045, -0.3], [-0.045, 0.24]]) s.n(x + a, F0, z + b, a === -0.045 ? 0.09 : 0.06, 0.06, a === -0.045 ? 0.06 : 0.09, BRASS, false, NOB);
     for (const y of [0.5, 0.9, 1.3]) s.n(x - 0.055, y, z - 0.055, 0.11, 0.035, 0.11, BRASS);
@@ -3911,7 +3917,7 @@ function makeShop(scene, renderer) {
     s.n(x + 0.37, 1.3, z - 0.006, 0.012, 0.1, 0.012, IRON, false, SIDES).n(x + 0.345, 1.24, z - 0.03, 0.06, 0.06, 0.06, BRASS, false, NOB).n(x + 0.335, 1.21, z - 0.04, 0.08, 0.03, 0.08, BRASS).n(x + 0.365, 1.18, z - 0.01, 0.02, 0.03, 0.02, IRON, false, NOT);
     stall(x, 1.505, z, 1.2, 0.5);
   }
-  { // a crate with a wicker nest, a sack of seed beside it; the cat-bed out on the floor
+  yield; { // a crate with a wicker nest, a sack of seed beside it; the cat-bed out on the floor
     crate(s, 0.2, F0, -4.3, 0.75, 0.75, 0.75); const cx = 0.575, cz = -3.925, top = wicker(s, cx, F0 + 0.772, cz, 0.375, 4, "#b8863e", 0.04); disc(s.h, cx, top, cz, 0.25, 0.004, STRAW);
     for (let k = 0; k < 8; k++) { const a = k * 0.8; s.n(cx + Math.cos(a) * 0.2 - (k % 2 ? 0.1 : 0.015), top + 0.004, cz + Math.sin(a) * 0.2 - (k % 2 ? 0.015 : 0.1), k % 2 ? 0.2 : 0.03, 0.016, k % 2 ? 0.03 : 0.2, sh(STRAW, 0.85 + (k % 3) * 0.12), false, NOB); }
     stall(cx, top + 0.005, cz, 0.8, 0.6); sack(s, 1.02, F0, -4.12, 0.44, 0.52, 0.4);
@@ -3919,8 +3925,8 @@ function makeShop(scene, renderer) {
     s.c(bx + 0.2, t2 - 0.01, bz - 0.4, 0.2, 0.06, 0.3, BLUE, false, NOB).c(bx + 0.21, t2 + 0.05, bz - 0.39, 0.18, 0.012, 0.1, "#7cc4ff", false, NOB).n(bx - 0.62, F0, bz + 0.3, 0.12, 0.12, 0.12, "#f2a7c3", false, NOB).n(bx - 0.6, F0 + 0.12, bz + 0.32, 0.08, 0.02, 0.08, "#e58aa8", false, NOB).n(bx - 0.5, F0, bz + 0.36, 0.16, 0.012, 0.012, "#f2a7c3", false, NOB);
     stall(bx, t2 + 0.022, bz, 0.9, -0.5);
   }
-  barrel(s, 0.7, F0, -2.6, 0.4375, 0.9); stall(0.7, F0 + 0.932, -2.6, 0.7, 0.6);
-  { // the tub: staves and hoops, water to the brim, a lily pad, a stone to sit on; a perch on a bracket above it
+  yield; barrel(s, 0.7, F0, -2.6, 0.4375, 0.9); stall(0.7, F0 + 0.932, -2.6, 0.7, 0.6);
+  yield; { // the tub: staves and hoops, water to the brim, a lily pad, a stone to sit on; a perch on a bracket above it
     const cx = 0.8, cz = -1.1; disc(alt(s.w, STV), cx, F0, cz, 0.5, 0.42, WOOD); for (const y of [0.33, 0.55]) disc(s.n, cx, y, cz, 0.5, 0.045, IRON2, { faces: 63, grow: 0.016 }); disc(s.n, cx, 0.6, cz, 0.4375, 0.034, "#2a6a9c", { faces: TOP });
     s.n(cx - 0.34, 0.634, cz + 0.12, 0.18, 0.008, 0.14, "#3f8a4a", false, NOB).n(cx - 0.3, 0.642, cz + 0.16, 0.06, 0.014, 0.06, "#f2a7c3", false, NOB).n(cx + 0.14, 0.634, cz - 0.3, 0.12, 0.004, 0.1, "#3f86b8", false, NOB).n(cx - 0.2, 0.634, cz - 0.3, 0.16, 0.004, 0.03, "#9fd0f0", false, NOB);
     disc(s.f, cx + 0.04, 0.6, cz - 0.02, 0.1875, 0.13, STN3, { q: 0.0625 }); disc(s.f, cx + 0.04, 0.73, cz - 0.02, 0.125, 0.02, STN2, { q: 0.0625 }); stall(cx + 0.04, 0.752, cz - 0.02, 0.55, 0.6);
@@ -3928,18 +3934,19 @@ function makeShop(scene, renderer) {
     disc(s.w, 0.6, 1.98, cz, 0.25, 0.05, LIGHT, { q: 0.0625, faces: 63 }); disc(s.n, 0.6, 1.99, cz, 0.25, 0.022, DARKW, { q: 0.0625, faces: SIDES, grow: 0.008 }); stall(0.6, 2.03, cz, 1.1, 0.7);
   }
   // pictures on the west wall
-  picture(turn(s, 0, -3.25, 1), -0.42, 2.55, 0.0, 0.84, 0.74, "#26404f", [".X.X.", "XXXXX", ".XXX.", "..X.."], { X: GOLD }, 0.09);
-  picture(turn(s, 0, -5.2, 1), -0.36, 2.95, 0.0, 0.72, 0.66, "#5a2a3a", ["..X..", ".XXX.", "XXXXX", ".X.X."], { X: GOLD }, 0.08);
+  yield; picture(turn(s, 0, -3.25, 1), -0.42, 2.55, 0.0, 0.84, 0.74, "#26404f", [".X.X.", "XXXXX", ".XXX.", "..X.."], { X: GOLD }, 0.09);
+  yield; picture(turn(s, 0, -5.2, 1), -0.36, 2.95, 0.0, 0.72, 0.66, "#5a2a3a", ["..X..", ".XXX.", "XXXXX", ".X.X."], { X: GOLD }, 0.08);
   // the two windows' displays: a panelled chest under each, its top a shelf
   const display = (cx) => { const K = turn(s, cx, 0, 2); K.w(-2, F0, 0, 4, 0.82, 0.62, WOOD, false, NOB).t(-2, F0, 0.62, 4, 0.1, 0.02, DARKW, false, FR).w(-2.04, 1.05, 0, 4.08, 0.05, 0.66, LIGHT).t(-2.02, 1.0, 0.62, 4.04, 0.05, 0.025, DARKW, false, FR);
     for (let i = 0; i < 5; i++) K.w(-1.92 + i * 0.78, 0.4, 0.62, 0.72, 0.54, 0.018, sh(WOOD, 0.84), false, FR).w(-1.86 + i * 0.78, 0.46, 0.638, 0.6, 0.42, 0.016, sh(WOOD, 1.12), false, FR).n(-1.58 + i * 0.78, 0.65, 0.654, 0.04, 0.04, 0.02, BRASS, false, FR); };
-  display(3.6); display(12.8);
-  disc(s.c, 3.6, 1.1, -0.33, 0.25, 0.04, RED, { q: 0.0625 }); disc(s.n, 3.6, 1.11, -0.33, 0.25, 0.016, GOLD, { q: 0.0625, faces: SIDES, grow: 0.006 }); stall(3.6, 1.141, -0.33, 0.8, 0);
-  { const x = 1.9, z = -0.5; s.n(x, 1.1, z, 0.32, 0.03, 0.32, BRASS, false, NOB).n(x, 1.55, z, 0.32, 0.03, 0.32, BRASS).n(x + 0.1, 1.58, z + 0.1, 0.12, 0.03, 0.12, BRASS, false, NOB).n(x + 0.14, 1.61, z + 0.14, 0.04, 0.06, 0.04, BRASS, false, NOB);
+  yield; display(3.6); display(12.8);
+  yield; disc(s.c, 3.6, 1.1, -0.33, 0.25, 0.04, RED, { q: 0.0625 }); disc(s.n, 3.6, 1.11, -0.33, 0.25, 0.016, GOLD, { q: 0.0625, faces: SIDES, grow: 0.006 }); stall(3.6, 1.141, -0.33, 0.8, 0);
+  yield; { const x = 1.9, z = -0.5; s.n(x, 1.1, z, 0.32, 0.03, 0.32, BRASS, false, NOB).n(x, 1.55, z, 0.32, 0.03, 0.32, BRASS).n(x + 0.1, 1.58, z + 0.1, 0.12, 0.03, 0.12, BRASS, false, NOB).n(x + 0.14, 1.61, z + 0.14, 0.04, 0.06, 0.04, BRASS, false, NOB);
     for (const [a, b] of [[0, 0], [0.1, 0], [0.2, 0], [0.3, 0], [0, 0.1], [0.3, 0.1], [0, 0.2], [0.3, 0.2], [0, 0.3], [0.1, 0.3], [0.2, 0.3], [0.3, 0.3]]) s.n(x + a, 1.13, z + b, 0.02, 0.42, 0.02, BRASS, false, SIDES); s.n(x + 0.02, 1.3, z + 0.15, 0.28, 0.02, 0.02, WOOD).n(x + 0.1, 1.13, z + 0.1, 0.08, 0.03, 0.08, "#7d8590", false, NOB); }
   s.c(4.7, 1.1, -0.52, 0.44, 0.1, 0.4, PURPLE, false, NOB).n(4.694, 1.14, -0.526, 0.452, 0.02, 0.412, GOLD, false, SIDES).c(4.75, 1.2, -0.47, 0.34, 0.03, 0.3, sh(PURPLE, 1.2), false, NOB).n(4.9, 1.23, -0.34, 0.04, 0.008, 0.04, GOLD, false, NOB);
-  pot(s, 5.35, 1.1, -0.33, "#7d8590", 11, "#f2a7c3"); pot(s, 2.65, 1.1, -0.36, "#9a5a3a", 12);
+  yield; pot(s, 5.35, 1.1, -0.33, "#7d8590", 11, "#f2a7c3"); pot(s, 2.65, 1.1, -0.36, "#9a5a3a", 12);
 
+  yield;
   /* ===== the music corner, north-west, by the fire: the barrel organ on its stand, its rolls on the shelves, two armchairs, a round rug ===== */
   const OR = [1.7, -11.5];
   const armchair = (k, c, c2) => { // facing +z, 0.9 wide
@@ -3951,7 +3958,7 @@ function makeShop(scene, renderer) {
     for (const [a, b] of [[-0.16, 0.62], [0.12, 0.62], [-0.16, 0.9], [0.12, 0.9]]) k.n(a, b, -0.26, 0.04, 0.04, 0.012, BRASS, false, FR); for (const a of [-0.03, 0.25, -0.31]) k.n(a + 0.02, 0.52, -0.26, 0.012, 0.52, 0.005, sh(c2, 0.8), false, FR);
     for (const sg of [-1, 1]) { const x = sg > 0 ? 0.3 : -0.44; k.c(x, 0.2, -0.36, 0.14, 0.42, 0.74, c).c(x - 0.02, 0.6, -0.38, 0.18, 0.08, 0.78, c2).n(x + 0.03, 0.3, 0.38, 0.08, 0.24, 0.012, sh(c, 0.8), false, FR).n(x + 0.05, 0.62, 0.4, 0.04, 0.04, 0.012, BRASS, false, FR); }
   };
-  { const K = turn(s, OR[0], -RD, 0);
+  yield; { const K = turn(s, OR[0], -RD, 0);
     // the stand: turned legs, brass collars, stretchers
     for (const [a, b] of [[-0.5, 0.16], [0.43, 0.16], [-0.5, 0.66], [0.43, 0.66]]) K.t(a, F0, b, 0.07, 0.6, 0.07, DARKW, false, SIDES).n(a - 0.01, F0 + 0.34, b - 0.01, 0.09, 0.03, 0.09, BRASS).n(a - 0.01, F0, b - 0.01, 0.09, 0.04, 0.09, BRASS, false, NOB);
     K.t(-0.43, F0 + 0.16, 0.675, 0.86, 0.04, 0.04, DARKW).t(-0.43, F0 + 0.16, 0.175, 0.86, 0.04, 0.04, DARKW).t(-0.56, 0.8, 0.1, 1.12, 0.05, 0.7, DARKW);
@@ -3981,16 +3988,17 @@ function makeShop(scene, renderer) {
     k.t(x - 0.03, y + 0.49, z + 0.01, 0.06, 0.46, 0.05, DARKW, false, FR); for (let i = 0; i < 4; i++) k.n(x - 0.034, y + 0.56 + i * 0.09, z + 0.06, 0.068, 0.01, 0.006, BRASS, false, FR);
     k.t(x - 0.045, y + 0.95, z, 0.09, 0.13, 0.05, WOOD, false, FR); for (let i = 0; i < 3; i++) k.n(x - 0.075, y + 0.97 + i * 0.04, z + 0.015, 0.03, 0.02, 0.02, CREAM).n(x + 0.045, y + 0.97 + i * 0.04, z + 0.015, 0.03, 0.02, 0.02, CREAM);
     for (const a of [-0.016, 0.008]) k.n(x + a, y + 0.125, z + 0.1, 0.006, 0.83, 0.004, CREAM, false, FR); };
-  lute(turn(s, 0, -11.45, 1), 0, 1.5, 0.02); s.n(0.02, 2.62, -11.47, 0.06, 0.03, 0.04, BRASS, false, 63 & ~NX);
-  armchair(turn(s, 0.72, -10.35, 1, F0), "#2f5d3a", "#3f7a4a"); piece((k) => armchair(k, "#2f5d3a", "#3f7a4a"), 2.95, -9.7, Math.PI + 0.42);
-  { const cx = 1.875, cz = -10.47; disc(s.c, cx, F0, cz, 1, 0.012, "#26404f"); [[0.875, GOLD, 0.008], [0.75, "#8a1826", 0.005], [0.5, GOLD, 0.008], [0.375, "#26404f", 0.005], [0.125, GOLD, 0.009]].forEach(([R, c], i) => disc(s.c, cx, F0 + 0.012, cz, R, 0.004 + i * 0.002, c, { faces: TOP }));
+  yield; lute(turn(s, 0, -11.45, 1), 0, 1.5, 0.02); s.n(0.02, 2.62, -11.47, 0.06, 0.03, 0.04, BRASS, false, 63 & ~NX);
+  yield; armchair(turn(s, 0.72, -10.35, 1, F0), "#2f5d3a", "#3f7a4a"); piece((k) => armchair(k, "#2f5d3a", "#3f7a4a"), 2.95, -9.7, Math.PI + 0.42);
+  yield; { const cx = 1.875, cz = -10.47; disc(s.c, cx, F0, cz, 1, 0.012, "#26404f"); [[0.875, GOLD, 0.008], [0.75, "#8a1826", 0.005], [0.5, GOLD, 0.008], [0.375, "#26404f", 0.005], [0.125, GOLD, 0.009]].forEach(([R, c], i) => disc(s.c, cx, F0 + 0.012, cz, R, 0.004 + i * 0.002, c, { faces: TOP }));
     // a small table between the chairs: a cup, a tambourine
     const tx = 1.8, tz = -9.6; disc(s.w, tx, F0, tz, 0.1875, 0.03, DARKW, { q: 0.0625 }); s.t(tx - 0.03, F0 + 0.03, tz - 0.03, 0.06, 0.42, 0.06, DARKW, false, SIDES).n(tx - 0.04, F0 + 0.24, tz - 0.04, 0.08, 0.03, 0.08, BRASS); disc(s.w, tx, F0 + 0.45, tz, 0.25, 0.035, LIGHT, { q: 0.0625, faces: 63 }); disc(s.n, tx, F0 + 0.455, tz, 0.25, 0.02, DARKW, { q: 0.0625, faces: SIDES, grow: 0.008 });
     s.n(tx - 0.14, 0.715, tz - 0.06, 0.07, 0.06, 0.07, PAPER, false, NOB).n(tx - 0.13, 0.775, tz - 0.05, 0.05, 0.003, 0.05, "#8a5a2a", false, TOP).n(tx - 0.07, 0.735, tz - 0.035, 0.025, 0.03, 0.02, PAPER).n(tx - 0.155, 0.715, tz - 0.075, 0.1, 0.008, 0.1, "#d9d4c4", false, SIDES | TOP);
     disc(s.n, tx + 0.08, 0.715, tz + 0.05, 0.09375, 0.03, "#8a1826", { q: 0.03125 }); disc(s.n, tx + 0.08, 0.745, tz + 0.05, 0.078125, 0.006, CREAM, { q: 0.03125 }); }
 
+  yield;
   /* ===== the hearth on the back wall: dressed stone, an arch and its keystone, the mantel and what stands on it, the fire ===== */
-  {
+  yield; {
     const K = turn(s, 4.6, -RD, 0);
     for (const sg of [-1, 1]) for (let j = 0; j < 6; j++) { const w = j % 2 ? 0.45 : 0.52, d = j % 2 ? 0.6 : 0.64; K.s(sg > 0 ? 0.6 : -0.6 - w, F0 + j * 0.25, 0, w, 0.25, d, j % 2 ? STN2 : STN3, false, FR); }
     for (let i = 0; i < 5; i++) K.s(-0.6 + i * 0.24, i === 2 ? 1.27 : 1.35, 0, 0.24, i === 2 ? 0.46 : 0.38, i === 2 ? 0.67 : i % 2 ? 0.6 : 0.62, i === 2 ? STN3 : i % 2 ? STN2 : STN1, false, FR);
@@ -4020,8 +4028,9 @@ function makeShop(scene, renderer) {
     for (let k = 0; k < 11; k++) for (const x of [3.34, 5.72]) s.c(x, F0, -10.58 + k * 0.1, 0.14, 0.008, 0.06, CREAM, false, NOB);
   }
 
+  yield;
   /* ===== section 2, comptoir: the counter facing the door (pilasters, panels, a moulded top), scales, ledger, coins; behind it the shelves and the strongbox ===== */
-  {
+  yield; {
     const K = turn(s, DX, -9.5, 0), y = 1.27;
     K.t(-1.54, F0, -0.02, 3.08, 0.12, 0.66, DARKW, false, NOB).w(-1.5, F0 + 0.12, 0, 3, 0.86, 0.6, WOOD, false, SIDES).t(-1.54, 1.09, -0.02, 3.08, 0.07, 0.66, DARKW).t(-1.57, 1.16, -0.04, 3.14, 0.035, 0.7, TIM).w(-1.6, 1.195, -0.07, 3.2, 0.075, 0.76, LIGHT).n(-1.606, 1.215, 0.69, 3.212, 0.03, 0.008, BRASS, false, FR).n(-0.6, y, 0.3, 0.012, 0.003, 0.36, sh(LIGHT, 0.7), false, TOP).n(0.7, y, -0.05, 0.012, 0.003, 0.4, sh(LIGHT, 0.7), false, TOP);
     for (const x of [-1.5, -0.5, 0.42, 1.42]) K.t(x, F0 + 0.12, 0.6, 0.08, 0.86, 0.035, DARKW, false, FR).t(x - 0.014, 0.97, 0.6, 0.108, 0.05, 0.05, TIM, false, FR).t(x - 0.014, 0.37, 0.6, 0.108, 0.06, 0.05, TIM, false, FR).n(x + 0.03, 0.5, 0.635, 0.02, 0.4, 0.008, sh(DARKW, 0.7), false, FR);
@@ -4072,8 +4081,9 @@ function makeShop(scene, renderer) {
     disc(s.w, 7.4, F0 + 0.5, -10.72, 0.1875, 0.04, LIGHT, { q: 0.0625, faces: 63 }); disc(s.c, 7.4, F0 + 0.54, -10.72, 0.15625, 0.03, RED, { q: 0.0625 }); for (const [a, b] of [[7.27, -10.85], [7.48, -10.85], [7.27, -10.64], [7.48, -10.64]]) s.t(a, F0, b, 0.05, 0.5, 0.05, WOOD, false, SIDES); s.t(7.3, F0 + 0.2, -10.84, 0.2, 0.03, 0.03, DARKW).t(7.3, F0 + 0.2, -10.63, 0.2, 0.03, 0.03, DARKW);
   }
 
+  yield;
   /* ===== the curio shelves between the counter and the theatre: a cornice, a dark back, shelves with a lip, a ladder against them ===== */
-  {
+  yield; {
     const K = turn(s, 10.55, -RD, 0), zb = 0.1;
     K.w(0, F0, 0.04, 0.06, 3.9, 0.42, WOOD, false, FR).w(1.54, F0, 0.04, 0.06, 3.9, 0.42, WOOD, false, FR).t(0.012, F0, 0.46, 0.036, 3.9, 0.012, DARKW, false, FR).t(1.552, F0, 0.46, 0.036, 3.9, 0.012, DARKW, false, FR).w(0.06, F0, 0.04, 1.48, 3.9, 0.025, "#4a3520", false, PZ);
     K.t(-0.04, 4.13, 0.04, 1.68, 0.08, 0.46, DARKW, false, FR).t(-0.08, 4.21, 0.04, 1.76, 0.06, 0.5, TIM, false, FR).t(-0.02, F0, 0.04, 1.64, 0.1, 0.44, DARKW, false, FR & NOB);
@@ -4090,8 +4100,9 @@ function makeShop(scene, renderer) {
     pixk(K, SHOP_MINI, SHOP_PAL, 0.94, 1.43, zb + 0.32, 0.03, 0.03, false, 63); K.t(1.06, 1.05, zb + 0.3, 0.12, 0.02, 0.07, DARKW, false, NOB);
   }
 
+  yield;
   /* ===== section 3, tenues: the tailor's corner on the east wall. A round podium before a three-panel mirror, forms dressed, a rail, a sewing table ===== */
-  turn(s, RW, 0, 3);
+  yield; turn(s, RW, 0, 3);
   // a dress form, facing +z: a foot, a post, the linen bust in four steps and its seams; what it wears goes over (0 tunic, 1 gown, 2 cape, 3 none)
   const form = (k, wear, c = RED, c2 = GOLD) => { const LIN = "#d9c9a0", L0 = sh(LIN, 0.72);
     k.t(-0.22, 0, -0.03, 0.44, 0.04, 0.06, DARKW, false, NOB).t(-0.03, 0, -0.22, 0.06, 0.035, 0.44, DARKW, false, NOB).t(-0.03, 0.04, -0.03, 0.06, 0.72, 0.06, WOOD, false, SIDES).n(-0.045, 0.4, -0.045, 0.09, 0.03, 0.09, BRASS); for (const [a, b] of [[-0.24, -0.04], [0.18, -0.04], [-0.04, -0.24], [-0.04, 0.18]]) k.n(a, 0, b, a === -0.04 ? 0.08 : 0.06, 0.05, a === -0.04 ? 0.06 : 0.08, BRASS, false, NOB);
@@ -4114,7 +4125,7 @@ function makeShop(scene, renderer) {
       k.n(-0.284, 0.52, -0.222, 0.568, 0.03, 0.02, c2, false, 63 & ~PZ);
     } };
   SHOW.tenues = [14.9, plinth(14.9, -3.75, 0.6875, "ek2", [alt(s.w, [DARKW, "#553720"]), DARKW], [alt(s.w, STV), WOOD], PURPLE), -3.75];
-  { // the mirror's middle panel on the wall: a moulded frame, a crest, the glass in three tones under its glints; the two wings stand turned to the podium
+  yield; { // the mirror's middle panel on the wall: a moulded frame, a crest, the glass in three tones under its glints; the two wings stand turned to the podium
     const glass = (k, x, y, z, w, h) => { k.n(x, y, z, w, h * 0.3, 0.004, "#a9bfcc", false, PZ).n(x, y + h * 0.3, z, w, h * 0.5, 0.007, "#c4d9e6", false, PZ | BOT).n(x, y + h * 0.8, z, w, h * 0.2, 0.004, "#d6e6ee", false, PZ); for (const [a, b, l] of [[0.14, 0.55, 0.3], [0.24, 0.5, 0.2], [0.7, 0.2, 0.16]]) k.n(x + w * a, y + h * b, z + 0.007, 0.035, h * l, 0.004, "#eef7fc", false, FR); k.n(x, y, z + 0.004, w, 0.02, 0.006, "#8fa6b4", false, FR).n(x, y + h - 0.02, z + 0.004, w, 0.02, 0.004, "#8fa6b4", false, FR); };
     const panel = (k, w, crest) => { k.w(-w / 2, 0.08, 0, w, 2.2, 0.04, DARKW, false, 63).n(-w / 2, 0.084, 0.04, 0.06, 2.192, 0.02, GOLD, false, FR).n(w / 2 - 0.06, 0.084, 0.04, 0.06, 2.192, 0.02, GOLD, false, FR).n(-w / 2 + 0.06, 0.084, 0.04, w - 0.12, 0.056, 0.02, GOLD, false, FR).n(-w / 2 + 0.06, 2.22, 0.04, w - 0.12, 0.056, 0.02, GOLD, false, FR); glass(k, -w / 2 + 0.06, 0.14, 0.04, w - 0.12, 2.08);
       k.t(-w / 2 - 0.01, 0, -0.01, w + 0.02, 0.08, 0.07, DARKW, false, NOB); for (const a of [-w / 2, w / 2 - 0.07]) k.n(a - 0.006, 0.074, 0.04, 0.082, 0.082, 0.03, sh(GOLD, 1.12), false, FR).n(a - 0.006, 2.204, 0.04, 0.082, 0.082, 0.03, sh(GOLD, 1.12), false, FR);
@@ -4155,10 +4166,11 @@ function makeShop(scene, renderer) {
     pot(s, 11.05, 1.1, -0.3, "#7d8590", 13); pot(s, 14.6, 1.1, -0.2, "#9a5a3a", 14, GOLD, 0.16);
   }
 
+  yield;
   /* ===== section 4, emotes: a small theatre in the north-east corner. A round stage and its footlights in the open; on the back wall the curtain drawn open on a painted night ===== */
   const STG = [13.6, -9.2];
   SHOW.emotes = [STG[0], 0, STG[1]];
-  {
+  yield; {
     disc(alt(s.w, [DARKW, "#553720"]), STG[0], F0, STG[1], 1.375, 0.15, DARKW); disc(alt(s.w, STV), STG[0], F0 + 0.15, STG[1], 1.25, 0.15, WOOD); disc(s.n, STG[0], F0 + 0.06, STG[1], 1.375, 0.035, BRASS, { faces: 63, grow: 0.012 }); SHOW.emotes[1] = F0 + 0.3;
     { const ri = 0.9, ro = 1.0; for (let i = -16; i < 16; i++) for (let j = -16; j < 16; j++) { const d = Math.hypot(i + 0.5, j + 0.5) * 0.0625; if (d > ri && d < ro) s.n(STG[0] + i * 0.0625, F0 + 0.3, STG[1] + j * 0.0625, 0.0625, 0.005, 0.0625, "#ffd76a", "ek3", TOP); } }
     // footlights round the front: a shell behind each flame
@@ -4185,21 +4197,24 @@ function makeShop(scene, renderer) {
     TK.n(-0.05, 0.5, 0.54, 0.1, 0.12, 0.02, BRASS, false, FR).c(-0.2, F0 + 0.5, 0.16, 0.3, 0.1, 0.26, RED, false, NOB).c(-0.2, F0 + 0.6, 0.16, 0.1, 0.14, 0.1, GOLD, false, NOB).c(0, F0 + 0.6, 0.3, 0.1, 0.1, 0.1, BLUE, false, NOB).n(-0.17, F0 + 0.74, 0.19, 0.04, 0.04, 0.04, CREAM, false, NOB).n(0.03, F0 + 0.7, 0.33, 0.04, 0.04, 0.04, CREAM, false, NOB);
   }
 
+  yield;
   /* ===== lanterns on the walls (each section has its own), plants, pots ===== */
   // [x, y, z of the hook, side: 0 back wall, 1 east wall, 2 west wall]
   const WL = [[2.9, 3.4, -11.55, 0, "lamp"], [0.45, 3.2, -4.55, 2, "ek0"], [0.45, 3.2, -1.95, 2, "lamp"], [0.45, 3.2, -7.5, 2, "ek0"], [15.95, 3.2, -5.1, 1, "ek2"], [15.95, 3.2, -2.2, 1, "ek2"], [16.0, 3.5, -11.0, 1, "ek3"], [12.42, 3.5, -11.62, 0, "ek3"], [10.38, 3.4, -11.55, 0, "lamp"], [6.25, 3.4, -11.55, 0, "lamp"]];
-  for (const [x, y, z, side, key] of WL) {
+  yield; for (const [x, y, z, side, key] of WL) {
     const K = side === 0 ? turn(s, x, -RD, 0) : side === 1 ? turn(s, RW, z, 3) : turn(s, 0, z, 1), l = side === 0 ? z + RD : side === 1 ? RW - x : x;
     K.n(-0.025, y, 0, 0.05, 0.05, l + 0.03, IRON, false, FR).n(-0.025, y - 0.28, 0, 0.05, 0.28, 0.05, IRON, false, FR & NOT).n(-0.025, y - 0.14, 0.05, 0.05, 0.05, Math.min(0.2, l - 0.1), IRON, false, FR).n(-0.045, y - 0.33, 0, 0.09, 0.05, 0.02, IRON2, false, FR).n(-0.04, y + 0.05, l - 0.05, 0.08, 0.03, 0.08, BRASS, false, NOB);
     LANS.push([x, y, z, key]); S.box(x - 0.8, 0.268, z - 0.8, 1.6, 0, 1.6, "#4a3410", "spill", TOP);
   }
-  for (const [x, z, sd] of [[15.9, -1.0, 31], [15.9, -7.3, 33], [0.5, -9.6, 35]]) { (x < 8 ? turn(s, 0, z, 1) : turn(s, RW, z, 3)).n(-0.025, 3.3, 0, 0.05, 0.05, 0.53, IRON, false, FR).n(-0.045, 3.28, 0, 0.09, 0.09, 0.02, IRON2, false, FR); hang(s, x, 3.3, z, sd); }
-  pot(s, 6.55, F0, -0.5, "#9a5a3a", 15); pot(s, 9.85, F0, -0.5, "#7d8590", 16, RED); pot(s, 15.1, F0, -0.4, "#7d8590", 17);
+  yield; for (const [x, z, sd] of [[15.9, -1.0, 31], [15.9, -7.3, 33], [0.5, -9.6, 35]]) { (x < 8 ? turn(s, 0, z, 1) : turn(s, RW, z, 3)).n(-0.025, 3.3, 0, 0.05, 0.05, 0.53, IRON, false, FR).n(-0.045, 3.28, 0, 0.09, 0.09, 0.02, IRON2, false, FR); hang(s, x, 3.3, z, sd); }
+  yield; pot(s, 6.55, F0, -0.5, "#9a5a3a", 15); pot(s, 9.85, F0, -0.5, "#7d8590", 16, RED); pot(s, 15.1, F0, -0.4, "#7d8590", 17);
 
+  yield;
   /* ===== built: shell, front, top, cut ===== */
   const shell = S.build(), frontG = new T.Group(), topG = tp.v.build(), cutG = cu.v.build(false); frontG.add(fr.v.build()); cutG.visible = false; g.add(shell, frontG, topG, cutG);
-  for (const grp of [shell, frontG.children[0], topG]) grp.children.forEach((m) => { if (m.material === mats.eglass || m.material === mats.spill || m.material === mats.esun) m.castShadow = false; if (m.material === mats.eglass) m.renderOrder = 1; if (m.material === mats.esun) m.renderOrder = 2; });
+  yield; for (const grp of [shell, frontG.children[0], topG]) grp.children.forEach((m) => { if (m.material === mats.eglass || m.material === mats.spill || m.material === mats.esun) m.castShadow = false; if (m.material === mats.eglass) m.renderOrder = 1; if (m.material === mats.esun) m.renderOrder = 2; });
 
+  yield;
   /* ===== what moves: the door's two leaves, the bell, the hanging sign, the lanterns, the fire, the organ's crank, a ladder ===== */
   const leaf = (sg) => {
     const k = kit(), c = "#2f5d3a", c2 = sh(c, 0.8), X = (x, w) => (sg > 0 ? x : -x - w);
@@ -4222,8 +4237,9 @@ function makeShop(scene, renderer) {
   const flames = [0, 1, 2].map((i) => { const k = kit(); k.n(-0.1, 0, -0.08, 0.2, 0.34, 0.16, i === 1 ? "#ffd24a" : "#ff8a2a", "efire", NOB).n(-0.05, 0.34, -0.04, 0.1, 0.18, 0.08, i === 1 ? "#fff3a8" : "#ffb03a", "efire", NOB); const o = k.v.build(false); o.position.set(4.35 + i * 0.25, F0 + 0.36, -11.6 + (i % 2) * 0.1); g.add(o); return o; });
   const crank = (() => { const k = kit(); k.n(-0.04, -0.04, 0, 0.08, 0.08, 0.1, IRON).n(-0.03, -0.03, 0.1, 0.06, 0.26, 0.04, BRASS).n(-0.04, 0.2, 0.14, 0.08, 0.08, 0.14, WOOD); const o = k.v.build(false); o.position.set(OR[0] + 0.44, 1.15, -RD + 0.776); g.add(o); return o; })();
   const ladder = (x, z, h, lean) => { const k = kit(); for (const a of [-0.24, 0.19]) k.t(a, 0, -0.03, 0.05, h, 0.06, LIGHT, false, NOB); for (let y = 0.3; y < h - 0.1; y += 0.32) k.t(-0.19, y, -0.02, 0.38, 0.04, 0.04, WOOD, false, 63 & ~PX & ~NX); const o = k.v.build(); o.position.set(x, F0, z); o.rotation.x = -lean; g.add(o); };
-  ladder(11.7, -10.72, 3.85, 0.2);
+  yield; ladder(11.7, -10.72, 3.85, 0.2);
 
+  yield;
   /* ===== the clerk: a stout old merchant, plum beret and feather, brass spectacles, a grey beard and a big moustache; he flips a coin.
      Everything on him stands out of him: lapels, buttons, a watch chain, the apron's pocket and stitches, brows, nose, cheeks, the beard's locks ===== */
   const CK = [DX, -10.05];
@@ -4288,11 +4304,12 @@ function makeShop(scene, renderer) {
     api.update(0, null); return api;
   })();
 
+  yield;
   /* ===== small lives: bunting under the eaves, dust in the windows' light, glints on the gold, sparks, notes, smoke, water off the eaves ===== */
   const o3 = new T.Object3D(), M4 = new T.Matrix4(), M5 = new T.Matrix4(), V3 = new T.Vector3(), C3 = new T.Color();
   const FLAGC = [RED, GOLD, "#f3f0e7", "#2f6b34", "#2a6a9c", "#c4a0ff"], NF = 13, flags = [];
   const bun = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshLambertMaterial(), 2 * (NF * 3)); bun.frustumCulled = false; frontG.add(bun);
-  { let n = 0; for (const [ax, bx] of [[5.62, -0.36], [10.78, 16.76]]) { const pt = (k) => { const q = k / NF; return [lerp(ax, bx, q), lerp(4.5, 4.5, q) - 0.5 * 4 * q * (1 - q), lerp(1.42, 0.46, q)]; };
+  yield; { let n = 0; for (const [ax, bx] of [[5.62, -0.36], [10.78, 16.76]]) { const pt = (k) => { const q = k / NF; return [lerp(ax, bx, q), lerp(4.5, 4.5, q) - 0.5 * 4 * q * (1 - q), lerp(1.42, 0.46, q)]; };
       for (let k = 0; k < NF; k++) { const a = pt(k), b = pt(k + 1), dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dx, dy, dz);
         o3.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); o3.rotation.set(0, Math.atan2(-dz, dx), 0); o3.rotateZ(Math.asin(dy / l)); o3.scale.set(l + 0.01, 0.025, 0.025); o3.updateMatrix(); bun.setMatrixAt(n, o3.matrix); bun.setColorAt(n++, C3.set("#6b4f32"));
         flags.push({ p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 0.012, (a[2] + b[2]) / 2 + 0.02], i: n, s: flags.length }); for (let j = 0; j < 2; j++) bun.setColorAt(n++, C3.set(FLAGC[flags.length % FLAGC.length])); } }
@@ -4303,13 +4320,15 @@ function makeShop(scene, renderer) {
   const drips = Array.from({ length: ND }, () => { const x = -0.8 + rb() * 18, gab = x > 4.9 && x < 11.5; return [x, gab ? 1.92 : 1.22, rb() * 3, gab ? 7.7 : H]; });
   const GL = [[9.16, 1.46, -9.0], [9.3, 1.52, -9.06], [9.42, 1.43, -8.98], [6.93, 1.52, -9.26], [9.06, 0.93, -11.64], [7.6, 6.7, 1.63], [8.7, 5.9, 1.63], [8.3, 6.5, 1.63], [DX, 0.76, -8.86], [6.8, 1.86, -11.8], [10.75, 1.95, -11.8], [5.08, 2.15, -11.4]];
   const NCOL = ["#fff0c0", "#dfe9f2", "#fffef6", "#c8c8d0", "#ffb03a", "#f5d76e"];
-  for (let i = 0; i < NB; i++) bits.setColorAt(i, C3.set(NCOL[i < NM ? 0 : i < NM + ND ? 1 : i < NM + ND + NG ? 2 : i < NM + ND + NG + NS ? 3 : i < NB - NN ? 4 : 5]));
-  for (let i = 0; i < NN; i++) bits.setColorAt(NB - NN + i, C3.set(["#f5d76e", "#f2a7c3", "#7cc4ff"][i % 3]));
+  yield; for (let i = 0; i < NB; i++) bits.setColorAt(i, C3.set(NCOL[i < NM ? 0 : i < NM + ND ? 1 : i < NM + ND + NG ? 2 : i < NM + ND + NG + NS ? 3 : i < NB - NN ? 4 : 5]));
+  yield; for (let i = 0; i < NN; i++) bits.setColorAt(NB - NN + i, C3.set(["#f5d76e", "#f2a7c3", "#7cc4ff"][i % 3]));
   const ZERO = new T.Matrix4().makeScale(0, 0, 0);
 
+  yield;
   /* ===== light: the hearth, the nave, the east side; warm pools under the lanterns at night ===== */
   const lamps = [[4.6, 1.1, -10.7, "#ff9a4a", 9], [DX, 3.5, -5.6, "#ffc27a", 15], [13.2, 3.2, -6, "#ffb96a", 12]].map(([x, y, z, c, d]) => { const l = new T.PointLight(c, 0, d, 1.4); l.position.set(x, y, z); g.add(l); return l; });
 
+  yield;
   /* ===== the contract ===== */
   const wp = (x, z) => [x + SHOP.x, z + SHOP.z], wc = (c) => [c[0] + SHOP.x, c[1], c[2] + SHOP.z, c[3] + SHOP.x, c[4], c[5] + SHOP.z];
   const sections = [
@@ -4359,8 +4378,8 @@ function makeShop(scene, renderer) {
     for (let i = 0; i < NN; i++) { const q = (t * 0.33 + i / NN) % 1; o3.position.set(OR[0] - 0.4 + i * 0.16 + Math.sin(q * 9 + i) * 0.08, 2.3 + q * 1.1, -RD + 0.3); o3.scale.setScalar(0.07 * Math.sin(q * Math.PI)); o3.updateMatrix(); bits.setMatrixAt(n++, o3.matrix); }
     bits.instanceMatrix.needsUpdate = true;
   }
-  update({});
-  shopGate(scene, renderer);
+  yield; update({});
+  yield; shopGate(scene, renderer);
   return api;
 }
 // the gate (set dressing, world coordinates): two towers, the arch between them, its portcullis raised, the wall going off both ways
@@ -4385,7 +4404,7 @@ function shopGate(scene, renderer) {
 if (hk("echoppe") !== null) setTimeout(() => {
   putHtml(document.body, html`<canvas id="sc" data-css="position:fixed;inset:0;width:100vw;height:100vh;display:block"></canvas><div id="err" hidden></div>`);
   const R = new T.WebGLRenderer({ canvas: document.getElementById("sc"), antialias: true, preserveDrawingBuffer: true }); R.setPixelRatio(1); R.setSize(innerWidth, innerHeight, false);
-  const sc = new T.Scene(), cam = new T.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 500), W = makeWorld(sc, R, SHOP_OPTS), O = makeOwner(), shop = makeShop(sc, R); sc.add(O.g);
+  const sc = new T.Scene(), cam = new T.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 500), W = makeWorld(sc, R, SHOP_OPTS), O = makeOwner(), shop = atOnce(makeShop(sc, R)); sc.add(O.g);
   const night = hk("night") !== null ? 1 : 0, rainK = hk("rain") !== null ? 1 : 0, fix = hk("cam")?.split(",").map(Number), T0 = +(hk("t") ?? 3), sec = shop.sections.find((q) => q.id === hk("sec")), tall = hk("tall") !== null;
   const pl = sec && sec.show && hk("on") !== null ? { x: sec.show.p[0], z: sec.show.p[1 + 1], yaw: sec.show.yaw, y: sec.show.p[1] } : sec ? { x: sec.at[0], z: sec.at[1], yaw: sec.yaw } : hk("in") !== null ? { x: shop.walk.at(-1)[0], z: shop.walk.at(-1)[1], yaw: Math.PI } : hk("door") !== null ? { x: shop.walk.at(-3)[0], z: shop.walk.at(-3)[1], yaw: Math.PI } : { x: shop.walk[0][0], z: shop.walk[0][1], yaw: -Math.PI / 2 };
   O.g.position.set(pl.x, pl.y ?? W.ground(pl.x, pl.z) ?? 0, pl.z); O.g.rotation.y = pl.yaw; if (sec) sec.mark(true);

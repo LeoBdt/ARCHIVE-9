@@ -10,13 +10,13 @@ const floors = () => ({
 });
 let FLOOR;
 /** Lays the whole square: `at(x, z)` names the floor of a half-metre cell. Cells alike are laid as one piece (at most 8 m, as the lamps' light is worked out near each). */
-export function lay(v, grass, at, stair) {
+export function* lay(v, grass, at, stair) {
   const openings = (r) => cutOut(r, stair).flatMap(cellarCut);
   FLOOR = floors(); // (a mean of colours needs the engine up)
   const S = 0.5, nx = (2 * CX) / S, nz = (2 * CZ) / S, cell = new Array(nx * nz), MAX = 8 / S;
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) cell[i + j * nx] = at(-CX + (i + 0.5) * S, -CZ + (j + 0.5) * S);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { if (!(i & 31)) yield; cell[i + j * nx] = at(-CX + (i + 0.5) * S, -CZ + (j + 0.5) * S); }
   const kind = cell.slice();
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+  for (let j = 0; j < nz; j++, yield) for (let i = 0; i < nx; i++) {
     const k = cell[i + j * nx]; if (!k) continue;
     let w = 1, d = 1; while (w < MAX && i + w < nx && cell[i + w + j * nx] === k) w++;
     const row = (jj) => { for (let a = 0; a < w; a++) if (cell[i + a + jj * nx] !== k) return false; return true; };
@@ -27,7 +27,7 @@ export function lay(v, grass, at, stair) {
   // one sheet of stone just under: no hole shows where a large piece meets small ones
   SURF.auto = "flag"; for (const r of openings([-CX, -CZ, CX, CZ])) v.top(r[0], -0.04, r[1], r[2] - r[0], r[3] - r[1], FLOOR.yard[1]);
   // each metre of lawn its own green, as in the meadows
-  for (let x = -CX; x < CX; x += 4) for (let z = -CZ; z < CZ; z += 4) fmPatchTile(x, z, 4, GROUND[0], 2);
+  for (let x = -CX; x < CX; x += 4, yield) for (let z = -CZ; z < CZ; z += 4) fmPatchTile(x, z, 4, GROUND[0], 2);
   return (x, z) => kind[Math.floor((x + CX) / S) + Math.floor((z + CZ) / S) * nx];
 }
 function piece(v, grass, openings, k, x, z, w, d) {

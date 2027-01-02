@@ -9,7 +9,7 @@ import { PASS } from "./surroundings.js";
 
 
 
-export function init() {
+export function* init() {
 /* ---------- the south pass, as a pass (Léo, 25/12: « grosse coupure dans la montagne ») ----------
    What it was: a trench 16 m wide with two flat walls 20 to 84 m high, dead straight for 136 m, shut by rock at its far end; and the ring of
    mountains itself ended on a wall with no face (you saw through it from outside), 60 m and more above the plain.
@@ -26,6 +26,7 @@ export function init() {
   const H = (x, z) => (Math.hypot(x, z) > 300 ? 0 : mountAt(x, z));
   const byFire = (zc) => PASS.braz.some((b) => Math.abs(zc - b - 0.5) < 2.2);
   for (let z = 184; z < 300; z += 4) for (let x = -44; x < 44; x += 4) {
+    yield;
     const h = H(x + 2, z + 2); if (!h || h > 40) continue;
     // a face of this cell that looks down on a lower one: [dx, dz, the lower height]
     const faces = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [a, b, H(x + 2 + a * 4, z + 2 + b * 4)]).filter((f) => h - f[2] >= 4);
@@ -51,9 +52,9 @@ export function init() {
       if (h <= 30 && r() < 0.16 && faces.length) { const s = 0.6 + r() * 0.4, px = x + 1.4 + r() * 1.2, pz = z + 1.4 + r() * 1.2; treeLarch(px, pz, v, h, s * 0.6); }
     }
   }
-  natOff(); natOn("stone");
+  natOff(); natOn("stone"); yield;
   // gravel on the floor of the gorge, between the verge and the walls: flat patches, more of them towards the walls
-  for (let z = 244; z < 299; z += 0.9 + r() * 1.3) for (const s of [-1, 1]) {
+  for (let z = 244; z < 299; z += 0.9 + r() * 1.3, yield) for (const s of [-1, 1]) {
     let edge = 8; while (edge < 24 && !H(s * (edge + 2), z)) edge += 4;
     const w = 0.6 + r() * 1.6, d = 0.6 + r() * 1.4, x = 4.6 + r() ** 0.6 * (edge - 4.8 - w); if (x < 4.6) continue;
     v.top(s > 0 ? x : -x - w, 0.025, z, w, d, ["#77777f", "#6b6b75", "#8a8a92", "#6b5d52"][Math.floor(r() * 4)]);

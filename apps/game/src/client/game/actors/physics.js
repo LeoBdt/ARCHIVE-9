@@ -3,7 +3,7 @@ import { NONE, dyn, nearSolids } from "../engine/three-setup.js";
 import { roomAt, snd } from "../sound/sound.js";
 import { onStreet } from "../world/town.js";
 import { RL_CLIMB } from "../world/relief-slopes.js";
-import { CAVE, CZ, MZ, groundAt, inCastle, mIdx, mountAt, underCrypt } from "../world/land.js";
+import { CAVE, CZ, MZ, groundAt, inCastle, mIdx, mountAt, paved, underCrypt } from "../world/land.js";
 import { underCellar } from "../world/archive-plan.js";
 import { onLawn } from "../world/court.js";
 import { PAVED } from "../world/square-paving.js";
@@ -30,9 +30,9 @@ export function blocked(x, z, y) {
   return false;
 }
 export function floorAt(x, z, y) { let f = groundAt(x, z, y); for (const q of nearSolids(x, z)) if (over(q, x, z) && q[4] <= y + 0.36 && q[4] > f) f = q[4]; return f; }
-// where a frame's fall ends. Judged from where the feet were: on a slow frame you were already past a thin floor before it was looked at (through the
+// where a frame's fall ends, on the paving where there is some (floorAt is the bare ground: what is laid by it, the finales' rose for one, counts its own lift). Judged from where the feet were: on a slow frame you were already past a thin floor before it was looked at (through the
 // keep's into the crypt, through the meadow into what is dug under it)
-export const landAt = (x, z, was, y, ground) => floorAt(x, z, ground ? was : Math.max(was, y));
+export const landAt = (x, z, was, y, ground) => paved(x, z, floorAt(x, z, ground ? was : Math.max(was, y)));
 // what is under someone's feet: grass, stone, wood, carpet or water (one set of footsteps each)
 export function surfaceAt(p) {
   const { x, z } = p, g = groundAt(x, z, p.y);
@@ -61,13 +61,14 @@ export function moveP(dx, dz) {
 }
 // up and down for one frame. Returns how fast you were falling when you landed, else 0
 export function upDown(dt, jump) {
-  const q = player.position; if (jump && PH.ground) { PH.vy = 9; PH.ground = false; }
+  const q = player.position; if (jump && PH.ground) { PH.vy = 9; PH.ground = false; } const stood = PH.ground;
   // a step is judged from where your feet were before gravity pulled this frame: slow frames climb the same steps as fast ones
   const y0 = q.y; PH.vy -= 26 * dt; q.y += PH.vy * dt;
   // your head stops under what hangs over it: a ceiling, a slab
   if (q.y > y0) for (const s of nearSolids(q.x, q.z)) if (over(s, q.x, q.z) && s[1] >= y0 + 1.9 - 1e-6 && s[1] < q.y + 1.9) { q.y = s[1] - 1.9; PH.vy = 0; }
   const f = landAt(q.x, q.z, y0, q.y, PH.ground), v = PH.vy;
-  if (q.y <= f) { q.y = f; PH.vy = 0; PH.ground = true; return v; }
+  // off the edge of the paving (8 cm) the feet stay on the ground: no fall
+  if (q.y <= f || (stood && q.y < f + 0.1)) { q.y = f; PH.vy = 0; PH.ground = true; return v; }
   if (q.y > f + 0.05) PH.ground = false;
   return 0;
 }

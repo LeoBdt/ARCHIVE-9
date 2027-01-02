@@ -257,18 +257,19 @@ const HUTS = 3;
 // one seat every 0.9 around the table (a person is 0.7 wide), on the three sides away from the door's lane
 export const SEAT_PITCH = 0.9, SEAT_ARC = 2.1;
 
-export function init() {
+export function* init() {
 SURF.auto = true;
 // a « poste »: something to look at closely. Same mechanics everywhere: click it, the camera goes there, its objects answer the mouse.
 MARK = new T.MeshBasicMaterial({ color: "#ff4757" });
 // places along the streets, taken in order: 23-town.js (SLOTS, ROADS, SETBACK)
 layPlaza();
 WORLD_DECO = deco;
-CH.forEach((c, i) => {
+for (const [i, c] of CH.entries()) {
+  yield;
   // what stands around the house (path, lantern, bench…): with the world, or in the house's own group when it is still to be built (89-town-life.js)
   const deco = c.site ? (c.yard = new Vox(true)) : WORLD_DECO;
   c.hours ??= dayHours([], null, Date.now()); // a channel of the test hashes (channels.js)
-  const s = SLOTS[i]; if (!s) return; // no place left: it is on the board of 46-unhoused.js
+  const s = SLOTS[i]; if (!s) continue; // no place left: it is on the board of 46-unhoused.js
   const kind = c.cat === "AGENTS" ? "tower" : c.cat ? "house" : "stall", hs = hash(c.id), stall = kind === "stall";
   const [w, d] = SALON[kind];
   const h = kind === "tower" ? 7 + 2 * Math.log10(c.n + 1) : kind === "house" ? 5 + 1.6 * Math.log10(c.n + 1) : 3;
@@ -292,7 +293,7 @@ CH.forEach((c, i) => {
     if (kind === "house") { const cx = x0 + w - 2.6; top.box(cx, h, z0 + 1.4, 1.2, roofH + 1.2, 1.2, "#6b6b75").box(cx - 0.1, h + roofH + 1.2, z0 + 1.3, 1.4, 0.25, 1.4, "#3a3a44"); if (c.lively) smokers.push(V(cx + 0.6, h + roofH + 1.8, z0 + 2)); }
     if (kind === "tower") orbs.push({ c, p: V(s.x, h + roofH + 0.7, z0 + d / 2) });
   }
-  finish(b, base, top);
+  yield; finish(b, base, top); yield;
   if (!stall) b.flag = flag(kind === "tower" ? x0 + 0.4 : x0 + 1.4, h + (kind === "tower" ? 2.4 : b.roofH + 1.6), z0 + d / 2, c.cat === "AGENTS" ? "#3d2a4f" : "#b3202f");
   // dirt path to the door, a lantern on the far side from the south road
   for (let k = 0; k < SETBACK - 3; k++) deco.top(s.x - 1.5, 0.05, s.north ? s.rz - 3 - 1 - k : s.rz + 3 + k, 3, 1, EARTH.path[k % 3]); KEEP.push([s.x - 2, s.north ? s.rz - SETBACK - 0.5 : s.rz + 3, s.x + 2, s.north ? s.rz - 3 : s.rz + SETBACK + 0.5]);
@@ -339,9 +340,9 @@ CH.forEach((c, i) => {
     hot(st, px_ - 0.1, 0, pz - 0.1, 1.4, 2.2, 1.2, { frame: false, tip: () => fiche("Tout ce qui s'est dit ici", ["messages depuis l'ouverture du salon", fr(c.n)]) });
     hot(st, tb.x, 0.6, tb.z, tb.w, 1, tb.d, { frame: false, tip: () => { const t = shown().filter((n) => c.ago[n] < TALK_MIN), o = shown().filter((n) => c.ago[n] >= TALK_MIN); return fiche("Ici en ce moment", t.length ? `À table : ${t.join(", ")}` : "Personne à table", o.length ? `Devant la porte : ${o.join(", ")}` : ""); } });
   }
-});
+}
 // the huts by the east road, for the private conversations with ARCHIVE-9 (data/huts.js). Their land (TOWN_KEEP, town.js) holds HUTS of them: the next one would stand on the second street's places
-for (let i = 0; i < HUTS; i++) {
+for (let i = 0; i < HUTS; i++, yield) {
   const x0 = 98 + (i % 2) * 3, z0 = 72 + i * 12;
   const { base, top, roofH } = hall({ x0, z0, w: 7, d: 7, h: 4, wall: "#5a3a1e", roof: "#3a3a44", door: null, tex: "plain", lit: 0 });
   base.box(x0 - 0.12, 0, z0 + 2.3, 0.12, 2.6, 2.4, "#3a2a18").box(x0 - 0.2, 1.2, z0 + 3.3, 0.1, 0.4, 0.4, "#2b2b35");

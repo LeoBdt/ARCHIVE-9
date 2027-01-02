@@ -6,6 +6,7 @@ import { AC, SFX, snd } from "../sound/sound.js";
 import { ROADS } from "./town.js";
 import { CRYPT, CRYPT_WAYS, KEEP, banner, deco, flora, inCrypt, underCrypt } from "./land.js";
 import { fiche } from "../ui/info-sheet.js";
+import { treesBuild } from "./trees.js";
 import { posteSpine } from "./stations.js";
 import { brazierAt, torchAt } from "./flames.js";
 import { F, GLYPH, bookcase, buildings, candle, chest, finish, flag, hall, hot, oneDec, rug, stLabel, station, stool, table } from "./buildings.js";
@@ -533,7 +534,7 @@ export const set_fillVault = (v) => (fillVault = v);
 export const set_setAccess = (v) => (setAccess = v);
 
 
-export function init() {
+export function* init() {
 chronicles = (() => {
   const x0 = -27, z0 = 140, w = 18, d = 14, h = 7, wall = "#efe6cf", roof = "#26404f", st = "#8d8d98", wood = "#4a2f18";
   const { base, top, roofH } = hall({ x0, z0, w, d, h, wall, roof, door: "e", tex: "plain", beams: "#5a3a1e" });
@@ -725,8 +726,8 @@ critters.push({ tick() {
 { const a = hv("ask"); if (a) setTimeout(() => (a === "tidy" ? tidyCard() : a === "notes" ? notesCard() : a === "keys" ? keysCard() : a === "access" ? accessCard() : LEVERS[+a] && leverCard(LEVERS[+a]))); }
 
 // nature goes in once every building stands, then the static world is built
-scatter();
-add(deco.build()); add(afterYou(flora.build(false))); add(far.build());
+yield* scatter();
+{ const g = deco.build(); yield; yield* treesBuild(); add(g); } yield; add(afterYou(flora.build(false))); yield; add(far.build());
 // test hooks: rel=K opens the notes of the K-th release (0 = newest), month=YYYY-MM a register
 if (hv("rel")) openSheet(RELEASES[+hv("rel")]);
 if (hv("month")) openMonth(hv("month"));

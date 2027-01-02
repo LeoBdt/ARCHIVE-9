@@ -376,11 +376,12 @@ function occAdd(q, G = OCC) {
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = (i + 512) * 1024 + j + 512, a = G.grid.get(k); if (a) a.push(e); else G.grid.set(k, [e]); }
 }
 export const still = (o) => { for (let p = o; p && p !== scene; p = p.parent) if (p.position.lengthSq() > 1e-9 || p.rotation.x || p.rotation.y || p.rotation.z || p.scale.x !== 1) return false; return true; };
-export function occInit() {
+export function* occInit() {
   // (the timber band round a house is one box as wide as the house, drawn without its top and bottom, 35-buildings.js: the walls behind it hide you,
   // the band itself hides nothing. Kept, it was a ceiling at 3.1 m for the silhouette's rays: in a house you counted as hidden from any camera above it)
   const band = (q) => q[4] - q[1] < 0.31 && buildings.some((b) => Math.abs(q[0] - b.x0 + 0.1) < 0.01 && Math.abs(q[2] - b.z0 + 0.1) < 0.01 && Math.abs(q[3] - b.x0 - b.w - 0.1) < 0.01 && Math.abs(q[5] - b.z0 - b.d - 0.1) < 0.01);
-  scene.traverse((o) => { if (o.userData.bx && still(o)) { o.userData.occ = true; for (const q of o.userData.bx) if (!band(q)) occAdd(q); } });
+  const all = []; scene.traverse((o) => { if (o.userData.bx && still(o)) all.push(o); });
+  for (const o of all) { o.userData.occ = true; let n = 0; for (const q of o.userData.bx) { if (!band(q)) occAdd(q); if (!(++n & 255)) yield; } yield; }
   // what is not made of boxes (the waterfall's sheet) hides you by the box it declared
   for (const q of hides.list ?? []) occAdd([...q, "a"]);
 }

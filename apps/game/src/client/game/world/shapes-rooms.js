@@ -1,6 +1,6 @@
 import { R, Vox, cam, onTop, scene } from "../engine/three-setup.js";
 import { surfAs, surfGuess } from "../engine/surfaces.js";
-import { FM, fmCount, fmQuiet, fmRaw } from "./shapes.js";
+import { FM, fmCount, fmQuietly, fmRaw } from "./shapes.js";
 import { F, buildings } from "./buildings.js";
 import { fmFace, fmIndex, fmOn, fmPlain, fmRuns, fmVol } from "./shapes-placed.js";
 import { hk } from "../ui/pointing.js";
@@ -36,9 +36,9 @@ function fmRoom(b, free) {
 }
 let F_;
 
-export function init() {
+export function* init() {
 F_ = F; // the floor's level inside (35-buildings.js)
-fmQuiet(() => { const free = fmIndex(); for (const b of buildings) fmRoom(b, free); });
+yield* fmQuietly((function* () { const free = fmIndex(); for (const b of buildings) { fmRoom(b, free); yield; } })());
 // #formestat: what was laid, and what a frame draws (body[data-formes])
 if (hk("formestat")) setTimeout(() => {
   let tris = 0, meshes = 0; scene.traverse((m) => { if (m.isMesh && m.parent?.userData.fm) { tris += m.geometry.attributes.position.count / 3; meshes++; } });

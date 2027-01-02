@@ -6,6 +6,7 @@ import { devWorld } from "../../dev/worlds.ts";
 import * as channels from "../data/channels.js";
 import * as data from "../data/server-data.js";
 import * as boot from "../engine/boot.js";
+import { atOnce } from "../engine/slices.js";
 import * as cellar from "./archive-cellar.js";
 import { CELLAR } from "./archive-plan.js";
 import * as land from "./land.js";
@@ -16,9 +17,10 @@ import * as relief from "./relief.js";
 import * as town from "./town.js";
 
 /** These begin with what is tested here, then draw, which needs a browser. */
-function untilItDraws(step: () => void) {
+function untilItDraws(step: () => unknown) {
   try {
-    step();
+    const work = step();
+    if (work && typeof work === "object" && "next" in work) (atOnce as (w: unknown) => void)(work);
   } catch {
     // The tests check that what they read is there.
   }
@@ -32,7 +34,7 @@ describe("a world with a cellar", () => {
     (data.init as (snapshot: unknown) => void)(devWorld("ordinaire", Date.parse("2026-12-29T20:00:00.000Z")));
     for (const part of [channels, town, relief, slopes]) part.init();
     untilItDraws(land.init);
-    untilItDraws(() => { (cellar.buildCellar as (up: unknown) => void)({ shelves: [] }); });
+    untilItDraws(() => (cellar.buildCellar as (up: unknown) => unknown)({ shelves: [] }));
     untilItDraws(places.init);
     untilItDraws(lights.init);
     untilItDraws(cellar.init);

@@ -1,3 +1,4 @@
+import { whenBuilt } from "../engine/slices.js";
 import { $, DBG } from "../engine/boot.js";
 import { GATEKEEP } from "./loading-screen.js";
 import { HASH, S, hv } from "../engine/three-setup.js";
@@ -108,5 +109,5 @@ export function optsReplay() {
 }
 
 export function init() {
-setTimeout(() => { if (HASH.includes("annq")) annMany(hv("annq") === "fin", true); }, 500);
+whenBuilt(() => { if (HASH.includes("annq")) annMany(hv("annq") === "fin", true); }, { ms: 500 });
 }

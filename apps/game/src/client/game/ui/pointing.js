@@ -165,7 +165,7 @@ export function tipFor(h) {
   if (h.thing) return bubbleHtml(flowTip(h.thing), verbOf(h));
   if (h.door) return bubbleHtml(h.door.tip(), verbOf(h));
   if (!h.st) return "";
-  if (!h.item || S.st !== h.st) return bubbleHtml(fiche(h.st.name), "Ouvrir");
+  if (!h.item || S.st !== h.st) return bubbleHtml(h.part?.sheet ? h.part.tip() : fiche(h.st.name), "Ouvrir");
   // in a « poste »: an object with its line in the panel only says its name here (the line lights up and tells the rest)
   const full = h.part?.tip() ?? h.item.tip(h);
   return bubbleHtml(PANEL.rows.has(h.item) ? fiche(nameOf(full)) : full, verbOf(h));

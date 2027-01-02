@@ -792,7 +792,6 @@ kbd.kc.dk{background:#33333b!important;color:#e9e4d6!important;box-shadow:0 3px 
 #line .kr{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 10px}
 #line .kr>span{display:flex;align-items:center;gap:8px;background:#0d0d12;border:2px solid #e9e9ee;padding:5px 10px 5px 6px;font-size:12px;white-space:nowrap;box-shadow:3px 3px 0 #0a0a0d99}
 #line .kr>span.esc{border-color:#ff4757}
-#line .kr>span.alt{border-color:#5ef1ff}
 #line .ks{display:flex;align-items:center;gap:4px;padding-bottom:3px}
 #line .ks i{font-style:normal;padding-top:3px}
 /* it never runs under the till roll (374 wide with its edge, 22 from the right, 12 of air): centred, it stops short of it on both sides */
@@ -1504,7 +1503,8 @@ body.shopreal #shopdelta{display:none}
 .u2nn div{text-align:center;font:700 10px "Silkscreen",monospace;color:#fff}
 .u2nn img{width:36px;height:36px;margin-bottom:3px;background:#2b2b35;box-shadow:inset 0 0 0 3px #16161c}
 .u2k{display:inline-block;font:400 10px "Silkscreen",monospace;text-transform:uppercase;padding:3px 7px 2px;background:#e9e9ee;color:#0a0a0d;box-shadow:0 3px 0 #8d8d98;white-space:nowrap;line-height:12px;vertical-align:middle}
-.u2k.gd{background:#f5d76e;box-shadow:0 4px 0 #a87a10;font-size:14px;padding:6px 11px 4px;line-height:16px}
+.u2k.gn{background:#3ddc84;box-shadow:0 4px 0 #1f8a50}.u2k.gd{background:#f5d76e;box-shadow:0 4px 0 #a87a10}
+.u2k:is(.gn,.gd){font-size:14px;padding:6px 11px 4px;line-height:16px}
 .u2go{display:inline-flex;align-items:center;gap:9px;margin-top:-26px;padding:6px 12px 7px 8px;background:#0d0d12;border:2px solid #e9e9ee;box-shadow:4px 4px 0 #0a0a0d99;font:12px "JetBrains Mono",monospace;color:#e9e9ee;white-space:nowrap;pointer-events:auto;cursor:pointer}
 .u2sp{position:absolute;bottom:22px}
 .u2sp.l{left:6px}.u2sp.r{right:6px}.u2sp.m{left:50%;bottom:64px}

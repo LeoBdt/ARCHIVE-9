@@ -1,3 +1,4 @@
+import { whenBuilt } from "../engine/slices.js";
 import { $, REDUCED, V } from "../engine/boot.js";
 import { HASH, R, cam, cv, hv, scene, simT } from "../engine/three-setup.js";
 import { SECRETS, carnet, found } from "../world/surroundings.js";
@@ -275,9 +276,9 @@ BN_LOOKS = {
 };
 BST = bnStage("bstage");
 BSE = bnStage("bsecret");
-setTimeout(() => {
+whenBuilt(() => {
   if (hv("bn")) bannerTest(hv("bn").split(":")[0], hv("bt") == null ? null : +hv("bt"));
   if (HASH.includes("bboard")) bannerBoard();
   if (HASH.includes("lastsecret")) { const last = SECRETS[SECRETS.length - 1]; for (const s of SECRETS) if (s !== last) s.found = true; found(last); }
-}, 400);
+}, { ms: 400 });
 }

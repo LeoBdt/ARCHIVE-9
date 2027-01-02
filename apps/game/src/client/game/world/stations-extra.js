@@ -57,7 +57,7 @@ function p3Moss(v, f, p, a0, a1, y0, top, n, seed) {
 // a rivet or a nail's head on a standing face
 const p3Dot = (v, f, p, a, y, hex = P_RIVET, s = 0.0625, e = 0.012) => (f === 0 ? v.box(p, y, a, e, s, s, hex, false, 63 & ~2) : f === 1 ? v.box(p - e, y, a, e, s, s, hex, false, 63 & ~1) : f === 2 ? v.box(a, y, p, s, s, e, hex, false, 63 & ~32) : v.box(a, y, p - e, s, s, e, hex, false, 63 & ~16));
 
-/* --- 1. the well (40-castle.js): the kerb's coping and foot, the windlass and its crank, the bucket's hoops and bail, the roof's tiles --- */
+/* --- 1. the well (40-castle.js): the kerb's coping and foot, the windlass and its crank, the roof's tiles --- */
 function p3Well() {
   const v = p3Vox("Le puits"), S = "#7d7d8c", W = "#5a3a1e", R = "#8a2a33";
   p3m(v, "stone", () => {
@@ -85,11 +85,7 @@ function p3Well() {
     v.box(1.75, 3.37, 11.97, 0.3125, 0.08, 0.08, P_IRON).box(1.9825, 2.97, 11.97, 0.08, 0.4, 0.08, P_IRON).box(2.0625, 2.97, 11.955, 0.25, 0.11, 0.11, "#6b4527");
     // pegs through the posts, where the beam is let in
     for (const x of [-1.6625, 1.5375]) for (const [z, f] of [[12.15, 2], [11.85, 3]]) { p3Dot(v, f, z, x, 3.34, P_NAIL, 0.0625, 0.02); p3Dot(v, f, z, x + 0.06, 3.44, P_NAIL, 0.0625, 0.02); }
-    // the bucket: two hoops, its bail and the knot, the water it brought up
-    for (const y of [1.5625, 1.875]) v.box(-0.27, y, 11.73, 0.54, 0.0625, 0.54, P_IRON2, false, P_SIDES);
-    v.box(-0.29, 1.9, 11.97, 0.04, 0.24, 0.06, P_IRON).box(0.25, 1.9, 11.97, 0.04, 0.24, 0.06, P_IRON).box(-0.29, 2.14, 11.97, 0.58, 0.04, 0.06, P_IRON);
-    v.box(-0.06, 2.12, 11.94, 0.12, 0.1, 0.12, sh(P3_ROPE, 0.9)).box(-0.19, 2.004, 11.81, 0.38, 0.004, 0.38, "#2a6a9c", false, P_UP);
-    for (let i = 0; i < 4; i++) v.box(-0.25 + 0.004, 1.5, 11.75 + 0.125 * i + 0.11, 0.004, 0.5, 0.012, "#4a2f18", false, 2).box(0.242, 1.5, 11.75 + 0.125 * i + 0.11, 0.012, 0.5, 0.012, "#4a2f18", false, 1); // its staves
+    // (no small bucket on its rope: the pail is the one that goes down to the room, well-room.js)
     // the roof: flat tiles in rows on both slopes, a ridge, the boards' ends under the eaves
     const tile = (x, y, z, w, d, i) => v.box(x, y, z, w - P3_U, 0.03 + (p3r(i, y) < 0.3 ? 0.012 : 0), d, sh(R, 0.84 + p3r(i * 3.1, z) * 0.34), false, P_NOFOOT);
     for (let i = 0; i < 18; i++) { tile(-2.3 + i * 0.2555, 3.9, 10.5, 0.2555, 0.5, i); tile(-2.3 + i * 0.2555, 3.9, 13, 0.2555, 0.5, i + 40); }
@@ -123,7 +119,7 @@ function p3Graveyard() {
       const kerb = (Xr, x, z, len, seed) => p3Stones(v, Xr, X + x, y0 + 0.03, Z + z, len, 0.07, 0.125, "#7a7468", seed, P_NOFOOT);
       kerb(false, 13.475, 8, 3.1, 41); kerb(false, 16.4, 8, 3.1, 42); kerb(false, 13.475, 12.5, 7.9, 43); kerb(false, 16.4, 13.1, 7.3, 44);
       kerb(true, 0.8, 10.975, 11.8, 45); kerb(true, 0.8, 12.5, 12.675, 46); kerb(true, 16.525, 10.975, 12.675, 47); kerb(true, 17.15, 12.5, 12.05, 48);
-      p3Moss(v, 2, Z + D + 0.0625, X + 0.8, X + 12, y0 + 0.02, y0 + 0.9, 7, 51); p3Moss(v, 2, Z + D + 0.0625, X + 18, X + 29.2, y0 + 0.02, y0 + 0.9, 7, 52);
+      p3Moss(v, 2, Z + D, X + 0.8, X + 12, y0 + 0.27, y0 + 0.9, 7, 51); p3Moss(v, 2, Z + D, X + 18, X + 29.2, y0 + 0.27, y0 + 0.9, 7, 52); // on the wall itself, over its foot
     });
     p3Hang(v); }
   // 3. the caveau: bases and capitals on its pilasters, their flutes, dentils under the cornice, a keystone over each bay, the plaque's
@@ -473,10 +469,8 @@ function p3Rules() {
   p3Hang(v);
 }
 
-export function init() {
-/*RUN*/
-p3Well(); p3Graveyard(); p3Board(); p3Crier(); p3Piles();
-  p3Engine(); p3Boiler(); p3Register(); p3Chronicles(); p3Tapestry(); p3Rules();
-  for (const b of buildings) if (b.kind === "salon") p3DayBoard(b);
+export function* init() {
+  for (const draw of [p3Well, p3Graveyard, p3Board, p3Crier, p3Piles, p3Engine, p3Boiler, p3Register, p3Chronicles, p3Tapestry, p3Rules]) { draw(); yield; }
+  for (const b of buildings) if (b.kind === "salon") { p3DayBoard(b); yield; }
   { const fill0 = fillVault; set_fillVault(() => { fill0(); p3Vault(); }); p3Vault(); }
 }

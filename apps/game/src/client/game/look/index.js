@@ -1,5 +1,6 @@
 import { SEW } from "../world/sewers-hook.js";
 import * as T from "three";
+import { atOnce, drawing } from "../engine/slices.js";
 import { REDUCED } from "../engine/boot.js";
 import { GLOW, HANDS, LAMPS, R, S, cam, scene, simT } from "../engine/three-setup.js";
 import { L_, LPOOL, haloTex } from "../world/lights.js";
@@ -30,13 +31,13 @@ import { initShopLight, shopLit } from "./shop-light.js";
    install(), once, on a finished world and before its first frame. No box is added to the world and nothing is drawn from its seeds. One file per kind of effect. */
 const FLAME = 1.75;
 // three.js names every material, geometry and texture with Math.random, which the game seeds: what the look makes must not draw from it, or people would change
-function aside(fn) { const own = Math.random; let s = 90210; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; try { return fn(); } finally { Math.random = own; } }
-export const install = () => aside(start);
-function start() {
-  initUniforms(); initLight(); initSky(); initWater(); initPost();
+const apart = (work) => { let s = 90210; return drawing(() => { s = (s * 16807) % 2147483647; return s / 2147483647; }, work); };
+export const install = () => apart(start());
+function* start() {
+  initUniforms(); initLight(); initSky(); initWater(); initPost(); yield;
   glowOf(GLOW, 1.75); glowOf(LAMPS, 4.2); glowOf(HANDS, 3.2); scene.traverse((o) => { if (o.isInstancedMesh && o.userData.flame) glowOf(o.material, FLAME); });
-  initTextures(); initWind(); initDeep(); initGrass(); initLife(); initPools(); initShopLight(); installWear(); bakeVolume(); initPalette(grassMat); initMirror(); halo(); mirrorHide.push(grassMesh()); later(staleAbove);
-  settle();
+  for (const part of [initTextures, initWind, initDeep, initGrass, initLife, initPools, initShopLight, installWear]) { yield; part(); } yield* bakeVolume(); initPalette(grassMat); initMirror(); halo(); mirrorHide.push(grassMesh()); later(staleAbove);
+  yield* settle();
 }
 // the glow round a lamp is a picture of four hard rings on 16 squares: in a picture that has haze it reads as steps. Here it falls off smoothly
 function halo() {
@@ -45,14 +46,15 @@ function halo() {
   later(() => { haloTex.dispose(); haloTex.image = c; haloTex.magFilter = T.LinearFilter; haloTex.needsUpdate = true; });
 }
 const V2 = new T.Vector2(); let scan = 0;
-function frame() {
+function* frame() {
   cam.updateMatrixWorld(); R.getDrawingBufferSize(V2); cameraUniforms(cam, V2.x, V2.y); U.lkT.value = REDUCED ? 0 : simT; U.lkWet.value = WXS.wet; U.lkOut.value = S.room ? 0 : 1; U.lkLit.value = LPOOL.some((l) => l.intensity > 0) ? 1 : 0; U.lkWind.value = REDUCED ? 0 : 1 + 2.2 * (WXS.cur.wind + WXS.gust * 0.8); U.lkLampK.value = Math.max(L_.lamp, deepHere() ? 1 : 0, shopLit() ? SHOP_LAMP.day : 0, Math.min(0.7, (1 - WXS.cur.dk) * 1.6)) * 0.46;
   deepVolume(SEW.below); deepFrame();
-  lightFrame(); roomFrame(); shoreFrame(); aboveFrame(); grassFrame(); lifeFrame(); if (simT - scan > 4 || simT < scan) { scan = simT; wearAll(); }
+  yield; lightFrame(); roomFrame(); shoreFrame(); yield; aboveFrame(); yield; grassFrame(); lifeFrame(); if (simT - scan > 4 || simT < scan) { scan = simT; wearAll(); }
 }
 let odd = false;
-function paint() {
-  R.shadowMap.autoUpdate = false; odd = !odd; frame(); drawFull(odd); // (the shadows are redrawn one picture in two while a mirror needs the other one: what moves is 5 cm late at most)
+function* paint() {
+  R.shadowMap.autoUpdate = false; odd = !odd; yield* frame(); yield; yield* drawFull(odd); // (the shadows are redrawn one picture in two while a mirror needs the other one: what moves is 5 cm late at most)
 }
-// one picture of the game, on the canvas
-export function draw() { dense(); aside(paint); }
+// one picture of the game, on the canvas; the very first one is made in slices, under the loading screen (engine/first-picture.js)
+export const draw = () => atOnce(drawSlices());
+export function* drawSlices() { dense(); yield* apart(paint()); }
