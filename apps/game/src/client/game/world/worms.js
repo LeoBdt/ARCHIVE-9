@@ -1,4 +1,3 @@
-import { atOnce } from "../engine/slices.js";
 import * as T from "three";
 import { REDUCED, V } from "../engine/boot.js";
 import { S, Vox, cam, h2, simT, solid } from "../engine/three-setup.js";
@@ -34,10 +33,10 @@ const L = outing({
 export const LAMP = { name: "La lampe du mineur", at: new T.Vector3(-217.1, 1, 25.9), r: 2.6, text: () => "Une lampe de mineur, éteinte depuis longtemps. Un ver luisant s'y est installé : elle éclaire de nouveau." };
 const ROCK = ["#4a505c", "#434955", "#525966", "#4f5059", "#3f4550"];
 
-export function init() {
+export function* init() {
   const own = { name: L.name, col: "#6fb8e8", dose: 0.4, int: 0.05, warm: 0, min: 0.24, hem: 0.35 }; LUM.worms = own; LUM0.worms = { ...own }; MORE.deep.worms = [[0.02, 0.1, 0.17], 0.7, 0];
-  atOnce(raise(L, (v, far, near) => { vault(v); mouth(v, far, near); columns(v); shore(v, near); nests(v); miner(v, near); way(v, WAY, 1.3); for (const [x, z] of [[-107.4, 33], [-124, 31.4], [-143, 38.6], [-161, 36.4], [-177.4, 43.6]]) lamp(L, v, x, z); }));
-  sign(L, -106.4, 27.8, "Les vers luisants", [-122, 34]); worms(); lake(); bud(); flies = new Glow(420, L.root); hearts(); done = kept("worms").done === true; if (done) { lit.fill(true); front.fill(99); level.fill(1); open = 1; climb = 999; }
+  yield* raise(L, function* (v, far, near) { vault(v); yield; mouth(v, far, near); yield; columns(v); yield; shore(v, near); yield; nests(v); yield; miner(v, near); yield; way(v, WAY, 1.3); yield; for (const [x, z] of [[-107.4, 33], [-124, 31.4], [-143, 38.6], [-161, 36.4], [-177.4, 43.6]]) lamp(L, v, x, z); });
+  sign(L, -106.4, 27.8, "Les vers luisants", [-122, 34]); yield; worms(); yield; lake(); yield; bud(); yield; flies = new Glow(420, L.root); hearts(); yield; done = kept("worms").done === true; if (done) { lit.fill(true); front.fill(99); level.fill(1); open = 1; climb = 999; }
   L.offer = offer; L.note = note; L.step = step;
 }
 

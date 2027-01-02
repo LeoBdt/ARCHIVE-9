@@ -1,3 +1,4 @@
+import { step } from "../../game/engine/slices.js";
 import type { Trial } from "../declare.ts";
 
 export default {
@@ -6,8 +7,6 @@ export default {
   load: async () => {
     // Asked for before the world is built: its rooms are dug in the mountains.
     const { init } = await import("../../game/world/worms.js");
-    return () => {
-      init();
-    };
+    return () => step(init);
   },
 } satisfies Trial;

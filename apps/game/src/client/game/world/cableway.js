@@ -1,4 +1,3 @@
-import { atOnce } from "../engine/slices.js";
 import * as T from "three";
 import { REDUCED } from "../engine/boot.js";
 import { S, Vox, cam, h2, simT, solid } from "../engine/three-setup.js";
@@ -42,12 +41,12 @@ export const MAIL = { name: "Le sac du facteur", at: BAG, r: 2.4, text: () => "U
 const PLANK = ["#8a6a4a", "#7a5c40", "#94734f", "#6f5339"], STEEL = ["#4a5260", "#566070", "#3f4652"], RED = ["#b8413a", "#a63a34", "#c24a40"], CREAM = ["#e8dcc0", "#ddd0b2"], GOLD = "#ffc46b", WARM = "#ffd98a";
 
 const BULBS = 46, bulbAt = (i) => LOOP.x1 - ((LOOP.x1 - LOOP.x0) * i) / BULBS, hung = []; // the bulbs of the ropes, from the top down: [x, y, z, size]
-export function init() {
-  atOnce(raise(L, (v, far, near) => {
-    valley(v); stationA(v, far, near); stationB(v, far, near); stationC(v, far, near); stationD(v, far, near); wrecked(v, near); masts(v);
-    way(v, WAY, 1.3); for (const [x, z] of [[93.4, 128.4], [103, 130.4], [106.6, 142], [117.4, 149.4]]) lamp(L, v, x, z);
-  }));
-  sign(L, 88.6, 126.6, "Le téléphérique", [100, 130]); cabins(); wheels(); loopCabins(); glasses(); lights = new Glow(260, L.root); levers();
+export function* init() {
+  yield* raise(L, function* (v, far, near) {
+    valley(v); yield; stationA(v, far, near); yield; stationB(v, far, near); yield; stationC(v, far, near); yield; stationD(v, far, near); yield; wrecked(v, near); yield; masts(v); yield;
+    way(v, WAY, 1.3); yield; for (const [x, z] of [[93.4, 128.4], [103, 130.4], [106.6, 142], [117.4, 149.4]]) lamp(L, v, x, z);
+  });
+  sign(L, 88.6, 126.6, "Le téléphérique", [100, 130]); yield; cabins(); yield; wheels(); yield; loopCabins(); yield; glasses(); yield; lights = new Glow(260, L.root); yield; levers(); yield;
   const k = kept("cable"); done = k.done === true; fixed = done ? 3 : Math.min(3, k.fixed ?? 0); if (fixed > 0) cabs[0].u = 0; if (fixed > 1) cabs[1].u = 0; if (fixed > 2) lamps = [true, true, true]; alive = done ? 1 : 0;
   camVolume({ name: "cable", in: () => riding !== null, dist: 12, pitch: [0.02, 0.6] });
   L.offer = offer; L.note = note; L.step = step;
