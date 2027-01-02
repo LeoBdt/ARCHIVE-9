@@ -15,6 +15,8 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    outputs:
+      game-server: ${{ steps.game-server.outputs.hash }}
     services:
       postgres:
         image: pgvector/pgvector:0.8.1-pg18
@@ -38,6 +40,12 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # What the game's server is made of: the host keeps it running through an update that leaves this as it was.
+      - name: Fingerprint the game's server
+        id: game-server
+        run: |
+          hash=$(node apps/game/scripts/fingerprint.ts)
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
       - run: pnpm lint
       - run: pnpm typecheck
       # The proxy's own tests run the version production runs.
@@ -84,6 +92,18 @@ jobs:
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha
+      # With the base image of the day: its security updates restart the game once, with the next merge.
+      - name: Label the game's server
+        id: server
+        if: matrix.app == 'game'
+        env:
+          HASH: ${{ needs.check.outputs.game-server }}
+        run: |
+          base=$(docker buildx imagetools inspect --raw "$(sed -n 's/^FROM \([^ ]*\)$/\1/p' docker/game.Dockerfile)" \
+            | jq -r '.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64") | .digest')
+          label="archive-9.game-server=$HASH-${base#sha256:}"
+          echo "$label" | grep -xE 'archive-9\.game-server=[0-9a-f]{64}-[0-9a-f]{64}'
+          echo "label=$label" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v7
         with:
           context: .
@@ -92,6 +112,7 @@ jobs:
           build-args: GIT_SHA=${{ github.sha }}
           load: true
           tags: archive-9-${{ matrix.app }}:ci
+          labels: ${{ steps.server.outputs.label }}
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,mode=max,scope=${{ matrix.app }}
       # Starting without any variable must fail on env validation, which only runs once
@@ -112,6 +133,7 @@ jobs:
           test "${ok:-}" = 1
           docker stop smoke
           test "$(docker inspect --format '{{.State.ExitCode}}' smoke)" = 0
+          test "archive-9.game-server=$(docker inspect --format '{{ index .Config.Labels "archive-9.game-server" }}' smoke)" = "${{ steps.server.outputs.label }}"
       - uses: docker/build-push-action@v7
         if: github.event_name == 'push'
         with:
@@ -121,7 +143,9 @@ jobs:
           build-args: GIT_SHA=${{ github.sha }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          labels: |
+            ${{ steps.meta.outputs.labels }}
+            ${{ steps.server.outputs.label }}
           cache-from: type=gha,scope=${{ matrix.app }}
 
   # The check that protects main: green only when every image built and passed its smoke test.
