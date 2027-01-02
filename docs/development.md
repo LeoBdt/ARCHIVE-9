@@ -131,6 +131,8 @@ Run `pnpm dev:screen` and `pnpm --filter @archive-9/screen dev:client`, or go th
 
 The smoke test starts the image without any variable: it must fail on environment validation, which only runs once every import has resolved, so a missing package fails in CI instead of in production. The game needs no variable: its image must start, answer its health check and stop cleanly.
 
+The game's image also carries a fingerprint of its server, worked out in `check` by `apps/game/scripts/fingerprint.ts`: the host [restarts the game](self-hosting.md#updates) only when it changes. It follows the imports, so there is no list to keep. A test compares it with what Node really loads, and fails when the server starts reading another file of the repo: add that file to the script.
+
 Dependabot opens weekly updates for npm packages, GitHub Actions and the Dockerfiles.
 
 ## Conventions
