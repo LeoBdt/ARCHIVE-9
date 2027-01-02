@@ -6,7 +6,7 @@ import { snd } from "../sound/sound.js";
 import { CRYPT, groundAt, lanterns, underCrypt } from "./land.js";
 import { buildings, stations } from "./buildings.js";
 import { atelier, fires, pass, spells, torches, treasury } from "./castle.js";
-import { nightOnly } from "./surroundings.js";
+import { aloft, nightOnly } from "./surroundings.js";
 import { GY } from "./graveyard.js";
 import { CRYPT_LIGHTS } from "./chronicles-crypt.js";
 import { player, visitors } from "../actors/people.js";
@@ -197,7 +197,7 @@ let LV;
 export function mapClean() {
   const U = FALL_U, wet = [U.uWet.value, U.uShade.value, U.uGrey.value]; // the photo is of the land, not of its weather: dry, without cloud shadows
   const fog = scene.fog, off = [], hide = (o) => { if (o.visible) { o.visible = false; off.push(o); } };
-  [player, ...visitors, ...clouds, dome, sunDisc, ...puffs, ...sparks, ...nightOnly, ...stations.map((s) => s.marker)].forEach(hide);
+  [player, ...visitors, ...clouds, dome, sunDisc, ...puffs, ...sparks, ...nightOnly, ...aloft, ...stations.map((s) => s.marker)].forEach(hide);
   scene.traverse((o) => { if (o.isPoints || o.isSprite || o.isLineSegments) hide(o); });
   const was = LPOOL[0].intensity; LPOOL[0].intensity = 0; scene.fog = null; lightApply(aim("meadows"), false);
   U.uWet.value = U.uShade.value = U.uGrey.value = 0;

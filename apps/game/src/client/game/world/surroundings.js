@@ -33,6 +33,8 @@ import { html } from "../../ui/html.ts";
 // far: what you never bump into (too high or too thin); nightOnly: what only shows at night; critters: the small lives, one tick each
 export let far;
 export const nightOnly = [];
+// what hangs in the air (ropes, cabins): the map makes a column of all it sees from above, so it leaves these out
+export const aloft = [];
 export const critters = [];
 const tipCap = (f) => (f instanceof Fiche ? html`<span class=k>${f.t}</span>${f.body.map((x, i) => [i ? " · " : " : ", partLine(x)])}` : f);
 // a thing outdoors that answers the mouse: a line when you point at it, the same line at the bottom when you click it
