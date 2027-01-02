@@ -128,7 +128,7 @@ function plinth(v, near) {
 /* --- the two that drift: each its own body, and what stands on it goes with it --- */
 const movers = [];
 function slides() {
-  for (const s of SLIDES) { const l = LEDGES[s.i], v = new Vox(), g = new T.Group(), rock = [l[0], l[1]], reach = [Math.abs(s.x), Math.abs(s.z)]; l[0] = l[1] = 0; stone(v, v, l, s.i); l[0] = rock[0]; l[1] = rock[1]; g.add(v.build()); L.root.add(g);
+  for (const s of SLIDES) { const l = LEDGES[s.i], v = new Vox(), g = new T.Group(), rock = [l[0], l[1]], reach = [Math.abs(s.x), Math.abs(s.z)]; l[0] = l[1] = 0; stone(v, v, l, s.i); l[0] = rock[0]; l[1] = rock[1]; g.add(v.build()); g.position.set(rock[0], 0, rock[1]); L.root.add(g); // (at home before anyone comes near: it only drifts then)
     // its collision box is known all along its way, then follows it
     const q = solid(rock[0] - l[3] / 2 - reach[0], l[2] - 0.6, rock[1] - l[4] / 2 - reach[1], l[3] + 2 * reach[0], 0.6, l[4] + 2 * reach[1]); movers.push({ ...s, l, g, q, rest: rock }); }
 }
