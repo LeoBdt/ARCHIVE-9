@@ -218,9 +218,9 @@ describe("another machine changed the account meanwhile", () => {
     const later = (ms: number) => {
       session.frame((time += ms), 0.017, true);
     };
-    const connect = (account: GameAccount | null) => {
+    const connect = (account: GameAccount | null, figures = false) => {
       sent = [];
-      session.receive({ t: "welcome", id: 1, memberId: "1", now: 0, pose: toWire(mine.pose), players: [], account }, time);
+      session.receive({ t: "welcome", id: 1, memberId: "1", now: 0, pose: toWire(mine.pose), players: [], account, ...(figures && { figures }) }, time);
       later(2_000);
       return adopted.at(-1);
     };
@@ -273,6 +273,20 @@ describe("another machine changed the account meanwhile", () => {
     page.later(2_000);
     page.heard();
     expect(page.connect(SAVED)).toMatchObject({ pet: "renard", options: SAVED.options });
+  });
+
+  it("keeps the figures' setting from a server that doesn't know it, and tells the next one", () => {
+    const page = open();
+    page.connect(SAVED);
+    page.saves.keep("a9-opts", JSON.stringify({ amb: false, bots: true, stats: "line" }));
+    page.later(2_000);
+    page.heard();
+    page.later(2_000);
+    page.heard();
+    expect(said("options")).toEqual([{ t: "options", options: { amb: false, bots: true } }]);
+    const kept: GameAccount = { ...SAVED, options: { amb: false, bots: true } };
+    expect(page.connect(kept, true)).toMatchObject({ options: { amb: false, bots: true, stats: "line" } });
+    expect(said("options")).toEqual([{ t: "options", options: { amb: false, bots: true, stats: "line" } }]);
   });
 
   it("doesn't let what came from the browser win over a choice made elsewhere", () => {

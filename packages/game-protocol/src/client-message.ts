@@ -43,7 +43,8 @@ const clientMessage = z.discriminatedUnion("t", [
   /** They took the answer to their first letter: it is paid once. */
   z.strictObject({ t: z.literal("letter") }),
   z.strictObject({ t: z.literal("renew"), ticket: z.string().max(1_000) }),
-  z.strictObject({ t: z.literal("ping"), at: z.number() }),
+  /** `figures`: answer with the server's figures too. Only to a server whose welcome says it can. */
+  z.strictObject({ t: z.literal("ping"), at: z.number(), figures: z.literal(true).optional() }),
 ]);
 
 export type ClientMessage = z.infer<typeof clientMessage>;

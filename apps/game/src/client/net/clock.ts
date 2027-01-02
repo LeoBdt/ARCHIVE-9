@@ -21,6 +21,12 @@ export class ServerClock {
     this.#trips = [...this.#trips, { trip, offset: server + trip / 2 - received }].slice(-KEPT);
   }
 
+  /** How long the last one took, null before the first. */
+  get trip(): number | null {
+    const last = this.#trips.at(-1)?.trip ?? Infinity;
+    return last === Infinity ? null : last;
+  }
+
   now(local: number): number {
     let best = this.#trips[0];
     for (const one of this.#trips) if (best && one.trip < best.trip) best = one;

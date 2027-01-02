@@ -58,6 +58,11 @@ export class Track {
     return { pose: gone ? { ...pose, motion: "still" } : pose, lived };
   }
 
+  /** They were moving and stand there for want of news: all that was heard is shown, and nothing came for longer than their page would take. */
+  waits(local: number): boolean {
+    return this.#steps.length === 1 && this.#steps[0].pose.motion !== "still" && local - this.#heardAt > STUCK_MS;
+  }
+
   #next(): void {
     const [, next, ...rest] = this.#steps;
     if (next) this.#steps = [next, ...rest];

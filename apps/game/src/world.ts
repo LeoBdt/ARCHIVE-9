@@ -1,5 +1,5 @@
 import type { Look, Pet } from "@archive-9/game-protocol/look";
-import { CLOSE, fromWire, TICK_MS, toWire, type PlayedEmote, type Pose, type ServerMessage, type WirePlayer } from "@archive-9/game-protocol/protocol";
+import { CLOSE, fromWire, TICK_MS, toWire, type PlayedEmote, type Pose, type ServerFigures, type ServerMessage, type WirePlayer } from "@archive-9/game-protocol/protocol";
 import type { Found } from "@archive-9/game-protocol/account";
 import { ARRIVAL, HELD_MAX_S, RUN_SPEED, WARP_MS, WORLD } from "@archive-9/game-protocol/rules";
 import type { ClientMessage } from "@archive-9/game-protocol/client-message";
@@ -53,7 +53,13 @@ export interface Player {
 export class World {
   readonly #players = new Map<number, Player>();
   readonly #left = new Map<string, Pick<Player, "pose" | "reach" | "reachAt" | "warpAt"> & { until: number }>();
+  readonly #figures: () => ServerFigures | null;
   #nextId = 1;
+
+  /** `figures`: how the server is doing, for the pings that ask. */
+  constructor(figures: () => ServerFigures | null = () => null) {
+    this.#figures = figures;
+  }
 
   get size() {
     return this.#players.size;
@@ -113,7 +119,7 @@ export class World {
       checkedAt: now,
       asked: false,
     };
-    send(player, { t: "welcome", id, memberId: ticket.memberId, now, pose: toWire(pose), players: [...this.#players.values()].map(wirePlayer), account: account?.toPage() ?? null });
+    send(player, { t: "welcome", id, memberId: ticket.memberId, now, pose: toWire(pose), players: [...this.#players.values()].map(wirePlayer), account: account?.toPage() ?? null, figures: true });
     this.#tell({ t: "join", player: wirePlayer(player) });
     this.#players.set(id, player);
     return player;
@@ -128,9 +134,11 @@ export class World {
   /** True when they found something new: it is written at once. */
   receive(player: Player, message: WorldMessage, now: number): boolean {
     switch (message.t) {
-      case "ping":
-        send(player, { t: "pong", at: message.at, now });
+      case "ping": {
+        const figures = message.figures ? this.#figures() : null;
+        send(player, { t: "pong", at: message.at, now, ...(figures && { figures }) });
         break;
+      }
       case "move":
       case "warp":
         this.#move(player, message, now);

@@ -8,6 +8,7 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { Accounts, type Account, type Store } from "./accounts.ts";
+import { Pulse } from "./pulse.ts";
 import type { Roy } from "./roy.ts";
 import { Till, type TillStore } from "./till.ts";
 import { World, type Player } from "./world.ts";
@@ -15,7 +16,7 @@ import { World, type Player } from "./world.ts";
 export const SOCKET_PATH = "/jeu/ws";
 /** A trial's, beside the real one. */
 export const TRIAL_SOCKET_PATH = "/jeu-essai/ws";
-/** The longest message is a look, 390 bytes with the longest name of every piece; every option set makes 320. */
+/** The longest message is a look, 390 bytes with the longest name of every piece; every option set makes 335. */
 export const MESSAGE_MAX_BYTES = 1_024;
 /** A page sends 60 moves a second, and a few words. */
 export const MESSAGES_PER_S = 120;
@@ -71,7 +72,8 @@ const sells = (store: SocketDeps["store"]): store is Store & TillStore => store?
  * replaces with the site's own answer: from outside, the address doesn't exist.
  */
 export function attachSocket(server: Server, { secret, origin, path: at = SOCKET_PATH, store, roy = null, now = () => Math.round(performance.timeOrigin + performance.now()), log = () => undefined }: SocketDeps): GameSocket {
-  const world = new World();
+  const pulse = new Pulse(PLAYERS_MAX, now());
+  const world = new World(() => pulse.figures);
   const accounts =
     store &&
     new Accounts(store, {
@@ -288,7 +290,9 @@ export function attachSocket(server: Server, { secret, origin, path: at = SOCKET
   }
 
   const ticking = setInterval(() => {
+    const began = performance.now();
     world.tick(now());
+    pulse.beat(performance.now() - began, now());
   }, TICK_MS);
   const beating = setInterval(() => {
     for (const ws of sockets.clients) {

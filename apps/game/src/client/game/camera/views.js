@@ -14,7 +14,7 @@ import { closeCard } from "../ui/fragment-card.js";
 import { routeHtml } from "../ui/follow-route.js";
 import { OL, PIN, behindOf, fitPanel, hotBox, olBlocked, partBox, pinItem, pinText, readDoor, targetOf, tipFor } from "../ui/pointing.js";
 import { pileCard } from "../data/piles.js";
-import { toggleOpts } from "../ui/options.js";
+import { STATS_KEY, statsNext, toggleOpts } from "../ui/options.js";
 import { MUS } from "../sound/audio.js";
 import { bookOpen, toggleBook } from "../world/places.js";
 import { keeperOf, portrait } from "../ui/portraits.js";
@@ -457,6 +457,7 @@ addEventListener("keydown", (e) => {
   if (k === "tab" && S.st) { e.preventDefault(); stStep(e.shiftKey ? -1 : 1); }
   if (k === "m") toggleMap();
   if (k === "c") toggleBook();
+  if (k === STATS_KEY && !e.repeat && !S.intro) statsNext();
   if (k === "e" && !e.repeat && SIT.q) standUp(); else if (k === "e" && !e.repeat && !mapOpen() && secretNear()) found(secretNear()); else if (k === "e" && !mapOpen() && seatNear()) sitDown(seatNear()); else if (k === "e" && !S.room && !S.st && S.near) enterRoom(S.near);
   S.keys.add(k); if (e.code) DOWN.set(e.code, k);
 });

@@ -238,6 +238,7 @@ export function frame(now = performance.now()) {
   if (frame.noDraw) return;
   if (FOND.k > 0) { fondTick(dt); draw(); FOND.tris = R.info.render.triangles; } else
   draw();
+  frame.drawn?.(now); // the figures under the clock, while they are shown (ui/stats.js)
   placeLabels();
   requestAnimationFrame(frame);
 }
