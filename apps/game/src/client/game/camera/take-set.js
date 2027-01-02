@@ -1,6 +1,7 @@
 import { S, cam, nearSolids } from "../engine/three-setup.js";
 import { MORE } from "../world/more-hook.js";
 import { stairY } from "../world/sewers-plan.js";
+import { cellAt } from "../world/worms-plan.js";
 import { HOUSES, NAVE, TOWER, WASH, terrace } from "../world/sunken-plan.js";
 import { buildings } from "../world/buildings.js";
 import { OCC, camRoom } from "./camera.js";
@@ -107,10 +108,11 @@ function trail(id, pts, inside, back = 7) {
 
 /* --- the glow-worms: a gallery seen along its length, two bent passages from behind you, three rooms from the side you came in by --- */
 function worms() {
-  const north = [-216, 0, 16, -204, 5.6, 28], south = [-216, 0, 52, -204, 5.6, 64]; // (5.6: under what hangs from their roofs)
-  room("vers luisants, entrée", [-200, 0, 36, -184, 5, 44], [{ s: "e", a0: 36.6, a1: 43.6, y1: 4.9, depth: 1.6 }]);
+  const north = [cellAt(-218, 26) ? -220 : -216, 0, 16, -204, 5.6, 28], south = [-216, 0, 52, -204, 5.6, 64]; // (5.6: under what hangs from their roofs; the nook of the lamp, once it is dug)
+  const air = (x, y, z, m) => [[-m, -m], [m, -m], [-m, m], [m, m]].every(([a, b]) => cellAt(x + a, z + b)); // what is dug, and no more than its box
+  room("vers luisants, entrée", [-200, 0, 32, -184, 5, 48], [{ s: "e", a0: 36.6, a1: 43.6, y1: 4.9, depth: 1.6 }], { air });
   // (11 m: the camera stays at the wall, and sees all of them)
-  room("vers luisants, nord", north, [], { dist: 11 }); room("vers luisants, sud", south, [], { dist: 11 });
+  room("vers luisants, nord", north, [], { dist: 11, air }); room("vers luisants, sud", south, [], { dist: 11 });
   room("vers luisants, grande salle", [-224, 0, 32, -204, 7.5, 48], [{ s: "n", a0: -212, a1: -208, y1: 5, depth: 4, yard: north }, { s: "s", a0: -216, a1: -212, y1: 5, depth: 4, yard: south }]);
   const bend = (lo, hi, side) => (p, on) => { const z = side > 0 ? p.z : 80 - p.z; if (p.y > 5 || p.x > -191.8 || z < 19.5) return false; if (p.x > -200.1) return z < (on ? 44.2 : 36); return z < 28.3 && (p.x > -204 || (z > 23.5 && p.x > (on ? lo : hi))); }; // (the south is the north turned over at z 40)
   trail("worms, north bend", [[-198, 46], [-198, 26], [-214, 26]], bend(-209.5, -206, 1)); trail("worms, south bend", [[-198, 34], [-198, 54], [-214, 54]], bend(-209.5, -206, -1));
@@ -138,8 +140,8 @@ function village() {
   const barred = (x, y, z) => () => nearSolids(x, z).some((q) => q[1] === y && q[0] < x && q[3] > x && q[2] < z && q[5] > z && q[4] > y + 2 && q[3] - q[0] < 2 && q[5] - q[2] < 3);
   room("le barrage", [180, 0, 77.4, 198, 9, 83.3], [{ s: "w", a0: 80.6, a1: 82.4, y1: 3, depth: 4, shut: barred(176.5, 0, 81.5) }], { holds: () => false });
   room("l'horloger", [198.85, 2.16, 71.3, 204.15, 4.95, 76.7], [{ s: "n", a0: 200.3, a1: 201.8, y1: 4.3, depth: 0.3, shut: barred(201, 2, 71.1) }]);
-  view({ id: "dam, inner flight", in: (p, on) => p.y > 0.4 && p.y < 8.5 && p.x > (on ? 179.9 : 180.1) && p.x < 182.3 && p.z > 56.2 && p.z < 74.3, yaw: E, turn: 1, pitch: (p) => mix(p.y, 1.5, 5, 0.75, 0.35), dist: 13 }, // (at its foot, over the house across)
-    { id: "dam, outer flight", in: (p, on) => p.y > 0.4 && p.y < 8.5 && p.x > 173.7 && p.x < (on ? 176.1 : 175.9) && p.z > 56.2 && p.z < 74.3, yaw: W, turn: 1, pitch: 0.35, dist: 13 },
+  view({ id: "dam, inner flight", in: (p, on) => p.y > 0.4 && p.y < 8.5 && p.x > (on ? 179.9 : 180.1) && p.x < 182.3 && p.z > 56.2 && p.z < 74.3, yaw: [E, 0], turn: 1, pitch: (p) => mix(p.y, 1.5, 5, 0.75, 0.35), dist: 13, w: 3.4 }, // (at its foot, over the house across; from in front or from its foot, the nearer: never half a turn)
+    { id: "dam, outer flight", in: (p, on) => p.y > 0.4 && p.y < 8.5 && p.x > 173.7 && p.x < (on ? 176.1 : 175.9) && p.z > 56.2 && p.z < 74.3, yaw: [W, 0], turn: 1, pitch: 0.35, dist: 13, w: 3.4 },
     // (from the door, and out through it while you are near: the room is 5 m deep)
     { id: "clockmaker", in: box(198.7, 1.9, 71.2, 204.3, 5, 76.8), yaw: N, turn: 0.2, pitch: 0.3, dist: 4, fov: 66, fixed: true, eye: (F, c) => { const d = F.x - 201.05, z = Math.min(71.85, F.z - Math.sqrt(Math.max(0, 10.2 - 2.9 * d * d))), k = mix(z, 70.9, 71.8, 0, 1); c.set(201.05 - d * 0.7 * k, 3.9 + 0.6 * k, z); } },
     // (between the dam and the church: along that lane)

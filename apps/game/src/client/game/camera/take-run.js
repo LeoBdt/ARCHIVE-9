@@ -50,7 +50,7 @@ function begin(kind, what) {
   const yaw = shown[YAW]; M.hand = 0; M.up = 0; M.side.s = M.side.v = 0; M.stoned = M.stone; M.stone = kind === "view" && !!what.stone; M.view = kind === "view" ? what : null; M.room = kind === "room" ? what : null;
   if (kind === "room") M.base = what.side ?? M.came?.yaw ?? quarter(yaw);
   if (kind === "open") { L.lift = 0; L.v = 0; L.ask = 0; L.near = 0; }
-  M.came = null; M.short = 0; M.inside = [false, false, false]; M.w = kind === "door" ? (PASS.first ? RUSH : clamp(6.6 / passTime(M.feet, M.vx, M.vz), EVEN * 0.75, 8)) : kind === "open" ? (M.swing ? 2.2 : SLOW) : (what.w ?? EVEN); M.swing = false; if (REDUCED) M.w *= 2;
+  M.came = null; M.short = 0; M.inside = [false, false, false]; M.w = kind === "door" ? (PASS.beyond ? EVEN : PASS.first ? RUSH : clamp(6.6 / passTime(M.feet, M.vx, M.vz), EVEN * 0.75, 8)) : kind === "open" ? (M.swing ? 2.2 : SLOW) : (what.w ?? EVEN); M.swing = false; if (REDUCED) M.w *= 2;
 }
 
 /* --- where it stands there --- */

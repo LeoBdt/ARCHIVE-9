@@ -34,7 +34,7 @@ function allGates() {
 
 /* --- doorways --- */
 // stay: out of a house it keeps its side, and never goes round you (a variant of the trial)
-export const PASS = { stay: false, g: null, dir: 1, u: 0, hurry: 0, slow: 0, first: false, n: 0 };
+export const PASS = { stay: false, g: null, dir: 1, u: 0, hurry: 0, slow: 0, first: false, beyond: false, n: 0 };
 // which doorway he is going to, or in: his feet, his speed
 export function passNew(p, vx, vz) {
   for (const g of allGates()) {
@@ -49,7 +49,7 @@ export function passNew(p, vx, vz) {
 }
 // There is no room to turn round you in there: if it is between the doorway and you, it goes through first, backwards
 export function passStart(g, dir, cam, p) {
-  const P = PASS, c = U(g, cam), u = U(g, p); P.g = g; P.dir = dir || (c > g.depth / 2 ? -1 : 1); P.first = !!dir && (c - u) * dir > 0.5; if (P.first) P.dir = -dir; P.n++; P.hurry = 0; P.slow = 0; P.u = null;
+  const P = PASS, c = U(g, cam), u = U(g, p); P.g = g; P.dir = dir || (c > g.depth / 2 ? -1 : 1); P.first = !!dir && (c - u) * dir > 0.5; P.beyond = P.first && (dir > 0 ? c > g.depth : c < 0); if (P.first) P.dir = -dir; P.n++; P.hurry = 0; P.slow = 0; P.u = null;
 }
 // is it over: the camera through (1), or he went back the way he came (-1), or he turned round inside (2)
 export function passOver(p, cam, vx, vz, dt) {
@@ -57,6 +57,8 @@ export function passOver(p, cam, vx, vz, dt) {
   const before = P.dir > 0 ? -u : u - g.depth, past = P.dir > 0 ? u - g.depth : -u, camPast = P.dir > 0 ? c - g.depth : -c;
   // (it went through before him: over once he is out too, or if he walks back in)
   if (P.first && before > 0.3 && Math.abs(v - mid) > half + 0.3) return -1;
+  // (or if he goes along the wall, and it has not gone through)
+  if (P.first && past > WALL && camPast > -g.depth - WALL) { P.slow = su > -1 ? P.slow + dt : 0; if (P.slow > 0.35) return -1; }
   if (P.first) return before > 1.5 ? -1 : past > 3 && su > 2 ? 1 : 0;
   if (camPast > WALL && past > 0) return 1;
   if (before > 0) { P.slow = su < 1 ? P.slow + dt : 0; if (before > LEAD + 1 || (su < -2 && before > 1.5) || P.slow > 0.35 || Math.abs(v - mid) > half + before * 1.2 + 1.2) return -1; } else P.slow = 0;
@@ -72,7 +74,9 @@ const E = { x: 0, y: 0, z: 0 };
 /** Where the camera stands in that doorway for someone there. */
 export function passEye(F, feet, dt) {
   const P = PASS, g = P.g, u = U(g, feet), mid = (g.a0 + g.a1) / 2, half = (g.a1 - g.a0) / 2 - WALL, q = g.r.box;
-  let c = u - P.dir * BACK; if (P.hurry > 0.25) { const end = P.dir > 0 ? clamp(u - NEAR, g.depth + WALL + 0.15, g.depth + WALL + 1.2) : clamp(u + NEAR, -WALL - 1.2, -WALL - 0.15), was = P.u ?? c; c = P.dir > 0 ? Math.max(c, Math.min(end, was + 9 * dt)) : Math.min(c, Math.max(end, was - 9 * dt)); }
+  // (it was already on the other side, over a dam: it comes down there and waits for him)
+  let c = u - P.dir * BACK; if (P.beyond) c = P.dir < 0 ? Math.max(c, g.depth + 1.6) : Math.min(c, -1.6);
+  if (P.hurry > 0.25) { const end = P.dir > 0 ? clamp(u - NEAR, g.depth + WALL + 0.15, g.depth + WALL + 1.2) : clamp(u + NEAR, -WALL - 1.2, -WALL - 0.15), was = P.u ?? c; c = P.dir > 0 ? Math.max(c, Math.min(end, was + 9 * dt)) : Math.min(c, Math.max(end, was - 9 * dt)); }
   c = Math.max(c, WALL - (g.ax ? q[5] - q[2] : q[3] - q[0])); if (g.yard) { const Y = g.yard, far = g.sg > 0 ? Y[g.ax + 3] - g.in : g.in - Y[g.ax]; c = Math.min(c, far - WALL); } P.u = c;
   const v = clamp(VV(g, feet), mid - Math.max(0, half), mid + Math.max(0, half)), w = g.in + c * g.sg; E.x = g.ax ? v : w; E.z = g.ax ? w : v;
   E.y = Math.min(g.y1 - 0.42, F.y + HEAD); g.fit?.(E); return E;

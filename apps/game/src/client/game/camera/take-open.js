@@ -33,7 +33,7 @@ function ask(F, yaw, pitch, dist, list) {
   const sx = Math.sin(yaw), sz = Math.cos(yaw); let p = pitch, d = dist;
   const clear = (h0, top) => Math.min(Math.atan2(top - F.y, h0), Math.acos(Math.min(1, Math.max(0, h0 - GAP) / dist)));
   // the land: what is right against you asks for no more air over it than the slope itself
-  const land = (h, H) => { if (H <= F.y - 1.5) return; const q = clear(h, H + Math.min(OVER, h * 0.12)); if (q <= p) return; if (q > PMAX) { p = PMAX; d = Math.min(d, Math.max(0, h - GAP) / Math.cos(PMAX)); } else p = q; };
+  const land = (h, H) => { if (H <= F.y - 1.5) return; const q = clear(h, H + Math.min(OVER, h * 0.12)); if (q <= p) return; if (q > PMAX) { p = PMAX; if (F.y + Math.sin(PMAX) * dist < H + OVER) d = Math.min(d, Math.max(0, h - GAP) / Math.cos(PMAX)); } else p = q; }; // (from above a low edge it keeps its distance: the edge hides you for a step at most)
   // (the rock cell by cell, from the edge you see: a step missed by 2 m hides you. The meadow's banks, 3 m at most, by samples)
   const far = dist + GAP, cx = (F.x - MO) / MC, cz = (F.z - MO) / MC, step = (v, c) => (Math.abs(v) < 1e-6 ? [1e9, 1e9] : [((v > 0 ? Math.floor(c) + 1 - c : c - Math.floor(c)) * MC) / Math.abs(v), MC / Math.abs(v)]);
   let [hx, ex] = step(sx, cx), [hz, ez] = step(sz, cz);
