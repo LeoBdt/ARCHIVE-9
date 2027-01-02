@@ -22,4 +22,4 @@ const mouse = (l, w) => ["..kkkkk..", `.k${l}${l}kWWk.`, `k${l}${l}${l}kWWWk`, `
 const right = (rows) => rows.map((r, y) => (y > 0 && y < 5 ? r.slice(0, 5) + r.slice(5).replaceAll("W", "r") : r));
 const drag = (rows) => rows.map((r, y) => ({ 4: ".r", 5: "rr", 6: ".r" }[y] ?? "..") + "." + r + "." + ({ 4: "r.", 5: "rr", 6: "r." }[y] ?? ".."));
 export const MICE = { clic: mouse("r", "k"), molette: mouse("W", "r"), souris: mouse("W", "k"), glisser: drag(mouse("r", "k")), droit: right(mouse("W", "k")) };
-export const iconRules = () => [...Object.entries(ICONS).map(([k, rows]) => `--i-${k}:url(${sprite(rows)})`), ...Object.entries(MICE).map(([k, rows]) => `--i-m-${k}:url(${sprite(rows)})`)];
+export const iconRules = () => [...Object.entries(ICONS).map(([k, rows]) => () => [`--i-${k}:url(${sprite(rows)})`]), ...Object.entries(MICE).map(([k, rows]) => () => [`--i-m-${k}:url(${sprite(rows)})`])];

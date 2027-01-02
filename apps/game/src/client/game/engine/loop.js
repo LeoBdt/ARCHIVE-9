@@ -27,7 +27,6 @@ import { toggleOpts } from "../ui/options.js";
 import { ambTick, earAt } from "../sound/audio.js";
 import { arrive, toggleBook, zoneTick } from "../world/places.js";
 import { PLACES, TP, drawMap, teleport, toggleMap, tpTick } from "../ui/map.js";
-import { MAP3 } from "../ui/map-relief.js";
 import { emoLine, emoTick } from "../emotes/emotes.js";
 import { PH, high, hitsBody, moveP, stepSnd, surfaceAt, upDown } from "../actors/physics.js";
 import { seatLine, seatTick } from "../actors/seats.js";
@@ -49,6 +48,8 @@ import * as ONB from "../onboarding/index.js";
 import { helloCam } from "../entry/hello.js";
 import { html, put, update } from "../../ui/html.ts";
 import { draw } from "../look/index.js";
+import { lastParts, sliced, step, worldStands } from "./slices.js";
+import { mapAhead, pictureAhead, pictureSlices, reaches } from "./first-picture.js";
 import { SHOW_KEY } from "./keys.js";
 import { skillBooksFrame } from "../world/skill-books.js";
 
@@ -260,7 +261,7 @@ puffMat = new T.MeshBasicMaterial({ color: "#d9cfb6", transparent: true, opacity
 orbMeshes = orbs.map(({ c, p }) => { const m = mesh(1.1, 1.1, 1.1, c.lively ? "#c4a0ff" : "#3d2a4f", true); m.position.copy(p); m.userData.lively = c.lively; riders.push(m); return add(m); });
 lifeStart(); liveStart();
 document.addEventListener("visibilitychange", () => clk.getDelta());
-occInit(); ghost(player);
+await step(occInit); ghost(player);
 // follow=FLOW follows the newest moving thing of that flow (message, reply, fragment, cost, tidy, file, web, tool, skill, link, well, member, ignored, analysis)
 // stcheck lists the camera of every « poste » in body[data-stcheck]
 // test hooks in the hash, joined by &: jour nuit sim=N go=K tp=K at=x,z[,y] probe=dx,dz room=K st=J ost=J keys=z yaw= pitch= dist= map vignette dbg dev reset book opts zone=Nom[&first] (keys are whole words: dist= is not st=)
@@ -280,8 +281,9 @@ if (hv("zone")) arrive(hv("zone"), HASH.includes("first"));
 if (hv("sim") && !HASH.includes("raw")) { for (let i = 0; i < 40; i++) { clk.getDelta = () => 0.05; frame.noDraw = true; frame(); } clk.getDelta = FrameClock.prototype.getDelta.bind(clk); frame.noDraw = false; }
 // no test hook: you arrive by the gate of the south pass (88-arrival.js); the first frame is the last line of the loading screen
 DEVTOOLS.pre?.(); // the tools look at the world here, before its first frame
-arrivalSetup(); loadStep("image"); await loadPaint();
+arrivalSetup(); worldStands(); loadStep("image"); await loadPaint(); await sliced(reaches()); await lastParts();
 // (#warm: as for a player, with test hooks)
-{ const warm = ARRIVE.plays || /[#&]warm/.test(HASH); if (warm) MAP3.warm.send(); frame(); LOADER.at("image", 0.9); if (warm) { await loadPaint(); MAP3.warm.make(); } }
+{ const warm = ARRIVE.plays || /[#&]warm/.test(HASH); await sliced(pictureAhead(warm)); LOADER.at("image", 0.5);
+  frame.noDraw = true; frame(); frame.noDraw = false; await sliced(pictureSlices()); LOADER.at("image", 0.9); if (warm) await sliced(mapAhead()); requestAnimationFrame(frame); }
 loadStep(null); loadDone();
 }

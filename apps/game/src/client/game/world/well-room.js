@@ -61,10 +61,10 @@ export const WELL_ROOM = { name: "La chambre des vœux", at: { x: 0, y: FL, z: C
 export const WELL_TOP = 0.5;
 let root; const tips = [], W = { coins: null, n: -1, k: 0, rope: null, bucket: null, shine: [], was: false };
 
-export function init() {
+export function* init() {
   root = new T.Group(); RL.scope = 0;
   try {
-    const g = built(); root.add(g[0], g[1]); root.add(pool()); W.bucket = bucket(); root.add(W.bucket); root.add(shaft(), gleam()); coins(); W.floats = floats(root);
+    const g = yield* built(); yield; root.add(g[0], g[1]); root.add(pool()); W.bucket = bucket(); root.add(W.bucket); root.add(shaft(), gleam()); coins(); W.floats = floats(root);
     tips.push(tipBox(-POOL, BED, CZ - POOL, 2 * POOL, 0.75, 2 * POOL, () => fiche("Au fond du puits", ["vœux notés", WELL.wish], ["choses qu'il n'a pas su faire", WELL.gap], "Une pièce d'or pour un vœu, une d'argent pour un manque.")),
       tipBox(-PAIL, FL, CZ - PAIL, 2 * PAIL, 1.5, 2 * PAIL, () => fiche("Le seau", "Monte dedans, il te ramène en haut.")),
       tipBox(-3, FL, CZ - R - 3.4, 6, 5, 1.6, () => fiche("Celui qui écoute", "Tout ce qu'on dit au-dessus du puits arrive ici.")));
@@ -75,9 +75,9 @@ export function init() {
 }
 
 /* --- the masonry: an octagon of 18 m, a stepped vault that rises to the shaft, eight pillars, the pool, the head in its nook --- */
-function built() {
+function* built() {
   light(); const v = new Vox(), far = new Vox(), st = ["#6f7480", "#666b77", "#5e636f", "#747986"], dk = "#4c505c", lt = "#8a8f9c";
-  for (let x = -11; x < 11; x++) for (let z = CZ - 14; z < CZ + 11; z++) {
+  for (let x = -11; x < 11; x++, yield) for (let z = CZ - 14; z < CZ + 11; z++) {
     const cx = x + 0.5, cz = z + 0.5, n = h2(x, z);
     if (!inRoom(cx, cz)) { if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => inRoom(cx + a, cz + b))) stone(v, x, FL - 1, z, 1, LOW - FL + 1.4, 1, st[Math.floor(n * 4)]); continue; }
     const y = nook(cx, cz) && oct(cx, cz) >= R ? NOOK : roof(oct(cx, cz)); if (Math.max(Math.abs(cx), Math.abs(cz - CZ)) > 1.1) v.box(x, y, z, 1, LOW + 0.6 - y, 1, sh(st[Math.floor(h2(z, x) * 4)], 0.9));
@@ -86,6 +86,7 @@ function built() {
   // the pool: its bed, the bank, the plinth under the shaft
   v.box(-POOL - 1, BED - 0.3, CZ - POOL - 1, 2 * POOL + 2, 0.3, 2 * POOL + 2, "#142c38");
   for (let i = -8; i < 8; i++) for (let j = -8; j < 8; j++) { const x = i / 2 + 0.25, z = CZ + j / 2 + 0.25, o = oct(x, z); if (o >= POOL && o < POOL + 0.75) v.box(x - 0.25, BED, z - 0.25, 0.5, FL - BED + 0.002, 0.5, o < POOL + 0.4 ? "#9298a6" : lt); else if (o < PLINTH) v.box(x - 0.25, BED, z - 0.25, 0.5, FL - BED, 0.5, lt); else if (stepAt(o)) v.box(x - 0.25, BED, z - 0.25, 0.5, STEP - BED, 0.5, "#33505c"); }
+  yield;
   // pillars, their feet and capitals, and a rib from each to the shaft
   for (let k = 0; k < 8; k++) {
     const a = ((k + 0.5) * Math.PI) / 4, x = Math.cos(a) * 7, z = CZ + Math.sin(a) * 7; stone(v, x - 0.4, FL, z - 0.4, 0.8, 5, 0.8, lt); solid(x - 0.45, FL, z - 0.45, 0.9, 6, 0.9);
@@ -95,6 +96,7 @@ function built() {
   // the shaft, lined, with a wet band and moss
   for (const [x, z, w, d] of [[-1.35, CZ - 1.35, 2.7, 0.27], [-1.35, CZ + 1.08, 2.7, 0.27], [-1.35, CZ - 1.08, 0.27, 2.16], [1.08, CZ - 1.08, 0.27, 2.16]]) for (let y = LOW - 0.5; y < -0.06; y += 0.9) v.box(x, y, z, w, Math.min(0.9, -0.06 - y), d, sh(st[Math.floor(h2(y * 3, x + z) * 4)], y < -2 ? 0.8 : 0.95));
   v.box(-1.5, LOW - 0.55, CZ - 1.5, 3, 0.35, 0.42, lt).box(-1.5, LOW - 0.55, CZ + 1.08, 3, 0.35, 0.42, lt).box(-1.5, LOW - 0.55, CZ - 1.08, 0.42, 0.35, 2.16, lt).box(1.08, LOW - 0.55, CZ - 1.08, 0.42, 0.35, 2.16, lt);
+  yield;
   // the head that listens: the sprite's rows, as at the gate, a third of a metre a pixel; its eyes burn low
   const P = 0.4, z0 = CZ - R - 3, base = FL + 0.7; stone(v, -3.6, FL, z0 - 0.6, 7.2, 0.7, 2.6, dk); solid(-3.6, FL, z0 - 0.6, 7.2, 6, 2.2);
   SPR[9].forEach((row, r) => { if (r < 1 || r > 11) return; for (let c = 0; c < 16;) { const ch = row[c]; let e = c; while (e < 16 && row[e] === ch) e++; const x = (c - 8) * P, w = (e - c) * P, y = base + (11 - r) * P, deep = "VEg".includes(ch) ? 0.22 : 0; c = e; if (ch === ".") continue; if (ch === "E") far.box(x, y + 0.06, z0, w, P - 0.12, 1.3 - deep + 0.03, "#ff4757", true); v.box(x, y, z0 - 0.3, w, P, 1.6 - deep, { w: "#9aa0ae", k: "#7b808d", V: "#33363f", E: "#22242b", g: "#565b67", r: "#8a2a33" }[ch] ?? "#7b808d"); } });
@@ -107,8 +109,8 @@ function built() {
   // what came down in time: roots through the vault, moss at the foot of the walls, a few stones
   natOn("dead"); for (let i = 0; i < 12; i++) { const a = h2(i, 4) * 6.28, r = 2 + h2(i, 6) * 5.6, x = Math.cos(a) * r, z = CZ + Math.sin(a) * r, l = 0.5 + h2(i, 9) * 1.9, y = roof(oct(x, z)); far.box(x, y - l, z, 0.1, l + 0.1, 0.1, "#5a4632").box(x + 0.1, y - l * 0.6, z, 0.07, l * 0.6, 0.07, "#4a3a2a"); } natOff();
   natOn("bush"); for (let i = 0; i < 70; i++) { const a = h2(i, 14) * 6.28, x = Math.cos(a) * 8.6, z = CZ + Math.sin(a) * 8.6; if (oct(x, z) > R - 0.2 || nook(x, z)) continue; far.box(x - 0.3, FL, z - 0.3, 0.2 + h2(i, 3) * 0.45, 0.04 + h2(i, 7) * 0.09, 0.2 + h2(i, 2) * 0.4, i % 2 ? "#2f4f3a" : "#284636"); } for (const s of [-1, 1]) for (let i = 0; i < 5; i++) far.box(s > 0 ? 1.0 : -1.08, -4.6 + i * 0.9, CZ - 0.9 + h2(i, s) * 1.4, 0.08, 0.5, 0.4, "#3f6e4a"); natOff();
-  treasures(v, far, { FL, WL, BED, LOW, CZ, R, POOL, oct, roof, lamp: (x, y, z, c, i, d) => lamp(x, y, z, c, i, d, 1) });
-  return [v.build(), far.build(false)];
+  yield; treasures(v, far, { FL, WL, BED, LOW, CZ, R, POOL, oct, roof, lamp: (x, y, z, c, i, d) => lamp(x, y, z, c, i, d, 1) });
+  yield; const near = v.build(); yield; return [near, far.build(false)];
 }
 function torchAt2(v, x, z, out) { root.add(torchAt(v, x, FL + 2.6, z, out)); }
 

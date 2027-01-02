@@ -2,6 +2,7 @@ import * as T from "three";
 import { R, S, cam, scene, simT } from "../engine/three-setup.js";
 import { FALL_U } from "../world/weather-fall.js";
 import { WXS } from "../world/weather.js";
+import { atOnce } from "../engine/slices.js";
 import { U } from "./state.js";
 import { cameraUniforms } from "./view.js";
 
@@ -31,13 +32,14 @@ function shows() {
   if (waiting && gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) { seen = !!gl.getQueryParameter(query, gl.QUERY_RESULT); waiting = false; } return seen;
 }
 // where there is water, and where the rain can leave a puddle: the corners of squares of eight metres that hold some
-function wet() {
-  const { data, width: n } = FALL_U.uTop.value.image, seen = new Set(), dry = new Set(), s = 512 / n; spots = []; paved = [];
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = (j * n + i) * 2, id = Math.floor((i * s) / CELL) * 1000 + Math.floor((j * s) / CELL); if (data[k + 1] === 1) seen.add(id); else if (data[k + 1] < 0.2 && Math.abs(data[k] - 0.08) < 0.2) dry.add(id); }
-  for (const [from, to] of [[seen, spots], [dry, paved]]) for (const k of from) to.push([Math.floor(k / 1000) * CELL - 256, (k % 1000) * CELL - 256]);
+export function* wet() {
+  if (spots || !FALL_U.uTop.value) return;
+  const { data, width: n } = FALL_U.uTop.value.image, seen = new Set(), dry = new Set(), s = 512 / n;
+  for (let j = 0; j < n; j++, yield) for (let i = 0; i < n; i++) { const k = (j * n + i) * 2, id = Math.floor((i * s) / CELL) * 1000 + Math.floor((j * s) / CELL); if (data[k + 1] === 1) seen.add(id); else if (data[k + 1] < 0.2 && Math.abs(data[k] - 0.08) < 0.2) dry.add(id); }
+  spots = []; paved = []; for (const [from, to] of [[seen, spots], [dry, paved]]) for (const k of from) to.push([Math.floor(k / 1000) * CELL - 256, (k % 1000) * CELL - 256]);
 }
 function inSight() {
-  if (sheet) sheet.visible = false; if (S.room || !FALL_U.uTop.value) return false; if (!spots) wet();
+  if (sheet) sheet.visible = false; if (S.room || !FALL_U.uTop.value) return false; atOnce(wet());
   FR.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
   if (WELL_MIRROR.on) { const y = WELL_MIRROR.y, [x, z] = WELL_MIRROR.cells[0]; return FR.intersectsBox(BOX.set(A.set(x, y - 0.1, z), B.set(x + CELL, y + 0.1, z + CELL))); } if (WXS.wet > 0.05) return true;
   const near = spots.some(([x, z]) => (x - U.lkO.value.x) ** 2 + (z - U.lkO.value.z) ** 2 < FAR * FAR && FR.intersectsBox(BOX.set(A.set(x, LAKE - 0.1, z), B.set(x + CELL, LAKE + 0.1, z + CELL)))); return near && shows();

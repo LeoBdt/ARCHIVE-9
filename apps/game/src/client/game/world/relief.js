@@ -32,7 +32,7 @@ export const RL = { g: null, kind: null, rocky: null, pads: [], manual: [[11, -1
 export const reliefAt = (x, z) => { const g = RL.g; if (!g) return 0; const i = Math.floor(x) - RL_O, j = Math.floor(z) - RL_O; return i < 0 || j < 0 || i >= RL_N || j >= RL_N ? 0 : g[i + j * RL_N] * RL_S; };
 // open land: where the ground is the land itself (no rock, no water, no moat, no pit). In the flat world: where the ground is 0
 export const plainAt = (x, z) => groundAt(x, z) === reliefAt(x, z);
-export function reliefLay() {
+export function* reliefLay() {
   if (!RELIEF_ON) return;
   const N = RL_N, O = RL_O, INF = 100, kind = new Uint8Array(N * N), U = new Int8Array(N * N).fill(INF), rocky = new Uint8Array(N * N), want = new Int8Array(N * N);
   const cells = (q, f) => { for (let j = Math.max(0, Math.floor(q[1]) - O); j < Math.min(N, Math.ceil(q[3]) - O); j++) for (let i = Math.max(0, Math.floor(q[0]) - O); i < Math.min(N, Math.ceil(q[2]) - O); i++) f(i + j * N); };
@@ -44,10 +44,10 @@ export function reliefLay() {
   for (const rz of ROADS) FLAT.push([ROAD_X[rz][0] - 2, rz - STREET_W - 2, ROAD_X[rz][1] + 2, rz + STREET_W + 2]);
   const flat = (x, z) => (Math.abs(x) < MX + 10 && Math.abs(z) < MZ + 10) || nearSewer(x, z) || (x > STREET_ENDS[0] - 2 && x < STREET_ENDS[1] + 2 && z >= MZ && z < 200) || (Math.abs(x) < 40 && z > 172)
     || ((x + 122.5) / 30) ** 2 + ((z + 18.5) / 23) ** 2 < 1 || lineDist(BROOK, x, z) < 6;
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = i + O + 0.5, z = j + O + 0.5; kind[i + j * N] = mountAt(x, z) > 0 ? 1 : flat(x, z) || inWater(x, z) ? 2 : 0; }
+  for (let j = 0; j < N; j++, yield) for (let i = 0; i < N; i++) { const x = i + O + 0.5, z = j + O + 0.5; kind[i + j * N] = mountAt(x, z) > 0 ? 1 : flat(x, z) || inWater(x, z) ? 2 : 0; }
   for (const q of FLAT) cells(q, (k) => { if (!kind[k]) kind[k] = 2; });
   // 2 m of shore around any water (its bank is a box at 0), and 1 m under a rock lower than 4 m
-  for (let j = 2; j < N - 2; j++) for (let i = 2; i < N - 2; i++) {
+  for (let j = 2; j < N - 2; j++, yield) for (let i = 2; i < N - 2; i++) {
     const x = i + O + 0.5, z = j + O + 0.5, k = i + j * N;
     if (inWater(x, z)) for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const n = k + a + b * N; if (!kind[n]) kind[n] = 2; }
     else if (kind[k] === 1 && mountAt(x, z) < RL_TOP + 1) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const n = k + a + b * N; if (!kind[n]) U[n] = Math.min(U[n], Math.max(0, Math.floor((mountAt(x, z) - 1) / RL_S))); }
@@ -67,13 +67,13 @@ export function reliefLay() {
     const hill = RL_TOP + 0.99 - Math.max(0, foot - Math.hypot(x, z) + w) / 8;
     return [Math.max(0, hills, hill), hill >= hills];
   };
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = i + j * N; if (kind[k]) continue; const [t, rk] = target(i + O + 0.5, j + O + 0.5); want[k] = RL.shape ? Math.min(RL_TOP / RL_S, Math.floor(t / RL_S)) : Math.min(RL_TOP, Math.floor(t)) / RL_S; rocky[k] = rk ? 1 : 0; }
+  for (let j = 0; j < N; j++, yield) for (let i = 0; i < N; i++) { const k = i + j * N; if (kind[k]) continue; const [t, rk] = target(i + O + 0.5, j + O + 0.5); want[k] = RL.shape ? Math.min(RL_TOP / RL_S, Math.floor(t / RL_S)) : Math.min(RL_TOP, Math.floor(t)) / RL_S; rocky[k] = rk ? 1 : 0; }
   // the highest (lower) or lowest (upper) field that stays within one step of each of its eight neighbours; rock is no ground: nothing passes through it
-  const sweep = (A, s) => {
+  const sweep = function* (A, s) {
     const f = (k, n) => { if (kind[n] !== 1) A[k] = s > 0 ? Math.min(A[k], A[n] + 1) : Math.max(A[k], A[n] - 1); };
     for (let pass = 0; pass < 2; pass++) {
-      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = i + j * N; if (kind[k] === 1) continue; if (i) f(k, k - 1); if (j) { f(k, k - N); if (i) f(k, k - N - 1); if (i < N - 1) f(k, k - N + 1); } }
-      for (let j = N - 1; j >= 0; j--) for (let i = N - 1; i >= 0; i--) { const k = i + j * N; if (kind[k] === 1) continue; if (i < N - 1) f(k, k + 1); if (j < N - 1) { f(k, k + N); if (i < N - 1) f(k, k + N + 1); if (i) f(k, k + N - 1); } }
+      for (let j = 0; j < N; j++, yield) for (let i = 0; i < N; i++) { const k = i + j * N; if (kind[k] === 1) continue; if (i) f(k, k - 1); if (j) { f(k, k - N); if (i) f(k, k - N - 1); if (i < N - 1) f(k, k - N + 1); } }
+      for (let j = N - 1; j >= 0; j--, yield) for (let i = N - 1; i >= 0; i--) { const k = i + j * N; if (kind[k] === 1) continue; if (i < N - 1) f(k, k + 1); if (j < N - 1) { f(k, k + N); if (i < N - 1) f(k, k + N + 1); if (i) f(k, k + N - 1); } }
     }
     return A;
   };
@@ -81,7 +81,7 @@ export function reliefLay() {
   const L = new Int8Array(N * N).fill(-INF);
   const PADS = [["mill", MILL, RL_TOP], ["wheat", WHEAT, 2], ["east field", EAST, 2], ["dovecote", [144, 28, 158, 40]], ["graveyard", [98, -126, 138, -90], 2]]; // the graveyard on its knoll (46-graveyard.js reads reliefAt itself: its own footprint is in RL.manual)
   for (const [name, q, h] of PADS) {
-    const cap = sweep(U.slice(), 1), low = sweep(L.slice(), -1); let lv = (h ?? RL_TOP) / RL_S, top = INF, min = -INF, n = 0;
+    const cap = yield* sweep(U.slice(), 1), low = yield* sweep(L.slice(), -1); let lv = (h ?? RL_TOP) / RL_S, top = INF, min = -INF, n = 0;
     if (h === undefined) { const k = Math.floor((q[0] + q[2]) / 2) - O + (Math.floor((q[1] + q[3]) / 2) - O) * N; lv = kind[k] ? 0 : want[k]; }
     cells(q, (k) => { if (kind[k] === 1) return; n++; top = Math.min(top, cap[k]); min = Math.max(min, low[k]); });
     if (!n) continue; if (min > top) { RL.bad++; (RL.why ??= []).push(`pad ${name} ${min} > ${top}`); } lv = Math.min(Math.max(lv, min), top);
@@ -91,13 +91,13 @@ export function reliefLay() {
     RL.pads.push({ name, box: q, y: lv * RL_S });
   }
   // --- the grid: the benches under the caps, the pads' skirts, then the banks ---
-  const g = new Int8Array(N * N), skirt = sweep(L.slice(), -1);
+  const g = new Int8Array(N * N), skirt = yield* sweep(L.slice(), -1);
   for (let k = 0; k < N * N; k++) g[k] = kind[k] === 1 ? 0 : kind[k] === 2 ? 0 : kind[k] === 3 ? U[k] : Math.max(Math.min(want[k], U[k]), skirt[k]);
-  sweep(g, 1);
+  yield* sweep(g, 1);
   for (let k = 0; k < N * N; k++) { if (kind[k] === 1) g[k] = 0; if (kind[k] === 3) kind[k] = 0; }
   // what must be 0 by now: a step of more than one, a flat cell that rose, a pad that sank
   let max = 0, up = 0;
-  for (let j = 1; j < N; j++) for (let i = 1; i < N - 1; i++) { const k = i + j * N; if (kind[k] === 1) continue; max = Math.max(max, g[k]); if (g[k]) up++; if (kind[k] === 2 && g[k]) { RL.bad++; (RL.why ??= []).push(`flat ${i + O},${j + O}`); } for (const n of [k - 1, k - N, k - N - 1, k - N + 1]) if (kind[n] !== 1 && Math.abs(g[k] - g[n]) > 1) { RL.bad++; (RL.why ??= []).push(`step ${i + O},${j + O} ${g[k]} ${g[n]}`); } }
+  for (let j = 1; j < N; j++, yield) for (let i = 1; i < N - 1; i++) { const k = i + j * N; if (kind[k] === 1) continue; max = Math.max(max, g[k]); if (g[k]) up++; if (kind[k] === 2 && g[k]) { RL.bad++; (RL.why ??= []).push(`flat ${i + O},${j + O}`); } for (const n of [k - 1, k - N, k - N - 1, k - N + 1]) if (kind[n] !== 1 && Math.abs(g[k] - g[n]) > 1) { RL.bad++; (RL.why ??= []).push(`step ${i + O},${j + O} ${g[k]} ${g[n]}`); } }
   for (const p of RL.pads) cells(p.box, (k) => { if (kind[k] !== 1 && g[k] * RL_S !== p.y) { RL.bad++; (RL.why ??= []).push(`sunk ${p.name}`); } });
   RL.g = g; RL.kind = kind; RL.rocky = rocky; RL.stat = { step: RL_S, max: max * RL_S, raised: up, bad: RL.bad, why: (RL.why ?? []).slice(0, 8), pads: Object.fromEntries(RL.pads.map((p) => [p.name, p.y])) };
   slopesStat();

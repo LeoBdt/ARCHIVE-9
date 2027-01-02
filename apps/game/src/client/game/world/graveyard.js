@@ -1,3 +1,4 @@
+import { whenBuilt } from "../engine/slices.js";
 import { potFlower } from "./flowers.js";
 import { T, V, fr, pick, rng } from "../engine/boot.js";
 import { BURIED, DRAWERS, DRAWER_KEYS, MIND } from "../data/server-data.js";
@@ -244,7 +245,7 @@ gyHots = { graves: gyParts(OUT_ST.graves, () => GY.graves, true), vaults: gyPart
 gyFlame = mesh(0.16, 0.22, 0.16, "#ffc46b", true); gyFlame.position.copy(gyAt(28.57, 1.39, 21.17)); gyFlame.userData.key = "flame"; add(gyFlame);
 GY.lights.push([GY.x + 28.57, gyY() + 1.5, GY.z + 21.17, "#ffb45a", 10, 9, () => (S.isNight && gyDry() ? 1 : 0)]);
 GY.lights.push([GY.x + 26, gyY() + 1.8, GY.z + 17.6, "#5dffa0", 14, 12, () => (S.isNight && GY.pits.some((p) => p.o) ? 1 : 0)]);
-document.fonts?.ready.then(() => (GY.key = null)); // the plates again, once the pixel font is there
+whenBuilt(() => (GY.key = null), { also: document.fonts?.ready }); // the plates again, once the pixel font is there
 
 /* --- the small lives: wisps over the open pits, mist on the ground at night, two crows on the old tree, an owl at its top --- */
 {

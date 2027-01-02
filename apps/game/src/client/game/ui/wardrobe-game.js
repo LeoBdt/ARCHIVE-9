@@ -12,6 +12,7 @@ import { FOND, fondMode, fondOff, fondOn, fondWarm } from "./wardrobe-backdrop.j
 import { ARRIVE } from "../camera/arrival.js";
 import { pnPhotoCase } from "../admin/panel-characters.js";
 import { clk, frame } from "../engine/loop.js";
+import { beforePicture } from "../engine/slices.js";
 import { shopAhead } from "../shop/shop.js";
 import { addRules, html, put } from "../../ui/html.ts";
 import { replay } from "../onboarding/index.js";
@@ -154,7 +155,7 @@ onceIn(() => { GARDE_VUES.warm(); gardeAhead(); shopAhead(); });
 if (REAL_PICTURE) LOAD.waits.push(gardeMe().catch((e) => console.error("picture:", e)));
 // a first visit meets the entry right after the loading screen: its renderer and shaders are made while that screen is up
 // (no test hash, or the entry's own: a check of something else does not pay for it)
-if ((!WEAR_SAVE.entree) && (DEVTOOLS.address.length < 2 || HASH.includes("entree"))) setTimeout(() => { GARDE_VUES.warm(); if (fondMode() === "col") fondWarm(); }, 0);
+if ((!WEAR_SAVE.entree) && (DEVTOOLS.address.length < 2 || HASH.includes("entree"))) beforePicture(function* () { GARDE_VUES.warm(); yield; if (fondMode() === "col") yield* fondWarm(); });
 if (/(?:^#|&)(entree|garde|gdo)(?:[=&]|$)/.test(HASH)) {
   const todo = (hv("gdo") ?? "").split(",").filter(Boolean), miss = [];
   const state = () => JSON.stringify({ open: !!GARDE.host, window: [innerWidth, innerHeight], screen: GARDE.scr ? (({ width, height, left, top }) => [width, height, left, top].map(Math.round))(GARDE.scr.getBoundingClientRect()) : null, views: GARDE_VUES.VIEWS.size, entree: !!WEAR_SAVE.entree, ia: WEAR_SAVE.ia ?? null, trials: GARDE.root?.querySelector(".en-try b")?.textContent ?? null, saveOff: GARDE.root?.querySelector('[data-a="save"]')?.getAttribute("aria-disabled") ?? null, arrival: ARRIVE.phase, held: !!frame.hold, fond: [FOND.on, FOND.tris, +FOND.k.toFixed(2), cam.far, FOND.hid?.length ?? null, Math.round(FOND.ms)], back: GARDE.host?.style.background ?? null, player: player.userData.wear ? [player.userData.wear.head, player.userData.wear.top.style, player.userData.wear.back] : null });

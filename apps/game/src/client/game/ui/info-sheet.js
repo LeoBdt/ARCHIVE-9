@@ -74,9 +74,10 @@ function trimmed(l) {
   if (l[0]?.nodeType === 3) l[0].data = l[0].data.trimStart(); const end = l.at(-1); if (end?.nodeType === 3) end.data = end.data.trimEnd();
   return l.some((n) => n.nodeType !== 3 || n.data) ? markupOf(l) : "";
 }
-/** What a key does right here, right now (a door, a seat, the shop, a secret): gold, over the keys that are always there, wherever it is said. */
+/** What a key does right here, right now (a door, a seat, the shop): green, over the keys that are always there, wherever it is said.
+    Gold is for what reveals a secret, and nothing else. */
 export const hereKey = (key, text) => html`<kbd class="go">${key}</kbd> ${text}`;
-export const hereHtml = (key, text) => html`<kbd class="u2k gd">${key}</kbd><span>${text}</span>`;
+export const hereHtml = (key, text, secret = false) => html`<kbd class="u2k ${secret ? "gd" : "gn"}">${key}</kbd><span>${text}</span>`;
 export function keyLineHtml(line, alt) {
   const { name, say, groups } = keyGroups(line);
   if (alt) groups.push({ k: [SHOW_KEY.toUpperCase()], a: "ce qui se clique" });

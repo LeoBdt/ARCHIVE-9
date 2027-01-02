@@ -1,3 +1,4 @@
+import { atOnce } from "../engine/slices.js";
 import { potFlower } from "./flowers.js";
 import { T, V, pick, rng } from "../engine/boot.js";
 import { HASH, NONE, Vox, nearSolids, scene, sh, simT } from "../engine/three-setup.js";
@@ -276,10 +277,11 @@ function posteDetail({ g, bx }) {
 // the boxes already stand at their height: what was built without the relief's lift is dressed without it too
 function dressed(en) { const was = RL.scope; RL.scope = en.scope; try { posteDetail(en); } finally { RL.scope = was; } }
 // called every frame (84-zz-poste-run.js): the Vox built since, once they stand in the world
-export function posteFlush() {
+export const posteFlush = () => { if (POSTE.q.length) atOnce(posteFlushing()); };
+export function* posteFlushing() {
   if (!POSTE.q.length) return;
   const rest = [];
-  for (const en of POSTE.q) { let top = en.g; while (top.parent) top = top.parent; if (top === scene) dressed(en); else if (++en.age < 900) rest.push(en); }
+  for (const en of POSTE.q) { yield; let top = en.g; while (top.parent) top = top.parent; if (top === scene) dressed(en); else if (++en.age < 900) rest.push(en); }
   POSTE.q = rest;
 }
 

@@ -23,7 +23,7 @@ export function indexFit(n) {
   for (let ROWS = 4; ; ROWS++) { const CW = Math.min(0.42, wide / Math.ceil(n / ROWS)); if (CW >= 0.26 || ROWS === 10) return { ROWS, CW, CH: Math.min(0.34, 2.2 / ROWS) }; }
 }
 
-export function buildCellar(up) {
+export function* buildCellar(up) {
   const c = PLAN.cellar, { TOP, FLOOR: Y } = CELLAR, H = TOP - Y, v = new Vox(true), wall = "#5d5d68", rib = "#4d4d58", iron = "#2b2b35", sw = "#6b6b75";
   const { cx, x0, x1, z0, z1, sz0, sz1 } = c, pitch = ARCH.AISLE + 2 * ARCH.DEEP, zm = (sz0 + sz1) / 2;
   const b = cellar = {
@@ -85,7 +85,7 @@ export function buildCellar(up) {
   camRoom({ name: "l'escalier des archives", get closed() { return player.position.y > -0.2; } }, { box: [XS - 3, Y, sz0, wx1, 8.5, sz1], gates: [], under: true, swing: "archives", open: [upstairs] });
   camRoom(b, { box: [x0, Y, z0, x1, TOP - 0.4, z1], gates: [], under: true, swing: "archives", close: true, far: 7 });
 
-  const shelves = buildShelves(b, c.places, { cx, Y, at: cellarAisleAt, from: up.shelves.length });
+  yield; const shelves = yield* buildShelves(b, c.places, { cx, Y, at: cellarAisleAt, from: up.shelves.length });
   // the units' way to a shelf down there, from the hub upstairs
   const way = [V(cx - 6, 0, sz0 - 2.2), V(XS - 0.9, 0, sz0 - 1.2), V(XS - 0.9, 0, zm), V(XS, 0, zm), V(c.foot, Y, zm), V(cx, Y, c.b0 + 2.4)];
   for (const s of shelves) s.down = () => [...way.map((p) => p.clone()), V(cx, Y, s.az), V(s.p.x + s.W / 2, Y, s.az)];

@@ -78,7 +78,8 @@ function treeClose() {
   const B = o.q.map((q) => [q[2], o.y0 + q[3], q[4], q[5], q[6], q[7]]);
   for (const q of B) for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], q[k]); b[k + 3] = Math.max(b[k + 3], q[k] + q[k + 3] + 0.1875); }
   const near = new Set(), cells = []; for (let i = Math.floor(b[0] / 16); i <= Math.floor(b[3] / 16); i++) for (let j = Math.floor(b[2] / 16); j <= Math.floor(b[5] / 16); j++) { const k = i + "," + j; cells.push(k); for (const t of TREE_NEAR.get(k) ?? []) if (t.b[0] < b[3] && t.b[3] > b[0] && t.b[1] < b[4] && t.b[4] > b[1] && t.b[2] < b[5] && t.b[5] > b[2]) near.add(t); }
-  const others = [...near].flatMap((t) => t.B), A = [0, 0, 0, 0, 0, 0];
+  const M = 0.5; // (only boxes within reach of this tree, moved as far as it may be, can share a plane with it: the same answer, found sooner)
+  const others = [...near].flatMap((t) => t.B).filter((p) => p[0] < b[3] + M && p[0] + p[3] > b[0] - M && p[1] < b[4] + M && p[1] + p[4] > b[1] - M && p[2] < b[5] + M && p[2] + p[5] > b[2] - M), A = [0, 0, 0, 0, 0, 0];
   const sh3 = TREE_SHIFT.find(([dx, dy, dz]) => !B.some((q) => { A[0] = q[0] + dx / 16; A[1] = q[1] + dy / 16; A[2] = q[2] + dz / 16; A[3] = q[3]; A[4] = q[4]; A[5] = q[5]; return others.some((p) => treeClash(A, p) >= 0); })) ?? TREE_NONE, [dx, dy, dz] = sh3.map((n) => n / 16);
   if (dx || dy || dz) TREE_STAT.moved++; if (others.length && sh3 === TREE_NONE) TREE_STAT.clash++;
   for (const q of B) { q[0] += dx; q[1] += dy; q[2] += dz; }
@@ -251,16 +252,16 @@ export function treeBush(x0, z0, s, v, c0) {
 }
 
 /* --- the squares go up with the decor (the last big build: 47-chronicles-admin.js), then the small parts come and go with the distance --- */
-function treesBuild() {
+export function* treesBuild() {
   if (TREE.built) return; TREE.built = true;
   // the boxes of the old trees leave, the real ones come (already lifted: RL.up = 0)
   { const gone = new Set(TREE.hold), keep = (a) => { let n = 0; for (const q of a) if (!gone.has(q)) a[n++] = q; a.length = n; }; keep(solids); for (const a of GRID.values()) keep(a); RL.busy++; RL.up = 0; try { for (const q of TREE.pend) solid(...q); } finally { RL.busy--; } TREE.hold.length = TREE.pend.length = 0; }
-  for (const c of TREE.cells.values()) { add(c.main.build(c.shadow)); TREE_STAT.chunks++; }
+  for (const c of TREE.cells.values()) { add(c.main.build(c.shadow)); TREE_STAT.chunks++; yield; }
   // the smaller squares: their boxes are no one's business (never remembered), only where they are
   for (const e of TREE.subs.values()) {
     const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const q of [...(e.det.bx ?? []), ...(e.mid?.bx ?? [])]) for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], q[k]); b[k + 3] = Math.max(b[k + 3], q[k + 3]); }
     e.box = new T.Box3(new T.Vector3(b[0], b[1], b[2]), new T.Vector3(b[3], b[4], b[5]));
-    e.det.bx = null; e.d = e.det.q.a ? add(e.det.build(false)) : null; if (e.mid) e.mid.bx = null; e.m = e.mid?.q.a ? add(e.mid.build(false)) : null; TREE_STAT.subs++;
+    e.det.bx = null; e.d = e.det.q.a ? add(e.det.build(false)) : null; if (e.mid) e.mid.bx = null; e.m = e.mid?.q.a ? add(e.mid.build(false)) : null; TREE_STAT.subs++; yield;
   }
   const before = scene.onBeforeRender;
   scene.onBeforeRender = function (rd, sc, camera, ...more) { before.call(this, rd, sc, camera, ...more); treesLod(camera); };
@@ -291,9 +292,5 @@ TREE_SHIFT = (() => { const a = []; for (let y = 0; y < 4; y++) for (let x = 0; 
    larch grows over 26 m in the range or 30 m on the pass: with the caps' line no tree would ever carry any. So: the lower of the land's two lines.
    The dice are thrown before this is asked: a tree keeps every other bough, sprig and step where it was. #snow=all: everywhere, as before --- */
 TREE_SNOW = { line: 18, all: hv("snow") === "all", asked: 0, kept: 0 };
-{
-  const build0 = Vox.prototype.build;
-  Vox.prototype.build = function (shadow) { const g = build0.call(this, shadow); let last = false; try { last = this === deco; } catch { /* deco isn't made yet */ } if (last) treesBuild(); return g; };
-  NS_STAT.tree = TREE_STAT;
-}
+NS_STAT.tree = TREE_STAT;
 }

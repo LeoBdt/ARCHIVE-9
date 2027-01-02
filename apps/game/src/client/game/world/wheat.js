@@ -30,15 +30,15 @@ const clear = (x, z) => Math.hypot(x - MAN[0], z - MAN[1]) < 1.5 || (Math.abs(z 
 const reaped = (x, z) => x < B.X0 + 7.2 + 1.2 * Math.floor(3 * vnoise(z / 4 + 7, 5)) || Math.hypot(x - WHEEL[0], z - WHEEL[1]) < 1.1;
 let tin = null;
 
-export function init() {
+export function* init() {
   RL.scope = 0;
   try {
     const v = new Vox(), far = new Vox();
-    sow(F, { seed: 707, full: [tuft(0, true), tuft(1, true)], light: tuft(0, false), mat: wheatMat(false), dark: wheatMat(true), skip: (x, z) => mown(x, z) || clear(x, z) });
-    edges(F, [808, POPPY, CORNFLOWER], (s, z) => s === 3 && Math.abs(z - GATE) < 2.2, 3, 14); stubble(far); sheaves(v, far); tools(v); stack(F, v, far); man(v, far); crow();
-    sow(B, { seed: 717, full: [beard(0, true), beard(1, true)], light: beard(0, false), mat: wheatMat(false), dark: wheatMat(true), skip: reaped, pale: true });
-    edges(B, [818, DAISY, MALLOW], (s, z) => s === 2 && Math.abs(z - B_GATE) < 2.2, 2, 4); windrows(far); cart(v, far); stack(B, v, far); tinWheel(v);
-    add(v.build()); add(far.build());
+    yield* sow(F, { seed: 707, full: [tuft(0, true), tuft(1, true)], light: tuft(0, false), mat: wheatMat(false), dark: wheatMat(true), skip: (x, z) => mown(x, z) || clear(x, z) });
+    yield; edges(F, [808, POPPY, CORNFLOWER], (s, z) => s === 3 && Math.abs(z - GATE) < 2.2, 3, 14); yield; stubble(far); yield; sheaves(v, far); tools(v); yield; stack(F, v, far); man(v, far); crow();
+    yield; yield* sow(B, { seed: 717, full: [beard(0, true), beard(1, true)], light: beard(0, false), mat: wheatMat(false), dark: wheatMat(true), skip: reaped, pale: true });
+    yield; edges(B, [818, DAISY, MALLOW], (s, z) => s === 2 && Math.abs(z - B_GATE) < 2.2, 2, 4); yield; windrows(far); yield; cart(v, far); stack(B, v, far); tinWheel(v);
+    yield; add(v.build()); yield; add(far.build());
   } finally { RL.scope = null; }
   critters.push({ tick });
 }
@@ -81,15 +81,15 @@ function beard(k, full) {
 const cells = [];
 /** A crop over field `f`: a mesh near and a lighter one far for every CELL metres. o: seed, full (two tufts), light, mat, dark (its shadow), skip(x, z), pale: straw-coloured throughout, every tuft turned the same way. */
 // (drawn after you, as land.js's crops are: what stands before your legs hides them)
-export function sow(f, o) {
+export function* sow(f, o) {
   const { X0, Z0, X1, Z1 } = f, r = rng(o.seed), by = new Map(), { full, light, mat, dark } = o, [row, step] = o.row ?? [0.62, 0.44];
-  for (let z = Z0 + (o.from ?? 0.45); z < (o.to ?? Z1); z += row) for (let x = X0 + (o.in ?? 0.25); x < (o.end ?? X1) - 0.1; x += step) { const px = x + (r() - 0.5) * 0.2, pz = z + (r() - 0.5) * 0.16, g = r(), t = r(), turn = Math.floor(r() * 4); if (o.skip(px, pz)) continue; const k = `${Math.floor((px - X0) / CELL)},${Math.floor((pz - Z0) / CELL)}`; (by.get(k) ?? by.set(k, []).get(k)).push([px, pz, g, t, o.pale ? 0 : turn]); }
+  for (let z = Z0 + (o.from ?? 0.45); z < (o.to ?? Z1); z += row, yield) for (let x = X0 + (o.in ?? 0.25); x < (o.end ?? X1) - 0.1; x += step) { const px = x + (r() - 0.5) * 0.2, pz = z + (r() - 0.5) * 0.16, g = r(), t = r(), turn = Math.floor(r() * 4); if (o.skip(px, pz)) continue; const k = `${Math.floor((px - X0) / CELL)},${Math.floor((pz - Z0) / CELL)}`; (by.get(k) ?? by.set(k, []).get(k)).push([px, pz, g, t, o.pale ? 0 : turn]); }
   const M = new T.Matrix4(), q = new T.Quaternion(), s = new T.Vector3(), p = new T.Vector3(), up = new T.Vector3(0, 1, 0), C = new T.Color();
   let n = 0; for (const list of by.values()) {
     const c = { x: 0, z: 0, near: null, far: null }; for (const e of list) { c.x += e[0] / list.length; c.z += e[1] / list.length; }
     for (const [key, geo] of [["near", full[n++ % 2]], ["far", light]]) {
       const m = new T.InstancedMesh(geo, mat, list.length);
-      list.forEach(([x, z, g, t, turn], i) => { const ripe = vnoise(x / 7 + 9, z / 6 + 1), y = 0.02 + reliefAt(x, z); m.setMatrixAt(i, M.compose(p.set(x, y, z), q.setFromAxisAngle(up, (turn * Math.PI) / 2), o.even ? s.setScalar(0.85 + g * 0.3) : s.set(1, 0.88 + g * 0.2 + ripe * 0.1, 1))); if (o.even) C.setScalar(0.9 + ripe * 0.1); else if (o.pale) C.setRGB(0.94 + ripe * 0.1, 0.96 + t * 0.05, 0.9 + ripe * 0.12); else C.setRGB(0.92 + ripe * 0.16, 0.98 + t * 0.08, 0.78 + ripe * 0.14); m.setColorAt(i, C.multiplyScalar(1 + t * 0.14 + ripe * 0.1)); });
+      yield; list.forEach(([x, z, g, t, turn], i) => { const ripe = vnoise(x / 7 + 9, z / 6 + 1), y = 0.02 + reliefAt(x, z); m.setMatrixAt(i, M.compose(p.set(x, y, z), q.setFromAxisAngle(up, (turn * Math.PI) / 2), o.even ? s.setScalar(0.85 + g * 0.3) : s.set(1, 0.88 + g * 0.2 + ripe * 0.1, 1))); if (o.even) C.setScalar(0.9 + ripe * 0.1); else if (o.pale) C.setRGB(0.94 + ripe * 0.1, 0.96 + t * 0.05, 0.9 + ripe * 0.12); else C.setRGB(0.92 + ripe * 0.16, 0.98 + t * 0.08, 0.78 + ripe * 0.14); m.setColorAt(i, C.multiplyScalar(1 + t * 0.14 + ripe * 0.1)); });
       m.customDepthMaterial = dark; m.castShadow = m.receiveShadow = true; m.visible = key === "far"; m.onBeforeRender = cropFrame; m.computeBoundingSphere(); add(afterYou(m)); c[key] = m;
     }
     cells.push(c);

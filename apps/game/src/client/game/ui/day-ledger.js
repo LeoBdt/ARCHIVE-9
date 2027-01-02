@@ -1,3 +1,4 @@
+import { whenBuilt } from "../engine/slices.js";
 import { $, T, V, fr, hash } from "../engine/boot.js";
 import { HASH, S, Vox, add, hv, simT, solid } from "../engine/three-setup.js";
 import { snd } from "../sound/sound.js";
@@ -131,7 +132,7 @@ lgTex = new T.CanvasTexture(lgCvs); lgTex.magFilter = lgTex.minFilter = T.Neares
   page.rotation.set(-Math.PI / 2, 0, Math.PI); page.position.set(0, 0.168, -0.01); g.add(page);
   g.position.set(x, y, z); g.rotation.order = "YXZ"; g.rotation.set(-tilt, Math.PI, 0); add(g); // turned to whoever comes from the hall
 }
-lgRefresh(); Promise.all(["700 16px Silkscreen", "700 16px 'JetBrains Mono'"].map((f) => document.fonts.load(f))).then(() => { lgPaint(); if (S.st === keep.ledger) { set_panelHtml(""); drawPanel(); } }); // lines measured before the fonts came are measured again
+lgRefresh(); whenBuilt(() => { lgPaint(); if (S.st === keep.ledger) { set_panelHtml(""); drawPanel(); } }, { also: Promise.all(["700 16px Silkscreen", "700 16px 'JetBrains Mono'"].map((f) => document.fonts.load(f))) }); // lines measured before the fonts came are measured again
 // a page further than the first stays as it is: its lines would slide to the next one
 after(LG.word ? 0 : LG_REFETCH, function again() { void lgRenew(); after(LG_REFETCH, again); });
 

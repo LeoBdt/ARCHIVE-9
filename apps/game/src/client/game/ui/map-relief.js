@@ -17,7 +17,9 @@ import { PROGRESS, SUBS, ZONES, landAt, locate } from "../world/places.js";
 import { BIRD_NO, BIRD_WALK, MAP, PLACES, birdFound, birdKnows, mapLine, mapc, teleport, toggleMap } from "./map.js";
 import { mapClean } from "../world/lights.js";
 import { VOL } from "../camera/bird-flight.js";
+import { atOnce } from "../engine/slices.js";
 import { add as addHtml, html, put } from "../../ui/html.ts";
+import { readBack } from "../engine/card.js";
 
 /* ---------- the map, proposal A « Maquette en relief » (chosen 27/12): the kingdom as a relief model seen from above, pins as boxes ----------
    Two shots from straight above when it opens (colours, like the old map; then the height of whatever is on top), one mesh, one texture,
@@ -46,20 +48,21 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
   // a material that writes the height of what it draws (and 1 where something was drawn)
   const HM = new T.ShaderMaterial({ vertexShader: "varying float vY;\n#include <common>\nvoid main(){\n#include <begin_vertex>\n#include <project_vertex>\nvec4 wp=vec4(transformed,1.0);\n#ifdef USE_INSTANCING\nwp=instanceMatrix*wp;\n#endif\nwp=modelMatrix*wp;vY=wp.y;}", fragmentShader: "varying float vY;void main(){gl_FragColor=vec4(vY,1.0,0.0,1.0);}", side: T.DoubleSide });
   const zoneAt = (k) => W.zone[((k % WN) >> 1) + (((k / WN) | 0) >> 1) * (WN / 2)];
-  function world(maxAge = 30) {
+  const world = (maxAge) => atOnce(worldSlices(maxAge));
+  function* worldSlices(maxAge = 30, ahead = false) {
     const key = [S.phase, buildings.length, buildings.filter((b) => b.c?.site).length].join("/");
     if (W.n && key === W.key && simT - W.at <= maxAge) return W;
     const t0 = performance.now();
     // the lands never move: once
-    if (!W.zone) { const n = WN / 2; W.zone = new Uint8Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) W.zone[i + j * n] = ZONES.indexOf(locate(groundPoint(i * 2 + WO + 1, j * 2 + WO + 1)).zone); }
+    if (!W.zone) { const n = WN / 2; const Z = new Uint8Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { if (!(i & 31)) yield; Z[i + j * n] = ZONES.indexOf(locate(groundPoint(i * 2 + WO + 1, j * 2 + WO + 1)).zone); } W.zone = Z; }
     // the ground: again when the relief is switched (Options)
-    if (W.gKey !== !!RL.g) { W.gKey = !!RL.g; for (let j = 0; j < WN; j++) for (let i = 0; i < WN; i++) { const x = i + WO + 0.5, z = j + WO + 0.5, k = i + j * WN; W.g[k] = groundAt(x, z); W.rock[k] = mountAt(x, z) > 0 ? 1 : 0; } }
+    if (W.gKey !== !!RL.g) { W.gKey = !!RL.g; for (let j = 0; j < WN; j++, yield) for (let i = 0; i < WN; i++) { const x = i + WO + 0.5, z = j + WO + 0.5, k = i + j * WN; W.g[k] = groundAt(x, z); W.rock[k] = mountAt(x, z) > 0 ? 1 : 0; } }
     // the two shots, the map's own way (mapClean, 82-lights.js)
-    const rt = (W.rt ??= new T.WebGLRenderTarget(WN, WN, { type: T.HalfFloatType })), buf = (W.buf ??= new Uint16Array(WN * WN * 4)), back = mapClean(), F = T.DataUtils.fromHalfFloat;
-    R.setRenderTarget(rt); R.render(scene, MAP.cam); R.readRenderTargetPixels(rt, 0, 0, WN, WN, buf);
-    for (let j = 0; j < WN; j++) for (let i = 0; i < WN; i++) { const s = ((WN - 1 - j) * WN + i) * 4, d = (j * WN + i) * 4; for (let c = 0; c < 3; c++) W.col[d + c] = 255 * Math.min(1, Math.max(0, F(buf[s + c]))) ** (1 / 2.2); }
-    scene.overrideMaterial = HM; R.render(scene, MAP.cam); R.readRenderTargetPixels(rt, 0, 0, WN, WN, buf); scene.overrideMaterial = null; R.setRenderTarget(null); back();
-    for (let j = 0; j < WN; j++) for (let i = 0; i < WN; i++) { const s = ((WN - 1 - j) * WN + i) * 4, k = j * WN + i; W.t[k] = Math.max(W.g[k], F(buf[s + 1]) > 0.5 ? F(buf[s]) : -99); }
+    const rt = (W.rt ??= new T.WebGLRenderTarget(WN, WN, { type: T.HalfFloatType })), buf = (W.buf ??= new Uint16Array(WN * WN * 4)), F = T.DataUtils.fromHalfFloat, read = function* () { if (ahead) yield* readBack(rt, WN, WN, buf); else R.readRenderTargetPixels(rt, 0, 0, WN, WN, buf); };
+    let back = mapClean(); R.setRenderTarget(rt); R.render(scene, MAP.cam); R.setRenderTarget(null); back(); yield* read();
+    for (let j = 0; j < WN; j++, yield) for (let i = 0; i < WN; i++) { const s = ((WN - 1 - j) * WN + i) * 4, d = (j * WN + i) * 4; for (let c = 0; c < 3; c++) W.col[d + c] = 255 * Math.min(1, Math.max(0, F(buf[s + c]))) ** (1 / 2.2); }
+    back = mapClean(); scene.overrideMaterial = HM; R.setRenderTarget(rt); R.render(scene, MAP.cam); scene.overrideMaterial = null; R.setRenderTarget(null); back(); yield* read();
+    for (let j = 0; j < WN; j++, yield) for (let i = 0; i < WN; i++) { const s = ((WN - 1 - j) * WN + i) * 4, k = j * WN + i; W.t[k] = Math.max(W.g[k], F(buf[s + 1]) > 0.5 ? F(buf[s]) : -99); }
     // which building stands on a cell (its number + 1): its walls get their own colour on the model
     W.wall.fill(0);
     buildings.forEach((b, bi) => { if ((b.roofH ?? 0) < 0) return; for (let z = Math.floor(b.z0); z < b.z0 + b.d; z++) for (let x = Math.floor(b.x0); x < b.x0 + b.w; x++) { const i = x - WO, j = z - WO; if (i >= 0 && j >= 0 && i < WN && j < WN) W.wall[i + j * WN] = bi + 1; } });
@@ -75,7 +78,7 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
   const LIN = new Uint8Array(256).map((_, v) => Math.round(255 * (v / 255) ** 2.2)), lin = (v) => LIN[clamp(Math.round(v), 0, 255)];
   const WALLS = { salon: "#e6dfcc", private: "#7d5a36", keep: "#8d8d98", def: "#9a9aa6" };
   // tops merged by runs of equal height along x; a side wherever the neighbour is lower, cut in two where a wall ends and its roof begins
-  function fieldGeo({ n, cell, H, wallTop, wallCol, base = null, edgeCol = [90, 70, 50] }) {
+  function* fieldGeo({ n, cell, H, wallTop, wallCol, base = null, edgeCol = [90, 70, 50] }) {
     const pos = [], uv = [], col = [], idx = [];
     const quad = (a, b, c, d, ua, ub, uc, ud, c0, c1) => {
       const o = pos.length / 3; pos.push(...a, ...b, ...c, ...d); uv.push(...ua, ...ub, ...uc, ...ud);
@@ -83,14 +86,14 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
     };
     const X = (i) => WO + i * cell, tu = (i) => (i * cell) / TEX_W, tv = (j) => 1 - (j * cell) / WN, at = (i, j) => (i < 0 || j < 0 || i >= n || j >= n ? -Infinity : H[i + j * n]);
     const W1 = [255, 255, 255];
-    for (let j = 0; j < n; j++) for (let i = 0, from = 0; i < n; i++) {
+    for (let j = 0; j < n; j++, yield) for (let i = 0, from = 0; i < n; i++) {
       const h = H[i + j * n];
       if (i === n - 1 || H[i + 1 + j * n] !== h) { if (h > -1e9) quad([X(from), h, X(j)], [X(from), h, X(j + 1)], [X(i + 1), h, X(j + 1)], [X(i + 1), h, X(j)], [tu(from), tv(j)], [tu(from), tv(j + 1)], [tu(i + 1), tv(j + 1)], [tu(i + 1), tv(j)], W1, W1); from = i + 1; }
     }
     // sides: dir 0 +x (east), 1 -x, 2 +z (south), 3 -z
     for (let dir = 0; dir < 4; dir++) {
       const dx = dir === 0 ? 1 : dir === 1 ? -1 : 0, dz = dir === 2 ? 1 : dir === 3 ? -1 : 0, sh = [SHADE.e, SHADE.w, SHADE.s, SHADE.n][dir];
-      for (let a = 0; a < n; a++) for (let b = 0, from = 0; b < n; b++) {
+      for (let a = 0; a < n; a++, yield) for (let b = 0, from = 0; b < n; b++) {
         const ci = (t) => (dx ? a : t), cj = (t) => (dx ? t : a), i = ci(from), j = cj(from), h = at(i, j), k = i + j * n;
         let hn = at(i + dx, j + dz); const edge = hn === -Infinity;
         const same = b < n - 1 && at(ci(b + 1), cj(b + 1)) === h && at(ci(b + 1) + dx, cj(b + 1) + dz) === hn && wallTop[ci(b + 1) + cj(b + 1) * n] === wallTop[k] && wallCol[ci(b + 1) + cj(b + 1) * n] === wallCol[k];
@@ -111,16 +114,16 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
         from = to;
       }
     }
-    const g = new T.BufferGeometry();
-    g.setAttribute("position", new T.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("uv", new T.BufferAttribute(new Float32Array(uv), 2));
+    yield; const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.BufferAttribute(new Float32Array(pos), 3)); yield; g.setAttribute("uv", new T.BufferAttribute(new Float32Array(uv), 2));
     g.setAttribute("color", new T.BufferAttribute(new Uint8Array(col.map(lin)), 3, true)); g.setIndex(new T.BufferAttribute(new Uint32Array(idx), 1));
     return g;
   }
   // the texture: the shot, lifted a little (the model has no light of its own); where the land is not known, slate
-  function worldTexture(known) {
+  function* worldTexture(known) {
     const c = document.createElement("canvas"); c.width = TEX_W; c.height = WN; const x = c.getContext("2d"), im = x.createImageData(TEX_W, WN), s = W.col, d = im.data;
     const L = new Uint8Array(256); for (let v = 0; v < 256; v++) L[v] = Math.min(255, 255 * (v / 255) ** 0.8 * 1.06);
-    for (let j = 0; j < WN; j++) for (let i = 0; i < TEX_W; i++) {
+    for (let j = 0; j < WN; j++, yield) for (let i = 0; i < TEX_W; i++) {
       const o = (j * TEX_W + i) * 4; d[o + 3] = 255;
       if (i >= WN) { d[o] = d[o + 1] = d[o + 2] = 255; continue; }
       const k = j * WN + i;
@@ -133,9 +136,9 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
   }
   // heights of a miniature: the benches of the countryside are raised (3 m of relief on 440 m would not read), the mountains are held down (84 m would hide the land behind them)
   const miniG = (g) => (g <= 0 ? g * 1.5 : g <= 4 ? g * 2.4 : 9.6 + (g - 4) * 0.34);
-  function miniField(cell, known) {
+  function* miniField(cell, known) {
     const n = WN / cell, H = new Float32Array(n * n), wallTop = new Float32Array(n * n), wallCol = new Array(n * n).fill(null);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++, yield) for (let i = 0; i < n; i++) {
       let h = -Infinity, wb = 0, zk = 0;
       for (let b = 0; b < cell; b++) for (let a = 0; a < cell; a++) {
         const k = i * cell + a + (j * cell + b) * WN, g = W.g[k], kn = known[zoneAt(k)];
@@ -217,16 +220,16 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
     M3.cam = new T.PerspectiveCamera(A.fov, 1, 50, 4000);
   }
   const proj = (x, y, z) => { const v = V(x, y, z).project(M3.cam); return v.z > 1 ? null : [(v.x * 0.5 + 0.5) * MS, (-v.y * 0.5 + 0.5) * MS]; };
-  function build(P) {
-    const t0 = performance.now(); init();
+  function* build(P) {
+    const t0 = performance.now(); init(); yield;
     M3.scene?.traverse((m) => m.geometry?.dispose()); M3.tex?.dispose();
-    const scene = (M3.scene = new T.Scene()), known = ZONES.map(zoneKnown), F = (M3.F = miniField(2, known)), top = (x, z) => miniTop(F, x, z);
-    M3.tex = worldTexture(known);
-    scene.add(new T.Mesh(fieldGeo({ ...F, base: A.base, edgeCol: A.edge }), new T.MeshBasicMaterial({ map: M3.tex, vertexColors: true, side: T.DoubleSide })));
-    M3.clouds = fogClouds(known, 8, P); scene.add(M3.clouds);
+    const scene = (M3.scene = new T.Scene()), known = ZONES.map(zoneKnown), F = (M3.F = yield* miniField(2, known)), top = (x, z) => miniTop(F, x, z);
+    M3.tex = yield* worldTexture(known); yield;
+    scene.add(new T.Mesh(yield* fieldGeo({ ...F, base: A.base, edgeCol: A.edge }), new T.MeshBasicMaterial({ map: M3.tex, vertexColors: true, side: T.DoubleSide })));
+    yield; M3.clouds = fogClouds(known, 8, P); scene.add(M3.clouds);
     // the pins: one per place of the map, whatever their number
     M3.P = P; M3.heads = []; M3.spin = []; M3.pins = [];
-    for (const p of P) { const [x, z] = p.pin, list = []; M3.heads[p.i] = A.pin(list, x, top(x, z), z, p, placeKnown(p)); scene.add((M3.pins[p.i] = boxes(list))); }
+    for (const p of P) { yield; const [x, z] = p.pin, list = []; M3.heads[p.i] = A.pin(list, x, top(x, z), z, p, placeKnown(p)); scene.add((M3.pins[p.i] = boxes(list))); }
     for (const s of SECRETS) if (s.found) { const m = boxes([[0, 0, 0, 3.4, 3.4, 3.4, "#e0a81c"]]); m.position.set(s.at.x, top(s.at.x, s.at.z) + 7, s.at.z); m.userData.y = m.position.y; scene.add(m); M3.spin.push(m); }
     // the other visitors and you move: placed every frame
     M3.visitor = () => { const l = []; A.visitor(l, 0, 0, 0); const m = boxes(l); scene.add(m); return m; }; M3.vis = visitors.map(M3.visitor);
@@ -321,18 +324,19 @@ MAP3 = { pretend: hv("mapknow"), builds: 0 };
   box.onpointerleave = () => { if (!M3.drag) { Z3.hover = null; M3.hover = null; panel(); } };
 
   /* --- called by drawMap (80-map.js): when the map opens, twice a second while it is open, when the progress is reset --- */
-  MAP3.draw = () => {
+  MAP3.draw = () => atOnce(drawSlices(false));
+  function* drawSlices(ahead) {
     $("#map").classList.add("m3");
-    const P = places(); world(); const sig = sigOf(P) + "/" + Math.round(onPage() * 20);
-    if (sig !== M3.sig) { build(P); M3.sig = sig; panel(); }
+    const P = places(); yield* worldSlices(30, ahead); const sig = sigOf(P) + "/" + Math.round(onPage() * 20);
+    if (sig !== M3.sig) { yield* build(P); M3.sig = sig; panel(); }
     if (!M3.run && mapOpen()) { M3.run = true; M3.pitch = A.orbit.start; Z3.k = Z3.to = 1; Z3.hover = null; panel(); requestAnimationFrame(loop); }
     return true;
-  };
+  }
   // Ready before you ask: the first opening compiled every material again for the shot (up to 3 s of frozen game). Now under the loading screen
   // (90-loop.js): the shaders are sent to the card before the first frame, then the map is made once, closed
   MAP3.warm = {
-    send() { if (!shown()) return; W.rt ??= new T.WebGLRenderTarget(WN, WN, { type: T.HalfFloatType }); const back = mapClean(); R.setRenderTarget(W.rt); R.compile(scene, MAP.cam); R.setRenderTarget(null); back(); },
-    make() { if (MAP3.draw() && M3.sig) { M3.pitch = A.orbit.start; frame3(0); } },
+    *send(shaders) { W.rt ??= new T.WebGLRenderTarget(WN, WN, { type: T.HalfFloatType }); const back = mapClean(); try { yield* shaders(W.rt, MAP.cam); yield* shaders(W.rt, MAP.cam, HM); } finally { back(); } },
+    *make() { if ((yield* drawSlices(true)) && M3.sig) { yield; M3.pitch = A.orbit.start; frame3(0); } },
   };
   // test hooks. hover: the place whose name holds this text is under the mouse. check: what is drawn, measured (97-zz-mapcheck.js)
   MAP3.hover = (name) => { setHover(M3.P.find((p) => p.name.toLowerCase().includes(name.toLowerCase())) ?? null); };

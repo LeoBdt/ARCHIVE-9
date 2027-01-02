@@ -47,15 +47,15 @@ export function shopWorldTick(dt) {
   { const m = W.mats, kn = L_.lamp; m.lamp.color.setScalar(0.38 + 0.62 * kn); m.hand.color.setScalar(0.3 + 0.7 * kn); m.lit.color.setRGB(0.6 + 0.4 * kn, 0.72 + 0.05 * kn, 0.85 - 0.43 * kn); m.lit.opacity = 0.4 + 0.6 * kn; m.spill.color.setScalar(kn); }
 }
 
-export function init() {
+export function* init() {
 // SHOP_X: the inner face of the door wall (the porch's posts stand 1.5 m before it, 7 m from the road's kerb). SHOP_Z: the room's north end,
 // so that the door's middle (8.2 m along) is the middle of the paved way (SHOP_PATH) and the north eave (0.8) stays off the third street's kerb (171.4)
 SHOP_Z = (SHOP_PATH[0] + SHOP_PATH[1]) / 2 - SHOPLIB.SHOP.w / 2;
-SHOPW = (() => {
+SHOPW = yield* (function* () {
   const L = SHOPLIB.SHOP, hx = SHOP_X + L.z, hz = SHOP_Z - L.x, hold = new T.Group(); hold.position.set(hx, 0, hz); hold.rotation.y = SHOP_TH;
   // mockup's ground (x, z) <-> the game's
   const to = (x, z) => [hx - z, hz + x], from = (x, z) => [z - hz, hx - x], rect = ([a, b, c, d]) => [hx - d, hz + a, hx - b, hz + c];
-  const shop = SHOPLIB.makeShop(hold, R);
+  yield; const shop = yield* SHOPLIB.makeShop(hold, R); yield;
   // the mockup adds its own street gate next to the shop: the game has its gate
   for (const c of [...hold.children]) if (c !== shop.g) { hold.remove(c); c.traverse((m) => m.geometry?.dispose()); }
   // its three lights are real three.js lights: here the lamps are shared out (82-lights.js). Taken off, their places kept for src() (89-shop.js)
@@ -64,7 +64,7 @@ SHOPW = (() => {
   for (const l of lamps) { l.userData.at = l.getWorldPosition(new T.Vector3()); l.removeFromParent(); }
   // how tall each thing of the room really is (the mockup's table is a ground plan): the highest box met under 2.6 m, on five rays down. And the ridge
   const tops = (() => { const rc = new T.Raycaster(), dn = new T.Vector3(0, -1, 0), M = []; shop.g.traverse((m) => { if (m.isMesh) M.push(m); }); rc.far = 2.6;
-    return (g) => { let top = 0; for (const [u, v] of [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) { rc.set(new T.Vector3(g[0] + (g[2] - g[0]) * u, L.f + 2.6, g[1] + (g[3] - g[1]) * v), dn); const h = rc.intersectObjects(M, false)[0]; if (h) top = Math.max(top, h.point.y - L.f); } return top; }; })();
+    return function* (g) { let top = 0; for (const [u, v] of [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) { yield; rc.set(new T.Vector3(g[0] + (g[2] - g[0]) * u, L.f + 2.6, g[1] + (g[3] - g[1]) * v), dn); const h = rc.intersectObjects(M, false)[0]; if (h) top = Math.max(top, h.point.y - L.f); } return top; }; })();
   const ridge = new T.Box3().setFromObject(shop.parts.top).max.y;
   // the building, as the game knows one: its outer walls (0.4 thick), the room's height, the door's side
   const F = L.f, WT = 0.4, x0 = SHOP_X - WT, z0 = SHOP_Z - WT, w = L.d + 2 * WT, d = L.w + 2 * WT;
@@ -90,8 +90,9 @@ SHOPW = (() => {
   const FURN_TALL = 1.9, furn = [];
   const inRoom = (r) => r[2] > 0.01 && r[0] < L.w - 0.01 && r[3] > -L.d + 0.01 && r[1] < -0.01;
   for (const m of L.solids) {
+    yield;
     const r = [m[0] - L.x, m[1] - L.z, m[2] - L.x, m[3] - L.z], g = rect(m), thin = Math.max(r[2] - r[0], r[3] - r[1]) < 0.5;
-    if (inRoom(r) && !thin) { const top = tops(g), tall = top >= FURN_TALL; furn.push([...g, +top.toFixed(2)]); if (tall) solid(g[0], F, g[1], g[2] - g[0], Math.max(2.2, top), g[3] - g[1]); else for (const k of [0, 1]) solid(g[0], F + k * 0.95, g[1], g[2] - g[0], 0.95, g[3] - g[1]); continue; }
+    if (inRoom(r) && !thin) { const top = yield* tops(g), tall = top >= FURN_TALL; furn.push([...g, +top.toFixed(2)]); if (tall) solid(g[0], F, g[1], g[2] - g[0], Math.max(2.2, top), g[3] - g[1]); else for (const k of [0, 1]) solid(g[0], F + k * 0.95, g[1], g[2] - g[0], 0.95, g[3] - g[1]); continue; }
     const [y, h] = !inRoom(r) ? (r[1] >= WT - 0.01 ? [0, 3.4] : [0, F + L.h + 0.6]) : [F, L.h];
     solid(g[0], y, g[1], g[2] - g[0], h, g[3] - g[1]);
   }
