@@ -61,6 +61,8 @@ export class Saves {
   /** Sent, and maybe lost with the connection. */
   #flying: { at: number; base: Partial<{ options: GameOptions; notes: GameNotes }> }[] = [];
   #sentAt = -Infinity;
+  /** The server on the line knows the option `stats`: an older one cuts a page that sends it. */
+  #figures = false;
 
   /** Null: this browser keeps it all. */
   use(account: GameAccount | null): void {
@@ -196,9 +198,10 @@ export class Saves {
 
   /**
    * A connection opens: what it hasn't confirmed is said again, and what was changed on another machine meanwhile is taken.
-   * Returns the Options and the notes the page must now hold, null when it keeps its own.
+   * Returns the Options and the notes the page must now hold, null when it keeps its own. `figures`: as in the server's welcome.
    */
-  begin(theirs: GameAccount | null): { options: GameOptions | null; notes: GameNotes } | null {
+  begin(theirs: GameAccount | null, figures = false): { options: GameOptions | null; notes: GameNotes } | null {
+    this.#figures = figures;
     for (const claim of this.#claims.values()) claim.sent = false;
     for (const { kind, id } of theirs?.found ?? []) this.settle(kind, id, true);
     this.#flying = [];
@@ -241,7 +244,12 @@ export class Saves {
   /** Options and notes, `now` on the page's clock. Infinity: right away, the page is closing. */
   tell(send: Send, now: number): void {
     if (!this.#due.size || now - this.#sentAt < SEND_MS) return;
-    if (this.#due.has("options") && this.#options && send({ t: "options", options: this.#options })) this.#left(now, { options: this.#options });
+    if (this.#due.has("options") && this.#options) {
+      const options = { ...this.#options };
+      // Kept here, and sent once the server is the new one: it isn't in the base, so it counts as changed here.
+      if (!this.#figures) delete options.stats;
+      if (send({ t: "options", options })) this.#left(now, { options });
+    }
     if (this.#due.has("notes") && send({ t: "notes", notes: this.#notes })) this.#left(now, { notes: this.#notes });
     if (now !== Infinity) this.#sentAt = now;
   }

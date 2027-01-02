@@ -22,9 +22,11 @@ import { FIT, PETS, ROY, SHOPUI, petAlive, petBury, petFollow, petHeel, petMine,
 
 /**
  * frozen: the keys don't move you (not connected). tick: run at each frame, once you have moved; now: the moment it shows.
- * @type {{ frozen: boolean, tick: ((dt: number, now: number) => void) | null }}
+ * figures: what the network can say of itself, for ui/stats.js; null when the page plays alone. Counted only between measure(true) and measure(false).
+ * trip, players: null while cut. waits: someone stands still here for want of news.
+ * @type {{ frozen: boolean, tick: ((dt: number, now: number) => void) | null, figures: null | { measure: (on: boolean) => void, read: (now: number) => { trip: number | null, waits: boolean, players: number | null, cuts: number, meter: Readonly<import("../../net/connection.ts").Meter> | null } } }}
  */
-export const NET = { frozen: false, tick: null };
+export const NET = { frozen: false, tick: null, figures: null };
 
 const others = new Map();
 const count = () => { const n = visitors.length + 1; $("#heren").textContent = n; $("#here").textContent = n > 1 ? "visiteurs" : "visiteur"; };

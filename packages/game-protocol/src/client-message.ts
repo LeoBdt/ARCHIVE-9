@@ -47,7 +47,8 @@ const clientMessage = z.discriminatedUnion("t", [
   /** They start a course, or reach its end. The time is the server's own; the falls are their page's word. Only a trial's server listens. */
   z.strictObject({ t: z.literal("course"), id: z.enum(COURSES), at: z.enum(["start", "end"]), falls: z.int().min(0).max(FALLS_MAX) }),
   z.strictObject({ t: z.literal("renew"), ticket: z.string().max(1_000) }),
-  z.strictObject({ t: z.literal("ping"), at: z.number() }),
+  /** `figures`: answer with the server's figures too. Only to a server whose welcome says it can. */
+  z.strictObject({ t: z.literal("ping"), at: z.number(), figures: z.literal(true).optional() }),
 ]);
 
 export type ClientMessage = z.infer<typeof clientMessage>;

@@ -48,6 +48,8 @@ export const gameOptions = z.strictObject({
   seeTurn: z.number().min(0).max(60).optional(),
   zoneCam: z.boolean().optional(),
   emoFlash: z.boolean().optional(),
+  /** The figures under the clock: hidden, three of them, or the whole list. */
+  stats: z.enum(["off", "line", "list"]).optional(),
   mix: z.strictObject(Object.fromEntries(FADERS.map((k) => [k, fader])) as Record<(typeof FADERS)[number], typeof fader>).optional(),
 });
 export type GameOptions = z.infer<typeof gameOptions>;

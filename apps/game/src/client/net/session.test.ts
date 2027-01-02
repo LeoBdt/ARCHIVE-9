@@ -209,6 +209,25 @@ describe("what the page shows of the others", () => {
     expect(session.size).toBe(0);
   });
 
+  it("knows when someone stands still for want of news, and how long a round trip takes", () => {
+    enter([ADA]);
+    expect(session.trip).toBeNull();
+    session.receive({ t: "pong", at: time - 24, now: 0 }, time);
+    expect(session.trip).toBe(24);
+    const step = (x: number, motion?: Pose["motion"]) => {
+      session.receive({ t: "moves", now: 100_000 + time, moves: [[2, 0, ...toWire(at(x, motion))]] }, time);
+      frame();
+    };
+    for (let i = 0; i < 30; i++) step(i / 10, "walk");
+    expect(session.waits(time)).toBe(false);
+    for (let i = 0; i < 20; i++) frame();
+    expect(session.waits(time)).toBe(true);
+    // They say they stopped: nothing more is expected of them.
+    step(3);
+    for (let i = 0; i < 60; i++) frame();
+    expect(session.waits(time)).toBe(false);
+  });
+
   it("starts afresh after a cut", () => {
     enter([ADA]);
     frame();

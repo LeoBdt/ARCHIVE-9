@@ -169,6 +169,31 @@ describe("the game's door", () => {
     expect(await closing(ws)).toBe(CLOSE.misbehaved);
   });
 
+  it("says how it is doing to who asks, and nothing of anyone", async () => {
+    const [leo, ada] = [open(signTicket(SECRET, LEO)), open(signTicket(SECRET, ADA))];
+    await Promise.all([door(leo.ws), door(ada.ws)]);
+    await vi.waitFor(() => {
+      expect(leo.got[0]).toMatchObject({ t: "welcome", figures: true });
+    });
+    // It has just started: nothing to say yet, and it still answers.
+    leo.ws.send('{"t":"ping","at":1,"figures":true}');
+    await vi.waitFor(() => {
+      expect(leo.got.at(-1)).toEqual({ t: "pong", at: 1, now: expect.any(Number) as number });
+    });
+    vi.spyOn(process, "uptime").mockReturnValue(3_725);
+    await vi.waitFor(() => {
+      leo.ws.send('{"t":"ping","at":2,"figures":true}');
+      const answer = leo.got.findLast((m) => m.t === "pong");
+      expect(answer).toEqual({ t: "pong", at: 2, now: expect.any(Number) as number, figures: { work: expect.any(Number) as number, rate: expect.any(Number) as number, memory: expect.any(Number) as number, up: 62, places: 60 } });
+    }, { timeout: 8_000, interval: 250 });
+    ada.ws.send('{"t":"ping","at":3}');
+    await vi.waitFor(() => {
+      expect(ada.got.at(-1)).toEqual({ t: "pong", at: 3, now: expect.any(Number) as number });
+    });
+    ada.ws.send('{"t":"ping","at":4,"figures":"all"}');
+    expect(await closing(ada.ws)).toBe(CLOSE.misbehaved);
+  }, 12_000);
+
   it("refuses a look, an emote, a pet or a seat that isn't the game's", async () => {
     const look = toLook({});
     const bad = [

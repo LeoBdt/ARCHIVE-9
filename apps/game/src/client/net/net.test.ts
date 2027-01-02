@@ -219,6 +219,64 @@ describe("the connection", () => {
     expect(seen).toEqual(["connecting", "refused"]);
   });
 
+  it("asks for the server's figures only while someone looks, and only if it can give them", async () => {
+    const pings = () => last().sent.filter((m) => m.t === "ping");
+    const figures = { work: 0.2, rate: 60, memory: 41, up: 3, places: 60 };
+    const pong: ServerMessage = { t: "pong", at: 0, now: 0 };
+    await play();
+    last().say(pong);
+    // An older server cuts a ping it doesn't know: its welcome says nothing of them.
+    connection.measure(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pings().map((m) => Object.keys(m))).toEqual([["t", "at"], ["t", "at"]]);
+    last().end(1006);
+    await vi.advanceTimersByTimeAsync(1_000);
+    last().say({ ...welcome, figures: true });
+    last().say({ ...pong, figures });
+    expect(pings()).toMatchObject([{ figures: true }]);
+    expect(connection.meter?.server).toEqual(figures);
+    expect(connection.cuts).toBe(1);
+    connection.measure(false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(pings().slice(1).map((m) => Object.keys(m))).toEqual([["t", "at"]]);
+    expect(connection.meter).toBeNull();
+  });
+
+  it("isn't fooled by figures turned on and off while a ping is on its way", async () => {
+    connection.start();
+    await vi.advanceTimersByTimeAsync(0);
+    last().say({ ...welcome, figures: true });
+    for (let i = 0; i < 6; i++) connection.measure(i % 2 === 0);
+    connection.measure(true);
+    expect(last().sent.filter((m) => m.t === "ping")).toHaveLength(1);
+    last().say({ t: "pong", at: 0, now: 0 });
+    await vi.advanceTimersByTimeAsync(4_999);
+    connection.measure(false);
+    connection.measure(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen.at(-1)).toBe("playing");
+  });
+
+  it("counts what goes through, and the cuts of a game under way only", async () => {
+    await play();
+    connection.measure(true);
+    const { sent = 0 } = connection.meter ?? {};
+    connection.send({ t: "purse" });
+    expect(connection.meter?.sent).toBe(sent + '{"t":"purse"}'.length);
+    last().say({ t: "renew" });
+    expect(connection.meter?.received).toBe('{"t":"renew"}'.length);
+    last().end(CLOSE.elsewhere);
+    expect(connection.cuts).toBe(0);
+    await play();
+    last().end(1006);
+    // Refused at the door twice while the server starts again: still one cut.
+    for (let tries = 0; tries < 2; tries++) {
+      await vi.advanceTimersByTimeAsync(4_000);
+      last().end(1006);
+    }
+    expect(connection.cuts).toBe(1);
+  });
+
   it("notices a network that went silent", async () => {
     await play();
     last().say({ t: "pong", at: 0, now: 0 });
