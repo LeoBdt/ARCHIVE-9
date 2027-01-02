@@ -6,11 +6,11 @@ import { CAM_TALL, CAM_THICK } from "./camera.js";
 
 /* ---------- the camera being tried, in the open: your angle first ----------
    Only what stands on the line between you and the camera counts, and what will in a moment, the way you really walk or turn. It answers in this order:
-   it rises a little (to CEIL, never more by itself), it lets a thing hide you for a moment, it comes closer, and with your back to a wall it steps aside.
-   CEIL: 48 degrees: from there the camera at 27 m is over the roof of a house (9 m) as soon as it is 8 m behind you, and you still see the horizon's side of things.
-   PMAX: almost straight above you: only a doorway's way in may ask for it, or the last steps against a wall. */
-export const PMAX = 1.38, CEIL = 0.84;
-const SEE = 1.2, GAP = 0.8, OVER = 1;
+   it rises a little (RISE over your angle, never past CEIL by itself), it lets a thing hide you for a moment, it comes closer, and with your back to a wall
+   it looks over your head. Never from above.
+   RISE: 9 degrees: more is seen as the camera climbing by itself. CEIL: 45 degrees, where a view begins to be one from above. */
+export const CEIL = 0.785, RISE = 0.16;
+const GAP = 0.8, OVER = 1; // m: what it keeps from a wall, and over a roof
 /** What no building and no thick wall says, and one must go over all the same: roofs, a row of pines. Filled by take-set.js, boxes from the ground up. */
 export const ROOFS = [];
 const B = { list: [], x: 1e9, z: 1e9, r: 0, n: -1, big: [] };
@@ -24,37 +24,6 @@ function around(x, z, r) {
   return B.list;
 }
 const topAt = (x, z) => { const k = mIdx(x, z); if (k < 0) return 60; return Math.max(MH[k], CAVE.get(k)?.[1] ?? 0, reliefAt(x, z)); };
-const out = { p: 0, d: 0, in: false };
-// one heading: the lowest angle from `pitch` up that suits everything there, and the distance left at it
-function ask(F, yaw, pitch, dist, list) {
-  const sx = Math.sin(yaw), sz = Math.cos(yaw); let p = pitch, d = dist;
-  const clear = (h0, top) => Math.min(Math.atan2(top - F.y, h0), Math.acos(Math.min(1, Math.max(0, h0 - GAP) / dist)));
-  // the land: what is right against you asks for no more air over it than the slope itself
-  const land = (h, H) => { if (H <= F.y - 1.5) return; const q = clear(h, H + Math.min(OVER, h * 0.12)); if (q <= p) return; if (q > PMAX) { p = PMAX; if (F.y + Math.sin(PMAX) * dist < H + OVER) d = Math.min(d, Math.max(0, h - GAP) / Math.cos(PMAX)); } else p = q; }; // (from above a low edge it keeps its distance: the edge hides you for a step at most)
-  // (the rock cell by cell, from the edge you see: a step missed by 2 m hides you. The meadow's banks, 3 m at most, by samples)
-  const far = dist + GAP, cx = (F.x - MO) / MC, cz = (F.z - MO) / MC, step = (v, c) => (Math.abs(v) < 1e-6 ? [1e9, 1e9] : [((v > 0 ? Math.floor(c) + 1 - c : c - Math.floor(c)) * MC) / Math.abs(v), MC / Math.abs(v)]);
-  let [hx, ex] = step(sx, cx), [hz, ez] = step(sz, cz);
-  for (let h = 0.01; h < far; ) { h = Math.min(hx, hz); if (h >= far) break; if (hx <= hz) hx += ex; else hz += ez; const k = mIdx(F.x + sx * (h + 0.01), F.z + sz * (h + 0.01)); land(Math.max(0.3, h), k < 0 ? 60 : Math.max(MH[k], CAVE.get(k)?.[1] ?? 0)); }
-  for (let h = 1.5; h < far; h += h < 15 ? 1.5 : 3) land(h, reliefAt(F.x + sx * h, F.z + sz * h));
-  let hung = null;
-  for (const q of list) {
-    if (q[4] + OVER <= F.y) continue;
-    // (a wall you stand against keeps what is left between it and you)
-    const g = Math.min(GAP, Math.max(0.05, Math.hypot(Math.max(q[0] - F.x, 0, F.x - q[3]), Math.max(q[2] - F.z, 0, F.z - q[5])) - 0.05));
-    let a = 0, b = dist; const cut = (o, v, lo, hi) => { if (Math.abs(v) < 1e-6) { if (o < lo || o > hi) b = -1; return; } const s = (lo - o) / v, e = (hi - o) / v; a = Math.max(a, Math.min(s, e)); b = Math.min(b, Math.max(s, e)); };
-    cut(F.x, sx, q[0] - g, q[3] + g); cut(F.z, sz, q[2] - g, q[5] + g); if (a >= b || (a === 0 && F.x > q[0] && F.x < q[3] && F.z > q[2] && F.z < q[5] && F.y < q[4])) continue;
-    if (q[1] > F.y) { (hung ??= []).push([q, a, b]); continue; }
-    const need = Math.min(Math.atan2(q[4] + OVER - F.y, a), Math.acos(Math.min(1, a / dist))); if (need > p) { if (need > SEE && beyond(F, q, b, Math.max(p, Math.min(need, SEE)), dist)) p = Math.max(p, SEE); else if (need > PMAX) { p = PMAX; if (F.y + Math.sin(PMAX) * dist < q[4] + OVER) d = Math.min(d, a / Math.cos(PMAX)); } else p = need; }
-  }
-  // what hangs over you (an arch, a bridge): under it if that is where the view goes, else as the rest
-  if (hung) for (const [q, a, b] of hung) { const c = Math.min(b, Math.cos(p) * dist); if (c <= a || F.y + Math.tan(p) * c < q[1] - GAP) continue; const need = Math.min(Math.atan2(q[4] + OVER - F.y, a), Math.acos(Math.min(1, a / dist))); if (need > PMAX) { p = PMAX; if (F.y + Math.sin(PMAX) * dist < q[4] + OVER) d = Math.min(d, a / Math.cos(PMAX)); } else p = Math.max(p, need); }
-  out.p = p; out.d = d; return out;
-}
-// is the camera on the far side of it, or above it, at that angle (b: where the ray leaves it)
-const beyond = (F, q, b, p, dist) => Math.cos(p) * dist > b + 0.1 || F.y + Math.sin(p) * dist > q[4] + OVER;
-/** On its way in by a door: the lowest place out of the stone on that heading, [angle, distance]. */
-export function open(F, yaw, pitch, dist, res) { const q = ask(F, yaw, pitch, dist, around(F.x, F.z, dist)); res.p = q.p; res.d = q.d; return res; }
-
 // what the line meets: each thing of the land then each box, as [where it begins, where it ends, its top, its foot], in metres on the ground
 const HIT = []; let hits = 0;
 const put = (a, b, top, foot) => { const h = (HIT[hits++] ??= [0, 0, 0, 0]); h[0] = a; h[1] = b; h[2] = top; h[3] = foot; };

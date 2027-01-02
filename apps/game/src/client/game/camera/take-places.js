@@ -34,7 +34,7 @@ function allGates() {
 
 /* --- doorways --- */
 // stay: out of a house it keeps its side, and never goes round you (a variant of the trial)
-export const PASS = { stay: false, g: null, dir: 1, u: 0, hurry: 0, slow: 0, first: false, beyond: false, n: 0 };
+export const PASS = { stay: false, g: null, dir: 1, u: 0, hurry: 0, slow: 0, first: false, beyond: false, been: false, n: 0 };
 // which doorway he is going to, or in: his feet, his speed
 export function passNew(p, vx, vz) {
   for (const g of allGates()) {
@@ -49,12 +49,15 @@ export function passNew(p, vx, vz) {
 }
 // There is no room to turn round you in there: if it is between the doorway and you, it goes through first, backwards
 export function passStart(g, dir, cam, p) {
-  const P = PASS, c = U(g, cam), u = U(g, p); P.g = g; P.dir = dir || (c > g.depth / 2 ? -1 : 1); P.first = !!dir && (c - u) * dir > 0.5; P.beyond = P.first && (dir > 0 ? c > g.depth : c < 0); if (P.first) P.dir = -dir; P.n++; P.hurry = 0; P.slow = 0; P.u = null;
+  const P = PASS, c = U(g, cam), u = U(g, p); P.g = g; P.dir = dir || (c > g.depth / 2 ? -1 : 1); 
+  // (a fixed camera beside the hole, g.beside: it lets him out, and follows)
+  const aside = g.beside && Math.abs(VV(g, cam) - (g.a0 + g.a1) / 2) > (g.a1 - g.a0) / 2 + 0.3 && (dir > 0 ? c < 0 && c > -1.5 : c > g.depth && c < g.depth + 1.5); P.first = !!dir && !aside && (c - u) * dir > 0.5; P.beyond = P.first && (dir > 0 ? c > g.depth : c < 0); if (P.first) P.dir = -dir; P.n++; P.been = false; P.hurry = 0; P.slow = 0; P.u = null;
 }
 // is it over: the camera through (1), or he went back the way he came (-1), or he turned round inside (2)
 export function passOver(p, cam, vx, vz, dt) {
   const P = PASS, g = P.g, u = U(g, p), v = VV(g, p), c = U(g, cam), su = (g.ax ? vz : vx) * g.sg * P.dir, mid = (g.a0 + g.a1) / 2, half = (g.a1 - g.a0) / 2;
   const before = P.dir > 0 ? -u : u - g.depth, past = P.dir > 0 ? u - g.depth : -u, camPast = P.dir > 0 ? c - g.depth : -c;
+  if (u < g.depth) P.been = true;
   // (it went through before him: over once he is out too, or if he walks back in)
   if (P.first && before > 0.3 && Math.abs(v - mid) > half + 0.3) return -1;
   // (or if he goes along the wall, and it has not gone through)
@@ -116,8 +119,8 @@ export function inAir(r, F, c) {
 /** The camera of a room: yaw is the side it stays on, pitch and dist what it would like. `side`: kept by the caller, which way it steps aside. */
 export function roomEye(r, F, yaw, pitch, dist, side, out) {
   const sx = Math.sin(yaw), sz = Math.cos(yaw), h = Math.cos(pitch) * dist; out.x = F.x + sx * h; out.z = F.z + sz * h; out.y = F.y + Math.sin(pitch) * dist; inAir(r, F, out);
-  // the wall takes its distance: it gets it back in height, as far as the ceiling
-  const flat = Math.hypot(out.x - F.x, out.z - F.z); if (flat < h - 0.05) { out.y = F.y + Math.sqrt(Math.max(0, dist * dist - flat * flat)); inAir(r, F, out); }
+  // the wall takes its distance: nearer, at the same angle. It never climbs for it
+  const flat = Math.hypot(out.x - F.x, out.z - F.z); if (flat < h - 0.05) { out.y = F.y + Math.tan(pitch) * Math.max(flat, NEAR * 0.7); inAir(r, F, out); }
   const d = Math.hypot(out.x - F.x, out.y - F.y, out.z - F.z);
   if (d < NEAR) { const q = r.box, t = Math.sqrt(NEAR * NEAR - d * d), tx = sz, tz = -sx, k = ((q[0] + q[3]) / 2 - F.x) * tx + ((q[2] + q[5]) / 2 - F.z) * tz; if (!side.s || (Math.abs(k) > 2 && Math.sign(k) !== side.s)) { side.s = Math.sign(k) || 1; side.v ||= side.s; }
     side.v += (side.s - side.v) * (1 - Math.exp(-(side.dt ?? 0) * 5)); out.x += tx * t * side.v; out.z += tz * t * side.v; inAir(r, F, out); }
