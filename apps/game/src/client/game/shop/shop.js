@@ -4,8 +4,8 @@ import { PURSE } from "../../net/purse.ts";
 import { SAVES } from "../../net/saves.ts";
 import { $, REDUCED, T, V } from "../engine/boot.js";
 import { HANDS, HASH, R, S, cam, scene, simT } from "../engine/three-setup.js";
-import { AC, BUF, BUS, audioOn, roomAt, snd } from "../sound/sound.js";
-import { inMoat, inWater } from "../world/land.js";
+import { AC, BUF, BUS, audioOn, roomAt, snd, soundLater } from "../sound/sound.js";
+import { inMoat, inWater, paved } from "../world/land.js";
 import { WDRAW, WITEMS } from "../actors/wear-pieces.js";
 import { skinV2 } from "../actors/wear-figure.js";
 import { wearOwnAdd, wearOwnAll, wearOwns, wearPlayerSkin, wearPutOn, wearReskin } from "../actors/wear-player.js";
@@ -39,6 +39,7 @@ import { shopReal, shopRealEnd, shopRealTick } from "./shop-emote-preview.js";
 import { PN } from "../admin/panel.js";
 import { pnOn, pnShut } from "../admin/panel-additions.js";
 import { html, put } from "../../ui/html.ts";
+import { hereKey } from "../ui/info-sheet.js";
 
 /* ---------- the shop, lived in: the wallet (ROY), the sections and their papers, the pets that follow you, its music ----------
    The building is 46-zz-shop.js, the pets and their runtime 36-shop-lib.js (generated). Nothing here calls Royaume Games: the server does,
@@ -114,10 +115,13 @@ function fitTry(key, away = false) {
 // at once (an empty picture until drawn) and fills the <img> that carry it itself, a few a frame: nothing here waits for them
 export const fitPic = (f) => GARDE_VUES.thumb(fitWith(FIT.base, f.sl, f.it.id), "shop" + FIT.rev + "|" + f.key, 84, 84, f.sl.cam, f.sl.back ? Math.PI - 0.5 : 0.4);
 // the skin the pictures and the try-ons start from; with a new one, all the pictures are asked for ahead
-export function fitBase() {
+export function fitBase(early = false) {
   const b = skinV2(wearPlayerSkin()), sig = JSON.stringify(b); FIT.base = b; if (sig === FIT.sig) return; FIT.sig = sig; FIT.rev++;
-  GARDE_VUES.warm(); for (const sl of fitSlots()) for (const x of WITEMS[sl.id]) if (x.rar) fitPic(fitOf(sl.id + ":" + x.id));
+  GARDE_VUES.warm(); const ask = () => { for (const sl of fitSlots()) for (const x of WITEMS[sl.id]) if (x.rar) fitPic(fitOf(sl.id + ":" + x.id)); };
+  if (early) GARDE_VUES.ahead("shop", ask); else ask();
 }
+/** What its papers show, made once you are in the kingdom: the pets' pictures one a frame, the outfits' when there is time. */
+export function shopAhead() { petPics(); if (player.userData.wearParts) fitBase(true); }
 
 /* --- the living pets: some in their places, the chosen one on the stand, yours at your heels --- */
 /* --- prepared ahead, one small job a frame: the tiles' pictures, the pets in their places. No paper waits for them: a tile is blank, then has its picture --- */
@@ -138,7 +142,7 @@ export function petAlive(def, p, yaw, k = 1, lit = false) {
   return { def, o, s, fx, x: p[0], y: p[1], z: p[2], yaw, v: 0, T: 0 };
 }
 // water is a pet's ground at its face (the moat, the lake: the ground under them is 0.9 to 1.1 lower)
-export const petFloor = (x, z, y) => { const f = floorAt(x, z, y); return f < -0.5 && (inMoat(x, z) || inWater(x, z)) ? -0.3 : f; };
+export const petFloor = (x, z, y) => { const f = paved(x, z, floorAt(x, z, y)); return f < -0.5 && (inMoat(x, z) || inWater(x, z)) ? -0.3 : f; };
 export function petBury(a) { if (!a) return; a.s.act = -1; a.s.dt = 1 / 60; a.o.pet.update(a.s); scene.remove(a.o.root, a.fx.im); if (a.o.pet.out) scene.remove(a.o.pet.out); a.o.root.traverse((m) => m.geometry?.dispose()); a.fx.im.dispose(); }
 export const petPuff = (x, y, z, n = 14, c = "#f3f0e7", c2 = "#d8cfb6") => { if (!REDUCED) fxDust(x, y + 0.2, z, n, 1.1, pC(c), pC(c2)); };
 function petLive(a, dt, move = 0, speed = 0, who = player) {
@@ -414,7 +418,7 @@ const SHOP_REACH = 1.5, SHOP_KEEP = 0.3;
 export let SHOP_AREA;
 export function shopNear() { if (S.room !== SHOP_B || SHOPUI.open || S.st || S.follow || S.tp || SIT.q) return null; const p = player.position; return SHOP_AREA.at(p.x, p.z, SHOPUI.near); }
 // the line at the bottom (90-loop.js): the usual key pastille
-export const shopLine = () => (SHOPUI.real ? html`<kbd>Échap</kbd> revenir à la boutique` : SHOPUI.open ? html`<kbd>Échap</kbd> fermer` : SHOPUI.near ? (shopShut(SHOPUI.near.id) ? html`<span class=k>${{ familiers: "Familiers", emotes: "Émotes" }[SHOPUI.near.id] ?? "Tenues"}</span> bientôt` : html`<kbd>E</kbd> ${SHOP_LABEL[SHOPUI.near.id]}`) : null);
+export const shopLine = () => (SHOPUI.real ? html`<kbd>Échap</kbd> revenir à la boutique` : SHOPUI.open ? html`<kbd>Échap</kbd> fermer` : SHOPUI.near ? (shopShut(SHOPUI.near.id) ? html`<span class=k>${{ familiers: "Familiers", emotes: "Émotes" }[SHOPUI.near.id] ?? "Tenues"}</span> bientôt` : hereKey("E", SHOP_LABEL[SHOPUI.near.id])) : null);
 export function shopCam(wantPos, wantLook, dt) {
   const U = SHOPUI, v = U.view; U.ck += ((v ? 1 : 0) - U.ck) * (1 - Math.exp(-dt * 7)); if (v) { U.cp.set(...v.pos); U.cl.set(...v.look); }
   if (U.ck < 0.004) { U.ck = 0; return; } wantPos.lerp(U.cp, U.ck); wantLook.lerp(U.cl, U.ck);
@@ -423,11 +427,12 @@ export function shopCam(wantPos, wantLook, dt) {
 /* --- its music and its bell. Urban Shop (sons/README.md), whole, looped on its own samples; never filtered inside --- */
 // SHOP_MUS.db: the level at the ear inside, 3 dB over the kingdom's music (-30, 72-audio.js) and under its Music fader like it.
 // From the street: nothing past `far` metres of the door, 7 dB less at the door itself, and only its lows (`cut` Hz) through the wall
-const SHOP_MUS = { db: -27, mean: -13.8, far: 16, street: 0.44, cut: 420, src: null, g: null, lp: null, k: 0, in: false };
+const SHOP_MUS = { db: -27, mean: -13.8, far: 16, ask: 60, street: 0.44, cut: 420, src: null, g: null, lp: null, k: 0, in: false };
 function shopMusic() {
   const M = SHOP_MUS, p = earAt(), d = Math.hypot(p.x - SHOPW.door[0], p.z - SHOPW.door[1]), inside = roomAt(p) === SHOP_B;
   const want = !AC || S.mute || !OPT.music || SHOPUI.real ? 0 : inside ? 1 : M.street * Math.max(0, 1 - d / M.far) ** 1.5;
-  if (!AC || !BUF.shop_music) return;
+  // its file is big: asked a good walk before the door, not while the game loads
+  if (AC && !BUF.shop_music && OPT.music && d < M.ask) soundLater("shop_music"); if (!AC || !BUF.shop_music) return;
   if (want > 0 && !M.src) { M.src = AC.createBufferSource(); M.src.buffer = BUF.shop_music; M.src.loop = true; M.lp = AC.createBiquadFilter(); M.lp.type = "lowpass"; M.lp.frequency.value = inside ? 20000 : M.cut; M.g = AC.createGain(); M.g.gain.value = 0; M.src.connect(M.lp); M.lp.connect(M.g); M.g.connect(BUS.main); M.src.start(); M.in = inside; }
   if (!M.src) return;
   const g = want * dbGain(M.db - M.mean) * OPT.mix.music; if (Math.abs(g - M.k) > 0.0005) { M.k = g; M.g.gain.setTargetAtTime(g, AC.currentTime, 0.35); }

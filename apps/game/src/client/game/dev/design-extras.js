@@ -19,10 +19,14 @@ function affinity(name) {
   return Math.round(-12 + r() * 52);
 }
 
+// the pictures of the made-up servers, by the name worlds.ts gives them (« a_ »: one that moves at Discord). One that isn't here can't be read
+const PICTURES = import.meta.glob("./pictures/*.svg", { eager: true, query: "?url", import: "default" });
+const photo = (avatar) => PICTURES[`./pictures/${avatar.replace(/^a_/, "")}.svg`] ?? `${import.meta.env.BASE_URL}no-such-picture.png`;
+
 export function init() {
   const world = new URLSearchParams(location.search).get("monde");
   if (world === "site") return;
-  Object.assign(DEVTOOLS, { strollers: STROLLERS(), wear: WEAR, machine: true });
+  Object.assign(DEVTOOLS, { strollers: STROLLERS(), wear: WEAR, photo, machine: true });
   if (world !== null) return;
   DEVTOOLS.affinity = affinity;
   CH.find((c) => c.name.endsWith("politique-2027")).unheard = true;

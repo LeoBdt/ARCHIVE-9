@@ -3,6 +3,8 @@ import { T, V, fr, pick, rng, usd } from "../engine/boot.js";
 import { onLawn } from "./court.js";
 import { CH, DEC, DOSSIERS, PRIVATE, SERVER } from "../data/server-data.js";
 import { HIT, S, UNIT, Vox, add, h2, mesh, nearSolids, sh, simT, solid, stone, vnoise } from "../engine/three-setup.js";
+import { caller } from "../sound/animals.js";
+import { bloom, planted, sunflower, waterLily } from "./flowers.js";
 import { fleurLaid, fleurMark } from "./flower-ground.js";
 import { g4In } from "../engine/grain-named.js";
 import { SEATS } from "../actors/seats-list.js";
@@ -73,9 +75,9 @@ function reeds(v, x, z, h, tails) {
   }
 }
 // nature goes in last, where nothing else stands: on grass, off the roads, the trails and the water, clear of every collision box
-export function scatter() {
+export function* scatter() {
   SURF.auto = false; // nature: no built surface (12-surfaces.js)
-  const r = rng(11), FL = ["#b3202f", "#f5d76e", "#e9e9ee", "#c4a0ff"];
+  const r = rng(11), FL = ["red", "gold", "white", "violet"];
   natOn("scatter");
   const clearOf = (x, z, m) => { for (const [dx, dz] of [[0, 0], [-m, -m], [m, -m], [-m, m], [m, m]]) for (const q of nearSolids(x + dx, z + dz)) if (q[1] < 2 && x + m > q[0] && x - m < q[3] && z + m > q[2] && z - m < q[5]) return false; return true; };
   // (the castle's lawns have their own grass, below: drawn from here, it would move everything else)
@@ -86,41 +88,41 @@ export function scatter() {
   const shade = (x, z) => { const c = ["#2f5a2a", "#6b5a26", "#1f3f28", "#3a6e3a", "#3f6a2e"][biome(x, z)]; for (let k = 0; k < 3; k++) { const w = 2 + r() * 1.8, d = 2 + r() * 1.8, a = x - w / 2 + (r() - 0.5) * 1.6, b = z - d / 2 + (r() - 0.5) * 1.6; flora.top(a, 0.012 + k * 0.004, b, w, d, sh(c, 0.94 + k * 0.06)); } };
   const tree = (x, z) => { shade(x, z); const b = biome(x, z), n = vnoise(x / 40, z / 40); if ([[5, 0], [-5, 0], [0, 5], [0, -5]].some(([a, c]) => inWater(x + a, z + c))) oak(x, z, r, deco, WILLOW); else if (b === 1) oak(x, z, r, deco, pick(AUTUMN, r)); else if (b === 2) (r() < 0.12 ? dead : pine)(x, z, r, deco, DARKPINE); else if (b === 3) { if (n > 0.5) oak(x, z, r, deco, BLOSSOM); else birch(x, z, r); } else if (b === 4) oak(x, z, r, deco, APPLE); else (n > 0.5 ? pine : oak)(x, z, r); };
   // woods and clearings: trees gather where a slow noise says so
-  for (let i = 0; i < 1500; i++) { const x = (r() - 0.5) * 420, z = (r() - 0.5) * 420; if (vnoise(x / 55 + 3, z / 55 + 8) > 0.4 && treeOk(x, z) && (biome(x, z) !== 4 || r() < 0.5)) tree(x, z); }
-  for (let i = 0; i < 260; i++) { const x = 20 + r() * 190, z = -70 - r() * 140; if (biome(x, z) === 2 && treeOk(x, z)) tree(x, z); }
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 1500; i++, yield) { const x = (r() - 0.5) * 420, z = (r() - 0.5) * 420; if (vnoise(x / 55 + 3, z / 55 + 8) > 0.4 && treeOk(x, z) && (biome(x, z) !== 4 || r() < 0.5)) tree(x, z); }
+  for (let i = 0; i < 260; i++, yield) { const x = 20 + r() * 190, z = -70 - r() * 140; if (biome(x, z) === 2 && treeOk(x, z)) tree(x, z); }
+  for (let i = 0; i < 420; i++, yield) {
     const x = (r() - 0.5) * 400, z = (r() - 0.5) * 400; if (!wild(x, z, 1.3)) continue; const b = biome(x, z);
     if (r() < 0.55) bush(x, z, 0.7 + r() * 0.6, deco, b === 1 ? pick(["#c8622a", "#b3402a", "#d9a53a"], r) : b === 3 && r() < 0.5 ? "#e58fb1" : b === 2 ? "#23502c" : "#2f6b34");
     else { const w = 0.9 + r(), hh = 0.5 + r() * 0.5, dd = 0.8 + r(); deco.box(x, 0, z, w, hh, dd, r() < 0.5 ? "#7d7d8c" : "#6b6b75"); if (b === 2 || r() < 0.3) flora.top(x + 0.1, hh + 0.01, z + 0.1, w * 0.5, dd * 0.6, "#4a7f3e"); }
   }
   // flowers in patches: what grows depends on where you are (fallen leaves in the east, mushrooms under the dark pines, blossom in the west, sunflowers in the south)
-  for (let i = 0; i < 300; i++) {
+  for (let i = 0; i < 300; i++, yield) {
     const cx = (r() - 0.5) * 380, cz = (r() - 0.5) * 380; if (!wild(cx, cz, 0.3)) continue; const b = biome(cx, cz), c = pick(FL, r);
     for (let k = 0; k < 7; k++) {
       const x = cx + (r() - 0.5) * 5, z = cz + (r() - 0.5) * 5; if (!wild(x, z, 0.3)) continue;
       fleurMark(x + 0.05, z + 0.05, flora); // laid as ever; taken away afterwards if it stands on hard ground (10-zz-fleurs.js)
       if (b === 1) flora.top(x, 0.03, z, 0.34, 0.3, pick(["#e0913a", "#d9652f", "#edd05a", "#b3402a"], r));
       else if (b === 2) flora.box(x, 0, z, 0.12, 0.22, 0.12, "#e9e4d6", false, 55).box(x - 0.12, 0.22, z - 0.12, 0.36, 0.16, 0.36, "#b3202f").box(x - 0.02, 0.38, z - 0.02, 0.1, 0.03, 0.1, "#f3f0e7", false, 55);
-      else if (b === 4 && k < 3) flora.box(x, 0, z, 0.1, 1.1, 0.1, "#3f6e36", false, 55).box(x - 0.17, 1.1, z - 0.04, 0.44, 0.44, 0.1, "#f5d76e").box(x - 0.05, 1.22, z + 0.06, 0.2, 0.2, 0.03, "#5a3a1e");
-      else flora.box(x, 0, z, 0.1, 0.3, 0.1, "#2f6b34", false, 55).box(x - 0.08, 0.3, z - 0.08, 0.26, 0.2, 0.26, b === 3 ? pick(["#f2a7c3", "#f9c4d8", "#e9e9ee"], r) : c);
+      else if (b === 4 && k < 3) sunflower(flora, x + 0.05, z + 0.05);
+      else bloom(flora, x + 0.05, z + 0.05, b === 3 ? pick(["pink", "pink", "white"], r) : c);
       fleurLaid(flora);
     }
   }
-  for (let i = 0; i < 1100; i++) { const x = (r() - 0.5) * 340, z = (r() - 0.5) * 340; if (!wild(x, z, 0.2)) continue; const b = biome(x, z); flora.box(x, 0, z, b === 2 ? 0.3 : 0.14, 0.3 + r() * 0.3, 0.14, b === 1 ? "#a89a3c" : b === 2 ? "#3d6e3a" : b === 3 ? "#6fb35a" : "#5b9a4c", false, 55); }
+  for (let i = 0; i < 1100; i++, yield) { const x = (r() - 0.5) * 340, z = (r() - 0.5) * 340; if (!wild(x, z, 0.2)) continue; const b = biome(x, z); flora.box(x, 0, z, b === 2 ? 0.3 : 0.14, 0.3 + r() * 0.3, 0.14, b === 1 ? "#a89a3c" : b === 2 ? "#3d6e3a" : b === 3 ? "#6fb35a" : "#5b9a4c", false, 55); }
   // tufts by the handful: thicker grass where a slow noise says so, so a meadow has clearings and rough patches
-  for (let i = 0; i < 520; i++) {
+  for (let i = 0; i < 520; i++, yield) {
     const cx = (r() - 0.5) * 360, cz = (r() - 0.5) * 360; if (vnoise(cx / 24 + 2, cz / 24 + 6) < 0.5 || !wild(cx, cz, 0.3)) continue; const b = biome(cx, cz), c = ["#4f8f45", "#93883a", "#376a3a", "#62a653", "#6b9a42"][b];
     for (let k = 0; k < 5; k++) { const x = cx + (r() - 0.5) * 3.4, z = cz + (r() - 0.5) * 3.4; if (wild(x, z, 0.2)) flora.box(x, 0, z, 0.12, 0.2 + r() * 0.26, 0.12, r() < 0.5 ? c : sh(c, 1.12), false, 55); }
   }
   // reeds on the shores, lily pads on the water, reeds and pebbles along the brook
   for (const [cx, cz, rx, rz, n] of [[-122, -18, 24, 17, 70], [POND[0], POND[1], POND[2], POND[3], 34]]) {
-    for (let i = 0; i < n; i++) { const a = r() * 6.283, x = cx + Math.cos(a) * (rx + 1.2), z = cz + Math.sin(a) * (rz + 1.2); if (!wild(x, z, 0.2)) continue; const h = 0.85 + r() * 0.35 + r() * 0.15; reeds(flora, x, z, h, 1 + Math.floor(h2(z, x) * 3)); }
-    for (let i = 0; i < n / 3; i++) { const a = r() * 6.283, d = 0.3 + r() * 0.55, x = cx + Math.cos(a) * rx * d, z = cz + Math.sin(a) * rz * d; if (Math.hypot(x + 126, z + 18) < 5 || (x > -112 && z > -20 && z < -12)) continue; flora.top(x, -0.47, z, 0.9, 0.8, "#3f8a4a"); if (r() < 0.35) flora.box(x + 0.3, -0.47, z + 0.25, 0.3, 0.16, 0.3, "#f2a7c3"); }
+    for (let i = 0; i < n; i++, yield) { const a = r() * 6.283, x = cx + Math.cos(a) * (rx + 1.2), z = cz + Math.sin(a) * (rz + 1.2); if (!wild(x, z, 0.2)) continue; const h = 0.85 + r() * 0.35 + r() * 0.15; reeds(flora, x, z, h, 1 + Math.floor(h2(z, x) * 3)); }
+    for (let i = 0; i < n / 3; i++, yield) { const a = r() * 6.283, d = 0.3 + r() * 0.55, x = cx + Math.cos(a) * rx * d, z = cz + Math.sin(a) * rz * d; if (Math.hypot(x + 126, z + 18) < 5 || (x > -112 && z > -20 && z < -12)) continue; flora.top(x, -0.47, z, 0.9, 0.8, "#3f8a4a"); if (r() < 0.35) waterLily(flora, x + 0.45, -0.47, z + 0.4); }
   }
-  for (let i = 0; i < 46; i++) { const t = r() * (BROOK.length - 1) * 0.999, k = Math.floor(t), f = t - k, s = r() < 0.5 ? -1 : 1, x = BROOK[k][0] + (BROOK[k + 1][0] - BROOK[k][0]) * f + s * 2.6, z = BROOK[k][1] + (BROOK[k + 1][1] - BROOK[k][1]) * f; if (!plainAt(x, z) || !clearOf(x, z, 0.2)) continue; if (r() < 0.6) reeds(flora, x, z, 0.6 + r() * 0.35, 0); else flora.box(x, 0, z, 0.5, 0.16, 0.4, "#8d8d98"); }
+  for (let i = 0; i < 46; i++, yield) { const t = r() * (BROOK.length - 1) * 0.999, k = Math.floor(t), f = t - k, s = r() < 0.5 ? -1 : 1, x = BROOK[k][0] + (BROOK[k + 1][0] - BROOK[k][0]) * f + s * 2.6, z = BROOK[k][1] + (BROOK[k + 1][1] - BROOK[k][1]) * f; if (!plainAt(x, z) || !clearOf(x, z, 0.2)) continue; if (r() < 0.6) reeds(flora, x, z, 0.6 + r() * 0.35, 0); else flora.box(x, 0, z, 0.5, 0.16, 0.4, "#8d8d98"); }
   // the lawns of the castle: a tuft here and there, more where it gathers
-  { const q = rng(23), tuft = (x, z, h) => { if (onLawn(x, z) && clearOf(x, z, 0.2)) flora.box(x, 0, z, 0.13, 0.2 + q() * h, 0.13, q() < 0.5 ? "#4f8f45" : "#5b9a4c", false, 55); };
-    for (let i = 0; i < 90; i++) { const x = (q() - 0.5) * 100, z = -12 + q() * 56.5; tuft(x, z, 0.3); if (vnoise(x / 9 + 2, z / 9 + 6) > 0.55) for (let k = 0; k < 4; k++) tuft(x + (q() - 0.5) * 3, z + (q() - 0.5) * 3, 0.22); } }
+  { const q = rng(23), tuft = (x, z, h) => { if (onLawn(x, z) && clearOf(x, z, 0.2)) planted(flora, x + 0.065, z + 0.065, () => flora.box(x, 0, z, 0.13, 0.2 + q() * h, 0.13, q() < 0.5 ? "#4f8f45" : "#5b9a4c", false, 55)); };
+    for (let i = 0; i < 90; i++, yield) { const x = (q() - 0.5) * 100, z = -12 + q() * 56.5; tuft(x, z, 0.3); if (vnoise(x / 9 + 2, z / 9 + 6) > 0.55) for (let k = 0; k < 4; k++) tuft(x + (q() - 0.5) * 3, z + (q() - 0.5) * 3, 0.22); } }
   natOff();
   SURF.auto = true;
 }
@@ -131,7 +133,7 @@ export const drawHeap = () => SEW.heap?.();
 export const set_carnet = (v) => (carnet = v);
 
 
-export function init() {
+export function* init() {
 /* ---------- the land around: the south pass, the belvedere, the waterfall and its cave, the graveyard, the mill, the farm, the standing stones ---------- */
 // far: what you never bump into (too high or too thin); nightOnly: what only shows at night; critters: the small lives, one tick each
 far = new Vox();
@@ -153,7 +155,7 @@ far = new Vox();
   // outside: the wall's rock faced with stone, merlons, and against it two heads of ARCHIVE-9 in stone on their plinths (the sprite's rows 1 to 11,
   // PASS.px a pixel: 9 m wide, the size of the opening they guard). Their eyes are lit by the arrival
   for (const s of [-1, 1]) {
-    const x0 = s < 0 ? -20 : 10.5, cx = s * PASS.cx;
+    yield; const x0 = s < 0 ? -20 : 10.5, cx = s * PASS.cx;
     stone(far, x0, 0, 212, 9.5, PASS.wall + 0.6, 0.8, st, 3 + s); for (let x = x0; x < x0 + 9.5; x += 1.9) far.box(x + 0.2, PASS.wall + 0.6, 212, 1.2, 1, 0.8, st);
     stone(far, cx - 5, 0, 212.8, 10, PASS.plinth, 5.4, dk, 11 + s); far.box(cx - 5.3, PASS.plinth - 0.5, 212.8, 10.6, 0.5, 5.7, lt);
     SURF.auto = "stone"; // the heads are one stone, whatever the size of a pixel
@@ -166,7 +168,7 @@ far = new Vox();
       }
     });
   }
-  SURF.auto = "cobble";
+  SURF.auto = "cobble"; yield;
   // the way: cobbles from the gate out through the gorge, flagstones on the forecourt, a brazier either side every 12 m (the arrival lights them as you pass)
   // (one colour each: the tiles draw the setts, with their ruts along the way, and the flagstones)
   SURF.run = 2; for (let z = 208; z < 304; z++) far.top(-3, 0.04, z, 6, 1, "#717179"); SURF.run = null;
@@ -180,6 +182,7 @@ far = new Vox();
   stone(deco, 6.6, 0, 195.4, 1.6, 2.2, 0.7, "#8d8d98", 9); deco.box(6.4, 0, 195.2, 2, 0.25, 1.1, "#6b6b75"); far.box(6.5, 2.2, 195.3, 1.8, 0.25, 0.9, "#b3202f", true);
   tipBox(6.4, 0, 195.2, 2, 2.6, 1.1, () => fiche("La borne zéro", `Le Royaume compte ${SERVER.members} membres.`, ["Dernier arrivé", SERVER.last[0], SERVER.last[1]]));
 }
+yield;
 // the belvedere: forty steps up the north cliff, a paved ledge, a spyglass
 {
   for (let i = 0; i < 40; i++) { const x = 40 - (i + 1) * 0.7, top = 0.3 * (i + 1); deco.box(x, 0, -188, 0.7, top, 3, i % 2 ? "#7d7d8c" : "#6b6b75"); far.box(x, top + 1, -185.22, 0.7, 0.1, 0.12, "#6b4527"); /* a baluster under every piece of the stepped handrail, a post every fifth, all of them on the step (it ends at -185) */ if (i % 5 === 4) far.box(x + 0.25, top, -185.26, 0.2, 1.1, 0.2, "#4a2f18"); else far.box(x + 0.31, top, -185.2, 0.08, 1, 0.08, "#4a2f18"); }
@@ -192,6 +195,7 @@ far = new Vox();
   OUT_ST.view = station(null, "La longue-vue", V(0, 16.5, -194), V(0, 5, -120), { view: "scope", eye: V(0, 13.6, -188.7), cone: [1.2, 0.2, 0.45], mark: V(0, 15.2, -190), line: "" });
   hot(OUT_ST.view, -0.6, 12, -191, 1.2, 1.8, 2.2, { tip: () => fiche("Le Royaume", ["messages", fr(CH.reduce((s, c) => s + c.n, 0))], ["fragments", fr(DOSSIERS.reduce((s, x) => s + x.items.length, 0))], ["dossiers", DOSSIERS.length], ["salons", CH.length + PRIVATE], ["membres", SERVER.members]) });
 }
+yield;
 // the waterfall in the west: a pond at its foot, a brook down to the lake, a cave behind the falling water (the path slips in by the south end of the curtain)
 FALL = V(-171, 0, -84); // the falling water itself: 45-zz-cascade.js
 {
@@ -200,7 +204,7 @@ FALL = V(-171, 0, -84); // the falling water itself: 45-zz-cascade.js
   for (const [x, z, s] of [[-171.4, -89.6, 1.6], [-170.2, -78.6, 1.1], [-169.6, -90.6, 1]]) deco.box(x, -0.2, z, s, s * 0.8, s, "#5d6470");
   // the way into the cave: the trail stops at the water, a flat wet stone leads behind the curtain (its small neighbour leads nowhere)
   for (const [x, z, w, d, y] of [[-171.95, -81.7, 1.75, 1.6, -0.1], [-169.7, -81.3, 0.8, 0.9, -0.2]]) { deco.box(x, -0.95, z, w, y + 0.95, d, "#5d6470"); solid(x, -0.95, z, w, y + 0.95, d); }
-  for (const [x, z, h, c] of [[-186.6, -87.4, 1.8, "#7fe0ff"], [-185.6, -86.9, 1.1, "#c4a0ff"], [-186.9, -81.4, 1.4, "#7fe0ff"], [-180.2, -87.6, 0.9, "#c4a0ff"], [-175.2, -87.4, 1.2, "#7fe0ff"]]) { deco.box(x - 0.15, 0, z - 0.15, 0.9, 0.3, 0.9, "#454a55"); g4Crystal(far, x, 0.3, z, 0.6, h + 0.4, 0.6, c); solid(x, 0, z, 0.6, h + 0.6, 0.6); }
+  for (const [x, z, h, c] of [[-186.6, -87.4, 1.8, "#7fe0ff"], [-185.6, -86.9, 1.1, "#c4a0ff"], [-186.9, -81.4, 1.4, "#7fe0ff"], [-180.2, -87.6, 0.9, "#c4a0ff"], [-175.2, -87.4, 1.2, "#7fe0ff"]]) { yield; deco.box(x - 0.15, 0, z - 0.15, 0.9, 0.3, 0.9, "#454a55"); g4Crystal(far, x, 0.3, z, 0.6, h + 0.4, 0.6, c); solid(x, 0, z, 0.6, h + 0.6, 0.6); }
   natOff();
   stone(deco, -186.4, 0, -84.9, 1.2, 0.9, 1.8, "#6b6b75", 4); deco.box(-186.2, 0.9, -84.6, 0.8, 0.5, 1.2, "#6b4527").box(-186.24, 1.4, -84.64, 0.88, 0.16, 1.28, "#5a3a1e"); far.box(-185.38, 1.05, -84.1, 0.06, 0.2, 0.2, "#f5d76e", true);
   tipBox(-186.4, 0, -85, 1.3, 1.7, 2, () => fiche("Le coffret de la grotte", ["Le premier message gardé en mémoire", "", SERVER.first]));
@@ -209,16 +213,18 @@ FALL = V(-171, 0, -84); // the falling water itself: 45-zz-cascade.js
   for (const z of [-72.1, -69.9]) { far.box(-147, 0, z, 0.2, 1, 0.2, "#4a2f18").box(-141.56, 0, z, 0.2, 1, 0.2, "#4a2f18").box(-147, 0.82, z + 0.04, 5.64, 0.12, 0.12, "#6b4527"); solid(-147, 0, z, 5.64, 1, 0.2); }
   solid(-147, -0.6, -72.1, 5.64, 0.71, 2.4);
 }
+yield;
 // the graveyard of fragments: 46-graveyard.js
 // the standing stones, in a glade of the south-west: their marks glow at night
 {
   const cx = -134, cz = 126;
   natOn("stone");
-  for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.283, x = cx + Math.cos(a) * 6.5, z = cz + Math.sin(a) * 6.5, h = 2.4 + h2(k, 3) * 1.4; stone(deco, x - 0.6, 0, z - 0.45, 1.2, h, 0.9, k % 2 ? "#6b6b75" : "#7d7d8c", k + 2); solid(x - 0.6, 0, z - 0.45, 1.2, h, 0.9); const m = mesh(0.34, 0.7, 0.34, "#7fe0ff", true); m.position.set(x - Math.cos(a) * 0.52, 1.5, z - Math.sin(a) * 0.42); add(m); nightOnly.push(m); }
+  for (let k = 0; k < 8; k++) { yield; const a = (k / 8) * 6.283, x = cx + Math.cos(a) * 6.5, z = cz + Math.sin(a) * 6.5, h = 2.4 + h2(k, 3) * 1.4; stone(deco, x - 0.6, 0, z - 0.45, 1.2, h, 0.9, k % 2 ? "#6b6b75" : "#7d7d8c", k + 2); solid(x - 0.6, 0, z - 0.45, 1.2, h, 0.9); const m = mesh(0.34, 0.7, 0.34, "#7fe0ff", true); m.position.set(x - Math.cos(a) * 0.52, 1.5, z - Math.sin(a) * 0.42); add(m); nightOnly.push(m); }
   natOff();
   deco.box(cx - 1.1, 0, cz - 0.8, 2.2, 0.5, 1.6, "#7d7d8c").box(cx - 0.9, 0.5, cz - 0.6, 1.8, 0.12, 1.2, "#8d8d98"); KEEP.push([cx - 9, cz - 9, cx + 9, cz + 9]);
   tipBox(cx - 1.1, 0, cz - 0.8, 2.2, 1, 1.6, () => fiche("Le cercle de pierres", ["La journée la plus bavarde", `${fr(SERVER.busiest[1])} messages`, SERVER.busiest[0]]));
 }
+yield;
 {
   const x = -112, z = 56;
   stone(deco, x - 3, 0, z - 3, 6, 4, 6, "#8d8d98", 5); solid(x - 3, 0, z - 3, 6, 13, 6);
@@ -229,6 +235,7 @@ FALL = V(-171, 0, -84); // the falling water itself: 45-zz-cascade.js
   lavField();
   KEEP.push([x - 22, z - 6, x + 5.5, z + 8]); barrel(x + 3.4, z + 1.6); crate(x + 3.3, z - 1, 0.9);
 }
+yield;
 // the farm: a red barn, sheep in their pen, pumpkins, bales
 {
   deco.box(76, 0, 146, 12, 5, 10, "#8a2a33"); for (let x = 76; x < 88; x += 1.5) far.box(x, 0, 145.9, 0.12, 5, 0.1, "#75232b");
@@ -240,10 +247,11 @@ FALL = V(-171, 0, -84); // the falling water itself: 45-zz-cascade.js
   deco.box(71, 0, 129, 2.4, 0.5, 0.9, "#6b4527"); far.box(71.15, 0.3, 129.1, 2.1, 0.22, 0.7, "#2a6a9c"); KEEP.push([68, 126, 92.5, 158]);
   for (let k = 0; k < 5; k++) {
     const v = new Vox(); g4Sheep(v);
-    const g = add(v.build()), r = rng(60 + k); g.position.set(73 + r() * 7.5, 0, 131 + r() * 7.5); g.rotation.y = r() * 6; let to = g.position.clone(), wait = r() * 6;
+    const g = add(v.build()), r = rng(60 + k); caller("sheep", g.position); g.position.set(73 + r() * 7.5, 0, 131 + r() * 7.5); g.rotation.y = r() * 6; let to = g.position.clone(), wait = r() * 6;
     critters.push({ tick: (dt) => { if ((wait -= dt) > 0) return; const dx = to.x - g.position.x, dz = to.z - g.position.z, l = Math.hypot(dx, dz); if (l < 0.15) { to = V(72.5 + Math.random() * 8, 0, 131 + Math.random() * 7.8); wait = 2 + Math.random() * 7; g.position.y = 0; return; } const s = Math.min(1, (dt * 1.1) / l); g.position.x += dx * s; g.position.z += dz * s; g.rotation.y = Math.atan2(dx, dz); g.position.y = Math.abs(Math.sin(simT * 7 + k)) * 0.06; } });
   }
 }
+yield;
 {
   natOn("wild");
   deco.box(-128.6, -1.4, -20.6, 5.2, 1.44, 5.2, "#5a4a32"); far.box(-128.6, 0.04, -20.6, 5.2, 0.06, 5.2, "#4a7f3e");
@@ -254,8 +262,9 @@ FALL = V(-171, 0, -84); // the falling water itself: 45-zz-cascade.js
   tipBox(-128.2, 0.1, -16.8, 1, 0.8, 1.4, () => fiche("La bouteille à la mer", ["Le plus vieux fragment encore rangé", `#${SERVER.oldest[0]}`, SERVER.oldest[1]]));
   const v = new Vox(); v.box(-0.7, 0, -1.6, 1.4, 0.5, 3.2, "#6b4527").box(-0.5, 0.3, -1.4, 1, 0.22, 2.8, "#4a2f18").box(-0.7, 0.5, -1.6, 0.12, 0.12, 3.2, "#8a6a3a").box(0.58, 0.5, -1.6, 0.12, 0.12, 3.2, "#8a6a3a").box(-0.6, 0.4, -0.2, 1.2, 0.1, 0.4, "#8a6a3a").box(0.5, 0.56, -0.6, 1.5, 0.08, 0.14, "#c9a66b");
   boat = add(v.build()); boat.position.set(-105.5, -0.6, -14.9); solid(-106.2, -1, -16.5, 1.4, 1, 3.2);
-  for (let k = 0; k < 3; k++) { const d = new Vox(); d.box(-0.25, 0, -0.4, 0.5, 0.35, 0.8, k ? "#8a6a3a" : "#e9e9ee").box(-0.15, 0.3, 0.25, 0.3, 0.35, 0.3, k ? "#1f6a45" : "#e9e9ee").box(-0.08, 0.42, 0.55, 0.16, 0.08, 0.18, "#ff9b3d"); const g = add(d.build(false)), swim = () => { const a = simT * 0.16 + k * 0.5, rx = 7 - k, rz = 4.5 - k * 0.5; g.position.set(-116 + Math.cos(a) * rx, -0.52 + Math.sin(simT * 2 + k) * 0.02, -24 + Math.sin(a) * rz); g.rotation.y = Math.atan2(-Math.sin(a) * rx, Math.cos(a) * rz); }; swim(); critters.push({ tick: swim }); }
+  for (let k = 0; k < 3; k++) { const d = new Vox(); d.box(-0.25, 0, -0.4, 0.5, 0.35, 0.8, k ? "#8a6a3a" : "#e9e9ee").box(-0.15, 0.3, 0.25, 0.3, 0.35, 0.3, k ? "#1f6a45" : "#e9e9ee").box(-0.08, 0.42, 0.55, 0.16, 0.08, 0.18, "#ff9b3d"); const g = add(d.build(false)), swim = () => { const a = simT * 0.16 + k * 0.5, rx = 7 - k, rz = 4.5 - k * 0.5; g.position.set(-116 + Math.cos(a) * rx, -0.52 + Math.sin(simT * 2 + k) * 0.02, -24 + Math.sin(a) * rz); g.rotation.y = Math.atan2(-Math.sin(a) * rx, Math.cos(a) * rz); }; swim(); critters.push({ tick: swim }); caller("duck", g.position); }
 }
+yield;
 // an old watchtower on its rock in the east: its fire never goes out. And by the drawbridge's east side, something half out of the water
 { stone(far, 173, 8, -23, 6, 7, 6, "#6b6b75", 12); far.box(173, 15, -23, 2, 2.2, 6, "#6b6b75").box(177, 15, -23, 2, 1.2, 2, "#7d7d8c").box(175, 15, -19, 2, 0.8, 2, "#6b6b75").box(175.4, 15, -21, 1.2, 0.5, 1.2, "#2b2b35"); fires.push(fireAt(176, 15.5, -20.4, 1.3)); }
 deco.box(5.2, -1.5, 52.8, 2.4, 0.7, 2.2, "#8a7a5a").box(5.6, -0.8, 53.4, 1.4, 0.62, 0.9, "#6b4527").box(5.56, -0.18, 53.36, 1.48, 0.24, 0.98, "#5a3a1e"); far.box(6.2, -0.34, 54.3, 0.22, 0.26, 0.05, "#f5d76e", true).box(5.9, -0.78, 54.32, 0.4, 0.12, 0.3, "#f5d76e", true);

@@ -119,8 +119,10 @@ function lastOf(now: number, name: string, channels: readonly Channel[]): Person
   return { channelId, at: new Date(now - (46 + r() * (24 * 60 - 47)) * MINUTE).toISOString() };
 }
 
+/** Who has a picture, of those in game/dev/pictures: « a_ » for one that moves, and « absente » can't be read. */
+const PICTURED: Record<string, string> = { Nico: "chat", Lou: "montagne", Malik: "absente", Jade: "a_robot", Glyphrain: "a_robot" };
 const wrote = (today: number, fragments: number) => ({ messages: today && today + (fragments + 3) * 37, today });
-const person = (now: number, name: string, channels: readonly Channel[], over: Partial<Person> = {}, fragments = 0): Person => ({ id: idOf(name), name, avatar: null, isBot: false, inGuild: true, played: true, last: lastOf(now, name, channels), ...wrote(over.isBot ? 0 : wroteToday(now, name, channels, fragments), fragments), ...over });
+const person = (now: number, name: string, channels: readonly Channel[], over: Partial<Person> = {}, fragments = 0): Person => ({ id: idOf(name), name, avatar: PICTURED[name] ?? null, isBot: false, inGuild: true, played: true, last: lastOf(now, name, channels), ...wrote(over.isBot ? 0 : wroteToday(now, name, channels, fragments), fragments), ...over });
 
 /** When a dossier last changed, from its name: one in three within two days, the others over the months since it was opened. */
 function changedAt(now: number, name: string) {
@@ -288,6 +290,14 @@ function big(now: number): WorldSnapshot {
   };
 }
 
+/** The big one with fifty bots, all out: four pictures in turn, one that can't be read, one without. */
+function robots(now: number): WorldSnapshot {
+  const world = big(now);
+  const pictures = ["a_robot", "chat", "montagne", "lettre", "absente", null];
+  const bots = Array.from({ length: 50 }, (_, i) => person(now, `Robot ${i + 1}`, world.channels, { isBot: true, avatar: pictures[i % pictures.length] ?? null, last: { channelId: world.channels[i]?.id ?? "", at: new Date(now - (6 + i) * MINUTE).toISOString() } }));
+  return { ...world, server: { ...world.server, members: { people: 150, bots: bots.length } }, people: [...world.people.filter((p) => !p.isBot), ...bots] };
+}
+
 /** Everyday oddities: names shared by two, someone who left, someone who costs without a dossier, a bot with one, a single model, no Token Pass, hardly anything known of the bot, nobody talking. */
 function ordinary(now: number): WorldSnapshot {
   const { names, channels: rooms } = crowd(now, 24, 44);
@@ -324,7 +334,7 @@ function ordinary(now: number): WorldSnapshot {
 /** The same server in its first days: five dossiers, its own among them. */
 const young = (now: number): WorldSnapshot => ({ ...ordinary(now), dossiers: ordinary(now).dossiers.slice(-5) });
 
-const WORLDS: Record<string, (now: number) => WorldSnapshot> = { maquette: design, vide: empty, petit: young, gros: big, ordinaire: ordinary };
+const WORLDS: Record<string, (now: number) => WorldSnapshot> = { maquette: design, vide: empty, petit: young, gros: big, robots, ordinaire: ordinary };
 
 /** What its mind holds, how many people it has a bond with (the first of the list) and what moved this week. */
 const MINDS: Record<string, MindSize & { known: number; moves: number }> = {

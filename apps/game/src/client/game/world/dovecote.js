@@ -1,6 +1,7 @@
 import { V } from "../engine/boot.js";
 import { add, h2, simT, solid, stone } from "../engine/three-setup.js";
 import { snd } from "../sound/sound.js";
+import { caller } from "../sound/animals.js";
 import { reliefAt } from "./relief.js";
 import { KEEP, deco, flora } from "./land.js";
 import { SECRETS, critters, far } from "./surroundings.js";
@@ -31,6 +32,7 @@ export function init() {
   // he waits on the ledge; found, he takes off (from then on he comes when you call him from the map); forgotten, he is back
   const bird = mkBird(), home = V(x - 2.5, 2.32 + reliefAt(x, z), z); bird.userData.kind = "pigeon"; add(bird); let gone = null;
   const sit = () => { bird.position.copy(home); bird.rotation.set(0, -Math.PI / 2, 0); };
+  caller("dove", home, () => !gone);
   sit(); critters.push({ tick: () => {
     if (gone === null) { gone = s.found; bird.visible = !gone; }
     if (s.found && !gone) { gone = true; snd("cloth2", home, 1); fly(bird, home.clone().add(V(-34, 24, 10)), 4, 8, () => (bird.visible = !gone)); }

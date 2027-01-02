@@ -2,18 +2,18 @@ import { onceIn } from "../ui/loading-screen.js";
 import { V } from "../engine/boot.js";
 import { add, scene } from "../engine/three-setup.js";
 import { figFights } from "../actors/figures.js";
-import { POSTE, posteBarrel, posteBookcase, posteCandle, posteChest, posteCrate, posteFlush, posteLamp, posteRegs, posteScroll, posteVox, posteWad } from "./stations.js";
+import { POSTE, posteBarrel, posteBookcase, posteCandle, posteChest, posteCrate, posteFlush, posteFlushing, posteLamp, posteRegs, posteScroll, posteVox, posteWad } from "./stations.js";
 import { stations } from "./buildings.js";
 import { critters } from "./surroundings.js";
 import { hk } from "../ui/pointing.js";
 
 
 
-export function init() {
+export function* init() {
 /* ---------- the « postes » drawn (32-zz-poste.js): laid once everything is furnished, then whenever something is built again ---------- */
 // what was drawn by hand, one mesh per place (no shadow of its own: small things on a piece of furniture that has one)
-  for (const [name, v] of POSTE.hand) if (v.bx) { const g = add(v.build(false)); g.userData.poste = name; if (!POSTE.keep) { delete g.userData.bx; delete g.userData.vox; } }
-  posteFlush(); critters.push({ tick: posteFlush });
+  for (const [name, v] of POSTE.hand) if (v.bx) { yield; const g = add(v.build(false)); g.userData.poste = name; if (!POSTE.keep) { delete g.userData.bx; delete g.userData.vox; } }
+  yield* posteFlushing(); critters.push({ tick: posteFlush });
 // #postestat: what the families drew. body[data-postestat]: per family, the boxes, triangles and meshes added, and the « postes » that got
 // something (a box of detail or a thing drawn by hand inside the box of their hot parts) out of all of them; the ones that got nothing are named
 if (hk("postestat")) onceIn(() => {

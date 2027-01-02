@@ -1,3 +1,4 @@
+import { whenBuilt } from "../engine/slices.js";
 import { T, V } from "../engine/boot.js";
 import { MAT, Vox, add, h2, nearSolids, solid } from "../engine/three-setup.js";
 import { g4In } from "../engine/grain-named.js";
@@ -49,7 +50,7 @@ function signBuild(x, z, arms) {
   tipBox(x - 0.5, 0, z - 0.5, 1, 1.7 + arms.length * 0.56, 1, () => fiche("Par ici", ...arms.map(([name, , at]) => (at ? `${name}, ${Math.round(Math.hypot(at[0] - x, at[1] - z) / 5) * 5} m` : name))));
 }
 
-export function init() {
+export function* init() {
 {
   const castle = ["Le château", [0, -900], [0, 48]], pass = ["Le col du Sud", [0, 900], [0, 196]], chron = (by) => ["La maison des chroniques", by, [-8, 147]], town = (by) => ["Le bourg des salons", by], e = MAIN_W + 1.7;
   const to = { mill: [-112, 63], lake: [-97, -18], falls: [-166, -71], sewers: [87, 34.5], farm: [84.5, 142] };
@@ -70,7 +71,7 @@ export function init() {
   // the names, painted once the pixel font is there
   const { W, H, rows } = SIGNS, cvs = document.createElement("canvas"); cvs.width = W; cvs.height = H * rows.length; const tex = new T.CanvasTexture(cvs); tex.magFilter = T.NearestFilter; tex.minFilter = T.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = T.SRGBColorSpace;
   const paint = () => { const g = cvs.getContext("2d"); g.fillStyle = "#3a2a18"; g.fillRect(0, 0, W, cvs.height); g.fillStyle = "#f3f0e7"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = PIXFONT(16); rows.forEach((t, i) => { const w = g.measureText(t.toUpperCase()).width; g.save(); g.translate(W / 2, i * H + H / 2); g.scale(Math.min(1, (W - 6) / w), 1); g.fillText(t.toUpperCase(), 0, 0); g.restore(); }); tex.needsUpdate = true; };
-  paint(); document.fonts?.load?.(PIXFONT(16)).then(paint, () => { /* the fallback font stays */ }); document.fonts?.ready.then(paint);
+  paint(); document.fonts?.load?.(PIXFONT(16)).then(paint, () => { /* the fallback font stays */ }); whenBuilt(paint, { also: document.fonts?.ready });
   const geo = (p, n, extra, k, size) => { const q = new T.BufferGeometry(); q.setAttribute("position", new T.Float32BufferAttribute(p, 3)); q.setAttribute("normal", new T.Float32BufferAttribute(n, 3)); q.setAttribute(k, new T.Float32BufferAttribute(extra, size)); return q; };
   const m = add(new T.Mesh(geo(SIGNS.p, SIGNS.n, SIGNS.c, "color", 3), MAT)); m.castShadow = m.receiveShadow = true;
   for (let i = 1; i < SIGNS.tu.length; i += 2) SIGNS.tu[i] = 1 - SIGNS.tu[i] / rows.length;
@@ -78,7 +79,7 @@ export function init() {
 }
 
 // THE BORDER STONES of the trails: one every 2.4 m on each side, on the verge. In flora: you walk over them, nothing stops you
-for (const L of TRAILS) for (let i = 0; i < L.length - 1; i++) {
+yield; for (const L of TRAILS) for (let i = 0; i < L.length - 1; i++, yield) {
   const [ax, az] = L[i], [bx, bz] = L[i + 1], len = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len;
   for (let s = 0.8; s < len; s += 2.4) for (const side of [-1, 1]) { const u = s + h2(s + ax, side) * 0.8, x = ax + dx * u - dz * 1.85 * side, z = az + dz * u + dx * 1.85 * side, w = 0.32 + h2(x, z) * 0.22; if (!plainAt(x, z) || onStreet(x, z, 0.5) || onTrail(x, z, -0.1)) continue; g4In("pierres", () => "rtop3", () => flora.box(x - w / 2, 0, z - w / 2, w, 0.16 + h2(z, x) * 0.12, w * 0.85, h2(x + 5, z) < 0.5 ? "#a9a596" : "#8f8c80", false, 55)); }
 }
@@ -91,7 +92,7 @@ lampAt(-3.4, 12, -189.4); lampAt(13.6, 12, -198.4); lantern(41.4, -184.2); // th
 lantern(5.3, 188.2); lantern(-5.55, 188.2); // the south pass, inside the gate (its braziers burn at z 201)
 lantern(-161.6, -74.4); lantern(113.3, -97.6); lantern(122.5, -97.6); // the waterfall's pond, the graveyard's gate
 lantern(-5.7, 143.4); // the chronicles' lane
-for (const L of TRAILS) lampLine(L);
+for (const L of TRAILS) { yield; lampLine(L); } yield;
 lampLine([[0, ROADS[1] + 8], [0, 184]], MAIN_W + 1.1, 4);
 lampLine(Array.from({ length: 49 }, (_, k) => [-122.5 + Math.cos(k / 48 * 6.283) * 27.5, -18.5 + Math.sin(k / 48 * 6.283) * 20.5]), 0);
 }

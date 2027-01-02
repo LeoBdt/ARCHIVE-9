@@ -3,6 +3,8 @@ import { BONDS, DOSSIERS, PEOPLE, seedOf } from "../data/server-data.js";
 import { sh } from "../engine/three-setup.js";
 import { MONTHS } from "../ui/fragment-card.js";
 import { SQUARE } from "../world/square.js";
+import { photoOf, photoUrl } from "../../net/photos.ts";
+import { html } from "../../ui/html.ts";
 
 /* ---------- the members: one villager each, his looks read from his Discord avatar, the top of his dossier ---------- */
 // prod: members where in_guild and not is_server (royaume.ts, members), each with members.avatar (the Discord hash, format.ts avatarUrl).
@@ -43,12 +45,27 @@ export function looks(name) {
   if (MEMBER_LOOKS.has(name)) return MEMBER_LOOKS.get(name);
   const m = memberOf.get(name); if (!m || m.bot) { MEMBER_LOOKS.set(name, null); return null; }
   const cvs = standIn(name), lk = { ...looksFrom(cvs, seedOf(name)), cvs, url: cvs.toDataURL() }; MEMBER_LOOKS.set(name, lk);
-  if (m.avatar) picture(m, (img) => { const g = cvs.getContext("2d"); g.clearRect(0, 0, AVA, AVA); g.drawImage(img, 0, 0, AVA, AVA); lk.url = cvs.toDataURL(); SQUARE.key = null; });
+  if (m.avatar) picture(m, lk);
   return lk;
 }
+function repaint(lk, img) { const g = lk.cvs.getContext("2d"); g.clearRect(0, 0, AVA, AVA); g.drawImage(img, 0, 0, AVA, AVA); lk.url = lk.cvs.toDataURL(); SQUARE.key = null; }
 // their picture on Discord, which lets any page read it
-function picture(m, draw) {
-  const img = new Image(); img.crossOrigin = "anonymous"; img.onload = () => draw(img); img.src = `https://cdn.discordapp.com/avatars/${m.id}/${m.avatar}.png?size=16`;
+function picture(m, lk, missing) {
+  const { avatar } = m, img = new Image(), then = (draw) => () => { if (m.avatar === avatar) draw?.(); };
+  img.crossOrigin = "anonymous"; img.onload = then(() => repaint(lk, img)); img.onerror = then(missing); img.src = photoUrl(m, AVA);
+}
+// the snapshot, read again, gives them another picture, or none
+export function newPicture(m, avatar) {
+  if ((m.avatar ?? null) === avatar) return; m.avatar = avatar;
+  const lk = MEMBER_LOOKS.get(m.name), drawn = () => repaint(lk, standIn(m.name)); if (!lk) return;
+  if (avatar) picture(m, lk, drawn); else drawn();
+}
+// the face in someone's sheet: their Discord picture once it is there, until then the portrait they have in the game
+const BOT_FACES = new Map();
+const botFace = (name) => BOT_FACES.get(name) ?? BOT_FACES.set(name, standIn(name).toDataURL()).get(name);
+export function faceOf(m) {
+  const photo = photoOf(m); if (photo) return html`<img class="real" src="${photo.url}" alt="Photo de profil de ${m.name}">`;
+  return html`<img src="${m.bot ? botFace(m.name) : looks(m.name).url}" alt="Portrait de ${m.name}">`;
 }
 
 // the bond: the three classes of the direct (apps/screen feed.ts: CLOSE = 20 on affinity -50..50; trust is not used). prod: GET /api/relations people[].affinity

@@ -1,4 +1,5 @@
 import { T, rng } from "../engine/boot.js";
+import { drawing } from "../engine/slices.js";
 import { sh, vnoise } from "../engine/three-setup.js";
 import { g4In } from "../engine/grain-named.js";
 import { surfAs, surfRoof } from "../engine/surfaces.js";
@@ -24,6 +25,8 @@ export const FM = { later: [], n: {}, patch: null, lods: [] };
 // three.js names every object it makes with Math.random, and the tests replay a kingdom drawn from those dice: the shapes use their own
 let FM_RNG;
 export const fmQuiet = (fn) => { const keep = Math.random; Math.random = FM_RNG; try { return fn(); } finally { Math.random = keep; } };
+/** The same for what is built in slices. */
+export const fmQuietly = (work) => drawing(FM_RNG, work);
 // a number between 0 and 1 from a place (and a salt), as on the choice page: two neighbours differ without a random draw
 export const fmH = (a, b = 0, c = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7 + 1.3) * 43758.5453; return s - Math.floor(s); };
 export const fq16 = (n) => Math.round(n * 16) / 16;

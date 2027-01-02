@@ -1,3 +1,4 @@
+import { atOnce, whenBuilt } from "../engine/slices.js";
 import { $, T, V, fr, hash, pick, rng, short } from "../engine/boot.js";
 import { CH, GUESTS, READ_AT, SERVER, VOICE, seedOf } from "../data/server-data.js";
 import { HASH, HIT, S, Vox, add, dispose, dyn, hv, mesh, simT } from "../engine/three-setup.js";
@@ -9,8 +10,9 @@ import { buildings, oneDec } from "../world/buildings.js";
 import { OUT_ST, archives } from "../world/castle.js";
 import { SECRETS } from "../world/surroundings.js";
 import { GATE_BOARD, SQUARE, drawColumn, drawGate, drawSquare, whenFr } from "../world/square.js";
-import { BOND, MEMBERS, affinityOf, bondOf, dayFr, looks, memberOf } from "./member-looks.js";
+import { BOND, MEMBERS, affinityOf, bondOf, dayFr, faceOf, memberOf } from "./member-looks.js";
 import { laneOf } from "./gait.js";
+import { photoStart } from "./photo-screen.js";
 import { after, bodies, movers, person, player, salonSeat, seatSalon, stride, villagers, visitors } from "./people.js";
 import { walk } from "../data/flows.js";
 import { enterSt, follow, unfollow } from "../camera/views.js";
@@ -62,11 +64,13 @@ function placeOf(m) {
 let placedOnce = false;
 export const walkers = new Map();
 export let tentFolk;
-export function placeAll() {
+export const placeAll = () => atOnce(placing());
+function* placing() {
   for (const c of CH) { for (const n of Object.keys(c.at)) { const ago = (vclock() - c.at[n]) / 60000; if (ago >= HERE_MIN) { Reflect.deleteProperty(c.at, n); Reflect.deleteProperty(c.ago, n); } else c.ago[n] = ago; } c.here = Object.keys(c.at).sort((a, b) => c.at[b] - c.at[a]); }
   const want = new Map(MEMBERS.map((m) => [m, placeOf(m)]));
   const followed = S.follow?.userData.villager ? S.follow.userData.name : null;
   for (const b of SALONS) {
+    yield;
     const g = MEMBERS.filter((m) => { return want.get(m) === "seat:" + b.c.id && !walkers.has(m.name) && (!placedOnce || (b.guests ?? []).includes(m.name) || m.arrived === b); }).sort((x, y) => y.last.at - x.last.at), key = g.map((m) => m.name).join();
     if (key !== b.vkey) {
       // whoever leaves gets up from where he sat (strollOut), the others keep their seats (seatSalon, 50-people.js)
@@ -84,6 +88,7 @@ export function placeAll() {
   });
   for (const [n, p] of walkers) { const w = want.get(memberOf.get(n)); if (w !== "walk" && !w.startsWith("seat:")) { unplace(p); walkers.delete(n); } }
   for (const [m, p] of want) {
+    yield;
     const f = walkers.get(m.name);
     if (p === "walk") { if (f) f.userData.inb = null; else { const g = walker(m, roadPoint(rng(seedOf(m.name) + 3))); after(Math.random() * 4, () => stroll(g)); } }
     // he wrote: back to that house. Away until now, he comes in by the nearest end of the road
@@ -131,9 +136,9 @@ function lastLine(m) {
 }
 function villagerCard(m) {
   const n = m.name;
-  if (m.bot) return html`<h2>${n}</h2><p>Un bot du serveur, ${whereNow(m)}.</p><dl><dt>Dernier message</dt><dd>${lastLine(m)}</dd></dl>`;
-  const lk = looks(n), a = affinityOf(n), [bl, bc] = BOND[bondOf(a ?? 0)], held = SITE.dossier(m.id).read(), t = held.data?.top;
-  return html`${[html`<div class="vc"><img src="${lk.url}" alt=""><div><h2>${n}</h2>${!t ? html`<p class="tag">${siteWord(held)}</p>` : t.tagline ? html`<p class="tag">« ${t.tagline} »</p>` : ""}</div></div>`,
+  if (m.bot) return html`<div class="vc">${faceOf(m)}<div><h2>${n}</h2><p class="tag">Un bot du serveur, ${whereNow(m)}.</p></div></div><dl><dt>Dernier message</dt><dd>${lastLine(m)}</dd></dl>`;
+  const a = affinityOf(n), [bl, bc] = BOND[bondOf(a ?? 0)], held = SITE.dossier(m.id).read(), t = held.data?.top;
+  return html`${[html`<div class="vc">${faceOf(m)}<div><h2>${n}</h2>${!t ? html`<p class="tag">${siteWord(held)}</p>` : t.tagline ? html`<p class="tag">« ${t.tagline} »</p>` : ""}</div></div>`,
     html`<p class="bond" data-css="--c:${bc}"><i></i>${bl}<span>affinité ${(a ?? 0) > 0 ? "+" : ""}${a ?? 0}</span></p>`,
     html`<dl><dt>Où</dt><dd>${whereNow(m)}</dd><dt>Dernier message</dt><dd>${lastLine(m)}</dd><dt>Fragments</dt><dd>${m.ds.items.length}</dd>${t ? html`<dt>Messages</dt><dd>${fr(m.messages)} archivés</dd><dt>Connu</dt><dd>depuis le ${dayFr(new Date(t.since))}</dd>` : ""}</dl>`,
     t?.peers.length ? html`<h3>Parle surtout avec</h3><p>${t.peers.map(([x, k]) => `${x} (${fr(k)})`).join(", ")}<br><em>réponses et mentions, 90 derniers jours</em></p>` : "",
@@ -231,8 +236,8 @@ function simProgress(n) {
 }
 const agoHm = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}` : `${Math.floor(s / 60)} min`);
 function playerCard(n) {
-  const p = simProgress(n), lk = looks(n), sn = Object.keys(p.subs).length, last = discoveries(n, p)[0];
-  return html`${[html`<div class="vc">${lk ? html`<img src="${lk.url}" alt="">` : ""}<div><h2>${n}</h2><p class="tag">joue en ce moment</p></div></div>`,
+  const p = simProgress(n), m = memberOf.get(n), sn = Object.keys(p.subs).length, last = discoveries(n, p)[0];
+  return html`${[html`<div class="vc">${m ? faceOf(m) : ""}<div><h2>${n}</h2><p class="tag">joue en ce moment</p></div></div>`,
     html`<dl><dt>Contrées</dt><dd>${Object.keys(p.zones).length} sur ${ZONES.length}</dd><dt>Lieux</dt><dd>${sn} sur ${SUBS.length}</dd><dt>Secrets</dt><dd>${Object.keys(p.secrets).length} sur ${SECRETS.length}</dd><dt>Temps de jeu</dt><dd>${agoHm(p.playedS)}</dd><dt>À pied</dt><dd>${oneDec(p.walkedM / 1000)} km</dd>${last ? html`<dt>Dernière découverte</dt><dd>${last.text}, ${whenFr(last.at)}</dd>` : ""}</dl>`]}`;
 }
 // what was found, by its title: never when, where or how. A secret's name is a hint: it only says that it is one
@@ -247,7 +252,7 @@ export function guestBook() {
 }
 const villageTick = () => { placeAll(); after(2, villageTick); }, squareTick = () => { drawSquare(); drawColumn(); drawGate(); after(0.5, squareTick); };
 
-export function init() {
+export function* init() {
 /* ---------- villagers: every member once, where the data puts him ---------- */
 // Where a member is: the first of these that holds.
 //   1. he plays the game right now: he IS his player (a lantern in his hand, his name over his head), never a villager too
@@ -300,9 +305,9 @@ V_ROAD = { x: 0, z0: MZ + 4, z1: ROADS[ROADS.length - 1] };
 visitors.forEach((v) => { const n = v.userData.name, hit = new T.Mesh(new T.BoxGeometry(0.9, 2, 0.9), HIT); hit.position.y = 1; hit.userData.thing = v; v.add(hit); Object.assign(v.userData, { tip: () => fiche(n, "joue en ce moment"), cap: () => html`<span class=k>${n}</span> joue en ce moment`, card: () => playerCard(n) }); });
 
 // first placement, then every 2 s: who left a table, who left a door, who went home. The square, the column and the board follow.
-placeAll();
-after(2, villageTick); after(0.1, squareTick);
-document.fonts?.ready.then(() => { GATE_BOARD.key = null; drawGate(); });
+yield* placing();
+after(2, villageTick); after(0.1, squareTick); photoStart();
+whenBuilt(() => { GATE_BOARD.key = null; drawGate(); }, { also: document.fonts?.ready });
 // who=Name: follow that member (his card opens); add &shelf to go on to his shelf from the card
 after(0.2, () => { const n = hv("who"); if (!n) return; const p = figureOf(n) ?? visitors.find((v) => v.userData.name === n); if (p) follow(p); if (HASH.includes("shelf")) after(0.3, () => toShelf(n)); });
 }

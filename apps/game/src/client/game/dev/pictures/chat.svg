@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs><radialGradient id="g" cx=".35" cy=".3" r="1"><stop offset="0" stop-color="#ffe3b8"/><stop offset="1" stop-color="#d0713a"/></radialGradient><radialGradient id="f" cx=".5" cy=".4" r=".7"><stop offset="0" stop-color="#7d8594"/><stop offset="1" stop-color="#3c4250"/></radialGradient></defs>
+  <rect width="256" height="256" fill="url(#g)"/>
+  <path d="M52 40l46 36h60l46-36 10 92c0 56-38 90-86 90s-86-34-86-90z" fill="url(#f)"/><path d="M64 66l22 20-18 18zM192 66l-22 20 18 18z" fill="#e7a5a0"/>
+  <ellipse cx="94" cy="128" rx="18" ry="20" fill="#f2e06a"/><ellipse cx="162" cy="128" rx="18" ry="20" fill="#f2e06a"/><ellipse cx="94" cy="128" rx="6" ry="17" fill="#15161c"/><ellipse cx="162" cy="128" rx="6" ry="17" fill="#15161c"/>
+  <path d="M118 160h20l-10 12z" fill="#e7a5a0"/><path d="M128 172q-14 20-30 8M128 172q14 20 30 8" stroke="#15161c" stroke-width="4" fill="none"/>
+  <path d="M30 152l54 12M28 180l56-4M226 152l-54 12M228 180l-56-4" stroke="#fff" stroke-width="2.5"/>
+</svg>

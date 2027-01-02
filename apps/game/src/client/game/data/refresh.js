@@ -6,7 +6,7 @@ import { drawBooks } from "../world/waiting-room-spell-tower.js";
 import { SETTINGS } from "../world/chronicles-crypt.js";
 import { closeHouse, renameHouse } from "../world/town-life.js";
 import { SALONS, placeAll, vclock } from "../actors/villagers.js";
-import { memberOf } from "../actors/member-looks.js";
+import { MEMBERS, memberOf, newPicture } from "../actors/member-looks.js";
 import { layTools, reflected, showMood } from "./flows.js";
 import { MSGS, MSG_OF } from "./replies.js";
 import { rereadWaiting } from "./live.js";
@@ -60,5 +60,7 @@ function people(w) {
   const home = new Map(SALONS.map((b) => [b.c.id, b])), at = (ago) => vclock() - ago * 60000;
   for (const n of w.CH) { const c = home.get(n.id)?.c; if (c && !c.shut) for (const [name, ago] of Object.entries(n.ago)) c.at[name] = Math.max(c.at[name] ?? 0, at(ago)); }
   for (const p of w.PEOPLE) { const m = memberOf.get(p.name), b = p.last && home.get(p.last.c.id); if (m) { m.today = p.today; m.messages = p.messages; } if (m && b && at(p.last.ago) > (m.last?.at ?? 0) + 60000) m.last = { c: b.c, b, at: at(p.last.ago) }; }
+  // whoever left, or asked to be forgotten, has no picture here any more
+  const pictures = new Map(w.PEOPLE.filter((p) => p.inGuild).map((p) => [p.id, p.avatar])); for (const m of MEMBERS) newPicture(m, pictures.get(m.id) ?? null);
   placeAll();
 }
