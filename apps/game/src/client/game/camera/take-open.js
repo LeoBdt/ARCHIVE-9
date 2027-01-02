@@ -14,13 +14,15 @@ import { CAM_TALL, CAM_THICK } from "./camera.js";
    K_D: the same for the distance, in metres for each radian. K_T: the same as he walks, in radians for each second (30 m/s at the zoom you start with). */
 export const PMAX = 1.38, SEE = 1.2;
 const K_UP = 0.8, K_D = 14, K_T = 1.1, SOON = [0.3, 0.6, 0.9, 1.2], H = { x: 0, y: 0, z: 0 }, GAP = 0.8, OVER = 1, BIN = (2 * Math.PI) / 72, SIDE = 19;
+/** What no building and no thick wall says, and one must go over all the same: roofs, a row of pines. Filled by take-set.js, boxes from the ground up. */
+export const ROOFS = [];
 const B = { list: [], x: 1e9, z: 1e9, r: 0, n: -1, big: [] };
 // what it never stands in: the buildings, and what is thick and tall enough to hold it (the same as today: CAM_THICK, CAM_TALL)
 function around(x, z, r) {
   if (B.n !== solids.length) { B.n = solids.length; B.big = solids.filter((q) => q[4] - q[1] >= CAM_TALL && Math.min(q[3] - q[0], q[5] - q[2]) >= CAM_THICK); B.x = 1e9; }
   if (Math.hypot(x - B.x, z - B.z) < 4 && r <= B.r) return B.list;
   B.x = x; B.z = z; B.r = r + 4; const near = (q) => q[0] < x + B.r && q[3] > x - B.r && q[2] < z + B.r && q[5] > z - B.r;
-  B.list = B.big.filter(near);
+  B.list = B.big.filter(near); for (const q of ROOFS) if (near(q)) B.list.push(q);
   for (const b of buildings) if (b.group && !b.airy && !b.cam?.under) { const q = (b.camBox ??= [b.x0, 0, b.z0, b.x0 + b.w, b.h + (b.roofH ?? 2), b.z0 + b.d]); if (near(q)) B.list.push(q); }
   return B.list;
 }

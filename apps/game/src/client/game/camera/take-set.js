@@ -1,9 +1,11 @@
-import { S } from "../engine/three-setup.js";
+import { S, cam, nearSolids } from "../engine/three-setup.js";
 import { MORE } from "../world/more-hook.js";
 import { stairY } from "../world/sewers-plan.js";
+import { HOUSES, NAVE, TOWER, WASH, terrace } from "../world/sunken-plan.js";
 import { buildings } from "../world/buildings.js";
 import { OCC, camRoom } from "./camera.js";
 import { roomOf } from "./camera-rooms.js";
+import { ROOFS } from "./take-open.js";
 import { WATER } from "./take-places.js";
 import { VIEWS, view } from "./take-views.js";
 
@@ -20,7 +22,7 @@ const gatesOf = (name) => { const b = (camRoom.under ?? []).find((q) => q.name =
 const has = (id) => MORE.lands.some((l) => l.id === id && l.built !== false);
 
 export function places() {
-  VIEWS.length = 0;
+  VIEWS.length = ROOFS.length = 0;
   /* --- the archives: the stair of the cellar, from its top --- */
   // (steeper than the flight, 38°, so that it stays 2 m over the steps)
   view({ id: "archives, stair", in: (p, on) => p.x > -44.6 && p.x < (on ? -31.5 : -32.2) && p.z > -21.9 && p.z < -18.5 && p.y > -9.5 && p.y < 0.5, yaw: W, pitch: 0.75, dist: 6, turn: 0.3, fixed: true, air: (p) => [-45.9, p.x > -38 ? -6.4 : -9, -21, -35.9, 7.8, -19.4] });
@@ -53,6 +55,7 @@ export function places() {
   if (buildings.some((b) => b.name === "Le donjon")) view({ id: "keep, stair foot", in: (p, on) => p.y > -0.5 && p.y < (on ? 2.4 : 2) && p.x > (on ? 2.8 : 3.3) && p.x < 10.2 && p.z > -39.6 && p.z < (on ? -32.8 : -33.3), yaw: -0.5, pitch: 0.5, dist: 9, turn: 1 },
     { id: "keep, stair", in: (p, on) => p.y > 0.3 && p.y < 7.95 && p.x > 8 && p.x < 10.2 && p.z > -39.6 && p.z < (on ? -28 : -28.3), yaw: W, pitch: 0.3, dist: 8, turn: 0.4, air: [3.6, 1.2, -35, 9, 14, -31.9] });
   if (has("labyrinthe")) maze(); if (has("grand-arbre")) tree(); if (has("epave")) wreck();
+  if (has("vers-luisants")) worms(); if (has("telepherique")) cable(); if (has("village-englouti")) village();
 }
 
 /* --- the maze: from above, so that you read it; its court under the hut from the height between the hedges (3.2) and the floor (4.8); the hut from the west --- */
@@ -85,4 +88,60 @@ function wreck() {
     { id: "wreck, hold", in: box(x(6.2), -0.5, Z - 3.1, x(19.8), 3, Z + 3.1), yaw: W, turn: 0.25, pitch: 0.3, dist: 6, fixed: true, eye: (F, c) => c.set(x(6.95), 3, Z + 2.3) },
     { id: "wreck, mast", in: (p) => p.y > 9.5 && Math.abs(p.x - x(9.2)) < 3 && Math.abs(p.z - Z) < 3, yaw: 0, turn: FREE, pitch: 0.35, dist: 13 },
     { id: "wreck, deck", in: (p) => p.y > 2.9 && p.y < 9.6 && p.x > x(-0.5) && p.x < x(21) && Math.abs(p.z - Z) < 5.2, yaw: 0, turn: 0.9, pitch: 0.5, dist: 11 });
+}
+
+// a room that its place did not declare: a box of air, its doorways
+const room = (name, box, gates = [], more = {}) => camRoom({ name }, { box, gates, under: true, ...more });
+/* a bent passage: the camera keeps to its middle line, `back` metres from you on it, on the side it was when you came in. Its line goes on into the rooms at both
+   ends, so that it has somewhere to stand. inside(p, now): as a view's `in`. At 7 m the corner of a passage 4 m wide never hides you on its middle line, and it
+   turns by 130 degrees a second there, at a walk; nearer it turns faster, further the rock comes in between */
+function trail(id, pts, inside, back = 7) {
+  const at = [0]; for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  // how far along it: each length counts by how near it is, so that a corner is turned without a step
+  const along = (x, z) => { let s = 0, n = 0; for (let i = 1; i < pts.length; i++) { const [a, b] = pts[i - 1], l = at[i] - at[i - 1], dx = (pts[i][0] - a) / l, dz = (pts[i][1] - b) / l, t = clamp((x - a) * dx + (z - b) * dz, 0, l), w = 1 / (0.05 + Math.hypot(a + dx * t - x, b + dz * t - z)) ** 4; s += w * (at[i - 1] + t); n += w; } return s / n; };
+  const line = pts.map(([x, z], i) => [at[i], x, 0, z]); let way = 1, last = null;
+  view({ id, yaw: 0, turn: 0.2, pitch: 0.2, dist: back, fixed: true,
+    in: (p, on) => { if (!inside(p, on)) { last = null; return false; } const s = along(p.x, p.z); if (!on) { const c = s - along(cam.position.x, cam.position.z); way = Math.abs(c) > 1.5 ? Math.sign(c) : s < (last ?? s) ? -1 : 1; } last = s; return true; },
+    eye: (F, c) => { rail(along(F.x, F.z) - way * back, line, c); c.y = F.y + 1.3; } });
+}
+
+/* --- the glow-worms: a gallery seen along its length, two bent passages from behind you, three rooms from the side you came in by --- */
+function worms() {
+  const north = [-216, 0, 16, -204, 5.6, 28], south = [-216, 0, 52, -204, 5.6, 64]; // (5.6: under what hangs from their roofs)
+  room("vers luisants, entrée", [-200, 0, 36, -184, 5, 44], [{ s: "e", a0: 36.6, a1: 43.6, y1: 4.9, depth: 1.6 }]);
+  // (11 m: the camera stays at the wall, and sees all of them)
+  room("vers luisants, nord", north, [], { dist: 11 }); room("vers luisants, sud", south, [], { dist: 11 });
+  room("vers luisants, grande salle", [-224, 0, 32, -204, 7.5, 48], [{ s: "n", a0: -212, a1: -208, y1: 5, depth: 4, yard: north }, { s: "s", a0: -216, a1: -212, y1: 5, depth: 4, yard: south }]);
+  const bend = (lo, hi, side) => (p, on) => { const z = side > 0 ? p.z : 80 - p.z; if (p.y > 5 || p.x > -191.8 || z < 19.5) return false; if (p.x > -200.1) return z < (on ? 44.2 : 36); return z < 28.3 && (p.x > -204 || (z > 23.5 && p.x > (on ? lo : hi))); }; // (the south is the north turned over at z 40)
+  trail("worms, north bend", [[-198, 46], [-198, 26], [-214, 26]], bend(-209.5, -206, 1)); trail("worms, south bend", [[-198, 34], [-198, 54], [-214, 54]], bend(-209.5, -206, -1));
+  view({ id: "worms, gallery", in: (p, on) => p.y < 5 && p.x > -200 && p.x < (on ? -183.6 : -184.4) && p.z > 35.9 && p.z < 44.1, yaw: [E, W], turn: 0.5, pitch: 0.3, dist: 10, air: [-199.2, 1, 36.9, -184.8, 4.2, 43.1] });
+}
+
+/* --- the cable car: the wheel's hall from its stairs, under the beam; the levers from over your shoulder; the terrace at the top from over the void --- */
+function cable() {
+  ROOFS.push([112.7, 0, 163.7, 119, 8.4, 172.3]);
+  view({ id: "cable, hall", in: (p, on) => p.y > (on ? 0.2 : 0.5) && p.y < 6.6 && p.x > 112.6 && p.x < 121.3 && p.z > (on ? 158.6 : 159.4) && p.z < 172.3, yaw: N, turn: 0.7, pitch: (p) => mix(p.z, 160, 165, 0.42, 0.16), dist: 9 },
+    // (27 degrees: over your head the lamps are still under the edge of their roof. To one side, for the lever; less at the last one, where a lantern stands)
+    { id: "cable, levers", in: (p, on) => p.y > 21.5 && p.y < 25 && p.x > 188 && p.x < 196 && p.z > 163.8 && p.z < (on ? 168.6 : 167.4), yaw: (p) => mix(p.x, 192.3, 193.5, 0.4, -0.05), turn: 0.35, pitch: 0.46, dist: 6.8, fixed: true },
+    { id: "cable, terrace", in: (p, on) => p.y > 29 && p.y < 33.5 && p.x > (on ? 220 : 221) && p.x < 236 && p.z > 156 && p.z < 180, yaw: W, turn: 1.1, pitch: 0.42, dist: 15, air: [196, 31.2, 157, 235.2, 46, 179] });
+}
+
+/* --- the drowned village: in the open as elsewhere, over its roofs and the pines of its rim; the dam's flights and its tunnel, the clockmaker's, the foot of the tower --- */
+function village() {
+  // a roof in two steps, its ridge along x or z
+  const roof = ([x0, z0, x1, z1], y, h, rise, x) => { const s = (x ? z1 - z0 : x1 - x0) / 4; ROOFS.push([x0, y, z0, x1, h + rise / 2, z1], x ? [x0, y, z0 + s, x1, h + rise, z1 - s] : [x0 + s, y, z0, x1 - s, h + rise, z1]); };
+  for (const h of HOUSES) { const y = terrace(h[0]); roof(h, y, y + h[4], h[5], h[6] === "x"); } roof(NAVE, 0, 4.6, 2.3, false); roof(WASH, 4.7, 4.8, 1.5, true); ROOFS.push([TOWER.x - TOWER.r, 0, TOWER.z - TOWER.r, TOWER.x + TOWER.r, TOWER.top + 1, TOWER.z + TOWER.r]);
+  // the pines over the upper terrace, by squares of 4 m: what stands on the rim, 10 m high
+  { const rim = new Map(), seen = new Set([...OCC.big, ...[...OCC.grid.values()].flat()].map((e) => e.q)); for (const q of seen) { const x = (q[0] + q[3]) / 2, z = (q[2] + q[5]) / 2; if (x < 220.5 || x > 234 || z < 34 || z > 94 || q[4] < 12 || q[3] - q[0] > 8 || q[5] - q[2] > 8) continue; const k = Math.floor(x / 4) * 1000 + Math.floor(z / 4), r = rim.get(k); if (!r) rim.set(k, [q[0], 0, q[2], q[3], q[4], q[5]]); else for (let i = 0; i < 3; i++) { if (i !== 1) r[i] = Math.min(r[i], q[i]); r[i + 3] = Math.max(r[i + 3], q[i + 3]); } } ROOFS.push(...rim.values()); }
+  // the way through the dam: a doorway between two places in the open
+  // (a door that is shut is no doorway: what bars it is there, from its sill)
+  const barred = (x, y, z) => () => nearSolids(x, z).some((q) => q[1] === y && q[0] < x && q[3] > x && q[2] < z && q[5] > z && q[4] > y + 2 && q[3] - q[0] < 2 && q[5] - q[2] < 3);
+  room("le barrage", [180, 0, 77.4, 198, 9, 83.3], [{ s: "w", a0: 80.6, a1: 82.4, y1: 3, depth: 4, shut: barred(176.5, 0, 81.5) }], { holds: () => false });
+  room("l'horloger", [198.85, 2.16, 71.3, 204.15, 4.95, 76.7], [{ s: "n", a0: 200.3, a1: 201.8, y1: 4.3, depth: 0.3, shut: barred(201, 2, 71.1) }]);
+  view({ id: "dam, inner flight", in: (p, on) => p.y > 0.4 && p.y < 8.5 && p.x > (on ? 179.9 : 180.1) && p.x < 182.3 && p.z > 56.2 && p.z < 74.3, yaw: E, turn: 1, pitch: (p) => mix(p.y, 1.5, 5, 0.75, 0.35), dist: 13 }, // (at its foot, over the house across)
+    { id: "dam, outer flight", in: (p, on) => p.y > 0.4 && p.y < 8.5 && p.x > 173.7 && p.x < (on ? 176.1 : 175.9) && p.z > 56.2 && p.z < 74.3, yaw: W, turn: 1, pitch: 0.35, dist: 13 },
+    // (from the door, and out through it while you are near: the room is 5 m deep)
+    { id: "clockmaker", in: box(198.7, 1.9, 71.2, 204.3, 5, 76.8), yaw: N, turn: 0.2, pitch: 0.3, dist: 4, fov: 66, fixed: true, eye: (F, c) => { const d = F.x - 201.05, z = Math.min(71.85, F.z - Math.sqrt(Math.max(0, 10.2 - 2.9 * d * d))), k = mix(z, 70.9, 71.8, 0, 1); c.set(201.05 - d * 0.7 * k, 3.9 + 0.6 * k, z); } },
+    // (between the dam and the church: along that lane)
+    { id: "bell tower, foot", in: (p, on) => p.y < 4.5 && p.x > 180 && p.x < 185.9 && p.z > 40 && p.z < (on ? 56 : 55), yaw: 0, turn: 0.4, pitch: 0.5, dist: 11, air: [182.5, 1, 41, 184.6, 14, 66] });
 }

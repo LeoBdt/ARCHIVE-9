@@ -38,7 +38,7 @@ export const PASS = { stay: false, g: null, dir: 1, u: 0, hurry: 0, slow: 0, fir
 // which doorway he is going to, or in: his feet, his speed
 export function passNew(p, vx, vz) {
   for (const g of allGates()) {
-    if (g.plain) continue;
+    if (g.plain || g.shut?.()) continue;
     const u = U(g, p); if (u < -LEAD || u > g.depth + LEAD) continue; const v = VV(g, p); if (v < g.a0 - LEAD || v > g.a1 + LEAD) continue;
     const y = g.y1 - p.y; if (y < 1.5 || y > 7) continue;
     const su = (g.ax ? vz : vx) * g.sg, sv = g.ax ? vx : vz, inside = u > -0.1 && u < g.depth + 0.1 && v > g.a0 - 0.2 && v < g.a1 + 0.2;
