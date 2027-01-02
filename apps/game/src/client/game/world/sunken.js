@@ -78,9 +78,16 @@ function approach(v, near) {
 }
 
 /* --- the village --- */
-const panes = [], stains = (v, x0, z0, x1, z1, y0, y1) => soft(() => { // what the water has left on the walls: a line where it stood, weed under it
-  for (const w of LEVELS.slice(0, 3)) if (w > y0 + 0.3 && w < y1) v.box(x0 - 0.03, w - 0.14, z0 - 0.03, x1 - x0 + 0.06, 0.16, z1 - z0 + 0.06, w > 6 ? "#7f8a6a" : "#5f7355");
-  for (let i = 0; i < 40; i++) { const a = h2(i, x0 + z0), b = h2(i + 3, x0 - z0), y = y0 + h2(z0, i) ** 1.6 * (Math.min(y1, 6.8) - y0 - 0.5), l = 0.16 + h2(i, z0) * 0.5, t = 0.04 + b * 0.06, s = 0.1 + b * 0.2, side = i % 4; if (side < 2) v.box(x0 + a * (x1 - x0 - s), y, side ? z1 : z0 - t, s, l, t, mix(WEED, i, x0)); else v.box(side > 2 ? x1 : x0 - t, y, z0 + a * (z1 - z0 - s), t, l, s, mix(WEED, i, z0)); }
+const ENTRY = { x: 200.3, w: 1.5, top: 4.3 }; // the clockmaker's doorway
+// a band around a house: a slab where the house is full; around the clockmaker's, four sides, open at the door
+function band(v, x0, y, z0, w, h, d, col, hollow) {
+  if (!hollow) { v.box(x0, y, z0, w, h, d, col); return; } const t = 0.2, a = ENTRY.x - 0.12, b = ENTRY.x + ENTRY.w + 0.12;
+  v.box(x0, y, z0, t, h, d, col).box(x0 + w - t, y, z0, t, h, d, col).box(x0 + t, y, z0 + d - t, w - 2 * t, h, t, col);
+  if (y < ENTRY.top) v.box(x0 + t, y, z0, a - x0 - t, h, t, col).box(b, y, z0, x0 + w - t - b, h, t, col); else v.box(x0 + t, y, z0, w - 2 * t, h, t, col);
+}
+const panes = [], stains = (v, x0, z0, x1, z1, y0, y1, hollow = false) => soft(() => { // what the water has left on the walls: a line where it stood, weed under it
+  for (const w of LEVELS.slice(0, 3)) if (w > y0 + 0.3 && w < y1) band(v, x0 - 0.03, w - 0.14, z0 - 0.03, x1 - x0 + 0.06, 0.16, z1 - z0 + 0.06, w > 6 ? "#7f8a6a" : "#5f7355", hollow);
+  for (let i = 0; i < 40; i++) { const a = h2(i, x0 + z0), b = h2(i + 3, x0 - z0), y = y0 + h2(z0, i) ** 1.6 * (Math.min(y1, 6.8) - y0 - 0.5), l = 0.16 + h2(i, z0) * 0.5, t = 0.04 + b * 0.06, s = 0.1 + b * 0.2, side = i % 4, at = x0 + a * (x1 - x0 - s); if (hollow && !side && at + s > ENTRY.x && at < ENTRY.x + ENTRY.w) continue; if (side < 2) v.box(at, y, side ? z1 : z0 - t, s, l, t, mix(WEED, i, x0)); else v.box(side > 2 ? x1 : x0 - t, y, z0 + a * (z1 - z0 - s), t, l, s, mix(WEED, i, z0)); }
 });
 function roofed(v, [x0, z0, x1, z1], y, rise, along, cols) { // rows of slates, an eave all around
   const e = 0.35, x = along === "x", span = (x ? z1 - z0 : x1 - x0) / 2 + e, n = Math.ceil(span / 0.5), h = rise / n; surfAs(v, "roof", () => { for (let i = 0; i < n; i++) { const a = (i * span) / n, c = h2(i, x0) > 0.7 ? mix(MOSSY, i, z0) : mix(cols, i, x0); if (x) v.box(x0 - e, y + i * h, z0 - e + a, x1 - x0 + 2 * e, h + 0.02, z1 - z0 + 2 * e - 2 * a, tone(c, i, z0, 0.08)); else v.box(x0 - e + a, y + i * h, z0 - e, x1 - x0 + 2 * e - 2 * a, h + 0.02, z1 - z0 + 2 * e, tone(c, i, z0, 0.08)); } });
@@ -91,11 +98,11 @@ function windowAt(v, x, y, z, nx, nz, dark = false) {
   surfAs(v, "wood", () => { for (const s of [-0.56, 0.56]) f(0.12, 1.16, 0.16, s, -0.58, s, WOOD[1]); f(1.24, 0.12, 0.16, 0, 0.52, 0, WOOD[1]); f(1.36, 0.12, 0.3, 0, -0.66, 0, WOOD[0]); }); if (!dark) panes.push({ x: x + nx * 0.05, y, z: z + nz * 0.05, turn: nx ? Math.PI / 2 : 0, far: Math.hypot(x - TOWER.x, z - TOWER.z) });
 }
 function doorAt(v, x, y, z, nx, nz) { const w = 1.1, q = (a, b, c, h, t, col) => v.box(nx ? x + (nx > 0 ? 0 : -t) : x + a, y + b, nz ? z + (nz > 0 ? 0 : -t) : z + a, nx ? t : c, h, nz ? t : c, col); surfAs(v, "wood", () => { q(-w / 2, 0, w, 2.1, 0.08, "#5f3f2a"); for (const a of [-0.3, 0.04]) q(a, 0.1, 0.06, 1.9, 0.11, "#4a3020"); q(-w / 2 - 0.12, 0, 0.14, 2.2, 0.16, WOOD[1]); q(w / 2 - 0.02, 0, 0.14, 2.2, 0.16, WOOD[1]); q(-w / 2 - 0.12, 2.1, w + 0.24, 0.14, 0.18, WOOD[1]); q(0.34, 1, 0.1, 0.1, 0.14, BRASS); }); }
-function timbers(v, [x0, z0, x1, z1], y, h) { const t = 0.08; surfAs(v, "wood", () => { for (const b of [0.55, h - 0.24]) v.box(x0 - t, y + b, z0 - t, x1 - x0 + 2 * t, 0.2, z1 - z0 + 2 * t, WOOD[1]); for (const x of [x0 - t, x1 - 0.14]) for (const z of [z0 - t, z1 - 0.14]) v.box(x, y, z, 0.22, h, 0.22, WOOD[0]); }); }
+function timbers(v, [x0, z0, x1, z1], y, h, hollow) { const t = 0.08; surfAs(v, "wood", () => { for (const b of [0.55, h - 0.24]) band(v, x0 - t, y + b, z0 - t, x1 - x0 + 2 * t, 0.2, z1 - z0 + 2 * t, WOOD[1], hollow); for (const x of [x0 - t, x1 - 0.14]) for (const z of [z0 - t, z1 - 0.14]) v.box(x, y, z, 0.22, h, 0.22, WOOD[0]); }); }
 function house(v, near, [x0, z0, x1, z1, h, rise, along, plaster], i) {
   const y = terrace(x0), b = [x0, z0, x1, z1], mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, cols = i % 3 === 1 ? ["#8a4a3c", "#7c4236", "#965444"] : SLATE;
   if (i !== SHOP) { surfAs(v, "plaster", () => v.box(x0, y, z0, x1 - x0, h, z1 - z0, plaster)); solid(x0, y, z0, x1 - x0, h, z1 - z0); surfAs(v, "stone", () => v.box(x0 - 0.06, y, z0 - 0.06, x1 - x0 + 0.12, 0.55, z1 - z0 + 0.12, "#85807a")); doorAt(v, x0, y, mz - 0.8, -1, 0); windowAt(v, x0 - 0.02, y + 1.6, mz + 1.3, -1, 0); windowAt(v, mx, y + 1.6, z0 - 0.02, 0, -1); windowAt(v, mx, y + 1.6, z1 + 0.02, 0, 1); windowAt(v, x1 + 0.02, y + 1.6, mz, 1, 0); }
-  timbers(v, b, y, h); roofed(v, b, y + h, rise, along, cols); surfAs(v, "stone", () => { v.box(x1 - 1.3, y + h, z1 - 1.4, 0.8, rise + 0.9, 0.8, "#8d867a").box(x1 - 1.4, y + h + rise + 0.9, z1 - 1.5, 1, 0.18, 1, "#a09a8e"); }); stains(near, x0, z0, x1, z1, y, y + h);
+  timbers(v, b, y, h, i === SHOP); roofed(v, b, y + h, rise, along, cols); surfAs(v, "stone", () => { v.box(x1 - 1.3, y + h, z1 - 1.4, 0.8, rise + 0.9, 0.8, "#8d867a").box(x1 - 1.4, y + h + rise + 0.9, z1 - 1.5, 1, 0.18, 1, "#a09a8e"); }); stains(near, x0, z0, x1, z1, y, y + h, i === SHOP);
   surfAs(v, "wood", () => { if (i % 2) v.box(x0 - 0.9, y, z1 - 1.1, 0.7, 0.75, 0.7, WOOD[2]).box(x0 - 0.94, y + 0.3, z1 - 1.14, 0.78, 0.1, 0.78, IRON); });
 }
 function square(v, near) {
@@ -119,7 +126,7 @@ function church(v, near) {
 /* --- the clockmaker's: the only house one goes in. Tight as a watch, it never let the water in --- */
 let shopDoor = null, shopSolid = null, lid = null; const hands = [];
 function shop(v, far, near) {
-  const [x0, z0, x1, z1, h, , , plaster] = HOUSES[SHOP], y = 2, t = 0.25, dx = 200.3, dw = 1.5, side = (x, z, w, d, b = y, up = h) => { surfAs(v, "plaster", () => v.box(x, b, z, w, up, d, plaster)); solid(x, b, z, w, up, d); };
+  const [x0, z0, x1, z1, h, , , plaster] = HOUSES[SHOP], y = 2, t = 0.25, dx = ENTRY.x, dw = ENTRY.w, side = (x, z, w, d, b = y, up = h) => { surfAs(v, "plaster", () => v.box(x, b, z, w, up, d, plaster)); solid(x, b, z, w, up, d); };
   side(x0, z0, t, z1 - z0); side(x1 - t, z0, t, z1 - z0); side(x0, z1 - t, x1 - x0, t); side(x0, z0, dx - x0, t); side(dx + dw, z0, x1 - dx - dw, t); side(dx, z0, dw, t, y + 2.3, h - 2.3); boards(v, [x0, y, z0, x1 - x0, 0.16, z1 - z0], 0, 0.5, WOOD, 3); solid(x0, y, z0, x1 - x0, 0.16, z1 - z0); boards(v, [x0, y + h - 0.12, z0, x1 - x0, 0.12, z1 - z0], 2, 0.5, WOOD, 5); solid(x0, y + h - 0.12, z0, x1 - x0, 0.3, z1 - z0);
   windowAt(v, x1 + 0.02, y + 1.6, 74, 1, 0); windowAt(v, x0 - 0.02, y + 1.6, 74, -1, 0); surfAs(v, "wood", () => { v.box(dx - 0.12, y, z0 - 0.08, 0.14, 2.4, 0.2, WOOD[1]).box(dx + dw - 0.02, y, z0 - 0.08, 0.14, 2.4, 0.2, WOOD[1]).box(dx - 0.3, y + 2.35, z0 - 0.14, dw + 0.6, 0.16, 0.3, WOOD[0]); v.box(202.4, y + 2.1, z0 - 1, 0.1, 0.1, 1, WOOD[1]); });
   surfAs(near, "metal", () => near.box(202.1, y + 1.3, z0 - 0.9, 0.7, 0.7, 0.1, BRASS).box(202.42, y + 1.98, z0 - 0.88, 0.06, 0.16, 0.06, IRON).box(202.2, y + 1.4, z0 - 0.93, 0.5, 0.5, 0.05, "#f3ecd8").box(202.43, y + 1.63, z0 - 0.96, 0.05, 0.22, 0.03, IRON).box(202.43, y + 1.63, z0 - 0.96, 0.16, 0.05, 0.03, IRON));

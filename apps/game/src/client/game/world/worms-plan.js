@@ -10,6 +10,7 @@ export const CELLS = [
   [-200, 48, 5, "S"], [-200, 52, 5.4, "S"], [-204, 52, 5, "S"], [-204, 56, 5.4, "S"],
   [-208, 52, 7, "M"], [-208, 56, 8, "M"], [-208, 60, 7, "M"], [-212, 52, 7.6, "M"], [-212, 56, 9, "M"], [-212, 60, 7.4, "M"], [-216, 52, 7, "M"], [-216, 56, 7.6, "M"], [-216, 60, 6.6, "M"], [-216, 48, 5.4, "M"],
   ...[[-224, 9, 10, 10, 9], [-220, 10.6, 12.6, 12.6, 10.6], [-216, 11, 13.6, 13.6, 11], [-212, 10.6, 12.6, 12.6, 10.6], [-208, 9, 10.4, 10.4, 9]].flatMap(([x, ...h]) => h.map((y, i) => [x, 32 + i * 4, y, "H"])),
+  [-220, 24, 5.4, "P"], // the miner's nook, behind the pillars
 ];
 export const MOUTH = [-184, 40]; // where the day comes in, and the middle of it
 // at: [x, z] on its wall, y 1.5 · out: the way it looks · next: who has to wake before it sleeps again (none: the hall keeps it awake) · of: the stretches it lights
