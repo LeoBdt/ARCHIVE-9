@@ -14,7 +14,7 @@ import { fiche } from "../ui/info-sheet.js";
 import { groundAt } from "./land.js";
 import { bay, bloom, egg, hud, keep, kept, lamp, light, limb, mix, nearWay, outing, raise, sculpt, sign, tone, way } from "./outings.js";
 import { Glow, Rays, beacon, ceremony, clamp, out, playing, smooth, spray } from "./outings-finish.js";
-import { play } from "./outings-sounds.js";
+import { tuned } from "./outings-sounds.js";
 import { END, LEDGES, REST, SIDE, SLIDES } from "./ruins-plan.js";
 import { tipBox } from "./surroundings.js";
 
@@ -150,7 +150,7 @@ const WAKE = { hit: 1.5, home: 2, each: 0.1, fly: 0.75, run: 3.3, per: 0.13, cro
 const GOLD = "#ffcf6a", HOVER = TY + 3.1; let pieces = [], eye = null, sky = null, sparks = null, show = null, rays = null, spin = 0;
 // built: who finished last ({ name, falls, seconds }), until someone takes the course again. grown: how much of it stands, 0 to 1
 let built = kept("ruins").last ?? null, grown = built ? 1 : 0;
-function heard(by) { if (!by === !built && by?.name === built?.name && by?.seconds === built?.seconds) return; const was = built; built = by; keepLast(); if (!was !== !by && L.d < 90 && !show) { play(by ? "wake" : "missed", V(TX, TY, TZ), by ? 0.7 : 0.5); if (!by) play("stone", V(TX, TY, TZ), 0.6, 0.7); } }
+function heard(by) { if (!by === !built && by?.name === built?.name && by?.seconds === built?.seconds) return; const was = built; built = by; keepLast(); if (!was !== !by && L.d < 90 && !show) { tuned(by ? "carillon" : "tumble", V(TX, TY, TZ), by ? 0.7 : 0.5); } }
 function keepLast() { kept("ruins").last = built; keep(); }
 function mend() {
   pieces = Object.values(gaps).map((list, i) => {
@@ -182,11 +182,11 @@ function shine(t, dt) {
 function wake() {
   const k = kept("ruins"), was = k.best, W = WAKE, mine = falls, better = was == null || mine < was, time = clock; if (better) k.best = mine; SITE.me.read(); run = false;
   const done = () => { built = { name: SITE.me.read().data?.name ?? "Toi", falls: mine, seconds: Math.round(time * 10) / 10 }; grown = 1; keepLast(); }; tell("ruines", "end", mine); // (the server answers with its own time and your name)
-  if (REDUCED) { done(); play("wake", null, 0.5); play("crown", null, 0.4); return; }
+  if (REDUCED) { done(); tuned("carillon"); return; }
   const many = (n) => `chute${n > 1 ? "s" : ""}`; // (told after the finish: until then it is as it was)
   done(); show = ceremony({ len: W.len, draw: shine, done: () => { show = null; }, // (who wakes it next is heard meanwhile)
     keys: [[0.9, -50.8, 25.6, -200.2, TX, 21.6, TZ], [W.hit, -51.6, 24.6, -201.4, TX, 22.1, TZ], [2.2, -53, 26.5, -189, TX, 27, TZ], [3.6, -64, 30, -181, -57, 27.5, TZ], [5, -80, 33, -171, -74, 22, -206], [6.3, -77, 32, -170, -76, 35, TZ], [W.len, -74, 31, -167, -73, 36, TZ]] /* at the end the temple stands right of the banner */,
-    cues: [[0, () => play("gather", null, 0.5)], [W.hit, () => play("wake", null, 0.75)], ...pieces.map((p) => [W.home + p.n * W.each + W.fly * 0.85, () => { play("stone", null, 0.5, 0.8); if (p.n % 2 === 0) play("harp-" + (1 + Math.round((p.n * 7) / Math.max(1, pieces.length - 1))), null, 0.34); }]), ...LEDGES.slice(0, END).map((l, i) => [W.run + (END - i) * W.per + 0.5, () => play("stone", null, 0.3, 1.15)]), [W.crown, () => play("crown", null, 0.6)]],
+    cues: [[W.run - 2.4, () => tuned("carillon")]], // (its great chord is at 2.4 s: the light starts down the course on it)
     sign: { at: W.sign, title: "Les ruines s'éveillent", counts: [[`${END} / ${END}`, "pierres"], [String(mine), many(mine)], [spell(time), "de montée"], ...(was == null ? [] : [[String(Math.min(was, mine)), better ? "nouveau record" : "ton record"]])], date: "", say: "Le dôme est refermé. Sa lumière se voit depuis le château." } });
 }
 function adrift() { // what hangs in the air for the eye only, well over the course
@@ -199,7 +199,9 @@ function line() {
 
 /* --- the course: where you last stood, the fall that puts you back there, the ways down --- */
 // run: a climb that counts, from its second stone; clock: how long it has lasted
-let at = -1, falls = 0, run = false, clock = 0, air = 0, zip = null, rope = null, top = 0; const on = ([x, z, y, w, d], p) => Math.abs(p.y - y) < 0.12 && Math.abs(p.x - x) < w / 2 + 0.3 && Math.abs(p.z - z) < d / 2 + 0.3;
+// the note of each jump, on a scale of five: two steps up, one down, so that the climb is heard
+const NOTES = [1, 2, 3, 2, 3, 4, 5, 4, 5, 6, 7, 6, 7, 8, 9, 8, 10, 11];
+let stood = false, at = -1, falls = 0, run = false, clock = 0, air = 0, zip = null, rope = null, top = 0; const on = ([x, z, y, w, d], p) => Math.abs(p.y - y) < 0.12 && Math.abs(p.x - x) < w / 2 + 0.3 && Math.abs(p.z - z) < d / 2 + 0.3;
 function offer() {
   const p = player.position; if (zip || rope) return null;
   if (at === END && Math.hypot(p.x - ZIP[0].x, p.z - ZIP[0].z) < 1.7) return { text: "se laisser filer jusqu'en bas", run: () => { zip = { t: 0 }; snd("cloth2", null, 0.5); } };
@@ -209,7 +211,7 @@ function offer() {
 }
 const ropeX = (l) => l[0] + l[3] / 2 - 0.45, ropeZ = (l) => l[1] + l[4] / 2; // (where ledge() draws it, and nowhere else)
 // the second stone: the climb counts from here, and what the last one rebuilt comes apart
-function begin() { run = true; clock = 0; falls = 0; if (built) { built = null; keepLast(); play("missed", V(TX, TY, TZ), 0.5); play("stone", null, 0.5, 0.7); burst(V(TX, TY + 7, TZ), RUNE, 20, 4); } tell("ruines", "start"); }
+function begin() { run = true; clock = 0; falls = 0; if (built) { built = null; keepLast(); tuned("tumble", V(TX, TY, TZ), 0.5); burst(V(TX, TY + 7, TZ), RUNE, 20, 4); } tell("ruines", "start"); }
 function down() { const l = LEDGES[at]; rope = { z: ropeZ(l) + 0.6, x: ropeX(l) }; snd("cloth1", null, 0.5); }
 function put(i) { const [x, z, y] = LEDGES[i], n = LEDGES[Math.min(END, i + 1)]; player.position.set(x, y + 0.02, z); player.rotation.y = Math.atan2(n[0] - x, n[1] - z); PH.vy = 0; PH.ground = true; burst(V(x, y + 0.4, z), RUNE, 14, 2.2); }
 function step(dt, close) {
@@ -223,9 +225,10 @@ function step(dt, close) {
   } else if (bar.position.distanceTo(ZIP[0]) > 0.05) bar.position.lerp(ZIP[0], 1 - Math.exp(-dt * 1.2));
   if (rope) { const g = groundAt(rope.x, rope.z); p.x += (rope.x - p.x) * Math.min(1, dt * 14); p.z += (rope.z - p.z) * Math.min(1, dt * 14); PH.vy = 0; PH.ground = false; if (Math.abs(p.z - rope.z) < 0.15) p.y = Math.max(g, p.y - 7 * dt); arms(-2.6); if (p.y <= g + 0.01) { rope = null; at = -1; falls = 0; run = false; PH.ground = true; } }
   if (!zip && !rope) {
-    const flew = PH.ground && air > 0.25; air = PH.ground ? 0 : air + dt; // (a quarter of a second: a jump, not a step down)
-    if (PH.ground) { const i = LEDGES.findIndex((l) => on(l, p)); if (i >= 0) { if (i !== at) lit[i] = 1; if (flew) { play(i === at ? "landing" : "stone", null, i === at ? 0.35 : 0.6); if (i !== at && i % 3 === 0) play("landing", null, 0.25); } at = i; if (i === 0) { falls = 0; run = false; } if (i === 1 && !run) begin(); } else if (at === 0 || at === 1) { at = -1; run = false; } }
-    if (at > 1 && p.y < LEDGES[at][2] - 3) { falls++; put(at); play("missed", null, 0.5); }
+    if (stood && !PH.ground && PH.vy > 0 && !show) tuned("hop-" + NOTES[Math.min(at, END - 1)]); stood = false;
+    const flew = PH.ground && air > 0.25; if (!PH.ground) air += dt; // (a quarter of a second: a jump, not a step down)
+    if (PH.ground) { const i = LEDGES.findIndex((l) => on(l, p)); if (i >= 0) { if (i !== at) lit[i] = 1; if (flew) tuned("note-" + NOTES[Math.max(0, i - 1)], null, i === at ? 0.6 : 1); at = i; stood = true; air = 0; /* (only here: a post or a rope brushed on the way is no landing) */ if (i === 0) { falls = 0; run = false; } if (i === 1 && !run) begin(); } else if (at === 0 || at === 1) { at = -1; run = false; } }
+    if (at > 1 && p.y < LEDGES[at][2] - 3) { falls++; put(at); air = 0; tuned("tumble"); }
   }
   if (show) { player.rotation.y = Math.atan2(TX - p.x, TZ - p.z); arms(-2.7 * smooth((show.t - 0.6) / 0.7)); }
   top = at > 0 ? at : 0; hud(at > 0 && !show ? [["Pierre", `${top} / ${END}`], ["Chutes", String(falls)], ...(run ? [["Temps", spell(clock)]] : []), ...(kept("ruins").best != null ? [["Record", `${kept("ruins").best} chute${kept("ruins").best > 1 ? "s" : ""}`]] : [])] : null);
