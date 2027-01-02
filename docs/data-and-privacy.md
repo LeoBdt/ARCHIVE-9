@@ -102,6 +102,8 @@ Only the owner can open the game; the people they let into [a trial](site.md#a-t
 
 The rest of what a player found, their Options and their time played go to them alone (`GET /api/jeu/compte` answers with the asker's own, whoever they are). The others see their character, their pet and where they are while they play.
 
+**The pictures of those you meet.** The player's browser reads them at Discord, as on the rest of the site: tiny for every member the kingdom shows, larger for a bot that comes near and for whoever's sheet they open. The game's server never sees one. None is read for someone who left the server, nor for someone who used `/oublie-moi`, who isn't in what the page receives; one already shown goes with the next snapshot.
+
 **Their profile picture.** The page reads it at Discord, in the player's browser, and makes the character itself. A model only sees it if the member clicks « Envoyer à l'IA », for that picture: another one is asked for again. Refusing sends nothing.
 
 - What leaves: the picture at 512 × 512 (a moving one, its first image), the character's pieces and colours, and the instructions the page shows behind « Voir la requête ». No name, no ID, no message.
