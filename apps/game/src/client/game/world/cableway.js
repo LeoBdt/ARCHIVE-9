@@ -29,7 +29,7 @@ const L = outing({
   taken: (x, z) => dug.taken(x, z) || shelf(x, z) || rock(x, z) > 0, felled: (x, z) => dug.taken(x, z) || nearWay(WAY, 3)(x, z) || (x > 104 && x < 220 && z > 146 && z < 186),
   carve() {
     dug.carve(); const all = new Map(); // then two needles of rock left standing, and the shelf, with the mountain going on above it
-    for (let x = 90; x < 262; x += 4) for (let z = 134; z < 202; z += 4) { const k = mIdx(x, z), h = rock(x, z); if (k < 0) continue; if (h) MH[k] = h; else if (shelf(x, z)) MH[k] = D[2]; else if (MH[k] && x > D[1] && x < 250 && z > 150 && z < 186) MH[k] = Math.max(MH[k], 40); all.set(k, [x, z]); }
+    for (let x = 90; x < 262; x += 4) for (let z = 134; z < 246; z += 4) { const k = mIdx(x, z), h = rock(x, z); if (k < 0) continue; if (h) MH[k] = h; else if (shelf(x, z)) MH[k] = D[2]; else if (MH[k] && x > D[1] && x < 250 && z > 150 && z < 186) MH[k] = Math.max(MH[k], 40); all.set(k, [x, z]); }
     fillHollows(all, (x, z) => shelf(x, z) || rock(x, z) > 0);
   },
   under: (p) => (p.y > 1 && p.x > 112 && p.x < 237 && Math.abs(p.z - Z) < 12 && !(p.x > D[0] + 9) ? "wood" : null),

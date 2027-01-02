@@ -30,4 +30,4 @@ export function stand(x, z, level, m = 0.35) {
   return Math.max(y, level - FLOAT);
 }
 /** What is under the water there: the height of its bed. */
-export const bed = (x, z) => (inBox(BASIN, x, z) ? terrace(x) : null);
+export const bed = (x, z) => (x >= BASIN[0] && x < BASIN[2] && z >= BASIN[1] && z < BASIN[3] ? terrace(x) : null);
