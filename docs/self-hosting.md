@@ -163,12 +163,26 @@ docker compose up -d --no-deps --remove-orphans proxy tunnel
 - A plain `docker compose up -d` afterwards leaves the remaining `web` container alone.
 - A change to `docker/Caddyfile` needs `docker compose restart proxy`, a cut of a second.
 
-The game's server is apart, so it never holds an update back. When the `game` profile is on, the job looks at it once everything else is up to date, and a failure there is only logged:
+The game's server is apart, so it never holds an update back. When the `game` profile is on, the job looks at it once everything else is up to date, and a failure there is only logged. Replacing it cuts every player for a few seconds, so an update that changes nothing it runs on leaves it running:
 
 ```sh
-docker compose pull game                               # deployed only if it carries the commit of main
-docker compose up -d --no-deps --wait game
+docker compose pull game                               # looked at only once it carries the commit of main
+LABEL='{{ index .Config.Labels "archive-9.game-server" }}'
+RUNNING=$(docker compose ps -q game)
+docker image inspect --format "$LABEL" "$(docker compose config --images game)"            # the new one's server
+docker container inspect --format "$LABEL" "$RUNNING"                                      # the running one's
+docker compose config --hash game                                                          # its settings now
+docker container inspect --format '{{ index .Config.Labels "com.docker.compose.config-hash" }}' "$RUNNING"   # the ones it started with
+docker compose up -d --no-deps --wait game             # unless both pairs are the same and it is healthy
 ```
+
+- **Its server**: the CI writes on each image what the game's server is made of, as a hash (`archive-9.game-server`): the files Node loads from `apps/game/src/main.ts` on, the npm packages they use at their exact version, `docker/game.Dockerfile`, `pnpm-workspace.yaml`, its networks, its rights in the database and the migrations that touch a table it uses; then the digest of its base image. `node apps/game/scripts/fingerprint.ts --list` shows each part. The bot, the site, the docs and the game's page aren't in it: the page ships with the site.
+- **Its settings**: Compose's own hash of the service, `.env` values included. It changes with any variable of `game`, and says nothing of the values. An edit of `.env` is taken at the next update, or at once with `docker compose up -d game`.
+- **Any doubt restarts it**: no label, no hash, not running, not healthy. One kept running is looked at every minute, and replaced by the latest image if it turns unhealthy.
+- **Security updates** of `node:26-alpine` come with the next merge, which then restarts the game.
+- The one kept running has the commit of its last real change in its first log line and its `org.opencontainers.image.revision` label. Nothing compares it with the commit of `main`.
+- Keeping it is safe for a newer site and a newer page: the server of the new commit would be the same one.
+- To restart it anyway: `flock "$XDG_RUNTIME_DIR/archive-9-deploy.lock" docker compose up -d --no-deps --force-recreate --wait game` (the lock is the one of the reference install).
 
 When the profile is off, the job removes the container if there is one: taking `game` out of `COMPOSE_PROFILES` in `.env` stops the game within a minute.
 
