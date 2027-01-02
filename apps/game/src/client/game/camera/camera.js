@@ -99,7 +99,7 @@ export const CAM_TIGHT = 0.4, CAM_SLACK = 0.02, CAM_FLAT = [0], CAM_EASY = 6, CA
 // 23-town.js). Along a row of houses the camera rises once and stays up; it never goes up and down house by house. A turn of your hand
 // gives it back as before; standing still moves nothing
 const CAM_ROW = 21;
-const CAM_VOLS = [];
+export const CAM_VOLS = [];
 // a floor inside a building: the camera stays on your side of it
 export function storey(b, q) { (b.slabs ??= []).push(q); return q; }
 // a room that is not a hall() (see the contract); what it needs is worked out the first time the camera asks (roomOf, 87-rooms.js)
