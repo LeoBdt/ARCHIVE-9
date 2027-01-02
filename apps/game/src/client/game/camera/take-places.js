@@ -23,7 +23,7 @@ const outYaw = (g) => (g.ax ? (g.sg > 0 ? 0 : Math.PI) : (g.sg * Math.PI) / 2);
 export const hallAt = (p) => buildings.find((b) => !b.closed && p.x > b.x0 && p.x < b.x0 + b.w && p.z > b.z0 && p.z < b.z0 + b.d) ?? null;
 /** The room those feet are in, or null: what is under the ground or set by a place first, then a hall. */
 export function roomAt(p) {
-  for (const b of camRoom.under ?? []) { const r = roomOf(b), q = r.box; if (r.holds ? r.holds(p) : p.x >= q[0] && p.x <= q[3] && p.z >= q[2] && p.z <= q[5] && p.y < q[4] && p.y > q[1] - 1) return r; }
+  for (const b of camRoom.under ?? []) { const r = roomOf(b), q = r.box; if (r.holds ? r.holds(p) : p.x >= q[0] && p.x <= q[3] && p.z >= q[2] && p.z <= q[5] && p.y < q[4] && p.y > q[1] - 1.5) return r; } // (1.5: a channel or a basin sunk in its floor)
   const h = hallAt(p); return h && !h.cam?.under ? roomOf(h) : null;
 }
 const gates = []; let gatesN = -1;
@@ -115,7 +115,8 @@ export function roomEye(r, F, yaw, pitch, dist, side, out) {
   // the wall takes its distance: it gets it back in height, as far as the ceiling
   const flat = Math.hypot(out.x - F.x, out.z - F.z); if (flat < h - 0.05) { out.y = F.y + Math.sqrt(Math.max(0, dist * dist - flat * flat)); inAir(r, F, out); }
   const d = Math.hypot(out.x - F.x, out.y - F.y, out.z - F.z);
-  if (d < NEAR) { const q = r.box, t = Math.sqrt(NEAR * NEAR - d * d), tx = sz, tz = -sx, k = ((q[0] + q[3]) / 2 - F.x) * tx + ((q[2] + q[5]) / 2 - F.z) * tz; if (!side.s || (Math.abs(k) > 2 && Math.sign(k) !== side.s)) side.s = Math.sign(k) || 1; out.x += tx * t * side.s; out.z += tz * t * side.s; inAir(r, F, out); }
+  if (d < NEAR) { const q = r.box, t = Math.sqrt(NEAR * NEAR - d * d), tx = sz, tz = -sx, k = ((q[0] + q[3]) / 2 - F.x) * tx + ((q[2] + q[5]) / 2 - F.z) * tz; if (!side.s || (Math.abs(k) > 2 && Math.sign(k) !== side.s)) { side.s = Math.sign(k) || 1; side.v ||= side.s; }
+    side.v += (side.s - side.v) * (1 - Math.exp(-(side.dt ?? 0) * 5)); out.x += tx * t * side.v; out.z += tz * t * side.v; inAir(r, F, out); }
   return out;
 }
 /** How far back the walls let it go on that side. */

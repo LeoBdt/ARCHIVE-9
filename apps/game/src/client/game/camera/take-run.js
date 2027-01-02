@@ -42,11 +42,12 @@ function pick(feet, dt, cut) {
   const o = S.follow ? null : volumeAt(feet); if (o) return ["view", o];
   return ["open", null];
 }
+const TRIP = 40; // m: a second and a half, at 70 m/s at most; from 50 on it met roofs on its way (measured)
 const RUSH = 12; // out before you, from two metres ahead: 0.25 s, while you walk those two metres
 const SHORT = 0.8; // walking in, you are past its wall in half of that
 const quarter = (a) => Math.round(a / (Math.PI / 2)) * (Math.PI / 2);
 function begin(kind, what) {
-  const yaw = shown[YAW]; M.hand = 0; M.up = 0; M.side.s = 0; M.stoned = M.stone; M.stone = kind === "view" && !!what.stone; M.view = kind === "view" ? what : null; M.room = kind === "room" ? what : null;
+  const yaw = shown[YAW]; M.hand = 0; M.up = 0; M.side.s = M.side.v = 0; M.stoned = M.stone; M.stone = kind === "view" && !!what.stone; M.view = kind === "view" ? what : null; M.room = kind === "room" ? what : null;
   if (kind === "room") M.base = what.side ?? M.came?.yaw ?? quarter(yaw);
   if (kind === "open") { L.lift = 0; L.v = 0; L.ask = 0; L.near = 0; }
   M.came = null; M.short = 0; M.inside = [false, false, false]; M.w = kind === "door" ? (PASS.first ? RUSH : clamp(6.6 / passTime(M.feet, M.vx, M.vz), EVEN * 0.75, 8)) : kind === "open" ? (M.swing ? 2.2 : SLOW) : (what.w ?? EVEN); M.swing = false; if (REDUCED) M.w *= 2;
@@ -54,7 +55,7 @@ function begin(kind, what) {
 
 /* --- where it stands there --- */
 function aim(kind, what, dt) {
-  goal[X] = F.x; goal[Y] = F.y; goal[Z] = F.z; goal[LENS] = kind === "open" ? FOV : FOV_IN;
+  M.side.dt = dt; goal[X] = F.x; goal[Y] = F.y; goal[Z] = F.z; goal[LENS] = kind === "open" ? FOV : FOV_IN;
   if (kind === "door") { const e = passEye(F, M.feet, dt); G.set(e.x, e.y, e.z); goal[YAW] = passYaw(); polar(goal, G); return; }
   if (kind === "open") { goal[YAW] = M.yaw; goal[PITCH] = M.pitch; goal[DIST] = M.dist; return; }
   const z = zoom();
@@ -69,7 +70,7 @@ function aim(kind, what, dt) {
   const pitch = v.range ? clamp(M.pitch, v.range[0], v.range[1]) : typeof v.pitch === "function" ? v.pitch(M.feet) : v.pitch;
   goal[YAW] = M.base + (y === "free" ? 0 : M.hand); goal[PITCH] = clamp(pitch + M.up, Math.min(pitch, 0.06), 1.45); goal[DIST] = (typeof v.dist === "function" ? v.dist(M.feet) : v.dist) * (v.fixed ? 1 : z); if (v.fov) goal[LENS] = v.fov;
   if (v.at) { v.at(M.feet, F, G); goal[X] = G.x; goal[Y] = G.y; goal[Z] = G.z; }
-  if (v.air || v.eye) { place(goal, G); if (v.eye) v.eye(F, G, goal); M.air = v.air ? (typeof v.air === "function" ? v.air(M.feet, F) : v.air) : null; if (M.air) boxed(M.air, G); polar(goal, G); } else M.air = null;
+  if (v.air || v.eye) { place(goal, G); if (v.eye) { v.eye(F, G, goal); if (M.hand || M.up) { const c = Math.cos(M.hand), s = Math.sin(M.hand), x = G.x - goal[X], z = G.z - goal[Z]; G.x = goal[X] + x * c + z * s; G.z = goal[Z] + z * c - x * s; G.y += Math.sin(M.up) * 1.5; } } M.air = v.air ? (typeof v.air === "function" ? v.air(M.feet, F) : v.air) : null; if (M.air) boxed(M.air, G); polar(goal, G); } else M.air = null;
 }
 // the picture on its way too: once it is between two of the box's walls, it stays there
 function within(q, c) { let hit = false; for (let i = 0; i < 3; i++) { const v = c.getComponent(i), lo = q[i], hi = q[i + 3]; if (M.inside[i]) { const w = clamp(v, lo, hi); if (w !== v) { c.setComponent(i, w); hit = true; } } else if (v >= lo && v <= hi) M.inside[i] = true; } return hit; }
@@ -130,12 +131,17 @@ function frame(tgt, dt, pos, look) {
   if (cut0 && !back && !M.ride) { const b = hallAt(tgt), a = hallAt(M.was), h = a !== b ? (b ?? a) : null; if (h?.leaf && M.was.distanceTo(tgt) < 24 && !S.follow) M.ride = rideStart(M.was, tgt, h); }
   DGL.key = null;
   if (M.ride) { const R = M.ride; R.s += R.v * dt; rideAt(R, M.feet); F.copy(M.feet); F.y += 1.5; if (R.s >= R.len[R.len.length - 1]) { M.ride = null; } } else { M.feet.set(tgt.x, foot, tgt.z); F.copy(camTarget); }
-  const jump = back ? false : M.feet.distanceTo(M.was) > 4, k = dt > 0 && !jump && !back ? 1 - Math.exp(-dt * 12) : 1;
-  M.vx += ((dt > 0 && !jump && !back ? (M.feet.x - M.was.x) / dt : 0) - M.vx) * k; M.vz += ((dt > 0 && !jump && !back ? (M.feet.z - M.was.z) / dt : 0) - M.vz) * k; M.was.copy(M.feet);
+  M.at ??= new T.Vector3().copy(F);
+  // (someone followed, or left again, not too far: it travels there. Further, or through stone, or anything else that moves you at once: a cut)
+  const leap = !back && M.feet.distanceTo(M.was) > 4, other = S.follow !== M.followed; M.followed = S.follow; const jump = leap && !(other && M.feet.distanceTo(M.was) < TRIP && !walled(C.copy(M.out), G.copy(M.out).add(M.feet).sub(M.was)));
+  // (what it looks at comes after him as today, 12 a second; after a leap it is there, and what is left of the way is the picture's)
+  if (M.ride || back || leap) { if (!M.ride) { F.x = tgt.x; F.z = tgt.z; if (leap) F.y = foot + 1.5; } } else { const q = 1 - Math.exp(-dt * 12); F.x = M.at.x + (tgt.x - M.at.x) * q; F.z = M.at.z + (tgt.z - M.at.z) * q; } M.at.copy(F);
+  const k = dt > 0 && !leap && !back ? 1 - Math.exp(-dt * 12) : 1;
+  M.vx += ((dt > 0 && !leap && !back ? (M.feet.x - M.was.x) / dt : 0) - M.vx) * k; M.vz += ((dt > 0 && !leap && !back ? (M.feet.z - M.was.z) / dt : 0) - M.vz) * k; M.was.copy(M.feet);
   // back from a « poste », a flight, a show: from where the camera really is
   if (back) { shown[X] = curLook.x; shown[Y] = curLook.y; shown[Z] = curLook.z; C.copy(cam.position); shown[YAW] = S.cy; if (C.distanceTo(curLook) < 0.5) C.z += 1; polar(shown, C); shown[LENS] = cam.fov; pace.fill(0); M.cv.set(0, 0, 0); M.out.copy(C); M.id = ""; M.was.copy(M.feet); }
 
-  const [kind, what] = pick(M.feet, dt, jump), id = kind === "door" ? what : (what ?? "open"); const n = kind === "door" ? PASS.n : 0; M.fresh = id !== M.id || M.kind !== kind || n !== M.n || jump; M.n = n;
+  const [kind, what] = pick(M.feet, dt, jump), id = kind === "door" ? what : (what ?? "open"); const n = kind === "door" ? PASS.n : 0; M.fresh = id !== M.id || M.kind !== kind || n !== M.n || leap; M.n = n;
   if (M.fresh) { const was = M.kind; begin(kind, what); M.id = id; M.kind = kind; M.from = was; }
   // the hand, where it goes
   if (kind === "open" || what?.yaw === "free") { M.yaw += dy; M.askPitch = clamp(M.askPitch + dp, 0.1, 1.45); if (kind !== "open") M.up = clamp(M.up + dp, -0.6, 0.6); }
