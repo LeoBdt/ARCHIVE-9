@@ -38,6 +38,7 @@ import { ARRIVE, arrivalCam, arrivalSetup, arrivalTick, loadDone } from "../came
 import { deployTick } from "../world/deployment.js";
 import { camGliding } from "../camera/glide.js";
 import { roomFollow } from "../camera/tight.js";
+import { TAKE } from "../camera/take.js";
 import { doorFor } from "../world/doors.js";
 import { shopCam, shopLine, shopTick } from "../shop/shop.js";
 import { lifeStart } from "../world/town-life.js";
@@ -90,7 +91,7 @@ export function frame(now = performance.now()) {
   if (S.tp) tpTick(dt);
   else if (S.intro) arrivalTick(dt);
   else if (!S.st && !mapOpen() && !NET.frozen && !seatTick(f || sd || k.has(" "))) {
-    const yaw = camWalk(f || sd, f * 3 + sd, dt), before = player.position.clone();
+    const yaw = (TAKE.walk ?? camWalk)(f || sd, f * 3 + sd, dt), before = player.position.clone();
     if (f || sd) {
       unfollow(); S.moved = true;
       const dx = -Math.sin(yaw) * f + Math.cos(yaw) * sd, dz = -Math.cos(yaw) * f - Math.sin(yaw) * sd, l = Math.hypot(dx, dz);
@@ -117,7 +118,7 @@ export function frame(now = performance.now()) {
   S.sign = null; if (!S.room) { let bd = 26; for (const b of buildings) { const d = Math.hypot(b.door.x - player.position.x, b.door.z - player.position.z); if (d < bd && !b.inner) { bd = d; S.sign = b; } } if (S.sign) { signLb.pos.copy(S.sign.door).setY(Math.min(S.sign.h, 7) + 1.2); update(signLb.el, html`<b>${S.sign.name}</b><span>${S.sign.role()}</span>`); } }
   S.near = S.room ? null : buildings.find((b) => !b.closed && Math.hypot(b.door.x - player.position.x, b.door.z - player.position.z) < 4.5) ?? null;
   // camera: a « poste » up close, or around you; in a room it stays in the room (never inside a wall)
-  S.tr = Math.max(0, (S.tr ?? 0) - dt);
+  S.tr = Math.max(0, (S.tr ?? 0) - dt); TAKE.on = false;
   if (S.st) {
     const st = S.st;
     if (st.view === "scope") {
@@ -136,7 +137,9 @@ export function frame(now = performance.now()) {
     if (S.tp) camTarget.lerp(TP.focus, 1 - Math.exp(-dt * 10));
     else { const foot = camFootEase(camFoot(tgt, !!S.follow || PH.ground), dt) + 1.5, kx = 1 - Math.exp(-dt * (S.tr > 0 ? 6 : 12)); camTarget.x += (tgt.x - camTarget.x) * kx; camTarget.z += (tgt.z - camTarget.z) * kx; camTarget.y += (foot - camTarget.y) * (1 - Math.exp(-dt * (CAM.soft || CAM.b || CAM.vol ? 8 : 14))); }
     base.copy(S.room ? S.room.mid : camTarget); wantLook.copy(camTarget);
-    {
+    // (the camera being tried, take.js)
+    if (TAKE.frame && !S.tp && !S.intro) TAKE.frame(tgt, dt, wantPos, wantLook);
+    else {
     camRegime(tgt); roomFollow(dt); const ease = 1 - Math.exp(-dt * 14), want = camWish();
     S.cy += (S.yaw - S.cy) * ease; S.cp += (S.pitch - S.cp) * ease; S.cd += (want - S.cd) * (1 - Math.exp(-dt * 6));
     const cp = S.tp ? Math.min(1.42, Math.max(0.12, S.cp + TP.dp)) : S.cp, cd = S.tp ? Math.max(6, S.cd + TP.dk) : S.cd;
@@ -146,13 +149,13 @@ export function frame(now = performance.now()) {
     }
   }
   if (S.intro) arrivalCam(wantPos, wantLook);
-  camGlide(wantPos, wantLook, dt);
+  if (!TAKE.on) camGlide(wantPos, wantLook, dt);
   ONB.camera(wantPos, wantLook, dt);
   helloCam(wantPos, wantLook, dt);
   shopCam(wantPos, wantLook, dt); // a section of the shop looked at (89-shop.js)
   // (a « poste » opened by the address, #st #ost #gr: the camera is there at once. Eased, a capture drawn a few frames after loading showed it on
   // its way: the register's lectern from above its paved floor, the camera at 56, 20, 2 for #ost=14)
-  const kk = S.st && S.stCut > 0 ? (S.stCut--, 1) : S.st ? 1 - Math.exp(-dt * 7) : S.tr > 0 ? 1 - Math.exp(-dt * 8) : 1;
+  const kk = TAKE.on ? 1 : S.st && S.stCut > 0 ? (S.stCut--, 1) : S.st ? 1 - Math.exp(-dt * 7) : S.tr > 0 ? 1 - Math.exp(-dt * 8) : 1;
 
   // with the roofs on a glide that would cross a wall or a roof is a cut (87-rooms.js)
   if (kk < 1 && !S.intro && !camGlideFree(cam.position, wantPos)) { cam.position.copy(wantPos); curLook.copy(wantLook); }
@@ -160,7 +163,7 @@ export function frame(now = performance.now()) {
   if (S.tr > 0 && kk < 1) { const p = cam.position, ky = 1 - Math.exp(-dt * (wantPos.y < p.y ? 3.5 : 13)); p.x += (wantPos.x - p.x) * kk; p.z += (wantPos.z - p.z) * kk; p.y += (wantPos.y - p.y) * ky; }
   else cam.position.lerp(wantPos, kk);
   curLook.lerp(wantLook, kk); cam.lookAt(curLook); MORE.look?.(dt);
-  { const to = S.tp?.fov ?? (S.st ? S.fov : CAM.b || CAM.out ? FOV_IN : FOV); if (Math.abs(cam.fov - to) > 0.01) { cam.fov += (to - cam.fov) * (1 - Math.exp(-dt * 10)); cam.updateProjectionMatrix(); } }
+  { const to = TAKE.on ? cam.fov : S.tp?.fov ?? (S.st ? S.fov : CAM.b || CAM.out ? FOV_IN : FOV); if (Math.abs(cam.fov - to) > 0.01) { cam.fov += (to - cam.fov) * (1 - Math.exp(-dt * 10)); cam.updateProjectionMatrix(); } }
   cam.updateMatrixWorld();
   ghostTick();
   // doors open for whoever comes close
