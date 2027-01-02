@@ -9,7 +9,7 @@ import { AMB, MUS } from "../sound/audio.js";
 import { AC, BUF } from "../sound/sound.js";
 import { statsSet } from "./options.js";
 
-/* ---------- the game's own figures, under the clock: three of them, or the whole list (Options > Sous le capot, key N) ----------
+/* ---------- the game's own figures, under the clock: three of them, or the whole list (Options > Choix, « Sous le capot », key N) ----------
    Fetched the first time they are shown. While they are, each picture leaves its time here and the text is written again twice a second,
    from the loop: no timer of its own. Hidden, nothing here runs. */
 const FRAMES = 240, EVERY_MS = 500, RATE_READS = 10; // the last 4 s at 60 a second; what goes through the network, over 5 s: a ping and its answer are always in it
