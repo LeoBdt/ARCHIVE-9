@@ -11,7 +11,8 @@ import { AUDIO } from "../sound/audio.js";
 import { CINE } from "../ui/announce-queue.js";
 import { holdGate } from "../ui/hold-to-skip.js";
 import { PROGRESS, ZN, locate, settle } from "../world/places.js";
-import { finBanner, fxOut, fxSolid } from "../world/finale-secrets.js";
+import { banner, bannerSet } from "../world/show-cloth.js";
+import { easeOut, through } from "../world/show-light.js";
 import { SRC, haloSrc, halos } from "../world/lights.js";
 import { base, camTarget } from "../engine/loop.js";
 import * as ONB from "../onboarding/index.js";
@@ -63,8 +64,8 @@ let ARR_LM;
 // the chains have run by as much, the weights are down by as much
 export function passDraw() {
   const X = PASS_FX, A = ARRIVE, W = ARR_WHEEL, run = A.port * (GATE.h + 0.3);
-  for (const e of X.eyes) for (const m of e.m) { m.visible = e.k > 0.01; m.scale.set(m.userData.s[0], m.userData.s[1] * fxOut(e.k), m.userData.s[2]); }
-  for (const g of X.flags) { g.visible = X.flag > 0.01; g.scale.y = Math.max(0.01, g.userData.len * fxOut(X.flag) * (1 + 0.12 * Math.sin(X.flag * Math.PI))); }
+  for (const e of X.eyes) for (const m of e.m) { m.visible = e.k > 0.01; m.scale.set(m.userData.s[0], m.userData.s[1] * easeOut(e.k), m.userData.s[2]); }
+  for (const g of X.flags) bannerSet(g, easeOut(X.flag) * (1 + 0.07 * Math.sin(X.flag * Math.PI)));
   X.port.position.y = run;
   if (X.run !== run) {
     X.run = run; let n = 0;
@@ -183,14 +184,14 @@ PASS_FX = (() => {
   for (let x = 0; x <= w - 0.2; x += 0.98) v.box(GATE.x + x, 0.35, -0.11, 0.22, h - 0.35, 0.22, "#2b2b35").box(GATE.x + x + 0.03, 0, -0.08, 0.16, 0.35, 0.16, "#8d8d98");
   for (let y = 1.1; y < h; y += 1.4) v.box(GATE.x, y, -0.07, w, 0.2, 0.14, "#3a3a44");
   const port = add(v.build()); port.position.set(0, 0, PASS.port);
-  const glow = (x, y, z, sx, sy, sz) => { const m = fxSolid("#ff4757"); m.position.set(x, y, z); m.userData.s = [sx, sy, sz]; return add(m); };
+  const glow = (x, y, z, sx, sy, sz) => { const m = through(new T.Mesh(UNIT, new T.MeshBasicMaterial({ color: "#ff4757", fog: false }))); m.position.set(x, y, z); m.userData.s = [sx, sy, sz]; return add(m); };
   // the fires were made with the pass (45-around.js) so that they have their lamps; here: which lamp and which halo is whose
   const fire = (f) => { f.traverse((m) => (m.raycast = () => { /* the pointer goes through */ })); const src = SRC.find((s) => s.fl && Math.abs(s.p.x - f.position.x) < 0.1 && Math.abs(s.p.z - f.position.z) < 0.1) ?? null, hi = haloSrc.indexOf(src); return { f, z: f.position.z, lit: true, src, i0: src?.i ?? 0, hi, hy: hi >= 0 ? halos.a.getY(hi) : 0 }; };
   const braz = PASS.fires.map(fire), top = PASS.tops.map(fire);
   // a head's eyes are its sprite's row 6 (six pixels), its lamp the two red pixels of row 1; my eye on the lintel: the same slit
   const P = PASS, head = (s) => ({ lit: true, k: 1, at: V(s * P.cx, P.plinth + 5.5 * P.px, P.z0 + 5.6 * P.px), m: [glow(s * P.cx, P.plinth + 5.5 * P.px, P.z0 + 5.6 * P.px - 0.44, 6 * P.px, P.px, 0.16), glow(s * P.cx, P.plinth + 10.5 * P.px, P.z0 + P.px, 2 * P.px + 0.08, P.px + 0.08, 2 * P.px + 0.08)] });
   const eyes = [head(-1), head(1), { lit: true, k: 1, at: V(0, 8.7, 213.3), m: [glow(0, 8.7, 213.26, 4.5, 0.9, 0.12)] }];
-  const flags = [-7.75, 7.75].map((x) => finBanner([x, PASS.tower - 0.6, 213.58, 3, PASS.tower - 0.6 - (ARR_WHEEL.y + 3.5 * ARR_WHEEL.r), "z"])); // their foot hangs 3.5 r over the haul's axles: a wheel's corner turns up to 1.41 r, from the road it stands 0.25 m higher against the cloth, the cloth drops 7 % past its length (0.6 m): 0.4 m is left between them
+  const flags = [-7.75, 7.75].map((x) => banner([x, PASS.tower - 0.6, 213.58, 3, PASS.tower - 0.6 - (ARR_WHEEL.y + 3.5 * ARR_WHEEL.r), "z"], 1)); // their foot hangs 3.5 r over the haul's axles: a wheel's corner turns up to 1.41 r, from the road it stands 0.25 m higher against the cloth, the cloth drops 7 % past its length (0.6 m): 0.4 m is left between them
   // the haul's fixed parts, its two wheels, its two weights, and every link of its chains in one mesh
   const m = new Vox(), IRON = "#2b2b35", wheels = [], weights = [];
   for (const s of [-1, 1]) {

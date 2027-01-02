@@ -5,6 +5,7 @@ import { FLOW_OF } from "./flows.js";
 import { hutsStart, placeOf } from "./huts.js";
 import { showWaiting } from "./piles.js";
 import { showWorld } from "./refresh.js";
+import { UPDATE } from "../world/deployment-hook.js";
 
 /* ---------- live: what the site says while you play, handed to the flows (data/flows.js) that show it ---------- */
 // source: net/live.ts, or in development the made-up life (dev/made-up-life.js). Its events are packages/game-protocol/src/live.ts.
@@ -39,7 +40,7 @@ export const roomName = (room) => { const b = room && houseOf(room); return b?.c
 let missed = false;
 export function tell(events) {
   // a hidden page draws nothing: rather than hundreds of letters at once when you come back, everything is read again
-  if (document.hidden) { missed = true; return; }
+  if (document.hidden) { missed = true; if (UPDATE.told) for (const e of events) if (e.kind === "deploy") UPDATE.told(e); return; }
   for (const e of events) {
     try { if (e.kind === "world") rereadWorld(); else FLOW_OF[e.kind]?.(e); } catch (error) { console.error("live:", e.kind, error); }
   }
@@ -62,7 +63,7 @@ const rereadAll = () => { rereadWorld(); rereadWaiting(); };
 function renew(snapshot) {
   const t = Date.parse(snapshot.at); if (t < readAt) return;
   showWorld(snapshot, readAgain, () => {
-    readAt = t; counted = counted.filter(([at]) => at > t); for (const [, add] of counted) add();
+    UPDATE.world?.(snapshot); readAt = t; counted = counted.filter(([at]) => at > t); for (const [, add] of counted) add();
   });
 }
 

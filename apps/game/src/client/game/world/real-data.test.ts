@@ -11,6 +11,7 @@ import { figureOf, placeAll, plays } from "../actors/villagers.js";
 import { FLOW_OF, stepMovers } from "../data/flows.js";
 import { BURIED, FILES, HEALTH, SEEN, TOOLS, VOICE } from "../data/server-data.js";
 import { buildings, outdoor } from "./buildings.js";
+import { UPDATE } from "./deployment-hook.js";
 import { DEP, deployStart, deployTick } from "./deployment.js";
 import { MACHINE } from "./engine-room.js";
 import { grDay, grTree } from "./graveyard-register.js";
@@ -126,7 +127,9 @@ describe("the world of a real server", () => {
     live(`plays an update to its end: ${way}`, () => {
       const { mode } = DEP as { mode: string | null };
       expect(mode).toBeNull();
-      deployStart(way);
+      if (way === "outage") deployStart(way);
+      else (UPDATE as { start: ((mode: string) => void) | null }).start?.(way);
+      deployTick(0.1);
       let played = 0;
       for (; (DEP as { mode: string | null }).mode && played < 120; played += 0.1) {
         stepMovers(0.1);
