@@ -1,6 +1,6 @@
 import { REDUCED, T, V } from "../engine/boot.js";
 import { HEALTH } from "../data/server-data.js";
-import { HASH, Vox, add, simT } from "../engine/three-setup.js";
+import { HASH, add, simT } from "../engine/three-setup.js";
 import { feed } from "../engine/labels.js";
 import { snd } from "../sound/sound.js";
 import { units } from "../actors/units.js";
@@ -14,6 +14,7 @@ import { KEEPER_AT } from "../ui/portraits.js";
 import { LIVE } from "../data/live.js";
 import { UPDATE } from "./deployment-hook.js";
 import { fxDust, fxPop } from "../emotes/particles.js";
+import { crate, scaffold } from "./scaffold.js";
 import { shaft, shaftSet } from "./show-light.js";
 import { html, put } from "../../ui/html.ts";
 
@@ -44,36 +45,14 @@ const easeC = (u) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * 
 const depAt = (id) => DEP.steps?.find((s) => s[0] === id)?.[1] ?? Infinity;
 const depPhase = () => { let p = null; for (const [id, t] of DEP.steps) if (DEP.t >= t) p = id; return p; };
 
-// scaffolding around each castle building: poles, ledgers every 2 m, planks every 4 m, the yellow and black tape at the foot.
-// Built the first time a deployment plays; its own group, inside a wrapper
-function scaffold(b) {
-  const v = new Vox(), x0 = b.x0 - 1, z0 = b.z0 - 1, x1 = b.x0 + b.w + 1, z1 = b.z0 + b.d + 1, H = b.h + 1.2, pole = "#f0b030", wood = "#c9a66b";
-  const along = (a, c) => { const n = Math.max(2, Math.round((c - a) / 3.2)); return Array.from({ length: n + 1 }, (_, i) => a + (i * (c - a)) / n); };
-  for (const x of along(x0, x1)) for (const z of [z0, z1]) v.box(x - 0.15, 0, z - 0.15, 0.3, H, 0.3, pole);
-  for (const z of along(z0, z1).slice(1, -1)) for (const x of [x0, x1]) v.box(x - 0.15, 0, z - 0.15, 0.3, H, 0.3, pole);
-  for (let y = 2; y < H; y += 2) {
-    v.box(x0 - 0.15, y, z0 - 0.15, x1 - x0 + 0.3, 0.22, 0.22, pole).box(x0 - 0.15, y, z1 - 0.15, x1 - x0 + 0.3, 0.22, 0.22, pole).box(x0 - 0.15, y, z0, 0.22, 0.22, z1 - z0, pole).box(x1 - 0.15, y, z0, 0.22, 0.22, z1 - z0, pole);
-    if (y % 4 === 0) v.box(x0, y + 0.22, z0 + 0.15, x1 - x0, 0.14, 0.8, wood).box(x0, y + 0.22, z1 - 0.95, x1 - x0, 0.14, 0.8, wood).box(x0 + 0.15, y + 0.22, z0, 0.8, 0.14, z1 - z0, wood).box(x1 - 0.95, y + 0.22, z0, 0.8, 0.14, z1 - z0, wood);
-  }
-  // the yellow and black tape, at the foot and along the top
-  for (const y of [0.9, Math.floor((H - 0.4) / 2) * 2 + 0.3]) for (let x = x0; x < x1 - 0.5; x += 1) v.box(x, y, z1 + 0.15, 0.5, 0.3, 0.05, "#ffc531", true).box(x + 0.5, y, z1 + 0.15, 0.5, 0.3, 0.05, "#16161c").box(x, y, z0 - 0.2, 0.5, 0.3, 0.05, "#ffc531", true).box(x + 0.5, y, z0 - 0.2, 0.5, 0.3, 0.05, "#16161c");
-  const inner = v.build(false), wrap = new T.Group(); wrap.add(inner); add(wrap);
-  inner.visible = false; return { b, inner, H };
-}
 // the delivery: a crate with the new version's name comes down a beam onto the courtyard (le direct's first act)
-function mkCrate() {
-  const v = new Vox(), g = new T.Group();
-  v.box(-0.9, 0, -0.9, 1.8, 1.6, 1.8, "#8a6a3a").box(-0.95, 1.6, -0.95, 1.9, 0.14, 1.9, "#5a3a1e");
-  for (let i = 0; i < 6; i++) { const c = i % 2 ? "#16161c" : "#ffc531", gl = !(i % 2); v.box(-0.9 + i * 0.3, 0.6, -0.94, 0.3, 0.4, 0.04, c, gl).box(-0.9 + i * 0.3, 0.6, 0.9, 0.3, 0.4, 0.04, c, gl).box(-0.94, 0.6, -0.9 + i * 0.3, 0.04, 0.4, 0.3, c, gl).box(0.9, 0.6, -0.9 + i * 0.3, 0.04, 0.4, 0.3, c, gl); }
-  g.add(v.build());
-  g.scale.setScalar(1.6); g.position.set(CRATE.x, 0, CRATE.z); g.visible = false; add(g); return { g, beam: shaft({ col: "#ffb52e" }) };
-}
+function mkCrate() { const g = add(crate()); g.position.set(CRATE.x, 0, CRATE.z); g.visible = false; return { g, beam: shaft({ col: "#ffb52e" }) }; }
 const DEP_X = { crate: null, strip: null };
 
 // run: an update, whose steps game/update/ writes as they are told; outage: a cut, played from start to end
 export function deployStart(mode, freeze = null) {
   if (DEP.mode) deployEnd();
-  if (mode === "run") { DEP.scafs ??= DEP_BUILDINGS.map(scaffold); DEP_X.crate ??= mkCrate(); }
+  if (mode === "run") { DEP.scafs ??= []; DEP_X.crate ??= mkCrate(); }
   Object.assign(DEP, { mode, steps: mode === "outage" ? OUTAGE : [], t: 0, prev: -1, frozen: !!freeze, times: {}, startedAt: Date.now(), lastAt: simT, hold: false, sk: -1 });
   if (freeze) {
     DEP.t = depAt(freeze) + { lost: 7, bot: 3, back: 1.5 }[freeze]; DEP.prev = DEP.t;
@@ -119,6 +98,7 @@ export function deployTick(dt) {
 const puff = (n, sp) => fxDust(CRATE.x, 0.1, CRATE.z, n, sp, SAND, EARTH, 0.11);
 function works(t, end) {
   const d = DEP, c = DEP_X.crate, on = t < end + 0.4;
+  if (d.scafs.length < DEP_BUILDINGS.length) d.scafs.push(scaffold(DEP_BUILDINGS[d.scafs.length])); // (one a picture: all nine at once would be seen as a jolt)
   // the scaffolding rises from the ground with the restart, building after building, and sinks once the site is back
   d.scafs.forEach((s, i) => { const up = easeC((t - depAt("restarting") - i * 0.25) / (REDUCED ? 0.01 : 1.6)) * (1 - easeC((t - end - 0.5 - i * 0.2) / (REDUCED ? 0.01 : 1.4))); s.inner.visible = up > 0.001; s.inner.position.y = -(s.H + 0.5) * (1 - up); });
   // the delivery comes down its beam in 2.5 s, waits on the courtyard, goes in a puff and sparks once it is over
