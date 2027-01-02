@@ -33,9 +33,9 @@ const L = outing({
 export const LOGBOOK = { name: "Le journal de bord", at: { x: px(1.9), y: deckY(2, 0), z: Z0 - 1.4 }, r: 1.7, hint: "Dans la cabine, là où dormait le capitaine", text: () => "Dernière page du journal : « Le lac est plus petit que prévu. »" };
 const PLANK = ["#7a5c42", "#6d5038", "#83654a", "#745640"], OLD = "#4a3626", MOSS = ["#4f7a4a", "#5d8a52", "#43683f"];
 
-export function init() {
-  raise(L, (v, far, near) => { hull(v, near); decks(v, near); hold(v, far, near); cabin(v, far, near); rigging(v, far, near); shrouds(); shore(v, far, near); way(v, WAY, 1.3); for (const [x, z] of [[-151.4, -61], [-159.6, -46], [-158.4, -33]]) lamp(L, v, x, z); });
-  sign(L, -153.6, -67.6, "L'épave", [-155, -57]); ropeUp(); wheelUp(); lidUp();
+export function* init() {
+  yield* raise(L, function* (v, far, near) { hull(v, near); yield; decks(v, near); yield; hold(v, far, near); yield; cabin(v, far, near); yield; rigging(v, far, near); yield; shrouds(); yield; shore(v, far, near); yield; way(v, WAY, 1.3); yield; for (const [x, z] of [[-151.4, -61], [-159.6, -46], [-158.4, -33]]) lamp(L, v, x, z); yield; });
+  yield; sign(L, -153.6, -67.6, "L'épave", [-155, -57]); yield; ropeUp(); yield; wheelUp(); yield; lidUp(); yield;
   low = { name: "la cale", closed: true }; camRoom(low, { box: [px(6.3), HOLD, Z0 - 3, px(19.7), 3.5, Z0 + 3], gates: [{ s: "n", a0: px(HOLE[0]), a1: px(HOLE[1]), y1: 2.7, depth: 1.7 }], under: true, far: 7 });
   den = { name: "la cabine", closed: true }; camRoom(den, { box: [px(0.4), 4, Z0 - 3, px(5.8), 7.45, Z0 + 2.9], gates: [{ s: "e", a0: Z0 - 0.9, a1: Z0 + 0.9, y1: 6.7, depth: 0.6 }], under: true });
   camVolume({ name: "nest", in: (p) => p.y > NEST - 0.6 && Math.abs(p.x - px(MAST)) < 2.3 && Math.abs(p.z - Z0) < 2.3, dist: 9, pitch: [0.05, 0.7] });
@@ -203,7 +203,7 @@ function offer() {
   const p = player.position, mx = px(MAST); if (climb || fly) return null; if (swing) return { key: "Espace", text: "lâcher la corde", run: letGo };
   if (by(px(HELM[0]) - 0.6, Z0 + HELM[1], 1.5) && p.y > 7 && p.y < 9.5) return { text: "tourner la barre", run: steer };
   if (by(mx + 0.3, Z0, 2.1) && p.y > NEST - 0.4) return { text: "redescendre du mât", run: () => up(false) }; if (by(mx, Z0, 1.5) && p.y > 3.5 && p.y < 6) return { text: "grimper au mât", run: () => up(true) };
-  if (by(PIVOT[0], PIVOT[2], 1.9) && p.y > 2.4 && p.y < 5) return { text: "se balancer à la corde", run: grab }; if (!kept("wreck").log && p.y > 4 && p.y < 6.4 && by(LOGBOOK.at.x, LOGBOOK.at.z, LOGBOOK.r)) return { text: "lire la dernière page", run: read }; return null;
+  if (by(PIVOT[0], PIVOT[2], 1.9) && p.y > 2.4 && p.y < 5) return { text: "se balancer à la corde", run: grab }; if (!kept("wreck").log && p.y > 4 && p.y < 6.4 && by(LOGBOOK.at.x, LOGBOOK.at.z, LOGBOOK.r)) return { text: "lire la dernière page", run: read, secret: true }; return null;
 }
 // Up the mast rung by rung, a hand and the other foot at a time; at the top one climbs out through the hole, and its lid falls shut. Down: hands and
 // feet outside the ladder, one slides

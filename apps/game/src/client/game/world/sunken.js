@@ -1,3 +1,4 @@
+import { atOnce } from "../engine/slices.js";
 import * as T from "three";
 import { REDUCED } from "../engine/boot.js";
 import { S, Vox, cam, h2, pixTex, simT, solid } from "../engine/three-setup.js";
@@ -39,11 +40,12 @@ export const BOXD = { name: "La boîte à musique", at: new T.Vector3(BOXED[0], 
 const STONE = "#8f9298", OLD = "#9a948a", WOOD = ["#6b4a30", "#5a4232", "#7a5638"], IRON = "#3a3a44", BRASS = "#b8893e", WEED = ["#2f5a44", "#3a6a48", "#284c40", "#4a6a3a"], SLATE = ["#4f6478", "#465a6e", "#5a7084"], MOSSY = ["#5a6a50", "#50604a", "#667658"];
 
 export function init() {
-  raise(L, (v, far, near) => {
+  atOnce(raise(L, (v, far, near) => {
     dam(v, near); pool(v); square(v, near); church(v, near); HOUSES.forEach((h, i) => house(v, near, h, i)); shop(v, far, near); mill(v); wash(v); wheels(v); approach(v, near);
     way(v, WAY, 1.3); for (const [x, z] of [[98, 48.4], [112, 50.8], [130, 46.6], [147, 52.8], [161.6, 55]]) lamp(L, v, x, z);
     for (const z of [43, 62, 76]) { near.box(177.94, DAM.top, z - 0.06, 0.12, 2.2, 0.12, IRON).box(177.7, DAM.top + 2.2, z - 0.06, 0.6, 0.1, 0.12, IRON); solid(177.9, DAM.top, z - 0.1, 0.2, 2.2, 0.2); lantern(L, far, near, 177.76, DAM.top + 1.5, z, { top: DAM.top + 2.2, i: 20, d: 11, on: "lamp" }); }
-  });
+  }));
+
   sign(L, 90.6, 54.6, "Le village englouti", [108, 48]); sheets(); falls(); shining(); rainbow(); drops = new Glow(300, L.root); paper = new Glow(120, L.root, true);
   const k = kept("sunken"); done = k.done === true; gates = done ? 3 : Math.min(3, k.gates ?? 0); level = LEVELS[gates]; wake = done ? 99 : -1; bow = done ? 1 : 0; for (let i = 0; i < gates; i++) { flow[i] = 1; spun[i] = Math.PI * 4; }
   L.offer = offer; L.note = note; L.step = step;

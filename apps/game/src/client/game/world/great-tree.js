@@ -30,13 +30,13 @@ const BARK = ["#5a3a24", "#4f3320", "#644229", "#573822"], DARK = ["#6b4a30", "#
 const bark = (fn) => { const was = NS_M; set_NS_M({ def: NS_FAM.bark2, pick: (hex, x, y, z, w, h, d) => (h >= Math.max(w, d) ? NS_FAM.bark2 : NS_FAM.bark2h) }); try { fn(); } finally { set_NS_M(was); } };
 const leaf = (fn) => { const was = NS_M; set_NS_M({ def: NS_FAM.leaf3 }); try { fn(); } finally { set_NS_M(was); } };
 
-export function init() {
-  raise(L, (v, far, near) => { bark(() => { trunk(v, near); roots(v); boughs(v); }); stair(v, near); inside(v, far, near); walk(v, far); hut(v, far, near); crown(v, far); way(v, WAY, 1.4); for (const [x, z] of [[101.5, 18.6], [112, 22], [119.4, 13.6], [120.4, 22.8]]) lamp(L, v, x, z); });
-  sign(L, 97.6, 23.6, "Le grand arbre", [113, 19]); motes();
+export function* init() {
+  yield* raise(L, function* (v, far, near) { bark(() => trunk(v, near)); yield; bark(() => roots(v)); yield; bark(() => boughs(v)); yield; stair(v, near); yield; inside(v, far, near); yield; walk(v, far); yield; hut(v, far, near); yield; crown(v, far); yield; way(v, WAY, 1.4); yield; for (const [x, z] of [[101.5, 18.6], [112, 22], [119.4, 13.6], [120.4, 22.8]]) lamp(L, v, x, z); yield; });
+  yield; sign(L, 97.6, 23.6, "Le grand arbre", [113, 19]); yield; motes(); yield;
   camRoom({ name: "le grand arbre" }, { box: [CX - IN + 0.3, FLOOR, CZ - IN + 0.3, CX + IN - 0.3, TOP - 1.4, CZ + IN - 0.3], gates: [{ s: "w", a0: CZ - 1.2, a1: CZ + 1.2, y1: 3.6, depth: 3 }, { s: "n", a0: CX - 1.2, a1: CX + 1.2, y1: 23.6, depth: 3 }], under: true, far: 9 });
   hall = { name: "la cabane", closed: true }; camRoom(hall, { box: [HUT[0] - 2.3, DECK, HUT[1] + 0.6, HUT[2] - 0.3, DECK + 3.4, HUT[3] - 0.5], gates: [{ s: "n", a0: 115.4, a1: 117.4, y1: DECK + 2.4, depth: 1 }], under: true, far: 7 });
   camVolume({ name: "branches", in: (p) => p.y > 18 && Math.hypot(p.x - 124, p.z - CZ) < 26, dist: 11, pitch: [0.05, 0.75] });
-  L.offer = () => (rope ? null : near(ROPE[0], ROPE[1], 1.9, DECK) ? { text: "descendre par la corde", run: slide } : !kept("tree").acorn && player.position.distanceTo(ACORN.at) < ACORN.r ? { text: "ramasser le gland d'or", run: acorn } : null);
+  L.offer = () => (rope ? null : near(ROPE[0], ROPE[1], 1.9, DECK) ? { text: "descendre par la corde", run: slide } : !kept("tree").acorn && player.position.distanceTo(ACORN.at) < ACORN.r ? { text: "ramasser le gland d'or", run: acorn, secret: true } : null);
   L.note = () => (said > 0 ? ACORN.text() : null); L.step = step;
 }
 const near = (x, z, r, y) => Math.abs(player.position.y - y) < 1.2 && Math.hypot(player.position.x - x, player.position.z - z) < r;

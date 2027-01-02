@@ -34,9 +34,9 @@ export const BIRD = { name: "L'oiseau de bronze", at: { x: SIDE[0], y: SIDE[2], 
 const STONE = ["#d9d3c4", "#c8c2b2", "#e4dfd2", "#b9b3a3"], OLD = ["#8f9a86", "#9aa38f", "#838e7b"], IVY = ["#4f7a3a", "#5f8a40", "#3f6a33"], RUNE = "#7ff5e0";
 const leaf = (fn) => { const was = NS_M; set_NS_M({ def: NS_FAM.leaf3 }); try { fn(); } finally { set_NS_M(was); } };
 
-export function init() {
-  raise(L, (v, far, near) => { LEDGES.forEach((l, i) => SLIDES.some((q) => q.i === i) || ledge(v, far, near, l, i)); ledge(v, far, near, SIDE, 40); great(v, near); temple(v, far, near); fallen(v, near); stele(v, near); plinth(v, near); way(v, WAY, 1.3); way(v, LINK, 1.2); for (const [x, z] of [[-97, -60], [-89, -88], [-80, -114], [-73.6, -140], [-65.6, -164], [-46, -181.6], [-56.6, -186]]) lamp(L, v, x, z); });
-  sign(L, -102.6, -46.4, "Les ruines", [-93, -66]); sign(L, -29, -181.4, "Les ruines", [-60, -181]); slides(); runes(); mend(); adrift(); line(); follow("ruines", heard);
+export function* init() {
+  yield* raise(L, function* (v, far, near) { LEDGES.forEach((l, i) => SLIDES.some((q) => q.i === i) || ledge(v, far, near, l, i)); yield; ledge(v, far, near, SIDE, 40); yield; great(v, near); yield; temple(v, far, near); yield; fallen(v, near); yield; stele(v, near); yield; plinth(v, near); yield; way(v, WAY, 1.3); yield; way(v, LINK, 1.2); yield; for (const [x, z] of [[-97, -60], [-89, -88], [-80, -114], [-73.6, -140], [-65.6, -164], [-46, -181.6], [-56.6, -186]]) lamp(L, v, x, z); yield; });
+  yield; sign(L, -102.6, -46.4, "Les ruines", [-93, -66]); yield; sign(L, -29, -181.4, "Les ruines", [-60, -181]); yield; slides(); yield; runes(); yield; mend(); yield; adrift(); yield; line(); yield; follow("ruines", heard); yield;
   camVolume({ name: "ruins", in: (p) => p.y > 1.4 && p.x > -114 && p.x < -47 && p.z < -186 && p.z > -224, dist: 12, pitch: [0.2, 0.8] });
   L.offer = offer; L.note = () => (said > 0 ? BIRD.text() : !run && !show && !built && at === END && Math.hypot(player.position.x - TX, player.position.z - TZ) < 2.1 ? "La pierre ne répond qu'à qui monte depuis le début du parcours." : null); L.step = step;
 }
@@ -204,7 +204,7 @@ function offer() {
   const p = player.position; if (zip || rope) return null;
   if (at === END && Math.hypot(p.x - ZIP[0].x, p.z - ZIP[0].z) < 1.7) return { text: "se laisser filer jusqu'en bas", run: () => { zip = { t: 0 }; snd("cloth2", null, 0.5); } };
   if (run && at === END && Math.hypot(p.x - TX, p.z - TZ) < 2.1) return { text: "réveiller la pierre", run: wake };
-  if (!kept("ruins").bird && p.distanceTo(BIRD.at) < BIRD.r) return { text: "regarder l'oiseau de bronze", run: () => { kept("ruins").bird = true; keep(); said = 8; snd("bookFlip2", null, 0.5); burst(V(SIDE[0], SIDE[2] + 2, SIDE[1]), "#f5d76e", 18, 2.6); } };
+  if (!kept("ruins").bird && p.distanceTo(BIRD.at) < BIRD.r) return { text: "regarder l'oiseau de bronze", secret: true, run: () => { kept("ruins").bird = true; keep(); said = 8; snd("bookFlip2", null, 0.5); burst(V(SIDE[0], SIDE[2] + 2, SIDE[1]), "#f5d76e", 18, 2.6); } };
   if (PH.ground && REST.includes(at) && Math.hypot(p.x - ropeX(LEDGES[at]), p.z - ropeZ(LEDGES[at])) < 2.6) return { text: "redescendre à la corde", run: down }; return null;
 }
 const ropeX = (l) => l[0] + l[3] / 2 - 0.45, ropeZ = (l) => l[1] + l[4] / 2; // (where ledge() draws it, and nowhere else)

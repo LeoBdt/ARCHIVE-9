@@ -57,7 +57,7 @@ function keyGroups(line) {
   if (head.length === 1 && head[0].nodeName === "SPAN" && !head[0].className) head = [...head[0].childNodes]; // a caption wrapped as one
   const groups = []; let g = null;
   for (const n of at < 0 ? [] : nodes.slice(at)) {
-    if (n.nodeName === "KBD") { if (!g || g.a.length) groups.push((g = { k: [], a: [], go: n.classList.contains("go") })); g.k.push(n.textContent); continue; }
+    if (n.nodeName === "KBD") { if (!g || g.a.length) groups.push((g = { k: [], a: [], go: n.classList.contains("go"), sec: n.classList.contains("sec") })); g.k.push(n.textContent); continue; }
     const w = n.nodeType === 3 ? n.data.trim() : null;
     if (g && !g.a.length && (w === "ou" || w === "à" || w === "")) { if (w) g.k.push(w); continue; }
     if (g) g.a.push(n);
@@ -76,7 +76,7 @@ function trimmed(l) {
 }
 /** What a key does right here, right now (a door, a seat, the shop): green, over the keys that are always there, wherever it is said.
     Gold is for what reveals a secret, and nothing else. */
-export const hereKey = (key, text) => html`<kbd class="go">${key}</kbd> ${text}`;
+export const hereKey = (key, text, secret = false) => html`<kbd class="go ${secret ? "sec" : ""}">${key}</kbd> ${text}`;
 export const hereHtml = (key, text, secret = false) => html`<kbd class="u2k ${secret ? "gd" : "gn"}">${key}</kbd><span>${text}</span>`;
 export function keyLineHtml(line, alt) {
   const { name, say, groups } = keyGroups(line);
@@ -85,7 +85,7 @@ export function keyLineHtml(line, alt) {
   const now = groups.filter((g) => g.go), rest = groups.filter((g) => !g.go);
   const caps = (g, cls) => g.k.map((x) => (x === "ou" || x === "à" ? html`<i>${x}</i>` : kc(x, cls)));
   return html`${[name ? html`<div class="kt win"><b>${name}</b>${say ? html`<span>${say}</span>` : ""}</div>` : "",
-    now.map((g) => html`<div class="goact">${hereHtml(g.k[0], g.a)}</div>`),
+    now.map((g) => html`<div class="goact ${g.sec ? "sec" : ""}">${hereHtml(g.k[0], g.a, g.sec)}</div>`),
     rest.length ? html`<div class="kr">${rest.map((g) => { const esc = g.k.includes("Échap"); return html`<span class="${esc ? "esc" : ""}"><span class="ks">${caps(g, esc ? "rd" : "")}</span>${g.a}</span>`; })}</div>` : ""]}`;
 }
 

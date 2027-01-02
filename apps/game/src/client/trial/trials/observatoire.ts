@@ -1,4 +1,5 @@
 import type { Trial } from "../declare.ts";
+import { step } from "../../game/engine/slices.js";
 
 export default {
   name: "L'observatoire abandonné",
@@ -6,8 +7,6 @@ export default {
   load: async () => {
     // Asked for before the world is built: it levels a shelf in the mountains.
     const { init } = await import("../../game/world/observatory.js");
-    return () => {
-      init();
-    };
+    return () => step(init);
   },
 } satisfies Trial;

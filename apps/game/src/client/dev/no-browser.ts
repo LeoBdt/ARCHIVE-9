@@ -71,8 +71,8 @@ function openPage(written: string[]) {
   vi.stubGlobal("devicePixelRatio", 1);
 }
 
-/** Builds the world as production does: none of the development tools, no made-up life. `onPage` runs what needs the page once it stands. */
-export async function buildWorld(snapshot: WorldSnapshot | null): Promise<{ written: string[]; onPage: <R>(run: () => R) => R }> {
+/** Builds the world as production does: none of the development tools, no made-up life. `trials` loads what is being tried, and gives what puts it up once the rest stands. `onPage` runs what needs the page once it stands. */
+export async function buildWorld(snapshot: WorldSnapshot | null, trials?: () => Promise<() => Promise<void>>): Promise<{ written: string[]; onPage: <R>(run: () => R) => R }> {
   if (!snapshot) throw new Error("no such world");
   const written: string[] = [];
   openPage(written);
@@ -86,12 +86,13 @@ export async function buildWorld(snapshot: WorldSnapshot | null): Promise<{ writ
       return id;
     });
   }
+  const tried = await trials?.();
   const { DEVTOOLS } = await import("../game/engine/boot.js");
   const { start } = await import("../game/main.js");
   // Everything stands: what follows is the first picture.
   const built = new Error("built");
   Object.assign(DEVTOOLS, { pre: () => { throw built; } });
-  await (start as (dev: undefined, snapshot: WorldSnapshot, live: object) => Promise<void>)(undefined, snapshot, { source: null, waiting: null }).catch((error: unknown) => {
+  await (start as (dev: undefined, snapshot: WorldSnapshot, live: object, tried?: () => Promise<void>) => Promise<void>)(undefined, snapshot, { source: null, waiting: null }, tried).catch((error: unknown) => {
     if (error !== built) throw error;
   });
   // The test tools would take a page that says yes to everything for a real one.

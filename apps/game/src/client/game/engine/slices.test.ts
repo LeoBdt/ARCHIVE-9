@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildWorld } from "../../dev/no-browser.ts";
 import { devWorld } from "../../dev/worlds.ts";
+import { step } from "./slices.js";
 import { Vox } from "./three-setup.js";
 
 // What a slow machine takes as well: not milliseconds, but the boxes laid between two places where the page may have its turn.
@@ -17,7 +18,13 @@ describe("the world built in slices", () => {
       last = boxes;
       return boxes / 100;
     });
-    await buildWorld(devWorld("gros", Date.parse("2026-12-29T20:00:00.000Z")));
+    await buildWorld(devWorld("gros", Date.parse("2026-12-29T20:00:00.000Z")), async () => {
+      // the places being tried, as in pre-production
+      const places = (await Promise.all([import("../world/racecourse.js"), import("../world/great-tree.js"), import("../world/maze.js"), import("../world/wreck.js"), import("../world/ruins.js"), import("../world/observatory.js")])) as { init: () => unknown }[];
+      return async () => {
+        for (const { init } of places) await step(init);
+      };
+    });
   }, 120_000);
   afterAll(() => { shape.box = box; vi.restoreAllMocks(); });
 

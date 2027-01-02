@@ -52,9 +52,9 @@ const PLASTER = ["#d8d2c4", "#cbc4b4", "#e2dccf"], STONE = ["#8f94a3", "#828795"
 const leaf = (fn) => { const was = NS_M; set_NS_M({ def: NS_FAM.leaf3 }); try { fn(); } finally { set_NS_M(was); } };
 const round = (n, r, fn) => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; fn(a, CX + Math.sin(a) * r, CZ + Math.cos(a) * r, i); } }, SIDES = 44, isDoor = (a, w = 0.2) => Math.min(a, Math.PI * 2 - a) < w;
 
-export function init() {
-  raise(L, (v, far, near) => { flight(v, near); terrace(v, near); drum(v, far, near); inside(v, far, near); way(v, WAY, 1.3); lamp(L, v, 101.4, -128.6); lamp(L, v, 106.8, -134.4); });
-  sign(L, 98.6, -130.2, "L'observatoire", [108, -138]); skyline(); dome(); figures(); capstan();
+export function* init() {
+  yield* raise(L, function* (v, far, near) { flight(v, near); yield; terrace(v, near); yield; drum(v, far, near); yield; inside(v, far, near); yield; way(v, WAY, 1.3); yield; lamp(L, v, 101.4, -128.6); yield; lamp(L, v, 106.8, -134.4); yield; });
+  yield; sign(L, 98.6, -130.2, "L'observatoire", [108, -138]); yield; skyline(); yield; dome(); yield; figures(); yield; capstan(); yield;
   room = { name: "l'observatoire", closed: true }; camRoom(room, { box: [CX - 6.4, F, CZ - 6.4, CX + 6.4, F + 8, CZ + 6.4], gates: [{ s: "s", a0: CX - 1.3, a1: CX + 1.3, y1: F + 3.2, depth: 2.4 }], under: true, far: 9 });
   camVolume({ name: "flight", in: (p) => p.y > 0.6 && p.y < TOP - 0.2 && p.x > 107 && p.x < 141 && p.z < -135 && p.z > -149, dist: 14, pitch: [0.2, 0.9] });
   L.offer = offer; L.note = () => (said > 0 ? words : null); L.step = step; MORE.look = look;
@@ -165,7 +165,7 @@ let room = null, push = null, still = 0, said = 0, words = "", all = 0; const TA
 function offer() {
   const p = player.position; if (push) return { text: "lâcher la barre", run: () => { push = null; hud(null); } };
   if (Math.abs(p.y - F) < 0.6 && Math.hypot(p.x - CX, p.z - CZ) < 3.6) return { text: "pousser le cabestan", run: () => { push = { t: 0, v: 0 }; snd("metalLatch", null, 0.5); } };
-  if (!kept("stars").lens && p.distanceTo(LENS.at) < LENS.r) return { text: "ramasser la lentille", run: () => { kept("stars").lens = true; keep(); say(LENS.text()); play("harp-6", null, 0.5); burst(V(LENS.at.x, TOP + 0.4, LENS.at.z), "#bfeaf5", 18, 2.6); } }; return null;
+  if (!kept("stars").lens && p.distanceTo(LENS.at) < LENS.r) return { text: "ramasser la lentille", secret: true, run: () => { kept("stars").lens = true; keep(); say(LENS.text()); play("harp-6", null, 0.5); burst(V(LENS.at.x, TOP + 0.4, LENS.at.z), "#bfeaf5", 18, 2.6); } }; return null;
 }
 // while one pushes, the camera stands low and looks up at the slit, at the height a figure would have there; it goes there and comes back in half a second
 let up = 0, lean = 1; const EYE = new T.Vector3(), Q0 = new T.Quaternion(), Q1 = new T.Quaternion();

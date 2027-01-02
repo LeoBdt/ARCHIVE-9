@@ -33,13 +33,13 @@ const L = outing({
 export const FOXY = { name: "Le renard de pierre", at: { x: middle(...FOX)[0] - 0.4, y: 0, z: middle(...FOX)[1] + 0.3 }, r: 2, hint: "Dans le coin le plus loin de l'entrée", text: () => "Un renard de pierre, couché au bout du chemin. On dit qu'il connaît le raccourci et qu'il ne le dira pas." };
 const GREEN = ["#2f6b34", "#356f38", "#2a6231"], leaf = (fn) => { const was = NS_M; set_NS_M({ def: NS_FAM.leaf3 }); try { fn(); } finally { set_NS_M(was); } };
 
-export function init() {
-  raise(L, (v, far, near) => { floor(v, near); leaf(() => hedges(v, far, near)); hut(v, far, near); court(v, far, near); enclosure(v, far, near); approach(v); crooks(near); });
-  sign(L, -7.4, 178.6, "Le labyrinthe", [-22, 190]); lights();
+export function* init() {
+  yield* raise(L, function* (v, far, near) { floor(v, near); yield; leaf(() => hedges(v, far, near)); yield; hut(v, far, near); yield; court(v, far, near); yield; yield* enclosure(v, far, near); yield; approach(v); yield; crooks(near); yield; });
+  yield; sign(L, -7.4, 178.6, "Le labyrinthe", [-22, 190]); yield; lights(); yield;
   alley = camVolume({ name: "maze", in: (p) => p.y < 2.4 && p.x > MX0 && p.x < X1 - 0.5 && p.z > MZ0 && p.z < Z1, dist: 5.5, pitch: LOW.slice() });
   camVolume({ name: "mazehut", in: (p) => p.y > UP - 0.4 && Math.abs(p.x - TX) < HW + 0.3 && p.z > HZ0 && p.z < HZ1, dist: 7, pitch: [0.06, 0.2] }); // (under the eaves: 7 m at 0.2 is 1.4 over your head's 1.5, and they are at 3.5)
   L.offer = () => { const p = player.position; if (p.y > UP - 0.6 && Math.hypot(p.x - TX, p.z - TZ) < 2.4) return shown > 0.5 ? { text: "éteindre les lumières du chemin", run: dim } : { text: "sonner la cloche, elle montre la sortie", run: ring };
-    return !kept("maze").fox && Math.hypot(p.x - FOXY.at.x, p.z - FOXY.at.z) < FOXY.r ? { text: "caresser le renard", run: pat } : null; };
+    return !kept("maze").fox && Math.hypot(p.x - FOXY.at.x, p.z - FOXY.at.z) < FOXY.r ? { text: "caresser le renard", run: pat, secret: true } : null; };
   L.note = () => (said > 0 ? FOXY.text() : null); L.step = step;
 }
 
@@ -77,22 +77,22 @@ function hedges(v, far, near) {
 /* --- the enclosure: the outer hedge stands on a kerb of stone, thicker every cell where it is clipped as a pillar, a ball or a point on each, a lip all
    along its top; at its foot, outside, a bed of flowers that keeps the neighbours' lawn off it --- */
 const TRIM = ["#34753a", "#3c8042", "#2f6b34"], EDGE = TH / 2;
-function enclosure(v, far, near) {
+function* enclosure(v, far, near) {
   const ez = middle(...ENTRY)[1], gate = (x, z) => x > X1 - 1 && Math.abs(z - ez) < CELL / 2 + 0.3;
   // (a pillar swells outwards only: inside, the alley keeps its width)
   const swell = (n, lo, hi) => (n === lo ? -1 : n === hi ? 1 : 0), pillar = (x0, z0, corner) => { const w = corner ? 2.2 : 2.06, k = w / 2 - EDGE, x = x0 + swell(x0, MX0, X1) * k, z = z0 + swell(z0, MZ0, Z1) * k, g = tone(TRIM[2], x, z, 0.05); leaf(() => { v.box(x - w / 2, 0.3, z - w / 2, w, H - 0.1, w, g).box(x - w / 2 - 0.1, H + 0.2, z - w / 2 - 0.1, w + 0.2, 0.3, w + 0.2, TRIM[1]);
       if (corner) { far.box(x - 0.8, H + 0.5, z - 0.8, 1.6, 0.4, 1.6, TRIM[0]); for (let i = 0; i < 7; i++) { const q = 1.5 - i * 0.2; far.box(x - q / 2, H + 0.9 + i * 0.4, z - q / 2, q, 0.41, q, sh(TRIM[2], 0.96 + i * 0.05)); } } else for (const [y, q] of [[0, 0.7], [0.3, 1.15], [0.65, 1.3], [1.05, 1.05], [1.4, 0.6]]) far.box(x - q / 2, H + 0.5 + y, z - q / 2, q, 0.4, q, sh(TRIM[0], 0.94 + y * 0.14));
       for (let i = 0; i < 12; i++) { const s = 0.3 + h2(i, x) * 0.35, t = (h2(z, i) - 0.5) * (w - s), y = 0.5 + h2(i, z) * (H - 1), f = i % 4; near.box(f < 2 ? x + t - s / 2 : f === 2 ? x + w / 2 - 0.04 : x - w / 2 - 0.1, y, f > 1 ? z + t - s / 2 : f ? z + w / 2 - 0.04 : z - w / 2 - 0.1, f < 2 ? s : 0.14, s * 0.8, f < 2 ? 0.14 : s, tone(TRIM[i % 3], i, z, 0.16)); } });
     surfAs(v, "stone", () => v.box(x - w / 2 - 0.16, -0.05, z - w / 2 - 0.16, w + 0.32, 0.4, w + 0.32, "#a7a398")); solid(x - w / 2, 0, z - w / 2, w, H + 0.4, w); };
-  for (let c = 0; c <= COLS; c++) for (const r of [0, ROWS]) pillar(MX0 + c * CELL, MZ0 + r * CELL, c === 0 || c === COLS); for (let r = 1; r < ROWS; r++) for (const c of [0, COLS]) if (c === 0 || Math.abs(MZ0 + r * CELL - ez) > 2.5) pillar(MX0 + c * CELL, MZ0 + r * CELL, false);
+  for (let c = 0; c <= COLS; c++, yield) for (const r of [0, ROWS]) pillar(MX0 + c * CELL, MZ0 + r * CELL, c === 0 || c === COLS); for (let r = 1; r < ROWS; r++, yield) for (const c of [0, COLS]) if (c === 0 || Math.abs(MZ0 + r * CELL - ez) > 2.5) pillar(MX0 + c * CELL, MZ0 + r * CELL, false);
   // the kerb and the lip between two pillars, a soft edge of leaves over it
   const along = (x0, z0, x1, z1) => { const ns = x0 === x1, n = Math.round((ns ? z1 - z0 : x1 - x0) / CELL); for (let i = 0; i < n; i++) { const x = ns ? x0 : x0 + i * CELL + 1, z = ns ? z0 + i * CELL + 1 : z0; if (gate(x, z + 1)) continue; const w = ns ? TH : CELL - 2, d = ns ? CELL - 2 : TH, a = ns ? x - EDGE : x, b = ns ? z : z - EDGE;
       surfAs(v, "stone", () => v.box(a - (ns ? 0.18 : 0), -0.05, b - (ns ? 0 : 0.18), w + (ns ? 0.36 : 0), 0.34, d + (ns ? 0 : 0.36), "#98948a")); leaf(() => { v.box(a - (ns ? 0.12 : 0), H - 0.16, b - (ns ? 0 : 0.12), w + (ns ? 0.24 : 0), 0.3, d + (ns ? 0 : 0.24), TRIM[1]);
         for (let k = 0; k < 9; k++) { const s = 0.3 + h2(k, x + z) * 0.4, t = h2(x - z, k) * (CELL - 2 - s), side = k % 2, y = H - 0.24 + h2(k, 7) * 0.2; near.box(ns ? (side ? a + w + 0.02 : a - 0.16) : a + t, y, ns ? b + t : side ? b + d + 0.02 : b - 0.16, ns ? 0.14 : s, 0.24, ns ? s : 0.14, tone(TRIM[k % 3], k, x, 0.14)); near.box(ns ? a + 0.2 + h2(k, 3) * 1 : a + t, H + 0.12, ns ? b + t : b + 0.2 + h2(k, 3) * 1, s, 0.1, s, tone(TRIM[(k + 1) % 3], x, k, 0.12)); } }); } };
-  along(MX0, MZ0, X1, MZ0); along(MX0, Z1, X1, Z1); along(MX0, MZ0, MX0, Z1); along(X1, MZ0, X1, Z1);
+  along(MX0, MZ0, X1, MZ0); yield; along(MX0, Z1, X1, Z1); yield; along(MX0, MZ0, MX0, Z1); yield; along(X1, MZ0, X1, Z1); yield;
   // the beds: on the north, where the houses are, and on the east, by the way. A kind for each stretch, a tuft along the outer edge, a gap now and then
   const N0 = MZ0 - 1.24, E0 = X1 + 1.24, KIND = ["white", "violet", "cream", "red", "blue", "gold", "orange"];
-  bed(L, [MX0 - 1, N0 - 1.05, X1 + 2.3, N0], (x, z) => (h2(Math.floor(x / 1.3), 5) < 0.16 ? null : z < N0 - 0.72 ? "" : KIND[Math.floor((x - MX0 + 2) / CELL) % 7]));
+  bed(L, [MX0 - 1, N0 - 1.05, X1 + 2.3, N0], (x, z) => (h2(Math.floor(x / 1.3), 5) < 0.16 ? null : z < N0 - 0.72 ? "" : KIND[Math.floor((x - MX0 + 2) / CELL) % 7])); yield;
   bed(L, [E0, N0, E0 + 1.05, Z1], (x, z) => (Math.abs(z - ez) < 4.6 || h2(Math.floor(z / 1.3), 9) < 0.16 ? null : x > E0 + 0.72 ? "" : KIND[Math.floor((z - MZ0 + 8) / CELL) % 7]));
 }
 

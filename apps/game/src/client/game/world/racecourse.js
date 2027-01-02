@@ -45,30 +45,30 @@ const L = outing({
 /** What there is to find here, in the shape of SECRETS (surroundings.js). The server doesn't know it: nothing is won. */
 export const LUCKY = { name: "Le fer du champion", at: { x: 191.2, y: 0, z: -86.6 }, r: 1.8, hint: "Derrière les tribunes, là où personne ne passe", text: () => "Un fer à cheval doré, perdu le jour de l'ouverture. Celui qui le portait court peut-être encore." };
 
-export function init() {
-  raise(L, (v, far, near) => { track(v, near); stands(v, far); finish(v, far); infield(v, far, near); approach(v, far, near); paddock(v, far, near); drinks(v, far, near); });
-  sign(L, 103.6, -46.6, "L'hippodrome", [124, -57]); boards(); ghostUp(); barrier(); heads(); lamps = new Glow(30, L.root); slips = new Glow(150, L.root, true);
+export function* init() {
+  yield* raise(L, function* (v, far, near) { yield* track(v, near); yield; stands(v, far); yield; finish(v, far); yield; infield(v, far, near); yield; approach(v, far, near); yield; paddock(v, far, near); yield; drinks(v, far, near); yield; });
+  yield; sign(L, 103.6, -46.6, "L'hippodrome", [124, -57]); yield; boards(); yield; ghostUp(); yield; barrier(); yield; heads(); yield; lamps = new Glow(30, L.root); yield; slips = new Glow(150, L.root, true); yield;
   L.offer = offer; L.step = step;
 }
 
 /* --- the sand, the two rails, the hedges --- */
 const SAND = ["#cfae7c", "#c8a673", "#d5b586"], WHITE = "#f3f0e7";
-function track(v, near) {
+function* track(v, near) {
   v.auto = false; natOn("earth");
-  for (let x = CX - 38; x < CX + 38; x++) for (let z = CZ - 20; z < CZ + 20; z++) {
+  for (let x = CX - 38; x < CX + 38; x++, yield) for (let z = CZ - 20; z < CZ + 20; z++) {
     const o = [0, 1, 2, 3].map((i) => Math.abs(core(x + 0.25 + (i & 1) * 0.5, z + 0.25 + (i >> 1) * 0.5) - R)), c = mix(SAND, x, z);
     if (o.every((d) => d < W)) v.top(x, 0.04, z, 1, 1, c); else o.forEach((d, i) => { if (d < W) v.top(x + (i & 1) * 0.5, 0.04, z + (i >> 1) * 0.5, 0.5, 0.5, c); });
   }
   natOff();
   // where they ran: three darker furrows, raked along the way
-  for (let s = 0; s < LAP; s += 0.5) for (const o of [-1.7, 0.1, 1.8]) if (h2(s, o) > 0.24) { const [x, z] = at(s, o + Math.sin(s * 0.13 + o) * 0.25); near.top(x - 0.2, 0.05, z - 0.2, 0.42, 0.42, h2(o, s) > 0.5 ? "#c19f6d" : "#c5a370"); }
+  for (let s = 0; s < LAP; s += 0.5, yield) for (const o of [-1.7, 0.1, 1.8]) if (h2(s, o) > 0.24) { const [x, z] = at(s, o + Math.sin(s * 0.13 + o) * 0.25); near.top(x - 0.2, 0.05, z - 0.2, 0.42, 0.42, h2(o, s) > 0.5 ? "#c19f6d" : "#c5a370"); }
   // the line: two rows of black and white squares
   for (let i = 0; i < 14; i++) for (const k of [0, 1]) v.top(CX - 0.5 + k * 0.5, 0.055, N_Z - W + i * 0.5, 0.5, 0.5, (i + k) % 2 ? "#26262e" : WHITE);
   v.auto = true;
   // the rails: a post every 2.5 m, a flat top. Open at the gate in the west, and between the line and the stands
   for (const [o, y] of [[W + 0.35, 1.05], [-W - 0.35, 0.95]]) {
     const len = LAP * ((R + o) / R), n = Math.round(len / 0.5); let last = null;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n; i++, yield) {
       const s = (i / n) * LAP, [x, z] = at(s, o); if (o > 0 ? (z < CZ - R && Math.abs(x - CX) < 4) || (x < CX - HALF - R && Math.abs(z - CZ) < 3) : Math.abs(z - CZ) < 1.6 && x < CX) { last = null; continue; }
       const straight = Math.abs(x - CX) < HALF; if (straight && i % 5) { /* the straight's rail is one plank per span */ } else if (straight) { const x1 = at(s + (2.5 * LAP) / len, o)[0], a = Math.max(CX - HALF, Math.min(x, x1)), b = Math.min(CX + HALF, Math.max(x, x1)); rail(v, a, z - 0.07, b - a, 0.14, y); }
       else rail(v, x - 0.3, z - 0.3, 0.6, 0.6, y, last); last = [x, z];
@@ -76,7 +76,7 @@ function track(v, near) {
     }
   }
   // the hedges: clipped box between two white posts, flowers on top
-  for (const s of HEDGES) { const [x, z, a] = at(s, 0), ns = Math.abs(Math.cos(a)) > 0.7, w = ns ? 0.9 : 2 * W - 0.3, d = ns ? 2 * W - 0.3 : 0.9; v.auto = false; natOn("bush");
+  for (const s of HEDGES) { yield; const [x, z, a] = at(s, 0), ns = Math.abs(Math.cos(a)) > 0.7, w = ns ? 0.9 : 2 * W - 0.3, d = ns ? 2 * W - 0.3 : 0.9; v.auto = false; natOn("bush");
     for (let i = 0; i < 7; i++) { const t = -W + 0.15 + i * ((2 * W - 0.3) / 7), l = (2 * W - 0.3) / 7, h = 0.8 + h2(i, s) * 0.12; v.box(x + (ns ? -0.4 : t), 0.03, z + (ns ? t : -0.4), ns ? 0.8 : l, h, ns ? l : 0.8, mix(["#2f6b34", "#37763a", "#2a6030"], i, s)); for (let k = 0; k < 3; k++) bloom(L, x + (ns ? -0.3 + h2(k, i) * 0.6 : t + h2(k, i) * l), z + (ns ? t + h2(i, k) * l : -0.3 + h2(i, k) * 0.6), ["white", "gold", "red"][(k + i) % 3], h - 0.2); } // (sunk in the leaves: only their heads come out)
     natOff(); v.auto = true; solid(x - w / 2, 0, z - d / 2, w, 0.86, d);
     for (const o of [-W + 0.02, W - 0.02]) { const [px, pz] = at(s, o); v.box(px - 0.14, 0, pz - 0.14, 0.28, 1.35, 0.28, WHITE).box(px - 0.2, 1.35, pz - 0.2, 0.4, 0.22, 0.4, "#b3202f"); } }
@@ -216,7 +216,7 @@ function drinks(v, far, near) { // a counter under an awning, two barrels to sta
 const MARKS = 16, STEP = 0.1, CUPS = [45, 34, 27], best = () => kept("race").best;
 const G = { on: null, t: 0, next: 1, off: 0, log: [], ring: 0, say: 0, cheer: 0, figure: null, swing: 9, clean: 0, done: [], splits: [], ref: null, gap: null, side: 0, show: null, up: 1 };
 const line = () => { const p = player.position; return Math.abs(p.x - CX + 1.2) < 3 && Math.abs(p.z - N_Z) < W + 2.2; };
-const offer = () => ((!G.on || G.on === "done") && line() ? { text: best() ? "prendre le départ contre ton fantôme" : "prendre le départ", run: start } : G.on === "run" && !playing() ? { text: "arrêter la course", run: () => stop() } : nearLucky() ? { text: "ramasser le fer du champion", run: lucky } : null);
+const offer = () => ((!G.on || G.on === "done") && line() ? { text: best() ? "prendre le départ contre ton fantôme" : "prendre le départ", run: start } : G.on === "run" && !playing() ? { text: "arrêter la course", run: () => stop() } : nearLucky() ? { text: "ramasser le fer du champion", run: lucky, secret: true } : null);
 const nearLucky = () => !kept("race").shoe && Math.hypot(player.position.x - LUCKY.at.x, player.position.z - LUCKY.at.z) < LUCKY.r && player.position.y < 1;
 let shoe = 0;
 function lucky() { kept("race").shoe = true; keep(); shoe = 8; play("harp-4", null, 0.5); burst(V(LUCKY.at.x, 1.2, LUCKY.at.z), "#f5d76e", 22, 3); }

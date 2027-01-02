@@ -1,4 +1,5 @@
 import type { Trial } from "../declare.ts";
+import { step } from "../../game/engine/slices.js";
 
 export default {
   name: "Le grand arbre creux",
@@ -6,8 +7,6 @@ export default {
   load: async () => {
     // Asked for before the world is built: nothing else grows where it stands.
     const { init } = await import("../../game/world/great-tree.js");
-    return () => {
-      init();
-    };
+    return () => step(init);
   },
 } satisfies Trial;

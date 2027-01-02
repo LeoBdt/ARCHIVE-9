@@ -1,4 +1,5 @@
 import type { Trial } from "../declare.ts";
+import { step } from "../../game/engine/slices.js";
 
 export default {
   name: "Les ruines suspendues",
@@ -6,8 +7,6 @@ export default {
   load: async () => {
     // Asked for before the world is built: it takes its bay from the mountains.
     const { init } = await import("../../game/world/ruins.js");
-    return () => {
-      init();
-    };
+    return () => step(init);
   },
 } satisfies Trial;

@@ -48,11 +48,11 @@ export function bay([x0, z0, x1, z1], inside) {
 }
 
 /* --- one place --- */
-// o: { id, name, at: [x, z], r: how near its name shows, box, and the hooks of MORE.lands }. offer(): what E does right here, { text, run } or null. step(dt, near)
+// o: { id, name, at: [x, z], r: how near its name shows, box, and the hooks of MORE.lands }. offer(): what E does right here, { text, run } or null (secret: it finds something hidden, and is said in gold). step(dt, near)
 const AWAY = 30, busy = () => S.tp || S.st || S.follow || S.intro || mapOpen();
 export function outing(o) {
   const L = Object.assign(o, { left: -99, here: false, clock: 0, glow: null, near: null, d: 999 });
-  L.line = () => { const q = L.offer && !busy() ? L.offer() : null; return q ? hereKey(q.key ?? "E", q.text) : L.note?.() ?? null; };
+  L.line = () => { const q = L.offer && !busy() ? L.offer() : null; return q ? hereKey(q.key ?? "E", q.text, q.secret) : L.note?.() ?? null; };
   L.tick = (dt) => {
     if (!L.built) return; const p = player.position; L.clock += dt; L.d = Math.hypot(p.x - o.at[0], p.z - o.at[1]);
     const inIt = o.inside ? o.inside(p) : L.d < o.r;
@@ -89,10 +89,10 @@ function embody(...voxes) {
   return n;
 }
 // it goes up: make(v, far, near) fills three Vox, what gives its outline, what casts no shadow, what is only drawn from near by
-export function raise(L, make) {
+export function* raise(L, make) {
   L.lamps = []; L.cords = []; RL.scope = 0; try {
     const v = new Body(true), far = new Body(), near = new Body(), plants = new Vox(); plants.surf = plants.auto = false; plants.soft = true; L.v = v; L.plants = { v: plants, r: rng(L.id.length * 977 + 5) }; L.root = new T.Group(); L.root.name = "outing-" + L.id; L.near = new T.Group();
-    make(v, far, near); L.root.add(v.build(), far.build(false)); L.near.add(near.build(false)); if (plants.planted) L.near.add(plants.build(false)); L.root.add(L.near); add(L.root); embody(v, far, near);
+    yield* make(v, far, near) ?? []; L.root.add(v.build()); yield; L.root.add(far.build(false)); yield; L.near.add(near.build(false)); yield; if (plants.planted) L.near.add(plants.build(false)); L.root.add(L.near); add(L.root); embody(v, far, near);
   } finally { RL.scope = null; }
   if (L.cords.length) L.near.add(cords(L.cords));
   if (L.lamps.length) { L.glow = new T.Points(new T.BufferGeometry().setAttribute("position", new T.Float32BufferAttribute(L.lamps.flat(), 3)), new T.PointsMaterial({ map: haloTex, color: "#ffb45a", size: 4.2, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, fog: false })); L.glow.raycast = () => { /* the pointer goes through */ }; L.root.add(L.glow); }

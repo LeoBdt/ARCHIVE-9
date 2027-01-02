@@ -1,4 +1,5 @@
 import type { Trial } from "../declare.ts";
+import { step } from "../../game/engine/slices.js";
 
 export default {
   name: "L'épave du lac",
@@ -6,8 +7,6 @@ export default {
   load: async () => {
     // Asked for before the world is built: nothing else grows where it lies.
     const { init } = await import("../../game/world/wreck.js");
-    return () => {
-      init();
-    };
+    return () => step(init);
   },
 } satisfies Trial;
