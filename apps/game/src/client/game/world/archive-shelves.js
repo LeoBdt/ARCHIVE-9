@@ -1,5 +1,6 @@
 import { V } from "../engine/boot.js";
 import { DRAWERS } from "../data/server-data.js";
+import { atOnce } from "../engine/slices.js";
 import { S, Vox, add, dispose, solid } from "../engine/three-setup.js";
 import { label } from "../engine/labels.js";
 import { fiche } from "../ui/info-sheet.js";
@@ -42,19 +43,20 @@ function tag(v, s, r) {
 }
 const nameAt = (s, r) => { const { box, level } = rowAt(r), { x, w } = boxOf(s, box); return V((s.f > 0) === (box > 0) ? x + w + 0.3 : x - 0.3, s.p.y + 0.42 + level * ARCH.ROW, s.p.z + s.f * 0.35); };
 // the scrolls of a shelf, redrawn when one comes or goes (the cases are drawn once, all together)
-export function drawShelf(s) {
-  if (s.mesh) dispose(s.mesh);
+export function* shelfDrawn(s) {
   const sv = new Vox();
-  for (const t of shelfSlots(s)) posteScroll(sv, t, t.sp * 0.8, s.f, DRAWERS[t.dr][1]);
+  for (const t of shelfSlots(s)) { posteScroll(sv, t, t.sp * 0.8, s.f, DRAWERS[t.dr][1]); yield; }
+  if (s.mesh) dispose(s.mesh);
   s.mesh = s.scrolls = sv.build(false); s.mesh.visible = !s.views.includes(S.st); add(s.mesh);
 }
+export const drawShelf = (s) => atOnce(shelfDrawn(s));
 export const slotOf = (s, dr) => { const r = rowFor(s, dr), n = rowCount(s, r); return slotAt(s, r, n, packOf(s, r, n + 1)); };
 
 export const titleOf = (ds) => (ds.name === "Le Royaume" ? "Dossier du Royaume" : `Dossier de ${ds.name}`);
 // the shelves of one floor. at(aisle): the north edge of an aisle; Y: the floor; from: how many shelves there are already (their notes go by number)
-export function buildShelves(b, places, { cx, Y = 0, at: aisleAt, from = 0 }) {
+export function* buildShelves(b, places, { cx, Y = 0, at: aisleAt, from = 0 }) {
   const { UNIT, AISLE, DEEP } = ARCH, pitch = AISLE + 2 * DEEP, shelves = [], frames = new Vox(), H = 2.7;
-  places.forEach(({ ds, rows, cases, span, aisle, north, east, j }, i) => {
+  for (const [i, { ds, rows, cases, span, aisle, north, east, j }] of places.entries()) {
     // p: the shelf's left end and the line its scrolls lie on; f: +1 it faces south, -1 north; az: the middle of its aisle
     const W = span * UNIT - 0.4, f = north ? 1 : -1, at = aisleAt(aisle), az = at + pitch / 2;
     const p = V(east ? cx + ARCH.NAVE / 2 + j * UNIT + 0.2 : cx - ARCH.NAVE / 2 - (j + span) * UNIT + 0.2, Y, north ? at + 0.15 : at + pitch - 0.15), mx = p.x + W / 2;
@@ -77,10 +79,11 @@ export function buildShelves(b, places, { cx, Y = 0, at: aisleAt, from = 0 }) {
       const { x, w } = boxOf(sh_, k);
       frames.box(x - 0.1, Y + F, zb(-0.15, 0.1), w + 0.2, H, 0.1, "#4a2f18").box(x - 0.18, Y + F, zb(-0.15, 0.6), 0.08, H, 0.6, "#5a3a1e").box(x + w + 0.1, Y + F, zb(-0.15, 0.6), 0.08, H, 0.6, "#5a3a1e").box(x - 0.22, Y + F + H, zb(-0.18, 0.66), w + 0.44, 0.1, 0.66, "#5a3a1e");
       for (let l = 0; l <= ARCH.LEVELS; l++) frames.box(x - 0.1, Y + 0.12 + l * ARCH.ROW, zb(-0.05, 0.5), w + 0.2, 0.05, 0.5, "#6b4527");
+      yield;
     }
     rows.forEach((_, r) => tag(frames, sh_, r));
-    frames.box(mx - 0.45, Y + F + H + 0.02, zb(0.48, 0.03), 0.9, 0.16, 0.03, from + i ? "#d9b84a" : "#b3202f", !(from + i));
-  });
+    frames.box(mx - 0.45, Y + F + H + 0.02, zb(0.48, 0.03), 0.9, 0.16, 0.03, from + i ? "#d9b84a" : "#b3202f", !(from + i)); yield;
+  }
   add(frames.build());
   return shelves;
 }

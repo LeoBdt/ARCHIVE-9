@@ -58,6 +58,26 @@ html.ui2{
   #crumb span{width:8px;height:12px;border:0;background:linear-gradient(var(--red),var(--red)) 0 0/4px 12px no-repeat,linear-gradient(var(--red),var(--red)) 4px 4px/4px 4px no-repeat;clip-path:polygon(0 0,2px 0,2px 2px,4px 2px,4px 4px,6px 4px,6px 8px,4px 8px,4px 10px,2px 10px,2px 12px,0 12px);background:var(--red)}
   #crumb b{font:400 16px/14px var(--px);letter-spacing:0;text-transform:uppercase;padding:2px 6px;margin:-2px 0;color:var(--dark);background:var(--red);box-shadow:inset 0 2px 0 #ff8a94,inset 0 -2px 0 #b3202f}
 
+  /* ---------- the game's own figures, hung under the title block (ui/stats.js) ---------- */
+  .tl.win:has(>.stats){min-width:272px} /* as wide as on the longest day: both keep one width */
+  .tl.win:has(#statlist:not([hidden])){z-index:4} /* unfolded, it covers the keys at the bottom */
+  .stats.win{box-sizing:border-box;position:absolute;left:-2px;top:calc(100% + 12px);width:276px;font-size:12px;line-height:18px}
+  .stats>button{display:grid;grid-template-columns:84px 90px 1fr;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+  .stats>button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+  .stats>button>span{display:block;padding:9px 6px 7px 12px}
+  .stats>button>span+span{border-left:2px solid var(--dark);box-shadow:inset 2px 0 0 #33333b}
+  .stats>button b{display:block;font:700 24px/22px var(--px);color:#fff;white-space:nowrap}
+  .stats>button b[data-long]{font-size:16px}
+  .stats>button span>span{display:flex;align-items:center;gap:5px;margin-top:4px;white-space:nowrap}
+  .stats i{flex:none;width:7px;height:9px;background:var(--g-s-gold) 0 0/7px 9px no-repeat;image-rendering:pixelated}
+  .stats i:not([data-s]),.stats i[data-s=""]{display:none}
+  .stats i[data-s=ok]{width:6px;height:6px;background:var(--green);box-shadow:0 0 0 2px var(--dark)}
+  .stats i[data-s=bad]{background-image:var(--g-s-red)}
+  #statlist{max-height:calc(100vh - var(--top,130px) - 82px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#8d8d98 var(--dark)}
+  #statlist h4{margin:0;padding:10px 14px 4px;border-top:2px solid var(--dark);box-shadow:inset 0 2px 0 var(--line);font:400 16px/16px var(--px);color:#ff6b78}
+  #statlist dl{display:grid;grid-template-columns:auto 1fr;gap:0 12px;margin:0;padding:0 14px 9px;line-height:19px}
+  #statlist dd{margin:0;text-align:right;color:#fff;font-weight:700}
+
   /* ---------- the menu bar: plates side by side ---------- */
   .tr{filter:drop-shadow(4px 4px 0 #0a0a0d8c)}
   .hud.tr button,.hud.tr button[aria-pressed]{height:36px;min-width:36px;margin-left:8px;padding:0 6px;gap:6px;border:2px solid transparent;border-image:var(--b-ink) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;box-shadow:none;transition:none}
@@ -80,11 +100,17 @@ html.ui2{
   #line .kt b{font:400 16px/16px var(--px);letter-spacing:0}
   #line .kt span{margin-left:12px}
   #line .kr{gap:8px}
-  #line .kr>span{gap:8px;height:34px;box-sizing:border-box;padding:0 10px 0 5px;border:2px solid transparent;border-image:var(--f-plate-dim) 12 fill / 6px / 0;background:var(--ink);background-clip:padding-box;box-shadow:none;color:#fff}
+  /* a cap is 26 tall with the edge drawn under it: 6 over it, 6 under it */
+  #line .kr>span{gap:8px;height:38px;box-sizing:border-box;padding:0 12px 0 6px;border:2px solid transparent;border-image:var(--f-plate-dim) 12 fill / 6px / 0;background:var(--ink);background-clip:padding-box;box-shadow:none;color:#fff}
   #line .kr>span.esc{border-image-source:var(--f-plate-red)}
-  #line .kr>span.alt{border-image-source:var(--f-plate-cyan)}
   #line .ks{padding:0;gap:4px}
+  /* what a key does right here: green, larger, over the keys that are always there; gold when it reveals a secret (.sec), and only then. It hops in, its key is pressed twice, then it is still */
+  .goact{display:inline-flex;align-items:center;gap:10px;height:46px;box-sizing:border-box;padding:0 16px 0 8px;border:2px solid transparent;border-image:var(--f-plate-green) 12 fill / 6px / 0;background:var(--ink);background-clip:padding-box;color:var(--green);font:700 14px/16px var(--mono);white-space:nowrap}
+  .goact.sec{border-image-source:var(--f-plate-gold);color:var(--gold)}
+  .goact :is(.u2k.gn,.u2k.gd){top:0;margin:0 0 4px}
+  @media (prefers-reduced-motion:no-preference){.goact{animation:goin .25s steps(5)}.goact .u2k{animation:gokey .5s steps(2) .3s 2}}
   #line .ks i{padding:0 2px}
+  #line .ks kbd.kc{top:0;margin:0 0 4px!important}
 
   /* ---------- the bubble under the mouse ---------- */
   #tip.win{min-width:200px;box-shadow:var(--shade)}
@@ -258,6 +284,8 @@ html.ui2{
   #opts .cols>div:nth-child(n+3){border-top:2px solid var(--dark);box-shadow:inset 0 2px 0 var(--line)}
   #opts .cols>div:nth-child(4){box-shadow:inset 2px 2px 0 var(--line)}
   #opts .mx{gap:8px 10px;padding:2px 14px 12px}
+  #opts .om .key{margin:0;padding:4px 14px 12px}
+  #opts .om .key kbd{margin-right:7px!important}
   #opts .emol{padding:3px 14px 6px;gap:5px 6px}
   #opts .emol span{gap:6px;color:var(--w);opacity:1}
   #opts .emol kbd{top:-2px;position:relative;box-sizing:border-box;min-width:24px;height:22px;margin:0 0 -4px;padding:0 4px;border:4px solid transparent;border-image:var(--b-light) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;box-shadow:none;font:400 16px/12px var(--px);text-align:center}
@@ -268,8 +296,8 @@ html.ui2{
   #opts .lu.on{border-color:#8d8d98}
   /* a small window: three emotes a row; too short for two columns, one that scrolls */
   @media (max-width:1100px){#opts .emol{grid-template-columns:repeat(3,1fr)}}
-  @media (max-aspect-ratio:1/1){#opts[style*="block"]{grid-template-columns:1fr;grid-template-rows:auto 1fr}#opts .ot{border-right:0;border-bottom:2px solid var(--dark)}#opts .om{max-height:calc(92vh - 176px)}#opts.two .om{column-count:1}#opts .emol{grid-template-columns:1fr 1fr}}
-  @media (max-height:660px){#opts.two .om{column-count:1}}
+  @media (max-aspect-ratio:1/1){#opts[style*="block"]{grid-template-columns:1fr;grid-template-rows:auto 1fr}#opts .ot{border-right:0;border-bottom:2px solid var(--dark)}#opts .om{max-height:calc(92vh - 176px)}#opts.two .om{column-count:auto}#opts .emol{grid-template-columns:1fr 1fr}}
+  @media (max-height:660px){#opts.two .om{column-count:auto}}
 
   /* ---------- the map ---------- */
   #map .mh{padding:10px 16px 9px}
@@ -494,8 +522,9 @@ html.ui2{
   .sx .pl{border:2px solid transparent;border-image:var(--f-iron-gold) 24 / 12px / 2px;clip-path:none;background:var(--ink);background-clip:padding-box;padding:16px 22px}
   .sx .pl h3{font-size:16px;letter-spacing:0}
   .ecgo,.u2go{font:700 12px/16px var(--mono)}
-  .u2k,.u2k.gd{position:relative;top:-2px;box-sizing:border-box;min-width:24px;height:22px;margin:0 0 -4px;padding:0 4px;border:4px solid transparent;border-image:var(--b-light) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;box-shadow:none;font:400 16px/12px var(--px);letter-spacing:0;text-align:center}
-  .u2k.gd{border-image-source:var(--b-gold);height:30px;padding:4px 8px;margin:0}
+  .u2k,.u2k.gn,.u2k.gd{position:relative;top:-2px;box-sizing:border-box;min-width:24px;height:22px;margin:0 0 -4px;padding:0 4px;border:4px solid transparent;border-image:var(--b-light) 16 16 24 16 fill / 8px 8px 12px 8px / 0 0 4px 0;background:none;box-shadow:none;font:400 16px/12px var(--px);letter-spacing:0;text-align:center}
+  .u2k.gn{border-image-source:var(--b-green)}.u2k.gd{border-image-source:var(--b-gold)}
+  .u2k:is(.gn,.gd){height:30px;padding:4px 8px;margin:0}
   .u2go{gap:10px;padding:7px 14px 8px 9px;border:2px solid transparent;border-image:var(--f-plate) 12 fill / 6px / 2px;background:none;box-shadow:none;color:#fff}
   /* the red banner: cloth, a gold hem, a fringe */
   .u2cl{background:var(--t-cloth) 0 0/16px;box-shadow:inset 6px 0 0 #8a1f2b,inset -6px 0 0 #8a1f2b,inset 8px 0 0 #a87a10,inset -8px 0 0 #a87a10,inset 12px 0 0 #f5d76e,inset -12px 0 0 #f5d76e,inset 14px 0 0 #8a1f2b,inset -14px 0 0 #8a1f2b;image-rendering:pixelated;clip-path:polygon(0 0,100% 0,100% 100%,calc(100% - 24px) 100%,calc(100% - 24px) calc(100% - 4px),calc(100% - 72px) calc(100% - 4px),calc(100% - 72px) calc(100% - 8px),calc(100% - 120px) calc(100% - 8px),calc(100% - 120px) calc(100% - 14px),calc(100% - 168px) calc(100% - 14px),calc(100% - 168px) calc(100% - 20px),calc(100% - 216px) calc(100% - 20px),calc(100% - 216px) calc(100% - 28px),calc(50% + 48px) calc(100% - 28px),calc(50% + 48px) calc(100% - 36px),calc(50% - 48px) calc(100% - 36px),calc(50% - 48px) calc(100% - 28px),216px calc(100% - 28px),216px calc(100% - 20px),168px calc(100% - 20px),168px calc(100% - 14px),120px calc(100% - 14px),120px calc(100% - 8px),72px calc(100% - 8px),72px calc(100% - 4px),24px calc(100% - 4px),24px 100%,0 100%)}
@@ -592,3 +621,6 @@ html.ui2{
   body:is(.st,.fl) #line.bc{transform:translateX(round(-50%,1px))}
 }
 @media (prefers-reduced-motion:reduce){html.ui2 *{transition:none!important}}
+/* outside: a nested sheet can't hold them */
+@keyframes goin{0%{translate:0 12px;scale:.8}}
+@keyframes gokey{50%{translate:0 3px}}

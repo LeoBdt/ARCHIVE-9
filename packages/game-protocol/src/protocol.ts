@@ -42,6 +42,20 @@ export interface WirePlayer {
   emote: PlayedEmote | null;
 }
 
+/** How the game's server is doing, over its last few seconds: the same figures for everyone, and nothing of anyone. */
+export interface ServerFigures {
+  /** Milliseconds of work in a tick, on average. */
+  work: number;
+  /** Ticks a second. */
+  rate: number;
+  /** The memory the program takes, in MB. */
+  memory: number;
+  /** Minutes since it started. */
+  up: number;
+  /** The most players it lets in. */
+  places: number;
+}
+
 /** An emote, and when it began on the server's clock: everyone sees the same beat. */
 export interface PlayedEmote {
   id: Emote;
@@ -49,8 +63,8 @@ export interface PlayedEmote {
 }
 
 export type ServerMessage =
-  /** The first one: who you are, where you stand, who is here. `account`: what it holds now, another machine may have changed it; null when this server keeps none. */
-  | { t: "welcome"; id: number; memberId: string; now: number; pose: WirePose; players: WirePlayer[]; account: GameAccount | null }
+  /** The first one: who you are, where you stand, who is here. `account`: what it holds now, another machine may have changed it; null when this server keeps none. `figures`: it knows the option `stats` and the ping that asks for figures; an older one would cut the page that sends them. */
+  | { t: "welcome"; id: number; memberId: string; now: number; pose: WirePose; players: WirePlayer[]; account: GameAccount | null; figures?: true }
   | { t: "join"; player: WirePlayer }
   | { t: "leave"; id: number }
   /** Everyone who moved since the last tick. `ago`: how long before `now` they stood there, by their own page's reading of the server's clock; below 0 when it reads ahead. Several for one person, in order, when they came together. */
@@ -72,7 +86,8 @@ export type ServerMessage =
   | { t: "back"; n: number; pose: WirePose }
   /** Ask the site for a new ticket: this one ends soon. */
   | { t: "renew" }
-  | { t: "pong"; at: number; now: number };
+  /** `figures`: only for a ping that asked for them. */
+  | { t: "pong"; at: number; now: number; figures?: ServerFigures };
 
 /** Why the server closes a connection. */
 export const CLOSE = {

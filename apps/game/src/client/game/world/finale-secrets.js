@@ -1,3 +1,4 @@
+import { whenBuilt } from "../engine/slices.js";
 import { $, REDUCED, T, V, rng } from "../engine/boot.js";
 import { S, Vox, add, cam, simT } from "../engine/three-setup.js";
 import { CX, CZ, mountAt } from "./land.js";
@@ -273,5 +274,5 @@ FW.skip = () => {
   S.tr = 0.8; finaleCineEnd(); annCut(Math.max(0, FW.ms - to * 1000));
 };
 FINALES.secrets = { name: FIN_TITLE, done: () => finaleDone(), show: finaleShow, sync: () => starSync() };
-setTimeout(starSync, 600);
+whenBuilt(starSync, { ms: 600 });
 }

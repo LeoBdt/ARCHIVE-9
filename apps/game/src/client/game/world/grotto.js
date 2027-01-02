@@ -30,20 +30,20 @@ const inHall = (x, z) => open(x, z) || HALL.some(([a, b]) => x >= a && x < a + 4
 const G = { k: 0, map: null, fall: null, rays: null, petals: null, root: null };
 const mute = (m, o = 6) => { m.renderOrder = o; m.raycast = () => { /* the pointer goes through */ }; return m; };
 
-export function init() {
+export function* init() {
   RL.scope = 0; G.root = new T.Group();
-  try { const v = new Vox(), far = new Vox(); vault(v, far); garden(v, far); add(v.build()); add(far.build(false)); G.root.add(pool(), stream(), rays(), petals()); } finally { RL.scope = null; }
+  try { const v = new Vox(), far = new Vox(); yield* vault(v, far); yield* garden(v, far); yield; add(v.build()); yield; add(far.build(false)); G.root.add(pool(), stream(), rays(), petals()); } finally { RL.scope = null; }
   camVolume({ name: "garden", in: (p) => open(p.x, p.z) && p.y < 5, dist: 9, pitch: [0.1, 1.2], closed: true }); // as the cave around it
   add(G.root); light(); critters.push({ tick });
 }
 
 /* --- the rock: what closes the steps of the vault, blocks that break its corners, stones hanging from it and standing on the ground --- */
 const ST = ["#4a505c", "#434955", "#525966", "#575248", "#3f4550"];
-function vault(v, far) {
+function* vault(v, far) {
   const at = (x, z) => CAVE.get(mIdx(x + 2, z + 2))?.[0] ?? (open(x + 2, z + 2) ? 26 : 0); natOn("rock");
   const cells = [...HALL, ...LOW];
   for (const [x, z, h] of cells) for (const [a, b, bit] of [[4, 0, 2], [-4, 0, 1], [0, 4, 32], [0, -4, 16]]) { const o = at(x + a, z + b); if (o && o < h) v.box(x + a, o, z + b, 4, h - o, 4, "#454b57", false, bit); }
-  for (const [x, z, h] of cells) for (let i = 0; i < 9; i++) { // the vault, in lumps
+  for (const [x, z, h] of cells) for (let i = 0; i < 9; i++) { yield; // the vault, in lumps
     const a = h2(x + i, z), b = h2(z - i, x + 3), s = 0.9 + h2(i, x + z) * 1.5, d = 0.3 + h2(x * 2 + i, z) * 1.1; v.box(x + a * (4 - s), h - d, z + b * (4 - s), s, d + 0.1, s * (0.7 + b * 0.5), ST[i % 5]);
   }
   // the walls: where a cell of the hall meets rock, a skirt of blocks, wider at the foot; thin where one walks in
@@ -53,30 +53,30 @@ function vault(v, far) {
   for (const [x, z, h] of HALL) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!at(x + dx * 4, z + dz * 4)) wall(x, z, dx, dz, h);
   // the lip of the hole: blocks that hang over the light, with what grows at its edge
   for (let i = 0; i < 40; i++) { const u = h2(i, 5) * 8, s = i % 4, w = 0.7 + h2(i, 8) * 1.3, d = 0.3 + h2(i, 11) * 0.9, y = 7.4 + h2(i, 3) * 8, x = s < 2 ? SKY[0] + Math.min(u, 8 - w) : s === 2 ? SKY[0] : SKY[2] - d, z = s < 2 ? (s ? SKY[1] : SKY[3] - d) : SKY[1] + Math.min(u, 8 - w); v.box(x, y, z, s < 2 ? w : d, 0.7 + h2(i, 9) * 1.4, s < 2 ? d : w, ST[i % 5]); }
-  natOff(); natOn("bush");
+  natOff(); natOn("bush"); yield;
   for (let i = 0; i < 44; i++) { const u = h2(i, 25) * 7.4, s = i % 4, l = 0.8 + h2(i, 21) * 3.4, x = s < 2 ? SKY[0] + u : s === 2 ? SKY[0] + 0.25 : SKY[2] - 0.6, z = s < 2 ? (s ? SKY[1] + 0.25 : SKY[3] - 0.6) : SKY[1] + u, top = 9.4 + h2(i, 23) * 5; for (let k = 0; k < l * 2; k++) far.box(x + (h2(i, k) - 0.5) * 0.14, top - (k + 1) * 0.5, z + (h2(k, i) - 0.5) * 0.14, 0.34 - k * 0.025, 0.5, 0.34 - k * 0.025, k % 2 ? "#3f7a3e" : "#336a38"); }
   natOff(); natOn("rock");
   // hanging and standing stones, out of the way that goes round the water
   const spike = (x, z, h, y0) => { for (let k = 0, w = 0.5 + h * 0.14; k < 4; k++, w *= 0.68) { const t = h / 4; v.box(x - w / 2, y0 ? y0 - (k + 1) * t : k * t, z - w / 2, w, t + 0.02, w, ST[k % 3]); } if (!y0) solid(x - 0.3, 0, z - 0.3, 0.6, h, 0.6); };
-  for (let i = 0; i < 26; i++) { const c = cells[i % cells.length]; spike(c[0] + 0.7 + h2(i, 31) * 2.6, c[1] + 0.7 + h2(i, 33) * 2.6, 0.8 + h2(i, 35) * 2.2, c[2] - 0.2); }
+  yield; for (let i = 0; i < 26; i++) { const c = cells[i % cells.length]; spike(c[0] + 0.7 + h2(i, 31) * 2.6, c[1] + 0.7 + h2(i, 33) * 2.6, 0.8 + h2(i, 35) * 2.2, c[2] - 0.2); }
   for (const [x, z, h] of [[-194.6, -86.4, 1.8], [-193.7, -85.6, 1], [-177.6, -89.4, 1.5], [-190.8, -98.9, 1.3], [-181.6, -98.4, 0.9]]) spike(x, z, h, 0);
-  natOff();
-  for (const [x, z, h, c] of [[-194.8, -94.6, 2.2, "#7fe0ff"], [-194.1, -93.7, 1.3, "#9fd0ff"], [-181.6, -95.4, 1.9, "#c4a0ff"], [-181.1, -94.5, 1.1, "#7fe0ff"], [-186.4, -98.9, 1.5, "#c4a0ff"], [-185.6, -99.2, 2.1, "#7fe0ff"], [-191.4, -85.2, 1.2, "#7fe0ff"]]) { v.box(x - 0.2, 0, z - 0.2, 1, 0.26, 1, "#454a55"); g4Crystal(far, x, 0.24, z, 0.6, h, 0.6, c); solid(x, 0, z, 0.6, h, 0.6); }
+  natOff(); yield;
+  for (const [x, z, h, c] of [[-194.8, -94.6, 2.2, "#7fe0ff"], [-194.1, -93.7, 1.3, "#9fd0ff"], [-181.6, -95.4, 1.9, "#c4a0ff"], [-181.1, -94.5, 1.1, "#7fe0ff"], [-186.4, -98.9, 1.5, "#c4a0ff"], [-185.6, -99.2, 2.1, "#7fe0ff"], [-191.4, -85.2, 1.2, "#7fe0ff"]]) { yield; v.box(x - 0.2, 0, z - 0.2, 1, 0.26, 1, "#454a55"); g4Crystal(far, x, 0.24, z, 0.6, h, 0.6, c); solid(x, 0, z, 0.6, h, 0.6); }
 }
 
 /* --- the garden: the islet and its tree, the stones to cross by, moss, ferns, small mushrooms that glow, the bench --- */
 const wet = (x, z) => { const d = Math.hypot(x - TREE[0], z - TREE[1]); return d < R1 + (vnoise(x / 1.7 + 3, z / 1.7) - 0.5) * 0.9 && d > 2.05; };
 const CROSS = [[-187.5, -88.9], [-187.9, -90.1]];
-function garden(v, far) {
+function* garden(v, far) {
   const [tx, tz] = TREE, r = rng(907);
   natOn("rock"); for (let x = -192; x < -184; x += 0.5) for (let z = -96; z < -88; z += 0.5) { const cx = x + 0.25, cz = z + 0.25; if (!wet(cx, cz) && [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]].some(([a, b]) => wet(cx + a, cz + b))) v.box(x, 0, z, 0.5, 0.17 + h2(x, z) * 0.12, 0.5, ST[Math.floor(h2(z, x) * 3)]); }
-  for (const [x, z] of CROSS) { v.box(x - 0.5, 0, z - 0.45, 1, 0.24, 0.9, "#6a707c").box(x - 0.4, 0.24, z - 0.35, 0.8, 0.04, 0.7, "#767c88"); solid(x - 0.5, 0, z - 0.45, 1, 0.26, 0.9); } natOff();
+  yield; for (const [x, z] of CROSS) { v.box(x - 0.5, 0, z - 0.45, 1, 0.24, 0.9, "#6a707c").box(x - 0.4, 0.24, z - 0.35, 0.8, 0.04, 0.7, "#767c88"); solid(x - 0.5, 0, z - 0.45, 1, 0.26, 0.9); } natOff();
   v.auto = false; for (let x = -192; x < -184; x += 0.5) for (let z = -96; z < -88; z += 0.5) if (wet(x + 0.25, z + 0.25)) v.top(x, 0.03, z, 0.5, 0.5, Math.hypot(x - tx, z - tz) > 3 ? "#1d4a5c" : "#12333f"); v.auto = true;
   natOn("bush"); for (let x = -2.25; x < 2.2; x += 0.5) for (let z = -2.25; z < 2.2; z += 0.5) { const d = Math.hypot(x + 0.25, z + 0.25); if (d > 2.2) continue; const h = d > 1.75 ? 0.2 : 0.32; v.box(tx + x, 0, tz + z, 0.5, h + h2(x, z) * 0.07, 0.5, d > 1.75 ? "#4f8a48" : "#5a9a50"); } natOff();
   solid(tx - 1.7, 0, tz - 1.7, 3.4, 0.33, 3.4);
-  const tree = new Vox(); treeLeafy(tx, tz, rng(5), tree, BLOSSOM); add(tree.build());
+  yield; const tree = new Vox(); treeLeafy(tx, tz, rng(5), tree, BLOSSOM); add(tree.build());
   // moss on the ground of the hall, thicker near the light
-  natOn("bush"); for (let i = 0; i < 230; i++) { const x = -196 + r() * 19, z = -100 + r() * 15, s = 0.2 + r() * 0.34; if (!inHall(x, z) || wet(x, z) || Math.hypot(x - tx, z - tz) < 2.6 || r() > 1.5 - Math.hypot(x - tx, z - tz) / 9) continue; far.box(x, 0, z, s, 0.03 + r() * 0.06, s * (0.6 + r() * 0.6), i % 3 ? "#2c5232" : "#386840"); }
+  yield; natOn("bush"); for (let i = 0; i < 230; i++) { const x = -196 + r() * 19, z = -100 + r() * 15, s = 0.2 + r() * 0.34; if (!inHall(x, z) || wet(x, z) || Math.hypot(x - tx, z - tz) < 2.6 || r() > 1.5 - Math.hypot(x - tx, z - tz) / 9) continue; far.box(x, 0, z, s, 0.03 + r() * 0.06, s * (0.6 + r() * 0.6), i % 3 ? "#2c5232" : "#386840"); }
   for (let i = 0; i < 30; i++) { const a = r() * 6.28, d = 4.2 + r() * 1.5, x = tx + Math.cos(a) * d, z = tz + Math.sin(a) * d; if (!inHall(x, z)) continue; treeFern(far, x, 0, z, a, ["#4a8a44", "#5fa352"]); } natOff();
   for (let i = 0; i < 46; i++) { const c = HALL[i % HALL.length], a = r(), b = r(), x = c[0] + 0.7 + a * 2.6, z = c[1] + 0.7 + b * 2.6, h = 0.12 + r() * 0.24; if (Math.hypot(x - tx, z - tz) < 4.4) continue; v.box(x - 0.03, 0, z - 0.03, 0.07, h, 0.07, "#dfe8e4"); far.box(x - 0.1, h, z - 0.1, 0.21, 0.08, 0.21, i % 4 ? "#5fe8d8" : "#ff9ad0", true); }
   // petals on the water and on the grass

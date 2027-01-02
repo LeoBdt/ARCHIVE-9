@@ -2,6 +2,7 @@ import { REDUCED, T, pick, rng } from "../engine/boot.js";
 import { S, Vox, add, afterYou, cam, h2, simT, solid } from "../engine/three-setup.js";
 import { natOff, natOn } from "../engine/surfaces-nature.js";
 import { snd } from "../sound/sound.js";
+import { caller } from "../sound/animals.js";
 import { reliefAt } from "./relief.js";
 import { CROP_U, cropMat, deco, flora } from "./land.js";
 import { player } from "../actors/people.js";
@@ -86,6 +87,7 @@ function lavAround() {
 }
 // bees over the rows by day, in fair weather: they hang over a flower, then go to another; from time to time one goes home to the hive
 function lavBees() {
+  caller("bee", BUZZ, () => !!LAV.bees?.m.visible);
   const n = 14, B = (LAV.bees = { n, q: [], m: null, y: Math.max(0, reliefAt(-126, 57)) }), g = new Vox();
   g.box(-0.05, 0, -0.03, 0.034, 0.06, 0.06, "#2a1c10").box(-0.016, 0, -0.03, 0.033, 0.06, 0.06, "#f0b429").box(0.017, 0, -0.03, 0.033, 0.06, 0.06, "#2a1c10").box(0.05, 0.005, -0.025, 0.03, 0.05, 0.05, "#f0b429").box(-0.02, 0.06, -0.085, 0.045, 0.012, 0.06, "#eef4ff").box(-0.02, 0.06, 0.025, 0.045, 0.012, 0.06, "#eef4ff");
   B.m = new T.InstancedMesh(g.build(false).children[0].geometry, new T.MeshLambertMaterial({ vertexColors: true }), n); B.m.frustumCulled = false; B.m.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -98,9 +100,12 @@ let LAV_Q;
 let LAV_UP;
 let LAV_ONE;
 let LAV_P;
+// heard at one of them, which goes from flower to flower
+let BUZZ;
 export function lavTickBees(dt) {
   const B = LAV.bees; if (!B) return;
   B.m.visible = !S.isNight && !REDUCED && !(WXS.wet > 0.05) && Math.hypot(cam.position.x + 126, cam.position.z - 57) < 40; if (!B.m.visible) return;
+  BUZZ.copy(B.q[0].p); BUZZ.y += B.y;
   B.q.forEach((b, i) => {
     if (b.wait > 0) { b.wait -= dt; if (b.wait <= 0) lavSpot(b.to); }
     else { const dx = b.to.x - b.p.x, dy = b.to.y - b.p.y, dz = b.to.z - b.p.z, d = Math.hypot(dx, dy, dz), k = Math.min(1, (dt * 1.9) / Math.max(d, 1e-3)); b.p.x += dx * k; b.p.y += dy * k; b.p.z += dz * k; b.a = Math.atan2(-dz, dx); if (d < 0.05) b.wait = 0.8 + Math.random() * 2.6; }
@@ -117,5 +122,5 @@ LAV_M = new T.Matrix4();
 LAV_Q = new T.Quaternion();
 LAV_UP = new T.Vector3(0, 1, 0);
 LAV_ONE = new T.Vector3(0.7, 0.7, 0.7);
-LAV_P = new T.Vector3();
+BUZZ = new T.Vector3(1e4, 0, 0); LAV_P = new T.Vector3();
 }

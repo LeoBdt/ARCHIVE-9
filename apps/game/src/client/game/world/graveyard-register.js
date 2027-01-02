@@ -1,3 +1,4 @@
+import { whenBuilt } from "../engine/slices.js";
 import { $, fr } from "../engine/boot.js";
 import { BURIED, DRAWERS, DRAWER_KEYS, NAMES, SERVER_ID } from "../data/server-data.js";
 import { KINGDOM, graveRow } from "../data/snapshot.js";
@@ -71,7 +72,7 @@ export function init() {
 }
 OUT_ST.register = station(null, "Le registre des retraits", gyAt(8.4, 2.7, 6.4), gyAt(8.4, 1.2, 2.75), { mark: gyAt(8.4, 2.5, 2.75), line: "", leave: () => Object.assign(GR, { path: [], from: 0, back: [] }) });
 gyHot(OUT_ST.register, 7.9, 0, 2.35, 1, 1.35, 0.8, { quiet: true, tip: () => fiche("Le registre des retraits", removed() ? [`fragment${gyS(removed())} retiré${gyS(removed())} depuis le début`, fr(removed())] : "Aucun fragment retiré depuis le début") });
-setTimeout(() => { KEEPER_AT["Le registre des retraits"] = 3; }, 0); // ARCHIVE-3 keeps it, as the rest of the graveyard (78-say.js is read after this file)
+whenBuilt(() => { KEEPER_AT["Le registre des retraits"] = 3; }); // ARCHIVE-3 keeps it, as the rest of the graveyard (78-say.js is read after this file)
 
 OUT_ST.register.sheet = () => {
   const { m, d, lvl, list, word } = grAt(), all = removed();

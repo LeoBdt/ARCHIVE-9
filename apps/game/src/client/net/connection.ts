@@ -1,4 +1,4 @@
-import { CLOSE, PROTOCOL_VERSION, SUBPROTOCOL, type ServerMessage } from "@archive-9/game-protocol/protocol";
+import { CLOSE, PROTOCOL_VERSION, SUBPROTOCOL, type ServerFigures, type ServerMessage } from "@archive-9/game-protocol/protocol";
 import type { ClientMessage } from "@archive-9/game-protocol/client-message";
 
 export type Status =
@@ -28,6 +28,14 @@ export interface ConnectionDeps {
   openSocket?: (ticket: string) => WebSocket;
 }
 
+/** What went through the connection since it is measured. The messages are plain ASCII but for the names: a letter counts for a byte. */
+export interface Meter {
+  received: number;
+  sent: number;
+  /** What the server last said of itself. */
+  server: ServerFigures | null;
+}
+
 // BASE_URL is where the page lives (vite.config.ts): a trial asks for its own ticket and joins its own server.
 async function siteTicket(): Promise<string | null> {
   const response = await fetch(`/api${import.meta.env.BASE_URL}ticket`, { method: "POST" });
@@ -53,9 +61,31 @@ export class Connection {
   /** The next try, or the end of the wait for an answer. */
   #timer: ReturnType<typeof setTimeout> | undefined;
   #pings: ReturnType<typeof setInterval> | undefined;
+  #playing = false;
+  /** This server answers a ping that asks for its figures. */
+  #tells = false;
+  #meter: Meter | null = null;
+  #cuts = 0;
 
   constructor(deps: ConnectionDeps) {
     this.#deps = { askTicket: siteTicket, openSocket: siteSocket, ...deps };
+  }
+
+  /** Null while nobody looks: nothing is counted then, nor asked of the server. */
+  get meter(): Readonly<Meter> | null {
+    return this.#meter;
+  }
+
+  /** Times the game was cut since the page opened. */
+  get cuts(): number {
+    return this.#cuts;
+  }
+
+  measure(on: boolean): void {
+    if (on === (this.#meter !== null)) return;
+    this.#meter = on ? { received: 0, sent: 0, server: null } : null;
+    // Its first figures now, unless a ping is already on its way: two would look like a network gone silent.
+    if (on && this.#playing && !this.#unanswered) this.#beat();
   }
 
   /** Also what « Reprendre ici » does: the last window to connect takes over. */
@@ -71,7 +101,7 @@ export class Connection {
     clearTimeout(this.#timer);
     clearInterval(this.#pings);
     this.#attempt++;
-    this.#unanswered = false;
+    this.#unanswered = this.#playing = false;
     const socket = this.#socket;
     this.#socket = null;
     socket?.close();
@@ -80,7 +110,9 @@ export class Connection {
   /** False when it didn't leave. Moves don't queue behind others: the next one replaces them. */
   send(message: ClientMessage): boolean {
     if (this.#socket?.readyState !== 1 || (message.t === "move" && this.#socket.bufferedAmount > 0)) return false;
-    this.#socket.send(JSON.stringify(message));
+    const text = JSON.stringify(message);
+    this.#socket.send(text);
+    if (this.#meter) this.#meter.sent += text.length;
     return true;
   }
 
@@ -116,7 +148,10 @@ export class Connection {
     const socket = this.#deps.openSocket(ticket);
     this.#socket = socket;
     socket.onmessage = (event) => {
-      if (socket === this.#socket) this.#receive(JSON.parse(String(event.data)) as ServerMessage);
+      if (socket !== this.#socket) return;
+      const text = String(event.data);
+      if (this.#meter) this.#meter.received += text.length;
+      this.#receive(JSON.parse(text) as ServerMessage);
     };
     socket.onclose = (event) => {
       this.#closed(socket, event.code);
@@ -131,15 +166,26 @@ export class Connection {
     if (message.t === "welcome") {
       clearTimeout(this.#timer);
       this.#tries = 0;
+      this.#playing = true;
+      this.#tells = message.figures === true;
       this.#deps.onStatus("playing");
-      this.#ping();
-      this.#pings = setInterval(() => {
-        this.#ping();
-      }, PING_MS);
+      this.#beat();
     }
-    if (message.t === "pong") this.#unanswered = false;
+    if (message.t === "pong") {
+      this.#unanswered = false;
+      if (this.#meter && message.figures) this.#meter.server = message.figures;
+    }
     if (message.t === "renew") void this.#renew();
     this.#deps.onMessage(message);
+  }
+
+  /** A ping now, and the next ones from there. */
+  #beat(): void {
+    clearInterval(this.#pings);
+    this.#ping();
+    this.#pings = setInterval(() => {
+      this.#ping();
+    }, PING_MS);
   }
 
   /** The last ping never came back: the network went away without closing anything. */
@@ -153,7 +199,7 @@ export class Connection {
       return;
     }
     this.#unanswered = true;
-    this.send({ t: "ping", at: performance.now() });
+    this.send({ t: "ping", at: performance.now(), ...(this.#meter && this.#tells && { figures: true }) });
   }
 
   /** Tries until the site answers: the server waits a minute. When the site refuses, the server cuts and #connect says why. */
@@ -174,12 +220,18 @@ export class Connection {
     if (socket !== this.#socket) return;
     this.#socket = null;
     this.#unanswered = false;
+    const cut = this.#playing;
+    this.#playing = false;
+    if (this.#meter) this.#meter.server = null;
     clearInterval(this.#pings);
     clearTimeout(this.#timer);
     if (code === CLOSE.elsewhere) this.#deps.onStatus("elsewhere");
     else if (code === CLOSE.outdated) this.#deps.onStatus("outdated");
     else if (code === CLOSE.full) this.#deps.onStatus("full");
-    else this.#retry();
+    else {
+      if (cut) this.#cuts++;
+      this.#retry();
+    }
   }
 
   /** 1 s, 2 s, 4 s… up to 10 s, spread out so a restart doesn't bring everyone back at once. */

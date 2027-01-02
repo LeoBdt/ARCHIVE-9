@@ -120,6 +120,16 @@ export class Session {
     return this.#others.size;
   }
 
+  /** The last round trip to the server, in milliseconds. */
+  get trip() {
+    return this.#clock.trip;
+  }
+
+  /** Whether someone stands still on this screen for want of news of them. */
+  waits(local: number): boolean {
+    return [...this.#others.values()].some(({ track }) => track.waits(local));
+  }
+
   receive(message: ServerMessage, local: number): void {
     const other = "id" in message && typeof message.id === "number" ? this.#others.get(message.id) : undefined;
     switch (message.t) {
@@ -133,7 +143,7 @@ export class Session {
         this.#signs = new Allowance(SIGNS_PER_S, SIGNS_AT_ONCE, local);
         this.#warpDue = true;
         this.#purse?.begin();
-        this.#catchUp(message.account);
+        this.#catchUp(message.account, message.figures === true);
         this.#playing();
         break;
       case "join":
@@ -217,9 +227,9 @@ export class Session {
   }
 
   /** Another machine may have changed the account since: this page takes it, except for what it changed itself and couldn't say. */
-  #catchUp(account: GameAccount | null): void {
+  #catchUp(account: GameAccount | null, figures: boolean): void {
     const mine = this.#stage.mine();
-    const kept = this.#saves?.begin(account);
+    const kept = this.#saves?.begin(account, figures);
     this.#flying = [];
     if (!account) return;
     this.#purse?.own({ piece: account.owned, pet: account.pets, emote: account.emotes });

@@ -3,6 +3,7 @@ import { REDUCED } from "../engine/boot.js";
 import { Vox, h2, simT } from "../engine/three-setup.js";
 import { player } from "../actors/people.js";
 import { snd } from "../sound/sound.js";
+import { caller } from "../sound/animals.js";
 import { FXG, fxPut } from "../emotes/particles.js";
 import { DEC } from "../data/server-data.js";
 import { CEIL, FL, HOLE, WL, wet } from "./sewers-plan.js";
@@ -46,7 +47,7 @@ export function startLife(root) {
     if (t === 0 && Math.random() < dt * 0.15) turn = a + (Math.random() - 0.5) * 1.6; g.rotation.y += (turn - g.rotation.y) * Math.min(1, dt * 4); }); }
   // three rats keep to the walls, and run faster when you are near
   for (const [k, [x0, z0, x1, z1]] of [[64, -8.4, 87, -8.4], [101.4, 16, 101.4, 27], [87.4, -31, 87.4, -13]].entries()) { const v = new Vox().box(-0.12, 0.04, -0.28, 0.24, 0.2, 0.5, "#5a4f48").box(-0.09, 0.06, 0.2, 0.18, 0.15, 0.18, "#6b5f56").box(-0.12, 0.19, 0.2, 0.08, 0.08, 0.04, "#a87f78").box(0.04, 0.19, 0.2, 0.08, 0.08, 0.04, "#a87f78").box(-0.025, 0.08, -0.66, 0.05, 0.05, 0.4, "#a87f78").box(-0.03, 0.09, 0.37, 0.06, 0.05, 0.03, "#2b1d14"); let s = h2(k, 4), way = 1, stop = 1; const len = Math.hypot(x1 - x0, z1 - z0);
-    alive(root, v, (g, dt) => { const near = g.position.distanceTo(player.position) < 5; if ((stop -= dt) > 0 && !near) return; if (stop < -3 - k && !near) { stop = 1 + Math.random() * 3; return; } s += (way * dt * (near ? 5 : 2.4)) / len; if (s > 1 || s < 0) { s = Math.max(0, Math.min(1, s)); way *= -1; stop = 1 + Math.random() * 2; } g.position.set(x0 + (x1 - x0) * s, FL + Math.abs(Math.sin(simT * 16)) * 0.03, z0 + (z1 - z0) * s); g.rotation.y = Math.atan2((x1 - x0) * way, (z1 - z0) * way); }); }
+    const at = new T.Vector3(x0, FL, z0); caller("rat", at); alive(root, v, (g, dt) => { const near = g.position.distanceTo(player.position) < 5; at.copy(g.position); if ((stop -= dt) > 0 && !near) return; if (stop < -3 - k && !near) { stop = 1 + Math.random() * 3; return; } s += (way * dt * (near ? 5 : 2.4)) / len; if (s > 1 || s < 0) { s = Math.max(0, Math.min(1, s)); way *= -1; stop = 1 + Math.random() * 2; } g.position.set(x0 + (x1 - x0) * s, FL + Math.abs(Math.sin(simT * 16)) * 0.03, z0 + (z1 - z0) * s); g.rotation.y = Math.atan2((x1 - x0) * way, (z1 - z0) * way); }); }
   // the two wheels of the sluice, that turn a quarter now and then
   for (const x of [87, 93]) { const v = new Vox(); for (let i = 0; i < 28; i++) { const a = (i / 28) * Math.PI * 2; v.box(Math.cos(a) * 0.74 - 0.09, Math.sin(a) * 0.74 - 0.09, -0.06, 0.18, 0.18, 0.12, i % 7 ? "#7d2a30" : "#5e2228"); } v.box(-0.7, -0.05, -0.04, 1.4, 0.1, 0.08, "#6a252b").box(-0.05, -0.7, -0.04, 0.1, 1.4, 0.08, "#6a252b").box(-0.14, -0.14, -0.08, 0.28, 0.28, 0.2, "#d9b84a"); alive(root, v, (g) => { g.position.set(x, FL + 1.7, -44.1); g.rotation.z = (x > 90 ? 1 : -1) * (Math.floor(simT / 6) + Math.min(1, ((simT % 6) / 6) * 5)) * (Math.PI / 4); }); }
 }

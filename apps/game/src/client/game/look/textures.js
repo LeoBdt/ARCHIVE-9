@@ -1,7 +1,8 @@
 import { MTILE_DEF, MTILE_GLSL } from "../engine/tiles.js";
 import { grassMat } from "../world/land.js";
 import { SURF_ROOM } from "../engine/surfaces.js";
-import { U } from "./state.js";
+import { atOnce } from "../engine/slices.js";
+import { U, later } from "./state.js";
 import { L, drawTiles } from "./tiles.js";
 import { ABOVE } from "./above.js";
 import { room } from "./rooms.js";
@@ -63,8 +64,10 @@ vec3 lkPetal(vec2 p, vec2 k) { float h = fract(lkN(p * 0.12) * 3.1 + lkH(k) * 0.
 `;
 const WHERE = "vec3 lkTp = transpose(mat3(viewMatrix)) * (-vViewPosition) + cameraPosition, lkTn = transpose(mat3(viewMatrix)) * normalize(vNormal); ";
 // (into the uniforms every material shares)
-const tiles = () => { if (!U.lkTl.value) { const t = drawTiles(); for (const k in t) U[k].value = t[k].value; } };
+function* tilesAhead() { if (!U.lkTl.value) { const t = yield* drawTiles(); for (const k in t) U[k].value = t[k].value; } }
+const tiles = () => atOnce(tilesAhead());
 export function initTextures() {
+  later(tilesAhead);
   const T_GLSL = reading(), PLACE = places(); // (the tiles have their numbers once the world is built)
   wearVoxel((s, m, o) => { if (!s.fragmentShader.includes(MTILE_GLSL)) return; tiles(); o.vq = true;
     s.fragmentShader = s.fragmentShader.replace(MTILE_GLSL, T_GLSL).replaceAll("uTlA", "lkTA").replaceAll("uTlB", "lkTB"); o.head = ABOVE + room() + MEADOW + (s.vertexShader.includes("attribute float surf") ? "#define LK_VOXEL\n" : ""); o.paint = WHERE + "lkVq = lkVolAt(lkTp + lkTn * 0.8);\n" + PLACE; });

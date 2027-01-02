@@ -6,6 +6,7 @@ import { RELIEF_ON } from "../world/relief.js";
 import { setAccess } from "../world/chronicles-crypt.js";
 import { musicChosen, musicStart } from "../sound/audio.js";
 import { bannerTry } from "./banners.js";
+import { kc } from "./info-sheet.js";
 import { lumOpts, lumWire } from "../world/lights.js";
 import { emoOpts } from "../emotes/emotes.js";
 import { gardeOpts, gardeOptsWire } from "./wardrobe-game.js";
@@ -15,7 +16,7 @@ import { optsPets } from "../shop/pets-panel.js";
 import { html, put } from "../../ui/html.ts";
 
 /* ---------- options: looks and sounds to try, and the mixing desk (kept with the account, net/saves.ts) ---------- */
-export const OPT = { devFly: false, bots: false, music: "*", musicRate: "normal", amb: true, relief: true, smooth: true, admin: "", secret: "secret_heal", mix: {}, beds: {}, v: 4 };
+export const OPT = { devFly: false, bots: false, music: "*", musicRate: "normal", amb: true, relief: true, smooth: true, stats: "off", admin: "", secret: "secret_heal", mix: {}, beds: {}, v: 4 };
 // a save from before the rotation existed held the old default (one looping piece): it moves to the rotation.
 // Before v4 (Léo's picks of 21/12, fourth round) the discoveries had other sounds and a choice of looks: what was decided is gone from the save, what is still a choice takes its new default
 const OPT_OLD = ["discover", "sub", "known", "secret", "finale", "grave", "bnZone", "bnSub", "bnKnown", "bnSecret", "bnFinale", "bnWelcome"];
@@ -39,18 +40,31 @@ export const CHOICES = [
   ["Messages des bots", "bots", [[true, "Oui"], [false, "Non"]]], // their letters and their count on the houses (the bots themselves always show)
   ["Relief de la campagne", "relief", [[true, "Oui"], [false, "Non"]], "dev"], // 24-relief.js: the land is laid once, so the page loads again
   ["Lissage des bords", "smooth", [[true, "Oui"], [false, "Non"]]], // 10-three.js: a canvas is smooth or not from its birth, so the page loads again
+  ["Sous le capot", "stats", [["off", "Cachés"], ["line", "Trois chiffres"], ["list", "La liste"]], "last"], // ui/stats.js; the last row of the first tab
   ["Accès (maquette)", "admin", [["", "Visiteur"], ["testeur", "Testeur"], ["admin", "Admin"], ["owner", "Propriétaire"]], "dev"],
   // what is still a choice among the discoveries: one sound (a place you know is the small bell). Every look is decided (76-banners.js): a land is the great seal with the brass,
   // a place the « cachet » with the flute, a place you know the wax pastille, a secret « Série », the welcome the kingdom's great seal
   ["Secret : son", "secret", [["secret_heal", "Carillon"], ["secret_chimes", "Carillon à vent"]], "dev"],
 ];
+const choiceRow = ([title, key, list]) => html`<h3>${title}</h3><div class="row">${listOf(list).map(([v, l], i) => html`<button data-k="${key}" data-i="${i}" aria-pressed="${String(OPT[key] === v)}">${l}</button>`)}</div>`;
 const listOf = (l) => (typeof l === "function" ? l() : l);
 // choosing a sound plays its whole moment, as the game would (the look with it)
 const TRY = { secret: "secret" };
 // every announcement can be seen again (the finales have their own row, « Rejouer »: ui/announce-queue.js)
 export const REPLAY = [["welcome", "Bienvenue"], ["zone", "Contrée découverte"], ["sub", "Lieu découvert"], ["knownzone", "Contrée déjà connue"], ["known", "Lieu déjà connu"], ["secret", "Secret trouvé"], ["meet", "ARCHIVE rencontrée"], ["many", "Plusieurs à la fois"]];
+/* the figures under the clock: their code comes the first time they are shown */
+export const STATS_KEY = "n";
+let stats = null;
+function applyStats() {
+  if (OPT.stats !== "off") stats ??= import("./stats.js");
+  stats?.then((m) => { m.statsShow(OPT.stats); }, () => { stats = null; }); // not received: the next change asks again
+}
+export function statsSet(v) { OPT.stats = v; saveOpt(); snd("metalClick", null, 0.4); applyStats(); if ($("#opts").style.display === "block") drawOpts(); }
+/** Hidden, three figures, the list, and round again. */
+export const statsNext = () => { const L = ["off", "line", "list"]; statsSet(L[(L.indexOf(OPT.stats) + 1) % L.length]); };
 export function applyOpt(key) {
   setAccess(OPT.admin); S.bots = OPT.bots;
+  if (!key || key === "stats") applyStats();
   if (key === "start") musicStart(); if (key === "music") musicChosen();
   if (key === "relief" && OPT.relief !== RELIEF_ON && !hv("relief")) location.reload();
   if (key === "smooth" && OPT.smooth !== SMOOTH && !hv("aa")) location.reload();
@@ -64,7 +78,7 @@ export let drawOpts = function () {
   const el = $("#opts"), slider = (grp, k, label) => html`<label>${label}</label><input type="range" min="0" max="150" step="5" value="${Math.round((OPT[grp][k] ?? 1) * 100)}" data-g="${grp}" data-k="${k}"><b>${pct(OPT[grp][k] ?? 1)}</b>`;
   put(el, html`${[html`<div class="tabs"><button data-tab="choix" aria-pressed="${String(optTab === "choix")}">Choix</button><button data-tab="mix" aria-pressed="${String(optTab === "mix")}">Mixage</button><button data-tab="dec" aria-pressed="${String(optTab === "dec")}">Découvertes</button></div>`,
     optTab === "lum" ? lumOpts() : optTab !== "mix"
-      ? html`${CHOICES.filter((c) => (c[3] ?? "choix") === optTab).map(([title, key, list]) => html`<h3>${title}</h3><div class="row">${listOf(list).map(([v, l], i) => html`<button data-k="${key}" data-i="${i}" aria-pressed="${String(OPT[key] === v)}">${l}</button>`)}</div>`)}${optTab === "dec" ? html`<h3>Revoir</h3><div class="row">${REPLAY.map(([k, l]) => html`<button data-replay="${k}">${l}</button>`)}</div>` : html`${emoOpts()}${gardeOpts()}<div class="dev"><h3>Dev (maquette)</h3><div class="row"><button id="gentree">Rejouer l'entrée</button>${SAVES.account ? "" : html`<button id="devfly" aria-pressed="${String(OPT.devFly)}">Voyage rapide toujours actif</button>`}<button id="mxcopy">Copier les réglages</button></div>${CHOICES.filter((c) => c[3] === "dev").map(([title, key, list]) => html`<h3>${title}</h3><div class="row">${listOf(list).map(([v, l], i) => html`<button data-k="${key}" data-i="${i}" aria-pressed="${String(OPT[key] === v)}">${l}</button>`)}</div>`)}</div>`}`
+      ? html`${CHOICES.filter((c) => (c[3] ?? "choix") === optTab).map(choiceRow)}${optTab === "dec" ? html`<h3>Revoir</h3><div class="row">${REPLAY.map(([k, l]) => html`<button data-replay="${k}">${l}</button>`)}</div>` : html`${emoOpts()}${gardeOpts()}${CHOICES.filter((c) => c[3] === "last").map(choiceRow)}<p class="key">${kc(STATS_KEY.toUpperCase())}passe de l'un à l'autre en jeu.</p><div class="dev"><h3>Dev (maquette)</h3><div class="row"><button id="gentree">Rejouer l'entrée</button>${SAVES.account ? "" : html`<button id="devfly" aria-pressed="${String(OPT.devFly)}">Voyage rapide toujours actif</button>`}<button id="mxcopy">Copier les réglages</button></div>${CHOICES.filter((c) => c[3] === "dev").map(choiceRow)}</div>`}`
       : html`<h3>Volumes</h3><div class="mx">${BUSES.map(([k, l]) => slider("mix", k, l))}</div><div class="row act"><button id="mxreset">Remettre le mixage d'origine</button></div>`]}`);
   el.querySelectorAll("[data-tab]").forEach((x) => (x.onclick = () => { optTab = x.dataset.tab; snd("metalClick", null, 0.4); drawOpts(); }));
   el.querySelectorAll("button[data-k]").forEach((x) => (x.onclick = () => { const [, key, list] = CHOICES.find((c) => c[1] === x.dataset.k); OPT[key] = listOf(list)[+x.dataset.i][0]; saveOpt(); if (!TRY[key]) snd("metalClick", null, 0.4); applyOpt(key); drawOpts(); }));

@@ -1,3 +1,5 @@
+import { atOnce } from "../engine/slices.js";
+import { potFlower } from "./flowers.js";
 import { T, V, pick, rng } from "../engine/boot.js";
 import { HASH, NONE, Vox, nearSolids, scene, sh, simT } from "../engine/three-setup.js";
 import { SURF } from "../engine/surfaces.js";
@@ -272,10 +274,11 @@ function posteDetail({ g, bx }) {
   g.add(og);
 }
 // called every frame (84-zz-poste-run.js): the Vox built since, once they stand in the world
-export function posteFlush() {
+export const posteFlush = () => { if (POSTE.q.length) atOnce(posteFlushing()); };
+export function* posteFlushing() {
   if (!POSTE.q.length) return;
   const rest = [];
-  for (const en of POSTE.q) { let top = en.g; while (top.parent) top = top.parent; if (top === scene) posteDetail(en); else if (++en.age < 900) rest.push(en); }
+  for (const en of POSTE.q) { yield; let top = en.g; while (top.parent) top = top.parent; if (top === scene) posteDetail(en); else if (++en.age < 900) rest.push(en); }
   POSTE.q = rest;
 }
 
@@ -329,7 +332,8 @@ export function posteLamp(put, x, y, z) {
   const side = (dx, dy, dz, w, h, d, c) => (k === 0 ? put(cx + dx, y + dy, cz + dz, w, h, d, c) : k === 1 ? put(cx - dx - w, y + dy, cz + dz, w, h, d, c) : k === 2 ? put(cx + dz, y + dy, cz + dx, d, h, w, c) : put(cx + dz, y + dy, cz - dx - w, d, h, w, c));
   // the basket's arm and the ladder's rest are one straight bar (they stood 6 cm apart, one over the other)
   const ya = 2.375; side(0.09375, ya, -0.03125, 0.49875, 0.0625, 0.0625, I); side(0.09375, ya - 0.1875, -0.03125, 0.0625, 0.1875, 0.0625, I); side(0.53, 2, -0.03125, 0.0625, ya - 2, 0.0625, "#55555f"); side(0.4375, 1.8125, -0.125, 0.25, 0.1875, 0.25, "#6b4527");
-  for (let i = 0; i < 4; i++) side(0.4375 + (i % 2) * 0.125, 2, -0.125 + (i >> 1) * 0.125, 0.125, 0.0625 + (i % 3) * 0.03, 0.125, ["#b3202f", "#2f6b34", "#f5d76e", "#2f6b34"][i]);
+  side(0.42, 1.98, -0.14, 0.285, 0.05, 0.28, "#35703a"); side(0.41, 1.86, -0.09, 0.04, 0.14, 0.08, "#2f6b34"); side(0.675, 1.84, 0.02, 0.04, 0.16, 0.08, "#3a7a3a"); // leaves that hang over its rim
+  ["red", "gold", "white"].forEach((name, i) => potFlower((dx, dy, dz, w, h, d, c) => side([0.49, 0.64, 0.52][i] + dx - w / 2, 2.02 + dy, [-0.07, -0.02, 0.08][i] + dz - d / 2, w, h, d, c), name, 0.05 + i * 0.02, figH(x, z, i + 11), 0.42, false));
   side(-0.4375, 2.375, -0.03125, 0.34375, 0.0625, 0.0625, I);
   POSTE.n.lamp = (POSTE.n.lamp ?? 0) + 1;
 }

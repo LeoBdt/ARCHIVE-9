@@ -1,4 +1,4 @@
-import { soundBytes } from "../sound/files.js";
+import { LATER, soundBytes } from "../sound/files.js";
 import { BUF, SND } from "../sound/sound.js";
 import { html, put } from "../../ui/html.ts";
 import { LOADER } from "./loading/loader.js";
@@ -28,16 +28,18 @@ export const loadPaint = () => new Promise((r) => { requestAnimationFrame(() => 
 // something the way in must wait for (prod: the server); its line shows while it runs
 // the samples decode in an offline context (it needs no click): the real one, made at the first click, only plays them (20-sound.js skips what is here)
 export let PRELOAD;
+const LANES = 12; // 190 files of 15 kB, 30 to 50 ms away: under a second, half of it waiting
 export function preloadSounds() {
-  const names = Object.keys(SND), OAC = window.OfflineAudioContext ?? window.webkitOfflineAudioContext, t = performance.now();
+  const names = Object.keys(SND).filter((name) => !LATER.has(name)), OAC = window.OfflineAudioContext ?? window.webkitOfflineAudioContext, t = performance.now();
   if (!names.length || !OAC) return loadSet("sounds", "done", "aucun");
   const ctx = new OAC(2, 1, 48000); let n = 0;
   const one = () => { n++; loadSet("sounds", n < names.length ? "now" : "done", n < names.length ? `${n} sur ${names.length}` : `${names.length} · ${loadMs(performance.now() - t)}`); };
   loadSet("sounds", "now", `0 sur ${names.length}`);
-  PRELOAD.all = Promise.all(names.map((name) => {
-    PRELOAD.pending.add(name);
-    return soundBytes(name).then((bytes) => ctx.decodeAudioData(bytes)).then((b) => { BUF[name] ??= b; }).catch(() => { LOADER.lost(name); /* a sound that can't load stays silent */ }).finally(() => { PRELOAD.pending.delete(name); one(); });
-  }));
+  for (const name of names) PRELOAD.pending.add(name);
+  const load = (name) => soundBytes(name).then((bytes) => ctx.decodeAudioData(bytes)).then((b) => { BUF[name] ??= b; }).catch(() => { LOADER.lost(name); /* a sound that can't load stays silent */ }).finally(() => { PRELOAD.pending.delete(name); one(); });
+  // a few at a time: all asked at once, they cost the page's thread a tenth of a second in one go and take the line from the game's own code
+  let next = 0; const lane = async () => { while (next < names.length) await load(names[next++]); };
+  PRELOAD.all = Promise.all(Array.from({ length: LANES }, lane));
 }
 // While it loads and while the arrival plays, keys and clicks go to the screen in front, never to the game behind it.
 // GATEKEEP.fn sees them first (88-arrival.js: enter, skip); it returns true to let one through to the game.

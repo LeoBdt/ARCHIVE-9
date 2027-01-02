@@ -1,3 +1,4 @@
+import { whenBuilt } from "../engine/slices.js";
 import { REDUCED, T, V, rng } from "../engine/boot.js";
 import { HASH, S, Vox, add, cam, sh } from "../engine/three-setup.js";
 import { mountAt } from "./land.js";
@@ -207,8 +208,8 @@ LX.skip = () => {
 };
 FINALES.places = { name: LX_TITLE, done: placesAll, show: lieuxShow, sync: roseSync };
 // test hook lastplace: every land and every place but one counted (not saved), then the last one discovered for real (its seal, then the finale)
-setTimeout(() => {
+whenBuilt(() => {
   roseSync();
   if (HASH.includes("lastplace")) { const stamp = new Date().toISOString(), last = subById.mill ?? SUBS[SUBS.length - 1]; for (const z of ZONES) PROGRESS.zones[z.id] ??= stamp; for (const s of SUBS) PROGRESS.subs[s.id] ??= stamp; PROGRESS.finales = {}; showBanner("sub-first", last, true); }
-}, 600);
+}, { ms: 600 });
 }

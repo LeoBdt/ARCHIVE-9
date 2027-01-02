@@ -20,8 +20,8 @@ function memberSince() {
    from the site (net/portrait.ts). In development and in a trial: a test avatar, and its canned answer. Prices (WRAR) are shown, never charged. */
 export let GARDE_UI;
 
-export function init() {
-GARDE_UI = (() => {
+export function* init() {
+GARDE_UI = yield* (function* () {
   const WSLOTS = GARDE_SLOTS;
   const TOP_STYLES = ["waistcoat", "tunic", "braces"];
   const WRAR = { commun: { name: "Commun", price: 300, color: "#8a8272" }, peu: { name: "Peu commun", price: 800, color: "#3f9a3a" }, rare: { name: "Rare", price: 2000, color: "#2f7fd6" }, epique: { name: "Épique", price: 6000, color: "#9a4fe0" }, legendaire: { name: "Légendaire", price: 16000, color: "#d99a00" } };
@@ -278,7 +278,7 @@ function prep(a) {
   if (C.accent !== c.accent && !hw && C.extra === "scarf") ch.push("la couleur de l'accessoire");
   a.redo = C; a.verdict = same(C, c) ? "ok" : "redo"; a.ch = ch.length ? ch : ["des détails"];
 }
-for (const a of AVATARS) prep(a);
+for (const a of AVATARS) { yield; prep(a); }
 // every skin of this page is a v2 skin (20-wardrobe.js): the wardrobe's slots are all there
 for (const a of AVATARS) if (!a.bot) { a.code = skinV2(a.code); if (a.redo) a.redo = skinV2(a.redo); }
 

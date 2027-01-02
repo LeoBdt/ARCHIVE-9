@@ -1,3 +1,4 @@
+import { whenBuilt } from "../engine/slices.js";
 import { REDUCED, T, V, rng } from "../engine/boot.js";
 import { HASH, S, Vox, add, cam, hv, simT } from "../engine/three-setup.js";
 import { feed } from "../engine/labels.js";
@@ -194,9 +195,9 @@ AX.skip = () => {
 };
 FINALES.archives = { name: AX_TITLE, done: archAll, show: archivesShow, sync: lampsSync };
 // test hooks (nothing is saved): met=K meets unit K now (met=3,5 several), metall meets the first eight without a word, then the ninth for real
-setTimeout(() => {
+whenBuilt(() => {
   lampsSync();
   if (hv("met")) for (const k of hv("met").split(",")) metArchive(k);
   if (HASH.includes("metall")) { PROGRESS.finales = {}; for (let k = 1; k < ARCH_N; k++) metArchive(k, true); metArchive(ARCH_N); }
-}, 700);
+}, { ms: 700 });
 }

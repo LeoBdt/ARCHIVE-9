@@ -9,7 +9,7 @@ import { lavTickBees } from "../world/lavender.js";
 import { placeLabels } from "./labels.js";
 import { SFX, ear, earR, snd } from "../sound/sound.js";
 import { RIM, groundAt, water } from "../world/land.js";
-import { keyLineHtml } from "../ui/info-sheet.js";
+import { hereKey, keyLineHtml } from "../ui/info-sheet.js";
 import { units } from "../actors/units.js";
 import { flamesTick } from "../world/flames.js";
 import { buildings, flags, orbs, outdoor, riders, smokers, stations } from "../world/buildings.js";
@@ -27,7 +27,6 @@ import { toggleOpts } from "../ui/options.js";
 import { ambTick, earAt } from "../sound/audio.js";
 import { arrive, toggleBook, zoneTick } from "../world/places.js";
 import { PLACES, TP, drawMap, teleport, toggleMap, tpTick } from "../ui/map.js";
-import { MAP3 } from "../ui/map-relief.js";
 import { emoLine, emoTick } from "../emotes/emotes.js";
 import { PH, high, hitsBody, moveP, stepSnd, surfaceAt, upDown } from "../actors/physics.js";
 import { seatLine, seatTick } from "../actors/seats.js";
@@ -48,6 +47,8 @@ import * as ONB from "../onboarding/index.js";
 import { helloCam } from "../entry/hello.js";
 import { html, put, update } from "../../ui/html.ts";
 import { draw } from "../look/index.js";
+import { lastParts, sliced, step, worldStands } from "./slices.js";
+import { mapAhead, pictureAhead, pictureSlices, reaches } from "./first-picture.js";
 import { SHOW_KEY } from "./keys.js";
 import { skillBooksFrame } from "../world/skill-books.js";
 
@@ -186,7 +187,7 @@ export function frame(now = performance.now()) {
   base.set(Math.round(base.x), 0, Math.round(base.z)); sun.position.copy(base).add(SUN_DIR); sun.target.position.copy(base);
   skyTick(dt);
   // one line at the bottom: what you follow, or what you can do right here
-  setLine(S.tp ? "" : shopLine() ? shopLine() : emoLine() ? emoLine() : S.follow ? html`${S.follow.userData.tr ? "" : html`<span>${S.cap ?? ""}</span>`}<kbd>Glisser</kbd> tourner <kbd>Molette</kbd> zoomer <kbd>Échap</kbd> revenir à moi` : S.st?.view === "scope" ? html`<kbd>Glisser</kbd> regarder <kbd>Molette</kbd> zoomer <kbd>Échap</kbd> revenir` : S.st ? html`<kbd>Glisser</kbd> tourner <kbd>Molette</kbd> zoomer <kbd>ZQSD</kbd> glisser${S.st.b && mates(S.st).length > 1 ? html` <kbd>Tab</kbd> poste suivant` : ""} <kbd>Échap</kbd> revenir` : seatLine() ? seatLine() : S.room ? html`<span class=k>${S.room.name}</span>${S.room.kind === "salon" ? ` : ${S.room.role()}` : ""} <kbd>Clic</kbd> un losange rouge <kbd>B</kbd> émotes${petLine()} <kbd>Échap</kbd> sortir` : S.near ? html`<kbd>E</kbd> entrer : ${S.near.name}` : !S.moved ? html`<kbd>ZQSD</kbd> marcher <kbd>Glisser</kbd> tourner <kbd>Clic</kbd> suivre ce qui bouge <kbd>M</kbd> la carte <kbd>B</kbd> émotes${petLine()}` : petKeyNew() ? petLine() : "");
+  setLine(S.tp ? "" : shopLine() ? shopLine() : emoLine() ? emoLine() : S.follow ? html`${S.follow.userData.tr ? "" : html`<span>${S.cap ?? ""}</span>`}<kbd>Glisser</kbd> tourner <kbd>Molette</kbd> zoomer <kbd>Échap</kbd> revenir à moi` : S.st?.view === "scope" ? html`<kbd>Glisser</kbd> regarder <kbd>Molette</kbd> zoomer <kbd>Échap</kbd> revenir` : S.st ? html`<kbd>Glisser</kbd> tourner <kbd>Molette</kbd> zoomer <kbd>ZQSD</kbd> glisser${S.st.b && mates(S.st).length > 1 ? html` <kbd>Tab</kbd> poste suivant` : ""} <kbd>Échap</kbd> revenir` : seatLine() ? seatLine() : S.room ? html`<span class=k>${S.room.name}</span>${S.room.kind === "salon" ? ` : ${S.room.role()}` : ""} <kbd>Clic</kbd> un losange rouge <kbd>B</kbd> émotes${petLine()} <kbd>Échap</kbd> sortir` : S.near ? hereKey("E", `entrer : ${S.near.name}`) : !S.moved ? html`<kbd>ZQSD</kbd> marcher <kbd>Glisser</kbd> tourner <kbd>Clic</kbd> suivre ce qui bouge <kbd>M</kbd> la carte <kbd>B</kbd> émotes${petLine()}` : petKeyNew() ? petLine() : "");
   // little life
   const anim = !REDUCED;
   for (const u of units) { const d = u.userData, busy = simT - (d.busyAt ?? -9) < 1.6; d.body.position.y = anim ? Math.sin(simT * (busy ? 9 : 2) + d.ph) * d.px * (busy ? 1.2 : 0.7) : 0; d.eyes.visible = !anim || Math.sin(simT * 1.3 + d.ph * 3) > -0.96; }
@@ -237,6 +238,7 @@ export function frame(now = performance.now()) {
   if (frame.noDraw) return;
   if (FOND.k > 0) { fondTick(dt); draw(); FOND.tris = R.info.render.triangles; } else
   draw();
+  frame.drawn?.(now); // the figures under the clock, while they are shown (ui/stats.js)
   placeLabels();
   requestAnimationFrame(frame);
 }
@@ -258,7 +260,7 @@ puffMat = new T.MeshBasicMaterial({ color: "#d9cfb6", transparent: true, opacity
 orbMeshes = orbs.map(({ c, p }) => { const m = mesh(1.1, 1.1, 1.1, c.lively ? "#c4a0ff" : "#3d2a4f", true); m.position.copy(p); m.userData.lively = c.lively; riders.push(m); return add(m); });
 lifeStart(); liveStart();
 document.addEventListener("visibilitychange", () => clk.getDelta());
-occInit(); ghost(player);
+await step(occInit); ghost(player);
 // follow=FLOW follows the newest moving thing of that flow (message, reply, fragment, cost, tidy, file, web, tool, skill, link, well, member, ignored, analysis)
 // stcheck lists the camera of every « poste » in body[data-stcheck]
 // test hooks in the hash, joined by &: jour nuit sim=N go=K tp=K at=x,z[,y] probe=dx,dz room=K st=J ost=J keys=z yaw= pitch= dist= map vignette dbg dev reset book opts zone=Nom[&first] (keys are whole words: dist= is not st=)
@@ -278,8 +280,9 @@ if (hv("zone")) arrive(hv("zone"), HASH.includes("first"));
 if (hv("sim") && !HASH.includes("raw")) { for (let i = 0; i < 40; i++) { clk.getDelta = () => 0.05; frame.noDraw = true; frame(); } clk.getDelta = FrameClock.prototype.getDelta.bind(clk); frame.noDraw = false; }
 // no test hook: you arrive by the gate of the south pass (88-arrival.js); the first frame is the last line of the loading screen
 DEVTOOLS.pre?.(); // the tools look at the world here, before its first frame
-arrivalSetup(); loadStep("image"); await loadPaint();
+arrivalSetup(); worldStands(); loadStep("image"); await loadPaint(); await sliced(reaches()); await lastParts();
 // (#warm: as for a player, with test hooks)
-{ const warm = ARRIVE.plays || /[#&]warm/.test(HASH); if (warm) MAP3.warm.send(); frame(); LOADER.at("image", 0.9); if (warm) { await loadPaint(); MAP3.warm.make(); } }
+{ const warm = ARRIVE.plays || /[#&]warm/.test(HASH); await sliced(pictureAhead(warm)); LOADER.at("image", 0.5);
+  frame.noDraw = true; frame(); frame.noDraw = false; await sliced(pictureSlices()); LOADER.at("image", 0.9); if (warm) await sliced(mapAhead()); requestAnimationFrame(frame); }
 loadStep(null); loadDone();
 }

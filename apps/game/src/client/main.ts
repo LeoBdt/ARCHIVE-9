@@ -90,6 +90,12 @@ function join(): Promise<void> {
     stage.NET.tick = (dt: number, now: number) => {
       session.frame(now, dt, playing);
     };
+    stage.NET.figures = {
+      measure: (on) => {
+        connection.measure(on);
+      },
+      read: (now) => ({ trip: playing ? session.trip : null, waits: !playing || session.waits(now), players: playing ? session.size + 1 : null, cuts: connection.cuts, meter: connection.meter }),
+    };
     // A hidden page draws nothing, so you stop where you are: the others are told, or they would wait for the rest of your step.
     document.addEventListener("visibilitychange", () => {
       if (document.hidden && playing) session.rest(performance.now());

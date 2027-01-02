@@ -79,7 +79,7 @@ export class Vox {
   // a flat tile: only its top face
   top(x, y, z, w, d, hex) { return this.box(x, y, z, w, 0, d, hex, false, 4); }
   build(shadow = true) {
-    const grp = new T.Group(); grp.userData.bx = this.bx; grp.userData.vox = true;
+    const grp = new T.Group(); grp.userData.bx = this.bx; grp.userData.vox = true; if (this.planted) grp.userData.planted = this;
     for (const key in this.q) {
       const [p, n, c] = this.q[key], geo = new T.BufferGeometry();
       geo.setAttribute("position", new T.Float32BufferAttribute(p, 3));

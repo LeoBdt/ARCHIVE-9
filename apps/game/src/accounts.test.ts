@@ -345,7 +345,7 @@ describe("an account", () => {
   it("fits in a message with everything in it, and takes nothing else", () => {
     const at = "2026-12-31T10:00:00.000Z";
     const notes = { t: "notes", notes: { entered: true, photo: false, finales: { secrets: at, places: at, archives: at }, petKey: "used", playedS: 123456789.123456, walkedM: 123456789.123456 } };
-    const options = { t: "options", options: { music: "x".repeat(40), musicRate: "normal", amb: false, bots: false, smooth: false, grain: "bc", seeDelay: 0.123456789012, seeTurn: 0.123456789012, zoneCam: false, emoFlash: false, mix: Object.fromEntries(FADERS.map((k) => [k, 0.55])) } };
+    const options = { t: "options", options: { music: "x".repeat(40), musicRate: "normal", amb: false, bots: false, smooth: false, grain: "bc", seeDelay: 0.123456789012, seeTurn: 0.123456789012, zoneCam: false, emoFlash: false, stats: "line", mix: Object.fromEntries(FADERS.map((k) => [k, 0.55])) } };
     for (const message of [notes, options]) {
       expect(JSON.stringify(message).length).toBeLessThan(MESSAGE_MAX_BYTES);
       expect(readClientMessage(JSON.stringify(message))).toEqual(message);
