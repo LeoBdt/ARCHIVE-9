@@ -1,4 +1,4 @@
-import { S, cam } from "../engine/three-setup.js";
+import { S, cam, nearSolids } from "../engine/three-setup.js";
 import { MORE } from "../world/more-hook.js";
 import { stairY } from "../world/sewers-plan.js";
 import { HOUSES, NAVE, TOWER, WASH, terrace } from "../world/sunken-plan.js";
@@ -134,12 +134,14 @@ function village() {
   // the pines over the upper terrace, by squares of 4 m: what stands on the rim, 10 m high
   { const rim = new Map(), seen = new Set([...OCC.big, ...[...OCC.grid.values()].flat()].map((e) => e.q)); for (const q of seen) { const x = (q[0] + q[3]) / 2, z = (q[2] + q[5]) / 2; if (x < 220.5 || x > 234 || z < 34 || z > 94 || q[4] < 12 || q[3] - q[0] > 8 || q[5] - q[2] > 8) continue; const k = Math.floor(x / 4) * 1000 + Math.floor(z / 4), r = rim.get(k); if (!r) rim.set(k, [q[0], 0, q[2], q[3], q[4], q[5]]); else for (let i = 0; i < 3; i++) { if (i !== 1) r[i] = Math.min(r[i], q[i]); r[i + 3] = Math.max(r[i + 3], q[i + 3]); } } ROOFS.push(...rim.values()); }
   // the way through the dam: a doorway between two places in the open
-  room("le barrage", [180, 0, 77.4, 198, 9, 83.3], [{ s: "w", a0: 80.6, a1: 82.4, y1: 3, depth: 4 }], { holds: () => false });
-  room("l'horloger", [198.85, 2.16, 71.3, 204.15, 4.95, 76.7], [{ s: "n", a0: 200.3, a1: 201.8, y1: 4.3, depth: 0.3 }]);
+  // (a door that is shut is no doorway: what bars it is there, from its sill)
+  const barred = (x, y, z) => () => nearSolids(x, z).some((q) => q[1] === y && q[0] < x && q[3] > x && q[2] < z && q[5] > z && q[4] > y + 2 && q[3] - q[0] < 2 && q[5] - q[2] < 3);
+  room("le barrage", [180, 0, 77.4, 198, 9, 83.3], [{ s: "w", a0: 80.6, a1: 82.4, y1: 3, depth: 4, shut: barred(176.5, 0, 81.5) }], { holds: () => false });
+  room("l'horloger", [198.85, 2.16, 71.3, 204.15, 4.95, 76.7], [{ s: "n", a0: 200.3, a1: 201.8, y1: 4.3, depth: 0.3, shut: barred(201, 2, 71.1) }]);
   view({ id: "dam, inner flight", in: (p, on) => p.y > 0.4 && p.y < 8.5 && p.x > (on ? 179.9 : 180.1) && p.x < 182.3 && p.z > 56.2 && p.z < 74.3, yaw: E, turn: 1, pitch: (p) => mix(p.y, 1.5, 5, 0.75, 0.35), dist: 13 }, // (at its foot, over the house across)
     { id: "dam, outer flight", in: (p, on) => p.y > 0.4 && p.y < 8.5 && p.x > 173.7 && p.x < (on ? 176.1 : 175.9) && p.z > 56.2 && p.z < 74.3, yaw: W, turn: 1, pitch: 0.35, dist: 13 },
     // (from the door, and out through it while you are near: the room is 5 m deep)
-    { id: "clockmaker", in: box(198.7, 1.9, 71.2, 204.3, 5, 76.8), yaw: N, turn: 0.2, pitch: 0.3, dist: 4, fov: 66, fixed: true, eye: (F, c) => { const d = F.x - 201.05, z = Math.min(71.85, F.z - Math.sqrt(Math.max(0, 10.2 - 2.9 * d * d))), k = mix(z, 70.9, 71.8, 0, 1); c.set(201.05 - d * 0.7 * k, 3.9 + 0.4 * k, z); } },
+    { id: "clockmaker", in: box(198.7, 1.9, 71.2, 204.3, 5, 76.8), yaw: N, turn: 0.2, pitch: 0.3, dist: 4, fov: 66, fixed: true, eye: (F, c) => { const d = F.x - 201.05, z = Math.min(71.85, F.z - Math.sqrt(Math.max(0, 10.2 - 2.9 * d * d))), k = mix(z, 70.9, 71.8, 0, 1); c.set(201.05 - d * 0.7 * k, 3.9 + 0.6 * k, z); } },
     // (between the dam and the church: along that lane)
-    { id: "bell tower, foot", in: (p, on) => p.y < 4.5 && p.x > 180 && p.x < 185.9 && p.z > 40 && p.z < (on ? 47 : 46), yaw: 0, turn: 0.4, pitch: 0.5, dist: 11, air: [182.5, 1, 41, 184.6, 14, 66] });
+    { id: "bell tower, foot", in: (p, on) => p.y < 4.5 && p.x > 180 && p.x < 185.9 && p.z > 40 && p.z < (on ? 56 : 55), yaw: 0, turn: 0.4, pitch: 0.5, dist: 11, air: [182.5, 1, 41, 184.6, 14, 66] });
 }
