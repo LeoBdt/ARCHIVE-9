@@ -8,7 +8,7 @@ import { potFlower, waterLily } from "./flowers.js";
 /* ---------- what fills the room under the well (well-room.js) ----------
    Someone keeps this place: a ring of mosaic round the pool, gilded pillars with a lantern each, a painted sky under the vault, shelves of wishes in jars, the
    picture of the star that fell in the well, a spring that runs from under the head to the pool. */
-const GOLD = "#d9b04a", GOLD2 = "#b88a34", TEAL = "#2f8088", DEEP = "#1d4f66", SLATE = "#6b848a", SLATE2 = "#5d727c", WORN = "#a8935f", WOOD = "#6b4527", WOOD2 = "#543519", WARM = "#ffc565";
+const GOLD = "#d9b04a", GOLD2 = "#b88a34", TEAL = "#2f8088", DEEP = "#1d4f66", SLATE = "#6b848a", SLATE2 = "#5d727c", WORN = "#a09a8a", WOOD = "#6b4527", WOOD2 = "#543519", WARM = "#ffc565";
 const JARS = ["#ffd98a", "#8ff0e0", "#ffb0d4", "#b9c8ff", "#c8f08a"];
 /** What stands along the walls comes this far into the room: the camera keeps clear of it. */
 export const DEPTH = 0.55;
@@ -16,13 +16,13 @@ export const DEPTH = 0.55;
 /** g: { FL, WL, BED, LOW, CZ, R, POOL, oct, roof, lamp(x, y, z, colour, strength, reach) }. Fixed things go in v (lit) and far (small, no shadow). */
 export function treasures(v, far, g) {
   const { FL, WL, CZ, POOL, oct } = g, plain = (fn) => surfAs(v, false, fn);
-  // the mosaic: one ring of small worn stones round the pool, two tones and a dull gold one in four; the rest of the floor is plain flagstones
+  // the mosaic: one ring of small worn stones round the pool, two tones and a pale one in four; the rest of the floor is plain flagstones
   plain(() => {
     for (let i = -20; i < 20; i++) for (let j = -20; j < 20; j++) {
       const x = i / 4 + 0.125, z = CZ + j / 4 + 0.125, o = oct(x, z); if (o < 4.5 || o > 5 || (Math.abs(x) < 0.9 && z < CZ)) continue;
       v.top(i / 4, FL + 0.012, CZ + j / 4, 0.235, 0.235, sh(o < 4.75 && (i + j) % 4 === 0 ? WORN : h2(i, j) < 0.5 ? SLATE : SLATE2, 0.94 + h2(j, i) * 0.12));
     }
-    // a thread of the same gold on the bank
+    // a thread of the same pale stone on the bank
     for (let i = -8; i < 8; i++) for (let j = -8; j < 8; j++) { const x = i / 2 + 0.25, z = CZ + j / 2 + 0.25, o = oct(x, z); if (o >= POOL + 0.4 && o < POOL + 0.75 && !(Math.abs(x) < 0.5 && z < CZ)) v.top(x - 0.25, FL + 0.014, z - 0.25, 0.5, 0.5, sh(WORN, 0.92 + h2(i, j) * 0.12)); }
   });
   // the pillars: two gilded rings, and a lantern on an arm, over the walk
