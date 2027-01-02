@@ -20,7 +20,7 @@ const ink = (c) => { let k = known.get(c); if (!k) known.set(c, (k = new T.Color
 const facets = () => { const g = new T.OctahedronGeometry(0.66), n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i += 3) { const y = (g.attributes.position.getY(i) + g.attributes.position.getY(i + 1) + g.attributes.position.getY(i + 2)) / 3, k = (y > 0 ? 1.15 : 0.62) + ((i / 3) % 4) * 0.09; c.fill(k, i * 3, i * 3 + 9); } return g.setAttribute("color", new T.BufferAttribute(c, 3)); };
 /** Small things that shine, written anew each frame: begin, put as many as needed, end. Opaque: they are seen in full day too. paper: slips of it, which don't shine. */
 export class Glow {
-  constructor(max, root, paper = false) { this.max = max; this.n = 0; const mat = new T.MeshBasicMaterial({ toneMapped: false, fog: false, vertexColors: !paper }); if (!paper) glowOf(mat, 1.2); const m = (this.mesh = new T.InstancedMesh(paper ? new T.BoxGeometry(1, 1, 1) : facets(), mat, max)); m.frustumCulled = false; m.castShadow = false; m.raycast = () => { /* the pointer goes through */ }; m.setColorAt(0, C.set("#fff")); root.add(m); }
+  constructor(max, root, paper = false) { this.max = max; this.n = 0; const mat = new T.MeshBasicMaterial({ toneMapped: false, fog: false, vertexColors: !paper }); if (!paper) glowOf(mat, 1.2); const m = (this.mesh = new T.InstancedMesh(paper ? new T.BoxGeometry(1, 1, 1) : facets(), mat, max)); m.frustumCulled = false; m.castShadow = false; m.raycast = () => { /* the pointer goes through */ }; m.setColorAt(0, C.set("#fff")); m.count = 0; m.visible = false; root.add(m); } // (nothing to show before the first end: its instances all lie at the world's origin)
   begin() { this.n = 0; }
   put(x, y, z, w, h, d, col, turn = 0, white = 0) { if (this.n >= this.max || w < 0.01 || h < 0.01) return; this.mesh.setMatrixAt(this.n, M.compose(P.set(x, y, z), Q.setFromAxisAngle(UP, turn), K.set(w, h, d))); C.copy(ink(col)); if (white) C.lerp(ink("#ffffff"), white); this.mesh.setColorAt(this.n++, C); }
   end() { const m = this.mesh; m.count = this.n; m.visible = this.n > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
@@ -38,9 +38,9 @@ export class Rays {
       fragmentShader: `uniform float t; varying vec3 w, n; varying vec4 c; varying vec3 q; float h(float a) { return fract(sin(a * 91.7) * 4375.5); }
         void main() { vec2 v = normalize(cameraPosition.xz - w.xz), m = normalize(n.xz); float s = v.x * m.y - v.y * m.x, px = q.z * 8.0; s = (floor(s * px) + 0.5) / px; float x = min(1.0, abs(s)), y = floor(q.y * 8.0) / 8.0;
           float k = floor(s * max(3.0, q.z * 4.0)), r = h(k + 3.0), run = pow(0.5 + 0.5 * sin(y * (0.5 + r * 0.6) - t * (3.0 + 3.0 * r) + r * 40.0), 3.0);
-          float heart = exp(-x * x * 42.0), body = max(0.0, exp(-x * x * 3.4) - 0.034) * (0.3 + 0.5 * run), up = smoothstep(0.0, 0.03, q.x) * pow(1.0 - q.x, 1.25), a = c.a * up * (body + heart * 0.85);
+          float heart = exp(-x * x * 42.0), body = max(0.0, exp(-x * x * 3.4) - 0.034) * (0.3 + 0.5 * run), up = smoothstep(0.0, 0.03, q.x) * pow(max(0.0, 1.0 - q.x), 1.25), a = c.a * up * (body + heart * 0.85);
           gl_FragColor = vec4(mix(c.rgb * 1.5, vec3(1.5), heart * 0.7) * a, min(1.0, a * 0.7)); }` });
-    mat.userData.own = true; const m = (this.mesh = new T.Mesh(g, mat)); m.frustumCulled = false; m.castShadow = false; m.renderOrder = 20; m.raycast = () => { /* the pointer goes through */ }; root.add(m);
+    mat.userData.own = true; const m = (this.mesh = new T.Mesh(g, mat)); m.frustumCulled = false; m.castShadow = false; m.renderOrder = 20; m.raycast = () => { /* the pointer goes through */ }; m.visible = false; root.add(m); // (the column's rim: smoothed edges read a little past the top, and a negative power is no number: a black dot in a white glow)
   }
   begin(t) { this.n = 0; this.mesh.material.uniforms.t.value = t % 1000; }
   put(x, y, z, r, h, col, k) { if (this.n >= this.max || k < 0.01 || h < 0.02) return; const i = this.n++, c = ink(col); this.at.set([x, y, z, r], i * 4); this.tint.set([c.r, c.g, c.b, k], i * 4); this.h[i] = h; }
