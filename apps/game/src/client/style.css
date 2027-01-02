@@ -316,6 +316,7 @@ body.arrived .hud{animation:hudin .8s ease both}
 /* a member's card in the follow panel: the top of his dossier, his bond, who he talks with; a player's game */
 #track .one .vc{display:flex;gap:10px;align-items:center;margin-bottom:8px}
 #track .one .vc img{width:48px;height:48px;flex:none;image-rendering:pixelated;border:2px solid #e9e9ee;background:#16161c}
+#track .one .vc img.real{image-rendering:auto}
 #track .one .tag{margin:2px 0 0;color:#e9e9ee}
 #track .one .bond{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:4px 8px 3px;border:2px solid var(--c);color:#e9e9ee;font:400 10px "Silkscreen",monospace;letter-spacing:.5px;text-transform:uppercase}
 #track .one .bond i{width:22px;height:8px;background:var(--c)}

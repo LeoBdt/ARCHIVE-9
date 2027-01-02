@@ -9,12 +9,13 @@ import { WITEMS } from "./wear-pieces.js";
 import { wearFigure } from "./wear-figure.js";
 import { WEAR_SAVE } from "./wear-player.js";
 import { looks } from "./member-looks.js";
+import { photoHead } from "./photo-screen.js";
 import { player } from "./people.js";
 
 /* ---------- who wears what: the skin of everyone the game draws, and the builder the game calls (person()) ----------
    prod: a member's skin is the JSON saved with his account (the wardrobe, another lot); until he has one, it is read from his avatar.
    Here: a member, you: what the game drew from the avatar and the name until now (48-looks.js, 31-figures.js: same colours, same
-   clothes, same accessory), as a v2 skin. The member bots: the grey shell and the blue light they had, their picture on the screen.
+   clothes, same accessory), as a v2 skin. The member bots: the grey shell and the blue light they had, their portrait on the screen (then their Discord picture: photo-screen.js).
    */
 export function wearSkinOf(name, shirt) {
   if (BOTS.has(name)) return { kind: "bot", shell: "#8d8d98", trim: "#7cc4ff", antenna: "single", face: name, ...DEVTOOLS.wear[name] };
@@ -37,7 +38,7 @@ function wearMix(name) {
 }
 
 // person() (50-people.js) hands over to this one
-export function wearPerson(name, shirt) { const g = wearFigure(wearSkinOf(name, shirt)); g.userData.name = name; return grainOf(g); }
+export function wearPerson(name, shirt) { const g = wearFigure(wearSkinOf(name, shirt)); g.userData.name = name; photoHead(g); return grainOf(g); }
 
 export function init() {
 // #wearshow: a line-up before you, to look at them at once (captures): the nine units, the two bots, you and the visitors, then one figure per

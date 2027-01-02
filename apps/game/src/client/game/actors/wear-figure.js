@@ -12,7 +12,7 @@ import { standIn } from "./member-looks.js";
    Three kinds of skin:
      a person  { skin, hair: { color, shape, part }, beard, beardColor?, glasses, head, top: { color, style }, legs, trousers, shoes, shoeColor,
                  extra, back, accent, accent2 }   (beardColor absent: the hair's colour)
-     a bot     { kind: "bot", shell, trim, antenna, face }   a member bot: a metal body, a screen for a head that shows its picture
+     a bot     { kind: "bot", shell, trim, antenna, face }   a member bot: a metal body, a screen for a head that shows its portrait
      a unit    { kind: "unit", unit: n, top, legs, shoes, extra, back, … }   an ARCHIVE unit: its own sprite's monitor for a head, clothes on a metal body
    What it returns: a group whose first child is the body (one drawn mesh), then the head on its own hinge at the neck (userData.head: the emotes
    turn it, 85-emotes.js), then the four limbs (userData.limbs). What moves by itself (a cape, a wing…) hangs from the body or the head.
@@ -86,7 +86,7 @@ function wearUnitHead(c, n) {
 }
 
 // A member bot is a machine: the villager's build and pivots (it walks and sits like everyone), a metal body in its picture's colour, and a
-// screen for a head that shows its picture, a lit pixel for each of the picture's 256 (16 × 16, as the site shows avatars)
+// screen for a head: its portrait drawn from its id, 16 × 16 lit pixels, until its Discord picture is there (photo-screen.js)
 function wearBotDraw(c, o, limb) {
   const shell = o.shell, trim = o.trim, M = WEAR_METAL; c.tag = "bot";
   c.b.box(-0.35, 0.825, -0.2, 0.7, 0.575, 0.4, shell).box(-0.36, 0.7, -0.21, 0.72, 0.125, 0.42, M);
@@ -98,6 +98,8 @@ function wearBotDraw(c, o, limb) {
   c.b.box(-0.34, 1.6, -0.06, 0.04, 0.16, 0.12, trim).box(0.3, 1.6, -0.06, 0.04, 0.16, 0.12, trim);
   const cv = o.face && standIn(o.face);
   if (cv) {
+    // (a part of its own: a Discord picture takes its place, photo-screen.js)
+    c.tag = "face"; c.sub("screen", [0, WEAR_NECK, 0], () => {
     // runs of one colour -> as few lit plates as a simple sweep finds; only their front is drawn
     const d = cv.getContext("2d").getImageData(0, 0, 16, 16).data, at = (i, j) => (d[(j * 16 + i) * 4 + 3] < 128 ? null : (d[(j * 16 + i) * 4] << 16) | (d[(j * 16 + i) * 4 + 1] << 8) | d[(j * 16 + i) * 4 + 2]), done = new Uint8Array(256), p = 0.46 / 16;
     for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
@@ -107,6 +109,7 @@ function wearBotDraw(c, o, limb) {
       for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) done[(j + b) * 16 + i + a] = 1;
       c.b.box(-0.23 + i * p, 1.45 + (16 - j - h) * p, 0.25, w * p, h * p, 0.004, "#" + k.toString(16).padStart(6, "0"), true, 16);
     }
+    }); c.tag = "bot";
   } else c.b.box(-0.2, 1.62, 0.25, 0.4, 0.12, 0.01, trim, true); // no picture: a lit bar
   const ant = (x) => c.b.box(x - 0.015, 1.96, -0.015, 0.03, 0.2, 0.03, M).box(x - 0.04, 2.14, -0.04, 0.08, 0.08, 0.08, trim, true);
   if (o.antenna === "single") ant(0); else if (o.antenna === "double") { ant(-0.16); ant(0.16); }
@@ -138,7 +141,7 @@ export function wearRecipe(o) {
     if (len < 0.5) q.push(seg(AW, -0.5, 0.5 - len, c.skin));
     if (a.old) q.push(seg(AW, -0.5, 0.0625, sh(k, 0.7), 0.005, 0.04)); else if (a.cuff) q.push(seg(AW, -0.5, 0.0625, a.cuff, 0.008));
     return a.more ? [...q, ...a.more(sd)] : q; }); };
-  // a part of its own, hung from the body or the head at `piv`: what moves by itself (c.anim: only when things move), a unit's eyes
+  // a part of its own, hung from the body or the head at `piv`: what moves by itself (c.anim: only when things move), a unit's eyes, a bot's screen
   c.sub = (kind, piv, fn, k = 1) => { const P = part(piv[0], piv[1], { kind, piv, k, host: cur?.limb ? cur : WEAR_HEAD.has(c.tag) ? head : body }), keep = cur; subs.push(P); cur = P; fn(); cur = keep; };
   c.anim = !REDUCED ? c.sub : (kind, piv, fn) => fn();
   // what the left hand holds: drawn where it is when the arm hangs, it goes with the arm (and what moves on it, with it)
@@ -200,13 +203,13 @@ export function wearFigure(s) {
   const bodyG = emit(rc.body), headG = emit(rc.head), hp = new T.Group();
   g.add(bodyG); hp.position.y = WEAR_NECK; hp.add(headG); g.add(hp); parts.push([bodyG, 0, 0, "body"], [headG, 0, WEAR_NECK, "head"]);
   const L = rc.limbs.map((P, i) => { const pv = new T.Group(), lg = emit(P), drop = i < 2 ? rc.hip : 0; pv.position.set(P.ox, P.oy - drop, 0); lg.position.y = drop; pv.add(lg); g.add(pv); parts.push([lg, P.ox, P.oy, i < 2 ? "leg" : "arm"]); return pv; });
-  let eyes = null; const moving = [];
+  let eyes = null, screen = null; const moving = [];
   for (const P of rc.subs) {
     const pv = new T.Group(), sg = emit(P), up = P.host === rc.head, li = rc.limbs.indexOf(P.host);
     pv.position.set(P.piv[0] - (li < 0 ? 0 : P.host.ox), P.piv[1] - (up ? WEAR_NECK : li < 0 ? 0 : P.host.oy), P.piv[2]); sg.position.z = -P.piv[2]; pv.add(sg); (up ? headG : li < 0 ? bodyG : L[li].children[0]).add(pv);
-    if (P.kind === "eyes") eyes = sg; else { parts.push([sg, P.piv[0], P.piv[1], "sub"]); { const a = wearAnimAdd(pv, sg, P.kind, P.k, g); if (a) moving.push(a); } }
+    if (P.kind === "eyes") eyes = sg; else if (P.kind === "screen") { screen = sg; parts.push([sg, P.piv[0], P.piv[1], "sub"]); } else { parts.push([sg, P.piv[0], P.piv[1], "sub"]); { const a = wearAnimAdd(pv, sg, P.kind, P.k, g); if (a) moving.push(a); } }
   }
   const pelvis = rc.pelvis.q.length ? emit(rc.pelvis) : null; if (pelvis) g.add(pelvis);
-  g.userData = { limbs: L, head: hp, wear: o, wearParts: parts, eyes, cells: rc.cells, wanim: moving, hip: rc.hip, pelvis, fig: { style: o.top.style, extra: o.extra, part: o.hair.part } };
+  g.userData = { limbs: L, head: hp, wear: o, wearParts: parts, eyes, screen, cells: rc.cells, wanim: moving, hip: rc.hip, pelvis, fig: { style: o.top.style, extra: o.extra, part: o.hair.part } };
   return g;
 }
